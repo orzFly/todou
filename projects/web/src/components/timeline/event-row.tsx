@@ -1,4 +1,5 @@
 import { cn } from "@orz/ui";
+import { Timestamp } from "@orz/ui/components/timestamp";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
@@ -66,7 +67,6 @@ import { type RefConfig, splitIssueRefs } from "@/lib/issue-refs.ts";
 import type { ReturnLinkState } from "@/lib/return-view-history.ts";
 import { commentAnchor, eventAnchor } from "@/lib/timeline-anchors.ts";
 import {
-  formatTimelineTime,
   TIMELINE_ROW_NARROW,
   TIMELINE_TIME_NARROW,
 } from "@/lib/timeline-time.ts";
@@ -944,11 +944,8 @@ export function EventRow({
             "shrink-0 text-xs whitespace-nowrap text-muted-foreground/70 hover:underline",
             TIMELINE_TIME_NARROW,
           )}
-          title={event.created_at}
         >
-          <time dateTime={event.created_at}>
-            {formatTimelineTime(event.created_at)}
-          </time>
+          <Timestamp value={event.created_at} />
         </Link>
       ) : (
         <span
@@ -956,11 +953,8 @@ export function EventRow({
             "shrink-0 text-xs whitespace-nowrap text-muted-foreground/70",
             TIMELINE_TIME_NARROW,
           )}
-          title={event.created_at}
         >
-          <time dateTime={event.created_at}>
-            {formatTimelineTime(event.created_at)}
-          </time>
+          <Timestamp value={event.created_at} />
         </span>
       )}
     </div>

@@ -4,6 +4,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@orz/ui/components/popover";
+import { Timestamp } from "@orz/ui/components/timestamp";
 import type { Watcher } from "@todou/shared";
 import {
   type ComponentProps,
@@ -13,7 +14,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { compactAge } from "@/components/issue/metadata-section.tsx";
 import { AgentContextBadge } from "@/components/shared/agent-badge.tsx";
 import {
   CLOSE_DELAY_MS,
@@ -77,9 +77,11 @@ export function WatcherDetail({
             <AgentContextBadge context={watcher.agent_context} />
             <span className="ms-auto shrink-0 ps-2 text-xs whitespace-nowrap text-muted-foreground">
               {watchingWhat(watcher)} ·{" "}
-              {watcher.expires_at === undefined
-                ? compactAge(watcher.since)
-                : `${compactRemaining(watcher.expires_at)} left`}
+              {watcher.expires_at === undefined ? (
+                <Timestamp value={watcher.since} format="relative" />
+              ) : (
+                `${compactRemaining(watcher.expires_at)} left`
+              )}
             </span>
           </li>
         ))}

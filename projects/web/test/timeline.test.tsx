@@ -1,3 +1,4 @@
+import { formatTimestamp } from "@orz/ui/components/timestamp";
 import { act, fireEvent, waitFor } from "@testing-library/react";
 import type {
   Issue,
@@ -38,7 +39,6 @@ import {
   resolveStatus,
   resolveUser,
 } from "../src/components/timeline/use-event-entities.ts";
-import { formatTimelineTime } from "../src/lib/timeline-time.ts";
 import {
   renderWithProviders as renderWithRouter,
   testQueryClient,
@@ -507,8 +507,8 @@ describe("timeline rendering", () => {
       "logged an unknown event: future_event",
     );
     expect(summary.textContent).toBe("logged an unknown event: future_event");
-    const time = view.getByTitle(event.created_at);
-    expect(time.textContent).toBe(formatTimelineTime(event.created_at));
+    const time = view.container.querySelector("time");
+    expect(time?.textContent).toBe(formatTimestamp(event.created_at));
     expect(
       summary.parentElement?.firstElementChild?.querySelector("svg"),
     ).toBeTruthy();

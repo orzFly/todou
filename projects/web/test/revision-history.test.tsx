@@ -1,3 +1,4 @@
+import { formatTimestamp } from "@orz/ui/components/timestamp";
 import {
   act,
   fireEvent,
@@ -267,8 +268,8 @@ describe("RevisionHistory · warm-cache refresh failure", () => {
     const popover = screen.getByRole("dialog");
     const row = await within(popover).findByRole("button", { name: /User/ });
     expect(within(row).getByText("User")).toBeTruthy();
-    expect(within(row).getByTitle(revision.created_at).textContent).toBe(
-      new Date(revision.created_at).toLocaleString(),
+    expect(row.querySelector("time")?.textContent).toBe(
+      formatTimestamp(revision.created_at),
     );
     await waitFor(() =>
       expect(client.getQueryState(queryKey)?.fetchStatus).toBe("idle"),
@@ -290,10 +291,12 @@ describe("RevisionHistory · warm-cache refresh failure", () => {
     // replacement must fail here even if it offers Retry.
     const retainedRow = within(popover).getByRole("button", { name: /User/ });
     expectVisible(within(retainedRow).getByText("User"));
-    expectVisible(within(retainedRow).getByTitle(revision.created_at));
-    expect(
-      within(retainedRow).getByTitle(revision.created_at).textContent,
-    ).toBe(new Date(revision.created_at).toLocaleString());
+    const retainedTime = retainedRow.querySelector("time");
+    expect(retainedTime).not.toBeNull();
+    expectVisible(retainedTime as HTMLElement);
+    expect(retainedTime?.textContent).toBe(
+      formatTimestamp(revision.created_at),
+    );
     const notice = await within(popover).findByText(
       /Couldn't refresh .*history/,
     );

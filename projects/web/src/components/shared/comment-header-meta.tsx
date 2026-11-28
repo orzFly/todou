@@ -1,9 +1,9 @@
 import { cn } from "@orz/ui";
+import { Timestamp } from "@orz/ui/components/timestamp";
 import { Link, useRouterState } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
 import { commentAnchor } from "@/lib/timeline-anchors.ts";
-import { formatTimelineTime } from "@/lib/timeline-time.ts";
 
 const TEXT = "text-xs whitespace-nowrap text-muted-foreground";
 
@@ -123,15 +123,6 @@ export function CommentHeaderLine({
   return <span className={cn(COMMENT_HEADER_LINE, className)}>{children}</span>;
 }
 
-/** Localised, as every other timestamp in the app is; the ISO on hover. */
-function CreatedTime({ createdAt }: { createdAt: string }) {
-  return (
-    <time dateTime={createdAt} title={createdAt}>
-      {formatTimelineTime(createdAt)}
-    </time>
-  );
-}
-
 /**
  * The creation time a comment's own header carries, and behind it the
  * comment's `#comment-N` (T-435), narrow on purpose: the author chip, the
@@ -196,7 +187,7 @@ export function CommentHeaderMeta(
   if (props.unlinked) {
     return (
       <span className={cn(box, TEXT)} data-testid="comment-header-meta">
-        <CreatedTime createdAt={props.createdAt} />
+        <Timestamp value={props.createdAt} />
       </span>
     );
   }
@@ -259,7 +250,7 @@ function LinkedMeta({
         )}
       >{`#${anchor}`}</span>
       <span className="group-hover/meta:underline">
-        <CreatedTime createdAt={createdAt} />
+        <Timestamp value={createdAt} />
       </span>
     </Link>
   );

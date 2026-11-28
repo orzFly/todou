@@ -3,6 +3,7 @@ import { Button } from "@orz/ui/components/button";
 import { ConfirmDialog } from "@orz/ui/components/confirm-dialog";
 import { DropdownMenuItem } from "@orz/ui/components/dropdown-menu";
 import { Textarea } from "@orz/ui/components/textarea";
+import { Timestamp } from "@orz/ui/components/timestamp";
 import { Link } from "@tanstack/react-router";
 import { actionTextProblem, isHidden } from "@todou/shared";
 import {
@@ -34,7 +35,6 @@ import { useQuoteTarget } from "@/components/timeline/quote-reply.tsx";
 import { inlineActionSource } from "@/lib/action-text.ts";
 import { commentAnchor } from "@/lib/timeline-anchors.ts";
 import {
-  formatTimelineTime,
   TIMELINE_ROW_NARROW,
   TIMELINE_TIME_NARROW,
 } from "@/lib/timeline-time.ts";
@@ -50,7 +50,7 @@ const TIME = cn(
  * to the sentence's first baseline (T-705). Set as a 12px line the time
  * carries a higher baseline than a 20px line of 14px text, and lining the two
  * up pushed the box, and with it the row, three pixels down. Set as the
- * sentence's line with only the `<time>` drawn small, it sits on that line's
+ * sentence's line with only the timestamp drawn small, it sits on that line's
  * baseline, as `TIMELINE_TIME_NARROW` does for the float.
  */
 const TIME_ON_FIRST_LINE = "sm:text-sm sm:leading-5 sm:*:text-xs";
@@ -102,11 +102,7 @@ export function ActionItem({
     save.mutate({ ...target, body: draft.trim() });
   };
 
-  const time = (
-    <time dateTime={comment.created_at} title={comment.created_at}>
-      {formatTimelineTime(comment.created_at)}
-    </time>
-  );
+  const time = <Timestamp value={comment.created_at} />;
 
   // Below sm, EventRow's inline flow element for element. From sm up an event
   // is one truncated line, but an action is a sentence somebody wrote, up to

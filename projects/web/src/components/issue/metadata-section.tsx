@@ -1,5 +1,6 @@
 import { Button } from "@orz/ui/components/button";
 import { Skeleton } from "@orz/ui/components/skeleton";
+import { Timestamp } from "@orz/ui/components/timestamp";
 import { useQuery } from "@tanstack/react-query";
 import { PencilIcon } from "lucide-react";
 import { useRef, useState } from "react";
@@ -8,29 +9,6 @@ import { useCan } from "@/api/queries.ts";
 import { MetadataDialog } from "@/components/issue/metadata-dialog.tsx";
 import { SidebarSection } from "@/components/issue/sidebar-section.tsx";
 import { LoadFailure } from "@/components/shared/load-failure.tsx";
-
-/**
- * A compact age, because the sidebar column is 240px wide and a locale
- * timestamp does not fit beside a name and a count. The exact moment is on
- * the `title`, which is where the rest of the app puts it too.
- *
- * Local to this surface on purpose: nothing else in the web app renders a
- * relative time, and one component needing one is not a reason to declare a
- * house style for it.
- */
-export function compactAge(iso: string, now: number = Date.now()): string {
-  const seconds = Math.max(0, Math.round((now - Date.parse(iso)) / 1000));
-  if (seconds < 60) return `${seconds}s ago`;
-  const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.round(hours / 24);
-  if (days < 30) return `${days}d ago`;
-  const months = Math.round(days / 30);
-  if (months < 12) return `${months}mo ago`;
-  return `${Math.round(months / 12)}y ago`;
-}
 
 /**
  * The "Metadata" sidebar section (T-282): one line per namespace, and the
@@ -124,12 +102,13 @@ export function MetadataSection({
               <span className="shrink-0 text-xs text-muted-foreground">
                 {group.entries.length}
               </span>
-              <span
-                className="ml-auto shrink-0 text-[10.5px] text-muted-foreground"
-                title={group.updatedAt}
-              >
-                {compactAge(group.updatedAt)}
-              </span>
+              {/* Relative, because the column is 240px wide and a date and
+                  time do not fit beside a name and a count. */}
+              <Timestamp
+                value={group.updatedAt}
+                format="relative"
+                className="ml-auto shrink-0 text-ui-xs text-muted-foreground"
+              />
             </span>
           ))}
         </button>

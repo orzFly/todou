@@ -1,3 +1,4 @@
+import { formatTimestamp } from "@orz/ui/components/timestamp";
 import { QueryClientProvider } from "@tanstack/react-query";
 import {
   createMemoryHistory,
@@ -16,7 +17,6 @@ import {
   CommentItem,
   type Viewer,
 } from "../src/components/timeline/comment-item.tsx";
-import { formatTimelineTime } from "../src/lib/timeline-time.ts";
 import {
   expectHeaderMeta,
   expectSplitHeader,
@@ -121,9 +121,11 @@ describe("a timeline comment's own header (T-435)", () => {
       expect(found.stamp).toBeDefined();
       return found;
     });
-    expect(stamp?.textContent).toBe(formatTimelineTime(CREATED));
-    expect(stamp?.textContent).not.toBe(formatTimelineTime(EDITED));
-    expect(stamp?.getAttribute("datetime")).toBe(CREATED);
+    expect(stamp?.textContent).toBe(formatTimestamp(CREATED));
+    expect(stamp?.textContent).not.toBe(formatTimestamp(EDITED));
+    expect(stamp?.getAttribute("datetime")).toBe(
+      new Date(CREATED).toISOString(),
+    );
     // The edited marker keeps its own place beside the meta.
     expect(view.container.textContent).toContain("edited");
   });

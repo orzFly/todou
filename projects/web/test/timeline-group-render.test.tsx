@@ -1,3 +1,4 @@
+import { formatTimestamp } from "@orz/ui/components/timestamp";
 import { QueryClient } from "@tanstack/react-query";
 import { fireEvent, waitFor } from "@testing-library/react";
 import type {
@@ -36,7 +37,6 @@ import { specCommentsQuery } from "../src/api/spec.ts";
 import { EventGroup } from "../src/components/timeline/event-group.tsx";
 import { EventRow } from "../src/components/timeline/event-row.tsx";
 import type { GroupFold } from "../src/components/timeline/group-events.ts";
-import { formatTimelineTime } from "../src/lib/timeline-time.ts";
 import { renderWithProviders } from "./render.tsx";
 
 const bot: UserRef = {
@@ -596,8 +596,11 @@ describe("EventGroup", () => {
       `a[href*="event-${first.id}"]`,
     ) as HTMLAnchorElement | null;
     expect(stamp).toBeTruthy();
-    expect(stamp?.title).toBe(`${first.created_at} – ${last.created_at}`);
-    expect(stamp?.textContent).toBe(formatTimelineTime(first.created_at));
+    // The first event's time; its `<time>` carries the full instant, and the
+    // link adds no title of its own (T-800).
+    expect(stamp?.title).toBe("");
+    expect(stamp?.textContent).toBe(formatTimestamp(first.created_at));
+    expect(stamp?.querySelector("time")?.title).toBeTruthy();
   });
 
   it("renders references as a resident block list, no expander (T-99)", async () => {
@@ -663,11 +666,11 @@ describe("EventGroup", () => {
     expect(issueLink?.querySelector("[data-comment-author]")).toBeNull();
     expect(issueLink?.querySelector("svg")).not.toBeNull();
 
-    // Header stamp: first event's permalink, range tooltip.
+    // Header stamp: the first event's permalink and time.
     const stamp = container.querySelector(
       `a[href*="event-${first.id}"]`,
     ) as HTMLAnchorElement | null;
-    expect(stamp?.title).toBe(`${first.created_at} – ${last.created_at}`);
+    expect(stamp?.textContent).toBe(formatTimestamp(first.created_at));
   });
 
   it("renders a lone reference through the same block list (T-99)", async () => {
@@ -702,11 +705,10 @@ describe("EventGroup", () => {
     expect(link.getAttribute("href")).toBe(
       "/projects/todou/issues/7#comment-42",
     );
-    // A single event needs no range — the stamp tooltip is its timestamp.
     const stamp = container.querySelector(
       `a[href*="event-${only.id}"]`,
     ) as HTMLAnchorElement | null;
-    expect(stamp?.title).toBe(only.created_at);
+    expect(stamp?.textContent).toBe(formatTimestamp(only.created_at));
   });
 
   it("points each source at its own project (T-256)", async () => {

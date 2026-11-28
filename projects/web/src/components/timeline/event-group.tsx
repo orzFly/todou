@@ -1,4 +1,5 @@
 import { cn } from "@orz/ui";
+import { Timestamp } from "@orz/ui/components/timestamp";
 import { Link } from "@tanstack/react-router";
 import type { Label, TimelineEvent } from "@todou/shared";
 import {
@@ -47,7 +48,6 @@ import {
 } from "@/components/timeline/use-event-entities.ts";
 import { eventAnchor } from "@/lib/timeline-anchors.ts";
 import {
-  formatTimelineTime,
   TIMELINE_ROW_NARROW,
   TIMELINE_TIME_NARROW,
 } from "@/lib/timeline-time.ts";
@@ -371,8 +371,7 @@ function ListGroup({
 }) {
   const returnState = useReturnLinkState();
   const first = events[0];
-  const last = events[events.length - 1];
-  if (!first || !last) return null;
+  if (!first) return null;
   const faded = dim ? "text-muted-foreground/60" : undefined;
 
   return (
@@ -411,15 +410,8 @@ function ListGroup({
             "shrink-0 text-xs whitespace-nowrap text-muted-foreground/70 hover:underline",
             TIMELINE_TIME_NARROW,
           )}
-          title={
-            first === last
-              ? first.created_at
-              : `${first.created_at} – ${last.created_at}`
-          }
         >
-          <time dateTime={first.created_at}>
-            {formatTimelineTime(first.created_at)}
-          </time>
+          <Timestamp value={first.created_at} />
         </Link>
       </div>
       <ul className={cn("ml-7 text-sm text-muted-foreground", faded)}>
@@ -848,8 +840,7 @@ function CollapsedGroup({
   const returnState = useReturnLinkState();
 
   const first = events[0];
-  const last = events[events.length - 1];
-  if (!first || !last) return null;
+  if (!first) return null;
 
   const summary = summarize(family, events, entities);
   const dim = summary.dim ? "text-muted-foreground/60" : undefined;
@@ -913,11 +904,8 @@ function CollapsedGroup({
             "shrink-0 text-xs whitespace-nowrap text-muted-foreground/70 hover:underline",
             TIMELINE_TIME_NARROW,
           )}
-          title={`${first.created_at} – ${last.created_at}`}
         >
-          <time dateTime={first.created_at}>
-            {formatTimelineTime(first.created_at)}
-          </time>
+          <Timestamp value={first.created_at} />
         </Link>
       </div>
       {open && (

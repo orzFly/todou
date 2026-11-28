@@ -1,12 +1,13 @@
 import { Badge } from "@orz/ui/components/badge";
 import { Button } from "@orz/ui/components/button";
 import { ConfirmDialog } from "@orz/ui/components/confirm-dialog";
+import { Timestamp } from "@orz/ui/components/timestamp";
 import { useMediaQuery } from "@orz/ui/hooks/use-media-query";
 import type { IssueMetadataEntry } from "@todou/shared";
 import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import type { ReactNode } from "react";
 import { useState } from "react";
-import { compactAge } from "@/components/issue/metadata-section.tsx";
+import { UserChip } from "@/components/shared/user-chip.tsx";
 import { SM_UP } from "@/lib/breakpoints.ts";
 
 /**
@@ -204,11 +205,9 @@ function BrowseRow({
   const [expanded, setExpanded] = useState(false);
   const folded = isLong(entry.value) && !expanded;
   const meta = (
-    <span
-      className="block truncate"
-      title={`${entry.updated_by.display_name} · ${entry.updated_at}`}
-    >
-      {entry.updated_by.display_name} · {compactAge(entry.updated_at)}
+    <span className="block truncate">
+      <UserChip user={entry.updated_by} nameClassName="text-xs" /> ·{" "}
+      <Timestamp value={entry.updated_at} format="relative" />
     </span>
   );
   const actions = canWrite && (

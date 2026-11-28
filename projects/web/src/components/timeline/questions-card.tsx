@@ -2,6 +2,7 @@ import { Badge } from "@orz/ui/components/badge";
 import { Button } from "@orz/ui/components/button";
 import { ConfirmDialog } from "@orz/ui/components/confirm-dialog";
 import { Skeleton } from "@orz/ui/components/skeleton";
+import { Timestamp } from "@orz/ui/components/timestamp";
 import {
   holdRevealed,
   revealBlock,
@@ -42,7 +43,6 @@ import { UserChip } from "@/components/shared/user-chip.tsx";
 import type { Target } from "@/components/timeline/comment-item.tsx";
 import { useTimelineSettlement } from "@/components/timeline/timeline-answers.tsx";
 import { useRefCompletion } from "@/lib/editor/ref-completion.ts";
-import { formatTimelineTime } from "@/lib/timeline-time.ts";
 import { documentPip, useDocumentPip } from "@/lib/use-document-pip.ts";
 
 type Draft = { selected: Set<number>; other: string; declined: boolean };
@@ -330,11 +330,7 @@ function SettledCard({
 }
 
 function SettledAt({ at }: { at: string }) {
-  return (
-    <span className="whitespace-nowrap" title={at}>
-      <time dateTime={at}>{formatTimelineTime(at)}</time>
-    </span>
-  );
+  return <Timestamp value={at} className="whitespace-nowrap" />;
 }
 
 function AnswerForm({

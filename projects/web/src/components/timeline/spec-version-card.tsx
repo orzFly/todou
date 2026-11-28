@@ -1,5 +1,6 @@
 import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
+import { Timestamp } from "@orz/ui/components/timestamp";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { SpecPushedPayload } from "@todou/shared";
@@ -20,7 +21,6 @@ import {
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
 import { UserChip } from "@/components/shared/user-chip.tsx";
 import { diffstatCells, type SpecFileStat } from "@/lib/spec-version-stats.ts";
-import { formatTimelineTime } from "@/lib/timeline-time.ts";
 
 const CHANGE_BADGE: Record<
   SpecFileStat["change"],
@@ -315,12 +315,7 @@ function SpecVersionCardBody({
             {"Withdrawn by "}
             <UserChip user={withdrawal.actor} nameClassName="text-xs" />
             {" · "}
-            <time
-              dateTime={withdrawal.created_at}
-              title={withdrawal.created_at}
-            >
-              {formatTimelineTime(withdrawal.created_at)}
-            </time>
+            <Timestamp value={withdrawal.created_at} />
             {withdrawal.reason !== null && (
               <>
                 {" — "}

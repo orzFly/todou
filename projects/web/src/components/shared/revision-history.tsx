@@ -10,6 +10,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@orz/ui/components/popover";
+import { Timestamp } from "@orz/ui/components/timestamp";
 import { Toggle } from "@orz/ui/components/toggle";
 import { hashKey, useQuery } from "@tanstack/react-query";
 import type { Revision, RevisionPage } from "@todou/shared";
@@ -164,14 +165,10 @@ function KeyedRevisionHistory({
                       context={revision.agent_context}
                       className="shrink self-center"
                     />
-                    <span
+                    <Timestamp
+                      value={revision.created_at}
                       className="ml-auto shrink-0 text-xs text-muted-foreground/70"
-                      title={revision.created_at}
-                    >
-                      <time dateTime={revision.created_at}>
-                        {new Date(revision.created_at).toLocaleString()}
-                      </time>
-                    </span>
+                    />
                   </button>
                 ))
               )}

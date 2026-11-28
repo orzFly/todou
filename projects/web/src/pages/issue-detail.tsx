@@ -2,6 +2,7 @@ import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
 import { Input } from "@orz/ui/components/input";
 import { Skeleton } from "@orz/ui/components/skeleton";
+import { Timestamp } from "@orz/ui/components/timestamp";
 import { useScrollInsets } from "@orz/ui/hooks/scroll-insets";
 import { useMediaQuery } from "@orz/ui/hooks/use-media-query";
 import { useDirtySource } from "@orz/ui/lib/unsaved-guard";
@@ -335,13 +336,10 @@ function TrashBanner({ slug, issue }: { slug: string; issue: Issue }) {
       <span>
         In the trash — deleted by {by}
         {issue.deleted_at && (
-          <span title={issue.deleted_at}>
+          <>
             {" "}
-            on{" "}
-            <time dateTime={issue.deleted_at}>
-              {new Date(issue.deleted_at).toLocaleString()}
-            </time>
-          </span>
+            on <Timestamp value={issue.deleted_at} />
+          </>
         )}
         .
       </span>

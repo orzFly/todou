@@ -1,3 +1,4 @@
+import { formatTimestamp } from "@orz/ui/components/timestamp";
 import { waitFor } from "@testing-library/react";
 import {
   type IssueListItem,
@@ -129,8 +130,8 @@ describe("comment permalinks in the timeline", () => {
       return found[0];
     });
     const time = link.querySelector("time");
-    expect(time?.textContent).toContain("2026");
-    expect(time?.getAttribute("datetime")).toBe("2026-08-12T00:00:00Z");
+    expect(time?.textContent).toBe(formatTimestamp("2026-08-12T00:00:00Z"));
+    expect(time?.getAttribute("datetime")).toBe("2026-08-12T00:00:00.000Z");
     expect(link.querySelector(".select-all")?.textContent).toBe("#comment-5");
     expect(view.container.querySelector("#comment-5")).not.toBeNull();
   });
