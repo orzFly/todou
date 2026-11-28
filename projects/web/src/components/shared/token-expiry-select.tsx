@@ -1,4 +1,3 @@
-import { cn } from "@orz/ui";
 import {
   Select,
   SelectContent,
@@ -28,18 +27,13 @@ export function expiresAtFrom(choice: string): string | null {
 export function TokenExpirySelect({
   value,
   onChange,
-  className,
 }: {
   value: string;
   onChange: (value: string) => void;
-  className?: string;
 }) {
   return (
     <Select value={value} onValueChange={onChange}>
-      <SelectTrigger
-        aria-label="Token expiration"
-        className={cn("w-36", className)}
-      >
+      <SelectTrigger aria-label="Token expiration" className="w-36">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

@@ -1,5 +1,7 @@
 import { Badge } from "@orz/ui/components/badge";
 import { Button } from "@orz/ui/components/button";
+import { ConfirmDialog } from "@orz/ui/components/confirm-dialog";
+import { EmptyState } from "@orz/ui/components/empty-state";
 import {
   Table,
   TableBody,
@@ -9,7 +11,7 @@ import {
   TableRow,
 } from "@orz/ui/components/table";
 import type { TokenListItem } from "@todou/shared";
-import { Trash2Icon } from "lucide-react";
+import { useState } from "react";
 import { UserChip } from "@/components/shared/user-chip.tsx";
 
 const when = (iso: string | null) =>
@@ -27,7 +29,10 @@ const narrowRow =
 const narrowCell = "@max-xl:col-start-1 @max-xl:p-0 @max-xl:whitespace-normal";
 const narrowMeta = `${narrowCell} @max-xl:before:mr-1.5 @max-xl:before:text-foreground/70`;
 
-/** Active-token listing shared by the personal and agent token managers. */
+/**
+ * Active-token listing shared by the personal and agent token managers.
+ * Revoking asks first: nothing brings a revoked token back.
+ */
 export function TokenTable({
   tokens,
   showHolder = false,
@@ -38,12 +43,16 @@ export function TokenTable({
   showHolder?: boolean;
   /** Only where tokens can carry scopes; an agent's never do. */
   showScopes?: boolean;
-  onRevoke: (token: TokenListItem) => void;
+  /** Settles once the revoke does; the dialog waits for it. */
+  onRevoke: (token: TokenListItem) => Promise<unknown>;
 }) {
+  const [confirming, setConfirming] = useState(false);
+  // Apart from `confirming`, so the dialog keeps its title while it fades out.
+  const [target, setTarget] = useState<TokenListItem | null>(null);
+  const [pending, setPending] = useState(false);
+
   if (tokens.length === 0) {
-    return (
-      <p className="py-3 text-sm text-muted-foreground">No active tokens.</p>
-    );
+    return <EmptyState title="No active tokens" className="py-6" />;
   }
   return (
     <div className="@container">
@@ -57,7 +66,7 @@ export function TokenTable({
             <TableHead>Created</TableHead>
             <TableHead>Last used</TableHead>
             <TableHead>Expires</TableHead>
-            <TableHead className="w-12" />
+            <TableHead className="w-0" />
           </TableRow>
         </TableHeader>
         <TableBody className="@max-xl:block">
@@ -108,25 +117,55 @@ export function TokenTable({
               >
                 {when(token.expires_at)}
               </TableCell>
-              <TableCell className="@max-xl:col-start-2 @max-xl:row-start-1 @max-xl:p-0">
+              <TableCell className="text-right @max-xl:col-start-2 @max-xl:row-start-1 @max-xl:p-0">
                 <Button
-                  variant="ghost"
-                  size="icon-sm"
+                  variant="destructive"
+                  size="sm"
                   // Two holders may each have a token called "cli".
                   aria-label={
                     showHolder
-                      ? `revoke ${token.name} of ${token.holder.login}`
-                      : `revoke ${token.name}`
+                      ? `Revoke ${token.name} of ${token.holder.login}…`
+                      : `Revoke ${token.name}…`
                   }
-                  onClick={() => onRevoke(token)}
+                  onClick={() => {
+                    setTarget(token);
+                    setConfirming(true);
+                  }}
                 >
-                  <Trash2Icon className="size-4" />
+                  Revoke…
                 </Button>
               </TableCell>
             </TableRow>
           ))}
         </TableBody>
       </Table>
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title={
+          target === null
+            ? ""
+            : showHolder
+              ? `Revoke ${target.name} of @${target.holder.login}?`
+              : `Revoke ${target.name}?`
+        }
+        description="Anything that signs in with it stops working at once. A revoked token cannot be restored."
+        confirmLabel="Revoke"
+        destructive
+        pending={pending}
+        onConfirm={() => {
+          if (target === null) return;
+          setPending(true);
+          // A failure is the caller's to toast; either way the question has
+          // been answered.
+          onRevoke(target)
+            .catch(() => {})
+            .finally(() => {
+              setPending(false);
+              setConfirming(false);
+            });
+        }}
+      />
     </div>
   );
 }

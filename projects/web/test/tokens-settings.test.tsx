@@ -21,7 +21,6 @@ import {
   agentsQuery,
   api,
   meQuery,
-  myTokensQuery,
   projectsQuery,
 } from "../src/api/queries.ts";
 import { router } from "../src/router.tsx";
@@ -126,6 +125,20 @@ const page = async () =>
     ).closest("div.space-y-10") as HTMLElement,
   );
 
+const segment = (view: Awaited<ReturnType<typeof page>>, name: string) =>
+  view.getByRole("button", { name });
+
+/** The three subtitles that defined a token (T-799 deleted them). */
+const SUBTITLES =
+  /Tokens act as you|acts as its agent, not as you|acts as its holder/;
+
+/** Asks before revoking: the row's button, then the dialog's. */
+async function revokeVia(view: Awaited<ReturnType<typeof page>>, row: string) {
+  fireEvent.click(await view.findByRole("button", { name: row }));
+  const dialog = within(await screen.findByRole("dialog"));
+  fireEvent.click(dialog.getByRole("button", { name: "Revoke" }));
+}
+
 const rowNames = (view: Awaited<ReturnType<typeof page>>) =>
   view
     .getAllByRole("row")
@@ -143,48 +156,69 @@ describe("personal tokens by holder (T-560)", () => {
     mountAt("/settings/tokens");
     const view = await page();
     await waitFor(() =>
-      expect(view.getByRole("link", { name: "User 1" })).toBeTruthy(),
+      expect(segment(view, "User 1").getAttribute("aria-pressed")).toBe("true"),
     );
     expect(view.queryByRole("columnheader", { name: "Holder" })).toBeNull();
     const rows = rowNames(view);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toContain("td_11");
-    expect(view.getByText(/Tokens act as you over the REST API/)).toBeTruthy();
+    expect(view.queryByText(SUBTITLES)).toBeNull();
   });
 
   it("an unknown ?holder= falls back to User", async () => {
     mountAt("/settings/tokens?holder=everyone");
     const view = await page();
     await waitFor(() =>
-      expect(
-        view.getByRole("link", { name: "User 1" }).getAttribute("aria-current"),
-      ).toBe("page"),
+      expect(segment(view, "User 1").getAttribute("aria-pressed")).toBe("true"),
     );
     expect(view.queryByRole("columnheader", { name: "Holder" })).toBeNull();
     const rows = rowNames(view);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toContain("td_11");
-    expect(view.getByText(/Tokens act as you over the REST API/)).toBeTruthy();
   });
 
-  it("each segment is a link to its own address, exactly one current", async () => {
+  it("is one segmented control whose pressed segment a screen reader hears", async () => {
     mountAt("/settings/tokens?holder=agents");
     const view = await page();
-    const links = await waitFor(() => {
+    const group = await view.findByRole("group", { name: "Token holder" });
+    const pressed = await waitFor(() => {
       const found = ["User 1", "Agents 2", "All 3"].map((name) =>
-        view.getByRole("link", { name }),
+        within(group).getByRole("button", { name }),
       );
-      expect(found[1]?.getAttribute("aria-current")).toBe("page");
+      expect(found[1]?.getAttribute("aria-pressed")).toBe("true");
       return found;
     });
-    expect(links.map((l) => l.getAttribute("href"))).toEqual([
-      "/settings/tokens",
-      "/settings/tokens?holder=agents",
-      "/settings/tokens?holder=all",
+    expect(pressed.map((b) => b.getAttribute("aria-pressed"))).toEqual([
+      "false",
+      "true",
+      "false",
     ]);
-    expect(
-      links.filter((l) => l.getAttribute("aria-current") === "page"),
-    ).toHaveLength(1);
+  });
+
+  it("writes ?holder= in place, leaving no history entry per flip", async () => {
+    mountAt("/settings/tokens");
+    const view = await page();
+    await waitFor(() =>
+      expect(segment(view, "User 1").getAttribute("aria-pressed")).toBe("true"),
+    );
+    const entries = window.history.length;
+
+    fireEvent.click(segment(view, "All 3"));
+    await waitFor(() => expect(window.location.search).toBe("?holder=all"));
+    await waitFor(() => expect(rowNames(view)).toHaveLength(3));
+    fireEvent.click(segment(view, "User 1"));
+    await waitFor(() => expect(window.location.search).toBe(""));
+    expect(window.history.length).toBe(entries);
+  });
+
+  it("has a level-one heading and no subtitle under it", async () => {
+    mountAt("/settings/tokens?holder=all");
+    const view = await page();
+    const heading = view.getByRole("heading", { level: 1 });
+    expect(heading.className).toContain("font-heading");
+    expect(heading.className).toContain("text-title");
+    await waitFor(() => expect(rowNames(view)).toHaveLength(3));
+    expect(view.queryByText(SUBTITLES)).toBeNull();
   });
 
   it("Agents shows only agents' tokens, each with its holder", async () => {
@@ -198,7 +232,6 @@ describe("personal tokens by holder (T-560)", () => {
     expect(rows[0]).toContain("bot-one");
     expect(rows[1]).toContain("bot-two");
     expect(rows.join()).not.toContain("td_11");
-    expect(view.getByText(/acts as its agent, not as you/)).toBeTruthy();
   });
 
   it("loads every row with one holder=all request, never per agent", async () => {
@@ -219,15 +252,45 @@ describe("personal tokens by holder (T-560)", () => {
     const revokeMine = vi.spyOn(api, "revokeMyToken").mockResolvedValue();
     const view = await page();
 
-    fireEvent.click(
-      await view.findByRole("button", { name: "revoke cli of bot-one" }),
-    );
+    await revokeVia(view, "Revoke cli of bot-one…");
     await waitFor(() => expect(revokeAgent).toHaveBeenCalledWith(7, 12));
     expect(revokeMine).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
-    fireEvent.click(view.getByRole("button", { name: "revoke cli of user" }));
+    await revokeVia(view, "Revoke cli of user…");
     await waitFor(() => expect(revokeMine).toHaveBeenCalledWith(11));
     expect(revokeAgent).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks before revoking, names the token, and sends nothing on Cancel", async () => {
+    mountAt("/settings/tokens?holder=agents");
+    const revokeAgent = vi
+      .spyOn(api, "revokeAgentToken")
+      .mockResolvedValue(undefined);
+    const view = await page();
+
+    fireEvent.click(
+      await view.findByRole("button", { name: "Revoke ci of bot-two…" }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Revoke ci of @bot-two?",
+    });
+    expect(dialog.textContent).toContain(
+      "Anything that signs in with it stops working at once. A revoked token cannot be restored.",
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(revokeAgent).not.toHaveBeenCalled();
+  });
+
+  it("names my own token without a holder on User", async () => {
+    mountAt("/settings/tokens");
+    vi.spyOn(api, "revokeMyToken").mockResolvedValue();
+    const view = await page();
+    fireEvent.click(await view.findByRole("button", { name: "Revoke cli…" }));
+    expect(
+      await screen.findByRole("dialog", { name: "Revoke cli?" }),
+    ).toBeTruthy();
   });
 
   it("issues for an agent through the agent endpoint", async () => {
@@ -245,7 +308,7 @@ describe("personal tokens by holder (T-560)", () => {
 
     fireEvent.click(await view.findByRole("button", { name: /^Issue for/ }));
     fireEvent.click(await screen.findByRole("option", { name: /@bot-two/ }));
-    fireEvent.change(view.getByPlaceholderText("Token name (e.g. cli, ci)"), {
+    fireEvent.change(view.getByRole("textbox", { name: "Name" }), {
       target: { value: "deploy" },
     });
     fireEvent.click(view.getByRole("button", { name: "Issue token" }));
@@ -279,7 +342,7 @@ describe("personal tokens by holder (T-560)", () => {
     mountAt("/settings/tokens?holder=agents", [], [MINE]);
     const view = await page();
     await waitFor(() => expect(rowNames(view)).toHaveLength(1));
-    expect(view.queryByRole("link", { name: /^User/ })).toBeNull();
+    expect(view.queryByRole("group", { name: "Token holder" })).toBeNull();
     expect(view.queryByRole("button", { name: /^Issue for/ })).toBeNull();
   });
 });
@@ -330,9 +393,11 @@ describe("token scopes (T-693)", () => {
     const dialog = within(
       await screen.findByRole("dialog", { name: "Token created" }),
     );
-    expect(dialog.getByText("x-todou-act-as: <agent login>")).toBeTruthy();
-    // Reset for the next token, once the reveal is dismissed.
-    fireEvent.click(dialog.getByRole("button", { name: "Close" }));
+    expect(dialog.getByTestId("token-plaintext").textContent).toBe(
+      "todou_pat_fallback",
+    );
+    // Reset for the next token, once the plaintext is dismissed.
+    fireEvent.click(dialog.getByRole("button", { name: "Done" }));
     await waitFor(() => {
       expect(scopeBox(view, "agents:act")).not.toBeNull();
       expect(ticked(scopeBox(view, "agents:act"))).toBe(false);
@@ -387,9 +452,14 @@ describe("token scopes (T-693)", () => {
     );
 
     // Back on myself, the earlier tick did not survive the detour.
-    fireEvent.keyDown(document.activeElement ?? document.body, {
-      key: "Escape",
-    });
+    fireEvent.click(
+      within(
+        await screen.findByRole("dialog", {
+          name: "Token created for @bot-two",
+        }),
+      ).getByRole("button", { name: "Done" }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     fireEvent.click(view.getByRole("button", { name: /^Issue for/ }));
     fireEvent.click(await screen.findByRole("option", { name: /@user/ }));
     await waitFor(() => {

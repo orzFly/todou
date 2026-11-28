@@ -1,23 +1,21 @@
-import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from "@orz/ui/components/dialog";
+import { EmptyState } from "@orz/ui/components/empty-state";
 import { Input } from "@orz/ui/components/input";
 import { Label } from "@orz/ui/components/label";
+import { List, ListItem } from "@orz/ui/components/list";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@orz/ui/components/table";
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@orz/ui/components/segmented-control";
 import {
   useMutation,
   useQueryClient,
@@ -57,22 +55,20 @@ export function AgentsSettingsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-semibold">Agents</h1>
-        </div>
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="font-heading text-title font-semibold">Agents</h1>
         <CreateAgentDialog />
       </div>
       {agents.data.length === 0 ? (
-        <div className="rounded-lg border border-dashed p-10 text-center text-muted-foreground">
-          No agents yet. Build one to help dig the potatoes 🤖🥔
-        </div>
+        <EmptyState title="No agents yet">
+          Build one to help dig the potatoes 🤖🥔
+        </EmptyState>
       ) : (
         <div className="space-y-4">
-          <AgentStateSegment
-            counts={{ active: active.length, deactivated: deactivated.length }}
-            active={segment}
-            onSelect={(next) =>
+          <SegmentedControl
+            aria-label="Agent state"
+            value={segment}
+            onValueChange={(next) =>
               navigate({
                 to: ".",
                 // Active is the default, so it maps to a clean URL.
@@ -81,32 +77,35 @@ export function AgentsSettingsPage() {
                 replace: true,
               })
             }
-          />
+            className="w-fit"
+          >
+            <SegmentedControlItem value="active">
+              <PowerIcon />
+              Active {active.length}
+            </SegmentedControlItem>
+            <SegmentedControlItem value="deactivated">
+              <PowerOffIcon />
+              Deactivated {deactivated.length}
+            </SegmentedControlItem>
+          </SegmentedControl>
           {shown.length === 0 ? (
-            <div className="rounded-lg border border-dashed p-10 text-center text-muted-foreground">
-              {segment === "deactivated"
-                ? "No deactivated agents. Disabling an agent revokes its tokens and moves it here."
-                : "No active agents."}
-            </div>
+            segment === "deactivated" ? (
+              <EmptyState title="No deactivated agents">
+                Disabling an agent revokes its tokens and moves it here.
+              </EmptyState>
+            ) : (
+              <EmptyState title="No active agents" />
+            )
           ) : (
             <>
               <AgentProjectsNotice />
-              <div className="rounded-lg border">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead className="w-[45%]">Agent</TableHead>
-                      <TableHead>Projects</TableHead>
-                      <TableHead className="w-10" />
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {shown.map((agent) => (
-                      <AgentRow key={agent.id} agent={agent} />
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
+              <List purpose="collection" framed className="@container">
+                <ul>
+                  {shown.map((agent) => (
+                    <AgentRow key={agent.id} agent={agent} />
+                  ))}
+                </ul>
+              </List>
             </>
           )}
         </div>
@@ -115,84 +114,32 @@ export function AgentsSettingsPage() {
   );
 }
 
-function AgentStateSegment({
-  counts,
-  active,
-  onSelect,
-}: {
-  counts: { active: number; deactivated: number };
-  active: AgentSegment;
-  onSelect: (segment: AgentSegment) => void;
-}) {
-  const seg = (selected: boolean) =>
-    cn(
-      "flex h-8 cursor-pointer items-center gap-1.5 border-l px-2.5 text-sm first:border-l-0",
-      selected
-        ? "bg-muted font-semibold text-foreground"
-        : "text-muted-foreground hover:text-foreground",
-    );
-  return (
-    <div className="inline-flex overflow-hidden rounded-md border">
-      <button
-        type="button"
-        className={seg(active === "active")}
-        onClick={() => onSelect("active")}
-      >
-        <PowerIcon className="size-4" />
-        Active {counts.active}
-      </button>
-      <button
-        type="button"
-        className={seg(active === "deactivated")}
-        onClick={() => onSelect("deactivated")}
-      >
-        <PowerOffIcon className="size-4" />
-        Deactivated {counts.deactivated}
-      </button>
-    </div>
-  );
-}
-
 /**
- * The whole row goes to the agent's page. Only the first cell's link is in
- * the tab order and the accessibility tree; the other two are the same
- * destination, there so that a click or a middle-click anywhere on the row
- * behaves like one on a link.
+ * The whole row is one link to the agent's page, so its name, its projects
+ * and a middle click anywhere on it all go the same place.
  */
 function AgentRow({ agent }: { agent: Agent }) {
-  const to = "/settings/agents/$login";
-  const params = { login: agent.login };
-  const cellLink = "flex min-h-12 items-center px-2 py-2";
   return (
-    <TableRow>
-      <TableCell className="p-0">
-        <Link to={to} params={params} className={cellLink}>
-          <UserChip user={agent} showLogin link={false} />
-        </Link>
-      </TableCell>
-      <TableCell className="max-w-0 p-0">
+    <ListItem asChild>
+      <li>
         <Link
-          to={to}
-          params={params}
-          className={cellLink}
-          tabIndex={-1}
-          aria-hidden
+          to="/settings/agents/$login"
+          params={{ login: agent.login }}
+          className="flex min-h-12 items-center gap-3 px-3 py-2 outline-none focus-visible:focus-ring-inset"
         >
-          <AgentProjectsSummary agent={agent} />
+          <span className="min-w-0 flex-1 basis-0">
+            <UserChip user={agent} showLogin link={false} />
+          </span>
+          <span className="flex min-w-0 flex-1 basis-0">
+            <AgentProjectsSummary agent={agent} />
+          </span>
+          <ChevronRightIcon
+            aria-hidden
+            className="size-4 shrink-0 text-muted-foreground"
+          />
         </Link>
-      </TableCell>
-      <TableCell className="p-0">
-        <Link
-          to={to}
-          params={params}
-          className={cn(cellLink, "justify-end text-muted-foreground")}
-          tabIndex={-1}
-          aria-hidden
-        >
-          <ChevronRightIcon className="size-4" />
-        </Link>
-      </TableCell>
-    </TableRow>
+      </li>
+    </ListItem>
   );
 }
 
@@ -201,15 +148,20 @@ function CreateAgentDialog() {
   const [login, setLogin] = useState("");
   const [displayName, setDisplayName] = useState("");
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
 
   const create = useMutation({
     mutationFn: () =>
       api.createAgent({ login, display_name: displayName || login }),
-    onSuccess: () => {
+    onSuccess: (agent) => {
       queryClient.invalidateQueries({ queryKey: ["agents"] });
       setOpen(false);
       setLogin("");
       setDisplayName("");
+      navigate({
+        to: "/settings/agents/$login",
+        params: { login: agent.login },
+      });
     },
     onError: (error) => toast.error(error.message),
   });
@@ -253,6 +205,11 @@ function CreateAgentDialog() {
             />
           </div>
           <DialogFooter>
+            <DialogClose asChild>
+              <Button type="button" variant="outline">
+                Cancel
+              </Button>
+            </DialogClose>
             <Button type="submit" disabled={create.isPending}>
               Create agent
             </Button>

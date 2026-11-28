@@ -22,7 +22,16 @@ import { AgentsSettingsPage } from "../src/pages/agents-settings.tsx";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 import { expectVisible } from "./visibility.ts";
 
-afterEach(() => vi.restoreAllMocks());
+vi.mock("sonner", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }),
+}));
+const { toast } = await import("sonner");
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.mocked(toast).mockClear();
+});
 
 const BOT: Agent = {
   id: 42,
@@ -156,16 +165,30 @@ async function failWarmMemberships(
 }
 
 function agentRow(login: string) {
-  return within(screen.getByText(`@${login}`).closest("tr") as HTMLElement);
+  return within(screen.getByText(`@${login}`).closest("li") as HTMLElement);
 }
 
+/** The agents list and the notice above it, apart from the agent's page. */
 async function tableSurface() {
-  const table = await screen.findByRole("table");
-  return within(table.closest(".space-y-4") as HTMLElement);
+  const row = await screen.findByText("@probe-bot");
+  return within(row.closest(".space-y-4") as HTMLElement);
+}
+
+/** The project icons a row of the agents list draws; the agent's is round. */
+const iconsIn = (login: string) => [
+  ...(
+    screen.getByText(`@${login}`).closest("li") as HTMLElement
+  ).querySelectorAll<HTMLElement>('[data-slot="avatar"][data-shape="square"]'),
+];
+
+/** Opens Add to project on the agent's page; its rows are options. */
+async function openAddToProject(dialog: ReturnType<typeof within>) {
+  fireEvent.click(dialog.getByRole("button", { name: "Add to project" }));
+  await waitFor(() => expect(screen.getByRole("listbox")).toBeTruthy());
 }
 
 describe("agent projects column (T-227)", () => {
-  it("keeps a legal long login in the title and requires Add to grant a project", async () => {
+  it("keeps a legal long login in the title and adds the project picked", async () => {
     const longAgent = { ...BOT, login: "a".repeat(64) };
     const setMember = vi.spyOn(api, "setMember").mockResolvedValue(undefined);
     renderPage(
@@ -181,15 +204,11 @@ describe("agent projects column (T-227)", () => {
     const dialog = await openAgentPage(longAgent.login);
     expect(dialog.getByText("read-only")).toBeTruthy();
     expect(
-      dialog.queryByRole("combobox", { name: "role in Bobland" }),
+      dialog.queryByRole("combobox", { name: "Role in Bobland" }),
     ).toBeNull();
-    fireEvent.keyDown(
-      dialog.getByRole("combobox", { name: "Project to add" }),
-      { key: "ArrowDown" },
-    );
-    fireEvent.click(await screen.findByRole("option", { name: "Beta" }));
+    await openAddToProject(dialog);
     expect(setMember).not.toHaveBeenCalled();
-    fireEvent.click(dialog.getByRole("button", { name: "Add" }));
+    fireEvent.click(await screen.findByRole("option", { name: /^Beta/ }));
     await waitFor(() =>
       expect(setMember).toHaveBeenCalledExactlyOnceWith(
         BETA.slug,
@@ -199,7 +218,7 @@ describe("agent projects column (T-227)", () => {
     );
   });
 
-  it("draws an icon per project with its role, and counts past four", async () => {
+  it("draws an icon per project, and counts past four", async () => {
     const DELTA: ProjectBrief = { id: 4, slug: "delta", name: "Delta" };
     renderPage({
       memberships: [
@@ -212,13 +231,13 @@ describe("agent projects column (T-227)", () => {
       manageable_projects: [ALPHA, BETA, GAMMA].map((p) => manageable(p)),
     });
 
-    expect(await screen.findByTitle("Alpha · admin")).toBeTruthy();
-    expect(screen.getByTitle("Beta · writer")).toBeTruthy();
-    expect(screen.getByTitle("Gamma · reader")).toBeTruthy();
-    expect(screen.getByTitle("Bobland · writer")).toBeTruthy();
+    expect(
+      await waitFor(() => agentRow("probe-bot").getByText("5 projects")),
+    ).toBeTruthy();
     // The fifth is in the count, not drawn.
-    expect(screen.queryByTitle("Delta · reporter")).toBeNull();
-    expect(agentRow("probe-bot").getByText("5 projects")).toBeTruthy();
+    expect(iconsIn("probe-bot")).toHaveLength(4);
+    // No icon carries a hover-only title (T-799): the count says it.
+    expect(iconsIn("probe-bot").filter((i) => i.title !== "")).toEqual([]);
   });
 
   it("names the project when there is only one", async () => {
@@ -227,8 +246,10 @@ describe("agent projects column (T-227)", () => {
       manageable_projects: [manageable(ALPHA)],
     });
 
-    expect(await screen.findByTitle("Alpha · writer")).toBeTruthy();
-    expect(agentRow("probe-bot").getByText("Alpha")).toBeTruthy();
+    expect(
+      await waitFor(() => agentRow("probe-bot").getByText("Alpha")),
+    ).toBeTruthy();
+    expect(iconsIn("probe-bot")).toHaveLength(1);
   });
 
   it("says so when the agent is in no project", async () => {
@@ -253,24 +274,13 @@ describe("agent projects column (T-227)", () => {
     const hrefsIn = (login: string) =>
       [
         ...(
-          screen.getByText(`@${login}`).closest("tr") as HTMLElement
+          screen.getByText(`@${login}`).closest("li") as HTMLElement
         ).querySelectorAll("a"),
       ].map((a) => a.getAttribute("href"));
 
-    expect(hrefsIn("probe-bot")).toEqual(
-      Array(3).fill("/settings/agents/probe-bot"),
-    );
-    expect(hrefsIn("other-bot")).toEqual(
-      Array(3).fill("/settings/agents/other-bot"),
-    );
-    // One stop per row for keyboard and screen-reader users.
-    const focusable = (login: string) =>
-      [
-        ...(
-          screen.getByText(`@${login}`).closest("tr") as HTMLElement
-        ).querySelectorAll("a"),
-      ].filter((a) => a.tabIndex >= 0 || !a.hasAttribute("aria-hidden"));
-    expect(focusable("probe-bot")).toHaveLength(1);
+    // One link per row: one stop for keyboard and screen-reader users.
+    expect(hrefsIn("probe-bot")).toEqual(["/settings/agents/probe-bot"]);
+    expect(hrefsIn("other-bot")).toEqual(["/settings/agents/other-bot"]);
   });
 
   it("degrades to a dash when the endpoint fails, without taking the page down", async () => {
@@ -293,16 +303,19 @@ describe("agent projects column (T-227)", () => {
       },
       [BOT, OTHER_BOT],
     );
-    const table = await screen.findByRole("table");
-    const tableSurface = within(table.closest(".space-y-4") as HTMLElement);
+    const tableSurface = within(
+      (await screen.findByText("@probe-bot")).closest(
+        ".space-y-4",
+      ) as HTMLElement,
+    );
     const probeRow = within(
-      screen.getByText("@probe-bot").closest("tr") as HTMLElement,
+      screen.getByText("@probe-bot").closest("li") as HTMLElement,
     );
     const otherRow = within(
-      screen.getByText("@other-bot").closest("tr") as HTMLElement,
+      screen.getByText("@other-bot").closest("li") as HTMLElement,
     );
-    expect(probeRow.getByTitle("Alpha · admin")).toBeTruthy();
-    expect(otherRow.getByTitle("Alpha · admin")).toBeTruthy();
+    await waitFor(() => expect(probeRow.getByText("Alpha")).toBeTruthy());
+    expect(otherRow.getByText("Alpha")).toBeTruthy();
     await waitFor(() =>
       expect(
         client.getQueryState(agentMembershipsQuery.queryKey)?.fetchStatus,
@@ -327,10 +340,10 @@ describe("agent projects column (T-227)", () => {
       ),
     );
 
-    // Both rows have an identical badge: a badge in the other row cannot
-    // accidentally satisfy the assertion for probe-bot.
-    expectVisible(probeRow.getByTitle("Alpha · admin"));
-    expectVisible(otherRow.getByTitle("Alpha · admin"));
+    // Both rows name the same project: one row's cannot accidentally
+    // satisfy the assertion for the other.
+    expectVisible(probeRow.getByText("Alpha"));
+    expectVisible(otherRow.getByText("Alpha"));
     const notice = await tableSurface.findByRole("status");
     expect(notice.textContent).toMatch(/Couldn't refresh.*projects/i);
     expect(notice.textContent).toContain("memberships temporarily unavailable");
@@ -354,7 +367,7 @@ describe("agent projects column (T-227)", () => {
     const dialog = await openAgentPage();
     expect(dialog.getByText("Alpha")).toBeTruthy();
     expect(
-      dialog.getByRole("combobox", { name: "role in Alpha" }).textContent,
+      dialog.getByRole("combobox", { name: "Role in Alpha" }).textContent,
     ).toContain("writer");
     await waitFor(() =>
       expect(
@@ -384,7 +397,7 @@ describe("agent projects column (T-227)", () => {
     // open dialog's membership surviving this failure.
     expectVisible(dialog.getByText("Alpha"));
     expect(
-      dialog.getByRole("combobox", { name: "role in Alpha" }).textContent,
+      dialog.getByRole("combobox", { name: "Role in Alpha" }).textContent,
     ).toContain("writer");
     const notice = await dialog.findByRole("status");
     expect(notice.textContent).toContain("memberships temporarily unavailable");
@@ -406,10 +419,10 @@ describe("agent projects column (T-227)", () => {
     const dialog = await openAgentPage();
     const probeRow = agentRow("probe-bot");
     const otherRow = agentRow("other-bot");
-    expect(probeRow.getByTitle("Alpha · writer")).toBeTruthy();
-    expect(otherRow.getByTitle("Beta · admin")).toBeTruthy();
+    expect(probeRow.getByText("Alpha")).toBeTruthy();
+    expect(otherRow.getByText("Beta")).toBeTruthy();
     expect(
-      dialog.getByRole("combobox", { name: "role in Alpha" }).textContent,
+      dialog.getByRole("combobox", { name: "Role in Alpha" }).textContent,
     ).toContain("writer");
 
     const memberships = await failWarmMemberships(
@@ -423,6 +436,7 @@ describe("agent projects column (T-227)", () => {
       memberships: [
         membership(BOT, ALPHA, "admin"),
         membership(OTHER_BOT, BETA, "reader"),
+        membership(OTHER_BOT, GAMMA, "reader"),
       ],
       manageable_projects: [manageable(ALPHA), manageable(BETA)],
     });
@@ -432,14 +446,11 @@ describe("agent projects column (T-227)", () => {
     await waitFor(() =>
       expect(memberships.mock.calls.length - beforeRetry).toBe(1),
     );
-    await waitFor(() =>
-      expect(probeRow.getByTitle("Alpha · admin")).toBeTruthy(),
-    );
-    expect(otherRow.getByTitle("Beta · reader")).toBeTruthy();
-    expect(probeRow.queryByTitle("Alpha · writer")).toBeNull();
-    expect(otherRow.queryByTitle("Beta · admin")).toBeNull();
+    await waitFor(() => expect(otherRow.getByText("2 projects")).toBeTruthy());
+    expect(otherRow.queryByText("Beta")).toBeNull();
+    expect(probeRow.getByText("Alpha")).toBeTruthy();
     expect(
-      dialog.getByRole("combobox", { name: "role in Alpha" }).textContent,
+      dialog.getByRole("combobox", { name: "Role in Alpha" }).textContent,
     ).toContain("admin");
     expect(dialog.queryByRole("status")).toBeNull();
     expect(table.queryByRole("status")).toBeNull();
@@ -493,10 +504,10 @@ describe("agent projects column (T-227)", () => {
           .disabled,
       ).toBe(true);
     });
-    expect(probeRow.getByTitle("Alpha · writer")).toBeTruthy();
-    expect(otherRow.getByTitle("Beta · reader")).toBeTruthy();
+    expect(probeRow.getByText("Alpha")).toBeTruthy();
+    expect(otherRow.getByText("Beta")).toBeTruthy();
     expect(
-      dialog.getByRole("combobox", { name: "role in Alpha" }).textContent,
+      dialog.getByRole("combobox", { name: "Role in Alpha" }).textContent,
     ).toContain("writer");
     expect(table.getAllByRole("status", { hidden: true })).toHaveLength(1);
     expect(dialog.getAllByRole("status")).toHaveLength(1);
@@ -531,10 +542,10 @@ describe("agent projects column (T-227)", () => {
       const dialog = await openAgentPage();
       const probeRow = agentRow("probe-bot");
       const otherRow = agentRow("other-bot");
-      expect(probeRow.getByTitle("Alpha · writer")).toBeTruthy();
-      expect(otherRow.getByTitle("Beta · admin")).toBeTruthy();
+      expect(probeRow.getByText("Alpha")).toBeTruthy();
+      expect(otherRow.getByText("Beta")).toBeTruthy();
       expect(
-        dialog.getByRole("combobox", { name: "role in Alpha" }),
+        dialog.getByRole("combobox", { name: "Role in Alpha" }),
       ).toBeTruthy();
 
       await failWarmMemberships(
@@ -543,10 +554,10 @@ describe("agent projects column (T-227)", () => {
         `membership access refused (${status})`,
       );
       await waitFor(() => {
-        expect(probeRow.queryByTitle("Alpha · writer")).toBeNull();
-        expect(otherRow.queryByTitle("Beta · admin")).toBeNull();
+        expect(probeRow.queryByText("Alpha")).toBeNull();
+        expect(otherRow.queryByText("Beta")).toBeNull();
         expect(
-          dialog.queryByRole("combobox", { name: "role in Alpha" }),
+          dialog.queryByRole("combobox", { name: "Role in Alpha" }),
         ).toBeNull();
       });
       expect(probeRow.getByTitle(/^Could not load projects:/)).toBeTruthy();
@@ -601,7 +612,7 @@ describe("agent projects column (T-227)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Deactivated 0" }));
     expect(await screen.findByText(/No deactivated agents/)).toBeTruthy();
-    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.queryByText("@probe-bot")).toBeNull();
     expect(screen.queryByRole("status")).toBeNull();
     expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
   });
@@ -640,13 +651,17 @@ describe("agent projects column (T-227)", () => {
     const dialog = await openAgentPage();
 
     expect(
-      dialog.getByRole("combobox", { name: "role in Alpha" }),
+      dialog.getByRole("combobox", { name: "Role in Alpha" }),
     ).toBeTruthy();
-    expect(dialog.getByRole("button", { name: "remove Alpha" })).toBeTruthy();
     expect(
-      dialog.queryByRole("combobox", { name: "role in Bobland" }),
+      dialog.getByRole("button", { name: "Remove Probe Bot from Alpha" }),
+    ).toBeTruthy();
+    expect(
+      dialog.queryByRole("combobox", { name: "Role in Bobland" }),
     ).toBeNull();
-    expect(dialog.queryByRole("button", { name: "remove Bobland" })).toBeNull();
+    expect(
+      dialog.queryByRole("button", { name: "Remove Probe Bot from Bobland" }),
+    ).toBeNull();
     expect(dialog.getByText("read-only")).toBeTruthy();
   });
 
@@ -657,20 +672,16 @@ describe("agent projects column (T-227)", () => {
     });
     const dialog = await openAgentPage();
 
-    fireEvent.keyDown(
-      dialog.getByRole("combobox", { name: "Project to add" }),
-      {
-        key: "ArrowDown",
-      },
-    );
+    await openAddToProject(dialog);
 
+    // Each row is the project's icon, its name, then how it is written down.
     expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
-      "Beta",
-      "Gamma",
+      "BBetabeta",
+      "GGammagamma",
     ]);
   });
 
-  it("adds as writer on Add, never straight from the picker", async () => {
+  it("adds as writer the moment a project is picked, as Members' Add agent does", async () => {
     const spy = vi.spyOn(api, "setMember").mockResolvedValue(undefined);
     renderPage({
       memberships: [membership(ALPHA, "writer")],
@@ -678,19 +689,34 @@ describe("agent projects column (T-227)", () => {
     });
     const dialog = await openAgentPage();
 
-    fireEvent.keyDown(
-      dialog.getByRole("combobox", { name: "Project to add" }),
-      {
-        key: "B",
-      },
-    );
+    await openAddToProject(dialog);
     expect(spy).not.toHaveBeenCalled();
-
-    fireEvent.click(dialog.getByRole("button", { name: "Add" }));
+    fireEvent.click(screen.getByRole("option", { name: /^Beta/ }));
 
     await waitFor(() =>
       expect(spy).toHaveBeenCalledWith("beta", BOT.id, "writer"),
     );
+  });
+
+  it("offers no Add to project for a disabled agent", async () => {
+    const retired = { ...BOT, disabled_at: "2026-08-30T00:00:00Z" };
+    renderPage(
+      {
+        memberships: [membership(retired, ALPHA, "writer")],
+        manageable_projects: [ALPHA, BETA].map((p) => manageable(p)),
+      },
+      [retired],
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Open probe-bot's page" }),
+    );
+    const dialog = within(
+      await screen.findByRole("region", { name: "Projects for probe-bot" }),
+    );
+    expect(
+      dialog.getByRole("combobox", { name: "Role in Alpha" }),
+    ).toBeTruthy();
+    expect(dialog.queryByRole("button", { name: "Add to project" })).toBeNull();
   });
 
   it("writes a role change and refreshes both sides of the membership", async () => {
@@ -704,7 +730,7 @@ describe("agent projects column (T-227)", () => {
 
     // Typeahead lands on the first role starting with the letter, which is
     // reporter now that it sits above reader in the list.
-    fireEvent.keyDown(dialog.getByRole("combobox", { name: "role in Alpha" }), {
+    fireEvent.keyDown(dialog.getByRole("combobox", { name: "Role in Alpha" }), {
       key: "R",
     });
 
@@ -726,13 +752,8 @@ describe("agent projects column (T-227)", () => {
     });
     const dialog = await openAgentPage();
 
-    fireEvent.keyDown(
-      dialog.getByRole("combobox", { name: "Project to add" }),
-      {
-        key: "B",
-      },
-    );
-    fireEvent.click(dialog.getByRole("button", { name: "Add" }));
+    await openAddToProject(dialog);
+    fireEvent.click(screen.getByRole("option", { name: /^Beta/ }));
 
     // A reporter owner asking for writer would only find out at the 409.
     await waitFor(() =>
@@ -750,7 +771,7 @@ describe("agent projects column (T-227)", () => {
     // The clamp has to reach the joined row too: widening the manageable set
     // is what first shows a reader their own agent's row, and unclamped it
     // would still offer admin.
-    fireEvent.keyDown(dialog.getByRole("combobox", { name: "role in Alpha" }), {
+    fireEvent.keyDown(dialog.getByRole("combobox", { name: "Role in Alpha" }), {
       key: "ArrowDown",
     });
     const disabled = Object.fromEntries(
@@ -758,12 +779,17 @@ describe("agent projects column (T-227)", () => {
         .getAllByRole("option")
         .map((o) => [o.textContent, o.getAttribute("aria-disabled")]),
     );
+    // Greyed, and saying why after the name, never in a hover title.
     expect(disabled).toMatchObject({
-      admin: "true",
-      writer: "true",
-      reporter: "true",
+      "admin — above your role": "true",
+      "writer — above your role": "true",
+      "reporter — above your role": "true",
       reader: null,
     });
+    expect(
+      screen.getByRole("combobox", { name: "Role in Alpha", hidden: true })
+        .title,
+    ).toBe("");
   });
 
   it("goes read-only when the server never said what my role is", async () => {
@@ -780,21 +806,15 @@ describe("agent projects column (T-227)", () => {
     expect(
       (
         dialog.getByRole("combobox", {
-          name: "role in Alpha",
+          name: "Role in Alpha",
         }) as HTMLButtonElement
       ).disabled,
     ).toBe(true);
 
-    fireEvent.keyDown(
-      dialog.getByRole("combobox", { name: "Project to add" }),
-      {
-        key: "B",
-      },
-    );
-    expect(
-      (dialog.getByRole("button", { name: "Add" }) as HTMLButtonElement)
-        .disabled,
-    ).toBe(true);
+    await openAddToProject(dialog);
+    const beta = screen.getByRole("option", { name: /^Beta/ });
+    expect(beta.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(beta);
     expect(spy).not.toHaveBeenCalled();
   });
 
@@ -807,7 +827,9 @@ describe("agent projects column (T-227)", () => {
     const invalidate = vi.spyOn(client, "invalidateQueries");
     const dialog = await openAgentPage();
 
-    fireEvent.click(dialog.getByRole("button", { name: "remove Alpha" }));
+    fireEvent.click(
+      dialog.getByRole("button", { name: "Remove Probe Bot from Alpha" }),
+    );
 
     await waitFor(() => expect(spy).toHaveBeenCalledWith("alpha", BOT.id));
     await waitFor(() => {
@@ -815,6 +837,45 @@ describe("agent projects column (T-227)", () => {
       expect(keys).toContain(JSON.stringify(["agent-memberships"]));
       expect(keys).toContain(JSON.stringify(["members", "alpha"]));
     });
+  });
+
+  // Taking an agent out of a project asks nothing: the toast's Undo is the
+  // way back, and it has to land on the role the agent held, not a default.
+  it("takes the agent out at once, and Undo puts it back at its old role", async () => {
+    const remove = vi.spyOn(api, "removeMember").mockResolvedValue(undefined);
+    const setMember = vi.spyOn(api, "setMember").mockResolvedValue(undefined);
+    renderPage({
+      memberships: [membership(ALPHA, "reporter")],
+      manageable_projects: [manageable(ALPHA)],
+    });
+    const dialog = await openAgentPage();
+
+    fireEvent.click(
+      dialog.getByRole("button", { name: "Remove Probe Bot from Alpha" }),
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => expect(remove).toHaveBeenCalledWith("alpha", BOT.id));
+    const call = await waitFor(() => {
+      const found = vi
+        .mocked(toast)
+        .mock.calls.find(([message]) => message === "Removed from Alpha");
+      expect(found).toBeDefined();
+      return found;
+    });
+    const options = call?.[1] as {
+      action: { label: string; onClick: () => void };
+    };
+    expect(options.action.label).toBe("Undo");
+    expect(setMember).not.toHaveBeenCalled();
+
+    options.action.onClick();
+    await waitFor(() =>
+      expect(setMember).toHaveBeenCalledExactlyOnceWith(
+        "alpha",
+        BOT.id,
+        "reporter",
+      ),
+    );
   });
 });
 
@@ -832,13 +893,17 @@ describe("project icons on the agents list and the agent's page", () => {
       ],
       manageable_projects: [manageable(ALPHA), manageable(BETA)],
     });
-    for (const title of ["Alpha · writer", "Beta · reader"]) {
-      const icon = await screen.findByTitle(title);
-      expect(icon.getAttribute("data-slot")).toBe("avatar");
+    await waitFor(() =>
+      expect(agentRow("probe-bot").getByText("2 projects")).toBeTruthy(),
+    );
+    const icons = iconsIn("probe-bot");
+    expect(icons).toHaveLength(2);
+    for (const icon of icons) {
       // Square, so it never reads as one of the people elsewhere on this page.
       expect(icon.getAttribute("data-shape")).toBe("square");
     }
-    expect(screen.getByTitle("Beta · reader").textContent).not.toBe("");
+    // Beta has no upload: its fallback still draws something.
+    expect(icons[1]?.textContent).not.toBe("");
   });
 
   it("draws an icon on every row of the agent's Projects section", async () => {

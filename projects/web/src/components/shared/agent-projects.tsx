@@ -1,31 +1,27 @@
 import { Badge } from "@orz/ui/components/badge";
 import { Button } from "@orz/ui/components/button";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@orz/ui/components/select";
+import { FilterMenu } from "@orz/ui/components/filter-menu";
+import { GroupHeading } from "@orz/ui/components/group-heading";
+import { List, ListItem } from "@orz/ui/components/list";
+import { LoadFailure, RefreshFailure } from "@orz/ui/components/load-failure";
 import { Skeleton } from "@orz/ui/components/skeleton";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   type Agent,
   type AgentMembership,
   type ManageableProject,
-  MemberRole,
-  ROLE_RANK,
+  type MemberRole,
   roleRankOf,
 } from "@todou/shared";
 import { PlusIcon, Trash2Icon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { agentMembershipsQuery, api } from "@/api/queries.ts";
-import {
-  LoadFailure,
-  RefreshFailure,
-} from "@/components/shared/load-failure.tsx";
+import { RolePicker } from "@/components/settings/role-picker.tsx";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
+import { ProjectRow } from "@/components/shared/project-row.tsx";
+import { displayNameOf } from "@/components/shared/user-chip.tsx";
+import { matchProject, type ProjectMatch } from "@/lib/project-match.ts";
 import { cappedRole } from "@/lib/roles.ts";
 import { useProjectRefs } from "@/lib/use-project-refs.ts";
 import { useReadFailure } from "@/lib/use-read-failure.ts";
@@ -34,15 +30,15 @@ import { useReadFailure } from "@/lib/use-read-failure.ts";
 const MAX_ICONS = 4;
 
 /**
- * The `Projects` cell of the agents list. Reads the shared memberships query
- * itself rather than taking rows as props, so every row on the page answers
- * from one cache entry.
+ * The projects part of an agents-list row. Reads the shared memberships
+ * query itself rather than taking rows as props, so every row on the page
+ * answers from one cache entry.
  *
- * `useQuery`, not `useSuspenseQuery`: this is one supplementary column, and
- * a failing endpoint should not drop the whole page into an error boundary.
+ * `useQuery`, not `useSuspenseQuery`: this is one supplementary part of the
+ * row, and a failing endpoint should not drop the whole page into an error
+ * boundary.
  *
- * Nothing here may be interactive: the cell sits inside the row's link, so
- * each icon's project and role ride its native `title`.
+ * Nothing here may be interactive: it sits inside the row's link.
  */
 export function AgentProjectsSummary({ agent }: { agent: Agent }) {
   const memberships = useQuery(agentMembershipsQuery);
@@ -87,7 +83,6 @@ export function AgentProjectsSummary({ agent }: { agent: Agent }) {
           <ProjectIcon
             key={m.project.id}
             aria-hidden="true"
-            title={`${m.project.name} · ${m.role}`}
             project={{
               slug: m.project.slug,
               name: m.project.name,
@@ -133,7 +128,9 @@ export function AgentProjectsNotice() {
 export function AgentProjectsSection({ agent }: { agent: Agent }) {
   return (
     <section aria-label={`Projects for ${agent.login}`} className="space-y-3">
-      <h2 className="text-base font-semibold">Projects</h2>
+      <GroupHeading asChild>
+        <h2>Projects</h2>
+      </GroupHeading>
       <AgentProjectsBody key={agent.id} agent={agent} />
     </section>
   );
@@ -147,7 +144,6 @@ function AgentProjectsBody({ agent }: { agent: Agent }) {
     memberships.data !== undefined,
     agentMembershipsQuery.queryKey,
   );
-  const [toAdd, setToAdd] = useState("");
 
   // Both caches, always: the project settings page shows the same rows from
   // the other side. Settled rather than success — a rejected write may still
@@ -164,15 +160,26 @@ function AgentProjectsBody({ agent }: { agent: Agent }) {
     onSettled: (_data, _error, vars) => invalidate(vars.slug),
   });
   const remove = useMutation({
-    mutationFn: (slug: string) => api.removeMember(slug, agent.id),
+    mutationFn: (vars: { slug: string; name: string; role: MemberRole }) =>
+      api.removeMember(vars.slug, agent.id),
+    onSuccess: (_data, vars) =>
+      toast(`Removed from ${vars.name}`, {
+        action: {
+          label: "Undo",
+          onClick: () => setRole.mutate({ slug: vars.slug, role: vars.role }),
+        },
+      }),
     onError: (error) => toast.error(error.message),
-    onSettled: (_data, _error, slug) => invalidate(slug),
+    onSettled: (_data, _error, vars) => invalidate(vars.slug),
   });
 
   // Above the early returns, as a hook must be. Briefs carry slug and name,
   // which is all a prefix lookup needs.
   const known = useMemo(
-    () => (memberships.data?.memberships ?? []).map((m) => m.project),
+    () => [
+      ...(memberships.data?.memberships ?? []).map((m) => m.project),
+      ...(memberships.data?.manageable_projects ?? []),
+    ],
     [memberships.data],
   );
   const refs = useProjectRefs(known);
@@ -203,13 +210,7 @@ function AgentProjectsBody({ agent }: { agent: Agent }) {
   const ceilingOf = new Map(manageable.map((p) => [p.id, p.my_role]));
   const joined = new Set(mine.map((m) => m.project.id));
   const candidates = manageable.filter((p) => !joined.has(p.id));
-  const toAddCeiling = manageable.find((p) => p.slug === toAdd)?.my_role;
-  // `min(writer, my role there)`: a reporter adding their own agent as a
-  // writer would only find out at the 409. A missing `my_role` — a server
-  // from before the field — means no known ceiling, so nothing is offered;
-  // the client parses no schema at runtime, so this branch is the only thing
-  // between an undefined and a ceiling computed from it.
-  const addRole = cappedRole("writer", toAddCeiling);
+  const name = displayNameOf(agent);
 
   return (
     <div className="space-y-3">
@@ -226,77 +227,153 @@ function AgentProjectsBody({ agent }: { agent: Agent }) {
           Not a member of any project yet.
         </p>
       ) : (
-        <div className="divide-y rounded-lg border">
-          {mine.map((m) => (
-            <MembershipRow
-              key={m.project.id}
-              membership={m}
-              prefix={refs.get(m.project.slug)?.prefix ?? null}
-              manageable={ceilingOf.has(m.project.id)}
-              ceiling={ceilingOf.get(m.project.id)}
-              onRole={(role) => setRole.mutate({ slug: m.project.slug, role })}
-              onRemove={() => remove.mutate(m.project.slug)}
-            />
-          ))}
-        </div>
+        <List purpose="collection" framed>
+          <ul>
+            {mine.map((m) => (
+              <MembershipRow
+                key={m.project.id}
+                agentName={name}
+                membership={m}
+                prefix={refs.get(m.project.slug)?.prefix ?? null}
+                manageable={ceilingOf.has(m.project.id)}
+                ceiling={ceilingOf.get(m.project.id)}
+                onRole={(role) =>
+                  setRole.mutate({ slug: m.project.slug, role })
+                }
+                onRemove={() =>
+                  remove.mutate({
+                    slug: m.project.slug,
+                    name: m.project.name,
+                    role: m.role,
+                  })
+                }
+              />
+            ))}
+          </ul>
+        </List>
       )}
 
-      {manageable.length > 0 && (
-        <div className="space-y-1">
-          {candidates.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              No more projects to add.
-            </p>
-          ) : (
-            <>
-              <div className="flex min-w-0 items-center gap-2">
-                <Select value={toAdd} onValueChange={setToAdd}>
-                  <SelectTrigger
-                    size="sm"
-                    className="min-w-0 w-56"
-                    aria-label="Project to add"
-                  >
-                    <SelectValue placeholder="Choose a project" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {candidates.map((p: ManageableProject) => (
-                      <SelectItem key={p.id} value={p.slug}>
-                        {p.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {/* Select-then-Add, never select-to-write: one stray click
-                    would otherwise hand out a real grant. */}
-                <Button
-                  size="sm"
-                  className="shrink-0"
-                  disabled={
-                    toAdd === "" || addRole === null || setRole.isPending
-                  }
-                  onClick={() => {
-                    if (addRole === null) return;
-                    setRole.mutate({ slug: toAdd, role: addRole });
-                    setToAdd("");
-                  }}
-                >
-                  <PlusIcon className="size-3.5" /> Add
-                </Button>
-              </div>
-              {addRole !== null && (
-                <p className="text-xs text-muted-foreground">
-                  Added as {addRole} — change the role above afterwards.
-                </p>
-              )}
-            </>
-          )}
-        </div>
-      )}
+      {/* A disabled agent cannot act anywhere, so a new project would hold
+          it for nothing. */}
+      {manageable.length > 0 &&
+        agent.disabled_at === null &&
+        (candidates.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            No more projects to add.
+          </p>
+        ) : (
+          <AddToProject
+            candidates={candidates}
+            prefixOf={(slug) => refs.get(slug)?.prefix ?? null}
+            busy={setRole.isPending}
+            onAdd={(slug, role) => setRole.mutate({ slug, role })}
+          />
+        ))}
     </div>
   );
 }
 
+interface CandidateRow {
+  /** The slug: unique, and what the write names. */
+  id: string;
+  project: ManageableProject;
+  prefix: string | null;
+  match: ProjectMatch | null;
+  /** `min(writer, my role there)`; null when no ceiling is known. */
+  role: MemberRole | null;
+  disabled: boolean;
+}
+
+/**
+ * Picking a project adds the agent to it, as Members' Add agent adds one
+ * to a project: the row is the decision, at `min(writer, my role there)`.
+ */
+function AddToProject({
+  candidates,
+  prefixOf,
+  busy,
+  onAdd,
+}: {
+  candidates: ManageableProject[];
+  prefixOf: (slug: string) => string | null;
+  busy: boolean;
+  onAdd: (slug: string, role: MemberRole) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase();
+  const rows: CandidateRow[] = [];
+  for (const project of candidates) {
+    const prefix = prefixOf(project.slug);
+    const match =
+      q === ""
+        ? null
+        : matchProject({ name: project.name, slug: project.slug, prefix }, q);
+    if (q !== "" && match === null) continue;
+    // A reporter adding their own agent as a writer would only find out at
+    // the 409. A missing `my_role` — a server from before the field — means
+    // no known ceiling, so nothing is offered; the client parses no schema at
+    // runtime, so this is the only thing between an undefined and a ceiling
+    // computed from it.
+    const role = cappedRole("writer", project.my_role);
+    rows.push({
+      id: project.slug,
+      project,
+      prefix,
+      match,
+      role,
+      disabled: role === null,
+    });
+  }
+
+  return (
+    <FilterMenu
+      open={open}
+      onOpenChange={setOpen}
+      query={query}
+      onQueryChange={setQuery}
+      sections={[{ id: "projects", rows }]}
+      onSelect={(row) => {
+        if (row.role !== null) onAdd(row.project.slug, row.role);
+      }}
+      renderRow={(row) => (
+        <ProjectRow
+          project={{
+            name: row.project.name,
+            slug: row.project.slug,
+            prefix: row.prefix,
+          }}
+          match={row.match}
+          icon={
+            <ProjectIcon
+              aria-hidden="true"
+              project={{
+                slug: row.project.slug,
+                name: row.project.name,
+                prefix: row.prefix,
+                icon_url: row.project.icon_url,
+              }}
+              className="size-5"
+            />
+          }
+        />
+      )}
+      placeholder="Search projects…"
+      inputLabel="Search projects"
+      listLabel="Projects"
+      empty={() => "No projects match"}
+      align="start"
+      className="w-75 max-w-[calc(100vw-2rem)]"
+    >
+      <Button variant="outline" size="sm" disabled={busy}>
+        <PlusIcon /> Add to project
+      </Button>
+    </FilterMenu>
+  );
+}
+
 function MembershipRow({
+  agentName,
   membership,
   prefix,
   manageable,
@@ -304,6 +381,7 @@ function MembershipRow({
   onRole,
   onRemove,
 }: {
+  agentName: string;
   membership: AgentMembership;
   /** The project's REF, which the icon falls back to before initials. */
   prefix: string | null;
@@ -314,82 +392,57 @@ function MembershipRow({
   onRemove: () => void;
 }) {
   const { project, role } = membership;
-  const rank = roleRankOf(role);
-  const ceilingRank = ceiling === undefined ? undefined : roleRankOf(ceiling);
-  const locked = rank === undefined || ceilingRank === undefined;
   // The clamp has to land here as well as on Add. Widening `manageable` past
   // admins means a reader owner now sees their own agent's row — and left
   // unclamped it would still offer admin, so the ordinary path would walk
-  // into the 409 the ceiling exists to keep off the screen.
-  const overCeiling = (option: MemberRole) =>
-    locked ||
-    (ceilingRank !== undefined &&
-      ROLE_RANK[option] > ceilingRank &&
-      option !== role);
+  // into the 409 the ceiling exists to keep off the screen. A role or a
+  // ceiling this client does not know cannot be clamped, so it is locked.
+  const locked =
+    roleRankOf(role) === undefined ||
+    ceiling === undefined ||
+    roleRankOf(ceiling) === undefined;
   return (
-    <div className="flex min-h-12 items-center gap-2.5 py-2 pr-2 pl-3">
-      <ProjectIcon
-        aria-hidden="true"
-        project={{
-          slug: project.slug,
-          name: project.name,
-          prefix,
-          icon_url: project.icon_url,
-        }}
-        className="size-7 shrink-0"
-      />
-      <div className="min-w-0 flex-1 truncate text-sm font-medium">
-        {project.name}
-      </div>
-      {manageable ? (
-        <>
-          <Select
-            value={role}
-            disabled={locked}
-            onValueChange={(next) => onRole(next as MemberRole)}
-          >
-            <SelectTrigger
-              size="sm"
-              className="w-28"
-              aria-label={`role in ${project.name}`}
-              title={
-                ceiling === undefined
-                  ? undefined
-                  : `At most ${ceiling} — an agent cannot outrank its owner.`
-              }
+    <ListItem asChild>
+      <li className="flex min-h-12 items-center gap-2.5 py-2 pr-2 pl-3">
+        <ProjectIcon
+          aria-hidden="true"
+          project={{
+            slug: project.slug,
+            name: project.name,
+            prefix,
+            icon_url: project.icon_url,
+          }}
+          className="size-7 shrink-0"
+        />
+        <div className="min-w-0 flex-1 truncate text-sm font-medium">
+          {project.name}
+        </div>
+        {manageable ? (
+          <>
+            <RolePicker
+              value={role}
+              onValueChange={onRole}
+              ceiling={locked ? undefined : ceiling}
+              ceilingSuffix="— above your role"
+              disabled={locked}
+              aria-label={`Role in ${project.name}`}
+            />
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`Remove ${agentName} from ${project.name}`}
+              onClick={onRemove}
             >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {MemberRole.options.map((option) => (
-                <SelectItem
-                  key={option}
-                  value={option}
-                  disabled={overCeiling(option)}
-                >
-                  {option}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={`remove ${project.name}`}
-            onClick={onRemove}
-          >
-            <Trash2Icon className="size-4" />
-          </Button>
-        </>
-      ) : (
-        <span
-          className="flex items-center gap-2 text-sm text-muted-foreground"
-          title={`You are not an admin of ${project.name}, so this membership is read-only.`}
-        >
-          {role}
-          <Badge variant="outline">read-only</Badge>
-        </span>
-      )}
-    </div>
+              <Trash2Icon />
+            </Button>
+          </>
+        ) : (
+          <span className="flex items-center gap-2 text-sm text-muted-foreground">
+            {role}
+            <Badge variant="outline">read-only</Badge>
+          </span>
+        )}
+      </li>
+    </ListItem>
   );
 }
