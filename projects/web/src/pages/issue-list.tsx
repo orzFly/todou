@@ -483,9 +483,17 @@ export function TrashView({
   slug: string;
   search: IssueSearch;
 }) {
-  const issues = useSuspenseQuery(issuesQuery(slug, search));
+  // Not suspending: a failed read is this page's to say, with a Retry, rather
+  // than the project route's error boundary's (T-797).
+  const issues = useQuery(issuesQuery(slug, search));
   const restore = useRestoreIssueMutation();
-  const grid = useIssueListGrid();
+  // The cards being restored, each its own request: only a card's own row
+  // waits for it.
+  const [restoring, setRestoring] = useState<ReadonlySet<number>>(
+    () => new Set(),
+  );
+  // No read state to offer in here (T-797): the marker's column goes too.
+  const grid = useIssueListGrid({ readMarker: false });
   const rootRef = useRef<HTMLDivElement>(null);
 
   // Declared rather than left out, so that the trash having no Load more is a
@@ -501,32 +509,66 @@ export function TrashView({
     inset: () => headerBottom(header.current),
     axis: "y",
   });
-  // The rows are in this very render's output, `useSuspenseQuery` having
-  // already waited for them: there is no skeleton for a restore to wait past.
-  useReturnView({ target: { kind: "list", slug, search }, ready: true });
+  // Past its skeleton once the rows are in; a failed read stays not ready,
+  // so a Retry can still put the reader back.
+  useReturnView({
+    target: { kind: "list", slug, search },
+    ready: issues.data !== undefined,
+  });
+
+  if (issues.isPending) return <PageSkeleton kind="trash" />;
+
+  const restoreRow = (issueNumber: number) => {
+    setRestoring((current) => new Set(current).add(issueNumber));
+    restore
+      .mutateAsync({ slug, issueNumber })
+      // Said by the mutation's own error toast.
+      .catch(() => {})
+      .finally(() =>
+        setRestoring((current) => {
+          const next = new Set(current);
+          next.delete(issueNumber);
+          return next;
+        }),
+      );
+  };
 
   return (
     <div ref={rootRef} className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 className="flex items-center gap-2 font-heading text-lg font-medium">
-          <Trash2Icon className="size-4 text-muted-foreground" />
-          Trash
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          Restoring brings a card back with everything on it; numbers are never
-          reused.
-        </p>
-        <Button variant="ghost" size="sm" asChild className="ml-auto">
-          <Link to="/projects/$slug" params={{ slug }} search={{}}>
+      <div className="flex h-11 items-center justify-between gap-2">
+        <h1 className="font-heading text-title font-semibold">Trash</h1>
+        <Button variant="ghost" asChild>
+          {/* Exact: the list is this route with no search, and a way back is
+              not the page the reader is on. */}
+          <Link
+            to="/projects/$slug"
+            params={{ slug }}
+            search={{}}
+            activeOptions={{ exact: true }}
+          >
             <ArrowLeftIcon />
             Back to issues
           </Link>
         </Button>
       </div>
-      {issues.data.items.length === 0 ? (
-        <div className="rounded-lg border border-dashed p-10 text-center text-muted-foreground">
-          The trash is empty. Squeaky clean 🧺
-        </div>
+      {issues.isError ? (
+        <LoadFailure
+          orientation="vertical"
+          icon={Trash2Icon}
+          message="Could not load the trash"
+          detail={issues.error.message}
+          onRetry={() => issues.refetch()}
+          retrying={issues.isFetching}
+          className="py-16"
+        />
+      ) : issues.data.items.length === 0 ? (
+        <EmptyState
+          icon={Trash2Icon}
+          title="The trash is empty"
+          className="py-16"
+        >
+          Squeaky clean 🧺
+        </EmptyState>
       ) : (
         <ul className={cn("rounded-lg border", grid)}>
           {issues.data.items.map((issue) => (
@@ -534,6 +576,7 @@ export function TrashView({
               key={issue.id}
               slug={slug}
               issue={issue}
+              readMarker={false}
               trailing={
                 <span className="ml-auto flex shrink-0 items-center gap-2">
                   {issue.deleted_at && (
@@ -550,10 +593,8 @@ export function TrashView({
                   <Button
                     variant="outline"
                     size="xs"
-                    disabled={restore.isPending}
-                    onClick={() =>
-                      restore.mutate({ slug, issueNumber: issue.number })
-                    }
+                    disabled={restoring.has(issue.number)}
+                    onClick={() => restoreRow(issue.number)}
                   >
                     Restore
                   </Button>
