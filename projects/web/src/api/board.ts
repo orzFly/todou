@@ -80,7 +80,12 @@ export const boardColumnQuery = (slug: string, statusId: number) =>
       kind: "page",
       filter: { status: [statusId] },
     }),
-    queryFn: async ({ client, queryKey, signal }): Promise<BoardColumnPage> => {
+    queryFn: async (context): Promise<BoardColumnPage> => {
+      // `signal` is read only between pages, never up front. Reading it tells
+      // react-query to cancel this fetch whenever its last observer leaves,
+      // and StrictMode's remount does exactly that while the first page is
+      // out: the page went out twice, in one batch.
+      const { client, queryKey } = context;
       const query = client
         .getQueryCache()
         .find<BoardColumnPage>({ queryKey, exact: true });
@@ -114,7 +119,7 @@ export const boardColumnQuery = (slug: string, statusId: number) =>
       let next_cursor: string | null = null;
       let pages = 0;
       while (pages < want) {
-        if (pages > 0) signal.throwIfAborted();
+        if (pages > 0) context.signal.throwIfAborted();
         const page = await columnPage(slug, statusId, cursor);
         items.push(...page.items);
         next_cursor = page.next_cursor;

@@ -118,6 +118,23 @@ describe("a board column reads a page at a time (T-813)", () => {
     unsubscribe();
   });
 
+  it("asks for its first page once across a remount", async () => {
+    // StrictMode mounts every effect twice in development: the column's only
+    // observer leaves and comes straight back while its first fetch is out.
+    const server = serve(250);
+    const client = testQueryClient();
+    const options = boardColumnQuery("p", STATUS.id);
+    const first = new QueryObserver(client, options);
+    first.subscribe(() => undefined)();
+    const again = new QueryObserver(client, options);
+    const unsubscribe = again.subscribe(() => undefined);
+    await vi.waitFor(() =>
+      expect(client.getQueryState(options.queryKey)?.status).toBe("success"),
+    );
+    expect(server.cursors).toEqual([undefined]);
+    unsubscribe();
+  });
+
   it("asks for the next page alone on Load more", async () => {
     const server = serve(250);
     const { client, data, unsubscribe } = await mount();
