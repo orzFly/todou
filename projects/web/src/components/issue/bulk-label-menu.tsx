@@ -1,10 +1,9 @@
+import { ToolbarButton, ToolbarLabel } from "@orz/ui/components/toolbar";
 import { useQuery } from "@tanstack/react-query";
 import type { IssueListItem, Label } from "@todou/shared";
 import { TagIcon } from "lucide-react";
-import type { ReactNode } from "react";
 import { useBulkIssueMutation } from "@/api/issues.ts";
 import { labelsQuery, useCanIfLoaded } from "@/api/queries.ts";
-import { BULK_TEXT, BulkButton } from "@/components/issue/bulk-button.tsx";
 import {
   LabelPicker,
   useCreateLabel,
@@ -39,21 +38,15 @@ export function coverage<T extends { id: number }>(
 /**
  * Labels for a selection (T-775). A label every selected card carries comes
  * off all of them; any other goes onto all of them. Stays open across
- * toggles, as the single-card picker does.
+ * toggles, as the single-card picker does. In the selection's toolbar it is
+ * a `FilterMenu`, which follows the bar's other commands into its ⋯ (T-797).
  */
 export function BulkLabelMenu({
   slug,
   issueNumbers,
-  trigger,
-  open,
-  onOpenChange,
 }: {
   slug: string;
   issueNumbers: readonly number[];
-  /** Absent: the toolbar's own button. */
-  trigger?: ReactNode;
-  open?: boolean;
-  onOpenChange?: (open: boolean) => void;
 }) {
   const allLabels = useQuery(labelsQuery(slug)).data ?? [];
   const canCreate = useCanIfLoaded(slug, "label.create");
@@ -80,14 +73,18 @@ export function BulkLabelMenu({
       partialIds={some}
       onToggle={toggle}
       onCreate={canCreate ? createLabel : undefined}
-      open={open}
-      onOpenChange={onOpenChange}
+      toolbarLabel={
+        // Its row in the ⋯ leads with its icon, as Set status does.
+        <span className="flex items-center gap-1.5">
+          <TagIcon />
+          Labels
+        </span>
+      }
       trigger={
-        trigger ?? (
-          <BulkButton label="Labels" icon={<TagIcon />}>
-            <span className={BULK_TEXT}>Labels</span>
-          </BulkButton>
-        )
+        <ToolbarButton>
+          <TagIcon />
+          <ToolbarLabel>Labels</ToolbarLabel>
+        </ToolbarButton>
       }
     />
   );

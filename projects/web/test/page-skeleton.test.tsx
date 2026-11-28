@@ -25,6 +25,9 @@ const KINDS: PageSkeletonKind[] = [
   "insights",
   "sections",
   "projects",
+  "inbox",
+  "muted",
+  "trash",
 ];
 
 describe("PageSkeleton", () => {
@@ -40,6 +43,15 @@ describe("PageSkeleton", () => {
   it("gives the board a fixed set of columns — the real count is in the data still loading", () => {
     const view = render(<PageSkeleton kind="board" />);
     expect(view.getAllByTestId("board-skeleton-column")).toHaveLength(4);
+  });
+
+  it("draws the board's columns as the real ones are, tinted and unframed, under one bar (T-797)", () => {
+    const view = render(<PageSkeleton kind="board" />);
+    for (const column of view.getAllByTestId("board-skeleton-column")) {
+      expect(column.className.split(" ")).not.toContain("border");
+      expect(column.className).toContain("bg-muted/40");
+    }
+    expect(view.getAllByTestId("toolbar-skeleton")).toHaveLength(1);
   });
 
   it("draws the spec page's own envelope: toolbar band, file rail, one document", () => {
@@ -63,6 +75,16 @@ describe("PageSkeleton", () => {
   it("builds the list shape out of the body the list page reuses", () => {
     const view = render(<PageSkeleton kind="list" />);
     expect(view.getByTestId("issue-list-body-skeleton")).toBeTruthy();
+  });
+
+  it("stands one bar for the list's toolbar, as tall as the real one (T-797)", () => {
+    const view = render(<PageSkeleton kind="list" />);
+    const bars = view.getAllByTestId("toolbar-skeleton");
+    expect(bars).toHaveLength(1);
+    const row = bars[0]?.firstElementChild as HTMLElement;
+    // The SelectionBar's height, which the plain bar takes too; one line.
+    expect(row.className).toContain("h-11");
+    expect(row.className).not.toContain("flex-wrap");
   });
 
   it("renders the body half on its own", () => {
@@ -124,5 +146,43 @@ describe("insights route", () => {
     const insights = router.routesById["/authed/projects/$slug/insights"];
     expect(insights.options.staticData?.pageSkeleton).toBe("insights");
     expect(insights.options.pendingComponent).toBeUndefined();
+  });
+});
+
+describe("the inbox's and the muted page's routes (T-797)", () => {
+  it("declare their own shapes, so the shell's first frame is the page's", () => {
+    expect(router.routesById["/authed/inbox"].options.staticData).toEqual({
+      pageSkeleton: "inbox",
+    });
+    expect(router.routesById["/authed/inbox/muted"].options.staticData).toEqual(
+      { pageSkeleton: "muted" },
+    );
+  });
+});
+
+describe("the trash's pending shape (T-797)", () => {
+  it.each([
+    ["/projects/x", "list"],
+    ["/projects/x?deleted=true", "trash"],
+  ])("draws %s as %s", async (entry, kind) => {
+    const rootRoute = createRootRoute();
+    const listRoute = createRoute({
+      getParentRoute: () => rootRoute,
+      path: "/projects/$slug",
+      component: PagePending,
+      validateSearch: (search: Record<string, unknown>) => search,
+      staticData: { pageSkeleton: "list" },
+    });
+    const pendingRouter = createRouter({
+      routeTree: rootRoute.addChildren([listRoute]),
+      history: createMemoryHistory({ initialEntries: [entry] }),
+    });
+    render(<RouterProvider router={pendingRouter} />);
+    const root = await screen.findByTestId("page-skeleton");
+    expect(root.getAttribute("data-kind")).toBe(kind);
+    // No toolbar to stand in for on the trash.
+    expect(screen.queryAllByTestId("toolbar-skeleton")).toHaveLength(
+      kind === "trash" ? 0 : 1,
+    );
   });
 });

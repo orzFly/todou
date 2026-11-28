@@ -180,9 +180,9 @@ describe("InboxPage", () => {
     mockInbox({ items: [], truncated: false });
     const view = renderWithProviders(<InboxPage />);
     expect(await view.findByText("Inbox all dug out 🥔")).toBeTruthy();
-    expect(
-      view.queryByText("No issues match. Nothing but clean dirt 🥔"),
-    ).toBeNull();
+    expect(view.queryByText(/clean dirt/)).toBeNull();
+    // orz's empty state, not a dashed box (T-797).
+    expect(document.querySelector(".border-dashed")).toBeNull();
   });
 
   it("renders groups with reason badges and row details", async () => {
@@ -364,40 +364,42 @@ describe("InboxPage", () => {
     expect(await view.findByText("issue 1")).toBeTruthy();
     expect(view.queryByText("issue 2")).toBeTruthy();
 
-    fireEvent.click(view.getByRole("tab", { name: "Specs" }));
+    fireEvent.click(view.getByRole("button", { name: "Specs" }));
     await waitFor(() => expect(view.queryByText("issue 1")).toBeNull());
     expect(view.queryByText("issue 2")).toBeTruthy();
 
-    fireEvent.click(view.getByRole("tab", { name: "Comments" }));
+    fireEvent.click(view.getByRole("button", { name: "Comments" }));
     await waitFor(() => expect(view.queryByText("issue 2")).toBeNull());
     expect(view.queryByText("issue 1")).toBeTruthy();
   });
 
   it.each(["/?tab=mentions", "/inbox?tab=mentions"])(
-    "selects Mentions from %s and exposes ordered accessible anchor tabs",
+    "selects Mentions from %s, the tabs one segmented control (T-754)",
     async (initialEntry) => {
       mockInbox({ items: reasonItems(), truncated: false });
-      const path = initialEntry.split("?")[0];
       const view = renderInbox(initialEntry);
       await view.findByText("issue 9");
       expect(visibleGroups(view.container)).toEqual([
         ["/projects/b", ["issue 9", "issue 1"]],
         ["/projects/a", ["issue 2"]],
       ]);
-      const tabs = within(view.getByRole("tablist")).getAllByRole("tab");
+      // A filter of this page's own list, written into its own URL: buttons
+      // that say which is pressed, not links (T-797).
+      const tabs = within(
+        view.getByRole("group", { name: "Show" }),
+      ).getAllByRole("button");
       expect(
         tabs.map((tab) => [
           tab.textContent,
           tab.tagName,
-          tab.getAttribute("href"),
-          tab.getAttribute("aria-selected"),
+          tab.getAttribute("aria-pressed"),
         ]),
       ).toEqual([
-        ["All", "A", path, "false"],
-        ["Mentions", "A", `${path}?tab=mentions`, "true"],
-        ["Comments", "A", `${path}?tab=comments`, "false"],
-        ["Specs", "A", `${path}?tab=specs`, "false"],
-        ["Questions", "A", `${path}?tab=questions`, "false"],
+        ["All", "BUTTON", "false"],
+        ["Mentions", "BUTTON", "true"],
+        ["Comments", "BUTTON", "false"],
+        ["Specs", "BUTTON", "false"],
+        ["Questions", "BUTTON", "false"],
       ]);
       expect(view.router.state.location.href).toBe(initialEntry);
     },
@@ -457,11 +459,11 @@ describe("InboxPage", () => {
         ],
       ],
     ] as const) {
-      fireEvent.click(view.getByRole("tab", { name }));
+      fireEvent.click(view.getByRole("button", { name }));
       await waitFor(() => {
         expect(view.router.state.location.href).toBe(href);
         expect(
-          view.getByRole("tab", { name }).getAttribute("aria-selected"),
+          view.getByRole("button", { name }).getAttribute("aria-pressed"),
         ).toBe("true");
         expect(visibleGroups(view.container)).toEqual(groups);
       });
@@ -486,7 +488,7 @@ describe("InboxPage", () => {
         ["/projects/a", ["issue 8", "issue 6", "issue 4", "issue 2"]],
       ]);
       expect(
-        view.getByRole("tab", { name: "All" }).getAttribute("aria-selected"),
+        view.getByRole("button", { name: "All" }).getAttribute("aria-pressed"),
       ).toBe("true");
       expect(view.router.state.location.href).toBe(initialEntry);
     },
@@ -501,8 +503,8 @@ describe("InboxPage", () => {
     const original = structuredClone(page);
     const view = renderInbox();
     await view.findByText("issue 1");
-    fireEvent.click(view.getByRole("tab", { name: "Mentions" }));
-    await view.findByText("No issues match. Nothing but clean dirt 🥔");
+    fireEvent.click(view.getByRole("button", { name: "Mentions" }));
+    await view.findByText("No mentions");
     expect(view.queryByText("Inbox all dug out 🥔")).toBeNull();
     expect(view.queryByText("issue 1")).toBeNull();
     expect(view.getByText(/more unread than shown/)).toBeTruthy();
@@ -547,11 +549,11 @@ describe("InboxPage", () => {
     fireEvent.click(
       view.getByRole("button", { name: "Mark the inbox as read" }),
     );
-    await view.findByText("No issues match. Nothing but clean dirt 🥔");
+    await view.findByText("No mentions");
     expect(mark).toHaveBeenCalledWith({});
     expect(api.getInbox).toHaveBeenCalledTimes(2);
     expect(view.queryByText("issue 1")).toBeNull();
-    fireEvent.click(view.getByRole("tab", { name: "All" }));
+    fireEvent.click(view.getByRole("button", { name: "All" }));
     await view.findByText("issue 1");
     expect(view.getByTitle("1 unanswered question(s)")).toBeTruthy();
   });
@@ -595,11 +597,11 @@ describe("InboxPage", () => {
     mockInbox({ items: [], truncated: false });
     const view = renderInbox("/inbox?tab=mentions");
     await view.findByText("Inbox all dug out 🥔");
+    expect(view.queryByText("No mentions")).toBeNull();
     expect(
-      view.queryByText("No issues match. Nothing but clean dirt 🥔"),
-    ).toBeNull();
-    expect(
-      view.getByRole("tab", { name: "Mentions" }).getAttribute("aria-selected"),
+      view
+        .getByRole("button", { name: "Mentions" })
+        .getAttribute("aria-pressed"),
     ).toBe("true");
   });
 
@@ -618,11 +620,11 @@ describe("InboxPage", () => {
     await act(async () => {
       view.client.setQueryData(inboxQuery.queryKey, updated);
     });
-    await view.findByText("No issues match. Nothing but clean dirt 🥔");
+    await view.findByText("No mentions");
     expect(view.queryByText("issue 1")).toBeNull();
     expect(view.queryByText("Inbox all dug out 🥔")).toBeNull();
     expect(view.router.state.location.href).toBe("/inbox?tab=mentions");
-    fireEvent.click(view.getByRole("tab", { name: "All" }));
+    fireEvent.click(view.getByRole("button", { name: "All" }));
     await view.findByText("issue 1");
     expect(view.client.getQueryData(inboxQuery.queryKey)).toEqual(updated);
     expect(api.getInbox).toHaveBeenCalledTimes(1);
@@ -682,8 +684,14 @@ describe("InboxPage", () => {
     expect(link.closest('[role="tablist"]')).toBeNull();
     expect(link.querySelector("span")).toBeNull();
     expect(view.queryByRole("tab", { name: /Muted/ })).toBeNull();
-    expect(link.parentElement?.classList.contains("max-sm:ml-auto")).toBe(true);
-    expect(link.parentElement?.textContent).toContain("Mark all read");
+    // After the spacer, with the inbox-wide sweep: the bar's far end (T-797).
+    const bar = link.closest("[role=toolbar]") as HTMLElement;
+    const markAll = within(bar).getByRole("button", {
+      name: "Mark the inbox as read",
+    });
+    expect(
+      link.compareDocumentPosition(markAll) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it("counts projects and issues with plain text, and updates with the shared cache", async () => {
@@ -711,7 +719,9 @@ describe("InboxPage", () => {
     expect(link.closest('[role="tablist"]')).toBeNull();
     expect(view.queryByRole("tab", { name: /Muted/ })).toBeNull();
     const count = link.querySelector("span");
-    expect(count?.className).toBe("text-xs text-muted-foreground");
+    expect(count?.className).toBe(
+      "text-ui-xs text-muted-foreground tabular-nums",
+    );
     expect(count?.getAttribute("title")).toBeNull();
     await act(async () => {
       client.setQueryData(mutesQuery.queryKey, {
@@ -794,7 +804,9 @@ describe("InboxPage · saved data (T-415)", () => {
       Object.assign(new Error("cold inbox unavailable"), { status: 500 }),
     );
     const view = renderWithProviders(<InboxPage />);
-    await view.findByText(/Could not load the inbox: cold inbox unavailable/);
+    // The title names what failed, the server's words stand below it (T-758).
+    await view.findByText("Could not load the inbox");
+    expect(view.getByText("cold inbox unavailable")).toBeTruthy();
 
     let finish: (data: InboxPageData) => void = () => undefined;
     const retry = new Promise<InboxPageData>((resolve) => {
@@ -808,9 +820,8 @@ describe("InboxPage · saved data (T-415)", () => {
           .disabled,
       ).toBe(true),
     );
-    expect(
-      view.getByText(/Could not load the inbox: cold inbox unavailable/),
-    ).toBeTruthy();
+    expect(view.getByText("Could not load the inbox")).toBeTruthy();
+    expect(view.getByText("cold inbox unavailable")).toBeTruthy();
     await act(async () => {
       finish(inboxFixture({ items: [makeItem("a", 44)], truncated: false }));
     });
@@ -991,5 +1002,65 @@ describe("InboxPage · row controls (T-561)", () => {
     expect(within(row).queryByRole("link", { name: /Bot One/ })).toBeNull();
     expect(projectWatchers).toHaveBeenCalledTimes(1);
     expect(projectWatchers).toHaveBeenCalledWith("greenhouse");
+  });
+});
+
+describe("InboxPage · a tab with nothing in it (T-797)", () => {
+  it.each([
+    ["mentions", "No mentions"],
+    ["comments", "No unread comments"],
+    ["specs", "No specs to review"],
+    ["questions", "No open questions"],
+  ])("says what %s holds none of, and offers the rest", async (tab, title) => {
+    mockInbox({
+      items: [
+        makeItem("a", 1, {
+          mentions_you: false,
+          unread_comments: 0,
+          open_questions: 0,
+          pending_spec_review: false,
+        }),
+      ],
+      truncated: false,
+    });
+    const view = renderInbox(`/inbox?tab=${tab}`);
+    expect(await view.findByText(title)).toBeTruthy();
+    const all = view.getByRole("link", { name: "Show all" });
+    expect(all.getAttribute("href")).toBe("/inbox");
+    expect(view.queryByText("Inbox all dug out 🥔")).toBeNull();
+  });
+
+  it("writes the picked tab into the URL, and All as none", async () => {
+    mockInbox({ items: reasonItems(), truncated: false });
+    const view = renderInbox("/inbox");
+    await view.findByText("issue 9");
+    fireEvent.click(view.getByRole("button", { name: "Questions" }));
+    await waitFor(() =>
+      expect(view.router.state.location.href).toBe("/inbox?tab=questions"),
+    );
+    fireEvent.click(view.getByRole("button", { name: "All" }));
+    await waitFor(() => expect(view.router.state.location.href).toBe("/inbox"));
+  });
+
+  it("keeps only what the page cannot show of a cut-short inbox", async () => {
+    mockInbox({ items: [makeItem("a", 1)], truncated: true });
+    const view = renderInbox("/inbox");
+    expect(
+      await view.findByText("Some projects have more unread than shown."),
+    ).toBeTruthy();
+    expect(view.queryByText(/consider marking/)).toBeNull();
+  });
+
+  it("stands a vertical failure in place of the list, with no dashed box", async () => {
+    vi.spyOn(api, "getInbox").mockRejectedValue(new Error("inbox gone"));
+    const view = renderInbox("/inbox");
+    const title = await view.findByText("Could not load the inbox");
+    expect(
+      title
+        .closest("[data-slot=empty-state]")
+        ?.getAttribute("data-orientation"),
+    ).toBe("vertical");
+    expect(document.querySelector(".border-dashed")).toBeNull();
+    vi.restoreAllMocks();
   });
 });

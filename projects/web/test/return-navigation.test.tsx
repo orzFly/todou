@@ -809,7 +809,7 @@ describe("the inbox", () => {
       await startAt("/inbox");
       mount();
 
-      fireEvent.click(await screen.findByRole("tab", { name: tab }));
+      fireEvent.click(await screen.findByRole("button", { name: tab }));
       const search = tab === "All" ? "" : `?tab=${tab.toLowerCase()}`;
       await waitFor(() => expect(window.location.search).toBe(search));
       openWithTheMouse(await screen.findByRole("link", { name: DIG.title }));
@@ -822,7 +822,9 @@ describe("the inbox", () => {
       await landedOn("/inbox");
       await waitFor(() =>
         expect(
-          screen.getByRole("tab", { name: tab }).getAttribute("aria-selected"),
+          screen
+            .getByRole("button", { name: tab })
+            .getAttribute("aria-pressed"),
         ).toBe("true"),
       );
       expect(window.location.search).toBe(search);
@@ -840,8 +842,8 @@ describe("the inbox", () => {
       await waitFor(() =>
         expect(
           screen
-            .getByRole("tab", { name: selected })
-            .getAttribute("aria-selected"),
+            .getByRole("button", { name: selected })
+            .getAttribute("aria-pressed"),
         ).toBe("true"),
       );
       expect(window.location.search).toBe(`?tab=${tab}`);
@@ -861,13 +863,13 @@ describe("the inbox", () => {
   it("follows browser Back between reason tabs", async () => {
     await startAt("/inbox?tab=mentions");
     mount();
-    fireEvent.click(await screen.findByRole("tab", { name: "Comments" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Comments" }));
     await waitFor(() => {
       expect(window.location.search).toBe("?tab=comments");
       expect(
         screen
-          .getByRole("tab", { name: "Comments" })
-          .getAttribute("aria-selected"),
+          .getByRole("button", { name: "Comments" })
+          .getAttribute("aria-pressed"),
       ).toBe("true");
       expect(router.state.status).toBe("idle");
     });
@@ -876,8 +878,8 @@ describe("the inbox", () => {
       expect(window.location.search).toBe("?tab=mentions");
       expect(
         screen
-          .getByRole("tab", { name: "Mentions" })
-          .getAttribute("aria-selected"),
+          .getByRole("button", { name: "Mentions" })
+          .getAttribute("aria-pressed"),
       ).toBe("true");
       expect(router.state.status).toBe("idle");
     });

@@ -458,6 +458,7 @@ const inboxRoute = createRoute({
   getParentRoute: () => authedRoute,
   path: "/inbox",
   component: InboxPage,
+  staticData: { pageSkeleton: "inbox" },
   validateSearch: (search): { tab?: InboxTab } => {
     const tab = INBOX_TABS.find((key) => key === search.tab);
     return tab && tab !== "all" ? { tab } : {};
@@ -468,6 +469,7 @@ const mutedRoute = createRoute({
   getParentRoute: () => authedRoute,
   path: "/inbox/muted",
   component: MutedPage,
+  staticData: { pageSkeleton: "muted" },
 });
 
 // One path, two spellings: `$ref` all-digits is the permanent id form

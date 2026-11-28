@@ -25,6 +25,7 @@ import { LabelPicker } from "@/components/issue/label-picker.tsx";
 import { MarkReadButton } from "@/components/issue/mark-read-button.tsx";
 import { StatusMenu } from "@/components/issue/status-menu.tsx";
 import { StatusPill } from "@/components/issue/status-pill.tsx";
+import { IssueRef } from "@/components/shared/issue-ref.tsx";
 import { IssueTitle, untitledLine } from "@/components/shared/issue-title.tsx";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
@@ -97,6 +98,14 @@ export function useIssueListGrid({
  * over the list's padding so borders and hover still reach its edges.
  */
 export const ISSUE_LIST_ROW = "col-span-full -mx-3.5";
+
+/**
+ * Put on what holds a list of one-line rows (the inbox's project groups) to
+ * have each row's `trailing` take a line of its own under the title once
+ * the holder is narrower than 480px, the title keeping the first line to
+ * itself (T-797). Rows outside such a holder are untouched.
+ */
+export const ISSUE_ROWS_WRAP = "@container/issue-rows";
 
 /**
  * One issue row, worn by the project list and the cross-project inbox alike
@@ -192,7 +201,7 @@ export function IssueRow({
       data-sweep-key={select ? issue.number : undefined}
       className={cn(
         ISSUE_LIST_ROW,
-        "group/row relative grid grid-cols-subgrid items-center border-b px-3.5 py-2.5 transition-colors last:border-0 hover:bg-muted/50",
+        "group/row relative grid grid-cols-subgrid items-center border-b @max-[30rem]/issue-rows:items-baseline px-3.5 py-2.5 transition-colors last:border-0 hover:bg-muted/50",
         select?.checked && "bg-primary/10 hover:bg-primary/10",
       )}
     >
@@ -237,17 +246,19 @@ export function IssueRow({
       {refLeads && (
         /* The old fixed width survives as a floor, so a project whose refs fit
            within it keeps the spacing it had. */
-        <span className="min-w-11 whitespace-nowrap text-[13px] text-muted-foreground tabular-nums max-sm:min-w-0">
-          {ref}
-        </span>
+        <IssueRef
+          slug={slug}
+          number={issue.number}
+          className="min-w-11 max-sm:min-w-0"
+        />
       )}
-      <div className="flex min-w-0 items-center gap-2">
+      <div className="flex min-w-0 items-center gap-2 @max-[30rem]/issue-rows:flex-wrap @max-[30rem]/issue-rows:gap-y-1">
         <Link
           to="/projects/$slug/issues/$number"
           params={{ slug, number: String(issue.number) }}
           state={returnState}
           className={cn(
-            "min-w-0 truncate font-medium hover:underline",
+            "min-w-0 truncate font-medium hover:underline @max-[30rem]/issue-rows:basis-full",
             untitledLine(issue),
           )}
         >
@@ -256,9 +267,7 @@ export function IssueRow({
         {!refLeads && (
           /* Trailing, the ref loses its own column, so it defends its width
              here instead: a long title truncates, the ref never does. */
-          <span className="shrink-0 whitespace-nowrap text-[13px] text-muted-foreground tabular-nums">
-            {ref}
-          </span>
+          <IssueRef slug={slug} number={issue.number} className="shrink-0" />
         )}
         {/* Reasons hug the title, exactly as on a board card; only `trailing`
             is pushed to the far edge, so a badge never ends up inside a group

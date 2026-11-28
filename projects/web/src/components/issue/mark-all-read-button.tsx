@@ -4,16 +4,30 @@ import { CheckCheckIcon } from "lucide-react";
 import { useMarkAllReadAction } from "@/api/reads.ts";
 
 /**
- * "Mark all read" (T-100). One button for both scopes of `PUT /me/read`:
+ * "Mark all read" (T-100). One action for both scopes of `PUT /me/read`:
  * with a `slug` it sweeps that project, without one every project the
  * caller can read.
  *
- * Always rendered, never disabled on an empty scope — the list page only
- * knows about the rows it has loaded, so "is there anything unread here?"
- * is not a question the client can answer, and a button that comes and
- * goes is worse than one that occasionally does nothing. Sweeping twice is
- * harmless: positions only move forward.
+ * Never disabled on an empty scope — the list page only knows about the rows
+ * it has loaded, so "is there anything unread here?" is not a question the
+ * client can answer, and a control that comes and goes is worse than one that
+ * occasionally does nothing. Sweeping twice is harmless: positions only move
+ * forward.
+ *
+ * Split from the button so a toolbar can draw it as one of its own commands
+ * (T-797).
  */
+export function useMarkAllRead(slug?: string, scopeName?: string) {
+  const { mutate, isPending } = useMarkAllReadAction();
+  const scope = scopeName ?? (slug === undefined ? "everything" : slug);
+  return {
+    /** The accessible name, which says what the sweep covers. */
+    label: `Mark ${scope} as read`,
+    pending: isPending,
+    markAllRead: () => mutate({ slug, scope }),
+  };
+}
+
 export function MarkAllReadButton({
   slug,
   scopeName,
@@ -28,19 +42,17 @@ export function MarkAllReadButton({
   compact?: boolean;
   className?: string;
 }) {
-  const { mutate, isPending } = useMarkAllReadAction();
-  const scope = scopeName ?? (slug === undefined ? "everything" : slug);
-  const label = `Mark ${scope} as read`;
+  const { label, pending, markAllRead } = useMarkAllRead(slug, scopeName);
 
   return (
     <Button
       variant="ghost"
       size={compact ? "icon-sm" : "sm"}
       className={cn("text-muted-foreground", className)}
-      disabled={isPending}
+      disabled={pending}
       title={label}
       aria-label={label}
-      onClick={() => mutate({ slug, scope })}
+      onClick={markAllRead}
     >
       <CheckCheckIcon className="size-3.5" />
       {!compact && <span>Mark all read</span>}

@@ -1,7 +1,11 @@
 import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
-import { Checkbox } from "@orz/ui/components/checkbox";
+import { EmptyState } from "@orz/ui/components/empty-state";
+import { LoadFailure, RefreshFailure } from "@orz/ui/components/load-failure";
+import { LoadMoreFooter } from "@orz/ui/components/load-more";
+import { SelectionBar } from "@orz/ui/components/selection-bar";
 import { Skeleton } from "@orz/ui/components/skeleton";
+import { POINTER_FINE, useMediaQuery } from "@orz/ui/hooks/use-media-query";
 import { usePagedAppend } from "@orz/ui/hooks/use-paged-append";
 import { type Selection, useSelection } from "@orz/ui/hooks/use-selection";
 import { useSweepSelect } from "@orz/ui/hooks/use-sweep-select";
@@ -27,7 +31,7 @@ import type {
   Watcher,
 } from "@todou/shared";
 import { displayTitle } from "@todou/shared";
-import { ArrowLeftIcon, Trash2Icon, XIcon } from "lucide-react";
+import { ArrowLeftIcon, ListTodoIcon, Trash2Icon } from "lucide-react";
 import {
   createContext,
   memo,
@@ -35,6 +39,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -69,9 +74,14 @@ import {
   useIsProjectAdmin,
 } from "@/api/queries.ts";
 import { BulkActions } from "@/components/issue/bulk-actions.tsx";
-import { FilterBar } from "@/components/issue/filter-bar.tsx";
+import {
+  FilterBar,
+  FilterBarParts,
+  type FilterBarProps,
+} from "@/components/issue/filter-bar.tsx";
 import {
   ISSUE_LIST_ROW,
+  ISSUE_ROWS_WRAP,
   IssueRow,
   IssueRowMeta,
   useIssueListGrid,
@@ -80,22 +90,12 @@ import {
   useCanCreateLabels,
   useCreateLabel,
 } from "@/components/issue/label-picker.tsx";
-import { MarkAllReadButton } from "@/components/issue/mark-all-read-button.tsx";
 import { StatusHeading } from "@/components/issue/status-pill.tsx";
 import {
   IssueListBodySkeleton,
   PageSkeleton,
 } from "@/components/page-skeleton.tsx";
-import { ProjectMuteButton } from "@/components/project-mute-button.tsx";
-import {
-  LoadFailure,
-  RefreshFailure,
-} from "@/components/shared/load-failure.tsx";
-import {
-  LoadMoreFailure,
-  LoadMoreFooter,
-} from "@/components/shared/load-more.tsx";
-import { ProjectWatchersChip } from "@/components/shared/project-watchers.tsx";
+import { GroupCount } from "@/components/shared/group-count.tsx";
 import {
   useCancelReturnRestore,
   useRegisterReturnArea,
@@ -340,7 +340,11 @@ export function ProjectIssueListPage({
   // The server refuses a status change below `issue.triage`, and status is
   // the only thing a selection does here yet.
   const canSelect = useCanIfLoaded(slug, "issue.triage");
-  const selecting = canSelect && selection.selected.length > 0;
+  // Touch gets no list selection (T-732): its rows hide their boxes, and its
+  // bar holds the filters alone.
+  const pointerFine = useMediaQuery(POINTER_FINE);
+  const bulk = canSelect && pointerFine;
+  const selecting = bulk && selection.selected.length > 0;
   const sweep = useSweepSelect({
     isSelected: selection.isSelected,
     paint: selection.paint,
@@ -352,10 +356,13 @@ export function ProjectIssueListPage({
   // and the toolbar left standing.
   const countsFailure = counts.isError ? (
     <LoadFailure
-      message={`Could not load the counts: ${counts.error.message}`}
+      orientation="vertical"
+      icon={ListTodoIcon}
+      message="Could not load the counts"
       detail={counts.error.message}
       onRetry={() => counts.refetch()}
       retrying={counts.isFetching}
+      className="py-16"
     />
   ) : null;
 
@@ -366,76 +373,54 @@ export function ProjectIssueListPage({
     return countsFailure ?? <PageSkeleton kind="list" />;
   }
 
+  const filters: FilterBarProps = {
+    slug,
+    isAdmin,
+    search,
+    counts: counts.data,
+    statuses: statuses.data,
+    labels: labels.data,
+    members: members.data,
+    typed,
+    onTyped: setTyped,
+    onChange: setSearch,
+  };
+
   return (
     <div ref={rootRef} className="space-y-4">
       {/* The toolbar floats over the list on desktop (T-88); -mx/px let its
-          backdrop bleed into the shell's horizontal padding. */}
+          backdrop bleed into the shell's horizontal padding. One bar, which
+          is the selection's alone while anything is selected (T-778): the
+          filters would act on a list the selection is about to leave, and
+          the project's Mark all read would sit beside the selection's Mark
+          read looking the same with a different scope. The group headers pin
+          below it, measured rather than hard-coded, and it is as tall in
+          both states, so they do not move as a selection starts. */}
       <div
         ref={toolbarRef}
         style={{ top: headerHeight }}
-        className="-mx-4 flex flex-wrap items-center gap-2 px-4 py-1.5 sm:sticky sm:z-30 sm:bg-background/95 sm:backdrop-blur"
+        className="-mx-4 px-4 sm:sticky sm:z-30 sm:bg-background/95 sm:backdrop-blur"
       >
-        <FilterBar
-          search={search}
-          counts={counts.data}
-          statuses={statuses.data}
-          labels={labels.data}
-          members={members.data}
-          typed={typed}
-          onTyped={setTyped}
-          onChange={setSearch}
-        />
-        {/* Its own line, right-aligned: the filters fill the bar at every
-            container width, and squeezing this in as an unlabelled icon
-            would hide a project-wide action inside a row of view controls
-            (T-100). The group headers pin below it either way — the sticky
-            offset is measured, not hard-coded. */}
-        {/* One full-width group, project watchers at its left end (T-540).
-            Below `sm` the actions have about 35px to spare at 390px, so the
-            chip takes a line of its own above them. While anything is
-            selected the row is the selection's alone (T-778): none of the
-            project actions serves a selection, their width is what pushed
-            its buttons down to icons, and Mark all read would sit beside the
-            selection's Mark read looking the same with a different scope. */}
-        <div className="@container/bulk flex w-full flex-wrap items-center gap-2">
-          {canSelect && shownNumbers.length > 0 && (
-            <IssueSelectionBar
+        {bulk ? (
+          <SelectionBar
+            size="sm"
+            aria-label="Issues"
+            count={selection.selected.length}
+            total={shownNumbers.length}
+            onSelectAll={selection.toggleAll}
+            onClear={selection.clear}
+            idle={<FilterBarParts {...filters} />}
+          >
+            <BulkActions
               slug={slug}
               statuses={statuses.data}
-              selection={selection}
+              issueNumbers={selection.selected}
+              onMoved={selection.clear}
             />
-          )}
-          {!selecting && (
-            <>
-              <ProjectWatchersChip
-                slug={slug}
-                className="max-sm:order-first max-sm:basis-full"
-              />
-              <MarkAllReadButton
-                slug={slug}
-                scopeName="this project"
-                className="ml-auto"
-              />
-              <ProjectMuteButton slug={slug} />
-              {/* Admin-only, because only they see the whole project's
-                  trash. An author with deleted cards of their own reaches
-                  the same view by URL or through
-                  `todou issue list --deleted`. */}
-              {isAdmin && (
-                <Button variant="ghost" size="sm" asChild>
-                  <Link
-                    to="/projects/$slug"
-                    params={{ slug }}
-                    search={{ deleted: true }}
-                  >
-                    <Trash2Icon />
-                    Trash
-                  </Link>
-                </Button>
-              )}
-            </>
-          )}
-        </div>
+          </SelectionBar>
+        ) : (
+          <FilterBar {...filters} />
+        )}
       </div>
       {countsFailure}
       {/* Nothing underneath suspends any more, and this boundary stays as the
@@ -499,9 +484,17 @@ export function TrashView({
   slug: string;
   search: IssueSearch;
 }) {
-  const issues = useSuspenseQuery(issuesQuery(slug, search));
+  // Not suspending: a failed read is this page's to say, with a Retry, rather
+  // than the project route's error boundary's (T-797).
+  const issues = useQuery(issuesQuery(slug, search));
   const restore = useRestoreIssueMutation();
-  const grid = useIssueListGrid();
+  // The cards being restored, each its own request: only a card's own row
+  // waits for it.
+  const [restoring, setRestoring] = useState<ReadonlySet<number>>(
+    () => new Set(),
+  );
+  // No read state to offer in here (T-797): the marker's column goes too.
+  const grid = useIssueListGrid({ readMarker: false });
   const rootRef = useRef<HTMLDivElement>(null);
 
   // Declared rather than left out, so that the trash having no Load more is a
@@ -517,67 +510,104 @@ export function TrashView({
     inset: () => headerBottom(header.current),
     axis: "y",
   });
-  // The rows are in this very render's output, `useSuspenseQuery` having
-  // already waited for them: there is no skeleton for a restore to wait past.
-  useReturnView({ target: { kind: "list", slug, search }, ready: true });
+  // Past its skeleton once the rows are in; a failed read stays not ready,
+  // so a Retry can still put the reader back.
+  useReturnView({
+    target: { kind: "list", slug, search },
+    ready: issues.data !== undefined,
+  });
+
+  if (issues.isPending) return <PageSkeleton kind="trash" />;
+
+  const restoreRow = (issueNumber: number) => {
+    setRestoring((current) => new Set(current).add(issueNumber));
+    restore
+      .mutateAsync({ slug, issueNumber })
+      // Said by the mutation's own error toast.
+      .catch(() => {})
+      .finally(() =>
+        setRestoring((current) => {
+          const next = new Set(current);
+          next.delete(issueNumber);
+          return next;
+        }),
+      );
+  };
 
   return (
     <div ref={rootRef} className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 className="flex items-center gap-2 font-heading text-lg font-medium">
-          <Trash2Icon className="size-4 text-muted-foreground" />
-          Trash
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          Restoring brings a card back with everything on it; numbers are never
-          reused.
-        </p>
-        <Button variant="ghost" size="sm" asChild className="ml-auto">
-          <Link to="/projects/$slug" params={{ slug }} search={{}}>
+      <div className="flex h-11 items-center justify-between gap-2">
+        <h1 className="font-heading text-title font-semibold">Trash</h1>
+        <Button variant="ghost" asChild>
+          {/* Exact: the list is this route with no search, and a way back is
+              not the page the reader is on. */}
+          <Link
+            to="/projects/$slug"
+            params={{ slug }}
+            search={{}}
+            activeOptions={{ exact: true }}
+          >
             <ArrowLeftIcon />
             Back to issues
           </Link>
         </Button>
       </div>
-      {issues.data.items.length === 0 ? (
-        <div className="rounded-lg border border-dashed p-10 text-center text-muted-foreground">
-          The trash is empty. Squeaky clean 🧺
-        </div>
+      {issues.isError ? (
+        <LoadFailure
+          orientation="vertical"
+          icon={Trash2Icon}
+          message="Could not load the trash"
+          detail={issues.error.message}
+          onRetry={() => issues.refetch()}
+          retrying={issues.isFetching}
+          className="py-16"
+        />
+      ) : issues.data.items.length === 0 ? (
+        <EmptyState
+          icon={Trash2Icon}
+          title="The trash is empty"
+          className="py-16"
+        >
+          Squeaky clean 🧺
+        </EmptyState>
       ) : (
-        <ul className={cn("rounded-lg border", grid)}>
-          {issues.data.items.map((issue) => (
-            <IssueRow
-              key={issue.id}
-              slug={slug}
-              issue={issue}
-              trailing={
-                <span className="ml-auto flex shrink-0 items-center gap-2">
-                  {issue.deleted_at && (
-                    <span
-                      className="text-xs whitespace-nowrap text-muted-foreground"
-                      title={issue.deleted_at}
+        // On a phone the date and Restore take a second line, as the inbox's
+        // do, rather than leaving the title a word or two.
+        <div className={ISSUE_ROWS_WRAP}>
+          <ul className={cn("rounded-lg border", grid)}>
+            {issues.data.items.map((issue) => (
+              <IssueRow
+                key={issue.id}
+                slug={slug}
+                issue={issue}
+                readMarker={false}
+                trailing={
+                  <span className="ml-auto flex shrink-0 items-center gap-2">
+                    {issue.deleted_at && (
+                      <span
+                        className="text-xs whitespace-nowrap text-muted-foreground"
+                        title={issue.deleted_at}
+                      >
+                        deleted{" "}
+                        <time dateTime={issue.deleted_at}>
+                          {new Date(issue.deleted_at).toLocaleDateString()}
+                        </time>
+                      </span>
+                    )}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={restoring.has(issue.number)}
+                      onClick={() => restoreRow(issue.number)}
                     >
-                      deleted{" "}
-                      <time dateTime={issue.deleted_at}>
-                        {new Date(issue.deleted_at).toLocaleDateString()}
-                      </time>
-                    </span>
-                  )}
-                  <Button
-                    variant="outline"
-                    size="xs"
-                    disabled={restore.isPending}
-                    onClick={() =>
-                      restore.mutate({ slug, issueNumber: issue.number })
-                    }
-                  >
-                    Restore
-                  </Button>
-                </span>
-              }
-            />
-          ))}
-        </ul>
+                      Restore
+                    </Button>
+                  </span>
+                }
+              />
+            ))}
+          </ul>
+        </div>
       )}
     </div>
   );
@@ -602,61 +632,6 @@ function useReportShown(lane: string, items: readonly IssueListItem[]) {
   // A list that leaves the screen takes its rows out of the selection.
   useEffect(() => () => report?.(lane, null), [report, lane]);
   return report !== null;
-}
-
-/**
- * Select-all and what a selection can do (T-707). The box always shows, as
- * the one way into selecting that needs no hover, and starts where the rest
- * of the toolbar does rather than hanging like the rows' boxes (T-732).
- * Touch gets no list selection, so none of this renders there.
- */
-function IssueSelectionBar({
-  slug,
-  statuses,
-  selection,
-}: {
-  slug: string;
-  statuses: Status[];
-  selection: Selection<number>;
-}) {
-  const count = selection.selected.length;
-  return (
-    <div className="flex items-center gap-2 touch:hidden">
-      <Checkbox
-        aria-label="select all issues"
-        checked={
-          selection.state === "all"
-            ? true
-            : selection.state === "some"
-              ? "indeterminate"
-              : false
-        }
-        onCheckedChange={selection.toggleAll}
-      />
-      {count > 0 && (
-        <>
-          <span className="text-sm text-muted-foreground tabular-nums">
-            {count} selected
-          </span>
-          <BulkActions
-            slug={slug}
-            statuses={statuses}
-            issueNumbers={selection.selected}
-            onMoved={selection.clear}
-          />
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Clear selection"
-            title="Clear selection"
-            onClick={selection.clear}
-          >
-            <XIcon />
-          </Button>
-        </>
-      )}
-    </div>
-  );
 }
 
 /**
@@ -705,10 +680,13 @@ export function FlatIssueList({
   if (replace) {
     return (
       <LoadFailure
-        message={`Could not load the issues: ${replace}`}
+        orientation="vertical"
+        icon={ListTodoIcon}
+        message="Could not load the issues"
         detail={replace}
         onRetry={() => issues.refetch()}
         retrying={issues.isFetching}
+        className="py-16"
       />
     );
   }
@@ -792,11 +770,7 @@ export function GroupedIssueList({
   }, [onReady, allAnswered]);
 
   if (groups.length === 0) {
-    return (
-      <div className="rounded-lg border border-dashed p-10 text-center text-muted-foreground">
-        No issues match. Nothing but clean dirt 🥔
-      </div>
-    );
+    return <EmptyList slug={slug} search={search} />;
   }
 
   return (
@@ -889,6 +863,60 @@ function isNarrowing(
 ): boolean {
   const typedQ = typed.trim() === "" ? undefined : typed.trim();
   return typedQ !== search.q || showingPrevious;
+}
+
+/**
+ * What an empty list says (T-797): one a filter emptied offers to clear it,
+ * keeping the category, the order and the grouping the reader chose; one
+ * with nothing in it says which category has nothing.
+ */
+function EmptyList({ slug, search }: { slug: string; search: IssueSearch }) {
+  const filtered =
+    search.q !== undefined ||
+    search.status !== undefined ||
+    search.label !== undefined ||
+    search.assignee !== undefined;
+  if (filtered) {
+    return (
+      <EmptyState
+        icon={ListTodoIcon}
+        title="No issues match"
+        className="py-16"
+        action={
+          <Button variant="outline" size="sm" asChild>
+            <Link
+              to="/projects/$slug"
+              params={{ slug }}
+              search={{
+                category: search.category,
+                sort: search.sort,
+                order: search.order,
+                group: search.group,
+              }}
+            >
+              Clear filters
+            </Link>
+          </Button>
+        }
+      />
+    );
+  }
+  const category = effectiveCategory(search);
+  return (
+    <EmptyState
+      icon={ListTodoIcon}
+      title={
+        category === "open"
+          ? "No open issues"
+          : category === "closed"
+            ? "No closed issues"
+            : "No issues"
+      }
+      className="py-16"
+    >
+      Nothing but clean dirt 🥔
+    </EmptyState>
+  );
 }
 
 /**
@@ -1029,17 +1057,21 @@ function IssueGroup({
 
   // The group's select-all box shows while a mouse is on its header row.
   const [headHover, setHeadHover] = useState(false);
+  const headingId = useId();
 
   return (
-    <section aria-label={status.name}>
+    <section aria-labelledby={headingId}>
       {/* Outside the header's rounded top corners sit two transparent notches;
           rows passing behind a pinned header show their own border and
           background through them. The square-cornered shell carries the pin so
           those notches always fall back to the page colour, the same backdrop
           the gaps between groups have (T-167). */}
+      {/* It reaches 12px left of the list too, over the boxes that hang
+          off the rows' left edge, which would otherwise show beside a pinned
+          header as the rows scroll under it. */}
       <div
         data-header-follow=""
-        className="sticky z-20 bg-background"
+        className="sticky z-20 -ml-3 bg-background pl-3"
         style={{
           top: "calc(var(--group-sticky-top, 56px) + var(--vv-top, 0px) - var(--header-hide, 0px))",
         }}
@@ -1053,6 +1085,8 @@ function IssueGroup({
               does (T-768). */}
           <StatusHeading
             status={status}
+            as="h2"
+            id={headingId}
             select={
               selection
                 ? {
@@ -1062,7 +1096,7 @@ function IssueGroup({
                 : undefined
             }
           />
-          <span className="text-muted-foreground">{total}</span>
+          <GroupCount count={total} />
         </div>
       </div>
       <ul className={cn("rounded-b-lg border border-t-0", grid)}>
@@ -1072,9 +1106,9 @@ function IssueGroup({
           </li>
         )}
         {group.isError && (
-          <li className={cn(ISSUE_LIST_ROW, "p-3 text-sm")}>
+          <li className={cn(ISSUE_LIST_ROW, "p-3")}>
             <LoadFailure
-              message={`Could not load this group: ${group.error.message}`}
+              message="Could not load this group"
               detail={group.error.message}
               onRetry={() => group.refetch()}
               retrying={group.isFetching}
@@ -1100,25 +1134,21 @@ function IssueGroup({
             counting that word's matches. Both come back with the answer. */}
         {!narrowing && lastCursor && remaining > 0 && (
           <li
-            className={
-              paged.error ? cn(ISSUE_LIST_ROW, "p-3 text-sm") : ISSUE_LIST_ROW
-            }
+            className={cn(
+              ISSUE_LIST_ROW,
+              "flex items-center justify-center gap-2 p-2",
+            )}
           >
-            {paged.error ? (
-              <LoadMoreFailure
-                error={paged.error}
-                onRetry={loadMore}
-                retrying={paged.pending}
-                focusRequested={focusRequested}
-              />
-            ) : (
-              <button
-                type="button"
-                className="w-full cursor-pointer p-2 text-center text-sm text-muted-foreground hover:text-foreground"
-                onClick={loadMore}
-              >
-                {paged.pending ? "Loading…" : `Show ${remaining} more…`}
-              </button>
+            <LoadMoreFooter
+              pending={paged.pending}
+              error={paged.error}
+              onLoadMore={loadMore}
+              focusRequested={focusRequested}
+            />
+            {paged.error === null && (
+              <span className="text-ui-sm text-muted-foreground tabular-nums">
+                {remaining} more
+              </span>
             )}
           </li>
         )}
@@ -1238,11 +1268,7 @@ export function IssueList({
   // Only once the server has answered may the screen say there is nothing:
   // while the first stage holds it, an empty list is a missing answer.
   if (shown.length === 0 && !narrowing) {
-    return (
-      <div className="rounded-lg border border-dashed p-10 text-center text-muted-foreground">
-        No issues match. Nothing but clean dirt 🥔
-      </div>
-    );
+    return <EmptyList slug={slug} search={search} />;
   }
 
   return (

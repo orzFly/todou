@@ -317,9 +317,15 @@ function urlQ(router: { state: { location: { search: unknown } } }): unknown {
   return (router.state.location.search as { q?: unknown }).q;
 }
 
-/** The search box, focused the way a user reaches it. */
+/**
+ * The text filter's box, focused the way a user reaches it: the toolbar's
+ * Filter button opens it (T-797), and it stays open while the user types.
+ */
 function searchBox(): HTMLInputElement {
-  const input = screen.getByPlaceholderText("Search issues…");
+  if (screen.queryByRole("searchbox", { name: "Filter issues" }) === null) {
+    fireEvent.click(screen.getByRole("button", { name: /^Filter/ }));
+  }
+  const input = screen.getByRole("searchbox", { name: "Filter issues" });
   input.focus();
   return input as HTMLInputElement;
 }
@@ -459,9 +465,9 @@ describe("the first stage of the search (T-381)", () => {
     await type(searchBox(), "zzz");
     await advance(400);
 
-    expect(view.container.querySelectorAll("section[aria-label]")).toHaveLength(
-      2,
-    );
+    expect(
+      view.container.querySelectorAll("section[aria-labelledby]"),
+    ).toHaveLength(2);
     expect(screen.getAllByText("Searching…")).toHaveLength(2);
     expect(screen.queryByText(/No issues match/)).toBeNull();
     expect(screen.queryByText(/Show \d+ more/)).toBeNull();
@@ -522,10 +528,9 @@ describe("the search box and the URL (T-381)", () => {
     server.open();
     const view = mountList(server, "/projects/alpha?q=foc");
 
-    const input = (await screen.findByPlaceholderText(
-      "Search issues…",
-    )) as HTMLInputElement;
-    expect(input.value).toBe("foc");
+    // The word shows on the closed filter's button, and in its box.
+    await screen.findByRole("button", { name: "Filter “foc”" });
+    expect(searchBox().value).toBe("foc");
     await waitFor(() =>
       expect(rowTitles(view.container)).toEqual([
         "focus falls out of the box",
@@ -602,9 +607,9 @@ describe("a failed counts read (T-381)", () => {
 
     await screen.findByText(/Could not load the counts/);
     expect(screen.getByText("focus falls out of the box")).toBeTruthy();
-    expect(view.container.querySelectorAll("section[aria-label]")).toHaveLength(
-      2,
-    );
+    expect(
+      view.container.querySelectorAll("section[aria-labelledby]"),
+    ).toHaveLength(2);
   });
 });
 
@@ -620,10 +625,16 @@ describe("the list's watchers (T-540)", () => {
     });
     await waitFor(() => expect(chip()).not.toBeNull());
     expect(chip()?.getAttribute("aria-label")).toBe("Watching: Claude Agent");
-    // The same group as the project actions, ahead of them.
-    const group = chip()?.closest(".w-full");
-    const trash = screen.getByRole("link", { name: /Trash/ });
-    expect(group?.contains(trash)).toBe(true);
+    // The same bar as the project actions, ahead of them (T-797).
+    const bar = chip()?.closest("[role=toolbar]");
+    const markAll = screen.getByRole("button", {
+      name: "Mark this project as read",
+    });
+    expect(bar?.contains(markAll)).toBe(true);
+    expect(
+      (chip() as HTMLElement).compareDocumentPosition(markAll) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     // Only card 21 carries a watcher.
     const row = await screen.findByLabelText("Bot One · watching");
     expect(row.closest("li")?.textContent).toContain("the focus ring");

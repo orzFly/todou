@@ -1,21 +1,36 @@
-import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
+  DropdownMenuCheckboxItem,
   DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
 } from "@orz/ui/components/dropdown-menu";
 import { Input } from "@orz/ui/components/input";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@orz/ui/components/select";
+  Popover,
+  PopoverAnchor,
+  PopoverContent,
+  PopoverTrigger,
+} from "@orz/ui/components/popover";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@orz/ui/components/segmented-control";
+import {
+  Toolbar,
+  ToolbarButton,
+  ToolbarItem,
+  ToolbarLabel,
+  ToolbarMenu,
+  ToolbarOverflow,
+  ToolbarSpacer,
+  useToolbar,
+} from "@orz/ui/components/toolbar";
+import {
+  OverflowName,
+  OverflowValue,
+} from "@orz/ui/components/toolbar/overflow";
+import { Link } from "@tanstack/react-router";
 import type {
   IssueCounts,
   Label as LabelType,
@@ -23,14 +38,18 @@ import type {
   Status,
 } from "@todou/shared";
 import {
+  ArrowDownUpIcon,
   CheckCircle2Icon,
-  CheckIcon,
+  CircleDashedIcon,
   CircleDotIcon,
   FilterIcon,
   Rows3Icon,
-  SearchIcon,
+  TagIcon,
+  Trash2Icon,
+  UserIcon,
+  XIcon,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   csvToIds,
   effectiveCategory,
@@ -41,15 +60,52 @@ import {
   toggleId,
 } from "@/api/issues.ts";
 import { LabelChip } from "@/components/issue/label-chip.tsx";
-import { PICKER_ROW } from "@/components/issue/picker-row.ts";
+import { ProjectCommands } from "@/components/issue/project-commands.tsx";
 import { StatusPill } from "@/components/issue/status-pill.tsx";
 import { displayNameOf } from "@/components/shared/user-chip.tsx";
-import {
-  UserPicker,
-  UserSelectTrigger,
-} from "@/components/shared/user-picker.tsx";
+import { UserPicker } from "@/components/shared/user-picker.tsx";
 
-export function FilterBar({
+type Category = "open" | "closed" | "all";
+
+export type FilterBarProps = {
+  slug: string;
+  /** Only an admin sees the whole project's trash, so only they get its link. */
+  isAdmin: boolean;
+  search: IssueSearch;
+  counts: IssueCounts;
+  statuses: Status[];
+  labels: LabelType[];
+  members: Member[];
+  /** What the text filter holds; the list page owns it and debounces it into
+      the URL, because the rows narrow themselves by it in the meantime. */
+  typed: string;
+  onTyped: (value: string) => void;
+  onChange: (next: IssueSearch) => void;
+};
+
+/**
+ * The list's toolbar on its own, where nothing can be selected: as padded
+ * and as tall as the `SelectionBar` that holds the same parts elsewhere, so
+ * the page skeleton has one height to stand in for.
+ */
+export function FilterBar(props: FilterBarProps) {
+  return (
+    <Toolbar size="sm" aria-label="Issues" className="min-h-11 px-1.5 py-1.5">
+      <FilterBarParts {...props} />
+    </Toolbar>
+  );
+}
+
+/**
+ * The list's toolbar parts (T-797): a `SelectionBar` takes them as its idle
+ * content, a plain `Toolbar` around them otherwise. What does not fit goes
+ * into the bar's ⋯ in the order the priorities give — the project's own
+ * actions first, then the view, then the filters, the category last — so the
+ * bar never wraps onto a second line.
+ */
+export function FilterBarParts({
+  slug,
+  isAdmin,
   search,
   counts,
   statuses,
@@ -58,72 +114,108 @@ export function FilterBar({
   typed,
   onTyped,
   onChange,
-}: {
-  search: IssueSearch;
-  counts: IssueCounts;
-  statuses: Status[];
-  labels: LabelType[];
-  members: Member[];
-  /** What the search box holds; the list page owns it and debounces it into
-      the URL, because the rows narrow themselves by it in the meantime. */
-  typed: string;
-  onTyped: (value: string) => void;
-  onChange: (next: IssueSearch) => void;
-}) {
+}: FilterBarProps) {
+  const category = effectiveCategory(search);
   const selectedStatuses = csvToIds(search.status) ?? [];
   const selectedLabels = csvToIds(search.label) ?? [];
   const selectedAssignee = members.find((m) => m.user.id === search.assignee);
+  const assigneeName =
+    selectedAssignee === undefined
+      ? undefined
+      : displayNameOf(selectedAssignee.user);
+  // Open lists only open statuses: a closed one picked under Open could only
+  // ever empty the list (T-797).
+  const offered =
+    category === "all"
+      ? statuses
+      : statuses.filter((s) => s.category === category);
+  const { sort, order } = effectiveSort(search);
+  const sortKey = `${sort}-${order}`;
+  const grouped = effectiveGroup(search) === "status";
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <CategorySegment
-        counts={counts}
-        active={effectiveCategory(search)}
-        onSelect={(category) =>
-          onChange({
-            ...search,
-            // Open is the default, so it maps to a clean URL.
-            category: category === "open" ? undefined : category,
-          })
+    <>
+      <SegmentedControl
+        aria-label="Category"
+        value={category}
+        onValueChange={(next) =>
+          onChange(withCategory(search, next as Category, statuses))
         }
-      />
+        priority={4}
+        toolbarActive={category !== "open"}
+      >
+        <SegmentedControlItem value="open">
+          <CircleDotIcon />
+          Open <span className="tabular-nums">{counts.open}</span>
+        </SegmentedControlItem>
+        <SegmentedControlItem value="closed">
+          <CheckCircle2Icon />
+          Closed <span className="tabular-nums">{counts.closed}</span>
+        </SegmentedControlItem>
+        <SegmentedControlItem value="all">All</SegmentedControlItem>
+      </SegmentedControl>
 
-      <div className="relative">
-        <SearchIcon className="absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
-        <Input
-          value={typed}
-          onChange={(e) => onTyped(e.target.value)}
-          placeholder="Search issues…"
-          className="w-56 pl-8"
-        />
-      </div>
+      <TextFilter typed={typed} onTyped={onTyped} />
 
-      <MultiPick
+      <ToolbarMenu
+        icon={<CircleDashedIcon />}
         label="Status"
-        items={statuses.map((s) => ({
-          id: s.id,
-          node: <StatusPill status={s} />,
-        }))}
-        selected={selectedStatuses}
-        onToggle={(id) =>
-          onChange({
-            ...search,
-            status: idsToCsv(toggleId(selectedStatuses, id)),
-          })
-        }
-      />
+        value={pickedValue(
+          selectedStatuses,
+          (id) => statuses.find((s) => s.id === id)?.name,
+        )}
+        active={selectedStatuses.length > 0}
+        priority={3}
+        contentClassName="w-auto min-w-48"
+      >
+        {offered.map((s) => (
+          <DropdownMenuCheckboxItem
+            key={s.id}
+            checked={selectedStatuses.includes(s.id)}
+            // Several are picked in a row, so a pick leaves the menu open.
+            onSelect={(event) => event.preventDefault()}
+            onCheckedChange={() =>
+              onChange({
+                ...search,
+                status: idsToCsv(toggleId(selectedStatuses, s.id)),
+              })
+            }
+          >
+            <StatusPill status={s} />
+          </DropdownMenuCheckboxItem>
+        ))}
+      </ToolbarMenu>
 
-      <MultiPick
+      <ToolbarMenu
+        icon={<TagIcon />}
         label="Labels"
-        items={labels.map((l) => ({
-          id: l.id,
-          node: <LabelChip label={l} />,
-        }))}
-        selected={selectedLabels}
-        onToggle={(id) =>
-          onChange({ ...search, label: idsToCsv(toggleId(selectedLabels, id)) })
-        }
-      />
+        value={pickedValue(
+          selectedLabels,
+          (id) => labels.find((l) => l.id === id)?.name,
+        )}
+        active={selectedLabels.length > 0}
+        priority={3}
+        contentClassName="w-auto min-w-48"
+      >
+        {labels.length === 0 && (
+          <DropdownMenuItem disabled>None defined</DropdownMenuItem>
+        )}
+        {labels.map((l) => (
+          <DropdownMenuCheckboxItem
+            key={l.id}
+            checked={selectedLabels.includes(l.id)}
+            onSelect={(event) => event.preventDefault()}
+            onCheckedChange={() =>
+              onChange({
+                ...search,
+                label: idsToCsv(toggleId(selectedLabels, l.id)),
+              })
+            }
+          >
+            <LabelChip label={l} />
+          </DropdownMenuCheckboxItem>
+        ))}
+      </ToolbarMenu>
 
       <UserPicker
         users={members.map((m) => m.user)}
@@ -132,162 +224,297 @@ export function FilterBar({
           onChange({ ...search, assignee: user === null ? undefined : user.id })
         }
         anyone="Any assignee"
+        priority={3}
+        toolbarActive={selectedAssignee !== undefined}
+        toolbarLabel={
+          // Its row in the ⋯ leads with its icon, as the menus beside it do.
+          <span className="flex items-center gap-1.5">
+            <UserIcon />
+            Assignee
+          </span>
+        }
+        toolbarValue={assigneeName ?? "Any assignee"}
         trigger={
-          <UserSelectTrigger
-            user={selectedAssignee?.user}
-            placeholder="Any assignee"
-            size="sm"
-            className="w-36"
-            aria-label={
-              selectedAssignee === undefined
-                ? "Any assignee"
-                : `Assignee: ${displayNameOf(selectedAssignee.user)}`
-            }
-          />
+          <ToolbarButton>
+            <UserIcon />
+            <ToolbarLabel
+              className={
+                assigneeName === undefined ? undefined : "text-muted-foreground"
+              }
+            >
+              Assignee
+            </ToolbarLabel>
+            {assigneeName !== undefined && (
+              <span className="max-w-32 truncate">{assigneeName}</span>
+            )}
+          </ToolbarButton>
         }
       />
 
-      <Select
-        value={`${effectiveSort(search).sort}-${effectiveSort(search).order}`}
-        onValueChange={(v) => {
-          const [sort, order] = v.split("-") as [
-            IssueSearch["sort"],
-            IssueSearch["order"],
-          ];
-          onChange({ ...search, sort, order });
-        }}
+      <ToolbarMenu
+        icon={<ArrowDownUpIcon />}
+        label="Sort"
+        value={SORTS.find((choice) => choice.key === sortKey)?.name}
+        active={sortKey !== DEFAULT_SORT}
+        priority={2}
       >
-        <SelectTrigger className="w-40" size="sm">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="created-desc">Newest</SelectItem>
-          <SelectItem value="created-asc">Oldest</SelectItem>
-          <SelectItem value="updated-desc">Recently updated</SelectItem>
-          <SelectItem value="number-asc">Number ↑</SelectItem>
-          <SelectItem value="number-desc">Number ↓</SelectItem>
-        </SelectContent>
-      </Select>
+        <DropdownMenuRadioGroup
+          value={sortKey}
+          onValueChange={(key) => {
+            const picked = SORTS.find((choice) => choice.key === key);
+            if (picked)
+              onChange({ ...search, sort: picked.sort, order: picked.order });
+          }}
+        >
+          {SORTS.map((choice) => (
+            <DropdownMenuRadioItem key={choice.key} value={choice.key}>
+              {choice.name}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </ToolbarMenu>
 
       {/* Grouping only exists in the open-category view (T-88). */}
-      {effectiveCategory(search) === "open" && (
-        <Button
-          variant="outline"
-          size="sm"
-          aria-pressed={effectiveGroup(search) === "status"}
-          className={cn(
-            effectiveGroup(search) === "status" &&
-              "bg-muted font-semibold hover:bg-muted",
-          )}
+      {category === "open" && (
+        <ToolbarButton
+          priority={2}
+          aria-pressed={grouped}
+          // Grouped is the default, so it is the ungrouped list that counts.
+          active={!grouped}
           onClick={() =>
-            onChange({
-              ...search,
-              group: effectiveGroup(search) === "status" ? "none" : undefined,
-            })
+            onChange({ ...search, group: grouped ? "none" : undefined })
           }
         >
-          <Rows3Icon className="size-3.5" />
-          Grouped
-        </Button>
+          <Rows3Icon />
+          <ToolbarLabel>Grouped</ToolbarLabel>
+        </ToolbarButton>
       )}
-    </div>
+
+      <ToolbarSpacer />
+      <ProjectCommands slug={slug} />
+      {/* Admin-only, because only they see the whole project's trash. An
+          author with deleted cards of their own reaches the same view by URL
+          or through `todou issue list --deleted`. */}
+      {isAdmin && (
+        <ToolbarOverflow>
+          <DropdownMenuItem asChild>
+            <Link
+              to="/projects/$slug"
+              params={{ slug }}
+              search={{ deleted: true }}
+            >
+              <Trash2Icon />
+              Trash
+            </Link>
+          </DropdownMenuItem>
+        </ToolbarOverflow>
+      )}
+    </>
   );
+}
+
+const SORTS: {
+  key: string;
+  name: string;
+  sort: NonNullable<IssueSearch["sort"]>;
+  order: NonNullable<IssueSearch["order"]>;
+}[] = [
+  { key: "created-desc", name: "Newest", sort: "created", order: "desc" },
+  { key: "created-asc", name: "Oldest", sort: "created", order: "asc" },
+  {
+    key: "updated-desc",
+    name: "Recently updated",
+    sort: "updated",
+    order: "desc",
+  },
+  { key: "number-asc", name: "Number ↑", sort: "number", order: "asc" },
+  { key: "number-desc", name: "Number ↓", sort: "number", order: "desc" },
+];
+
+const DEFAULT_SORT = "updated-desc";
+
+/** A menu's value on the bar: the one name picked, or how many. */
+function pickedValue(
+  ids: number[],
+  nameOf: (id: number) => string | undefined,
+): string | undefined {
+  if (ids.length === 0) return undefined;
+  if (ids.length === 1) return nameOf(ids[0] as number) ?? "1";
+  return String(ids.length);
 }
 
 /**
- * Open/Closed/All in the toolbar itself, replacing the tabs row above the
- * list and the old category dropdown — the toolbar floats, and the category
- * switch must float with it (T-88).
+ * The search for another category, keeping only the statuses that belong to
+ * it: a status picked under Open would make Closed empty with no way out on
+ * the screen (T-797). Open is the default, so it maps to a clean URL.
  */
-function CategorySegment({
-  counts,
-  active,
-  onSelect,
-}: {
-  counts: IssueCounts;
-  active: "open" | "closed" | "all";
-  onSelect: (category: "open" | "closed" | "all") => void;
-}) {
-  const seg = (selected: boolean) =>
-    cn(
-      "flex h-8 cursor-pointer items-center gap-1.5 border-l px-2.5 text-sm first:border-l-0",
-      selected
-        ? "bg-muted font-semibold text-foreground"
-        : "text-muted-foreground hover:text-foreground",
-    );
-  return (
-    <div className="inline-flex overflow-hidden rounded-md border">
-      <button
-        type="button"
-        className={seg(active === "open")}
-        onClick={() => onSelect("open")}
-      >
-        <CircleDotIcon className="size-4" />
-        Open {counts.open}
-      </button>
-      <button
-        type="button"
-        className={seg(active === "closed")}
-        onClick={() => onSelect("closed")}
-      >
-        <CheckCircle2Icon className="size-4" />
-        Closed {counts.closed}
-      </button>
-      <button
-        type="button"
-        className={seg(active === "all")}
-        onClick={() => onSelect("all")}
-      >
-        All
-      </button>
-    </div>
+export function withCategory(
+  search: IssueSearch,
+  next: Category,
+  statuses: readonly Status[],
+): IssueSearch {
+  const kept = (csvToIds(search.status) ?? []).filter((id) =>
+    statuses.some(
+      (s) => s.id === id && (next === "all" || s.category === next),
+    ),
   );
+  return {
+    ...search,
+    category: next === "open" ? undefined : next,
+    status: idsToCsv(kept),
+  };
 }
 
-function MultiPick({
-  label,
-  items,
-  selected,
-  onToggle,
+/** A filter value on its button, cut short so one word cannot take the bar. */
+function quoted(text: string): string {
+  const shown = text.length > 16 ? `${text.slice(0, 16)}…` : text;
+  return `“${shown}”`;
+}
+
+/**
+ * The list's text filter (T-797), a button like the filters beside it rather
+ * than a second box beside the header's search: it opens a box that narrows
+ * the list as it is typed in, and keeps what was typed when it closes. Moved
+ * into the ⋯ it is a row there, and opens against the ⋯.
+ */
+function TextFilter({
+  typed,
+  onTyped,
 }: {
-  label: string;
-  items: Array<{ id: number; node: ReactNode }>;
-  selected: number[];
-  onToggle: (id: number) => void;
+  typed: string;
+  onTyped: (value: string) => void;
 }) {
+  const toolbar = useToolbar();
+  const moreRef = toolbar?.overflowTriggerRef;
+  const trigger = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  // Opened from its row in the ⋯ rather than from its button on the bar:
+  // the box stands against the ⋯, and the focus goes back there.
+  const fromMore = useRef(false);
+  // What the button shows is the value it was opened with until the box
+  // closes. Shown live, every keystroke would widen it, and the bar would
+  // move it, or its neighbours, into the ⋯ from under the open box.
+  const [opened, setOpened] = useState<string | null>(null);
+  const open = opened !== null;
+  const value = opened ?? typed.trim();
+  const setOpen = (next: boolean) => setOpened(next ? typed.trim() : null);
+
+  // A new one at each opening, as `FilterMenu` makes its own: Radix takes the
+  // trigger as the anchor whenever it re-registers it, and only a different
+  // object makes it take this one back.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `open` renews it per opening
+  const anchor = useMemo(() => {
+    const element = () =>
+      (fromMore.current ? moreRef?.current : null) ?? trigger.current;
+    return {
+      current: {
+        get contextElement() {
+          return element() ?? undefined;
+        },
+        getBoundingClientRect: () =>
+          element()?.getBoundingClientRect() ?? new DOMRect(),
+      },
+    };
+  }, [moreRef, open]);
+
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="sm">
-          <FilterIcon className="size-3.5" />
-          {label}
-          {selected.length > 0 && ` (${selected.length})`}
-        </Button>
-      </DropdownMenuTrigger>
-      {/* Not the shared default, which is the trigger's width: the trigger
-          is this small button, and "Ready to Ship" would fold (T-719). */}
-      <DropdownMenuContent align="start" className="w-auto min-w-64">
-        <DropdownMenuLabel>{label}</DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        {items.length === 0 && (
-          <DropdownMenuItem disabled>None defined</DropdownMenuItem>
-        )}
-        {items.map((item) => (
+    <Popover open={open} onOpenChange={setOpen}>
+      <ToolbarItem
+        ref={trigger}
+        priority={3}
+        active={value !== ""}
+        overflow={({ close }) => (
           <DropdownMenuItem
-            key={item.id}
-            className={cn(PICKER_ROW, "cursor-pointer")}
-            onSelect={(e) => {
-              e.preventDefault();
-              onToggle(item.id);
+            onSelect={() => {
+              close({ restoreFocus: false });
+              fromMore.current = true;
+              // Once the ⋯ menu has let go of the focus, which the box takes.
+              const was = typed.trim();
+              queueMicrotask(() => setOpened(was));
             }}
           >
-            {item.node}
-            <span className="ml-auto w-4 shrink-0">
-              {selected.includes(item.id) && <CheckIcon className="size-4" />}
-            </span>
+            <FilterIcon />
+            <OverflowName marked={false}>Filter</OverflowName>
+            {value !== "" && (
+              <OverflowValue active>{quoted(value)}</OverflowValue>
+            )}
           </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+        )}
+      >
+        <PopoverTrigger
+          asChild
+          onClick={() => {
+            fromMore.current = false;
+          }}
+        >
+          <ToolbarButton>
+            <FilterIcon />
+            <ToolbarLabel
+              className={value === "" ? undefined : "text-muted-foreground"}
+            >
+              Filter
+            </ToolbarLabel>
+            {value !== "" && <span>{quoted(value)}</span>}
+          </ToolbarButton>
+        </PopoverTrigger>
+      </ToolbarItem>
+      <PopoverAnchor virtualRef={anchor} />
+      <PopoverContent
+        align="start"
+        className="flex w-72 items-center gap-1 p-1.5"
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          input.current?.focus();
+        }}
+        onFocusOutside={(event) => {
+          // Chosen from the ⋯ with a mouse, the box opens under the pointer
+          // while the ⋯ menu is still fading out, and that menu takes the
+          // focus back as the pointer leaves its row: not a reader leaving.
+          const target = event.target as Element | null;
+          if (!target?.closest?.('[role="menu"][data-state="closed"]')) return;
+          event.preventDefault();
+          setTimeout(() => input.current?.focus());
+        }}
+        onCloseAutoFocus={(event) => {
+          if (fromMore.current) {
+            event.preventDefault();
+            moreRef?.current?.focus();
+          }
+          fromMore.current = false;
+        }}
+      >
+        <Input
+          ref={input}
+          type="search"
+          aria-label="Filter issues"
+          placeholder="Filter issues…"
+          value={typed}
+          onChange={(event) => onTyped(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              setOpen(false);
+            }
+            // The popover closes on Escape; a search field would also empty
+            // itself, and what was typed is kept.
+            if (event.key === "Escape") event.preventDefault();
+          }}
+          className="flex-1 [&::-webkit-search-cancel-button]:appearance-none"
+        />
+        {typed !== "" && (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Clear"
+            onClick={() => {
+              onTyped("");
+              input.current?.focus();
+            }}
+          >
+            <XIcon />
+          </Button>
+        )}
+      </PopoverContent>
+    </Popover>
   );
 }

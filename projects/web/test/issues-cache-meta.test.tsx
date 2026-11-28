@@ -280,7 +280,7 @@ describe("issue-list cache entries declare what they hold (T-279)", () => {
       declared(client).filter((e) => e.descriptor?.kind === "counts"),
     ).toHaveLength(1);
 
-    const more = await findAllByText(/Show \d+ more…/);
+    const more = await findAllByText("Load more");
     fireEvent.click(more[0] as HTMLElement);
     await waitFor(() =>
       expect(

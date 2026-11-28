@@ -1,17 +1,23 @@
 import { Button } from "@orz/ui/components/button";
-import { Skeleton } from "@orz/ui/components/skeleton";
+import { EmptyState } from "@orz/ui/components/empty-state";
+import { List, ListItem } from "@orz/ui/components/list";
+import { LoadFailure } from "@orz/ui/components/load-failure";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { formatRef, type MutedIssue, type MutedProject } from "@todou/shared";
+import type { MutedIssue, MutedProject } from "@todou/shared";
+import { ArrowLeftIcon, BellOffIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import {
   muteLabelOf,
   mutesQuery,
   useUnmuteIssue,
   useUnmuteProject,
 } from "@/api/mutes.ts";
+import { useRefPlacement } from "@/api/prefs.ts";
 import { useRefPrefix } from "@/api/references.ts";
+import { PageSkeleton } from "@/components/page-skeleton.tsx";
+import { IssueRef } from "@/components/shared/issue-ref.tsx";
 import { IssueTitle } from "@/components/shared/issue-title.tsx";
-import { LoadFailure } from "@/components/shared/load-failure.tsx";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
 
@@ -25,61 +31,58 @@ export function MutedPage() {
     isFetching,
   } = useQuery(mutesQuery);
 
+  if (isPending) return <PageSkeleton kind="muted" />;
+
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-xl font-semibold">Muted</h1>
-        <Link
-          to="/inbox"
-          className="text-sm text-muted-foreground underline-offset-2 hover:underline"
-        >
-          Inbox
-        </Link>
+      <div className="flex h-11 items-center justify-between gap-2">
+        <h1 className="font-heading text-title font-semibold">Muted</h1>
+        <Button variant="ghost" asChild>
+          {/* Exact: the inbox's path is a prefix of this page's, and a way
+              back is not where the reader already is. */}
+          <Link to="/inbox" activeOptions={{ exact: true }}>
+            <ArrowLeftIcon />
+            Inbox
+          </Link>
+        </Button>
       </div>
-      {isPending ? (
-        <div className="space-y-4">
-          <Skeleton className="h-8 w-40" />
-          <Skeleton className="h-32 w-full" />
-        </div>
-      ) : isError ? (
-        <div className="rounded-lg border border-dashed p-10 text-center">
-          <LoadFailure
-            message={`Could not load the muted list: ${error.message}`}
-            detail={error.message}
-            onRetry={() => refetch()}
-            retrying={isFetching}
-            className="justify-center"
-          />
-        </div>
+      {isError ? (
+        <LoadFailure
+          orientation="vertical"
+          icon={BellOffIcon}
+          message="Could not load the muted list"
+          detail={error.message}
+          onRetry={() => refetch()}
+          retrying={isFetching}
+          className="py-16"
+        />
       ) : mutes.projects.length === 0 && mutes.issues.length === 0 ? (
-        <div className="rounded-lg border border-dashed p-10 text-center text-muted-foreground">
-          Nothing is muted. A muted card or project stays out of the Inbox and
-          its unread markers go grey.
-        </div>
+        <EmptyState
+          icon={BellOffIcon}
+          title="Nothing is muted"
+          className="py-16"
+        >
+          A muted card or project stays out of the Inbox and its unread markers
+          go grey.
+        </EmptyState>
       ) : (
         <>
           {mutes.projects.length > 0 && (
-            <section className="space-y-2">
-              <h2 className="font-medium">Projects</h2>
-              <ul className="divide-y rounded-lg border px-3.5">
-                {mutes.projects.map((project) => (
-                  <MutedProjectRow key={project.slug} project={project} />
-                ))}
-              </ul>
-            </section>
+            <MutedSection title="Projects">
+              {mutes.projects.map((project) => (
+                <MutedProjectRow key={project.slug} project={project} />
+              ))}
+            </MutedSection>
           )}
           {mutes.issues.length > 0 && (
-            <section className="space-y-2">
-              <h2 className="font-medium">Issues</h2>
-              <ul className="divide-y rounded-lg border px-3.5">
-                {mutes.issues.map((issue) => (
-                  <MutedIssueRow
-                    key={`${issue.project.slug}-${issue.number}`}
-                    issue={issue}
-                  />
-                ))}
-              </ul>
-            </section>
+            <MutedSection title="Issues">
+              {mutes.issues.map((issue) => (
+                <MutedIssueRow
+                  key={`${issue.project.slug}-${issue.number}`}
+                  issue={issue}
+                />
+              ))}
+            </MutedSection>
           )}
         </>
       )}
@@ -87,53 +90,78 @@ export function MutedPage() {
   );
 }
 
+function MutedSection({
+  title,
+  children,
+}: {
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className="space-y-2">
+      <h2 className="text-ui-sm font-medium text-muted-foreground">{title}</h2>
+      <List purpose="collection" framed>
+        <ul>{children}</ul>
+      </List>
+    </section>
+  );
+}
+
+const ROW = "flex items-center justify-between gap-4 px-3 py-2";
+
 export function MutedProjectRow({ project }: { project: MutedProject }) {
   const unmute = useUnmuteProject();
   const prefix = useRefPrefix(project.slug);
   return (
-    <li className="flex items-center justify-between gap-4 py-2">
-      <div className="min-w-0 space-y-1">
-        <Link
-          to="/projects/$slug"
-          params={{ slug: project.slug }}
-          className="flex min-w-0 items-center gap-2 text-sm underline-offset-2 hover:underline"
+    <ListItem asChild>
+      <li className={ROW}>
+        <div className="min-w-0 space-y-1">
+          <Link
+            to="/projects/$slug"
+            params={{ slug: project.slug }}
+            className="flex min-w-0 items-center gap-2 text-sm underline-offset-2 hover:underline"
+          >
+            <ProjectIcon
+              project={{
+                slug: project.slug,
+                name: project.name,
+                prefix,
+                icon_url: project.icon_url,
+              }}
+              aria-hidden="true"
+              className="size-5 shrink-0"
+            />
+            <span className="truncate">{project.name}</span>
+          </Link>
+          <time
+            dateTime={project.muted_at}
+            title={project.muted_at}
+            className="block text-xs text-muted-foreground"
+          >
+            {new Date(project.muted_at).toLocaleString()}
+          </time>
+        </div>
+        <Button
+          variant="ghost"
+          className="shrink-0 text-muted-foreground"
+          disabled={unmute.isPending}
+          onClick={() => unmute.mutate({ slug: project.slug })}
         >
-          <ProjectIcon
-            project={{
-              slug: project.slug,
-              name: project.name,
-              prefix,
-              icon_url: project.icon_url,
-            }}
-            aria-hidden="true"
-            className="size-5 shrink-0"
-          />
-          <span className="truncate">{project.name}</span>
-        </Link>
-        <time
-          dateTime={project.muted_at}
-          title={project.muted_at}
-          className="block text-xs text-muted-foreground"
-        >
-          {new Date(project.muted_at).toLocaleString()}
-        </time>
-      </div>
-      <Button
-        variant="ghost"
-        size="sm"
-        className="shrink-0 text-muted-foreground"
-        disabled={unmute.isPending}
-        onClick={() => unmute.mutate({ slug: project.slug })}
-      >
-        Unmute
-      </Button>
-    </li>
+          Unmute
+        </Button>
+      </li>
+    </ListItem>
   );
 }
 
+/**
+ * A muted card: its ref and its title, the title alone the link (T-797), the
+ * ref where the reader's list puts it; under them the project, how it was
+ * muted and when.
+ */
 export function MutedIssueRow({ issue }: { issue: MutedIssue }) {
-  const prefix = useRefPrefix(issue.project.slug);
   const unmute = useUnmuteIssue();
+  const refLeads = useRefPlacement("list") === "before";
   // Always `undefined` today, and deliberately so: this page registers no
   // collection of its own, and the one link that reaches it — the inbox's
   // Muted control — passes no origin, because the entry matrix does not infer
@@ -145,36 +173,51 @@ export function MutedIssueRow({ issue }: { issue: MutedIssue }) {
   // registers itself, or is arrived at carrying an origin, these rows carry it
   // with no further change.
   const returnState = useReturnLinkState();
+  const ref = (
+    <IssueRef
+      slug={issue.project.slug}
+      number={issue.number}
+      className="shrink-0"
+    />
+  );
   return (
-    <li className="flex items-center justify-between gap-4 py-2">
-      <div className="min-w-0 space-y-1">
-        <Link
-          to="/projects/$slug/issues/$number"
-          params={{ slug: issue.project.slug, number: String(issue.number) }}
-          state={returnState}
-          className="block truncate text-sm underline-offset-2 hover:underline"
-        >
-          {issue.project.name} {formatRef(prefix, issue.number)} —{" "}
-          <IssueTitle item={issue} />
-        </Link>
-        <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
-          <span>{muteLabelOf(issue.mode)}</span>
-          <time dateTime={issue.muted_at} title={issue.muted_at}>
-            {new Date(issue.muted_at).toLocaleString()}
-          </time>
+    <ListItem asChild>
+      <li className={ROW}>
+        <div className="min-w-0 space-y-1">
+          <div className="flex min-w-0 items-baseline gap-2">
+            {refLeads && ref}
+            <Link
+              to="/projects/$slug/issues/$number"
+              params={{
+                slug: issue.project.slug,
+                number: String(issue.number),
+              }}
+              state={returnState}
+              className="min-w-0 truncate text-sm underline-offset-2 hover:underline"
+            >
+              <IssueTitle item={issue} />
+            </Link>
+            {!refLeads && ref}
+          </div>
+          <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+            <span>{issue.project.name}</span>
+            <span>{muteLabelOf(issue.mode)}</span>
+            <time dateTime={issue.muted_at} title={issue.muted_at}>
+              {new Date(issue.muted_at).toLocaleString()}
+            </time>
+          </div>
         </div>
-      </div>
-      <Button
-        variant="ghost"
-        size="sm"
-        className="shrink-0 text-muted-foreground"
-        disabled={unmute.isPending}
-        onClick={() =>
-          unmute.mutate({ slug: issue.project.slug, number: issue.number })
-        }
-      >
-        Unmute
-      </Button>
-    </li>
+        <Button
+          variant="ghost"
+          className="shrink-0 text-muted-foreground"
+          disabled={unmute.isPending}
+          onClick={() =>
+            unmute.mutate({ slug: issue.project.slug, number: issue.number })
+          }
+        >
+          Unmute
+        </Button>
+      </li>
+    </ListItem>
   );
 }

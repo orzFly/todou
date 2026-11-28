@@ -169,16 +169,28 @@ describe("muted page (T-380)", () => {
 
   it("states it plainly when nothing is muted", async () => {
     mount({ issues: [], projects: [] });
-    expect(await screen.findByText(/Nothing is muted/)).toBeTruthy();
+    // The two sentences it always was, as orz's title and body (T-797).
+    const title = await screen.findByText("Nothing is muted");
+    const state = title.closest("[data-slot=empty-state]") as HTMLElement;
+    expect(state.textContent).toContain(
+      "A muted card or project stays out of the Inbox and its unread markers go grey.",
+    );
+    expect(document.querySelector(".border-dashed")).toBeNull();
   });
 
   it("shows a failure with raw detail and Retry fetches the list again", async () => {
     const get = vi.spyOn(api, "getMutes").mockRejectedValue(new Error("boom"));
     renderWithProviders(<MutedPage />);
     const retry = await screen.findByRole("button", { name: "Retry" });
-    expect(screen.getByTitle("boom").textContent).toBe(
-      "Could not load the muted list: boom",
-    );
+    // What failed is the title; the server's words stand below it once
+    // (T-758), the failure upright in place of the lists (T-797).
+    const title = screen.getByText("Could not load the muted list");
+    expect(screen.getByText("boom")).toBeTruthy();
+    expect(
+      title
+        .closest("[data-slot=empty-state]")
+        ?.getAttribute("data-orientation"),
+    ).toBe("vertical");
     expect(get).toHaveBeenCalledTimes(1);
     get.mockResolvedValue({ issues: [], projects: [] });
     fireEvent.click(retry);
@@ -186,30 +198,44 @@ describe("muted page (T-380)", () => {
     expect(get).toHaveBeenCalledTimes(2);
   });
 
-  it("keeps the Inbox return link and draws skeletons while loading", async () => {
-    vi.spyOn(api, "getMutes").mockReturnValue(Promise.race([]));
-    const view = renderWithProviders(<MutedPage />);
-    expect(
-      (await screen.findByRole("link", { name: "Inbox" })).getAttribute("href"),
-    ).toBe("/inbox");
-    expect(
-      view.container.querySelectorAll('[data-slot="skeleton"]'),
-    ).toHaveLength(2);
+  it("draws its own skeleton while loading, then the way back to the inbox", async () => {
+    let answer: (mutes: MuteList) => void = () => {};
+    vi.spyOn(api, "getMutes").mockReturnValue(
+      new Promise<MuteList>((resolve) => {
+        answer = resolve;
+      }),
+    );
+    renderWithProviders(<MutedPage />);
+    const skeleton = await screen.findByTestId("page-skeleton");
+    expect(skeleton.getAttribute("data-kind")).toBe("muted");
     expect(screen.queryByText(/Nothing is muted/)).toBeNull();
+    await act(async () => answer(full));
+    const back = await screen.findByRole("link", { name: "Inbox" });
+    expect(back.getAttribute("href")).toBe("/inbox");
+    // A way back is not where the reader already is (T-797).
+    expect(back.getAttribute("aria-current")).toBeNull();
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Muted" }),
+    ).toBeTruthy();
   });
 
   it("uses the project's reference prefix, with a nonblocking #N fallback", async () => {
     const { client } = mount(full);
-    const fallback = await screen.findByRole("link", {
-      name: "Project #7 — noisy card",
-    });
-    expect(fallback.getAttribute("href")).toBe("/projects/p/issues/7");
+    // Only the title is the link now; the ref beside it is IssueRef (T-797).
+    const title = await screen.findByRole("link", { name: "noisy card" });
+    expect(title.getAttribute("href")).toBe("/projects/p/issues/7");
+    const row = title.closest("li") as HTMLElement;
+    const fallback = within(row).getByText("#7");
+    expect(fallback.className).toContain("font-mono");
+    expect(title.contains(fallback)).toBe(false);
     client.setQueryData(referenceConfigQuery("p").queryKey, {
       format: { prefix: "T", history: [] },
       autolinks: [],
     });
-    await screen.findByRole("link", { name: "Project T-7 — noisy card" });
-    expect(screen.queryByText(/Project #7/)).toBeNull();
+    await within(row).findByText("T-7");
+    expect(within(row).queryByText("#7")).toBeNull();
+    // The project is named on the line below, not in the link.
+    expect(within(row).getByText("Project")).toBeTruthy();
   });
 
   it("renders both mute modes, section headings, and absolute mute times", async () => {
@@ -228,7 +254,7 @@ describe("muted page (T-380)", () => {
     await screen.findByRole("heading", { name: "Projects" });
     expect(screen.getByRole("heading", { name: "Issues" })).toBeTruthy();
     const rowOf = (title: RegExp) =>
-      screen.getByRole("link", { name: title }).parentElement as HTMLElement;
+      screen.getByRole("link", { name: title }).closest("li") as HTMLElement;
     expect(within(rowOf(/noisy card/)).getByText("Muted")).toBeTruthy();
     expect(within(rowOf(/temporary quiet/)).getByText("Snoozed")).toBeTruthy();
     const project = screen.getByRole("link", { name: "Quiet Project" });

@@ -53,6 +53,8 @@ describe("the list filter's assignee picker (T-677)", () => {
     const onChange = vi.fn();
     renderWithClient(
       <FilterBar
+        slug="alpha"
+        isAdmin={false}
         search={assignee === undefined ? {} : { assignee }}
         counts={counts}
         statuses={[]}
@@ -68,7 +70,7 @@ describe("the list filter's assignee picker (T-677)", () => {
 
   it("writes the picked person and closes", () => {
     const onChange = renderBar(undefined);
-    fireEvent.click(screen.getByRole("button", { name: "Any assignee" }));
+    fireEvent.click(screen.getByRole("button", { name: "Assignee" }));
     fireEvent.click(screen.getByRole("option", { name: /Alice Example/ }));
     expect(onChange).toHaveBeenCalledWith({ assignee: 2 });
     expect(screen.queryByRole("listbox")).toBeNull();
@@ -77,7 +79,7 @@ describe("the list filter's assignee picker (T-677)", () => {
   it("clears the filter from the Any assignee row, which stands first", () => {
     const onChange = renderBar(2);
     fireEvent.click(
-      screen.getByRole("button", { name: "Assignee: Alice Example" }),
+      screen.getByRole("button", { name: "Assignee Alice Example" }),
     );
     const [first] = screen.getAllByRole("option");
     expect(first?.textContent).toBe("Any assignee");
@@ -95,14 +97,14 @@ describe("the list filter's assignee picker (T-677)", () => {
 
   it("checks Any assignee when nobody is picked", () => {
     renderBar(undefined);
-    fireEvent.click(screen.getByRole("button", { name: "Any assignee" }));
+    fireEvent.click(screen.getByRole("button", { name: "Assignee" }));
     const [first] = screen.getAllByRole("option");
     expect(first?.hasAttribute("data-selected")).toBe(true);
   });
 
   it("closes on Escape without picking", () => {
     const onChange = renderBar(undefined);
-    fireEvent.click(screen.getByRole("button", { name: "Any assignee" }));
+    fireEvent.click(screen.getByRole("button", { name: "Assignee" }));
     fireEvent.keyDown(screen.getByRole("combobox", { name: "Filter people" }), {
       key: "Escape",
     });
@@ -114,7 +116,7 @@ describe("the list filter's assignee picker (T-677)", () => {
     // happy-dom lays nothing out, so the column is checked as the class that
     // makes it: every row leads with the same slot, avatar or not.
     renderBar(undefined);
-    fireEvent.click(screen.getByRole("button", { name: "Any assignee" }));
+    fireEvent.click(screen.getByRole("button", { name: "Assignee" }));
     const tokens = AVATAR_SLOT.split(" ");
     expect(tokens.length).toBeGreaterThan(0);
     for (const row of screen.getAllByRole("option")) {
@@ -127,7 +129,7 @@ describe("the list filter's assignee picker (T-677)", () => {
 
   it("drops the Any assignee row while filtering", () => {
     renderBar(undefined);
-    fireEvent.click(screen.getByRole("button", { name: "Any assignee" }));
+    fireEvent.click(screen.getByRole("button", { name: "Assignee" }));
     fireEvent.change(screen.getByRole("combobox", { name: "Filter people" }), {
       target: { value: "bot" },
     });
@@ -260,6 +262,8 @@ describe("Escape and Enter in the shared picker", () => {
     const onChange = vi.fn();
     renderWithClient(
       <FilterBar
+        slug="alpha"
+        isAdmin={false}
         search={{}}
         counts={{ open: 0, closed: 0, by_status: {} }}
         statuses={[]}
@@ -270,14 +274,14 @@ describe("Escape and Enter in the shared picker", () => {
         onChange={onChange}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Any assignee" }));
+    fireEvent.click(screen.getByRole("button", { name: "Assignee" }));
     const input = screen.getByRole("combobox", { name: "Filter people" });
     fireEvent.keyDown(input, { key: "ArrowDown" });
     fireEvent.keyDown(input, { key: "Enter" });
     // Row 0 is Any assignee, so one step down is the first person.
     expect(onChange).toHaveBeenCalledWith({ assignee: 1 });
     // The search here is fixed, so the trigger still reads as unfiltered.
-    fireEvent.click(screen.getByRole("button", { name: "Any assignee" }));
+    fireEvent.click(screen.getByRole("button", { name: "Assignee" }));
     fireEvent.keyDown(screen.getByRole("combobox", { name: "Filter people" }), {
       key: "Escape",
     });

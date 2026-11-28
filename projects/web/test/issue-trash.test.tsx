@@ -1,6 +1,19 @@
 import { ConfirmDialog } from "@orz/ui/components/confirm-dialog";
-import type { QueryClient } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
+import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  waitFor,
+} from "@testing-library/react";
 import {
   type ChangeEvent,
   DEFAULT_REFERENCE_CONFIG,
@@ -373,6 +386,110 @@ describe("the trash view", () => {
     expect(view.container.textContent).toContain(SECRET);
     fireEvent.click(restore);
     await waitFor(() => expect(restored).toEqual([5]));
+  });
+});
+
+/** A trash of `items`, whose restores wait for `release`. */
+function trashServer(items: IssueListItem[], status = 200) {
+  const held = new Map<number, () => void>();
+  vi.stubGlobal("fetch", (async (input: unknown, init?: RequestInit) => {
+    const url = String(input);
+    const json = (body: unknown, code = 200) =>
+      new Response(JSON.stringify(body), {
+        status: code,
+        headers: { "content-type": "application/json" },
+      });
+    if (init?.method === "POST" && url.includes("/restore")) {
+      const number = Number(url.match(/issues\/(\d+)\/restore/)?.[1]);
+      await new Promise<void>((resolve) => held.set(number, resolve));
+      return json({});
+    }
+    if (url.includes("/references/config")) return json({ error: {} }, 404);
+    if (status !== 200) {
+      return json(
+        { error: { code: "boom", message: "trash unreadable" } },
+        status,
+      );
+    }
+    return json({ items, next_cursor: null });
+  }) as typeof fetch);
+  return { release: (number: number) => held.get(number)?.() };
+}
+
+describe("the trash page (T-797)", () => {
+  const deleted = { deleted_at: "2026-08-13T09:00:00Z" };
+
+  it("draws no read marker, and its way back is not the page it is on", async () => {
+    trashServer([item(5, "five", deleted)]);
+    // At the trash's own address, which the way back must not claim.
+    const rootRoute = createRootRoute();
+    const listRoute = createRoute({
+      getParentRoute: () => rootRoute,
+      path: "/projects/$slug",
+      validateSearch: (search: Record<string, unknown>) => search,
+      component: () => <TrashView slug="todou" search={{ deleted: true }} />,
+    });
+    const router = createRouter({
+      routeTree: rootRoute.addChildren([listRoute]),
+      history: createMemoryHistory({
+        initialEntries: ["/projects/todou?deleted=true"],
+      }),
+    });
+    const view = render(
+      <QueryClientProvider client={withProjects(testQueryClient())}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    await view.findByText("five");
+    expect(view.getByRole("heading", { level: 1, name: "Trash" })).toBeTruthy();
+    expect(view.queryByText(/numbers are never reused/)).toBeNull();
+    expect(view.queryByRole("button", { name: /read/i })).toBeNull();
+    // No 27px track left empty for a marker that is not there.
+    expect(view.container.querySelector("ul")?.className).not.toContain("27px");
+    const back = view.getByRole("link", { name: "Back to issues" });
+    expect(back.getAttribute("aria-current")).toBeNull();
+    expect(back.getAttribute("data-status")).toBeNull();
+  });
+
+  it("disables only the row being restored", async () => {
+    const server = trashServer([
+      item(5, "five", deleted),
+      item(6, "six", deleted),
+    ]);
+    const view = renderWithProviders(
+      <TrashView slug="todou" search={{ deleted: true }} />,
+    );
+    await view.findByText("six");
+    const restoreOf = (title: string) =>
+      view
+        .getByText(title)
+        .closest("li")
+        ?.querySelector("button:last-of-type") as HTMLButtonElement;
+    fireEvent.click(restoreOf("five"));
+    await waitFor(() => expect(restoreOf("five").disabled).toBe(true));
+    expect(restoreOf("six").disabled).toBe(false);
+    await act(async () => server.release(5));
+  });
+
+  it("says when the trash could not be read, with a Retry of its own", async () => {
+    trashServer([], 500);
+    const view = renderWithProviders(
+      <TrashView slug="todou" search={{ deleted: true }} />,
+    );
+    expect(await view.findByText("Could not load the trash")).toBeTruthy();
+    expect(view.getByRole("button", { name: "Retry" })).toBeTruthy();
+  });
+
+  it("says the trash is empty in orz's empty state", async () => {
+    trashServer([]);
+    const view = renderWithProviders(
+      <TrashView slug="todou" search={{ deleted: true }} />,
+    );
+    const title = await view.findByText("The trash is empty");
+    expect(title.closest("[data-slot=empty-state]")?.textContent).toContain(
+      "Squeaky clean 🧺",
+    );
+    expect(document.querySelector(".border-dashed")).toBeNull();
   });
 });
 

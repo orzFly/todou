@@ -2,6 +2,7 @@ import { cn } from "@orz/ui";
 import { ModuleGrid } from "@orz/ui/components/card";
 import { Skeleton } from "@orz/ui/components/skeleton";
 import { useMatches } from "@tanstack/react-router";
+import type { ReactNode } from "react";
 
 /** Which shape the shell draws in `<main>` while a route's data is in flight. */
 export type PageSkeletonKind =
@@ -11,7 +12,10 @@ export type PageSkeletonKind =
   | "board"
   | "insights"
   | "sections"
-  | "projects";
+  | "projects"
+  | "inbox"
+  | "muted"
+  | "trash";
 
 /**
  * What a route gets when it declares nothing: a title bar over bordered
@@ -36,6 +40,12 @@ export function PageSkeleton({ kind }: { kind: PageSkeletonKind }) {
       return <SectionsSkeleton />;
     case "projects":
       return <ProjectsSkeleton />;
+    case "inbox":
+      return <InboxSkeleton />;
+    case "muted":
+      return <MutedSkeleton />;
+    case "trash":
+      return <TrashSkeleton />;
   }
 }
 
@@ -46,14 +56,19 @@ export function PageSkeleton({ kind }: { kind: PageSkeletonKind }) {
  *
  * The deepest declaration wins: `/projects/$slug` says `sections` for its own
  * overview, and its children override that with the shape they actually wear.
+ * The list route serves the trash too (T-145), which has no toolbar to stand
+ * in for, so `?deleted` picks the trash's shape over the list's (T-797).
  */
 export function PagePending() {
   const kind = useMatches({
-    select: (matches) =>
-      matches.reduce<PageSkeletonKind | undefined>(
+    select: (matches) => {
+      const declared = matches.reduce<PageSkeletonKind | undefined>(
         (deepest, match) => match.staticData.pageSkeleton ?? deepest,
         undefined,
-      ),
+      );
+      const search = matches.at(-1)?.search as { deleted?: unknown };
+      return declared === "list" && search?.deleted ? "trash" : declared;
+    },
   });
   return <PageSkeleton kind={kind ?? DEFAULT_KIND} />;
 }
@@ -88,15 +103,37 @@ const TOOLBAR_CONTROLS: SkeletonLine[] = [
 function ListSkeleton() {
   return (
     <div className="space-y-4" data-testid="page-skeleton" data-kind="list">
-      {/* The `-mx-4 px-4` bleed is the filter toolbar's own (T-88); without it
-          the controls would step sideways the moment the real bar arrives. */}
-      <div className="-mx-4 flex flex-wrap items-center gap-2 px-4 py-1.5">
-        {TOOLBAR_CONTROLS.map((control) => (
-          <Skeleton key={control.id} className={cn("h-8", control.width)} />
-        ))}
-        <Skeleton className="ml-auto h-8 w-28" />
-      </div>
+      <ToolbarSkeleton />
       <IssueListBodySkeleton />
+    </div>
+  );
+}
+
+/**
+ * The list's and the board's one bar (T-797): never wrapped, as tall as the
+ * `SelectionBar` with its 32px box, which the plain bar matches. The list's
+ * `-mx-4 px-4` bleed is its real bar's own (T-88); without it the controls
+ * would step sideways the moment the real bar arrives.
+ */
+function ToolbarSkeleton({
+  controls = TOOLBAR_CONTROLS,
+  bleed = true,
+}: {
+  controls?: SkeletonLine[];
+  /** The list's bar bleeds into the shell's padding; the board's does not. */
+  bleed?: boolean;
+}) {
+  return (
+    <div className={cn(bleed && "-mx-4 px-4")} data-testid="toolbar-skeleton">
+      <div className="flex h-11 items-center gap-2 overflow-hidden px-1.5">
+        {controls.map((control) => (
+          <Skeleton
+            key={control.id}
+            className={cn("h-7 min-w-0 shrink", control.width)}
+          />
+        ))}
+        <Skeleton className="ml-auto h-7 w-28 min-w-0 shrink" />
+      </div>
     </div>
   );
 }
@@ -104,7 +141,9 @@ function ListSkeleton() {
 /**
  * The list shape without its toolbar — what the list page shows while a
  * filter change re-reads the groups and the toolbar itself stays put. Shared
- * with `list` rather than copied so the two cannot drift apart.
+ * with `list` rather than copied so the two cannot drift apart. A group
+ * header and a two-line row are as tall as the real ones (38px and 71px,
+ * measured 2026-11-28), so the first rows land where these stood.
  */
 export function IssueListBodySkeleton() {
   return (
@@ -113,7 +152,7 @@ export function IssueListBodySkeleton() {
         <div key={group.id}>
           <div className="flex items-center gap-2 rounded-t-lg border bg-muted px-3.5 py-2">
             <Skeleton className="size-2.5 rounded-full" />
-            <Skeleton className="h-4 w-24" />
+            <Skeleton className="h-5 w-24" />
             <Skeleton className="h-4 w-6" />
           </div>
           <ul className="rounded-b-lg border border-t-0">
@@ -123,9 +162,9 @@ export function IssueListBodySkeleton() {
                 className="grid grid-cols-[27px_1fr] items-center gap-x-2 border-b px-3.5 py-2.5 last:border-0"
               >
                 <Skeleton className="size-3 justify-self-center rounded-full" />
-                <div className="space-y-2">
-                  <Skeleton className={cn("h-4", row.width)} />
-                  <Skeleton className="h-3 w-1/3" />
+                <div className="space-y-2.5">
+                  <Skeleton className={cn("h-6", row.width)} />
+                  <Skeleton className="h-4 w-1/3" />
                 </div>
               </li>
             ))}
@@ -404,8 +443,8 @@ function BoardSkeleton() {
       data-testid="page-skeleton"
       data-kind="board"
     >
-      <div className="flex shrink-0 justify-end">
-        <Skeleton className="h-8 w-32" />
+      <div className="shrink-0">
+        <ToolbarSkeleton controls={[]} bleed={false} />
       </div>
       {/* The real board's floor, so a cramped window degrades the same way
           here: this row bursts the canvas rather than crushing the columns. */}
@@ -413,10 +452,10 @@ function BoardSkeleton() {
         {BOARD_COLUMNS.map((column) => (
           <div
             key={column.id}
-            className="flex w-72 shrink-0 flex-col rounded-lg border bg-muted/30"
+            className="flex w-72 shrink-0 flex-col rounded-frame bg-muted/40"
             data-testid="board-skeleton-column"
           >
-            <div className="flex shrink-0 items-center gap-2 border-b px-3 py-2">
+            <div className="flex shrink-0 items-center gap-2 px-3 py-2">
               <Skeleton className="size-2.5 rounded-full" />
               <Skeleton className="h-4 w-24" />
               <Skeleton className="ml-auto h-4 w-6" />
@@ -551,6 +590,125 @@ function ProjectsSkeleton() {
           </div>
         ))}
       </ModuleGrid>
+    </div>
+  );
+}
+
+/**
+ * A page title with its back link or its bar, as the inbox, the muted page
+ * and the trash all start (T-797).
+ */
+function TitleRowSkeleton({ children }: { children?: ReactNode }) {
+  return (
+    <div className="flex h-11 items-center gap-3">
+      <Skeleton className="h-5 w-16" />
+      {children}
+    </div>
+  );
+}
+
+const INBOX_ROWS: SkeletonLine[] = [
+  { id: "i1", width: "w-3/5" },
+  { id: "i2", width: "w-2/3" },
+  { id: "i3", width: "w-1/2" },
+  { id: "i4", width: "w-3/4" },
+];
+
+/** The inbox: its bar, then one project's group of one-line rows. */
+function InboxSkeleton() {
+  return (
+    <div className="space-y-4" data-testid="page-skeleton" data-kind="inbox">
+      <TitleRowSkeleton>
+        <Skeleton className="h-7 w-80 min-w-0 max-w-[50%] shrink" />
+        <Skeleton className="ml-auto h-7 w-40 min-w-0 shrink" />
+      </TitleRowSkeleton>
+      <div className="overflow-hidden rounded-lg border">
+        <div className="flex items-center gap-2 border-b bg-muted/50 px-3.5 py-2">
+          <Skeleton className="size-5" />
+          <Skeleton className="h-5 w-28" />
+        </div>
+        <ul>
+          {INBOX_ROWS.map((row) => (
+            <li
+              key={row.id}
+              className="grid grid-cols-[27px_1fr] items-center gap-x-2 border-b px-3.5 py-2.5 last:border-0"
+            >
+              <Skeleton className="size-3 justify-self-center rounded-full" />
+              <Skeleton className={cn("h-5", row.width)} />
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+const MUTED_SECTIONS: { id: string; rows: SkeletonLine[] }[] = [
+  { id: "projects", rows: [{ id: "p1", width: "w-1/3" }] },
+  {
+    id: "issues",
+    rows: [
+      { id: "n1", width: "w-2/3" },
+      { id: "n2", width: "w-1/2" },
+    ],
+  },
+];
+
+/** The muted page: its title, then its two lists of two-line rows. */
+function MutedSkeleton() {
+  return (
+    <div className="space-y-4" data-testid="page-skeleton" data-kind="muted">
+      <TitleRowSkeleton>
+        <Skeleton className="ml-auto h-7 w-20" />
+      </TitleRowSkeleton>
+      {MUTED_SECTIONS.map((section) => (
+        <div key={section.id} className="space-y-2">
+          <Skeleton className="h-4 w-16" />
+          <ul className="rounded-frame border">
+            {section.rows.map((row) => (
+              <li
+                key={row.id}
+                className="flex items-center gap-4 border-b px-3 py-2 last:border-0"
+              >
+                <div className="flex-1 space-y-1.5">
+                  <Skeleton className={cn("h-5", row.width)} />
+                  <Skeleton className="h-3.5 w-1/4" />
+                </div>
+                <Skeleton className="h-7 w-16" />
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const TRASH_ROWS: SkeletonLine[] = [
+  { id: "t1", width: "w-1/2" },
+  { id: "t2", width: "w-2/3" },
+  { id: "t3", width: "w-2/5" },
+];
+
+/** The trash: its title and way back, then one flat list, no toolbar. */
+function TrashSkeleton() {
+  return (
+    <div className="space-y-4" data-testid="page-skeleton" data-kind="trash">
+      <TitleRowSkeleton>
+        <Skeleton className="ml-auto h-7 w-32" />
+      </TitleRowSkeleton>
+      <ul className="rounded-lg border">
+        {TRASH_ROWS.map((row) => (
+          <li
+            key={row.id}
+            className="flex items-center gap-2 border-b px-3.5 py-2.5 last:border-0"
+          >
+            <Skeleton className="h-4 w-10" />
+            <Skeleton className={cn("h-5", row.width)} />
+            <Skeleton className="ml-auto h-6 w-16" />
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
