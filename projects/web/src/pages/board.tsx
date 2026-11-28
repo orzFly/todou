@@ -13,6 +13,7 @@ import {
 import { cn } from "@orz/ui";
 import { Checkbox } from "@orz/ui/components/checkbox";
 import { LoadFailure } from "@orz/ui/components/load-failure";
+import { LoadMoreFooter } from "@orz/ui/components/load-more";
 import { SelectionBar } from "@orz/ui/components/selection-bar";
 import { Skeleton } from "@orz/ui/components/skeleton";
 import { Toolbar, ToolbarSpacer } from "@orz/ui/components/toolbar";
@@ -20,10 +21,16 @@ import { POINTER_FINE, useMediaQuery } from "@orz/ui/hooks/use-media-query";
 import { useOverlayScrollbars } from "@orz/ui/hooks/use-overlay-scrollbars";
 import { type SelectionState, useSelection } from "@orz/ui/hooks/use-selection";
 import { useSweepSelect } from "@orz/ui/hooks/use-sweep-select";
-import { useQueries, useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import {
+  useQueries,
+  useQuery,
+  useQueryClient,
+  useSuspenseQuery,
+} from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import {
   formatRef,
+  type IssueCounts,
   type IssueListItem,
   type IssueListPage,
   type Label,
@@ -42,7 +49,12 @@ import {
   useRef,
   useState,
 } from "react";
-import { boardColumnQuery, useBoardMove } from "@/api/board.ts";
+import {
+  boardColumnQuery,
+  boardCountsQuery,
+  loadMoreBoardColumn,
+  useBoardMove,
+} from "@/api/board.ts";
 import {
   toggledById,
   useIssueAssigneesMutation,
@@ -81,7 +93,9 @@ import { GroupCount } from "@/components/shared/group-count.tsx";
 import { IssueRef } from "@/components/shared/issue-ref.tsx";
 import { IssueTitle, untitledLine } from "@/components/shared/issue-title.tsx";
 import {
+  useCancelReturnRestore,
   useRegisterReturnArea,
+  useRegisterReturnLane,
   useReturnLinkState,
 } from "@/components/shared/return-context.tsx";
 import { openBlockCount } from "@/lib/blocks.ts";
@@ -227,9 +241,9 @@ export function BoardPage() {
     queries: statuses.data.map((status) => boardColumnQuery(slug, status.id)),
     combine: everyColumnAnswered,
   });
-  // No filters and no pagination, so the address is the whole target and no
-  // lane is registered. What the board does have is the scrolling regions
-  // above, which the columns extend with one apiece.
+  // No filters, so the address is the whole target. The columns register the
+  // rest themselves: a scrolling region and a pagination lane apiece, beside
+  // the canvas and window regions above.
   useReturnView({
     target: { kind: "board", slug },
     ready: columnsAnswered,
@@ -508,6 +522,43 @@ const BoardColumn = memo(function BoardColumn({
   select: BoardSelect | null;
 }) {
   const column = useQuery(boardColumnQuery(slug, status.id));
+  const statusKey = String(status.id);
+  const total = useQuery({
+    ...boardCountsQuery(slug),
+    select: useCallback(
+      (counts: IssueCounts) => counts.by_status[statusKey] ?? 0,
+      [statusKey],
+    ),
+  }).data;
+  // What the column has read is a page at a time (T-813), so it is the total
+  // only once the column has read to the end.
+  const count =
+    total ??
+    (column.data?.next_cursor === null ? column.data.items.length : undefined);
+  const more = useColumnMore(slug, status.id, column.dataUpdatedAt);
+  const remaining = Math.max(
+    (total ?? 0) - (column.data?.items.length ?? 0),
+    0,
+  );
+  // An optimistic move can leave the loaded cards one ahead of the counts
+  // until the refetch settles; no row offers "0 more" meanwhile.
+  const showMore =
+    column.data !== undefined &&
+    column.data.next_cursor !== null &&
+    !(total !== undefined && remaining === 0);
+  // Named like the column's scrolling region; lanes and regions are separate
+  // registries, so the shared name is only for whoever reads a snapshot.
+  useRegisterReturnLane({
+    lane: boardColumnRegion(status.id),
+    loaded: (column.data?.pages ?? 1) - 1,
+    canLoadMore:
+      column.data !== undefined &&
+      column.data.next_cursor !== null &&
+      !more.pending &&
+      more.error === null,
+    exhausted: (column.data?.next_cursor ?? null) === null,
+    loadMore: more.loadNextPage,
+  });
   const numbers = useMemo(
     () => column.data?.items.map((issue) => issue.number) ?? NO_NUMBERS,
     [column.data],
@@ -571,11 +622,7 @@ const BoardColumn = memo(function BoardColumn({
               : undefined
           }
         />
-        {/* Only once the column has answered: a count before then would
-            be a guess, and a failed column has none to give. */}
-        {column.data !== undefined && (
-          <GroupCount count={column.data.items.length} />
-        )}
+        {count !== undefined && <GroupCount count={count} />}
       </div>
       {/* The overlay scrollbars are absolutely positioned against this box, so
           it has to be `relative` and it has to hug the scroll container: given
@@ -592,7 +639,9 @@ const BoardColumn = memo(function BoardColumn({
             COLUMN_SKELETON.map((id) => (
               <Skeleton key={id} className="h-20 w-full shrink-0" />
             ))}
-          {column.isError && (
+          {/* A Load more that failed answers at the foot, where it was
+              asked; the same error is the query's too. */}
+          {column.isError && more.error === null && (
             <LoadFailure
               size="xs"
               message="Could not load this column"
@@ -614,6 +663,21 @@ const BoardColumn = memo(function BoardColumn({
               onSelect={select?.onSelect}
             />
           ))}
+          {showMore && (
+            <div className="flex shrink-0 items-center justify-center gap-2 py-1">
+              <LoadMoreFooter
+                pending={more.pending}
+                error={more.error}
+                onLoadMore={more.onClick}
+                focusRequested={more.focusRequested}
+              />
+              {more.error === null && total !== undefined && (
+                <span className="text-ui-sm text-muted-foreground tabular-nums">
+                  {remaining} more
+                </span>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </section>
@@ -622,6 +686,69 @@ const BoardColumn = memo(function BoardColumn({
 
 /** The cards a column stands while it loads. */
 const COLUMN_SKELETON = ["a", "b", "c"];
+
+const IDLE_MORE = { pending: false, error: null, failedAt: 0 } as const;
+
+/**
+ * A column's Load more (T-813). The reader's button and the return restore's
+ * replay share `loadNextPage`; only the button retires the restore and asks
+ * for the focus hand-off a failure owes a click (T-411).
+ */
+function useColumnMore(slug: string, statusId: number, dataUpdatedAt: number) {
+  const queryClient = useQueryClient();
+  const cancelRestore = useCancelReturnRestore();
+  const focusRequested = useRef(false);
+  const inFlight = useRef(false);
+  const [state, setState] = useState<{
+    pending: boolean;
+    error: Error | null;
+    failedAt: number;
+  }>(IDLE_MORE);
+  // Any read of the column that lands after the failure has brought the
+  // column up to date, so the failed page is no longer what the foot shows.
+  const error =
+    state.error !== null && state.failedAt === dataUpdatedAt
+      ? state.error
+      : null;
+
+  function loadNextPage() {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setState((current) => ({ ...current, pending: true }));
+    loadMoreBoardColumn(queryClient, slug, statusId)
+      .then(
+        () => setState(IDLE_MORE),
+        (caught: unknown) =>
+          setState({
+            pending: false,
+            error: caught instanceof Error ? caught : new Error(String(caught)),
+            failedAt:
+              queryClient.getQueryState(
+                boardColumnQuery(slug, statusId).queryKey,
+              )?.dataUpdatedAt ?? 0,
+          }),
+      )
+      .finally(() => {
+        inFlight.current = false;
+      });
+  }
+
+  function onClick() {
+    // A Retry after a replayed page failed is the restore continuing, not the
+    // reader taking over (T-407).
+    if (error === null) cancelRestore();
+    focusRequested.current = true;
+    loadNextPage();
+  }
+
+  return {
+    pending: state.pending,
+    error,
+    loadNextPage,
+    onClick,
+    focusRequested,
+  };
+}
 
 function BoardCard({
   slug,

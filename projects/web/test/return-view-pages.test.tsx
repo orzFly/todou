@@ -2147,16 +2147,33 @@ const BOARD_CARDS: Record<number, IssueListItem[]> = {
   5: [item(801, "next card", next)],
 };
 
+/** The cursors one board column was asked for, in order. */
+const columnCursorsOf = (statusId: number): unknown[] =>
+  vi
+    .mocked(api.listIssues)
+    .mock.calls.map(([, query]) => query as Query)
+    .filter((q) => Array.isArray(q.status) && q.status[0] === statusId)
+    .filter((q) => q.cursor !== undefined)
+    .map((q) => q.cursor);
+
 function mountBoard({
   statuses = [todo, next],
   pending,
+  deep,
 }: {
   statuses?: Status[];
   pending?: ReturnView;
+  /**
+   * One column holding more than a page (T-813): served a hundred at a time
+   * under `d<offset>` cursors, and left out of the cache the way a reload
+   * leaves it.
+   */
+  deep?: { status: Status; total: number };
 } = {}) {
   const client = testQueryClient();
   client.setQueryData(statusesQuery("alpha").queryKey, statuses);
   for (const status of statuses) {
+    if (status.id === deep?.status.id) continue;
     client.setQueryData(
       boardColumnQuery("alpha", status.id).queryKey,
       page(BOARD_CARDS[status.id] ?? [], null),
@@ -2166,9 +2183,24 @@ function mountBoard({
     format: { prefix: "T", history: [] },
     autolinks: [],
   });
+  const deepCards =
+    deep === undefined
+      ? []
+      : Array.from({ length: deep.total }, (_, i) =>
+          item(9000 + i, `deep card ${i}`, deep.status),
+        );
   vi.spyOn(api, "listIssues").mockImplementation(async (_slug, query) => {
     const status = (query as Query)?.status;
     const id = Array.isArray(status) ? Number(status[0]) : 0;
+    if (id === deep?.status.id) {
+      const cursor = (query as Query).cursor;
+      const offset = typeof cursor === "string" ? Number(cursor.slice(1)) : 0;
+      const end = Math.min(offset + 100, deepCards.length);
+      return page(
+        deepCards.slice(offset, end),
+        end < deepCards.length ? `d${end}` : null,
+      );
+    }
     return page(BOARD_CARDS[id] ?? [], null);
   });
 
@@ -2380,5 +2412,59 @@ describe("the board registers one region per column and one for its canvas", () 
     // no longer owes.
     expect(entryOf(view.router).pending).toBeUndefined();
     expect(restoreScrolls(scrollTo)).toEqual([{ top: 0 }]);
+  });
+});
+
+describe("the board remembers how deep each column was read (T-813)", () => {
+  const cardsIn = (container: HTMLElement, statusId: number) =>
+    container
+      .querySelector(`[data-return-id="${statusId}"]`)
+      ?.querySelectorAll("[data-return-id]").length ?? 0;
+
+  it("records a Load more as one extra page of that column", async () => {
+    const view = mountBoard({ deep: { status: next, total: 250 } });
+    await settleUntil(() => cardsIn(view.container, next.id) === 100);
+    const loadMore = [
+      ...view.getByTestId("column-Next").querySelectorAll("button"),
+    ].find((button) => button.textContent === "Load more");
+    expect(loadMore).toBeDefined();
+    act(() => {
+      fireEvent.click(loadMore as HTMLElement);
+    });
+    await settleUntil(() => cardsIn(view.container, next.id) === 200);
+    expect(cardsIn(view.container, next.id)).toBe(200);
+
+    act(() => {
+      fireEvent.pointerDown(view.container);
+    });
+    expect(entryOf(view.router).view?.pages).toContainEqual({
+      lane: "status:5",
+      extraPages: 1,
+    });
+  });
+
+  it("reads a column back to its depth after a reload, then positions it", async () => {
+    const undo = makeBoardScrollable();
+    try {
+      const view = mountBoard({
+        deep: { status: next, total: 350 },
+        pending: snapshot({
+          target: { kind: "board", slug: "alpha" },
+          pages: [{ lane: "status:5", extraPages: 2 }],
+          scroll: [region({ region: "status:5", y: 180 })],
+        }),
+      });
+      await settleUntil(settled(view.router), 4000);
+
+      expect(entryOf(view.router).pending).toBeUndefined();
+      expect(columnCursorsOf(next.id)).toEqual(["d100", "d200"]);
+      expect(cardsIn(view.container, next.id)).toBe(300);
+      const viewport = view.container
+        .querySelector<HTMLElement>(`[data-return-id="${next.id}"]`)
+        ?.querySelector<HTMLElement>(".overflow-y-auto");
+      expect(viewport?.scrollTop).toBe(180);
+    } finally {
+      undo();
+    }
   });
 });

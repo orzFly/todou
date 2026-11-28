@@ -256,13 +256,22 @@ describe("issue-list cache entries declare what they hold (T-279)", () => {
     await findByText("card 10");
     expect(unstubbed).toEqual([]);
 
-    // One column per status, all under the same prefix.
-    expectAllDeclared(declared(client), STATUSES.length);
+    // One column per status, all under the same prefix, and the counts the
+    // column headers read (T-813).
+    await waitFor(() =>
+      expectAllDeclared(declared(client), STATUSES.length + 1),
+    );
     expect(
       declared(client)
+        .filter((e) => e.descriptor?.kind === "page")
         .map((e) => e.descriptor?.filter.status)
         .sort((a, b) => (a?.[0] ?? 0) - (b?.[0] ?? 0)),
     ).toEqual([[1], [2], [3]]);
+    expect(
+      declared(client)
+        .filter((e) => e.descriptor?.kind === "counts")
+        .map((e) => e.descriptor?.filter),
+    ).toEqual([{}]);
   });
 
   it("covers the grouped list page, pagination included", async () => {

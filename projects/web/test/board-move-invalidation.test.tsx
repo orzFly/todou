@@ -4,10 +4,14 @@ import {
   useQuery,
 } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import type { Issue, IssueListItem, Status } from "@todou/shared";
+import type { Issue, IssueCounts, IssueListItem, Status } from "@todou/shared";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { boardColumnQuery, useBoardMove } from "../src/api/board.ts";
+import {
+  boardColumnQuery,
+  boardCountsQuery,
+  useBoardMove,
+} from "../src/api/board.ts";
 import { issuesEntry } from "../src/api/issues-cache.ts";
 import { api } from "../src/api/queries.ts";
 import { testQueryClient } from "./render.tsx";
@@ -138,5 +142,55 @@ describe("a board move's refetch (T-691)", () => {
         .catch(() => {});
     });
     await waitFor(() => expect(fetched.sort()).toEqual([1, 2, 3, 4]));
+  });
+});
+
+describe("a board move's counts (T-813)", () => {
+  const seedCounts = (client: ReturnType<typeof testQueryClient>) => {
+    const key = boardCountsQuery("p").queryKey;
+    client.setQueryData<IssueCounts>(key, {
+      open: 1,
+      closed: 0,
+      by_status: { "1": 1 },
+    });
+    return () => client.getQueryData<IssueCounts>(key)?.by_status;
+  };
+
+  it("moves the card's count the moment it is dropped", async () => {
+    let land: (issue: Issue) => void = () => undefined;
+    const { client, view } = setup(
+      () =>
+        new Promise<Issue>((resolve) => {
+          land = resolve;
+        }),
+    );
+    const byStatus = seedCounts(client);
+    let settled: Promise<unknown> = Promise.resolve();
+    act(() => {
+      settled = view.result.current.mutateAsync({
+        ...move,
+        toStatus: STATUSES[2],
+      });
+    });
+    // Before the server has answered: the drop itself moved it.
+    await waitFor(() => expect(byStatus()).toEqual({ "1": 0, "3": 1 }));
+    await act(async () => {
+      land({ ...card(7, STATUSES[2]), body: "" });
+      await settled;
+    });
+    expect(byStatus()).toEqual({ "1": 0, "3": 1 });
+  });
+
+  it("puts the count back when the move fails", async () => {
+    const { client, view } = setup(async () => {
+      throw new Error("nope");
+    });
+    const byStatus = seedCounts(client);
+    await act(async () => {
+      await view.result.current
+        .mutateAsync({ ...move, toStatus: STATUSES[2] })
+        .catch(() => {});
+    });
+    expect(byStatus()).toEqual({ "1": 1 });
   });
 });
