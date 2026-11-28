@@ -54,6 +54,7 @@ import {
   AttachmentList,
   AttachmentSidebarSection,
 } from "@/components/issue/attachment-list.tsx";
+import { CardAttachmentViewer } from "@/components/issue/attachment-markdown.tsx";
 import { BlocksSection } from "@/components/issue/blocks-section.tsx";
 import {
   EntryActionsMenu,
@@ -135,6 +136,17 @@ import { useShellHeader } from "@/lib/shell-header.ts";
 import { useHeaderHeight } from "@/lib/use-header-height.ts";
 
 export function IssueDetailPage() {
+  const { slug, number: numberParam } = useParams({
+    from: "/authed/projects/$slug/issues/$number",
+  });
+  return (
+    <CardAttachmentViewer slug={slug} issueNumber={Number(numberParam)}>
+      <IssueDetail />
+    </CardAttachmentViewer>
+  );
+}
+
+function IssueDetail() {
   const { slug, number: numberParam } = useParams({
     from: "/authed/projects/$slug/issues/$number",
   });

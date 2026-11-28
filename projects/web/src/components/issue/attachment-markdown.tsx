@@ -1,8 +1,18 @@
 import { Button } from "@orz/ui/components/button";
 import type { ContentSource } from "@orz/ui-content";
-import type { FileSource } from "@orz/ui-content/attachment";
+import {
+  type AttachmentItem,
+  AttachmentViewerProvider,
+  type FileSource,
+  useStoredImageLook,
+} from "@orz/ui-content/attachment";
 import type { FileResolver, SourceLookup } from "@orz/ui-markdown";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  type QueryClient,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import type { Attachment } from "@todou/shared";
 import { Maximize2Icon } from "lucide-react";
 import {
   type ComponentProps,
@@ -45,8 +55,81 @@ import {
 import { isTextEmbedName } from "@/lib/attachment-preview.ts";
 import {
   type AttachmentRef,
+  opensInBrowserTab,
   parseAttachmentHref,
+  viewHrefFromDownload,
 } from "@/lib/attachment-refs.ts";
+
+/**
+ * One of this card's files as orz's components take it, its text read
+ * through the same cache the rest of the page reads it through. `url` is
+ * where the bytes are fetched from: the canonical address unless the page
+ * drew the file from another one it answers on.
+ */
+export function attachmentItem(
+  attachment: Attachment,
+  queryClient: QueryClient,
+  url: string = attachment.url,
+): AttachmentItem {
+  return {
+    kind: "file",
+    key: attachment.id,
+    name: attachment.filename,
+    mime: attachment.content_type,
+    size: attachment.size,
+    url,
+    createdAt: attachment.created_at,
+    load: () => queryClient.fetchQuery(attachmentTextQuery(url)),
+  };
+}
+
+/** Where a tab shows the file: /view for what it renders inline (T-201). */
+function viewHrefOf(file: FileSource): string | undefined {
+  if (file.url === undefined) return undefined;
+  return opensInBrowserTab({ content_type: file.mime })
+    ? viewHrefFromDownload(file.url)
+    : undefined;
+}
+
+/** The image look the viewer keeps across reloads, under the key it always had. */
+const IMAGE_LOOK_STORAGE_KEY = "todou:image-look:v1";
+
+/**
+ * The one attachment viewer for a card's page: a file opened from anywhere
+ * below pages through the card's whole list, and the comparisons below page
+ * as one set (T-733).
+ */
+export function CardAttachmentViewer({
+  slug,
+  issueNumber,
+  children,
+}: {
+  slug: string;
+  issueNumber: number;
+  children: ReactNode;
+}) {
+  const queryClient = useQueryClient();
+  const attachments = useQuery(attachmentsQuery(slug, issueNumber)).data;
+  const [imageLook, setImageLook] = useStoredImageLook(IMAGE_LOOK_STORAGE_KEY);
+  const group = useMemo(() => {
+    if (attachments === undefined) return undefined;
+    const items = attachments.map((a) => attachmentItem(a, queryClient));
+    return (file: FileSource) => {
+      const index = items.findIndex((item) => item.key === file.key);
+      return index < 0 ? null : { items, index };
+    };
+  }, [attachments, queryClient]);
+  return (
+    <AttachmentViewerProvider
+      viewHref={viewHrefOf}
+      group={group}
+      imageLook={imageLook}
+      onImageLookChange={setImageLook}
+    >
+      {children}
+    </AttachmentViewerProvider>
+  );
+}
 
 /** What `resolveAttachmentHref` needs to know beyond the address. */
 export type AttachmentResolveContext = {
@@ -126,15 +209,7 @@ function useAttachmentSource(
     // every reader the round trip. One already canonical keeps the exact
     // address the author wrote, which may be the /view twin.
     const url = here && ref.id === found.id ? href : found.url;
-    return {
-      kind: "file",
-      key: found.id,
-      name: found.filename,
-      mime: found.content_type,
-      size: found.size,
-      url,
-      load: () => queryClient.fetchQuery(attachmentTextQuery(url)),
-    };
+    return attachmentItem(found, queryClient, url);
   }
   if (!here) return source;
   if (deleted === undefined) return undefined;

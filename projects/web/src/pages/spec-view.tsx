@@ -75,6 +75,7 @@ import { issueQuery } from "@/api/issues.ts";
 import { useRefPlacement } from "@/api/prefs.ts";
 import { api } from "@/api/queries.ts";
 import { specCommentsQuery, specFilesQuery, specQuery } from "@/api/spec.ts";
+import { CardAttachmentViewer } from "@/components/issue/attachment-markdown.tsx";
 import { SpecStatusBadge } from "@/components/issue/spec-entry.tsx";
 import {
   COMMENT_HEADER_ACTION,
@@ -453,14 +454,16 @@ export function SpecViewPage() {
     );
   }
   return (
-    <SpecReviewSessionScope slug={slug} issueNumber={issueNumber}>
-      <SpecViewBody
-        slug={slug}
-        issueNumber={issueNumber}
-        spec={spec.data}
-        version={search.v ?? spec.data.current_version}
-      />
-    </SpecReviewSessionScope>
+    <CardAttachmentViewer slug={slug} issueNumber={issueNumber}>
+      <SpecReviewSessionScope slug={slug} issueNumber={issueNumber}>
+        <SpecViewBody
+          slug={slug}
+          issueNumber={issueNumber}
+          spec={spec.data}
+          version={search.v ?? spec.data.current_version}
+        />
+      </SpecReviewSessionScope>
+    </CardAttachmentViewer>
   );
 }
 
