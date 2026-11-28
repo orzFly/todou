@@ -15,8 +15,11 @@ import { eventAnchor } from "@/lib/timeline-anchors.ts";
 
 type BadgeVariant = "warning" | "success" | "destructive" | "outline";
 
-/** Each review state as one of orz's tinted badges. */
-const STATUS_VARIANT: Record<SpecReviewStatus, BadgeVariant> = {
+/**
+ * Each review state as one of orz's tinted badges. The name is the one the
+ * enum guard's census pins this mapping by (`enum-fallback-baseline.json`).
+ */
+const STATUS_STYLE: Record<SpecReviewStatus, BadgeVariant> = {
   unreviewed: "warning",
   approved: "success",
   changes_requested: "destructive",
@@ -30,8 +33,15 @@ const STATUS_LABEL: Record<SpecReviewStatus, string> = {
   withdrawn: "withdrawn · reworking",
 };
 
+const UNKNOWN_STATUS_STYLE: BadgeVariant = "outline";
+
 export function specStatusVariant(status: string): BadgeVariant {
-  return enumLookup(STATUS_VARIANT, status, () => "outline", "review_status");
+  return enumLookup(
+    STATUS_STYLE,
+    status,
+    () => UNKNOWN_STATUS_STYLE,
+    "review_status",
+  );
 }
 
 export function specStatusLabel(status: string): string {
