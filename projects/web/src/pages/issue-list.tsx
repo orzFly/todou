@@ -81,6 +81,7 @@ import {
 } from "@/components/issue/filter-bar.tsx";
 import {
   ISSUE_LIST_ROW,
+  ISSUE_ROWS_WRAP,
   IssueRow,
   IssueRowMeta,
   useIssueListGrid,
@@ -570,39 +571,43 @@ export function TrashView({
           Squeaky clean 🧺
         </EmptyState>
       ) : (
-        <ul className={cn("rounded-lg border", grid)}>
-          {issues.data.items.map((issue) => (
-            <IssueRow
-              key={issue.id}
-              slug={slug}
-              issue={issue}
-              readMarker={false}
-              trailing={
-                <span className="ml-auto flex shrink-0 items-center gap-2">
-                  {issue.deleted_at && (
-                    <span
-                      className="text-xs whitespace-nowrap text-muted-foreground"
-                      title={issue.deleted_at}
+        // On a phone the date and Restore take a second line, as the inbox's
+        // do, rather than leaving the title a word or two.
+        <div className={ISSUE_ROWS_WRAP}>
+          <ul className={cn("rounded-lg border", grid)}>
+            {issues.data.items.map((issue) => (
+              <IssueRow
+                key={issue.id}
+                slug={slug}
+                issue={issue}
+                readMarker={false}
+                trailing={
+                  <span className="ml-auto flex shrink-0 items-center gap-2">
+                    {issue.deleted_at && (
+                      <span
+                        className="text-xs whitespace-nowrap text-muted-foreground"
+                        title={issue.deleted_at}
+                      >
+                        deleted{" "}
+                        <time dateTime={issue.deleted_at}>
+                          {new Date(issue.deleted_at).toLocaleDateString()}
+                        </time>
+                      </span>
+                    )}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={restoring.has(issue.number)}
+                      onClick={() => restoreRow(issue.number)}
                     >
-                      deleted{" "}
-                      <time dateTime={issue.deleted_at}>
-                        {new Date(issue.deleted_at).toLocaleDateString()}
-                      </time>
-                    </span>
-                  )}
-                  <Button
-                    variant="outline"
-                    size="xs"
-                    disabled={restoring.has(issue.number)}
-                    onClick={() => restoreRow(issue.number)}
-                  >
-                    Restore
-                  </Button>
-                </span>
-              }
-            />
-          ))}
-        </ul>
+                      Restore
+                    </Button>
+                  </span>
+                }
+              />
+            ))}
+          </ul>
+        </div>
       )}
     </div>
   );
