@@ -10,41 +10,47 @@
  *   });
  *   // PATCH the issue body through the API, reload and await the real header.
  *   const edited = await evaluate(page, probeIssueHeaderWidth, {
- *     expectedEdited: true, expectTruncation: true,
+ *     expectedEdited: true,
  *   });
- *   const broken = await evaluate(page, probeIssueHeaderWidth, {
- *     expectedEdited: true, expectTruncation: true,
- *   }, { timestampShrink0: true });
- *   // Require plain.ok && edited.ok; require broken.failures to include
- *   // "actions-outside-header" or "header-child-outside" for a geometry red.
+ *   // PATCH /me to the schema's 200-character display name, reload, await.
+ *   const options = { expectedEdited: true, expectWrap: true };
+ *   const long = await evaluate(page, probeIssueHeaderWidth, options);
+ *   const chip = await evaluate(page, probeIssueHeaderWidth, options, {
+ *     identityShrink0: true,
+ *   });
+ *   const line = await evaluate(page, probeIssueHeaderWidth, options, {
+ *     lineNowrap: true,
+ *   });
+ *   // Require plain.ok, edited.ok and long.ok. A red is a red only for the
+ *   // failures its fault causes: chip needs "header-child-outside" and
+ *   // "header-scroll-overflow", line needs "identity-squeezed-by-timestamp".
  *   // Missing elements/font/pressure are coverage errors, NOT a successful red.
  *   // A source-level revert needs no fault argument: run the same clean probe.
  *
- * The other direction of pressure is the author's own name: PATCH /me with a
- * display name at the schema's 200-character maximum and run the same probe,
- * where `document-scroll-overflow` and `timestamp-disappeared` are what T-486
- * grades. `identityShrink0` is its red, restoring the chip's pre-fix box.
+ * What it reads, below the breakpoint (T-696):
+ *   header row ── line ──── identity group ── chip, [agent badge], [(edited)]
+ *              │        └── meta ──────────── <time> (@orz/ui Timestamp)
+ *              └─ actions ── [edit body, hidden here], description actions
+ * The line wraps and the group does not: when the author and the time do not
+ * fit side by side, the time takes a row of its own and the chip keeps its
+ * letters. The time never truncates.
  *
- * The row it reads holds two children: the box T-487 gave the participants
- * that share a baseline, and the action group. Everything graded per element
- * is in the first of those, and its content box is the width budget.
- *
- * Seed both cases through the API (POST issue, then PATCH a different body),
- * rather than synthesizing an (edited) button. All measurements use the mounted
- * production header and its real UserChip, RevisionHistory and action buttons.
- * Only timestamp text/title and, optionally, one of the two pre-fix classes are
- * changed; finally restores them even on failure. Do not run concurrently with
- * edits or navigation.
+ * Seed every case through the API (POST issue, PATCH a different body, PATCH
+ * /me), rather than synthesizing an (edited) button. All measurements use the
+ * mounted production header and its real UserChip, RevisionHistory, Timestamp
+ * and action buttons. Only the timestamp's text and, optionally, one fault's
+ * classes are changed; finally restores them even on failure. Do not run
+ * concurrently with edits or navigation.
  */
 export async function probeIssueHeaderWidth(options = {}, fault = {}) {
-  const { expectedEdited = null, expectTruncation = false } = options;
+  const { expectedEdited = null, expectWrap = false } = options;
   if (expectedEdited !== null && typeof expectedEdited !== "boolean") {
     throw new Error("expectedEdited must be a boolean or null");
   }
   if (
     fault &&
     Object.keys(fault).some(
-      (key) => !["timestampShrink0", "identityShrink0"].includes(key),
+      (key) => !["lineNowrap", "identityShrink0"].includes(key),
     )
   ) {
     throw new Error("unknown issue-header width fault");
@@ -53,6 +59,9 @@ export async function probeIssueHeaderWidth(options = {}, fault = {}) {
   const coverageErrors = [];
   const failures = [];
   const epsilon = 0.5; // Subpixel rounding tolerance, not a layout target.
+  // On every early return too: without it the caller adds a viewport error
+  // of its own, and one structural miss reads as two unrelated ones.
+  const viewportWidth = document.documentElement.clientWidth;
   const visible = (element) => {
     const rect = element.getBoundingClientRect();
     const style = getComputedStyle(element);
@@ -67,42 +76,52 @@ export async function probeIssueHeaderWidth(options = {}, fault = {}) {
       ok: false,
       failures,
       coverageErrors: ["expected-one-description-header"],
+      viewportWidth,
     };
   }
   const menu = menus[0];
   const actions = menu.parentElement;
   const header = actions?.parentElement;
-  // T-487 put the participants that share the header's baseline in a box of
-  // their own, so the row now holds two children and the identity, timestamp
-  // and edited marker are one level further in. The width budget the checks
-  // below grade is that box's, not the row's.
   const line = [...(header?.children ?? [])].find(
     (child) => child !== actions && child.querySelector('a[href^="/users/"]'),
   );
-  const children = [...(line?.children ?? [])];
-  const identity = children.find((child) =>
+  const lineChildren = [...(line?.children ?? [])];
+  const meta = lineChildren.find((child) =>
+    child.matches('[data-testid="comment-header-meta"]'),
+  );
+  const group = lineChildren.find((child) => child !== meta);
+  const timestamp =
+    meta?.children.length === 1 &&
+    meta.children[0].matches('time[data-slot="timestamp"]')
+      ? meta.children[0]
+      : null;
+  const instant = new Date(timestamp?.dateTime ?? "");
+  const groupChildren = [...(group?.children ?? [])];
+  const identity = groupChildren.find((child) =>
     child.matches('a[href^="/users/"]'),
   );
-  const timestamp = children.find(
-    (child) => child.tagName === "SPAN" && child.hasAttribute("title"),
-  );
-  const revision = children.find(
+  const revision = groupChildren.find(
     (child) =>
       child.tagName === "BUTTON" && child.textContent.trim() === "(edited)",
   );
+  // Present but not required visible: below the breakpoint it is folded into
+  // the menu (T-696), and its absence would mean a read-only header instead.
   const edit = actions?.querySelector('[aria-label="edit body"]');
   if (
-    !identity ||
+    header?.children.length !== 2 ||
+    lineChildren.length !== 2 ||
+    !meta ||
+    !group ||
     !timestamp ||
-    !edit ||
-    !visible(edit) ||
-    header.children.length !== 2 ||
-    children.length !== (revision ? 3 : 2)
+    Number.isNaN(instant.getTime()) ||
+    !identity ||
+    !edit
   ) {
     return {
       ok: false,
       failures,
       coverageErrors: ["unexpected-description-header-structure"],
+      viewportWidth,
     };
   }
   if (expectedEdited !== null && Boolean(revision) !== expectedEdited) {
@@ -137,19 +156,31 @@ export async function probeIssueHeaderWidth(options = {}, fault = {}) {
   ) {
     coverageErrors.push("identity-truncating-box-missing");
   }
+  // The stress text below is written in this probe's copy of Timestamp's
+  // format, so the copy has to match what the page writes before anything
+  // measured with it counts. An @orz/ui upgrade that changes the format
+  // lands here rather than in a search over strings the page never shows.
+  const sameYearFields = {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  };
+  const formatter = new Intl.DateTimeFormat(undefined, {
+    year: "numeric",
+    ...sameYearFields,
+  });
   const original = {
     text: timestamp.textContent,
-    title: timestamp.getAttribute("title"),
-    className: timestamp.className,
     identityClassName: identity.className,
+    lineClassName: line.className,
   };
-  const originalDate = new Date(original.title);
-  if (
-    !original.title ||
-    Number.isNaN(originalDate.getTime()) ||
-    originalDate.toLocaleString() !== original.text
-  ) {
-    failures.push("original-full-time-title-missing-or-mismatched");
+  const pageFormatter =
+    instant.getFullYear() === new Date().getFullYear()
+      ? new Intl.DateTimeFormat(undefined, sameYearFields)
+      : formatter;
+  if (pageFormatter.format(instant) !== original.text) {
+    coverageErrors.push("unrecognized-timestamp-format");
   }
 
   const rectOf = (element) => {
@@ -175,17 +206,11 @@ export async function probeIssueHeaderWidth(options = {}, fault = {}) {
         parseFloat(css.paddingRight),
     };
   };
-  const buttons = [...actions.querySelectorAll("button")];
+  // A hidden button measures 0×0 at the origin, which every comparison below
+  // would read as a button pushed out of its group.
+  const buttons = [...actions.querySelectorAll("button")].filter(visible);
   const baselineButtons = buttons.map(rectOf);
   const baselineActions = rectOf(actions);
-  const formatter = new Intl.DateTimeFormat(undefined, {
-    year: "numeric",
-    month: "numeric",
-    day: "numeric",
-    hour: "numeric",
-    minute: "numeric",
-    second: "numeric",
-  });
   const locale = formatter.resolvedOptions();
   // The existing browser smoke uses Chromium's Gregorian locale. Fail closed
   // if another calendar would make the Gregorian candidate ranges misleading.
@@ -196,7 +221,7 @@ export async function probeIssueHeaderWidth(options = {}, fault = {}) {
     coverageErrors.push("unsupported-calendar-or-direction");
   }
   if (coverageErrors.length)
-    return { ok: false, failures, coverageErrors, locale };
+    return { ok: false, failures, coverageErrors, locale, viewportWidth };
 
   // Copy the actual text styles, including kerning, letter/word spacing,
   // variable-font axes and feature settings. DOM shaping avoids approximating
@@ -239,15 +264,14 @@ export async function probeIssueHeaderWidth(options = {}, fault = {}) {
         .filter((part) => part.type !== "literal")
         .map((part) => [part.type, part.value]),
     );
-  const dateAt = (year, month, day, hour, minute, second) => {
-    const date = new Date(year, month - 1, day, hour, minute, second);
+  const dateAt = (year, month, day, hour, minute) => {
+    const date = new Date(year, month - 1, day, hour, minute, 0);
     // Reject short-month/leap-day rollovers and nonexistent local DST times.
     return date.getFullYear() === year &&
       date.getMonth() + 1 === month &&
       date.getDate() === day &&
       date.getHours() === hour &&
-      date.getMinutes() === minute &&
-      date.getSeconds() === second
+      date.getMinutes() === minute
       ? date
       : null;
   };
@@ -257,27 +281,24 @@ export async function probeIssueHeaderWidth(options = {}, fault = {}) {
     date.getDate(),
     date.getHours(),
     date.getMinutes(),
-    date.getSeconds(),
   ];
-  // Seed with the concrete kerning counterexample to the former per-field
-  // choice (2000). Strict improvements can never finish narrower than this
-  // complete 5000 string, measured in the current locale and actual styles.
-  let stressDate = dateAt(5000, 10, 20, 10, 0, 0);
+  // The cross-year shape, because it is the widest a Timestamp ever writes:
+  // the same fields as this year's, plus the year.
+  let stressDate = dateAt(5000, 10, 20, 10, 0);
   if (!stressDate) {
-    coverageErrors.push("counterexample-local-date-unavailable");
-    return { ok: false, failures, coverageErrors, locale };
+    coverageErrors.push("seed-local-date-unavailable");
+    return { ok: false, failures, coverageErrors, locale, viewportWidth };
   }
   const search = {
     strategy: "full-string cyclic coordinate ascent",
     measurement: "DOM Range with timestamp computed styles",
-    blocks: ["year", "month/day", "hour/dayPeriod", "minute", "second"],
+    blocks: ["year", "month/day", "hour/dayPeriod", "minute"],
     domains: {
       year: [1000, 9999],
       month: [1, 12],
       day: [1, 31],
       hour: [0, 23],
       minute: [0, 59],
-      second: [0, 59],
     },
     passes: 0,
     improvements: 0,
@@ -287,10 +308,10 @@ export async function probeIssueHeaderWidth(options = {}, fault = {}) {
   let fieldWidths;
   document.body.append(measurement);
   try {
-    let bestWidth = widthOf(stressDate.toLocaleString());
-    search.counterexample = {
-      text: stressDate.toLocaleString(),
-      title: stressDate.toISOString(),
+    let bestWidth = widthOf(formatter.format(stressDate));
+    search.seed = {
+      text: formatter.format(stressDate),
+      dateTime: stressDate.toISOString(),
       width: bestWidth,
     };
     const consider = (fields) => {
@@ -298,7 +319,7 @@ export async function probeIssueHeaderWidth(options = {}, fault = {}) {
       if (!candidate) return;
       // Every candidate is scored as the real, complete display string;
       // literals and shaping across field boundaries participate in the score.
-      const width = widthOf(candidate.toLocaleString());
+      const width = widthOf(formatter.format(candidate));
       if (width > bestWidth) {
         stressDate = candidate;
         bestWidth = width;
@@ -327,15 +348,11 @@ export async function probeIssueHeaderWidth(options = {}, fault = {}) {
       fields = fieldsOf(stressDate);
       // All 24 local hours search hour and dayPeriod together.
       for (let hour = 0; hour <= 23; hour++) {
-        consider([...fields.slice(0, 3), hour, ...fields.slice(4)]);
+        consider([...fields.slice(0, 3), hour, fields[4]]);
       }
       fields = fieldsOf(stressDate);
       for (let minute = 0; minute <= 59; minute++) {
-        consider([...fields.slice(0, 4), minute, fields[5]]);
-      }
-      fields = fieldsOf(stressDate);
-      for (let second = 0; second <= 59; second++) {
-        consider([...fields.slice(0, 5), second]);
+        consider([...fields.slice(0, 4), minute]);
       }
     } while (bestWidth > previousWidth);
     search.converged = true;
@@ -352,17 +369,17 @@ export async function probeIssueHeaderWidth(options = {}, fault = {}) {
   } finally {
     measurement.remove();
   }
-  const stressText = stressDate.toLocaleString();
-  const stressTitle = stressDate.toISOString();
+  const stressText = formatter.format(stressDate);
 
   try {
+    // Text only: the title and dateTime are Timestamp's own contract and take
+    // no part in the header's width.
     timestamp.textContent = stressText;
-    timestamp.setAttribute("title", stressTitle);
-    if (fault?.timestampShrink0) {
-      // Restore the exact pre-fix timestamp classes, leaving all neighbours
-      // and the actual header untouched. Finally restores the caller's class.
-      timestamp.className =
-        "shrink-0 text-xs whitespace-nowrap text-muted-foreground";
+    if (fault?.lineNowrap) {
+      // The time held on the author's row, as it would be if the line stopped
+      // wrapping. Removing the class is the whole fault: nowrap is the default,
+      // so no other utility has to win over it.
+      line.classList.remove("flex-wrap");
     }
     if (fault?.identityShrink0) {
       // The same, for the chip T-486 taught to give its name up: the box it
@@ -379,40 +396,44 @@ export async function probeIssueHeaderWidth(options = {}, fault = {}) {
     const content = contentOf(header);
     const lineRect = rectOf(line);
     const lineContent = contentOf(line);
+    const groupRect = rectOf(group);
+    const metaRect = rectOf(meta);
     const actionRect = rectOf(actions);
+    const identityRect = rectOf(identity);
     const timestampRect = rectOf(timestamp);
-    const childRects = children.map(rectOf);
+    const members = [...group.children].filter(visible);
+    const participants = [...members, timestamp];
+    const participantRects = participants.map(rectOf);
     const buttonRects = buttons.map(rectOf);
     const textRange = document.createRange();
     textRange.selectNodeContents(timestamp);
     const naturalWidth = textRange.getBoundingClientRect().width;
-    const css = getComputedStyle(timestamp);
-    const gap = parseFloat(getComputedStyle(line).columnGap) || 0;
-    // The group wraps (T-487), so "what has to fit" is a row of it, not all of
-    // it: three participants that together exceed the width simply take two
-    // rows, and reading them as one row invents a shortage that is not there.
-    const rowOf = (rect) =>
-      childRects.findIndex(
-        (other) => Math.abs(other.top - rect.top) <= epsilon,
-      );
-    const rows = childRects.map(rowOf);
-    const timestampRow = rows[children.indexOf(timestamp)];
-    const rowIndexes = children
-      .map((_, index) => index)
-      .filter((index) => rows[index] === timestampRow);
-    const requiredWidth =
-      rowIndexes.reduce(
-        (sum, index) =>
-          sum +
-          (children[index] === timestamp
-            ? naturalWidth
-            : childRects[index].width),
+    const lineGap = parseFloat(getComputedStyle(line).columnGap) || 0;
+    const groupGap = parseFloat(getComputedStyle(group).columnGap) || 0;
+    // Overlapping vertical extents, not equal tops: on one baseline the 20px
+    // chip and the 18px `(edited)` start 2px apart.
+    const sameRow = (a, b) =>
+      a.top < b.bottom - epsilon && b.top < a.bottom - epsilon;
+    const truncatingWidths = truncating
+      ? {
+          scrollWidth: truncating.scrollWidth,
+          clientWidth: truncating.clientWidth,
+        }
+      : null;
+    const clippedWidth = truncatingWidths
+      ? Math.max(0, truncatingWidths.scrollWidth - truncatingWidths.clientWidth)
+      : 0;
+    const groupNaturalWidth =
+      members.reduce(
+        (sum, _, index) => sum + participantRects[index].width,
         0,
       ) +
-      gap * (rowIndexes.length - 1);
-    const pressure =
-      requiredWidth > lineContent.right - lineContent.left + epsilon;
-    const truncated = naturalWidth > timestampRect.width + epsilon;
+      groupGap * (members.length - 1) +
+      clippedWidth;
+    const wrapNeeded =
+      groupNaturalWidth + lineGap + naturalWidth >
+      lineContent.right - lineContent.left + epsilon;
+    const wrapped = timestampRect.top >= groupRect.bottom - epsilon;
     const within = (inner, outer) =>
       inner.left >= outer.left - epsilon &&
       inner.right <= outer.right + epsilon;
@@ -433,26 +454,26 @@ export async function probeIssueHeaderWidth(options = {}, fault = {}) {
       failures.push("header-outside-viewport");
     }
     if (!within(actionRect, content)) failures.push("actions-outside-header");
-    // Two boxes to stay inside now: the baseline group inside the row, and
-    // every participant inside the group. A chip that overflows its own box
-    // and a group that overflows the row are the same symptom one level apart.
+    // Down to the participants: the group is `min-w-0`, so a chip that will
+    // not shrink runs out of a group that itself stays inside the line.
     if (
       !within(lineRect, content) ||
-      childRects.some((rect) => !within(rect, lineContent))
+      !within(groupRect, lineContent) ||
+      !within(metaRect, lineContent) ||
+      participantRects.some((rect) => !within(rect, lineContent))
     )
       failures.push("header-child-outside");
-    // The row, not the group: the group's own scrollable overflow now carries
-    // the chip's clip margin, which is the bot badge's reserved overhang and
-    // not a layout fault.
+    // The row, not the group: the group's own scrollable overflow carries the
+    // chip's clip margin, which is the bot badge's reserved overhang and not a
+    // layout fault.
     if (header.scrollWidth > header.clientWidth + epsilon)
       failures.push("header-scroll-overflow");
     if (
-      childRects.some(
-        (rect, i) =>
-          i > 0 &&
-          rows[i] === rows[i - 1] &&
-          rect.left < childRects[i - 1].right + gap - epsilon,
-      )
+      participantRects.some((rect, i) => {
+        if (i === 0 || !sameRow(rect, participantRects[i - 1])) return false;
+        const gap = participants[i] === timestamp ? lineGap : groupGap;
+        return rect.left < participantRects[i - 1].right + gap - epsilon;
+      })
     ) {
       failures.push("header-neighbours-overlap");
     }
@@ -469,72 +490,68 @@ export async function probeIssueHeaderWidth(options = {}, fault = {}) {
     ) {
       failures.push("action-buttons-lost-space");
     }
+    // Where the two do not fit side by side, the time is what moves (T-696):
+    // a name clipped on the time's own row gave its letters to the time.
     if (
-      pressure &&
-      (!truncated ||
-        css.textOverflow !== "ellipsis" ||
-        css.overflowX !== "hidden" ||
-        css.whiteSpace !== "nowrap")
+      sameRow(identityRect, timestampRect) &&
+      truncatingWidths &&
+      truncatingWidths.scrollWidth > truncatingWidths.clientWidth
     ) {
-      failures.push("timestamp-not-truncated-under-pressure");
+      failures.push("identity-squeezed-by-timestamp");
     }
-    if (expectTruncation && !pressure)
+    if (expectWrap && !wrapNeeded)
       coverageErrors.push("insufficient-width-pressure");
-    if (
-      timestamp.title !== stressTitle ||
-      new Date(timestamp.title).toLocaleString() !== stressText
-    ) {
-      failures.push("stress-full-time-title-missing-or-mismatched");
-    }
     return {
       ok: failures.length === 0 && coverageErrors.length === 0,
       failures,
       coverageErrors,
       edited: Boolean(revision),
-      fault:
-        Boolean(fault?.timestampShrink0) || Boolean(fault?.identityShrink0),
+      fault: Boolean(fault?.lineNowrap) || Boolean(fault?.identityShrink0),
       viewportWidth: document.documentElement.clientWidth,
       documentWidth,
       identity: {
         text: identity.textContent,
-        width: rectOf(identity).width,
+        width: identityRect.width,
         overflowX: getComputedStyle(identity).overflowX,
         truncating: truncating
           ? {
               width: rectOf(truncating).width,
               overflowX: getComputedStyle(truncating).overflowX,
               textOverflow: getComputedStyle(truncating).textOverflow,
+              ...truncatingWidths,
             }
           : null,
       },
       timestamp: {
         text: stressText,
-        title: stressTitle,
+        dateTime: stressDate.toISOString(),
         yearDomain: [1000, 9999],
         locale,
         fieldWidths,
         search,
         naturalWidth,
-        truncated,
+        wrapped,
       },
       geometry: {
         header: headerRect,
         content,
         line: lineRect,
         lineContent,
+        group: groupRect,
+        meta: metaRect,
         actions: actionRect,
         timestamp: timestampRect,
-        children: childRects,
+        participants: participantRects,
         buttons: buttonRects,
-        gap,
-        requiredWidth,
-        pressure,
+        gap: lineGap,
+        groupGap,
+        groupNaturalWidth,
+        wrapNeeded,
       },
     };
   } finally {
     timestamp.textContent = original.text;
-    timestamp.setAttribute("title", original.title);
-    timestamp.className = original.className;
     identity.className = original.identityClassName;
+    line.className = original.lineClassName;
   }
 }

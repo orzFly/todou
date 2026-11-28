@@ -21,15 +21,15 @@ const HELP = `width-layout-smoke — real issue description header at 390px
 Usage: node scripts/width-layout-smoke.mjs [--keep] [--help]
 
 Creates an isolated API/Vite stack and an editable issue through the API.
-Checks the plain header, patches its body and checks the real (edited) header.
-Restores the original timestamp shrink-0 class temporarily to require a geometry
-failure, then requires a clean pass on the restored page. Every measurement
-also requires documentElement.scrollWidth <= documentElement.clientWidth.
-The timestamp is chosen from measured legal date/time fields in the loaded font.
+Checks the plain header, then patches its body and checks the real (edited)
+header. Every check writes the widest legal timestamp, chosen from measured
+date/time fields in the loaded font, into the real <time>, and requires
+documentElement.scrollWidth <= documentElement.clientWidth.
 Then renames the author to the schema's longest legal display name and repeats,
-where the chip must give its name up instead of leaving the row and the
-timestamp must keep a width of its own. That case's required red is the chip's
-pre-fix shrink-0 box.
+where the chip must give its name up instead of leaving the row, and the
+timestamp must take a row of its own instead of the chip's width. Each has a
+required red: the chip's pre-fix shrink-0 box, and the line made unwrappable.
+The restored page must then pass clean.
 
 --keep  Retain isolated artifacts under .tmp/ after cleanup.
 CHROMIUM overrides /usr/bin/chromium. Uses en-US / UTC for reproducibility.
@@ -158,26 +158,17 @@ async function main() {
   // A red case says which failures it is a red *for*. Without that a case
   // passes on any geometry complaint, including one the fault it injected was
   // never supposed to cause — which is how a drill stops grading its own card.
-  const record = (
-    name,
-    result,
-    { expectRed = false, requiredRed = null } = {},
-  ) => {
+  const record = (name, result, { requiredRed = null } = {}) => {
     const coverageErrors = [...result.coverageErrors];
     if (result.viewportWidth !== 390)
       coverageErrors.push("expected-390px-viewport");
     const failures = result.failures;
-    const red =
-      requiredRed === null
-        ? failures.some((failure) =>
-            ["actions-outside-header", "header-child-outside"].includes(
-              failure,
-            ),
-          )
-        : requiredRed.every((failure) => failures.includes(failure));
-    const green = failures.length === 0;
+    const expectRed = requiredRed !== null;
     const pass =
-      coverageErrors.length === 0 && (expectRed ? !green && red : green);
+      coverageErrors.length === 0 &&
+      (expectRed
+        ? requiredRed.every((failure) => failures.includes(failure))
+        : failures.length === 0);
     const entry = {
       name,
       status: pass ? "pass" : "fail",
@@ -219,21 +210,15 @@ async function main() {
       await fixture.editBody();
       const edited = await openIssue(context, fixture, true);
       try {
-        const options = { expectedEdited: true, expectTruncation: true };
+        // Not `expectWrap`: the widest timestamp beside this author and
+        // `(edited)` overshoots the line by under 2px, which a change in font
+        // rendering can take away. The long name below is where wrapping is
+        // certain enough to require.
         record(
           "edited-green",
-          await evaluate(edited, probeIssueHeaderWidth, options),
-        );
-        record(
-          "timestamp-shrink-0-red",
-          await evaluate(edited, probeIssueHeaderWidth, options, {
-            timestampShrink0: true,
+          await evaluate(edited, probeIssueHeaderWidth, {
+            expectedEdited: true,
           }),
-          { expectRed: true },
-        );
-        record(
-          "edited-restored-green",
-          await evaluate(edited, probeIssueHeaderWidth, options),
         );
       } finally {
         await edited.close();
@@ -250,9 +235,10 @@ async function main() {
       await fixture.renameAuthor(LONGEST_LEGAL_NAME);
       const renamed = await openIssue(context, fixture, true);
       try {
-        // Not `expectTruncation`: the width this case takes away is the chip's,
-        // and the timestamp gets a row to itself rather than a squeeze.
-        const options = { expectedEdited: true };
+        // A name this long fills the line by itself, so the time has to take
+        // a row of its own (T-696); `expectWrap` refuses a pass in which it
+        // never had to.
+        const options = { expectedEdited: true, expectWrap: true };
         record(
           "long-name-green",
           await evaluate(renamed, probeIssueHeaderWidth, options),
@@ -267,10 +253,17 @@ async function main() {
           // so an unshrinkable chip sends the timestamp to a second line at
           // full width instead of squeezing it to nothing. What is left of the
           // symptom, and what this grades, is the chip leaving its own row.
-          {
-            expectRed: true,
-            requiredRed: ["header-child-outside", "header-scroll-overflow"],
-          },
+          { requiredRed: ["header-child-outside", "header-scroll-overflow"] },
+        );
+        record(
+          "line-nowrap-red",
+          await evaluate(renamed, probeIssueHeaderWidth, options, {
+            lineNowrap: true,
+          }),
+          // Nothing leaves the header under this fault: the chip gives the
+          // time its letters and every box stays inside. The only trace is the
+          // clipped name sharing the time's row.
+          { requiredRed: ["identity-squeezed-by-timestamp"] },
         );
         record(
           "long-name-restored-green",
