@@ -26,7 +26,7 @@ function open(
   );
 }
 
-const input = () => screen.getByLabelText("filter labels");
+const input = () => screen.getByRole("combobox", { name: "Filter labels" });
 const list = () => within(screen.getByRole("listbox"));
 
 // Reverse source and selection order independently so neither alphabetical
@@ -69,6 +69,18 @@ const labelRow = (name: string) =>
   list().getByTitle(name).closest('[role="option"]') as HTMLElement;
 const openLabels = () =>
   fireEvent.click(screen.getByRole("button", { name: "Edit labels" }));
+/** A Create row, by the chip it would make. */
+const createRow = (name: string) => {
+  const row = list()
+    .getAllByRole("option")
+    .find(
+      (option) =>
+        option.textContent?.startsWith("Create") &&
+        option.querySelector("[title]")?.getAttribute("title") === name,
+    );
+  if (!row) throw new Error(`no Create row for ${name}`);
+  return row;
+};
 
 describe("LabelPicker snapshot ordering", () => {
   it("opens selected-first in source order, freezes both toggle directions, and refreshes on reopen", () => {
@@ -78,21 +90,21 @@ describe("LabelPicker snapshot ordering", () => {
     expect(labelNames()).toEqual(initial);
 
     fireEvent.click(labelRow("area:web"));
-    expect(labelRow("area:web").getAttribute("aria-selected")).toBe("true");
+    expect(labelRow("area:web").getAttribute("aria-checked")).toBe("true");
     expect(labelNames()).toEqual(initial);
 
     fireEvent.click(labelRow("area:web"));
-    expect(labelRow("area:web").getAttribute("aria-selected")).toBe("false");
+    expect(labelRow("area:web").getAttribute("aria-checked")).toBe("false");
     expect(labelNames()).toEqual(initial);
 
     fireEvent.click(labelRow("needs-brainstorm"));
-    expect(labelRow("needs-brainstorm").getAttribute("aria-selected")).toBe(
+    expect(labelRow("needs-brainstorm").getAttribute("aria-checked")).toBe(
       "false",
     );
     expect(labelNames()).toEqual(initial);
 
     fireEvent.click(labelRow("kind:bug"));
-    expect(labelRow("kind:bug").getAttribute("aria-selected")).toBe("true");
+    expect(labelRow("kind:bug").getAttribute("aria-checked")).toBe("true");
     expect(labelNames()).toEqual(initial);
 
     fireEvent.keyDown(input(), { key: "Escape" });
@@ -135,7 +147,7 @@ describe("LabelPicker snapshot ordering", () => {
       "kind:defect",
       "area:web",
     ]);
-    expect(labelRow("kind:defect").getAttribute("aria-selected")).toBe("true");
+    expect(labelRow("kind:defect").getAttribute("aria-checked")).toBe("true");
   });
 
   it("resamples current selection when candidates are added, removed, or replaced", () => {
@@ -225,12 +237,11 @@ describe("LabelPicker snapshot ordering", () => {
     fireEvent.click(labelRow("needs-brainstorm"));
     fireEvent.click(labelRow("kind:bug"));
     fireEvent.change(input(), { target: { value: "area:docs" } });
-    fireEvent.click(list().getByText("Create “area:docs”"));
+    fireEvent.click(createRow("area:docs"));
     expect(onCreate).toHaveBeenCalledWith("area:docs");
-    await vi.waitFor(() => {
-      expect((input() as HTMLInputElement).value).toBe("");
-      expect(screen.getByLabelText("remove area:docs")).toBeTruthy();
-    });
+    await vi.waitFor(() =>
+      expect((input() as HTMLInputElement).value).toBe(""),
+    );
     expect(labelNames()).toEqual([
       "kind:bug",
       "area:cli",
@@ -251,36 +262,7 @@ describe("LabelPicker snapshot ordering", () => {
       "needs-brainstorm",
       "area:web",
     ]);
-    expect(labelRow("area:docs").getAttribute("aria-selected")).toBe("true");
-  });
-});
-
-describe("LabelPicker check slots", () => {
-  it("starts each row with its label and keeps a trailing slot through both toggle directions", () => {
-    render(<LabelHarness />);
-    openLabels();
-    const expectSlots = (selectedNames: string[]) => {
-      for (const row of list().getAllByRole("option")) {
-        const name = row.querySelector("[title]")?.getAttribute("title") ?? "";
-        expect(
-          row.firstElementChild?.contains(within(row).getByTitle(name)),
-        ).toBe(true);
-        // The name may shrink, but must not paint over the trailing check.
-        expect(row.firstElementChild?.className.split(/\s+/)).toEqual(
-          expect.arrayContaining(["min-w-0", "overflow-hidden"]),
-        );
-        expect(row.lastElementChild?.className).toContain("ml-auto");
-        expect(row.lastElementChild?.className).toContain("w-4");
-        expect(row.lastElementChild?.childElementCount).toBe(
-          selectedNames.includes(name) ? 1 : 0,
-        );
-      }
-    };
-    expectSlots(["needs-brainstorm", "area:cli"]);
-    fireEvent.click(labelRow("needs-brainstorm"));
-    expectSlots(["area:cli"]);
-    fireEvent.click(labelRow("kind:bug"));
-    expectSlots(["area:cli", "kind:bug"]);
+    expect(labelRow("area:docs").getAttribute("aria-checked")).toBe("true");
   });
 });
 
@@ -307,42 +289,105 @@ describe("LabelPicker filtering", () => {
   });
 });
 
-describe("LabelPicker near-duplicate guard", () => {
-  it("warns instead of offering a plain create row", () => {
-    open({ onCreate: vi.fn() });
-    fireEvent.change(input(), { target: { value: "Area: Web" } });
-    expect(screen.getByText(/Similar label exists/)).toBeTruthy();
-    expect(screen.getByText(/create “Area: Web” anyway/)).toBeTruthy();
-    expect(list().queryByText(/^Create “/)).toBeNull();
+describe("LabelPicker opening (T-798)", () => {
+  it("is a multi-select listbox that opens with no row highlighted", () => {
+    const onToggle = vi.fn();
+    open({ selected: [LABELS[0] as Label], onToggle });
+    expect(
+      screen.getByRole("listbox").getAttribute("aria-multiselectable"),
+    ).toBe("true");
+    // A stray Enter on opening must not write to the card.
+    expect(input().getAttribute("aria-activedescendant")).toBeNull();
+    fireEvent.keyDown(input(), { key: "Enter" });
+    expect(onToggle).not.toHaveBeenCalled();
   });
 
-  it("'use it' applies the existing label", () => {
+  it("keeps the menu and the filter after a toggle", () => {
     const onToggle = vi.fn();
-    open({ onToggle, onCreate: vi.fn() });
-    fireEvent.change(input(), { target: { value: "Area: Web" } });
-    fireEvent.click(screen.getByText("use it"));
+    open({ onToggle });
+    fireEvent.change(input(), { target: { value: "area" } });
+    fireEvent.keyDown(input(), { key: "Enter" });
     expect(onToggle).toHaveBeenCalledWith(LABELS[0]);
+    expect(screen.getByRole("listbox")).toBeTruthy();
+    expect((input() as HTMLInputElement).value).toBe("area");
+  });
+
+  it("draws no selected-chip strip above the filter", () => {
+    open({ selected: [LABELS[0] as Label, LABELS[1] as Label] });
+    expect(screen.queryByLabelText(/^remove /)).toBeNull();
+    // The selected ones are rows, first and checked.
+    expect(labelNames().slice(0, 2)).toEqual(["area:web", "area:cli"]);
+  });
+});
+
+describe("LabelPicker near-duplicate guard", () => {
+  it("offers the existing label first under Similar label, and creating anyway last", () => {
+    open({ onCreate: vi.fn() });
+    fireEvent.change(input(), { target: { value: "Area: Web" } });
+    const group = screen.getByRole("group", { name: "Similar label" });
+    const options = list().getAllByRole("option");
+    expect(within(group).getByRole("option")).toBe(options[0]);
+    expect(options[0]?.querySelector("[title]")?.getAttribute("title")).toBe(
+      "area:web",
+    );
+    expect(options.at(-1)?.textContent).toBe("Create “Area: Web” anyway");
+    // No plain create row beside it.
+    expect(
+      options.filter((o) => /^Create(?!.*anyway)/.test(o.textContent ?? "")),
+    ).toEqual([]);
+  });
+
+  it("Enter takes the existing label and clears the filter", () => {
+    const onToggle = vi.fn();
+    const onCreate = vi.fn();
+    open({ onToggle, onCreate });
+    fireEvent.change(input(), { target: { value: "Area: Web" } });
+    fireEvent.keyDown(input(), { key: "Enter" });
+    expect(onToggle).toHaveBeenCalledWith(LABELS[0]);
+    expect(onCreate).not.toHaveBeenCalled();
+    expect((input() as HTMLInputElement).value).toBe("");
+  });
+
+  it("creates the typed name anyway from the last row", () => {
+    const onCreate = vi.fn().mockResolvedValue({
+      id: 9,
+      name: "Area: Web",
+      color: "#f97316",
+    });
+    open({ onCreate });
+    fireEvent.change(input(), { target: { value: "Area: Web" } });
+    fireEvent.click(list().getByText("Create “Area: Web” anyway"));
+    expect(onCreate).toHaveBeenCalledWith("Area: Web");
   });
 
   it("an exact name is not a near-duplicate", () => {
     open({ onCreate: vi.fn() });
     fireEvent.change(input(), { target: { value: "area:web" } });
-    expect(screen.queryByText(/Similar label exists/)).toBeNull();
+    expect(screen.queryByRole("group", { name: "Similar label" })).toBeNull();
   });
 });
 
 describe("LabelPicker creation", () => {
-  it("suggests existing prefixes before the raw create row", () => {
+  it("offers the name as typed first, then existing prefixes", () => {
     open({ onCreate: vi.fn() });
     fireEvent.change(input(), { target: { value: "docs" } });
-    const texts = list()
-      .getAllByRole("option")
-      .map((r) => r.textContent);
-    expect(texts).toEqual([
-      "Create “area:docs”",
-      "Create “kind:docs”",
-      "Create “docs”",
+    const options = list().getAllByRole("option");
+    expect(options.map((r) => r.textContent?.startsWith("Create"))).toEqual([
+      true,
+      true,
+      true,
     ]);
+    expect(
+      options.map((r) => r.querySelector("[title]")?.getAttribute("title")),
+    ).toEqual(["docs", "area:docs", "kind:docs"]);
+  });
+
+  it("puts Enter on the name as typed", () => {
+    const onCreate = vi.fn().mockReturnValue(new Promise(() => {}));
+    open({ onCreate });
+    fireEvent.change(input(), { target: { value: "featrue" } });
+    fireEvent.keyDown(input(), { key: "Enter" });
+    expect(onCreate).toHaveBeenCalledWith("featrue");
   });
 
   it("creates with the canonicalized name, then applies the result", async () => {
@@ -351,43 +396,49 @@ describe("LabelPicker creation", () => {
     const onToggle = vi.fn();
     open({ onCreate, onToggle });
     fireEvent.change(input(), { target: { value: "  area:docs " } });
-    fireEvent.click(list().getByText("Create “area:docs”"));
+    fireEvent.click(createRow("area:docs"));
     expect(onCreate).toHaveBeenCalledWith("area:docs");
     await vi.waitFor(() => expect(onToggle).toHaveBeenCalledWith(created));
+    expect((input() as HTMLInputElement).value).toBe("");
+  });
+
+  it("disables every row while a create is in flight, and keeps the filter when it fails", async () => {
+    let fail: (error: Error) => void = () => {};
+    const onCreate = vi.fn(
+      () =>
+        new Promise<Label>((_, reject) => {
+          fail = reject;
+        }),
+    );
+    open({ onCreate });
+    fireEvent.change(input(), { target: { value: "a" } });
+    fireEvent.click(createRow("a"));
+    await vi.waitFor(() =>
+      expect(
+        list()
+          .getAllByRole("option")
+          .every((o) => o.getAttribute("aria-disabled") === "true"),
+      ).toBe(true),
+    );
+    fail(new Error("refused"));
+    await vi.waitFor(() =>
+      expect(
+        list()
+          .getAllByRole("option")
+          .some((o) => o.getAttribute("aria-disabled") === "true"),
+      ).toBe(false),
+    );
+    expect((input() as HTMLInputElement).value).toBe("a");
   });
 
   it("offers no create affordance at all without onCreate", () => {
     open();
     fireEvent.change(input(), { target: { value: "docs" } });
-    expect(list().queryByText(/Create “/)).toBeNull();
+    expect(list().queryByText(/^Create/)).toBeNull();
     expect(list().getByText("No matching labels")).toBeTruthy();
     fireEvent.change(input(), { target: { value: "Area: Web" } });
-    expect(screen.getByText("use it")).toBeTruthy();
+    expect(screen.getByRole("group", { name: "Similar label" })).toBeTruthy();
     expect(screen.queryByText(/anyway/)).toBeNull();
-  });
-});
-
-describe("LabelPicker selected chips", () => {
-  it("removes a selected label from its ✕", () => {
-    const onToggle = vi.fn();
-    open({ selected: [LABELS[0] as Label], onToggle });
-    fireEvent.click(screen.getByLabelText("remove area:web"));
-    expect(onToggle).toHaveBeenCalledWith(LABELS[0]);
-  });
-
-  it("folds a shared prefix once, as every other label list does (T-715)", () => {
-    open({ selected: [LABELS[0] as Label, LABELS[1] as Label] });
-    const strip = screen.getByLabelText("remove area:web").closest("div");
-    const prefixes = [...(strip?.querySelectorAll("span") ?? [])].filter(
-      (node) => node.textContent === "area:",
-    );
-    expect(prefixes).toHaveLength(1);
-    expect(screen.getByLabelText("remove area:cli")).toBeTruthy();
-  });
-
-  it("lands focus in the filter, not on the first ✕", () => {
-    open({ selected: [LABELS[0] as Label] });
-    expect(document.activeElement).toBe(input());
   });
 });
 
@@ -399,9 +450,13 @@ describe("LabelPicker for a selection (T-775)", () => {
     expect(labelRow("area:cli").getAttribute("aria-checked")).toBe("false");
   });
 
-  it("says nothing about mixed outside a selection", () => {
+  it("marks nothing mixed outside a selection", () => {
     open({ selected: [LABELS[0] as Label] });
-    expect(labelRow("area:web").getAttribute("aria-checked")).toBeNull();
+    expect(
+      list()
+        .getAllByRole("option")
+        .filter((o) => o.getAttribute("aria-checked") === "mixed"),
+    ).toEqual([]);
   });
 
   it("opens from outside its trigger", () => {

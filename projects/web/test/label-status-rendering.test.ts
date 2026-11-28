@@ -120,7 +120,7 @@ function prefixSplits(file: string, source: string): Hit[] {
  */
 const ALLOWED_PROPS: Record<string, string[]> = {
   LabelChip: ["label"],
-  LabelChips: ["labels", "onRemove"],
+  LabelChips: ["labels"],
   StatusPill: ["status"],
   // The dot's cell doubles as a board column's or list group's select-all
   // box (T-732, T-768).

@@ -316,7 +316,7 @@ describe("the new-issue page's slash commands", () => {
       expect(
         screen
           .getByRole("option", { name: /bug/ })
-          .getAttribute("aria-selected"),
+          .getAttribute("aria-checked"),
       ).toBe("true"),
     );
     cmSetValue(view.container, "/label bug");
@@ -659,11 +659,13 @@ async function pickStatus(name: "Todo" | "Done") {
 async function toggleBug() {
   fireEvent.click(screen.getByRole("button", { name: "Edit labels" }));
   fireEvent.click(await screen.findByRole("option", { name: /bug/ }));
-  fireEvent.keyDown(screen.getByRole("textbox", { name: "filter labels" }), {
+  fireEvent.keyDown(screen.getByRole("combobox", { name: "Filter labels" }), {
     key: "Escape",
   });
   await waitFor(() =>
-    expect(screen.queryByRole("textbox", { name: "filter labels" })).toBeNull(),
+    expect(
+      screen.queryByRole("combobox", { name: "Filter labels" }),
+    ).toBeNull(),
   );
 }
 
