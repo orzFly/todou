@@ -287,7 +287,7 @@ export function ActionItem({
                         setEditing(true);
                       }}
                     >
-                      <PencilIcon className="size-3.5" />
+                      <PencilIcon />
                       Edit action
                     </DropdownMenuItem>
                   )}
@@ -297,7 +297,7 @@ export function ActionItem({
                         setHidden.mutate({ ...target, hidden: true })
                       }
                     >
-                      <EyeOffIcon className="size-3.5" />
+                      <EyeOffIcon />
                       Hide action
                     </DropdownMenuItem>
                   )}
@@ -308,7 +308,7 @@ export function ActionItem({
                         setHidden.mutate({ ...target, hidden: false })
                       }
                     >
-                      <EyeIcon className="size-3.5" />
+                      <EyeIcon />
                       Unhide action
                     </DropdownMenuItem>
                   )}
@@ -317,7 +317,7 @@ export function ActionItem({
                       variant="destructive"
                       onSelect={() => setConfirmingDelete(true)}
                     >
-                      <Trash2Icon className="size-3.5" />
+                      <Trash2Icon />
                       Delete action…
                     </DropdownMenuItem>
                   )}

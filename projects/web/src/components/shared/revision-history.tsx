@@ -111,7 +111,7 @@ function KeyedRevisionHistory({
     <>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger
-          className="shrink-0 cursor-pointer text-xs whitespace-nowrap text-muted-foreground/70 hover:underline"
+          className="shrink-0 cursor-pointer text-ui-sm whitespace-nowrap text-muted-foreground hover:underline"
           title={editedAt}
         >
           (edited)
@@ -167,7 +167,7 @@ function KeyedRevisionHistory({
                     />
                     <Timestamp
                       value={revision.created_at}
-                      className="ml-auto shrink-0 text-xs text-muted-foreground/70"
+                      className="ml-auto shrink-0 text-ui-sm text-muted-foreground"
                     />
                   </button>
                 ))

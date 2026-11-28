@@ -72,7 +72,7 @@ export function AgentContextBadge({
   // author's name does: a header that keeps `claude-opus-5-5-…` and cuts
   // the name to `Us…` has kept the wrong half (T-696).
   const baseClass = cn(
-    "min-w-0 px-1.5 py-0 text-[10px] font-normal max-sm:shrink-[999]",
+    "min-w-0 px-1.5 py-0 font-normal max-sm:shrink-[999]",
     className,
   );
 

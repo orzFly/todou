@@ -181,7 +181,7 @@ export function EntryActionsMenu({
             selected.current = readSelection();
           }}
         >
-          <EllipsisIcon className="size-3.5" />
+          <EllipsisIcon />
         </Button>
       </DropdownMenuTrigger>
       {/* The entries need more room than the trigger's 28px. */}
@@ -206,14 +206,14 @@ export function EntryActionsMenu({
               edit.open();
             }}
           >
-            <PencilIcon className="size-3.5" />
+            <PencilIcon />
             Edit
           </DropdownMenuItem>
         )}
         <DropdownMenuItem
           onSelect={() => void copyToClipboard(permalink, "Link copied")}
         >
-          <LinkIcon className="size-3.5" />
+          <LinkIcon />
           Copy link
         </DropdownMenuItem>
         {/* What the header's id would have copied, for the reader who
@@ -227,7 +227,7 @@ export function EntryActionsMenu({
               )
             }
           >
-            <HashIcon className="size-3.5" />
+            <HashIcon />
             Copy reference
           </DropdownMenuItem>
         )}
@@ -235,13 +235,13 @@ export function EntryActionsMenu({
           <DropdownMenuItem
             onSelect={() => void copyToClipboard(body, "Markdown copied")}
           >
-            <CopyIcon className="size-3.5" />
+            <CopyIcon />
             Copy Markdown
           </DropdownMenuItem>
         )}
         {available && hasBody && (
           <DropdownMenuItem onSelect={quoteSelected}>
-            <TextQuoteIcon className="size-3.5" />
+            <TextQuoteIcon />
             Quote reply
           </DropdownMenuItem>
         )}
@@ -312,7 +312,7 @@ export function EntryActionsMenu({
                 setOpen(false);
               }}
             >
-              <CircleDotIcon className="size-3.5" />
+              <CircleDotIcon />
               Reference in a new issue
             </Link>
           </DropdownMenuSubTrigger>

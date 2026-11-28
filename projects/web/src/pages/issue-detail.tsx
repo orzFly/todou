@@ -1,6 +1,7 @@
 import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
 import { Input } from "@orz/ui/components/input";
+import { Pane } from "@orz/ui/components/pane";
 import { Skeleton } from "@orz/ui/components/skeleton";
 import { Timestamp } from "@orz/ui/components/timestamp";
 import { useScrollInsets } from "@orz/ui/hooks/scroll-insets";
@@ -74,6 +75,7 @@ import {
 import { StatusMenu } from "@/components/issue/status-menu.tsx";
 import { AgentContextBadge } from "@/components/shared/agent-badge.tsx";
 import {
+  COMMENT_BODY,
   COMMENT_HEADER_ACTION,
   COMMENT_HEADER_ROW,
   CommentHeaderIdentity,
@@ -553,22 +555,23 @@ export function BodyBlock({
   }
 
   return (
-    <div className="rounded-lg border">
-      {/* The comment header, to the class: this block is the first entry on
+    <Pane purpose="document" frame="card" asChild>
+      <article>
+        {/* The comment header, to the class: this block is the first entry on
           the card and drifting from the ones under it made the description
           look like a different kind of thing. Everything that decides the
           shape comes from comment-header-meta.tsx, so the two can only move
           together. */}
-      <div
-        className={cn(
-          "flex flex-wrap items-baseline gap-2 border-b bg-muted/40 px-3 py-1.5 text-sm",
-          COMMENT_HEADER_ROW,
-        )}
-      >
-        <CommentHeaderLine>
-          <CommentHeaderIdentity>
-            <UserChip user={issue.author} />
-            {/* The harness that opened the card. The issue itself records
+        <div
+          className={cn(
+            "flex flex-wrap items-baseline gap-2 border-b bg-muted/40 px-3 py-1.5 text-ui",
+            COMMENT_HEADER_ROW,
+          )}
+        >
+          <CommentHeaderLine>
+            <CommentHeaderIdentity>
+              <UserChip user={issue.author} />
+              {/* The harness that opened the card. The issue itself records
                 none, so this comes from its `opened` event — the same
                 provenance the timeline row for that event carries, and it
                 arrives with the timeline rather than before it.
@@ -576,130 +579,133 @@ export function BodyBlock({
                 An agent account has a badge coming, so the place for it is
                 held while the timeline lands; a human's card would hold a
                 place for something that never arrives. */}
-            {opened.event ? (
-              <AgentContextBadge
-                context={opened.event.agent_context}
-                className="self-center"
-              />
-            ) : (
-              opened.pending &&
-              issue.author.kind === "machine" && (
-                <Skeleton
-                  aria-hidden="true"
-                  className="h-4 w-24 shrink-0 self-center rounded-md"
+              {opened.event ? (
+                <AgentContextBadge
+                  context={opened.event.agent_context}
+                  className="self-center"
                 />
-              )
-            )}
-            {issue.body_edited_at && (
-              <RevisionHistory
-                label="description"
-                editedAt={issue.body_edited_at}
-                filename="description.md"
-                queryKey={["revisions", slug, issue.number, "issue_body"]}
-                fetchRevisions={() => api.getIssueRevisions(slug, issue.number)}
-              />
-            )}
-          </CommentHeaderIdentity>
-          <CommentHeaderMeta
-            unlinked
-            className="ml-auto"
-            createdAt={issue.created_at}
-          />
-        </CommentHeaderLine>
-        <div
-          className={cn(
-            "flex shrink-0 self-center items-center gap-0.5",
-            COMMENT_HEADER_ACTION,
-          )}
-        >
-          {!readOnly && (
-            // Folded into the menu below the breakpoint, as on every comment
-            // under it (T-696).
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              aria-label="edit body"
-              className="max-sm:hidden"
-              onClick={toggleEditor}
-            >
-              <PencilIcon className="size-3.5" />
-            </Button>
-          )}
-          <EntryActionsMenu
-            slug={slug}
-            issueNumber={issue.number}
-            body={issue.body}
-            bodyRef={bodyRef}
-            label="description actions"
-            edit={
-              readOnly
-                ? undefined
-                : { open: openEditor, focus: () => editor.current?.focus() }
-            }
-          />
-        </div>
-      </div>
-      <div className="px-3 py-2">
-        {editing ? (
-          <div className="space-y-2">
-            <MarkdownEditor
-              ref={editor}
-              initialValue={issue.body}
-              ariaLabel="Issue description"
-              className="min-h-44"
-              placeholder="Describe the issue… (paste or drop files)"
-              extensions={refCompletion}
-              onSubmit={() => void handleSave()}
-              staging={staging.editor}
+              ) : (
+                opened.pending &&
+                issue.author.kind === "machine" && (
+                  <Skeleton
+                    aria-hidden="true"
+                    className="h-4 w-24 shrink-0 self-center rounded-md"
+                  />
+                )
+              )}
+              {issue.body_edited_at && (
+                <RevisionHistory
+                  label="description"
+                  editedAt={issue.body_edited_at}
+                  filename="description.md"
+                  queryKey={["revisions", slug, issue.number, "issue_body"]}
+                  fetchRevisions={() =>
+                    api.getIssueRevisions(slug, issue.number)
+                  }
+                />
+              )}
+            </CommentHeaderIdentity>
+            <CommentHeaderMeta
+              unlinked
+              className="ml-auto"
+              createdAt={issue.created_at}
             />
-            <StagedFileTray
-              staged={staging.staged}
-              onRemove={staging.remove}
-              disabled={uploading}
-            />
-            <div className="flex justify-end gap-2">
-              <StagedFileUploadButton
-                onFiles={staging.stage}
-                disabled={uploading}
-                label="Attach files"
-                className="mr-auto"
-              />
+          </CommentHeaderLine>
+          <div
+            className={cn(
+              "flex shrink-0 self-center items-center gap-0.5",
+              COMMENT_HEADER_ACTION,
+            )}
+          >
+            {!readOnly && (
+              // Folded into the menu below the breakpoint, as on every comment
+              // under it (T-696).
               <Button
+                size="icon-sm"
                 variant="ghost"
-                size="sm"
-                onClick={() => {
-                  staging.discard();
-                  setEditing(false);
-                }}
+                aria-label="edit body"
+                className="max-sm:hidden"
+                onClick={toggleEditor}
               >
-                Cancel
+                <PencilIcon />
               </Button>
-              <Button
-                size="sm"
-                disabled={uploading}
-                onClick={() => void handleSave()}
-              >
-                {uploading ? "Uploading…" : "Save"}
-              </Button>
-            </div>
-          </div>
-        ) : issue.body.trim() === "" ? (
-          <p className="text-sm text-muted-foreground italic">
-            No description.
-          </p>
-        ) : (
-          <div ref={quoteRef}>
-            <MarkdownView
+            )}
+            <EntryActionsMenu
               slug={slug}
               issueNumber={issue.number}
-              rehypePlugins={QUOTE_REHYPE_PLUGINS}
-            >
-              {issue.body}
-            </MarkdownView>
+              body={issue.body}
+              bodyRef={bodyRef}
+              label="description actions"
+              edit={
+                readOnly
+                  ? undefined
+                  : { open: openEditor, focus: () => editor.current?.focus() }
+              }
+            />
           </div>
-        )}
-      </div>
-    </div>
+        </div>
+        <div className={COMMENT_BODY}>
+          {editing ? (
+            <div className="space-y-2">
+              <MarkdownEditor
+                ref={editor}
+                initialValue={issue.body}
+                ariaLabel="Issue description"
+                className="min-h-44"
+                placeholder="Describe the issue… (paste or drop files)"
+                extensions={refCompletion}
+                onSubmit={() => void handleSave()}
+                staging={staging.editor}
+              />
+              <StagedFileTray
+                staged={staging.staged}
+                onRemove={staging.remove}
+                disabled={uploading}
+              />
+              <div className="flex justify-end gap-2">
+                <StagedFileUploadButton
+                  onFiles={staging.stage}
+                  disabled={uploading}
+                  label="Attach files"
+                  className="mr-auto"
+                />
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    staging.discard();
+                    setEditing(false);
+                  }}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  size="sm"
+                  disabled={uploading}
+                  onClick={() => void handleSave()}
+                >
+                  {uploading ? "Uploading…" : "Save"}
+                </Button>
+              </div>
+            </div>
+          ) : issue.body.trim() === "" ? (
+            <p className="text-ui text-muted-foreground italic">
+              No description.
+            </p>
+          ) : (
+            <div ref={quoteRef}>
+              <MarkdownView
+                slug={slug}
+                issueNumber={issue.number}
+                rehypePlugins={QUOTE_REHYPE_PLUGINS}
+              >
+                {issue.body}
+              </MarkdownView>
+            </div>
+          )}
+        </div>
+      </article>
+    </Pane>
   );
 }
 
