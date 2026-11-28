@@ -349,6 +349,24 @@ function probeSource(fault) {
       button.style.top = '10px';
       return { applied: getComputedStyle(button).position === 'absolute' };
     }
+    if (FAULT === 'page-widened') {
+      // Something of the dialog's leaking into the page's own flow, 8px past
+      // the root's box. Sized afresh on every call, because that box is
+      // narrower again once a dialog closes and the lock lifts. Absolute,
+      // so the page's vertical range, which the gesture checks lean on,
+      // stays what it was.
+      const root = document.documentElement;
+      let wide = document.querySelector('div[data-t425-fault]');
+      if (!wide) {
+        wide = document.createElement('div');
+        wide.dataset.t425Fault = FAULT;
+        wide.style.cssText = 'position:absolute;left:0;top:0;height:1px;pointer-events:none';
+        document.body.appendChild(wide);
+      }
+      wide.style.width = (root.getBoundingClientRect().width + 8) + 'px';
+      const overflow = round(root.scrollWidth - root.getBoundingClientRect().width);
+      return { applied: overflow >= 8, overflow };
+    }
     if (FAULT === 'wheel-release-disabled') {
       // Precisely what dialog.tsx added, taken away again: the release still
       // runs and now achieves nothing, so the lock cancels as it used to.
@@ -688,6 +706,7 @@ function probeSource(fault) {
         marker: marker ? { text: marker.textContent, rect: rectOf(marker) } : null,
         dialogRect: dialog() ? rectOf(dialog()) : null,
         docScrollWidth: document.documentElement.scrollWidth,
+        docBoxWidth: round(document.documentElement.getBoundingClientRect().width),
         innerWidth: window.innerWidth,
       };
     },
@@ -1496,7 +1515,7 @@ function checkCopy(result, side, mode, viewport) {
   ];
 }
 
-function checkScroll(state, scrolled, wrap, viewport, baselineWidth) {
+function checkScroll(state, scrolled, wrap, viewport, baselineOverflow) {
   const failures = [];
   const at = { viewport: viewport.name, wrap };
   if (state.error) return [failure("no-scrolling-line", state.error, at)];
@@ -1588,14 +1607,21 @@ function checkScroll(state, scrolled, wrap, viewport, baselineWidth) {
         ),
       );
   }
-  // Against the width this page already had before any dialog opened, not
-  // against the viewport: whatever the issue page does on its own at 390px
-  // is another card's business, and this one only has to not add to it.
-  if (state.docScrollWidth > baselineWidth + EPSILON)
+  // Against the overflow this page already had before any dialog opened,
+  // not against zero: whatever the issue page does on its own at 390px is
+  // another card's business, and this one only has to not add to it.
+  // Overflow rather than width, because the root's box itself widens while
+  // the dialog is open: the scroll lock hands the reserved scrollbar gutter
+  // back to the page (T-821). The box comes from its rect; clientWidth
+  // counts an empty reserved gutter as page.
+  const overflow = Number(
+    (state.docScrollWidth - state.docBoxWidth).toFixed(2),
+  );
+  if (overflow > baselineOverflow + EPSILON)
     failures.push(
       failure(
         "page-widened",
-        `document scrolls to ${state.docScrollWidth}, was ${baselineWidth} before the dialog`,
+        `document overflows its ${state.docBoxWidth}px box by ${overflow}px, was ${baselineOverflow}px before the dialog`,
         at,
       ),
     );
@@ -1841,10 +1867,12 @@ async function runPass({ browser, stack, fixture, fault, label }) {
         // shared key would show up as the wrong opening mode below.
         await evaluate(page, () => window.__t425.setSpecWrap("off"));
         const proseBefore = await evaluate(page, () => window.__t425.prose());
-        const baselineWidth = await evaluate(
-          page,
-          () => document.documentElement.scrollWidth,
-        );
+        const baselineOverflow = await evaluate(page, () => {
+          const root = document.documentElement;
+          return Number(
+            (root.scrollWidth - root.getBoundingClientRect().width).toFixed(2),
+          );
+        });
         // Taken before any dialog opens, because the lock's own `overflow:
         // hidden` makes the same measurement meaningless afterwards.
         const baselineHeight = (
@@ -1936,7 +1964,7 @@ async function runPass({ browser, stack, fixture, fault, label }) {
                 scrolled,
                 wrap,
                 viewport,
-                baselineWidth,
+                baselineOverflow,
               ).map((item) => ({ ...item, entry })),
             );
             if (!wrap) {
@@ -2314,6 +2342,10 @@ const FAULTS = [
     fault: "wrap-over-close",
     expected: [["wrap-overlaps-close"]],
     strict: false,
+  },
+  {
+    fault: "page-widened",
+    expected: [["page-widened"]],
   },
   {
     fault: "prose-rewrapped",
