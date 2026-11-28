@@ -51,6 +51,10 @@ function open(props: Partial<Parameters<typeof AssigneePicker>[0]> = {}) {
 /** Every candidate row, in menu order. */
 const rows = () => screen.getAllByRole("option");
 const rowFor = (name: RegExp) => screen.getByRole("option", { name });
+/** A row's display name: the one part of UserOption that truncates. */
+const nameOf = (row: HTMLElement) =>
+  row.querySelector(".truncate")?.textContent;
+const filterBox = () => screen.getByRole("combobox", { name: "Filter people" });
 
 describe("AssigneePicker rows (T-353)", () => {
   it("draws an avatar on every row", () => {
@@ -91,36 +95,21 @@ describe("AssigneePicker selection (T-353)", () => {
     const onToggle = vi.fn();
     open({ selectedIds: [2], onToggle });
 
-    // The check sits alone in the row's trailing slot (T-458), so its presence
-    // is the child count there — no dependence on the icon library's class
-    // names.
-    expect(rowFor(/Akira Sato/).lastElementChild?.childElementCount).toBe(1);
-    expect(rowFor(/Alice Kim/).lastElementChild?.childElementCount).toBe(0);
+    expect(rowFor(/Akira Sato/).getAttribute("aria-checked")).toBe("true");
+    expect(rowFor(/Alice Kim/).getAttribute("aria-checked")).toBe("false");
 
     fireEvent.click(rowFor(/Alice Kim/));
     expect(onToggle).toHaveBeenCalledWith(1);
+    expect(screen.getByRole("listbox")).toBeTruthy();
   });
 
-  it("opens every row with the avatar, leaving no gutter on the left", () => {
+  it("is a multi-select listbox that opens with no row highlighted (T-798)", () => {
     open({ selectedIds: [2] });
-    // What the leading slot used to be: an empty span on every unpicked row.
-    // Reading the avatar off the first child is what fails if one comes back.
-    for (const row of rows()) {
-      const lead = row.firstElementChild as HTMLElement;
-      const avatar =
-        lead.matches('[data-slot="avatar"]') ||
-        lead.querySelector('[data-slot="avatar"]') !== null;
-      expect(avatar).toBe(true);
-    }
-  });
-
-  it("keeps the trailing slot on unpicked rows so the menu cannot resize", () => {
-    open({ selectedIds: [2] });
-    // A slot that only existed once picked would take the menu's width with
-    // it; every row carries one, empty or not.
-    for (const row of rows()) {
-      expect(row.lastElementChild?.className).toContain("w-4");
-    }
+    expect(
+      screen.getByRole("listbox").getAttribute("aria-multiselectable"),
+    ).toBe("true");
+    // A stray Enter on opening must not assign or unassign anyone.
+    expect(filterBox().getAttribute("aria-activedescendant")).toBeNull();
   });
 });
 
@@ -129,22 +118,19 @@ describe("AssigneePicker filter (T-677)", () => {
     open();
     // Alice Kim's fallback reads AK, so a filter matching drawn text would
     // keep her row too.
-    fireEvent.change(screen.getByLabelText("filter people"), {
-      target: { value: "ak" },
-    });
-    expect(rows().map((row) => row.children[1]?.textContent)).toEqual([
-      "Akira Sato",
-    ]);
+    fireEvent.change(filterBox(), { target: { value: "ak" } });
+    expect(rows().map(nameOf)).toEqual(["Akira Sato"]);
   });
 
-  it("toggles the highlighted row on Enter and stays open", () => {
+  it("toggles the highlighted row on Enter and stays open, keeping the filter", () => {
     const onToggle = vi.fn();
     open({ onToggle });
-    const input = screen.getByLabelText("filter people");
-    fireEvent.keyDown(input, { key: "ArrowDown" });
-    fireEvent.keyDown(input, { key: "Enter" });
+    fireEvent.change(filterBox(), { target: { value: "a" } });
+    fireEvent.keyDown(filterBox(), { key: "ArrowDown" });
+    fireEvent.keyDown(filterBox(), { key: "Enter" });
     expect(onToggle).toHaveBeenCalledWith(2);
     expect(screen.getByRole("listbox")).toBeTruthy();
+    expect((filterBox() as HTMLInputElement).value).toBe("a");
   });
 });
 
@@ -205,12 +191,12 @@ function expectPickerRows(
       const login = within(row).getByText(/^@/).textContent?.slice(1);
       return [
         members.find((candidate) => candidate.user.login === login)?.user.id,
-        row.children[1]?.textContent,
+        nameOf(row),
       ];
     }),
   ).toEqual(expected);
-  expect(found.map((row) => row.lastElementChild?.childElementCount)).toEqual(
-    expected.map(([id]) => (selectedIds.includes(id) ? 1 : 0)),
+  expect(found.map((row) => row.getAttribute("aria-checked"))).toEqual(
+    expected.map(([id]) => String(selectedIds.includes(id))),
   );
 }
 
@@ -229,9 +215,7 @@ describe("AssigneePicker ordering (T-479)", () => {
     openFromTrigger();
     toggleWhileOpen();
 
-    fireEvent.keyDown(screen.getByLabelText("filter people"), {
-      key: "Escape",
-    });
+    fireEvent.keyDown(filterBox(), { key: "Escape" });
     expect(screen.queryByRole("listbox")).toBeNull();
     expect(
       screen
@@ -386,13 +370,19 @@ describe("AssigneePicker for a selection (T-775)", () => {
     open({ selectedIds: [1], partialIds: [2] });
     const partial = rowFor(/Akira/);
     expect(partial.getAttribute("aria-checked")).toBe("mixed");
-    expect(partial.querySelector(".lucide-minus")).not.toBeNull();
+    expect(
+      partial
+        .querySelector('[data-slot="checkbox-mark"]')
+        ?.getAttribute("data-state"),
+    ).toBe("indeterminate");
     expect(rowFor(/Alice/).getAttribute("aria-checked")).toBe("true");
     expect(rowFor(/Bot One/).getAttribute("aria-checked")).toBe("false");
   });
 
-  it("says nothing about mixed outside a selection", () => {
+  it("marks nobody mixed outside a selection", () => {
     open({ selectedIds: [1] });
-    expect(rowFor(/Alice/).getAttribute("aria-checked")).toBeNull();
+    expect(
+      rows().filter((row) => row.getAttribute("aria-checked") === "mixed"),
+    ).toEqual([]);
   });
 });

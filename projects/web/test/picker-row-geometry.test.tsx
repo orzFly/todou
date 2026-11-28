@@ -1,22 +1,18 @@
 import { screen } from "@testing-library/react";
-import type { Label, Member } from "@todou/shared";
+import type { Member } from "@todou/shared";
 import { describe, expect, it } from "vitest";
 import { AssigneePicker } from "../src/components/issue/assignee-picker.tsx";
-import { LabelPicker } from "../src/components/issue/label-picker.tsx";
-import { PICKER_ROW } from "../src/components/issue/picker-row.ts";
 import { renderWithClient as render } from "./render.tsx";
 
 /**
  * The Labels and Assignees pickers have to draw rows of the same height
- * (T-458). A pixel reading cannot say that here — happy-dom loads no
- * stylesheet, and even in a browser the same fixture has measured two
- * different heights at one width (T-445). What is checkable is that both
- * rows still resolve to the one constant: tailwind-merge keeps the last
- * `py-*` it is handed, so a hardcoded padding added after `PICKER_ROW` in
- * either picker drops its token out of the rendered class attribute.
+ * (T-458). Since T-798 the row is FilterMenu's, and its height is the
+ * library's: a chip, an avatar and a status all fit inside its minimum. What
+ * would break that is a picker sizing its own content, so this reads every
+ * element `renderRow` drew — the library's checkbox mark excepted — for a
+ * vertical padding, a height or a minimum height. A pixel reading cannot say
+ * this here: happy-dom loads no stylesheet.
  */
-
-const LABELS: Label[] = [{ id: 1, name: "area:web", color: "#3b82f6" }];
 
 const MEMBERS: Member[] = [
   {
@@ -33,28 +29,26 @@ const MEMBERS: Member[] = [
   },
 ];
 
-const classesOf = (element: Element) => element.className.split(/\s+/);
+const SIZING = /(^|:)(py|pt|pb|h|min-h)-/;
 
-describe("the Labels and Assignees rows (T-458)", () => {
-  it("both carry every token of the shared geometry", () => {
-    const tokens = PICKER_ROW.split(" ");
-    // A constant that had been emptied would make the two assertions below
-    // pass against anything.
-    expect(tokens.length).toBeGreaterThan(0);
+/** The classes of everything a picker drew inside one of FilterMenu's rows. */
+function drawnClasses(row: Element): string[] {
+  return [...row.querySelectorAll("*")]
+    .filter((el) => el.closest('[data-slot="checkbox-mark"]') === null)
+    .flatMap((el) => (el.getAttribute("class") ?? "").split(/\s+/))
+    .filter((c) => c !== "");
+}
 
-    const labels = render(
-      <LabelPicker
-        allLabels={LABELS}
-        selected={[]}
-        onToggle={() => {}}
-        trigger={<button type="button">Edit labels</button>}
-        defaultOpen
-      />,
-    );
-    const labelRow = screen.getByRole("option", { name: /area:.*web/ });
-    expect(classesOf(labelRow)).toEqual(expect.arrayContaining(tokens));
-    labels.unmount();
+describe("the Labels and Assignees rows (T-458, T-798)", () => {
+  it("catches a row that sizes itself", () => {
+    const row = document.createElement("div");
+    row.innerHTML = '<span class="min-h-7.5 gap-2">x</span>';
+    expect(drawnClasses(row).filter((c) => SIZING.test(c))).toEqual([
+      "min-h-7.5",
+    ]);
+  });
 
+  it("leaves an Assignees row's height to FilterMenu", () => {
     render(
       <AssigneePicker
         members={MEMBERS}
@@ -64,7 +58,10 @@ describe("the Labels and Assignees rows (T-458)", () => {
         defaultOpen
       />,
     );
-    const assigneeRow = screen.getByRole("option", { name: /Alice Kim/ });
-    expect(classesOf(assigneeRow)).toEqual(expect.arrayContaining(tokens));
+    const row = screen.getByRole("option", { name: /Alice Kim/ });
+    const classes = drawnClasses(row);
+    // An empty read agrees with the assertion below.
+    expect(classes.length).toBeGreaterThan(0);
+    expect(classes.filter((c) => SIZING.test(c))).toEqual([]);
   });
 });

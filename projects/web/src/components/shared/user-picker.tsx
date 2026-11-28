@@ -1,13 +1,13 @@
 import { cn } from "@orz/ui";
 import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@orz/ui/components/popover";
+  FilterMenu,
+  type FilterMenuBaseProps,
+  type FilterMenuRow,
+} from "@orz/ui/components/filter-menu";
 import type { UserKind } from "@todou/shared";
-import { CheckIcon, ChevronDownIcon, MinusIcon } from "lucide-react";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { PICKER_ROW, usePickerOrder } from "@/components/issue/picker-row.ts";
+import { ChevronDownIcon } from "lucide-react";
+import { type ReactElement, type ReactNode, useState } from "react";
+import { usePickerOrder } from "@/components/issue/picker-row.ts";
 import { displayNameOf, UserAvatar } from "@/components/shared/user-chip.tsx";
 
 /** What every user picker needs to know about a candidate. */
@@ -126,16 +126,23 @@ export function UserSelectTrigger({
   );
 }
 
-type Row<U> = { kind: "anyone" } | { kind: "user"; user: U };
+type Row<U> = FilterMenuRow & ({ kind: "anyone" } | { kind: "user"; user: U });
+
+/** What a picker forwards to the orz `Toolbar` holding it (T-797). */
+export type PickerToolbarProps = Pick<
+  FilterMenuBaseProps<FilterMenuRow>,
+  "priority" | "toolbarActive" | "toolbarLabel" | "toolbarValue"
+>;
 
 /**
- * Every "pick a person" popover in the app (T-677): a filter box over a
- * listbox of `UserOption` rows. A hand-rolled listbox — highlight via
- * aria-activedescendant, focus pinned on the input — rather than a Radix
- * menu, whose typeahead would fight the filter box for the same keys.
+ * Every "pick a person" popover in the app (T-677), on orz's `FilterMenu`
+ * (T-798), which owns the filter box, the rows, the checks, the keys and the
+ * empty state.
  *
  * `multiple` keeps it open across picks (assigning several people in a row
- * beats reopening after each); otherwise a pick closes it.
+ * beats reopening after each); otherwise a pick closes it. `multiple` without
+ * `check` adds rather than selects: nothing is ever checked, and each pick
+ * leaves the menu standing for the next.
  */
 export function UserPicker<U extends PickerUser>({
   users,
@@ -153,6 +160,10 @@ export function UserPicker<U extends PickerUser>({
   open: openProp,
   onOpenChange,
   defaultOpen = false,
+  priority,
+  toolbarActive,
+  toolbarLabel,
+  toolbarValue,
 }: {
   users: U[];
   selectedIds: number[];
@@ -175,8 +186,8 @@ export function UserPicker<U extends PickerUser>({
   /** What to say when there are no candidates at all. */
   empty?: string;
   /**
-   * Picked on some of a selection's cards but not all (T-775): a dash in the
-   * check slot. Only a bulk picker passes it.
+   * Picked on some of a selection's cards but not all (T-775): drawn partly
+   * checked. Only a bulk picker passes it.
    */
   partialIds?: number[];
   /** Controlled open state, for opening it from somewhere other than `trigger`. */
@@ -184,14 +195,10 @@ export function UserPicker<U extends PickerUser>({
   onOpenChange?: (open: boolean) => void;
   /** Test-only, as on LabelPicker. */
   defaultOpen?: boolean;
-}) {
+} & PickerToolbarProps) {
   const [innerOpen, setInnerOpen] = useState(defaultOpen);
   const open = openProp ?? innerOpen;
   const [query, setQuery] = useState("");
-  const [highlight, setHighlight] = useState(0);
-  const listRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const idPrefix = useId();
 
   const ordered = usePickerOrder(
     users.filter((user) => matchesUser(user, query)),
@@ -202,168 +209,73 @@ export function UserPicker<U extends PickerUser>({
   );
   const rows: Row<U>[] = [
     ...(anyone !== undefined && query.trim() === ""
-      ? [{ kind: "anyone" } as const]
+      ? [{ id: "anyone", kind: "anyone", disabled: busy } as const]
       : []),
-    ...ordered.map((user) => ({ kind: "user", user }) as const),
+    ...ordered.map(
+      (user) =>
+        ({
+          id: `user-${user.id}`,
+          kind: "user",
+          user,
+          disabled: busy,
+        }) as const,
+    ),
   ];
-  // Clamped, not just reset on keystroke: a pick can take its row out of
-  // `users` (adding an agent makes it a member), from under a highlight
-  // nobody moved.
-  const hl = Math.min(highlight, Math.max(0, rows.length - 1));
-  const optionId = (row: Row<U>) =>
-    `${idPrefix}-${row.kind === "anyone" ? "anyone" : row.user.id}`;
-  const active = rows[hl];
-
-  useEffect(() => {
-    if (!open) return;
-    listRef.current
-      ?.querySelector(`[data-idx="${hl}"]`)
-      ?.scrollIntoView?.({ block: "nearest" });
-  }, [open, hl]);
-
-  const reset = (next: boolean) => {
-    setInnerOpen(next);
-    onOpenChange?.(next);
-    setQuery("");
-    setHighlight(0);
-  };
-
-  const pick = (row: Row<U> | undefined) => {
-    if (busy || row === undefined) return;
-    onPick(row.kind === "anyone" ? null : row.user);
-    if (!multiple) reset(false);
-  };
-
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "ArrowDown") setHighlight(Math.min(hl + 1, rows.length - 1));
-    else if (e.key === "ArrowUp") setHighlight(Math.max(hl - 1, 0));
-    else if (e.key === "Home") setHighlight(0);
-    else if (e.key === "End") setHighlight(Math.max(0, rows.length - 1));
-    else if (e.key === "Enter") pick(rows[hl]);
-    // Escape falls through to radix, which closes the popover with it.
-    else return;
-    e.preventDefault();
-  };
-
-  const isPicked = (row: Row<U>) =>
-    row.kind === "anyone"
-      ? selectedIds.length === 0
-      : selectedIds.includes(row.user.id);
-  const isPartial = (row: Row<U>) =>
-    row.kind === "user" && (partialIds?.includes(row.user.id) ?? false);
+  const picked = !check
+    ? []
+    : selectedIds.length === 0 && anyone !== undefined
+      ? ["anyone"]
+      : selectedIds.map((id) => `user-${id}`);
+  const selection =
+    multiple && check
+      ? ({
+          selection: "multiple",
+          selectedIds: picked,
+          mixedIds: (partialIds ?? []).map((id) => `user-${id}`),
+        } as const)
+      : ({ selection: "single", selectedId: picked[0] } as const);
 
   return (
-    <Popover open={open} onOpenChange={reset}>
-      {/* Radix's popover trigger toggles on click, never on pointerdown, so a
-          finger that lands here at the start of a scroll opens nothing: the
-          browser sends the click only once the touch ended as a tap (T-596).
-          The dropdown menus needed a wrapper for this; keep it a plain
-          trigger, so a second tap still closes it. */}
-      <PopoverTrigger asChild>{trigger}</PopoverTrigger>
-      {/* Sized to the widest row, as the menus these replaced were, and held
-          to the viewport by the available width radix measures. */}
-      {/* Floating UI positions with roundByDPR = Math.round(value * dpr) / dpr.
-          At DPR 1, rounding a half-pixel-wide popover's position right
-          reduces the shared 8px collision padding to 7.5px of real clearance.
-          The extra 0.5px bounds the rightward rounding error for DPR >= 1
-          and preserves the overlay's measured 8px edge contract. Below DPR 1
-          that bound does not hold: DPR 0.5 has a 2px rounding grid, so even
-          padding 8.5 can leave 7.5px clearance. The smoke measures DPR 1. */}
-      <PopoverContent
-        className="w-auto max-w-(--radix-popover-content-available-width) min-w-64 p-0"
-        collisionPadding={8.5}
-        onKeyDown={onKeyDown}
-        // Keyboard-first: focus lands in the filter, not on radix's default
-        // first-focusable pick.
-        onOpenAutoFocus={(e) => {
-          e.preventDefault();
-          inputRef.current?.focus();
-        }}
-      >
-        <input
-          ref={inputRef}
-          role="combobox"
-          aria-expanded="true"
-          aria-controls={`${idPrefix}-list`}
-          aria-activedescendant={active ? optionId(active) : undefined}
-          aria-label={`filter ${noun}`}
-          placeholder={`Filter ${noun}…`}
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setHighlight(0);
-          }}
-          // text-base below md: sub-16px inputs trigger iOS focus auto-zoom.
-          className="w-full border-b bg-transparent px-3 py-2 text-base outline-none placeholder:text-muted-foreground md:text-sm"
-        />
-        <div
-          ref={listRef}
-          id={`${idPrefix}-list`}
-          role="listbox"
-          aria-label={noun}
-          aria-multiselectable={(multiple && check) || undefined}
-          className="max-h-64 overflow-y-auto p-1"
-        >
-          {rows.map((row, idx) => (
-            <button
-              type="button"
-              key={optionId(row)}
-              id={optionId(row)}
-              data-idx={idx}
-              disabled={busy}
-              role="option"
-              aria-selected={check && isPicked(row)}
-              aria-checked={
-                partialIds === undefined
-                  ? undefined
-                  : isPartial(row)
-                    ? "mixed"
-                    : isPicked(row)
-              }
-              tabIndex={-1}
-              className={cn(
-                "flex w-full cursor-pointer items-center rounded-sm text-left whitespace-nowrap",
-                PICKER_ROW,
-                idx === hl && "bg-accent",
-                busy && "opacity-50",
-              )}
-              // onMouseMove, not onMouseEnter: a list scrolling under a still
-              // cursor would otherwise steal the highlight.
-              onMouseMove={() => setHighlight(idx)}
-              onClick={() => pick(row)}
-            >
-              {row.kind === "anyone" ? (
-                <>
-                  <span className={AVATAR_SLOT} aria-hidden />
-                  <span className="min-w-0 truncate">{anyone}</span>
-                </>
-              ) : (
-                <UserOption user={row.user} badge={badge} />
-              )}
-              {/* Kept in the layout unchecked (T-458): the popover sizes
-                  itself to its widest row, so a check that only occupies
-                  space once picked would widen it under the pointer that
-                  just clicked. */}
-              {check && (
-                <span className="ml-auto w-4 shrink-0">
-                  {isPicked(row) ? (
-                    <CheckIcon className="size-4" />
-                  ) : (
-                    isPartial(row) && <MinusIcon className="size-4" />
-                  )}
-                </span>
-              )}
-            </button>
-          ))}
-          {rows.length === 0 && (
-            <div className="px-2 py-1.5 text-sm text-muted-foreground">
-              {users.length === 0 && empty !== undefined
-                ? empty
-                : `No matching ${noun}.`}
-            </div>
-          )}
-        </div>
-      </PopoverContent>
-    </Popover>
+    <FilterMenu<Row<U>>
+      {...selection}
+      open={open}
+      onOpenChange={(next) => {
+        setInnerOpen(next);
+        onOpenChange?.(next);
+      }}
+      query={query}
+      onQueryChange={setQuery}
+      sections={[{ id: "people", rows }]}
+      onSelect={(row, event) => {
+        if (multiple) event.preventDefault();
+        onPick(row.kind === "anyone" ? null : row.user);
+      }}
+      renderRow={(row) =>
+        row.kind === "anyone" ? (
+          <>
+            <span className={AVATAR_SLOT} aria-hidden />
+            <span className="min-w-0 truncate">{anyone}</span>
+          </>
+        ) : (
+          <UserOption user={row.user} badge={badge} />
+        )
+      }
+      placeholder={`Filter ${noun}…`}
+      inputLabel={`Filter ${noun}`}
+      listLabel={noun}
+      empty={() =>
+        users.length === 0 && empty !== undefined
+          ? empty
+          : `No matching ${noun}`
+      }
+      priority={priority}
+      toolbarActive={toolbarActive}
+      toolbarLabel={toolbarLabel}
+      toolbarValue={toolbarValue}
+    >
+      {/* Every caller hands an element; the type is ReactNode only because
+          bulk menus pass an optional one through. */}
+      {trigger as ReactElement}
+    </FilterMenu>
   );
 }
