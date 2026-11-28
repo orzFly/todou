@@ -30,7 +30,7 @@ const FILES = [
 const BANNED = /text-(muted-)?foreground\/[0-9]+|text-\[[0-9][^\]]*\]/g;
 
 /** Every banned class in `source`, with its line. */
-export function fadedOrHandSized(
+function fadedOrHandSized(
   source: string,
 ): Array<{ line: number; match: string }> {
   return [...source.matchAll(BANNED)].map((m) => ({
