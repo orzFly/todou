@@ -28,6 +28,7 @@ const KINDS: PageSkeletonKind[] = [
   "inbox",
   "muted",
   "trash",
+  "new-issue",
 ];
 
 describe("PageSkeleton", () => {
