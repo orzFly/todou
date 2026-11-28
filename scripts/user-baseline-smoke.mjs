@@ -242,19 +242,22 @@ const CASES = [
   guard(
     "event-row",
     "event",
-    "projects/web/src/components/timeline/event-row.tsx",
+    // One head row for all three since T-800.
+    "projects/web/src/components/timeline/event-head-row.tsx",
     /sm:flex sm:items-baseline sm:gap-2/,
   ),
   guard(
     "list-group",
     "event",
-    "projects/web/src/components/timeline/event-group.tsx",
+    // One head row for all three since T-800.
+    "projects/web/src/components/timeline/event-head-row.tsx",
     /sm:flex sm:items-baseline sm:gap-2/,
   ),
   guard(
     "collapsed-group",
     "event",
-    "projects/web/src/components/timeline/event-group.tsx",
+    // One head row for all three since T-800.
+    "projects/web/src/components/timeline/event-head-row.tsx",
     /sm:flex sm:items-baseline sm:gap-2/,
   ),
   guard(
@@ -1332,7 +1335,12 @@ async function measureUntouched(page) {
         ];
         if (["issue-sidebar-assignees", "project-members-table"].includes(id)) {
           for (const avatar of root.querySelectorAll('[data-slot="avatar"]')) {
-            const chip = avatar.closest('a[href^="/users/"]');
+            // The sidebar's assignees are the chip inside the field's button
+            // since T-800, where it cannot be a link: its box is the `relative`
+            // span the avatar is positioned against.
+            const chip =
+              avatar.closest('a[href^="/users/"]') ??
+              avatar.parentElement?.closest("[data-field-value] span.relative");
             if (chip) targets.push(chip, avatar);
           }
         }

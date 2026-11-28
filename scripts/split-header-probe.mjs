@@ -665,7 +665,8 @@ export function assessSplitHeaders(measured, width, baseline = null) {
       // always wore now sit on it, with `group/meta` (a hover scope, no
       // style of its own). Do not derive this allowlist from current product
       // source: doing so would silently bless an unconditional regression
-      // such as w-full.
+      // such as w-full. T-800 moved the text onto orz's type scale, so the
+      // size token is `text-ui-sm` where it was `text-xs`.
       const metaBaseTokens = new Set([
         "flex",
         "flex-wrap",
@@ -674,7 +675,7 @@ export function assessSplitHeaders(measured, width, baseline = null) {
         "gap-x-2",
         "ml-auto",
         "shrink-0",
-        "text-xs",
+        "text-ui-sm",
         "whitespace-nowrap",
         "text-muted-foreground",
         "group/meta",

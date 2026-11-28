@@ -267,7 +267,9 @@ function markRows(commentId?: number, annotationId?: number) {
       revision,
       "revision-history",
       revision.querySelector(":scope > span.inline-block"),
-      revision.querySelector(":scope > span[title]"),
+      // The revision's time is orz's Timestamp since T-800: the <time>
+      // itself carries the title.
+      revision.querySelector(":scope > time[title]"),
     );
   }
   const version = document.querySelector(
