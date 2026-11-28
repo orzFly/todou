@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Real-browser regression for the folded comment composer at the page end
- * (T-532, T-538).
+ * (T-532, T-538, T-585).
  * Usage: node scripts/composer-dock-smoke.mjs [--keep] [--help]
  * Requires the same installed dependencies, Node 24+, flock and CHROMIUM
  * (default /usr/bin/chromium) as the other browser smokes.
@@ -21,10 +21,10 @@ Usage: node scripts/composer-dock-smoke.mjs [--keep] [--help]
 
 Seeds a card long enough to scroll, opens it on a 390px touch phone and on a
 1280px desktop, and scrolls with CDP touch input. On the phone the folded
-composer must be the one-line box while the page is at its end and the
-floating Comment button anywhere above; the swap must not move the page or
-flip back and forth, must not break the bottom landing on open (T-527), and
-anchors must still land clear of the dock (T-519).
+composer is a one-line box waiting at the end of the timeline, and the
+floating Comment button fades out while that box is on screen (T-585); the
+fade must not move the page or flip back and forth, must not break the bottom
+landing on open (T-527), and anchors must still land clear of the dock (T-519).
 
 --keep  Retain isolated artifacts under .tmp/ after cleanup.
 Exit codes: 0 pass, 1 assertion, 2 infrastructure error.
@@ -83,8 +83,34 @@ function readState() {
   const dock = editor.closest(".sticky");
   const opener = document.querySelector("[data-composer-opener]");
   const box = editor.getBoundingClientRect();
-  const openerRect = opener?.getBoundingClientRect();
   const doc = document.documentElement;
+  // The button stays rendered while the box is folded, and its layer stands
+  // aside by three signals at once (T-585). What the user sees is `opacity`,
+  // what a tap or Tab reaches is `inert`, and `data-state` is what the swap
+  // counter counts: all three have to agree, or the reading is "mixed" and
+  // neither verdict accepts it.
+  const layer = opener?.parentElement;
+  const openerSignals = layer && {
+    state: layer.getAttribute("data-state"),
+    inert: layer.inert,
+    opacity: getComputedStyle(layer).opacity,
+  };
+  let openerState = "mixed";
+  // A zero width is the desktop's `sm:hidden`, whatever the layer's state says.
+  if (!opener || opener.getBoundingClientRect().width === 0)
+    openerState = "hidden";
+  else if (
+    openerSignals.state === "hidden" &&
+    openerSignals.inert &&
+    openerSignals.opacity === "0"
+  )
+    openerState = "hidden";
+  else if (
+    openerSignals.state === "shown" &&
+    !openerSignals.inert &&
+    openerSignals.opacity === "1"
+  )
+    openerState = "shown";
   // Where the dock's own slot in the flow begins: below the timeline and the
   // gap between them. On a phone the sidebar follows it, so the document end is not it.
   let before = dock.previousElementSibling;
@@ -99,8 +125,15 @@ function readState() {
   return {
     slotTop,
     innerHeight: window.innerHeight,
-    boxShown: box.width > 100 && box.height > 20,
-    openerShown: openerRect !== undefined && openerRect.width > 0,
+    // Folded on a phone the box keeps its size and is ordinary content at the
+    // end of the timeline (T-585): shown means wholly on screen.
+    boxShown:
+      box.width > 100 &&
+      box.height > 20 &&
+      box.top >= 0 &&
+      box.bottom <= window.innerHeight,
+    opener: openerState,
+    openerSignals,
     dockTop: dock.getBoundingClientRect().top,
     dockHeight: dock.getBoundingClientRect().height,
     scrollY: window.scrollY,
@@ -113,19 +146,30 @@ function readState() {
   };
 }
 
-/** Counts every swap between box and button from the moment it is armed. */
+/**
+ * Counts every time the button's layer flips between standing aside and
+ * showing, from the moment it is armed. The button itself stays mounted
+ * (T-585); other elements' `data-state` wake the observer too, but read back
+ * the same value and count nothing.
+ */
 function armSwapCounter() {
   window.__swaps = 0;
   window.__swapObserver?.disconnect();
-  let had = document.querySelector("[data-composer-opener]") !== null;
+  const read = () =>
+    document
+      .querySelector("[data-composer-opener]")
+      ?.parentElement.getAttribute("data-state") ?? "absent";
+  let had = read();
   window.__swapObserver = new MutationObserver(() => {
-    const has = document.querySelector("[data-composer-opener]") !== null;
+    const has = read();
     if (has !== had) window.__swaps++;
     had = has;
   });
   window.__swapObserver.observe(document.body, {
     childList: true,
     subtree: true,
+    attributes: true,
+    attributeFilter: ["data-state"],
   });
 }
 
@@ -202,7 +246,7 @@ async function phoneCases(page) {
   const s0 = await io.state();
   check(
     "opens-at-end-with-box",
-    atEnd(s0) && s0.maxScroll > 1000 && s0.boxShown && !s0.openerShown,
+    atEnd(s0) && s0.maxScroll > 1000 && s0.boxShown && s0.opener === "hidden",
     s0,
   );
 
@@ -212,7 +256,7 @@ async function phoneCases(page) {
   check(
     "scrolled-up-shows-button",
     s1.slotTop > s1.innerHeight &&
-      s1.openerShown &&
+      s1.opener === "shown" &&
       !s1.boxShown &&
       s1.paddingBottom === `${s1.dockHeight}px`,
     s1,
@@ -225,7 +269,7 @@ async function phoneCases(page) {
     "back-at-end-shows-box",
     atEnd(s2) &&
       s2.boxShown &&
-      !s2.openerShown &&
+      s2.opener === "hidden" &&
       s2.paddingBottom === `${s2.dockHeight}px`,
     s2,
   );
@@ -268,24 +312,18 @@ async function phoneCases(page) {
     );
     await evaluate(page, armSwapCounter);
     await sleep(400);
-    const after = await evaluate(page, () => ({
-      swaps: window.__swaps,
-      scrollY: window.scrollY,
-      box: document.querySelector("[data-composer-opener]") === null,
-    }));
-    stops.push({ k, target, ...after });
+    const { opener, scrollY } = await evaluate(page, readState);
+    const swaps = await evaluate(page, () => window.__swaps);
+    stops.push({ k, target, opener, scrollY, swaps });
   }
   check(
     "swap-does-not-loop-or-jump",
     stops.every((s) => s.swaps <= 1 && Math.abs(s.scrollY - s.target) <= 1) &&
-      stops[0].box &&
-      !stops.at(-2).box &&
-      stops.at(-1).box,
+      stops[0].opener === "hidden" &&
+      stops.at(-2).opener === "shown" &&
+      stops.at(-1).opener === "hidden",
     stops
-      .map(
-        (s) =>
-          `${s.k}:${s.box ? "box" : "btn"}/${s.swaps}/${s.scrollY - s.target}`,
-      )
+      .map((s) => `${s.k}:${s.opener}/${s.swaps}/${s.scrollY - s.target}`)
       .join(" "),
   );
 
@@ -353,7 +391,11 @@ async function desktopCases(page) {
   return [
     {
       name: "desktop-box-everywhere",
-      ok: s0.boxShown && !s0.openerShown && s1.boxShown && !s1.openerShown,
+      ok:
+        s0.boxShown &&
+        s0.opener === "hidden" &&
+        s1.boxShown &&
+        s1.opener === "hidden",
       detail: { end: s0, up: s1 },
     },
   ];
