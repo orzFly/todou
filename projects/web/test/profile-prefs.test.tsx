@@ -1,3 +1,5 @@
+import { hasUnsavedWork } from "@orz/ui/lib/unsaved-guard";
+import { ThemeProvider, type ThemeStore } from "@orz/ui/theme";
 import {
   cleanup,
   fireEvent,
@@ -10,6 +12,7 @@ import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { prefsQuery } from "../src/api/prefs.ts";
 import { api, meQuery } from "../src/api/queries.ts";
+import { createTodouThemeStore } from "../src/lib/theme-store.ts";
 import {
   AppearanceSettingsPage,
   InboxSettingsPage,
@@ -18,6 +21,33 @@ import {
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
 afterEach(() => vi.restoreAllMocks());
+
+const H1 = ["font-heading", "text-title", "font-semibold"];
+
+/** One setting's radio group, by the name its label gives it. */
+const group = async (view: ReturnType<typeof renderSettings>, name: string) =>
+  view.findByRole("radiogroup", { name });
+
+/** The option a setting holds, as its radio is named. */
+async function chosen(view: ReturnType<typeof renderSettings>, name: string) {
+  const radios = within(await group(view, name)).getAllByRole("radio");
+  return radios
+    .filter((radio) => radio.getAttribute("aria-checked") === "true")
+    .map((radio) => radio.getAttribute("id"))
+    .map((id) => document.querySelector(`label[for="${id}"]`))
+    .map((label) => (label ? spokenText(label as HTMLElement) : null));
+}
+
+/** Picks an option the way a pointer does. */
+async function pick(
+  view: ReturnType<typeof renderSettings>,
+  name: string,
+  option: string,
+) {
+  fireEvent.click(
+    within(await group(view, name)).getByRole("radio", { name: option }),
+  );
+}
 
 /** Whether a fallback is drawn on a gradient rather than the theme's square. */
 const tinted = (glyph: Element | null | undefined): boolean =>
@@ -80,7 +110,8 @@ describe("profile after moving Muted (T-380)", () => {
       level: 1,
       name: "Profile",
     });
-    const page = heading.parentElement?.parentElement;
+    expect([...heading.classList]).toEqual(expect.arrayContaining(H1));
+    const page = heading.parentElement;
     expect(page?.classList.contains("max-w-lg")).toBe(true);
     expect(
       view.getAllByRole("heading").map((node) => node.textContent),
@@ -95,7 +126,9 @@ describe("profile after moving Muted (T-380)", () => {
     expect(displayName.value).toBe(me.display_name);
     expect(login.value).toBe(me.login);
     const avatar = view.getByRole("group", { name: "avatar" });
-    expect(within(avatar).getByRole("button", { name: "Upload" })).toBeTruthy();
+    expect(
+      within(avatar).getByRole("button", { name: "Upload…" }),
+    ).toBeTruthy();
     const save = view.getByRole<HTMLButtonElement>("button", {
       name: "Save changes",
     });
@@ -108,18 +141,83 @@ describe("profile after moving Muted (T-380)", () => {
   });
 });
 
+describe("the login field (T-799)", () => {
+  it("says the rule under the field and the consequence behind its (i)", async () => {
+    const view = renderSettings({}, ProfileSettingsPage);
+    const login = await view.findByRole<HTMLInputElement>("textbox", {
+      name: "Login",
+    });
+    const rule = document.getElementById(
+      login.getAttribute("aria-describedby") ?? "",
+    );
+    expect(rule?.textContent).toBe(
+      "Lowercase letters, digits and dashes, not all digits.",
+    );
+    // The sentence it replaced named saved filters, which do not exist.
+    expect(view.queryByText(/saved filters/)).toBeNull();
+
+    fireEvent.click(view.getByRole("button", { name: "About login" }));
+    expect(
+      (await screen.findByRole("dialog")).textContent?.replace(/\s+/g, " "),
+    ).toBe(
+      "Your old login stops working at once, and someone else can take it. Scripts and CLI commands that spell it out need updating.",
+    );
+  });
+
+  it("will not submit an all-digit login", async () => {
+    const update = vi.spyOn(api, "updateMe").mockResolvedValue({
+      ...me,
+      login: "user-2",
+    });
+    const view = renderSettings({}, ProfileSettingsPage);
+    const login = await view.findByRole<HTMLInputElement>("textbox", {
+      name: "Login",
+    });
+    const save = view.getByRole("button", { name: "Save changes" });
+
+    fireEvent.change(login, { target: { value: "12345" } });
+    expect(login.validity.patternMismatch).toBe(true);
+    fireEvent.click(save);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(update).not.toHaveBeenCalled();
+
+    // Digits are fine beside a letter; only a login of nothing else reads as
+    // a user id.
+    fireEvent.change(login, { target: { value: "user-2" } });
+    expect(login.validity.patternMismatch).toBe(false);
+    fireEvent.click(save);
+    await waitFor(() =>
+      expect(update).toHaveBeenCalledWith({ login: "user-2" }),
+    );
+  });
+
+  it("counts as unsaved work while the form differs from the account", async () => {
+    const view = renderSettings({}, ProfileSettingsPage);
+    const name = await view.findByRole<HTMLInputElement>("textbox", {
+      name: "Display name",
+    });
+    expect(hasUnsavedWork()).toBe(false);
+    fireEvent.change(name, { target: { value: "Someone else" } });
+    expect(hasUnsavedWork()).toBe(true);
+    fireEvent.change(name, { target: { value: me.display_name } });
+    expect(hasUnsavedWork()).toBe(false);
+  });
+});
+
 describe("preferences split into categories (T-557)", () => {
-  /** Each h2 sits in its own bordered block directly under the page. */
+  /** Each h2 heads a group of its own directly under the page's h1. */
   async function sectionsOf(
     view: ReturnType<typeof renderSettings>,
     title: string,
   ) {
-    const page = (await view.findByRole("heading", { level: 1, name: title }))
-      .parentElement;
+    const h1 = await view.findByRole("heading", { level: 1, name: title });
+    expect([...h1.classList]).toEqual(expect.arrayContaining(H1));
     return view.getAllByRole("heading", { level: 2 }).map((node) => {
-      const section = node.closest(".border-t");
-      expect(section?.parentElement, `${node.textContent}`).toBe(page);
-      expect(section?.classList.contains("pt-6")).toBe(true);
+      const section = node.closest("section");
+      expect(section?.parentElement, `${node.textContent}`).toBe(
+        h1.parentElement,
+      );
+      expect(node.getAttribute("data-slot")).toBe("group-heading");
       return node.textContent;
     });
   }
@@ -132,30 +230,73 @@ describe("preferences split into categories (T-557)", () => {
       "Icons without an image",
       "Text editor",
     ]);
-    expect(view.getAllByRole("combobox")).toHaveLength(6);
+    expect(view.getAllByRole("radiogroup")).toHaveLength(6);
+    expect(view.queryByRole("combobox")).toBeNull();
     expect(
       view.queryByRole("switch", { name: "Weak unread hints" }),
     ).toBeNull();
   });
 
-  it("puts the weak-unread toggle on Inbox", async () => {
+  it("puts the weak-unread toggle on Inbox, its sentence behind an (i)", async () => {
     const view = renderSettings({}, InboxSettingsPage);
     expect(await sectionsOf(view, "Inbox")).toEqual(["Unread indicators"]);
     expect(view.getAllByRole("switch")).toHaveLength(1);
-    expect(view.queryByRole("combobox")).toBeNull();
+    expect(view.queryByRole("radiogroup")).toBeNull();
+    expect(view.queryByText(/hollow ring/)).toBeNull();
+    fireEvent.click(
+      view.getByRole("button", { name: "About weak unread hints" }),
+    );
+    expect((await screen.findByRole("dialog")).textContent).toBe(
+      "Show a hollow ring on issues whose only news is events — no new comments — and list them in the Inbox.",
+    );
+  });
+});
+
+describe("the theme on Appearance (T-799)", () => {
+  let store: ThemeStore | undefined;
+  // The store paints the pick onto <html>, which outlives the render.
+  const painted = ["class", "data-style", "data-theme"];
+  afterEach(() => {
+    store?.dispose();
+    store = undefined;
+    localStorage.clear();
+    for (const name of painted) document.documentElement.removeAttribute(name);
+  });
+
+  it("opens the top bar's menu, which writes the one theme store", async () => {
+    store = createTodouThemeStore();
+    const client = testQueryClient();
+    client.setQueryData(meQuery.queryKey, me);
+    client.setQueryData(prefsQuery.queryKey, DEFAULT_PREFS);
+    const view = within(
+      renderWithProviders(
+        <ThemeProvider store={store}>
+          <AppearanceSettingsPage />
+        </ThemeProvider>,
+        client,
+      ).container,
+    );
+    const h1 = await view.findByRole("heading", { level: 1 });
+    // The first row of the page, before every group.
+    const first = h1.nextElementSibling as HTMLElement;
+    expect(first.textContent).toBe("Theme");
+    const trigger = within(first).getByRole("button", { name: "Theme" });
+    expect(store.getPref().ui?.mode).not.toBe("dark");
+
+    fireEvent.click(trigger);
+    fireEvent.click(await screen.findByRole("button", { name: "Dark" }));
+    await waitFor(() => expect(store?.getPref().ui?.mode).toBe("dark"));
   });
 });
 
 describe("profile display preferences (T-157)", () => {
   it("shows every surface's own placement", async () => {
     const view = renderSettings({ ref_placement_list: "after" });
-    const value = async (name: string) =>
-      (await view.findByRole("combobox", { name })).textContent;
 
-    expect(await value("Issue lists & Inbox")).toContain("After title");
-    expect(await value("Board cards")).toContain("On its own line");
-    expect(await value("Issue page title")).toContain("Before title");
-    expect(await value("Issue references")).toContain("Before title");
+    expect(await chosen(view, "Issue lists & Inbox")).toEqual(["After title"]);
+    expect(await chosen(view, "Board cards")).toEqual(["On its own line"]);
+    expect(await chosen(view, "Issue page title")).toEqual(["Before title"]);
+    expect(await chosen(view, "Issue references")).toEqual(["Before title"]);
   });
 
   it("patches only the surface that changed", async () => {
@@ -164,42 +305,29 @@ describe("profile display preferences (T-157)", () => {
       ref_placement_board: "after",
     });
     const view = renderSettings();
-    // Typeahead on the closed trigger, the same path a keyboard user takes:
-    // "A" is the board's "After title, in the meta row".
-    fireEvent.keyDown(
-      await view.findByRole("combobox", { name: "Board cards" }),
-      {
-        key: "A",
-      },
-    );
+    await pick(view, "Board cards", "After title, in the meta row");
 
     await waitFor(() =>
       expect(spy).toHaveBeenCalledWith({ ref_placement_board: "after" }),
     );
+    expect(spy.mock.calls).toHaveLength(1);
   });
 
   it("offers a third placement on the board alone", async () => {
-    // A render apiece: only one listbox may be open at a time, and the
-    // suite's auto-cleanup runs between tests, not inside one.
-    const options = async (name: string) => {
-      const view = renderSettings();
-      fireEvent.keyDown(await view.findByRole("combobox", { name }), {
-        key: "ArrowDown",
-      });
-      const labels = screen.getAllByRole("option").map((o) => o.textContent);
-      cleanup();
-      return labels;
-    };
+    const view = renderSettings();
+    const options = async (name: string) =>
+      within(await group(view, name))
+        .getAllByRole("radio")
+        .map((radio) => radio.getAttribute("value"));
 
     expect(await options("Board cards")).toEqual([
-      "Before title",
-      "After title, in the meta row",
-      "On its own line",
+      "before",
+      "after",
+      "own_line",
     ]);
-    expect(await options("Issue page title")).toEqual([
-      "Before title",
-      "After title",
-    ]);
+    expect(await options("Issue page title")).toEqual(["before", "after"]);
+    // Gone with the select: the line under it restated what the preview shows.
+    expect(view.queryByText(/floating title bar/)).toBeNull();
   });
 
   it("patches a flat surface with its own key too", async () => {
@@ -208,10 +336,7 @@ describe("profile display preferences (T-157)", () => {
       ref_placement_detail: "after",
     });
     const view = renderSettings();
-    fireEvent.keyDown(
-      await view.findByRole("combobox", { name: "Issue page title" }),
-      { key: "A" },
-    );
+    await pick(view, "Issue page title", "After title");
 
     await waitFor(() =>
       expect(spy).toHaveBeenCalledWith({ ref_placement_detail: "after" }),
@@ -254,28 +379,23 @@ describe("references-in-text preferences (T-371)", () => {
     expect(await state("Open external links in a new tab")).toBe("checked");
   });
 
-  it.each([true, false])(
-    "explains width-based reference shortening outside the title toggle when enabled=%s",
-    async (enabled) => {
-      const view = renderSettings({ truncate_ref_title: enabled });
-      const toggle = await view.findByRole("switch", {
-        name: "Shorten long titles",
-      });
-      expect(toggle.dataset.state).toBe(enabled ? "checked" : "unchecked");
-      const section = view.getByRole("heading", {
-        name: "References in text",
-      }).parentElement;
-      expect(section).not.toBeNull();
-      const note = within(section as HTMLElement).getByText(
-        "Reference slugs and issue prefixes shorten to fit their parent container, independently of the title setting. Copying preserves the full reference.",
-      );
-      expect(note.tagName).toBe("P");
-      // The title switch must not claim control of width-driven identity
-      // shortening. Its label is sufficient; this rule belongs to the section.
-      expect(toggle.parentElement?.querySelector("p")).toBeNull();
-      expect(toggle.parentElement?.contains(note)).toBe(false);
-    },
-  );
+  it("says nothing the switches and the sample do not show (T-799)", async () => {
+    const view = renderSettings();
+    const section = within(
+      (
+        await view.findByRole("heading", { name: "References in text" })
+      ).closest("section") as HTMLElement,
+    );
+    for (const gone of [
+      /These reach references inside descriptions/,
+      /Timeline rows keep their own look/,
+      /shorten to fit their parent container/,
+      /Repeated comments keep their reference/,
+    ]) {
+      expect(view.queryByText(gone)).toBeNull();
+    }
+    expect(section.queryByRole("button", { name: /^About / })).toBeNull();
+  });
 
   for (const [name, key, next] of SWITCHES) {
     it(`patches ${key} alone`, async () => {
@@ -306,35 +426,35 @@ function spokenText(element: HTMLElement) {
 describe("icons without an image (T-555)", () => {
   it("shows the stored generator for projects and for people", async () => {
     const view = renderSettings({ project_icon_fallback: "monochrome_text" });
-    const value = async (name: string) =>
-      (await view.findByRole("combobox", { name })).textContent;
 
-    expect(await value("Projects")).toContain("Monochrome text");
-    expect(await value("People")).toContain("Monochrome text");
+    expect(await chosen(view, "Projects")).toEqual(["Monochrome text"]);
+    expect(await chosen(view, "People")).toEqual(["Monochrome text"]);
   });
 
   it("defaults projects to the gradient they already had", async () => {
     const view = renderSettings();
-    expect(
-      (await view.findByRole("combobox", { name: "Projects" })).textContent,
-    ).toContain("Colorful text");
+    expect(await chosen(view, "Projects")).toEqual(["Colorful text"]);
   });
 
   it("offers two generators for projects and one for people", async () => {
-    const options = async (name: string) => {
-      const view = renderSettings();
-      fireEvent.keyDown(await view.findByRole("combobox", { name }), {
-        key: "ArrowDown",
-      });
-      const labels = screen.getAllByRole("option").map(spokenText);
-      cleanup();
-      return labels;
-    };
+    const view = renderSettings();
+    const options = async (name: string) =>
+      within(await group(view, name))
+        .getAllByRole("radio")
+        .map((radio) =>
+          spokenText(
+            document.querySelector(
+              `label[for="${radio.getAttribute("id")}"]`,
+            ) as HTMLElement,
+          ),
+        );
 
     expect(await options("Projects")).toEqual([
       "Monochrome text",
       "Colorful text",
     ]);
+    // Only one generator exists for people so far; the row is drawn all the
+    // same (T-799#comment-16417, question 8).
     expect(await options("People")).toEqual(["Monochrome text"]);
   });
 
@@ -344,9 +464,7 @@ describe("icons without an image (T-555)", () => {
       project_icon_fallback: "monochrome_text",
     });
     const view = renderSettings();
-    fireEvent.keyDown(await view.findByRole("combobox", { name: "Projects" }), {
-      key: "M",
-    });
+    await pick(view, "Projects", "Monochrome text");
 
     await waitFor(() =>
       expect(spy).toHaveBeenCalledWith({
@@ -362,8 +480,7 @@ describe("preview under icons without an image (T-558)", () => {
     view: ReturnType<typeof renderSettings>,
     name: string,
   ) {
-    const row = (await view.findByRole("combobox", { name })).parentElement
-      ?.parentElement;
+    const row = (await group(view, name)).parentElement?.parentElement;
     const preview = row?.querySelector("[data-fallback-preview]");
     return [...(preview?.querySelectorAll('[data-slot="avatar"]') ?? [])].map(
       (avatar) => {
@@ -377,7 +494,7 @@ describe("preview under icons without an image (T-558)", () => {
     );
   }
 
-  it("draws project and people samples beside their own select", async () => {
+  it("draws project and people samples beside their own choice", async () => {
     const view = renderSettings();
     const projects = await samples(view, "Projects");
     const people = await samples(view, "People");
@@ -409,7 +526,7 @@ describe("preview under icons without an image (T-558)", () => {
     });
   }
 
-  it("redraws the samples as soon as the select changes", async () => {
+  it("redraws the samples as soon as the choice changes", async () => {
     let settle: (prefs: MePrefs) => void = () => {};
     vi.spyOn(api, "patchMyPrefs").mockImplementation(
       () => new Promise((resolve) => (settle = resolve)),
@@ -419,9 +536,7 @@ describe("preview under icons without an image (T-558)", () => {
     expect(before.length).toBeGreaterThan(1);
     expect(before.every((s) => s.generator === "colorful_text")).toBe(true);
 
-    fireEvent.keyDown(await view.findByRole("combobox", { name: "Projects" }), {
-      key: "M",
-    });
+    await pick(view, "Projects", "Monochrome text");
 
     // The patch is still unanswered: the redraw comes from the choice itself.
     await waitFor(async () => {
@@ -433,16 +548,17 @@ describe("preview under icons without an image (T-558)", () => {
   });
 });
 
-describe("samples inside the generator dropdowns (T-558)", () => {
-  /** Each open option's label and what its sample is drawn as. */
+describe("samples beside the generator options (T-558)", () => {
+  /** Each option's label and what its sample is drawn as. */
   async function openOptions(
     view: ReturnType<typeof renderSettings>,
     name: string,
   ) {
-    fireEvent.keyDown(await view.findByRole("combobox", { name }), {
-      key: "ArrowDown",
-    });
-    return screen.getAllByRole("option").map((option) => {
+    const radios = within(await group(view, name)).getAllByRole("radio");
+    return radios.map((radio) => {
+      const option = document.querySelector(
+        `label[for="${radio.getAttribute("id")}"]`,
+      ) as HTMLElement;
       const sample = option.querySelector("[data-generator-sample]");
       const glyph = sample?.querySelector("[data-generator]");
       return {
@@ -488,16 +604,14 @@ describe("samples inside the generator dropdowns (T-558)", () => {
     ]);
   });
 
-  it("keeps the option names and the closed select to the label", async () => {
+  it("names each option by its label alone, the sample being a picture of it", async () => {
     const view = renderSettings();
-    const trigger = await view.findByRole("combobox", { name: "Projects" });
-    expect(trigger.querySelector("[data-generator-sample]")).toBeNull();
-    expect(trigger.textContent).toBe("Colorful text");
-
-    fireEvent.keyDown(trigger, { key: "ArrowDown" });
-    expect(screen.getByRole("option", { name: "Colorful text" })).toBeTruthy();
+    const projects = await group(view, "Projects");
     expect(
-      screen.getByRole("option", { name: "Monochrome text" }),
+      within(projects).getByRole("radio", { name: "Colorful text" }),
+    ).toBeTruthy();
+    expect(
+      within(projects).getByRole("radio", { name: "Monochrome text" }),
     ).toBeTruthy();
   });
 });
@@ -508,7 +622,7 @@ describe("previews under issue number placement and references (T-710)", () => {
     view: ReturnType<typeof renderSettings>,
     name: string,
   ) {
-    const control = await view.findByRole("combobox", { name });
+    const control = await group(view, name);
     const preview = control.parentElement?.parentElement?.querySelector(
       "[data-appearance-preview]",
     );
@@ -549,10 +663,7 @@ describe("previews under issue number placement and references (T-710)", () => {
         false,
       ),
     );
-    fireEvent.keyDown(
-      view.getByRole("combobox", { name: "Issue page title" }),
-      { key: "A" },
-    );
+    await pick(view, "Issue page title", "After title");
     await waitFor(() =>
       expect(refFollowsTitle(preview, "DES-9", "Dark mode for the board")).toBe(
         true,
@@ -595,13 +706,13 @@ describe("previews under issue number placement and references (T-710)", () => {
     );
   });
 
-  /** The body sample sits in its section, under the explanation. */
+  /** The body sample sits in its group, beside the switches. */
   async function bodyPreview(view: ReturnType<typeof renderSettings>) {
     const heading = await view.findByRole("heading", {
       name: "References in text",
     });
     const preview = heading
-      .closest(".border-t")
+      .closest("section")
       ?.querySelector("[data-appearance-preview]");
     expect(preview).not.toBeNull();
     return preview as HTMLElement;

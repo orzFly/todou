@@ -223,6 +223,18 @@ function transferOf(...files: File[]) {
   } as unknown as DataTransfer;
 }
 
+/**
+ * happy-dom never matches `:hover`, which is how orz's FileDrop asks whether
+ * the pointer rests on a zone when a paste arrives.
+ */
+function hover(zone: HTMLElement) {
+  Object.defineProperty(zone, "matches", {
+    configurable: true,
+    value: (selector: string) =>
+      selector === ":hover" || Element.prototype.matches.call(zone, selector),
+  });
+}
+
 function dispatch(
   target: EventTarget,
   type: string,
@@ -251,7 +263,9 @@ describe("AvatarEditor drop and paste (T-226)", () => {
         onRemove={() => {}}
       />,
     );
-    const zone = container.querySelector("fieldset") as HTMLElement;
+    const zone = container.querySelector(
+      '[data-slot="file-drop"]',
+    ) as HTMLElement;
     return { onUpload, zone, getByText };
   }
 
@@ -286,12 +300,22 @@ describe("AvatarEditor drop and paste (T-226)", () => {
     expect(onUpload).not.toHaveBeenCalled();
   });
 
+  it("is the zone the whole row is, named for what it holds", () => {
+    const { zone } = setup();
+    expect(zone.getAttribute("role")).toBe("group");
+    expect(zone.getAttribute("aria-label")).toBe("avatar");
+    expect(zone.querySelector('[data-slot="avatar"]')).not.toBeNull();
+    expect(zone.querySelector("button")?.textContent).toContain("Upload");
+  });
+
   it("uploads a pasted image while the pointer is over the editor", async () => {
     const { onUpload, zone } = setup();
     const file = png();
-    fireEvent.mouseEnter(zone);
+    hover(zone);
 
-    dispatch(document, "paste", { clipboardData: { files: [file] } });
+    dispatch(document, "paste", {
+      clipboardData: { files: [file], types: ["Files"] },
+    });
 
     await waitFor(() => expect(onUpload).toHaveBeenCalledWith(file));
   });
@@ -300,24 +324,26 @@ describe("AvatarEditor drop and paste (T-226)", () => {
     const { onUpload, getByText } = setup();
     const file = png();
     // A browser does both; happy-dom's focus() does not dispatch focusin.
-    const button = getByText("Upload").closest("button") as HTMLButtonElement;
+    const button = getByText("Upload…").closest("button") as HTMLButtonElement;
     button.focus();
     fireEvent.focusIn(button);
 
-    dispatch(document, "paste", { clipboardData: { files: [file] } });
+    dispatch(document, "paste", {
+      clipboardData: { files: [file], types: ["Files"] },
+    });
 
     await waitFor(() => expect(onUpload).toHaveBeenCalledWith(file));
   });
 
-  it("checks where the focus actually is, not where the flag says", async () => {
+  it("checks where the focus actually is, not where a focus event said", async () => {
     const { onUpload, getByText } = setup();
     // Preparing disables the button that holds the focus, and the focusout
-    // Chrome fires during that commit can lose its reset — leaving the flag
-    // armed with the focus long gone. Verified in a real browser on T-226.
-    fireEvent.focusIn(getByText("Upload"));
+    // Chrome fires during that commit can be lost (T-226): a focus event is
+    // no proof the focus is still inside.
+    fireEvent.focusIn(getByText("Upload…"));
 
     const event = dispatch(document, "paste", {
-      clipboardData: { files: [png()] },
+      clipboardData: { files: [png()], types: ["Files"] },
     });
 
     expect(event.defaultPrevented).toBe(false);
@@ -328,7 +354,7 @@ describe("AvatarEditor drop and paste (T-226)", () => {
     const { onUpload } = setup();
 
     const event = dispatch(document, "paste", {
-      clipboardData: { files: [png()] },
+      clipboardData: { files: [png()], types: ["Files"] },
     });
 
     // The decision on #comment-2241: paste is not a page-wide shortcut.
@@ -336,11 +362,13 @@ describe("AvatarEditor drop and paste (T-226)", () => {
     await waitFor(() => expect(onUpload).not.toHaveBeenCalled());
   });
 
-  it("leaves a text paste alone even while armed", async () => {
+  it("leaves a text paste alone even with the pointer on it", async () => {
     const { onUpload, zone } = setup();
-    fireEvent.mouseEnter(zone);
+    hover(zone);
 
-    const event = dispatch(document, "paste", { clipboardData: { files: [] } });
+    const event = dispatch(document, "paste", {
+      clipboardData: { files: [], types: ["text/plain"] },
+    });
 
     // Claiming the event here would break typing into any field on the page.
     expect(event.defaultPrevented).toBe(false);
