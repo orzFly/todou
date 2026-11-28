@@ -22,7 +22,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@orz/query": "0.1.2-master.20261128181706.g3afa17a",
+    "@orz/query": "0.1.2-master.20261128231422.g168ddb2",
     "diff": "^9.0.0",
     "smol-toml": "^1.7.1",
     "zod": "^4.4.3"
