@@ -140,9 +140,15 @@ describe("IssueMoreActions", () => {
     expect(
       within(dialog).getByText("Move this issue to the trash?"),
     ).toBeTruthy();
+    const named = within(dialog).getByText(
+      (_, el) =>
+        el?.tagName === "STRONG" &&
+        el.textContent === "T-16 the card the menu acts on",
+    );
+    // The ref in monospace, the title in the sentence's own face (T-757).
     expect(
-      within(dialog).getByText(/T-16 the card the menu acts on/),
-    ).toBeTruthy();
+      [...named.querySelectorAll(".font-mono")].map((el) => el.textContent),
+    ).toEqual(["T-16"]);
     expect(
       within(dialog).getByRole("button", { name: "Move to trash" }),
     ).toBeTruthy();

@@ -240,7 +240,7 @@ export function CommentReference({
             {decoration}
           </>
         ) : null}
-        <span className="comment-reference-identity">
+        <span className="comment-reference-identity font-mono">
           {issue}
           {titleNode && refLeads ? null : comment}
         </span>
@@ -249,7 +249,9 @@ export function CommentReference({
             <span data-comment-decoration> </span>
             {titleNode}
             {decoration}
-            <span className="comment-reference-identity">{comment}</span>
+            <span className="comment-reference-identity font-mono">
+              {comment}
+            </span>
           </>
         ) : null}
       </span>

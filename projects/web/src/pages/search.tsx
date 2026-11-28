@@ -14,7 +14,6 @@ import {
 } from "@tanstack/react-router";
 import {
   enumLookup,
-  formatRef,
   SEARCH_SCHEMA,
   type SearchDiagnostic,
   type SearchDomain,
@@ -26,7 +25,6 @@ import { ArrowRightIcon, ExternalLinkIcon, SearchXIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { useRefPlacement } from "@/api/prefs.ts";
 import { type JumpRow, useJumpRows } from "@/api/ref-jump.ts";
-import { useRefPrefix } from "@/api/references.ts";
 import {
   correctedQuery,
   domainsOf,
@@ -39,6 +37,7 @@ import { StatusPill } from "@/components/issue/status-pill.tsx";
 import { JumpRowBody } from "@/components/search/jump-row.tsx";
 import { SearchBox } from "@/components/search-box.tsx";
 import { SearchHighlight } from "@/components/search-highlight.tsx";
+import { IssueRef } from "@/components/shared/issue-ref.tsx";
 import { IssueTitle } from "@/components/shared/issue-title.tsx";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
 import {
@@ -323,10 +322,6 @@ export function wholeTitle(hit: SearchItem): boolean {
   );
 }
 
-/** The List page's ref face (T-757). */
-const REF =
-  "shrink-0 whitespace-nowrap text-[13px] text-muted-foreground tabular-nums";
-
 /**
  * One card and its hits. The first row is the card; a title hit that is the
  * whole title is drawn there, marked, rather than repeating the title on a
@@ -340,12 +335,11 @@ function IssueHits({
   group: ReturnType<typeof groupByIssue>[number];
 }) {
   const linkState = useReturnLinkState();
-  const prefix = useRefPrefix(slug);
   const refLeads = useRefPlacement("list") === "before";
   const titled = group.hits.find(wholeTitle);
   const rest = group.hits.filter((hit) => hit !== titled);
   const ref = (
-    <span className={REF}>{formatRef(prefix, group.issue.number)}</span>
+    <IssueRef slug={slug} number={group.issue.number} className="shrink-0" />
   );
   return (
     <List purpose="collection" framed>

@@ -27,7 +27,7 @@ export function TrashedBlocker({
   const refLeads = useRefPlacement("reference") === "before";
   const returnState = useReturnLinkState();
   const spelled = `${slug === pageSlug ? "" : `${slug}/`}${spelling ?? `#${number}`}`;
-  if (!issue.data) return <span>{spelled}</span>;
+  if (!issue.data) return <span className="font-mono">{spelled}</span>;
   const { title, status } = issue.data;
   return (
     <Link
@@ -47,12 +47,22 @@ export function TrashedBlocker({
         status={status}
         className="mr-0.5 inline size-3.5 align-middle"
       />
+      {/* Spaces outside the ref, as in IssueLink. */}
       {refLeads && (
-        <span className="font-normal text-muted-foreground">{spelled} </span>
+        <>
+          <span className="font-mono font-normal text-muted-foreground">
+            {spelled}
+          </span>{" "}
+        </>
       )}
       {title}
       {!refLeads && (
-        <span className="font-normal text-muted-foreground"> {spelled}</span>
+        <>
+          {" "}
+          <span className="font-mono font-normal text-muted-foreground">
+            {spelled}
+          </span>
+        </>
       )}
     </Link>
   );

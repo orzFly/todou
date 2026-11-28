@@ -501,6 +501,19 @@ describe("the new-issue sidebar's staged edges and mute", () => {
     await waitFor(() => expect(screen.queryByText(ref)).not.toBeNull());
   };
 
+  it("sets a typed ref in monospace at the sidebar's size (T-757)", async () => {
+    renderAs("admin");
+    await stageBlockedBy("#404");
+    const section = screen
+      .getByRole("heading", { name: "Blocked by" })
+      .closest("[data-sidebar-section]") as HTMLElement;
+    const ref = [...section.querySelectorAll("li span")].find(
+      (el) => el.textContent === "#404" && el.children.length === 0,
+    );
+    expect(ref?.classList).toContain("font-mono");
+    expect(ref?.classList).not.toContain("text-xs");
+  });
+
   it("hangs a staged edge on the card it just created", async () => {
     const createIssue = vi.spyOn(api, "createIssue").mockResolvedValue(created);
     const addBlockedBy = vi

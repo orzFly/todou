@@ -564,8 +564,13 @@ describe("IssueLink ref placement (T-153, T-157)", () => {
     });
   };
 
+  /** The ref's own monospace span (T-757): its text, with no space inside. */
+  const monoRefs = (root: Element) =>
+    [...root.querySelectorAll(".font-mono")].map((el) => el.textContent);
+
   it("leads with the ref by default, spelling it exactly once", async () => {
     const link = await renderLink("before");
+    expect(monoRefs(link)).toEqual(["T-7"]);
     expect(link.textContent).toBe("T-7 Target issue");
     expect(link.title).toBe("T-7 Target issue (In Progress)");
     expect(
@@ -579,6 +584,7 @@ describe("IssueLink ref placement (T-153, T-157)", () => {
 
   it("trails the ref when references are set to after", async () => {
     const link = await renderLink("after");
+    expect(monoRefs(link)).toEqual(["T-7"]);
     expect(link.textContent).toBe("Target issue T-7");
     expect(link.title).toBe("Target issue T-7 (In Progress)");
     expect(
@@ -605,7 +611,9 @@ describe("IssueLink ref placement (T-153, T-157)", () => {
       expect(parts.map((part) => part.textContent).join("")).toBe(
         "T-7#comment-42",
       );
+      expect(monoRefs(link).join("")).toBe("T-7#comment-42");
       for (const part of parts) {
+        expect(part.closest(".font-mono")).not.toBeNull();
         expect(part.closest("[data-comment-ref]")).toBe(token);
         expect(
           part.closest(
@@ -635,6 +643,83 @@ describe("IssueLink ref placement (T-153, T-157)", () => {
           : "Target issue T-7 (In Progress)",
       );
     }
+  });
+
+  it("sets a body chip's ref and comment identity in monospace (T-757)", async () => {
+    for (const placement of ["before", "after"] as const) {
+      for (const commentId of [undefined, 42]) {
+        const view = renderWithProviders(
+          <IssueLink
+            slug="todou"
+            number={7}
+            commentId={commentId}
+            pageSlug="todou"
+            inBody
+          />,
+          orderedClient(placement),
+        );
+        const link = await waitFor(() => {
+          const el = view.container.querySelector("a[data-issue-link='7']");
+          expect(el?.textContent).toContain("Target issue");
+          return el as HTMLAnchorElement;
+        });
+        if (commentId === undefined) {
+          const token = link.querySelector("[data-ref-token]");
+          expect(token?.textContent).toBe("T-7");
+          expect(token?.classList).toContain("font-mono");
+        } else {
+          const identities = [
+            ...link.querySelectorAll(".comment-reference-identity"),
+          ];
+          expect(identities.length).toBeGreaterThan(0);
+          for (const identity of identities) {
+            expect(identity.classList).toContain("font-mono");
+          }
+          expect(monoRefs(link).join("")).toBe("T-7#comment-42");
+        }
+        // Only the ref: the title and the author keep the text face.
+        expect(link.querySelector("[data-ref-title] .font-mono")).toBeNull();
+        expect(
+          link.querySelector("[data-comment-title]")?.closest(".font-mono"),
+        ).toBeFalsy();
+        view.unmount();
+      }
+    }
+  });
+
+  it("sets an unconfirmed system ref in monospace, but not an author's link text (T-757)", async () => {
+    const client = seededClient("todou", switchedConfig);
+    client.setQueryData(issueRefQuery("todou", 99).queryKey, null);
+    const view = renderWithProviders(
+      <>
+        <span data-case="system">
+          <IssueLink slug="todou" number={99} pageSlug="todou" />
+        </span>
+        <span data-case="body">
+          <IssueLink
+            slug="todou"
+            number={99}
+            pageSlug="todou"
+            inBody
+            fallbackHref="/projects/todou/issues/99"
+            fallbackChildren="the login bug"
+          />
+        </span>
+      </>,
+      client,
+    );
+    const system = await waitFor(() => {
+      const el = view.container.querySelector('[data-case="system"] a');
+      expect(el).not.toBeNull();
+      return el as HTMLAnchorElement;
+    });
+    expect(system.textContent).toBe("#99");
+    expect(system.classList).toContain("font-mono");
+    const body = view.container.querySelector(
+      '[data-case="body"] a',
+    ) as HTMLAnchorElement;
+    expect(body.textContent).toBe("the login bug");
+    expect(body.classList).not.toContain("font-mono");
   });
 });
 

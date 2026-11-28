@@ -278,9 +278,11 @@ describe("search results", () => {
     expect(link?.getAttribute("href")).toBe("/projects/todou/issues/141");
     expect(link?.textContent).toContain("全文搜索");
     expect(link?.textContent).toContain("Next");
-    expect(link?.querySelector("[data-jump-part][title]")?.textContent).toBe(
-      "T-141",
-    );
+    const token = link?.querySelector("[data-jump-part][title]");
+    expect(token?.textContent).toBe("T-141");
+    expect(token?.classList).toContain("font-mono");
+    expect(token?.classList).toContain("text-ui-sm");
+    expect(token?.classList).not.toContain("text-[13px]");
     expect(link?.textContent).not.toMatch(/#comment-|· by|comment by/);
   });
 
@@ -2614,11 +2616,15 @@ describe("the results page · layout (T-796)", () => {
     );
     // One row for the card, one for the comment; no row repeats the title.
     expect(container.querySelectorAll("[data-return-id]")).toHaveLength(2);
+    // The card's ref and the comment's location label, both monospace (T-757).
     expect(
       [...container.querySelectorAll("li > a")].map(
         (a) => a.querySelector(".font-mono")?.textContent ?? null,
       ),
-    ).toEqual([null, "#comment-88"]);
+    ).toEqual(["T-141", "#comment-88"]);
+    expect(first.querySelector(".font-mono")?.classList).toContain(
+      "text-ui-sm",
+    );
   });
 
   it("keeps a windowed title hit on a row of its own", async () => {

@@ -290,7 +290,7 @@ export function SpecIssueReturnLink({
       aria-label={`Back to ${reference}`}
       data-toolbar-slot={slot}
       className={cn(
-        "-my-1 inline-flex shrink-0 items-center gap-2 rounded-md py-1 text-sm text-muted-foreground tabular-nums hover:bg-muted hover:text-foreground",
+        "-my-1 inline-flex shrink-0 items-center gap-2 rounded-md py-1 font-mono text-sm text-muted-foreground tabular-nums hover:bg-muted hover:text-foreground",
         // 36px is the gutter the arrow was hung in, counted out: 12px from the
         // icon's right edge to the column, the 16px icon itself, and the 8px
         // of breathing room the in-row shape gives it on the other side of
@@ -339,7 +339,7 @@ export function SpecEmptyReturnButton({
         state={state}
       >
         <ArrowLeftIcon className="size-4" />
-        Back to {formatRef(prefix, number)}
+        Back to <span className="font-mono">{formatRef(prefix, number)}</span>
       </Link>
     </Button>
   );
@@ -434,7 +434,7 @@ export function CompactIssueIdentity({
   const prefix = useRefPrefix(slug);
   const refLeads = useRefPlacement("detail") === "before";
   const reference = omitRef ? null : (
-    <span className="shrink-0 text-sm text-muted-foreground tabular-nums">
+    <span className="shrink-0 font-mono text-sm text-muted-foreground tabular-nums">
       {formatRef(prefix, number)}
     </span>
   );

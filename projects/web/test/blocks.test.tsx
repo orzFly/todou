@@ -163,12 +163,41 @@ describe("BlocksSection (T-377)", () => {
     expect(section.textContent).toContain("(in the trash)");
     const link = section.querySelector("a[data-issue-link='372']");
     expect(link?.getAttribute("href")).toBe("/projects/p/issues/372");
+    expect(
+      [...(link?.querySelectorAll(".font-mono") ?? [])].map(
+        (el) => el.textContent,
+      ),
+    ).toEqual(["P-372"]);
     // In the title's own text box, so it follows the last word of a wrapped
     // title instead of sitting beside the box's first line.
     expect(link?.nextElementSibling?.textContent?.trim()).toBe(
       "(in the trash)",
     );
     expect(details.mock.calls).toEqual([["p", 372]]);
+  });
+
+  it("sets a trashed blocker's ref in monospace before its title arrives (T-757)", async () => {
+    const client = clientAs("writer");
+    client.setQueryData(issueRefQuery("p", 372).queryKey, null);
+    vi.spyOn(api, "getIssue").mockReturnValue(Promise.race([]));
+    const view = renderWithProviders(
+      <BlocksSection
+        slug="p"
+        issue={issue({
+          blocked_by: [blockRef({ blocker_deleted: true, ref: "P-372" })],
+        })}
+        trashed={false}
+      />,
+      client,
+    );
+    const section = await view.findByTestId("blocks-blocked_by");
+    const ref = await waitFor(() => {
+      const el = section.querySelector(".font-mono");
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
+    });
+    expect(ref.textContent).toBe("P-372");
+    expect(section.querySelector("a[data-issue-link='372']")).toBeNull();
   });
 
   it("reads a blocks entry through the reference batch even when this card is trashed", async () => {

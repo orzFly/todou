@@ -747,11 +747,9 @@ export function referenceSource(
   const commentId =
     typeof payload.by_comment === "number" ? payload.by_comment : undefined;
 
+  const unknown = { node: "another card", text: "another card" };
   const number = payload.by_issue;
-  if (typeof number !== "number") {
-    const unknown = "another card";
-    return { node: unknown, text: unknown };
-  }
+  if (typeof number !== "number") return unknown;
 
   // Which project wrote the reference. An id beats a slug: a slug has to be
   // read as of the event's own instant, and after it changes hands that
@@ -772,11 +770,15 @@ export function referenceSource(
         legacy));
   // Falling back to the current project is only right for a row that names
   // none. One that names a project nobody here can resolve must not be
-  // attributed to this one: `#3` would then link a real, unrelated card.
+  // attributed to this one: `#3` would then link a real, unrelated card, and
+  // even unlinked it reads as this project's 3. The server sends only rows
+  // the reader may see, so this is a directory still loading or failed.
   const namesProject =
     typeof payload.by_project_id === "number" || legacy !== null;
   const slug = namesProject ? named : ctx.slug;
   if (slug === undefined || slug === null) {
+    if (namesProject) return unknown;
+    // A local reference read with no page project: `#3` is still its card.
     const text = `#${number}`;
     return { node: text, text };
   }

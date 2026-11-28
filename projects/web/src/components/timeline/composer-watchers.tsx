@@ -49,7 +49,11 @@ export function ComposerWatchersLine({
       data-composer-watchers=""
     >
       <WatcherPopover
-        heading={`Watching ${ref}`}
+        heading={
+          <>
+            Watching <span className="font-mono">{ref}</span>
+          </>
+        }
         watchers={watchers}
         container={host}
         // Opaque to clicks over the see-through dock a folded phone composer

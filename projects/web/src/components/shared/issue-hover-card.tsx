@@ -58,7 +58,7 @@ export function IssueHoverCard({
           <HoverDepth.Provider value={1}>
             <div className="mb-2 flex items-center gap-2 text-xs text-muted-foreground">
               <StatusPill status={item.status} />
-              <span className="shrink-0">{spelled}</span>
+              <span className="shrink-0 font-mono">{spelled}</span>
               <span className="truncate" title={item.created_at}>
                 opened by {displayNameOf(item.author)} ·{" "}
                 <time dateTime={item.created_at}>

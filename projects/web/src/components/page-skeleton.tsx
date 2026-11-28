@@ -208,7 +208,7 @@ type SpecToolbarRow = {
 // is in flight.
 const SPEC_TOOLBAR_BACK: SpecToolbarSlot = {
   id: "back",
-  className: "hidden w-[62px] sm:block min-[1440px]:w-[38px]",
+  className: "hidden w-[68px] sm:block min-[1440px]:w-[44px]",
 };
 
 const SPEC_TOOLBAR_CHANGE_NAV: SpecToolbarSlot[] = [

@@ -201,7 +201,11 @@ export function IssueLink({
       `${slug === pageSlug ? `#${number}` : `${slug}#${number}`}${
         commentId === undefined ? "" : `#comment-${commentId}`
       }`;
-    return <a href={href}>{text}</a>;
+    return (
+      <a href={href} className="font-mono">
+        {text}
+      </a>
+    );
   }
 
   const item = ref.data;
@@ -234,7 +238,10 @@ export function IssueLink({
   const pieces: Array<{ key: string; node: ReactNode }> = [];
   if (inBody && !isComment) {
     const refToken = (
-      <span data-ref-token className="font-normal text-muted-foreground">
+      <span
+        data-ref-token
+        className="font-mono font-normal text-muted-foreground"
+      >
         {spelled}
       </span>
     );
@@ -333,19 +340,25 @@ export function IssueLink({
               {node}
             </Fragment>
           ))}
+          {/* The space beside the ref stays outside its span, so it keeps the
+              title's width rather than a monospace one. */}
           {!inBody && refLeads && !isComment && (
-            <span className="font-normal text-muted-foreground">
-              {spelled}{" "}
-            </span>
+            <>
+              <span className="font-mono font-normal text-muted-foreground">
+                {spelled}
+              </span>{" "}
+            </>
           )}
           {isComment || hideTitle || inBody ? null : <IssueTitle item={item} />}
         </>
       )}
       {trailing !== "" && (
-        <span className="font-normal text-muted-foreground">
+        <>
           {item ? " " : ""}
-          {trailing}
-        </span>
+          <span className="font-mono font-normal text-muted-foreground">
+            {trailing}
+          </span>
+        </>
       )}
     </Link>
   );

@@ -459,7 +459,7 @@ export function TitleBlock({
       <h1 className="text-2xl font-semibold wrap-anywhere">
         {refLeads ? (
           <>
-            <span className="font-normal text-muted-foreground">
+            <span className="font-mono font-normal text-muted-foreground">
               {formatRef(refPrefix, issue.number)}
             </span>{" "}
             {heading}
@@ -467,7 +467,7 @@ export function TitleBlock({
         ) : (
           <>
             {heading}{" "}
-            <span className="font-normal text-muted-foreground">
+            <span className="font-mono font-normal text-muted-foreground">
               {formatRef(refPrefix, issue.number)}
             </span>
           </>

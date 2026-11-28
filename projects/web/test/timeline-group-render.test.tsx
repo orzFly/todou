@@ -34,6 +34,7 @@ import {
 } from "../src/api/references.ts";
 import { specCommentsQuery } from "../src/api/spec.ts";
 import { EventGroup } from "../src/components/timeline/event-group.tsx";
+import { EventRow } from "../src/components/timeline/event-row.tsx";
 import type { GroupFold } from "../src/components/timeline/group-events.ts";
 import { formatTimelineTime } from "../src/lib/timeline-time.ts";
 import { renderWithProviders } from "./render.tsx";
@@ -778,8 +779,26 @@ describe("EventGroup", () => {
     await findByTestId("event-group");
     const row = container.querySelector(`li[id="event-${unnamed.id}"]`);
     expect(row).toBeTruthy();
-    expect(row?.textContent).toContain("#3");
+    // `#3` would read as this project's card 3 (T-757).
+    expect(row?.textContent).toContain("another card");
+    expect(row?.textContent).not.toContain("#3");
     expect(row?.querySelector("a")).toBeNull();
+  });
+
+  it("names a lone reference it cannot place as another card (T-757)", async () => {
+    const unnamed = event({
+      event_type: "referenced",
+      payload: { by_project_id: 987654, by_issue: 3 },
+    });
+    const { container } = renderWithProviders(
+      <EventRow event={unnamed} slug="todou" />,
+      crossClient(),
+    );
+    await waitFor(() =>
+      expect(container.textContent).toContain("referenced by another card"),
+    );
+    expect(container.textContent).not.toContain("#3");
+    expect(container.querySelector("a[data-issue-link]")).toBeNull();
   });
 
   it.each(["referenced", "cross_referenced"] as const)(

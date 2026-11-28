@@ -129,7 +129,10 @@ export function IssueMoreActions({
         description={
           <>
             <strong>
-              {formatRef(refPrefix, issue.number)} <IssueTitle item={issue} />
+              <span className="font-mono">
+                {formatRef(refPrefix, issue.number)}
+              </span>{" "}
+              <IssueTitle item={issue} />
             </strong>{" "}
             disappears from lists, search and references, and every write to it
             is refused. Nothing is erased: you can restore it from the trash,

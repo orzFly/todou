@@ -193,7 +193,7 @@ function StagedBlockList({
             <li key={row.key} className="flex items-baseline gap-1">
               <span className="min-w-0">
                 {row.target === null ? (
-                  <span className="font-mono text-xs">{row.ref}</span>
+                  <span className="font-mono">{row.ref}</span>
                 ) : (
                   <IssueLink
                     slug={row.target.slug}

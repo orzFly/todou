@@ -48,7 +48,7 @@ export function WatcherDetail({
   heading,
   watchers,
 }: {
-  heading: string;
+  heading: ReactNode;
   watchers: readonly Watcher[];
 }) {
   const rows = [...watchers].sort(
@@ -104,7 +104,7 @@ export function WatcherPopover({
   children,
   ...props
 }: {
-  heading: string;
+  heading: ReactNode;
   watchers: readonly Watcher[];
   /** Absent when the content already reads as the label. */
   label?: string;

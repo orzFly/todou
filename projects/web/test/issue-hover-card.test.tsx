@@ -238,6 +238,8 @@ describe("issue hover preview (T-408)", () => {
     expect(card.textContent).toContain("In Progress");
     expect(card.textContent).toContain("Target");
     expect(fetches.reads()).toHaveLength(1);
+    // The header's ref, monospace (T-757).
+    expect(card.querySelector(".font-mono")?.textContent).toBe("T-7");
   });
 
   it("does not fetch the body again when the same card reopens", async () => {
