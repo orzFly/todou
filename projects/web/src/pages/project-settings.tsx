@@ -74,8 +74,6 @@ export const ROLES: readonly MemberRole[] = MEMBER_ROLES;
 
 export { PRESET_COLORS };
 
-const PAGE_TITLE = "font-heading text-title font-semibold";
-
 function Group({
   title,
   action,
@@ -117,7 +115,7 @@ export function ProjectGeneralSettingsPage() {
   const slug = useSettingsSlug();
   return (
     <div className="space-y-8">
-      <h1 className={PAGE_TITLE}>General</h1>
+      <h1 className="font-heading text-title font-semibold">General</h1>
       <ProjectSection slug={slug} />
       <SlugSection slug={slug} />
     </div>
@@ -551,7 +549,7 @@ export function ReferencesSection({ slug }: { slug: string }) {
 
   return (
     <div className="space-y-8">
-      <h1 className={PAGE_TITLE}>References</h1>
+      <h1 className="font-heading text-title font-semibold">References</h1>
       <Group title="Issue reference format">
         {mayManage ? (
           <form
@@ -804,7 +802,7 @@ export function MembersSection({ slug }: { slug: string }) {
 
   return (
     <section className="space-y-3">
-      <h1 className={PAGE_TITLE}>Members</h1>
+      <h1 className="font-heading text-title font-semibold">Members</h1>
       <MemberList groups={groups} {...rowProps} />
       <div className="flex max-w-3xl flex-wrap items-center gap-2">
         <AddAgentPicker
@@ -1396,7 +1394,7 @@ export function LabelsSection({ slug }: { slug: string }) {
   return (
     <section className="space-y-4">
       <div className="flex min-h-8 items-center justify-between gap-3">
-        <h1 className={PAGE_TITLE}>Labels</h1>
+        <h1 className="font-heading text-title font-semibold">Labels</h1>
         {mayCreate && open !== "new" && (
           <Button variant="outline" onClick={startNew}>
             <PlusIcon /> New label

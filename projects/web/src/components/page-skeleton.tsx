@@ -558,7 +558,7 @@ function NewIssueSkeleton() {
       data-kind="new-issue"
     >
       <div className="min-w-0 space-y-4">
-        <Skeleton className="h-7 w-32" />
+        <Skeleton className="h-5.5 w-20" />
         <div className="space-y-2">
           <Skeleton className="h-4 w-12" />
           <Skeleton className="h-9 w-full" />

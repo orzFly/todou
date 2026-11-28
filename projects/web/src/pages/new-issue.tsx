@@ -503,7 +503,7 @@ function NewIssueForm({
           void submit();
         }}
       >
-        <h1 className="text-xl font-semibold">New issue</h1>
+        <h1 className="font-heading text-title font-semibold">New issue</h1>
         <div className="space-y-2">
           <Label htmlFor="new-issue-title">Title</Label>
           {/* No `required`: the browser's own bubble would answer the press

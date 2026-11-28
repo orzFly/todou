@@ -1,0 +1,176 @@
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+
+/**
+ * Every page title in orz's page-title tier (T-760).
+ *
+ * Each page wrote its own `h1` until the sizes drifted apart: 2xl on one, xl
+ * on the next, an `h2` at lg on a third. The tier is the class list orz's
+ * Typography guideline gives a page heading. An `h1` wearing anything else is
+ * either declared below, with the reason it differs, or a failure here.
+ *
+ * What this reads: every `.tsx` under `src/`, as text. What it cannot see: a
+ * heading not written as a literal `<h1` (one built with `createElement`, or
+ * rendered inside another component), headings in markdown content, and the
+ * tiers of `h2` and `h3`. A `className` that is not one string literal before
+ * the tag's first `>` cannot be read, and fails, which errs loud.
+ */
+const SRC = resolve(process.cwd(), "src");
+
+const TIER = ["font-heading", "text-title", "font-semibold"];
+
+// With a breakpoint or state prefix too: `lg:text-2xl` beside the tier wins
+// at that width and undoes it there.
+const SIZE =
+  /^(?:[^:\s]+:)*text-(?:(?:xs|sm|base|lg|[2-9]?xl|title|data|ui(?:-[a-z0-9]+)?|prose(?:-[a-z0-9]+)?|heading-[a-z0-9-]+|display(?:-[a-z]+)?)(?:\/\S+)?|\[(?:length:|[\d.]).*\])$/;
+const WEIGHT =
+  /^(?:[^:\s]+:)*font-(?:thin|extralight|light|normal|medium|semibold|bold|extrabold|black)$/;
+
+/**
+ * Titles that are not the page's name. Each must match exactly one `h1` in
+ * its file, so a declaration outlives nothing it was written for: change the
+ * heading and this list has to change with it.
+ */
+const DECLARED: Array<{ file: string; className: string; reason: string }> = [
+  {
+    file: "pages/issue-detail.tsx",
+    className: "text-xl font-semibold wrap-anywhere",
+    reason:
+      "the issue's own title is the page's content; the user chose 20px for " +
+      "it (T-800, question 4)",
+  },
+  {
+    file: "pages/insights.tsx",
+    className: "text-xl font-semibold",
+    reason:
+      "the chart titles under it are still 16px, so a 15px title would sit " +
+      "below its own sections; T-802 moves it together with them",
+  },
+  {
+    file: "pages/user-profile.tsx",
+    className: "truncate text-xl font-semibold lg:text-2xl",
+    reason:
+      "a person's name beside their avatar, not the page's name; T-802 sizes " +
+      "it with the rest of that page",
+  },
+];
+
+type PageTitle = { line: number; className: string | null };
+
+/** Every `<h1` in `source`, with its literal `className` if it has one. */
+function pageTitles(source: string): PageTitle[] {
+  return [...source.matchAll(/<h1\b/g)].map((m) => {
+    const at = m.index as number;
+    const rest = source.slice(at);
+    const end = rest.indexOf(">");
+    const tag = end === -1 ? rest : rest.slice(0, end);
+    return {
+      line: source.slice(0, at).split("\n").length,
+      className: /\sclassName="([^"]*)"/.exec(tag)?.[1] ?? null,
+    };
+  });
+}
+
+function inTier(className: string): boolean {
+  const tokens = className.split(/\s+/).filter(Boolean);
+  return (
+    TIER.every((t) => tokens.includes(t)) &&
+    !tokens.some(
+      (t) =>
+        (SIZE.test(t) && t !== "text-title") ||
+        (WEIGHT.test(t) && t !== "font-semibold"),
+    )
+  );
+}
+
+/** `file:line className` for each title neither in the tier nor declared. */
+function strays(file: string, source: string): string[] {
+  return pageTitles(source)
+    .filter(
+      ({ className }) =>
+        className === null ||
+        !(
+          inTier(className) ||
+          DECLARED.some((d) => d.file === file && d.className === className)
+        ),
+    )
+    .map(
+      ({ line, className }) =>
+        `${file}:${line} ${className ?? "(no literal className)"}`,
+    );
+}
+
+function sources(): Array<{ file: string; text: string }> {
+  const out: Array<{ file: string; text: string }> = [];
+  const walk = (path: string) => {
+    if (statSync(path).isDirectory()) {
+      for (const name of readdirSync(path)) walk(join(path, name));
+    } else if (path.endsWith(".tsx") && !path.includes(".test.")) {
+      out.push({ file: relative(SRC, path), text: readFileSync(path, "utf8") });
+    }
+  };
+  walk(SRC);
+  return out;
+}
+
+describe("page titles (T-760)", () => {
+  it("finds what it exists to find", () => {
+    // A guard that cannot fail is no guard: the shapes the card recorded, one
+    // that mixes a second size into the tier, and one it cannot read.
+    const stale = [
+      '<h1 className="text-2xl font-semibold">New issue</h1>',
+      '<h1 className="text-xl font-semibold">Inbox</h1>',
+      '<h1 className="text-lg">Authorize the CLI</h1>',
+      '<h1 className="font-heading text-title font-semibold lg:text-2xl">',
+      '<h1 className="font-heading text-title font-semibold font-medium">',
+      '<h1 className={cn("font-heading text-title", bold)}>',
+    ].join("\n");
+    expect(strays("pages/sample.tsx", stale)).toEqual([
+      "pages/sample.tsx:1 text-2xl font-semibold",
+      "pages/sample.tsx:2 text-xl font-semibold",
+      "pages/sample.tsx:3 text-lg",
+      "pages/sample.tsx:4 font-heading text-title font-semibold lg:text-2xl",
+      "pages/sample.tsx:5 font-heading text-title font-semibold font-medium",
+      "pages/sample.tsx:6 (no literal className)",
+    ]);
+    // And leaves alone what is in the tier, however it is laid out, along
+    // with a declared title in its own file only.
+    const fine = [
+      '<h1 className="me-2 font-heading text-title font-semibold">Inbox</h1>',
+      "<h1",
+      '  className="truncate font-heading text-title font-semibold"',
+      ">",
+      '<h2 className="text-lg font-semibold">Their cards</h2>',
+      '<h1 className="text-xl font-semibold">Insights</h1>',
+    ].join("\n");
+    expect(strays("pages/insights.tsx", fine)).toEqual([]);
+    expect(strays("pages/search.tsx", fine)).toEqual([
+      "pages/search.tsx:6 text-xl font-semibold",
+    ]);
+  });
+
+  it("reads the source tree", () => {
+    // A wrong root would read nothing and pass everything below.
+    const titles = sources().flatMap(({ text }) => pageTitles(text));
+    expect(titles.length).toBeGreaterThan(0);
+  });
+
+  it("puts every h1 in the page-title tier or declares why not", () => {
+    expect(sources().flatMap(({ file, text }) => strays(file, text))).toEqual(
+      [],
+    );
+  });
+
+  it("matches each declaration to exactly one h1 in its file", () => {
+    const byFile = new Map(sources().map(({ file, text }) => [file, text]));
+    const unmatched = DECLARED.filter(({ file, className }) => {
+      const text = byFile.get(file);
+      return (
+        text === undefined ||
+        pageTitles(text).filter((t) => t.className === className).length !== 1
+      );
+    }).map(({ file, className }) => `${file} ${className}`);
+    expect(unmatched).toEqual([]);
+  });
+});
