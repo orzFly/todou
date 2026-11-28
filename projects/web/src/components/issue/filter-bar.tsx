@@ -466,6 +466,15 @@ function TextFilter({
           event.preventDefault();
           input.current?.focus();
         }}
+        onFocusOutside={(event) => {
+          // Chosen from the ⋯ with a mouse, the box opens under the pointer
+          // while the ⋯ menu is still fading out, and that menu takes the
+          // focus back as the pointer leaves its row: not a reader leaving.
+          const target = event.target as Element | null;
+          if (!target?.closest?.('[role="menu"][data-state="closed"]')) return;
+          event.preventDefault();
+          setTimeout(() => input.current?.focus());
+        }}
         onCloseAutoFocus={(event) => {
           if (fromMore.current) {
             event.preventDefault();

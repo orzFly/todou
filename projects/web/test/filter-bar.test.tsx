@@ -252,6 +252,30 @@ describe("the text filter (T-797)", () => {
     await waitFor(() => expect(document.activeElement).toBe(named));
   });
 
+  it("stays open while the ⋯ menu it was chosen from takes the focus on its way out", async () => {
+    renderWithClient(<TypedBar />);
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+    const box = await screen.findByRole("searchbox", { name: "Filter issues" });
+    await waitFor(() => expect(document.activeElement).toBe(box));
+    // What Radix does as the pointer leaves the chosen row of a closing menu.
+    const closing = document.createElement("div");
+    closing.setAttribute("role", "menu");
+    closing.setAttribute("data-state", "closed");
+    closing.tabIndex = -1;
+    document.body.append(closing);
+    act(() => closing.focus());
+    await waitFor(() => expect(document.activeElement).toBe(box));
+    expect(screen.getByRole("searchbox", { name: "Filter issues" })).toBe(box);
+    closing.remove();
+
+    // Anywhere else is the reader leaving.
+    const elsewhere = document.createElement("button");
+    document.body.append(elsewhere);
+    act(() => elsewhere.focus());
+    await waitFor(() => expect(screen.queryByRole("searchbox")).toBeNull());
+    elsewhere.remove();
+  });
+
   it("keeps what was typed on Escape", async () => {
     renderWithClient(<TypedBar />);
     fireEvent.click(screen.getByRole("button", { name: "Filter" }));
