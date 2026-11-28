@@ -37,13 +37,15 @@ import { LoadFailure } from "@/components/shared/load-failure.tsx";
 import {
   documentKind,
   formatSize,
-  opensInBrowserTab,
   type PreviewTarget,
   previewKind,
   TEXT_PREVIEW_HARD_MAX_BYTES,
   textPreviewGate,
 } from "@/lib/attachment-preview.ts";
-import { viewHrefFromDownload } from "@/lib/attachment-refs.ts";
+import {
+  opensInBrowserTab,
+  viewHrefFromDownload,
+} from "@/lib/attachment-refs.ts";
 
 /**
  * Where the footer's "Open in new tab" goes, if anywhere. An object URL is

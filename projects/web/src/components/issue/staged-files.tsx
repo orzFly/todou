@@ -13,10 +13,10 @@ import type {
 import {
   formatSize,
   isPreviewableImage,
-  opensInBrowserTab,
   type PreviewTarget,
   previewKind,
 } from "@/lib/attachment-preview.ts";
+import { opensInBrowserTab } from "@/lib/attachment-refs.ts";
 import { renameIfClipboardDefault } from "@/lib/pasted-filename.ts";
 import {
   resolveStagedTokens,

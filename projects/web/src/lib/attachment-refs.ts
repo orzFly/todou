@@ -22,7 +22,33 @@ import {
   type LinkProject,
   parseInternalHref,
 } from "@todou/shared";
-import { opensInBrowserTab } from "@/lib/attachment-preview.ts";
+
+// application/* subtypes a top-level tab renders inline, each one measured
+// against the /view route rather than assumed (T-201). pdf is in: the built-in
+// viewer works even under the route's CSP sandbox.
+const VIEWABLE_APPLICATION_TYPES = new Set([
+  "application/xhtml+xml",
+  "application/json",
+  "application/xml",
+  "application/pdf",
+]);
+
+/**
+ * Whether /view would render this in a top-level tab, deciding where an
+ * anchor points — a separate question from what an in-app click opens in the
+ * viewer. No filename fallback here: /view answers `nosniff`,
+ * so the stored content type is the only thing the browser will act on, and a
+ * generic type (octet-stream, empty) downloads either way — via /view it
+ * would just lose the S3 presign offload.
+ */
+export function opensInBrowserTab(target: { content_type?: string }): boolean {
+  const type = target.content_type ?? "";
+  return (
+    type.startsWith("image/") ||
+    type.startsWith("text/") ||
+    VIEWABLE_APPLICATION_TYPES.has(type)
+  );
+}
 
 /** An attachment address as an href spells it, project segment and all. */
 export type AttachmentRef = {

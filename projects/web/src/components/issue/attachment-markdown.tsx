@@ -1,4 +1,8 @@
 import { Button } from "@orz/ui/components/button";
+import type { ContentSource } from "@orz/ui-content";
+import type { FileSource } from "@orz/ui-content/attachment";
+import type { FileResolver, SourceLookup } from "@orz/ui-markdown";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Maximize2Icon } from "lucide-react";
 import {
   type ComponentProps,
@@ -8,14 +12,18 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
 import {
+  attachmentsQuery,
+  attachmentTextQuery,
   useAttachmentAddress,
   useAttachmentDeleted,
   useAttachmentForRef,
 } from "@/api/attachments.ts";
+import { projectsQuery } from "@/api/queries.ts";
 import { AttachmentDocumentEmbed } from "@/components/issue/attachment-embed.tsx";
 import {
   AttachmentInlineImage,
@@ -39,6 +47,146 @@ import {
   type AttachmentRef,
   parseAttachmentHref,
 } from "@/lib/attachment-refs.ts";
+
+/** What `resolveAttachmentHref` needs to know beyond the address. */
+export type AttachmentResolveContext = {
+  /** The project being read. */
+  slug: string;
+  /** The reader's project directory; undefined while it loads. */
+  projects?: readonly { id: number; slug: string }[];
+  /**
+   * The addresses, as `slug/id`, that files on this card answered on in
+   * another project before they moved here; undefined while the list loads.
+   */
+  movedFrom?: ReadonlySet<string>;
+};
+
+/**
+ * Whether an address is one of this card's files, judged from the address and
+ * from what is already known, never by waiting: whether the paragraph around
+ * an embed is a `<p>` is decided from the answer during render (T-60).
+ *
+ * This project's addresses are files. Another project's are files only when
+ * a file on this card moved here from that address (T-242); the rest stay
+ * plain links. Until the directory and the card's list are in, an address
+ * that could still turn out to be a moved file is laid out as one: a link to
+ * it is the chip, an embed of it waits, and nothing loads the old address
+ * only to be redirected.
+ */
+export function resolveAttachmentHref(
+  href: string,
+  { slug, projects, movedFrom }: AttachmentResolveContext,
+): FileSource | null {
+  const ref = parseAttachmentHref(href);
+  if (ref === null) return null;
+  const file: FileSource = {
+    kind: "file",
+    name: ref.name ?? "attachment",
+    url: href,
+  };
+  const project = ref.project;
+  const landed =
+    project.kind === "slug"
+      ? project.slug
+      : projects?.find((p) => p.id === project.id)?.slug;
+  if (landed === slug) return file;
+  if (movedFrom === undefined) return file;
+  if (landed === undefined) return projects === undefined ? file : null;
+  return movedFrom.has(`${landed}/${ref.id}`) ? file : null;
+}
+
+/**
+ * What the app knows of an address `resolveAttachmentHref` called a file: the
+ * file as this card has it, undefined while that is still being looked up,
+ * and `source` itself for a file of this project that is not on this card,
+ * drawn as written: the address still works.
+ */
+function useAttachmentSource(
+  slug: string,
+  issueNumber: number,
+  href: string,
+  source: ContentSource,
+): ContentSource | null | undefined {
+  const queryClient = useQueryClient();
+  const ref = parseAttachmentHref(href);
+  const address = useAttachmentAddress(ref);
+  const found = useAttachmentForRef(slug, issueNumber, address);
+  const here = address != null && address.slug === slug;
+  // Asked only once the live list has answered without it, so a file that
+  // is still here never waits on the second query.
+  const deleted = useAttachmentDeleted(
+    slug,
+    issueNumber,
+    found === null && here && ref !== null ? ref.id : null,
+  );
+  if (source.kind !== "file" || ref === null) return source;
+  if (found === undefined) return undefined;
+  if (found !== null) {
+    // An address written before a move would 301; the canonical one saves
+    // every reader the round trip. One already canonical keeps the exact
+    // address the author wrote, which may be the /view twin.
+    const url = here && ref.id === found.id ? href : found.url;
+    return {
+      kind: "file",
+      key: found.id,
+      name: found.filename,
+      mime: found.content_type,
+      size: found.size,
+      url,
+      load: () => queryClient.fetchQuery(attachmentTextQuery(url)),
+    };
+  }
+  if (!here) return source;
+  if (deleted === undefined) return undefined;
+  if (deleted !== null) {
+    return { ...source, key: ref.id, name: deleted.filename, deleted: true };
+  }
+  return source;
+}
+
+function sourceLookupFor(slug: string, issueNumber: number): SourceLookup {
+  return function useSource(href, source) {
+    return useAttachmentSource(slug, issueNumber, href, source);
+  };
+}
+
+/**
+ * How the markdown plugins read attachment addresses on this card: one object
+ * for links, embeds and image pairs. It changes when the directory or the
+ * set of moved files does, which reparses the document and remounts nothing:
+ * the plugins' wrappers stay the same functions.
+ */
+export function useAttachmentResolver(
+  slug: string,
+  issueNumber: number,
+): FileResolver {
+  const projects = useQuery(projectsQuery).data;
+  const attachments = useQuery(attachmentsQuery(slug, issueNumber)).data;
+  // A string, so an upload that moved nothing here keeps the resolver.
+  const moved =
+    attachments === undefined
+      ? undefined
+      : attachments
+          .flatMap((a) => a.aliases)
+          .filter((old) => old.project !== slug)
+          .map((old) => `${old.project}/${old.id}`)
+          .join(" ");
+  const useSource = useMemo(
+    () => sourceLookupFor(slug, issueNumber),
+    [slug, issueNumber],
+  );
+  return useMemo(() => {
+    const movedFrom =
+      moved === undefined
+        ? undefined
+        : new Set(moved === "" ? [] : moved.split(" "));
+    return {
+      resolve: (href: string) =>
+        resolveAttachmentHref(href, { slug, projects, movedFrom }),
+      useSource,
+    };
+  }, [slug, projects, moved, useSource]);
+}
 
 /**
  * The markdown overrides for attachment addresses (T-242).

@@ -6,6 +6,7 @@ import {
   attachmentAnswersTo,
   attachmentHref,
   attachmentImageMarker,
+  opensInBrowserTab,
   parseAttachmentHref,
 } from "@/lib/attachment-refs.ts";
 
@@ -216,5 +217,44 @@ describe("attachmentImageMarker", () => {
     ).toBe(
       "![a\\[b\\].png](/api/projects/d/attachments/1/download/a%5Bb%5D.png)",
     );
+  });
+});
+
+describe("opensInBrowserTab (T-201)", () => {
+  const typed = (content_type: string) => ({ content_type });
+
+  it("accepts the types a tab renders inline", () => {
+    for (const type of [
+      "image/png",
+      "image/svg+xml",
+      "text/html",
+      "text/plain",
+      "text/markdown",
+      "application/xhtml+xml",
+      "application/json",
+      "application/xml",
+      "application/pdf",
+    ]) {
+      expect(opensInBrowserTab(typed(type))).toBe(true);
+    }
+  });
+
+  it("keeps generic and unmeasured types on /download", () => {
+    expect(opensInBrowserTab(typed("application/octet-stream"))).toBe(false);
+    expect(opensInBrowserTab(typed(""))).toBe(false);
+    expect(opensInBrowserTab({})).toBe(false);
+    expect(opensInBrowserTab(typed("application/zip"))).toBe(false);
+    // Text-shaped for the in-app preview, but never measured against /view.
+    expect(opensInBrowserTab(typed("application/yaml"))).toBe(false);
+  });
+
+  it("ignores the filename", () => {
+    // /view answers nosniff, so an extension cannot talk the browser into
+    // rendering an octet-stream, however readable the viewer finds it.
+    const code = {
+      filename: "main.rs",
+      content_type: "application/octet-stream",
+    };
+    expect(opensInBrowserTab(code)).toBe(false);
   });
 });
