@@ -1,5 +1,8 @@
 import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
+import { EmptyState } from "@orz/ui/components/empty-state";
+import { LoadFailure, RefreshFailure } from "@orz/ui/components/load-failure";
+import { LoadMoreFooter } from "@orz/ui/components/load-more";
 import { SelectionBar } from "@orz/ui/components/selection-bar";
 import { Skeleton } from "@orz/ui/components/skeleton";
 import { POINTER_FINE, useMediaQuery } from "@orz/ui/hooks/use-media-query";
@@ -28,7 +31,7 @@ import type {
   Watcher,
 } from "@todou/shared";
 import { displayTitle } from "@todou/shared";
-import { ArrowLeftIcon, Trash2Icon } from "lucide-react";
+import { ArrowLeftIcon, ListTodoIcon, Trash2Icon } from "lucide-react";
 import {
   createContext,
   memo,
@@ -36,6 +39,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -90,14 +94,7 @@ import {
   IssueListBodySkeleton,
   PageSkeleton,
 } from "@/components/page-skeleton.tsx";
-import {
-  LoadFailure,
-  RefreshFailure,
-} from "@/components/shared/load-failure.tsx";
-import {
-  LoadMoreFailure,
-  LoadMoreFooter,
-} from "@/components/shared/load-more.tsx";
+import { GroupCount } from "@/components/shared/group-count.tsx";
 import {
   useCancelReturnRestore,
   useRegisterReturnArea,
@@ -358,10 +355,13 @@ export function ProjectIssueListPage({
   // and the toolbar left standing.
   const countsFailure = counts.isError ? (
     <LoadFailure
-      message={`Could not load the counts: ${counts.error.message}`}
+      orientation="vertical"
+      icon={ListTodoIcon}
+      message="Could not load the counts"
       detail={counts.error.message}
       onRetry={() => counts.refetch()}
       retrying={counts.isFetching}
+      className="py-16"
     />
   ) : null;
 
@@ -634,10 +634,13 @@ export function FlatIssueList({
   if (replace) {
     return (
       <LoadFailure
-        message={`Could not load the issues: ${replace}`}
+        orientation="vertical"
+        icon={ListTodoIcon}
+        message="Could not load the issues"
         detail={replace}
         onRetry={() => issues.refetch()}
         retrying={issues.isFetching}
+        className="py-16"
       />
     );
   }
@@ -721,11 +724,7 @@ export function GroupedIssueList({
   }, [onReady, allAnswered]);
 
   if (groups.length === 0) {
-    return (
-      <div className="rounded-lg border border-dashed p-10 text-center text-muted-foreground">
-        No issues match. Nothing but clean dirt 🥔
-      </div>
-    );
+    return <EmptyList slug={slug} search={search} />;
   }
 
   return (
@@ -818,6 +817,60 @@ function isNarrowing(
 ): boolean {
   const typedQ = typed.trim() === "" ? undefined : typed.trim();
   return typedQ !== search.q || showingPrevious;
+}
+
+/**
+ * What an empty list says (T-797): one a filter emptied offers to clear it,
+ * keeping the category, the order and the grouping the reader chose; one
+ * with nothing in it says which category has nothing.
+ */
+function EmptyList({ slug, search }: { slug: string; search: IssueSearch }) {
+  const filtered =
+    search.q !== undefined ||
+    search.status !== undefined ||
+    search.label !== undefined ||
+    search.assignee !== undefined;
+  if (filtered) {
+    return (
+      <EmptyState
+        icon={ListTodoIcon}
+        title="No issues match"
+        className="py-16"
+        action={
+          <Button variant="outline" size="sm" asChild>
+            <Link
+              to="/projects/$slug"
+              params={{ slug }}
+              search={{
+                category: search.category,
+                sort: search.sort,
+                order: search.order,
+                group: search.group,
+              }}
+            >
+              Clear filters
+            </Link>
+          </Button>
+        }
+      />
+    );
+  }
+  const category = effectiveCategory(search);
+  return (
+    <EmptyState
+      icon={ListTodoIcon}
+      title={
+        category === "open"
+          ? "No open issues"
+          : category === "closed"
+            ? "No closed issues"
+            : "No issues"
+      }
+      className="py-16"
+    >
+      Nothing but clean dirt 🥔
+    </EmptyState>
+  );
 }
 
 /**
@@ -958,17 +1011,21 @@ function IssueGroup({
 
   // The group's select-all box shows while a mouse is on its header row.
   const [headHover, setHeadHover] = useState(false);
+  const headingId = useId();
 
   return (
-    <section aria-label={status.name}>
+    <section aria-labelledby={headingId}>
       {/* Outside the header's rounded top corners sit two transparent notches;
           rows passing behind a pinned header show their own border and
           background through them. The square-cornered shell carries the pin so
           those notches always fall back to the page colour, the same backdrop
           the gaps between groups have (T-167). */}
+      {/* It reaches 12px left of the list too, over the boxes that hang
+          off the rows' left edge, which would otherwise show beside a pinned
+          header as the rows scroll under it. */}
       <div
         data-header-follow=""
-        className="sticky z-20 bg-background"
+        className="sticky z-20 -ml-3 bg-background pl-3"
         style={{
           top: "calc(var(--group-sticky-top, 56px) + var(--vv-top, 0px) - var(--header-hide, 0px))",
         }}
@@ -982,6 +1039,8 @@ function IssueGroup({
               does (T-768). */}
           <StatusHeading
             status={status}
+            as="h2"
+            id={headingId}
             select={
               selection
                 ? {
@@ -991,7 +1050,7 @@ function IssueGroup({
                 : undefined
             }
           />
-          <span className="text-muted-foreground">{total}</span>
+          <GroupCount count={total} />
         </div>
       </div>
       <ul className={cn("rounded-b-lg border border-t-0", grid)}>
@@ -1001,9 +1060,9 @@ function IssueGroup({
           </li>
         )}
         {group.isError && (
-          <li className={cn(ISSUE_LIST_ROW, "p-3 text-sm")}>
+          <li className={cn(ISSUE_LIST_ROW, "p-3")}>
             <LoadFailure
-              message={`Could not load this group: ${group.error.message}`}
+              message="Could not load this group"
               detail={group.error.message}
               onRetry={() => group.refetch()}
               retrying={group.isFetching}
@@ -1029,25 +1088,21 @@ function IssueGroup({
             counting that word's matches. Both come back with the answer. */}
         {!narrowing && lastCursor && remaining > 0 && (
           <li
-            className={
-              paged.error ? cn(ISSUE_LIST_ROW, "p-3 text-sm") : ISSUE_LIST_ROW
-            }
+            className={cn(
+              ISSUE_LIST_ROW,
+              "flex items-center justify-center gap-2 p-2",
+            )}
           >
-            {paged.error ? (
-              <LoadMoreFailure
-                error={paged.error}
-                onRetry={loadMore}
-                retrying={paged.pending}
-                focusRequested={focusRequested}
-              />
-            ) : (
-              <button
-                type="button"
-                className="w-full cursor-pointer p-2 text-center text-sm text-muted-foreground hover:text-foreground"
-                onClick={loadMore}
-              >
-                {paged.pending ? "Loading…" : `Show ${remaining} more…`}
-              </button>
+            <LoadMoreFooter
+              pending={paged.pending}
+              error={paged.error}
+              onLoadMore={loadMore}
+              focusRequested={focusRequested}
+            />
+            {paged.error === null && (
+              <span className="text-ui-sm text-muted-foreground tabular-nums">
+                {remaining} more
+              </span>
             )}
           </li>
         )}
@@ -1167,11 +1222,7 @@ export function IssueList({
   // Only once the server has answered may the screen say there is nothing:
   // while the first stage holds it, an empty list is a missing answer.
   if (shown.length === 0 && !narrowing) {
-    return (
-      <div className="rounded-lg border border-dashed p-10 text-center text-muted-foreground">
-        No issues match. Nothing but clean dirt 🥔
-      </div>
-    );
+    return <EmptyList slug={slug} search={search} />;
   }
 
   return (

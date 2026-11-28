@@ -88,15 +88,34 @@ const TOOLBAR_CONTROLS: SkeletonLine[] = [
 function ListSkeleton() {
   return (
     <div className="space-y-4" data-testid="page-skeleton" data-kind="list">
-      {/* The `-mx-4 px-4` bleed is the filter toolbar's own (T-88); without it
-          the controls would step sideways the moment the real bar arrives. */}
-      <div className="-mx-4 flex flex-wrap items-center gap-2 px-4 py-1.5">
-        {TOOLBAR_CONTROLS.map((control) => (
-          <Skeleton key={control.id} className={cn("h-8", control.width)} />
-        ))}
-        <Skeleton className="ml-auto h-8 w-28" />
-      </div>
+      <ToolbarSkeleton />
       <IssueListBodySkeleton />
+    </div>
+  );
+}
+
+/**
+ * The list's and the board's one bar (T-797): never wrapped, as tall as the
+ * `SelectionBar` with its 32px box, which the plain bar matches. The `-mx-4
+ * px-4` bleed is the real bar's own (T-88); without it the controls would
+ * step sideways the moment the real bar arrives.
+ */
+function ToolbarSkeleton({
+  controls = TOOLBAR_CONTROLS,
+}: {
+  controls?: SkeletonLine[];
+}) {
+  return (
+    <div className="-mx-4 px-4" data-testid="toolbar-skeleton">
+      <div className="flex h-11 items-center gap-2 overflow-hidden px-1.5">
+        {controls.map((control) => (
+          <Skeleton
+            key={control.id}
+            className={cn("h-7 min-w-0 shrink", control.width)}
+          />
+        ))}
+        <Skeleton className="ml-auto h-7 w-28 min-w-0 shrink" />
+      </div>
     </div>
   );
 }
@@ -104,7 +123,9 @@ function ListSkeleton() {
 /**
  * The list shape without its toolbar — what the list page shows while a
  * filter change re-reads the groups and the toolbar itself stays put. Shared
- * with `list` rather than copied so the two cannot drift apart.
+ * with `list` rather than copied so the two cannot drift apart. A group
+ * header and a two-line row are as tall as the real ones (38px and 71px,
+ * measured 2026-11-28), so the first rows land where these stood.
  */
 export function IssueListBodySkeleton() {
   return (
@@ -113,7 +134,7 @@ export function IssueListBodySkeleton() {
         <div key={group.id}>
           <div className="flex items-center gap-2 rounded-t-lg border bg-muted px-3.5 py-2">
             <Skeleton className="size-2.5 rounded-full" />
-            <Skeleton className="h-4 w-24" />
+            <Skeleton className="h-5 w-24" />
             <Skeleton className="h-4 w-6" />
           </div>
           <ul className="rounded-b-lg border border-t-0">
@@ -123,9 +144,9 @@ export function IssueListBodySkeleton() {
                 className="grid grid-cols-[27px_1fr] items-center gap-x-2 border-b px-3.5 py-2.5 last:border-0"
               >
                 <Skeleton className="size-3 justify-self-center rounded-full" />
-                <div className="space-y-2">
-                  <Skeleton className={cn("h-4", row.width)} />
-                  <Skeleton className="h-3 w-1/3" />
+                <div className="space-y-2.5">
+                  <Skeleton className={cn("h-6", row.width)} />
+                  <Skeleton className="h-4 w-1/3" />
                 </div>
               </li>
             ))}

@@ -150,18 +150,28 @@ describe("GroupedIssueList", () => {
     await findByText("todo one");
     // Later pipeline stages first; Backlog (0 matches) and Done (closed)
     // never render as groups.
-    const sections = [...container.querySelectorAll("section")].map((s) =>
-      s.getAttribute("aria-label"),
-    );
-    expect(sections).toEqual(["Ready to Ship", "Todo"]);
+    // Each named by its heading, which a screen reader jumps between (T-797).
+    const sections = [...container.querySelectorAll("section")].map((s) => {
+      const heading = document.getElementById(
+        s.getAttribute("aria-labelledby") ?? "",
+      );
+      return [heading?.tagName, heading?.textContent];
+    });
+    expect(sections).toEqual([
+      ["H2", "Ready to Ship"],
+      ["H2", "Todo"],
+    ]);
     expect(queryByText("Backlog")).toBeNull();
     expect(queryByText("Done")).toBeNull();
 
-    fireEvent.click(await findByText("Show 1 more…"));
+    // orz's Load more, with how many are left beside it (T-797).
+    expect(await findByText("1 more")).toBeTruthy();
+    fireEvent.click(await findByText("Load more"));
     await findByText("ship two");
     await waitFor(() => {
-      expect(queryByText(/Show \d+ more/)).toBeNull();
+      expect(queryByText("Load more")).toBeNull();
     });
+    expect(queryByText(/\d+ more$/)).toBeNull();
   });
 
   it("keeps loaded group rows and replaces Show more after an append failure", async () => {
@@ -204,13 +214,14 @@ describe("GroupedIssueList", () => {
     );
 
     expect(await view.findByText("ship one")).toBeTruthy();
-    fireEvent.click(view.getByText("Show 1 more…"));
+    fireEvent.click(view.getByText("Load more"));
 
     // The loaded row must stay visible; hiding the group would turn this
     // append failure into the separate cold-load behavior.
     expect(await view.findByText(/Could not load more/)).toBeTruthy();
     expect(view.getByText("ship one")).toBeTruthy();
-    expect(view.queryByText("Show 1 more…")).toBeNull();
+    expect(view.queryByText("Load more")).toBeNull();
+    expect(view.queryByText("1 more")).toBeNull();
   });
 
   it("shows the empty state when every group is empty", async () => {
@@ -225,6 +236,63 @@ describe("GroupedIssueList", () => {
       />,
     );
     expect(await findByText(/Nothing but clean dirt/)).toBeTruthy();
+  });
+
+  it("says which category has nothing, and offers no way out of a filter it does not have (T-797)", async () => {
+    vi.stubGlobal("fetch", fakeGroupServer({}));
+    const view = renderWithProviders(
+      <GroupedIssueList
+        slug="p"
+        statuses={statuses}
+        counts={{ open: 0, closed: 0, by_status: {} }}
+        allLabels={[]}
+        search={{ sort: "number", order: "asc" }}
+      />,
+    );
+    expect(await view.findByText("No open issues")).toBeTruthy();
+    expect(view.getByText("Nothing but clean dirt 🥔")).toBeTruthy();
+    expect(view.queryByRole("link", { name: "Clear filters" })).toBeNull();
+    // No dashed box any more: the empty state is orz's.
+    expect(document.querySelector(".border-dashed")).toBeNull();
+  });
+
+  it("offers to clear a filter that emptied it, keeping the view (T-797)", async () => {
+    vi.stubGlobal("fetch", fakeGroupServer({}));
+    const view = renderWithProviders(
+      <GroupedIssueList
+        slug="p"
+        statuses={statuses}
+        counts={{ open: 0, closed: 0, by_status: {} }}
+        allLabels={[]}
+        search={{ q: "dirt", label: "7", assignee: 2, sort: "created" }}
+      />,
+    );
+    expect(await view.findByText("No issues match")).toBeTruthy();
+    expect(view.queryByText(/clean dirt/)).toBeNull();
+    const clear = view.getByRole("link", { name: "Clear filters" });
+    expect(clear.getAttribute("href")).toBe("/projects/p?sort=created");
+  });
+
+  it("draws the group count as the one group count (T-755)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      fakeGroupServer({
+        "2": { "": { items: [item(21, "todo one", todo)], next_cursor: null } },
+      }),
+    );
+    const view = renderWithProviders(
+      <GroupedIssueList
+        slug="p"
+        statuses={statuses}
+        counts={{ open: 1, closed: 0, by_status: { "2": 1 } }}
+        allLabels={[]}
+        search={{}}
+      />,
+    );
+    const heading = await view.findByRole("heading", { name: "Todo" });
+    const count = heading.parentElement?.querySelector(".tabular-nums");
+    expect(count?.className).toContain("text-ui-sm");
+    expect(count?.className).toContain("text-muted-foreground");
   });
 });
 

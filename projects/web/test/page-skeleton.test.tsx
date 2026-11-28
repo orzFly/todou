@@ -65,6 +65,16 @@ describe("PageSkeleton", () => {
     expect(view.getByTestId("issue-list-body-skeleton")).toBeTruthy();
   });
 
+  it("stands one bar for the list's toolbar, as tall as the real one (T-797)", () => {
+    const view = render(<PageSkeleton kind="list" />);
+    const bars = view.getAllByTestId("toolbar-skeleton");
+    expect(bars).toHaveLength(1);
+    const row = bars[0]?.firstElementChild as HTMLElement;
+    // The SelectionBar's height, which the plain bar takes too; one line.
+    expect(row.className).toContain("h-11");
+    expect(row.className).not.toContain("flex-wrap");
+  });
+
   it("renders the body half on its own", () => {
     const view = render(<IssueListBodySkeleton />);
     expect(view.getByTestId("issue-list-body-skeleton")).toBeTruthy();

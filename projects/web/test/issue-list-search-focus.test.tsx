@@ -465,9 +465,9 @@ describe("the first stage of the search (T-381)", () => {
     await type(searchBox(), "zzz");
     await advance(400);
 
-    expect(view.container.querySelectorAll("section[aria-label]")).toHaveLength(
-      2,
-    );
+    expect(
+      view.container.querySelectorAll("section[aria-labelledby]"),
+    ).toHaveLength(2);
     expect(screen.getAllByText("Searching…")).toHaveLength(2);
     expect(screen.queryByText(/No issues match/)).toBeNull();
     expect(screen.queryByText(/Show \d+ more/)).toBeNull();
@@ -607,9 +607,9 @@ describe("a failed counts read (T-381)", () => {
 
     await screen.findByText(/Could not load the counts/);
     expect(screen.getByText("focus falls out of the box")).toBeTruthy();
-    expect(view.container.querySelectorAll("section[aria-label]")).toHaveLength(
-      2,
-    );
+    expect(
+      view.container.querySelectorAll("section[aria-labelledby]"),
+    ).toHaveLength(2);
   });
 });
 

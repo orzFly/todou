@@ -396,9 +396,10 @@ describe("FlatIssueList · read failures (T-415)", () => {
         Object.assign(new Error("issues unavailable"), { status: 500 }),
       );
     });
-    const message = await view.findByText(
-      "Could not load the issues: issues unavailable",
-    );
+    // The title names what failed; the server's words are below it once
+    // (T-758).
+    const message = await view.findByText("Could not load the issues");
+    expect(view.getByText("issues unavailable")).toBeTruthy();
 
     const retry = deferred<IssueListPage>();
     list.mockReturnValue(retry.promise);
@@ -464,7 +465,8 @@ describe("FlatIssueList · read failures (T-415)", () => {
         queryKey: issuesQuery("todou", search).queryKey,
       });
     });
-    await view.findByText("Could not load the issues: issues forbidden");
+    await view.findByText("Could not load the issues");
+    expect(view.getByText("issues forbidden")).toBeTruthy();
     expect(view.queryByText("Fresh issue")).toBeNull();
   });
 
@@ -507,9 +509,8 @@ describe("FlatIssueList · read failures (T-415)", () => {
         }),
       );
     });
-    await view.findByText(
-      "Could not load the issues: filtered issues unavailable",
-    );
+    await view.findByText("Could not load the issues");
+    expect(view.getByText("filtered issues unavailable")).toBeTruthy();
     expect(view.queryByText("Old filter issue")).toBeNull();
     expect(view.queryByText(/Couldn't refresh the issues/)).toBeNull();
   });
