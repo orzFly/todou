@@ -333,9 +333,11 @@ export function SearchBox({
    * Whether the submit about to arrive asked for a plain search rather than
    * a lookup: the reader picked the search row, or Escape had hidden the
    * offer — hiding it has to mean something, so Enter then does the plain
-   * thing rather than chasing a jump nobody can see. `QueryBox` reports both
-   * as "nothing chosen", as it does an Enter with nothing highlighted, so the
-   * box notes which it was on the way in (orzui UI-289 asks for it to say).
+   * thing rather than chasing a jump nobody can see. `onSubmit` below hands
+   * `submit` only the row and whether it came from history, so both arrive
+   * as "nothing chosen", as an Enter with nothing highlighted does, and the
+   * box notes which it was on the way in. `QueryBox` now says which itself
+   * (orzui UI-289); T-828 moves to that.
    */
   const plain = useRef(false);
 
@@ -695,8 +697,12 @@ export function SearchBox({
               : next.length,
           );
         }}
-        onSubmit={(query, chosen, fromHistory) => {
-          void submit(query, chosen, fromHistory);
+        onSubmit={(query, submission) => {
+          void submit(
+            query,
+            submission.from === "row" ? submission.row : undefined,
+            submission.from === "history",
+          );
         }}
         onOpenChange={setOpen}
         sources={[jumpSource, projectRefSource]}
