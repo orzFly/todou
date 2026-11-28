@@ -1,8 +1,14 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import type { Issue, Project, TimelineComment } from "@todou/shared";
+import type {
+  Issue,
+  Project,
+  ReferenceDirectory,
+  TimelineComment,
+} from "@todou/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { projectQuery } from "../src/api/queries.ts";
+import { referenceDirectoryQuery } from "../src/api/references.ts";
 import { CommentItem } from "../src/components/timeline/comment-item.tsx";
 import {
   QuoteReplyProvider,
@@ -72,10 +78,13 @@ function project(slug: string, overrides: Partial<Project> = {}): Project {
 function clientWith(
   projects: Project[],
   current: Project = project("p"),
+  directory?: ReferenceDirectory,
 ): QueryClient {
   const client = testQueryClient();
   client.setQueryData(["projects"], projects);
   client.setQueryData(projectQuery(current.slug).queryKey, current);
+  if (directory)
+    client.setQueryData(referenceDirectoryQuery.queryKey, directory);
   return client;
 }
 
@@ -87,6 +96,7 @@ function renderComment(
     projects?: Project[];
     /** The project the comment lives in, as its own query answers for it. */
     current?: Project;
+    directory?: ReferenceDirectory;
   } = {},
 ) {
   return renderWithProviders(
@@ -102,6 +112,7 @@ function renderComment(
     clientWith(
       options.projects ?? [project("p"), project("other")],
       options.current,
+      options.directory,
     ),
   );
 }
@@ -401,10 +412,12 @@ describe("Reference in a new issue", () => {
       projects: Array.from({ length: 9 }, (_, i) => project(`p${i}`)),
     });
     const listbox = await openQuoteTargets(view);
-    const input = screen.getByRole("combobox");
+    const input = screen.getByRole("combobox") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "p" } });
+    input.setSelectionRange(1, 1);
     fireEvent.keyDown(input, { key: "ArrowLeft" });
-    // Radix closes a submenu on ArrowLeft; inside a text box that key moves
-    // the caret, so the menu has to stay standing.
+    // Radix closes a submenu on ArrowLeft; inside a text box past its start
+    // that key moves the caret, so the menu has to stay standing.
     expect(listbox.isConnected).toBe(true);
     expect(
       screen.queryByRole("listbox", { name: "Reference in a new issue" }),
@@ -422,6 +435,72 @@ describe("Reference in a new issue", () => {
     await waitFor(() =>
       expect(within(listbox).getAllByRole("option")).toHaveLength(1),
     );
+  });
+
+  it("finds a project by its REF prefix (T-798)", async () => {
+    const view = renderComment({
+      projects: [project("p"), project("other"), project("third")],
+      directory: {
+        entries: [
+          {
+            prefix: "OTH",
+            slug: "other",
+            from: "2020-01-01T00:00:00Z",
+            to: null,
+          },
+        ],
+        contested: [],
+      },
+    });
+    const listbox = await openQuoteTargets(view);
+    fireEvent.change(screen.getByRole("combobox"), {
+      target: { value: "OTH" },
+    });
+    await waitFor(() =>
+      expect(within(listbox).getAllByRole("option").map(targetSlug)).toEqual([
+        "other",
+      ]),
+    );
+  });
+
+  it("says so when nothing matches (T-798)", async () => {
+    const view = renderComment();
+    await openQuoteTargets(view);
+    fireEvent.change(screen.getByRole("combobox"), {
+      target: { value: "zzz" },
+    });
+    expect(await screen.findByText("No matching projects")).toBeTruthy();
+  });
+
+  it("goes to the project on a plain click and closes the whole menu (T-798)", async () => {
+    const view = renderComment();
+    const listbox = await openQuoteTargets(view);
+    const other = within(listbox)
+      .getAllByRole("option")
+      .find((el) => targetSlug(el) === "other");
+    if (other === undefined) throw new Error("no option for other");
+    fireEvent.click(other);
+    await waitFor(() =>
+      expect(view.router.state.location.pathname).toBe(
+        "/projects/other/issues/new",
+      ),
+    );
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("leaves the menu standing after a Ctrl-click on a project (T-798)", async () => {
+    const view = renderComment();
+    const listbox = await openQuoteTargets(view);
+    const other = within(listbox)
+      .getAllByRole("option")
+      .find((el) => targetSlug(el) === "other");
+    if (other === undefined) throw new Error("no option for other");
+    fireEvent.click(other, { ctrlKey: true });
+    expect(view.router.state.location.pathname).toBe("/");
+    expect(screen.getByRole("menu")).toBeTruthy();
+    expect(
+      screen.getByRole("listbox", { name: "Reference in a new issue" }),
+    ).toBeTruthy();
   });
 
   it("puts this project first, marked (current), and only once", async () => {

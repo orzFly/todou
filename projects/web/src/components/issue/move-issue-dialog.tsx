@@ -7,23 +7,40 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@orz/ui/components/dialog";
+import { FilterMenu } from "@orz/ui/components/filter-menu";
+import { Label } from "@orz/ui/components/label";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { can, type MoveIssueResult, type Project } from "@todou/shared";
-import { useState } from "react";
+import { ChevronDownIcon } from "lucide-react";
+import { useId, useMemo, useState } from "react";
 import { movePreviewQuery, useMoveIssueMutation } from "@/api/issues.ts";
-import { projectsQuery } from "@/api/queries.ts";
-import { ProjectListbox } from "@/components/project-listbox.tsx";
+import { labelsQuery, projectsQuery } from "@/api/queries.ts";
+import { useProjectOrder } from "@/api/useProjectOrder.ts";
+import { LabelChips } from "@/components/issue/label-chip.tsx";
 import { LoadFailure } from "@/components/shared/load-failure.tsx";
+import { ProjectIcon } from "@/components/shared/project-icon.tsx";
+import { ProjectRow } from "@/components/shared/project-row.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
+import { matchProject, type ProjectMatch } from "@/lib/project-match.ts";
+import { useProjectRefs } from "@/lib/use-project-refs.ts";
+
+type MoveRow = {
+  /** The slug: unique, and what `selectedId` names. */
+  id: string;
+  project: Project;
+  prefix: string | null;
+  match: ProjectMatch | null;
+};
 
 /**
- * Pick a destination, see what the move would change, confirm.
+ * Pick a destination, see what the move would change, confirm — in one step:
+ * the preview stands under the field and follows whatever it holds.
  *
  * A plain Dialog rather than ConfirmDialog: that one is documented for
  * reversible actions, and this one renumbers the card and leaves a
- * permanent tombstone behind. The preview between the two steps is the
- * server's own `dry_run`, so what is shown is what will happen.
+ * permanent tombstone behind. The preview is the server's own `dry_run`, so
+ * what is shown is what will happen.
  */
 export function MoveIssueDialog({
   slug,
@@ -37,6 +54,8 @@ export function MoveIssueDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const [target, setTarget] = useState<Project | null>(null);
+  const [query, setQuery] = useState("");
+  const fieldId = useId();
   const navigate = useNavigate();
   const returnState = useReturnLinkState();
   const projects = useQuery(projectsQuery);
@@ -45,15 +64,36 @@ export function MoveIssueDialog({
   );
   const move = useMoveIssueMutation();
 
-  const candidates = (projects.data ?? []).filter(
-    (project) =>
-      project.slug !== slug &&
-      // The server checks this again; listing only what the mover can
-      // actually write into keeps the picker from offering dead ends. The
-      // destination's own capability, not the source's: what is being asked
-      // is whether a card may be brought *into* this project.
-      can(project.viewer_role ?? null, "issue.move_in"),
+  const movable = useMemo(
+    () =>
+      (projects.data ?? []).filter(
+        (project) =>
+          project.slug !== slug &&
+          // The server checks this again; listing only what the mover can
+          // actually write into keeps the picker from offering dead ends.
+          // The destination's own capability, not the source's: what is
+          // being asked is whether a card may be brought *into* this project.
+          can(project.viewer_role ?? null, "issue.move_in"),
+      ),
+    [projects.data, slug],
   );
+  const candidates = useProjectOrder(movable);
+  const refs = useProjectRefs(
+    useMemo(() => candidates.map((item) => item.project), [candidates]),
+  );
+  const q = query.trim();
+  const rows: MoveRow[] = [];
+  for (const { project } of candidates) {
+    const prefix = refs.get(project.slug)?.prefix ?? null;
+    const match =
+      q === ""
+        ? null
+        : matchProject({ name: project.name, slug: project.slug, prefix }, q);
+    if (q !== "" && match === null) continue;
+    rows.push({ id: project.slug, project, prefix, match });
+  }
+  const targetPrefix =
+    target === null ? null : (refs.get(target.slug)?.prefix ?? null);
 
   const close = (next: boolean) => {
     if (!next) setTarget(null);
@@ -84,6 +124,19 @@ export function MoveIssueDialog({
     );
   };
 
+  const icon = (project: Project, prefix: string | null) => (
+    <ProjectIcon
+      aria-hidden="true"
+      project={{
+        slug: project.slug,
+        name: project.name,
+        prefix,
+        icon_url: project.icon_url,
+      }}
+      className="size-5"
+    />
+  );
+
   return (
     <Dialog open={open} onOpenChange={close}>
       <DialogContent className="sm:max-w-lg">
@@ -95,23 +148,56 @@ export function MoveIssueDialog({
           </DialogDescription>
         </DialogHeader>
 
-        {target === null ? (
-          <ProjectListbox
-            options={candidates.map((project) => ({ project }))}
-            onSelect={(option) => setTarget(option.project)}
-            label="Move to project"
-            idPrefix="pick"
-            searchPlaceholder="Search projects…"
-            emptyText="No project to move this into."
-            className="rounded-md border"
-            listClassName="max-h-64"
-            autoFocus
-          />
-        ) : (
+        <div className="grid gap-2">
+          <Label id={`${fieldId}-label`}>Project</Label>
+          <FilterMenu<MoveRow>
+            query={query}
+            onQueryChange={setQuery}
+            sections={[{ id: "projects", rows }]}
+            selectedId={target?.slug}
+            onSelect={(row) => setTarget(row.project)}
+            renderRow={(row) => (
+              <ProjectRow
+                project={{
+                  name: row.project.name,
+                  slug: row.project.slug,
+                  prefix: row.prefix,
+                }}
+                match={row.match}
+                icon={icon(row.project, row.prefix)}
+              />
+            )}
+            placeholder="Search projects…"
+            inputLabel="Search projects"
+            listLabel="Projects"
+            empty={() =>
+              candidates.length === 0
+                ? "No project to move this into"
+                : "No matching projects"
+            }
+            align="start"
+          >
+            <Button
+              variant="outline"
+              aria-labelledby={`${fieldId}-label ${fieldId}-value`}
+              className="w-full justify-between"
+            >
+              <span
+                id={`${fieldId}-value`}
+                className="flex min-w-0 items-center gap-1.5"
+              >
+                {target !== null && icon(target, targetPrefix)}
+                <span className="truncate">
+                  {target === null ? "Pick a project" : target.name}
+                </span>
+              </span>
+              <ChevronDownIcon className="text-muted-foreground" />
+            </Button>
+          </FilterMenu>
+        </div>
+
+        {target !== null && (
           <div className="space-y-3 text-sm">
-            <p>
-              Moving to <span className="font-medium">{target.name}</span>
-            </p>
             {preview.isPending && (
               <p className="text-muted-foreground">Checking what changes…</p>
             )}
@@ -123,28 +209,24 @@ export function MoveIssueDialog({
                 retrying={preview.isFetching}
               />
             )}
-            {preview.data && <Mapping preview={preview.data} />}
+            {preview.data && <Mapping slug={slug} preview={preview.data} />}
           </div>
         )}
 
         <DialogFooter>
-          {target === null ? (
-            <Button variant="outline" onClick={() => close(false)}>
-              Cancel
-            </Button>
-          ) : (
-            <>
-              <Button variant="outline" onClick={() => setTarget(null)}>
-                Back
-              </Button>
-              <Button
-                onClick={confirm}
-                disabled={move.isPending || preview.isPending}
-              >
-                {move.isPending ? "Moving…" : `Move to ${target.slug}`}
-              </Button>
-            </>
-          )}
+          <Button variant="outline" onClick={() => close(false)}>
+            Cancel
+          </Button>
+          <Button
+            onClick={confirm}
+            disabled={target === null || move.isPending || preview.isPending}
+          >
+            {move.isPending
+              ? "Moving…"
+              : target === null
+                ? "Move"
+                : `Move to ${target.name}`}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -152,8 +234,22 @@ export function MoveIssueDialog({
 }
 
 /** Everything the destination cannot take verbatim, named before the move. */
-function Mapping({ preview }: { preview: MoveIssueResult }) {
+function Mapping({
+  slug,
+  preview,
+}: {
+  slug: string;
+  preview: MoveIssueResult;
+}) {
   const { status, dropped_labels, dropped_assignees } = preview.mapping;
+  // The preview names labels; the source project's list draws them as chips.
+  const labels = useQuery(labelsQuery(slug)).data ?? [];
+  const known = dropped_labels.flatMap((name) =>
+    labels.filter((label) => label.name === name),
+  );
+  const unknown = dropped_labels.filter(
+    (name) => !labels.some((label) => label.name === name),
+  );
   return (
     <ul className="space-y-1 text-muted-foreground">
       <li>
@@ -168,8 +264,10 @@ function Mapping({ preview }: { preview: MoveIssueResult }) {
         </li>
       )}
       {dropped_labels.length > 0 && (
-        <li className="text-warning">
-          Labels dropped: {dropped_labels.join(", ")}
+        <li className="flex flex-wrap items-center gap-1.5 text-warning">
+          Labels dropped:
+          <LabelChips labels={known} />
+          {unknown.length > 0 && <span>{unknown.join(", ")}</span>}
         </li>
       )}
       {dropped_assignees.length > 0 && (

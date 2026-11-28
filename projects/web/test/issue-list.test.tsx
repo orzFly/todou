@@ -192,7 +192,9 @@ describe("presentational chips", () => {
       <LabelChip label={{ id: 1, name: "bug", color: "#ff0000" }} />,
     ).getByTitle("bug");
     expect(chip.style.backgroundColor).not.toBe("");
-    expect(chip.style.color).not.toBe("");
+    // The text takes the label's hue through `--label` (T-798).
+    expect(chip.style.getPropertyValue("--label")).toBe("#ff0000");
+    expect(chip.className).toContain("text-[oklch(from_var(--label)");
     expect(chip.querySelector(".rounded-full")).toBeNull();
   });
 
@@ -236,17 +238,27 @@ describe("presentational chips", () => {
     expect(getByText("needs-brainstorm")).toBeTruthy();
   });
 
-  it("shares vertical metrics between status pill and label chip (T-98)", () => {
+  it("draws a status as its dot and name, with no box (T-798)", () => {
     const pill = render(
       <StatusPill status={{ name: "Todo", color: "#3b82f6" }} />,
     ).container.firstElementChild;
+    const classes = pill?.className.split(" ") ?? [];
+    expect(classes).not.toContain("border");
+    expect(classes.some((c) => /^(px|rounded)-/.test(c))).toBe(false);
+  });
+
+  it("draws a label chip as orz's Badge that can still truncate (T-798)", () => {
     const chip = render(
       <LabelChip label={{ id: 1, name: "bug", color: "#ff0000" }} />,
     ).getByTitle("bug");
-    for (const metric of ["text-xs", "py-0.5", "border"]) {
-      expect(pill?.className.split(" ")).toContain(metric);
-      expect(chip?.className.split(" ")).toContain(metric);
-    }
+    expect(chip.dataset.slot).toBe("badge");
+    const classes = chip.className.split(" ");
+    expect(classes).toContain("min-w-0");
+    expect(classes).toContain("overflow-clip");
+    expect(classes).not.toContain("shrink-0");
+    expect(classes).not.toContain("overflow-hidden");
+    // The Badge's own text colour would otherwise outrank the label's hue.
+    expect(classes).not.toContain("text-foreground");
   });
 });
 

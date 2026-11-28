@@ -57,7 +57,7 @@ function open(
   );
 }
 
-const input = () => screen.getByLabelText("filter agents");
+const input = () => screen.getByRole("combobox", { name: "Filter agents" });
 const list = () => within(screen.getByRole("listbox"));
 const options = () => list().getAllByRole("option");
 
@@ -134,11 +134,18 @@ describe("AddAgentPicker avatars", () => {
 });
 
 describe("AddAgentPicker keyboard", () => {
-  // Keydown on the input, which is where focus actually sits; the handler
-  // lives on the popover content and receives it by bubbling.
-  it("ArrowDown then Enter adds the second row", () => {
+  it("opens with nothing highlighted, so Enter adds nobody", () => {
     const onAdd = vi.fn();
     open({ onAdd });
+    expect(input().getAttribute("aria-activedescendant")).toBeNull();
+    fireEvent.keyDown(input(), { key: "Enter" });
+    expect(onAdd).not.toHaveBeenCalled();
+  });
+
+  it("ArrowDown twice then Enter adds the second row", () => {
+    const onAdd = vi.fn();
+    open({ onAdd });
+    fireEvent.keyDown(input(), { key: "ArrowDown" });
     fireEvent.keyDown(input(), { key: "ArrowDown" });
     fireEvent.keyDown(input(), { key: "Enter" });
     expect(onAdd).toHaveBeenCalledWith(HELPER);
@@ -147,6 +154,7 @@ describe("AddAgentPicker keyboard", () => {
   it("ArrowUp clamps at the first row instead of wrapping", () => {
     const onAdd = vi.fn();
     open({ onAdd });
+    fireEvent.keyDown(input(), { key: "Home" });
     fireEvent.keyDown(input(), { key: "ArrowUp" });
     fireEvent.keyDown(input(), { key: "ArrowUp" });
     fireEvent.keyDown(input(), { key: "Enter" });
@@ -170,6 +178,15 @@ describe("AddAgentPicker keyboard", () => {
     expect((input() as HTMLInputElement).value).toBe("zulu");
     expect(screen.getByRole("listbox")).toBeTruthy();
   });
+
+  it("checks nothing after a pick: it adds rather than selects", () => {
+    open({ onAdd: vi.fn() });
+    fireEvent.click(list().getByText("Zulu Probe"));
+    for (const option of options()) {
+      expect(option.getAttribute("aria-checked")).toBeNull();
+      expect(option.hasAttribute("data-selected")).toBe(false);
+    }
+  });
 });
 
 describe("AddAgentPicker empty states", () => {
@@ -183,7 +200,7 @@ describe("AddAgentPicker empty states", () => {
   it("says so when the query matches nothing", () => {
     open();
     fireEvent.change(input(), { target: { value: "nobody" } });
-    expect(list().getByText("No matching agents.")).toBeTruthy();
+    expect(list().getByText("No matching agents")).toBeTruthy();
   });
 
   it("renders nothing at all when the viewer owns no agents", () => {
@@ -191,9 +208,12 @@ describe("AddAgentPicker empty states", () => {
     expect(screen.queryByRole("button", { name: /add agent/i })).toBeNull();
   });
 
-  it("ignores clicks while a write is in flight", () => {
+  it("disables every row while a write is in flight", () => {
     const onAdd = vi.fn();
     open({ onAdd, busy: true });
+    for (const option of options()) {
+      expect(option.getAttribute("aria-disabled")).toBe("true");
+    }
     fireEvent.click(list().getByText("Helper Bot"));
     expect(onAdd).not.toHaveBeenCalled();
   });

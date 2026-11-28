@@ -60,44 +60,7 @@ const EDGE_PADDING = 8;
  * Match the measured cause as well as the key: a regex alone would excuse a
  * larger overflow, an unrelated edge, or hidden content on the same submenu.
  */
-const KNOWN_FAILURES = [
-  {
-    name: "T-468 submenu DPR rounding",
-    match(failure) {
-      const o = failure.overlay;
-      return (
-        /^I2 360×640 y=\d+ submenu(?:-rounded)? dropdown-menu-sub-content$/.test(
-          failure.key,
-        ) &&
-        failure.problems.length === 1 &&
-        o.visibility === "visible" &&
-        o.devicePixelRatio === 1 &&
-        o.innerWidth === 360 &&
-        o.visualViewportWidth === 360 &&
-        o.side === "right" &&
-        o.transform === "none" &&
-        o.triggerRight === 215.96875 &&
-        o.left === 216 &&
-        o.width === 136.03125 &&
-        o.right === 352.03125 &&
-        o.availableWidth === "136.03125px" &&
-        o.wrapperTransform === `matrix(1, 0, 0, 1, 216, ${o.top})`
-      );
-    },
-    why:
-      "T-468: collisionPadding is 8. Floating UI core size() computes " +
-      "availableWidth from unrounded x=215.96875; @floating-ui/react-dom roundByDPR() " +
-      "places the wrapper at 216 (DPR 1), while the border box keeps width " +
-      "136.03125. This exact 0.03125px residual is recorded, not an I2 tolerance. " +
-      "The numbers are @orz/ui's menu sizes (T-793); the cause is unchanged.",
-    retire:
-      "After a Radix/Floating UI coordinate/size fix or a submenu placement fix, " +
-      "run the default smoke: submenu-rounded must still measure its left-anchored " +
-      "360×640 sample and every raw edge must pass I2. A stale entry fails the run; " +
-      "delete this entry only after confirming those readings. A changed failing " +
-      "fingerprint needs fresh investigation, not a wider match.",
-  },
-];
+const KNOWN_FAILURES = [];
 
 /**
  * The checks each trigger has to contribute before a run counts as having
@@ -1344,7 +1307,11 @@ function reportStale(tally) {
   return gone.length === 0;
 }
 
-/** Replay actual T-468 readings through the same classifier and retirement check. */
+/**
+ * Replays T-468's last readings through the same classifier and retirement
+ * check. Its entry is gone since @orz/ui rounds a menu's collision edges
+ * (UI-291), so the 0.03125px it tolerated has to fail I2 again.
+ */
 function selfTestReadings() {
   const viewport = { width: 360, height: 640 };
   const reading = {
@@ -1365,36 +1332,12 @@ function selfTestReadings() {
     side: "right",
     triggerRight: 215.96875,
   };
+  const repaired = { right: 352, width: 136 };
   const cases = [
-    ["observed", {}, viewport, 0, 1, 0],
-    [
-      "good: right edge repaired",
-      { right: 352, width: 136 },
-      viewport,
-      0,
-      0,
-      1,
-    ],
-    [
-      "bad: larger overflow",
-      { right: 353.03125, width: 137.03125 },
-      viewport,
-      1,
-      0,
-      1,
-    ],
-    [
-      "bad: tiny extra overflow",
-      { right: 352.0625, width: 136.0625 },
-      viewport,
-      1,
-      0,
-      1,
-    ],
-    ["bad: another edge", { top: 7 }, viewport, 1, 0, 1],
-    ["bad: hidden", { visibility: "hidden" }, viewport, 1, 0, 1],
-    ["bad: unrelated cause", { triggerRight: 215 }, viewport, 1, 0, 1],
-    ["bad: another viewport", {}, { width: 360, height: 520 }, 1, 0, 1],
+    ["bad: T-468's residual", {}, viewport, 1, 0, 0],
+    ["good: right edge repaired", repaired, viewport, 0, 0, 0],
+    ["bad: another edge", { ...repaired, top: 7 }, viewport, 1, 0, 0],
+    ["bad: hidden", { ...repaired, visibility: "hidden" }, viewport, 1, 0, 0],
   ];
   let passed = true;
   for (const [name, patch, size, unexpected, known, obsolete] of cases) {

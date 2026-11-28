@@ -120,7 +120,7 @@ function prefixSplits(file: string, source: string): Hit[] {
  */
 const ALLOWED_PROPS: Record<string, string[]> = {
   LabelChip: ["label"],
-  LabelChips: ["labels", "onRemove"],
+  LabelChips: ["labels"],
   StatusPill: ["status"],
   // The dot's cell doubles as a board column's or list group's select-all
   // box (T-732, T-768).
@@ -300,8 +300,8 @@ describe("labels and statuses are drawn only by their components (T-715)", () =>
  *   hand-built `<div onClick>` list is not a row to this scan.
  * - In the search box a row's height is `QueryBox`'s, not `PICKER_ROW`: its
  *   rows pad 6px where the pickers pad 4px. What holds a status row there to
- *   30px is the pill pulled into the pad by `IN_ROW`, which is asserted by
- *   text, not measured; `IN_ROW` changed to some other pull is not seen.
+ *   30px is `IN_ROW`'s 18px slot, which is asserted by text, not measured;
+ *   a pill or chip that outgrows the slot is not seen.
  * - A row is recognised as narrow by naming `PICKER_ROW` in its opening tag.
  *   A class placed after it in `cn()` that overrides the height is not seen;
  *   `picker-row-geometry.test.tsx` covers that for the rendered pickers.
@@ -370,10 +370,21 @@ const isStatusPicker = (file: string, source: string) =>
 const STATUS_PICKERS = [
   "components/issue/bulk-status-menu.tsx",
   "components/issue/filter-bar.tsx",
-  "components/issue/ref-picker.tsx",
   "components/issue/status-menu.tsx",
   "components/search-box.tsx",
 ];
+
+/**
+ * Pickers that show a status inside orz's `FilterMenu` (T-798). Their row is
+ * the library's, so they must not size it: no `PICKER_ROW`, no `min-h-`.
+ */
+const FILTER_MENU_STATUS_PICKERS = ["components/issue/ref-picker.tsx"];
+
+const isFilterMenuStatusPicker = (source: string) =>
+  /<StatusPill\b/.test(source) && /<FilterMenu\b/.test(source);
+
+const sizesFilterMenuRow = (source: string) =>
+  /\bPICKER_ROW\b|\bmin-h-/.test(source);
 
 /** Rows in a status picker that hold no status, with exact counts. */
 const WIDE_ROW_EXCEPTIONS: Record<string, { count: number; reason: string }> = {
@@ -436,8 +447,28 @@ describe("the T-739 scanner catches the drawings it exists for", () => {
   });
 });
 
+describe("the FilterMenu status pickers leave the row to it (T-798)", () => {
+  it("tells a FilterMenu picker that sizes its row from one that does not", () => {
+    const picker = `<FilterMenu renderRow={(row) => <StatusPill status={row.status} />} />`;
+    expect(isFilterMenuStatusPicker(picker)).toBe(true);
+    expect(sizesFilterMenuRow(picker)).toBe(false);
+    expect(
+      sizesFilterMenuRow(`renderRow={(row) => <span className="min-h-8" />}`),
+    ).toBe(true);
+    expect(sizesFilterMenuRow("className={cn(PICKER_ROW)}")).toBe(true);
+  });
+});
+
 describe("one status picker, one row height (T-739)", () => {
   const all = sources();
+
+  it("offers a status in a FilterMenu only through the listed pickers, unsized", () => {
+    const found = all.filter((s) => isFilterMenuStatusPicker(s.source));
+    expect(found.map((s) => s.file)).toEqual(FILTER_MENU_STATUS_PICKERS);
+    expect(
+      found.filter((s) => sizesFilterMenuRow(s.source)).map((s) => s.file),
+    ).toEqual([]);
+  });
 
   it("offers a status only through the listed pickers", () => {
     expect(
@@ -452,11 +483,11 @@ describe("one status picker, one row height (T-739)", () => {
     expect(countBy(found), JSON.stringify(found, null, 1)).toEqual(
       expectedCounts(WIDE_ROW_EXCEPTIONS),
     );
-    // A 22px pill pulled 2px into each of the box's 6px pads makes a 30px
-    // row, and every pill and chip the box draws sits in that pull.
+    // An 18px slot between the box's two 6px pads makes a 30px row, and
+    // every pill and chip the box draws sits in that slot.
     const search = all.find((s) => s.file === "components/search-box.tsx");
     const source = search?.source ?? "";
-    expect(source).toMatch(/const IN_ROW = "-my-0\.5 /);
+    expect(source).toMatch(/const IN_ROW = "[^"]*\bh-4\.5\b/);
     const drawn = source.match(/<(StatusPill|LabelChip)\b/g) ?? [];
     const pulled =
       source.match(
@@ -467,8 +498,9 @@ describe("one status picker, one row height (T-739)", () => {
   });
 
   it("keeps PICKER_ROW the narrow row the user chose", () => {
-    // 30px: a 22px pill with 4px above and below. The 34px row the card page
-    // had is the one T-739 retired.
+    // 30px, held there by `min-h-7.5`: the status inside has had no box of
+    // its own since T-798. The 34px row the card page had is the one T-739
+    // retired.
     expect(PICKER_ROW.split(" ")).toEqual(
       expect.arrayContaining(["min-h-7.5", "py-1"]),
     );

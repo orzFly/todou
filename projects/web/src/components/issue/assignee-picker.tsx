@@ -1,6 +1,9 @@
 import type { Member } from "@todou/shared";
 import type { ReactNode } from "react";
-import { UserPicker } from "@/components/shared/user-picker.tsx";
+import {
+  type PickerToolbarProps,
+  UserPicker,
+} from "@/components/shared/user-picker.tsx";
 
 /**
  * The Edit assignees picker, shared by the card page, the new-card page and
@@ -16,6 +19,7 @@ export function AssigneePicker({
   open,
   onOpenChange,
   defaultOpen = false,
+  ...toolbar
 }: {
   members: Member[];
   selectedIds: number[];
@@ -26,7 +30,7 @@ export function AssigneePicker({
   onOpenChange?: (open: boolean) => void;
   /** Test-only, as on LabelPicker. */
   defaultOpen?: boolean;
-}) {
+} & PickerToolbarProps) {
   return (
     <UserPicker
       users={members.map((member) => member.user)}
@@ -40,6 +44,7 @@ export function AssigneePicker({
       trigger={trigger}
       multiple
       defaultOpen={defaultOpen}
+      {...toolbar}
     />
   );
 }

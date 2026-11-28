@@ -1,28 +1,22 @@
-import { cn } from "@orz/ui";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@orz/ui/components/popover";
+import { FilterMenu, type FilterMenuRow } from "@orz/ui/components/filter-menu";
+import { useQuery } from "@tanstack/react-query";
 import type { IssueListItem } from "@todou/shared";
-import {
-  type KeyboardEvent,
-  type ReactNode,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-} from "react";
+import { type ReactElement, type ReactNode, useRef, useState } from "react";
+import { projectsQuery } from "@/api/queries.ts";
 import { useRefCandidates } from "@/api/ref-candidates.ts";
-import { PICKER_ROW } from "@/components/issue/picker-row.ts";
 import { StatusPill } from "@/components/issue/status-pill.tsx";
 import { IssueTitle } from "@/components/shared/issue-title.tsx";
+import { ProjectIcon } from "@/components/shared/project-icon.tsx";
+import { ProjectRow } from "@/components/shared/project-row.tsx";
+import type { ProjectRefOption } from "@/lib/project-spellings.ts";
 import { parsesAsRef } from "@/lib/ref-completion.ts";
 
-type PickerRow =
-  | { kind: "project"; key: string; ref: string; name: string }
-  | { kind: "issue"; key: string; ref: string; item: IssueListItem }
-  | { kind: "raw"; key: string; ref: string };
+type PickerRow = FilterMenuRow &
+  (
+    | { kind: "project"; ref: string; project: ProjectRefOption }
+    | { kind: "issue"; ref: string; item: IssueListItem }
+    | { kind: "raw"; ref: string }
+  );
 
 export function RefPicker({
   slug,
@@ -51,94 +45,69 @@ export function RefPicker({
 }) {
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState("");
-  const [selection, setSelection] = useState({
-    value: "",
-    signature: "",
-    index: -1,
-  });
-  const input = useRef<HTMLInputElement>(null);
-  const baseId = useId();
-  const listId = `${baseId}-listbox`;
+  // `pending` arrives a render after the pick; a second click in that render
+  // would otherwise start a second write.
+  const picking = useRef(false);
   const candidates = useRefCandidates(slug, value, open, exclude);
-  const issueRows = [...candidates.open, ...candidates.closed].map(
-    (item): PickerRow => ({
-      kind: "issue",
-      key: `issue-${candidates.target}-${item.number}`,
-      ref: `${candidates.anchor}${item.number}`,
-      item,
-    }),
+  const projects = useQuery({ ...projectsQuery, enabled: open });
+  const typed = candidates.typedTarget;
+
+  const issueRow = (item: IssueListItem): PickerRow => ({
+    id: `issue-${candidates.target}-${item.number}`,
+    kind: "issue",
+    ref: `${candidates.anchor}${item.number}`,
+    item,
+    disabled: pending,
+  });
+  const exact = [...candidates.open, ...candidates.closed].find(
+    (item) =>
+      typed !== null &&
+      typed.slug === candidates.target &&
+      item.number === typed.number,
   );
-  const rawMatchesCandidate =
-    candidates.typedTarget !== null &&
-    candidates.typedTarget.slug === candidates.target &&
-    issueRows.some(
-      (row) =>
-        row.kind === "issue" &&
-        row.item.number === candidates.typedTarget?.number,
-    );
   const raw =
     value !== "" &&
+    exact === undefined &&
+    !candidates.typedMissing &&
     parsesAsRef(
       value,
       typeof window === "undefined"
         ? "https://todou.example"
         : window.location.origin,
-    ) &&
-    !rawMatchesCandidate;
-  const rows: PickerRow[] = [
-    ...candidates.projects.map(
-      (project): PickerRow => ({
-        kind: "project",
-        key: `project-${project.slug}`,
-        ref: project.spellings[0] as string,
-        name: project.name,
-      }),
-    ),
-    ...issueRows,
-    ...(raw ? [{ kind: "raw" as const, key: "raw", ref: value }] : []),
+    );
+  // Pulled out ahead of everything: a new query puts the highlight on the
+  // first row, and the first row is what Enter should take — the ref as typed,
+  // or the card whose number it is, open or closed.
+  const first: PickerRow[] = raw
+    ? [{ id: "raw", kind: "raw", ref: value, disabled: pending }]
+    : exact !== undefined
+      ? [issueRow(exact)]
+      : [];
+  const rest = (items: IssueListItem[]) =>
+    items.filter((item) => item !== exact).map(issueRow);
+
+  const sections = [
+    { id: "first", rows: first },
+    {
+      id: "projects",
+      rows: candidates.projects.map(
+        (project): PickerRow => ({
+          id: `project-${project.slug}`,
+          kind: "project",
+          ref: project.spellings[0] as string,
+          project,
+          action: true,
+          disabled: pending,
+        }),
+      ),
+    },
+    { id: "open", rows: rest(candidates.open) },
+    { id: "closed", label: "Closed", rows: rest(candidates.closed) },
   ];
 
-  const signature = rows.map((row) => `${row.key}:${row.ref}`).join("\u0000");
-  const exactIndex = rows.findIndex(
-    (row) =>
-      row.kind === "issue" &&
-      candidates.typedTarget?.slug === candidates.target &&
-      row.item.number === candidates.typedTarget.number,
-  );
-  const initial =
-    value.trim() === ""
-      ? -1
-      : raw
-        ? rows.length - 1
-        : exactIndex >= 0
-          ? exactIndex
-          : rows.length > 0
-            ? 0
-            : -1;
-  const active =
-    selection.value === value && selection.signature === signature
-      ? selection.index
-      : initial;
-  const setActive = (index: number) =>
-    setSelection({ value, signature, index });
-  const activeOption = useRef<HTMLButtonElement>(null);
-  const activeKey = rows[active]?.key;
-  useEffect(() => {
-    if (active >= 0 && activeKey !== undefined) {
-      activeOption.current?.scrollIntoView({ block: "nearest" });
-    }
-  }, [active, activeKey]);
-
-  const fill = (row: PickerRow) => {
-    setValue(row.ref);
-    requestAnimationFrame(() => input.current?.focus());
-  };
   const choose = async (row: PickerRow) => {
-    if (pending) return;
-    if (row.kind === "project") {
-      fill(row);
-      return;
-    }
+    if (pending || picking.current) return;
+    picking.current = true;
     try {
       await onPick(
         row.ref,
@@ -149,80 +118,50 @@ export function RefPicker({
       setValue("");
       setOpen(false);
     } catch {
-      input.current?.focus();
+      // The caller reported it; the input stays for another try.
+    } finally {
+      picking.current = false;
     }
   };
-  const move = (next: number) => {
-    if (rows.length === 0) return;
-    setActive(Math.max(0, Math.min(next, rows.length - 1)));
-  };
-  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (pending || event.nativeEvent.isComposing) return;
-    if (event.key === "ArrowDown") {
-      event.preventDefault();
-      move(active < 0 ? 0 : active + 1);
-      return;
-    }
-    if (event.key === "ArrowUp") {
-      event.preventDefault();
-      move(active < 0 ? rows.length - 1 : active - 1);
-      return;
-    }
-    if (event.key === "Home") {
-      event.preventDefault();
-      move(0);
-      return;
-    }
-    if (event.key === "End") {
-      event.preventDefault();
-      move(rows.length - 1);
-      return;
-    }
-    const row = rows[active];
-    if (row === undefined) {
-      if (event.key === "Enter" && raw) {
+
+  return (
+    <FilterMenu<PickerRow>
+      open={open}
+      onOpenChange={setOpen}
+      query={value}
+      onQueryChange={setValue}
+      sections={sections}
+      onSelect={(row, event) => {
+        // Neither kind closes on the pick: a project only completes the query,
+        // and a card closes once the write behind it has landed.
         event.preventDefault();
-        void choose({ kind: "raw", key: "raw", ref: value });
-      }
-      return;
-    }
-    if (event.key === "Tab") {
-      event.preventDefault();
-      fill(row);
-    } else if (event.key === "Enter") {
-      event.preventDefault();
-      void choose(row);
-    }
-  };
-  const option = (row: PickerRow, index: number) => {
-    const id = `${baseId}-option-${index}`;
-    return (
-      <button
-        key={row.key}
-        ref={active === index ? activeOption : undefined}
-        id={id}
-        type="button"
-        role="option"
-        tabIndex={-1}
-        aria-selected={active === index}
-        disabled={pending}
-        className={cn(
-          "flex w-full cursor-pointer items-center rounded-sm text-left outline-none disabled:cursor-default disabled:opacity-50",
-          PICKER_ROW,
-          active === index && "bg-accent",
-        )}
-        onMouseDown={(event) => event.preventDefault()}
-        onMouseEnter={() => setActive(index)}
-        onClick={() => void choose(row)}
-      >
-        {row.kind === "project" ? (
-          <>
-            <span className="text-muted-foreground">◇</span>
-            <span className="font-mono text-xs">{row.ref}</span>
-            <span className="ml-auto truncate text-xs text-muted-foreground">
-              {row.name}
-            </span>
-          </>
+        if (row.kind === "project") setValue(row.ref);
+        else void choose(row);
+      }}
+      renderRow={(row) =>
+        row.kind === "project" ? (
+          <ProjectRow
+            project={{
+              name: row.project.name,
+              slug: row.project.slug,
+              prefix: row.project.prefix,
+            }}
+            match={null}
+            icon={
+              <ProjectIcon
+                aria-hidden="true"
+                project={{
+                  slug: row.project.slug,
+                  name: row.project.name,
+                  prefix: row.project.prefix,
+                  icon_url: projects.data?.find(
+                    (p) => p.slug === row.project.slug,
+                  )?.icon_url,
+                }}
+                className="size-5"
+              />
+            }
+          />
         ) : row.kind === "issue" ? (
           <>
             <span className="shrink-0 font-mono text-xs text-muted-foreground">
@@ -243,75 +182,16 @@ export function RefPicker({
               as typed
             </span>
           </>
-        )}
-      </button>
-    );
-  };
-
-  const projectCount = candidates.projects.length;
-  const openCount = candidates.open.length;
-  const closedStart = projectCount + openCount;
-  return (
-    <Popover
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (next) setSelection({ value: "", signature: "", index: -1 });
-      }}
+        )
+      }
+      placeholder="#12 or other-project#12"
+      inputLabel="Issue reference"
+      listLabel="Issue references"
+      empty={() => (candidates.loading ? "Loading…" : "No matching issues")}
     >
-      <PopoverTrigger asChild>{trigger}</PopoverTrigger>
-      <PopoverContent
-        className="w-72 overflow-hidden p-0"
-        onOpenAutoFocus={(event) => {
-          event.preventDefault();
-          input.current?.focus();
-        }}
-      >
-        <input
-          ref={input}
-          role="combobox"
-          aria-expanded={rows.length > 0}
-          aria-controls={rows.length > 0 ? listId : undefined}
-          aria-autocomplete="list"
-          aria-activedescendant={
-            active < 0 ? undefined : `${baseId}-option-${active}`
-          }
-          autoComplete="off"
-          className="w-full border-b bg-transparent px-3 py-2 text-base outline-none placeholder:text-muted-foreground disabled:opacity-50 md:text-sm"
-          placeholder="#12 or other-project#12"
-          value={value}
-          disabled={pending}
-          onChange={(event) => setValue(event.target.value)}
-          onKeyDown={onKeyDown}
-        />
-        {rows.length > 0 && (
-          <div
-            id={listId}
-            role="listbox"
-            aria-label="Issue references"
-            className="max-h-80 overflow-y-auto p-1"
-          >
-            {rows.slice(0, projectCount + openCount).map(option)}
-            {candidates.closed.length > 0 && (
-              <fieldset
-                aria-label="Closed"
-                className="m-0 min-w-0 border-0 p-0"
-              >
-                <div
-                  aria-hidden="true"
-                  className="px-2 py-1 text-xs text-muted-foreground"
-                >
-                  closed
-                </div>
-                {rows
-                  .slice(closedStart, closedStart + candidates.closed.length)
-                  .map((row, offset) => option(row, closedStart + offset))}
-              </fieldset>
-            )}
-            {raw && option(rows[rows.length - 1] as PickerRow, rows.length - 1)}
-          </div>
-        )}
-      </PopoverContent>
-    </Popover>
+      {/* Every caller hands an element; the type is ReactNode only to match
+          the other pickers. */}
+      {trigger as ReactElement}
+    </FilterMenu>
   );
 }

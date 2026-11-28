@@ -198,10 +198,10 @@ describe("BulkActions labels (T-775)", () => {
     const fresh: Label = { id: 11, name: "fresh", color: "#000000" };
     const { sent } = mount([item(1), item(2)], { created: fresh });
     fireEvent.click(screen.getByRole("button", { name: "Labels" }));
-    fireEvent.change(screen.getByLabelText("filter labels"), {
+    fireEvent.change(screen.getByRole("combobox", { name: "Filter labels" }), {
       target: { value: "fresh" },
     });
-    fireEvent.click(screen.getByRole("option", { name: /Create “fresh”/ }));
+    fireEvent.click(screen.getByRole("option", { name: /^Create\s*fresh$/ }));
     await waitFor(() =>
       expect(bulks(sent)).toEqual([
         {

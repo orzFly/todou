@@ -96,11 +96,11 @@ const NO_ICON = <span />;
 /**
  * Around a pill or a chip in a row, so the row stays the 30px every status
  * picker is (T-739). The box's rows pad 6px above and below where the
- * pickers pad 4px, which put a 22px pill in a 34px row; pulling it 2px into
- * each pad gives the pickers' 30px back and leaves the pill where it sits.
+ * pickers pad 4px, so the content gets an 18px slot: the 20px label chip
+ * hangs 1px into each pad, a status (no box since T-798) sits centred in it.
  * `label-status-rendering.test.ts` holds every pill and chip here to it.
  */
-const IN_ROW = "-my-0.5 flex shrink-0";
+const IN_ROW = "flex h-4.5 shrink-0 items-center";
 
 /**
  * A value drawn as the rest of the app draws it. A chip or a pill stands in
@@ -333,9 +333,11 @@ export function SearchBox({
    * Whether the submit about to arrive asked for a plain search rather than
    * a lookup: the reader picked the search row, or Escape had hidden the
    * offer — hiding it has to mean something, so Enter then does the plain
-   * thing rather than chasing a jump nobody can see. `QueryBox` reports both
-   * as "nothing chosen", as it does an Enter with nothing highlighted, so the
-   * box notes which it was on the way in (orzui UI-289 asks for it to say).
+   * thing rather than chasing a jump nobody can see. `onSubmit` below hands
+   * `submit` only the row and whether it came from history, so both arrive
+   * as "nothing chosen", as an Enter with nothing highlighted does, and the
+   * box notes which it was on the way in. `QueryBox` now says which itself
+   * (orzui UI-289); T-828 moves to that.
    */
   const plain = useRef(false);
 
@@ -695,8 +697,12 @@ export function SearchBox({
               : next.length,
           );
         }}
-        onSubmit={(query, chosen, fromHistory) => {
-          void submit(query, chosen, fromHistory);
+        onSubmit={(query, submission) => {
+          void submit(
+            query,
+            submission.from === "row" ? submission.row : undefined,
+            submission.from === "history",
+          );
         }}
         onOpenChange={setOpen}
         sources={[jumpSource, projectRefSource]}

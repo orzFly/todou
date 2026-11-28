@@ -12,8 +12,8 @@ import {
 } from "@orz/ui/components/dropdown-menu";
 import { copyToClipboard } from "@orz/ui/lib/clipboard";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
-import { can, type Project } from "@todou/shared";
+import { Link } from "@tanstack/react-router";
+import { can } from "@todou/shared";
 import {
   CircleDotIcon,
   CopyIcon,
@@ -34,15 +34,15 @@ import {
 import type Markdown from "react-markdown";
 import { projectQuery, projectsQuery } from "@/api/queries.ts";
 import { useProjectOrder } from "@/api/useProjectOrder.ts";
-import {
-  ProjectListbox,
-  type ProjectListboxOption,
-} from "@/components/project-listbox.tsx";
+import { ProjectIcon } from "@/components/shared/project-icon.tsx";
+import { ProjectRow } from "@/components/shared/project-row.tsx";
 import { useQuoteReply } from "@/components/timeline/quote-reply.tsx";
+import { matchProject } from "@/lib/project-match.ts";
 import { sourceLines } from "@/lib/quote-markdown.ts";
 import { selectedSourceRange } from "@/lib/quote-selection.ts";
 import { rehypeSourceLines } from "@/lib/rehype-source-lines.ts";
 import { commentAnchor } from "@/lib/timeline-anchors.ts";
+import { useProjectRefs } from "@/lib/use-project-refs.ts";
 
 /**
  * What stamps a rendered body with the source lines Quote reply maps a
@@ -319,13 +319,7 @@ export function EntryActionsMenu({
           {/* Portalled out of the parent content, which scrolls and clips its
               own overflow. */}
           <DropdownMenuPortal>
-            <DropdownMenuSubContent className="w-64 p-0">
-              <QuoteTargets
-                slug={slug}
-                quoteSource={quoteSource}
-                onPicked={() => setOpen(false)}
-              />
-            </DropdownMenuSubContent>
+            <QuoteTargets slug={slug} quoteSource={quoteSource} />
           </DropdownMenuPortal>
         </DropdownMenuSub>
         {children != null && (
@@ -341,7 +335,9 @@ export function EntryActionsMenu({
 
 /**
  * Where to file the new card: this project first, then everywhere else the
- * reader may open one.
+ * reader may open one. Each is a link to that project's new-issue page, so a
+ * plain click goes there and closes the menu, and a modified one opens a tab
+ * with the menu left standing (`DropdownMenuItem`).
  *
  * Its own component because Radix mounts a submenu's content only while it is
  * open, and a timeline holds one of these menus per comment: the project list,
@@ -352,14 +348,11 @@ export function EntryActionsMenu({
 function QuoteTargets({
   slug,
   quoteSource,
-  onPicked,
 }: {
   slug: string;
   quoteSource: QuoteSource;
-  /** Close the whole menu behind an unmodified pick. */
-  onPicked: () => void;
 }) {
-  const navigate = useNavigate();
+  const [query, setQuery] = useState("");
   // The project this entry lives in, read from its own query rather than
   // looked up in the list: the pinned row then does not wait on the list, and
   // survives a server that does not return this project in it.
@@ -367,20 +360,7 @@ function QuoteTargets({
   const projects = useQuery(projectsQuery);
   const ordered = useProjectOrder(projects.data ?? []);
 
-  const options = useMemo<ProjectListboxOption[]>(() => {
-    const row = (project: Project, pinned: boolean): ProjectListboxOption => ({
-      project,
-      link: {
-        to: "/projects/$slug/issues/new",
-        params: { slug: project.slug },
-        search: quoteSource,
-      },
-      note: pinned ? (
-        <span className="shrink-0 text-muted-foreground text-xs">
-          (current)
-        </span>
-      ) : undefined,
-    });
+  const targets = useMemo(() => {
     // The new-issue page gates nothing, so a reader who cannot file here would
     // meet the 403 only after writing the card. The destination's own role,
     // like the Move dialog's. Not the current project, which follows the
@@ -392,33 +372,62 @@ function QuoteTargets({
           project.slug !== slug &&
           can(project.viewer_role ?? null, "issue.create"),
       );
-    return [
-      ...(current.data === undefined ? [] : [row(current.data, true)]),
-      ...rest.map((project) => row(project, false)),
-    ];
-  }, [current.data, ordered, quoteSource, slug]);
+    return [...(current.data === undefined ? [] : [current.data]), ...rest];
+  }, [current.data, ordered, slug]);
+  const refs = useProjectRefs(targets);
+
+  const q = query.trim();
+  const rows = targets.flatMap((project) => {
+    const prefix = refs.get(project.slug)?.prefix ?? null;
+    const match =
+      q === ""
+        ? null
+        : matchProject({ name: project.name, slug: project.slug, prefix }, q);
+    return q !== "" && match === null ? [] : [{ project, prefix, match }];
+  });
 
   return (
-    <ProjectListbox
-      options={options}
-      label="Reference in a new issue"
-      idPrefix="quote-target"
-      searchPlaceholder="Search projects…"
-      emptyText="No matching project."
-      listClassName="max-h-64"
-      autoFocus
-      onSelect={(option) => {
-        onPicked();
-        navigate({
-          to: "/projects/$slug/issues/new",
-          params: { slug: option.project.slug },
-          search: quoteSource,
-        });
-      }}
-      onLinkClick={(e) => {
-        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-        onPicked();
-      }}
-    />
+    <DropdownMenuSubContent
+      className="w-64"
+      query={query}
+      onQueryChange={setQuery}
+      placeholder="Search projects…"
+      inputLabel="Search projects"
+      empty={() => "No matching projects"}
+    >
+      {rows.map(({ project, prefix, match }) => (
+        <DropdownMenuItem key={project.slug} asChild>
+          <Link
+            to="/projects/$slug/issues/new"
+            params={{ slug: project.slug }}
+            search={quoteSource}
+          >
+            <ProjectRow
+              project={{ name: project.name, slug: project.slug, prefix }}
+              match={match}
+              note={
+                project.slug === slug ? (
+                  <span className="shrink-0 text-muted-foreground text-xs">
+                    (current)
+                  </span>
+                ) : undefined
+              }
+              icon={
+                <ProjectIcon
+                  aria-hidden="true"
+                  project={{
+                    slug: project.slug,
+                    name: project.name,
+                    prefix,
+                    icon_url: project.icon_url,
+                  }}
+                  className="size-5"
+                />
+              }
+            />
+          </Link>
+        </DropdownMenuItem>
+      ))}
+    </DropdownMenuSubContent>
   );
 }

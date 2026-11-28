@@ -316,7 +316,7 @@ describe("the new-issue page's slash commands", () => {
       expect(
         screen
           .getByRole("option", { name: /bug/ })
-          .getAttribute("aria-selected"),
+          .getAttribute("aria-checked"),
       ).toBe("true"),
     );
     cmSetValue(view.container, "/label bug");
@@ -619,11 +619,13 @@ describe("the new-issue sidebar's picked assignees (T-391)", () => {
     fireEvent.click(await screen.findByRole("option", { name: /User/ }));
     // The picker stays open on purpose (several people in a row); closed
     // here so the section this case is about is the only thing being read.
-    fireEvent.keyDown(screen.getByLabelText("filter people"), {
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Filter people" }), {
       key: "Escape",
     });
     await waitFor(() =>
-      expect(screen.queryByLabelText("filter people")).toBeNull(),
+      expect(
+        screen.queryByRole("combobox", { name: "Filter people" }),
+      ).toBeNull(),
     );
 
     // The echo lives in the Assignees section, under the heading row that
@@ -657,22 +659,26 @@ async function pickStatus(name: "Todo" | "Done") {
 async function toggleBug() {
   fireEvent.click(screen.getByRole("button", { name: "Edit labels" }));
   fireEvent.click(await screen.findByRole("option", { name: /bug/ }));
-  fireEvent.keyDown(screen.getByRole("textbox", { name: "filter labels" }), {
+  fireEvent.keyDown(screen.getByRole("combobox", { name: "Filter labels" }), {
     key: "Escape",
   });
   await waitFor(() =>
-    expect(screen.queryByRole("textbox", { name: "filter labels" })).toBeNull(),
+    expect(
+      screen.queryByRole("combobox", { name: "Filter labels" }),
+    ).toBeNull(),
   );
 }
 
 async function toggleUser() {
   fireEvent.click(screen.getByRole("button", { name: "Edit assignees" }));
   fireEvent.click(await screen.findByRole("option", { name: /User/ }));
-  fireEvent.keyDown(screen.getByLabelText("filter people"), {
+  fireEvent.keyDown(screen.getByRole("combobox", { name: "Filter people" }), {
     key: "Escape",
   });
   await waitFor(() =>
-    expect(screen.queryByLabelText("filter people")).toBeNull(),
+    expect(
+      screen.queryByRole("combobox", { name: "Filter people" }),
+    ).toBeNull(),
   );
 }
 

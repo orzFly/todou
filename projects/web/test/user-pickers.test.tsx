@@ -81,9 +81,33 @@ describe("the list filter's assignee picker (T-677)", () => {
     );
     const [first] = screen.getAllByRole("option");
     expect(first?.textContent).toBe("Any assignee");
-    expect(first?.getAttribute("aria-selected")).toBe("false");
+    // Alice is the committed row; Any assignee is not checked.
+    expect(first?.hasAttribute("data-selected")).toBe(false);
+    expect(
+      screen
+        .getByRole("option", { name: /Alice Example/ })
+        .hasAttribute("data-selected"),
+    ).toBe(true);
     fireEvent.click(first as HTMLElement);
     expect(onChange).toHaveBeenCalledWith({ assignee: undefined });
+    expect(screen.queryByRole("listbox")).toBeNull();
+  });
+
+  it("checks Any assignee when nobody is picked", () => {
+    renderBar(undefined);
+    fireEvent.click(screen.getByRole("button", { name: "Any assignee" }));
+    const [first] = screen.getAllByRole("option");
+    expect(first?.hasAttribute("data-selected")).toBe(true);
+  });
+
+  it("closes on Escape without picking", () => {
+    const onChange = renderBar(undefined);
+    fireEvent.click(screen.getByRole("button", { name: "Any assignee" }));
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Filter people" }), {
+      key: "Escape",
+    });
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   it("starts every row's text in one column, Any assignee included", () => {
@@ -98,12 +122,13 @@ describe("the list filter's assignee picker (T-677)", () => {
         (row.firstElementChild as HTMLElement).className.split(" "),
       ).toEqual(expect.arrayContaining(tokens));
     }
+    expect(screen.getAllByRole("option")).toHaveLength(MEMBERS.length + 1);
   });
 
   it("drops the Any assignee row while filtering", () => {
     renderBar(undefined);
     fireEvent.click(screen.getByRole("button", { name: "Any assignee" }));
-    fireEvent.change(screen.getByLabelText("filter people"), {
+    fireEvent.change(screen.getByRole("combobox", { name: "Filter people" }), {
       target: { value: "bot" },
     });
     expect(
@@ -232,14 +257,14 @@ describe("Escape and Enter in the shared picker", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Any assignee" }));
-    const input = screen.getByLabelText("filter people");
+    const input = screen.getByRole("combobox", { name: "Filter people" });
     fireEvent.keyDown(input, { key: "ArrowDown" });
     fireEvent.keyDown(input, { key: "Enter" });
     // Row 0 is Any assignee, so one step down is the first person.
     expect(onChange).toHaveBeenCalledWith({ assignee: 1 });
     // The search here is fixed, so the trigger still reads as unfiltered.
     fireEvent.click(screen.getByRole("button", { name: "Any assignee" }));
-    fireEvent.keyDown(screen.getByLabelText("filter people"), {
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Filter people" }), {
       key: "Escape",
     });
     await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());

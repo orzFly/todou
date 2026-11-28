@@ -1070,12 +1070,15 @@ describe("a card that moved", () => {
     fireEvent.click(
       await screen.findByRole("menuitem", { name: /Move to another project/ }),
     );
-    fireEvent.click(await screen.findByText("Other"));
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Pick a project/ }),
+    );
+    fireEvent.click(await screen.findByRole("option", { name: /Other/ }));
     // The confirm button exists — disabled — while the dry run is still out,
     // and a click on it then does nothing at all.
     await screen.findByText(/its previous number there/);
     fireEvent.click(
-      await screen.findByRole("button", { name: "Move to other" }),
+      await screen.findByRole("button", { name: "Move to Other" }),
     );
 
     await landedOn("/projects/other/issues/3");
