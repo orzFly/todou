@@ -1,6 +1,7 @@
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { hasUnsavedWork } from "@orz/ui/lib/unsaved-guard";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import type { Project, Settings, Status, StatusUsage } from "@todou/shared";
-import { toast } from "sonner";
+import { type Action, type ExternalToast, toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { insightsSettingsQuery } from "../src/api/insights.ts";
 import {
@@ -10,6 +11,13 @@ import {
 } from "../src/api/queries.ts";
 import { StatusesSection } from "../src/components/settings/statuses-section.tsx";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
+
+// `toast(...)` itself is a call to watch, its methods (`toast.error`) stay
+// spy-able as they were.
+vi.mock("sonner", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("sonner")>();
+  return { ...actual, toast: Object.assign(vi.fn(), actual.toast) };
+});
 
 const NAMES: Array<[string, "open" | "closed", string]> = [
   ["Backlog", "open", "#9ca3af"],
@@ -74,8 +82,10 @@ type Call = { url: string; method?: string; body?: string };
 
 function stubFetch(fail: (call: Call) => string | null = () => null) {
   const calls: Call[] = [];
-  // The project refetched after a drop has to carry the line it placed.
+  // The project and the statuses refetched after a move have to carry the
+  // line and the order it wrote.
   let line: number | null = SHIPPED;
+  let order: Status[] = STATUSES;
   vi.stubGlobal("fetch", (async (input: unknown, init?: RequestInit) => {
     const url = String(input);
     const call = {
@@ -86,7 +96,12 @@ function stubFetch(fail: (call: Call) => string | null = () => null) {
     calls.push(call);
     const failure = fail(call);
     if (failure === null && url.endsWith("/statuses/order")) {
-      line = JSON.parse(call.body ?? "{}").block_clear_status_id ?? null;
+      const body = JSON.parse(call.body ?? "{}");
+      line = body.block_clear_status_id ?? null;
+      order = (body.ids as number[]).map((id, position) => ({
+        ...(STATUSES.find((s) => s.id === id) as Status),
+        position,
+      }));
     }
     if (failure !== null) {
       return new Response(
@@ -97,12 +112,12 @@ function stubFetch(fail: (call: Call) => string | null = () => null) {
     const payload = url.endsWith("/statuses/usage")
       ? USAGE
       : url.endsWith("/statuses") && (init?.method ?? "GET") === "GET"
-        ? STATUSES
+        ? order
         : url.endsWith("/insights/settings") ||
             url.includes("/insights/settings/roles/")
           ? settings()
           : url.endsWith("/statuses/order")
-            ? { statuses: STATUSES, block_clear_status_id: line }
+            ? { statuses: order, block_clear_status_id: line }
             : url.endsWith("/projects/todou")
               ? project(line)
               : STATUSES[0];
@@ -133,64 +148,23 @@ async function renderSection({
   return view;
 }
 
-/**
- * happy-dom lays nothing out, and dnd-kit's keyboard sensor moves by the
- * rows' rectangles: give each child of the list a 44px slot in order.
- */
-function layOutRows() {
-  const original = Element.prototype.getBoundingClientRect;
-  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
-    function (this: Element) {
-      const parent = this.parentElement;
-      if (!parent?.classList.contains("divide-y")) {
-        return original.call(this);
-      }
-      const index = [...parent.children].indexOf(this);
-      const top = index * 44;
-      return {
-        x: 0,
-        y: top,
-        top,
-        left: 0,
-        right: 600,
-        bottom: top + 44,
-        width: 600,
-        height: 44,
-        toJSON: () => ({}),
-      } as DOMRect;
-    },
-  );
-}
+const moveButton = (name: string, dir: "up" | "down") =>
+  screen.getByRole("button", {
+    name: `Move ${name} ${dir}`,
+  }) as HTMLButtonElement;
 
-/** dnd-kit listens for the keys after a pick-up from a timer. */
-const tick = () =>
-  act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
-
-/** Space, arrows, Space: one keyboard move of the item `name` labels. */
-async function keyboardMove(
-  name: string,
-  key: "ArrowUp" | "ArrowDown",
-  times = 1,
-) {
-  const grip = screen.getByRole("button", { name });
-  grip.focus();
-  fireEvent.keyDown(grip, { key: " ", code: "Space" });
-  await tick();
-  for (let i = 0; i < times; i += 1) {
-    fireEvent.keyDown(grip, { key, code: key });
-    await tick();
-  }
-  fireEvent.keyDown(grip, { key: " ", code: "Space" });
-  await tick();
-}
-
-const capsule = () =>
-  screen.getByRole("button", { name: "Blocks clear below; drag to move" });
+/** The line's own row, found by its words. */
+const seam = () =>
+  screen.getByText("Blocks clear below").closest("li") as HTMLElement;
 const follows = (a: Element, b: Element) =>
   Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 
+/** What `Reorder` last told a screen reader. */
+const announced = () =>
+  document.querySelector(".sr-only[role=status]")?.textContent;
+
 beforeEach(() => {
-  layOutRows();
+  vi.mocked(toast).mockClear();
 });
 
 afterEach(() => {
@@ -214,15 +188,23 @@ describe("Statuses settings (T-712)", () => {
     );
   });
 
+  it("titles the page with one h1", async () => {
+    stubFetch();
+    await renderSection();
+    const heading = screen.getByRole("heading", { level: 1 });
+    expect(heading.textContent).toBe("Statuses");
+    expect(heading.className).toBe("font-heading text-title font-semibold");
+  });
+
   it("draws the line directly above the status it names", async () => {
     stubFetch();
     await renderSection();
     expect(
-      follows(screen.getByLabelText("edit status Ready to Ship"), capsule()),
+      follows(screen.getByLabelText("edit status Ready to Ship"), seam()),
     ).toBe(true);
-    expect(
-      follows(capsule(), screen.getByLabelText("edit status Shipped")),
-    ).toBe(true);
+    expect(follows(seam(), screen.getByLabelText("edit status Shipped"))).toBe(
+      true,
+    );
   });
 
   it("removes the line with ×, sending the order unchanged", async () => {
@@ -245,14 +227,47 @@ describe("Statuses settings (T-712)", () => {
     ).toBeTruthy();
   });
 
+  it("puts the line back where it was from the toast's Undo", async () => {
+    const calls = stubFetch();
+    await renderSection();
+    // A status moved after the line went: Undo keeps that order.
+    fireEvent.click(
+      screen.getByRole("button", { name: "Remove the block clear line" }),
+    );
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith(
+        "Block clear line removed",
+        expect.objectContaining({
+          action: expect.objectContaining({ label: "Undo" }),
+        }),
+      ),
+    );
+    fireEvent.click(moveButton("Backlog", "down"));
+    await waitFor(() => expect(writes(calls)).toHaveLength(2));
+    expect(bodyOf(writes(calls)[1])).toEqual({
+      ids: [2, 1, 3, 4, 5, 6, 7, 8],
+      block_clear_status_id: null,
+    });
+
+    const options = vi.mocked(toast).mock.calls[0]?.[1] as ExternalToast;
+    const action = options.action as Action;
+    action.onClick({} as Parameters<Action["onClick"]>[0]);
+    await waitFor(() => expect(writes(calls)).toHaveLength(3));
+    expect(bodyOf(writes(calls)[2])).toEqual({
+      ids: [2, 1, 3, 4, 5, 6, 7, 8],
+      block_clear_status_id: SHIPPED,
+    });
+    expect(
+      follows(seam(), await screen.findByLabelText("edit status Shipped")),
+    ).toBe(true);
+    // Only the removal offers an Undo.
+    expect(toast).toHaveBeenCalledTimes(1);
+  });
+
   it("with no line, draws one above the first closed status", async () => {
     const calls = stubFetch();
     await renderSection({ line: null });
-    expect(
-      screen.queryByRole("button", {
-        name: "Blocks clear below; drag to move",
-      }),
-    ).toBeNull();
+    expect(screen.queryByText("Blocks clear below")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Draw a line" }));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
     expect(bodyOf(writes(calls)[0])).toEqual({
@@ -261,10 +276,27 @@ describe("Statuses settings (T-712)", () => {
     });
   });
 
-  it("moves a status by keyboard in one request", async () => {
+  it("moves a status with its ↓ in one request, and says where it went", async () => {
     const calls = stubFetch();
     await renderSection();
-    await keyboardMove("Move Backlog", "ArrowDown");
+    fireEvent.click(moveButton("Backlog", "down"));
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
+    expect(bodyOf(writes(calls)[0])).toEqual({
+      ids: [2, 1, 3, 4, 5, 6, 7, 8],
+      block_clear_status_id: SHIPPED,
+    });
+    await waitFor(() => expect(announced()).toBe("Backlog, position 2 of 8."));
+  });
+
+  // The buttons and Alt+arrows go through the same `onMove` a drop does,
+  // so the press stands for all three: one move, one body.
+  it("sends the same body for Alt+↓ in the row as for its ↓", async () => {
+    const calls = stubFetch();
+    await renderSection();
+    fireEvent.keyDown(screen.getByLabelText("edit status Backlog"), {
+      key: "ArrowDown",
+      altKey: true,
+    });
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
     expect(bodyOf(writes(calls)[0])).toEqual({
       ids: [2, 1, 3, 4, 5, 6, 7, 8],
@@ -272,10 +304,26 @@ describe("Statuses settings (T-712)", () => {
     });
   });
 
+  it("says a status that crossed the line now clears blocks", async () => {
+    const calls = stubFetch();
+    await renderSection();
+    fireEvent.click(moveButton("Ready to Ship", "down"));
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
+    expect(bodyOf(writes(calls)[0])).toEqual({
+      ids: [1, 2, 3, 4, 5, 6, 7, 8],
+      block_clear_status_id: 5,
+    });
+    await waitFor(() =>
+      expect(announced()).toBe(
+        "Ready to Ship, position 5 of 8, clears blocks.",
+      ),
+    );
+  });
+
   it("moving the line's own status above it sends the order and the line together", async () => {
     const calls = stubFetch();
     await renderSection();
-    await keyboardMove("Move Shipped", "ArrowUp");
+    fireEvent.click(moveButton("Shipped", "up"));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
     expect(bodyOf(writes(calls)[0])).toEqual({
       ids: [1, 2, 3, 4, 5, 6, 7, 8],
@@ -283,15 +331,46 @@ describe("Statuses settings (T-712)", () => {
     });
   });
 
-  it("never drops the line below the last status", async () => {
+  it("moves the line with its own ↓, and says where blocks clear now", async () => {
     const calls = stubFetch();
     await renderSection({ line: DONE });
-    await keyboardMove("Blocks clear below; drag to move", "ArrowDown", 2);
+    fireEvent.click(moveButton("the block clear line", "down"));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
     expect(bodyOf(writes(calls)[0])).toEqual({
       ids: STATUSES.map((s) => s.id),
       block_clear_status_id: 8,
     });
+    await waitFor(() =>
+      expect(announced()).toBe("Blocks now clear from Invalid down."),
+    );
+  });
+
+  it("never lets the line below the last status", async () => {
+    stubFetch();
+    await renderSection({ line: 8 });
+    expect(moveButton("the block clear line", "down").disabled).toBe(true);
+    expect(moveButton("the block clear line", "up").disabled).toBe(false);
+    // Nor the last status over it, which would leave it last all the same.
+    expect(moveButton("Invalid", "up").disabled).toBe(true);
+    expect(moveButton("Done", "down").disabled).toBe(false);
+  });
+
+  it("holds still the row whose edits are not saved", async () => {
+    stubFetch();
+    await renderSection();
+    fireEvent.click(screen.getByLabelText("edit status Next"));
+    expect(moveButton("Next", "up").disabled).toBe(false);
+    expect(hasUnsavedWork()).toBe(false);
+    fireEvent.change(screen.getByLabelText("Name"), {
+      target: { value: "Up Next" },
+    });
+    expect(moveButton("Next", "up").disabled).toBe(true);
+    expect(moveButton("Next", "down").disabled).toBe(true);
+    expect(moveButton("Todo", "down").disabled).toBe(false);
+    expect(hasUnsavedWork()).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(moveButton("Next", "up").disabled).toBe(false);
+    expect(hasUnsavedWork()).toBe(false);
   });
 
   it("links each count to the status's issues, closed ones included", async () => {
@@ -326,8 +405,8 @@ describe("Statuses settings (T-712)", () => {
     const calls = stubFetch();
     await renderSection();
     fireEvent.click(screen.getByLabelText("edit status Next"));
-    fireEvent.click(screen.getByRole("button", { name: "Closed" }));
-    fireEvent.click(screen.getByRole("button", { name: "Excluded" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Closed" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Excluded" }));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(writes(calls)).toHaveLength(2));
     const patch = writes(calls).find((c) => c.method === "PATCH");
@@ -347,7 +426,7 @@ describe("Statuses settings (T-712)", () => {
     fireEvent.change(screen.getByLabelText("Name"), {
       target: { value: "Up Next" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Completed" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Completed" }));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() =>
       expect(error).toHaveBeenCalledWith("insights settings are busy"),
@@ -364,9 +443,7 @@ describe("Statuses settings (T-712)", () => {
     expect(screen.getByText("forecast")).toBeTruthy();
     for (const label of ["Remaining", "Completed", "Excluded"]) {
       expect(
-        screen
-          .getByRole("button", { name: label })
-          .getAttribute("aria-pressed"),
+        screen.getByRole("radio", { name: label }).getAttribute("aria-checked"),
       ).toBe("false");
     }
     fireEvent.click(
@@ -415,7 +492,7 @@ describe("Statuses settings (T-712)", () => {
     fireEvent.change(screen.getByLabelText("Name"), {
       target: { value: "Review" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Excluded" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Excluded" }));
     fireEvent.click(screen.getByRole("button", { name: "Create" }));
     await waitFor(() => expect(writes(calls)).toHaveLength(2));
     expect(writes(calls)[0]?.method).toBe("POST");
@@ -428,8 +505,12 @@ describe("Statuses settings (T-712)", () => {
 
   it("shows a read-only member the list without its controls", async () => {
     stubFetch();
-    await renderSection({ role: "writer" });
+    const view = await renderSection({ role: "writer" });
     expect(screen.queryByRole("button", { name: /^Move / })).toBeNull();
+    expect(
+      view.container.querySelector("[data-slot=reorder-handle]"),
+    ).toBeNull();
+    expect(view.container.querySelector("[data-slot=reorder]")).toBeNull();
     expect(
       screen.queryByRole("button", { name: "Remove the block clear line" }),
     ).toBeNull();
