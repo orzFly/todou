@@ -20,10 +20,16 @@ import {
   belowHeader,
   VIEWPORT_CHROME_EVENT,
 } from "@orz/ui/hooks/viewport-chrome";
+import {
+  PIERRE_HIGHLIGHTER,
+  PIERRE_THEME_TYPE,
+  redrawOnRemount,
+  usePierreSyntaxTheme,
+} from "@orz/ui-code";
 import type { SelectedLineRange } from "@pierre/diffs";
-// Imported directly rather than through the lazy wrapper in pierre.tsx: this
-// whole page is route-lazy, so pierre never reaches the main bundle through
-// it anyway (T-31).
+// Imported directly rather than through orz's lazy wrapper: this whole page is
+// route-lazy, so pierre never reaches the main bundle through it anyway
+// (T-31), and the wrapper carries no line annotations.
 // `File` is aliased: unqualified it would shadow the DOM global for the whole
 // module.
 import { MultiFileDiff, File as PierreFile } from "@pierre/diffs/react";
@@ -87,12 +93,6 @@ import {
   CommentHeaderMeta,
 } from "@/components/shared/comment-header-meta.tsx";
 import { issueTitleText } from "@/components/shared/issue-title.tsx";
-import {
-  PIERRE_HIGHLIGHTER,
-  PIERRE_THEME_TYPE,
-  redrawOnRemount,
-  useSyntaxTheme,
-} from "@/components/shared/pierre.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
 import {
   CompactIssueIdentity,
@@ -2713,10 +2713,10 @@ function AnnotatedFileDiff({
     () => ({ name: newPath, contents: newBody }),
     [newPath, newBody],
   );
-  const syntaxTheme = useSyntaxTheme();
+  const syntaxTheme = usePierreSyntaxTheme();
   const options = useMemo(
     () => ({
-      theme: syntaxTheme,
+      theme: syntaxTheme ?? undefined,
       themeType: PIERRE_THEME_TYPE,
       diffStyle: "unified" as const,
       overflow: wrap ? ("wrap" as const) : ("scroll" as const),
@@ -2791,19 +2791,24 @@ function AnnotatedFileDiff({
       }
       stickyTop={stickyTop}
     >
-      <MultiFileDiff<SpecCommentItem>
-        oldFile={oldFile}
-        newFile={newFile}
-        options={options}
-        lineAnnotations={lineAnnotations}
-        renderAnnotation={(annotation) => (
-          <DiffAnnotation
-            slug={slug}
-            issueNumber={issueNumber}
-            item={annotation.metadata}
-          />
-        )}
-      />
+      {/* Not before the reader's syntax theme is known to pierre: drawn
+          in pierre's own colours first, the whole file would be tokenized
+          twice. */}
+      {syntaxTheme !== null && (
+        <MultiFileDiff<SpecCommentItem>
+          oldFile={oldFile}
+          newFile={newFile}
+          options={options}
+          lineAnnotations={lineAnnotations}
+          renderAnnotation={(annotation) => (
+            <DiffAnnotation
+              slug={slug}
+              issueNumber={issueNumber}
+              item={annotation.metadata}
+            />
+          )}
+        />
+      )}
     </SpecStackFrame>
   );
 }
@@ -2841,10 +2846,10 @@ function SpecFileSource({
   wrap: boolean;
 }) {
   const file = useMemo(() => ({ name: path, contents: body }), [path, body]);
-  const syntaxTheme = useSyntaxTheme();
+  const syntaxTheme = usePierreSyntaxTheme();
   const options = useMemo(
     () => ({
-      theme: syntaxTheme,
+      theme: syntaxTheme ?? undefined,
       themeType: PIERRE_THEME_TYPE,
       overflow: wrap ? ("wrap" as const) : ("scroll" as const),
       preferredHighlighter: PIERRE_HIGHLIGHTER,
@@ -2892,6 +2897,8 @@ function SpecFileSource({
     [path, body, version, onStage, syntaxTheme, wrap],
   );
 
+  // As the diff: not before pierre knows the reader's syntax theme.
+  if (syntaxTheme === null) return null;
   return (
     <PierreFile<SpecCommentItem>
       file={file}

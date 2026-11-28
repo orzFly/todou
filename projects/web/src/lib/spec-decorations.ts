@@ -1,3 +1,4 @@
+import { bagWith, coalescedWordDiff } from "@orz/ui-code/word-diff";
 import { type AlignGroup, alignGroups } from "./group-align.ts";
 import type {
   Decorations,
@@ -28,7 +29,6 @@ import {
   predecessorPriorityOrder,
 } from "./spec-structure.ts";
 import { alignFrontmatter, alignTable } from "./table-align.ts";
-import { bagWith, coalescedWordDiff } from "./word-diff.ts";
 
 /** An annotation as the document sees it: which slice of source it covers. */
 export type AnchoredAnnotation = {

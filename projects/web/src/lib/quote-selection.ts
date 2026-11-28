@@ -1,4 +1,7 @@
-import { parseSourceLoc, SOURCE_LINE_ATTR } from "@/lib/rehype-source-lines.ts";
+import {
+  parseSourceLoc,
+  SOURCE_LINE_ATTR,
+} from "@orz/ui-markdown/lib/rehype-source-lines";
 
 /** The stamped block an endpoint sits in, or null where nothing stamped it. */
 function blockRangeOf(node: Node): { start: number; end: number } | null {

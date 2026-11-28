@@ -1,5 +1,5 @@
+import { parseMarkdown } from "@orz/ui-markdown/lib/markdown-processor";
 import type { AlignType, List, Nodes, Table, TableRow } from "mdast";
-import { parseMarkdown } from "./markdown-processor.ts";
 
 /** A half-open source span and what replaces it. */
 type Edit = { start: number; end: number; text: string };

@@ -1,13 +1,13 @@
+import { MARKDOWN_SYNTAX_PLUGINS } from "@orz/ui-markdown/lib/markdown-processor";
+import { rehypeDetails } from "@orz/ui-markdown/lib/rehype-details";
+import {
+  CODE_CONTENT_START_ATTR,
+  SOURCE_LINE_ATTR,
+} from "@orz/ui-markdown/lib/rehype-source-lines";
 import type { Element, Root, RootContent } from "hast";
 import remarkParse from "remark-parse";
 import remarkRehype from "remark-rehype";
 import { type PluggableList, unified } from "unified";
-import { MARKDOWN_SYNTAX_PLUGINS } from "./markdown-processor.ts";
-import { rehypeDetails } from "./rehype-details.ts";
-import {
-  CODE_CONTENT_START_ATTR,
-  SOURCE_LINE_ATTR,
-} from "./rehype-source-lines.ts";
 import type { SourceBlock } from "./spec-source-index.ts";
 
 /** The source identity shared with a structural block from `SegmentIndex`. */

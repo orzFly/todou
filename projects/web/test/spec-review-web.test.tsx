@@ -1,3 +1,7 @@
+import {
+  parseSourceLoc,
+  rehypeSourceLines,
+} from "@orz/ui-markdown/lib/rehype-source-lines";
 import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   act,
@@ -21,10 +25,6 @@ import {
 } from "../src/components/spec/annotated-markdown.tsx";
 import { ReviewSubmitDialog } from "../src/components/spec/review-submit.tsx";
 import { SpecCommentAnchorCard } from "../src/components/timeline/spec-comment-card.tsx";
-import {
-  parseSourceLoc,
-  rehypeSourceLines,
-} from "../src/lib/rehype-source-lines.ts";
 import { useSpecReviewDrafts } from "../src/lib/spec-drafts.ts";
 import { buildSegmentIndex } from "../src/lib/spec-source-index.ts";
 import { cmGetValue, cmPressKey, cmSetValue } from "./cm.ts";
