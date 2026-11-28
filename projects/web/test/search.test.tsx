@@ -641,6 +641,27 @@ describe("SearchBox · the jump offer", () => {
     );
   });
 
+  it("searches for the ref as text when the reader clicks the search row", async () => {
+    const client = seedBox();
+    client.setQueryData(
+      issueRefQuery("todou", 141).queryKey,
+      refItem(141, "全文搜索"),
+    );
+    const utils = renderBox(client);
+    await typeInto(utils, "T-141");
+    await waitFor(() => expect(optionsOf(utils.container)).toHaveLength(2));
+    const search = optionsOf(utils.container)[1] as HTMLElement;
+    expect(search.textContent).toBe("Search for “T-141”");
+
+    fireEvent.click(search);
+    await waitFor(() =>
+      expect(utils.where()).toEqual({
+        pathname: "/projects/todou/search",
+        search: { q: "T-141" },
+      }),
+    );
+  });
+
   it("takes nothing back off the list once ArrowUp leaves the first row", async () => {
     const client = seedBox();
     client.setQueryData(

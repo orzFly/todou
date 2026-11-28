@@ -4,6 +4,7 @@ import { Kbd } from "@orz/ui/components/kbd";
 import {
   type OptionProps,
   QueryBox,
+  type QuerySubmission,
   type RowSource,
   type ValueRowContent,
 } from "@orz/ui/components/query-box";
@@ -329,44 +330,42 @@ export function SearchBox({
     el?.select();
   });
 
-  /**
-   * Whether the submit about to arrive asked for a plain search rather than
-   * a lookup: the reader picked the search row, or Escape had hidden the
-   * offer — hiding it has to mean something, so Enter then does the plain
-   * thing rather than chasing a jump nobody can see. `onSubmit` below hands
-   * `submit` only the row and whether it came from history, so both arrive
-   * as "nothing chosen", as an Enter with nothing highlighted does, and the
-   * box notes which it was on the way in. `QueryBox` now says which itself
-   * (orzui UI-289); T-828 moves to that.
-   */
-  const plain = useRef(false);
-
   const decide = async (
     query: string,
-    chosen: BoxRow | undefined,
-    fromHistory: boolean,
+    submission: QuerySubmission<BoxRow>,
   ): Promise<Destination> => {
     // Searched before, and searched again as it was.
-    if (fromHistory) return { to: "search", q: query };
-    if (chosen?.kind === "external") {
-      return { to: "external", href: chosen.href };
-    }
+    if (submission.from === "history") return { to: "search", q: query };
+    // The search row asks for exactly what was typed. So does Enter once
+    // Escape has hidden the offer: hiding it has to mean something, and a
+    // jump nobody could see coming is not what the reader asked for.
     if (
-      chosen?.kind === "issue" &&
-      chosen.state === "ready" &&
-      chosen.commentId === undefined
+      submission.from === "submit-row" ||
+      (submission.from === "input" && !submission.panelOpen)
     ) {
-      return { to: "card", target: chosen };
-    }
-    if (chosen?.kind === "project") return { to: "project", slug: chosen.slug };
-    if (chosen?.kind === "project-issue") {
-      return {
-        to: "card",
-        target: { slug: chosen.slug, number: chosen.number },
-      };
-    }
-    if (chosen === undefined && plain.current) {
       return { to: "search", q: query };
+    }
+    if (submission.from === "row") {
+      const chosen = submission.row;
+      if (chosen.kind === "external") {
+        return { to: "external", href: chosen.href };
+      }
+      if (
+        chosen.kind === "issue" &&
+        chosen.state === "ready" &&
+        chosen.commentId === undefined
+      ) {
+        return { to: "card", target: chosen };
+      }
+      if (chosen.kind === "project") {
+        return { to: "project", slug: chosen.slug };
+      }
+      if (chosen.kind === "project-issue") {
+        return {
+          to: "card",
+          target: { slug: chosen.slug, number: chosen.number },
+        };
+      }
     }
     if (hasQualifier(query)) return { to: "search", q: query };
     // A selected comment still needs current confirmation: invalidation can
@@ -387,20 +386,14 @@ export function SearchBox({
     return { to: "search", q: query };
   };
 
-  const submit = async (
-    query: string,
-    chosen: BoxRow | undefined,
-    fromHistory: boolean,
-  ) => {
+  const submit = async (query: string, submission: QuerySubmission<BoxRow>) => {
     // The search row of an empty box: the search page itself, where the
     // syntax help is. Nothing was searched, so nothing is remembered.
     if (query === "") {
-      plain.current = false;
       navigate({ to: "/projects/$slug/search", params: { slug } });
       return;
     }
-    const destination = await decide(query, chosen, fromHistory);
-    plain.current = false;
+    const destination = await decide(query, submission);
     if (destination.to === "search") {
       history.record(destination.q);
       navigate({
@@ -447,13 +440,11 @@ export function SearchBox({
    * any click on a link that opens elsewhere, is the browser's, and the panel
    * stays as it was for the reader stacking tabs.
    */
-  const follow =
-    (option: OptionProps, before?: () => void) => (e: React.MouseEvent) => {
-      if (!isPlainClick(e)) return;
-      e.preventDefault();
-      before?.();
-      option.onClick();
-    };
+  const follow = (option: OptionProps) => (e: React.MouseEvent) => {
+    if (!isPlainClick(e)) return;
+    e.preventDefault();
+    option.onClick();
+  };
 
   const jumpSource: RowSource<BoxRow> = {
     id: "jump",
@@ -642,10 +633,7 @@ export function SearchBox({
         params={{ slug }}
         search={blank ? {} : { q: query }}
         {...option}
-        data-submit-row=""
-        onClick={follow(option, () => {
-          plain.current = true;
-        })}
+        onClick={follow(option)}
       >
         {blank ? (
           <ArrowRightIcon className={ICON} aria-hidden />
@@ -698,11 +686,7 @@ export function SearchBox({
           );
         }}
         onSubmit={(query, submission) => {
-          void submit(
-            query,
-            submission.from === "row" ? submission.row : undefined,
-            submission.from === "history",
-          );
+          void submit(query, submission);
         }}
         onOpenChange={setOpen}
         sources={[jumpSource, projectRefSource]}
@@ -744,20 +728,6 @@ export function SearchBox({
           onSelect: readCaret,
           onKeyUp: readCaret,
           onClick: readCaret,
-          onKeyDown: (e) => {
-            if (
-              e.key !== "Enter" ||
-              e.nativeEvent.isComposing ||
-              e.keyCode === 229
-            ) {
-              return;
-            }
-            plain.current =
-              !open ||
-              slot.current?.querySelector(
-                '[data-submit-row][aria-selected="true"]',
-              ) != null;
-          },
         }}
       />
       {/* Where `/` would take the reader, on a box nobody is in. A touch
