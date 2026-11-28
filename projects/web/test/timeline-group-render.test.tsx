@@ -392,6 +392,17 @@ function memberClient(): QueryClient {
   return client;
 }
 
+/**
+ * Whether `el` sits in a group drawn as having changed nothing: the group
+ * takes its foreground away, so everything in it reads in the muted colour.
+ */
+const dimmed = (el: Element) =>
+  el.closest("[data-testid='event-group']")?.hasAttribute("data-dim") ===
+    true &&
+  (el.closest("[data-dim]")?.className ?? "").includes(
+    "[--foreground:var(--muted-foreground)]",
+  );
+
 describe("EventGroup", () => {
   it("summarizes a mixed labels run GitHub-style", async () => {
     const { findByTestId, getByTitle, getAllByTitle } = renderWithProviders(
@@ -453,7 +464,7 @@ describe("EventGroup", () => {
     );
     await findByTestId("event-group");
     const summary = getByTitle("moved Todo → In Progress");
-    expect(summary.className).not.toContain("text-muted-foreground/60");
+    expect(dimmed(summary)).toBe(false);
   });
 
   it("prints a noop chain in full, dimmed", async () => {
@@ -480,7 +491,7 @@ describe("EventGroup", () => {
     const summary = getByTitle(
       "moved In Progress → Ready to Ship → In Progress",
     );
-    expect(summary.className).toContain("text-muted-foreground/60");
+    expect(dimmed(summary)).toBe(true);
   });
 
   // A sub-row is now a sentence around a chip, so its plain-text mirror
@@ -1045,7 +1056,7 @@ describe("EventGroup", () => {
     const summary = getByTitle(
       "assigned Claude Agent · unassigned Claude Agent",
     );
-    expect(summary.className).toContain("text-muted-foreground/60");
+    expect(dimmed(summary)).toBe(true);
   });
 
   it("takes the header icon from the summary, not the first event", async () => {
@@ -1837,13 +1848,12 @@ describe("block groups (T-598)", () => {
       );
       const group = await findByTestId("event-group");
       expect(group.textContent?.split(verb)).toHaveLength(2);
-      expect(container.querySelector("ul")?.className).toContain(
-        "text-muted-foreground/60",
-      );
+      // The whole group, rows and headline alike.
+      expect(dimmed(container.querySelector("ul") as Element)).toBe(true);
       const headline = [...group.querySelectorAll("span")].find(
         (span) => span.textContent === verb,
       );
-      expect(headline?.className).toContain("text-muted-foreground/60");
+      expect(dimmed(headline as Element)).toBe(true);
       expect(group.querySelector('[data-testid="fold-toggle"]')).toBeNull();
     });
 

@@ -1,5 +1,3 @@
-import { cn } from "@orz/ui";
-import { Timestamp } from "@orz/ui/components/timestamp";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
@@ -25,6 +23,8 @@ import {
   CirclePlayIcon,
   CircleSlashIcon,
   FileCheck2Icon,
+  FileTextIcon,
+  FileX2Icon,
   LinkIcon,
   ListChecksIcon,
   LogInIcon,
@@ -50,12 +50,12 @@ import { specCommentsQuery } from "@/api/spec.ts";
 import { AttachmentEventLink } from "@/components/issue/attachment-list.tsx";
 import { LabelChip } from "@/components/issue/label-chip.tsx";
 import { StatusPill } from "@/components/issue/status-pill.tsx";
-import { AgentContextBadge } from "@/components/shared/agent-badge.tsx";
 import { IssueLink } from "@/components/shared/issue-link.tsx";
 import { NO_TITLE } from "@/components/shared/issue-title.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
 import { SpecAnnotationHoverCard } from "@/components/shared/spec-annotation-hover-card.tsx";
 import { UserChip } from "@/components/shared/user-chip.tsx";
+import { EventHeadRow } from "@/components/timeline/event-head-row.tsx";
 import {
   type EventEntities,
   resolveLabel,
@@ -66,13 +66,9 @@ import {
 import { type RefConfig, splitIssueRefs } from "@/lib/issue-refs.ts";
 import type { ReturnLinkState } from "@/lib/return-view-history.ts";
 import { commentAnchor, eventAnchor } from "@/lib/timeline-anchors.ts";
-import {
-  TIMELINE_ROW_NARROW,
-  TIMELINE_TIME_NARROW,
-} from "@/lib/timeline-time.ts";
 
 /** Entity emphasis inside an event sentence, one notch below the actor's. */
-export const IN_SENTENCE = "font-medium text-foreground/75";
+export const IN_SENTENCE = "font-medium text-foreground";
 
 export type EventRenderContext = {
   /** Enables #N → issue link rendering; omit where there is no project. */
@@ -218,7 +214,7 @@ function annotationRow(
     node: (
       // Clip text leaves only: the icon and hover trigger keep their full boxes.
       <span className="flex min-w-0 items-center gap-2">
-        <MessageSquareTextIcon className="size-3.5 shrink-0 text-muted-foreground/70" />
+        <MessageSquareTextIcon className="size-3.5 shrink-0 text-muted-foreground" />
         {item === undefined ? (
           link
         ) : (
@@ -231,7 +227,7 @@ function annotationRow(
           </SpecAnnotationHoverCard>
         )}
         {snippet !== null && (
-          <span className="min-w-0 truncate text-muted-foreground/70">
+          <span className="min-w-0 truncate text-muted-foreground">
             “{snippet}”
           </span>
         )}
@@ -331,7 +327,7 @@ export function renderEvent(
         node: (
           <>
             {"renamed "}
-            <span className="text-muted-foreground/60 line-through">
+            <span className="text-muted-foreground line-through">
               {from === "" ? untitled : seg(from)}
             </span>{" "}
             {to === "" ? (
@@ -829,7 +825,9 @@ export const ICONS: Record<TimelineEvent["event_type"], ReactNode> = {
   question_withdrawn: <CirclePauseIcon className="size-3.5" />,
   spec_pushed: <BookOpenTextIcon className="size-3.5" />,
   spec_withdrawn: <CirclePauseIcon className="size-3.5" />,
-  spec_review: <FileCheck2Icon className="size-3.5 text-warning" />,
+  // Drawn per verdict by `iconForEvent`; this is the one an unknown verdict
+  // falls back to.
+  spec_review: <FileTextIcon className="size-3.5 text-muted-foreground" />,
   spec_comments_resolved: <CheckIcon className="size-3.5 text-success" />,
   deleted: <Trash2Icon className="size-3.5 text-destructive" />,
   restored: <ArchiveRestoreIcon className="size-3.5" />,
@@ -841,8 +839,34 @@ export const ICONS: Record<TimelineEvent["event_type"], ReactNode> = {
   block_reblocked: <CirclePauseIcon className="size-3.5" />,
 };
 
-export function iconForEvent(eventType: string): ReactNode {
-  return enumLookup(ICONS, eventType, () => UNKNOWN_EVENT_ICON, "event_type");
+/**
+ * A review's verdict, told apart at a glance: approving, sending back and
+ * only commenting were one amber icon, and a reader had to read every
+ * sentence to find the one that sent the spec back.
+ */
+const REVIEW_ICONS: Record<SpecReviewVerdict, ReactNode> = {
+  approve: <FileCheck2Icon className="size-3.5 text-success" />,
+  request_changes: <FileX2Icon className="size-3.5 text-destructive" />,
+  comment: <FileTextIcon className="size-3.5 text-muted-foreground" />,
+};
+
+export function iconForEvent(
+  event: Pick<TimelineEvent, "event_type" | "payload">,
+): ReactNode {
+  if (event.event_type === "spec_review") {
+    return enumLookup(
+      REVIEW_ICONS,
+      enumValue(event.payload.verdict, "review verdict"),
+      () => REVIEW_ICONS.comment,
+      "verdict",
+    );
+  }
+  return enumLookup(
+    ICONS,
+    event.event_type,
+    () => UNKNOWN_EVENT_ICON,
+    "event_type",
+  );
 }
 
 /**
@@ -894,69 +918,23 @@ export function EventRow({
 }) {
   const ctx = useEventRenderContext(slug, issueNumber);
   const { node, text } = renderEvent(event, ctx);
-  // Below sm the row is plain inline flow — the whole event wraps like a
-  // sentence (GitHub mobile), because truncate + title tooltip is unreadable
-  // without hover. From sm up it keeps the T-25 single-line grid. The {" "}
-  // separators only exist for the inline mode: whitespace-only flex items
-  // are never rendered, so the sm layout still spaces purely via gap.
   return (
-    <div
+    <EventHeadRow
       id={eventAnchor(event.id)}
-      className={cn(
-        "py-1.5 pl-1 text-sm text-muted-foreground sm:flex sm:items-baseline sm:gap-2",
-        TIMELINE_ROW_NARROW,
-      )}
+      icon={iconForEvent(event)}
+      actor={
+        hideActor ? null : { user: event.actor, context: event.agent_context }
+      }
+      summary={text}
+      time={{
+        at: event.created_at,
+        link:
+          slug !== undefined && issueNumber !== undefined
+            ? { slug, issueNumber, hash: eventAnchor(event.id) }
+            : undefined,
+      }}
     >
-      {/* Text aligns on its baseline; icons and controls center independently. */}
-      <span className="inline-flex shrink-0 align-middle text-muted-foreground/70 sm:self-center">
-        {iconForEvent(event.event_type)}
-      </span>{" "}
-      {!hideActor && (
-        <>
-          <UserChip
-            user={event.actor}
-            nameClassName="font-medium text-foreground/80"
-          />{" "}
-          <AgentContextBadge
-            context={event.agent_context}
-            className="align-middle sm:self-center"
-          />{" "}
-        </>
-      )}
-      {/* The padding/negative-margin pair buys vertical room inside the
-          clipping box — a UserChip's bot badge is positioned outside its
-          line box, and truncate's overflow:hidden would shear it off —
-          while leaving the row exactly as tall as before. */}
-      <span
-        className="min-w-0 flex-1 wrap-anywhere sm:-my-1 sm:truncate sm:py-1"
-        title={text}
-      >
-        {node}
-      </span>{" "}
-      {slug !== undefined && issueNumber !== undefined ? (
-        <Link
-          to="/projects/$slug/issues/$number"
-          params={{ slug, number: String(issueNumber) }}
-          hash={eventAnchor(event.id)}
-          hashScrollIntoView={false}
-          state={ctx.returnState}
-          className={cn(
-            "shrink-0 text-xs whitespace-nowrap text-muted-foreground/70 hover:underline",
-            TIMELINE_TIME_NARROW,
-          )}
-        >
-          <Timestamp value={event.created_at} />
-        </Link>
-      ) : (
-        <span
-          className={cn(
-            "shrink-0 text-xs whitespace-nowrap text-muted-foreground/70",
-            TIMELINE_TIME_NARROW,
-          )}
-        >
-          <Timestamp value={event.created_at} />
-        </span>
-      )}
-    </div>
+      {node}
+    </EventHeadRow>
   );
 }

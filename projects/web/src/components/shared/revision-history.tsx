@@ -158,7 +158,7 @@ function KeyedRevisionHistory({
                   >
                     <UserChip
                       user={revision.actor}
-                      nameClassName="font-medium text-foreground/80"
+                      nameClassName="font-medium text-foreground"
                       link={false}
                     />
                     <AgentContextBadge

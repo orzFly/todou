@@ -1,0 +1,185 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import type { TimelineEvent, UserRef } from "@todou/shared";
+import { useEffect } from "react";
+import { describe, expect, it } from "vitest";
+import { EventGroup } from "../src/components/timeline/event-group.tsx";
+import { EventHeadRow } from "../src/components/timeline/event-head-row.tsx";
+import { EventRow } from "../src/components/timeline/event-row.tsx";
+import { RevealAllEye } from "../src/components/timeline/reveal-all-eye.tsx";
+import {
+  RevealedRunsProvider,
+  useRevealedRuns,
+} from "../src/components/timeline/revealed-runs.tsx";
+import { renderWithProviders } from "./render.tsx";
+
+const bot: UserRef = {
+  id: 2,
+  login: "bot-one",
+  display_name: "Bot One",
+  kind: "machine",
+  avatar_url: null,
+  owner: null,
+};
+
+let nextId = 1;
+const event = (overrides: Partial<TimelineEvent>): TimelineEvent => ({
+  type: "event",
+  id: nextId++,
+  event_type: "closed",
+  actor: bot,
+  payload: {},
+  created_at: "2026-08-13T12:00:00.000Z",
+  agent_context: { agent: "claude-code", model: "claude-opus-5" },
+  ...overrides,
+});
+
+const review = (verdict: string) =>
+  event({
+    event_type: "spec_review",
+    payload: { verdict, version: 2, annotation_count: 0 },
+  });
+
+/** The `svg` an event row leads with. */
+async function iconOf(ev: TimelineEvent) {
+  const view = renderWithProviders(
+    <EventRow event={ev} slug="p" issueNumber={1} />,
+  );
+  const row = await waitFor(() => {
+    const found = view.container.querySelector(`#event-${ev.id}`);
+    expect(found).not.toBeNull();
+    return found as HTMLElement;
+  });
+  const svg = row.querySelector("svg");
+  expect(svg).not.toBeNull();
+  const classes = svg?.getAttribute("class") ?? "";
+  view.unmount();
+  return classes;
+}
+
+describe("a spec review's icon", () => {
+  // One amber icon used to stand for all three, so a reader had to read
+  // every sentence to find the review that sent the spec back.
+  it.each([
+    ["approve", "lucide-file-check", "text-success"],
+    ["request_changes", "lucide-file-x", "text-destructive"],
+    ["comment", "lucide-file-text", "text-muted-foreground"],
+  ])("tells %s apart by icon and colour", async (verdict, icon, colour) => {
+    const classes = await iconOf(review(verdict));
+    expect(classes).toContain(icon);
+    expect(classes).toContain(colour);
+  });
+
+  it("gives a verdict from a newer server the comment-only face", async () => {
+    const classes = await iconOf(review("abstain"));
+    expect(classes).toContain("lucide-file-text");
+    expect(classes).toContain("text-muted-foreground");
+  });
+});
+
+describe("EventHeadRow", () => {
+  it("draws no person and no badge where the group's header named them", async () => {
+    renderWithProviders(
+      <EventHeadRow
+        icon={<span data-testid="icon" />}
+        actor={null}
+        time={{ at: "2026-08-13T12:00:00.000Z" }}
+      >
+        closed this
+      </EventHeadRow>,
+    );
+    const icon = await screen.findByTestId("icon");
+    const row = icon.closest("[data-slot='event-head-row']") as HTMLElement;
+    expect(row).not.toBeNull();
+    expect(row.querySelector("a[href^='/users/']")).toBeNull();
+    expect(row.querySelector("[data-testid='agent-context-badge']")).toBeNull();
+    expect(row.textContent).toContain("closed this");
+  });
+
+  it("names the actor and their harness otherwise", async () => {
+    renderWithProviders(
+      <EventHeadRow
+        icon={<span data-testid="icon" />}
+        actor={{ user: bot, context: { agent: "codex", model: "gpt-6" } }}
+        time={{ at: "2026-08-13T12:00:00.000Z" }}
+      >
+        closed this
+      </EventHeadRow>,
+    );
+    const icon = await screen.findByTestId("icon");
+    const row = icon.closest("[data-slot='event-head-row']") as HTMLElement;
+    expect(row.querySelector("a[href='/users/bot-one']")).not.toBeNull();
+    expect(
+      row.querySelector("[data-testid='agent-context-badge']"),
+    ).not.toBeNull();
+  });
+
+  it("is the head of a single event and of a collapsed group alike", async () => {
+    // A row that drew its own head again would drift from the group's the
+    // first time either was edited, which is what three copies of it did.
+    const single = event({ event_type: "closed" });
+    const view = renderWithProviders(
+      <>
+        <EventRow event={single} slug="p" issueNumber={1} />
+        <EventGroup
+          family="labels"
+          events={[
+            event({
+              event_type: "label_added",
+              payload: { label: { id: 1, name: "bug", color: "#f00" } },
+            }),
+            event({
+              event_type: "label_added",
+              payload: { label: { id: 2, name: "ui", color: "#0f0" } },
+            }),
+          ]}
+          slug="p"
+          issueNumber={1}
+        />
+      </>,
+    );
+    const heads = await waitFor(() => {
+      const found = [
+        ...view.container.querySelectorAll<HTMLElement>(
+          "[data-slot='event-head-row']",
+        ),
+      ];
+      expect(found).toHaveLength(2);
+      return found;
+    });
+    const [row, group] = heads;
+    expect(row.id).toBe(`event-${single.id}`);
+    expect(row.className).toBe(group.className);
+    // Icon, actor, badge, sentence, toggle (the group's), time: the parts the
+    // two share come in the same order and wear the same classes.
+    const shape = (head: HTMLElement) =>
+      [...head.children]
+        .filter(
+          (child) => child.getAttribute("data-testid") !== "event-group-toggle",
+        )
+        .map((child) => `${child.tagName}.${child.getAttribute("class")}`);
+    expect(shape(row).length).toBeGreaterThanOrEqual(4);
+    expect(shape(row)[0]).toBe(shape(group)[0]);
+    expect(shape(row).at(-1)).toBe(shape(group).at(-1));
+  });
+});
+
+describe("the title bar's eye", () => {
+  function Hidden({ count }: { count: number }) {
+    const { reportHidden } = useRevealedRuns();
+    useEffect(() => reportHidden(count), [count, reportHidden]);
+    return null;
+  }
+
+  it("is named for what it does, not by its count alone", async () => {
+    render(
+      <RevealedRunsProvider card="p/1">
+        <Hidden count={3} />
+        <RevealAllEye />
+      </RevealedRunsProvider>,
+    );
+    const eye = await screen.findByRole("button", {
+      name: "Reveal 3 hidden comments",
+    });
+    expect(eye.getAttribute("data-slot")).toBe("button");
+  });
+});

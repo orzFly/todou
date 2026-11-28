@@ -163,7 +163,7 @@ describe("renderEvent text mirror", () => {
     expect(renderEvent(event, BARE_CTX).text).toBe(
       "logged an unknown event: future_event",
     );
-    expect(iconForEvent("future_event")).toBeTruthy();
+    expect(iconForEvent(event)).toBeTruthy();
   });
 
   it("keeps master's spec_withdrawn event recognized after integration", () => {
@@ -180,7 +180,7 @@ describe("renderEvent text mirror", () => {
     (value) => {
       const type = value as TimelineEvent["event_type"];
       expect(() => renderEvent(eventOf(type, {}), BARE_CTX)).toThrow(TypeError);
-      expect(() => iconForEvent(type)).toThrow(TypeError);
+      expect(() => iconForEvent(eventOf(type, {}))).toThrow(TypeError);
     },
   );
   it("covers the GitHub-style action vocabulary", () => {

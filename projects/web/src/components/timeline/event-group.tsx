@@ -1,6 +1,5 @@
 import { cn } from "@orz/ui";
-import { Timestamp } from "@orz/ui/components/timestamp";
-import { Link } from "@tanstack/react-router";
+import { Button } from "@orz/ui/components/button";
 import type { Label, TimelineEvent } from "@todou/shared";
 import {
   ChevronDownIcon,
@@ -15,9 +14,8 @@ import {
 } from "@/components/issue/attachment-list.tsx";
 import { LabelChips } from "@/components/issue/label-chip.tsx";
 import { StatusPill } from "@/components/issue/status-pill.tsx";
-import { AgentContextBadge } from "@/components/shared/agent-badge.tsx";
-import { useReturnLinkState } from "@/components/shared/return-context.tsx";
 import { UserChip } from "@/components/shared/user-chip.tsx";
+import { EventHeadRow } from "@/components/timeline/event-head-row.tsx";
 import {
   blockEnd,
   blockVerb,
@@ -47,10 +45,46 @@ import {
   useEventEntities,
 } from "@/components/timeline/use-event-entities.ts";
 import { eventAnchor } from "@/lib/timeline-anchors.ts";
-import {
-  TIMELINE_ROW_NARROW,
-  TIMELINE_TIME_NARROW,
-} from "@/lib/timeline-time.ts";
+
+/**
+ * A group that changed nothing — a status chain back where it started, an
+ * assignment undone. Every part of it reads in the muted colour, the actor's
+ * name and the sentence's emphasis included, rather than fading the muted
+ * text further: faded muted text fell to about 2.5:1 against the page.
+ */
+const DIM = "[--foreground:var(--muted-foreground)]";
+
+/**
+ * Opens and closes what a group header holds: its rows, its folded
+ * references, its hidden spec comments. A button, with the chevron saying
+ * which way it goes, sized and given its touch target by orz.
+ */
+function GroupToggle({
+  open,
+  onToggle,
+  testId,
+  children,
+}: {
+  open: boolean;
+  onToggle?: () => void;
+  testId: string;
+  children: ReactNode;
+}) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="xs"
+      aria-expanded={open}
+      onClick={onToggle}
+      className="-my-1 font-normal text-muted-foreground align-middle sm:my-0 sm:self-center"
+      data-testid={testId}
+    >
+      {children}
+      {open ? <ChevronDownIcon /> : <ChevronRightIcon />}
+    </Button>
+  );
+}
 
 type ListRow = {
   key: string | number;
@@ -369,52 +403,27 @@ function ListGroup({
    */
   rows: ListRow[];
 }) {
-  const returnState = useReturnLinkState();
   const first = events[0];
   if (!first) return null;
-  const faded = dim ? "text-muted-foreground/60" : undefined;
 
   return (
-    <div data-testid="event-group">
-      <div
-        className={cn(
-          "py-1.5 pl-1 text-sm text-muted-foreground sm:flex sm:items-baseline sm:gap-2",
-          TIMELINE_ROW_NARROW,
-        )}
+    <div
+      data-testid="event-group"
+      data-dim={dim ? "" : undefined}
+      className={cn(dim && DIM)}
+    >
+      <EventHeadRow
+        icon={iconForEvent(first)}
+        actor={{ user: first.actor, context: first.agent_context }}
+        toggle={toggle || undefined}
+        time={{
+          at: first.created_at,
+          link: { slug, issueNumber, hash: eventAnchor(first.id) },
+        }}
       >
-        <span
-          className={cn(
-            "inline-flex shrink-0 align-middle text-muted-foreground/70 sm:self-center",
-            faded,
-          )}
-        >
-          {iconForEvent(first.event_type)}
-        </span>{" "}
-        <UserChip
-          user={first.actor}
-          nameClassName="font-medium text-foreground/80"
-        />{" "}
-        <AgentContextBadge
-          context={first.agent_context}
-          className="align-middle sm:self-center"
-        />{" "}
-        <span className={cn("min-w-0 flex-1", faded)}>{headline}</span>{" "}
-        {toggle && <>{toggle} </>}
-        <Link
-          to="/projects/$slug/issues/$number"
-          params={{ slug, number: String(issueNumber) }}
-          hash={eventAnchor(first.id)}
-          hashScrollIntoView={false}
-          state={returnState}
-          className={cn(
-            "shrink-0 text-xs whitespace-nowrap text-muted-foreground/70 hover:underline",
-            TIMELINE_TIME_NARROW,
-          )}
-        >
-          <Timestamp value={first.created_at} />
-        </Link>
-      </div>
-      <ul className={cn("ml-7 text-sm text-muted-foreground", faded)}>
+        {headline}
+      </EventHeadRow>
+      <ul className="ml-7 text-ui text-muted-foreground">
         {rows.map((row) => (
           <li
             key={row.key}
@@ -590,20 +599,13 @@ function FoldToggle({
     .filter(Boolean)
     .join(" · ");
   return (
-    <button
-      type="button"
-      aria-expanded={folded.expanded}
-      onClick={onToggle}
-      className="inline-flex shrink-0 items-center gap-0.5 text-xs whitespace-nowrap text-muted-foreground/70 hover:text-foreground hover:underline sm:self-center"
-      data-testid="fold-toggle"
+    <GroupToggle
+      open={folded.expanded}
+      onToggle={onToggle}
+      testId="fold-toggle"
     >
       {label}
-      {folded.expanded ? (
-        <ChevronDownIcon className="size-3" />
-      ) : (
-        <ChevronRightIcon className="size-3" />
-      )}
-    </button>
+    </GroupToggle>
   );
 }
 
@@ -772,20 +774,13 @@ function SpecResolvedGroup({
     rows.push({
       key: "hidden",
       node: (
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={() => setOpen((v) => !v)}
-          className="inline-flex items-center gap-0.5 text-muted-foreground/70 hover:text-foreground hover:underline"
-          data-testid="spec-hidden-toggle"
+        <GroupToggle
+          open={open}
+          onToggle={() => setOpen((v) => !v)}
+          testId="spec-hidden-toggle"
         >
           {hidden.length} hidden comment{hidden.length === 1 ? "" : "s"}
-          {open ? (
-            <ChevronDownIcon className="size-3" />
-          ) : (
-            <ChevronRightIcon className="size-3" />
-          )}
-        </button>
+        </GroupToggle>
       ),
     });
     if (open) rows.push(...hidden);
@@ -837,77 +832,38 @@ function CollapsedGroup({
   }, [anchorInside]);
 
   const entities = useEventEntities(slug);
-  const returnState = useReturnLinkState();
 
   const first = events[0];
   if (!first) return null;
 
   const summary = summarize(family, events, entities);
-  const dim = summary.dim ? "text-muted-foreground/60" : undefined;
 
   return (
-    <div data-testid="event-group">
-      <div
-        className={cn(
-          "py-1.5 pl-1 text-sm text-muted-foreground sm:flex sm:items-baseline sm:gap-2",
-          TIMELINE_ROW_NARROW,
-        )}
+    <div
+      data-testid="event-group"
+      data-dim={summary.dim ? "" : undefined}
+      className={cn(summary.dim && DIM)}
+    >
+      <EventHeadRow
+        icon={summary.icon ?? iconForEvent(first)}
+        actor={{ user: first.actor, context: first.agent_context }}
+        summary={summary.text}
+        toggle={
+          <GroupToggle
+            open={open}
+            onToggle={() => setOpen((v) => !v)}
+            testId="event-group-toggle"
+          >
+            {events.length} items
+          </GroupToggle>
+        }
+        time={{
+          at: first.created_at,
+          link: { slug, issueNumber, hash: eventAnchor(first.id) },
+        }}
       >
-        <span
-          className={cn(
-            "inline-flex shrink-0 align-middle text-muted-foreground/70 sm:self-center",
-            dim,
-          )}
-        >
-          {summary.icon ?? iconForEvent(first.event_type)}
-        </span>{" "}
-        <UserChip
-          user={first.actor}
-          nameClassName="font-medium text-foreground/80"
-        />{" "}
-        <AgentContextBadge
-          context={first.agent_context}
-          className="align-middle sm:self-center"
-        />{" "}
-        {/* The same pair the event row's summary span carries: a UserChip's
-            bot badge is drawn outside its line box, and truncate's
-            overflow:hidden shears 4px off it unless the clipping box is given
-            that room back. The negative margin hands the row its original
-            height again. */}
-        <span
-          className={cn("min-w-0 flex-1 sm:-my-1 sm:truncate sm:py-1", dim)}
-          title={summary.text}
-        >
-          {summary.node}
-        </span>{" "}
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={() => setOpen((v) => !v)}
-          className="inline-flex shrink-0 items-center gap-0.5 text-xs whitespace-nowrap text-muted-foreground/70 hover:text-foreground hover:underline sm:self-center"
-          data-testid="event-group-toggle"
-        >
-          {events.length} items
-          {open ? (
-            <ChevronDownIcon className="size-3" />
-          ) : (
-            <ChevronRightIcon className="size-3" />
-          )}
-        </button>{" "}
-        <Link
-          to="/projects/$slug/issues/$number"
-          params={{ slug, number: String(issueNumber) }}
-          hash={eventAnchor(first.id)}
-          hashScrollIntoView={false}
-          state={returnState}
-          className={cn(
-            "shrink-0 text-xs whitespace-nowrap text-muted-foreground/70 hover:underline",
-            TIMELINE_TIME_NARROW,
-          )}
-        >
-          <Timestamp value={first.created_at} />
-        </Link>
-      </div>
+        {summary.node}
+      </EventHeadRow>
       {open && (
         <div className="ml-7 border-l-2 pl-2">
           {events.map((event) => (
