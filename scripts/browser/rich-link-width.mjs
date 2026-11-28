@@ -14,14 +14,14 @@ export function checkParagraphOverflow(overflow, at = {}) {
 /** Serialized into a real mounted MarkdownView, including its flow guard. */
 export async function probeRichLinkWidth() {
   await document.fonts.ready;
-  const ordinary = document
-    .querySelector(".ref-chip-body.border [data-ref-token]")
-    ?.closest("a");
+  // Comment references only: an issue reference is orz's wrapping LinkChip
+  // since T-800, which pays its own edge from inside React (UI-277) and so
+  // does nothing for a clone made here; UI-277 graded it in orz's own bed.
   const comment = [
     ...document.querySelectorAll(".comment-link-body.border"),
   ].find((link) => !link.querySelector("[data-comment-title]"));
-  if (!ordinary || !comment) return { coverageErrors: ["width-chips-missing"] };
-  const root = ordinary.closest(".markdown-body");
+  if (!comment) return { coverageErrors: ["width-chips-missing"] };
+  const root = comment.closest(".markdown-body");
   const host = document.createElement("div");
   host.style.cssText =
     "position:fixed;left:0;top:0;visibility:hidden;width:380px";
@@ -36,25 +36,16 @@ export async function probeRichLinkWidth() {
       ),
     );
   try {
-    for (const [kind, source] of [
-      ["ordinary", ordinary],
-      ["comment", comment],
-    ]) {
+    for (const [kind, source] of [["comment", comment]]) {
       // Scan thresholds, not expected absolute geometry. Each sample has the
       // same rendered font/skin, with an identity not pinned by a title budget.
       for (let width = 120; width <= 360; width += 0.25) {
         const paragraph = document.createElement("p");
         paragraph.style.cssText = `width:${width}px;position:absolute;top:0;left:0`;
         const link = source.cloneNode(true);
-        if (kind === "comment") {
-          // The first break unit remains ' by'; later author words expose it.
-          link.querySelector("[data-comment-author]").textContent =
-            " by Alice Neutral Wideword";
-        } else {
-          link.querySelector("[data-ref-token]").textContent =
-            "neutral-project/NEUTRAL-123456789";
-          link.querySelector(".ref-chip-title")?.remove();
-        }
+        // The first break unit remains ' by'; later author words expose it.
+        link.querySelector("[data-comment-author]").textContent =
+          " by Alice Neutral Wideword";
         paragraph.append(link);
         host.append(paragraph);
         cases.push({ kind, width, paragraph, link });
@@ -69,7 +60,7 @@ export async function probeRichLinkWidth() {
         requestAnimationFrame(() => requestAnimationFrame(resolve)),
       ),
     );
-    for (const kind of ["ordinary", "comment"]) {
+    for (const kind of ["comment"]) {
       let fixedOver = 0;
       let brokenOver = 0;
       let safeChanged = 0;

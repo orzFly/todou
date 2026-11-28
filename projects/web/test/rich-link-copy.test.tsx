@@ -158,7 +158,7 @@ function copyable(link: Element, attribute: string): string {
     for (const inside of [slot, ...slot.querySelectorAll("*")]) {
       expect(
         inside.matches(
-          "[data-ref-decoration], [data-ref-note], [data-mention-decoration], .ref-chip-title",
+          "[data-ref-decoration], [data-ref-note], [data-mention-decoration], [data-ref-title]",
         ),
       ).toBe(false);
     }
@@ -248,9 +248,11 @@ describe("an ordinary reference copies its canonical ref (T-427)", () => {
     );
     const link = await linkTo(view.container);
     expect(link.querySelector("[data-ref-token] svg")).toBeNull();
-    expect(link.querySelector("svg")?.getAttribute("class")).toContain(
-      "ref-chip-icon",
-    );
+    // orz's wrapping chip (T-800) draws the glyph as the link's own first
+    // child, outside the label that holds the slot.
+    expect(link.hasAttribute("data-ref-chip")).toBe(true);
+    expect(link.getAttribute("class")).toContain("box-decoration-clone");
+    expect(link.firstElementChild?.tagName.toLowerCase()).toBe("svg");
     // A flex box lays each child on its own line fragment, and the clipboard
     // serialises those fragments as newlines even where the DOM spells none.
     for (const element of [link, ...link.querySelectorAll("*")]) {
@@ -337,39 +339,74 @@ describe("the sheet says which parts are selectable (T-427)", () => {
     );
   };
 
-  it.each([
-    ".ref-chip-body [data-ref-token]",
-    ".mention-chip-body [data-mention-token]",
-  ])("makes %s an atom the browser selects whole", (selector) => {
-    declares(selector, "user-select", "all");
-    declares(selector, "-webkit-user-select", "all");
-  });
+  it.each([".mention-chip-body [data-mention-token]"])(
+    "makes %s an atom the browser selects whole",
+    (selector) => {
+      declares(selector, "user-select", "all");
+      declares(selector, "-webkit-user-select", "all");
+    },
+  );
 
-  it.each([
-    ".ref-chip-body .ref-chip-icon",
-    ".ref-chip-body [data-ref-decoration]",
-    ".ref-chip-body [data-ref-note]",
-    ".ref-chip-body .ref-chip-title",
-    ".mention-chip-body [data-mention-decoration]",
-  ])("keeps %s out of a selection on its own terms", (selector) => {
-    // Written on the node, not inherited from a root `none`: engines differ
-    // on whether `user-select` reaches a child of an `all` ancestor.
-    declares(selector, "user-select", "none");
-    declares(selector, "-webkit-user-select", "none");
-  });
+  it.each([".mention-chip-body [data-mention-decoration]"])(
+    "keeps %s out of a selection on its own terms",
+    (selector) => {
+      // Written on the node, not inherited from a root `none`: engines differ
+      // on whether `user-select` reaches a child of an `all` ancestor.
+      declares(selector, "user-select", "none");
+      declares(selector, "-webkit-user-select", "none");
+    },
+  );
 
-  it("lays the chip out inline, with no flex anywhere in the sheet", () => {
-    declares(".ref-chip-body", "display", "inline");
+  it("puts no flex anywhere in the sheet", () => {
     expect(rules).not.toMatch(/display:\s*(inline-)?flex/);
   });
+});
 
-  // A box cannot break, and a title that could not break moved whole onto
-  // the next line and was cut there (T-541). Whatever the sheet says about
-  // the title, it must not make one.
-  it("leaves the title inline text that breaks with the prose", () => {
-    const title = blocks.get(".ref-chip-body .ref-chip-title") ?? "";
-    expect(title).not.toMatch(
-      /(^|[;{\s])(display|overflow(-x|-y)?|white-space|max-width|text-overflow):/,
+/**
+ * An issue reference's copy rules ride on its own nodes since T-800, as
+ * Tailwind classes on the parts of orz's wrapping LinkChip, where they used
+ * to be selectors in rich-chip.css. The same rules, read off the DOM.
+ */
+describe("an issue chip says which parts are selectable (T-800)", () => {
+  async function chip(placement: "before" | "after") {
+    const view = renderWithProviders(
+      <MarkdownView slug="todou">
+        {"see [T-7](/projects/todou/issues/7) here"}
+      </MarkdownView>,
+      seeded({ ref_placement_reference: placement }),
+    );
+    return linkTo(view.container);
+  }
+  const classes = (el: Element | null) =>
+    (el?.getAttribute("class") ?? "").split(/\s+/);
+
+  it("makes the ref an atom the browser selects whole, and never breaks it", async () => {
+    const link = await chip("before");
+    const token = link.querySelector("[data-ref-token]");
+    expect(classes(token)).toEqual(
+      expect.arrayContaining(["select-all", "whitespace-nowrap"]),
+    );
+  });
+
+  it("keeps the decorations and the title out of a selection on their own", async () => {
+    const link = await chip("before");
+    // Written on each node, not inherited from a root `none`: engines differ
+    // on whether `user-select` reaches a child of an `all` ancestor.
+    const parts = [
+      ...link.querySelectorAll("[data-ref-decoration], [data-ref-title]"),
+    ];
+    expect(parts.length).toBeGreaterThanOrEqual(2);
+    for (const part of parts) expect(classes(part)).toContain("select-none");
+  });
+
+  it("lays the chip out inline, its title text that breaks with the prose", async () => {
+    const link = await chip("after");
+    expect(classes(link)).toContain("inline");
+    // A box cannot break, and a title that could not break moved whole onto
+    // the next line and was cut there (T-541).
+    const title = link.querySelector("[data-ref-title]");
+    expect(classes(title).join(" ")).not.toMatch(
+      /\b(block|inline-block|flex|inline-flex|truncate|overflow-|max-w-|text-ellipsis)\b/,
     );
   });
 
@@ -389,21 +426,21 @@ describe("the sheet says which parts are selectable (T-427)", () => {
   // when the box is as tall as the line box (T-460 measured 2.59px at 320,
   // 390 and 1280px). Both chips carry the rule, and a sheet that quietly
   // gets its own leading back is the shape the browser smoke grades.
-  it.each([
-    [".ref-chip-body", "rich-chip.css"],
-    [".comment-link-body", "comment-reference.css"],
-  ])("gives %s the body's own leading", (selector, file) => {
-    const sheet = readFileSync(
-      resolve(process.cwd(), `src/components/shared/${file}`),
-      "utf8",
-    ).replace(/\/\*[\s\S]*?\*\//g, "");
-    let body: string | undefined;
-    for (const [, one, rule] of sheet.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-      if ((one ?? "").trim() === selector) body = (body ?? "") + (rule ?? "");
-    }
-    expect(body, `no rule for ${selector} in ${file}`).toBeDefined();
-    expect(body).toMatch(/(^|[;{\s])line-height:\s*inherit\s*;/);
-  });
+  it.each([[".comment-link-body", "comment-reference.css"]])(
+    "gives %s the body's own leading",
+    (selector, file) => {
+      const sheet = readFileSync(
+        resolve(process.cwd(), `src/components/shared/${file}`),
+        "utf8",
+      ).replace(/\/\*[\s\S]*?\*\//g, "");
+      let body: string | undefined;
+      for (const [, one, rule] of sheet.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+        if ((one ?? "").trim() === selector) body = (body ?? "") + (rule ?? "");
+      }
+      expect(body, `no rule for ${selector} in ${file}`).toBeDefined();
+      expect(body).toMatch(/(^|[;{\s])line-height:\s*inherit\s*;/);
+    },
+  );
 
   // A CJK name otherwise breaks between any two of its characters, and the
   // chip's end split one across two lines (T-720).

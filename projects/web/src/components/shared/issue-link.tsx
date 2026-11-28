@@ -1,4 +1,5 @@
 import { cn } from "@orz/ui";
+import { LinkChip } from "@orz/ui/components/link-chip";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
@@ -36,12 +37,7 @@ import {
 import { MentionLink } from "@/components/shared/mention-link.tsx";
 import { RefTitle } from "@/components/shared/ref-title.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
-import {
-  REF_CHIP_ICON,
-  REF_CHIP_LABEL,
-  REF_CHIP_STRUCTURE,
-  RICH_CHIP_SKIN,
-} from "@/components/shared/rich-chip.ts";
+import { RICH_CHIP_SKIN } from "@/components/shared/rich-chip.ts";
 import { displayNameOf } from "@/components/shared/user-chip.tsx";
 import { qualifiedRefSpelling } from "@/lib/issue-refs.ts";
 import { commentAnchor } from "@/lib/timeline-anchors.ts";
@@ -224,23 +220,26 @@ export function IssueLink({
   const currentNote = !isComment && onPageCard && !repeat;
   /** The non-body tail: in a body the ref is one of the `pieces` below. */
   const trailing = isComment || refLeads || inBody ? "" : spelled;
-  // A body glyph is sized in `em` so it follows a heading's font (see
-  // REF_CHIP_ICON); an event row has one font size and T-359 measured its
-  // geometry against this literal, so that one stays in `rem`.
+  // A body glyph is sized in `em` so it follows a heading's font (T-495); an
+  // event row has one font size and T-359 measured its geometry against this
+  // literal, so that one stays in `rem`. An issue chip's glyph is LinkChip's.
   const iconClass = inBody
-    ? isComment
-      ? "comment-reference-icon inline size-[1em]"
-      : REF_CHIP_ICON
+    ? "comment-reference-icon inline size-[1em]"
     : "mr-0.5 inline size-3.5 align-middle";
+  // In a body an issue reference is orz's wrapping chip (UI-277): its title
+  // breaks with the prose, and copying a sentence that holds one pastes
+  // only the ref, with no line breaks the DOM does not spell.
+  const chip = inBody && !isComment;
   // Ordered contents of an ordinary issue chip, laid out inline with real
   // separators between them. Each one is a leaf: the ref is the sole
   // selectable slot, and a separator is somewhere a long title can wrap.
   const pieces: Array<{ key: string; node: ReactNode }> = [];
   if (inBody && !isComment) {
+    // The one part a drag copies, and never broken at its hyphen.
     const refToken = (
       <span
         data-ref-token
-        className="font-mono font-normal text-muted-foreground"
+        className="font-mono font-normal whitespace-nowrap text-muted-foreground select-all"
       >
         {spelled}
       </span>
@@ -254,7 +253,7 @@ export function IssueLink({
             title={shownTitle}
             untitled={untitled}
             cap={capTitle}
-            className={REF_CHIP_LABEL}
+            className="select-none"
             data-ref-title
           />
         ),
@@ -265,7 +264,10 @@ export function IssueLink({
       pieces.push({
         key: "note",
         node: (
-          <span data-ref-note className="font-normal text-muted-foreground">
+          <span
+            data-ref-note
+            className="font-normal text-muted-foreground select-none"
+          >
             {CURRENT_NOTE}
           </span>
         ),
@@ -297,16 +299,20 @@ export function IssueLink({
       // same whatever the batch says (T-407).
       state={returnState}
       data-issue-link={shownNumber}
+      // What the browser smokes and the copy tests find an issue chip by:
+      // a hover card's trigger takes the chip's `data-slot` for its own.
+      data-ref-chip={chip ? "" : undefined}
       data-issue-project={crossProject ? shownSlug : undefined}
       data-comment-link={comment.data?.at.commentId}
       className={
-        inBody
-          ? cn(
-              "font-medium",
-              isComment ? "comment-link-body" : REF_CHIP_STRUCTURE,
-              boxed ? RICH_CHIP_SKIN : "hover:underline",
-            )
-          : "font-medium hover:underline"
+        chip
+          ? "font-medium"
+          : inBody
+            ? cn(
+                "font-medium comment-link-body",
+                boxed ? RICH_CHIP_SKIN : "hover:underline",
+              )
+            : "font-medium hover:underline"
       }
       title={
         item
@@ -318,7 +324,9 @@ export function IssueLink({
     >
       {item && (
         <>
-          <IssueStatusIcon status={item.status} className={iconClass} />
+          {!chip && (
+            <IssueStatusIcon status={item.status} className={iconClass} />
+          )}
           {isComment && (
             <CommentReference
               spelled={spelled}
@@ -336,7 +344,13 @@ export function IssueLink({
           )}
           {pieces.map(({ key, node }, index) => (
             <Fragment key={key}>
-              {index > 0 && <span data-ref-decoration> </span>}
+              {/* Real text, so a title has somewhere to wrap; left out of a
+                  copy with what it separates. */}
+              {index > 0 && (
+                <span data-ref-decoration className="select-none">
+                  {" "}
+                </span>
+              )}
               {node}
             </Fragment>
           ))}
@@ -362,10 +376,17 @@ export function IssueLink({
       )}
     </Link>
   );
+  const shown = chip ? (
+    <LinkChip asChild wrap boxed={boxed} icon={statusGlyph(item.status)}>
+      {link}
+    </LinkChip>
+  ) : (
+    link
+  );
   if (hovered !== null) {
     return (
       <CommentHoverCard slug={toSlug} issueNumber={toNumber} comment={hovered}>
-        {link}
+        {shown}
       </CommentHoverCard>
     );
   }
@@ -377,11 +398,32 @@ export function IssueLink({
         spelled={spelled}
         item={item}
       >
-        {link}
+        {shown}
       </IssueHoverCard>
     );
   }
-  return link;
+  return shown;
+}
+
+/**
+ * LinkChip draws its glyph from a component it sizes and places itself; this
+ * is the status icon as one. Kept per status object, so a chip re-rendering
+ * with the same status hands LinkChip the same component and its icon is
+ * not remounted.
+ */
+const glyphs = new WeakMap<
+  Pick<Status, "category" | "color">,
+  (props: { className?: string }) => ReactNode
+>();
+function statusGlyph(status: Pick<Status, "category" | "color">) {
+  let glyph = glyphs.get(status);
+  if (glyph === undefined) {
+    glyph = ({ className }) => (
+      <IssueStatusIcon status={status} className={className ?? ""} />
+    );
+    glyphs.set(status, glyph);
+  }
+  return glyph;
 }
 
 /** The glyph a resolved reference leads with, coloured by its status. */

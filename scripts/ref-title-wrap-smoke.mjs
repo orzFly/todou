@@ -223,16 +223,14 @@ async function readChips(titles) {
   };
   const chips = [];
   for (const p of paragraphs) {
-    const anchor = p.querySelector("a.ref-chip-body, a.comment-link-body");
+    const anchor = p.querySelector("a[data-ref-chip], a.comment-link-body");
     if (!anchor) {
       chips.push({ missing: true, text: p.textContent.slice(0, 60) });
       continue;
     }
-    const kind = anchor.classList.contains("ref-chip-body")
-      ? "issue"
-      : "comment";
+    const kind = anchor.hasAttribute("data-ref-chip") ? "issue" : "comment";
     const title = anchor.querySelector(
-      "[data-ref-title], [data-comment-title], .ref-chip-title",
+      "[data-ref-title], [data-comment-title]",
     );
     const token = anchor.querySelector(
       "[data-ref-token], [data-comment-ref] > .comment-reference-identity",
@@ -244,6 +242,10 @@ async function readChips(titles) {
     const style = getComputedStyle(p);
     const box = p.getBoundingClientRect();
     const gutter = px(p.style.getPropertyValue("--ref-chip-gutter"));
+    // orz's wrapping chip (T-800, UI-277) pays for its cloned edge out of
+    // the block's own padding: its pieces may reach into that padding, not
+    // past it, so its bound is the padding edge.
+    const paddingRight = box.right - px(style.borderRightWidth);
     const contentRight =
       box.right - px(style.borderRightWidth) - px(style.paddingRight);
     const contentLeft =
@@ -323,6 +325,7 @@ async function readChips(titles) {
         .map((r) => ({ left: r.left, right: r.right })),
       contentLeft,
       contentRight,
+      paddingRight,
       gutter,
       tokenEnd: tokenEnd && {
         right: tokenEnd.right,
@@ -427,13 +430,17 @@ function checkChips(measured, { truncate, rows }) {
     if (chip.titleLines >= 2) wrappedMidTitle++;
     // 3. No fragment past the content edge, beyond what the guard reserved.
     for (const fragment of chip.fragments) {
-      const over = fragment.right - (chip.contentRight + chip.gutter);
+      const bound =
+        chip.kind === "issue"
+          ? chip.paddingRight
+          : chip.contentRight + chip.gutter;
+      const over = fragment.right - bound;
       const under = chip.contentLeft - fragment.left;
       if (over > EDGE_TOLERANCE || under > EDGE_TOLERANCE)
         failures.push(
           failure(
             "chip-overflows-line",
-            `${at(index, chip)} fragment ${fragment.left.toFixed(2)}–${fragment.right.toFixed(2)} vs content ${chip.contentLeft.toFixed(2)}–${(chip.contentRight + chip.gutter).toFixed(2)}`,
+            `${at(index, chip)} fragment ${fragment.left.toFixed(2)}–${fragment.right.toFixed(2)} vs content ${chip.contentLeft.toFixed(2)}–${bound.toFixed(2)}`,
           ),
         );
     }
@@ -480,7 +487,7 @@ async function runPass(browser, context, fixture, stack, pass) {
         page,
         (rows) =>
           document.querySelectorAll(
-            ".markdown-body > p a.ref-chip-body, .markdown-body > p a.comment-link-body",
+            ".markdown-body > p a[data-ref-chip], .markdown-body > p a.comment-link-body",
           ).length === rows,
         fixture.rows,
       ).catch(() => false);
