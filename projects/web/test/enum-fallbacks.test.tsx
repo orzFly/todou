@@ -5,7 +5,7 @@ import { muteLabelOf, muteOf } from "../src/api/mutes.ts";
 import {
   SpecStatusBadge,
   specStatusLabel,
-  specStatusStyle,
+  specStatusVariant,
 } from "../src/components/issue/spec-entry.tsx";
 import { specReviewVerdictLabel } from "../src/components/spec/use-review-completion.ts";
 
@@ -33,24 +33,27 @@ describe("server enum fallbacks", () => {
       const status = value as SpecReviewStatus;
       const view = render(<SpecStatusBadge status={status} />);
       expect(view.container.textContent).toBe(`unknown status: ${value}`);
-      expect(view.container.firstElementChild?.className).toContain(
-        "text-muted-foreground",
-      );
+      // The quiet outline badge withdrawn wears, never a verdict's colour.
+      expect(
+        view.container.firstElementChild?.getAttribute("data-variant"),
+      ).toBe("outline");
       expect(view.container.textContent).not.toContain("undefined");
     },
   );
 
   it.each([
-    ["unreviewed", "awaiting review", "var(--warning)"],
-    ["approved", "approved", "var(--success)"],
-    ["changes_requested", "changes requested", "var(--destructive)"],
-    ["withdrawn", "withdrawn · reworking", "text-muted-foreground"],
+    ["unreviewed", "awaiting review", "warning"],
+    ["approved", "approved", "success"],
+    ["changes_requested", "changes requested", "destructive"],
+    ["withdrawn", "withdrawn · reworking", "outline"],
   ] as const)(
-    "preserves known status %s label and styling",
-    (status, label, style) => {
+    "draws known status %s as its own orz badge",
+    (status, label, variant) => {
       const view = render(<SpecStatusBadge status={status} />);
+      const badge = view.container.firstElementChild;
       expect(view.container.textContent).toBe(label);
-      expect(view.container.firstElementChild?.className).toContain(style);
+      expect(badge?.getAttribute("data-slot")).toBe("badge");
+      expect(badge?.getAttribute("data-variant")).toBe(variant);
     },
   );
 
@@ -77,7 +80,7 @@ describe("server enum fallbacks", () => {
       const value = invalid as string;
       for (const display of [
         specStatusLabel,
-        specStatusStyle,
+        specStatusVariant,
         specReviewVerdictLabel,
         muteLabelOf,
       ]) {

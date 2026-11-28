@@ -1,5 +1,7 @@
 import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
+import { List, ListItem } from "@orz/ui/components/list";
+import { Pane } from "@orz/ui/components/pane";
 import { Timestamp } from "@orz/ui/components/timestamp";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -124,10 +126,10 @@ function SpecVersionCardBody({
   ];
 
   return (
-    <div className="mt-1 mb-2 ml-7 max-w-xl overflow-hidden rounded-lg border">
+    <Pane purpose="document" frame="card" className="mt-1 mb-2 overflow-hidden">
       <div
         className={cn(
-          "flex items-center gap-2 py-1 pr-1.5 pl-2 text-sm",
+          "flex items-center gap-2 py-1 pr-1.5 pl-2 text-ui",
           expanded && "border-b bg-muted/40",
         )}
       >
@@ -138,11 +140,7 @@ function SpecVersionCardBody({
           aria-label={expanded ? "collapse file list" : "expand file list"}
           onClick={() => setExpanded(!expanded)}
         >
-          {expanded ? (
-            <ChevronDownIcon className="size-3.5" />
-          ) : (
-            <ChevronRightIcon className="size-3.5" />
-          )}
+          {expanded ? <ChevronDownIcon /> : <ChevronRightIcon />}
         </Button>
         <BookOpenTextIcon className="size-4 shrink-0 text-muted-foreground" />
         <Link
@@ -155,18 +153,18 @@ function SpecVersionCardBody({
           Spec v{version}
         </Link>
         {(currentlyWithdrawn || withdrawal) && (
-          <span className="text-xs text-muted-foreground">
+          <span className="text-ui-sm text-muted-foreground">
             {currentlyWithdrawn
               ? "withdrawn · reworking"
               : "previously withdrawn"}
           </span>
         )}
         {payload.message !== null && (
-          <span className="truncate text-xs text-muted-foreground">
+          <span className="truncate text-ui-sm text-muted-foreground">
             {payload.message}
           </span>
         )}
-        <span className="ml-auto shrink-0 space-x-1 font-mono text-xs">
+        <span className="ml-auto shrink-0 space-x-1 font-mono text-ui-sm">
           {stats.data ? (
             <>
               {totals.plus > 0 && (
@@ -199,99 +197,102 @@ function SpecVersionCardBody({
               aria-label={`diff v${version - 1} to v${version}`}
               title={`diff v${version - 1}…v${version}`}
             >
-              <UnfoldHorizontalIcon className="size-3.5" />
+              <UnfoldHorizontalIcon />
             </Link>
           </Button>
         )}
       </div>
 
       {expanded && (
-        <ul>
-          {rows.map((row) => {
-            const stat = byPath.get(row.path);
-            const badge = CHANGE_BADGE[row.change];
-            const removed = row.change === "removed";
-            // A deleted file has nothing to open at vN; both its name and
-            // numbers lead to the diff. v1 has no diff side at all.
-            const diffSearch =
-              version > 1
-                ? { file: row.path, v: version, compare: version - 1 }
-                : undefined;
-            const nameSearch = removed
-              ? diffSearch
-              : { file: row.path, v: version };
-            return (
-              <li
-                key={row.path}
-                className="flex items-center gap-2 border-t border-border/60 px-2.5 py-1 text-xs first:border-t-0 hover:bg-muted/40"
-              >
-                <span
-                  className={cn(
-                    "inline-flex size-4 shrink-0 items-center justify-center rounded font-bold text-[10px]",
-                    badge.className,
-                  )}
-                >
-                  {badge.glyph}
-                </span>
-                {row.from !== undefined && (
-                  <>
-                    <span className="truncate font-mono text-muted-foreground">
-                      {row.from}
+        <List purpose="collection">
+          <ul>
+            {rows.map((row) => {
+              const stat = byPath.get(row.path);
+              const badge = CHANGE_BADGE[row.change];
+              const removed = row.change === "removed";
+              // A deleted file has nothing to open at vN; both its name and
+              // numbers lead to the diff. v1 has no diff side at all.
+              const diffSearch =
+                version > 1
+                  ? { file: row.path, v: version, compare: version - 1 }
+                  : undefined;
+              const nameSearch = removed
+                ? diffSearch
+                : { file: row.path, v: version };
+              return (
+                <ListItem asChild key={row.path}>
+                  <li className="flex items-center gap-2 px-2.5 py-1 text-ui-sm hover:bg-muted/40">
+                    <span
+                      className={cn(
+                        "inline-flex size-4 shrink-0 items-center justify-center rounded font-bold text-ui-xs",
+                        badge.className,
+                      )}
+                    >
+                      {badge.glyph}
                     </span>
-                    <span className="shrink-0 text-muted-foreground">→</span>
-                  </>
-                )}
-                {nameSearch ? (
-                  <Link
-                    to="/projects/$slug/issues/$number/spec"
-                    params={params}
-                    search={nameSearch}
-                    state={returnState}
-                    className={cn(
-                      "truncate font-mono hover:underline",
-                      removed && "text-muted-foreground line-through",
+                    {row.from !== undefined && (
+                      <>
+                        <span className="truncate font-mono text-muted-foreground">
+                          {row.from}
+                        </span>
+                        <span className="shrink-0 text-muted-foreground">
+                          →
+                        </span>
+                      </>
                     )}
-                  >
-                    {row.path}
-                  </Link>
-                ) : (
-                  <span
-                    className={cn(
-                      "truncate font-mono",
-                      removed && "text-muted-foreground line-through",
-                    )}
-                  >
-                    {row.path}
-                  </span>
-                )}
-                <span className="ml-auto shrink-0">
-                  {stat &&
-                    (diffSearch ? (
+                    {nameSearch ? (
                       <Link
                         to="/projects/$slug/issues/$number/spec"
                         params={params}
-                        search={diffSearch}
+                        search={nameSearch}
                         state={returnState}
-                        className="group inline-flex items-center gap-1.5"
-                        title={`diff v${version - 1}…v${version} · ${row.path}`}
+                        className={cn(
+                          "truncate font-mono hover:underline",
+                          removed && "text-muted-foreground line-through",
+                        )}
                       >
-                        <StatNumbers stat={stat} />
-                        <DiffstatBar stat={stat} />
+                        {row.path}
                       </Link>
                     ) : (
-                      <span className="inline-flex items-center gap-1.5">
-                        <StatNumbers stat={stat} />
+                      <span
+                        className={cn(
+                          "truncate font-mono",
+                          removed && "text-muted-foreground line-through",
+                        )}
+                      >
+                        {row.path}
                       </span>
-                    ))}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
+                    )}
+                    <span className="ml-auto shrink-0">
+                      {stat &&
+                        (diffSearch ? (
+                          <Link
+                            to="/projects/$slug/issues/$number/spec"
+                            params={params}
+                            search={diffSearch}
+                            state={returnState}
+                            className="group inline-flex items-center gap-1.5"
+                            title={`diff v${version - 1}…v${version} · ${row.path}`}
+                          >
+                            <StatNumbers stat={stat} />
+                            <DiffstatBar stat={stat} />
+                          </Link>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5">
+                            <StatNumbers stat={stat} />
+                          </span>
+                        ))}
+                    </span>
+                  </li>
+                </ListItem>
+              );
+            })}
+          </ul>
+        </List>
       )}
 
       {expanded && anchoredHere.length > 0 && (
-        <div className="flex items-center gap-2 border-t bg-muted/30 px-2.5 py-1 text-xs text-muted-foreground">
+        <div className="flex items-center gap-2 border-t bg-muted/30 px-2.5 py-1 text-ui-sm text-muted-foreground">
           <Link
             to="/projects/$slug/issues/$number/spec"
             params={params}
@@ -310,10 +311,10 @@ function SpecVersionCardBody({
         </div>
       )}
       {withdrawal && (
-        <div className="flex items-center gap-2 border-t bg-muted/30 px-2.5 py-1 text-xs text-muted-foreground">
+        <div className="flex items-center gap-2 border-t bg-muted/30 px-2.5 py-1 text-ui-sm text-muted-foreground">
           <span>
             {"Withdrawn by "}
-            <UserChip user={withdrawal.actor} nameClassName="text-xs" />
+            <UserChip user={withdrawal.actor} nameClassName="text-ui-sm" />
             {" · "}
             <Timestamp value={withdrawal.created_at} />
             {withdrawal.reason !== null && (
@@ -329,7 +330,7 @@ function SpecVersionCardBody({
       {awaitingReview && (
         <ReviewCallToAction params={params} version={version} />
       )}
-    </div>
+    </Pane>
   );
 }
 
@@ -348,11 +349,17 @@ function ReviewCallToAction({
 }) {
   const returnState = useReturnLinkState();
   return (
-    <div
-      className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-warning/30 bg-warning/10 px-2.5 py-2"
+    <Pane
+      purpose="toolbar"
+      edge="top"
+      // Badge's warning tokens, so the ask reads as the same state the
+      // sidebar's "awaiting review" badge names.
+      className="flex flex-wrap items-center gap-x-3 gap-y-2 border-warning/35 bg-warning/10 px-2.5 py-2 dark:bg-warning/20"
       data-testid="spec-review-cta"
     >
-      <p className="min-w-0 flex-1 font-medium text-sm">Awaiting your review</p>
+      <p className="min-w-0 flex-1 font-medium text-ui text-[color-mix(in_oklab,var(--warning),var(--foreground)_65%)]">
+        Awaiting your review
+      </p>
       <Button asChild>
         <Link
           to="/projects/$slug/issues/$number/spec"
@@ -364,7 +371,7 @@ function ReviewCallToAction({
           Read &amp; review →
         </Link>
       </Button>
-    </div>
+    </Pane>
   );
 }
 

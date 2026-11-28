@@ -1,4 +1,5 @@
-import { cn } from "@orz/ui";
+import { Badge } from "@orz/ui/components/badge";
+import { List, ListItem } from "@orz/ui/components/list";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { enumLookup, type SpecReviewStatus } from "@todou/shared";
@@ -12,14 +13,14 @@ import {
 } from "@/components/timeline/spec-version-card.tsx";
 import { eventAnchor } from "@/lib/timeline-anchors.ts";
 
-const STATUS_STYLE: Record<SpecReviewStatus, string> = {
-  unreviewed:
-    "border-warning/40 bg-warning/10 text-[color-mix(in_oklab,var(--warning),var(--foreground)_65%)]",
-  approved:
-    "border-success/40 bg-success/10 text-[color-mix(in_oklab,var(--success),var(--foreground)_65%)]",
-  changes_requested:
-    "border-destructive/40 bg-destructive/10 text-[color-mix(in_oklab,var(--destructive),var(--foreground)_65%)]",
-  withdrawn: "text-muted-foreground",
+type BadgeVariant = "warning" | "success" | "destructive" | "outline";
+
+/** Each review state as one of orz's tinted badges. */
+const STATUS_VARIANT: Record<SpecReviewStatus, BadgeVariant> = {
+  unreviewed: "warning",
+  approved: "success",
+  changes_requested: "destructive",
+  withdrawn: "outline",
 };
 
 const STATUS_LABEL: Record<SpecReviewStatus, string> = {
@@ -29,16 +30,8 @@ const STATUS_LABEL: Record<SpecReviewStatus, string> = {
   withdrawn: "withdrawn · reworking",
 };
 
-const UNKNOWN_STATUS_STYLE =
-  "border-muted-foreground/40 bg-muted text-muted-foreground";
-
-export function specStatusStyle(status: string): string {
-  return enumLookup(
-    STATUS_STYLE,
-    status,
-    () => UNKNOWN_STATUS_STYLE,
-    "review_status",
-  );
+export function specStatusVariant(status: string): BadgeVariant {
+  return enumLookup(STATUS_VARIANT, status, () => "outline", "review_status");
 }
 
 export function specStatusLabel(status: string): string {
@@ -58,15 +51,9 @@ export function SpecStatusBadge({
   className?: string;
 }) {
   return (
-    <span
-      className={cn(
-        "inline-flex items-center rounded-full border px-2 py-0.5 text-xs",
-        specStatusStyle(status),
-        className,
-      )}
-    >
+    <Badge variant={specStatusVariant(status)} className={className}>
       {specStatusLabel(status)}
-    </span>
+    </Badge>
   );
 }
 
@@ -220,36 +207,42 @@ export function SpecSidebarSection({
       ) : (
         <SpecStatusBadge status={spec.data.review_status} />
       )}
-      <ul>
-        {spec.data.files.map((file) => {
-          const stat = byPath.get(file.path);
-          return (
-            <li key={file.path}>
-              <Link
-                to="/projects/$slug/issues/$number/spec"
-                params={params}
-                search={{ file: file.path }}
-                state={returnState}
-                className="flex items-center gap-1.5 rounded-md px-1.5 py-1 hover:bg-muted"
-              >
-                <FileTextIcon className="size-3.5 shrink-0 text-muted-foreground" />
-                <span className="truncate font-mono text-xs">{file.path}</span>
-                {stat && (
-                  <span className="ml-auto inline-flex shrink-0 items-center gap-1 text-[10.5px]">
-                    <StatNumbers stat={stat} />
-                    <DiffstatBar stat={stat} />
-                  </span>
-                )}
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
+      <List purpose="collection">
+        <ul>
+          {spec.data.files.map((file) => {
+            const stat = byPath.get(file.path);
+            return (
+              <ListItem asChild key={file.path}>
+                <li>
+                  <Link
+                    to="/projects/$slug/issues/$number/spec"
+                    params={params}
+                    search={{ file: file.path }}
+                    state={returnState}
+                    className="flex items-center gap-1.5 rounded-item px-1.5 py-1 hover:bg-muted"
+                  >
+                    <FileTextIcon className="size-3.5 shrink-0 text-muted-foreground" />
+                    <span className="truncate font-mono text-ui-sm">
+                      {file.path}
+                    </span>
+                    {stat && (
+                      <span className="ml-auto inline-flex shrink-0 items-center gap-1 text-ui-xs">
+                        <StatNumbers stat={stat} />
+                        <DiffstatBar stat={stat} />
+                      </span>
+                    )}
+                  </Link>
+                </li>
+              </ListItem>
+            );
+          })}
+        </ul>
+      </List>
       <Link
         to="/projects/$slug/issues/$number/spec"
         params={params}
         state={returnState}
-        className="text-xs text-muted-foreground hover:underline"
+        className="text-ui-sm text-muted-foreground hover:underline"
       >
         {spec.data.review_status === "withdrawn"
           ? "Read spec →"
