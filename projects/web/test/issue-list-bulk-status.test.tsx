@@ -31,6 +31,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { issueSearchSchema, useBulkIssueMutation } from "../src/api/issues.ts";
 import { AppShell } from "../src/components/shell.tsx";
 import { ProjectIssueListPage } from "../src/pages/issue-list.tsx";
+import { stubPointer } from "./pointer.ts";
 import { testQueryClient } from "./render.tsx";
 
 vi.mock("sonner", async (importOriginal) => ({
@@ -208,9 +209,14 @@ function statefulServer(refuse: number[] = []) {
 
 function mountList(
   server: { fetch: typeof fetch },
-  { role = "writer" as MemberRole, initialEntry = "/projects/alpha" } = {},
+  {
+    role = "writer" as MemberRole,
+    initialEntry = "/projects/alpha",
+    pointer = "fine" as "fine" | "coarse",
+  } = {},
 ) {
   vi.stubGlobal("fetch", server.fetch);
+  stubPointer(pointer);
   const project: Project = {
     id: 1,
     slug: "alpha",
@@ -284,8 +290,11 @@ const checked = () =>
     .filter((box) => state(box) === "true")
     .map((box) => box.getAttribute("aria-label"));
 
+const selectAll = () => screen.getByRole("checkbox", { name: "Select all" });
+const setStatus = () => screen.queryByRole("button", { name: "Set status" });
+
 async function chooseStatus(name: string) {
-  const trigger = screen.getByTestId("bulk-status-trigger");
+  const trigger = setStatus() as HTMLElement;
   fireEvent.pointerDown(trigger, { button: 0, pointerType: "mouse" });
   const option = await screen.findByRole("menuitem", { name });
   fireEvent.click(option);
@@ -293,6 +302,7 @@ async function chooseStatus(name: string) {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.mocked(toast).mockClear();
   vi.mocked(toast.error).mockClear();
 });
 
@@ -307,9 +317,8 @@ describe("selecting issues on the list (T-707)", () => {
     expect(checked()).toEqual(["select #52", "select #21"]);
     expect(screen.getByText("2 selected")).toBeTruthy();
 
-    const all = screen.getByLabelText("select all issues");
-    expect(state(all)).toBe("mixed");
-    fireEvent.click(all);
+    expect(state(selectAll())).toBe("mixed");
+    fireEvent.click(selectAll());
     expect(checked()).toEqual([
       "select #51",
       "select #52",
@@ -317,9 +326,9 @@ describe("selecting issues on the list (T-707)", () => {
       "select #22",
     ]);
 
-    fireEvent.click(screen.getByLabelText("Clear selection"));
+    fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
     expect(checked()).toEqual([]);
-    expect(screen.queryByTestId("bulk-status-trigger")).toBeNull();
+    expect(setStatus()).toBeNull();
   });
 
   it("moves every selected card, and the moved ones leave the open list", async () => {
@@ -343,8 +352,40 @@ describe("selecting issues on the list (T-707)", () => {
     await waitFor(() => expect(screen.queryByText("card 51")).toBeNull());
     expect(screen.queryByText("card 21")).toBeNull();
     expect(screen.getByText("card 52")).toBeTruthy();
-    // The selection is spent with the move.
+    // The selection is spent with the move, and says what it did (T-797).
     expect(checked()).toEqual([]);
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith(
+        "Moved 2 issues to Done",
+        expect.objectContaining({
+          action: expect.objectContaining({ label: "Undo" }),
+        }),
+      ),
+    );
+  });
+
+  it("hands the focus to select-all once Set status spends the selection (T-797)", async () => {
+    mountList(statefulServer());
+    await screen.findByText("card 22");
+
+    fireEvent.click(box(21));
+    (setStatus() as HTMLElement).focus();
+    await chooseStatus("Done");
+    await waitFor(() => expect(document.activeElement).toBe(selectAll()));
+    expect(setStatus()).toBeNull();
+  });
+
+  it("clears the selection on Escape inside the bar, the focus staying on select-all (T-797)", async () => {
+    mountList(statefulServer());
+    await screen.findByText("card 22");
+
+    fireEvent.click(box(21));
+    fireEvent.click(box(22));
+    const trigger = setStatus() as HTMLElement;
+    trigger.focus();
+    fireEvent.keyDown(trigger, { key: "Escape" });
+    expect(checked()).toEqual([]);
+    await waitFor(() => expect(document.activeElement).toBe(selectAll()));
   });
 
   it("leaves every card where it was when the batch is refused, and says so", async () => {
@@ -363,6 +404,8 @@ describe("selecting issues on the list (T-707)", () => {
     );
     await waitFor(() => expect(screen.getByText("card 51")).toBeTruthy());
     expect(screen.getByText("card 21")).toBeTruthy();
+    // Only the error: nothing moved, so nothing to undo.
+    expect(toast).not.toHaveBeenCalled();
   });
 
   it("selects on the flat list too", async () => {
@@ -370,7 +413,7 @@ describe("selecting issues on the list (T-707)", () => {
       initialEntry: "/projects/alpha?group=none",
     });
     await screen.findByText("card 22");
-    fireEvent.click(screen.getByLabelText("select all issues"));
+    fireEvent.click(selectAll());
     expect(checked()).toHaveLength(4);
   });
 
@@ -381,10 +424,13 @@ describe("selecting issues on the list (T-707)", () => {
       (ul) => ul.className,
     );
     const selecting = () => document.querySelector("[data-selecting]");
-    expect(selecting()).toBeNull();
+    // The bar marks itself as well; this is the list's own mark.
+    const listSelecting = () =>
+      document.querySelector(".group\\/select[data-selecting]");
+    expect(listSelecting()).toBeNull();
     fireEvent.click(box(21));
-    expect(selecting()?.contains(box(21))).toBe(true);
-    fireEvent.click(screen.getByLabelText("Clear selection"));
+    expect(listSelecting()?.contains(box(21))).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
     expect(selecting()).toBeNull();
     unmount();
 
@@ -411,36 +457,52 @@ describe("selecting issues on the list (T-707)", () => {
 
     fireEvent.click(group("Next"));
     expect(checked()).toHaveLength(4);
-    expect(state(screen.getByLabelText("select all issues"))).toBe("true");
+    expect(state(selectAll())).toBe("true");
 
     fireEvent.click(group("Todo"));
     expect(checked()).toEqual(["select #51", "select #52"]);
   });
 
-  it("gives the toolbar row to the selection while anything is selected (T-778)", async () => {
+  it("gives the bar to the selection while anything is selected (T-778, T-797)", async () => {
     mountList(statefulServer(), { role: "admin" });
     await screen.findByText("card 22");
-    const projectActions = () => [
+    const idleParts = () => [
+      screen.queryByRole("button", { name: "Filter" }),
+      screen.queryByRole("button", { name: /^Open/ }),
       screen.queryByLabelText("Mark this project as read"),
       screen.queryByLabelText("Mute alpha"),
-      screen.queryByRole("link", { name: "Trash" }),
     ];
-    expect(projectActions().every(Boolean)).toBe(true);
+    expect(idleParts().every(Boolean)).toBe(true);
+    // One bar: the select-all box starts the filters' own toolbar.
+    expect(document.querySelectorAll("[role=toolbar]")).toHaveLength(1);
 
     fireEvent.click(box(21));
-    expect(projectActions()).toEqual([null, null, null]);
-    expect(screen.getByTestId("bulk-status-trigger")).toBeTruthy();
+    expect(idleParts()).toEqual([null, null, null, null]);
+    expect(setStatus()).toBeTruthy();
+    for (const name of ["Labels", "Assignees", "Mark read"]) {
+      expect(screen.getByRole("button", { name })).toBeTruthy();
+    }
+    expect(document.querySelectorAll("[role=toolbar]")).toHaveLength(1);
 
-    fireEvent.click(screen.getByLabelText("Clear selection"));
-    expect(projectActions().every(Boolean)).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
+    expect(idleParts().every(Boolean)).toBe(true);
   });
 
   it("offers no selection below issue.triage", async () => {
     mountList(statefulServer(), { role: "reporter" });
     await screen.findByText("card 22");
-    expect(screen.queryByLabelText("select all issues")).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: "Select all" })).toBeNull();
     expect(screen.queryByLabelText("select every issue in Todo")).toBeNull();
     expect(document.querySelector("li input[type=checkbox]")).toBeNull();
+    // The bar is the filters alone.
+    expect(screen.getByRole("button", { name: "Filter" })).toBeTruthy();
+  });
+
+  it("offers no select-all to a finger, only the filters (T-732, T-797)", async () => {
+    mountList(statefulServer(), { pointer: "coarse" });
+    await screen.findByText("card 22");
+    expect(screen.queryByRole("checkbox", { name: "Select all" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Filter" })).toBeTruthy();
   });
 });
 

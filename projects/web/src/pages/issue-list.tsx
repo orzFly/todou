@@ -1,7 +1,8 @@
 import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
-import { Checkbox } from "@orz/ui/components/checkbox";
+import { SelectionBar } from "@orz/ui/components/selection-bar";
 import { Skeleton } from "@orz/ui/components/skeleton";
+import { POINTER_FINE, useMediaQuery } from "@orz/ui/hooks/use-media-query";
 import { usePagedAppend } from "@orz/ui/hooks/use-paged-append";
 import { type Selection, useSelection } from "@orz/ui/hooks/use-selection";
 import { useSweepSelect } from "@orz/ui/hooks/use-sweep-select";
@@ -27,7 +28,7 @@ import type {
   Watcher,
 } from "@todou/shared";
 import { displayTitle } from "@todou/shared";
-import { ArrowLeftIcon, Trash2Icon, XIcon } from "lucide-react";
+import { ArrowLeftIcon, Trash2Icon } from "lucide-react";
 import {
   createContext,
   memo,
@@ -69,7 +70,11 @@ import {
   useIsProjectAdmin,
 } from "@/api/queries.ts";
 import { BulkActions } from "@/components/issue/bulk-actions.tsx";
-import { FilterBar } from "@/components/issue/filter-bar.tsx";
+import {
+  FilterBar,
+  FilterBarParts,
+  type FilterBarProps,
+} from "@/components/issue/filter-bar.tsx";
 import {
   ISSUE_LIST_ROW,
   IssueRow,
@@ -80,13 +85,11 @@ import {
   useCanCreateLabels,
   useCreateLabel,
 } from "@/components/issue/label-picker.tsx";
-import { MarkAllReadButton } from "@/components/issue/mark-all-read-button.tsx";
 import { StatusHeading } from "@/components/issue/status-pill.tsx";
 import {
   IssueListBodySkeleton,
   PageSkeleton,
 } from "@/components/page-skeleton.tsx";
-import { ProjectMuteButton } from "@/components/project-mute-button.tsx";
 import {
   LoadFailure,
   RefreshFailure,
@@ -95,7 +98,6 @@ import {
   LoadMoreFailure,
   LoadMoreFooter,
 } from "@/components/shared/load-more.tsx";
-import { ProjectWatchersChip } from "@/components/shared/project-watchers.tsx";
 import {
   useCancelReturnRestore,
   useRegisterReturnArea,
@@ -340,7 +342,11 @@ export function ProjectIssueListPage({
   // The server refuses a status change below `issue.triage`, and status is
   // the only thing a selection does here yet.
   const canSelect = useCanIfLoaded(slug, "issue.triage");
-  const selecting = canSelect && selection.selected.length > 0;
+  // Touch gets no list selection (T-732): its rows hide their boxes, and its
+  // bar holds the filters alone.
+  const pointerFine = useMediaQuery(POINTER_FINE);
+  const bulk = canSelect && pointerFine;
+  const selecting = bulk && selection.selected.length > 0;
   const sweep = useSweepSelect({
     isSelected: selection.isSelected,
     paint: selection.paint,
@@ -366,76 +372,54 @@ export function ProjectIssueListPage({
     return countsFailure ?? <PageSkeleton kind="list" />;
   }
 
+  const filters: FilterBarProps = {
+    slug,
+    isAdmin,
+    search,
+    counts: counts.data,
+    statuses: statuses.data,
+    labels: labels.data,
+    members: members.data,
+    typed,
+    onTyped: setTyped,
+    onChange: setSearch,
+  };
+
   return (
     <div ref={rootRef} className="space-y-4">
       {/* The toolbar floats over the list on desktop (T-88); -mx/px let its
-          backdrop bleed into the shell's horizontal padding. */}
+          backdrop bleed into the shell's horizontal padding. One bar, which
+          is the selection's alone while anything is selected (T-778): the
+          filters would act on a list the selection is about to leave, and
+          the project's Mark all read would sit beside the selection's Mark
+          read looking the same with a different scope. The group headers pin
+          below it, measured rather than hard-coded, and it is as tall in
+          both states, so they do not move as a selection starts. */}
       <div
         ref={toolbarRef}
         style={{ top: headerHeight }}
-        className="-mx-4 flex flex-wrap items-center gap-2 px-4 py-1.5 sm:sticky sm:z-30 sm:bg-background/95 sm:backdrop-blur"
+        className="-mx-4 px-4 sm:sticky sm:z-30 sm:bg-background/95 sm:backdrop-blur"
       >
-        <FilterBar
-          search={search}
-          counts={counts.data}
-          statuses={statuses.data}
-          labels={labels.data}
-          members={members.data}
-          typed={typed}
-          onTyped={setTyped}
-          onChange={setSearch}
-        />
-        {/* Its own line, right-aligned: the filters fill the bar at every
-            container width, and squeezing this in as an unlabelled icon
-            would hide a project-wide action inside a row of view controls
-            (T-100). The group headers pin below it either way — the sticky
-            offset is measured, not hard-coded. */}
-        {/* One full-width group, project watchers at its left end (T-540).
-            Below `sm` the actions have about 35px to spare at 390px, so the
-            chip takes a line of its own above them. While anything is
-            selected the row is the selection's alone (T-778): none of the
-            project actions serves a selection, their width is what pushed
-            its buttons down to icons, and Mark all read would sit beside the
-            selection's Mark read looking the same with a different scope. */}
-        <div className="@container/bulk flex w-full flex-wrap items-center gap-2">
-          {canSelect && shownNumbers.length > 0 && (
-            <IssueSelectionBar
+        {bulk ? (
+          <SelectionBar
+            size="sm"
+            aria-label="Issues"
+            count={selection.selected.length}
+            total={shownNumbers.length}
+            onSelectAll={selection.toggleAll}
+            onClear={selection.clear}
+            idle={<FilterBarParts {...filters} />}
+          >
+            <BulkActions
               slug={slug}
               statuses={statuses.data}
-              selection={selection}
+              issueNumbers={selection.selected}
+              onMoved={selection.clear}
             />
-          )}
-          {!selecting && (
-            <>
-              <ProjectWatchersChip
-                slug={slug}
-                className="max-sm:order-first max-sm:basis-full"
-              />
-              <MarkAllReadButton
-                slug={slug}
-                scopeName="this project"
-                className="ml-auto"
-              />
-              <ProjectMuteButton slug={slug} />
-              {/* Admin-only, because only they see the whole project's
-                  trash. An author with deleted cards of their own reaches
-                  the same view by URL or through
-                  `todou issue list --deleted`. */}
-              {isAdmin && (
-                <Button variant="ghost" size="sm" asChild>
-                  <Link
-                    to="/projects/$slug"
-                    params={{ slug }}
-                    search={{ deleted: true }}
-                  >
-                    <Trash2Icon />
-                    Trash
-                  </Link>
-                </Button>
-              )}
-            </>
-          )}
-        </div>
+          </SelectionBar>
+        ) : (
+          <FilterBar {...filters} />
+        )}
       </div>
       {countsFailure}
       {/* Nothing underneath suspends any more, and this boundary stays as the
@@ -602,61 +586,6 @@ function useReportShown(lane: string, items: readonly IssueListItem[]) {
   // A list that leaves the screen takes its rows out of the selection.
   useEffect(() => () => report?.(lane, null), [report, lane]);
   return report !== null;
-}
-
-/**
- * Select-all and what a selection can do (T-707). The box always shows, as
- * the one way into selecting that needs no hover, and starts where the rest
- * of the toolbar does rather than hanging like the rows' boxes (T-732).
- * Touch gets no list selection, so none of this renders there.
- */
-function IssueSelectionBar({
-  slug,
-  statuses,
-  selection,
-}: {
-  slug: string;
-  statuses: Status[];
-  selection: Selection<number>;
-}) {
-  const count = selection.selected.length;
-  return (
-    <div className="flex items-center gap-2 touch:hidden">
-      <Checkbox
-        aria-label="select all issues"
-        checked={
-          selection.state === "all"
-            ? true
-            : selection.state === "some"
-              ? "indeterminate"
-              : false
-        }
-        onCheckedChange={selection.toggleAll}
-      />
-      {count > 0 && (
-        <>
-          <span className="text-sm text-muted-foreground tabular-nums">
-            {count} selected
-          </span>
-          <BulkActions
-            slug={slug}
-            statuses={statuses}
-            issueNumbers={selection.selected}
-            onMoved={selection.clear}
-          />
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Clear selection"
-            title="Clear selection"
-            onClick={selection.clear}
-          >
-            <XIcon />
-          </Button>
-        </>
-      )}
-    </div>
-  );
 }
 
 /**

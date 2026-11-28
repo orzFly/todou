@@ -356,7 +356,7 @@ describe("selecting cards on the board (T-708)", () => {
 
     fireEvent.click(box(21));
     fireEvent.click(box(52));
-    const trigger = screen.getByTestId("bulk-status-trigger");
+    const trigger = screen.getByRole("button", { name: "Set status" });
     fireEvent.pointerDown(trigger, { button: 0, pointerType: "mouse" });
     fireEvent.click(await screen.findByRole("menuitem", { name: "Done" }));
 
@@ -396,7 +396,7 @@ describe("selecting cards on the board (T-708)", () => {
 
     fireEvent.click(box(21));
     expect(projectActions()).toEqual([null, null]);
-    expect(screen.getByTestId("bulk-status-trigger")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Set status" })).toBeTruthy();
 
     fireEvent.click(screen.getByLabelText("Clear selection"));
     expect(projectActions().every(Boolean)).toBe(true);

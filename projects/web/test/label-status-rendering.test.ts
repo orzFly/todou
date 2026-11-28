@@ -306,9 +306,12 @@ describe("labels and statuses are drawn only by their components (T-715)", () =>
  * - A row is recognised as narrow by naming `PICKER_ROW` in its opening tag.
  *   A class placed after it in `cn()` that overrides the height is not seen;
  *   `picker-row-geometry.test.tsx` covers that for the rendered pickers.
- * - Counted per file, not per row: the filter bar's sort rows may skip
- *   `PICKER_ROW`, so a wide status row added there goes unseen only if a
- *   sort row is removed in the same change.
+ * - Counted per file, not per row: a picker with an exception may skip
+ *   `PICKER_ROW` on rows that hold no status, so a wide status row added
+ *   there goes unseen only if one of those rows is removed in the same change.
+ * - The toolbar's status menus (T-797) are exempt by file: a `PICKER_ROW` row
+ *   or a `min-h-` anywhere in such a file fails, but a status row there in
+ *   some other element than orz's menu rows is not seen.
  */
 
 /** Opening tags that are a row of a menu, a select or a listbox. */
@@ -387,15 +390,20 @@ const isFilterMenuStatusPicker = (source: string) =>
 const sizesFilterMenuRow = (source: string) =>
   /\bPICKER_ROW\b|\bmin-h-/.test(source);
 
+/**
+ * Status pickers whose rows are an orz `ToolbarMenu`'s (T-797): the list's
+ * Status filter and the selection's Set status. A menu of the bar's own
+ * follows it into the ⋯ as a submenu, its rows the library's, so these must
+ * not size them either.
+ */
+const TOOLBAR_MENU_STATUS_PICKERS = [
+  "components/issue/bulk-status-menu.tsx",
+  "components/issue/filter-bar.tsx",
+];
+
 /** Rows in a status picker that hold no status, with exact counts. */
-const WIDE_ROW_EXCEPTIONS: Record<string, { count: number; reason: string }> = {
-  "components/issue/filter-bar.tsx": {
-    count: 6,
-    reason:
-      "the sort order's five `SelectItem`s and the disabled `None defined` " +
-      "row hold no status",
-  },
-};
+const WIDE_ROW_EXCEPTIONS: Record<string, { count: number; reason: string }> =
+  {};
 
 // Verbatim from before T-739, as the T-715 fixtures above are.
 const BEFORE_T739 = {
@@ -477,9 +485,24 @@ describe("one status picker, one row height (T-739)", () => {
     ).toEqual(STATUS_PICKERS);
   });
 
+  it("leaves the toolbar's status menus to orz's rows (T-797)", () => {
+    const found = all.filter((s) =>
+      TOOLBAR_MENU_STATUS_PICKERS.includes(s.file),
+    );
+    expect(found.map((s) => s.file)).toEqual(TOOLBAR_MENU_STATUS_PICKERS);
+    for (const { file, source } of found) {
+      expect(/<ToolbarMenu\b/.test(source), file).toBe(true);
+      expect(sizesFilterMenuRow(source), file).toBe(false);
+    }
+  });
+
   it("holds every row of a status picker to PICKER_ROW", () => {
     const found = all
-      .filter((s) => STATUS_PICKERS.includes(s.file))
+      .filter(
+        (s) =>
+          STATUS_PICKERS.includes(s.file) &&
+          !TOOLBAR_MENU_STATUS_PICKERS.includes(s.file),
+      )
       .flatMap((s) => rows(s.file, s.source).filter((r) => !narrow(r)));
     expect(countBy(found), JSON.stringify(found, null, 1)).toEqual(
       expectedCounts(WIDE_ROW_EXCEPTIONS),

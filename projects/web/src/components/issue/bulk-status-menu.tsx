@@ -1,23 +1,12 @@
-import { cn } from "@orz/ui";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@orz/ui/components/dropdown-menu";
+import { DropdownMenuItem } from "@orz/ui/components/dropdown-menu";
+import { ToolbarMenu } from "@orz/ui/components/toolbar";
 import { useQueryClient } from "@tanstack/react-query";
 import type { Status } from "@todou/shared";
-import { ChevronDownIcon, CircleDotIcon } from "lucide-react";
+import { CircleDotIcon } from "lucide-react";
 import { useCallback } from "react";
 import { toast } from "sonner";
 import { useBulkIssueMutation } from "@/api/issues.ts";
 import { statusesQuery } from "@/api/queries.ts";
-import {
-  BULK_CHEVRON,
-  BULK_TEXT,
-  BulkButton,
-} from "@/components/issue/bulk-button.tsx";
-import { PICKER_ROW } from "@/components/issue/picker-row.ts";
 import { StatusPill } from "@/components/issue/status-pill.tsx";
 import { useSelectedRows } from "@/lib/use-selected-rows.ts";
 
@@ -42,42 +31,20 @@ export function BulkStatusMenu({
 }) {
   const move = useMoveSelection(slug, issueNumbers, onMoved);
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <BulkButton
-          label="Set status"
-          icon={<CircleDotIcon />}
-          disabled={issueNumbers.length === 0}
-          data-testid="bulk-status-trigger"
-        >
-          <span className={BULK_TEXT}>Set status</span>
-          <ChevronDownIcon className={BULK_CHEVRON} />
-        </BulkButton>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-auto min-w-64">
-        <BulkStatusItems statuses={statuses} onPick={move} />
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
-/** The status rows, shared with the overflow menu's submenu (T-775). */
-export function BulkStatusItems({
-  statuses,
-  onPick,
-}: {
-  statuses: readonly Status[];
-  onPick: (status: Status) => void;
-}) {
-  return statuses.map((s) => (
-    <DropdownMenuItem
-      key={s.id}
-      className={cn(PICKER_ROW, "cursor-pointer")}
-      onSelect={() => onPick(s)}
+    // A menu of the bar's own, so it follows into the ⋯ as a submenu.
+    <ToolbarMenu
+      icon={<CircleDotIcon />}
+      label="Set status"
+      disabled={issueNumbers.length === 0}
+      contentClassName="w-auto min-w-48"
     >
-      <StatusPill status={s} />
-    </DropdownMenuItem>
-  ));
+      {statuses.map((s) => (
+        <DropdownMenuItem key={s.id} onSelect={() => move(s)}>
+          <StatusPill status={s} />
+        </DropdownMenuItem>
+      ))}
+    </ToolbarMenu>
+  );
 }
 
 /**

@@ -727,7 +727,9 @@ describe("a new search word starts from page one", () => {
     const view = mountFlat(3);
     await settle(150);
 
-    fireEvent.change(view.getByPlaceholderText("Search issues…"), {
+    // The toolbar's text filter opens from its button (T-797).
+    fireEvent.click(view.getByRole("button", { name: "Filter" }));
+    fireEvent.change(view.getByRole("searchbox", { name: "Filter issues" }), {
       target: { value: "pot" },
     });
     // Past the 300ms debounce, so the new word reaches the URL and its own
