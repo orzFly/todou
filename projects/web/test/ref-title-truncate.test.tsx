@@ -21,10 +21,7 @@ import {
 } from "../src/api/issue-refs.ts";
 import { prefsQuery } from "../src/api/prefs.ts";
 import { referenceConfigQuery } from "../src/api/references.ts";
-import {
-  AttachmentEventLink,
-  AttachmentRichLink,
-} from "../src/components/issue/attachment-list.tsx";
+import { AttachmentEventLink } from "../src/components/issue/attachment-list.tsx";
 import { MarkdownView } from "../src/components/shared/markdown-view.tsx";
 import {
   RICH_CHIP_LABEL,
@@ -121,7 +118,7 @@ const linkIn = (root: ParentNode) =>
     return el as HTMLAnchorElement;
   });
 
-// An attachment's label is still a `truncate` box; a reference's title is not.
+// A reference's title span, or a `truncate` box a link cuts its label in.
 const titleSpan = (link: Element) =>
   (link.hasAttribute("data-comment-link")
     ? link.querySelector("[data-comment-title]")
@@ -298,28 +295,9 @@ describe("attachment links keep the whole filename reachable (T-371)", () => {
     return client;
   };
 
-  it("carries the filename in title, next to a label that may be cut", async () => {
-    const view = renderWithProviders(
-      <AttachmentRichLink
-        slug="todou"
-        issueNumber={7}
-        attachmentId={9}
-        href={url}
-        fallbackName={LONG_FILE}
-      />,
-      withAttachment(),
-    );
-    const link = await waitFor(() => {
-      const el = view.container.querySelector("a");
-      expect(el).not.toBeNull();
-      return el as HTMLAnchorElement;
-    });
-
-    expect(link.getAttribute("title")).toBe(LONG_FILE);
-    expect(titleSpan(link)?.getAttribute("class")).toContain("truncate");
-  });
-
-  it("leaves the event row's filename link without one", async () => {
+  // The markdown chip's title and the label it cuts are orz's AttachmentLink
+  // and LinkChip, tested there.
+  it("leaves the event row's filename link without a title", async () => {
     const view = renderWithProviders(
       <AttachmentEventLink
         slug="todou"

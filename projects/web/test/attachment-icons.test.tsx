@@ -6,9 +6,9 @@ import { attachmentsQuery } from "../src/api/attachments.ts";
 import {
   AttachmentEventLink,
   AttachmentList,
-  AttachmentRichLink,
   AttachmentSidebarSection,
 } from "../src/components/issue/attachment-list.tsx";
+import { MarkdownView } from "../src/components/shared/markdown-view.tsx";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
 /**
@@ -73,9 +73,9 @@ function seeded(): QueryClient {
 const identityOf = (icon: Element | null | undefined) =>
   [...(icon?.classList ?? [])].find((c) => c.startsWith("lucide-")) ?? null;
 
-// The body list marks its type icon, which sits in the select label rather
-// than the row link once the list is selectable (T-732); the sidebar's is the
-// first icon inside its row link.
+// The body list's type icon sits in the select label rather than the row
+// link once the list is selectable (T-732); the sidebar's is the first icon
+// inside its row link.
 const iconsOf = (roots: Iterable<Element>, selector = "a svg") =>
   [...roots].map((root) => identityOf(root.querySelector(selector)));
 
@@ -88,7 +88,9 @@ describe("the shared attachment icon table", () => {
     await waitFor(() => {
       const rows = view.container.querySelectorAll("li");
       expect(rows).toHaveLength(FILES.length);
-      expect(iconsOf(rows, "[data-attachment-icon]")).toEqual(WANTED);
+      expect(iconsOf(rows, "label [data-slot=select-slot-icon] svg")).toEqual(
+        WANTED,
+      );
     });
   });
 
@@ -106,19 +108,14 @@ describe("the shared attachment icon table", () => {
   });
 
   it("types a markdown rich link", async () => {
+    const markdown = FILES.map(
+      ([filename], i) =>
+        `[${filename}](/api/projects/demo/attachments/${i + 1}/download/${filename})`,
+    ).join(" ");
     const view = renderWithProviders(
-      <div>
-        {FILES.map(([filename], i) => (
-          <AttachmentRichLink
-            key={filename}
-            slug="demo"
-            issueNumber={7}
-            attachmentId={i + 1}
-            href={`/api/projects/demo/attachments/${i + 1}/download/${filename}`}
-            fallbackName={filename}
-          />
-        ))}
-      </div>,
+      <MarkdownView slug="demo" issueNumber={7}>
+        {markdown}
+      </MarkdownView>,
       seeded(),
     );
     await waitFor(() =>

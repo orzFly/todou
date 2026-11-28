@@ -1,6 +1,5 @@
-import { Button } from "@orz/ui/components/button";
 import { ConfirmDialog } from "@orz/ui/components/confirm-dialog";
-import type { Selection } from "@orz/ui/hooks/use-selection";
+import { ToolbarButton } from "@orz/ui/components/toolbar";
 import {
   useMutation,
   useQueries,
@@ -110,21 +109,51 @@ function useBundleDownload(slug: string, issueNumber: number) {
   return { start, progress };
 }
 
+/** How far an archive download has got, in place of its button's label. */
+function percent(progress: { done: number; total: number }): string {
+  return `${Math.floor((progress.done / Math.max(progress.total, 1)) * 100)}%`;
+}
+
 /**
- * The actions over an attachment selection, for the list's header row:
- * download (everything when nothing is selected), and delete — held back
- * while the selection includes a file the reader may not delete.
+ * The list header's action while nothing is selected: every file, as one
+ * archive. A toolbar part, so a narrow header can move it into its ⋯.
  */
-export function AttachmentBulkActions({
+export function AttachmentDownloadAll({
   slug,
   issueNumber,
-  items,
-  selection,
+  files,
 }: {
   slug: string;
   issueNumber: number;
-  items: readonly Attachment[];
-  selection: Selection<number>;
+  files: readonly Attachment[];
+}) {
+  const download = useBundleDownload(slug, issueNumber);
+  const progress = download.progress;
+  return (
+    <ToolbarButton
+      disabled={progress !== null}
+      onClick={() => download.start(files)}
+      data-testid="attachment-bulk-download"
+    >
+      <DownloadIcon />
+      {progress !== null ? percent(progress) : "Download all"}
+    </ToolbarButton>
+  );
+}
+
+/**
+ * The list header's actions over the selected files: download them, and
+ * delete them — held back while the selection includes a file the reader
+ * may not delete. Toolbar parts, so a narrow header can move them into its ⋯.
+ */
+export function AttachmentSelectionActions({
+  slug,
+  issueNumber,
+  files: chosen,
+}: {
+  slug: string;
+  issueNumber: number;
+  files: readonly Attachment[];
 }) {
   const me = useQuery(meQuery);
   const project = useQuery(projectQuery(slug));
@@ -132,8 +161,6 @@ export function AttachmentBulkActions({
   const [confirming, setConfirming] = useState(false);
   const queryClient = useQueryClient();
 
-  const chosen = items.filter((a) => selection.isSelected(a.id));
-  const targets = chosen.length === 0 ? items : chosen;
   const deletable = chosen.filter((a) =>
     canDeleteAttachment(
       project.data?.viewer_role ?? null,
@@ -177,44 +204,25 @@ export function AttachmentBulkActions({
 
   const progress = download.progress;
   return (
-    <div className="ml-auto flex items-center gap-1">
-      <Button
-        variant="ghost"
-        size="xs"
+    <>
+      <ToolbarButton
         disabled={progress !== null}
-        onClick={() => download.start(targets)}
+        onClick={() => download.start(chosen)}
         data-testid="attachment-bulk-download"
       >
         <DownloadIcon />
-        {progress !== null
-          ? `${Math.floor((progress.done / Math.max(progress.total, 1)) * 100)}%`
-          : chosen.length === 0
-            ? "Download all"
-            : `Download ${chosen.length}`}
-      </Button>
+        {progress !== null ? percent(progress) : `Download ${chosen.length}`}
+      </ToolbarButton>
       {deletable.length > 0 && (
-        // A disabled button takes no pointer events, so the reason hangs
-        // off a wrapper: a reporter may delete only their own uploads, and
-        // nothing on the rows says whose each file is.
-        <span
-          title={
-            deletable.length < chosen.length
-              ? "Some of these were uploaded by someone else"
-              : undefined
-          }
+        <ToolbarButton
+          className="hover:text-destructive"
+          disabled={deletable.length < chosen.length}
+          onClick={() => setConfirming(true)}
+          data-testid="attachment-bulk-delete"
         >
-          <Button
-            variant="ghost"
-            size="xs"
-            className="hover:text-destructive"
-            disabled={deletable.length < chosen.length}
-            onClick={() => setConfirming(true)}
-            data-testid="attachment-bulk-delete"
-          >
-            <Trash2Icon />
-            Delete {chosen.length}
-          </Button>
-        </span>
+          <Trash2Icon />
+          Delete {chosen.length}
+        </ToolbarButton>
       )}
       <ConfirmDialog
         open={confirming}
@@ -234,7 +242,7 @@ export function AttachmentBulkActions({
           />
         )}
       </ConfirmDialog>
-    </div>
+    </>
   );
 }
 

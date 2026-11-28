@@ -1,3 +1,4 @@
+import { Button } from "@orz/ui/components/button";
 import { ConfirmDialog } from "@orz/ui/components/confirm-dialog";
 import { Skeleton } from "@orz/ui/components/skeleton";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -73,14 +74,16 @@ export function AttachmentDeleteButton({
   }
   return (
     <>
-      <button
-        type="button"
+      {/* Shaped as the row's own download beside it. */}
+      <Button
+        variant="ghost"
+        size="icon-sm"
         aria-label={`delete ${attachment.filename}`}
         onClick={() => setOpen(true)}
-        className="shrink-0 py-2 pr-3 pl-1 text-muted-foreground hover:text-destructive"
+        className="-ml-1 mr-2 shrink-0 text-muted-foreground hover:text-destructive"
       >
         <Trash2Icon className="size-3.5" />
-      </button>
+      </Button>
       <ConfirmDialog
         open={open}
         onOpenChange={setOpen}

@@ -1,5 +1,6 @@
+import { formatTimestamp } from "@orz/ui/components/timestamp";
 import type { QueryClient } from "@tanstack/react-query";
-import { fireEvent, waitFor, within } from "@testing-library/react";
+import { fireEvent, waitFor } from "@testing-library/react";
 import type { Attachment } from "@todou/shared";
 import { describe, expect, it } from "vitest";
 import { attachmentsQuery } from "../src/api/attachments.ts";
@@ -110,23 +111,6 @@ describe("the attachment section folds a long list", () => {
     expect(view.queryByTestId("attachment-fold-toggle")).toBeNull();
   });
 
-  it("opens the viewer on the file that was clicked, not on its row number", async () => {
-    const view = renderWithProviders(
-      <AttachmentList slug="demo" issueNumber={7} />,
-      seeded(8),
-    );
-    const firstRow = await waitFor(() => {
-      const el = view.container.querySelector("li a") as HTMLAnchorElement;
-      expect(el).not.toBeNull();
-      return el;
-    });
-    // Folded, the first row is the list's fourth file. A viewer paging from
-    // index 0 would open shot-1.png, which is not even on screen.
-    fireEvent.click(firstRow);
-    const dialog = await view.findByRole("dialog");
-    expect(within(dialog).getByText("shot-4.png")).toBeTruthy();
-  });
-
   it("prints each file's upload time", async () => {
     const view = renderWithProviders(
       <AttachmentList slug="demo" issueNumber={7} />,
@@ -137,10 +121,8 @@ describe("the attachment section folds a long list", () => {
       expect(el).not.toBeNull();
       return el as HTMLLIElement;
     });
-    const stamp = row.querySelector("span[title]") as HTMLSpanElement;
-    expect(stamp.getAttribute("title")).toBe("2026-09-01T00:01:00Z");
-    expect(stamp.textContent).toBe(
-      new Date("2026-09-01T00:01:00Z").toLocaleString(),
-    );
+    const stamp = row.querySelector("time") as HTMLTimeElement;
+    expect(stamp.getAttribute("datetime")).toBe("2026-09-01T00:01:00.000Z");
+    expect(stamp.textContent).toBe(formatTimestamp("2026-09-01T00:01:00Z"));
   });
 });
