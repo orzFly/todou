@@ -312,7 +312,7 @@ export function RolePermissionsDialog() {
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <Button variant="link" size="sm">
+        <Button variant="link" size="sm" className="px-0">
           What can each role do?
         </Button>
       </DialogTrigger>

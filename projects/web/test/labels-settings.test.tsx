@@ -119,6 +119,26 @@ describe("Labels settings (T-713)", () => {
     expect(writes(calls)).toEqual([]);
   });
 
+  it("closes only the colour popover on Escape, keeping the draft open", async () => {
+    stubFetch();
+    await renderSection();
+    fireEvent.click(screen.getByLabelText("edit label area:web"));
+    fireEvent.change(screen.getByLabelText("Name"), {
+      target: { value: "area:frontend" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Color of area:frontend" }),
+    );
+    const swatch = await screen.findByRole("button", { name: "#22c55e" });
+    fireEvent.keyDown(swatch, { key: "Escape" });
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "#22c55e" })).toBeNull(),
+    );
+    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe(
+      "area:frontend",
+    );
+  });
+
   it("previews the draft in the row's own chip", async () => {
     stubFetch();
     await renderSection();
@@ -147,7 +167,7 @@ describe("Labels settings (T-713)", () => {
     const calls = stubFetch();
     await renderSection();
     fireEvent.click(screen.getByLabelText("edit label area:web"));
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete…" }));
     expect(writes(calls)).toEqual([]);
     const dialog = await screen.findByRole("dialog");
     expect(dialog.textContent).toContain(

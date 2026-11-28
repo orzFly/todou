@@ -656,7 +656,7 @@ const cases: ProjectCase[] = [
     section: LabelsSection,
     trigger: (view) => {
       fireEvent.click(view.getByLabelText("edit label bug"));
-      fireEvent.click(view.getByRole("button", { name: "Delete" }));
+      fireEvent.click(view.getByRole("button", { name: "Delete…" }));
       fireEvent.click(view.getByRole("button", { name: "Delete label" }));
     },
     editWhilePaused: false,

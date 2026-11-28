@@ -385,7 +385,7 @@ export function AgentTokensSection({ agent }: { agent: Agent }) {
   });
 
   return (
-    <section aria-label={`Tokens for ${agent.login}`} className="space-y-3">
+    <section aria-label={`Tokens for ${agent.login}`} className="space-y-4">
       <GroupHeading asChild>
         <h2>Tokens</h2>
       </GroupHeading>

@@ -808,7 +808,7 @@ function StatusEditor({
   const unknownRole = isRole(draft.role) ? null : draft.role;
   return (
     <form
-      className="grid gap-4 px-3 pt-1 pb-3 @xl:grid-cols-[minmax(0,18rem)_auto] @xl:gap-x-8 sm:pl-9"
+      className="grid gap-4 px-3 pt-1 pb-3 @xl:grid-cols-[minmax(0,24rem)_auto] @xl:gap-x-8 sm:pl-9"
       onSubmit={(e) => {
         e.preventDefault();
         if (canSubmit) onSubmit();
@@ -927,12 +927,11 @@ function StatusEditor({
           <>
             <Button
               type="button"
-              variant="ghost"
+              variant="destructive"
               disabled={Boolean(deleteBlock)}
-              className="text-destructive hover:bg-destructive/10 hover:text-destructive"
               onClick={onDelete}
             >
-              <Trash2Icon /> Delete
+              <Trash2Icon /> Delete…
             </Button>
             {deleteBlock && (
               <span className="text-ui-sm text-muted-foreground">

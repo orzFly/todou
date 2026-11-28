@@ -258,7 +258,7 @@ function AgentProjectsBody({ agent }: { agent: Agent }) {
       {manageable.length > 0 &&
         agent.disabled_at === null &&
         (candidates.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
+          <p className="text-ui text-muted-foreground">
             No more projects to add.
           </p>
         ) : (

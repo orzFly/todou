@@ -383,12 +383,14 @@ export function ProjectSection({ slug }: { slug: string }) {
       <dl className="grid max-w-xl gap-5">
         <div className="grid gap-2">
           <dt className="text-ui leading-none font-medium">Name</dt>
-          <dd>{current.name}</dd>
+          <dd className="text-ui">{current.name}</dd>
         </div>
         {current.description && (
           <div className="grid gap-2">
             <dt className="text-ui leading-none font-medium">Description</dt>
-            <dd className="whitespace-pre-wrap">{current.description}</dd>
+            <dd className="text-ui whitespace-pre-wrap">
+              {current.description}
+            </dd>
           </div>
         )}
       </dl>
@@ -598,7 +600,9 @@ export function ReferencesSection({ slug }: { slug: string }) {
               {autolinks.map((rule) => (
                 <ListItem key={rule.id} asChild>
                   <li className="flex min-h-row items-center gap-3 py-1 pr-1 pl-2.5">
-                    <span className="shrink-0 font-mono">{rule.prefix}</span>
+                    <span className="min-w-16 shrink-0 font-mono">
+                      {rule.prefix}
+                    </span>
                     <span className="min-w-0 flex-1 font-mono text-ui-sm break-all text-muted-foreground">
                       {rule.url_template}
                     </span>
@@ -621,7 +625,9 @@ export function ReferencesSection({ slug }: { slug: string }) {
         )}
         {mayManage && (
           <form
-            className="grid max-w-2xl gap-3 sm:grid-cols-[8rem_minmax(0,1fr)_auto] sm:items-start"
+            // Labels, fields and the rule under the template each take a row
+            // of the grid on a wide screen, so Add lines up with the fields.
+            className="grid max-w-2xl gap-2 sm:grid-cols-[8rem_minmax(0,1fr)_auto] sm:gap-x-3"
             onSubmit={(e) => {
               e.preventDefault();
               if (linkPrefix && linkTemplate)
@@ -632,36 +638,45 @@ export function ReferencesSection({ slug }: { slug: string }) {
                 });
             }}
           >
-            <div className="grid gap-2">
-              <Label htmlFor="autolink-prefix">Prefix</Label>
-              <Input
-                id="autolink-prefix"
-                {...linkPrefixInput}
-                {...VERBATIM_FIELD}
-                autoCapitalize="none"
-                placeholder="#"
-                className="font-mono"
-              />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="autolink-template">URL template</Label>
-              <Input
-                id="autolink-template"
-                {...linkTemplateInput}
-                {...VERBATIM_FIELD}
-                autoCapitalize="none"
-                placeholder="https://tracker.example/issues/<num>"
-                aria-describedby="autolink-template-rules"
-                className="font-mono"
-              />
-              <FieldDescription id="autolink-template-rules">
-                Put {"<num>"} where the number after the prefix goes.
-              </FieldDescription>
-            </div>
+            <Label
+              htmlFor="autolink-prefix"
+              className="sm:col-start-1 sm:row-start-1"
+            >
+              Prefix
+            </Label>
+            <Input
+              id="autolink-prefix"
+              {...linkPrefixInput}
+              {...VERBATIM_FIELD}
+              autoCapitalize="none"
+              placeholder="#"
+              className="font-mono sm:col-start-1 sm:row-start-2"
+            />
+            <Label
+              htmlFor="autolink-template"
+              className="mt-3 sm:col-start-2 sm:row-start-1 sm:mt-0"
+            >
+              URL template
+            </Label>
+            <Input
+              id="autolink-template"
+              {...linkTemplateInput}
+              {...VERBATIM_FIELD}
+              autoCapitalize="none"
+              placeholder="https://tracker.example/issues/<num>"
+              aria-describedby="autolink-template-rules"
+              className="font-mono sm:col-start-2 sm:row-start-2"
+            />
+            <FieldDescription
+              id="autolink-template-rules"
+              className="sm:col-start-2 sm:row-start-3"
+            >
+              Put {"<num>"} where the number after the prefix goes.
+            </FieldDescription>
             <Button
               type="submit"
               variant="outline"
-              className="sm:mt-6"
+              className="justify-self-start sm:col-start-3 sm:row-start-2"
               disabled={!linkPrefix || !linkTemplate || addAutolink.isPending}
             >
               <PlusIcon /> Add
@@ -789,7 +804,7 @@ export function MembersSection({ slug }: { slug: string }) {
     <section className="space-y-3">
       <h1 className={PAGE_TITLE}>Members</h1>
       <MemberList groups={groups} {...rowProps} />
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex max-w-3xl flex-wrap items-center gap-2">
         <AddAgentPicker
           agents={agents.data}
           memberIds={memberIds}
@@ -1377,7 +1392,7 @@ export function LabelsSection({ slug }: { slug: string }) {
   const deletingUses = deleting ? usageById.get(deleting.id)?.issues : 0;
 
   return (
-    <section className="space-y-6">
+    <section className="space-y-4">
       <div className="flex min-h-8 items-center justify-between gap-3">
         <h1 className={PAGE_TITLE}>Labels</h1>
         {mayCreate && open !== "new" && (
@@ -1394,7 +1409,7 @@ export function LabelsSection({ slug }: { slug: string }) {
             {open === "new" && (
               <ListItem asChild>
                 <li className="bg-muted/45">
-                  <div className="flex min-h-11 items-center pr-2 pl-3">
+                  <div className="flex min-h-row items-center py-1 pr-1.5 pl-3">
                     {trimmed ? (
                       <LabelChip label={{ id: 0, name: trimmed, color }} />
                     ) : (
@@ -1444,7 +1459,7 @@ export function LabelsSection({ slug }: { slug: string }) {
                     {mayUpdate ? (
                       <div
                         className={cn(
-                          "flex min-h-11 items-center gap-3 pr-2 pl-3",
+                          "flex min-h-row items-center gap-3 py-1 pr-1.5 pl-3",
                           !isOpen && "hover:bg-muted/60",
                         )}
                       >
@@ -1466,7 +1481,7 @@ export function LabelsSection({ slug }: { slug: string }) {
                         {count}
                         <Button
                           variant="ghost"
-                          size="icon-sm"
+                          size="icon-xs"
                           tabIndex={-1}
                           aria-hidden
                           onClick={() => toggle(label)}
@@ -1480,7 +1495,7 @@ export function LabelsSection({ slug }: { slug: string }) {
                         </Button>
                       </div>
                     ) : (
-                      <div className="flex min-h-11 items-center gap-3 pr-3 pl-3">
+                      <div className="flex min-h-row items-center gap-3 py-1 pr-3 pl-3">
                         <span className="flex min-w-0 flex-1 items-center">
                           <LabelChip label={label} />
                         </span>
@@ -1579,7 +1594,7 @@ function LabelEditor({
         if (canSubmit) onSubmit();
       }}
       onKeyDown={(e) => {
-        if (e.key === "Escape") onCancel();
+        if (e.key === "Escape" && !e.defaultPrevented) onCancel();
       }}
     >
       <div className="grid gap-2">
@@ -1607,7 +1622,7 @@ function LabelEditor({
       <div className="flex items-center gap-2 border-t pt-3 @xl:col-span-2">
         {onDelete && (
           <Button type="button" variant="destructive" onClick={onDelete}>
-            <Trash2Icon /> Delete
+            <Trash2Icon /> Delete…
           </Button>
         )}
         <span className="flex-1" />
