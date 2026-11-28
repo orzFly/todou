@@ -55,6 +55,12 @@ import { UserChip } from "@/components/shared/user-chip.tsx";
 import type { Target } from "@/components/timeline/comment-item.tsx";
 import { useOpenQuestions } from "@/components/timeline/open-questions.tsx";
 import { useTimelineSettlement } from "@/components/timeline/timeline-answers.tsx";
+import {
+  dropDraft,
+  questionsDraftKey,
+  readDraft,
+  writeDraft,
+} from "@/lib/drafts.ts";
 import { useRefCompletion } from "@/lib/editor/ref-completion.ts";
 import { documentPip, useDocumentPip } from "@/lib/use-document-pip.ts";
 
@@ -68,6 +74,46 @@ const emptyDraft = (): Draft => ({
 
 const resolved = (d: Draft): boolean =>
   d.selected.size > 0 || d.other.trim() !== "" || d.declined;
+
+/** A draft as `localStorage` keeps it: the set as an array. */
+type StoredDraft = { selected: number[]; declined: boolean; other: string };
+
+/**
+ * The unsubmitted answers this browser kept for one question comment
+ * (T-800), laid over a blank form: a key the comment no longer asks is
+ * dropped, an option index it no longer has is too.
+ */
+function restoredDrafts(
+  commentId: number,
+  component: QuestionsComponent,
+): Record<string, Draft> {
+  const stored =
+    readDraft<Record<string, StoredDraft>>(questionsDraftKey(commentId)) ?? {};
+  return Object.fromEntries(
+    component.questions.map((q) => {
+      const kept = stored[q.key];
+      if (kept === undefined || typeof kept !== "object") {
+        return [q.key, emptyDraft()];
+      }
+      const selected = Array.isArray(kept.selected)
+        ? kept.selected.filter(
+            (i) => Number.isInteger(i) && i >= 0 && i < q.options.length,
+          )
+        : [];
+      return [
+        q.key,
+        {
+          selected: new Set(q.multiple ? selected : selected.slice(0, 1)),
+          declined: kept.declined === true && selected.length === 0,
+          other: typeof kept.other === "string" ? kept.other : "",
+        },
+      ];
+    }),
+  );
+}
+
+/** How long a pick waits before it is written down. */
+const DRAFT_DEBOUNCE_MS = 500;
 
 /**
  * The submission's payload, assembled at the `mutate()` call rather than
@@ -208,6 +254,11 @@ export function QuestionsCard({
   const settlement =
     established ??
     settlementOf(status.data?.items.find((i) => i.comment_id === commentId));
+  // Answered or withdrawn, by anyone: a kept draft is never shown again.
+  const settled = settlement !== null;
+  useEffect(() => {
+    if (settled) dropDraft(questionsDraftKey(commentId));
+  }, [settled, commentId]);
 
   if (settlement) {
     const hasDescriptions = component.questions.some((q) =>
@@ -361,8 +412,38 @@ function AnswerForm({
   onAnswered: (record: AnsweredComment) => void;
 }) {
   const [drafts, setDrafts] = useState<Record<string, Draft>>(() =>
-    Object.fromEntries(component.questions.map((q) => [q.key, emptyDraft()])),
+    restoredDrafts(commentId, component),
   );
+  // Kept across a reload a moment after each change, dropped once nothing
+  // is picked or written (T-800).
+  useEffect(() => {
+    const key = questionsDraftKey(commentId);
+    const entries = Object.entries(drafts).filter(
+      ([, d]) => d.selected.size > 0 || d.declined || d.other !== "",
+    );
+    if (entries.length === 0) {
+      dropDraft(key);
+      return;
+    }
+    const timer = setTimeout(
+      () =>
+        writeDraft(
+          key,
+          Object.fromEntries(
+            entries.map(([k, d]) => [
+              k,
+              {
+                selected: [...d.selected],
+                declined: d.declined,
+                other: d.other,
+              } satisfies StoredDraft,
+            ]),
+          ),
+        ),
+      DRAFT_DEBOUNCE_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [drafts, commentId]);
   // Options and "decline" are not text and have no editor of their own, so
   // nothing else on this card would notice them going up in smoke. The Other
   // box is a MarkdownEditor and registers itself.
@@ -377,6 +458,7 @@ function AnswerForm({
         answers: vars.answers,
       }),
     onSuccess: (result, vars) => {
+      dropDraft(questionsDraftKey(vars.commentId));
       const record = answerRecordOf(result);
       if (record !== null) onAnswered(record);
       for (const key of [

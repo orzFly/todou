@@ -218,7 +218,7 @@ function mount(
         onSendWithCommands={onSendWithCommands}
         failed={[]}
         onRetry={vi.fn()}
-        atEnd={atEnd}
+        openerHidden={atEnd}
         watchers={handlers.watchers}
       />
     </QueryClientProvider>
@@ -243,9 +243,11 @@ const ON_CARD_7: Target = { slug: "todou", issueNumber: 7 };
 describe("Composer with slash commands", () => {
   it("says what the submit is about to do", async () => {
     const view = mount();
-    // Nothing typed yet, so the buttons are only there once the box is entered.
+    // Nothing typed yet, so the buttons are only there once the box is
+    // entered; the submit can be pressed even so (T-800).
     cmFocus(view.container);
-    await waitFor(() => expect(submitButton(view).disabled).toBe(true));
+    await waitFor(() => expect(maybeSubmit(view)).not.toBeNull());
+    expect(submitButton(view).disabled).toBe(false);
     expect(submitButton(view).textContent).toContain("Comment");
 
     cmSetValue(view.container, "just talking");
@@ -600,12 +602,36 @@ describe("Composer buttons", () => {
     expect(attachButton(view)).toBeNull();
   });
 
-  it("shows both on focus, with the submit still disabled", async () => {
+  it("shows both on focus, the submit pressable while the box is empty", async () => {
     const view = mount();
     cmFocus(view.container);
     await waitFor(() => expect(maybeSubmit(view)).not.toBeNull());
     expect(attachButton(view)).not.toBeNull();
-    expect(submitButton(view).disabled).toBe(true);
+    // A greyed button said nothing about why (T-800); the press says it.
+    expect(submitButton(view).disabled).toBe(false);
+  });
+
+  it("says what is missing when the empty box is sent, and sends nothing", async () => {
+    const view = mount();
+    cmFocus(view.container);
+    await waitFor(() => expect(maybeSubmit(view)).not.toBeNull());
+    expect(view.queryByRole("alert")).toBeNull();
+
+    submitButton(view).click();
+    const alert = await view.findByRole("alert");
+    expect(alert.textContent).toBe("Write a comment first.");
+    expect(view.onSend).not.toHaveBeenCalled();
+    expect(view.onSendWithCommands).not.toHaveBeenCalled();
+    // Back in the box, where the missing words go.
+    await waitFor(() =>
+      expect(
+        document.activeElement?.closest("[aria-label='Write a comment']"),
+      ).not.toBeNull(),
+    );
+
+    // Typing is the answer, and takes the message away.
+    cmSetValue(view.container, "now with words");
+    await waitFor(() => expect(view.queryByRole("alert")).toBeNull());
   });
 
   it("keeps them after a submission while the caret is still in the box", async () => {

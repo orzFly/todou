@@ -1,164 +1,16 @@
-import { QueryClientProvider } from "@tanstack/react-query";
-import {
-  createMemoryHistory,
-  createRootRoute,
-  createRoute,
-  createRouter,
-  RouterProvider,
-} from "@tanstack/react-router";
-import {
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
-import { Suspense } from "react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { IssueDetailPage } from "../src/pages/issue-detail.tsx";
-import { IssueRouteError } from "../src/pages/issue-route-error.tsx";
-import { testQueryClient } from "./render.tsx";
+import { happyDom, pageUser, renderIssuePage } from "./issue-page.tsx";
 
 /**
  * Where the card's details live (T-800): a column beside the timeline from
  * `lg` up; under it, a row below the title (status, assignees, Details) and a
  * sheet the Details button opens — one `Sidebar` in the DOM either way.
- *
- * happy-dom answers `matchMedia` from its viewport, so the width is set
- * before the page renders and never switched mid-case.
  */
 
-const happyDom = globalThis as unknown as {
-  happyDOM: { setViewport: (viewport: { width?: number }) => void };
-};
-
-const user = {
-  id: 1,
-  login: "user",
-  display_name: "User",
-  kind: "human" as const,
-  avatar_url: null,
-  owner: null,
-};
-const alice = { ...user, id: 2, login: "alice", display_name: "Alice Liu" };
-
-type Card = { assignees?: (typeof user)[]; trashed?: boolean };
-
-const issue = ({ assignees = [], trashed = false }: Card) => ({
-  id: 7,
-  number: 7,
-  title: "Card 7",
-  body: "",
-  status: {
-    id: 1,
-    name: "Todo",
-    category: "open",
-    color: "#6b7280",
-    position: 0,
-    is_default: true,
-  },
-  author: user,
-  assignees,
-  labels: [],
-  created_at: "2026-09-08T09:00:00Z",
-  updated_at: "2026-09-08T09:00:00Z",
-  body_edited_at: null,
-  open_questions: 0,
-  spec_version: null,
-  spec_review_status: null,
-  spec_unresolved_comments: 0,
-  deleted_at: trashed ? "2026-09-09T09:00:00Z" : null,
-  deleted_by: trashed ? user : null,
-  unread: false,
-  unread_comments: 0,
-  moves: [],
-  blocked_by: [],
-  blocks: [],
-});
-
-const json = (body: unknown) =>
-  new Response(JSON.stringify(body), {
-    status: 200,
-    headers: { "content-type": "application/json" },
-  });
-
-function stubPage(card: Card) {
-  vi.stubGlobal("fetch", (async (input: unknown) => {
-    const url = String(input);
-    if (url.endsWith("/api/me")) return json(user);
-    if (url.endsWith("/api/projects")) {
-      return json([{ id: 1, slug: "p", name: "p" }]);
-    }
-    if (url.includes("/attachments")) return json([]);
-    if (url.includes("/metadata")) return json({ entries: [] });
-    if (url.includes("/prefs")) return json({});
-    if (url.includes("/references/config")) {
-      return json({ format: { prefix: "T", history: [] }, autolinks: [] });
-    }
-    if (url.includes("/reference-directory")) {
-      return json({ entries: [], contested: [], slug_entries: [] });
-    }
-    if (url.includes("/timeline")) {
-      return json({
-        items: [],
-        prev_cursor: null,
-        next_cursor: null,
-        total_count: 0,
-      });
-    }
-    if (/\/issues\/7$/.test(url)) return json(issue(card));
-    if (url.endsWith("/labels") || url.endsWith("/statuses")) return json([]);
-    if (url.endsWith("/members")) {
-      return json(
-        [user, alice].map((u) => ({
-          user: u,
-          role: "writer",
-          created_at: "2026-01-01T00:00:00Z",
-        })),
-      );
-    }
-    if (url.includes("/projects/p")) {
-      return json({ id: 1, slug: "p", name: "p", viewer_role: "admin" });
-    }
-    return json([]);
-  }) as unknown as typeof fetch);
-}
-
-function renderPage(width: number, card: Card = {}) {
-  happyDom.happyDOM.setViewport({ width });
-  stubPage(card);
-  const client = testQueryClient();
-  const rootRoute = createRootRoute();
-  const authedRoute = createRoute({
-    getParentRoute: () => rootRoute,
-    id: "authed",
-  });
-  const projectRoute = createRoute({
-    getParentRoute: () => authedRoute,
-    path: "/projects/$slug",
-  });
-  const issuesRoute = createRoute({
-    getParentRoute: () => projectRoute,
-    path: "issues/$number",
-    component: () => (
-      <Suspense fallback={<div>loading</div>}>
-        <IssueDetailPage />
-      </Suspense>
-    ),
-    errorComponent: IssueRouteError,
-  });
-  const router = createRouter({
-    routeTree: rootRoute.addChildren([
-      authedRoute.addChildren([projectRoute.addChildren([issuesRoute])]),
-    ]),
-    history: createMemoryHistory({ initialEntries: ["/projects/p/issues/7"] }),
-  });
-  return render(
-    <QueryClientProvider client={client}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
-}
+const user = pageUser;
+const alice = { ...pageUser, id: 2, login: "alice", display_name: "Alice Liu" };
+const renderPage = renderIssuePage;
 
 const statusSections = () =>
   document.querySelectorAll('[data-sidebar-section="status"]');

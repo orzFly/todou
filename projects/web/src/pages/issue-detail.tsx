@@ -117,6 +117,10 @@ import {
   useCommentComposer,
 } from "@/components/timeline/composer.tsx";
 import {
+  OpenQuestionsContext,
+  useOpenQuestionsOnScreen,
+} from "@/components/timeline/open-questions.tsx";
+import {
   QuoteReplyProvider,
   useQuoteTarget,
 } from "@/components/timeline/quote-reply.tsx";
@@ -160,6 +164,7 @@ export function IssueDetailPage() {
   useScrollInsets({ top: [header, rowRef], bottom: [composerRef] });
   const [end, setEnd] = useState<HTMLDivElement | null>(null);
   const atEnd = useInView(end);
+  const openQuestions = useOpenQuestionsOnScreen();
   // Which of the three homes the back control takes (T-461). The header's nav
   // keeps it below `sm`; from there it travels with the heading, inside the
   // column until the viewport leaves a gutter to hang it in.
@@ -242,72 +247,77 @@ export function IssueDetailPage() {
           {/* Inside, so one provider covers both the timeline the Quote reply
             entries live in and the Composer they write into. */}
           <QuoteReplyProvider>
-            <div className="min-w-0">
-              {/* Reserves nothing: it overlays this column with a mirror of the
+            <OpenQuestionsContext.Provider value={openQuestions.value}>
+              <div className="min-w-0">
+                {/* Reserves nothing: it overlays this column with a mirror of the
                 heading — and of the back control travelling with it — once the
                 real one has scrolled away. */}
-              <IssueReturnRow
-                slug={slug}
-                issue={issue.data}
-                watchTarget={titleRef}
-                rowRef={rowRef}
-                mirror={<RevealAllEye />}
-                controls={
-                  wide ? undefined : (
-                    <>
-                      {statusControl}
-                      {detailsButton}
-                    </>
-                  )
-                }
-              />
-              <div className="space-y-4">
-                {trashed && <TrashBanner slug={slug} issue={issue.data} />}
-                {/* The back control rides with the heading rather than with the
+                <IssueReturnRow
+                  slug={slug}
+                  issue={issue.data}
+                  watchTarget={titleRef}
+                  rowRef={rowRef}
+                  mirror={<RevealAllEye />}
+                  controls={
+                    wide ? undefined : (
+                      <>
+                        {statusControl}
+                        {detailsButton}
+                      </>
+                    )
+                  }
+                />
+                <div className="space-y-4">
+                  {trashed && <TrashBanner slug={slug} issue={issue.data} />}
+                  {/* The back control rides with the heading rather than with the
                   sticky row above, so it scrolls away with the title it
                   belongs to and comes back with the title mirror (T-461). It
                   sits outside `TitleBlock` on purpose: that block swaps itself
                   for a rename form, and a control nested inside would vanish
                   for as long as the reader is editing. */}
-                <div
-                  ref={titleRef}
-                  data-testid="issue-title-block"
-                  className="relative flex items-start gap-2"
-                >
-                  {headingCarriesBack && (
-                    <IssueReturnLink
-                      slug={slug}
-                      scale="heading"
-                      floating={backFloats}
-                    />
-                  )}
-                  <div className="min-w-0 flex-1 space-y-2">
-                    <TitleBlock
-                      slug={slug}
-                      issue={issue.data}
-                      readOnly={trashed}
-                    />
-                    {!wide && (
-                      <div
-                        className="flex items-center gap-1"
-                        data-testid="issue-title-controls"
-                      >
-                        {statusControl}
-                        {!trashed && issue.data.assignees.length > 0 && (
-                          <AssigneeButton
-                            slug={slug}
-                            issue={issue.data}
-                            members={members.data}
-                          />
-                        )}
-                        <span className="ms-auto">{detailsButton}</span>
-                      </div>
+                  <div
+                    ref={titleRef}
+                    data-testid="issue-title-block"
+                    className="relative flex items-start gap-2"
+                  >
+                    {headingCarriesBack && (
+                      <IssueReturnLink
+                        slug={slug}
+                        scale="heading"
+                        floating={backFloats}
+                      />
                     )}
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <TitleBlock
+                        slug={slug}
+                        issue={issue.data}
+                        readOnly={trashed}
+                      />
+                      {!wide && (
+                        <div
+                          className="flex items-center gap-1"
+                          data-testid="issue-title-controls"
+                        >
+                          {statusControl}
+                          {!trashed && issue.data.assignees.length > 0 && (
+                            <AssigneeButton
+                              slug={slug}
+                              issue={issue.data}
+                              members={members.data}
+                            />
+                          )}
+                          <span className="ms-auto">{detailsButton}</span>
+                        </div>
+                      )}
+                    </div>
                   </div>
-                </div>
-                <BodyBlock slug={slug} issue={issue.data} readOnly={trashed} />
-                <SpecEntryRow slug={slug} issueNumber={issueNumber} />
-                {/* Keyed for the same reason as `Timeline` and `Composer`
+                  <BodyBlock
+                    slug={slug}
+                    issue={issue.data}
+                    readOnly={trashed}
+                  />
+                  <SpecEntryRow slug={slug} issueNumber={issueNumber} />
+                  {/* Keyed for the same reason as `Timeline` and `Composer`
                   below: `/issues/7 → /issues/8` is one route with a changed
                   param, so this instance is reused and its fold — "I am
                   reading the older files on card 7" — would greet the reader
@@ -316,78 +326,86 @@ export function IssueDetailPage() {
                   in React's list, so keyed alike the outgoing section is
                   neither matched nor removed and its DOM node stays on the
                   page, one more per jump (T-402). */}
-                <AttachmentList
-                  key={`attachments-${cardKey}`}
-                  slug={slug}
-                  issueNumber={issueNumber}
-                />
-                <TimelineDivider />
-                <Timeline
-                  // The row keys inside `Timeline` carry no card, so a jump to
-                  // another card that shares a comment id would reuse the row's
-                  // instance and let its in-flight write follow the new props.
-                  // The slug is in the key because that reuse is what makes a
-                  // cross-project jump destructive rather than a 404. Same remedy
-                  // and same reason as the `Composer` below. Prefixed against
-                  // the sibling above, as that comment sets out.
-                  key={`timeline-${cardKey}`}
-                  slug={slug}
-                  issueNumber={issueNumber}
-                  pendingComments={composer.pending.filter((p) => !p.failed)}
-                  viewer={viewer}
-                />
-                {/* Out of flow, so it adds no gap, yet it sits where the dock's
+                  <AttachmentList
+                    key={`attachments-${cardKey}`}
+                    slug={slug}
+                    issueNumber={issueNumber}
+                  />
+                  <TimelineDivider />
+                  <Timeline
+                    // The row keys inside `Timeline` carry no card, so a jump to
+                    // another card that shares a comment id would reuse the row's
+                    // instance and let its in-flight write follow the new props.
+                    // The slug is in the key because that reuse is what makes a
+                    // cross-project jump destructive rather than a 404. Same remedy
+                    // and same reason as the `Composer` below. Prefixed against
+                    // the sibling above, as that comment sets out.
+                    key={`timeline-${cardKey}`}
+                    slug={slug}
+                    issueNumber={issueNumber}
+                    pendingComments={composer.pending.filter((p) => !p.failed)}
+                    viewer={viewer}
+                  />
+                  {/* Out of flow, so it adds no gap, yet it sits where the dock's
                   own slot begins. Above the dock rather than inside or below
                   it, because the dock's height changes with what it shows: a
                   mark below that change moves with it, and the taller box
                   swapped in would push the mark off screen and swap itself
                   back out. */}
-                {!trashed && (
-                  <div ref={setEnd} aria-hidden className="absolute" />
-                )}
-                {/* Floats at the viewport bottom while the timeline scrolls by,
+                  {!trashed && (
+                    <div ref={setEnd} aria-hidden className="absolute" />
+                  )}
+                  {/* Floats at the viewport bottom while the timeline scrolls by,
               and settles into flow at the end of the page (GitHub-style). */}
-                {!trashed && (
-                  <div
-                    ref={composerRef}
-                    // A folded composer (T-532) is one line on a wide screen. On
-                    // a phone it does not float at all: it waits at the end of
-                    // the timeline as ordinary content, and a floating button
-                    // of its own stands in for it everywhere else (T-585). Its
-                    // bottom keeps clear of where a phone's edge swipes start,
-                    // and rides the visual viewport's edge rather than the
-                    // layout's, so the box an on-screen keyboard opened stays
-                    // above it.
-                    style={{ bottom: "var(--vv-bottom, 0px)" }}
-                    className={cn(
-                      "sticky z-10 border-t bg-background pt-3 pb-4",
-                      "has-[[data-collapsed]]:py-2 max-sm:has-[[data-collapsed]]:static max-sm:has-[[data-collapsed]]:pb-4",
-                    )}
-                  >
-                    <Composer
-                      // `/issues/7 → /issues/8` is one route with a changed param,
-                      // so the router keeps this subtree and nothing remounts. The
-                      // key is what empties the box on arrival at the next card:
-                      // the draft, the staged files and the editor's own document
-                      // all go together, instead of a lit-up button over an empty
-                      // box that submits nothing. Resetting from inside instead
-                      // does not survive Strict Mode's double render of the
-                      // transition (T-317).
-                      key={issueNumber}
-                      slug={slug}
-                      issueNumber={issueNumber}
-                      onSend={composer.send}
-                      onSendWithCommands={composer.sendWithCommands}
-                      failed={composer.pending.filter((p) => p.failed)}
-                      onRetry={composer.retry}
-                      atEnd={atEnd}
-                      watchers={watchers}
-                    />
-                  </div>
-                )}
+                  {!trashed && (
+                    <Pane
+                      purpose="panel"
+                      edge="top"
+                      ref={composerRef}
+                      // A folded composer (T-532) is one line on a wide screen. On
+                      // a phone it does not float at all: it waits at the end of
+                      // the timeline as ordinary content, and a floating button
+                      // of its own stands in for it everywhere else (T-585). Its
+                      // bottom keeps clear of where a phone's edge swipes start,
+                      // and rides the visual viewport's edge rather than the
+                      // layout's, so the box an on-screen keyboard opened stays
+                      // above it.
+                      style={{ bottom: "var(--vv-bottom, 0px)" }}
+                      className={cn(
+                        "sticky z-10 bg-background pt-3 pb-4",
+                        "has-[[data-collapsed]]:py-2 max-sm:has-[[data-collapsed]]:static max-sm:has-[[data-collapsed]]:pb-4",
+                      )}
+                    >
+                      <Composer
+                        // `/issues/7 → /issues/8` is one route with a changed param,
+                        // so the router keeps this subtree and nothing remounts. The
+                        // key is what empties the box on arrival at the next card:
+                        // the draft, the staged files and the editor's own document
+                        // all go together, instead of a lit-up button over an empty
+                        // box that submits nothing. Resetting from inside instead
+                        // does not survive Strict Mode's double render of the
+                        // transition (T-317). The slug is in it as well as the
+                        // number: the draft kept for each card (T-800) is read
+                        // as the box mounts, and `p/7 → q/7` has to mount anew.
+                        key={cardKey}
+                        slug={slug}
+                        issueNumber={issueNumber}
+                        issueId={issue.data.id}
+                        onSend={composer.send}
+                        onSendWithCommands={composer.sendWithCommands}
+                        failed={composer.pending.filter((p) => p.failed)}
+                        onRetry={composer.retry}
+                        // Standing aside while the box itself is in view, and
+                        // while an unanswered question is.
+                        openerHidden={atEnd || openQuestions.onScreen}
+                        watchers={watchers}
+                      />
+                    </Pane>
+                  )}
+                </div>
               </div>
-            </div>
-            <SelectionQuote />
+              <SelectionQuote />
+            </OpenQuestionsContext.Provider>
           </QuoteReplyProvider>
         </RevealedRunsProvider>
         {wide ? (

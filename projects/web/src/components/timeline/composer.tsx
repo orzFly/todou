@@ -1,5 +1,6 @@
 import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
+import { Pane } from "@orz/ui/components/pane";
 import { useDirtySource } from "@orz/ui/lib/unsaved-guard";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
@@ -42,6 +43,12 @@ import {
   openerLabel,
 } from "@/components/timeline/composer-watchers.tsx";
 import { useQuoteSink } from "@/components/timeline/quote-reply.tsx";
+import {
+  commentDraftKey,
+  dropDraft,
+  readDraft,
+  writeDraft,
+} from "@/lib/drafts.ts";
 import { mentionCompletionSource } from "@/lib/editor/mention-completion.ts";
 import {
   completionWith,
@@ -62,6 +69,7 @@ import {
   parseCommandLines,
   summarizeCommands,
 } from "@/lib/slash-commands.ts";
+import { stagedTokenRanges } from "@/lib/staged-tokens.ts";
 
 export type PendingComment = {
   key: number;
@@ -337,6 +345,77 @@ const WATCHERS = "[data-composer-watchers]";
 
 const NO_WATCHERS: readonly Watcher[] = [];
 
+/** How long typing pauses before the draft is written down. */
+const DRAFT_DEBOUNCE_MS = 500;
+
+/**
+ * A saved draft without its staged files' placeholders: the files were in
+ * this tab's memory, which a reload does not keep, and a placeholder naming
+ * nothing would upload nothing.
+ */
+function withoutStagedTokens(text: string): string {
+  let out = text;
+  for (const range of stagedTokenRanges(text, () => true).reverse()) {
+    // A token between two words takes one of its two spaces with it.
+    const between = range.unitFrom < range.from && range.unitTo > range.to;
+    out =
+      out.slice(0, range.unitFrom) +
+      (between ? " " : "") +
+      out.slice(range.unitTo);
+  }
+  return out;
+}
+
+/**
+ * The comment box's draft for one card, kept across a reload (T-800): read
+ * once as the box mounts, written a moment after typing stops and when the
+ * box goes away, dropped once the box is empty — which sending makes it.
+ */
+function useCommentDraft(issueId: number | undefined) {
+  const key = issueId === undefined ? null : commentDraftKey(issueId);
+  const [initial] = useState(() =>
+    key === null ? "" : withoutStagedTokens(readDraft<string>(key) ?? ""),
+  );
+  const [draft, setDraft] = useState(initial);
+  const unsaved = useRef<string | null>(null);
+  useEffect(() => {
+    if (key === null) return;
+    if (draft.trim() === "") {
+      unsaved.current = null;
+      dropDraft(key);
+      return;
+    }
+    unsaved.current = draft;
+    const timer = setTimeout(() => {
+      unsaved.current = null;
+      writeDraft(key, draft);
+    }, DRAFT_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [draft, key]);
+  // Leaving the card, or the page, inside the debounce keeps the last words.
+  useEffect(() => {
+    if (key === null) return;
+    const flush = () => {
+      if (unsaved.current !== null) writeDraft(key, unsaved.current);
+      unsaved.current = null;
+    };
+    window.addEventListener("pagehide", flush);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      flush();
+    };
+  }, [key]);
+  return {
+    initial,
+    draft,
+    setDraft,
+    drop: () => {
+      unsaved.current = null;
+      if (key !== null) dropDraft(key);
+    },
+  };
+}
+
 /**
  * Whether the reader is working in `root` (T-532). Focus arriving anywhere in
  * it engages; leaving disengages only once focus has gone somewhere outside.
@@ -445,15 +524,18 @@ function useEngaged(root: RefObject<HTMLElement | null>): boolean {
 export function Composer({
   slug,
   issueNumber,
+  issueId,
   onSend,
   onSendWithCommands,
   failed,
   onRetry,
-  atEnd = false,
+  openerHidden = false,
   watchers = NO_WATCHERS,
 }: {
   slug: string;
   issueNumber: number;
+  /** The card's id, which its draft is kept under; no id, no draft. */
+  issueId?: number;
   onSend: (body: string, target: Target, kind?: CommentKind) => void;
   onSendWithCommands: (
     body: string,
@@ -464,18 +546,26 @@ export function Composer({
   failed: PendingComment[];
   onRetry: (key: number) => void;
   /**
-   * The page is scrolled to where the dock sits in flow. On a phone that is
-   * where the folded box is, as ordinary content, and the floating button
-   * stands aside for it (T-538, T-585).
+   * The floating button stands aside: the page is scrolled to where the dock
+   * sits in flow, which on a phone is where the folded box is, as ordinary
+   * content (T-538, T-585); or an unanswered question is on screen, where
+   * the button would cover the options the reader is reaching for (T-800).
    */
-  atEnd?: boolean;
+  openerHidden?: boolean;
   /** This card's card-level watchers (T-540). */
   watchers?: readonly Watcher[];
 }) {
   const editor = useRef<MarkdownEditorHandle>(null);
   const [uploading, setUploading] = useState(false);
   const [running, setRunning] = useState(false);
-  const [draft, setDraft] = useState("");
+  const saved = useCommentDraft(issueId);
+  const { draft } = saved;
+  // Set by a press of the submit button on an empty box; any typing clears it.
+  const [emptyPressed, setEmptyPressed] = useState(false);
+  const setDraft = (text: string) => {
+    saved.setDraft(text);
+    setEmptyPressed(false);
+  };
   const root = useRef<HTMLDivElement>(null);
   const engaged = useEngaged(root);
   const staging = useStagedFiles();
@@ -632,6 +722,10 @@ export function Composer({
       current.action === null &&
       staging.staged.length === 0
     ) {
+      // Pressable while empty, so the press can say what is missing instead
+      // of a greyed button saying nothing (T-800). Nothing is sent.
+      setEmptyPressed(true);
+      editor.current?.focus();
       return;
     }
     const kind: CommentKind = current.action === null ? "comment" : "action";
@@ -685,6 +779,7 @@ export function Composer({
     }
     editor.current?.setValue("");
     setDraft("");
+    saved.drop();
     staging.clear();
   }
 
@@ -696,11 +791,15 @@ export function Composer({
       data-collapsed={expanded ? undefined : ""}
     >
       {failed.map((entry) => (
-        <div
+        <Pane
           key={entry.key}
-          className="flex items-center justify-between rounded-md border border-destructive/40 bg-background px-3 py-1.5 text-sm text-destructive"
+          purpose="panel"
+          frame="inset"
+          className="flex items-center justify-between gap-2 px-3 py-1.5 text-ui"
         >
-          <span className="truncate">Failed to send: {entry.comment.body}</span>
+          <span className="truncate text-destructive">
+            Failed to send: {entry.comment.body}
+          </span>
           <Button
             variant="outline"
             size="sm"
@@ -708,7 +807,7 @@ export function Composer({
           >
             Retry
           </Button>
-        </div>
+        </Pane>
       ))}
       <StagedFileTray
         staged={staging.staged}
@@ -717,19 +816,23 @@ export function Composer({
       />
       <CommandErrors broken={broken} />
       {action !== null && me.data !== undefined && (
-        <div
+        <Pane
+          purpose="panel"
+          frame="inset"
           role="status"
           aria-label="action preview"
-          className="flex flex-wrap items-baseline gap-x-2 rounded-md border border-border px-3 py-1.5 text-sm"
+          className="flex flex-wrap items-baseline gap-x-2 px-3 py-1.5 text-ui"
         >
           <UserChip user={me.data} nameClassName="font-medium" link={false} />
           <span className="min-w-0 wrap-anywhere">{action}</span>
-        </div>
+        </Pane>
       )}
       {preview !== null && preview.selection.pick.length > 0 && (
-        <div
+        <Pane
+          purpose="panel"
+          frame="inset"
           role="status"
-          className="rounded-md border border-border px-3 py-1.5 text-sm text-muted-foreground"
+          className="px-3 py-1.5 text-ui text-muted-foreground"
         >
           <p className="font-medium text-foreground">{preview.headline}</p>
           {preview.kept.map((entry) => (
@@ -738,7 +841,7 @@ export function Composer({
               {entry.reason}
             </p>
           ))}
-        </div>
+        </Pane>
       )}
       <ComposerWatchersLine
         slug={slug}
@@ -754,6 +857,7 @@ export function Composer({
       >
         <MarkdownEditor
           ref={editor}
+          initialValue={saved.initial}
           ariaLabel="Write a comment"
           placeholder={
             expanded
@@ -768,6 +872,11 @@ export function Composer({
           staging={staging.editor}
           onSubmit={() => void submit()}
         />
+        {emptyPressed && (
+          <p role="alert" className="mt-1.5 text-ui-sm text-destructive">
+            Write a comment first.
+          </p>
+        )}
         {/* A phone's way into a folded box it cannot see (T-532). A layer of
             its own over the page rather than a state of the box: the box is
             ordinary content at the end of the timeline, and the button fades
@@ -777,11 +886,11 @@ export function Composer({
             where a phone's edge swipes start. */}
         {!expanded && (
           <div
-            inert={atEnd}
-            data-state={atEnd ? "hidden" : "shown"}
+            inert={openerHidden}
+            data-state={openerHidden ? "hidden" : "shown"}
             className={cn(
               "pointer-events-none fixed inset-x-0 z-20 flex justify-center transition-opacity duration-150 sm:hidden",
-              atEnd && "opacity-0",
+              openerHidden && "opacity-0",
             )}
             style={{ bottom: "calc(var(--vv-bottom, 0px) + 1rem)" }}
           >
@@ -790,7 +899,7 @@ export function Composer({
               data-composer-opener=""
               className={cn(
                 "rounded-full shadow-lg",
-                !atEnd && "pointer-events-auto",
+                !openerHidden && "pointer-events-auto",
               )}
               onClick={open}
               aria-label={
@@ -831,7 +940,7 @@ export function Composer({
             <Button
               type="submit"
               size="sm"
-              disabled={uploading || running || empty || broken.length > 0}
+              disabled={uploading || running || broken.length > 0}
             >
               <SendIcon className="size-4" /> {label}
             </Button>
