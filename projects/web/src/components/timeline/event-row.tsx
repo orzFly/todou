@@ -67,8 +67,12 @@ import { type RefConfig, splitIssueRefs } from "@/lib/issue-refs.ts";
 import type { ReturnLinkState } from "@/lib/return-view-history.ts";
 import { commentAnchor, eventAnchor } from "@/lib/timeline-anchors.ts";
 
-/** Entity emphasis inside an event sentence, one notch below the actor's. */
-export const IN_SENTENCE = "font-medium text-foreground";
+/**
+ * Entity emphasis inside an event sentence: as the actor's name is, and at
+ * the row's size, where a UserChip's own name would otherwise come out a
+ * size larger than the words around it.
+ */
+export const IN_SENTENCE = "font-medium text-foreground text-ui";
 
 export type EventRenderContext = {
   /** Enables #N → issue link rendering; omit where there is no project. */
