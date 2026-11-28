@@ -1,4 +1,8 @@
 import { cn } from "@orz/ui";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@orz/ui/components/segmented-control";
 import { Skeleton } from "@orz/ui/components/skeleton";
 import { usePagedAppend } from "@orz/ui/hooks/use-paged-append";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -41,43 +45,6 @@ const STATES: { key: UserIssueState; label: string }[] = [
   { key: "closed", label: "Closed" },
   { key: "all", label: "All" },
 ];
-
-/**
- * The inbox's segmented tabs rather than `FilterBar`, which is built around
- * one project's statuses, labels and members — none of which a list
- * spanning projects has.
- */
-function Segmented<T extends string>({
-  options,
-  value,
-  onChange,
-  label,
-}: {
-  options: { key: T; label: string }[];
-  value: T;
-  onChange: (next: T) => void;
-  label: string;
-}) {
-  return (
-    <div className="flex items-center gap-1" role="tablist" aria-label={label}>
-      {options.map((option) => (
-        <button
-          key={option.key}
-          type="button"
-          role="tab"
-          aria-selected={value === option.key}
-          className={cn(
-            "cursor-pointer rounded-md px-3 py-1 text-sm text-muted-foreground hover:text-foreground",
-            value === option.key && "bg-accent font-medium text-foreground",
-          )}
-          onClick={() => onChange(option.key)}
-        >
-          {option.label}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 /**
  * The rows a reading position is remembered against (T-407), read out of the
@@ -214,19 +181,34 @@ export function UserIssuesSection({
     <section ref={rootRef} className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">Their cards</h2>
+        {/* The inbox's segmented control rather than `FilterBar`, which is
+            built around one project's statuses, labels and members — none of
+            which a list spanning projects has. */}
         <div className="flex flex-wrap items-center gap-2">
-          <Segmented
-            options={ROLES}
+          <SegmentedControl
+            aria-label="Involvement"
             value={role}
-            onChange={(next) => onFilters({ role: next })}
-            label="Involvement"
-          />
-          <Segmented
-            options={STATES}
+            onValueChange={(next) => onFilters({ role: next as UserIssueRole })}
+          >
+            {ROLES.map((option) => (
+              <SegmentedControlItem key={option.key} value={option.key}>
+                {option.label}
+              </SegmentedControlItem>
+            ))}
+          </SegmentedControl>
+          <SegmentedControl
+            aria-label="State"
             value={state}
-            onChange={(next) => onFilters({ state: next })}
-            label="State"
-          />
+            onValueChange={(next) =>
+              onFilters({ state: next as UserIssueState })
+            }
+          >
+            {STATES.map((option) => (
+              <SegmentedControlItem key={option.key} value={option.key}>
+                {option.label}
+              </SegmentedControlItem>
+            ))}
+          </SegmentedControl>
         </div>
       </div>
 

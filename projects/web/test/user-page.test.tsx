@@ -543,7 +543,7 @@ describe("the registered user route's activity dates", () => {
           state: "closed",
         }),
       );
-      fireEvent.click(await view.findByRole("tab", { name: "Created" }));
+      fireEvent.click(await view.findByRole("button", { name: "Created" }));
       await waitFor(() =>
         expect(view.router.state.location.search).toEqual({
           role: "author",
@@ -586,14 +586,14 @@ describe("the registered user route's activity dates", () => {
         );
       });
       expect(view.router.history.canGoBack()).toBe(false);
-      fireEvent.click(view.getByRole("tab", { name: "Created" }));
+      fireEvent.click(view.getByRole("button", { name: "Created" }));
       await waitFor(() =>
         expect(view.router.state.location.search).toEqual({
           ...normalized,
           role: "author",
         }),
       );
-      fireEvent.click(view.getByRole("tab", { name: "Open" }));
+      fireEvent.click(view.getByRole("button", { name: "Open" }));
       await waitFor(() =>
         expect(view.router.state.location.search).toEqual({
           role: "author",
@@ -701,7 +701,7 @@ describe("the registered user route's activity dates", () => {
     await view.findByText("No active cards on 2026-03-04.");
     // Filters with nothing on screen to filter: the list they govern is the
     // one the day replaced.
-    expect(view.queryByRole("tablist", { name: "Involvement" })).toBeNull();
+    expect(view.queryByRole("group", { name: "Involvement" })).toBeNull();
     expect(view.queryByRole("heading", { name: "Their cards" })).toBeNull();
 
     fireEvent.click(view.getByRole("button", { name: "Clear selection" }));
@@ -721,7 +721,7 @@ describe("the registered user route's activity dates", () => {
     act(() => view.router.history.back());
     await view.findByText("No active cards on 2026-03-04.");
     expect(view.router.state.location.search).toEqual(search);
-    expect(view.queryByRole("tablist", { name: "Involvement" })).toBeNull();
+    expect(view.queryByRole("group", { name: "Involvement" })).toBeNull();
   });
 
   it("resets both filter defaults out of the URL", async () => {
@@ -729,7 +729,7 @@ describe("the registered user route's activity dates", () => {
       "/users/alice?role=assignee&state=closed",
       clientWith(alice),
     );
-    fireEvent.click(await view.findByRole("tab", { name: "Created" }));
+    fireEvent.click(await view.findByRole("button", { name: "Created" }));
     await waitFor(() =>
       expect(view.router.state.location.search).toEqual({
         role: "author",
@@ -737,7 +737,7 @@ describe("the registered user route's activity dates", () => {
       }),
     );
     fireEvent.click(
-      within(view.getByRole("tablist", { name: "State" })).getByRole("tab", {
+      within(view.getByRole("group", { name: "State" })).getByRole("button", {
         name: "All",
       }),
     );
@@ -748,15 +748,15 @@ describe("the registered user route's activity dates", () => {
       }),
     );
     fireEvent.click(
-      within(view.getByRole("tablist", { name: "Involvement" })).getByRole(
-        "tab",
+      within(view.getByRole("group", { name: "Involvement" })).getByRole(
+        "button",
         { name: "All" },
       ),
     );
     await waitFor(() =>
       expect(view.router.state.location.search).toEqual({ state: "all" }),
     );
-    fireEvent.click(view.getByRole("tab", { name: "Open" }));
+    fireEvent.click(view.getByRole("button", { name: "Open" }));
     await waitFor(() => expect(view.router.state.location.search).toEqual({}));
     expect(view.router.history.canGoBack()).toBe(false);
   });
@@ -771,12 +771,12 @@ describe("the registered user route's activity dates", () => {
     // the day's cards are simply standing where the list they govern was.
     fireEvent.click(view.getByRole("button", { name: "Clear selection" }));
     expect(
-      (await view.findByRole("tab", { name: "Assigned" })).getAttribute(
-        "aria-selected",
+      (await view.findByRole("button", { name: "Assigned" })).getAttribute(
+        "aria-pressed",
       ),
     ).toBe("true");
     expect(
-      view.getByRole("tab", { name: "Closed" }).getAttribute("aria-selected"),
+      view.getByRole("button", { name: "Closed" }).getAttribute("aria-pressed"),
     ).toBe("true");
   });
 
@@ -824,7 +824,7 @@ describe("the registered user route's activity dates", () => {
         7,
         expect.objectContaining({ day: "2026-03-04" }),
       );
-      fireEvent.click(view.getByRole("tab", { name: "Created" }));
+      fireEvent.click(view.getByRole("button", { name: "Created" }));
       await waitFor(() =>
         expect(view.router.state.location.search.role).toBe("author"),
       );
@@ -919,12 +919,14 @@ describe("the registered user route's activity dates", () => {
       );
       fireEvent.click(view.getByRole("button", { name: "Clear selection" }));
       expect(
-        (await view.findByRole("tab", { name: "Assigned" })).getAttribute(
-          "aria-selected",
+        (await view.findByRole("button", { name: "Assigned" })).getAttribute(
+          "aria-pressed",
         ),
       ).toBe("true");
       expect(
-        view.getByRole("tab", { name: "Closed" }).getAttribute("aria-selected"),
+        view
+          .getByRole("button", { name: "Closed" })
+          .getAttribute("aria-pressed"),
       ).toBe("true");
     } finally {
       refresh.resolve(calendar);

@@ -1,4 +1,9 @@
 import { Button } from "@orz/ui/components/button";
+import { GroupHeading } from "@orz/ui/components/group-heading";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@orz/ui/components/segmented-control";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import {
@@ -6,7 +11,7 @@ import {
   Grain,
   type Grain as GrainValue,
 } from "@todou/shared";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { insightsBurnQuery, insightsSettingsQuery } from "@/api/insights.ts";
 import { meQuery, projectQuery } from "@/api/queries.ts";
@@ -27,6 +32,7 @@ import {
   rollingActivityWindow,
 } from "@/lib/activity-calendar-search.ts";
 import type {
+  InsightsRange,
   InsightsSearch,
   InsightsSearchContext,
   ResolvedInsightsSearch,
@@ -276,11 +282,6 @@ function minimumHourlyBuckets(
   return Math.max(0, Math.floor(hours / step));
 }
 
-const segmentClass =
-  "inline-flex max-w-full flex-wrap gap-0.5 rounded-lg border bg-muted p-1";
-const segmentButtonClass =
-  "min-h-9 rounded-md border border-transparent px-3 text-sm font-medium transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-40";
-
 export function InsightsControls({
   search,
   context,
@@ -304,6 +305,8 @@ export function InsightsControls({
     search.to ?? defaultEnd.toISOString().slice(0, 10),
   );
   const [error, setError] = useState<string | null>(null);
+  const rangeId = useId();
+  const grainId = useId();
   const controlClass = "h-9 rounded-md border bg-background px-2 text-sm";
 
   return (
@@ -321,57 +324,49 @@ export function InsightsControls({
       }}
     >
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:justify-between">
-        <fieldset aria-label="Time range" className="min-w-0 space-y-2">
-          <legend className="text-sm text-muted-foreground">Time range</legend>
-          <div className={segmentClass}>
+        <div className="min-w-0 space-y-2">
+          <GroupHeading id={rangeId}>Time range</GroupHeading>
+          <SegmentedControl
+            aria-labelledby={rangeId}
+            value={search.range}
+            onValueChange={(next) => {
+              const range = next as InsightsRange;
+              if (range === "custom") onChange({ ...filters, range, from, to });
+              else onChange({ range, grain: search.grain });
+            }}
+            className="w-fit"
+          >
             {RANGE_OPTIONS.map(([range, label]) => (
-              <button
-                key={range}
-                type="button"
-                aria-pressed={search.range === range}
-                className={`${segmentButtonClass} ${
-                  search.range === range
-                    ? "border-border bg-background text-foreground shadow-sm"
-                    : "text-muted-foreground"
-                }`}
-                onClick={() =>
-                  range === "custom"
-                    ? onChange({ ...filters, range, from, to })
-                    : onChange({ range, grain: search.grain })
+              <SegmentedControlItem key={range} value={range}>
+                {label}
+              </SegmentedControlItem>
+            ))}
+          </SegmentedControl>
+        </div>
+        <div className="min-w-0 space-y-2">
+          <GroupHeading id={grainId}>Granularity</GroupHeading>
+          <SegmentedControl
+            aria-labelledby={grainId}
+            value={search.grain}
+            onValueChange={(next) =>
+              onChange({ ...filters, grain: next as GrainValue })
+            }
+            className="w-fit"
+          >
+            {Grain.options.map((grain) => (
+              <SegmentedControlItem
+                key={grain}
+                value={grain}
+                disabled={
+                  (grain === "1h" || grain === "6h" || grain === "12h") &&
+                  (minimumHourlyBuckets(search, context, grain) ?? 0) > 400
                 }
               >
-                {label}
-              </button>
+                {GRAIN_LABELS[grain]}
+              </SegmentedControlItem>
             ))}
-          </div>
-        </fieldset>
-        <fieldset aria-label="Granularity" className="min-w-0 space-y-2">
-          <legend className="text-sm text-muted-foreground">Granularity</legend>
-          <div className={segmentClass}>
-            {Grain.options.map((grain) => {
-              const label = GRAIN_LABELS[grain];
-              const exceeds =
-                (grain === "1h" || grain === "6h" || grain === "12h") &&
-                (minimumHourlyBuckets(search, context, grain) ?? 0) > 400;
-              return (
-                <button
-                  key={grain}
-                  type="button"
-                  aria-pressed={search.grain === grain}
-                  disabled={exceeds}
-                  className={`${segmentButtonClass} ${
-                    search.grain === grain
-                      ? "border-border bg-background text-foreground shadow-sm"
-                      : "text-muted-foreground"
-                  }`}
-                  onClick={() => onChange({ ...filters, grain })}
-                >
-                  {label}
-                </button>
-              );
-            })}
-          </div>
-        </fieldset>
+          </SegmentedControl>
+        </div>
       </div>
       {search.range === "custom" && (
         <div className="flex flex-wrap items-end gap-2">

@@ -346,7 +346,7 @@ describe("UserIssuesSection (T-374)", () => {
     const view = renderAt("/users/alice", clientWithUser());
     expect(await view.findByText("T-12")).toBeTruthy();
 
-    fireEvent.click(view.getByRole("tab", { name: "Assigned" }));
+    fireEvent.click(view.getByRole("button", { name: "Assigned" }));
 
     await waitFor(() => {
       expect(view.router.state.location.search).toEqual({ role: "assignee" });
@@ -378,7 +378,7 @@ describe("UserIssuesSection (T-374)", () => {
     fireEvent.click(view.getByRole("button", { name: "Load more" }));
     expect(await view.findByText("T-99")).toBeTruthy();
 
-    fireEvent.click(view.getByRole("tab", { name: "Assigned" }));
+    fireEvent.click(view.getByRole("button", { name: "Assigned" }));
     expect(await view.findByText("K-5")).toBeTruthy();
     await waitFor(() => {
       expect(view.queryByText("T-99")).toBeNull();
@@ -885,7 +885,7 @@ describe("User profile section failures (T-420)", () => {
     fireEvent.click(view.getByRole("button", { name: "Load more" }));
     expect(await view.findByText("Old appended card")).toBeTruthy();
 
-    fireEvent.click(view.getByRole("tab", { name: "Assigned" }));
+    fireEvent.click(view.getByRole("button", { name: "Assigned" }));
     const cards = within(
       view
         .getByRole("heading", { name: "Their cards" })
@@ -903,7 +903,7 @@ describe("User profile section failures (T-420)", () => {
       state: "open",
     });
 
-    fireEvent.click(view.getByRole("tab", { name: "Created" }));
+    fireEvent.click(view.getByRole("button", { name: "Created" }));
     expect(await cards.findByText("Created card")).toBeTruthy();
     expect(cards.queryByText(/old assigned failure/)).toBeNull();
     expect(cards.queryByText("Old first card")).toBeNull();
@@ -913,7 +913,7 @@ describe("User profile section failures (T-420)", () => {
       state: "open",
     });
 
-    fireEvent.click(view.getByRole("tab", { name: "Assigned" }));
+    fireEvent.click(view.getByRole("button", { name: "Assigned" }));
     expect(
       await cards.findByText(
         "Could not load these cards: old assigned failure",
