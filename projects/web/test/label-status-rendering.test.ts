@@ -492,7 +492,13 @@ describe("one status picker, one row height (T-739)", () => {
     expect(found.map((s) => s.file)).toEqual(TOOLBAR_MENU_STATUS_PICKERS);
     for (const { file, source } of found) {
       expect(/<ToolbarMenu\b/.test(source), file).toBe(true);
-      expect(sizesFilterMenuRow(source), file).toBe(false);
+      // The row's opening tag, not the file: the filter bar sizes its own
+      // bar with a `min-h-`.
+      expect(/\bPICKER_ROW\b/.test(source), file).toBe(false);
+      expect(
+        rows(file, source).filter((row) => /\bmin-h-/.test(row.text)),
+        file,
+      ).toEqual([]);
     }
   });
 

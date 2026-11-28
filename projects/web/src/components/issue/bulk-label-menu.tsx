@@ -73,7 +73,13 @@ export function BulkLabelMenu({
       partialIds={some}
       onToggle={toggle}
       onCreate={canCreate ? createLabel : undefined}
-      toolbarLabel="Labels"
+      toolbarLabel={
+        // Its row in the ⋯ leads with its icon, as Set status does.
+        <span className="flex items-center gap-1.5">
+          <TagIcon />
+          Labels
+        </span>
+      }
       trigger={
         <ToolbarButton>
           <TagIcon />

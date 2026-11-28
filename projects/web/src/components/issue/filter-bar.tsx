@@ -40,7 +40,6 @@ import type {
 import {
   ArrowDownUpIcon,
   CheckCircle2Icon,
-  ChevronDownIcon,
   CircleDashedIcon,
   CircleDotIcon,
   FilterIcon,
@@ -84,10 +83,14 @@ export type FilterBarProps = {
   onChange: (next: IssueSearch) => void;
 };
 
-/** The list's toolbar on its own, where nothing can be selected. */
+/**
+ * The list's toolbar on its own, where nothing can be selected: as padded
+ * and as tall as the `SelectionBar` that holds the same parts elsewhere, so
+ * the page skeleton has one height to stand in for.
+ */
 export function FilterBar(props: FilterBarProps) {
   return (
-    <Toolbar size="sm" aria-label="Issues" className="px-1.5 py-1.5">
+    <Toolbar size="sm" aria-label="Issues" className="min-h-11 px-1.5 py-1.5">
       <FilterBarParts {...props} />
     </Toolbar>
   );
@@ -223,7 +226,13 @@ export function FilterBarParts({
         anyone="Any assignee"
         priority={3}
         toolbarActive={selectedAssignee !== undefined}
-        toolbarLabel="Assignee"
+        toolbarLabel={
+          // Its row in the ⋯ leads with its icon, as the menus beside it do.
+          <span className="flex items-center gap-1.5">
+            <UserIcon />
+            Assignee
+          </span>
+        }
         toolbarValue={assigneeName ?? "Any assignee"}
         trigger={
           <ToolbarButton>
@@ -238,7 +247,6 @@ export function FilterBarParts({
             {assigneeName !== undefined && (
               <span className="max-w-32 truncate">{assigneeName}</span>
             )}
-            <ChevronDownIcon className="text-muted-foreground" />
           </ToolbarButton>
         }
       />
@@ -378,7 +386,7 @@ function TextFilter({
 }) {
   const toolbar = useToolbar();
   const moreRef = toolbar?.overflowTriggerRef;
-  const trigger = useRef<HTMLButtonElement>(null);
+  const trigger = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   // Opened from its row in the ⋯ rather than from its button on the bar:
   // the box stands against the ⋯, and the focus goes back there.
@@ -391,6 +399,10 @@ function TextFilter({
   const value = opened ?? typed.trim();
   const setOpen = (next: boolean) => setOpened(next ? typed.trim() : null);
 
+  // A new one at each opening, as `FilterMenu` makes its own: Radix takes the
+  // trigger as the anchor whenever it re-registers it, and only a different
+  // object makes it take this one back.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `open` renews it per opening
   const anchor = useMemo(() => {
     const element = () =>
       (fromMore.current ? moreRef?.current : null) ?? trigger.current;
@@ -403,11 +415,12 @@ function TextFilter({
           element()?.getBoundingClientRect() ?? new DOMRect(),
       },
     };
-  }, [moreRef]);
+  }, [moreRef, open]);
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <ToolbarItem
+        ref={trigger}
         priority={3}
         active={value !== ""}
         overflow={({ close }) => (
@@ -434,7 +447,7 @@ function TextFilter({
             fromMore.current = false;
           }}
         >
-          <ToolbarButton ref={trigger}>
+          <ToolbarButton>
             <FilterIcon />
             <ToolbarLabel
               className={value === "" ? undefined : "text-muted-foreground"}

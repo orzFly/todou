@@ -42,7 +42,13 @@ export function BulkAssigneeMenu({
       selectedIds={all.map((u) => u.id)}
       partialIds={some}
       onToggle={toggle}
-      toolbarLabel="Assignees"
+      toolbarLabel={
+        // Its row in the ⋯ leads with its icon, as Set status does.
+        <span className="flex items-center gap-1.5">
+          <UserPlusIcon />
+          Assignees
+        </span>
+      }
       trigger={
         <ToolbarButton>
           <UserPlusIcon />
