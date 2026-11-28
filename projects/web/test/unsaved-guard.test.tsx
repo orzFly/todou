@@ -537,8 +537,12 @@ const questionComponent: QuestionsComponent = {
   ],
 };
 
+/** An option's control: a radio or a checkbox in its row (T-800). */
 const optionButton = (label: string) =>
-  screen.getByText(label).closest("button") as HTMLButtonElement;
+  screen
+    .getByText(label)
+    .closest("[data-option-row]")
+    ?.querySelector('[role="radio"], [role="checkbox"]') as HTMLButtonElement;
 
 afterEach(() => {
   // Testing-library's own cleanup has run by now (globals-registered first),

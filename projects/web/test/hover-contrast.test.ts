@@ -106,11 +106,17 @@ const AMBER = oklch(
   (/--color-amber-500:\s*([^;]+);/.exec(TAILWIND) as RegExpExecArray)[1].trim(),
 );
 
-// The unanswered card's own face, read off its class rather than restated:
-// a token tinted onto the card at some opacity.
+// The unanswered card's own face, read off the classes that draw it rather
+// than restated. Since T-800 the card is orz's inset frame, so the tint is
+// the one `Pane frame="inset"` paints, read from the installed package.
+const OPEN_CARD = /<Pane\s+purpose="panel"\s+frame="inset"\s+ref=/.test(CARD);
+const PANE = readFileSync(
+  createRequire(import.meta.url).resolve("@orz/ui/components/pane"),
+  "utf8",
+);
 const FACE = (() => {
-  const m = /"@container mt-1 [^"]*\bbg-([a-z-]+)\/(\d+)\b/.exec(CARD);
-  if (!m) throw new Error("the unanswered card's face is not a token tint");
+  const m = /\binset:\s*"[^"]*\bbg-([a-z-]+)\/(\d+)\b/.exec(PANE);
+  if (!m) throw new Error("orz's inset frame is not a token tint");
   return { token: `--${m[1]}`, alpha: Number(m[2]) / 100 };
 })();
 
@@ -212,6 +218,9 @@ describe("question row hover contrast", () => {
     // Nothing else in this file fails if the templates stop being found — the
     // per-theme loops would simply iterate over an empty set and pass.
     expect(ROWS).toHaveLength(2);
+    // Nor if the open card stopped being the inset frame the face is read
+    // from: the rows would be measured against a surface nobody draws.
+    expect(OPEN_CARD).toBe(true);
   });
 
   it("draws an unselected row's hover edge clear of the row beside it", () => {

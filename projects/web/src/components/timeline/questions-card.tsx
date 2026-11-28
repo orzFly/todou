@@ -1,6 +1,11 @@
 import { Badge } from "@orz/ui/components/badge";
 import { Button } from "@orz/ui/components/button";
+import { Checkbox } from "@orz/ui/components/checkbox";
 import { ConfirmDialog } from "@orz/ui/components/confirm-dialog";
+import { GroupHeading } from "@orz/ui/components/group-heading";
+import { Label } from "@orz/ui/components/label";
+import { Pane } from "@orz/ui/components/pane";
+import { RadioGroup, RadioGroupItem } from "@orz/ui/components/radio-group";
 import { Skeleton } from "@orz/ui/components/skeleton";
 import { Timestamp } from "@orz/ui/components/timestamp";
 import {
@@ -24,23 +29,31 @@ import {
   CheckIcon,
   ChevronDownIcon,
   ChevronUpIcon,
-  CircleIcon,
   CirclePauseIcon,
   CircleSlashIcon,
   PictureInPicture2Icon,
-  SquareCheckIcon,
-  SquareIcon,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import {
+  type MouseEvent,
+  type ReactNode,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import { api } from "@/api/queries.ts";
 import { questionsQuery } from "@/api/questions.ts";
 import { LoadFailure } from "@/components/shared/load-failure.tsx";
-import { MarkdownEditor } from "@/components/shared/markdown-editor.tsx";
+import {
+  MarkdownEditor,
+  type MarkdownEditorHandle,
+} from "@/components/shared/markdown-editor.tsx";
 import { MarkdownView } from "@/components/shared/markdown-view.tsx";
 import { UserChip } from "@/components/shared/user-chip.tsx";
 import type { Target } from "@/components/timeline/comment-item.tsx";
+import { useOpenQuestions } from "@/components/timeline/open-questions.tsx";
 import { useTimelineSettlement } from "@/components/timeline/timeline-answers.tsx";
 import { useRefCompletion } from "@/lib/editor/ref-completion.ts";
 import { documentPip, useDocumentPip } from "@/lib/use-document-pip.ts";
@@ -228,7 +241,7 @@ export function QuestionsCard({
   // footer slot — the one cell whose content the verdict decides — waits
   // as a skeleton, or names the failure when /questions failed.
   return (
-    <div className="mt-1 space-y-3 rounded-md border bg-muted/20 p-3">
+    <Pane purpose="panel" frame="inset" className="mt-1 space-y-3 p-3">
       {component.questions.map((q) => (
         <AnsweredQuestion
           key={q.key}
@@ -249,7 +262,7 @@ export function QuestionsCard({
       ) : (
         <Skeleton className="h-4 w-40" />
       )}
-    </div>
+    </Pane>
   );
 }
 
@@ -274,7 +287,7 @@ function SettledCard({
   const [showDescriptions, setShowDescriptions] = useState(false);
   const answer = settlement.kind === "answered" ? settlement.answer : null;
   return (
-    <div className="mt-1 space-y-3 rounded-md border bg-muted/20 p-3">
+    <Pane purpose="panel" frame="inset" className="mt-1 space-y-3 p-3">
       {component.questions.map((q) => (
         <AnsweredQuestion
           key={q.key}
@@ -291,7 +304,7 @@ function SettledCard({
         in its base class. Unwrapped, a narrow viewport takes every missing pixel
         out of this group alone, crushing it and still overflowing sideways (T-362).
       */}
-      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs text-muted-foreground">
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-ui-sm text-muted-foreground">
         {settlement.kind === "answered" ? (
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <CheckIcon className="size-3.5 shrink-0 text-success" />
@@ -325,7 +338,7 @@ function SettledCard({
           </Button>
         )}
       </div>
-    </div>
+    </Pane>
   );
 }
 
@@ -407,6 +420,14 @@ function AnswerForm({
   // across comments, and a document-wide query would land on whichever
   // question card rendered first.
   const root = useRef<HTMLDivElement>(null);
+  // The card's element on this page — the form, or the note standing in for
+  // it while it is popped out — for the floating Comment to stand aside over.
+  const [onPage, setOnPage] = useState<HTMLElement | null>(null);
+  const { register } = useOpenQuestions();
+  useEffect(
+    () => (onPage === null ? undefined : register(onPage)),
+    [onPage, register],
+  );
   const keepHold = useOwnHold();
   // Popped out (T-530), the form is the floating window's whole content.
   // Its subtree remounts on every move, the Other editors included, so
@@ -442,14 +463,23 @@ function AnswerForm({
   };
 
   const form = (
-    <div
-      ref={root}
-      className="@container mt-1 space-y-4 rounded-md border border-warning/60 bg-warning/5 p-3"
+    <Pane
+      purpose="panel"
+      frame="inset"
+      ref={(element: HTMLDivElement | null) => {
+        root.current = element;
+        if (!pip.window) setOnPage(element);
+      }}
+      // The edge says "this one waits on you"; the strip across the top
+      // names it, where a 5% tint of the same colour went unseen.
+      className="@container mt-1 border-warning/60"
     >
-      <div className="flex items-center justify-between gap-2">
-        <Badge variant="outline" className="border-warning/60 text-warning">
-          awaiting answer
-        </Badge>
+      <Pane
+        purpose="toolbar"
+        edge="bottom"
+        className="flex min-h-9 items-center justify-between gap-2 border-warning/60 px-3 py-1"
+      >
+        <Badge variant="warning">awaiting answer</Badge>
         {!pip.window && documentPip() && (
           <Button
             variant="ghost"
@@ -461,26 +491,30 @@ function AnswerForm({
             <PictureInPicture2Icon />
           </Button>
         )}
-      </div>
-      {component.questions.map((q) => (
-        <QuestionForm
-          key={q.key}
-          slug={slug}
-          issueNumber={issueNumber}
-          question={q}
-          draft={drafts[q.key] ?? emptyDraft()}
-          disabled={submit.isPending}
-          onChange={(update) => patch(q.key, update)}
-          // The two conditions the submit button carries, written again
-          // here: a disabled button cannot intercept a keystroke, and this
-          // submission is final — a card's questions can be answered once.
-          onSubmit={() => {
-            if (!complete || submit.isPending) return;
-            submit.mutate({ ...target, answers: answersOf(drafts, component) });
-          }}
-        />
-      ))}
-      {/*
+      </Pane>
+      <div className="space-y-4 p-3">
+        {component.questions.map((q) => (
+          <QuestionForm
+            key={q.key}
+            slug={slug}
+            issueNumber={issueNumber}
+            question={q}
+            draft={drafts[q.key] ?? emptyDraft()}
+            disabled={submit.isPending}
+            onChange={(update) => patch(q.key, update)}
+            // The two conditions the submit button carries, written again
+            // here: a disabled button cannot intercept a keystroke, and this
+            // submission is final — a card's questions can be answered once.
+            onSubmit={() => {
+              if (!complete || submit.isPending) return;
+              submit.mutate({
+                ...target,
+                answers: answersOf(drafts, component),
+              });
+            }}
+          />
+        ))}
+        {/*
         The gated button must stay pressable to point at the first unanswered
         question (T-517), so it carries aria-disabled rather than the native
         attribute — a disabled control swallows the click before any handler
@@ -491,40 +525,44 @@ function AnswerForm({
         card's left edge. Narrow cards stack them full-width, primary on top,
         in the order the confirm dialog's own footer uses.
       */}
-      <div className="flex flex-col-reverse gap-1.5 @sm:flex-row @sm:justify-end @sm:gap-2">
-        {!complete && !submit.isPending && (
+        <div className="flex flex-col-reverse gap-1.5 @sm:flex-row @sm:justify-end @sm:gap-2">
+          {!complete && !submit.isPending && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-9 w-full @sm:h-7 @sm:w-auto"
+              onClick={() => setForcing(true)}
+            >
+              Skip unanswered…
+            </Button>
+          )}
           <Button
-            variant="ghost"
             size="sm"
-            className="h-9 w-full @sm:h-7 @sm:w-auto"
-            onClick={() => setForcing(true)}
+            aria-disabled={blocked}
+            className="h-9 w-full aria-disabled:opacity-50 @sm:h-7 @sm:w-auto"
+            onClick={() => {
+              if (blocked) {
+                firstOpen();
+                return;
+              }
+              submit.mutate({
+                ...target,
+                answers: answersOf(drafts, component),
+              });
+            }}
           >
-            Skip unanswered…
+            {submit.isPending
+              ? "Submitting…"
+              : complete
+                ? "Submit answers"
+                : "Answer all to submit"}
           </Button>
+        </div>
+        {/* The failure toast lands in the page, behind the floating window. */}
+        {pip.window && submit.isError && (
+          <p className="text-ui text-destructive">{submit.error.message}</p>
         )}
-        <Button
-          size="sm"
-          aria-disabled={blocked}
-          className="h-9 w-full aria-disabled:opacity-50 @sm:h-7 @sm:w-auto"
-          onClick={() => {
-            if (blocked) {
-              firstOpen();
-              return;
-            }
-            submit.mutate({ ...target, answers: answersOf(drafts, component) });
-          }}
-        >
-          {submit.isPending
-            ? "Submitting…"
-            : complete
-              ? "Submit answers"
-              : "Answer all to submit"}
-        </Button>
       </div>
-      {/* The failure toast lands in the page, behind the floating window. */}
-      {pip.window && submit.isError && (
-        <p className="text-sm text-destructive">{submit.error.message}</p>
-      )}
       <ConfirmDialog
         container={pip.window?.document.body}
         open={forcing}
@@ -543,13 +581,16 @@ function AnswerForm({
           });
         }}
       />
-    </div>
+    </Pane>
   );
 
   if (!pip.window) return form;
   return (
     <>
-      <div className="mt-1 flex items-center justify-between gap-2 rounded-md border border-dashed border-warning/60 bg-warning/5 px-3 py-1.5 text-sm text-muted-foreground">
+      <div
+        ref={setOnPage}
+        className="mt-1 flex items-center justify-between gap-2 rounded-frame border border-dashed border-warning/60 px-3 py-1.5 text-ui text-muted-foreground"
+      >
         <span className="flex items-center gap-2">
           <PictureInPicture2Icon className="size-4 shrink-0" />
           Answering in a floating window
@@ -604,107 +645,259 @@ function QuestionForm({
         ? { ...d, declined: false }
         : { ...d, declined: true, selected: new Set() },
     );
+  // A radio is never unchecked by pressing it again, so a single choice only
+  // ever moves: onto an option, or onto Decline.
+  const pick = (value: string) => {
+    if (value === DECLINE) {
+      if (!draft.declined) toggleDecline();
+      return;
+    }
+    const index = Number(value);
+    if (!draft.selected.has(index)) toggleOption(index);
+  };
 
-  const OnIcon = question.multiple ? SquareCheckIcon : CheckIcon;
-  const OffIcon = question.multiple ? SquareIcon : CircleIcon;
+  const id = useId();
+  const legendId = `${id}-question`;
+  const otherId = `${id}-other`;
+  const other = useRef<MarkdownEditorHandle>(null);
   const refCompletion = useRefCompletion(slug);
+
+  const rows = (
+    <>
+      {question.options.map((option, index) => {
+        const active = draft.selected.has(index);
+        const controlId = `${id}-${index}`;
+        return (
+          <OptionRow
+            key={option.label}
+            controlId={controlId}
+            disabled={disabled}
+            onPress={() =>
+              question.multiple ? toggleOption(index) : pick(String(index))
+            }
+            className={`flex w-full items-start gap-2 rounded-md border px-2 py-1.5 text-left text-ui transition-colors ${
+              active
+                ? "border-primary bg-primary/10 not-data-disabled:hover:bg-primary/30"
+                : "border-transparent not-data-disabled:hover:border-foreground/45 not-data-disabled:hover:bg-foreground/6"
+            }`}
+            control={
+              question.multiple ? (
+                <Checkbox
+                  id={controlId}
+                  checked={active}
+                  disabled={disabled}
+                  onCheckedChange={() => toggleOption(index)}
+                  className="mt-0.5"
+                />
+              ) : (
+                <RadioGroupItem
+                  id={controlId}
+                  value={String(index)}
+                  disabled={disabled}
+                  className="mt-0.5"
+                />
+              )
+            }
+            label={
+              <InlineMarkdown slug={slug} issueNumber={issueNumber}>
+                {option.label}
+              </InlineMarkdown>
+            }
+            description={
+              option.description === undefined ? undefined : (
+                <InlineMarkdown
+                  slug={slug}
+                  issueNumber={issueNumber}
+                  className="text-ui-sm text-muted-foreground"
+                >
+                  {option.description}
+                </InlineMarkdown>
+              )
+            }
+          />
+        );
+      })}
+      <OptionRow
+        controlId={`${id}-decline`}
+        disabled={disabled}
+        onPress={() => (question.multiple ? toggleDecline() : pick(DECLINE))}
+        className={`flex w-full items-start gap-2 rounded-md border px-2 py-1.5 text-left text-ui transition-colors ${
+          draft.declined
+            ? "border-destructive/60 bg-destructive/10 not-data-disabled:hover:bg-destructive/20"
+            : "border-transparent not-data-disabled:hover:border-foreground/45 not-data-disabled:hover:bg-foreground/6"
+        }`}
+        control={
+          question.multiple ? (
+            <Checkbox
+              id={`${id}-decline`}
+              checked={draft.declined}
+              disabled={disabled}
+              onCheckedChange={toggleDecline}
+              className="mt-0.5"
+            />
+          ) : (
+            <RadioGroupItem
+              id={`${id}-decline`}
+              value={DECLINE}
+              disabled={disabled}
+              className="mt-0.5"
+            />
+          )
+        }
+        label={
+          <span
+            className={`inline-flex items-center gap-1.5 ${draft.declined ? "" : "text-muted-foreground"}`}
+          >
+            <CircleSlashIcon
+              aria-hidden
+              className={`size-4 shrink-0 ${draft.declined ? "text-destructive" : ""}`}
+            />
+            Decline to answer
+          </span>
+        }
+      />
+    </>
+  );
 
   return (
     <fieldset className="space-y-1.5" data-question-key={question.key}>
       <legend className="w-full space-y-1">
         {question.header !== undefined && (
-          <InlineMarkdown
-            slug={slug}
-            issueNumber={issueNumber}
-            className="text-xs font-semibold text-muted-foreground uppercase"
-          >
-            {question.header}
-          </InlineMarkdown>
+          <GroupHeading>
+            <InlineMarkdown slug={slug} issueNumber={issueNumber}>
+              {question.header}
+            </InlineMarkdown>
+          </GroupHeading>
         )}
-        <InlineMarkdown slug={slug} issueNumber={issueNumber}>
-          {question.question}
-        </InlineMarkdown>
+        <div id={legendId}>
+          <InlineMarkdown slug={slug} issueNumber={issueNumber}>
+            {question.question}
+          </InlineMarkdown>
+        </div>
       </legend>
-      <div className="space-y-1">
-        {question.options.map((option, index) => {
-          const active = draft.selected.has(index);
-          return (
-            <button
-              key={option.label}
-              type="button"
-              disabled={disabled}
-              onClick={(e) => {
-                if (selectingInside(e.currentTarget)) return;
-                toggleOption(index);
-              }}
-              aria-pressed={active}
-              className={`flex w-full items-start gap-2 rounded-md border px-2 py-1.5 text-left text-sm transition-colors select-text ${
-                active
-                  ? "border-primary bg-primary/10 enabled:hover:bg-primary/30"
-                  : "border-transparent enabled:hover:border-foreground/45 enabled:hover:bg-foreground/6"
-              }`}
-            >
-              <span className="mt-0.5 shrink-0 text-muted-foreground">
-                {active ? (
-                  <OnIcon className="size-4 text-primary" />
-                ) : (
-                  <OffIcon className="size-4" />
-                )}
-              </span>
-              <span className="min-w-0 flex-1 space-y-0.5">
-                <InlineMarkdown slug={slug} issueNumber={issueNumber}>
-                  {option.label}
-                </InlineMarkdown>
-                {option.description !== undefined && (
-                  <InlineMarkdown
-                    slug={slug}
-                    issueNumber={issueNumber}
-                    className="text-xs text-muted-foreground"
-                  >
-                    {option.description}
-                  </InlineMarkdown>
-                )}
-              </span>
-            </button>
-          );
-        })}
-        <button
-          type="button"
-          disabled={disabled}
-          onClick={(e) => {
-            if (selectingInside(e.currentTarget)) return;
-            toggleDecline();
-          }}
-          aria-pressed={draft.declined}
-          className={`flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-left text-sm transition-colors select-text ${
+      {question.multiple ? (
+        <div className="space-y-1">{rows}</div>
+      ) : (
+        <RadioGroup
+          aria-labelledby={legendId}
+          value={
             draft.declined
-              ? "border-destructive/60 bg-destructive/10 enabled:hover:bg-destructive/20"
-              : "border-transparent text-muted-foreground enabled:hover:border-foreground/45 enabled:hover:bg-foreground/6"
-          }`}
+              ? DECLINE
+              : draft.selected.size > 0
+                ? String([...draft.selected][0])
+                : ""
+          }
+          onValueChange={pick}
+          disabled={disabled}
+          className="gap-1 touch:gap-1"
         >
-          <CircleSlashIcon
-            className={`size-4 shrink-0 ${draft.declined ? "text-destructive" : ""}`}
-          />
-          Decline to answer
-        </button>
-      </div>
-      <MarkdownEditor
-        initialValue={draft.other}
-        readOnly={disabled}
-        ariaLabel="Other / additional thoughts"
-        onChange={(other) => {
-          onChange((d) => ({ ...d, other }));
-        }}
-        placeholder={
-          draft.declined
-            ? "Why not? (optional, markdown)"
-            : "Other / additional thoughts… (optional, markdown; combines with selections)"
-        }
-        className="min-h-8"
-        extensions={refCompletion}
-        onSubmit={onSubmit}
-      />
+          {rows}
+        </RadioGroup>
+      )}
+      {/* Labelled where it can be seen, so the box does not pass for the
+          comment box under the timeline (critique, T-800). The label names
+          the group rather than the editor, which keeps its own longer name;
+          pressing it puts the caret in the box as a label's press would. */}
+      <fieldset aria-labelledby={otherId} className="space-y-1">
+        <Label
+          id={otherId}
+          className="font-normal text-muted-foreground"
+          onClick={() => other.current?.focus()}
+        >
+          Other
+        </Label>
+        <MarkdownEditor
+          ref={other}
+          initialValue={draft.other}
+          readOnly={disabled}
+          ariaLabel="Other / additional thoughts"
+          onChange={(text) => {
+            onChange((d) => ({ ...d, other: text }));
+          }}
+          placeholder={
+            draft.declined
+              ? "Why not? (optional, markdown)"
+              : "Other / additional thoughts… (optional, markdown; combines with selections)"
+          }
+          className="min-h-14"
+          extensions={refCompletion}
+          onSubmit={onSubmit}
+        />
+      </fieldset>
     </fieldset>
+  );
+}
+
+/** A single-choice question's value for "Decline to answer". */
+const DECLINE = "decline";
+
+/**
+ * One option: its control, the label naming it and, under that, its
+ * description. The whole row takes a press, as the button it replaces did;
+ * a press on the control or its label is already the control's own, so
+ * the row leaves those alone.
+ */
+function OptionRow({
+  controlId,
+  disabled,
+  onPress,
+  className,
+  control,
+  label,
+  description,
+}: {
+  controlId: string;
+  disabled: boolean;
+  onPress: () => void;
+  className: string;
+  control: ReactNode;
+  label: ReactNode;
+  description?: ReactNode;
+}) {
+  const row = useRef<HTMLDivElement>(null);
+  // A drag across the text is a reader copying it, not answering.
+  const guardLabel = (event: MouseEvent) => {
+    if (row.current !== null && selectingInside(row.current)) {
+      event.preventDefault();
+    }
+  };
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: the row widens the control's own target; the control and its label are what a keyboard and a screen reader use
+    // biome-ignore lint/a11y/useKeyWithClickEvents: as above
+    <div
+      ref={row}
+      data-option-row=""
+      data-disabled={disabled ? "" : undefined}
+      className={className}
+      onClick={(event) => {
+        if (disabled || selectingInside(event.currentTarget)) return;
+        const target = event.target as Element;
+        if (
+          target.closest(
+            "[data-slot=checkbox], [data-slot=radio-group-item], label, a",
+          )
+        ) {
+          return;
+        }
+        onPress();
+      }}
+    >
+      {control}
+      <span className="min-w-0 flex-1 space-y-0.5">
+        <Label
+          htmlFor={controlId}
+          // In the capture phase. A browser activates the control only once
+          // the click has finished, but happy-dom does it as the click passes
+          // the label, before React's handler at the root could cancel it;
+          // cancelled on the way down, it holds in both.
+          onClickCapture={guardLabel}
+          className="block cursor-pointer leading-normal font-normal select-text"
+        >
+          {label}
+        </Label>
+        {description}
+      </span>
+    </div>
   );
 }
 
@@ -734,13 +927,11 @@ function AnsweredQuestion({
     <div className="space-y-1.5" data-question-key={question.key}>
       <div className="space-y-1">
         {question.header !== undefined && (
-          <InlineMarkdown
-            slug={slug}
-            issueNumber={issueNumber}
-            className="text-xs font-semibold text-muted-foreground uppercase"
-          >
-            {question.header}
-          </InlineMarkdown>
+          <GroupHeading>
+            <InlineMarkdown slug={slug} issueNumber={issueNumber}>
+              {question.header}
+            </InlineMarkdown>
+          </GroupHeading>
         )}
         <InlineMarkdown slug={slug} issueNumber={issueNumber}>
           {question.question}
@@ -752,11 +943,11 @@ function AnsweredQuestion({
           return (
             <div
               key={option.label}
-              className={`flex items-start gap-2 rounded-md px-2 py-1 text-sm ${
+              className={`flex items-start gap-2 rounded-md px-2 py-1 text-ui ${
                 known
                   ? active
                     ? "bg-primary/10"
-                    : "text-muted-foreground/70"
+                    : "text-muted-foreground"
                   : ""
               }`}
             >
@@ -776,7 +967,7 @@ function AnsweredQuestion({
                   <InlineMarkdown
                     slug={slug}
                     issueNumber={issueNumber}
-                    className="text-xs opacity-80"
+                    className="text-ui-sm"
                   >
                     {option.description}
                   </InlineMarkdown>
@@ -786,13 +977,13 @@ function AnsweredQuestion({
           );
         })}
         {record?.declined && (
-          <div className="flex items-center gap-2 px-2 py-1 text-sm text-destructive">
+          <div className="flex items-center gap-2 px-2 py-1 text-ui text-destructive">
             <CircleSlashIcon className="size-4 shrink-0" /> declined to answer
           </div>
         )}
         {record?.other != null && (
-          <div className="flex items-start gap-2 px-2 py-1 text-sm">
-            <span className="mt-0.5 shrink-0 text-xs text-muted-foreground">
+          <div className="flex items-start gap-2 px-2 py-1 text-ui">
+            <span className="mt-0.5 shrink-0 text-ui-sm text-muted-foreground">
               other:
             </span>
             <InlineMarkdown
