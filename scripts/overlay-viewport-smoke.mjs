@@ -5,8 +5,16 @@
  *
  *   I1  opening an overlay does not move `window.scrollY`
  *   I2  an open overlay's bounding box lies inside the viewport, 8px clear of
- *       every edge, and is not `visibility: hidden`
+ *       every edge, and is not `visibility: hidden` — except that a menu in
+ *       its phone form, docked to the bottom edge by design, is held to the
+ *       viewport itself on the three edges it is docked to (see `offViewport`)
  *   I3  closing an overlay does not move `window.scrollY`
+ *
+ * Below `lg` the sidebar is not on the page: it is in the Details sheet
+ * (T-800), fixed to the bottom edge, and only its body scrolls. Window scroll
+ * cannot move a trigger in there, so the sidebar triggers are scanned over
+ * the sheet body's `scrollTop` instead, and "the page" I1 and I3 hold still
+ * is the window and that body together.
  *
  * The metadata dialog is held to I3 alone, because its focus restore is code
  * of its own rather than the shared overlay one (T-430) while its size is
@@ -83,25 +91,34 @@ const KNOWN_FAILURES = [];
  * run precisely so that it can be read.
  */
 const MIN_CHECKS = {
-  status: 10, // 14 observed
+  // The floors were calibrated with the sidebar on the page, and stand as
+  // they were; the counts beside them are from the Details sheet (T-800).
+  // Its body scrolls 0, 17 and 119px at the three viewports, so of the six
+  // sheet positions a viewport scans, those past that range clamp to
+  // scrollTop 0: six distinct positions in all, and the rest of these
+  // samples re-measure one of them after a fresh open of the sheet. What a
+  // floor still catches is a trigger, or a viewport, that stops resolving.
+  status: 10, // 16 observed — under the sheet's title bar at 360×520's foot
   labels: 14, // 18
-  assignees: 11, // 15
-  notifications: 9, // 12
-  more: 4, // 6
-  comment: 3, // 4
-  submenu: 3, // 4
+  assignees: 11, // 18
+  notifications: 9, // 14 — below the sheet's edge at 360×520's top
+  more: 4, // 13 — reached only at 360×520's foot
+  comment: 3, // 18
+  submenu: 3, // 18
   "submenu-rounded": 1, // Fixed left anchor at 360×640; independent of timeline wrapping.
-  // One per viewport, and no margin: this probe either finds the sidebar
-  // block at some scroll position or it does not.
+  // One per viewport, and no margin: this probe either finds the metadata
+  // block at some scroll position of the sheet's body or it does not.
   "metadata-close": 3,
   // 2 observed, and no margin on purpose. The third sample is lost on
-  // 360×520, and not to geometry: that viewport does find a sidebar trigger
-  // (labels) and does open its menu — `displace()` then returns false,
-  // because the spacer it inserts fails to push the trigger out of the
-  // viewport there, so the probe takes its "trigger stayed on screen" exit.
-  // Why the spacer does not move it has not been worked out. Treat this 2 as
-  // an unexplained shortfall rather than a ceiling: fix the displacement and
-  // a third sample is there to be had, at which point raise this number.
+  // 360×520, and not to geometry: at the foot of the sheet's body there
+  // (scrollTop 119) the first trigger in reach is Labels, partly under the
+  // sheet's title bar, and it is the body's scroll anchor. The spacer
+  // `displace()` inserts above it makes Chrome's scroll anchoring raise the
+  // body by the spacer's height — measured 119 → 3125 — so Labels stays on
+  // screen and the probe takes its "trigger stayed on screen" exit. With
+  // `overflow-anchor: none` on the body Labels lands at 3136 instead. Treat
+  // this 2 as a shortfall rather than a ceiling: displace past the anchoring
+  // and a third sample is there to be had, at which point raise this number.
   "displaced-close": 2,
 };
 
@@ -111,6 +128,9 @@ const VIEWPORTS = [
   { width: 360, height: 640 },
   { width: 360, height: 520 },
 ];
+
+/** The sidebar's triggers, which below `lg` exist only in the Details sheet. */
+const SIDEBAR = ["status", "labels", "assignees", "notifications", "more"];
 
 // ---------------------------------------------------------------- arguments
 
@@ -182,7 +202,12 @@ function fail(message) {
 
 // -------------------------------------------------------------------- seeding
 
-/** Enough body and timeline that the sidebar sits far below the fold. */
+/**
+ * Enough body and timeline that the foot of the page, where the scan stands,
+ * is far below the fold. The paragraph's claim about the sidebar predates the
+ * Details sheet; it stays word for word because its length is part of the
+ * page every scan position is measured on.
+ */
 function seedBody() {
   const paragraph =
     "The report arrives as a handful of key frames and no recording, so the " +
@@ -243,10 +268,10 @@ async function seed(serverPort) {
   });
 
   // The metadata probe gets a card of its own. Entries on the scanned card
-  // would lengthen its sidebar, and every scan position is measured from the
-  // foot of the document — one extra summary line moves all of them, and the
-  // probes calibrated against those positions would quietly measure a
-  // different page.
+  // would lengthen its sidebar, and every sheet scan position is measured
+  // from the foot of the sheet — one extra summary line moves all of them,
+  // and the probes calibrated against those positions would quietly measure
+  // a different page.
   const withMetadata = await call("POST", `/projects/${slug}/issues`, {
     title: "the card the metadata dialog sits on",
     body: seedBody(),
@@ -283,24 +308,28 @@ function pageHelpers() {
       (element) => element.textContent.trim() === text,
     ) ?? null;
 
+  // The sheet is a Radix dialog: its content, sidebar and all, exists only
+  // while it is open, so a sidebar trigger resolves only with the sheet up.
+  const SHEET = '[data-slot="sheet-content"]';
+  const sheet = () => document.querySelector(SHEET);
+  const sheetBody = () =>
+    sheet()?.querySelector('[data-slot="sheet-body"]') ?? null;
+  const field = (section) =>
+    document.querySelector(
+      `section[data-sidebar-section="${section}"] button[data-field-value]`,
+    );
+
   const find = (name) => {
     switch (name) {
-      case "status": {
-        const section = [...document.querySelectorAll("aside section")].find(
-          (s) => s.querySelector("h3")?.textContent.trim() === "Status",
-        );
-        return (
-          section?.querySelector('[data-slot="dropdown-menu-trigger"]') ?? null
-        );
-      }
+      case "status":
       case "labels":
-        return document.querySelector('button[aria-label="Edit labels"]');
       case "assignees":
-        return document.querySelector('button[aria-label="Edit assignees"]');
       case "notifications":
-        return byText("button", "Notifying");
+        return field(name);
       case "more":
-        return document.querySelector('button[aria-label="More actions"]');
+        return document.querySelector(
+          'section[data-sidebar-section="more-actions"] button[aria-label="More actions"]',
+        );
       case "comment": {
         // Whichever comment menu is nearest the middle of the viewport: the
         // timeline holds a dozen, and the reachable one is the point.
@@ -349,6 +378,31 @@ function pageHelpers() {
     true,
   );
 
+  /**
+   * Where a thumb could land on `element`, or null when none of it is
+   * reachable. Inside the sheet "reachable" also means inside the body's
+   * visible box: a trigger scrolled under the sheet's title bar still has a
+   * bounding box on screen.
+   */
+  const pointOn = (element) => {
+    if (element === null) return null;
+    const rect = element.getBoundingClientRect();
+    const body = sheetBody();
+    const clip =
+      body?.contains(element) === true
+        ? body.getBoundingClientRect()
+        : { top: 0, left: 0, bottom: Infinity, right: Infinity };
+    const top = Math.max(rect.top, 0, clip.top);
+    const bottom = Math.min(rect.bottom, window.innerHeight, clip.bottom);
+    const left = Math.max(rect.left, 0, clip.left);
+    const right = Math.min(rect.right, window.innerWidth, clip.right);
+    if (bottom - top < 1 || right - left < 1) return null;
+    const point = { x: (left + right) / 2, y: (top + bottom) / 2 };
+    // A point the trigger does not own is a point the finger would miss.
+    const hit = document.elementFromPoint(point.x, point.y);
+    return hit !== null && element.contains(hit) ? point : null;
+  };
+
   let pinnedComment = null;
 
   window.__smoke = {
@@ -376,18 +430,60 @@ function pageHelpers() {
 
     /** Where a thumb could land on the trigger, or null when none of it is reachable. */
     tapPoint(name) {
-      const element = find(name);
-      if (element === null) return null;
-      const rect = element.getBoundingClientRect();
-      const top = Math.max(rect.top, 0);
-      const bottom = Math.min(rect.bottom, window.innerHeight);
-      const left = Math.max(rect.left, 0);
-      const right = Math.min(rect.right, window.innerWidth);
-      if (bottom - top < 1 || right - left < 1) return null;
-      const point = { x: (left + right) / 2, y: (top + bottom) / 2 };
-      // A point the trigger does not own is a point the finger would miss.
-      const hit = document.elementFromPoint(point.x, point.y);
-      return hit !== null && element.contains(hit) ? point : null;
+      return pointOn(find(name));
+    },
+
+    /**
+     * The Details button a thumb can reach: the floating title bar's once the
+     * heading has scrolled away, the one under the title before that. The
+     * bar's copy is `inert` while hidden, which `pointOn` reads as a miss.
+     */
+    detailsPoint() {
+      for (const row of ["issue-return-row-controls", "issue-title-controls"]) {
+        const point = pointOn(
+          document.querySelector(
+            `[data-testid="${row}"] button[aria-label="Details"]`,
+          ),
+        );
+        if (point !== null) return point;
+      }
+      return null;
+    },
+
+    /**
+     * Open, done sliding in, and done growing: the sections below Status
+     * fetch their own data the first time the sheet mounts them, and a scan
+     * position measured from the foot of a body still growing is a position
+     * on a sheet nobody sees.
+     */
+    sheetState() {
+      const content = sheet();
+      if (content === null) return { open: false };
+      const body = sheetBody();
+      return {
+        open: content.getAttribute("data-state") === "open",
+        moving: content
+          .getAnimations()
+          .some((animation) => animation.playState === "running"),
+        loading:
+          content.querySelector(
+            '[data-slot="skeleton"],[data-testid="metadata-loading"]',
+          ) !== null,
+        height: body?.scrollHeight ?? null,
+      };
+    },
+    sheetBottom: () => {
+      const body = sheetBody();
+      return body === null ? null : body.scrollHeight - body.clientHeight;
+    },
+    async scrollSheetTo(top) {
+      const body = sheetBody();
+      if (body === null) return null;
+      body.scrollTop = top;
+      await new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      );
+      return body.scrollTop;
     },
 
     /** Every open overlay, measured. */
@@ -406,6 +502,12 @@ function pageHelpers() {
               : null;
           return {
             slot: element.getAttribute("data-slot"),
+            form: element.getAttribute("data-form"),
+            // The condition orz hides a menu sheet on (`SHEET_PARENT`): a
+            // submenu's sheet standing in its place.
+            standsAside: element.matches(
+              ':has([data-slot="dropdown-menu-sub-content"][data-state="open"])',
+            ),
             top: rect.top,
             left: rect.left,
             bottom: rect.bottom,
@@ -433,11 +535,15 @@ function pageHelpers() {
      * A closing overlay animates out and keeps the body's pointer-events
      * blocked meanwhile, so a tap sent the moment `data-state` flips lands on
      * nothing and the next check silently measures a menu that never opened.
+     *
+     * With the sheet up the body stays blocked for as long as the sheet is,
+     * so what a closing overlay blocks is read off the sheet instead: Radix
+     * sets `pointer-events: none` on every layer under a modal one.
      */
     settled() {
       return (
         document.querySelectorAll(OVERLAYS).length === 0 &&
-        getComputedStyle(document.body).pointerEvents !== "none"
+        getComputedStyle(sheet() ?? document.body).pointerEvents !== "none"
       );
     },
 
@@ -467,6 +573,19 @@ function pageHelpers() {
           (box) =>
             x >= box.left && x <= box.right && y >= box.top && y <= box.bottom,
         );
+      // With the sheet up the tap lands on the sheet, where a reader closing
+      // a menu inside it would put it. Its scrim is outside the sheet too,
+      // and a non-modal popover leaves the sheet listening there: one tap
+      // would close both, and every later sample would stand on a page the
+      // scan never placed.
+      const open = sheet();
+      const surface = open?.getBoundingClientRect() ?? null;
+      const onSurface = (x, y) =>
+        surface === null ||
+        (x >= surface.left &&
+          x <= surface.right &&
+          y >= surface.top &&
+          y <= surface.bottom);
       const ACTS_ON_A_TAP =
         "a,button,input,textarea,select,summary,label,[role='button']," +
         "[role='link'],[role='menuitem'],[role='option'],[tabindex]";
@@ -478,9 +597,14 @@ function pageHelpers() {
       // the click (T-677). Twice the probes' clearance, since the snap
       // measured here reached past it.
       const REACH = 32;
-      const editors = [
-        ...document.querySelectorAll("[data-slot='markdown-editor']"),
-      ].map((element) => element.getBoundingClientRect());
+      // Under the modal sheet the page takes no tap, the comment box included,
+      // so there is nothing for a tap on the sheet to be snapped into.
+      const editors =
+        open !== null
+          ? []
+          : [...document.querySelectorAll("[data-slot='markdown-editor']")].map(
+              (element) => element.getBoundingClientRect(),
+            );
       const nearAnEditor = (x, y) =>
         editors.some(
           (box) =>
@@ -490,12 +614,16 @@ function pageHelpers() {
             y < box.bottom + REACH,
         );
       // Off the viewport `elementFromPoint` returns null: nothing there to act.
+      // The sheet's own `tabindex="-1"` is Radix's, so the dialog can hold
+      // focus, and it encloses every point on the sheet: counted, it left no
+      // point to tap at all. A tap there focuses the sheet it is already in.
       const actsOnATap = (x, y) => {
         const hit = document.elementFromPoint(x, y);
+        if (hit === null) return false;
+        const actor = hit.closest(ACTS_ON_A_TAP);
         return (
-          hit !== null &&
-          (hit.closest(ACTS_ON_A_TAP) !== null ||
-            getComputedStyle(hit).cursor === "pointer")
+          (actor !== null && actor !== open) ||
+          getComputedStyle(hit).cursor === "pointer"
         );
       };
       const CLEARANCE = 16;
@@ -503,20 +631,42 @@ function pageHelpers() {
         [-CLEARANCE, 0, CLEARANCE].every((dx) =>
           [-CLEARANCE, 0, CLEARANCE].every((dy) => !actsOnATap(x + dx, y + dy)),
         );
-      for (let y = 8; y < window.innerHeight; y += 24) {
-        for (const x of [window.innerWidth / 2, 8, window.innerWidth - 8]) {
-          if (covered(x, y) || nearAnEditor(x, y)) continue;
-          if (document.elementFromPoint(x, y) === null || !clear(x, y))
-            continue;
-          return { x, y };
+      // A modal menu leaves the sheet under it `pointer-events: none` until
+      // it closes, and hit testing then sees straight through to the scrim:
+      // every button on the sheet would read as clear. Judged as the sheet
+      // will be when the tap's click arrives instead, and put back at once.
+      const lifted = open !== null && open.style.pointerEvents === "none";
+      if (lifted) open.style.pointerEvents = "auto";
+      try {
+        for (let y = 8; y < window.innerHeight; y += 24) {
+          for (const x of [window.innerWidth / 2, 8, window.innerWidth - 8]) {
+            if (!onSurface(x, y) || covered(x, y) || nearAnEditor(x, y))
+              continue;
+            if (document.elementFromPoint(x, y) === null || !clear(x, y))
+              continue;
+            return { x, y };
+          }
         }
+        return null;
+      } finally {
+        if (lifted) open.style.pointerEvents = "none";
       }
-      return null;
     },
 
     here: () => location.href,
 
-    scrollY: () => window.scrollY,
+    /**
+     * What I1 and I3 hold still: the window, and the sheet's body while the
+     * sheet is up. A string, so one `!==` compares both, and a sheet that
+     * closed under a probe reads as a change rather than as a match.
+     */
+    position: () => {
+      const body = sheetBody();
+      return body === null
+        ? `${window.scrollY}`
+        : `${window.scrollY} sheet ${body.scrollTop}`;
+    },
+    sheetOpen: () => sheet() !== null,
     bottom: () => document.documentElement.scrollHeight - window.innerHeight,
     // Two frames before answering: the phone header (T-585) slides in or out
     // on the next scroll event, and a probe has to aim at the page it moved.
@@ -545,26 +695,25 @@ function pageHelpers() {
       return element.getBoundingClientRect().top > window.innerHeight;
     },
 
+    /** One trigger, for a page `ready()` deliberately says nothing about. */
+    has: (name) => find(name) !== null,
+
     /**
      * Every trigger a scan walks, not just two: a lookup that silently stops
      * resolving turns into "out of reach" samples, which cost nothing and
      * look like a narrower page rather than a broken check.
      * `submenu-trigger` is absent here because it only exists once the
-     * comment menu is open; MIN_CHECKS is what guards that one.
+     * comment menu is open; MIN_CHECKS is what guards that one. The sidebar's
+     * exist only inside the open sheet, so the page is asked for the button
+     * that opens it, and `missing(SIDEBAR)` asks the sheet once it is up.
      */
-    /** One trigger, for a page `ready()` deliberately says nothing about. */
-    has: (name) => find(name) !== null,
-
     ready() {
-      return [
-        "status",
-        "labels",
-        "assignees",
-        "notifications",
-        "more",
-        "comment",
-      ].every((name) => find(name) !== null);
+      return (
+        document.querySelector('button[aria-label="Details"]') !== null &&
+        find("comment") !== null
+      );
     },
+    missing: (names) => names.filter((name) => find(name) === null),
   };
 }
 
@@ -732,6 +881,89 @@ async function settle(page, budgetMs = 15000, quietMs = 1000) {
   }
 }
 
+/**
+ * Bring the Details sheet up with a tap on whichever Details button a thumb
+ * can reach, and wait until it has slid in and stopped growing. Null once it
+ * is up; otherwise why it is not, which the caller reports as a sample that
+ * measured nothing rather than as one out of reach.
+ */
+async function openSheet(page, budgetMs = 10000) {
+  if (!(await evaluate(page, () => window.__smoke.sheetOpen()))) {
+    const point = await evaluate(page, () => window.__smoke.detailsPoint());
+    if (point === null) return "no Details button within reach";
+    await tap(page, point);
+  }
+  const deadline = Date.now() + budgetMs;
+  let last = null;
+  let quiet = 0;
+  for (;;) {
+    const state = await evaluate(page, () => window.__smoke.sheetState());
+    const still =
+      state.open &&
+      !state.moving &&
+      !state.loading &&
+      last !== null &&
+      state.height === last.height;
+    quiet = still ? quiet + 1 : 0;
+    if (quiet >= 3) return null;
+    if (Date.now() > deadline)
+      return `the Details sheet never settled: ${JSON.stringify(state)}`;
+    last = state;
+    await sleep(50);
+  }
+}
+
+/**
+ * The sheet is modal: with it up, nothing on the page behind it takes a tap,
+ * so every page trigger starts by putting it away. Escape rather than its
+ * close button, because this is set-up and not a sample — nothing here
+ * grades how the sheet closes.
+ */
+async function closeSheet(page, budgetMs = 3000) {
+  const deadline = Date.now() + budgetMs;
+  let nextPress = Date.now();
+  while (
+    await evaluate(
+      page,
+      () =>
+        window.__smoke.sheetOpen() ||
+        getComputedStyle(document.body).pointerEvents === "none",
+    )
+  ) {
+    if (Date.now() > deadline)
+      throw new Error("the Details sheet would not close");
+    // Again every second: an Escape that reached a menu still closing
+    // inside the sheet closed that menu, not the sheet.
+    if (Date.now() >= nextPress) {
+      await pressEscape(page);
+      nextPress += 1000;
+    }
+    await sleep(25);
+  }
+}
+
+/**
+ * Stand the window at `y` with the sheet up and its body `offset` above its
+ * own foot — the sheet's counterpart of a window scan position. Re-placed per
+ * trigger, as the window is: a probe that moved either would otherwise hand
+ * the next one a baseline it never stood on.
+ */
+async function placeInSheet(page, y, offset) {
+  if (!(await evaluate(page, () => window.__smoke.sheetOpen()))) {
+    await evaluate(page, (to) => window.__smoke.scrollTo(to), y);
+  }
+  const why = await openSheet(page);
+  if (why !== null) return { why };
+  const windowY = await evaluate(page, (to) => window.__smoke.scrollTo(to), y);
+  const foot = await evaluate(page, () => window.__smoke.sheetBottom());
+  const top = await evaluate(
+    page,
+    (to) => window.__smoke.scrollSheetTo(to),
+    Math.max(0, foot - offset),
+  );
+  return { why: null, windowY, top };
+}
+
 async function waitForOverlays(page, want, budgetMs = 2000) {
   const deadline = Date.now() + budgetMs;
   for (;;) {
@@ -780,7 +1012,7 @@ async function settleOverlays(page, want, budgetMs = 1000) {
  * `metadata-dialog.tsx`, T-430), so a read the moment it unmounts comes before
  * the restore it is meant to grade.
  */
-async function scrollYAfterClose(page, budgetMs = 3000) {
+async function positionAfterClose(page, budgetMs = 3000) {
   const deadline = Date.now() + budgetMs;
   while (!(await evaluate(page, () => window.__smoke.settled()))) {
     if (Date.now() > deadline) break;
@@ -793,7 +1025,7 @@ async function scrollYAfterClose(page, budgetMs = 3000) {
         requestAnimationFrame(() => requestAnimationFrame(resolve)),
       ),
   );
-  return await evaluate(page, () => window.__smoke.scrollY());
+  return await evaluate(page, () => window.__smoke.position());
 }
 
 /**
@@ -833,39 +1065,68 @@ function clipped(overlays, viewport, where) {
           `layout=${overlay.innerWidth} visual=${overlay.visualViewportWidth} ` +
           `dpr=${overlay.devicePixelRatio} available=${overlay.availableWidth} ` +
           `transform=${overlay.transform} wrapper=${overlay.wrapperTransform} ` +
-          `side=${overlay.side} triggerRight=${overlay.triggerRight}`,
+          `side=${overlay.side} triggerRight=${overlay.triggerRight} ` +
+          `form=${overlay.form}`,
       },
     ];
   });
 }
 
-/** I2, against one measured overlay. */
+/**
+ * I2, against one measured overlay.
+ *
+ * A menu or picker in its phone form — orz's menu sheet, `data-form="sheet"`,
+ * which every one of them takes below `md` without a fine pointer, so at
+ * every viewport here — is docked to the bottom edge across the whole width
+ * by design. On the three edges it is docked to it is held to the viewport
+ * itself rather than to 8px inside it; its free top edge keeps the 8px. And
+ * the sheet a submenu's sheet has taken the place of is hidden by design, so
+ * `visibility: hidden` is excused on that one, and only while it stands aside.
+ */
 function offViewport(overlay, viewport) {
+  const docked = overlay.form === "sheet";
+  const edge = docked ? 0 : EDGE_PADDING;
   const problems = [];
   if (overlay.top < EDGE_PADDING)
     problems.push(`top ${overlay.top} < ${EDGE_PADDING}`);
-  if (overlay.left < EDGE_PADDING)
-    problems.push(`left ${overlay.left} < ${EDGE_PADDING}`);
-  if (overlay.bottom > viewport.height - EDGE_PADDING)
-    problems.push(
-      `bottom ${overlay.bottom} > ${viewport.height - EDGE_PADDING}`,
-    );
-  if (overlay.right > viewport.width - EDGE_PADDING)
-    problems.push(`right ${overlay.right} > ${viewport.width - EDGE_PADDING}`);
-  if (overlay.visibility === "hidden") problems.push("visibility: hidden");
+  if (overlay.left < edge) problems.push(`left ${overlay.left} < ${edge}`);
+  if (overlay.bottom > viewport.height - edge)
+    problems.push(`bottom ${overlay.bottom} > ${viewport.height - edge}`);
+  if (overlay.right > viewport.width - edge)
+    problems.push(`right ${overlay.right} > ${viewport.width - edge}`);
+  if (overlay.visibility === "hidden" && !(docked && overlay.standsAside))
+    problems.push("visibility: hidden");
   return problems;
 }
 
 /**
- * Open one overlay from one trigger at the current scroll position and judge
- * all three invariants. Returns a list of failures, or null when the trigger
- * had no reachable pixel here.
+ * Open one overlay from one trigger at one scan position and judge all three
+ * invariants. Returns a list of failures, or null when the trigger had no
+ * reachable pixel here.
+ *
+ * `at.y` is the window's position. A sidebar trigger is reached through the
+ * Details sheet, whose body is stood `at.offset` above its own foot — the same
+ * offset the window stands above the document's.
  */
-async function probe(page, viewport, trigger, y, how) {
-  // Re-scrolled per trigger, not per position: a probe that moved the page
-  // would otherwise hand the next one a baseline it never stood on, and every
-  // trigger after the first would report a failure belonging to the first.
-  const before = await evaluate(page, (to) => window.__smoke.scrollTo(to), y);
+async function probe(page, viewport, trigger, at, how) {
+  const size = `${viewport.width}×${viewport.height}`;
+  let where;
+  if (SIDEBAR.includes(trigger)) {
+    const placed = await placeInSheet(page, at.y, at.offset);
+    if (placed.why !== null) {
+      return { inert: placed.why, where: `${size} y=${at.y} ${trigger}` };
+    }
+    where = `${size} y=${placed.windowY} sheet=${placed.top} ${trigger}`;
+  } else {
+    // Re-scrolled per trigger, not per position: a probe that moved the page
+    // would otherwise hand the next one a baseline it never stood on, and
+    // every trigger after the first would report a failure belonging to the
+    // first.
+    await closeSheet(page);
+    const y = await evaluate(page, (to) => window.__smoke.scrollTo(to), at.y);
+    where = `${size} y=${y} ${trigger}`;
+  }
+  const before = await evaluate(page, () => window.__smoke.position());
   const point = await evaluate(
     page,
     (name) => window.__smoke.tapPoint(name),
@@ -873,11 +1134,10 @@ async function probe(page, viewport, trigger, y, how) {
   );
   if (point === null) return null;
 
-  const where = `${viewport.width}×${viewport.height} y=${before} ${trigger}`;
   const failures = [];
   await tap(page, point);
   const overlays = await settleOverlays(page, 1);
-  const afterOpen = await evaluate(page, () => window.__smoke.scrollY());
+  const afterOpen = await evaluate(page, () => window.__smoke.position());
 
   if (overlays.length === 0) return { inert: "no overlay opened", where };
   if (afterOpen !== before) {
@@ -887,9 +1147,17 @@ async function probe(page, viewport, trigger, y, how) {
 
   const here = await evaluate(page, () => window.__smoke.here());
   await closeOverlay(page, how);
-  const afterClose = await scrollYAfterClose(page);
+  const afterClose = await positionAfterClose(page);
   if ((await evaluate(page, () => window.__smoke.here())) !== here) {
     return { inert: "the dismissal navigated", where };
+  }
+  // A dismissal that took the sheet down with it measured the sheet's close,
+  // not the overlay's, and the position string would call it a move.
+  if (
+    SIDEBAR.includes(trigger) &&
+    !(await evaluate(page, () => window.__smoke.sheetOpen()))
+  ) {
+    return { inert: "the dismissal closed the Details sheet", where };
   }
   if (afterClose !== afterOpen) {
     failures.push(moved("I3", where, "close", afterOpen, afterClose));
@@ -899,8 +1167,10 @@ async function probe(page, viewport, trigger, y, how) {
 
 /** The submenu, which only exists once its parent menu is open. */
 async function probeSubmenu(page, viewport, y, how, name = "submenu") {
-  const before = await evaluate(page, (to) => window.__smoke.scrollTo(to), y);
-  const where = `${viewport.width}×${viewport.height} y=${before} ${name}`;
+  await closeSheet(page);
+  const at = await evaluate(page, (to) => window.__smoke.scrollTo(to), y);
+  const before = await evaluate(page, () => window.__smoke.position());
+  const where = `${viewport.width}×${viewport.height} y=${at} ${name}`;
   const point = await evaluate(page, () => window.__smoke.tapPoint("comment"));
   if (point === null) return null;
   await tap(page, point);
@@ -914,7 +1184,7 @@ async function probeSubmenu(page, viewport, y, how, name = "submenu") {
   );
   if (subPoint === null) {
     await closeOverlay(page, how);
-    await scrollYAfterClose(page);
+    await positionAfterClose(page);
     return { skipped: "submenu trigger out of reach", where };
   }
   await tap(page, subPoint);
@@ -922,17 +1192,17 @@ async function probeSubmenu(page, viewport, y, how, name = "submenu") {
   if (overlays.length < 2) {
     await closeOverlay(page, how);
     await closeOverlay(page, how);
-    await scrollYAfterClose(page);
+    await positionAfterClose(page);
     return { inert: "submenu did not open", where };
   }
-  const afterOpen = await evaluate(page, () => window.__smoke.scrollY());
+  const afterOpen = await evaluate(page, () => window.__smoke.position());
   if (afterOpen !== before) {
     failures.push(moved("I1", where, "open", before, afterOpen));
   }
   failures.push(...clipped(overlays, viewport, where));
   await closeOverlay(page, how);
   await closeOverlay(page, how);
-  const afterClose = await scrollYAfterClose(page);
+  const afterClose = await positionAfterClose(page);
   if (afterClose !== afterOpen) {
     failures.push(moved("I3", where, "close", afterOpen, afterClose));
   }
@@ -940,6 +1210,7 @@ async function probeSubmenu(page, viewport, y, how, name = "submenu") {
 }
 
 async function probeRoundedSubmenu(page, viewport, how) {
+  await closeSheet(page);
   const y = await evaluate(page, () =>
     window.__smoke.scrollTo(window.__smoke.bottom()),
   );
@@ -959,21 +1230,20 @@ async function probeRoundedSubmenu(page, viewport, how) {
  * override in DropdownMenuContent from Radix's own restore.
  */
 async function probeDisplacedClose(page, viewport, how) {
-  await evaluate(page, () => window.__smoke.scrollTo(window.__smoke.bottom()));
   const where = `${viewport.width}×${viewport.height} displaced-close`;
+  // At the foot of the document, with the sheet's body at its own foot. The
+  // spacer then pushes the trigger out of the sheet body's visible box rather
+  // than out of the document's, and a restore that scrolls moves that body.
+  const bottom = await evaluate(page, () => window.__smoke.bottom());
+  const placed = await placeInSheet(page, bottom, 0);
+  if (placed.why !== null) return { inert: placed.why, where };
   // Whichever sidebar trigger this viewport can actually reach at the foot of
-  // the document. Insisting on the status pill cost two of the three viewports
+  // the sheet. Insisting on the status pill cost two of the three viewports
   // — and this is the one probe that tells the override from Radix's own
   // restore, so it is the last one that should go quiet.
   let name = null;
   let point = null;
-  for (const candidate of [
-    "status",
-    "labels",
-    "assignees",
-    "notifications",
-    "more",
-  ]) {
+  for (const candidate of SIDEBAR) {
     point = await evaluate(page, (n) => window.__smoke.tapPoint(n), candidate);
     if (point !== null) {
       name = candidate;
@@ -994,10 +1264,13 @@ async function probeDisplacedClose(page, viewport, how) {
     name,
     3000,
   );
-  const before = await evaluate(page, () => window.__smoke.scrollY());
+  const before = await evaluate(page, () => window.__smoke.position());
   await closeOverlay(page, how);
-  const after = await scrollYAfterClose(page);
+  const after = await positionAfterClose(page);
   if (!displaced) return { skipped: "trigger stayed on screen", where };
+  if (!(await evaluate(page, () => window.__smoke.sheetOpen()))) {
+    return { inert: "the dismissal closed the Details sheet", where };
+  }
   return {
     where,
     failures:
@@ -1013,9 +1286,12 @@ async function probeDisplacedClose(page, viewport, how) {
  * the viewport, and a dialog is meant to be large.
  *
  * It looks for its own scroll position instead of taking the foot of the
- * document: the sidebar stacks below the timeline on these widths, and where
- * the section lands is a layout question this check has no business pinning.
- * On its own card, too — see `seed`.
+ * sheet: where the section lands in the sheet's body is a layout question
+ * this check has no business pinning. On its own card, too — see `seed`.
+ *
+ * The dialog opens over the sheet and leaves it standing, so the opener is
+ * displaced inside the sheet's body, and a restore that scrolls moves that
+ * body rather than the window.
  */
 async function probeMetadataClose(page, target, viewport, how) {
   const where = `${viewport.width}×${viewport.height} metadata-close`;
@@ -1026,9 +1302,13 @@ async function probeMetadataClose(page, target, viewport, how) {
     },
     page.sessionId,
   );
+  // Not `ready()`: this card has no comments, so no comment menu either.
   const deadline = Date.now() + 30000;
   while (
-    (await evaluate(page, () => window.__smoke?.has?.("metadata"))) !== true
+    (await evaluate(
+      page,
+      () => document.querySelector('button[aria-label="Details"]') !== null,
+    )) !== true
   ) {
     if (Date.now() > deadline)
       return { inert: "the metadata card never rendered", where };
@@ -1038,12 +1318,18 @@ async function probeMetadataClose(page, target, viewport, how) {
   // positions itself with `scrollTo` just as the scan does.
   await settle(page);
   const bottom = await evaluate(page, () => window.__smoke.bottom());
+  const placed = await placeInSheet(page, bottom, 0);
+  if (placed.why !== null) return { inert: placed.why, where };
+  if (!(await evaluate(page, () => window.__smoke.has("metadata")))) {
+    return { inert: "the metadata block never rendered in the sheet", where };
+  }
+  const foot = await evaluate(page, () => window.__smoke.sheetBottom());
   let point = null;
   for (let offset = 0; offset <= 1200; offset += 100) {
     await evaluate(
       page,
-      (to) => window.__smoke.scrollTo(to),
-      Math.max(0, bottom - offset),
+      (to) => window.__smoke.scrollSheetTo(to),
+      Math.max(0, foot - offset),
     );
     point = await evaluate(page, () => window.__smoke.tapPoint("metadata"));
     if (point !== null) break;
@@ -1059,10 +1345,13 @@ async function probeMetadataClose(page, target, viewport, how) {
     (pixels) => window.__smoke.displace("metadata", pixels),
     3000,
   );
-  const before = await evaluate(page, () => window.__smoke.scrollY());
+  const before = await evaluate(page, () => window.__smoke.position());
   await closeOverlay(page, how);
-  const after = await scrollYAfterClose(page);
+  const after = await positionAfterClose(page);
   if (!displaced) return { skipped: "the block stayed on screen", where };
+  if (!(await evaluate(page, () => window.__smoke.sheetOpen()))) {
+    return { inert: "the dismissal closed the Details sheet", where };
+  }
   return {
     where,
     failures:
@@ -1137,24 +1426,14 @@ async function runPass(page, target, opts, { stopWhen = null } = {}) {
     const deadline = Date.now() + 30000;
     while (!(await evaluate(page, () => window.__smoke?.ready() ?? false))) {
       if (Date.now() > deadline) {
-        const state = await evaluate(page, () => {
-          const names = [
-            "status",
-            "labels",
-            "assignees",
-            "notifications",
-            "more",
-            "comment",
-          ];
-          return {
-            url: location.href,
-            title: document.title,
-            helper: typeof window.__smoke,
-            missing: names.filter(
-              (name) => window.__smoke?.tapPoint(name) === null,
-            ),
-          };
-        });
+        const state = await evaluate(page, () => ({
+          url: location.href,
+          title: document.title,
+          helper: typeof window.__smoke,
+          details:
+            document.querySelector('button[aria-label="Details"]') !== null,
+          missing: window.__smoke?.missing(["comment"]),
+        }));
         throw new Error(
           `the issue page never rendered: ${JSON.stringify(state)}`,
         );
@@ -1162,26 +1441,33 @@ async function runPass(page, target, opts, { stopWhen = null } = {}) {
       await sleep(200);
     }
     await settle(page);
+    // The sidebar's triggers, asked of the sheet once up front, for the
+    // reason `ready()` gives.
+    const unopened = await openSheet(page);
+    if (unopened !== null) throw new Error(unopened);
+    const missing = await evaluate(
+      page,
+      (names) => window.__smoke.missing(names),
+      SIDEBAR,
+    );
+    if (missing.length > 0) {
+      throw new Error(
+        `the Details sheet never rendered: missing ${missing.join(", ")}`,
+      );
+    }
 
     const bottom = await evaluate(page, () => window.__smoke.bottom());
     const positions = [];
     for (let offset = 0; offset <= opts.scanHeight; offset += opts.scanStep) {
-      positions.push(Math.max(0, bottom - offset));
+      positions.push({ y: Math.max(0, bottom - offset), offset });
     }
 
-    for (const y of positions) {
-      for (const trigger of [
-        "status",
-        "labels",
-        "assignees",
-        "notifications",
-        "more",
-        "comment",
-      ]) {
-        record(trigger, await probe(page, viewport, trigger, y, opts.close));
+    for (const at of positions) {
+      for (const trigger of [...SIDEBAR, "comment"]) {
+        record(trigger, await probe(page, viewport, trigger, at, opts.close));
         if (done()) return tally;
       }
-      record("submenu", await probeSubmenu(page, viewport, y, opts.close));
+      record("submenu", await probeSubmenu(page, viewport, at.y, opts.close));
       if (done()) return tally;
     }
 
