@@ -5,6 +5,13 @@
 @import "overlayscrollbars/overlayscrollbars.css";
 @import "@orz/ui/styles.css";
 @import "@orz/ui/fonts.css";
+@import "@orz/ui-content/styles.css";
+@import "@orz/ui-markdown/styles.css";
+@import "@orz/ui-code/styles.css";
+@import "@orz/ui-mermaid/styles.css";
+@import "@orz/ui-json/styles.css";
+@import "@orz/ui-ansi/styles.css";
+@import "@orz/ui-mail/styles.css";
 
 /* While a menu or dialog locks scrolling (Radix, through
    react-remove-scroll-bar, marks the body), the scrollbar gutter that
