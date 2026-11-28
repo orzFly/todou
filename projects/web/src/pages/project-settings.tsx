@@ -574,7 +574,7 @@ export function ReferencesSection({ slug }: { slug: string }) {
                 className="w-32 font-mono"
               />
               <span
-                className="text-ui text-muted-foreground"
+                className="font-mono text-ui text-muted-foreground"
                 data-testid="ref-format-preview"
               >
                 {formatRef(draft.trim() || null, 76)}
@@ -588,7 +588,9 @@ export function ReferencesSection({ slug }: { slug: string }) {
             </FieldDescription>
           </form>
         ) : (
-          <p data-testid="ref-format-preview">{formatRef(current, 76)}</p>
+          <p className="font-mono" data-testid="ref-format-preview">
+            {formatRef(current, 76)}
+          </p>
         )}
       </Group>
       <Group title="Autolinks">

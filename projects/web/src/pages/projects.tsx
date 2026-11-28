@@ -315,7 +315,7 @@ function CreateProjectDialog({ children }: { children: ReactNode }) {
                 {...field("ref_prefix", "project-ref-prefix-rule")}
               />
               <span
-                className="text-ui text-muted-foreground"
+                className="font-mono text-ui text-muted-foreground"
                 data-testid="ref-format-preview"
               >
                 {formatRef(refPrefix.trim() || null, 1)}

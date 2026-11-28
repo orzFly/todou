@@ -83,6 +83,10 @@ describe("ReferencesSection", () => {
       "References",
     );
     expect(preview()).toBe("#76");
+    // A ref, so monospace like every other one on screen (T-757).
+    expect(screen.getByTestId("ref-format-preview").classList).toContain(
+      "font-mono",
+    );
     expect(view.container.textContent).toContain("JIRA-");
     expect(view.container.textContent).toContain("https://jira.example/<num>");
 
@@ -185,6 +189,9 @@ describe("ReferencesSection", () => {
       "writer",
     );
     expect(preview()).toBe("GAR-76");
+    expect(screen.getByTestId("ref-format-preview").classList).toContain(
+      "font-mono",
+    );
     expect(view.container.textContent).toContain("https://jira.example/<num>");
     expect(view.container.querySelector("input, button")).toBeNull();
   });

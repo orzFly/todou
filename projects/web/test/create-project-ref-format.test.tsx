@@ -104,6 +104,10 @@ describe("create-project reference format (T-148)", () => {
     renderDialog();
     await fillRequiredFields();
     expect(preview()).toBe("#1");
+    // A ref, so monospace like every other one on screen (T-757).
+    expect(screen.getByTestId("ref-format-preview").classList).toContain(
+      "font-mono",
+    );
 
     fireEvent.change(prefixInput(), { target: { value: "t" } });
     expect(prefixInput().value).toBe("T");
