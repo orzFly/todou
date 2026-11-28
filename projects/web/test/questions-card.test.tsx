@@ -1,3 +1,4 @@
+import { formatTimestamp } from "@orz/ui/components/timestamp";
 import {
   act,
   fireEvent,
@@ -9,7 +10,6 @@ import type { QuestionsComponent } from "@todou/shared";
 import { Window as HappyWindow } from "happy-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { QuestionsCard } from "../src/components/timeline/questions-card.tsx";
-import { formatTimelineTime } from "../src/lib/timeline-time.ts";
 import { cmPressKey, cmSetValue } from "./cm.ts";
 import { FakeResizeObserver, resizePage } from "./fake-resize-observer.ts";
 import { renderWithProviders } from "./render.tsx";
@@ -234,10 +234,34 @@ function renderCard(comp: QuestionsComponent = component) {
   );
 }
 
-const optionButton = (
-  view: { getByText: (t: string) => HTMLElement },
-  label: string,
-) => view.getByText(label).closest("button") as HTMLButtonElement;
+type Finder = {
+  getByText: (t: string) => HTMLElement;
+  getAllByText: (t: string) => HTMLElement[];
+};
+
+/** The row an option is drawn in: its control, its label, its description. */
+const optionRow = (view: Finder, label: string) =>
+  view.getByText(label).closest("[data-option-row]") as HTMLElement;
+
+/** An option's control: a radio for a single choice, a checkbox for many. */
+const optionButton = (view: Finder, label: string) =>
+  optionRow(view, label).querySelector(
+    '[role="radio"], [role="checkbox"]',
+  ) as HTMLButtonElement;
+
+/** The label naming an option, which is what a reader's click lands on. */
+const optionLabel = (view: Finder, label: string) =>
+  optionRow(view, label).querySelector("label") as HTMLLabelElement;
+
+/** The first question's "Decline to answer" row and its control. */
+const declineRow = (view: Finder) =>
+  view
+    .getAllByText("Decline to answer")[0]
+    ?.closest("[data-option-row]") as HTMLElement;
+const declineButton = (view: Finder) =>
+  declineRow(view).querySelector(
+    '[role="radio"], [role="checkbox"]',
+  ) as HTMLButtonElement;
 
 /**
  * The gated submit, found by its label. Since T-517 it carries aria-disabled
@@ -277,26 +301,25 @@ describe("QuestionsCard (unanswered)", () => {
     // Radio semantics: the second pick replaces the first.
     fireEvent.click(optionButton(view, "New entity"));
     fireEvent.click(optionButton(view, "Inline"));
-    expect(optionButton(view, "New entity").getAttribute("aria-pressed")).toBe(
+    expect(optionButton(view, "New entity").getAttribute("aria-checked")).toBe(
       "false",
     );
-    expect(optionButton(view, "Inline").getAttribute("aria-pressed")).toBe(
+    expect(optionButton(view, "Inline").getAttribute("aria-checked")).toBe(
       "true",
     );
 
     // Declining clears the selection; re-selecting withdraws the decline.
-    const declines = view.getAllByText("Decline to answer");
-    const declineBtn = declines[0]?.closest("button") as HTMLButtonElement;
+    const declineBtn = declineButton(view);
     fireEvent.click(declineBtn);
-    expect(declineBtn.getAttribute("aria-pressed")).toBe("true");
-    expect(optionButton(view, "Inline").getAttribute("aria-pressed")).toBe(
+    expect(declineBtn.getAttribute("aria-checked")).toBe("true");
+    expect(optionButton(view, "Inline").getAttribute("aria-checked")).toBe(
       "false",
     );
     fireEvent.click(optionButton(view, "Inline"));
-    expect(declineBtn.getAttribute("aria-pressed")).toBe("false");
+    expect(declineBtn.getAttribute("aria-checked")).toBe("false");
   });
 
-  it("re-clicking a selected option clears it, back to unanswered", async () => {
+  it("moves a single choice rather than clearing it, and clears a multiple one", async () => {
     stubFetch();
     const view = renderCard();
     await view.findByText("awaiting answer");
@@ -306,41 +329,40 @@ describe("QuestionsCard (unanswered)", () => {
     // Both questions resolved, so the gate opens…
     fireEvent.click(optionButton(view, "New entity"));
     fireEvent.click(optionButton(view, "dev"));
-    expect(optionButton(view, "New entity").getAttribute("aria-pressed")).toBe(
+    expect(optionButton(view, "New entity").getAttribute("aria-checked")).toBe(
       "true",
     );
     await waitFor(() =>
       expect(submit.getAttribute("aria-disabled")).toBe("false"),
     );
 
-    // …and clearing the single-select pick closes it again (T-181).
+    // …and a radio pressed again stays chosen (T-800): a single choice moves
+    // to another option or to Decline, and is never left empty by a click.
     fireEvent.click(optionButton(view, "New entity"));
-    expect(optionButton(view, "New entity").getAttribute("aria-pressed")).toBe(
+    expect(optionButton(view, "New entity").getAttribute("aria-checked")).toBe(
+      "true",
+    );
+    expect(submit.getAttribute("aria-disabled")).toBe("false");
+
+    // A checkbox clears, which takes the second question back to open.
+    fireEvent.click(optionButton(view, "dev"));
+    expect(optionButton(view, "dev").getAttribute("aria-checked")).toBe(
       "false",
     );
     await waitFor(() =>
       expect(submit.getAttribute("aria-disabled")).toBe("true"),
     );
 
-    // Multi-select deselect keeps working.
-    fireEvent.click(optionButton(view, "dev"));
-    expect(optionButton(view, "dev").getAttribute("aria-pressed")).toBe(
+    // Picking an option withdraws a decline, and the decline stays available.
+    const declineBtn = declineButton(view);
+    fireEvent.click(declineBtn);
+    expect(optionButton(view, "New entity").getAttribute("aria-checked")).toBe(
       "false",
     );
-
-    // Clearing an option does not hand the question back to decline…
-    const declines = view.getAllByText("Decline to answer");
-    const declineBtn = declines[0]?.closest("button") as HTMLButtonElement;
-    fireEvent.click(declineBtn);
     fireEvent.click(optionButton(view, "Inline"));
-    fireEvent.click(optionButton(view, "Inline"));
-    expect(optionButton(view, "Inline").getAttribute("aria-pressed")).toBe(
-      "false",
-    );
-    expect(declineBtn.getAttribute("aria-pressed")).toBe("false");
-    // …it just stays available.
+    expect(declineBtn.getAttribute("aria-checked")).toBe("false");
     fireEvent.click(declineBtn);
-    expect(declineBtn.getAttribute("aria-pressed")).toBe("true");
+    expect(declineBtn.getAttribute("aria-checked")).toBe("true");
   });
 
   it("submits everything at once, with other text and multi-select", async () => {
@@ -380,13 +402,12 @@ describe("QuestionsCard (unanswered)", () => {
     const view = renderCard();
     await view.findByText("awaiting answer");
 
-    // Chromium refuses to *start* a selection inside a <button> unless the
-    // used value of user-select is overridden (T-235).
-    expect(optionButton(view, "New entity").className).toContain("select-text");
-    const declineBtn = view
-      .getAllByText("Decline to answer")[0]
-      ?.closest("button") as HTMLButtonElement;
-    expect(declineBtn.className).toContain("select-text");
+    // orz's Label is `select-none`, and the option's text is what a reader
+    // drags across to copy (T-235).
+    expect(optionLabel(view, "New entity").className).toContain("select-text");
+    expect(declineRow(view).querySelector("label")?.className).toContain(
+      "select-text",
+    );
   });
 
   it("gives all four row states a hover, none of them while submitting", async () => {
@@ -394,38 +415,37 @@ describe("QuestionsCard (unanswered)", () => {
     const view = renderCard();
     await view.findByText("awaiting answer");
 
-    const declineButton = () =>
-      view
-        .getAllByText("Decline to answer")[0]
-        ?.closest("button") as HTMLButtonElement;
-
-    const unselected = optionButton(view, "New entity").className;
-    expect(unselected).toContain("enabled:hover:border-foreground/45");
-    expect(unselected).toContain("enabled:hover:bg-foreground/6");
+    const unselected = optionRow(view, "New entity").className;
+    expect(unselected).toContain(
+      "not-data-disabled:hover:border-foreground/45",
+    );
+    expect(unselected).toContain("not-data-disabled:hover:bg-foreground/6");
 
     fireEvent.click(optionButton(view, "New entity"));
-    const selected = optionButton(view, "New entity").className;
-    expect(selected).toContain("enabled:hover:bg-primary/30");
+    const selected = optionRow(view, "New entity").className;
+    expect(selected).toContain("not-data-disabled:hover:bg-primary/30");
     // The border is what marks a row selected; hover deepens the fill instead,
     // so that hovering never reads as a change of state.
     expect(selected).not.toContain("hover:border-foreground");
 
-    const undeclared = declineButton().className;
-    expect(undeclared).toContain("enabled:hover:border-foreground/45");
-    expect(undeclared).toContain("enabled:hover:bg-foreground/6");
+    const undeclared = declineRow(view).className;
+    expect(undeclared).toContain(
+      "not-data-disabled:hover:border-foreground/45",
+    );
+    expect(undeclared).toContain("not-data-disabled:hover:bg-foreground/6");
 
     // Exclusive with the selection above, which is why `selected` is read first.
-    fireEvent.click(declineButton());
-    const declared = declineButton().className;
-    expect(declared).toContain("enabled:hover:bg-destructive/20");
+    fireEvent.click(declineButton(view));
+    const declared = declineRow(view).className;
+    expect(declared).toContain("not-data-disabled:hover:bg-destructive/20");
     expect(declared).not.toContain("hover:border-destructive");
 
-    // `:hover` matches a disabled button too, so a hover colour that is not
-    // behind `enabled:` keeps lighting the row while the answer is in flight.
-    // The lookbehind is the whole assertion: `enabled:hover:bg-` contains
-    // `hover:bg-`, so a plain substring test here could never fail.
+    // The row is no button, so nothing stops `:hover` while the answer is in
+    // flight but the row's own `data-disabled`. The lookbehind is the whole
+    // assertion: `not-data-disabled:hover:bg-` contains `hover:bg-`, so a
+    // plain substring test here could never fail.
     for (const className of [unselected, selected, undeclared, declared]) {
-      expect(className).not.toMatch(/(?<!enabled:)hover:bg-/);
+      expect(className).not.toMatch(/(?<!not-data-disabled:)hover:bg-/);
     }
   });
 
@@ -434,11 +454,14 @@ describe("QuestionsCard (unanswered)", () => {
     const view = renderCard();
     await view.findByText("awaiting answer");
 
-    const row = optionButton(view, "New entity");
     const textNode = view.getByText("New entity").firstChild as Node;
     window.getSelection()?.setBaseAndExtent(textNode, 0, textNode, 3);
-    fireEvent.click(row);
-    expect(row.getAttribute("aria-pressed")).toBe("false");
+    // Neither on the label the drag ended over nor on the row around it.
+    fireEvent.click(optionLabel(view, "New entity"));
+    fireEvent.click(optionRow(view, "New entity"));
+    expect(optionButton(view, "New entity").getAttribute("aria-checked")).toBe(
+      "false",
+    );
   });
 
   it("still toggles on a plain click, and past a selection elsewhere", async () => {
@@ -446,8 +469,11 @@ describe("QuestionsCard (unanswered)", () => {
     const view = renderCard();
     await view.findByText("awaiting answer");
 
-    fireEvent.click(optionButton(view, "New entity"));
-    expect(optionButton(view, "New entity").getAttribute("aria-pressed")).toBe(
+    // A press anywhere on the row: its label, or the room around it.
+    fireEvent.click(optionLabel(view, "dev"));
+    expect(optionButton(view, "dev").getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(optionRow(view, "prod"));
+    expect(optionButton(view, "prod").getAttribute("aria-checked")).toBe(
       "true",
     );
 
@@ -456,8 +482,8 @@ describe("QuestionsCard (unanswered)", () => {
     const elsewhere = view.getByText("Where does the payload live?")
       .firstChild as Node;
     window.getSelection()?.setBaseAndExtent(elsewhere, 0, elsewhere, 5);
-    fireEvent.click(optionButton(view, "New entity"));
-    expect(optionButton(view, "New entity").getAttribute("aria-pressed")).toBe(
+    fireEvent.click(optionLabel(view, "dev"));
+    expect(optionButton(view, "dev").getAttribute("aria-checked")).toBe(
       "false",
     );
   });
@@ -481,13 +507,12 @@ describe("QuestionsCard (unanswered)", () => {
 
     // A double click dispatches two clicks: the first before the word is
     // selected, the second with it — so the net effect matches one click.
-    fireEvent.click(optionButton(view, "New entity"));
-    const textNode = view.getByText("New entity").firstChild as Node;
-    window.getSelection()?.setBaseAndExtent(textNode, 0, textNode, 3);
-    fireEvent.click(optionButton(view, "New entity"));
-    expect(optionButton(view, "New entity").getAttribute("aria-pressed")).toBe(
-      "true",
-    );
+    // On a checkbox, where a second counted click would undo the first.
+    fireEvent.click(optionLabel(view, "dev"));
+    const textNode = view.getByText("dev").firstChild as Node;
+    window.getSelection()?.setBaseAndExtent(textNode, 0, textNode, 2);
+    fireEvent.click(optionLabel(view, "dev"));
+    expect(optionButton(view, "dev").getAttribute("aria-checked")).toBe("true");
   });
 
   it("submits the whole form from a question's Other box on Ctrl-Enter", async () => {
@@ -633,6 +658,104 @@ describe("QuestionsCard gated submit (T-517)", () => {
   });
 });
 
+describe("QuestionsCard controls (T-800)", () => {
+  it("asks a single choice with radios and a multiple one with checkboxes", async () => {
+    stubFetch();
+    const view = renderCard();
+    await view.findByText("awaiting answer");
+
+    // Toggle buttons read as "toggle button" whichever kind of question
+    // they answered; a radio group and checkboxes say how many may be picked.
+    const single = view.container.querySelector(
+      '[data-question-key="schema"]',
+    ) as HTMLElement;
+    const group = within(single).getByRole("radiogroup");
+    expect(group.getAttribute("aria-labelledby")).toBeTruthy();
+    expect(
+      within(group)
+        .getAllByRole("radio")
+        .map((radio) => radio.getAttribute("aria-checked")),
+    ).toEqual(["false", "false", "false"]);
+    expect(within(single).getByRole("radio", { name: "New entity" })).toBe(
+      optionButton(view, "New entity"),
+    );
+
+    const multiple = view.container.querySelector(
+      '[data-question-key="scope"]',
+    ) as HTMLElement;
+    expect(within(multiple).queryByRole("radiogroup")).toBeNull();
+    expect(
+      within(multiple)
+        .getAllByRole("checkbox")
+        .map((box) => box.getAttribute("aria-checked")),
+    ).toEqual(["false", "false", "false"]);
+    expect(within(multiple).queryByRole("button", { pressed: false })).toBe(
+      null,
+    );
+  });
+
+  it("keeps Decline exclusive with the picks of a multiple choice", async () => {
+    stubFetch();
+    const view = renderCard();
+    await view.findByText("awaiting answer");
+
+    const scope = within(
+      view.container.querySelector(
+        '[data-question-key="scope"]',
+      ) as HTMLElement,
+    );
+    const decline = scope.getByRole("checkbox", { name: "Decline to answer" });
+    fireEvent.click(optionButton(view, "dev"));
+    fireEvent.click(optionButton(view, "prod"));
+    fireEvent.click(decline);
+    expect(decline.getAttribute("aria-checked")).toBe("true");
+    expect(optionButton(view, "dev").getAttribute("aria-checked")).toBe(
+      "false",
+    );
+    expect(optionButton(view, "prod").getAttribute("aria-checked")).toBe(
+      "false",
+    );
+    fireEvent.click(optionButton(view, "prod"));
+    expect(decline.getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("labels the Other box where it can be seen", async () => {
+    stubFetch();
+    const view = renderCard();
+    await view.findByText("awaiting answer");
+
+    const others = view.getAllByRole("group", { name: "Other" });
+    expect(others).toHaveLength(2);
+    for (const other of others) {
+      const label = other.querySelector("label");
+      expect(label?.textContent).toBe("Other");
+      // The box itself, inside the group the label names.
+      expect(
+        other.querySelector('[aria-label="Other / additional thoughts"]'),
+      ).not.toBeNull();
+    }
+  });
+
+  it("draws an answered card's unpicked options in the muted colour, unfaded", async () => {
+    stubFetch(answered);
+    const view = renderCard();
+    await view.findByText("answered by");
+
+    view.getByText("show option descriptions").closest("button")?.click();
+    const unpicked = view.getByText("New entity").closest(".rounded-md");
+    expect(unpicked?.className).toContain("text-muted-foreground");
+    // Faded on top of the muted colour, these fell to about 3.5:1.
+    for (const node of [
+      unpicked,
+      ...(unpicked?.querySelectorAll("*") ?? []),
+    ] as Element[]) {
+      expect(node.getAttribute("class") ?? "").not.toMatch(
+        /\bopacity-\d|text-muted-foreground\/\d/,
+      );
+    }
+  });
+});
+
 describe("QuestionsCard (answered)", () => {
   it("renders read-only results with no way back in", async () => {
     stubFetch(answered);
@@ -647,9 +770,9 @@ describe("QuestionsCard (answered)", () => {
     expect(view.getByText("Inline").closest("button")).toBeNull();
     // Minutes like every other timeline time, not `toLocaleString()` seconds.
     const at = view.container.querySelector(
-      `time[datetime="${answered.created_at}"]`,
+      `time[datetime="${new Date(answered.created_at).toISOString()}"]`,
     );
-    expect(at?.textContent).toBe(formatTimelineTime(answered.created_at));
+    expect(at?.textContent).toBe(formatTimestamp(answered.created_at));
   });
 
   it("hides the option descriptions until the toggle is pressed", async () => {
@@ -770,7 +893,7 @@ describe("QuestionsCard (withdrawn)", () => {
     expect(reason).toBeDefined();
     expect(reason?.children).toHaveLength(0);
     expect(meta.querySelector("time")?.textContent).toBe(
-      formatTimelineTime(withdrawal.created_at),
+      formatTimestamp(withdrawal.created_at),
     );
     expect(view.getByText("Where does the payload live?")).toBeTruthy();
     expect(view.queryByText("declined to answer")).toBeNull();
@@ -923,7 +1046,7 @@ describe("QuestionsCard (floating window)", () => {
     expect(view.queryByText("awaiting answer")).toBeNull();
     view.getByText("Answering in a floating window");
     expect(inPip.queryByRole("button", { name: POP_OUT })).toBeNull();
-    expect(optionButton(inPip, "Inline").getAttribute("aria-pressed")).toBe(
+    expect(optionButton(inPip, "Inline").getAttribute("aria-checked")).toBe(
       "true",
     );
 
@@ -934,10 +1057,10 @@ describe("QuestionsCard (floating window)", () => {
     });
     await view.findByText("awaiting answer");
     expect(pip.doc.body.textContent).toBe("");
-    expect(optionButton(view, "Inline").getAttribute("aria-pressed")).toBe(
+    expect(optionButton(view, "Inline").getAttribute("aria-checked")).toBe(
       "true",
     );
-    expect(optionButton(view, "dev").getAttribute("aria-pressed")).toBe("true");
+    expect(optionButton(view, "dev").getAttribute("aria-checked")).toBe("true");
   });
 
   it("Bring back closes the window", async () => {

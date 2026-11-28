@@ -1,3 +1,4 @@
+import { formatTimestamp } from "@orz/ui/components/timestamp";
 import { act, fireEvent, waitFor } from "@testing-library/react";
 import type {
   Issue,
@@ -38,7 +39,6 @@ import {
   resolveStatus,
   resolveUser,
 } from "../src/components/timeline/use-event-entities.ts";
-import { formatTimelineTime } from "../src/lib/timeline-time.ts";
 import {
   renderWithProviders as renderWithRouter,
   testQueryClient,
@@ -163,7 +163,7 @@ describe("renderEvent text mirror", () => {
     expect(renderEvent(event, BARE_CTX).text).toBe(
       "logged an unknown event: future_event",
     );
-    expect(iconForEvent("future_event")).toBeTruthy();
+    expect(iconForEvent(event)).toBeTruthy();
   });
 
   it("keeps master's spec_withdrawn event recognized after integration", () => {
@@ -180,7 +180,7 @@ describe("renderEvent text mirror", () => {
     (value) => {
       const type = value as TimelineEvent["event_type"];
       expect(() => renderEvent(eventOf(type, {}), BARE_CTX)).toThrow(TypeError);
-      expect(() => iconForEvent(type)).toThrow(TypeError);
+      expect(() => iconForEvent(eventOf(type, {}))).toThrow(TypeError);
     },
   );
   it("covers the GitHub-style action vocabulary", () => {
@@ -507,8 +507,8 @@ describe("timeline rendering", () => {
       "logged an unknown event: future_event",
     );
     expect(summary.textContent).toBe("logged an unknown event: future_event");
-    const time = view.getByTitle(event.created_at);
-    expect(time.textContent).toBe(formatTimelineTime(event.created_at));
+    const time = view.container.querySelector("time");
+    expect(time?.textContent).toBe(formatTimestamp(event.created_at));
     expect(
       summary.parentElement?.firstElementChild?.querySelector("svg"),
     ).toBeTruthy();

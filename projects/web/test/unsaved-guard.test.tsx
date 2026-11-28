@@ -20,6 +20,7 @@ import {
   renderHook,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import type { Issue, Me, QuestionsComponent } from "@todou/shared";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
@@ -446,7 +447,7 @@ describe("the surfaces a form loses along with its text", () => {
     renderSidebar();
     expect(hasUnsavedWork()).toBe(false);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Edit labels" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Labels\b/ }));
     fireEvent.click(await screen.findByRole("option", { name: /bug/ }));
 
     await waitFor(() => expect(hasUnsavedWork()).toBe(true));
@@ -537,8 +538,12 @@ const questionComponent: QuestionsComponent = {
   ],
 };
 
+/** An option's control: a radio or a checkbox in its row (T-800). */
 const optionButton = (label: string) =>
-  screen.getByText(label).closest("button") as HTMLButtonElement;
+  screen
+    .getByText(label)
+    .closest("[data-option-row]")
+    ?.querySelector('[role="radio"], [role="checkbox"]') as HTMLButtonElement;
 
 afterEach(() => {
   // Testing-library's own cleanup has run by now (globals-registered first),
@@ -689,7 +694,7 @@ describe("the sidebar's assignees reach their own pages (T-391)", () => {
     owner: null,
   });
 
-  it("links every assignee listed under the heading", async () => {
+  it("names every assignee in the field, unlinked inside its button (T-800)", async () => {
     const client = testQueryClient();
     client.setQueryData(projectQuery("p").queryKey, {
       id: 1,
@@ -722,20 +727,17 @@ describe("the sidebar's assignees reach their own pages (T-391)", () => {
       client,
     );
 
-    // The Assignees section only — the rest of the sidebar carries chips of
-    // its own. Taken from the enclosing section rather than by walking
-    // siblings off the heading: T-403 wraps that heading in a title row and
-    // makes the chip list conditional, and a sibling walk would then land on
-    // the wrong node (or on none). The picker inside this section draws the
-    // same people as bare `UserAvatar`s, which are not anchors — and were it
-    // ever to link them, this list would grow rather than quietly agree.
+    // The people are the value of a field that opens the picker, so they sit
+    // inside its button, where a link would be a control in a control: the
+    // sidebar no longer links them (T-800). The timeline and the comment
+    // headers still do, which is where T-391's link to a person's page
+    // lives on.
     const section = (await view.findByText("Assignees")).closest(
       "section",
     ) as HTMLElement;
-    expect(
-      [...section.querySelectorAll('a[href^="/users/"]')].map((a) =>
-        a.getAttribute("href"),
-      ),
-    ).toEqual(["/users/alice", "/users/bob"]);
+    const field = within(section).getByRole("button", { name: /^Assignees\b/ });
+    expect(field.textContent).toContain("Alice Liu");
+    expect(field.textContent).toContain("Bob Ray");
+    expect(section.querySelectorAll('a[href^="/users/"]')).toHaveLength(0);
   });
 });

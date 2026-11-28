@@ -1,3 +1,4 @@
+import { Button } from "@orz/ui/components/button";
 import { EyeIcon } from "lucide-react";
 import { useRevealedRuns } from "@/components/timeline/revealed-runs.tsx";
 
@@ -15,21 +16,27 @@ import { useRevealedRuns } from "@/components/timeline/revealed-runs.tsx";
 export function RevealAllEye() {
   const { hiddenCount, revealAll } = useRevealedRuns();
   if (hiddenCount === 0) return null;
+  const name = `Reveal ${hiddenCount} hidden comment${hiddenCount === 1 ? "" : "s"}`;
   return (
-    <button
+    <Button
       type="button"
+      variant="ghost"
+      size="xs"
       data-testid="reveal-all-eye"
-      title={`Reveal ${hiddenCount} hidden comment${hiddenCount === 1 ? "" : "s"}`}
-      className="flex shrink-0 items-center gap-1 text-muted-foreground hover:text-foreground"
+      // The name a screen reader reads, where the count alone said only "3".
+      aria-label={name}
+      title={name}
+      className="shrink-0 text-muted-foreground"
       onClick={(event) => {
-        // The whole bar scrolls the page to the top when clicked, and
-        // revealing a run is not a request to leave where you are.
+        // Kept from whatever holds the eye: the title bar's heading scrolls
+        // the page to the top when pressed, and revealing a run is not a
+        // request to leave where you are.
         event.stopPropagation();
         revealAll();
       }}
     >
-      <EyeIcon className="size-3.5" />
-      <span className="text-xs">{hiddenCount}</span>
-    </button>
+      <EyeIcon />
+      {hiddenCount}
+    </Button>
   );
 }

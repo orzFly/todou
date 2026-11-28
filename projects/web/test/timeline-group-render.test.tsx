@@ -1,3 +1,4 @@
+import { formatTimestamp } from "@orz/ui/components/timestamp";
 import { QueryClient } from "@tanstack/react-query";
 import { fireEvent, waitFor } from "@testing-library/react";
 import type {
@@ -36,7 +37,6 @@ import { specCommentsQuery } from "../src/api/spec.ts";
 import { EventGroup } from "../src/components/timeline/event-group.tsx";
 import { EventRow } from "../src/components/timeline/event-row.tsx";
 import type { GroupFold } from "../src/components/timeline/group-events.ts";
-import { formatTimelineTime } from "../src/lib/timeline-time.ts";
 import { renderWithProviders } from "./render.tsx";
 
 const bot: UserRef = {
@@ -392,6 +392,17 @@ function memberClient(): QueryClient {
   return client;
 }
 
+/**
+ * Whether `el` sits in a group drawn as having changed nothing: the group
+ * takes its foreground away, so everything in it reads in the muted colour.
+ */
+const dimmed = (el: Element) =>
+  el.closest("[data-testid='event-group']")?.hasAttribute("data-dim") ===
+    true &&
+  (el.closest("[data-dim]")?.className ?? "").includes(
+    "[--foreground:var(--muted-foreground)]",
+  );
+
 describe("EventGroup", () => {
   it("summarizes a mixed labels run GitHub-style", async () => {
     const { findByTestId, getByTitle, getAllByTitle } = renderWithProviders(
@@ -453,7 +464,7 @@ describe("EventGroup", () => {
     );
     await findByTestId("event-group");
     const summary = getByTitle("moved Todo → In Progress");
-    expect(summary.className).not.toContain("text-muted-foreground/60");
+    expect(dimmed(summary)).toBe(false);
   });
 
   it("prints a noop chain in full, dimmed", async () => {
@@ -480,7 +491,7 @@ describe("EventGroup", () => {
     const summary = getByTitle(
       "moved In Progress → Ready to Ship → In Progress",
     );
-    expect(summary.className).toContain("text-muted-foreground/60");
+    expect(dimmed(summary)).toBe(true);
   });
 
   // A sub-row is now a sentence around a chip, so its plain-text mirror
@@ -596,8 +607,11 @@ describe("EventGroup", () => {
       `a[href*="event-${first.id}"]`,
     ) as HTMLAnchorElement | null;
     expect(stamp).toBeTruthy();
-    expect(stamp?.title).toBe(`${first.created_at} – ${last.created_at}`);
-    expect(stamp?.textContent).toBe(formatTimelineTime(first.created_at));
+    // The first event's time; its `<time>` carries the full instant, and the
+    // link adds no title of its own (T-800).
+    expect(stamp?.title).toBe("");
+    expect(stamp?.textContent).toBe(formatTimestamp(first.created_at));
+    expect(stamp?.querySelector("time")?.title).toBeTruthy();
   });
 
   it("renders references as a resident block list, no expander (T-99)", async () => {
@@ -663,11 +677,11 @@ describe("EventGroup", () => {
     expect(issueLink?.querySelector("[data-comment-author]")).toBeNull();
     expect(issueLink?.querySelector("svg")).not.toBeNull();
 
-    // Header stamp: first event's permalink, range tooltip.
+    // Header stamp: the first event's permalink and time.
     const stamp = container.querySelector(
       `a[href*="event-${first.id}"]`,
     ) as HTMLAnchorElement | null;
-    expect(stamp?.title).toBe(`${first.created_at} – ${last.created_at}`);
+    expect(stamp?.textContent).toBe(formatTimestamp(first.created_at));
   });
 
   it("renders a lone reference through the same block list (T-99)", async () => {
@@ -702,11 +716,10 @@ describe("EventGroup", () => {
     expect(link.getAttribute("href")).toBe(
       "/projects/todou/issues/7#comment-42",
     );
-    // A single event needs no range — the stamp tooltip is its timestamp.
     const stamp = container.querySelector(
       `a[href*="event-${only.id}"]`,
     ) as HTMLAnchorElement | null;
-    expect(stamp?.title).toBe(only.created_at);
+    expect(stamp?.textContent).toBe(formatTimestamp(only.created_at));
   });
 
   it("points each source at its own project (T-256)", async () => {
@@ -1043,7 +1056,7 @@ describe("EventGroup", () => {
     const summary = getByTitle(
       "assigned Claude Agent · unassigned Claude Agent",
     );
-    expect(summary.className).toContain("text-muted-foreground/60");
+    expect(dimmed(summary)).toBe(true);
   });
 
   it("takes the header icon from the summary, not the first event", async () => {
@@ -1835,13 +1848,12 @@ describe("block groups (T-598)", () => {
       );
       const group = await findByTestId("event-group");
       expect(group.textContent?.split(verb)).toHaveLength(2);
-      expect(container.querySelector("ul")?.className).toContain(
-        "text-muted-foreground/60",
-      );
+      // The whole group, rows and headline alike.
+      expect(dimmed(container.querySelector("ul") as Element)).toBe(true);
       const headline = [...group.querySelectorAll("span")].find(
         (span) => span.textContent === verb,
       );
-      expect(headline?.className).toContain("text-muted-foreground/60");
+      expect(dimmed(headline as Element)).toBe(true);
       expect(group.querySelector('[data-testid="fold-toggle"]')).toBeNull();
     });
 

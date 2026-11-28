@@ -1,4 +1,5 @@
 import { Button } from "@orz/ui/components/button";
+import { EmptyState } from "@orz/ui/components/empty-state";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   type ErrorComponentProps,
@@ -6,9 +7,11 @@ import {
   useNavigate,
   useParams,
 } from "@tanstack/react-router";
-import { GoneError, MovedError } from "@todou/shared";
-import { useEffect, useState } from "react";
+import { formatRef, GoneError, MovedError } from "@todou/shared";
+import { FileQuestionIcon } from "lucide-react";
+import { type ReactNode, useEffect, useState } from "react";
 import { api } from "@/api/queries.ts";
+import { useRefPrefix } from "@/api/references.ts";
 import { SpecReadError } from "@/api/spec.ts";
 import { LoadFailure } from "@/components/shared/load-failure.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
@@ -27,12 +30,42 @@ export function IssueRouteError({ error }: { error: Error }) {
   if (error instanceof MovedError) return <FollowMove error={error} />;
   if (error instanceof GoneError) return <MovedAwayPage error={error} />;
   if ((error as { status?: number }).status !== 404) throw error;
+  return <MissingIssue />;
+}
+
+/**
+ * The card the address names is not there for this reader. Named by its
+ * ref, so a reader who followed a link sees which card it was; and two ways
+ * on, to the project's issues first, drawn as the project error page is.
+ */
+function MissingIssue() {
+  const { slug, number } = useParams({ strict: false });
+  const prefix = useRefPrefix(slug);
+  const issueNumber = Number(number);
+  const named =
+    number === undefined || !Number.isInteger(issueNumber)
+      ? "This issue"
+      : formatRef(prefix, issueNumber);
   return (
-    <Empty>
-      <p className="text-muted-foreground">
-        This issue does not exist, or you do not have access to it.
-      </p>
-    </Empty>
+    <EmptyState
+      orientation="vertical"
+      icon={FileQuestionIcon}
+      title={`${named} does not exist, or you do not have access to it.`}
+      action={
+        <div className="flex flex-wrap justify-center gap-2">
+          {slug !== undefined && (
+            <Button asChild size="sm">
+              <Link to="/projects/$slug" params={{ slug }}>
+                Issues
+              </Link>
+            </Button>
+          )}
+          <Button asChild size="sm" variant="outline">
+            <Link to="/projects">All projects</Link>
+          </Button>
+        </div>
+      }
+    />
   );
 }
 
@@ -95,11 +128,7 @@ function FollowMove({ error }: { error: MovedError }) {
     });
   }, [hash, navigate, error.movedTo, returnState]);
 
-  return (
-    <Empty>
-      <p className="text-muted-foreground">Taking you to the new address…</p>
-    </Empty>
-  );
+  return <Empty title="Taking you to the new address…" />;
 }
 
 /**
@@ -119,11 +148,7 @@ export function SpecRouteError({ error, reset }: ErrorComponentProps<Error>) {
     throw error;
   }
   return (
-    <Empty>
-      <p className="text-muted-foreground">
-        This spec does not exist, or you do not have access to it.
-      </p>
-    </Empty>
+    <Empty title="This spec does not exist, or you do not have access to it." />
   );
 }
 
@@ -195,34 +220,32 @@ function FollowMoveToSpec({ error }: { error: MovedError }) {
     });
   }, [navigate, error.movedTo, returnState]);
 
-  return (
-    <Empty>
-      <p className="text-muted-foreground">Taking you to the new address…</p>
-    </Empty>
-  );
+  return <Empty title="Taking you to the new address…" />;
 }
 
 /** No link and no destination: the reader may not know where it went. */
 function MovedAwayPage({ error }: { error: GoneError }) {
-  return (
-    <Empty>
-      {error.body.title === undefined || error.body.title === "" ? null : (
-        <p className="font-medium">{error.body.title}</p>
-      )}
-      <p className="mt-1 text-muted-foreground">
-        This issue moved to a project you do not have access to.
-      </p>
-    </Empty>
+  const sentence = "This issue moved to a project you do not have access to.";
+  // The card's title first, where the server still names it.
+  return error.body.title === undefined || error.body.title === "" ? (
+    <Empty title={sentence} />
+  ) : (
+    <Empty title={error.body.title}>{sentence}</Empty>
   );
 }
 
-function Empty({ children }: { children: React.ReactNode }) {
+function Empty({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <div className="rounded-lg border border-dashed p-10 text-center">
+    <EmptyState
+      orientation="vertical"
+      title={title}
+      action={
+        <Button asChild size="sm" variant="outline">
+          <Link to="/projects">All projects</Link>
+        </Button>
+      }
+    >
       {children}
-      <Button asChild size="sm" variant="outline" className="mt-4">
-        <Link to="/projects">All projects</Link>
-      </Button>
-    </div>
+    </EmptyState>
   );
 }

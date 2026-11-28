@@ -180,8 +180,7 @@ describe("the issue body header's agent context", () => {
   });
 
   const header = (view: { container: HTMLElement }) =>
-    view.container.querySelector("div.rounded-lg")
-      ?.firstElementChild as HTMLElement;
+    view.container.querySelector("article")?.firstElementChild as HTMLElement;
 
   it("wears the harness that opened the card, out of the timeline the page already reads", async () => {
     const client = testQueryClient();
@@ -273,7 +272,7 @@ describe("the issue body's author chip (T-391)", () => {
     );
     await view.findByLabelText("edit body");
 
-    const header = view.container.querySelector("div.rounded-lg")
+    const header = view.container.querySelector("article")
       ?.firstElementChild as HTMLElement;
     expect(
       [...header.querySelectorAll('a[href^="/users/"]')].map((a) =>

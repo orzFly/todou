@@ -1,3 +1,4 @@
+import { formatTimestamp } from "@orz/ui/components/timestamp";
 import { expect } from "vitest";
 import {
   COMMENT_HEADER_ACTION,
@@ -6,7 +7,6 @@ import {
   COMMENT_HEADER_LINE,
   COMMENT_HEADER_ROW,
 } from "../src/components/shared/comment-header-meta.tsx";
-import { formatTimelineTime } from "../src/lib/timeline-time.ts";
 
 /**
  * What every comment header has to show since T-435, shared by the suites
@@ -53,9 +53,13 @@ export function expectHeaderMeta(
   // `#12`: in a body that is an issue reference.
   expect(token?.textContent).toBe(`#comment-${id}`);
   expect(token?.querySelector("time")).toBeNull();
-  expect(stamp?.textContent).toBe(formatTimelineTime(createdAt));
-  expect(stamp?.getAttribute("datetime")).toBe(createdAt);
-  expect(stamp?.getAttribute("title")).toBe(createdAt);
+  expect(stamp?.textContent).toBe(formatTimestamp(createdAt));
+  expect(stamp?.getAttribute("datetime")).toBe(
+    new Date(createdAt).toISOString(),
+  );
+  // The full instant for a reader, never the ISO string the server sent.
+  expect(stamp?.getAttribute("title")).toBeTruthy();
+  expect(stamp?.getAttribute("title")).not.toBe(createdAt);
   // The id reads first, the time follows it.
   expect(
     (token?.compareDocumentPosition(stamp as Node) ?? 0) &

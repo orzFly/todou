@@ -1,5 +1,6 @@
 import { Button } from "@orz/ui/components/button";
 import { Skeleton } from "@orz/ui/components/skeleton";
+import { Timestamp } from "@orz/ui/components/timestamp";
 import { useQuery } from "@tanstack/react-query";
 import { PencilIcon } from "lucide-react";
 import { useRef, useState } from "react";
@@ -8,29 +9,6 @@ import { useCan } from "@/api/queries.ts";
 import { MetadataDialog } from "@/components/issue/metadata-dialog.tsx";
 import { SidebarSection } from "@/components/issue/sidebar-section.tsx";
 import { LoadFailure } from "@/components/shared/load-failure.tsx";
-
-/**
- * A compact age, because the sidebar column is 240px wide and a locale
- * timestamp does not fit beside a name and a count. The exact moment is on
- * the `title`, which is where the rest of the app puts it too.
- *
- * Local to this surface on purpose: nothing else in the web app renders a
- * relative time, and one component needing one is not a reason to declare a
- * house style for it.
- */
-export function compactAge(iso: string, now: number = Date.now()): string {
-  const seconds = Math.max(0, Math.round((now - Date.parse(iso)) / 1000));
-  if (seconds < 60) return `${seconds}s ago`;
-  const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.round(hours / 24);
-  if (days < 30) return `${days}d ago`;
-  const months = Math.round(days / 30);
-  if (months < 12) return `${months}mo ago`;
-  return `${Math.round(months / 12)}y ago`;
-}
 
 /**
  * The "Metadata" sidebar section (T-282): one line per namespace, and the
@@ -45,9 +23,12 @@ export function compactAge(iso: string, now: number = Date.now()): string {
 export function MetadataSection({
   slug,
   issueNumber,
+  readOnly = false,
 }: {
   slug: string;
   issueNumber: number;
+  /** A trashed card: its metadata can be read and not written. */
+  readOnly?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   // Two controls open the same dialog, so the one to hand focus back to is
@@ -57,7 +38,7 @@ export function MetadataSection({
   const retry = useRef<HTMLButtonElement>(null);
   const section = useRef<HTMLElement>(null);
   const metadata = useQuery(issueMetadataQuery(slug, issueNumber));
-  const canWrite = useCan(slug, "metadata.write");
+  const canWrite = useCan(slug, "metadata.write") && !readOnly;
   const groups = groupMetadata(metadata.data?.entries ?? []);
   const loading = !metadata.isSuccess && !metadata.isError;
   const failed = metadata.isError && groups.length === 0;
@@ -69,6 +50,9 @@ export function MetadataSection({
   // second door into the same dialog: an unsettled or failed read offers no
   // way in, since a write made past one would be blind (T-365, T-376).
   const canOpen = !loading && !failed && (canWrite || groups.length > 0);
+  // Read-only and empty, the section has nothing to show and nothing to
+  // offer: a bare heading in the trash says nothing.
+  if (readOnly && empty) return null;
 
   return (
     <SidebarSection
@@ -77,7 +61,8 @@ export function MetadataSection({
       testId="metadata-sidebar"
       focusRef={section}
       action={
-        canOpen && (
+        canOpen &&
+        !readOnly && (
           <Button
             ref={heading}
             variant="ghost"
@@ -88,7 +73,7 @@ export function MetadataSection({
               setOpen(true);
             }}
           >
-            <PencilIcon className="size-3.5" />
+            <PencilIcon />
           </Button>
         )
       }
@@ -124,12 +109,13 @@ export function MetadataSection({
               <span className="shrink-0 text-xs text-muted-foreground">
                 {group.entries.length}
               </span>
-              <span
-                className="ml-auto shrink-0 text-[10.5px] text-muted-foreground"
-                title={group.updatedAt}
-              >
-                {compactAge(group.updatedAt)}
-              </span>
+              {/* Relative, because the column is 240px wide and a date and
+                  time do not fit beside a name and a count. */}
+              <Timestamp
+                value={group.updatedAt}
+                format="relative"
+                className="ml-auto shrink-0 text-ui-xs text-muted-foreground"
+              />
             </span>
           ))}
         </button>
@@ -137,6 +123,7 @@ export function MetadataSection({
       <MetadataDialog
         slug={slug}
         issueNumber={issueNumber}
+        readOnly={readOnly}
         open={open}
         onOpenChange={setOpen}
         restoreFocusTo={() => {

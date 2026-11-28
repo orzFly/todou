@@ -370,13 +370,36 @@ const narrow = (row: Hit) => /PICKER_ROW|\{\.\.\.option\}/.test(row.text);
 const isStatusPicker = (file: string, source: string) =>
   /<StatusPill\b/.test(source) && rows(file, source).length > 0;
 
-/** The pickers that offer a status. A sixth is a decision, not a drift. */
+/**
+ * The pickers that offer a status in rows of their own sizing. With the radio
+ * menu below, a fifth is a decision, not a drift.
+ */
 const STATUS_PICKERS = [
   "components/issue/bulk-status-menu.tsx",
   "components/issue/filter-bar.tsx",
-  "components/issue/status-menu.tsx",
   "components/search-box.tsx",
 ];
+
+/**
+ * Pickers whose statuses are orz's radio menu (T-800): every row is a
+ * `DropdownMenuRadioItem`, the library's row at the library's height, so a
+ * row names no size of its own — no `PICKER_ROW`, no `min-h-`, no `h-`, no
+ * `py-` — and the current status is the radio's own mark.
+ */
+const RADIO_MENU_STATUS_PICKERS = ["components/issue/status-menu.tsx"];
+
+/** Every row of the source is a radio item, and none of them is sized. */
+function radioRowsOnly(file: string, source: string): boolean {
+  const found = rows(file, source);
+  return (
+    found.length > 0 &&
+    found.every(
+      (row) =>
+        row.text.startsWith("DropdownMenuRadioItem ") &&
+        !/\bPICKER_ROW\b|\b(min-)?h-|\bpy-/.test(row.text),
+    )
+  );
+}
 
 /**
  * Pickers that show a status inside orz's `FilterMenu` (T-798). Their row is
@@ -468,6 +491,43 @@ describe("the FilterMenu status pickers leave the row to it (T-798)", () => {
   });
 });
 
+describe("the radio menu scan catches what it exists for (T-800)", () => {
+  it("passes a status menu built from unsized radio items", () => {
+    const menu = `<DropdownMenuRadioGroup value={id}>
+      {statuses.map((s) => (
+        <DropdownMenuRadioItem key={s.id} value={String(s.id)}>
+          <StatusPill status={s} />
+        </DropdownMenuRadioItem>
+      ))}
+    </DropdownMenuRadioGroup>`;
+    expect(radioRowsOnly("x.tsx", menu)).toBe(true);
+  });
+
+  it("flags the menu T-800 replaced: plain items in PICKER_ROW, a hand-drawn check", () => {
+    const before = `<DropdownMenuItem
+            key={s.id}
+            className={cn(PICKER_ROW, "cursor-pointer")}
+            onSelect={() => onStatus(s)}
+          >
+            <StatusPill status={s} />
+            <span className="ml-auto w-4 shrink-0">
+              {s.id === status.id && <CheckIcon className="size-4" />}
+            </span>
+          </DropdownMenuItem>`;
+    expect(radioRowsOnly("x.tsx", before)).toBe(false);
+  });
+
+  it("flags a radio item given a height of its own", () => {
+    for (const sized of [
+      `<DropdownMenuRadioItem value="1" className={cn(PICKER_ROW)}>`,
+      `<DropdownMenuRadioItem value="1" className="min-h-8">`,
+      `<DropdownMenuRadioItem value="1" className="py-2">`,
+    ]) {
+      expect(radioRowsOnly("x.tsx", sized), sized).toBe(false);
+    }
+  });
+});
+
 describe("one status picker, one row height (T-739)", () => {
   const all = sources();
 
@@ -482,7 +542,15 @@ describe("one status picker, one row height (T-739)", () => {
   it("offers a status only through the listed pickers", () => {
     expect(
       all.filter((s) => isStatusPicker(s.file, s.source)).map((s) => s.file),
-    ).toEqual(STATUS_PICKERS);
+    ).toEqual([...STATUS_PICKERS, ...RADIO_MENU_STATUS_PICKERS].sort());
+  });
+
+  it("builds the radio menu pickers from unsized radio items only", () => {
+    const found = all.filter((s) => RADIO_MENU_STATUS_PICKERS.includes(s.file));
+    expect(found.map((s) => s.file)).toEqual(RADIO_MENU_STATUS_PICKERS);
+    expect(
+      found.filter((s) => !radioRowsOnly(s.file, s.source)).map((s) => s.file),
+    ).toEqual([]);
   });
 
   it("leaves the toolbar's status menus to orz's rows (T-797)", () => {

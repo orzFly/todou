@@ -191,8 +191,8 @@ const triageControls = () => ({
   status: screen.queryByRole("heading", { name: "Status" }),
   labels: screen.queryByRole("heading", { name: "Labels" }),
   assignees: screen.queryByRole("heading", { name: "Assignees" }),
-  editLabels: screen.queryByRole("button", { name: "Edit labels" }),
-  editAssignees: screen.queryByRole("button", { name: "Edit assignees" }),
+  editLabels: screen.queryByRole("button", { name: /^Labels\b/ }),
+  editAssignees: screen.queryByRole("button", { name: /^Assignees\b/ }),
 });
 
 const sectionsOf = (container: HTMLElement) =>
@@ -308,7 +308,7 @@ describe("the new-issue page's slash commands", () => {
     const { view, createIssue } = start("admin");
     await fillTitle();
     // The sidebar's own pick, then the same label named in a command.
-    (await screen.findByRole("button", { name: "Edit labels" })).click();
+    (await screen.findByRole("button", { name: /^Labels\b/ })).click();
     (await screen.findByRole("option", { name: /bug/ })).click();
     // Proven picked, or the command below would be the only source and this
     // would assert nothing about the two agreeing.
@@ -592,12 +592,14 @@ describe("the new-issue sidebar's staged edges and mute", () => {
     await fillTitle();
 
     fireEvent.pointerDown(
-      await screen.findByRole("button", { name: "Notifying" }),
+      await screen.findByRole("button", { name: "Notifications Notifying" }),
       { button: 0, pointerType: "mouse" },
     );
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Mute" }));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "Mute" }));
     await waitFor(() =>
-      expect(screen.queryByRole("button", { name: "Muted" })).not.toBeNull(),
+      expect(
+        screen.queryByRole("button", { name: "Notifications Muted" }),
+      ).not.toBeNull(),
     );
 
     submitButtonFor().click();
@@ -627,7 +629,7 @@ describe("the new-issue sidebar's picked assignees (T-391)", () => {
     await screen.findByLabelText("Title");
 
     fireEvent.click(
-      await screen.findByRole("button", { name: "Edit assignees" }),
+      await screen.findByRole("button", { name: /^Assignees\b/ }),
     );
     fireEvent.click(await screen.findByRole("option", { name: /User/ }));
     // The picker stays open on purpose (several people in a row); closed
@@ -664,13 +666,13 @@ async function pickStatus(name: "Todo" | "Done") {
         .closest("[data-sidebar-section]") as HTMLElement,
     ).getByRole("button");
   fireEvent.pointerDown(trigger(), { button: 0, pointerType: "mouse" });
-  fireEvent.click(await screen.findByRole("menuitem", { name }));
+  fireEvent.click(await screen.findByRole("menuitemradio", { name }));
   await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
   expect(trigger().textContent).toContain(name);
 }
 
 async function toggleBug() {
-  fireEvent.click(screen.getByRole("button", { name: "Edit labels" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Labels\b/ }));
   fireEvent.click(await screen.findByRole("option", { name: /bug/ }));
   fireEvent.keyDown(screen.getByRole("combobox", { name: "Filter labels" }), {
     key: "Escape",
@@ -683,7 +685,7 @@ async function toggleBug() {
 }
 
 async function toggleUser() {
-  fireEvent.click(screen.getByRole("button", { name: "Edit assignees" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Assignees\b/ }));
   fireEvent.click(await screen.findByRole("option", { name: /User/ }));
   fireEvent.keyDown(screen.getByRole("combobox", { name: "Filter people" }), {
     key: "Escape",
@@ -698,12 +700,12 @@ async function toggleUser() {
 async function pickNotifications(quiet: boolean) {
   fireEvent.pointerDown(
     screen.getByRole("button", {
-      name: quiet ? "Notifying" : "Muted",
+      name: quiet ? "Notifications Notifying" : "Notifications Muted",
     }),
     { button: 0, pointerType: "mouse" },
   );
   fireEvent.click(
-    await screen.findByRole("menuitem", {
+    await screen.findByRole("menuitemradio", {
       name: quiet ? "Mute" : "Notify",
     }),
   );
@@ -1463,6 +1465,29 @@ describe("the new-issue page's staged files", () => {
   });
 });
 
+describe("the new-issue page's order on a phone (T-800)", () => {
+  it("puts the fields between the description and the buttons, once", async () => {
+    const { container } = renderAs("admin");
+    const status = await screen.findByRole("heading", { name: "Status" });
+    const description = screen.getByLabelText("Description");
+    const create = screen.getByRole("button", { name: /Create/ });
+    const follows = (a: Node, b: Node) =>
+      (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    // In the DOM in reading order, which is the order below `lg`: the
+    // description, the fields filled in on the way down, then the button.
+    expect(follows(description, status)).toBe(true);
+    expect(follows(status, create)).toBe(true);
+    expect(
+      container.querySelectorAll('[data-sidebar-section="status"]'),
+    ).toHaveLength(1);
+    // The button sits outside the form and still submits it.
+    expect(create.closest("form")).toBeNull();
+    expect(create.getAttribute("form")).toBe(
+      container.querySelector("form")?.id,
+    );
+  });
+});
+
 describe("the new-issue page without a title (T-785)", () => {
   afterEach(() => {
     vi.restoreAllMocks();
@@ -1477,10 +1502,10 @@ describe("the new-issue page without a title (T-785)", () => {
       .mockResolvedValue({ id: 1, number: 12, body: "" } as Issue);
     const { container } = renderAs("admin");
     const title = (await screen.findByLabelText("Title")) as HTMLInputElement;
-    expect(title.required).toBe(false);
-    expect(submit().disabled).toBe(true);
+    expect(title.getAttribute("aria-required")).toBe("false");
     cmSetValue(container, "the potatoes sprouted");
-    await waitFor(() => expect(submit().disabled).toBe(false));
+    await waitFor(() => expect(cmGetValue(container)).toContain("sprouted"));
+    expect(submit().disabled).toBe(false);
     submit().click();
     await waitFor(() => expect(createIssue).toHaveBeenCalled());
     expect(createIssue.mock.calls[0]?.[1]).toMatchObject({
@@ -1489,14 +1514,36 @@ describe("the new-issue page without a title (T-785)", () => {
     });
   });
 
-  it("holds the button until there is a title where the project requires one", async () => {
+  it("says a title is missing when there is neither, and sends nothing", async () => {
+    const createIssue = vi.spyOn(api, "createIssue");
+    renderAs("admin");
+    const title = (await screen.findByLabelText("Title")) as HTMLInputElement;
+    // Pressable, so the press can say why (T-800).
+    expect(submit().disabled).toBe(false);
+    submit().click();
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe("Add a title.");
+    expect(createIssue).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(title);
+    expect(title.getAttribute("aria-invalid")).toBe("true");
+    expect(title.getAttribute("aria-describedby")).toBe(alert.id);
+    fireEvent.change(title, { target: { value: "Dig up the potatoes" } });
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(title.getAttribute("aria-invalid")).toBe("false");
+  });
+
+  it("asks for the title the project requires, body or not", async () => {
+    const createIssue = vi.spyOn(api, "createIssue");
     const { container } = renderAs("admin", { require_title: true });
     const title = (await screen.findByLabelText("Title")) as HTMLInputElement;
-    expect(title.required).toBe(true);
+    // No native `required`: the browser's own bubble would answer the press
+    // before the form could.
+    expect(title.required).toBe(false);
+    expect(title.getAttribute("aria-required")).toBe("true");
     cmSetValue(container, "the potatoes sprouted");
     await waitFor(() => expect(cmGetValue(container)).toContain("sprouted"));
-    expect(submit().disabled).toBe(true);
-    fireEvent.change(title, { target: { value: "Dig up the potatoes" } });
-    await waitFor(() => expect(submit().disabled).toBe(false));
+    submit().click();
+    expect((await screen.findByRole("alert")).textContent).toBe("Add a title.");
+    expect(createIssue).not.toHaveBeenCalled();
   });
 });

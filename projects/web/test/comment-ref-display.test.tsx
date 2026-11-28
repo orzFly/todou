@@ -23,10 +23,6 @@ import {
   referenceDirectoryQuery,
 } from "../src/api/references.ts";
 import { MarkdownView } from "../src/components/shared/markdown-view.tsx";
-import {
-  REF_CHIP_LABEL,
-  REF_CHIP_STRUCTURE,
-} from "../src/components/shared/rich-chip.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
 const TITLE =
@@ -216,9 +212,8 @@ function expectTitle(link: HTMLAnchorElement, shown: boolean, capped: boolean) {
   if (comment) {
     expect(title?.classList.contains("comment-reference-title")).toBe(true);
   } else {
-    for (const name of REF_CHIP_LABEL.split(" ")) {
-      expect(title?.classList.contains(name)).toBe(true);
-    }
+    // Out of a copy: the ref is the issue chip's one copyable part.
+    expect(title?.classList.contains("select-none")).toBe(true);
   }
   expect(title?.hasAttribute("data-ref-title-cap")).toBe(capped);
 }
@@ -473,7 +468,7 @@ describe.each(sources)("%s comment display through MarkdownView", (source) => {
           ).toBeNull();
           expect(link.classList.contains("comment-link-body")).toBe(false);
           expect(link.querySelector(".comment-reference-body")).toBeNull();
-          expect(link.classList.contains(REF_CHIP_STRUCTURE)).toBe(true);
+          expect(link.hasAttribute("data-ref-chip")).toBe(true);
           expect(link.classList.contains("inline-flex")).toBe(false);
           // One slot, holding the canonical ref and nothing a reader reads
           // instead of copying it.
@@ -484,12 +479,15 @@ describe.each(sources)("%s comment display through MarkdownView", (source) => {
               "[data-ref-decoration], [data-ref-note], [data-ref-title]",
             ),
           ).toBeNull();
-          expect([...link.children].map((child) => child.textContent)).toEqual([
-            "",
-            ...labels.flatMap((label, at) =>
-              at === 0 ? [label] : [" ", label],
-            ),
-          ]);
+          // The glyph, then orz's label holding the pieces (T-800).
+          const [glyph, label] = [...link.children];
+          expect(link.children).toHaveLength(2);
+          expect(glyph?.tagName.toLowerCase()).toBe("svg");
+          expect(
+            [...(label?.children ?? [])].map((child) => child.textContent),
+          ).toEqual(
+            labels.flatMap((text, at) => (at === 0 ? [text] : [" ", text])),
+          );
           expect(link.textContent).toBe(labels.join(" "));
           expect(link.querySelectorAll("svg")).toHaveLength(1);
           expect(

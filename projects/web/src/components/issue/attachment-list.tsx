@@ -1,5 +1,6 @@
 import { cn } from "@orz/ui";
 import { SelectSlot } from "@orz/ui/components/checkbox";
+import { List, ListItem } from "@orz/ui/components/list";
 import { useSelection } from "@orz/ui/hooks/use-selection";
 import { useSweepSelect } from "@orz/ui/hooks/use-sweep-select";
 import { useQuery } from "@tanstack/react-query";
@@ -361,32 +362,41 @@ export function AttachmentSidebarSection({
         </a>
       }
     >
-      <ul>
-        {shown.map((attachment, shownIndex) => {
-          const Icon = attachmentIcon(attachment);
-          return (
-            <li key={attachment.id}>
-              <a
-                href={attachmentAnchorHref(attachment)}
-                title={attachment.filename}
-                className="flex items-center gap-1.5 rounded-md px-1.5 py-1 hover:bg-muted"
-                onClick={(e) => {
-                  if (previewKind(attachment) !== null && isPlainLeftClick(e)) {
-                    e.preventDefault();
-                    setViewer({
-                      items,
-                      index: shownIndex + hiddenBefore,
-                    });
-                  }
-                }}
-              >
-                <Icon className="size-3.5 shrink-0 text-muted-foreground" />
-                <span className="truncate text-xs">{attachment.filename}</span>
-              </a>
-            </li>
-          );
-        })}
-      </ul>
+      <List purpose="collection">
+        <ul>
+          {shown.map((attachment, shownIndex) => {
+            const Icon = attachmentIcon(attachment);
+            return (
+              <ListItem asChild key={attachment.id}>
+                <li>
+                  <a
+                    href={attachmentAnchorHref(attachment)}
+                    title={attachment.filename}
+                    className="flex items-center gap-1.5 rounded-item px-1.5 py-1 hover:bg-muted"
+                    onClick={(e) => {
+                      if (
+                        previewKind(attachment) !== null &&
+                        isPlainLeftClick(e)
+                      ) {
+                        e.preventDefault();
+                        setViewer({
+                          items,
+                          index: shownIndex + hiddenBefore,
+                        });
+                      }
+                    }}
+                  >
+                    <Icon className="size-3.5 shrink-0 text-muted-foreground" />
+                    <span className="truncate text-ui-sm">
+                      {attachment.filename}
+                    </span>
+                  </a>
+                </li>
+              </ListItem>
+            );
+          })}
+        </ul>
+      </List>
       {/* Only while this list is short of the full set — `hiddenBefore`, not
           the body panel's own fold, which starts three files later: between
           five and seven files the body stays unfolded while the sidebar has
@@ -399,7 +409,7 @@ export function AttachmentSidebarSection({
       {hiddenBefore > 0 && (
         <a
           href="#attachments"
-          className="text-xs text-muted-foreground hover:underline"
+          className="text-ui-sm text-muted-foreground hover:underline"
         >
           All {items.length} ↓
         </a>

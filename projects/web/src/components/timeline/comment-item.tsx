@@ -2,6 +2,7 @@ import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
 import { ConfirmDialog } from "@orz/ui/components/confirm-dialog";
 import { DropdownMenuItem } from "@orz/ui/components/dropdown-menu";
+import { Pane } from "@orz/ui/components/pane";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { MemberRole, TimelineComment } from "@todou/shared";
 import { can, isAction, isHidden } from "@todou/shared";
@@ -21,6 +22,7 @@ import {
 } from "@/components/issue/staged-files.tsx";
 import { AgentContextBadge } from "@/components/shared/agent-badge.tsx";
 import {
+  COMMENT_BODY,
   COMMENT_HEADER_ACTION,
   COMMENT_HEADER_ROW,
   COMMENT_SURFACE,
@@ -214,257 +216,259 @@ function PlainCommentItem({
   }
 
   return (
-    <div
+    <Pane
+      purpose="document"
+      frame="card"
+      asChild
       // Anchor target for #comment-<id> permalinks; pending comments have
       // no server id yet, so they never claim an anchor.
       id={pending ? undefined : commentAnchor(comment.id)}
-      className={cn(
-        "rounded-lg border",
-        COMMENT_SURFACE,
-        pending && "opacity-60",
-      )}
+      className={cn(COMMENT_SURFACE, pending && "opacity-60")}
       data-comment-id={comment.id}
     >
-      <div
-        className={cn(
-          "flex flex-wrap items-baseline gap-2 border-b bg-muted/40 px-3 py-1.5 text-sm",
-          COMMENT_HEADER_ROW,
-        )}
-      >
-        <CommentHeaderLine>
-          <CommentHeaderIdentity>
-            <UserChip user={comment.author} />
-            {/* The pill the event row and the revision list draw, drawn the
+      <article>
+        <div
+          className={cn(
+            "flex flex-wrap items-baseline gap-2 border-b bg-muted/40 px-3 py-1.5 text-ui",
+            COMMENT_HEADER_ROW,
+          )}
+        >
+          <CommentHeaderLine>
+            <CommentHeaderIdentity>
+              <UserChip user={comment.author} />
+              {/* The pill the event row and the revision list draw, drawn the
                 same way here. T-435 put the model name on the header's
                 baseline instead, and a name on a baseline inside a box of
                 fixed height is a name that moves against its own pill: it sat
                 1px below the pill's top edge and 4.72px above its bottom one,
                 where the other two rows hold it centred. The text decides
                 where its box goes, never the other way round (T-487). */}
-            <AgentContextBadge
-              context={comment.agent_context}
-              className="self-center"
-            />
-            {comment.edited_at && (
-              <RevisionHistory
-                label="comment"
-                editedAt={comment.edited_at}
-                filename="comment.md"
-                queryKey={[
-                  "revisions",
-                  slug,
-                  issueNumber,
-                  "comment",
-                  comment.id,
-                ]}
-                fetchRevisions={() =>
-                  api.getCommentRevisions(slug, issueNumber, comment.id)
-                }
+              <AgentContextBadge
+                context={comment.agent_context}
+                className="self-center"
+              />
+              {comment.edited_at && (
+                <RevisionHistory
+                  label="comment"
+                  editedAt={comment.edited_at}
+                  filename="comment.md"
+                  queryKey={[
+                    "revisions",
+                    slug,
+                    issueNumber,
+                    "comment",
+                    comment.id,
+                  ]}
+                  fetchRevisions={() =>
+                    api.getCommentRevisions(slug, issueNumber, comment.id)
+                  }
+                />
+              )}
+            </CommentHeaderIdentity>
+            {pending ? (
+              <CommentHeaderMeta
+                unlinked
+                className="ml-auto"
+                createdAt={comment.created_at}
+              />
+            ) : (
+              <CommentHeaderMeta
+                className="ml-auto"
+                slug={slug}
+                issueNumber={issueNumber}
+                commentId={comment.id}
+                createdAt={comment.created_at}
               />
             )}
-          </CommentHeaderIdentity>
-          {pending ? (
-            <CommentHeaderMeta
-              unlinked
-              className="ml-auto"
-              createdAt={comment.created_at}
-            />
-          ) : (
-            <CommentHeaderMeta
-              className="ml-auto"
-              slug={slug}
-              issueNumber={issueNumber}
-              commentId={comment.id}
-              createdAt={comment.created_at}
-            />
-          )}
-          {pending && (
-            <span className="text-xs text-muted-foreground">sending…</span>
-          )}
-        </CommentHeaderLine>
-        {!pending && (
-          <div
-            className={cn(
-              "flex shrink-0 self-center items-center gap-0.5",
-              COMMENT_HEADER_ACTION,
+            {pending && (
+              <span className="text-ui-sm text-muted-foreground">sending…</span>
             )}
-          >
-            {/* Both a mark and the way back: a reader who got here through
+          </CommentHeaderLine>
+          {!pending && (
+            <div
+              className={cn(
+                "flex shrink-0 self-center items-center gap-0.5",
+                COMMENT_HEADER_ACTION,
+              )}
+            >
+              {/* Both a mark and the way back: a reader who got here through
                 a Reveal sees at once that this one is put away, and the
                 same button restores it for everybody. Unreadable without
                 the capability, but still shown — the mark is the point,
                 and it is not a secret. */}
-            {isHidden(comment) && (
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                aria-label="unhide comment"
-                disabled={!canHideComment(viewer) || setHidden.isPending}
-                onClick={() => setHidden.mutate({ ...target, hidden: false })}
+              {isHidden(comment) && (
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label="unhide comment"
+                  disabled={!canHideComment(viewer) || setHidden.isPending}
+                  onClick={() => setHidden.mutate({ ...target, hidden: false })}
+                >
+                  <EyeOffIcon />
+                </Button>
+              )}
+              {mayEdit && (
+                // Folded into the menu below the breakpoint, where it would
+                // cost the author's line the room the time needs (T-696).
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label="edit comment"
+                  className="max-sm:hidden"
+                  onClick={toggleEditor}
+                >
+                  <PencilIcon />
+                </Button>
+              )}
+              <EntryActionsMenu
+                slug={slug}
+                issueNumber={issueNumber}
+                commentId={comment.id}
+                body={comment.body}
+                bodyRef={bodyRef}
+                label="comment actions"
+                triggerRef={menuTrigger}
+                edit={
+                  mayEdit
+                    ? { open: openEditor, focus: () => editor.current?.focus() }
+                    : undefined
+                }
               >
-                <EyeOffIcon className="size-3.5" />
-              </Button>
-            )}
-            {mayEdit && (
-              // Folded into the menu below the breakpoint, where it would
-              // cost the author's line the room the time needs (T-696).
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                aria-label="edit comment"
-                className="max-sm:hidden"
-                onClick={toggleEditor}
-              >
-                <PencilIcon className="size-3.5" />
-              </Button>
-            )}
-            <EntryActionsMenu
+                {mayHide || mayDelete ? (
+                  <>
+                    {mayHide && (
+                      <DropdownMenuItem
+                        onSelect={() =>
+                          setHidden.mutate({ ...target, hidden: true })
+                        }
+                      >
+                        <EyeOffIcon />
+                        Hide comment
+                      </DropdownMenuItem>
+                    )}
+                    {mayDelete && (
+                      <DropdownMenuItem
+                        variant="destructive"
+                        onSelect={() => setConfirmingDelete(true)}
+                      >
+                        <Trash2Icon />
+                        Delete comment…
+                      </DropdownMenuItem>
+                    )}
+                  </>
+                ) : null}
+              </EntryActionsMenu>
+            </div>
+          )}
+        </div>
+        <div className={COMMENT_BODY}>
+          {/* Spec anchors render ABOVE the body: they are the context the
+            comment is about (GitHub review-comment layout, T-23). */}
+          {!pending && comment.component?.type === "spec_comment" && (
+            <SpecCommentAnchorCard
               slug={slug}
               issueNumber={issueNumber}
               commentId={comment.id}
-              body={comment.body}
-              bodyRef={bodyRef}
-              label="comment actions"
-              triggerRef={menuTrigger}
-              edit={
-                mayEdit
-                  ? { open: openEditor, focus: () => editor.current?.focus() }
-                  : undefined
-              }
-            >
-              {mayHide || mayDelete ? (
-                <>
-                  {mayHide && (
-                    <DropdownMenuItem
-                      onSelect={() =>
-                        setHidden.mutate({ ...target, hidden: true })
-                      }
-                    >
-                      <EyeOffIcon className="size-3.5" />
-                      Hide comment
-                    </DropdownMenuItem>
-                  )}
-                  {mayDelete && (
-                    <DropdownMenuItem
-                      variant="destructive"
-                      onSelect={() => setConfirmingDelete(true)}
-                    >
-                      <Trash2Icon className="size-3.5" />
-                      Delete comment…
-                    </DropdownMenuItem>
-                  )}
-                </>
-              ) : null}
-            </EntryActionsMenu>
-          </div>
-        )}
-      </div>
-      <div className="px-3 py-2">
-        {/* Spec anchors render ABOVE the body: they are the context the
-            comment is about (GitHub review-comment layout, T-23). */}
-        {!pending && comment.component?.type === "spec_comment" && (
-          <SpecCommentAnchorCard
-            slug={slug}
-            issueNumber={issueNumber}
-            commentId={comment.id}
-            component={comment.component}
-            resolvedAt={comment.resolved_at}
-            canResolve={viewer !== null}
-          />
-        )}
-        {editing ? (
-          <div className="space-y-2">
-            <MarkdownEditor
-              ref={editor}
-              autoFocus
-              initialValue={comment.body}
-              ariaLabel="Edit comment"
-              className="min-h-28"
-              placeholder="Edit comment… (paste or drop files)"
-              extensions={refCompletion}
-              staging={staging.editor}
-              onSubmit={() => void handleSave()}
-              onCancel={() => {
-                staging.discard();
-                setEditing(false);
-              }}
+              component={comment.component}
+              resolvedAt={comment.resolved_at}
+              canResolve={viewer !== null}
             />
-            <StagedFileTray
-              staged={staging.staged}
-              onRemove={staging.remove}
-              disabled={uploading}
-            />
-            <div className="flex justify-end gap-2">
-              <StagedFileUploadButton
-                onFiles={staging.stage}
-                disabled={uploading}
-                label="Attach files"
-                className="mr-auto"
-              />
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
+          )}
+          {editing ? (
+            <div className="space-y-2">
+              <MarkdownEditor
+                ref={editor}
+                autoFocus
+                initialValue={comment.body}
+                ariaLabel="Edit comment"
+                className="min-h-28"
+                placeholder="Edit comment… (paste or drop files)"
+                extensions={refCompletion}
+                staging={staging.editor}
+                onSubmit={() => void handleSave()}
+                onCancel={() => {
                   staging.discard();
                   setEditing(false);
                 }}
-              >
-                Cancel
-              </Button>
-              <Button
-                size="sm"
+              />
+              <StagedFileTray
+                staged={staging.staged}
+                onRemove={staging.remove}
                 disabled={uploading}
-                onClick={() => void handleSave()}
-              >
-                {uploading ? "Uploading…" : "Save"}
-              </Button>
+              />
+              <div className="flex justify-end gap-2">
+                <StagedFileUploadButton
+                  onFiles={staging.stage}
+                  disabled={uploading}
+                  label="Attach files"
+                  className="mr-auto"
+                />
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    staging.discard();
+                    setEditing(false);
+                  }}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  size="sm"
+                  disabled={uploading}
+                  onClick={() => void handleSave()}
+                >
+                  {uploading ? "Uploading…" : "Save"}
+                </Button>
+              </div>
             </div>
-          </div>
-        ) : (
-          <div ref={quoteRef}>
-            <MarkdownView
+          ) : (
+            <div ref={quoteRef}>
+              <MarkdownView
+                slug={slug}
+                issueNumber={issueNumber}
+                rehypePlugins={QUOTE_REHYPE_PLUGINS}
+              >
+                {comment.body}
+              </MarkdownView>
+            </div>
+          )}
+          {/* The component slot renders after the body and is immutable, so
+            it stays put while the body above is edited. */}
+          {!pending && !editing && comment.component?.type === "questions" && (
+            <QuestionsCard
               slug={slug}
               issueNumber={issueNumber}
-              rehypePlugins={QUOTE_REHYPE_PLUGINS}
-            >
-              {comment.body}
-            </MarkdownView>
-          </div>
-        )}
-        {/* The component slot renders after the body and is immutable, so
-            it stays put while the body above is edited. */}
-        {!pending && !editing && comment.component?.type === "questions" && (
-          <QuestionsCard
-            slug={slug}
-            issueNumber={issueNumber}
-            commentId={comment.id}
-            component={comment.component}
-          />
-        )}
-      </div>
-      <ConfirmDialog
-        open={confirmingDelete}
-        onOpenChange={(next) => {
-          setConfirmingDelete(next);
-          // Radix hands focus back to the menu item that opened this, and
-          // that item is gone — so it lands on <body>. The frame puts this
-          // after radix's own restore; a synchronous focus loses to it.
-          if (!next) requestAnimationFrame(() => menuTrigger.current?.focus());
-        }}
-        title="Delete this comment?"
-        description={
-          <>
-            The comment is erased and cannot be brought back — comments have no
-            trash the way issues do, and the edit history goes with it. To take
-            it off the page while keeping it readable, use <strong>Hide</strong>{" "}
-            instead.
-          </>
-        }
-        confirmLabel="Delete"
-        destructive
-        pending={remove.isPending}
-        onConfirm={() => remove.mutate(target)}
-      />
-    </div>
+              commentId={comment.id}
+              component={comment.component}
+            />
+          )}
+        </div>
+        <ConfirmDialog
+          open={confirmingDelete}
+          onOpenChange={(next) => {
+            setConfirmingDelete(next);
+            // Radix hands focus back to the menu item that opened this, and
+            // that item is gone — so it lands on <body>. The frame puts this
+            // after radix's own restore; a synchronous focus loses to it.
+            if (!next)
+              requestAnimationFrame(() => menuTrigger.current?.focus());
+          }}
+          title="Delete this comment?"
+          description={
+            <>
+              The comment is erased and cannot be brought back — comments have
+              no trash the way issues do, and the edit history goes with it. To
+              take it off the page while keeping it readable, use{" "}
+              <strong>Hide</strong> instead.
+            </>
+          }
+          confirmLabel="Delete"
+          destructive
+          pending={remove.isPending}
+          onConfirm={() => remove.mutate(target)}
+        />
+      </article>
+    </Pane>
   );
 }

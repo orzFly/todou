@@ -1,3 +1,4 @@
+import { formatTimestamp } from "@orz/ui/components/timestamp";
 import { QueryClientProvider } from "@tanstack/react-query";
 import {
   createMemoryHistory,
@@ -14,7 +15,6 @@ import type {
 } from "@todou/shared";
 import { Suspense } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { formatTimelineTime } from "../src/lib/timeline-time.ts";
 import { IssueDetailPage } from "../src/pages/issue-detail.tsx";
 import { ProjectLayout } from "../src/pages/project-layout.tsx";
 import { cmCount, cmSetValue } from "./cm.ts";
@@ -264,7 +264,7 @@ describe("an optimistic comment's header (T-435)", () => {
       const time = row.querySelector("time");
       expect(time?.getAttribute("datetime")).toBeTruthy();
       expect(time?.textContent).toBe(
-        formatTimelineTime(time?.getAttribute("datetime") as string),
+        formatTimestamp(time?.getAttribute("datetime") as string),
       );
       // …and nothing that would pretend the comment already has an address.
       expect(row.textContent).not.toContain("#comment-");

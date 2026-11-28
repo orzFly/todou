@@ -1,4 +1,6 @@
 import { cn } from "@orz/ui";
+import { Button } from "@orz/ui/components/button";
+import { Separator } from "@orz/ui/components/separator";
 import type { ReactNode } from "react";
 
 /**
@@ -20,14 +22,14 @@ export function TimelineRule({
   return (
     <div
       className={cn(
-        "flex items-center gap-3 text-xs text-muted-foreground",
+        "flex items-center gap-3 text-ui-sm text-muted-foreground",
         className,
       )}
       {...rest}
     >
-      <span className="h-px flex-1 bg-border" />
+      <Separator className="flex-1" />
       {children}
-      <span className="h-px flex-1 bg-border" />
+      <Separator className="flex-1" />
     </div>
   );
 }
@@ -44,12 +46,8 @@ export function RevealLink({
   onClick: () => void;
 }) {
   return (
-    <button
-      type="button"
-      className="underline underline-offset-2 hover:text-foreground"
-      onClick={onClick}
-    >
+    <Button type="button" variant="link" size="xs" onClick={onClick}>
       {label}
-    </button>
+    </Button>
   );
 }

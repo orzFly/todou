@@ -1,11 +1,11 @@
 import { cn } from "@orz/ui";
+import { Timestamp } from "@orz/ui/components/timestamp";
 import { Link, useRouterState } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
 import { commentAnchor } from "@/lib/timeline-anchors.ts";
-import { formatTimelineTime } from "@/lib/timeline-time.ts";
 
-const TEXT = "text-xs whitespace-nowrap text-muted-foreground";
+const TEXT = "text-ui-sm whitespace-nowrap text-muted-foreground";
 
 /**
  * Whatever draws one whole comment — the timeline card, a preview, an
@@ -82,6 +82,16 @@ export const COMMENT_HEADER_IDENTITY =
 export const COMMENT_HEADER_ANCHOR =
   "max-sm:shrink-0 max-sm:max-w-[calc(100%-1.75rem)]";
 
+/**
+ * The body region of a comment card and of the description card above them.
+ *
+ * Below `md` the inset narrows and a fence reaches back out to the card's
+ * edges: at 390px the column left a code block 265px, and the frame around
+ * it is what says where it ends, not the card's padding.
+ */
+export const COMMENT_BODY =
+  "px-3 py-2 max-md:px-2 max-md:[&_.markdown-fence]:-mx-2";
+
 export function CommentHeaderIdentity({ children }: { children: ReactNode }) {
   return <span className={COMMENT_HEADER_IDENTITY}>{children}</span>;
 }
@@ -121,15 +131,6 @@ export function CommentHeaderLine({
   children: ReactNode;
 }) {
   return <span className={cn(COMMENT_HEADER_LINE, className)}>{children}</span>;
-}
-
-/** Localised, as every other timestamp in the app is; the ISO on hover. */
-function CreatedTime({ createdAt }: { createdAt: string }) {
-  return (
-    <time dateTime={createdAt} title={createdAt}>
-      {formatTimelineTime(createdAt)}
-    </time>
-  );
 }
 
 /**
@@ -196,7 +197,7 @@ export function CommentHeaderMeta(
   if (props.unlinked) {
     return (
       <span className={cn(box, TEXT)} data-testid="comment-header-meta">
-        <CreatedTime createdAt={props.createdAt} />
+        <Timestamp value={props.createdAt} />
       </span>
     );
   }
@@ -259,7 +260,7 @@ function LinkedMeta({
         )}
       >{`#${anchor}`}</span>
       <span className="group-hover/meta:underline">
-        <CreatedTime createdAt={createdAt} />
+        <Timestamp value={createdAt} />
       </span>
     </Link>
   );

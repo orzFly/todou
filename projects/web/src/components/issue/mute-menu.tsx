@@ -1,14 +1,14 @@
-import { Button } from "@orz/ui/components/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@orz/ui/components/dropdown-menu";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { IssueMuteMode } from "@todou/shared";
-import { BellOffIcon, BellRingIcon, CheckIcon } from "lucide-react";
+import { BellOffIcon, BellRingIcon } from "lucide-react";
 import {
   muteLabelOf,
   muteOf,
@@ -16,7 +16,10 @@ import {
   useMuteIssue,
   useUnmuteIssue,
 } from "@/api/mutes.ts";
-import { SidebarSection } from "@/components/issue/sidebar-section.tsx";
+import {
+  FieldValue,
+  SidebarSection,
+} from "@/components/issue/sidebar-section.tsx";
 
 /**
  * The notification control itself (T-372): one dropdown, three settings —
@@ -62,36 +65,49 @@ export function MuteControl({
     },
     { key: "forever", icon: BellOffIcon, text: "Mute" },
   ];
+  // A radio group's values are strings; "notify" stands for no mute row.
+  const radioValue = (key: IssueMuteMode | null) => key ?? "notify";
+  const notifying = mode === undefined || mode === null;
 
   return (
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="sm" className="w-full justify-start">
-            {mode === undefined || mode === null ? (
-              <BellRingIcon className="size-3.5" />
-            ) : (
-              <BellOffIcon className="size-3.5" />
-            )}
-            {mode === undefined || mode === null
-              ? "Notifying"
-              : muteLabelOf(mode)}
-          </Button>
+          {/* The field's value, as Status's is: the bell and the state it is
+              in, where a full-width outlined button outweighed Status. */}
+          <FieldValue>
+            {notifying ? <BellRingIcon /> : <BellOffIcon />}
+            {notifying ? "Notifying" : muteLabelOf(mode)}
+          </FieldValue>
         </DropdownMenuTrigger>
-        <DropdownMenuContent className="w-auto" align="start">
-          {items.map((item) => (
-            <DropdownMenuItem key={item.text} onSelect={() => onPick(item.key)}>
-              <item.icon className="size-3.5" />
-              {item.text}
-              {(mode ?? null) === item.key && (
-                <CheckIcon className="ml-auto size-3.5" />
-              )}
-            </DropdownMenuItem>
-          ))}
+        <DropdownMenuContent
+          className="w-auto"
+          align="start"
+          aria-label="Notifications"
+        >
+          <DropdownMenuRadioGroup
+            value={radioValue(mode ?? null)}
+            onValueChange={(value) => {
+              const picked = items.find(
+                (item) => radioValue(item.key) === value,
+              );
+              if (picked !== undefined) onPick(picked.key);
+            }}
+          >
+            {items.map((item) => (
+              <DropdownMenuRadioItem
+                key={item.text}
+                value={radioValue(item.key)}
+              >
+                <item.icon />
+                {item.text}
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
         </DropdownMenuContent>
       </DropdownMenu>
       {projectMuted && (
-        <p className="text-xs text-muted-foreground">
+        <p className="text-ui-sm text-muted-foreground">
           The whole project is muted —{" "}
           <Link
             to="/projects/$slug"

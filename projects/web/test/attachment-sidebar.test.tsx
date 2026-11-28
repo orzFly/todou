@@ -107,7 +107,7 @@ describe("the sidebar attachment section", () => {
       seeded(4),
     );
     const section = await view.findByTestId("attachment-sidebar");
-    const heading = section.querySelector("h3") as HTMLElement;
+    const heading = section.querySelector("h2") as HTMLElement;
     const link = within(heading).getByRole("link");
     expect(link.getAttribute("href")).toBe("#attachments");
     // The count is inside the link, not stranded beside it.

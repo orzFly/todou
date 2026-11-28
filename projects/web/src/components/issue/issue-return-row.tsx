@@ -32,6 +32,7 @@ export function IssueReturnRow({
   watchTarget,
   rowRef,
   mirror,
+  controls,
 }: {
   slug: string;
   issue: Issue;
@@ -42,11 +43,20 @@ export function IssueReturnRow({
    */
   rowRef?: RefObject<HTMLDivElement | null>;
   /**
-   * A control at the row's right edge. Only ever a mirror of something the
-   * document still holds: it rides in the `aria-hidden` half, so a reader on
-   * assistive tech has to be able to reach it in the flow.
+   * A control at the row's right edge that mirrors one further up the page
+   * (the reveal eye).
    */
   mirror?: ReactNode;
+  /**
+   * Controls the row carries for a reader who has scrolled (T-800): on a
+   * phone, Status and Details.
+   *
+   * Both of these and `mirror` sit outside the `aria-hidden` half. That half
+   * is a copy of the heading and the back link, which the document still
+   * holds; a control here is reached here, so it has to be in the tree a
+   * screen reader reads and the keyboard tabs through.
+   */
+  controls?: ReactNode;
 }) {
   const headerHeight = useHeaderHeight();
   const carriesBack = useMediaQuery(SM_UP);
@@ -131,8 +141,25 @@ export function IssueReturnRow({
             untitled={issue.title === ""}
             className="flex-1"
           />
-          {mirror !== undefined && <span className="shrink-0">{mirror}</span>}
         </div>
+        {(mirror !== undefined || controls !== undefined) && (
+          <div
+            // Hidden with the row and for the same reason: a control in a
+            // bar nobody can see must not be in the tab order. Outside the
+            // half, so a press here is never the row's scroll to the top.
+            inert={!shown}
+            data-testid="issue-return-row-controls"
+            className={cn(
+              "flex shrink-0 items-center gap-1 transition-all duration-150",
+              shown
+                ? "pointer-events-auto"
+                : "pointer-events-none -translate-y-1 opacity-0",
+            )}
+          >
+            {mirror}
+            {controls}
+          </div>
+        )}
       </div>
     </div>
   );

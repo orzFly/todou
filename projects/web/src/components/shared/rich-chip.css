@@ -1,39 +1,3 @@
-/* Only successful issue references in Markdown bodies opt into this layout. */
-.ref-chip-body {
-  display: inline;
-  box-decoration-break: clone;
-  -webkit-box-decoration-break: clone;
-  /* The body's own leading, for anything inside that forms a box of its own:
-     an atomic inline sits by its line box, and one a leading apart from the
-     strut's lands off the prose's baseline (T-460 measured 2.59px). */
-  line-height: inherit;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.ref-chip-body .ref-chip-icon {
-  margin-right: 0.24em;
-  vertical-align: -0.15em;
-  user-select: none;
-  -webkit-user-select: none;
-}
-
-.ref-chip-body [data-ref-token] {
-  user-select: all;
-  -webkit-user-select: all;
-}
-
-.ref-chip-body [data-ref-decoration],
-.ref-chip-body [data-ref-note],
-.ref-chip-body .ref-chip-title {
-  user-select: none;
-  -webkit-user-select: none;
-}
-
-/* The title is plain inline text and breaks wherever the prose does (T-541):
-   no box of its own, so no baseline of its own to lose and no width to cap.
-   A fragment's cloned closing edge past the column is useRefChipFlow's. */
-
 /* A mention's copyable identity is the current `@login` and nothing else; the
    avatar carries the reader's initials as real text. */
 .mention-chip-body,

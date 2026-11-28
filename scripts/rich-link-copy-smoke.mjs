@@ -96,7 +96,7 @@ const COVERAGE_FAILURES = new Set([
 /** Each fault is a shape this card's design names and rejects. */
 const FAULTS = {
   // The reason the chip is not a flex container at all.
-  flex: ".ref-chip-body { display: inline-flex !important; }",
+  flex: "[data-ref-chip] { display: inline-flex !important; }",
   // `all` is what makes a short drag inside the ref copy the whole ref.
   "token-text":
     "[data-ref-token], [data-mention-token] { user-select: text !important; -webkit-user-select: text !important; }",
@@ -114,15 +114,15 @@ const FAULTS = {
     "[data-comment-title], [data-comment-decoration], [data-comment-author] { user-select: text !important; -webkit-user-select: text !important; }",
   // The title is an inline-block, and its own leading decides whether the
   // line it sits on is the same height as a chipless one.
-  leading: ".ref-chip-body { line-height: 2 !important; }",
+  leading: "[data-ref-chip] { line-height: 2 !important; }",
   // The leading this card took off the chips, put back. It is under the
   // body's own, so it grows no line and the check above cannot see it — what
   // it moves is the title, whose `overflow: hidden` baseline is its bottom
   // edge and therefore follows the leading rather than the prose (T-460).
   "title-leading":
-    ".ref-chip-body, .comment-link-body { line-height: 1.2 !important; }",
+    "[data-ref-chip], .comment-link-body { line-height: 1.2 !important; }",
   "paragraph-overflow":
-    '.markdown-body p:has(.ref-chip-body)::after { content: ""; display: inline-block; width: calc(100% + 10px); }',
+    '.markdown-body p:has([data-ref-chip])::after { content: ""; display: inline-block; width: calc(100% + 10px); }',
 };
 
 /**
@@ -494,7 +494,7 @@ function probeSource(fault) {
     return {
       decoration: text(p.querySelector('[data-mention-decoration]')),
       note: text(p.querySelector('[data-ref-note]')),
-      title: text(p.querySelector('.ref-chip-title, [data-comment-title]')),
+      title: text(p.querySelector('[data-ref-title], [data-comment-title]')),
       author: text(p.querySelector('[data-comment-author]')),
       innerLength: Math.max(
         0,
@@ -605,7 +605,7 @@ function probeSource(fault) {
     // it answers to the sheet's leading rather than to the prose (T-460
     // measured 2.59px of sink at every width). The token cannot see this:
     // it has no box and never left the baseline.
-    const titleBox = p.querySelector('[data-comment-title], .ref-chip-title');
+    const titleBox = p.querySelector('[data-comment-title], [data-ref-title]');
     const titleNode = titleBox
       ? document.createTreeWalker(titleBox, NodeFilter.SHOW_TEXT).nextNode()
       : null;

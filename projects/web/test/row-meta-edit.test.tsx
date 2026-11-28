@@ -297,7 +297,7 @@ describe("list row assignee picker (T-533)", () => {
     await act(async () => {});
     expect(view.queryByRole("menu")).toBeNull();
     fireEvent.click(pill);
-    await view.findByRole("menuitem", { name: /Todo/ });
+    await view.findByRole("menuitemradio", { name: /Todo/ });
   });
 
   it("closes again on a second tap of the trigger (T-596)", async () => {

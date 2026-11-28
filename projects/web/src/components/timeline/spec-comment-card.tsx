@@ -186,7 +186,7 @@ function ExpandedContext({
                 : "text-muted-foreground",
             )}
           >
-            <span className="w-10 shrink-0 pr-2 text-right text-muted-foreground/50 select-none">
+            <span className="w-10 shrink-0 pr-2 text-right text-muted-foreground select-none">
               {number}
             </span>
             <span className="min-w-0 flex-1">{line || " "}</span>

@@ -977,6 +977,15 @@ describe("T-407 real application origins and browser history", () => {
         WAIT,
       );
       if (appRouter.state.location.pathname === ISSUE_URL) {
+        // Below `lg` the sidebar's files are in the Details sheet (T-800).
+        if (window.innerWidth < 1024) {
+          const [details] = await screen.findAllByRole(
+            "button",
+            { name: "Details" },
+            WAIT,
+          );
+          fireEvent.click(details as HTMLElement);
+        }
         clickLink(
           await screen.findByRole("link", { name: "proposal.md" }, WAIT),
         );

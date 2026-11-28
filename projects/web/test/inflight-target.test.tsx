@@ -699,8 +699,12 @@ function stubAnswers() {
   }) as unknown as typeof fetch);
 }
 
+/** An option's control: a radio or a checkbox in its row (T-800). */
 const optionButton = (view: RenderResult, label: string) =>
-  view.getByText(label).closest("button") as HTMLButtonElement;
+  view
+    .getByText(label)
+    .closest("[data-option-row]")
+    ?.querySelector('[role="radio"], [role="checkbox"]') as HTMLButtonElement;
 
 describe("a question answer aimed at a card the row then left", () => {
   /**

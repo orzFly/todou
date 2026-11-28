@@ -1,3 +1,4 @@
+import { formatTimestamp } from "@orz/ui/components/timestamp";
 import { fireEvent, waitFor } from "@testing-library/react";
 import type { SpecVersionInfo } from "@todou/shared";
 import { diffLines } from "diff";
@@ -7,7 +8,6 @@ import {
   computeVersionStats,
   diffstatCells,
 } from "../src/lib/spec-version-stats.ts";
-import { formatTimelineTime } from "../src/lib/timeline-time.ts";
 import { renderWithProviders } from "./render.tsx";
 
 describe("computeVersionStats", () => {
@@ -280,11 +280,11 @@ describe("SpecVersionCard", () => {
     expect(history.textContent).toContain("Alice");
     expect(history.textContent).toContain(WITHDRAWAL.reason);
     expect(history.querySelector("time")?.getAttribute("datetime")).toBe(
-      WITHDRAWAL.created_at,
+      new Date(WITHDRAWAL.created_at).toISOString(),
     );
     // Minutes like every other timeline time, not `toLocaleString()` seconds.
     expect(history.querySelector("time")?.textContent).toBe(
-      formatTimelineTime(WITHDRAWAL.created_at),
+      formatTimestamp(WITHDRAWAL.created_at),
     );
     expect(history.querySelectorAll("strong, em")).toHaveLength(0);
     expect(

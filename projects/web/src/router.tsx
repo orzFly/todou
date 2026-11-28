@@ -370,7 +370,7 @@ const newIssueRoute = createRoute({
   path: "issues/new",
   component: NewIssuePage,
   validateSearch: (search) => newIssueSearchSchema.parse(search),
-  staticData: { pageSkeleton: "sections", backControl: "project" },
+  staticData: { pageSkeleton: "new-issue", backControl: "project" },
 });
 
 const issueRoute = createRoute({

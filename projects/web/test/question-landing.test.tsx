@@ -1031,7 +1031,7 @@ describe("question landing through the real issue route", () => {
 
     view.rerender(view.ui);
     const target = within(firstNode as HTMLElement);
-    fireEvent.click(target.getByRole("button", { name: "Proceed" }));
+    fireEvent.click(target.getByRole("radio", { name: "Proceed" }));
     fireEvent.click(target.getByRole("button", { name: "Submit answers" }));
     await waitFor(() => expect(target.getByText("answered by")).toBeTruthy());
     await waitFor(() => expect(view.client.isFetching()).toBe(0));

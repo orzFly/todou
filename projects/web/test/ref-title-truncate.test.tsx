@@ -1,3 +1,8 @@
+import {
+  RICH_CHIP_WRAP,
+  RICH_CHIP_WRAP_ICON,
+  RICH_CHIP_WRAP_LABEL,
+} from "@orz/ui/components/link-chip";
 import type { QueryClient } from "@tanstack/react-query";
 import { waitFor } from "@testing-library/react";
 import type {
@@ -22,8 +27,6 @@ import {
 } from "../src/components/issue/attachment-list.tsx";
 import { MarkdownView } from "../src/components/shared/markdown-view.tsx";
 import {
-  REF_CHIP_LABEL,
-  REF_CHIP_STRUCTURE,
   RICH_CHIP_LABEL,
   RICH_CHIP_SKIN,
   RICH_CHIP_STRUCTURE,
@@ -142,7 +145,7 @@ describe("reference title cap (T-371)", () => {
     const span = titleSpan(link);
 
     expect(span?.hasAttribute("data-ref-title-cap")).toBe(false);
-    expect(span?.getAttribute("class")).toContain("ref-chip-title");
+    expect(span?.hasAttribute("data-ref-title")).toBe(true);
     expect(span?.textContent).toBe(LONG);
     expect(link.getAttribute("title")).toBe(`T-7 ${LONG} (Todo)`);
   });
@@ -227,18 +230,23 @@ describe("the chip stops at the body (T-371)", () => {
   };
 
   // Every class either chip is built from, whichever preference put it there
-  // — the reference chip's own inline set as well as the attachment chip's
-  // flex one, so replacing the structure cannot quietly reopen this row.
+  // — the reference chip's (orz's wrapping LinkChip since T-800) as well as
+  // the attachment chip's flex one, so replacing the structure cannot quietly
+  // reopen this row. Only the chip-specific parts: an event row's own glyph
+  // and text share `inline` and `whitespace-nowrap` with them.
   const CHIP_CLASSES = [
-    REF_CHIP_STRUCTURE,
-    ...REF_CHIP_LABEL.split(" "),
-    // Only the chip-specific part: an event row's own glyph shares `inline`
-    // with it.
-    "ref-chip-icon",
+    ...RICH_CHIP_WRAP.split(" "),
+    ...RICH_CHIP_WRAP_ICON.split(" "),
+    ...RICH_CHIP_WRAP_LABEL.split(" "),
     ...RICH_CHIP_STRUCTURE.split(" "),
     ...RICH_CHIP_SKIN.split(" "),
     ...RICH_CHIP_LABEL.split(" "),
-  ];
+  ].filter(
+    (name) =>
+      !["inline", "whitespace-nowrap", "align-baseline", "max-w-full"].includes(
+        name,
+      ),
+  );
 
   for (const prefs of [
     {},

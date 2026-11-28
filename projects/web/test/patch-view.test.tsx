@@ -252,11 +252,13 @@ describe("the patch header (T-529)", () => {
     );
     const dialog = await screen.findByRole("dialog");
     const title = within(dialog).getByRole("heading", { name: "x.patch" });
+    // The bar is an orz Toolbar, which gives the title an item of its own, so
+    // the bar is the title's nearest bar rather than its parent.
+    const bar = title.closest<HTMLElement>('[data-slot="dialog-title-bar"]');
+    expect(bar).not.toBeNull();
     await waitFor(() =>
       expect(
-        within(title.parentElement as HTMLElement).getByRole("button", {
-          name: "raw",
-        }),
+        within(bar as HTMLElement).getByRole("button", { name: "raw" }),
       ).toBeTruthy(),
     );
   });

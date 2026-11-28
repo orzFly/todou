@@ -1,4 +1,6 @@
-import { fireEvent, waitFor } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { fireEvent, waitFor, within } from "@testing-library/react";
 import type { BlockRef, IssueListItem, TimelineEvent } from "@todou/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { issueRefQuery } from "../src/api/issue-refs.ts";
@@ -84,7 +86,7 @@ describe("BlocksSection (T-377)", () => {
     over: Partial<{ blocked_by: BlockRef[]; blocks: BlockRef[] }>,
   ) => ({ number: 1, blocked_by: [], blocks: [], ...over });
 
-  it("names an edge it can read and strikes a cleared one out", async () => {
+  it("names an edge it can read and folds a cleared one behind a count (T-701)", async () => {
     const client = clientAs("writer");
     client.setQueryData(issueRefQuery("p", 372).queryKey, null);
     const view = renderWithProviders(
@@ -107,11 +109,92 @@ describe("BlocksSection (T-377)", () => {
     );
     const section = await view.findByTestId("blocks-blocked_by");
     expect(section.textContent).toContain("#372");
-    // Cleared edges stay on the card and say so by being struck through:
-    // the history is what tells a reader the wait is over.
-    const cleared = section.querySelector(".line-through");
-    expect(cleared?.textContent).toContain("#373");
-    expect(section.querySelectorAll(".line-through")).toHaveLength(1);
+    // A cleared edge is not listed until asked for: one line counts them,
+    // and nothing on the card is struck through any more.
+    expect(section.textContent).not.toContain("#373");
+    const fold = within(section).getByRole("button", {
+      name: "1 no longer blocking",
+    });
+    expect(fold.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(fold);
+    expect(fold.getAttribute("aria-expanded")).toBe("true");
+    expect(section.textContent).toContain("#373");
+    expect(section.querySelectorAll(".line-through")).toHaveLength(0);
+    // Each row's removal is orz's icon button, named for what it removes.
+    const removes = within(section).getAllByRole("button", {
+      name: "Remove this blocked by entry",
+    });
+    expect(removes).toHaveLength(2);
+    for (const remove of removes) {
+      expect(remove.getAttribute("data-slot")).toBe("button");
+    }
+  });
+
+  it("leaves a card past its clear line one folded line under Blocks", async () => {
+    const client = clientAs("reader");
+    const cleared = (edge: number, number: number) =>
+      blockRef({
+        edge_id: edge,
+        number,
+        ref: `#${number}`,
+        cleared_at: "2026-09-12T00:00:00Z",
+      });
+    const view = renderWithProviders(
+      <BlocksSection
+        slug="p"
+        issue={issue({ blocks: [cleared(7, 380), cleared(8, 381)] })}
+        trashed={false}
+      />,
+      client,
+    );
+    const section = await view.findByTestId("blocks-blocks");
+    // The heading, and the one line: no rows, and no Add for a reader.
+    expect(section.textContent).toBe("Blocks2 no longer blocked by this");
+    expect(within(section).getAllByRole("button")).toHaveLength(1);
+  });
+
+  it("draws the row's status under its link, from the lookup the link made", async () => {
+    const client = clientAs("writer");
+    client.setQueryData(
+      issueRefQuery("p", 372).queryKey,
+      listItem({
+        number: 372,
+        title: "the blocker",
+        status: {
+          id: 3,
+          name: "In Progress",
+          category: "open",
+          color: "#0000ff",
+          position: 2,
+          is_default: false,
+        },
+      }),
+    );
+    const view = renderWithProviders(
+      <BlocksSection
+        slug="p"
+        issue={issue({ blocked_by: [blockRef()] })}
+        trashed={false}
+      />,
+      client,
+    );
+    const section = await view.findByTestId("blocks-blocked_by");
+    await waitFor(() => expect(section.textContent).toContain("In Progress"));
+    const row = section.querySelector("li") as HTMLElement;
+    const link = row.querySelector("a") as HTMLElement;
+    expect(link.textContent).toContain("the blocker");
+    // Under the link, not inside it: the row describes the card, and the
+    // link's own name stays the card's.
+    expect(link.textContent).not.toContain("In Progress");
+  });
+
+  it("keeps no strikethrough anywhere in the section's source", () => {
+    // The drawing T-701 retired: a column of crossed-out cards.
+    const source = readFileSync(
+      resolve(process.cwd(), "src/components/issue/blocks-section.tsx"),
+      "utf8",
+    );
+    expect(source).not.toMatch(/line-through/);
   });
 
   it("keeps a redacted edge on the card without naming it", async () => {

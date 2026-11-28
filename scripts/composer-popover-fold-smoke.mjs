@@ -369,6 +369,31 @@ async function narrowCases(page) {
   const check = (name, ok, detail) =>
     out.push({ name, ok: Boolean(ok), detail });
   const ASSIGNEES = 'button[aria-label="Edit assignees"]';
+  // Since T-800 a phone's sidebar is the Details sheet, so the card's fields
+  // no longer sit under the box, and nothing on the page does but the footer.
+  // The hazard T-717 graded needs a control under the box; while there is
+  // none it cannot arise, and this says so instead of passing on nothing. A
+  // control that comes back under the box turns it red, and the rounds below
+  // are to be pointed at it.
+  const under = await evaluate(page, () => {
+    const dock = document
+      .querySelector('[aria-label="Write a comment"]')
+      ?.closest(".sticky");
+    if (!dock) return ["no composer dock"];
+    return [...document.querySelectorAll("button, a[href], [tabindex='0']")]
+      .filter(
+        (el) =>
+          (dock.compareDocumentPosition(el) &
+            Node.DOCUMENT_POSITION_FOLLOWING) !==
+            0 &&
+          !dock.contains(el) &&
+          !el.closest("footer") &&
+          el.getClientRects().length > 0,
+      )
+      .map((el) => el.outerHTML.slice(0, 120));
+  });
+  check("nothing-under-the-box-but-the-footer", under.length === 0, under);
+  if (under.length === 0) return out;
   for (let round = 1; round <= 3; round++) {
     await evaluate(page, () => window.scrollTo(0, 0));
     await io.tap(EDITOR);

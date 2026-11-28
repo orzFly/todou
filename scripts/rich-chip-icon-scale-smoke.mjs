@@ -72,7 +72,7 @@ const COVERAGE_FAILURES = new Set([
  * exact state the fix replaced.
  */
 const GLYPHS =
-  ".ref-chip-body .ref-chip-icon, .comment-link-body .comment-reference-icon, " +
+  "a[data-ref-chip] > svg, .comment-link-body .comment-reference-icon, " +
   'a[href*="/attachments/"] svg, ' +
   // A mention's glyph is a picture of a person rather than an svg, and it is
   // the one that was still in `rem` after T-495 (T-499).
@@ -292,7 +292,7 @@ async function readScale(kinds) {
     const icon = mention
       ? anchor.querySelector('[data-slot="avatar"]')
       : anchor.querySelector("svg");
-    const kind = anchor.classList.contains("ref-chip-body")
+    const kind = anchor.hasAttribute("data-ref-chip")
       ? "ref"
       : anchor.classList.contains("comment-link-body")
         ? "comment"
