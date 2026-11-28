@@ -6,7 +6,9 @@ import { issueQuery } from "@/api/issues.ts";
 import { prefsQuery, useRefPlacement } from "@/api/prefs.ts";
 import { projectQuery } from "@/api/queries.ts";
 import { referenceConfigQuery, useRefPrefix } from "@/api/references.ts";
+import { userQuery } from "@/api/users.ts";
 import { issueTitleText } from "@/components/shared/issue-title.tsx";
+import { displayNameOf } from "@/components/shared/user-chip.tsx";
 
 export const FALLBACK = "todou 🥔";
 
@@ -20,6 +22,10 @@ export type TitleParts = {
   refPrefix: string | null | undefined;
   refLeads: boolean | undefined;
   login?: string;
+  /** Null when the account could not be loaded: the tab names it by `userRef`. */
+  user: { name: string; login: string } | null | undefined;
+  /** The user page's address, by login or by id. */
+  userRef?: string;
 };
 
 /**
@@ -52,6 +58,16 @@ export function titleFor(
         : ctx.refLeads
           ? whole`${ref} ${ctx.issueTitle}`
           : whole`${ctx.issueTitle} ${ref}`;
+  // An account with no display name of its own is shown under its login, and
+  // the login is not said twice.
+  const userLabel =
+    ctx.user === null
+      ? ctx.userRef
+      : ctx.user === undefined
+        ? undefined
+        : ctx.user.name === ctx.user.login
+          ? `@${ctx.user.login}`
+          : `${ctx.user.name} (@${ctx.user.login})`;
   switch (routeId) {
     case "/authed/projects":
       return "Projects · todou";
@@ -95,8 +111,12 @@ export function titleFor(
       return `${ctx.login ?? ""} · Agents · todou`;
     case "/authed/settings/tokens":
       return "Personal tokens · todou";
+    case "/authed/users/$ref":
+      return whole`${userLabel} · todou`;
     case "/authed/cli-auth":
       return "CLI auth · todou";
+    case "/authed/grant-access":
+      return "Access request · todou";
     case "/login":
       return "Log in · todou";
     default:
@@ -126,10 +146,12 @@ export function TitleController() {
     slug,
     number: numberParam,
     login,
+    ref,
   } = (match?.params ?? {}) as {
     slug?: string;
     number?: string;
     login?: string;
+    ref?: string;
   };
   const issueNumber = numberParam ? Number(numberParam) : undefined;
 
@@ -142,6 +164,15 @@ export function TitleController() {
     enabled:
       slug != null && issueNumber != null && Number.isFinite(issueNumber),
   });
+  // Named from the account rather than the address: `/users/12` reads the
+  // same account as the `/users/<login>` it replaces itself with, so the
+  // redirect leaves the tab alone.
+  //
+  // Never fetches: the page does. The authed layout holds the page back until
+  // the session is known, so a read started here can fail before the page's
+  // observer mounts — and mounting onto a failed read with no data reads
+  // again (`retryOnMount`).
+  const user = useQuery({ ...userQuery(ref ?? ""), enabled: false });
 
   // Second observers on the queries these hooks read: the hooks hand back a
   // default while loading, indistinguishable from the settled value.
@@ -159,6 +190,14 @@ export function TitleController() {
     refPrefix: settled(refConfig, refPrefix),
     refLeads: settled(prefs, refLeads),
     login,
+    // `isPending`, not `settled`: a disabled observer is never `isLoading`, so
+    // that would name the page by its address before the page had asked.
+    user: user.isPending
+      ? undefined
+      : user.data
+        ? { name: displayNameOf(user.data), login: user.data.login }
+        : null,
+    userRef: ref,
   });
 
   useEffect(() => {

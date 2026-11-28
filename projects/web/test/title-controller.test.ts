@@ -9,6 +9,8 @@ const ctx = {
   refPrefix: "T",
   refLeads: true,
   login: "bot-one",
+  user: { name: "Alice Example", login: "alice" },
+  userRef: "alice",
 };
 
 /** Routes that can be the last match: they draw a page and nest none. */
@@ -28,17 +30,32 @@ describe("document title", () => {
     );
   });
 
+  it("names the user page by the account's name and login (T-808)", () => {
+    const page = "/authed/users/$ref";
+    expect(titleFor(page, ctx)).toBe("Alice Example (@alice) · todou");
+    // No display name: the name the page shows is the login, said once.
+    expect(
+      titleFor(page, { ...ctx, user: { name: "alice", login: "alice" } }),
+    ).toBe("@alice · todou");
+    // Not loaded: the address as written, which may be the id form.
+    expect(titleFor(page, { ...ctx, user: null, userRef: "12" })).toBe(
+      "12 · todou",
+    );
+  });
+
+  it("names the access request page by its heading (T-808)", () => {
+    expect(titleFor("/authed/grant-access", ctx)).toBe(
+      "Access request · todou",
+    );
+  });
+
   // A route registered without a case lands on the fallback with nothing to
   // say so; T-113 and T-803 were each found by someone reading a browser tab.
-  it("leaves no page on the fallback but the known gaps", () => {
+  it("leaves no page on the fallback", () => {
     const onFallback = pageRouteIds.filter(
       (id) => titleFor(id, ctx) === FALLBACK,
     );
-    // T-808 gives these two their titles and empties this list.
-    expect(onFallback.sort()).toEqual([
-      "/authed/grant-access",
-      "/authed/users/$ref",
-    ]);
+    expect(onFallback).toEqual([]);
   });
 
   // A part interpolated as-is reads "undefined" while it loads, and one given
@@ -52,6 +69,8 @@ describe("document title", () => {
       refPrefix: undefined,
       refLeads: undefined,
       login: "bot-one",
+      user: undefined,
+      userRef: "alice",
     };
     const early = pageRouteIds
       .map((id) => [id, titleFor(id, loading), titleFor(id, ctx)] as const)
