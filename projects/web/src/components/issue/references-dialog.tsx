@@ -4,6 +4,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@orz/ui/components/dialog";
+import { GroupHeading } from "@orz/ui/components/group-heading";
 import { Skeleton } from "@orz/ui/components/skeleton";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -125,26 +126,28 @@ function Section({
 }) {
   return (
     <section aria-label={title}>
-      <h3 className="mb-1.5 text-sm font-medium">
-        {title}
-        {entries && (
-          <>
-            {" "}
-            <span className="ml-0.5 text-muted-foreground">
-              {entries.length}
-            </span>
-          </>
-        )}
-      </h3>
+      <GroupHeading asChild className="mb-1.5">
+        <h3>
+          {title}
+          {entries && (
+            <>
+              {" "}
+              <span className="ml-0.5 text-muted-foreground">
+                {entries.length}
+              </span>
+            </>
+          )}
+        </h3>
+      </GroupHeading>
       {entries === undefined ? (
         <div className="space-y-1.5">
           <Skeleton className="h-5 w-2/3" />
           <Skeleton className="h-5 w-1/2" />
         </div>
       ) : entries.length === 0 ? (
-        <p className="text-sm text-muted-foreground">None</p>
+        <p className="text-muted-foreground">None</p>
       ) : (
-        <ul className="space-y-1 text-sm">
+        <ul className="space-y-1">
           {entries.map((entry) => (
             <li key={keyOf(entry)} className="flex items-baseline gap-2">
               {render(entry)}
@@ -192,7 +195,7 @@ function Row({
           ⇄
         </span>
       )}
-      <span className="ml-auto shrink-0 text-xs text-muted-foreground">
+      <span className="ml-auto shrink-0 text-ui-sm text-muted-foreground">
         {entry.comment_id === null ? (
           "body"
         ) : commentOn.slug === undefined ? (

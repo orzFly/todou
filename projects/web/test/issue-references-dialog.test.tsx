@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { IssueReferences, Project } from "@todou/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -125,6 +127,15 @@ describe("IssueReferencesDialog", () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
+  it("titles each direction with orz's group heading", async () => {
+    mount();
+    for (const name of ["Linked from", "Links to"]) {
+      const heading = (await section(name)).getByRole("heading");
+      expect(heading.tagName).toBe("H3");
+      expect(heading.getAttribute("data-slot")).toBe("group-heading");
+    }
+  });
+
   it("refetches when the card's timeline changes", async () => {
     const { fetch, client } = mount();
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
@@ -135,5 +146,51 @@ describe("IssueReferencesDialog", () => {
       applyInvalidation(client, invalidation);
     }
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+  });
+});
+
+/**
+ * The dialog's text on orz's type scale (T-836). Tailwind's own steps
+ * (`text-sm` is 14px) sit between orz's, so a row written in one reads a size
+ * larger than the issue page around the dialog.
+ *
+ * What this reads: `references-dialog.tsx`, as text. What it cannot see: a
+ * class built at run time, one passed in from another file, and whatever
+ * `IssueLink` renders inside a row.
+ */
+const DEFAULT_SCALE = /\btext-(xs|sm|base|lg|[0-9]?xl)\b/g;
+
+function defaultScaleSizes(source: string): string[] {
+  return [...source.matchAll(DEFAULT_SCALE)].map(
+    (m) => `${source.slice(0, m.index).split("\n").length}: ${m[0]}`,
+  );
+}
+
+describe("the references dialog's type sizes (T-836)", () => {
+  it("finds what it exists to find", () => {
+    // A guard that cannot fail is no guard: the lines as they were before.
+    expect(
+      defaultScaleSizes(
+        [
+          '<h3 className="mb-1.5 text-sm font-medium">',
+          '<p className="text-sm text-muted-foreground">None</p>',
+          '<ul className="space-y-1 text-sm">',
+          '<span className="ml-auto shrink-0 text-xs text-muted-foreground">',
+        ].join("\n"),
+      ),
+    ).toEqual(["1: text-sm", "2: text-sm", "3: text-sm", "4: text-xs"]);
+    expect(
+      defaultScaleSizes(
+        "text-ui text-ui-sm text-ui-xs text-title text-muted-foreground",
+      ),
+    ).toEqual([]);
+  });
+
+  it("holds none of Tailwind's own sizes", () => {
+    const source = readFileSync(
+      resolve(process.cwd(), "src/components/issue/references-dialog.tsx"),
+      "utf8",
+    );
+    expect(defaultScaleSizes(source)).toEqual([]);
   });
 });
