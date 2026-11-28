@@ -8,6 +8,7 @@ import {
   attachmentImageMarker,
   opensInBrowserTab,
   parseAttachmentHref,
+  viewHrefFromDownload,
 } from "@/lib/attachment-refs.ts";
 
 const slugProject = (slug: string) => ({ kind: "slug", slug }) as const;
@@ -256,5 +257,22 @@ describe("opensInBrowserTab (T-201)", () => {
       content_type: "application/octet-stream",
     };
     expect(opensInBrowserTab(code)).toBe(false);
+  });
+});
+
+describe("viewHrefFromDownload (T-58)", () => {
+  it("maps download URLs onto the inline-view route", () => {
+    expect(
+      viewHrefFromDownload("/api/projects/p/attachments/7/download/a.html"),
+    ).toBe("/api/projects/p/attachments/7/view/a.html");
+    expect(viewHrefFromDownload("/api/projects/p/attachments/7/download")).toBe(
+      "/api/projects/p/attachments/7/view",
+    );
+    // Only the path segment swaps, never a filename that contains the word.
+    expect(
+      viewHrefFromDownload(
+        "/api/projects/p/attachments/7/download/download.html",
+      ),
+    ).toBe("/api/projects/p/attachments/7/view/download.html");
   });
 });

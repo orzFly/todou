@@ -410,14 +410,6 @@
       "guarded": false
     },
     {
-      "id": "projects/web/src/components/shared/pierre.tsx :: mapping FENCE_TAG_EXTENSION #1",
-      "guarded": true
-    },
-    {
-      "id": "projects/web/src/components/shared/pierre.tsx :: read FENCE_TAG_EXTENSION[tag.toLowerCase()] #1",
-      "guarded": true
-    },
-    {
       "id": "projects/web/src/components/shared/return-link.tsx :: switch view.target.kind #1",
       "guarded": false
     },
@@ -556,14 +548,6 @@
     {
       "id": "projects/web/src/lib/rehype-decorations.ts :: switch ref.type #1",
       "guarded": true
-    },
-    {
-      "id": "projects/web/src/lib/remark-frontmatter-table.ts :: mapping SEPARATOR #1",
-      "guarded": true
-    },
-    {
-      "id": "projects/web/src/lib/remark-frontmatter-table.ts :: read SEPARATOR[child.type] #1",
-      "guarded": false
     },
     {
       "id": "projects/web/src/lib/remark-issue-refs.ts :: switch segment.type #1",
@@ -706,7 +690,6 @@
     "projects/web/src/lib/rehype-decorations.ts :: read ( { paragraph: \"p\", table: \"table\", tableRow: \"tr\", blockquote: \"blockquote\", image: \"img\", } as Record<string, string> )[ref.type] #1",
     "projects/web/src/lib/rehype-decorations.ts :: read CLASS_OF[kind] #1",
     "projects/web/src/lib/rehype-decorations.ts :: read TAG_OF[kind] #1",
-    "projects/web/src/lib/remark-frontmatter-table.ts :: read SEPARATOR[child.type] #1",
     "projects/web/src/lib/return-view.ts :: switch target.kind #1",
     "projects/web/src/lib/slash-commands.ts :: read CROSSED_SUMMARY[reason] #1",
     "projects/web/src/lib/slash-commands.ts :: read SKIP_REASON_LABEL[entry.reason] #1",

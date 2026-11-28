@@ -1,6 +1,13 @@
-import type { ContentSource, Placement } from "@orz/ui-content";
+import {
+  type ContentSource,
+  type Placement,
+  TEXT_PREVIEW_HARD_MAX_BYTES,
+} from "@orz/ui-content";
+import { type FileSource, useCanPreview } from "@orz/ui-content/attachment";
+import { renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { CONTENT_RENDERERS } from "../src/lib/content-renderers.ts";
+import { AppContent } from "./render.tsx";
 
 /**
  * The renderers that draw `source`, outermost first: the first that accepts
@@ -24,13 +31,19 @@ const fence = (lang: string): ContentSource => ({
   lang,
 });
 
-const file = (name: string, mime?: string): ContentSource => ({
+const file = (name: string, mime?: string, size = 2048): FileSource => ({
   kind: "file",
   name,
   mime,
-  size: 2048,
+  size,
   url: `/api/projects/demo/attachments/7/download/${name}`,
 });
+
+/** Whether a click on `source` opens the viewer, under the app's renderers. */
+function previews(source: FileSource): boolean {
+  return renderHook(() => useCanPreview(source), { wrapper: AppContent }).result
+    .current;
+}
 
 describe("CONTENT_RENDERERS", () => {
   it.each(["log", "ansi"])(
@@ -93,4 +106,45 @@ describe("CONTENT_RENDERERS", () => {
       );
     },
   );
+
+  it("draws a text file with one renderer, markdown and patches ahead of code", () => {
+    expect(drawnBy(file("notes", "text/markdown"), "viewer")).toEqual([
+      "markdown",
+    ]);
+    expect(drawnBy(file("fix.patch", ""), "viewer")).toEqual(["patch"]);
+    expect(drawnBy(file("notes.txt", "text/plain"), "viewer")).toEqual([
+      "code",
+    ]);
+  });
+
+  it.each<Placement>(["viewer", "document"])(
+    "draws an svg in the %s as an image",
+    (placement) => {
+      expect(drawnBy(file("logo.svg", "image/svg+xml"), placement)).toEqual([
+        "image",
+      ]);
+    },
+  );
+});
+
+describe("what a click on a file opens", () => {
+  it("opens images and text files in the viewer, and leaves a zip to its link", () => {
+    expect(previews(file("shot.png", "image/png"))).toBe(true);
+    expect(previews(file("logo.svg", "image/svg+xml"))).toBe(true);
+    expect(previews(file("notes.txt", "text/plain", 512))).toBe(true);
+    expect(previews(file("archive.zip", "application/octet-stream"))).toBe(
+      false,
+    );
+  });
+
+  it("opens a text file past the hard limit too, for the viewer to say why (T-582)", () => {
+    expect(
+      previews(file("huge.log", "text/plain", TEXT_PREVIEW_HARD_MAX_BYTES + 1)),
+    ).toBe(true);
+  });
+
+  it("leaves a text file of unknown size to its link", () => {
+    const sizeless = { ...file("notes.txt", "text/plain"), size: undefined };
+    expect(previews(sizeless)).toBe(false);
+  });
 });

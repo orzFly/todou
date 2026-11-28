@@ -1,12 +1,22 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { CodeWorkerProvider } from "@orz/ui-code";
+import { useAttachmentViewer } from "@orz/ui-content/attachment";
+import { MARKDOWN_RENDER_MAX_CHARS } from "@orz/ui-markdown";
+import { useQueryClient } from "@tanstack/react-query";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import type { Attachment } from "@todou/shared";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AttachmentViewerDialog } from "../src/components/issue/attachment-viewer.tsx";
-import { MARKDOWN_RENDER_MAX_CHARS } from "../src/lib/attachment-preview.ts";
+import { attachmentsQuery } from "../src/api/attachments.ts";
+import {
+  attachmentItem,
+  CardAttachmentViewer,
+} from "../src/components/issue/attachment-markdown.tsx";
+import { renderWithClient, testQueryClient } from "./render.tsx";
 
 /** Under the preview size, what still costs the tab its main thread (T-584). */
+
+/** The options each worker pool was started with. */
+const pools = vi.hoisted(() => [] as { workerFactory?: unknown }[]);
 
 vi.mock("@pierre/diffs/react", () => ({
   CodeView: ({
@@ -20,12 +30,22 @@ vi.mock("@pierre/diffs/react", () => ({
       <code>{items.map((item) => item.file.contents).join("\n")}</code>
     </pre>
   ),
-  WorkerPoolContextProvider: ({ children }: { children: ReactNode }) => (
-    <div data-testid="worker-pool">{children}</div>
-  ),
+  WorkerPoolContextProvider: ({
+    poolOptions,
+    children,
+  }: {
+    poolOptions: { workerFactory?: unknown };
+    children: ReactNode;
+  }) => {
+    pools.push(poolOptions);
+    return <div data-testid="worker-pool">{children}</div>;
+  },
   useWorkerPool: () => undefined,
   MultiFileDiff: () => null,
 }));
+
+/** What `main.tsx` lends the code views; never started here. */
+const newWorker = () => ({}) as Worker;
 
 const file = (filename: string, type: string, size: number) =>
   ({
@@ -46,6 +66,20 @@ const file = (filename: string, type: string, size: number) =>
     aliases: [],
   }) satisfies Attachment;
 
+/** Opens the card's viewer on `attachment`, as a click on its list row does. */
+function Opener({ attachment }: { attachment: Attachment }) {
+  const viewer = useAttachmentViewer();
+  const queryClient = useQueryClient();
+  return (
+    <button
+      type="button"
+      onClick={() => viewer?.open([attachmentItem(attachment, queryClient)], 0)}
+    >
+      open
+    </button>
+  );
+}
+
 function open(attachment: Attachment, text: string) {
   // Markdown also asks for what resolves its references; left pending, it
   // renders without them.
@@ -54,28 +88,30 @@ function open(attachment: Attachment, text: string) {
       ? Promise.resolve(new Response(text))
       : new Promise(() => {}),
   );
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <AttachmentViewerDialog
-        state={{ items: [attachment], index: 0 }}
-        onNavigate={() => {}}
-        onClose={() => {}}
-        slug="a"
-        issueNumber={7}
-      />
-    </QueryClientProvider>,
+  const client = testQueryClient();
+  client.setQueryData(attachmentsQuery("a", 7).queryKey, [attachment]);
+  renderWithClient(
+    <CodeWorkerProvider workerFactory={newWorker}>
+      <CardAttachmentViewer slug="a" issueNumber={7}>
+        <Opener attachment={attachment} />
+      </CardAttachmentViewer>
+    </CodeWorkerProvider>,
+    client,
   );
+  fireEvent.click(screen.getByRole("button", { name: "open" }));
 }
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  pools.length = 0;
 });
 
 describe("a highlighted file in the viewer", () => {
   it("tokenizes in the worker pool, inside a capped box", async () => {
-    open(file("app.json", "application/json", 20), '{"a": 1}\n');
+    open(file("app.ts", "text/typescript", 20), "const a = 1;\n");
     const code = await screen.findByTestId("code");
     expect(code.closest("[data-testid=worker-pool]")).not.toBeNull();
+    expect(pools.map((pool) => pool.workerFactory)).toContain(newWorker);
     expect(code.getAttribute("data-class")).toContain("max-h-");
   });
 });

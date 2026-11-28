@@ -188,8 +188,6 @@ const DECLARED: Readonly<Record<string, string>> = {
     "Closed local span kind: spec-decorations emits ins; spec-view builds annotation kind comment/draft; wrap receives only these literals.",
   "projects/web/src/lib/rehype-decorations.ts :: read TAG_OF[kind] #1":
     "Closed local span kind: spec-decorations emits ins; spec-view builds annotation kind comment/draft; wrap receives only these literals.",
-  "projects/web/src/lib/remark-frontmatter-table.ts :: read SEPARATOR[child.type] #1":
-    "Local mdast node discriminator; sep = SEPARATOR[child.type] is checked for undefined before frontmatterFields, otherwise the original child is preserved.",
   "projects/web/src/lib/return-view.ts :: switch target.kind #1":
     "Parsed history target: parseReturnView validates returnTargetSchema discriminatedUnion; locally constructed links also use literal kind values.",
   "projects/web/src/lib/slash-commands.ts :: read CROSSED_SUMMARY[reason] #1":
@@ -349,7 +347,7 @@ describe("repository enum fallback source guard", () => {
     ]);
   });
 
-  it("preserves the measured 5db8c5c sites and 76 provenance declarations", () => {
+  it("preserves the measured 5db8c5c sites and 75 provenance declarations", () => {
     // The previously quoted 85 was not the current baseline. Freeze identities,
     // not the final total: new audited sites may be added without hiding losses.
     // One site fewer than the census recorded because T-512 deleted
@@ -360,11 +358,14 @@ describe("repository enum fallback source guard", () => {
     // tables went from shared, and the web box's own highlighter and
     // completion sources went with QueryBox taking their place. Three of
     // each fewer because T-799 put every role control on RolePicker, which
-    // reads ranks through roleRankOf. The revision stays at the commit the
-    // census was measured on.
+    // reads ranks through roleRankOf. Four sites and one declaration fewer
+    // because T-794 drew code and frontmatter with @orz/ui-code and
+    // @orz/ui-markdown: pierre.tsx's fence-extension table and
+    // remark-frontmatter-table's separator table went with their files. The
+    // revision stays at the commit the census was measured on.
     expect(baseline.revision).toBe("5db8c5c");
-    expect(baseline.sites).toHaveLength(159);
-    expect(baseline.declared).toHaveLength(76);
+    expect(baseline.sites).toHaveLength(155);
+    expect(baseline.declared).toHaveLength(75);
     const sites = new Map(scanSources(sources).map((site) => [site.id, site]));
     expect(
       baseline.sites.map(({ id }) => {

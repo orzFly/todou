@@ -82,6 +82,28 @@ describe("an author's image pair (T-767)", () => {
     expect(view.container.textContent).toContain("→");
   });
 
+  it("leaves two images in a sentence as they were, beside a pair that folds", async () => {
+    const sentence = `see ![a](${FILES[2].url}) → ![b](${FILES[3].url}) here`;
+    const view = renderMarkdown(`${sentence}\n\n${PAIR}`, 1);
+    // The pair beside it shows the plugin has run over this document.
+    await waitFor(() => {
+      expect(
+        view.container.querySelectorAll('[data-slot="media-compare"]'),
+      ).toHaveLength(1);
+    });
+    const kept = [...view.container.querySelectorAll("img")].filter((img) =>
+      [FILES[2].url, FILES[3].url].includes(img.getAttribute("src") ?? ""),
+    );
+    expect(kept).toHaveLength(2);
+    expect(
+      kept.every((img) => img.closest('[data-slot="media-compare"]') === null),
+    ).toBe(true);
+    expect(kept.every((img) => !img.hasAttribute("data-image-pair"))).toBe(
+      true,
+    );
+    expect(kept[0]?.closest("p")?.textContent).toContain("→");
+  });
+
   it("keeps its alts on a page whose comparisons are versions", async () => {
     const client = testQueryClient();
     client.setQueryData(attachmentsQuery("p", 1).queryKey, FILES);
