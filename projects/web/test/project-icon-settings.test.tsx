@@ -100,9 +100,9 @@ describe("the project icon editor", () => {
     );
 
     const { invalidated } = renderSection("admin");
-    const input = document
-      .querySelector("fieldset[aria-label=icon]")
-      ?.querySelector("input[type=file]") as HTMLInputElement;
+    const input = iconZone()?.querySelector(
+      "input[type=file]",
+    ) as HTMLInputElement;
     fireEvent.change(input, {
       target: { files: [new File(["x"], "i.png", { type: "image/png" })] },
     });

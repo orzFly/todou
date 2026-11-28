@@ -1,15 +1,14 @@
 import { Avatar } from "@orz/ui/components/avatar";
 import { Button } from "@orz/ui/components/button";
+import { FieldDescription } from "@orz/ui/components/field";
+import { GroupHeading } from "@orz/ui/components/group-heading";
+import { InfoPopover } from "@orz/ui/components/info-popover";
 import { Input } from "@orz/ui/components/input";
 import { Label } from "@orz/ui/components/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@orz/ui/components/select";
+import { RadioGroup, RadioGroupItem } from "@orz/ui/components/radio-group";
 import { Switch } from "@orz/ui/components/switch";
+import { ThemeMenu } from "@orz/ui/components/theme-menu";
+import { useDirtySource } from "@orz/ui/lib/unsaved-guard";
 import {
   useMutation,
   useQuery,
@@ -57,6 +56,13 @@ import {
   usePlainTextEditor,
 } from "@/lib/plain-text-editor.ts";
 
+/**
+ * The server's rule: an all-digit login would read as a user id. The `-` is
+ * escaped because browsers compile a pattern with the `v` flag, which refuses
+ * a bare one in a class and then ignores the whole pattern.
+ */
+const LOGIN_PATTERN = "(?![0-9]+$)[a-z0-9][a-z0-9\\-]*";
+
 /** The signed-in user's own profile. Agents are edited via /settings/agents. */
 export function ProfileSettingsPage() {
   const me = useSuspenseQuery(meQuery);
@@ -75,7 +81,7 @@ export function ProfileSettingsPage() {
     mutationFn: (input: MeUpdateInput) => api.updateMe(input),
     onSuccess: (updated) => {
       applyUpdate(updated);
-      toast.success("Profile updated.");
+      toast.success("Profile updated");
     },
     onError: (error) => toast.error(error.message),
   });
@@ -83,7 +89,7 @@ export function ProfileSettingsPage() {
     mutationFn: (file: File) => api.uploadMyAvatar(file),
     onSuccess: (updated) => {
       applyUpdate(updated);
-      toast.success("Avatar updated.");
+      toast.success("Avatar updated");
     },
     onError: (error) => toast.error(error.message),
   });
@@ -91,7 +97,7 @@ export function ProfileSettingsPage() {
     mutationFn: () => api.deleteMyAvatar(),
     onSuccess: (updated) => {
       applyUpdate(updated);
-      toast.success("Avatar removed.");
+      toast.success("Avatar removed");
     },
     onError: (error) => toast.error(error.message),
   });
@@ -100,12 +106,12 @@ export function ProfileSettingsPage() {
   if (displayName !== me.data.display_name) patch.display_name = displayName;
   if (login !== me.data.login) patch.login = login;
   const dirty = Object.keys(patch).length > 0;
+  // Clean again once a save lands: the cache then holds what was typed.
+  useDirtySource(() => dirty);
 
   return (
     <div className="max-w-lg space-y-6">
-      <div>
-        <h1 className="text-xl font-semibold">Profile</h1>
-      </div>
+      <h1 className="font-heading text-title font-semibold">Profile</h1>
 
       <AvatarEditor
         subject={{
@@ -135,20 +141,25 @@ export function ProfileSettingsPage() {
           />
         </div>
         <div className="space-y-2">
-          <Label htmlFor="profile-login">Login</Label>
+          <div className="flex items-center gap-1">
+            <Label htmlFor="profile-login">Login</Label>
+            <InfoPopover label="About login">
+              Your old login stops working at once, and someone else can take
+              it. Scripts and CLI commands that spell it out need updating.
+            </InfoPopover>
+          </div>
           <Input
             id="profile-login"
             value={login}
             onChange={(e) => setLogin(e.target.value)}
-            pattern="[a-z0-9][a-z0-9-]*"
+            pattern={LOGIN_PATTERN}
             maxLength={64}
             required
+            aria-describedby="profile-login-rule"
           />
-          <p className="text-xs text-muted-foreground">
-            Lowercase letters, digits, and dashes. Existing issues and comments
-            follow a rename automatically, but anything typing the old login by
-            hand (scripts, saved filters) needs updating.
-          </p>
+          <FieldDescription id="profile-login-rule">
+            Lowercase letters, digits and dashes, not all digits.
+          </FieldDescription>
         </div>
         <Button type="submit" size="sm" disabled={!dirty || save.isPending}>
           Save changes
@@ -161,8 +172,9 @@ export function ProfileSettingsPage() {
 /** How issues, references and icons are drawn for this account (T-557). */
 export function AppearanceSettingsPage() {
   return (
-    <div className="@container max-w-4xl space-y-6">
-      <h1 className="text-xl font-semibold">Appearance</h1>
+    <div className="@container max-w-4xl space-y-8">
+      <h1 className="font-heading text-title font-semibold">Appearance</h1>
+      <ThemeRow />
       <DisplaySection />
       <BodyReferencesSection />
       <FallbackAvatarsSection />
@@ -173,10 +185,44 @@ export function AppearanceSettingsPage() {
 
 export function InboxSettingsPage() {
   return (
-    <div className="max-w-lg space-y-6">
-      <h1 className="text-xl font-semibold">Inbox</h1>
+    <div className="max-w-lg space-y-8">
+      <h1 className="font-heading text-title font-semibold">Inbox</h1>
       <UnreadIndicatorsSection />
     </div>
+  );
+}
+
+/**
+ * The top bar's own menu, so a pick here and a pick there are one setting:
+ * both write the theme store the provider holds.
+ */
+function ThemeRow() {
+  return (
+    <div className={PREVIEW_GRID}>
+      <div className="flex min-h-8 items-center justify-between gap-4">
+        <Label>Theme</Label>
+        <ThemeMenu />
+      </div>
+    </div>
+  );
+}
+
+function SettingsGroup({
+  id,
+  title,
+  children,
+}: {
+  id: string;
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <section aria-labelledby={id} className="space-y-4">
+      <GroupHeading asChild>
+        <h2 id={id}>{title}</h2>
+      </GroupHeading>
+      {children}
+    </section>
   );
 }
 
@@ -191,26 +237,16 @@ function UnreadIndicatorsSection() {
   const showWeak = prefs.data?.show_weak_unread ?? true;
 
   return (
-    <div className="space-y-3 border-t pt-6">
-      <h2 className="font-medium">Unread indicators</h2>
-      <div className="flex items-start justify-between gap-4">
-        <div className="space-y-1">
-          <Label htmlFor="weak-unread-toggle">Weak unread hints</Label>
-          <p className="text-sm text-muted-foreground">
-            Show a hollow ring on issues whose only news is events — no new
-            comments — and list them in the Inbox.
-          </p>
-        </div>
-        <Switch
-          id="weak-unread-toggle"
-          checked={showWeak}
-          disabled={prefs.isPending}
-          onCheckedChange={(checked) =>
-            patch.mutate({ show_weak_unread: checked })
-          }
-        />
-      </div>
-    </div>
+    <SettingsGroup id="unread-indicators" title="Unread indicators">
+      <ToggleRow
+        id="weak-unread-toggle"
+        label="Weak unread hints"
+        info="Show a hollow ring on issues whose only news is events — no new comments — and list them in the Inbox."
+        checked={showWeak}
+        disabled={prefs.isPending}
+        onChange={(checked) => patch.mutate({ show_weak_unread: checked })}
+      />
+    </SettingsGroup>
   );
 }
 
@@ -239,12 +275,9 @@ function DisplaySection() {
   const reference = useRefPlacement("reference");
 
   return (
-    <div className="space-y-4 border-t pt-6">
-      <div className="space-y-1">
-        <h2 className="font-medium">Issue number placement</h2>
-      </div>
+    <SettingsGroup id="issue-number-placement" title="Issue number placement">
       <PreviewRow preview={<ListPreview />}>
-        <PlacementRow
+        <ChoiceRow
           id="ref-placement-list"
           label="Issue lists & Inbox"
           value={list}
@@ -254,7 +287,7 @@ function DisplaySection() {
         />
       </PreviewRow>
       <PreviewRow preview={<BoardPreview />}>
-        <PlacementRow
+        <ChoiceRow
           id="ref-placement-board"
           label="Board cards"
           value={board}
@@ -264,10 +297,9 @@ function DisplaySection() {
         />
       </PreviewRow>
       <PreviewRow preview={<DetailPreview />}>
-        <PlacementRow
+        <ChoiceRow
           id="ref-placement-detail"
           label="Issue page title"
-          description="The floating title bar and the browser tab title follow it."
           value={detail}
           options={FLAT_PLACEMENTS}
           disabled={pending}
@@ -275,7 +307,7 @@ function DisplaySection() {
         />
       </PreviewRow>
       <PreviewRow preview={<ReferencePreview />}>
-        <PlacementRow
+        <ChoiceRow
           id="ref-placement-reference"
           label="Issue references"
           value={reference}
@@ -284,7 +316,7 @@ function DisplaySection() {
           onChange={(value) => patch.mutate({ ref_placement_reference: value })}
         />
       </PreviewRow>
-    </div>
+    </SettingsGroup>
   );
 }
 
@@ -299,19 +331,7 @@ function BodyReferencesSection() {
   const newTab = useOpenExternalLinksInNewTab();
 
   return (
-    <div className="space-y-4 border-t pt-6">
-      <div className="max-w-prose space-y-1">
-        <h2 className="font-medium">References in text</h2>
-        <p className="text-sm text-muted-foreground">
-          These reach references inside descriptions and comments. Timeline rows
-          keep their own look whatever is set here.
-        </p>
-        <p className="text-sm text-muted-foreground">
-          Reference slugs and issue prefixes shorten to fit their parent
-          container, independently of the title setting. Copying preserves the
-          full reference.
-        </p>
-      </div>
+    <SettingsGroup id="references-in-text" title="References in text">
       <div className={PREVIEW_GRID}>
         {/* One sample answers all four switches, so it stays beside them
             while they scroll; first in the DOM so that, stacked, it leads. */}
@@ -340,7 +360,6 @@ function BodyReferencesSection() {
           <ToggleRow
             id="show-repeated-ref-title"
             label="Title on every mention"
-            description="Repeated comments keep their reference and author. Comments on this card show only #comment-N and the author; ordinary issue references to this card say “current” when this is off."
             checked={repeated}
             disabled={pending}
             onChange={(checked) =>
@@ -358,7 +377,7 @@ function BodyReferencesSection() {
           />
         </div>
       </div>
-    </div>
+    </SettingsGroup>
   );
 }
 
@@ -455,8 +474,8 @@ const PREVIEW_PEOPLE = [
 
 /**
  * Samples drawn by the same components as every other surface, so they follow
- * the cached prefs the moment a select changes them (T-558). Hidden from
- * assistive tech: they repeat the select's value in pictures.
+ * the cached prefs the moment a choice changes them (T-558). Hidden from
+ * assistive tech: they repeat the chosen option in pictures.
  */
 function FallbackPreview({ children }: { children: ReactNode }) {
   return (
@@ -475,10 +494,7 @@ function FallbackAvatarsSection() {
   const user = useUserAvatarFallback();
 
   return (
-    <div className="space-y-4 border-t pt-6">
-      <div className="space-y-1">
-        <h2 className="font-medium">Icons without an image</h2>
-      </div>
+    <SettingsGroup id="icons-without-an-image" title="Icons without an image">
       <PreviewRow
         preview={
           <FallbackPreview>
@@ -492,7 +508,7 @@ function FallbackAvatarsSection() {
           </FallbackPreview>
         }
       >
-        <PlacementRow
+        <ChoiceRow
           id="project-icon-fallback"
           label="Projects"
           value={project}
@@ -510,7 +526,7 @@ function FallbackAvatarsSection() {
           </FallbackPreview>
         }
       >
-        <PlacementRow
+        <ChoiceRow
           id="user-avatar-fallback"
           label="People"
           value={user}
@@ -519,7 +535,7 @@ function FallbackAvatarsSection() {
           onChange={(value) => patch.mutate({ user_avatar_fallback: value })}
         />
       </PreviewRow>
-    </div>
+    </SettingsGroup>
   );
 }
 
@@ -530,21 +546,18 @@ function FallbackAvatarsSection() {
 function TextEditorSection() {
   const plain = usePlainTextEditor();
   return (
-    <div className="space-y-4 border-t pt-6">
-      <div className="space-y-1">
-        <h2 className="font-medium">Text editor</h2>
-      </div>
+    <SettingsGroup id="text-editor" title="Text editor">
       <div className={PREVIEW_GRID}>
         <ToggleRow
           id="plain-text-editor"
           label="Plain text box in this browser"
-          description="Gives up suggestions after #, @ and /, and pasting rich text as markdown."
+          info="Gives up suggestions after #, @ and /, and pasting rich text as markdown."
           checked={plain}
           disabled={false}
           onChange={setPlainTextEditor}
         />
       </div>
-    </div>
+    </SettingsGroup>
   );
 }
 
@@ -582,24 +595,27 @@ function PreviewRow({
 function ToggleRow({
   id,
   label,
-  description,
+  info,
   checked,
   disabled,
   onChange,
 }: {
   id: string;
   label: string;
-  description?: string;
+  /** Said behind an (i) after the label: what the switch does, when its name does not say. */
+  info?: string;
   checked: boolean;
   disabled: boolean;
   onChange: (checked: boolean) => void;
 }) {
   return (
-    <div className="flex items-start justify-between gap-4">
-      <div className="space-y-1">
+    <div className="flex min-h-8 items-center justify-between gap-4">
+      <div className="flex items-center gap-1">
         <Label htmlFor={id}>{label}</Label>
-        {description && (
-          <p className="text-sm text-muted-foreground">{description}</p>
+        {info && (
+          <InfoPopover label={`About ${label.toLowerCase()}`}>
+            {info}
+          </InfoPopover>
         )}
       </div>
       <Switch
@@ -612,10 +628,10 @@ function ToggleRow({
   );
 }
 
-function PlacementRow<V extends string>({
+/** One of a few options, all in view: a setting that applies as it is picked. */
+function ChoiceRow<V extends string>({
   id,
   label,
-  description,
   value,
   options,
   disabled,
@@ -623,50 +639,33 @@ function PlacementRow<V extends string>({
 }: {
   id: string;
   label: string;
-  description?: string;
   value: V;
   options: ReadonlyArray<{ value: V; label: string; sample?: ReactNode }>;
   disabled: boolean;
   onChange: (value: V) => void;
 }) {
-  const selected = options.find((option) => option.value === value);
   return (
-    <div className="flex items-start justify-between gap-4">
-      <div className="space-y-1">
-        <Label htmlFor={id}>{label}</Label>
-        {description && (
-          <p className="text-sm text-muted-foreground">{description}</p>
-        )}
-      </div>
-      <Select
+    <div className="space-y-2">
+      <Label id={`${id}-label`}>{label}</Label>
+      <RadioGroup
+        aria-labelledby={`${id}-label`}
         value={value}
         disabled={disabled}
-        // Radix hands back a bare string; the options above are the only
-        // values it can hand back.
+        // Radix hands back a bare string; the options are the only values it
+        // can hand back.
         onValueChange={(next) => onChange(next as V)}
+        className="flex flex-wrap gap-x-4"
       >
-        <SelectTrigger id={id} className="shrink-0">
-          {/* Radix mirrors the chosen item's text into the trigger, sample
-              and all; the preview beside the row already draws it. */}
-          <SelectValue>
-            {selected?.sample ? selected.label : undefined}
-          </SelectValue>
-        </SelectTrigger>
-        <SelectContent>
-          {options.map((option) => (
-            <SelectItem
-              key={option.value}
-              value={option.value}
-              // Typeahead matches this; the sample's own text would
-              // otherwise lead it, so "M" stopped finding Monochrome.
-              textValue={option.label}
-            >
+        {options.map((option) => (
+          <div key={option.value} className="flex items-center gap-2">
+            <RadioGroupItem id={`${id}-${option.value}`} value={option.value} />
+            <Label htmlFor={`${id}-${option.value}`}>
               {option.sample}
               {option.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+            </Label>
+          </div>
+        ))}
+      </RadioGroup>
     </div>
   );
 }

@@ -43,12 +43,21 @@ function stubFetch(): Call[] {
 const writes = (calls: Call[]) =>
   calls.filter((c) => c.method !== undefined && c.method !== "GET");
 
-async function renderSection() {
+/** Opens the colour popover the trigger names and presses one swatch. */
+async function pickColor(trigger: string, color: string) {
+  fireEvent.click(screen.getByRole("button", { name: trigger }));
+  fireEvent.click(await screen.findByRole("button", { name: color }));
+}
+
+async function renderSection(viewerRole: Project["viewer_role"] = "writer") {
   const client = testQueryClient();
   client.setQueryData(labelsQuery("todou").queryKey, LABELS);
   client.setQueryData(labelUsageQuery("todou").queryKey, USAGE);
+  client.setQueryData(projectQuery("todou").queryKey, {
+    viewer_role: viewerRole,
+  } as Project);
   const view = renderWithProviders(<LabelsSection slug="todou" />, client);
-  await screen.findByLabelText("edit label area:web");
+  await screen.findByRole("heading", { name: "Labels" });
   return view;
 }
 
@@ -64,7 +73,7 @@ describe("Labels settings (T-713)", () => {
     const name = screen.getByLabelText("Name") as HTMLInputElement;
     expect(name.value).toBe("area:web");
     fireEvent.change(name, { target: { value: "  area:frontend " } });
-    fireEvent.click(screen.getByLabelText("set area:frontend color #22c55e"));
+    await pickColor("Color of area:frontend", "#22c55e");
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
@@ -82,7 +91,7 @@ describe("Labels settings (T-713)", () => {
     const calls = stubFetch();
     await renderSection();
     fireEvent.click(screen.getByLabelText("edit label kind:bug"));
-    fireEvent.click(screen.getByLabelText("set kind:bug color #22c55e"));
+    await pickColor("Color of kind:bug", "#22c55e");
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
     expect(JSON.parse(writes(calls)[0]?.body ?? "{}")).toEqual({
@@ -108,6 +117,26 @@ describe("Labels settings (T-713)", () => {
       "area:web",
     );
     expect(writes(calls)).toEqual([]);
+  });
+
+  it("closes only the colour popover on Escape, keeping the draft open", async () => {
+    stubFetch();
+    await renderSection();
+    fireEvent.click(screen.getByLabelText("edit label area:web"));
+    fireEvent.change(screen.getByLabelText("Name"), {
+      target: { value: "area:frontend" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Color of area:frontend" }),
+    );
+    const swatch = await screen.findByRole("button", { name: "#22c55e" });
+    fireEvent.keyDown(swatch, { key: "Escape" });
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "#22c55e" })).toBeNull(),
+    );
+    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe(
+      "area:frontend",
+    );
   });
 
   it("previews the draft in the row's own chip", async () => {
@@ -138,7 +167,7 @@ describe("Labels settings (T-713)", () => {
     const calls = stubFetch();
     await renderSection();
     fireEvent.click(screen.getByLabelText("edit label area:web"));
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete…" }));
     expect(writes(calls)).toEqual([]);
     const dialog = await screen.findByRole("dialog");
     expect(dialog.textContent).toContain(
@@ -165,7 +194,7 @@ describe("Labels settings (T-713)", () => {
     });
 
     fireEvent.click(screen.getByRole("button", { name: /New label/ }));
-    fireEvent.click(screen.getByLabelText("set new label color #8b5cf6"));
+    await pickColor("Color of new label", "#8b5cf6");
     fireEvent.change(screen.getByLabelText("Name"), {
       target: { value: "upstream" },
     });
@@ -187,7 +216,18 @@ describe("Labels settings for a guest (T-788)", () => {
       viewer_role: "guest",
     } as Project);
     renderWithProviders(<LabelsSection slug="todou" />, client);
-    await screen.findByLabelText("edit label area:web");
+    await screen.findByRole("heading", { name: "Labels" });
     expect(calls.filter((c) => c.url.endsWith("/labels/usage"))).toEqual([]);
+  });
+});
+
+describe("Labels settings for a reporter (T-799)", () => {
+  it("lists the labels with nothing to open, create or delete", async () => {
+    stubFetch();
+    const view = await renderSection("reporter");
+    expect(view.container.textContent).toContain("area:web");
+    expect(screen.queryByLabelText("edit label area:web")).toBeNull();
+    expect(screen.queryByRole("button", { name: /New label/ })).toBeNull();
+    expect(view.container.querySelector("input, button")).toBeNull();
   });
 });

@@ -364,36 +364,44 @@ async function main() {
     };
 
     /**
-     * Picks a project generator on the appearance page the way a keyboard user
-     * does, and watches the project list open in another tab redraw.
+     * Picks a project generator on the appearance page with a click on its
+     * radio, and watches the project list open in another tab redraw.
      */
-    const liveSwitch = async (key, generator) => {
+    const liveSwitch = async (generator) => {
       const list = await open(LIST);
       const profile = await open(APPEARANCE);
       try {
         await evaluate(list, () => {
           window.__notReloaded = true;
         });
-        // `APPEARANCE` waits on no avatar, so the select may still be loading.
-        const selectDeadline = Date.now() + 15_000;
-        while (
-          !(await evaluate(profile, () => {
-            const select = document.getElementById("project-icon-fallback");
-            select?.focus();
-            return select !== null && document.activeElement === select;
-          }))
-        ) {
-          if (Date.now() > selectDeadline)
-            throw new Error(`${APPEARANCE.path}: no project generator select`);
+        // `APPEARANCE` waits on no avatar, so the radios may still be loading.
+        const radioDeadline = Date.now() + 15_000;
+        const radioAt = () =>
+          evaluate(
+            profile,
+            (id) => {
+              const radio = document.getElementById(id);
+              if (!radio) return null;
+              radio.scrollIntoView({ block: "center" });
+              const box = radio.getBoundingClientRect();
+              return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+            },
+            `project-icon-fallback-${generator}`,
+          );
+        let point = await radioAt();
+        while (!point) {
+          if (Date.now() > radioDeadline)
+            throw new Error(`${APPEARANCE.path}: no ${generator} radio`);
           await sleep(150);
+          point = await radioAt();
         }
-        for (const type of ["keyDown", "keyUp"]) {
-          await profile.send("Input.dispatchKeyEvent", {
+        for (const type of ["mousePressed", "mouseReleased"]) {
+          await profile.send("Input.dispatchMouseEvent", {
             type,
-            key,
-            code: `Key${key}`,
-            text: type === "keyDown" ? key : undefined,
-            windowsVirtualKeyCode: key.charCodeAt(0),
+            x: point.x,
+            y: point.y,
+            button: "left",
+            clickCount: 1,
           });
         }
         const failures = [];
@@ -504,7 +512,7 @@ async function main() {
         "wrong-generator",
       );
 
-      await liveSwitch("M", "monochrome_text");
+      await liveSwitch("monochrome_text");
       await grade("monochrome_text");
       await fault(
         "mono-unfit-red",
@@ -530,7 +538,7 @@ async function main() {
         { whiteText: true },
         "not-monochrome",
       );
-      await liveSwitch("C", "colorful_text");
+      await liveSwitch("colorful_text");
     } finally {
       await context.close();
     }

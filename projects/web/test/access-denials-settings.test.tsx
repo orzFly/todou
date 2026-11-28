@@ -51,23 +51,31 @@ describe("AccessDenialsSection", () => {
     expect(view.container.textContent).toBe("");
   });
 
-  it("names the agent, who declined, and what the record does not do", async () => {
+  it("names the agent and who declined it, under a heading and nothing else", async () => {
     const { view } = await renderSection([DENIAL]);
+    expect(
+      view.getByRole("heading", { level: 2, name: "Declined access requests" }),
+    ).toBeTruthy();
     expect(view.container.textContent).toContain("bot-one");
+    expect(view.container.textContent).toContain("Declined by");
     expect(view.container.textContent).toContain("alice");
-    // The one thing a reader of this page could get wrong: it is not a block.
-    expect(view.container.textContent).toContain("admin can still add them");
+    // T-799 dropped the paragraph: Allow again already is the way out.
+    expect(view.container.textContent).not.toContain("can still add them");
   });
 
-  // Cell by cell, and the two people carry different logins: whichever of
-  // the row's two chips loses its link, only that cell's list empties.
+  // Line by line, and the two people carry different logins: whichever of
+  // the row's two chips loses its link, only that line's list empties.
   it("links both the declined account and whoever declined it (T-391)", async () => {
     const { view } = await renderSection([DENIAL]);
-    const cells = [...view.container.querySelectorAll("tbody td")];
+    const cells = [
+      ...(view.container.querySelector("li > span")?.children ?? []),
+    ];
+    // The first line is the chip itself, so the line counts as well as what
+    // it holds.
     const hrefsIn = (cell: Element) =>
-      [...cell.querySelectorAll('a[href^="/users/"]')].map((a) =>
-        a.getAttribute("href"),
-      );
+      [cell, ...cell.querySelectorAll("*")]
+        .filter((el) => el.matches('a[href^="/users/"]'))
+        .map((a) => a.getAttribute("href"));
 
     expect(hrefsIn(cells[0] as Element)).toEqual(["/users/bot-one"]);
     expect(hrefsIn(cells[1] as Element)).toEqual(["/users/alice"]);

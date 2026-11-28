@@ -81,8 +81,10 @@ function expectControls() {
   const view = within(
     screen.getByRole("region", { name: "Projects for bot-one" }),
   );
-  const role = view.getByRole("combobox", { name: "role in Atlas Lab" });
-  const remove = view.getByRole("button", { name: "remove Atlas Lab" });
+  const role = view.getByRole("combobox", { name: "Role in Atlas Lab" });
+  const remove = view.getByRole("button", {
+    name: "Remove Bot One from Atlas Lab",
+  });
   expectVisible(role);
   expectVisible(remove);
   expect(isInaccessible(role)).toBe(false);

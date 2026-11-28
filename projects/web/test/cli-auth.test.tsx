@@ -33,6 +33,10 @@ function renderWithQuery(ui: ReactElement) {
   );
 }
 
+/** A radio of orz's RadioGroup is a `button role="radio"`, not an input. */
+const isChecked = (radio: HTMLElement) =>
+  radio.getAttribute("aria-checked") === "true";
+
 function withResolvers<T>() {
   const promiseConstructor = Promise as unknown as {
     withResolvers<U>(): {
@@ -226,10 +230,9 @@ describe("CliAuthCard", () => {
         deliver={deliver}
       />,
     );
-    expect(
-      (getByRole("radio", { name: "Agent 7 @bot-one" }) as HTMLInputElement)
-        .checked,
-    ).toBe(true);
+    expect(isChecked(getByRole("radio", { name: "Agent 7 @bot-one" }))).toBe(
+      true,
+    );
     expect(mint).not.toHaveBeenCalled();
 
     fireEvent.click(getByRole("button", { name: "Authorize" }));
@@ -280,10 +283,9 @@ describe("CliAuthCard", () => {
         deliver={() => {}}
       />,
     );
-    expect(
-      (getByRole("radio", { name: "Agent 8 @bot-two" }) as HTMLInputElement)
-        .checked,
-    ).toBe(true);
+    expect(isChecked(getByRole("radio", { name: "Agent 8 @bot-two" }))).toBe(
+      true,
+    );
     expect(queryByRole("radio", { name: "Agent 9 @old" })).toBeNull();
   });
 
@@ -348,9 +350,7 @@ describe("CliAuthCard", () => {
         deliver={deliver}
       />,
     );
-    expect(
-      (getByRole("radio", { name: "New agent" }) as HTMLInputElement).checked,
-    ).toBe(true);
+    expect(isChecked(getByRole("radio", { name: "New agent" }))).toBe(true);
     const button = getByRole("button", { name: "Create & authorize" });
     expect(button).toHaveProperty("disabled", true);
 
@@ -369,6 +369,33 @@ describe("CliAuthCard", () => {
       "cli @ test",
     );
     expect(readLastAgentId()).toBe(42);
+  });
+
+  it("asks who it is for as one radiogroup, the new agent's login on its row", () => {
+    const { getByRole } = renderWithQuery(
+      <CliAuthCard
+        request={request}
+        me={me}
+        agents={[agent(7, "bot-one")]}
+        onCancel={() => {}}
+        mint={vi.fn()}
+        deliver={() => {}}
+      />,
+    );
+    const group = getByRole("radiogroup", { name: "Authorize as" });
+    const radios = [...group.querySelectorAll('[role="radio"]')].map((r) =>
+      r.getAttribute("aria-label"),
+    );
+    expect(radios).toEqual(["Agent 7 @bot-one", "New agent", "Orz (yourself)"]);
+    const login = getByRole("textbox", { name: "New agent login" });
+    const row = getByRole("radio", { name: "New agent" }).closest("label");
+    expect(row?.contains(login)).toBe(true);
+    // Typing a login picks the row it sits on.
+    fireEvent.change(login, { target: { value: "review-bot" } });
+    expect(isChecked(getByRole("radio", { name: "New agent" }))).toBe(true);
+    expect(isChecked(getByRole("radio", { name: "Agent 7 @bot-one" }))).toBe(
+      false,
+    );
   });
 
   it("still allows authorizing yourself", async () => {
@@ -538,6 +565,27 @@ describe("CliAuthCodeCard", () => {
     expect(approve).not.toHaveBeenCalled();
   });
 
+  it("says a failed deny is a failed deny, not a token that was not issued", async () => {
+    const refuse = vi.fn().mockRejectedValue(new Error("request gone"));
+    const { getByRole, getByText, queryByText } = renderWithQuery(
+      <CliAuthCodeCard
+        request={request}
+        me={me}
+        agents={[agent(7, "bot-one")]}
+        approve={vi.fn()}
+        refuse={refuse}
+      />,
+    );
+    fireEvent.click(getByRole("button", { name: "Deny" }));
+    await waitFor(() =>
+      expect(
+        getByText("Could not deny the request: request gone"),
+      ).toBeTruthy(),
+    );
+    expect(queryByText(/Could not issue the token/)).toBeNull();
+    expect(getByRole("button", { name: "Authorize" })).toBeTruthy();
+  });
+
   it("surfaces a refused approval and stays on the form", async () => {
     const approve = vi.fn().mockRejectedValue(new Error("already taken"));
     const { getByRole, getByText } = renderWithQuery(
@@ -659,9 +707,9 @@ describe("CliAuthPage read failures", () => {
       if (entry === "code") page.client.setQueryData(requestKey, pageRequest);
       page.agentsRead.mockRejectedValue(httpError("agents unavailable", 500));
       const view = page.render();
-      expect(
-        await view.findByText(/Could not load your agents: agents unavailable/),
-      ).toBeTruthy();
+      expect(await view.findByText("Could not load your agents")).toBeTruthy();
+      // What failed is the title; the server's own words sit under it.
+      expect(view.getByText("agents unavailable")).toBeTruthy();
       expect(
         view.queryByText(
           /Couldn't refresh your agents|Couldn't refresh this request/,
@@ -679,9 +727,7 @@ describe("CliAuthPage read failures", () => {
             .disabled,
         ).toBe(true),
       );
-      expect(
-        view.getByText(/Could not load your agents: agents unavailable/),
-      ).toBeTruthy();
+      expect(view.getByText("Could not load your agents")).toBeTruthy();
       await act(async () => retry.resolve([agent(8, "bot-two")]));
       expect(await view.findByText(content)).toBeTruthy();
       expect(
@@ -767,9 +813,8 @@ describe("CliAuthPage read failures", () => {
     page.client.setQueryData(agentsQuery.queryKey, [agent(7, "bot-one")]);
     page.requestRead.mockRejectedValue(httpError("request unavailable", 500));
     const view = page.render();
-    expect(
-      await view.findByText(/Could not load this request: request unavailable/),
-    ).toBeTruthy();
+    expect(await view.findByText("Could not load this request")).toBeTruthy();
+    expect(view.getByText("request unavailable")).toBeTruthy();
     expect(
       view.queryByText(
         /Couldn't refresh this request|Couldn't refresh your agents/,
@@ -788,9 +833,7 @@ describe("CliAuthPage read failures", () => {
           .disabled,
       ).toBe(true),
     );
-    expect(
-      view.getByText(/Could not load this request: request unavailable/),
-    ).toBeTruthy();
+    expect(view.getByText("Could not load this request")).toBeTruthy();
     await act(async () => retry.resolve(pageRequest));
     expect(await view.findByText("AB3D-EFGH")).toBeTruthy();
     expect(view.getByText("cli @ bot-one")).toBeTruthy();

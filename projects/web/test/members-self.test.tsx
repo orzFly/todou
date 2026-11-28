@@ -54,10 +54,10 @@ describe("MembersSection on your own row", () => {
   it("disables both controls on your row and leaves the others alone", async () => {
     const view = await renderSection(ME);
     const mine = view.container.querySelector(
-      "button[aria-label='remove alice']",
+      "button[aria-label='Remove alice']",
     );
     const theirs = view.container.querySelector(
-      "button[aria-label='remove bob']",
+      "button[aria-label='Remove bob']",
     );
     expect(mine).not.toBeNull();
     expect(theirs).not.toBeNull();
@@ -88,7 +88,7 @@ describe("MembersSection on your own row", () => {
     // attached would satisfy the negative assertion on its own.
     fireEvent.click(
       view.container.querySelector(
-        "button[aria-label='remove bob']",
+        "button[aria-label='Remove bob']",
       ) as HTMLButtonElement,
     );
     await waitFor(() =>
@@ -101,7 +101,7 @@ describe("MembersSection on your own row", () => {
 
     fireEvent.click(
       view.container.querySelector(
-        "button[aria-label='remove alice']",
+        "button[aria-label='Remove alice']",
       ) as HTMLButtonElement,
     );
     await new Promise((resolve) => setTimeout(resolve, 50));

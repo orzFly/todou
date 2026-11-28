@@ -1,8 +1,12 @@
+import { FieldError } from "@orz/ui/components/field";
+import { GroupHeading } from "@orz/ui/components/group-heading";
 import { Input } from "@orz/ui/components/input";
+import { List, ListItem } from "@orz/ui/components/list";
+import { RadioGroup, RadioGroupItem } from "@orz/ui/components/radio-group";
 import type { Agent, Me } from "@todou/shared";
 import { LoginInput } from "@todou/shared";
 import { PlusIcon } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { displayNameOf } from "@/components/shared/user-chip.tsx";
 import { AVATAR_SLOT, UserOption } from "@/components/shared/user-picker.tsx";
 
@@ -109,8 +113,20 @@ export function useTargetSelection(
 
 export type TargetSelection = ReturnType<typeof useTargetSelection>;
 
-const rowClass =
-  "flex cursor-pointer items-center gap-3 px-3 py-2.5 hover:bg-muted/50 has-[:checked]:bg-muted";
+/** A selection as one radio value, and back. */
+const radioValue = (selection: Selection): string =>
+  selection === null
+    ? ""
+    : selection.kind === "agent"
+      ? `agent:${selection.id}`
+      : selection.kind;
+
+const selectionFor = (value: string): Selection =>
+  value === "me" || value === "new"
+    ? { kind: value }
+    : { kind: "agent", id: Number(value.slice("agent:".length)) };
+
+const ROW = "flex cursor-pointer items-center gap-3 px-3 py-2.5";
 
 export function AuthTargetFieldset({
   /** Left out where the viewer may not be the target at all (T-301). */
@@ -126,89 +142,111 @@ export function AuthTargetFieldset({
   allowNew?: boolean;
 }) {
   const { candidates, selection, setSelection, newLogin, setNewLogin } = picker;
+  const id = useId();
+  const headingId = `${id}-heading`;
+  const errorId = `${id}-error`;
+  const invalid =
+    selection?.kind === "new" && newLogin !== "" && !picker.newLoginValid;
   return (
-    // min-w-0: a fieldset's min-inline-size defaults to min-content, so a
-    // long name would widen the list past its card instead of truncating.
-    <fieldset className="min-w-0">
-      <legend className="mb-2 text-sm font-medium">{legend}</legend>
-      <div className="divide-y overflow-hidden rounded-lg border">
-        {candidates.map((agent) => (
-          <label key={agent.id} className={rowClass}>
-            <input
-              type="radio"
-              name="cli-auth-target"
-              className="accent-primary"
-              aria-label={`${displayNameOf(agent)} @${agent.login}`}
-              checked={selection?.kind === "agent" && selection.id === agent.id}
-              onChange={() => setSelection({ kind: "agent", id: agent.id })}
-            />
-            <span className="flex min-w-0 flex-1 items-center gap-2 text-sm">
-              {/* The badge only earns its place once `me` is in the list:
-                  otherwise every row is an agent (T-236). */}
-              <UserOption user={agent} badge={me !== undefined} />
-            </span>
-          </label>
-        ))}
-        {allowNew ? (
-          <label className={rowClass}>
-            <input
-              type="radio"
-              name="cli-auth-target"
-              className="accent-primary"
-              aria-label="New agent"
-              checked={selection?.kind === "new"}
-              onChange={() => setSelection({ kind: "new" })}
-            />
-            {/* The plus centred where the rows above have an avatar, and the
-                label where they have a name, so the list reads in columns. */}
-            <span className="flex items-center gap-2 text-sm whitespace-nowrap">
-              <span className={AVATAR_SLOT}>
-                <span className="flex w-5 justify-center">
-                  <PlusIcon
-                    className="size-4 text-muted-foreground"
-                    aria-hidden
-                  />
+    <div className="flex min-w-0 flex-col gap-2">
+      <GroupHeading asChild>
+        <h2 id={headingId}>{legend}</h2>
+      </GroupHeading>
+      <List purpose="listbox" framed>
+        <RadioGroup
+          value={radioValue(selection)}
+          onValueChange={(value) => setSelection(selectionFor(value))}
+          aria-labelledby={headingId}
+          // The rows stand apart by their own height and padding, as a list's
+          // rows do, rather than by the group's gap between bare radios.
+          className="gap-0 touch:gap-0 raymond:gap-0 raymond:touch:gap-0"
+        >
+          {candidates.map((agent) => (
+            <ListItem
+              key={agent.id}
+              asChild
+              selected={
+                selection?.kind === "agent" && selection.id === agent.id
+              }
+            >
+              <label className={ROW} htmlFor={`${id}-agent-${agent.id}`}>
+                <RadioGroupItem
+                  id={`${id}-agent-${agent.id}`}
+                  value={radioValue({ kind: "agent", id: agent.id })}
+                  aria-label={`${displayNameOf(agent)} @${agent.login}`}
+                />
+                <span className="flex min-w-0 flex-1 items-center gap-2">
+                  {/* The badge only earns its place once `me` is in the list:
+                      otherwise every row is an agent (T-236). */}
+                  <UserOption user={agent} badge={me !== undefined} />
                 </span>
-              </span>
-              New agent
-            </span>
-            <Input
-              value={newLogin}
-              onChange={(e) => {
-                setNewLogin(e.target.value);
-                setSelection({ kind: "new" });
-              }}
-              onFocus={() => setSelection({ kind: "new" })}
-              placeholder="agent-login"
-              aria-label="New agent login"
-              className="h-7 flex-1"
-              maxLength={64}
-            />
-          </label>
-        ) : null}
-        {me === undefined ? null : (
-          <label className={rowClass}>
-            <input
-              type="radio"
-              name="cli-auth-target"
-              className="accent-primary"
-              aria-label={`${displayNameOf(me)} (yourself)`}
-              checked={selection?.kind === "me"}
-              onChange={() => setSelection({ kind: "me" })}
-            />
-            <span className="flex min-w-0 flex-1 items-center gap-2 text-sm">
-              <UserOption user={me}>
-                <span className="ml-auto text-muted-foreground">yourself</span>
-              </UserOption>
-            </span>
-          </label>
-        )}
-      </div>
-      {selection?.kind === "new" && newLogin !== "" && !picker.newLoginValid ? (
-        <p className="mt-1.5 text-xs text-destructive">
+              </label>
+            </ListItem>
+          ))}
+          {allowNew ? (
+            <ListItem asChild selected={selection?.kind === "new"}>
+              <label className={ROW} htmlFor={`${id}-new`}>
+                <RadioGroupItem
+                  id={`${id}-new`}
+                  value="new"
+                  aria-label="New agent"
+                />
+                {/* The plus centred where the rows above have an avatar, and
+                    the label where they have a name, so the list reads in
+                    columns. */}
+                <span className="flex items-center gap-2 whitespace-nowrap">
+                  <span className={AVATAR_SLOT}>
+                    <span className="flex w-5 justify-center">
+                      <PlusIcon
+                        className="size-4 text-muted-foreground"
+                        aria-hidden
+                      />
+                    </span>
+                  </span>
+                  New agent
+                </span>
+                <Input
+                  value={newLogin}
+                  onChange={(e) => {
+                    setNewLogin(e.target.value);
+                    setSelection({ kind: "new" });
+                  }}
+                  onFocus={() => setSelection({ kind: "new" })}
+                  placeholder="agent-login"
+                  aria-label="New agent login"
+                  aria-invalid={invalid || undefined}
+                  aria-describedby={invalid ? errorId : undefined}
+                  className="h-7 min-w-0 flex-1"
+                  maxLength={64}
+                />
+              </label>
+            </ListItem>
+          ) : null}
+          {me === undefined ? null : (
+            <ListItem asChild selected={selection?.kind === "me"}>
+              <label className={ROW} htmlFor={`${id}-me`}>
+                <RadioGroupItem
+                  id={`${id}-me`}
+                  value="me"
+                  aria-label={`${displayNameOf(me)} (yourself)`}
+                />
+                <span className="flex min-w-0 flex-1 items-center gap-2">
+                  <UserOption user={me}>
+                    <span className="ml-auto text-muted-foreground">
+                      yourself
+                    </span>
+                  </UserOption>
+                </span>
+              </label>
+            </ListItem>
+          )}
+        </RadioGroup>
+      </List>
+      {invalid ? (
+        <FieldError id={errorId}>
           Logins are lowercase letters, digits, and dashes, not all digits.
-        </p>
+        </FieldError>
       ) : null}
-    </fieldset>
+    </div>
   );
 }

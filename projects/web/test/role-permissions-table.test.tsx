@@ -72,6 +72,34 @@ describe("the rendered table", () => {
     }
   });
 
+  // T-763: a group's name heads its own row, for the rows under it, rather
+  // than riding in the first of them.
+  it("heads each group of rows with a row of its own", () => {
+    const { container } = render(<RolePermissionsTable />);
+    const bodies = [...container.querySelectorAll("tbody")];
+    const names = [...new Set(DISPLAY_ROWS.map((row) => row.group))];
+    expect(bodies).toHaveLength(names.length);
+    // By selector: happy-dom has no `rows` or `cells` on table elements.
+    bodies.forEach((body, i) => {
+      const rows = body.querySelectorAll(":scope > tr");
+      const head = rows[0]?.querySelector(":scope > *");
+      expect(head?.tagName).toBe("TH");
+      expect(head?.getAttribute("scope")).toBe("rowgroup");
+      expect(head?.getAttribute("colspan")).toBe(
+        String(MEMBER_ROLES.length + 1),
+      );
+      expect(head?.textContent).toBe(names[i]);
+      expect(rows).toHaveLength(
+        1 + DISPLAY_ROWS.filter((row) => row.group === names[i]).length,
+      );
+    });
+    expect(
+      within(container)
+        .getByLabelText("Open a new issue · reader")
+        .parentElement?.querySelector(":scope > td")?.textContent,
+    ).toBe("Open a new issue");
+  });
+
   it("opens issues to a reporter but not to a reader", () => {
     const { container } = render(<RolePermissionsTable />);
     expect(cell(container, "Open a new issue", "reader")).toBe("—");

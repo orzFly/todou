@@ -304,17 +304,17 @@ describe("MembersSection add agent", () => {
     expect(JSON.parse(put?.body ?? "{}")).toEqual({ role: "writer" });
   });
 
-  it("draws the candidate's avatar exactly like the members table draws one", async () => {
+  it("draws the candidate's avatar exactly like the members list draws one", async () => {
     const { container } = await renderSection();
     fireEvent.click(screen.getByRole("button", { name: /add agent/i }));
     await waitFor(() => expect(screen.getByRole("listbox")).toBeTruthy());
 
-    const inTable = container.querySelector(
-      "[data-slot=table-cell] [data-slot=avatar]",
+    const inMembers = container.querySelector(
+      "[data-slot=list-item] [data-slot=avatar]",
     );
     const inList = options()[0].querySelector("[data-slot=avatar]");
-    expect(inTable).toBeTruthy();
+    expect(inMembers).toBeTruthy();
     expect(inList).toBeTruthy();
-    expect(inList?.className).toBe(inTable?.className);
+    expect(inList?.className).toBe(inMembers?.className);
   });
 });

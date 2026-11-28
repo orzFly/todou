@@ -142,8 +142,6 @@ const DECLARED: Readonly<Record<string, string>> = {
     "Closed client tabs: local Radix triggers emit browse/bulk/json; both parser lookups exclude browse before indexing the bulk/json parser table.",
   "projects/web/src/components/page-skeleton.tsx :: switch kind #1":
     "Closed router metadata: PagePending reads route staticData.pageSkeleton authored in this client, falling back to DEFAULT_KIND; it is not a server value.",
-  "projects/web/src/components/shared/agent-projects.tsx :: read ROLE_RANK[option] #1":
-    "Closed UI options: option comes from MemberRole.options. Current API role and ceiling are separately checked with roleRankOf; neither is the raw map key here.",
   "projects/web/src/components/shared/return-link.tsx :: read ARROW[back.scale] #1":
     "Closed client prop: BackScale is a local union and ARROW is a total Record of it; every render site writes the scale as a literal — nav inside NavBackControl, heading at issue-detail.tsx, compact at issue-return-row.tsx and spec-view.tsx. IssueReturnLink hands its own prop through unchanged on the no-origin arrow.",
   "projects/web/src/components/shared/return-link.tsx :: read ARROW[back.scale] #2":
@@ -210,10 +208,6 @@ const DECLARED: Readonly<Record<string, string>> = {
     "Closed options: Grain.options.map((grain) => ...) supplies this key; URL search grain is separately validated with Grain.safeParse/BurnQuery.safeParse.",
   "projects/web/src/pages/search.tsx :: read SYNTAX[key] #1":
     "Closed local keys: SyntaxHelp maps SEARCH_SCHEMA.keys, the schema's own literal key list, and SYNTAX is a total Record<SearchQualifier, …> over exactly those keys (search.test.tsx asserts the two lists are equal). No query or wire value indexes it.",
-  "projects/web/src/pages/project-settings.tsx :: read ROLE_RANK[role] #1":
-    "Closed UI options: role comes from ROLES = MemberRole.options and its filtered choices; API current role and owner ceiling are separately recognized with roleRankOf.",
-  "projects/web/src/pages/project-settings.tsx :: read ROLE_RANK[role] #2":
-    "Closed UI options: role comes from ROLES = MemberRole.options and its filtered choices; API current role and owner ceiling are separately recognized with roleRankOf.",
   "projects/cli/src/config.ts :: mapping doc #1":
     "Configuration dictionary: saveCliConfig JSON-clones CliConfig, iterates Object.values(doc.servers ?? {}) to delete empty tokens/instead_of properties, then serializes doc with stringify. No enum discriminator indexes this object.",
   "projects/server/src/services/insights-settings.ts :: mapping nextRoles #1":
@@ -355,7 +349,7 @@ describe("repository enum fallback source guard", () => {
     ]);
   });
 
-  it("preserves the measured 5db8c5c sites and 79 provenance declarations", () => {
+  it("preserves the measured 5db8c5c sites and 76 provenance declarations", () => {
     // The previously quoted 85 was not the current baseline. Freeze identities,
     // not the final total: new audited sites may be added without hiding losses.
     // One site fewer than the census recorded because T-512 deleted
@@ -364,11 +358,13 @@ describe("repository enum fallback source guard", () => {
     // Thirteen sites and seven declarations fewer because T-796 moved the
     // search syntax to @orz/query: the hand-written parser's key and value
     // tables went from shared, and the web box's own highlighter and
-    // completion sources went with QueryBox taking their place. The revision
-    // stays at the commit the census was measured on.
+    // completion sources went with QueryBox taking their place. Three of
+    // each fewer because T-799 put every role control on RolePicker, which
+    // reads ranks through roleRankOf. The revision stays at the commit the
+    // census was measured on.
     expect(baseline.revision).toBe("5db8c5c");
-    expect(baseline.sites).toHaveLength(162);
-    expect(baseline.declared).toHaveLength(79);
+    expect(baseline.sites).toHaveLength(159);
+    expect(baseline.declared).toHaveLength(76);
     const sites = new Map(scanSources(sources).map((site) => [site.id, site]));
     expect(
       baseline.sites.map(({ id }) => {

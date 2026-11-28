@@ -1,6 +1,19 @@
 import { type ChangeEvent, type CompositionEvent, useRef } from "react";
 
 /**
+ * Spread beside `useComposedInput` on a field that takes a slug, a login, a
+ * prefix or a URL. No attribute turns an input method off — `inputmode` has
+ * no Latin-only value, `ime-mode` is Firefox's and deprecated — so these are
+ * all a phone keyboard can be told (T-799#comment-16422). `autoCapitalize`
+ * is the caller's: "characters" for a prefix, "none" for the rest.
+ */
+export const VERBATIM_FIELD = {
+  autoComplete: "off",
+  autoCorrect: "off",
+  spellCheck: false,
+} as const;
+
+/**
  * Normalizes a controlled input per keystroke, except while an IME composes:
  * a rewritten value is written back into the DOM, which ends the composition
  * and duplicates or scrambles the letters.

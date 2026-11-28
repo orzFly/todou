@@ -1,3 +1,4 @@
+import { hasUnsavedWork } from "@orz/ui/lib/unsaved-guard";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { Project } from "@todou/shared";
@@ -11,13 +12,14 @@ const PROJECT: Project = {
   name: "todou",
   description: "The tracker itself.",
   created_at: "2026-08-01T00:00:00.000Z",
+  viewer_role: "admin",
 };
 
-function renderSection() {
+function renderSection(project: Project = PROJECT) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  client.setQueryData(projectQuery("todou").queryKey, PROJECT);
+  client.setQueryData(projectQuery("todou").queryKey, project);
   return render(
     <QueryClientProvider client={client}>
       <ProjectSection slug="todou" />
@@ -93,6 +95,30 @@ describe("ProjectSection", () => {
     expect(save.disabled).toBe(true);
 
     fireEvent.click(save);
-    expect(calls).toEqual([]);
+    // The icon editor reads the reference directory; nothing is written.
+    expect(calls.filter((c) => (c.method ?? "GET") !== "GET")).toEqual([]);
+  });
+
+  it("leaves the page guarded while an edit is unsaved, and not once it is", async () => {
+    stubFetch();
+    const view = renderSection();
+    expect(hasUnsavedWork()).toBe(false);
+    fireEvent.change(screen.getByLabelText("Description"), {
+      target: { value: "Potatoes, mostly." },
+    });
+    expect(hasUnsavedWork()).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(hasUnsavedWork()).toBe(false));
+    view.unmount();
+  });
+
+  it("shows a writer the name and description as text, with nothing to press", () => {
+    stubFetch();
+    const view = renderSection({ ...PROJECT, viewer_role: "writer" });
+    expect(screen.getByText("todou")).toBeTruthy();
+    expect(screen.getByText("The tracker itself.")).toBeTruthy();
+    expect(view.container.querySelector("input, textarea")).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByRole("switch")).toBeNull();
   });
 });

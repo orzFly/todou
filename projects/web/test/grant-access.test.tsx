@@ -6,6 +6,7 @@ import type {
   Project,
   ReferenceDirectory,
 } from "@todou/shared";
+import { Toaster } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   agentsQuery,
@@ -267,9 +268,12 @@ describe("the access page as an admin of the target", () => {
     stubFetch();
     renderCard({ targets: ["mine"], login: "bot", uid: 5 });
     expect(await screen.findByText("Mine")).toBeTruthy();
-    expect(await screen.findByLabelText("role in mine")).not.toBeNull();
+    expect(await screen.findByLabelText("Role in Mine")).not.toBeNull();
     expect(screen.getByRole("button", { name: "Decline" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Add to project" })).toBeTruthy();
+    // The button says who goes where, so the one press is not a guess.
+    expect(
+      screen.getByRole("button", { name: "Add Agent 5 to Mine" }),
+    ).toBeTruthy();
   });
 
   it("draws the project icon beside the target's name", async () => {
@@ -297,10 +301,12 @@ describe("the access page as an admin of the target", () => {
 
     fireEvent.click(await screen.findByLabelText("Agent 6 @other"));
     // Agent 6 is no member of `mine`, so the row falls back to the default.
-    const role = await screen.findByLabelText("role in mine");
+    const role = await screen.findByLabelText("Role in Mine");
     expect(role).not.toBeNull();
     await waitFor(() => expect(role.textContent).toContain("writer"));
-    fireEvent.click(screen.getByRole("button", { name: "Add to project" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Add Agent 6 to Mine" }),
+    );
     await waitFor(() =>
       expect(calls.some((c) => c.method === "PUT")).toBe(true),
     );
@@ -321,12 +327,46 @@ describe("the access page as an admin of the target", () => {
     );
   });
 
+  it("undoes a decline from its toast, allowing the same agent here again", async () => {
+    const calls = stubFetch();
+    renderWithProviders(
+      <>
+        <GrantAccessCard
+          search={{ targets: ["mine"], login: "bot", uid: 41 }}
+          reason={null}
+          me={me}
+          agents={[agent(5, "bot")]}
+          projects={PROJECTS}
+          directory={DIRECTORY}
+        />
+        <Toaster />
+      </>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Decline" }));
+    expect(
+      await screen.findByText(
+        "Declined — the CLI will stop offering this link",
+      ),
+    ).toBeTruthy();
+    expect(calls.some((c) => c.method === "DELETE")).toBe(false);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    await waitFor(() =>
+      expect(calls.some((c) => c.method === "DELETE")).toBe(true),
+    );
+    expect(
+      calls.filter((c) => c.method === "DELETE").map((c) => c.url),
+    ).toEqual([
+      expect.stringContaining("/api/projects/mine/access-denials/41"),
+    ]);
+  });
+
   it("starts the role at what that account already holds", async () => {
     stubFetch();
     // `bot` is a reader of `mine`; this is the 403 path, where the point is
     // to raise a role rather than to add a member.
     renderCard({ targets: ["mine"], login: "bot", uid: 5 });
-    const role = await screen.findByLabelText("role in mine");
+    const role = await screen.findByLabelText("Role in Mine");
     expect(role).not.toBeNull();
     await waitFor(() => expect(role.textContent).toContain("reader"));
   });
@@ -347,7 +387,9 @@ describe("who the access page may grant to", () => {
     const calls = stubFetch();
     renderCard({ targets: ["mine"], login: "alice", uid: 1 });
     // The sole agent is preselected, so the grant is one click away.
-    const add = await screen.findByRole("button", { name: "Add to project" });
+    const add = await screen.findByRole("button", {
+      name: "Add Agent 5 to Mine",
+    });
     await waitFor(() => expect(add.hasAttribute("disabled")).toBe(false));
     fireEvent.click(add);
     await waitFor(() =>
@@ -415,9 +457,9 @@ describe("the access page on an ambiguous target", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "mine" }));
     expect(
-      await screen.findByRole("button", { name: "Add to project" }),
+      await screen.findByRole("button", { name: "Add Agent 5 to Mine" }),
     ).toBeTruthy();
-    expect(await screen.findByLabelText("role in mine")).not.toBeNull();
+    expect(await screen.findByLabelText("Role in Mine")).not.toBeNull();
   });
 
   it("draws each candidate project's icon inside its button", async () => {
@@ -457,7 +499,7 @@ describe("the access page without admin of the target", () => {
     expect(await screen.findByText("keeper")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Decline" })).toBeTruthy();
     // No role to set, and nothing to add: the grant half is absent entirely.
-    expect(screen.queryByLabelText("role in theirs")).toBeNull();
+    expect(screen.queryByLabelText("Role in Theirs")).toBeNull();
     expect(screen.queryByRole("button", { name: "Add to project" })).toBeNull();
   });
 
@@ -610,7 +652,9 @@ describe("GrantAccessPage · saved core data", () => {
       await screen.findByRole("checkbox", { name: "include mine" }),
     ).toBeTruthy();
     expect(screen.getByText("Mine")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Add to project" })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Add Agent 5 to Mine" }),
+    ).toBeTruthy();
     expect(getMembers).toHaveBeenCalledWith("mine");
 
     getProjects.mockRejectedValueOnce(
@@ -678,7 +722,9 @@ describe("GrantAccessPage · saved core data", () => {
         "error",
       );
     });
-    await screen.findByText("Could not load your projects: projects forbidden");
+    await screen.findByText("Could not load your projects");
+    // What failed is the title; the server's own words sit under it.
+    expect(screen.getByText("projects forbidden")).toBeTruthy();
     expect(screen.queryByText("Mine")).toBeNull();
     expect(screen.queryByText(/Couldn't refresh your projects/)).toBeNull();
   });
@@ -690,10 +736,9 @@ describe("GrantAccessPage · saved core data", () => {
       }),
     });
     expect(
-      await screen.findByText(
-        /Could not load your projects: projects unavailable/,
-      ),
+      await screen.findByText("Could not load your projects"),
     ).toBeTruthy();
+    expect(screen.getByText("projects unavailable")).toBeTruthy();
     expect(screen.queryByText("Mine")).toBeNull();
 
     const recovered = withResolvers<Project[]>();
@@ -705,9 +750,7 @@ describe("GrantAccessPage · saved core data", () => {
           .disabled,
       ).toBe(true),
     );
-    expect(
-      screen.getByText(/Could not load your projects: projects unavailable/),
-    ).toBeTruthy();
+    expect(screen.getByText("Could not load your projects")).toBeTruthy();
     await act(async () => {
       recovered.resolve(
         PAGE_PROJECTS.map((project) =>
@@ -762,7 +805,9 @@ describe("GrantAccessPage · saved core data", () => {
     );
     expect(getMembers).toHaveBeenCalledWith("mine");
     await waitFor(() => expect(screen.getByText("Mine")).toBeTruthy());
-    expect(screen.getByRole("button", { name: "Add to project" })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Add Agent 5 to Mine" }),
+    ).toBeTruthy();
     expect(screen.queryByText(/Could not load your projects/)).toBeNull();
     expect(screen.queryByText(/Couldn't refresh your projects/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();

@@ -1,27 +1,23 @@
-import {
-  type Announcements,
-  closestCenter,
-  DndContext,
-  type DragEndEvent,
-  KeyboardSensor,
-  PointerSensor,
-  type UniqueIdentifier,
-  useSensor,
-  useSensors,
-} from "@dnd-kit/core";
-import {
-  SortableContext,
-  sortableKeyboardCoordinates,
-  useSortable,
-  verticalListSortingStrategy,
-} from "@dnd-kit/sortable";
 import { cn } from "@orz/ui";
+import { Badge } from "@orz/ui/components/badge";
 import { Button } from "@orz/ui/components/button";
 import { Checkbox } from "@orz/ui/components/checkbox";
+import { ColorPickerPopover } from "@orz/ui/components/color-picker";
 import { ConfirmDialog } from "@orz/ui/components/confirm-dialog";
+import { InfoPopover } from "@orz/ui/components/info-popover";
 import { Input } from "@orz/ui/components/input";
 import { Label } from "@orz/ui/components/label";
+import { List, ListItem } from "@orz/ui/components/list";
+import { RadioGroup, RadioGroupItem } from "@orz/ui/components/radio-group";
 import {
+  Reorder,
+  ReorderButtons,
+  ReorderHandle,
+  ReorderItem,
+} from "@orz/ui/components/reorder";
+import { useDirtySource } from "@orz/ui/lib/unsaved-guard";
+import {
+  notifyManager,
   useMutation,
   useQuery,
   useQueryClient,
@@ -38,14 +34,8 @@ import {
   type StatusUsage,
   TodouError,
 } from "@todou/shared";
-import {
-  ChevronDownIcon,
-  GripVerticalIcon,
-  PlusIcon,
-  Trash2Icon,
-  XIcon,
-} from "lucide-react";
-import { type CSSProperties, type ReactNode, useState } from "react";
+import { ChevronDownIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
+import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { insightsSettingsQuery, invalidateInsights } from "@/api/insights.ts";
 import {
@@ -56,10 +46,10 @@ import {
   useCan,
 } from "@/api/queries.ts";
 import { StatusPill } from "@/components/issue/status-pill.tsx";
-import { ColorSwatches } from "@/components/settings/color-swatches.tsx";
-import { labelColorFor } from "@/lib/labels.ts";
+import { labelColorFor, PRESET_COLORS } from "@/lib/labels.ts";
 import {
   arrangementOf,
+  canPlace,
   drawLine,
   type Item,
   itemId,
@@ -89,11 +79,15 @@ const ROLE_LABELS: Record<Role, string> = {
 
 const isRole = (role: string): role is Role => Role.safeParse(role).success;
 
-const sortableId = (id: UniqueIdentifier) =>
-  id === LINE_ID ? LINE_ID : Number(id);
+/** The handle, the body and the trailing buttons sit in the same columns on every row and on the line. */
+const ROW = "flex items-center gap-1.5 pr-1.5 pl-1";
 
-const translate = (t: { x: number; y: number } | null) =>
-  t ? `translate3d(${Math.round(t.x)}px, ${Math.round(t.y)}px, 0)` : undefined;
+type OrderVars = {
+  slug: string;
+  input: StatusOrderInput;
+  /** The status the line stood above, when this write takes the line away. */
+  removedLine?: number;
+};
 
 /**
  * One list for everything read off the status set (T-712): its order, the
@@ -135,8 +129,7 @@ export function StatusesSection({ slug }: { slug: string }) {
   };
 
   const reorder = useMutation({
-    mutationFn: (vars: { slug: string; input: StatusOrderInput }) =>
-      api.reorderStatuses(vars.slug, vars.input),
+    mutationFn: (vars: OrderVars) => api.reorderStatuses(vars.slug, vars.input),
     onMutate: async (vars) => {
       const statusesKey = statusesQuery(vars.slug).queryKey;
       const projectKey = projectQuery(vars.slug).queryKey;
@@ -148,34 +141,53 @@ export function StatusesSection({ slug }: { slug: string }) {
         statuses: queryClient.getQueryData(statusesKey),
         project: queryClient.getQueryData(projectKey),
       };
-      queryClient.setQueryData(statusesKey, (rows) => {
-        if (!rows) return rows;
-        const map = new Map(rows.map((row) => [row.id, row]));
-        return vars.input.ids.flatMap((id, position) => {
-          const row = map.get(id);
-          return row ? [{ ...row, position }] : [];
+      // One render for both: the list is drawn from the two together, and
+      // `Reorder` finishes a move only when the order it asked for shows up,
+      // so a render with the rows moved and the line not yet would drop it.
+      notifyManager.batch(() => {
+        queryClient.setQueryData(statusesKey, (rows) => {
+          if (!rows) return rows;
+          const map = new Map(rows.map((row) => [row.id, row]));
+          return vars.input.ids.flatMap((id, position) => {
+            const row = map.get(id);
+            return row ? [{ ...row, position }] : [];
+          });
         });
+        if (vars.input.block_clear_status_id !== undefined) {
+          const line = vars.input.block_clear_status_id;
+          queryClient.setQueryData(projectKey, (p) =>
+            p ? { ...p, block_clear_status_id: line } : p,
+          );
+        }
       });
-      if (vars.input.block_clear_status_id !== undefined) {
-        const line = vars.input.block_clear_status_id;
-        queryClient.setQueryData(projectKey, (p) =>
-          p ? { ...p, block_clear_status_id: line } : p,
-        );
-      }
       return previous;
     },
     onError: (error, vars, previous) => {
       if (previous) {
-        queryClient.setQueryData(
-          statusesQuery(vars.slug).queryKey,
-          previous.statuses,
-        );
-        queryClient.setQueryData(
-          projectQuery(vars.slug).queryKey,
-          previous.project,
-        );
+        notifyManager.batch(() => {
+          queryClient.setQueryData(
+            statusesQuery(vars.slug).queryKey,
+            previous.statuses,
+          );
+          queryClient.setQueryData(
+            projectQuery(vars.slug).queryKey,
+            previous.project,
+          );
+        });
       }
       toast.error(error.message);
+    },
+    // Here rather than in a `mutate()` callback, which TanStack calls only
+    // while the page is still mounted: the Undo is owed either way.
+    onSuccess: (_data, vars) => {
+      const line = vars.removedLine;
+      if (line === undefined) return;
+      toast("Block clear line removed", {
+        action: {
+          label: "Undo",
+          onClick: () => restoreLine(vars.slug, line),
+        },
+      });
     },
     onSettled: (_data, _error, vars) => {
       queryClient.invalidateQueries({
@@ -187,6 +199,16 @@ export function StatusesSection({ slug }: { slug: string }) {
       invalidateBlocks();
     },
   });
+
+  /** The line back above the status it stood above, in today's order. */
+  function restoreLine(slug: string, line: number) {
+    const rows = queryClient.getQueryData(statusesQuery(slug).queryKey);
+    if (!rows?.some((row) => row.id === line)) return;
+    reorder.mutate({
+      slug,
+      input: { ids: rows.map((row) => row.id), block_clear_status_id: line },
+    });
+  }
 
   const afterWrite = (slug: string) => {
     queryClient.invalidateQueries({ queryKey: statusesQuery(slug).queryKey });
@@ -262,11 +284,11 @@ export function StatusesSection({ slug }: { slug: string }) {
     },
   });
 
-  function sendOrder(next: Item[]) {
+  function sendOrder(next: Item[], removedLine?: number) {
     const input = orderRequest(next);
     const sameOrder = input.ids.every((id, i) => statuses.data[i]?.id === id);
     if (sameOrder && input.block_clear_status_id === lineStatusId) return;
-    reorder.mutate({ slug, input });
+    reorder.mutate({ slug, input, removedLine });
   }
 
   function savedDraft(status: Status): Draft {
@@ -311,158 +333,140 @@ export function StatusesSection({ slug }: { slug: string }) {
     };
   };
 
-  const sensors = useSensors(
-    // A click on a grip is not a drag; the row scrolls normally on touch
-    // because only the grip is `touch-action: none`.
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates,
-    }),
-  );
+  const openStatus = typeof open === "number" ? byId.get(open) : undefined;
+  const openDirty =
+    openStatus !== undefined &&
+    draft !== null &&
+    !sameDraft(draft, savedDraft(openStatus));
+  const newDirty =
+    open === "new" &&
+    draft !== null &&
+    (draft.name.trim() !== "" ||
+      draft.category !== "open" ||
+      colorPicked ||
+      rolePicked);
+  useDirtySource(() => openDirty || newDirty);
 
   const statusCount = statuses.data.length;
-  const nameOf = (id: UniqueIdentifier) =>
-    id === LINE_ID
-      ? "The block clear line"
-      : (byId.get(Number(id))?.name ?? "");
-  function describe(active: UniqueIdentifier, over: UniqueIdentifier | null) {
-    const next =
-      over === null ? items : move(items, sortableId(active), sortableId(over));
-    if (active === LINE_ID) {
-      const at = byId.get(lineStatusOf(next) ?? -1);
+  /** What a screen reader hears once a move has landed, read off the new order. */
+  function moved(index: number): string {
+    const item = items[index];
+    if (item === undefined) return "";
+    if (item.kind === "line") {
+      const at = byId.get(lineStatusOf(items) ?? -1);
       return at ? `Blocks now clear from ${at.name} down.` : "";
     }
-    const rows = next.filter((item) => item.kind === "status");
-    const index = rows.findIndex((item) => itemId(item) === active);
-    const line = next.findIndex((item) => item.kind === "line");
-    const self = next.findIndex((item) => itemId(item) === active);
-    const status = byId.get(Number(active));
-    const clears = line >= 0 ? self > line : status?.category === "closed";
-    return `${status?.name}, position ${index + 1} of ${statusCount}${clears ? ", clears blocks" : ""}.`;
-  }
-  const announcements: Announcements = {
-    onDragStart: ({ active }) => `Picked up ${nameOf(active.id)}.`,
-    onDragOver: ({ active, over }) =>
-      over ? describe(active.id, over.id) : undefined,
-    onDragEnd: ({ active, over }) =>
-      over ? describe(active.id, over.id) : undefined,
-    onDragCancel: ({ active }) =>
-      `${nameOf(active.id)} was put back where it was.`,
-  };
-
-  function onDragEnd({ active, over }: DragEndEvent) {
-    if (!over || active.id === over.id) return;
-    sendOrder(move(items, sortableId(active.id), sortableId(over.id)));
+    const status = byId.get(item.id);
+    const position = items.filter((i) => i.kind === "status").indexOf(item) + 1;
+    const line = items.findIndex((i) => i.kind === "line");
+    const clears = line >= 0 ? index > line : status?.category === "closed";
+    return `${status?.name}, position ${position} of ${statusCount}${clears ? ", clears blocks" : ""}.`;
   }
 
   const firstStatus = statuses.data[0];
   const deletingStatus = deleting;
 
+  const rows = items.map((item) => {
+    if (item.kind === "line") {
+      return (
+        <ClearLine
+          key={LINE_ID}
+          canManage={canManage}
+          onRemove={() =>
+            sendOrder(
+              items.filter((i) => i.kind !== "line"),
+              lineStatusOf(items) ?? undefined,
+            )
+          }
+        />
+      );
+    }
+    const status = byId.get(item.id) as Status;
+    const isOpen = open === status.id;
+    const saved = savedDraft(status);
+    const dirty = isOpen && openDirty;
+    return (
+      <StatusRow
+        key={status.id}
+        slug={slug}
+        status={status}
+        shown={isOpen && draft ? draft : saved}
+        isOpen={isOpen}
+        uses={usageById.get(status.id)}
+        canManage={canManage}
+        onToggle={() => toggle(status)}
+      >
+        {isOpen && draft && (
+          <StatusEditor
+            draft={draft}
+            saved={saved}
+            firstStatus={firstStatus}
+            onDraft={setDraft}
+            submitLabel="Save"
+            canSubmit={draft.name.trim() !== "" && dirty}
+            pending={save.isPending}
+            onCancel={() => setOpen(null)}
+            deleteBlock={deleteBlock(
+              slug,
+              status,
+              usageById.get(status.id),
+              lineStatusId,
+            )}
+            onDelete={() => setDeleting(status)}
+            onSubmit={() => {
+              const name = draft.name.trim();
+              const patch: StatusUpdateInput = {
+                ...(name !== status.name && { name }),
+                ...(draft.category !== saved.category && {
+                  category: draft.category,
+                }),
+                ...(draft.color !== status.color && {
+                  color: draft.color,
+                }),
+                ...(draft.isDefault !== status.is_default && {
+                  is_default: draft.isDefault,
+                }),
+              };
+              save.mutate({
+                slug,
+                id: status.id,
+                patch: Object.keys(patch).length > 0 ? patch : null,
+                role:
+                  draft.role !== saved.role && isRole(draft.role)
+                    ? draft.role
+                    : null,
+              });
+            }}
+          />
+        )}
+      </StatusRow>
+    );
+  });
+
   return (
-    <section className="space-y-3">
+    <section className="space-y-4">
       <div className="flex min-h-8 items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold">Statuses</h2>
+        <h1 className="font-heading text-title font-semibold">Statuses</h1>
         {canManage && open !== "new" && (
           <Button variant="outline" onClick={startNew}>
-            <PlusIcon className="size-3.5" /> New status
+            <PlusIcon /> New status
           </Button>
         )}
       </div>
-      <DndContext
-        sensors={sensors}
-        collisionDetection={closestCenter}
-        accessibility={{ announcements }}
-        onDragEnd={onDragEnd}
-      >
-        <SortableContext
-          items={items.map(itemId)}
-          strategy={verticalListSortingStrategy}
-        >
-          <div className="@container divide-y overflow-hidden rounded-lg border">
-            {items.map((item) => {
-              if (item.kind === "line") {
-                return (
-                  <ClearLine
-                    key={LINE_ID}
-                    canManage={canManage}
-                    onRemove={() =>
-                      sendOrder(items.filter((i) => i.kind !== "line"))
-                    }
-                  />
-                );
-              }
-              const status = byId.get(item.id) as Status;
-              const isOpen = open === status.id;
-              const saved = savedDraft(status);
-              const dirty =
-                isOpen && draft !== null && !sameDraft(draft, saved);
-              return (
-                <StatusRow
-                  key={status.id}
-                  slug={slug}
-                  status={status}
-                  shown={isOpen && draft ? draft : saved}
-                  isOpen={isOpen}
-                  uses={usageById.get(status.id)}
-                  canManage={canManage}
-                  dragDisabled={dirty}
-                  onToggle={() => toggle(status)}
-                >
-                  {isOpen && draft && (
-                    <StatusEditor
-                      draft={draft}
-                      saved={saved}
-                      firstStatus={firstStatus}
-                      onDraft={setDraft}
-                      submitLabel="Save"
-                      canSubmit={draft.name.trim() !== "" && dirty}
-                      pending={save.isPending}
-                      onCancel={() => setOpen(null)}
-                      deleteBlock={deleteBlock(
-                        slug,
-                        status,
-                        usageById.get(status.id),
-                        lineStatusId,
-                      )}
-                      onDelete={() => setDeleting(status)}
-                      onSubmit={() => {
-                        const name = draft.name.trim();
-                        const patch: StatusUpdateInput = {
-                          ...(name !== status.name && { name }),
-                          ...(draft.category !== saved.category && {
-                            category: draft.category,
-                          }),
-                          ...(draft.color !== status.color && {
-                            color: draft.color,
-                          }),
-                          ...(draft.isDefault !== status.is_default && {
-                            is_default: draft.isDefault,
-                          }),
-                        };
-                        save.mutate({
-                          slug,
-                          id: status.id,
-                          patch: Object.keys(patch).length > 0 ? patch : null,
-                          role:
-                            draft.role !== saved.role && isRole(draft.role)
-                              ? draft.role
-                              : null,
-                        });
-                      }}
-                    />
-                  )}
-                </StatusRow>
-              );
-            })}
-            {open === "new" && draft && (
-              <div className="bg-muted/45">
-                <div className="flex min-h-11 items-center pr-2 pl-3">
+      <List purpose="collection" framed className="@container">
+        {open === "new" && draft && (
+          <ul>
+            <ListItem asChild>
+              {/* Its own list above the ordered one, which `Reorder` owns
+                  whole; the rule the rows draw between them it draws itself. */}
+              <li className="border-b bg-muted/45">
+                <div className={cn(ROW, "min-h-row py-1 pl-3")}>
                   {draft.name.trim() ? (
                     <StatusPill
                       status={{ name: draft.name.trim(), color: draft.color }}
                     />
                   ) : (
-                    <span className="text-sm text-muted-foreground">
+                    <span className="text-ui text-muted-foreground">
                       New status
                     </span>
                   )}
@@ -498,11 +502,25 @@ export function StatusesSection({ slug }: { slug: string }) {
                     });
                   }}
                 />
-              </div>
-            )}
-          </div>
-        </SortableContext>
-      </DndContext>
+              </li>
+            </ListItem>
+          </ul>
+        )}
+        {canManage ? (
+          <Reorder
+            items={items.map(itemId)}
+            onMove={(step) => sendOrder(move(items, step))}
+            canMove={(id) => !(openDirty && id === String(open))}
+            canDrop={(id, to) => canPlace(items, id, to)}
+            labels={{ moved: (_name, position) => moved(position - 1) }}
+            asChild
+          >
+            <ul>{rows}</ul>
+          </Reorder>
+        ) : (
+          <ul>{rows}</ul>
+        )}
+      </List>
       {lineStatusId === null && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
           <span>Blocks clear at any closed status.</span>
@@ -618,7 +636,6 @@ function StatusRow({
   isOpen,
   uses,
   canManage,
-  dragDisabled,
   onToggle,
   children,
 }: {
@@ -629,116 +646,87 @@ function StatusRow({
   isOpen: boolean;
   uses: StatusUsage | undefined;
   canManage: boolean;
-  dragDisabled: boolean;
   onToggle: () => void;
   children: ReactNode;
 }) {
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    setActivatorNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({ id: status.id, disabled: !canManage || dragDisabled });
-  const style: CSSProperties = { transform: translate(transform), transition };
   const pillName = shown.name.trim() || status.name;
   const tags = exceptionText(shown.category, shown.role);
 
   const body = (
     <>
       <StatusPill status={{ name: pillName, color: shown.color }} />
-      {shown.isDefault && (
-        <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">
-          default
-        </span>
-      )}
-      {tags && <span className="text-sm text-muted-foreground">{tags}</span>}
+      {shown.isDefault && <Badge variant="outline">default</Badge>}
+      {tags && <span className="text-ui-sm text-muted-foreground">{tags}</span>}
     </>
   );
   const bodyClass =
-    "flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 self-stretch py-2 text-left";
+    "flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 self-stretch py-1 text-left";
+  const count = uses && (
+    <Link
+      {...issuesLink(slug, status.id)}
+      className={cn(countLinkClass, "px-1 text-ui-sm text-muted-foreground")}
+    >
+      {plural(uses.issues, "issue")}
+    </Link>
+  );
+
+  if (!canManage) {
+    return (
+      <ListItem asChild>
+        <li className={cn(ROW, "min-h-row pl-3")}>
+          <div className={bodyClass}>{body}</div>
+          {count}
+        </li>
+      </ListItem>
+    );
+  }
 
   return (
-    <div
-      ref={setNodeRef}
-      style={style}
-      className={cn(
-        isOpen ? "bg-muted/45" : "bg-background",
-        isDragging && "relative z-10 shadow-lg",
-      )}
-    >
-      <div
-        className={cn(
-          "flex min-h-11 items-center gap-1 pr-2",
-          canManage ? "pl-0.5 sm:pl-1.5" : "pl-3",
-          canManage && !isOpen && "hover:bg-muted/60",
-        )}
-      >
-        {canManage && (
-          <button
-            ref={setActivatorNodeRef}
-            type="button"
-            {...attributes}
-            {...listeners}
-            aria-label={`Move ${status.name}`}
-            disabled={dragDisabled}
-            className="flex h-10 w-9 shrink-0 cursor-grab touch-none items-center justify-center rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-default disabled:opacity-40 sm:h-8 sm:w-7"
-          >
-            <GripVerticalIcon className="size-4" />
-          </button>
-        )}
-        {canManage ? (
-          <button
-            type="button"
-            aria-expanded={isOpen}
-            aria-label={`edit status ${status.name}`}
-            className={cn(
-              bodyClass,
-              "cursor-pointer rounded-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-            )}
-            onClick={onToggle}
-          >
-            {body}
-          </button>
-        ) : (
-          <div className={bodyClass}>{body}</div>
-        )}
-        {uses && (
-          <Link
-            {...issuesLink(slug, status.id)}
-            className={cn(countLinkClass, "pl-2 text-sm text-muted-foreground")}
-          >
-            {plural(uses.issues, "issue")}
-          </Link>
-        )}
-        {canManage && (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            tabIndex={-1}
-            aria-hidden
-            onClick={onToggle}
-          >
-            <ChevronDownIcon
+    <ListItem asChild>
+      <ReorderItem id={String(status.id)} name={status.name} asChild>
+        <li className={cn(isOpen && "bg-muted/45")}>
+          <div className={cn(ROW, "min-h-row")}>
+            <ReorderHandle />
+            <button
+              type="button"
+              aria-expanded={isOpen}
+              aria-label={`edit status ${status.name}`}
               className={cn(
-                "size-4 text-muted-foreground transition-transform",
-                isOpen && "rotate-180",
+                bodyClass,
+                "cursor-pointer rounded-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
               )}
-            />
-          </Button>
-        )}
-      </div>
-      {children}
-    </div>
+              onClick={onToggle}
+            >
+              {body}
+            </button>
+            {count}
+            <ReorderButtons />
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              tabIndex={-1}
+              aria-hidden
+              onClick={onToggle}
+            >
+              <ChevronDownIcon
+                className={cn(
+                  "text-muted-foreground transition-transform",
+                  isOpen && "rotate-180",
+                )}
+              />
+            </Button>
+          </div>
+          {children}
+        </li>
+      </ReorderItem>
+    </ListItem>
   );
 }
 
 /**
  * The block clear line, a seam between two rows: the status right below it
- * is `block_clear_status_id`. Its capsule is the drag handle, so the line
- * moves the way a row does.
+ * is `block_clear_status_id`. It moves the way a row does, by its handle or
+ * its pair of buttons, which stand in the rows' columns.
  */
 function ClearLine({
   canManage,
@@ -747,98 +735,46 @@ function ClearLine({
   canManage: boolean;
   onRemove: () => void;
 }) {
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    setActivatorNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({ id: LINE_ID, disabled: !canManage });
-  const style: CSSProperties = { transform: translate(transform), transition };
-
-  return (
-    <div
-      ref={setNodeRef}
-      style={style}
-      // The list draws each divider as a row's bottom border: the one above
-      // the seam stays, the seam's own would be a second line under the rule.
-      className={cn(
-        "relative h-3.5 border-b-transparent max-sm:h-4.5",
-        isDragging ? "z-20" : "z-1",
-      )}
-    >
-      <span
-        aria-hidden
-        className="absolute inset-x-0 top-1.5 h-0.5 bg-foreground max-sm:top-2"
-      />
-      <span
-        className={cn(
-          "absolute -top-1 left-1/2 flex h-5.5 -translate-x-1/2 items-stretch overflow-hidden rounded-full bg-foreground text-xs font-medium whitespace-nowrap text-background max-sm:-top-1.25 max-sm:h-7",
-          isDragging
-            ? "shadow-[0_8px_24px_oklch(0_0_0/0.18)]"
-            : "shadow-[0_1px_2px_oklch(0_0_0/0.12),0_2px_6px_oklch(0_0_0/0.08)]",
-        )}
-      >
-        {canManage ? (
-          <>
-            <button
-              ref={setActivatorNodeRef}
-              type="button"
-              {...attributes}
-              {...listeners}
-              aria-label="Blocks clear below; drag to move"
-              className="flex cursor-grab touch-none items-center gap-1 pr-2.5 pl-1.5 outline-none hover:bg-background/15 focus-visible:bg-background/20"
-            >
-              <GripVerticalIcon aria-hidden className="size-3.25 opacity-60" />
-              Blocks clear below
-            </button>
-            <button
-              type="button"
-              aria-label="Remove the block clear line"
-              className="flex w-6 cursor-pointer items-center justify-center border-l border-background/20 text-background/70 outline-none hover:bg-background/15 hover:text-background focus-visible:bg-background/20 max-sm:w-8"
-              onClick={onRemove}
-            >
-              <XIcon className="size-3.25" />
-            </button>
-          </>
-        ) : (
-          <span className="flex items-center px-2.5">Blocks clear below</span>
-        )}
-      </span>
-    </div>
+  const label = (
+    <span className="flex shrink-0 items-center gap-1 text-ui-xs font-medium text-muted-foreground">
+      Blocks clear below
+      <InfoPopover label="About the block clear line">
+        A card stops blocking others once it reaches a status below this line.
+      </InfoPopover>
+    </span>
   );
-}
-
-function Segmented<T extends string>({
-  label,
-  options,
-  value,
-  onChange,
-}: {
-  label: string;
-  options: ReadonlyArray<readonly [T, string]>;
-  value: string;
-  onChange: (value: T) => void;
-}) {
+  const rule = (
+    <span aria-hidden className="h-px min-w-4 flex-1 bg-muted-foreground" />
+  );
+  if (!canManage) {
+    return (
+      <ListItem asChild>
+        <li className={cn(ROW, "gap-2 py-0.5 pl-3")}>
+          {label}
+          {rule}
+        </li>
+      </ListItem>
+    );
+  }
   return (
-    <fieldset
-      aria-label={label}
-      className="inline-flex w-fit gap-0.5 rounded-lg border bg-background p-0.5"
-    >
-      {options.map(([option, text]) => (
-        <button
-          key={option}
-          type="button"
-          aria-pressed={value === option}
-          className="h-7 cursor-pointer rounded-md px-2.5 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:bg-primary aria-pressed:font-medium aria-pressed:text-primary-foreground max-sm:h-8.5"
-          onClick={() => onChange(option)}
-        >
-          {text}
-        </button>
-      ))}
-    </fieldset>
+    <ListItem asChild>
+      <ReorderItem id={LINE_ID} name="the block clear line" asChild>
+        <li className={cn(ROW, "py-0.5")}>
+          <ReorderHandle />
+          {label}
+          {rule}
+          <ReorderButtons />
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label="Remove the block clear line"
+            onClick={onRemove}
+          >
+            <XIcon />
+          </Button>
+        </li>
+      </ReorderItem>
+    </ListItem>
   );
 }
 
@@ -868,23 +804,24 @@ function StatusEditor({
   onDelete?: () => void;
   onSubmit: () => void;
 }) {
+  const id = useId();
   const unknownRole = isRole(draft.role) ? null : draft.role;
   return (
     <form
-      className="grid gap-4 px-3 pt-1 pb-3 @xl:grid-cols-[minmax(0,18rem)_auto] @xl:gap-x-8 sm:pl-11"
+      className="grid gap-4 px-3 pt-1 pb-3 @xl:grid-cols-[minmax(0,24rem)_auto] @xl:gap-x-8 sm:pl-9"
       onSubmit={(e) => {
         e.preventDefault();
         if (canSubmit) onSubmit();
       }}
       onKeyDown={(e) => {
-        if (e.key === "Escape") onCancel();
+        if (e.key === "Escape" && !e.defaultPrevented) onCancel();
       }}
     >
       <div className="space-y-4">
         <div className="space-y-1.5">
-          <Label htmlFor="status-editor-name">Name</Label>
+          <Label htmlFor={`${id}-name`}>Name</Label>
           <Input
-            id="status-editor-name"
+            id={`${id}-name`}
             value={draft.name}
             maxLength={60}
             onChange={(e) => onDraft({ ...draft, name: e.target.value })}
@@ -894,39 +831,62 @@ function StatusEditor({
           />
         </div>
         <div className="space-y-1.5">
-          <div className="text-sm leading-none font-medium">Category</div>
-          <Segmented
-            label="Category"
-            options={[
-              ["open", "Open"],
-              ["closed", "Closed"],
-            ]}
+          <Label id={`${id}-category`}>Category</Label>
+          <RadioGroup
+            aria-labelledby={`${id}-category`}
             value={draft.category}
-            onChange={(category) => onDraft({ ...draft, category })}
-          />
+            onValueChange={(category) =>
+              onDraft({ ...draft, category: category as Category })
+            }
+            className="flex flex-wrap gap-x-4 gap-y-2"
+          >
+            {(
+              [
+                ["open", "Open"],
+                ["closed", "Closed"],
+              ] as const
+            ).map(([value, text]) => (
+              <div key={value} className="flex items-center gap-2">
+                <RadioGroupItem value={value} id={`${id}-category-${value}`} />
+                <Label
+                  htmlFor={`${id}-category-${value}`}
+                  className="font-normal"
+                >
+                  {text}
+                </Label>
+              </div>
+            ))}
+          </RadioGroup>
         </div>
         <div className="space-y-1.5">
-          <div className="text-sm leading-none font-medium">In burn charts</div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Segmented
-              label="In burn charts"
-              options={Role.options.map(
-                (role) => [role, ROLE_LABELS[role]] as const,
-              )}
+          <div className="flex items-center gap-1">
+            <Label id={`${id}-role`}>In burn charts</Label>
+            <InfoPopover label="About In burn charts">
+              Charts recount their whole history with it, not only from today.
+            </InfoPopover>
+          </div>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <RadioGroup
+              aria-labelledby={`${id}-role`}
               value={draft.role}
-              onChange={(role) => {
-                onDraft({ ...draft, role }, "role");
-              }}
-            />
+              onValueChange={(role) => onDraft({ ...draft, role }, "role")}
+              className="flex flex-wrap gap-x-4 gap-y-2"
+            >
+              {Role.options.map((role) => (
+                <div key={role} className="flex items-center gap-2">
+                  <RadioGroupItem value={role} id={`${id}-role-${role}`} />
+                  <Label htmlFor={`${id}-role-${role}`} className="font-normal">
+                    {ROLE_LABELS[role]}
+                  </Label>
+                </div>
+              ))}
+            </RadioGroup>
             {unknownRole && (
-              <span className="text-sm text-muted-foreground">
+              <span className="text-ui-sm text-muted-foreground">
                 {unknownRole}
               </span>
             )}
           </div>
-          <p className="text-sm text-muted-foreground">
-            Charts recount their whole history with it, not only from today.
-          </p>
         </div>
         {saved !== null && (
           <div className="space-y-1.5">
@@ -940,7 +900,7 @@ function StatusEditor({
               New issues start here
             </Label>
             {saved.isDefault && !draft.isDefault && firstStatus && (
-              <p className="flex flex-wrap items-center gap-1 text-sm text-muted-foreground">
+              <p className="flex flex-wrap items-center gap-1 text-ui-sm text-muted-foreground">
                 Without a default they start in{" "}
                 <StatusPill status={firstStatus} />.
               </p>
@@ -949,29 +909,32 @@ function StatusEditor({
         )}
       </div>
       <div className="space-y-1.5">
-        <div className="text-sm leading-none font-medium">Colour</div>
-        <ColorSwatches
-          name={draft.name.trim() || "new status"}
-          color={draft.color}
-          onPick={(color) => {
-            onDraft({ ...draft, color }, "color");
-          }}
-        />
+        <Label id={`${id}-color`}>Color</Label>
+        <div>
+          <ColorPickerPopover
+            value={draft.color}
+            onValueChange={(color) => onDraft({ ...draft, color }, "color")}
+            format="hex"
+            alpha={false}
+            swatches={PRESET_COLORS}
+            align="start"
+            aria-label={`Color of ${draft.name.trim() || "new status"}`}
+          />
+        </div>
       </div>
       <div className="flex flex-wrap items-center gap-2 border-t pt-3 @xl:col-span-2">
         {onDelete && (
           <>
             <Button
               type="button"
-              variant="ghost"
+              variant="destructive"
               disabled={Boolean(deleteBlock)}
-              className="text-destructive hover:bg-destructive/10 hover:text-destructive"
               onClick={onDelete}
             >
-              <Trash2Icon className="size-3.5" /> Delete
+              <Trash2Icon /> Delete…
             </Button>
             {deleteBlock && (
-              <span className="text-sm text-muted-foreground">
+              <span className="text-ui-sm text-muted-foreground">
                 {deleteBlock}
               </span>
             )}

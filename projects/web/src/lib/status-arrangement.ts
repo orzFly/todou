@@ -1,17 +1,21 @@
-import { arrayMove } from "@dnd-kit/sortable";
+import {
+  moveItem,
+  type ReorderMove,
+  type ReorderPosition,
+} from "@orz/ui/lib/reorder-places";
 import type { Status, StatusOrderInput } from "@todou/shared";
 
 /**
- * The Statuses page's one sortable list (T-712): every status, and the block
+ * The Statuses page's one ordered list (T-712): every status, and the block
  * clear line as an item among them, directly above the status it names.
  */
 export type Item = { kind: "status"; id: number } | { kind: "line" };
 
-/** The line's sortable id; status ids are numbers, so it cannot collide. */
+/** The line's id in the `Reorder`; status ids are digits, so it cannot collide. */
 export const LINE_ID = "line";
 
-export const itemId = (item: Item): number | typeof LINE_ID =>
-  item.kind === "line" ? LINE_ID : item.id;
+export const itemId = (item: Item): string =>
+  item.kind === "line" ? LINE_ID : String(item.id);
 
 export function arrangementOf(
   statuses: readonly Pick<Status, "id">[],
@@ -25,22 +29,26 @@ export function arrangementOf(
   return items;
 }
 
-/**
- * A line with nothing below it names no status, so a drop that leaves it
- * last puts it back above the last status instead.
- */
 export function move(
-  items: Item[],
-  fromId: number | typeof LINE_ID,
-  toId: number | typeof LINE_ID,
+  items: readonly Item[],
+  step: Pick<ReorderMove, "from" | "to">,
 ): Item[] {
-  const from = items.findIndex((item) => itemId(item) === fromId);
-  const to = items.findIndex((item) => itemId(item) === toId);
-  if (from < 0 || to < 0 || from === to) return items;
-  const moved = arrayMove(items, from, to);
-  const last = moved.at(-1);
-  if (last?.kind !== "line" || moved.length < 2) return moved;
-  return [...moved.slice(0, -2), last, moved.at(-2) as Item];
+  return moveItem(items, step);
+}
+
+/**
+ * A line with nothing below it names no status, so no place that would leave
+ * it last takes the row: neither the line dropped under the last status, nor
+ * the last status lifted over the line.
+ */
+export function canPlace(
+  items: readonly Item[],
+  id: string,
+  to: ReorderPosition,
+): boolean {
+  const from = items.findIndex((item) => itemId(item) === id);
+  if (from < 0) return false;
+  return move(items, { from: { index: from }, to }).at(-1)?.kind !== "line";
 }
 
 export function lineStatusOf(items: Item[]): number | null {

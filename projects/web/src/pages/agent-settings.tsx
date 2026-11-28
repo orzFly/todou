@@ -1,6 +1,9 @@
+import { Badge } from "@orz/ui/components/badge";
 import { Button } from "@orz/ui/components/button";
+import { ConfirmDialog } from "@orz/ui/components/confirm-dialog";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -8,8 +11,12 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@orz/ui/components/dialog";
+import { EmptyState } from "@orz/ui/components/empty-state";
+import { GroupHeading } from "@orz/ui/components/group-heading";
 import { Input } from "@orz/ui/components/input";
 import { Label } from "@orz/ui/components/label";
+import { LoadFailure, RefreshFailure } from "@orz/ui/components/load-failure";
+import { Skeleton } from "@orz/ui/components/skeleton";
 import {
   useMutation,
   useQuery,
@@ -17,28 +24,21 @@ import {
   useSuspenseQuery,
 } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
-import type { Agent, AgentUpdateInput, TokenCreated } from "@todou/shared";
-import {
-  ArrowLeftIcon,
-  PencilIcon,
-  PlusIcon,
-  PowerIcon,
-  PowerOffIcon,
-} from "lucide-react";
+import type { Agent, AgentUpdateInput } from "@todou/shared";
+import { ArrowLeftIcon, PowerIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { agentsQuery, api, myTokensQuery } from "@/api/queries.ts";
+import {
+  IssueTokenForm,
+  type IssueTokenInput,
+} from "@/components/settings/issue-token-form.tsx";
+import {
+  type CreatedToken,
+  TokenCreatedDialog,
+} from "@/components/settings/token-created-dialog.tsx";
 import { AgentProjectsSection } from "@/components/shared/agent-projects.tsx";
 import { AvatarEditor } from "@/components/shared/avatar-editor.tsx";
-import {
-  LoadFailure,
-  RefreshFailure,
-} from "@/components/shared/load-failure.tsx";
-import {
-  expiresAtFrom,
-  TokenExpirySelect,
-} from "@/components/shared/token-expiry-select.tsx";
-import { TokenReveal } from "@/components/shared/token-reveal.tsx";
 import { TokenTable } from "@/components/shared/token-table.tsx";
 import { UserAvatar } from "@/components/shared/user-chip.tsx";
 import { useReadFailure } from "@/lib/use-read-failure.ts";
@@ -62,9 +62,7 @@ export function AgentSettings({ login }: { login: string }) {
     return (
       <div className="space-y-4">
         <BackToAgents deactivated={false} />
-        <div className="rounded-lg border border-dashed p-10 text-center text-muted-foreground">
-          You have no agent called @{login}.
-        </div>
+        <EmptyState title={`You have no agent called @${login}`} />
       </div>
     );
   }
@@ -74,40 +72,51 @@ export function AgentSettings({ login }: { login: string }) {
     <div className="max-w-2xl space-y-8">
       <div className="space-y-4">
         <BackToAgents deactivated={disabled} />
-        <div className="flex min-w-0 items-center gap-3.5">
-          <UserAvatar
-            user={agent}
-            badge
-            className="size-10 shrink-0"
-            aria-hidden
-          />
-          <div className="min-w-0 flex-1">
-            <h1 className="truncate text-xl font-semibold">
-              <Link
-                to="/users/$ref"
-                params={{ ref: agent.login }}
-                className="hover:underline"
-              >
-                {agent.display_name}
-              </Link>
-            </h1>
-            <div className="truncate text-sm text-muted-foreground">
-              @{agent.login}
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3.5 gap-y-2">
+          <div className="flex min-w-0 flex-1 items-center gap-3.5">
+            <UserAvatar
+              user={agent}
+              badge
+              className="size-10 shrink-0"
+              aria-hidden
+            />
+            <div className="min-w-0 flex-1">
+              <div className="flex min-w-0 items-center gap-2">
+                <h1 className="truncate font-heading text-title font-semibold">
+                  <Link
+                    to="/users/$ref"
+                    params={{ ref: agent.login }}
+                    className="hover:underline"
+                  >
+                    {agent.display_name}
+                  </Link>
+                </h1>
+                {disabled && (
+                  <Badge variant="secondary" className="shrink-0">
+                    Deactivated
+                  </Badge>
+                )}
+              </div>
+              <div className="truncate text-muted-foreground text-ui-sm">
+                @{agent.login}
+              </div>
             </div>
           </div>
-          <EditAgentDialog
-            agent={agent}
-            // The URL is the login, so a rename has to carry the page along
-            // or the next render finds no agent here.
-            onRenamed={(next) =>
-              navigate({
-                to: "/settings/agents/$login",
-                params: { login: next },
-                replace: true,
-              })
-            }
-          />
-          {disabled && <EnableAgentButton agent={agent} />}
+          <div className="flex shrink-0 items-center gap-2">
+            {disabled && <EnableAgentButton agent={agent} />}
+            <EditAgentDialog
+              agent={agent}
+              // The URL is the login, so a rename has to carry the page along
+              // or the next render finds no agent here.
+              onRenamed={(next) =>
+                navigate({
+                  to: "/settings/agents/$login",
+                  params: { login: next },
+                  replace: true,
+                })
+              }
+            />
+          </div>
         </div>
       </div>
 
@@ -125,42 +134,48 @@ export function AgentSettings({ login }: { login: string }) {
 
 function BackToAgents({ deactivated }: { deactivated: boolean }) {
   return (
-    <Link
-      to="/settings/agents"
-      search={deactivated ? { state: "deactivated" } : {}}
-      className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
-    >
-      <ArrowLeftIcon className="size-4" aria-hidden />
-      Agents
-    </Link>
+    <Button variant="ghost" size="sm" asChild>
+      <Link
+        to="/settings/agents"
+        search={deactivated ? { state: "deactivated" } : {}}
+      >
+        <ArrowLeftIcon aria-hidden />
+        Agents
+      </Link>
+    </Button>
   );
 }
 
 function DisableAgentRow({ agent }: { agent: Agent }) {
+  const [confirming, setConfirming] = useState(false);
   const queryClient = useQueryClient();
   const disable = useMutation({
     mutationFn: () => api.disableAgent(agent.id),
     onSuccess: () => {
+      setConfirming(false);
       queryClient.invalidateQueries({ queryKey: ["agents"] });
       toast.success(`${agent.login} disabled; its tokens were revoked.`);
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error) => {
+      setConfirming(false);
+      toast.error(error.message);
+    },
   });
   return (
-    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg border border-destructive/35 py-3 pr-3 pl-4">
-      <p className="text-sm text-muted-foreground">
-        Disabling revokes every token at once. Re-enabling does not bring them
-        back.
-      </p>
-      <Button
-        variant="outline"
-        size="sm"
-        className="text-destructive"
-        disabled={disable.isPending}
-        onClick={() => disable.mutate()}
-      >
-        <PowerOffIcon className="size-3.5" /> Disable
+    <div>
+      <Button variant="destructive" onClick={() => setConfirming(true)}>
+        Disable…
       </Button>
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title={`Disable ${agent.login}?`}
+        description="Disabling revokes every token at once. Re-enabling does not bring them back."
+        confirmLabel="Disable"
+        destructive
+        pending={disable.isPending}
+        onConfirm={() => disable.mutate()}
+      />
     </div>
   );
 }
@@ -184,7 +199,7 @@ function EnableAgentButton({ agent }: { agent: Agent }) {
       disabled={enable.isPending}
       onClick={() => enable.mutate()}
     >
-      <PowerIcon className="size-3.5" /> Enable
+      <PowerIcon /> Enable
     </Button>
   );
 }
@@ -253,7 +268,7 @@ function EditAgentDialog({
     <Dialog open={open} onOpenChange={reset}>
       <DialogTrigger asChild>
         <Button variant="outline" size="sm">
-          <PencilIcon className="size-3.5" /> Edit
+          Edit…
         </Button>
       </DialogTrigger>
       <DialogContent className="grid-cols-1 max-h-[calc(100dvh-2rem)] overflow-y-auto">
@@ -262,8 +277,8 @@ function EditAgentDialog({
             Edit {agent.login}
           </DialogTitle>
           <DialogDescription>
-            Renames apply everywhere immediately; scripts using the old login by
-            hand (e.g. --assignee) need updating.
+            Its old login stops working at once. CLI profiles that act as it,
+            and scripts that name it, need updating.
           </DialogDescription>
         </DialogHeader>
         <div className="min-w-0 space-y-4">
@@ -305,6 +320,11 @@ function EditAgentDialog({
               />
             </div>
             <DialogFooter>
+              <DialogClose asChild>
+                <Button type="button" variant="outline">
+                  Cancel
+                </Button>
+              </DialogClose>
               <Button type="submit" disabled={!dirty || save.isPending}>
                 Save changes
               </Button>
@@ -322,10 +342,8 @@ function EditAgentDialog({
  * to another one's page.
  */
 export function AgentTokensSection({ agent }: { agent: Agent }) {
-  const [name, setName] = useState("");
-  const [expiry, setExpiry] = useState("never");
   // The plaintext exists only on this page — leaving it forgets it.
-  const [created, setCreated] = useState<TokenCreated | null>(null);
+  const [created, setCreated] = useState<CreatedToken | null>(null);
   const queryClient = useQueryClient();
   const tokenQueryKey = ["agent-tokens", agent.id] as const;
 
@@ -345,28 +363,32 @@ export function AgentTokensSection({ agent }: { agent: Agent }) {
   };
 
   const issue = useMutation({
-    mutationFn: () =>
+    mutationFn: (input: IssueTokenInput) =>
       api.issueAgentToken(agent.id, {
-        name,
-        expires_at: expiresAtFrom(expiry),
+        name: input.name,
+        expires_at: input.expires_at,
       }),
     onSuccess: (token) => {
-      setCreated(token);
-      setName("");
-      setExpiry("never");
+      setCreated({ token, holder: agent.login });
       invalidate();
     },
     onError: (error) => toast.error(error.message),
   });
   const revoke = useMutation({
-    mutationFn: (tokenId: number) => api.revokeAgentToken(agent.id, tokenId),
-    onSuccess: invalidate,
+    mutationFn: (token: { id: number; name: string }) =>
+      api.revokeAgentToken(agent.id, token.id),
+    onSuccess: (_data, token) => {
+      invalidate();
+      toast(`Token ${token.name} revoked`);
+    },
     onError: (error) => toast.error(error.message),
   });
 
   return (
-    <section aria-label={`Tokens for ${agent.login}`} className="space-y-3">
-      <h2 className="text-base font-semibold">Tokens</h2>
+    <section aria-label={`Tokens for ${agent.login}`} className="space-y-4">
+      <GroupHeading asChild>
+        <h2>Tokens</h2>
+      </GroupHeading>
       {replace !== null ? (
         <LoadFailure
           message={replace}
@@ -375,7 +397,10 @@ export function AgentTokensSection({ agent }: { agent: Agent }) {
           retrying={tokens.isFetching}
         />
       ) : tokens.data === undefined ? (
-        <p className="text-sm text-muted-foreground">loading…</p>
+        <div className="space-y-2">
+          <Skeleton className="h-9 w-full" />
+          <Skeleton className="h-9 w-full" />
+        </div>
       ) : (
         <>
           {notice !== null && (
@@ -388,45 +413,16 @@ export function AgentTokensSection({ agent }: { agent: Agent }) {
           )}
           <TokenTable
             tokens={tokens.data}
-            onRevoke={(token) => revoke.mutate(token.id)}
+            onRevoke={(token) => revoke.mutateAsync(token)}
           />
         </>
       )}
 
-      {created && <TokenReveal token={created} />}
-
-      <form
-        className="flex min-w-0 flex-col items-stretch gap-2 sm:flex-row sm:items-center"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (name.trim()) issue.mutate();
-        }}
-      >
-        <Label htmlFor="token-name" className="sr-only">
-          Token name
-        </Label>
-        <Input
-          id="token-name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="New token name (e.g. ci)"
-          className="w-full sm:w-56"
-          required
-        />
-        <TokenExpirySelect
-          value={expiry}
-          onChange={setExpiry}
-          className="w-full sm:w-36"
-        />
-        <Button
-          type="submit"
-          size="sm"
-          className="w-full sm:w-auto"
-          disabled={issue.isPending}
-        >
-          <PlusIcon className="size-3.5" /> Issue
-        </Button>
-      </form>
+      <IssueTokenForm
+        pending={issue.isPending}
+        onIssue={(input) => issue.mutateAsync(input)}
+      />
+      <TokenCreatedDialog created={created} onDone={() => setCreated(null)} />
     </section>
   );
 }

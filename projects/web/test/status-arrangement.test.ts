@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   arrangementOf,
+  canPlace,
   drawLine,
   type Item,
   LINE_ID,
@@ -29,8 +30,14 @@ describe("status arrangement (T-712)", () => {
     expect(show(arrangementOf(STATUSES, null))).toBe("12345");
   });
 
+  /** One move as `Reorder` hands it over: indexes count the other rows only. */
+  const step = (from: number, to: number) => ({
+    from: { index: from },
+    to: { index: to },
+  });
+
   it("moves a status and turns the arrangement into one request", () => {
-    const items = move(arrangementOf(STATUSES, 3), 1, 2);
+    const items = move(arrangementOf(STATUSES, 3), step(0, 1));
     expect(show(items)).toBe("21|345");
     expect(orderRequest(items)).toEqual({
       ids: [2, 1, 3, 4, 5],
@@ -39,7 +46,7 @@ describe("status arrangement (T-712)", () => {
   });
 
   it("moves the line on its own", () => {
-    const items = move(arrangementOf(STATUSES, 3), LINE_ID, 3);
+    const items = move(arrangementOf(STATUSES, 3), step(2, 3));
     expect(show(items)).toBe("123|45");
     expect(orderRequest(items)).toEqual({
       ids: [1, 2, 3, 4, 5],
@@ -47,15 +54,15 @@ describe("status arrangement (T-712)", () => {
     });
   });
 
-  it("dragging the line's own status above it moves both", () => {
-    const items = move(arrangementOf(STATUSES, 3), 3, LINE_ID);
+  it("moving the line's own status above it hands the line to the next one", () => {
+    const items = move(arrangementOf(STATUSES, 3), step(3, 2));
     expect(show(items)).toBe("123|45");
     expect(orderRequest(items)).toEqual({
       ids: [1, 2, 3, 4, 5],
       block_clear_status_id: 4,
     });
 
-    const past = move(arrangementOf(STATUSES, 3), 3, 4);
+    const past = move(arrangementOf(STATUSES, 3), step(3, 4));
     expect(show(past)).toBe("12|435");
     expect(orderRequest(past)).toEqual({
       ids: [1, 2, 4, 3, 5],
@@ -63,14 +70,20 @@ describe("status arrangement (T-712)", () => {
     });
   });
 
-  it("never leaves the line last", () => {
-    const items = move(arrangementOf(STATUSES, 3), LINE_ID, 5);
-    expect(show(items)).toBe("1234|5");
-    expect(lineStatusOf(items)).toBe(5);
+  it("takes no place that would leave the line last", () => {
+    const items = arrangementOf(STATUSES, 3);
+    expect(canPlace(items, LINE_ID, { index: 5 })).toBe(false);
+    expect(canPlace(items, LINE_ID, { index: 4 })).toBe(true);
+    expect(canPlace(items, LINE_ID, { index: 0 })).toBe(true);
+    expect(lineStatusOf(move(items, step(2, 4)))).toBe(5);
 
-    // Taking the last status above the line would leave it last too.
-    const last = move(arrangementOf(STATUSES, 5), 5, LINE_ID);
-    expect(show(last)).toBe("1234|5");
+    // Lifting the last status over the line would leave it last too.
+    const last = arrangementOf(STATUSES, 5);
+    for (const index of [0, 1, 2, 3, 4]) {
+      expect(canPlace(last, "5", { index })).toBe(false);
+    }
+    expect(canPlace(last, "4", { index: 4 })).toBe(true);
+    expect(canPlace(last, "nowhere", { index: 0 })).toBe(false);
   });
 
   it("removes the line and draws it again", () => {
