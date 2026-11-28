@@ -191,8 +191,8 @@ const triageControls = () => ({
   status: screen.queryByRole("heading", { name: "Status" }),
   labels: screen.queryByRole("heading", { name: "Labels" }),
   assignees: screen.queryByRole("heading", { name: "Assignees" }),
-  editLabels: screen.queryByRole("button", { name: "Edit labels" }),
-  editAssignees: screen.queryByRole("button", { name: "Edit assignees" }),
+  editLabels: screen.queryByRole("button", { name: /^Labels\b/ }),
+  editAssignees: screen.queryByRole("button", { name: /^Assignees\b/ }),
 });
 
 const sectionsOf = (container: HTMLElement) =>
@@ -308,7 +308,7 @@ describe("the new-issue page's slash commands", () => {
     const { view, createIssue } = start("admin");
     await fillTitle();
     // The sidebar's own pick, then the same label named in a command.
-    (await screen.findByRole("button", { name: "Edit labels" })).click();
+    (await screen.findByRole("button", { name: /^Labels\b/ })).click();
     (await screen.findByRole("option", { name: /bug/ })).click();
     // Proven picked, or the command below would be the only source and this
     // would assert nothing about the two agreeing.
@@ -592,12 +592,14 @@ describe("the new-issue sidebar's staged edges and mute", () => {
     await fillTitle();
 
     fireEvent.pointerDown(
-      await screen.findByRole("button", { name: "Notifying" }),
+      await screen.findByRole("button", { name: "Notifications Notifying" }),
       { button: 0, pointerType: "mouse" },
     );
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Mute" }));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "Mute" }));
     await waitFor(() =>
-      expect(screen.queryByRole("button", { name: "Muted" })).not.toBeNull(),
+      expect(
+        screen.queryByRole("button", { name: "Notifications Muted" }),
+      ).not.toBeNull(),
     );
 
     submitButtonFor().click();
@@ -627,7 +629,7 @@ describe("the new-issue sidebar's picked assignees (T-391)", () => {
     await screen.findByLabelText("Title");
 
     fireEvent.click(
-      await screen.findByRole("button", { name: "Edit assignees" }),
+      await screen.findByRole("button", { name: /^Assignees\b/ }),
     );
     fireEvent.click(await screen.findByRole("option", { name: /User/ }));
     // The picker stays open on purpose (several people in a row); closed
@@ -664,13 +666,13 @@ async function pickStatus(name: "Todo" | "Done") {
         .closest("[data-sidebar-section]") as HTMLElement,
     ).getByRole("button");
   fireEvent.pointerDown(trigger(), { button: 0, pointerType: "mouse" });
-  fireEvent.click(await screen.findByRole("menuitem", { name }));
+  fireEvent.click(await screen.findByRole("menuitemradio", { name }));
   await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
   expect(trigger().textContent).toContain(name);
 }
 
 async function toggleBug() {
-  fireEvent.click(screen.getByRole("button", { name: "Edit labels" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Labels\b/ }));
   fireEvent.click(await screen.findByRole("option", { name: /bug/ }));
   fireEvent.keyDown(screen.getByRole("combobox", { name: "Filter labels" }), {
     key: "Escape",
@@ -683,7 +685,7 @@ async function toggleBug() {
 }
 
 async function toggleUser() {
-  fireEvent.click(screen.getByRole("button", { name: "Edit assignees" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Assignees\b/ }));
   fireEvent.click(await screen.findByRole("option", { name: /User/ }));
   fireEvent.keyDown(screen.getByRole("combobox", { name: "Filter people" }), {
     key: "Escape",
@@ -698,12 +700,12 @@ async function toggleUser() {
 async function pickNotifications(quiet: boolean) {
   fireEvent.pointerDown(
     screen.getByRole("button", {
-      name: quiet ? "Notifying" : "Muted",
+      name: quiet ? "Notifications Notifying" : "Notifications Muted",
     }),
     { button: 0, pointerType: "mouse" },
   );
   fireEvent.click(
-    await screen.findByRole("menuitem", {
+    await screen.findByRole("menuitemradio", {
       name: quiet ? "Mute" : "Notify",
     }),
   );

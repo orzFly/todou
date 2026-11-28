@@ -1,14 +1,13 @@
-import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@orz/ui/components/dropdown-menu";
 import type { Status } from "@todou/shared";
-import { CheckIcon } from "lucide-react";
-import { PICKER_ROW } from "@/components/issue/picker-row.ts";
+import type { ReactElement } from "react";
 import { StatusPill } from "@/components/issue/status-pill.tsx";
 
 /**
@@ -18,42 +17,49 @@ import { StatusPill } from "@/components/issue/status-pill.tsx";
  * refuse. With it, a ghost button carries the hover, the focus ring and the
  * touch target a status no longer has a box for (T-798).
  *
- * Sized and laid out like the Labels and Assignees pickers it sits beside
- * (T-719): the shared menu default is the trigger's width, which for a pill
- * is narrower than "Ready to Ship".
+ * `trigger` replaces that button where the status is a field's value (the
+ * sidebar's `FieldValue`); a list row and the inbox keep the default.
+ *
+ * The statuses are one radio group: the menu marks the current one with its
+ * own check, and every row is as tall as any other menu's (T-745).
  */
 export function StatusMenu({
   status,
   statuses,
   onStatus,
+  trigger,
 }: {
   status: Status;
   statuses: readonly Status[];
   onStatus?: (status: Status) => void;
+  trigger?: ReactElement;
 }) {
   if (!onStatus) return <StatusPill status={status} />;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        {/* font-normal: the button's own weight would draw this status
-            bolder than every other StatusPill. */}
-        <Button variant="ghost" size="xs" className="font-normal">
-          <StatusPill status={status} />
-        </Button>
+        {trigger ?? (
+          // font-normal: the button's own weight would draw this status
+          // bolder than every other StatusPill.
+          <Button variant="ghost" size="xs" className="font-normal">
+            <StatusPill status={status} />
+          </Button>
+        )}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-auto min-w-64">
-        {statuses.map((s) => (
-          <DropdownMenuItem
-            key={s.id}
-            className={cn(PICKER_ROW, "cursor-pointer")}
-            onSelect={() => onStatus(s)}
-          >
-            <StatusPill status={s} />
-            <span className="ml-auto w-4 shrink-0">
-              {s.id === status.id && <CheckIcon className="size-4" />}
-            </span>
-          </DropdownMenuItem>
-        ))}
+        <DropdownMenuRadioGroup
+          value={String(status.id)}
+          onValueChange={(id) => {
+            const picked = statuses.find((s) => String(s.id) === id);
+            if (picked !== undefined) onStatus(picked);
+          }}
+        >
+          {statuses.map((s) => (
+            <DropdownMenuRadioItem key={s.id} value={String(s.id)}>
+              <StatusPill status={s} />
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   );

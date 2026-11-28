@@ -88,18 +88,21 @@ const JSON_HELP = "Formatted JSON: one object per namespace, string values.";
 export function MetadataDialog({
   slug,
   issueNumber,
+  readOnly = false,
   open,
   onOpenChange,
   restoreFocusTo,
 }: {
   slug: string;
   issueNumber: number;
+  /** Browse only, whatever the reader's role: a trashed card's. */
+  readOnly?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   restoreFocusTo?: () => HTMLElement | null;
 }) {
   const metadata = useQuery(issueMetadataQuery(slug, issueNumber));
-  const canWrite = useCan(slug, "metadata.write");
+  const canWrite = useCan(slug, "metadata.write") && !readOnly;
   const write = useWriteIssueMetadata();
   const entries = metadata.data?.entries ?? [];
   const groups = groupMetadata(entries);

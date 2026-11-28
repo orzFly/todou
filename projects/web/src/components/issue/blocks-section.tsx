@@ -1,10 +1,22 @@
 import { Button } from "@orz/ui/components/button";
+import { useQuery } from "@tanstack/react-query";
 import type { BlockRef } from "@todou/shared";
-import { PlusIcon, XIcon } from "lucide-react";
+import {
+  ChevronDownIcon,
+  ChevronRightIcon,
+  PlusIcon,
+  XIcon,
+} from "lucide-react";
+import { type ReactNode, useState } from "react";
+import { issueRefQuery } from "@/api/issue-refs.ts";
 import { useAddBlockMutation, useRemoveBlockMutation } from "@/api/issues.ts";
 import { useCan } from "@/api/queries.ts";
 import { RefPicker } from "@/components/issue/ref-picker.tsx";
-import { SidebarSection } from "@/components/issue/sidebar-section.tsx";
+import {
+  FieldValue,
+  SidebarSection,
+} from "@/components/issue/sidebar-section.tsx";
+import { StatusPill } from "@/components/issue/status-pill.tsx";
 import { IssueLink } from "@/components/shared/issue-link.tsx";
 import { TrashedBlocker } from "@/components/shared/trashed-blocker.tsx";
 
@@ -55,6 +67,18 @@ export function BlocksSection({
   );
 }
 
+/** The collapsed row's words for the edges that no longer hold. */
+const clearedLine = (direction: Direction, n: number) =>
+  direction === "blocked_by"
+    ? `${n} no longer blocking`
+    : `${n} no longer blocked by this`;
+
+/**
+ * One direction's edges (T-701): the ones still blocking, a row each, and
+ * the cleared ones folded behind a single line that opens them in place —
+ * no strikethrough, which made a card past its clear line a column of
+ * crossed-out cards. Folded on every visit; the choice is not kept.
+ */
 function BlockList({
   slug,
   issueNumber,
@@ -74,107 +98,151 @@ function BlockList({
 }) {
   const add = useAddBlockMutation();
   const remove = useRemoveBlockMutation();
+  const [showCleared, setShowCleared] = useState(false);
   if (refs.length === 0 && !editable) return null;
 
-  return (
-    <SidebarSection
-      name={name}
-      title={title}
-      testId={`blocks-${direction}`}
-      action={
+  const holding = refs.filter((ref) => ref.cleared_at === null);
+  const cleared = refs.filter((ref) => ref.cleared_at !== null);
+  const row = (ref: BlockRef) => (
+    <BlockRow
+      key={ref.edge_id}
+      slug={slug}
+      blockRef={ref}
+      direction={direction}
+      remove={
         editable && (
-          <RefPicker
-            slug={slug}
-            exclude={[
-              { slug, number: issueNumber },
-              ...refs.flatMap((ref) =>
-                ref.project !== null && ref.number !== null
-                  ? [{ slug: ref.project, number: ref.number }]
-                  : [],
-              ),
-            ]}
-            pending={add.isPending}
-            onPick={(ref) =>
-              add.mutateAsync({ slug, issueNumber, direction, ref })
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label={`Remove this ${title.toLowerCase()} entry`}
+            className="shrink-0 text-muted-foreground"
+            disabled={remove.isPending}
+            onClick={() =>
+              remove.mutate({
+                slug,
+                issueNumber,
+                direction,
+                edgeId: ref.edge_id,
+              })
             }
-            trigger={
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                // Not plain "Add": both sections carry this button, and up in
-                // the header it no longer sits against the list saying which.
-                aria-label={`Add a ${title.toLowerCase()} entry`}
-              >
-                <PlusIcon className="size-3.5" />
-              </Button>
-            }
-          />
+          >
+            <XIcon />
+          </Button>
         )
       }
-    >
-      {refs.length > 0 && (
-        <ul className="space-y-1">
-          {refs.map((ref) => (
-            <li key={ref.edge_id} className="flex items-baseline gap-1">
-              {/* The hanging indent is the leading status glyph's width
-                  (size-3.5 + mr-0.5), so a wrapped title continues under
-                  its own text rather than under the glyph. */}
-              <span
-                className={
-                  ref.cleared_at === null
-                    ? "min-w-0 pl-4 -indent-4"
-                    : "min-w-0 pl-4 -indent-4 text-muted-foreground line-through"
-                }
-              >
-                {ref.hidden || ref.project === null || ref.number === null ? (
-                  <span className="text-muted-foreground italic">
-                    a card you cannot see
-                  </span>
-                ) : direction === "blocked_by" && ref.blocker_deleted ? (
-                  <TrashedBlocker
-                    slug={ref.project}
-                    number={ref.number}
-                    spelling={ref.ref}
-                    pageSlug={slug}
-                  />
-                ) : (
-                  <IssueLink
-                    slug={ref.project}
-                    number={ref.number}
-                    pageSlug={slug}
-                  />
-                )}
-                {direction === "blocked_by" &&
-                  ref.blocker_deleted &&
-                  ref.cleared_at === null && (
-                    <span className="text-xs whitespace-nowrap text-muted-foreground">
-                      {" "}
-                      (in the trash)
-                    </span>
-                  )}
-              </span>
-              {editable && (
-                <button
-                  type="button"
-                  aria-label={`Remove this ${title.toLowerCase()} entry`}
-                  className="ml-auto shrink-0 cursor-pointer text-muted-foreground hover:text-foreground"
-                  disabled={remove.isPending}
-                  onClick={() =>
-                    remove.mutate({
-                      slug,
-                      issueNumber,
-                      direction,
-                      edgeId: ref.edge_id,
-                    })
-                  }
-                >
-                  <XIcon className="size-3.5" />
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
+    />
+  );
+
+  return (
+    <SidebarSection name={name} title={title} testId={`blocks-${direction}`}>
+      {holding.length > 0 && <ul className="space-y-2">{holding.map(row)}</ul>}
+      {cleared.length > 0 && (
+        <>
+          <Button
+            variant="ghost"
+            size="xs"
+            aria-expanded={showCleared}
+            onClick={() => setShowCleared((open) => !open)}
+            className="-mx-2 font-normal text-muted-foreground"
+            data-testid={`blocks-${direction}-cleared`}
+          >
+            {showCleared ? <ChevronDownIcon /> : <ChevronRightIcon />}
+            {clearedLine(direction, cleared.length)}
+          </Button>
+          {showCleared && <ul className="space-y-2">{cleared.map(row)}</ul>}
+        </>
+      )}
+      {editable && (
+        <RefPicker
+          slug={slug}
+          exclude={[
+            { slug, number: issueNumber },
+            ...refs.flatMap((ref) =>
+              ref.project !== null && ref.number !== null
+                ? [{ slug: ref.project, number: ref.number }]
+                : [],
+            ),
+          ]}
+          pending={add.isPending}
+          onPick={(ref) =>
+            add.mutateAsync({ slug, issueNumber, direction, ref })
+          }
+          trigger={
+            <FieldValue
+              // Not plain "Add": both sections carry one, and a list of the
+              // page's controls does not say which section each sits in.
+              aria-label={`Add a ${title.toLowerCase()} entry`}
+              className="text-muted-foreground"
+            >
+              <PlusIcon />
+              Add
+            </FieldValue>
+          }
+        />
       )}
     </SidebarSection>
+  );
+}
+
+/**
+ * One edge, described by the card at its other end and nothing else: the
+ * link to it, and under it the status it is in — a row says what that card
+ * is, never whether the edge is cleared. The status comes from the
+ * reference lookup `IssueLink` already made, so it costs no request.
+ */
+function BlockRow({
+  slug,
+  blockRef: ref,
+  direction,
+  remove,
+}: {
+  slug: string;
+  blockRef: BlockRef;
+  direction: Direction;
+  remove: ReactNode;
+}) {
+  const visible = !(ref.hidden || ref.project === null || ref.number === null);
+  const resolved = useQuery({
+    ...issueRefQuery(ref.project ?? "", ref.number ?? 0),
+    enabled: visible,
+  }).data;
+  return (
+    <li className="flex items-start gap-1">
+      {/* The hanging indent is the leading status glyph's width (size-3.5 +
+          mr-0.5), so a wrapped title continues under its own text rather
+          than under the glyph. */}
+      <span className="min-w-0 flex-1 space-y-0.5 pl-4 -indent-4">
+        <span className="block">
+          {!visible || ref.project === null || ref.number === null ? (
+            <span className="text-muted-foreground italic">
+              a card you cannot see
+            </span>
+          ) : direction === "blocked_by" && ref.blocker_deleted ? (
+            <TrashedBlocker
+              slug={ref.project}
+              number={ref.number}
+              spelling={ref.ref}
+              pageSlug={slug}
+            />
+          ) : (
+            <IssueLink slug={ref.project} number={ref.number} pageSlug={slug} />
+          )}
+          {direction === "blocked_by" &&
+            ref.blocker_deleted &&
+            ref.cleared_at === null && (
+              <span className="text-ui-sm whitespace-nowrap text-muted-foreground">
+                {" "}
+                (in the trash)
+              </span>
+            )}
+        </span>
+        {resolved != null && (
+          <span className="block indent-0 text-muted-foreground">
+            <StatusPill status={resolved.status} />
+          </span>
+        )}
+      </span>
+      {remove}
+    </li>
   );
 }

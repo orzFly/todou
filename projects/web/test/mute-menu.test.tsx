@@ -45,7 +45,9 @@ async function mount(mutes: MuteList) {
   return trigger;
 }
 
-const entry = (name: RegExp) => screen.getByRole("menuitem", { name });
+/** The menu is one radio group: the current setting is the checked item. */
+const entry = (name: RegExp) => screen.getByRole("menuitemradio", { name });
+const checked = (name: RegExp) => entry(name).getAttribute("aria-checked");
 
 describe("MuteMenu (T-372)", () => {
   it("labels a future stored mode without checking a known option", async () => {
@@ -54,25 +56,21 @@ describe("MuteMenu (T-372)", () => {
     expect(trigger.textContent).toContain(
       'unknown mute mode ("future_mute_mode")',
     );
-    for (const item of screen.getAllByRole("menuitem")) {
-      expect(item.querySelector("svg.ml-auto")).toBeNull();
+    for (const item of screen.getAllByRole("menuitemradio")) {
+      expect(item.getAttribute("aria-checked")).toBe("false");
     }
   });
 
   it("checks the stored setting, whichever of the three it is", async () => {
     await mount(list("forever"));
-    expect(entry(/^Mute$/).querySelector("svg.ml-auto")).toBeTruthy();
-    expect(
-      entry(/^Snooze until new activity$/).querySelector("svg.ml-auto"),
-    ).toBeNull();
+    expect(checked(/^Mute$/)).toBe("true");
+    expect(checked(/^Snooze until new activity$/)).toBe("false");
   });
 
   it("checks snooze when that is the setting", async () => {
     await mount(list("until_activity"));
-    expect(
-      entry(/^Snooze until new activity$/).querySelector("svg.ml-auto"),
-    ).toBeTruthy();
-    expect(entry(/^Mute$/).querySelector("svg.ml-auto")).toBeNull();
+    expect(checked(/^Snooze until new activity$/)).toBe("true");
+    expect(checked(/^Mute$/)).toBe("false");
   });
 
   it.each([
@@ -89,7 +87,7 @@ describe("MuteMenu (T-372)", () => {
 
   it("checks notify when nothing is set", async () => {
     await mount(list(null));
-    expect(entry(/^Notify$/).querySelector("svg.ml-auto")).toBeTruthy();
+    expect(checked(/^Notify$/)).toBe("true");
   });
   it("picks until_activity when snooze is chosen", async () => {
     const mute = vi.spyOn(api, "muteIssue").mockResolvedValue(undefined);

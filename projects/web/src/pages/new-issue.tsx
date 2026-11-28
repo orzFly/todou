@@ -16,7 +16,6 @@ import type {
   IssueUpdateInput,
   Status,
 } from "@todou/shared";
-import { PencilIcon } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { issueQuery } from "@/api/issues.ts";
@@ -38,7 +37,10 @@ import {
   useCreateLabel,
 } from "@/components/issue/label-picker.tsx";
 import { MuteControl } from "@/components/issue/mute-menu.tsx";
-import { SidebarSection } from "@/components/issue/sidebar-section.tsx";
+import {
+  FieldValue,
+  SidebarSection,
+} from "@/components/issue/sidebar-section.tsx";
 import {
   StagedBlockSections,
   useStagedBlocks,
@@ -49,6 +51,7 @@ import {
   useStagedFiles,
 } from "@/components/issue/staged-files.tsx";
 import { StatusMenu } from "@/components/issue/status-menu.tsx";
+import { StatusPill } from "@/components/issue/status-pill.tsx";
 import { PageSkeleton } from "@/components/page-skeleton.tsx";
 import { CommandErrors } from "@/components/shared/command-errors.tsx";
 import { EditorShortcutsHelp } from "@/components/shared/editor-shortcuts-help.tsx";
@@ -467,7 +470,7 @@ function NewIssueForm({
         // A grid item floors at min-content, so without `min-w-0` the Labels
         // chips never shrink; and unlike issue-detail's sidebar there is no
         // `lg:overflow-y-auto` here to clip them — they paint over the form.
-        <aside className="min-w-0 space-y-3 text-sm">
+        <aside className="min-w-0 space-y-3 text-ui">
           {canTriage && (
             <>
               <SidebarSection name="status" title="Status">
@@ -476,91 +479,72 @@ function NewIssueForm({
                     status={shownStatus}
                     statuses={statuses.data}
                     onStatus={(s) => setStatusId(String(s.id))}
+                    trigger={
+                      <FieldValue>
+                        <StatusPill status={shownStatus} />
+                      </FieldValue>
+                    }
                   />
                 )}
               </SidebarSection>
 
-              <SidebarSection
-                name="labels"
-                title="Labels"
-                action={
-                  <LabelPicker
-                    allLabels={labels.data}
-                    selected={labels.data.filter((label) =>
-                      labelIds.includes(label.id),
-                    )}
-                    onToggle={(label) =>
-                      setLabelIds((prev) =>
-                        prev.includes(label.id)
-                          ? prev.filter((id) => id !== label.id)
-                          : [...prev, label.id],
-                      )
-                    }
-                    onCreate={canCreateLabels ? createLabel : undefined}
-                    trigger={
-                      <Button
-                        variant="ghost"
-                        size="icon-xs"
-                        aria-label="Edit labels"
-                      >
-                        <PencilIcon className="size-3.5" />
-                      </Button>
-                    }
-                  />
-                }
-              >
-                {labelIds.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <LabelChips
-                      labels={labels.data.filter((label) =>
-                        labelIds.includes(label.id),
-                      )}
-                    />
-                  </div>
-                )}
+              <SidebarSection name="labels" title="Labels">
+                <LabelPicker
+                  allLabels={labels.data}
+                  selected={labels.data.filter((label) =>
+                    labelIds.includes(label.id),
+                  )}
+                  onToggle={(label) =>
+                    setLabelIds((prev) =>
+                      prev.includes(label.id)
+                        ? prev.filter((id) => id !== label.id)
+                        : [...prev, label.id],
+                    )
+                  }
+                  onCreate={canCreateLabels ? createLabel : undefined}
+                  trigger={
+                    <FieldValue empty={labelIds.length === 0}>
+                      <LabelChips
+                        labels={labels.data.filter((label) =>
+                          labelIds.includes(label.id),
+                        )}
+                      />
+                    </FieldValue>
+                  }
+                />
               </SidebarSection>
 
-              <SidebarSection
-                name="assignees"
-                title="Assignees"
-                action={
-                  <AssigneePicker
-                    members={members.data}
-                    selectedIds={assigneeIds}
-                    onToggle={(userId) =>
-                      setAssigneeIds((prev) =>
-                        prev.includes(userId)
-                          ? prev.filter((id) => id !== userId)
-                          : [...prev, userId],
-                      )
-                    }
-                    trigger={
-                      <Button
-                        variant="ghost"
-                        size="icon-xs"
-                        aria-label="Edit assignees"
-                      >
-                        <PencilIcon className="size-3.5" />
-                      </Button>
-                    }
-                  />
-                }
-              >
-                {assigneeIds.length > 0 && (
-                  <div className="flex flex-wrap gap-2">
-                    {members.data
-                      .filter((member) => assigneeIds.includes(member.user.id))
-                      .map((member) => (
-                        // Unlinked, unlike the card page's chips: this echoes
-                        // a pick made on a card that does not exist (T-391).
-                        <UserChip
-                          key={member.user.id}
-                          user={member.user}
-                          link={false}
-                        />
-                      ))}
-                  </div>
-                )}
+              <SidebarSection name="assignees" title="Assignees">
+                <AssigneePicker
+                  members={members.data}
+                  selectedIds={assigneeIds}
+                  onToggle={(userId) =>
+                    setAssigneeIds((prev) =>
+                      prev.includes(userId)
+                        ? prev.filter((id) => id !== userId)
+                        : [...prev, userId],
+                    )
+                  }
+                  trigger={
+                    <FieldValue empty={assigneeIds.length === 0}>
+                      <span className="flex flex-wrap gap-x-2 gap-y-1">
+                        {members.data
+                          .filter((member) =>
+                            assigneeIds.includes(member.user.id),
+                          )
+                          .map((member) => (
+                            // Unlinked: a link inside the button that opens
+                            // the picker would be a control in a control.
+                            <UserChip
+                              key={member.user.id}
+                              user={member.user}
+                              link={false}
+                            />
+                          ))}
+                      </span>
+                    </FieldValue>
+                  }
+                />
               </SidebarSection>
             </>
           )}

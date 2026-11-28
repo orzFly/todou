@@ -69,19 +69,19 @@ export function IssueMoreActions({
               size="icon-xs"
               aria-label="More actions"
             >
-              <EllipsisIcon className="size-3.5" />
+              <EllipsisIcon />
             </Button>
           </DropdownMenuTrigger>
           {/* The entries need far more room than the trigger's width, which is
               what the menu defaults to and which here is a 24px square. */}
           <DropdownMenuContent className="w-auto" align="end">
             <DropdownMenuItem onSelect={() => setReferencing(true)}>
-              <LinkIcon className="size-3.5" />
+              <LinkIcon />
               All references
             </DropdownMenuItem>
             {canMove && (
               <DropdownMenuItem onSelect={() => setMoving(true)}>
-                <FolderInputIcon className="size-3.5" />
+                <FolderInputIcon />
                 Move to another project…
               </DropdownMenuItem>
             )}
@@ -92,7 +92,7 @@ export function IssueMoreActions({
               variant="destructive"
               onSelect={() => setConfirming(true)}
             >
-              <Trash2Icon className="size-3.5" />
+              <Trash2Icon />
               Move to trash…
             </DropdownMenuItem>
           </DropdownMenuContent>

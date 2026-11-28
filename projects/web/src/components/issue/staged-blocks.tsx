@@ -5,7 +5,10 @@ import { useRef, useState } from "react";
 import { invalidateAfterBlock } from "@/api/issues.ts";
 import { api } from "@/api/queries.ts";
 import { RefPicker } from "@/components/issue/ref-picker.tsx";
-import { SidebarSection } from "@/components/issue/sidebar-section.tsx";
+import {
+  FieldValue,
+  SidebarSection,
+} from "@/components/issue/sidebar-section.tsx";
 import { IssueLink } from "@/components/shared/issue-link.tsx";
 
 type Direction = "blocked_by" | "blocks";
@@ -161,37 +164,12 @@ function StagedBlockList({
       name={name}
       title={title}
       testId={`staged-blocks-${direction}`}
-      action={
-        <RefPicker
-          slug={slug}
-          // Both directions at once, unlike the card page's per-section
-          // exclusion: one card named in both lists is a two-card cycle, and
-          // the server refuses it at submit time — by which point this card
-          // exists and the reader is looking at a failure instead of a form.
-          exclude={blocks.staged.flatMap((row) =>
-            row.target === null ? [] : [row.target],
-          )}
-          pending={disabled}
-          onPick={async (ref, target) => {
-            blocks.stage(direction, ref, target);
-          }}
-          trigger={
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label={`Add a ${title.toLowerCase()} entry`}
-            >
-              <PlusIcon className="size-3.5" />
-            </Button>
-          }
-        />
-      }
     >
       {rows.length > 0 && (
         <ul className="space-y-1">
           {rows.map((row) => (
-            <li key={row.key} className="flex items-baseline gap-1">
-              <span className="min-w-0">
+            <li key={row.key} className="flex items-start gap-1">
+              <span className="min-w-0 flex-1">
                 {row.target === null ? (
                   <span className="font-mono">{row.ref}</span>
                 ) : (
@@ -202,19 +180,43 @@ function StagedBlockList({
                   />
                 )}
               </span>
-              <button
-                type="button"
+              <Button
+                variant="ghost"
+                size="icon-xs"
                 aria-label={`Remove this ${title.toLowerCase()} entry`}
-                className="ml-auto shrink-0 cursor-pointer text-muted-foreground hover:text-foreground disabled:opacity-50"
+                className="shrink-0 text-muted-foreground"
                 disabled={disabled}
                 onClick={() => blocks.remove(row.key)}
               >
-                <XIcon className="size-3.5" />
-              </button>
+                <XIcon />
+              </Button>
             </li>
           ))}
         </ul>
       )}
+      <RefPicker
+        slug={slug}
+        // Both directions at once, unlike the card page's per-section
+        // exclusion: one card named in both lists is a two-card cycle, and
+        // the server refuses it at submit time — by which point this card
+        // exists and the reader is looking at a failure instead of a form.
+        exclude={blocks.staged.flatMap((row) =>
+          row.target === null ? [] : [row.target],
+        )}
+        pending={disabled}
+        onPick={async (ref, target) => {
+          blocks.stage(direction, ref, target);
+        }}
+        trigger={
+          <FieldValue
+            aria-label={`Add a ${title.toLowerCase()} entry`}
+            className="text-muted-foreground"
+          >
+            <PlusIcon />
+            Add
+          </FieldValue>
+        }
+      />
     </SidebarSection>
   );
 }

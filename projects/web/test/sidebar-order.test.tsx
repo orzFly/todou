@@ -1,5 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import type {
   Attachment,
   Issue,
@@ -15,6 +15,10 @@ import { issueMetadataQuery } from "../src/api/metadata.ts";
 import { mutesQuery } from "../src/api/mutes.ts";
 import { projectQuery } from "../src/api/queries.ts";
 import { latestSpecPushQuery, specQuery } from "../src/api/spec.ts";
+import {
+  FieldValue,
+  SidebarSection,
+} from "../src/components/issue/sidebar-section.tsx";
 import { Sidebar } from "../src/pages/issue-detail.tsx";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
@@ -211,26 +215,46 @@ describe("the order of the sidebar's sections", () => {
 
 describe("a sidebar section with nothing in it", () => {
   it.each([
-    ["labels", "Labels", "Edit labels"],
-    ["assignees", "Assignees", "Edit assignees"],
+    ["labels", "Labels"],
+    ["assignees", "Assignees"],
+  ])(
+    "draws an empty %s as its heading and a value reading None",
+    async (name, title) => {
+      const view = mount({ full: false });
+      const section = await findSection(view, name);
+
+      // The value is the control (T-746): no pencil beside the heading, and
+      // the field's name read before the value.
+      expect(section.textContent?.trim()).toBe(`${title}None`);
+      expect(section.children.length).toBe(2);
+      const heading = section.children[0] as HTMLElement;
+      expect(within(heading).queryByRole("button")).toBeNull();
+      const value = within(section).getByRole("button", {
+        name: `${title} None`,
+      });
+      expect(section.children[1]).toBe(value);
+    },
+  );
+
+  it.each([
     ["blocked-by", "Blocked by", "Add a blocked by entry"],
     ["blocks", "Blocks", "Add a blocks entry"],
   ])(
-    "draws %s as a heading row and nothing else",
+    "draws an empty %s as its heading and an Add row",
     async (name, title, button) => {
       const view = mount({ full: false });
       const section = await findSection(view, name);
 
-      // No placeholder text, and no emptied-out container left behind: an empty
-      // `<div>` or `<ul>` still takes a `space-y-2` margin, so counting the
-      // element children is what catches one.
-      expect(section.textContent?.trim()).toBe(title);
-      expect(section.children.length).toBe(1);
-
-      const row = section.children[0] as HTMLElement;
-      const control = within(section).getByRole("button", { name: button });
-      expect(row.contains(control)).toBe(true);
-      expect(row.lastElementChild).toBe(control);
+      // No placeholder text, and no emptied-out list left behind: an empty
+      // `<ul>` still takes the section's spacing, so counting the element
+      // children is what catches one.
+      expect(section.textContent?.trim()).toBe(`${title}Add`);
+      expect(section.children.length).toBe(2);
+      const heading = section.children[0] as HTMLElement;
+      expect(within(heading).queryByRole("button")).toBeNull();
+      expect(section.children[1]).toBe(
+        within(section).getByRole("button", { name: button }),
+      );
     },
   );
 
@@ -253,19 +277,28 @@ describe("a sidebar section with nothing in it", () => {
 });
 
 describe("a sidebar section with content", () => {
-  it("keeps the edit button in the heading row, above the chips", async () => {
+  it("opens the picker from the value itself, named for the field", async () => {
     const view = mount({ full: false }, { ...CARD, labels: [BUG] });
     const section = await findSection(view, "labels");
 
-    const row = section.children[0] as HTMLElement;
-    const control = within(section).getByRole("button", {
-      name: "Edit labels",
-    });
-    expect(row.contains(control)).toBe(true);
+    const heading = section.children[0] as HTMLElement;
+    expect(within(heading).queryByRole("button")).toBeNull();
+    const value = within(section).getByRole("button", { name: /^Labels / });
+    expect(value.textContent).toContain("bug");
+    expect(value.getAttribute("aria-haspopup")).toBeTruthy();
+  });
 
-    const content = section.children[1] as HTMLElement;
-    expect(content.textContent).toContain("bug");
-    expect(content.contains(control)).toBe(false);
+  it("titles every section with an h2, one level under the page's h1", async () => {
+    const view = mount({ full: true });
+    await view.findByText("Status");
+    const sections = [
+      ...view.container.querySelectorAll("[data-sidebar-section]"),
+    ];
+    expect(sections.length).toBeGreaterThan(5);
+    for (const section of sections) {
+      expect(section.firstElementChild?.firstElementChild?.tagName).toBe("H2");
+    }
+    expect(view.container.querySelector("h3")).toBeNull();
   });
 });
 
@@ -273,7 +306,7 @@ describe("the Latest spec heading", () => {
   it("jumps to the newest push event in the timeline", async () => {
     const view = mount({ full: true });
     const section = await findSection(view, "spec");
-    const heading = section.querySelector("h3") as HTMLElement;
+    const heading = section.querySelector("h2") as HTMLElement;
 
     const link = within(heading).getByRole("link");
     expect(link.getAttribute("href")).toContain(`#event-${PUSH_EVENT_ID}`);
@@ -302,8 +335,86 @@ describe("the Latest spec heading", () => {
     const section = view.container.querySelector(
       '[data-sidebar-section="spec"]',
     ) as HTMLElement;
-    const heading = section.querySelector("h3") as HTMLElement;
+    const heading = section.querySelector("h2") as HTMLElement;
     expect(within(heading).queryByRole("link")).toBeNull();
     expect(heading.textContent).toContain("Latest spec");
+  });
+});
+
+describe("FieldValue (T-746)", () => {
+  it("is named for its field first and its value after", () => {
+    render(
+      <SidebarSection name="status" title="Status">
+        <FieldValue>Todo</FieldValue>
+      </SidebarSection>,
+    );
+    const value = screen.getByRole("button", { name: "Status Todo" });
+    expect(value.getAttribute("data-variant")).toBe("ghost");
+  });
+
+  it("reads None when the field holds nothing", () => {
+    render(
+      <SidebarSection name="labels" title="Labels">
+        <FieldValue empty>never shown</FieldValue>
+      </SidebarSection>,
+    );
+    const value = screen.getByRole("button", { name: "Labels None" });
+    expect(value.textContent).toBe("None");
+  });
+
+  it("takes its own name over the field's, for a row that is no value", () => {
+    render(
+      <SidebarSection name="blocks" title="Blocks">
+        <FieldValue aria-label="Add a blocks entry">Add</FieldValue>
+      </SidebarSection>,
+    );
+    expect(
+      screen.getByRole("button", { name: "Add a blocks entry" }),
+    ).toBeTruthy();
+  });
+
+  it("draws a read-only value in the same box, as no control", () => {
+    render(
+      <SidebarSection name="status" title="Status">
+        <FieldValue readOnly>Todo</FieldValue>
+      </SidebarSection>,
+    );
+    expect(screen.queryByRole("button")).toBeNull();
+    const value = screen.getByText("Todo");
+    expect(value.hasAttribute("data-field-value")).toBe(true);
+  });
+});
+
+describe("the sidebar of a card in the trash", () => {
+  function mountTrashed() {
+    return renderWithProviders(
+      <Sidebar
+        slug={SLUG}
+        issue={CARD}
+        statuses={[CARD.status]}
+        allLabels={[BUG]}
+        members={[]}
+        canDelete={true}
+        canMove={true}
+        trashed={true}
+      />,
+      seed({ full: false }),
+    );
+  }
+
+  it("shows the status and changes nothing", async () => {
+    const view = mountTrashed();
+    const status = await view.findByText("Status");
+    const section = status.closest("[data-sidebar-section]") as HTMLElement;
+    expect(within(section).queryByRole("button")).toBeNull();
+    expect(section.textContent).toContain(CARD.status.name);
+  });
+
+  it("leaves out a field that is both read-only and empty", async () => {
+    const view = mountTrashed();
+    await view.findByText("Status");
+    // Labels and Assignees are empty on this card; Metadata too. A bare
+    // heading is all any of them could have drawn.
+    expect(sectionsOf(view.container)).toEqual(["status", "notifications"]);
   });
 });

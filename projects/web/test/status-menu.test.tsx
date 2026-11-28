@@ -31,13 +31,36 @@ describe("StatusMenu's trigger (T-798)", () => {
 
     fireEvent.pointerDown(trigger, { button: 0, pointerType: "mouse" });
     await waitFor(() => expect(screen.getByRole("menu")).toBeTruthy());
-    const items = screen.getAllByRole("menuitem");
+    // One radio group (T-800): the current status is the radio's own check,
+    // where a hand-drawn tick used to sit in a row of its own sizing.
+    const items = screen.getAllByRole("menuitemradio");
     expect(items.map((item) => item.textContent)).toEqual([
       "Todo",
       "In Progress",
     ]);
+    expect(items.map((item) => item.getAttribute("aria-checked"))).toEqual([
+      "false",
+      "true",
+    ]);
     fireEvent.click(items[0] as HTMLElement);
     expect(onStatus).toHaveBeenCalledWith(statuses[0]);
+  });
+
+  it("opens from the trigger it is given instead of its own", async () => {
+    render(
+      <StatusMenu
+        status={statuses[1] as Status}
+        statuses={statuses}
+        onStatus={vi.fn()}
+        trigger={<button type="button">the field</button>}
+      />,
+    );
+    const trigger = screen.getByRole("button");
+    expect(trigger.textContent).toBe("the field");
+    fireEvent.pointerDown(trigger, { button: 0, pointerType: "mouse" });
+    await waitFor(() =>
+      expect(screen.getAllByRole("menuitemradio")).toHaveLength(2),
+    );
   });
 
   it("stays the bare status when it cannot", () => {

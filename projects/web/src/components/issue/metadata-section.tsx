@@ -23,9 +23,12 @@ import { LoadFailure } from "@/components/shared/load-failure.tsx";
 export function MetadataSection({
   slug,
   issueNumber,
+  readOnly = false,
 }: {
   slug: string;
   issueNumber: number;
+  /** A trashed card: its metadata can be read and not written. */
+  readOnly?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   // Two controls open the same dialog, so the one to hand focus back to is
@@ -35,7 +38,7 @@ export function MetadataSection({
   const retry = useRef<HTMLButtonElement>(null);
   const section = useRef<HTMLElement>(null);
   const metadata = useQuery(issueMetadataQuery(slug, issueNumber));
-  const canWrite = useCan(slug, "metadata.write");
+  const canWrite = useCan(slug, "metadata.write") && !readOnly;
   const groups = groupMetadata(metadata.data?.entries ?? []);
   const loading = !metadata.isSuccess && !metadata.isError;
   const failed = metadata.isError && groups.length === 0;
@@ -47,6 +50,9 @@ export function MetadataSection({
   // second door into the same dialog: an unsettled or failed read offers no
   // way in, since a write made past one would be blind (T-365, T-376).
   const canOpen = !loading && !failed && (canWrite || groups.length > 0);
+  // Read-only and empty, the section has nothing to show and nothing to
+  // offer: a bare heading in the trash says nothing.
+  if (readOnly && empty) return null;
 
   return (
     <SidebarSection
@@ -55,7 +61,8 @@ export function MetadataSection({
       testId="metadata-sidebar"
       focusRef={section}
       action={
-        canOpen && (
+        canOpen &&
+        !readOnly && (
           <Button
             ref={heading}
             variant="ghost"
@@ -66,7 +73,7 @@ export function MetadataSection({
               setOpen(true);
             }}
           >
-            <PencilIcon className="size-3.5" />
+            <PencilIcon />
           </Button>
         )
       }
@@ -116,6 +123,7 @@ export function MetadataSection({
       <MetadataDialog
         slug={slug}
         issueNumber={issueNumber}
+        readOnly={readOnly}
         open={open}
         onOpenChange={setOpen}
         restoreFocusTo={() => {

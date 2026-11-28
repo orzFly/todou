@@ -942,7 +942,7 @@ describe("InboxPage · row controls (T-561)", () => {
     const trigger = await openStatusMenu(view);
     expect(trigger.closest("a")).toBeNull();
 
-    fireEvent.click(screen.getByRole("menuitem", { name: /Done/ }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: /Done/ }));
     await waitFor(() =>
       expect(update).toHaveBeenCalledWith("greenhouse", 42, { status_id: 2 }),
     );
@@ -961,7 +961,7 @@ describe("InboxPage · row controls (T-561)", () => {
     // The refetch after the failure never answers, so only the rollback can
     // put Todo back.
     vi.mocked(api.getInbox).mockReturnValue(new Promise(() => {}));
-    fireEvent.click(screen.getByRole("menuitem", { name: /Done/ }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: /Done/ }));
     const row = await rowOf(view);
     await waitFor(() => expect(within(row).getByText("Done")).toBeTruthy());
     await act(async () => write.reject(new Error("nope")));

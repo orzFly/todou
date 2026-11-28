@@ -6,6 +6,7 @@ import { Skeleton } from "@orz/ui/components/skeleton";
 import { Timestamp } from "@orz/ui/components/timestamp";
 import { useScrollInsets } from "@orz/ui/hooks/scroll-insets";
 import { useMediaQuery } from "@orz/ui/hooks/use-media-query";
+import { belowHeader } from "@orz/ui/hooks/viewport-chrome";
 import { useDirtySource } from "@orz/ui/lib/unsaved-guard";
 import {
   useMutation,
@@ -22,7 +23,7 @@ import {
   type Status,
 } from "@todou/shared";
 import { CheckIcon, PencilIcon, Trash2Icon, XIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   issueQuery,
@@ -62,7 +63,10 @@ import { MarkReadOnView } from "@/components/issue/mark-read-on-view.tsx";
 import { MetadataSection } from "@/components/issue/metadata-section.tsx";
 import { IssueMoreActions } from "@/components/issue/more-actions-menu.tsx";
 import { MuteMenu } from "@/components/issue/mute-menu.tsx";
-import { SidebarSection } from "@/components/issue/sidebar-section.tsx";
+import {
+  FieldValue,
+  SidebarSection,
+} from "@/components/issue/sidebar-section.tsx";
 import {
   SpecEntryRow,
   SpecSidebarSection,
@@ -73,6 +77,7 @@ import {
   useStagedFiles,
 } from "@/components/issue/staged-files.tsx";
 import { StatusMenu } from "@/components/issue/status-menu.tsx";
+import { StatusPill } from "@/components/issue/status-pill.tsx";
 import { AgentContextBadge } from "@/components/shared/agent-badge.tsx";
 import {
   COMMENT_BODY,
@@ -107,6 +112,7 @@ import { TimelineDivider } from "@/components/timeline/timeline-divider.tsx";
 import { SM_UP, XL_UP } from "@/lib/breakpoints.ts";
 import { useRefCompletion } from "@/lib/editor/ref-completion.ts";
 import { useShellHeader } from "@/lib/shell-header.ts";
+import { useHeaderHeight } from "@/lib/use-header-height.ts";
 
 export function IssueDetailPage() {
   const { slug, number: numberParam } = useParams({
@@ -765,34 +771,61 @@ export function Sidebar({
   useDirtySource(() => patch.isPending);
 
   const patchTarget = { slug, issueNumber: issue.number };
+  // Under the header wherever the header is (it follows the visual viewport
+  // and, on a phone, slides away), where `top-20` left the header to cover
+  // the Status heading once the page had scrolled to its end.
+  const headerHeight = useHeaderHeight();
+  const top = headerHeight + SIDEBAR_GAP;
 
   return (
     // Sticky on large screens (T-63): the sidebar keeps Status and the
     // Latest spec section in view while the timeline scrolls; when taller
     // than the viewport it scrolls internally.
-    <aside className="min-w-0 space-y-3 text-sm lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto">
+    <aside
+      data-header-follow=""
+      className="min-w-0 space-y-3 text-ui lg:sticky lg:top-(--sidebar-top) lg:max-h-(--sidebar-height) lg:self-start lg:overflow-y-auto"
+      style={
+        {
+          "--sidebar-top": belowHeader(top),
+          // The column ends where the grid does, `SHELL_FOOT` above the end
+          // of the page; any taller and the sticky box is pushed back up
+          // under the header there.
+          "--sidebar-height": `calc(100dvh - ${top}px - ${SHELL_FOOT})`,
+        } as CSSProperties
+      }
+    >
       <SidebarSection name="status" title="Status">
-        <StatusMenu
-          status={issue.status}
-          statuses={statuses}
-          onStatus={
-            trashed
-              ? undefined
-              : (s) =>
-                  statusMutation.mutate({
-                    slug,
-                    issueNumber: issue.number,
-                    status: s,
-                  })
-          }
-        />
+        {trashed ? (
+          <FieldValue readOnly>
+            <StatusPill status={issue.status} />
+          </FieldValue>
+        ) : (
+          <StatusMenu
+            status={issue.status}
+            statuses={statuses}
+            onStatus={(s) =>
+              statusMutation.mutate({
+                slug,
+                issueNumber: issue.number,
+                status: s,
+              })
+            }
+            trigger={
+              <FieldValue>
+                <StatusPill status={issue.status} />
+              </FieldValue>
+            }
+          />
+        )}
       </SidebarSection>
 
-      <SidebarSection
-        name="labels"
-        title="Labels"
-        action={
-          !trashed && (
+      {!(trashed && issue.labels.length === 0) && (
+        <SidebarSection name="labels" title="Labels">
+          {trashed ? (
+            <FieldValue readOnly>
+              <LabelChips labels={issue.labels} />
+            </FieldValue>
+          ) : (
             <LabelPicker
               allLabels={allLabels}
               selected={issue.labels}
@@ -807,26 +840,22 @@ export function Sidebar({
               }}
               onCreate={canCreateLabels ? createLabel : undefined}
               trigger={
-                <Button variant="ghost" size="icon-xs" aria-label="Edit labels">
-                  <PencilIcon className="size-3.5" />
-                </Button>
+                <FieldValue empty={issue.labels.length === 0}>
+                  <LabelChips labels={issue.labels} />
+                </FieldValue>
               }
             />
-          )
-        }
-      >
-        {issue.labels.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            <LabelChips labels={issue.labels} />
-          </div>
-        )}
-      </SidebarSection>
+          )}
+        </SidebarSection>
+      )}
 
-      <SidebarSection
-        name="assignees"
-        title="Assignees"
-        action={
-          !trashed && (
+      {!(trashed && issue.assignees.length === 0) && (
+        <SidebarSection name="assignees" title="Assignees">
+          {trashed ? (
+            <FieldValue readOnly>
+              <AssigneeChips assignees={issue.assignees} />
+            </FieldValue>
+          ) : (
             <AssigneePicker
               members={members}
               selectedIds={issue.assignees.map((a) => a.id)}
@@ -840,26 +869,14 @@ export function Sidebar({
                 });
               }}
               trigger={
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label="Edit assignees"
-                >
-                  <PencilIcon className="size-3.5" />
-                </Button>
+                <FieldValue empty={issue.assignees.length === 0}>
+                  <AssigneeChips assignees={issue.assignees} />
+                </FieldValue>
               }
             />
-          )
-        }
-      >
-        {issue.assignees.length > 0 && (
-          <div className="flex flex-wrap gap-2">
-            {issue.assignees.map((user) => (
-              <UserChip key={user.id} user={user} />
-            ))}
-          </div>
-        )}
-      </SidebarSection>
+          )}
+        </SidebarSection>
+      )}
 
       <BlocksSection slug={slug} issue={issue} trashed={trashed} />
 
@@ -869,11 +886,40 @@ export function Sidebar({
 
       <AttachmentSidebarSection slug={slug} issueNumber={issue.number} />
 
-      <MetadataSection slug={slug} issueNumber={issue.number} />
+      <MetadataSection
+        slug={slug}
+        issueNumber={issue.number}
+        readOnly={trashed}
+      />
 
       {canDelete && !trashed && (
         <IssueMoreActions slug={slug} issue={issue} canMove={canMove} />
       )}
     </aside>
+  );
+}
+
+/** Space between the header and the sidebar pinned under it. */
+const SIDEBAR_GAP = 16;
+
+/**
+ * What the shell draws under the page's grid: `main`'s `pb-6` and the
+ * version line under it. The sidebar's sticky box cannot outrun the grid,
+ * so it is that much shorter than the room under the header.
+ */
+const SHELL_FOOT = "4rem";
+
+/**
+ * The people on a card, inside the field that opens their picker: chips
+ * without their links, since a link inside a button is a control inside a
+ * control.
+ */
+function AssigneeChips({ assignees }: { assignees: Issue["assignees"] }) {
+  return (
+    <span className="flex flex-wrap gap-x-2 gap-y-1">
+      {assignees.map((user) => (
+        <UserChip key={user.id} user={user} link={false} />
+      ))}
+    </span>
   );
 }
