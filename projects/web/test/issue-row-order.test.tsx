@@ -141,6 +141,17 @@ describe("IssueRow ref placement (T-153, T-157)", () => {
     expect(ref.className).toContain("whitespace-nowrap");
   });
 
+  it("sets the ref in IssueRef's monospace face in both orders (T-797)", async () => {
+    for (const placement of ["before", "after"] as const) {
+      const { ref } = await renderRow(placement);
+      expect(ref.className).toContain("font-mono");
+      expect(ref.className).toContain("text-ui-sm");
+    }
+    // The leading column keeps its floor (T-155).
+    const { ref } = await renderRow("before");
+    expect(ref.className).toContain("min-w-11");
+  });
+
   it("drops the ref column from the list, rather than emptying it", async () => {
     expect(await renderGrid("before")).toContain(
       "grid-cols-[27px_max-content_minmax(0,1fr)]",

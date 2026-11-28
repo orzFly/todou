@@ -5,16 +5,35 @@ import { BellOffIcon, BellRingIcon } from "lucide-react";
 import { mutesQuery, useMuteProject, useUnmuteProject } from "@/api/mutes.ts";
 
 /**
- * Project-wide mute (T-372), shaped after MarkAllReadButton: the same
- * "act on the whole project" family, so it sits beside it in the list
- * toolbar and the board header, `compact` included.
+ * Project-wide mute (T-372), the same "act on the whole project" family as
+ * Mark all read, so it sits beside it in the list toolbar and the board
+ * header.
  *
  * Reads the stored setting (mutesQuery) rather than deriving anything from
  * the page: project mute is one row in the settings, not a property of any
  * card this page happens to have loaded. Plain useQuery, not suspense —
  * the toolbar must render before the fetch lands, showing the unmuted
  * state.
+ *
+ * Split from the button so a toolbar can draw it as one of its own commands
+ * (T-797).
  */
+export function useProjectMute(slug: string) {
+  const { data } = useQuery(mutesQuery);
+  const muteProject = useMuteProject();
+  const unmuteProject = useUnmuteProject();
+  const muted = (data?.projects ?? []).some((p) => p.slug === slug);
+  return {
+    muted,
+    /** The accessible name, which names the project. */
+    label: muted ? `Unmute ${slug}` : `Mute ${slug}`,
+    text: muted ? "Unmute project" : "Mute project",
+    Icon: muted ? BellOffIcon : BellRingIcon,
+    pending: muteProject.isPending || unmuteProject.isPending,
+    toggle: () => (muted ? unmuteProject : muteProject).mutate({ slug }),
+  };
+}
+
 export function ProjectMuteButton({
   slug,
   compact = false,
@@ -25,28 +44,20 @@ export function ProjectMuteButton({
   compact?: boolean;
   className?: string;
 }) {
-  const { data } = useQuery(mutesQuery);
-  const muteProject = useMuteProject();
-  const unmuteProject = useUnmuteProject();
-  const muted = (data?.projects ?? []).some((p) => p.slug === slug);
-  const label = muted ? `Unmute ${slug}` : `Mute ${slug}`;
+  const { label, text, Icon, pending, toggle } = useProjectMute(slug);
 
   return (
     <Button
       variant="ghost"
       size="sm"
       className={cn("text-muted-foreground", className)}
-      disabled={muteProject.isPending || unmuteProject.isPending}
+      disabled={pending}
       title={label}
       aria-label={label}
-      onClick={() => (muted ? unmuteProject : muteProject).mutate({ slug })}
+      onClick={toggle}
     >
-      {muted ? (
-        <BellOffIcon className="size-3.5" />
-      ) : (
-        <BellRingIcon className="size-3.5" />
-      )}
-      {!compact && <span>{muted ? "Unmute project" : "Mute project"}</span>}
+      <Icon className="size-3.5" />
+      {!compact && <span>{text}</span>}
     </Button>
   );
 }

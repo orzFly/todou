@@ -43,12 +43,20 @@ export function StatusPill({
  * does not move when it appears. The caller's row passes `revealed` while
  * the pointer is on it, which shows the box. Without it the output is what
  * it always was.
+ *
+ * `as` makes the name the heading of its section, which `id` lets the section
+ * point at: a list group and a board column are headings a screen reader
+ * jumps between (T-797). It draws nothing of its own.
  */
 export function StatusHeading({
   status,
   select,
+  as = "span",
+  id,
 }: {
   status: Pick<Status, "name" | "color">;
+  as?: "span" | "h2";
+  id?: string;
   select?: {
     checked: boolean;
     indeterminate: boolean;
@@ -58,6 +66,7 @@ export function StatusHeading({
     revealed?: boolean;
   };
 }) {
+  const Name = as;
   const dot = (
     <span
       className="size-2.5 shrink-0 rounded-full"
@@ -81,7 +90,9 @@ export function StatusHeading({
       ) : (
         dot
       )}
-      <span className="min-w-0 truncate font-medium">{status.name}</span>
+      <Name id={id} className="min-w-0 truncate font-medium">
+        {status.name}
+      </Name>
     </>
   );
 }

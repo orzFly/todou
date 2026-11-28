@@ -123,8 +123,9 @@ const ALLOWED_PROPS: Record<string, string[]> = {
   LabelChips: ["labels"],
   StatusPill: ["status"],
   // The dot's cell doubles as a board column's or list group's select-all
-  // box (T-732, T-768).
-  StatusHeading: ["status", "select"],
+  // box (T-732, T-768). `as` and `id` make the name its section's heading,
+  // an element and its address with no look of their own (T-797).
+  StatusHeading: ["status", "select", "as", "id"],
 };
 
 function extraProps(file: string, source: string): Hit[] {

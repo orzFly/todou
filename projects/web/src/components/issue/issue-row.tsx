@@ -25,6 +25,7 @@ import { LabelPicker } from "@/components/issue/label-picker.tsx";
 import { MarkReadButton } from "@/components/issue/mark-read-button.tsx";
 import { StatusMenu } from "@/components/issue/status-menu.tsx";
 import { StatusPill } from "@/components/issue/status-pill.tsx";
+import { IssueRef } from "@/components/shared/issue-ref.tsx";
 import { IssueTitle, untitledLine } from "@/components/shared/issue-title.tsx";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
@@ -237,9 +238,11 @@ export function IssueRow({
       {refLeads && (
         /* The old fixed width survives as a floor, so a project whose refs fit
            within it keeps the spacing it had. */
-        <span className="min-w-11 whitespace-nowrap text-[13px] text-muted-foreground tabular-nums max-sm:min-w-0">
-          {ref}
-        </span>
+        <IssueRef
+          slug={slug}
+          number={issue.number}
+          className="min-w-11 max-sm:min-w-0"
+        />
       )}
       <div className="flex min-w-0 items-center gap-2">
         <Link
@@ -256,9 +259,7 @@ export function IssueRow({
         {!refLeads && (
           /* Trailing, the ref loses its own column, so it defends its width
              here instead: a long title truncates, the ref never does. */
-          <span className="shrink-0 whitespace-nowrap text-[13px] text-muted-foreground tabular-nums">
-            {ref}
-          </span>
+          <IssueRef slug={slug} number={issue.number} className="shrink-0" />
         )}
         {/* Reasons hug the title, exactly as on a board card; only `trailing`
             is pushed to the far edge, so a badge never ends up inside a group
