@@ -11,10 +11,12 @@ import {
   useSensors,
 } from "@dnd-kit/core";
 import { cn } from "@orz/ui";
-import { Badge } from "@orz/ui/components/badge";
-import { Button } from "@orz/ui/components/button";
 import { Checkbox } from "@orz/ui/components/checkbox";
+import { LoadFailure } from "@orz/ui/components/load-failure";
+import { SelectionBar } from "@orz/ui/components/selection-bar";
 import { Skeleton } from "@orz/ui/components/skeleton";
+import { Toolbar, ToolbarSpacer } from "@orz/ui/components/toolbar";
+import { POINTER_FINE, useMediaQuery } from "@orz/ui/hooks/use-media-query";
 import { useOverlayScrollbars } from "@orz/ui/hooks/use-overlay-scrollbars";
 import { type SelectionState, useSelection } from "@orz/ui/hooks/use-selection";
 import { useSweepSelect } from "@orz/ui/hooks/use-sweep-select";
@@ -29,12 +31,13 @@ import {
   type Status,
   type Watcher,
 } from "@todou/shared";
-import { TagIcon, UserPlusIcon, XIcon } from "lucide-react";
+import { TagIcon, UserPlusIcon } from "lucide-react";
 import {
   memo,
   type PointerEvent,
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -42,7 +45,6 @@ import {
 import { boardColumnQuery, useBoardMove } from "@/api/board.ts";
 import {
   toggledById,
-  useBulkIssueMutation,
   useIssueAssigneesMutation,
   useIssueLabelsMutation,
 } from "@/api/issues.ts";
@@ -62,6 +64,7 @@ import {
   SpecReviewBadge,
 } from "@/components/issue/attention-badge.tsx";
 import { BulkActions } from "@/components/issue/bulk-actions.tsx";
+import { useUndoableBulkStatus } from "@/components/issue/bulk-status-menu.tsx";
 import {
   AssigneesAndWatchers,
   MetaEditButton,
@@ -71,12 +74,12 @@ import {
   LabelPicker,
   useCreateLabel,
 } from "@/components/issue/label-picker.tsx";
-import { MarkAllReadButton } from "@/components/issue/mark-all-read-button.tsx";
 import { MarkReadButton } from "@/components/issue/mark-read-button.tsx";
+import { ProjectCommands } from "@/components/issue/project-commands.tsx";
 import { StatusHeading } from "@/components/issue/status-pill.tsx";
-import { ProjectMuteButton } from "@/components/project-mute-button.tsx";
+import { GroupCount } from "@/components/shared/group-count.tsx";
+import { IssueRef } from "@/components/shared/issue-ref.tsx";
 import { IssueTitle, untitledLine } from "@/components/shared/issue-title.tsx";
-import { ProjectWatchersChip } from "@/components/shared/project-watchers.tsx";
 import {
   useRegisterReturnArea,
   useReturnLinkState,
@@ -244,6 +247,10 @@ export function BoardPage() {
     return { numbers: [...statusOf.keys()], statusOf };
   }, [rowsKey]);
   const selection = useSelection(rows.numbers);
+  // A selection is a mouse's (T-732): on touch the cards hide their boxes,
+  // and the bar holds the project's actions alone.
+  const pointerFine = useMediaQuery(POINTER_FINE);
+  const bulk = canTriage && pointerFine;
   const selecting = selection.selected.length > 0;
   // Through a ref, so the callbacks keep their identity while the selection
   // changes under them, and the memoized columns skip what they need not see.
@@ -285,7 +292,7 @@ export function BoardPage() {
     };
   }, [canTriage, selectedKey, onSelect, onSelectColumn]);
   const move = useBoardMove();
-  const bulkMove = useBulkIssueMutation();
+  const bulkMove = useUndoableBulkStatus(slug);
   const [drag, setDrag] = useState<{
     issue: IssueListItem;
     count: number;
@@ -354,11 +361,14 @@ export function BoardPage() {
         (issueNumber) => rows.statusOf.get(issueNumber) !== toStatus.id,
       );
       if (moving.length === 0) return;
-      bulkMove.mutate({
-        slug,
-        issueNumbers: moving,
-        change: { kind: "status", status: toStatus },
-      });
+      // The same move as Set status, so it says so and offers it back.
+      bulkMove(
+        moving.map((issueNumber) => ({
+          number: issueNumber,
+          fromStatusId: rows.statusOf.get(issueNumber),
+        })),
+        toStatus,
+      );
       selection.clear();
       return;
     }
@@ -383,44 +393,42 @@ export function BoardPage() {
       }}
     >
       <div className="flex min-h-0 flex-1 flex-col gap-4">
-        {/* The board has no filter toolbar to hang this off, so it gets a
-            row of its own — project-scoped, like the list's copy, because
-            the endpoint sweeps a project and not a column (T-100). While
-            anything is selected the row is the selection's alone (T-778):
-            none of the project actions serves a selection, and Mark all read
-            would sit beside the selection's Mark read looking the same with
-            a different scope. */}
-        <div className="@container/bulk flex shrink-0 flex-wrap items-center justify-end gap-y-2">
-          {!selecting && <ProjectWatchersChip slug={slug} />}
-          <div className="me-auto flex items-center gap-2 ps-2">
-            {selecting && (
-              <>
-                <span className="text-sm text-muted-foreground tabular-nums">
-                  {selection.selected.length} selected
-                </span>
-                <BulkActions
-                  slug={slug}
-                  statuses={statuses.data}
-                  issueNumbers={selection.selected}
-                  onMoved={selection.clear}
-                />
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Clear selection"
-                  title="Clear selection"
-                  onClick={selection.clear}
-                >
-                  <XIcon />
-                </Button>
-              </>
-            )}
-          </div>
-          {!selecting && (
-            <>
-              <MarkAllReadButton slug={slug} scopeName="this project" />
-              <ProjectMuteButton slug={slug} />
-            </>
+        {/* One bar, the list's (T-797): the project's own actions while
+            nothing is selected, and the selection's alone once anything is
+            (T-778). Its select-all box is the one way into selecting that
+            needs no hover, and it selects every card on the board. */}
+        <div className="shrink-0">
+          {bulk ? (
+            <SelectionBar
+              size="sm"
+              aria-label="Board"
+              count={selection.selected.length}
+              total={rows.numbers.length}
+              onSelectAll={selection.toggleAll}
+              onClear={selection.clear}
+              idle={
+                <>
+                  <ToolbarSpacer />
+                  <ProjectCommands slug={slug} />
+                </>
+              }
+            >
+              <BulkActions
+                slug={slug}
+                statuses={statuses.data}
+                issueNumbers={selection.selected}
+                onMoved={selection.clear}
+              />
+            </SelectionBar>
+          ) : (
+            <Toolbar
+              size="sm"
+              aria-label="Board"
+              className="min-h-11 px-1.5 py-1.5"
+            >
+              <ToolbarSpacer />
+              <ProjectCommands slug={slug} />
+            </Toolbar>
           )}
         </div>
         {/* 240px is the floor a cramped window degrades against: this row
@@ -507,6 +515,7 @@ const BoardColumn = memo(function BoardColumn({
   const columnState = select?.stateOf(numbers) ?? "none";
   // The select-all box shows while a mouse is on the header row.
   const [headHover, setHeadHover] = useState(false);
+  const headingId = useId();
   // One project-wide read that every column shares, not one per card.
   const watchers = useQuery(projectWatchersQuery(slug)).data?.issues;
   const { setNodeRef, isOver } = useDroppable({ id: status.id });
@@ -526,10 +535,13 @@ const BoardColumn = memo(function BoardColumn({
   });
 
   return (
-    <div
+    // A tint and no frame: the cards keep theirs, and a card in a frame in
+    // a frame is one frame too many (T-797). The drop ring stays.
+    <section
       ref={setNodeRef}
+      aria-labelledby={headingId}
       className={cn(
-        "flex w-72 shrink-0 flex-col rounded-lg border bg-muted/30",
+        "flex w-72 shrink-0 flex-col rounded-frame bg-muted/40",
         isOver && "ring-2 ring-ring",
       )}
       data-testid={`column-${status.name}`}
@@ -538,12 +550,14 @@ const BoardColumn = memo(function BoardColumn({
       data-return-id={String(status.id)}
     >
       <div
-        className="flex shrink-0 items-center gap-2 border-b px-3 py-2 text-sm"
+        className="flex shrink-0 items-center gap-2 px-3 py-2 text-sm"
         onPointerEnter={(e) => setHeadHover(e.pointerType !== "touch")}
         onPointerLeave={() => setHeadHover(false)}
       >
         <StatusHeading
           status={status}
+          as="h2"
+          id={headingId}
           select={
             select
               ? {
@@ -557,12 +571,11 @@ const BoardColumn = memo(function BoardColumn({
               : undefined
           }
         />
-        <Badge variant="secondary" className="ml-auto shrink-0">
-          {column.data?.items.length ?? "…"}
-        </Badge>
-        <span className="shrink-0 text-xs text-muted-foreground">
-          {status.category}
-        </span>
+        {/* Only once the column has answered: a count before then would
+            be a guess, and a failed column has none to give. */}
+        {column.data !== undefined && (
+          <GroupCount count={column.data.items.length} />
+        )}
       </div>
       {/* The overlay scrollbars are absolutely positioned against this box, so
           it has to be `relative` and it has to hug the scroll container: given
@@ -575,7 +588,20 @@ const BoardColumn = memo(function BoardColumn({
           ref={viewport}
           className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2 [scrollbar-width:none]"
         >
-          {column.isPending && <Skeleton className="h-20 w-full" />}
+          {column.isPending &&
+            COLUMN_SKELETON.map((id) => (
+              <Skeleton key={id} className="h-20 w-full shrink-0" />
+            ))}
+          {column.isError && (
+            <LoadFailure
+              size="xs"
+              message="Could not load this column"
+              detail={column.error.message}
+              onRetry={() => column.refetch()}
+              retrying={column.isFetching}
+              className="px-1"
+            />
+          )}
           {column.data?.items.map((issue) => (
             <BoardCard
               key={issue.id}
@@ -588,16 +614,14 @@ const BoardColumn = memo(function BoardColumn({
               onSelect={select?.onSelect}
             />
           ))}
-          {column.data?.items.length === 0 && (
-            <div className="py-6 text-center text-xs text-muted-foreground">
-              empty
-            </div>
-          )}
         </div>
       </div>
-    </div>
+    </section>
   );
 });
+
+/** The cards a column stands while it loads. */
+const COLUMN_SKELETON = ["a", "b", "c"];
 
 function BoardCard({
   slug,
@@ -716,9 +740,7 @@ export const BoardCardContent = memo(function BoardCardContent({
   watchers?: readonly Watcher[];
 }) {
   const editable = edit?.canTriage ? edit : undefined;
-  const refPrefix = useRefPrefix(slug);
   const placement = useRefPlacement("board");
-  const ref = formatRef(refPrefix, issue.number);
   // The board this card was opened from, carried as history state on the
   // navigation itself (T-407). It has to ride the link rather than a handler:
   // the post-drag suppression above works by cancelling the click's default
@@ -768,14 +790,20 @@ export const BoardCardContent = memo(function BoardCardContent({
         )}
       >
         {placement === "before" && (
-          <span className="font-normal text-muted-foreground">{ref} </span>
+          <>
+            <IssueRef
+              slug={slug}
+              number={issue.number}
+              className="font-normal"
+            />{" "}
+          </>
         )}
         <IssueTitle item={issue} />
       </Link>
       {/* Its own line sits outside the link: the ref reads as a caption under
           the title rather than as more of its click target. */}
       {placement === "own_line" && (
-        <div className="mt-0.5 text-xs text-muted-foreground">{ref}</div>
+        <IssueRef slug={slug} number={issue.number} className="mt-0.5 block" />
       )}
       {/* Meta row hosts the question badge; the card's top-right corner
           belongs to the unread marker above (T-46, T-77). */}
@@ -794,7 +822,7 @@ export const BoardCardContent = memo(function BoardCardContent({
           className="mt-0.5 flex flex-wrap items-center gap-1.5 overflow-hidden pt-1 pb-1 -mb-1"
         >
           {placement === "after" && (
-            <span className="text-xs text-muted-foreground">{ref}</span>
+            <IssueRef slug={slug} number={issue.number} />
           )}
           {issue.open_questions > 0 && (
             <QuestionBadge

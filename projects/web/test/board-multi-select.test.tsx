@@ -12,6 +12,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import type {
   IssueListItem,
@@ -24,6 +25,7 @@ import type {
 import { Suspense } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BoardPage } from "../src/pages/board.tsx";
+import { stubPointer } from "./pointer.ts";
 import { testQueryClient } from "./render.tsx";
 
 vi.mock("sonner", async (importOriginal) => ({
@@ -35,6 +37,7 @@ vi.mock("sonner", async (importOriginal) => ({
     warning: vi.fn(),
   }),
 }));
+const { toast } = await import("sonner");
 
 const author: UserRef = {
   id: 1,
@@ -96,7 +99,7 @@ const json = (body: unknown, status = 200) =>
  * A project that remembers status moves, and records every PATCH and every
  * column read, so a test can tell what one drop cost.
  */
-function statefulServer() {
+function statefulServer({ failing }: { failing?: number } = {}) {
   const cards = new Map<number, Status>([
     [21, todo],
     [22, todo],
@@ -138,6 +141,9 @@ function statefulServer() {
     if (url.pathname.endsWith("/issues")) {
       const statusId = Number(url.searchParams.get("status"));
       columnReads.push(statusId);
+      if (statusId === failing) {
+        return json({ error: { code: "boom", message: "column broke" } }, 500);
+      }
       const page: IssueListPage = {
         items: [...cards]
           .filter(([, s]) => s.id === statusId)
@@ -149,14 +155,22 @@ function statefulServer() {
     if (url.pathname.endsWith("/watchers")) return json({ issues: {} });
     return json({}, 404);
   }) as typeof fetch;
-  return { fetch: fetchImpl, patches, columnReads };
+  return {
+    fetch: fetchImpl,
+    patches,
+    columnReads,
+    heal: () => {
+      failing = undefined;
+    },
+  };
 }
 
 function mountBoard(
   server: { fetch: typeof fetch },
-  { role = "writer" as MemberRole } = {},
+  { role = "writer" as MemberRole, pointer = "fine" as "fine" | "coarse" } = {},
 ) {
   vi.stubGlobal("fetch", server.fetch);
+  stubPointer(pointer);
   const project: Project = {
     id: 1,
     slug: "alpha",
@@ -321,6 +335,7 @@ beforeEach(() => layOutColumns());
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  vi.mocked(toast).mockClear();
 });
 
 describe("selecting cards on the board (T-708)", () => {
@@ -402,6 +417,30 @@ describe("selecting cards on the board (T-708)", () => {
     expect(projectActions().every(Boolean)).toBe(true);
   });
 
+  it("selects every card on the board from the bar's box, no hover needed (T-797)", async () => {
+    mountBoard(statefulServer());
+    await screen.findByText("card 61");
+    const all = screen.getByRole("checkbox", { name: "Select all" });
+    expect(all.closest("[role=toolbar]")).toBeTruthy();
+    fireEvent.click(all);
+    expect(checked()).toEqual([
+      "select #21",
+      "select #22",
+      "select #51",
+      "select #52",
+      "select #61",
+    ]);
+    expect(screen.getByText("5 selected")).toBeTruthy();
+  });
+
+  it("offers no select-all to a finger (T-732, T-797)", async () => {
+    mountBoard(statefulServer(), { pointer: "coarse" });
+    await screen.findByText("card 61");
+    expect(screen.queryByRole("checkbox", { name: "Select all" })).toBeNull();
+    // The project's actions keep the bar.
+    expect(screen.getByLabelText("Mark this project as read")).toBeTruthy();
+  });
+
   it("offers no checkboxes to a reporter", async () => {
     mountBoard(statefulServer(), { role: "reporter" });
     await screen.findByText("card 61");
@@ -444,6 +483,41 @@ describe("dragging a selection (T-708)", () => {
     await waitFor(() => expect(server.columnReads).toEqual([done.id]));
   });
 
+  it("says what a dragged selection did, and Undo puts each card back (T-797)", async () => {
+    const server = statefulServer();
+    mountBoard(server);
+    await screen.findByText("card 61");
+
+    fireEvent.click(box(21));
+    fireEvent.click(box(51));
+    await pickUp(21);
+    await dropOn(2);
+
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith(
+        "Moved 2 issues to Done",
+        expect.anything(),
+      ),
+    );
+    const options = vi.mocked(toast).mock.calls.at(-1)?.[1] as
+      | { action: { label: string; onClick: () => void } }
+      | undefined;
+    const action = options?.action as { label: string; onClick: () => void };
+    expect(action.label).toBe("Undo");
+    server.patches.length = 0;
+    await act(async () => action.onClick());
+    await waitFor(() =>
+      expect(server.patches).toEqual(
+        expect.arrayContaining([
+          { number: 21, status_id: todo.id },
+          { number: 51, status_id: next.id },
+        ]),
+      ),
+    );
+    await waitFor(() => expect(cardIn("Todo")).toContain("card 21"));
+    expect(cardIn("Next")).toContain("card 51");
+  });
+
   it("moves an unselected card alone and leaves the selection standing", async () => {
     const server = statefulServer();
     mountBoard(server);
@@ -478,5 +552,50 @@ describe("dragging a selection (T-708)", () => {
     await waitFor(() =>
       expect(server.patches).toEqual([{ number: 21, status_id: next.id }]),
     );
+    // One card's move says nothing of its own (T-797).
+    expect(toast).not.toHaveBeenCalled();
+  });
+});
+
+describe("a board column's own states (T-797)", () => {
+  it("says a column failed, with a Retry that reads only it, and no count meanwhile", async () => {
+    const server = statefulServer({ failing: next.id });
+    mountBoard(server);
+    await screen.findByText("card 61");
+    const failed = column("Next");
+    await waitFor(() =>
+      expect(failed.textContent).toContain("Could not load this column"),
+    );
+    const heading = screen.getByRole("heading", { name: "Next" });
+    expect(heading.parentElement?.textContent).toBe("Next");
+    expect(failed.textContent).not.toContain("…");
+
+    server.heal();
+    server.columnReads.length = 0;
+    fireEvent.click(within(failed).getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(cardIn("Next")).toEqual(["card 51", "card 52"]));
+    expect(server.columnReads).toEqual([next.id]);
+    expect(heading.parentElement?.textContent).toBe("Next2");
+  });
+
+  it("says nothing in an empty column, and keeps the category out of its header", async () => {
+    const server = statefulServer();
+    mountBoard(server);
+    await screen.findByText("card 61");
+    // Moving both of Next's cards out empties it.
+    fireEvent.click(columnBox("Next"));
+    const trigger = screen.getByRole("button", { name: "Set status" });
+    fireEvent.pointerDown(trigger, { button: 0, pointerType: "mouse" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Done" }));
+    await waitFor(() => expect(cardIn("Next")).toEqual([]));
+    const empty = column("Next");
+    const heading = screen.getByRole("heading", { name: "Next" });
+    await waitFor(() =>
+      expect(heading.parentElement?.textContent).toBe("Next0"),
+    );
+    expect(empty.textContent).toBe("Next0");
+    for (const name of ["Todo", "Next", "Done"]) {
+      expect(column(name).textContent).not.toMatch(/\b(open|closed|empty)\b/);
+    }
   });
 });

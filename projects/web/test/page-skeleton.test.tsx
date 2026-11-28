@@ -42,6 +42,15 @@ describe("PageSkeleton", () => {
     expect(view.getAllByTestId("board-skeleton-column")).toHaveLength(4);
   });
 
+  it("draws the board's columns as the real ones are, tinted and unframed, under one bar (T-797)", () => {
+    const view = render(<PageSkeleton kind="board" />);
+    for (const column of view.getAllByTestId("board-skeleton-column")) {
+      expect(column.className.split(" ")).not.toContain("border");
+      expect(column.className).toContain("bg-muted/40");
+    }
+    expect(view.getAllByTestId("toolbar-skeleton")).toHaveLength(1);
+  });
+
   it("draws the spec page's own envelope: toolbar band, file rail, one document", () => {
     const view = render(<PageSkeleton kind="spec" />);
     expect(view.getByTestId("spec-skeleton-toolbar")).toBeTruthy();

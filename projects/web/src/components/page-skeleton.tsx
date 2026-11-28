@@ -96,17 +96,20 @@ function ListSkeleton() {
 
 /**
  * The list's and the board's one bar (T-797): never wrapped, as tall as the
- * `SelectionBar` with its 32px box, which the plain bar matches. The `-mx-4
- * px-4` bleed is the real bar's own (T-88); without it the controls would
- * step sideways the moment the real bar arrives.
+ * `SelectionBar` with its 32px box, which the plain bar matches. The list's
+ * `-mx-4 px-4` bleed is its real bar's own (T-88); without it the controls
+ * would step sideways the moment the real bar arrives.
  */
 function ToolbarSkeleton({
   controls = TOOLBAR_CONTROLS,
+  bleed = true,
 }: {
   controls?: SkeletonLine[];
+  /** The list's bar bleeds into the shell's padding; the board's does not. */
+  bleed?: boolean;
 }) {
   return (
-    <div className="-mx-4 px-4" data-testid="toolbar-skeleton">
+    <div className={cn(bleed && "-mx-4 px-4")} data-testid="toolbar-skeleton">
       <div className="flex h-11 items-center gap-2 overflow-hidden px-1.5">
         {controls.map((control) => (
           <Skeleton
@@ -425,8 +428,8 @@ function BoardSkeleton() {
       data-testid="page-skeleton"
       data-kind="board"
     >
-      <div className="flex shrink-0 justify-end">
-        <Skeleton className="h-8 w-32" />
+      <div className="shrink-0">
+        <ToolbarSkeleton controls={[]} bleed={false} />
       </div>
       {/* The real board's floor, so a cramped window degrades the same way
           here: this row bursts the canvas rather than crushing the columns. */}
@@ -434,10 +437,10 @@ function BoardSkeleton() {
         {BOARD_COLUMNS.map((column) => (
           <div
             key={column.id}
-            className="flex w-72 shrink-0 flex-col rounded-lg border bg-muted/30"
+            className="flex w-72 shrink-0 flex-col rounded-frame bg-muted/40"
             data-testid="board-skeleton-column"
           >
-            <div className="flex shrink-0 items-center gap-2 border-b px-3 py-2">
+            <div className="flex shrink-0 items-center gap-2 px-3 py-2">
               <Skeleton className="size-2.5 rounded-full" />
               <Skeleton className="h-4 w-24" />
               <Skeleton className="ml-auto h-4 w-6" />
