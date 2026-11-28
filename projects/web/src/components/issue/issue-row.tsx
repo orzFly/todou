@@ -100,6 +100,14 @@ export function useIssueListGrid({
 export const ISSUE_LIST_ROW = "col-span-full -mx-3.5";
 
 /**
+ * Put on what holds a list of one-line rows (the inbox's project groups) to
+ * have each row's `trailing` take a line of its own under the title once
+ * the holder is narrower than 480px, the title keeping the first line to
+ * itself (T-797). Rows outside such a holder are untouched.
+ */
+export const ISSUE_ROWS_WRAP = "@container/issue-rows";
+
+/**
  * One issue row, worn by the project list and the cross-project inbox alike
  * (T-118). The identity line — read marker, ref, title link, attention
  * badges — is the same on both pages; only what hangs off it differs, so the
@@ -193,7 +201,7 @@ export function IssueRow({
       data-sweep-key={select ? issue.number : undefined}
       className={cn(
         ISSUE_LIST_ROW,
-        "group/row relative grid grid-cols-subgrid items-center border-b px-3.5 py-2.5 transition-colors last:border-0 hover:bg-muted/50",
+        "group/row relative grid grid-cols-subgrid items-center border-b @max-[30rem]/issue-rows:items-baseline px-3.5 py-2.5 transition-colors last:border-0 hover:bg-muted/50",
         select?.checked && "bg-primary/10 hover:bg-primary/10",
       )}
     >
@@ -244,13 +252,13 @@ export function IssueRow({
           className="min-w-11 max-sm:min-w-0"
         />
       )}
-      <div className="flex min-w-0 items-center gap-2">
+      <div className="flex min-w-0 items-center gap-2 @max-[30rem]/issue-rows:flex-wrap @max-[30rem]/issue-rows:gap-y-1">
         <Link
           to="/projects/$slug/issues/$number"
           params={{ slug, number: String(issue.number) }}
           state={returnState}
           className={cn(
-            "min-w-0 truncate font-medium hover:underline",
+            "min-w-0 truncate font-medium hover:underline @max-[30rem]/issue-rows:basis-full",
             untitledLine(issue),
           )}
         >

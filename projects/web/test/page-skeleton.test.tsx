@@ -25,6 +25,9 @@ const KINDS: PageSkeletonKind[] = [
   "insights",
   "sections",
   "projects",
+  "inbox",
+  "muted",
+  "trash",
 ];
 
 describe("PageSkeleton", () => {
@@ -143,5 +146,43 @@ describe("insights route", () => {
     const insights = router.routesById["/authed/projects/$slug/insights"];
     expect(insights.options.staticData?.pageSkeleton).toBe("insights");
     expect(insights.options.pendingComponent).toBeUndefined();
+  });
+});
+
+describe("the inbox's and the muted page's routes (T-797)", () => {
+  it("declare their own shapes, so the shell's first frame is the page's", () => {
+    expect(router.routesById["/authed/inbox"].options.staticData).toEqual({
+      pageSkeleton: "inbox",
+    });
+    expect(router.routesById["/authed/inbox/muted"].options.staticData).toEqual(
+      { pageSkeleton: "muted" },
+    );
+  });
+});
+
+describe("the trash's pending shape (T-797)", () => {
+  it.each([
+    ["/projects/x", "list"],
+    ["/projects/x?deleted=true", "trash"],
+  ])("draws %s as %s", async (entry, kind) => {
+    const rootRoute = createRootRoute();
+    const listRoute = createRoute({
+      getParentRoute: () => rootRoute,
+      path: "/projects/$slug",
+      component: PagePending,
+      validateSearch: (search: Record<string, unknown>) => search,
+      staticData: { pageSkeleton: "list" },
+    });
+    const pendingRouter = createRouter({
+      routeTree: rootRoute.addChildren([listRoute]),
+      history: createMemoryHistory({ initialEntries: [entry] }),
+    });
+    render(<RouterProvider router={pendingRouter} />);
+    const root = await screen.findByTestId("page-skeleton");
+    expect(root.getAttribute("data-kind")).toBe(kind);
+    // No toolbar to stand in for on the trash.
+    expect(screen.queryAllByTestId("toolbar-skeleton")).toHaveLength(
+      kind === "trash" ? 0 : 1,
+    );
   });
 });

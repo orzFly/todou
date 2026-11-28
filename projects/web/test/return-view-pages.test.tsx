@@ -2004,11 +2004,15 @@ function mountInbox({
   return { ...view, router, client };
 }
 
-/** The word on the selected tab link. */
+/** The word on the pressed tab of the inbox's segmented control. */
 const selectedTab = (view: { getAllByRole: (role: string) => HTMLElement[] }) =>
   view
-    .getAllByRole("tab")
-    .find((tab) => tab.getAttribute("aria-selected") === "true")?.textContent;
+    .getAllByRole("button")
+    .find(
+      (tab) =>
+        tab.closest("[data-slot=segmented-control]") !== null &&
+        tab.getAttribute("aria-pressed") === "true",
+    )?.textContent;
 
 describe("the inbox tab carried by its URL", () => {
   it("restores the position on the tab named by the return URL", async () => {
@@ -2051,7 +2055,7 @@ describe("the inbox tab carried by its URL", () => {
     await settle(200);
     expect(selectedTab(view)).toBe("Specs");
 
-    fireEvent.click(view.getByRole("tab", { name: "Comments" }));
+    fireEvent.click(view.getByRole("button", { name: "Comments" }));
     scrollTo.mockClear();
     // The background refresh the shell's event stream produces. A restore the
     // reader has taken over must be retired by then, not re-read from the
@@ -2067,7 +2071,7 @@ describe("the inbox tab carried by its URL", () => {
     expect(entryOf(view.router).pending).toBeUndefined();
   });
 
-  it("keeps a pending restore on modified tab clicks, but cancels on an ordinary click", async () => {
+  it("cancels a pending restore when the reader picks another tab", async () => {
     // Hold the placement frame so the real restore remains pending while
     // the reader opens another tab; a completed restore cannot prove this.
     vi.spyOn(window, "requestAnimationFrame").mockReturnValue(0);
@@ -2092,21 +2096,11 @@ describe("the inbox tab carried by its URL", () => {
       view: pending,
       locate: true,
     });
-    const comments = view.getByRole("tab", { name: "Comments" });
-    expect(comments.getAttribute("href")).toBe("/inbox?tab=comments");
-    for (const modifier of ["metaKey", "ctrlKey", "shiftKey", "altKey"]) {
-      fireEvent.pointerDown(comments, { [modifier]: true });
-      fireEvent.click(comments, { [modifier]: true });
-      await settle();
-      expect.soft(cancelRestore, modifier).not.toHaveBeenCalled();
-      expect.soft(entryOf(view.router).pending, modifier).toEqual({
-        view: pending,
-        locate: true,
-      });
-      expect(view.router.state.location.href).toBe("/inbox?tab=specs");
-      expect(selectedTab(view)).toBe("Specs");
-    }
-    // Same callback and real registry: the unmodified gesture must cancel.
+    // A segmented control of this page's own filter, not a set of links
+    // (T-797): there is no modified click to tell apart, and picking a tab
+    // is the reader taking the view over.
+    const comments = view.getByRole("button", { name: "Comments" });
+    expect(comments.hasAttribute("href")).toBe(false);
     fireEvent.click(comments);
     await settle();
     expect(cancelRestore).toHaveBeenCalledTimes(1);
@@ -2132,7 +2126,7 @@ describe("the inbox tab carried by its URL", () => {
     const view = mountInbox({ path: "/inbox?tab=specs" });
     await settle(200);
     expect(selectedTab(view)).toBe("Specs");
-    fireEvent.click(view.getByRole("tab", { name: "Comments" }));
+    fireEvent.click(view.getByRole("button", { name: "Comments" }));
     await settle(200);
     expect(selectedTab(view)).toBe("Comments");
     view.router.history.back();
