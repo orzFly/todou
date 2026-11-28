@@ -380,12 +380,13 @@ describe("an issue chip says which parts are selectable (T-800)", () => {
   const classes = (el: Element | null) =>
     (el?.getAttribute("class") ?? "").split(/\s+/);
 
-  it("makes the ref an atom the browser selects whole, and never breaks it", async () => {
+  it("makes the ref an atom the browser selects whole", async () => {
     const link = await chip("before");
     const token = link.querySelector("[data-ref-token]");
-    expect(classes(token)).toEqual(
-      expect.arrayContaining(["select-all", "whitespace-nowrap"]),
-    );
+    expect(classes(token)).toContain("select-all");
+    // Not `whitespace-nowrap`: a long cross-project ref has to break to fit
+    // a phone's column, and rich-link-copy-smoke drags across it there.
+    expect(classes(token)).not.toContain("whitespace-nowrap");
   });
 
   it("keeps the decorations and the title out of a selection on their own", async () => {

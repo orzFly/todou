@@ -235,11 +235,12 @@ export function IssueLink({
   // selectable slot, and a separator is somewhere a long title can wrap.
   const pieces: Array<{ key: string; node: ReactNode }> = [];
   if (inBody && !isComment) {
-    // The one part a drag copies, and never broken at its hyphen.
+    // The one part a drag copies. It breaks like any word: a long
+    // cross-project spelling is wider than a phone's column.
     const refToken = (
       <span
         data-ref-token
-        className="font-mono font-normal whitespace-nowrap text-muted-foreground select-all"
+        className="font-mono font-normal text-muted-foreground select-all"
       >
         {spelled}
       </span>
