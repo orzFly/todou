@@ -7,6 +7,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@orz/ui/components/dialog";
+import { GroupHeading } from "@orz/ui/components/group-heading";
 import {
   Table,
   TableBody,
@@ -247,8 +248,16 @@ const rowMinRole = (row: DisplayRow): MemberRole =>
     return ROLE_RANK[min] > ROLE_RANK[highest] ? min : highest;
   }, "reader");
 
+/** The rows in their groups, in the order the catalog lists them. */
+const GROUPS: readonly { name: string; rows: readonly DisplayRow[] }[] =
+  DISPLAY_ROWS.reduce<{ name: string; rows: DisplayRow[] }[]>((groups, row) => {
+    const last = groups.at(-1);
+    if (last?.name === row.group) last.rows.push(row);
+    else groups.push({ name: row.group, rows: [row] });
+    return groups;
+  }, []);
+
 export function RolePermissionsTable() {
-  let lastGroup: string | null = null;
   return (
     <Table>
       <TableHeader>
@@ -261,20 +270,22 @@ export function RolePermissionsTable() {
           ))}
         </TableRow>
       </TableHeader>
-      <TableBody>
-        {DISPLAY_ROWS.map((row) => {
-          const heading = row.group === lastGroup ? null : row.group;
-          lastGroup = row.group;
-          return (
+      {/* A body per group, so its heading row heads the rows it names for a
+          screen reader too (scope="rowgroup") rather than only to the eye. */}
+      {GROUPS.map((group) => (
+        <TableBody key={group.name}>
+          <TableRow className="hover:bg-transparent">
+            <TableHead
+              scope="rowgroup"
+              colSpan={COLUMNS.length + 1}
+              className="h-auto bg-transparent pt-4 pb-1"
+            >
+              <GroupHeading>{group.name}</GroupHeading>
+            </TableHead>
+          </TableRow>
+          {group.rows.map((row) => (
             <TableRow key={row.label} data-min-role={rowMinRole(row)}>
-              <TableCell>
-                {heading !== null && (
-                  <div className="pt-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    {heading}
-                  </div>
-                )}
-                <span>{row.label}</span>
-              </TableCell>
+              <TableCell>{row.label}</TableCell>
               {COLUMNS.map((role) => (
                 <TableCell
                   key={role}
@@ -290,9 +301,9 @@ export function RolePermissionsTable() {
                 </TableCell>
               ))}
             </TableRow>
-          );
-        })}
-      </TableBody>
+          ))}
+        </TableBody>
+      ))}
     </Table>
   );
 }
@@ -301,12 +312,7 @@ export function RolePermissionsDialog() {
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <Button
-          variant="link"
-          // Font-size and padding are the header's, not the button's: this
-          // sits inside a table head and must not make the row taller.
-          className="h-auto p-0 text-xs font-normal"
-        >
+        <Button variant="link" size="sm">
           What can each role do?
         </Button>
       </DialogTrigger>

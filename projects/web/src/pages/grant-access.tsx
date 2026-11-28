@@ -1,13 +1,9 @@
 import { Button } from "@orz/ui/components/button";
 import { Card, CardContent } from "@orz/ui/components/card";
 import { Checkbox } from "@orz/ui/components/checkbox";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@orz/ui/components/select";
+import { GroupHeading } from "@orz/ui/components/group-heading";
+import { List, ListItem } from "@orz/ui/components/list";
+import { LoadFailure, RefreshFailure } from "@orz/ui/components/load-failure";
 import { Skeleton } from "@orz/ui/components/skeleton";
 import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
@@ -18,7 +14,6 @@ import type {
   MemberRole,
   ReferenceDirectory,
 } from "@todou/shared";
-import { MEMBER_ROLES } from "@todou/shared";
 import { useState } from "react";
 import { toast } from "sonner";
 import {
@@ -29,19 +24,16 @@ import {
   projectsQuery,
 } from "@/api/queries.ts";
 import { referenceDirectoryQuery } from "@/api/references.ts";
+import { RolePicker } from "@/components/settings/role-picker.tsx";
 import {
   AuthTargetFieldset,
   readLastAgentId,
   type Selection,
   useTargetSelection,
 } from "@/components/shared/auth-target-picker.tsx";
-import {
-  LoadFailure,
-  RefreshFailure,
-} from "@/components/shared/load-failure.tsx";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
 import { RolePermissionsDialog } from "@/components/shared/role-permissions-table.tsx";
-import { UserChip } from "@/components/shared/user-chip.tsx";
+import { displayNameOf, UserChip } from "@/components/shared/user-chip.tsx";
 import { type GrantTarget, resolveGrantTarget } from "@/lib/grant-target.ts";
 import {
   type ProjectRefOption,
@@ -107,8 +99,6 @@ export function readReason(hash: string): string | null {
 /** The role a fresh grant offers, matching every other agent-adding UI. */
 const DEFAULT_ROLE: MemberRole = "writer";
 
-const ROLES: readonly MemberRole[] = MEMBER_ROLES;
-
 export type ProjectBriefRow = {
   id: number;
   slug: string;
@@ -130,7 +120,7 @@ type Row = {
 
 function PageShell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="mx-auto max-w-2xl px-4 py-16">
+    <div className="mx-auto max-w-2xl px-4 py-8 sm:py-16">
       <Card>
         <CardContent className="flex flex-col gap-5 pt-6">
           {children}
@@ -304,19 +294,39 @@ export function GrantAccessCard({
     onError: (error) => toast.error(error.message),
   });
 
+  const allow = useMutation({
+    mutationFn: (vars: { slug: string; userId: number }) =>
+      api.allowAccess(vars.slug, vars.userId),
+    onError: (error) => toast.error(error.message),
+  });
   const decline = useMutation({
     mutationFn: (vars: { slug: string; userId: number }) =>
       api.denyAccess(vars.slug, vars.userId),
-    onSuccess: () =>
-      toast.success("Declined — the CLI will stop offering this link"),
+    onSuccess: (_data, vars) =>
+      toast("Declined — the CLI will stop offering this link", {
+        action: { label: "Undo", onClick: () => allow.mutate(vars) },
+      }),
     onError: (error) => toast.error(error.message),
   });
+
+  const subjectAgent = agents.find((a) => a.id === subject);
+  const grantLabel =
+    subjectAgent === undefined
+      ? "Add to project"
+      : grantable.length === 1
+        ? `Add ${displayNameOf(subjectAgent)} to ${
+            projects.find((p) => p.slug === grantable[0]?.slug)?.name ??
+            grantable[0]?.slug
+          }`
+        : `Add ${displayNameOf(subjectAgent)} to ${grantable.length} projects`;
 
   return (
     <PageShell>
       {refreshFailure}
       <div className="flex flex-col gap-2">
-        <h1 className="text-lg font-semibold">Access request</h1>
+        <h1 className="font-heading text-title font-semibold">
+          Access request
+        </h1>
         <p className="text-sm text-muted-foreground">
           {/* Said as the link's claim, not the server's: nothing here has
               been checked, and the account a grant lands on is the one
@@ -332,42 +342,42 @@ export function GrantAccessCard({
 
       {reason === null ? null : (
         <div className="space-y-1 rounded-lg border bg-muted/40 p-3">
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">
-            Reason given by the CLI · not verified
-          </p>
+          <GroupHeading>Reason given by the CLI · not verified</GroupHeading>
           {/* Plain text on purpose — see REASON_MAX. */}
           <p className="text-sm whitespace-pre-wrap break-words">{reason}</p>
         </div>
       )}
 
-      <div className="divide-y overflow-hidden rounded-lg border">
-        {rows.map((row) => (
-          <TargetRow
-            key={row.raw}
-            row={row}
-            project={projects.find((p) => p.slug === row.slug)}
-            projects={projects}
-            refs={refs}
-            denyUid={search.uid}
-            busy={decline.isPending || grant.isPending}
-            onChoose={(slug) =>
-              setChosen((prev) => ({ ...prev, [row.raw]: slug }))
-            }
-            onRole={(slug, role) =>
-              setRoles((prev) => ({ ...prev, [slug]: role }))
-            }
-            onInclude={(slug, next) =>
-              setDropped((prev) => {
-                const copy = { ...prev };
-                if (next) delete copy[slug];
-                else copy[slug] = true;
-                return copy;
-              })
-            }
-            onDeny={(slug, userId) => decline.mutate({ slug, userId })}
-          />
-        ))}
-      </div>
+      <List purpose="collection" framed asChild>
+        <ul>
+          {rows.map((row) => (
+            <TargetRow
+              key={row.raw}
+              row={row}
+              project={projects.find((p) => p.slug === row.slug)}
+              projects={projects}
+              refs={refs}
+              denyUid={search.uid}
+              busy={decline.isPending || grant.isPending}
+              onChoose={(slug) =>
+                setChosen((prev) => ({ ...prev, [row.raw]: slug }))
+              }
+              onRole={(slug, role) =>
+                setRoles((prev) => ({ ...prev, [slug]: role }))
+              }
+              onInclude={(slug, next) =>
+                setDropped((prev) => {
+                  const copy = { ...prev };
+                  if (next) delete copy[slug];
+                  else copy[slug] = true;
+                  return copy;
+                })
+              }
+              onDeny={(slug, userId) => decline.mutate({ slug, userId })}
+            />
+          ))}
+        </ul>
+      </List>
 
       {grantable.length === 0 ? null : (
         <>
@@ -383,17 +393,16 @@ export function GrantAccessCard({
               allowNew={false}
             />
           )}
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <RolePermissionsDialog />
             <Button
+              className="ml-auto max-w-full"
               onClick={() => subject !== null && grant.mutate(subject)}
               disabled={subject === null || grant.isPending}
             >
-              {grant.isPending
-                ? "Adding…"
-                : grantable.length === 1
-                  ? "Add to project"
-                  : `Add to ${grantable.length} projects`}
+              <span className="truncate">
+                {grant.isPending ? "Adding…" : grantLabel}
+              </span>
             </Button>
           </div>
         </>
@@ -410,8 +419,10 @@ export function GrantAccessCard({
 function NoTarget({ hasAgents }: { hasAgents: boolean }) {
   const linkClass = "font-medium text-foreground hover:underline";
   return (
-    <div className="flex flex-col gap-1">
-      <p className="text-sm font-medium">Grant access to</p>
+    <div className="flex flex-col gap-2">
+      <GroupHeading asChild>
+        <h2>Grant access to</h2>
+      </GroupHeading>
       <p className="text-sm text-muted-foreground">
         A grant here lands on an agent you own — never on your own account.{" "}
         {hasAgents ? (
@@ -466,54 +477,61 @@ function TargetRow({
   const { raw, target, slug, members, isAdmin, role, included } = row;
   if (target.kind === "none") {
     return (
-      <div className="space-y-1 px-3 py-3">
-        <p className="font-mono text-sm">{raw}</p>
-        {/* The one sentence this page may say about a project it cannot see,
+      <ListItem asChild>
+        <li className="space-y-1 px-3 py-3">
+          <p className="font-mono text-sm">{raw}</p>
+          {/* The one sentence this page may say about a project it cannot see,
             and therefore the same sentence it says about one that does not
             exist. No Decline either: declining names a project. */}
-        <p className="text-sm text-muted-foreground">
-          No project you can read answers to this. If such a project does exist,
-          only someone who can see it can act on this request.
-        </p>
-      </div>
+          <p className="text-sm text-muted-foreground">
+            No project you can read answers to this. If such a project does
+            exist, only someone who can see it can act on this request.
+          </p>
+        </li>
+      </ListItem>
     );
   }
 
   if (slug === null) {
     return (
-      <div className="space-y-2 px-3 py-3">
-        <p className="font-mono text-sm">{raw}</p>
-        <p className="text-sm text-muted-foreground">
-          Several projects you can read answer to this — pick the one it means.
-        </p>
-        <div className="flex flex-wrap gap-2">
-          {(target.kind === "several" ? target.slugs : []).map((candidate) => {
-            const candidateProject = projects.find(
-              (project) => project.slug === candidate,
-            );
-            return (
-              <Button
-                key={candidate}
-                size="sm"
-                variant="outline"
-                onClick={() => onChoose(candidate)}
-              >
-                <ProjectIcon
-                  project={{
-                    slug: candidate,
-                    name: candidateProject?.name ?? candidate,
-                    prefix: refs[candidate]?.prefix ?? null,
-                    icon_url: candidateProject?.icon_url,
-                  }}
-                  className="size-5"
-                  aria-hidden
-                />
-                {candidate}
-              </Button>
-            );
-          })}
-        </div>
-      </div>
+      <ListItem asChild>
+        <li className="space-y-2 px-3 py-3">
+          <p className="font-mono text-sm">{raw}</p>
+          <p className="text-sm text-muted-foreground">
+            Several projects you can read answer to this — pick the one it
+            means.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {(target.kind === "several" ? target.slugs : []).map(
+              (candidate) => {
+                const candidateProject = projects.find(
+                  (project) => project.slug === candidate,
+                );
+                return (
+                  <Button
+                    key={candidate}
+                    size="sm"
+                    variant="outline"
+                    onClick={() => onChoose(candidate)}
+                  >
+                    <ProjectIcon
+                      project={{
+                        slug: candidate,
+                        name: candidateProject?.name ?? candidate,
+                        prefix: refs[candidate]?.prefix ?? null,
+                        icon_url: candidateProject?.icon_url,
+                      }}
+                      className="size-5"
+                      aria-hidden
+                    />
+                    {candidate}
+                  </Button>
+                );
+              },
+            )}
+          </div>
+        </li>
+      </ListItem>
     );
   }
 
@@ -521,73 +539,65 @@ function TargetRow({
   const name = project?.name ?? slug;
 
   return (
-    <div className="flex flex-wrap items-center gap-3 px-3 py-3">
-      {isAdmin ? (
-        <Checkbox
-          aria-label={`include ${slug}`}
-          checked={included}
-          onCheckedChange={(checked) => onInclude(slug, checked === true)}
-        />
-      ) : null}
-      <div className="flex min-w-40 flex-1 items-center gap-2">
-        <ProjectIcon
-          project={{
-            slug,
-            name,
-            prefix: refs[slug]?.prefix ?? null,
-            icon_url: project?.icon_url,
-          }}
-          className="size-5"
-          aria-hidden
-        />
-        <div>
-          <p className="text-sm font-medium">{name}</p>
-          <p className="font-mono text-xs text-muted-foreground">{slug}</p>
+    <ListItem asChild>
+      <li className="flex flex-wrap items-center gap-3 px-3 py-3">
+        {isAdmin ? (
+          <Checkbox
+            aria-label={`include ${slug}`}
+            checked={included}
+            onCheckedChange={(checked) => onInclude(slug, checked === true)}
+          />
+        ) : null}
+        <div className="flex min-w-40 flex-1 items-center gap-2">
+          <ProjectIcon
+            project={{
+              slug,
+              name,
+              prefix: refs[slug]?.prefix ?? null,
+              icon_url: project?.icon_url,
+            }}
+            className="size-5"
+            aria-hidden
+          />
+          <div>
+            <p className="text-sm font-medium">{name}</p>
+            <p className="font-mono text-xs text-muted-foreground">{slug}</p>
+          </div>
         </div>
-      </div>
-      {isAdmin ? (
-        <Select
-          value={role}
-          onValueChange={(next) => onRole(slug, next as MemberRole)}
-        >
-          <SelectTrigger size="sm" aria-label={`role in ${slug}`}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {ROLES.map((option) => (
-              <SelectItem key={option} value={option}>
-                {option}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      ) : (
-        <p className="flex flex-wrap items-center gap-1 text-sm text-muted-foreground">
-          {/* Naming the project is no disclosure: reading it is what got the
+        {isAdmin ? (
+          <RolePicker
+            value={role}
+            onValueChange={(next) => onRole(slug, next)}
+            aria-label={`Role in ${name}`}
+          />
+        ) : (
+          <p className="flex flex-wrap items-center gap-1 text-sm text-muted-foreground">
+            {/* Naming the project is no disclosure: reading it is what got the
               opener this far, and saying nothing would read as a broken
               link. Same wording as the read-only member row elsewhere. */}
-          <span>You are not an admin of {name}</span>
-          {admins.length === 0 ? null : (
-            <>
-              <span>— ask</span>
-              {admins.map((admin) => (
-                <UserChip key={admin.user.id} user={admin.user} />
-              ))}
-            </>
-          )}
-        </p>
-      )}
-      {denyUid === undefined ? null : (
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={busy}
-          onClick={() => onDeny(slug, denyUid)}
-        >
-          Decline
-        </Button>
-      )}
-    </div>
+            <span>You are not an admin of {name}</span>
+            {admins.length === 0 ? null : (
+              <>
+                <span>— ask</span>
+                {admins.map((admin) => (
+                  <UserChip key={admin.user.id} user={admin.user} />
+                ))}
+              </>
+            )}
+          </p>
+        )}
+        {denyUid === undefined ? null : (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={busy}
+            onClick={() => onDeny(slug, denyUid)}
+          >
+            Decline
+          </Button>
+        )}
+      </li>
+    </ListItem>
   );
 }
 
@@ -633,7 +643,8 @@ export function GrantAccessPage() {
     return (
       <PageShell>
         <LoadFailure
-          message={`Could not load your projects: ${replace}`}
+          orientation="vertical"
+          message="Could not load your projects"
           detail={replace}
           onRetry={retry}
           retrying={retrying}
@@ -643,7 +654,7 @@ export function GrantAccessPage() {
   }
   if (!hasContent || directory.isPending) {
     return (
-      <div className="mx-auto max-w-2xl space-y-3 px-4 py-16">
+      <div className="mx-auto max-w-2xl space-y-3 px-4 py-8 sm:py-16">
         <Skeleton className="h-8 w-2/3" />
         <Skeleton className="h-48 w-full" />
       </div>

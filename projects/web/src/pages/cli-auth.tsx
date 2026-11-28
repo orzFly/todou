@@ -1,5 +1,9 @@
 import { Button } from "@orz/ui/components/button";
 import { Card, CardContent } from "@orz/ui/components/card";
+import { FieldError } from "@orz/ui/components/field";
+import { GroupHeading } from "@orz/ui/components/group-heading";
+import { InlineCode } from "@orz/ui/components/inline-code";
+import { LoadFailure, RefreshFailure } from "@orz/ui/components/load-failure";
 import { Skeleton } from "@orz/ui/components/skeleton";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
@@ -22,10 +26,6 @@ import {
   rememberLastAgent,
   useTargetSelection,
 } from "@/components/shared/auth-target-picker.tsx";
-import {
-  LoadFailure,
-  RefreshFailure,
-} from "@/components/shared/load-failure.tsx";
 import { classifyReadFailure } from "@/lib/http-status.ts";
 import { useReadFailure } from "@/lib/use-read-failure.ts";
 
@@ -148,7 +148,9 @@ function AuthShell({ children }: { children: React.ReactNode }) {
             <span className="text-4xl" aria-hidden>
               🥔
             </span>
-            <h1 className="text-lg font-semibold">Authorize todou CLI</h1>
+            <h1 className="font-heading text-title font-semibold">
+              Authorize todou CLI
+            </h1>
             {children}
           </div>
         </CardContent>
@@ -202,7 +204,9 @@ export function CliAuthCard({
             <span className="text-4xl" aria-hidden>
               🥔
             </span>
-            <h1 className="text-lg font-semibold">Authorize todou CLI</h1>
+            <h1 className="font-heading text-title font-semibold">
+              Authorize todou CLI
+            </h1>
             <p className="text-sm text-muted-foreground">
               <span className="font-medium text-foreground">
                 {request.name}
@@ -213,9 +217,9 @@ export function CliAuthCard({
           </div>
           <AuthTargetFieldset me={me} picker={picker} />
           {authorize.isError ? (
-            <p className="text-center text-sm text-destructive">
+            <FieldError className="text-center">
               Could not issue the token: {authorize.error.message}
-            </p>
+            </FieldError>
           ) : null}
           <div className="flex justify-center gap-2">
             <Button
@@ -341,11 +345,11 @@ export function CliAuthCodeCard({
             <span className="text-4xl" aria-hidden>
               🥔
             </span>
-            <h1 className="text-lg font-semibold">Authorize todou CLI</h1>
+            <h1 className="font-heading text-title font-semibold">
+              Authorize todou CLI
+            </h1>
             <div className="flex flex-col items-center gap-1">
-              <p className="text-xs uppercase tracking-wide text-muted-foreground">
-                One-time code
-              </p>
+              <GroupHeading>One-time code</GroupHeading>
               <p className="font-mono text-3xl tracking-widest">
                 {formatCliAuthCode(request.code)}
               </p>
@@ -365,11 +369,14 @@ export function CliAuthCodeCard({
             </p>
           </div>
           <AuthTargetFieldset me={me} picker={picker} />
-          {authorize.isError || deny.isError ? (
-            <p className="text-center text-sm text-destructive">
-              Could not issue the token:{" "}
-              {(authorize.error ?? deny.error)?.message}
-            </p>
+          {authorize.isError ? (
+            <FieldError className="text-center">
+              Could not issue the token: {authorize.error.message}
+            </FieldError>
+          ) : deny.isError ? (
+            <FieldError className="text-center">
+              Could not deny the request: {deny.error.message}
+            </FieldError>
           ) : null}
           <div className="flex justify-center gap-2">
             <Button
@@ -411,6 +418,30 @@ function PageError({ children }: { children: React.ReactNode }) {
   );
 }
 
+function PageFailure({
+  message,
+  detail,
+  onRetry,
+  retrying,
+}: {
+  message: string;
+  detail: string;
+  onRetry: () => void;
+  retrying: boolean;
+}) {
+  return (
+    <div className="mx-auto max-w-lg px-4 py-20">
+      <LoadFailure
+        orientation="vertical"
+        message={message}
+        detail={detail}
+        onRetry={onRetry}
+        retrying={retrying}
+      />
+    </div>
+  );
+}
+
 function LoopbackFlow({
   request,
   onCancel,
@@ -433,15 +464,12 @@ function LoopbackFlow({
 
   if (replace) {
     return (
-      <PageError>
-        <LoadFailure
-          message={`Could not load your agents: ${replace}`}
-          detail={replace}
-          onRetry={retry}
-          retrying={retrying}
-          className="justify-center"
-        />
-      </PageError>
+      <PageFailure
+        message="Could not load your agents"
+        detail={replace}
+        onRetry={retry}
+        retrying={retrying}
+      />
     );
   }
   if (!hasContent) return <LoadingCard />;
@@ -496,35 +524,30 @@ function CodeFlow({ code }: { code: string }) {
   ) {
     return (
       <PageError>
-        This authorization request is unknown or has expired. Re-run `todou
-        login --no-browser` in your terminal for a fresh code.
+        This authorization request is unknown or has expired. Re-run{" "}
+        <InlineCode>todou login --no-browser</InlineCode> in your terminal for a
+        fresh code.
       </PageError>
     );
   }
   if (requestFailure.replace) {
     return (
-      <PageError>
-        <LoadFailure
-          message={`Could not load this request: ${requestFailure.replace}`}
-          detail={requestFailure.replace}
-          onRetry={retryRequest}
-          retrying={request.isFetching}
-          className="justify-center"
-        />
-      </PageError>
+      <PageFailure
+        message="Could not load this request"
+        detail={requestFailure.replace}
+        onRetry={retryRequest}
+        retrying={request.isFetching}
+      />
     );
   }
   if (agentsFailure.replace) {
     return (
-      <PageError>
-        <LoadFailure
-          message={`Could not load your agents: ${agentsFailure.replace}`}
-          detail={agentsFailure.replace}
-          onRetry={retryAgents}
-          retrying={retryingAgents}
-          className="justify-center"
-        />
-      </PageError>
+      <PageFailure
+        message="Could not load your agents"
+        detail={agentsFailure.replace}
+        onRetry={retryAgents}
+        retrying={retryingAgents}
+      />
     );
   }
   if (!hasRequest || !hasAgents) return <LoadingCard />;
@@ -567,8 +590,8 @@ export function CliAuthPage() {
   if (!parsed) {
     return (
       <PageError>
-        Invalid CLI authorization request. Re-run `todou login` and follow the
-        link it prints.
+        Invalid CLI authorization request. Re-run{" "}
+        <InlineCode>todou login</InlineCode> and follow the link it prints.
       </PageError>
     );
   }
