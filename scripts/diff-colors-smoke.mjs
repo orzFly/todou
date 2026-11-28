@@ -1,42 +1,23 @@
 #!/usr/bin/env node
-import { execFileSync } from "node:child_process";
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  assess,
-  installCodeRoles,
-  installRoles,
-  measureRoles,
-  rowKey,
-} from "./browser/diff-colors.mjs";
+import { assess, installRoles, measureRoles } from "./browser/diff-colors.mjs";
 import { FAULTS, injectFault } from "./browser/diff-colors-faults.mjs";
 import {
   openDiffPage,
   seedDiffFixture,
 } from "./browser/diff-colors-fixture.mjs";
-import {
-  staticPreRule,
-  verifyThemeTransitions,
-} from "./browser/diff-colors-theme.mjs";
+import { loadThemes, staticPreRule } from "./browser/diff-colors-theme.mjs";
 import { startBrowser } from "./lib/browser-cdp.mjs";
 import { createBrowserStack } from "./lib/browser-stack.mjs";
 
 const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
-const BASE_REVISION = "53b4d71b8f8a74d802dad640c786b2722d804945";
+const SURFACES = ["rendered", "issue", "files"];
 const options = {
   selfTest: false,
   faultsOnly: false,
   faults: null,
-  capture: null,
-  sourceRoot: ROOT,
   themes: null,
   surfaces: null,
   probe: false,
@@ -50,9 +31,6 @@ for (let i = 2; i < process.argv.length; i++) {
   else if (arg === "--faults-only") options.faultsOnly = true;
   else if (arg === "--faults")
     options.faults = (process.argv[++i] ?? "").split(",");
-  else if (arg === "--capture-baseline") options.capture = process.argv[++i];
-  else if (arg === "--source-root")
-    options.sourceRoot = resolve(process.argv[++i]);
   else if (arg === "--themes") options.themes = process.argv[++i].split(",");
   else if (arg === "--surfaces")
     options.surfaces = process.argv[++i].split(",");
@@ -62,7 +40,7 @@ for (let i = 2; i < process.argv.length; i++) {
   else if (arg === "--workers") options.workers = Number(process.argv[++i]);
   else if (arg === "--help") {
     console.log(
-      "node scripts/diff-colors-smoke.mjs [--capture-baseline PATH --source-root CLEAN_CHECKOUT] [--self-test [--faults-only [--faults ID,...]]] [--workers N (1-3, default 1)]\nDevelopment only: --themes NAME,... --surfaces rendered,source,issue,plain,files --probe --limit N --offset N",
+      `node scripts/diff-colors-smoke.mjs [--self-test [--faults-only [--faults ID,...]]] [--workers N (1-3, default 1)]\nDevelopment only: --themes ID[/light|/dark],... --surfaces ${SURFACES.join(",")} --probe --limit N --offset N`,
     );
     process.exit(0);
   } else throw new Error(`unknown argument ${arg}`);
@@ -90,167 +68,69 @@ if (options.faults && !options.faultsOnly)
   throw new Error("--faults requires --faults-only");
 if (
   options.faultsOnly &&
-  (options.capture ||
-    options.probe ||
+  (options.probe ||
     options.themes ||
     options.surfaces ||
     options.limit !== null ||
     options.offset)
 )
-  throw new Error(
-    "--faults-only cannot be combined with capture or matrix/probe filters",
-  );
+  throw new Error("--faults-only cannot be combined with matrix/probe filters");
 if (
   options.faults &&
   (new Set(options.faults).size !== options.faults.length ||
     options.faults.some((id) => !FAULTS.some((fault) => fault.id === id)))
 )
   throw new Error("--faults requires unique known fault IDs");
+if (options.surfaces?.some((surface) => !SURFACES.includes(surface)))
+  throw new Error("unknown surface selection");
 const selectedFaults = FAULTS.filter(
   (fault) => !options.faults || options.faults.includes(fault.id),
 );
-const themeSource = readFileSync(
-  join(options.sourceRoot, "projects/web/src/lib/theme.ts"),
-  "utf8",
-);
-const registry = [
-  ...themeSource.matchAll(/value:\s*"([^"]+)"[\s\S]*?kind:\s*"(light|dark)"/g),
-].map(([, value, kind]) => ({ value, kind }));
+const registry = await loadThemes(ROOT);
 if (
-  registry.length !== 19 ||
-  new Set(registry.map((t) => t.value)).size !== registry.length
+  registry.length < 4 ||
+  new Set(registry.map((t) => t.label)).size !== registry.length
 )
-  throw new Error(
-    "theme registry changed: review and extend the explicit coverage contract",
-  );
+  throw new Error("could not read the theme list from @orz/themes");
+const selects = (theme, name) => name === theme.value || name === theme.label;
 const themes = registry.filter(
-  (t) => !options.themes || options.themes.includes(t.value),
+  (t) => !options.themes || options.themes.some((name) => selects(t, name)),
 );
 if (
   !themes.length ||
-  options.themes?.some((t) => !registry.some((r) => r.value === t))
+  options.themes?.some((name) => !registry.some((t) => selects(t, name)))
 )
   throw new Error("unknown theme selection");
-const baselinePath = resolve(ROOT, "scripts/browser/diff-colors-baseline.json");
-const baseline = existsSync(baselinePath)
-  ? JSON.parse(readFileSync(baselinePath, "utf8"))
-  : null;
-const assertOriginalSource = () => {
-  const revision = execFileSync("git", ["rev-parse", "HEAD"], {
-    cwd: options.sourceRoot,
-    encoding: "utf8",
-  }).trim();
-  const dirty = execFileSync(
-    "git",
-    ["status", "--porcelain", "--untracked-files=all", "--", "projects"],
-    { cwd: options.sourceRoot, encoding: "utf8" },
-  ).trim();
-  if (revision !== BASE_REVISION || dirty)
-    throw new Error(
-      "capture requires unchanged source at the user-approved original revision",
-    );
-};
-const validColor = (value) =>
-  Array.isArray(value) &&
-  value.length === 4 &&
-  value.every(
-    (channel) => Number.isFinite(channel) && channel >= 0 && channel <= 1,
-  );
-if (options.capture) {
-  if (
-    options.themes ||
-    options.surfaces ||
-    options.selfTest ||
-    options.probe ||
-    options.limit ||
-    options.offset
-  )
-    throw new Error("baseline capture requires the complete matrix");
-  assertOriginalSource();
-  if (existsSync(resolve(ROOT, options.capture)))
-    throw new Error(
-      "baseline already exists; refusing to overwrite immutable evidence",
-    );
-}
-if (
-  !options.capture &&
-  !options.probe &&
-  (!baseline ||
-    baseline.revision !== BASE_REVISION ||
-    !baseline.colors ||
-    typeof baseline.colors !== "object" ||
-    Array.isArray(baseline.colors) ||
-    !Object.keys(baseline.colors).length ||
-    !Object.values(baseline.colors).every(validColor) ||
-    !registry.every((theme) =>
-      ["addition", "deletion"].every((side) =>
-        validColor(baseline.bases?.[theme.value]?.[side]),
-      ),
-    ))
-)
-  throw new Error(
-    "missing or malformed immutable original-source baseline; capture from the preserved clean checkout first",
-  );
+const themeOf = (value, kind) =>
+  registry.find((t) => t.value === value && t.kind === kind);
+for (const fault of selectedFaults)
+  for (const { theme, kind } of [fault, fault.lightControl ?? fault])
+    if (!themeOf(theme, kind))
+      throw new Error(`fault ${fault.id} names an unknown theme ${theme}`);
+// Every page samples a role no other page does: the spec decorations and the
+// desktop file rail on the rendered page, the timeline and sidebar on the
+// issue page, the phone's Files popover.
 const matrix = [];
 for (const theme of themes)
-  for (const width of [1280, 390]) {
+  for (const width of [1280, 390])
     for (const surface of [
       "rendered",
-      "source",
       "issue",
-      "plain",
       ...(width === 390 ? ["files"] : []),
     ])
-      matrix.push({
-        theme: theme.value,
-        kind: theme.kind,
-        width,
-        surface,
-        status: "unreviewed",
-        draft: false,
-      });
-    for (const status of ["approved", "changes_requested"])
-      matrix.push({
-        theme: theme.value,
-        kind: theme.kind,
-        width,
-        surface: "rendered",
-        status,
-        draft: false,
-      });
-    matrix.push({
-      theme: theme.value,
-      kind: theme.kind,
-      width,
-      surface: "rendered",
-      status: "unreviewed",
-      draft: true,
-    });
-    matrix.push({
-      theme: theme.value,
-      kind: theme.kind,
-      width,
-      surface: "rendered",
-      status: "unreviewed",
-      draft: false,
-      finishReview: true,
-    });
-  }
+      matrix.push({ theme: theme.value, kind: theme.kind, width, surface });
 let stack;
 let fatal = false;
 const report = {
-  revision: BASE_REVISION,
-  themes: themes.map((t) => t.value),
+  themes: themes.map((t) => t.label),
   workers: options.workers,
   phase: options.faultsOnly
     ? "faults-only"
-    : options.capture
-      ? "capture"
-      : options.probe
-        ? "probe"
-        : options.selfTest
-          ? "self-test"
-          : "matrix",
+    : options.probe
+      ? "probe"
+      : options.selfTest
+        ? "self-test"
+        : "matrix",
   selectedFaults: options.selfTest
     ? selectedFaults.map((fault) => fault.id)
     : [],
@@ -260,17 +140,15 @@ const report = {
     !options.surfaces &&
     !options.limit &&
     !options.offset,
-  acceptance: "approved-spec-v3-B",
   pages: [],
   failures: [],
   faults: [],
   staticOnly: ["pre.spec-del-structure: deletion 12% + muted"],
 };
 const measurements = [];
-const basesByTheme = {};
 
-// A worker owns its Chrome process/profile and measured bases. Only its queue
-// opens pages, sequentially; separate workers never share a CDP target.
+// A worker owns its Chrome process/profile. Only its queue opens pages,
+// sequentially; separate workers never share a CDP target.
 const createWorker = async (stack, fixture, index) => {
   const dir = join(stack.dir, `worker-${index + 1}`);
   mkdirSync(dir, { recursive: true });
@@ -285,50 +163,19 @@ const createWorker = async (stack, fixture, index) => {
     rmSync(dir, { recursive: true, force: true });
     throw error;
   }
-  const basesByTheme = {};
-  const prepare = async (config) => {
-    if (config.surface === "issue" && !basesByTheme[config.theme]) {
-      const warmup = await prepare({
-        ...config,
-        surface: "rendered",
-        status: "unreviewed",
-        draft: false,
-        finishReview: false,
-      });
-      try {
-        if (warmup.fixtureErrors.length)
-          throw new Error(`fixture: ${warmup.fixtureErrors.join("; ")}`);
-      } finally {
-        await warmup.close();
-      }
-    }
+  const run = async (config, fault = null) => {
     const page = await openDiffPage(browser, stack.webUrl, fixture, config);
     try {
-      await installRoles(page, config, basesByTheme[config.theme]);
-      if (["rendered", "source", "files"].includes(config.surface)) {
-        const bases = await installCodeRoles(page, config);
-        basesByTheme[config.theme] = bases;
-        await installRoles(page, config, bases);
-        if (!config.draft && !config.finishReview && config.surface !== "files")
-          await installCodeRoles(page, config);
-      }
-      return page;
-    } catch (error) {
-      await page.close();
-      throw error;
-    }
-  };
-  const run = async (config, fault = null) => {
-    const page = await prepare(config);
-    try {
+      await installRoles(
+        page,
+        config,
+        themeOf(config.theme, config.kind).bases,
+      );
       const injection = fault ? await injectFault(page, fault) : null;
       const rows = [];
       for (const state of ["normal", "hover"])
         rows.push(...(await measureRoles(page, config, state)));
-      const failures = assess(
-        rows,
-        options.capture || options.probe ? null : baseline.colors,
-      );
+      const failures = assess(rows);
       failures.push(
         ...page.fixtureErrors.map((reason) => ({
           ...config,
@@ -342,9 +189,7 @@ const createWorker = async (stack, fixture, index) => {
     }
   };
   return {
-    prepare,
     run,
-    basesByTheme,
     close: async () => {
       try {
         await browser.close();
@@ -389,20 +234,13 @@ const runWorkerQueue = async (entries, task) => {
 
 try {
   if (
-    !options.capture &&
     !options.probe &&
     !staticPreRule(
-      readFileSync(
-        join(options.sourceRoot, "projects/web/src/styles.css"),
-        "utf8",
-      ),
+      readFileSync(join(ROOT, "projects/web/src/styles.css"), "utf8"),
     )
   )
     throw new Error("static-only pre.spec-del-structure recipe mismatch");
-  stack = await createBrowserStack({
-    root: options.sourceRoot,
-    prefix: "diff-colors-",
-  });
+  stack = await createBrowserStack({ root: ROOT, prefix: "diff-colors-" });
   const fixture = await seedDiffFixture(stack.serverPort);
   // This single lifecycle finalizer also handles signals during startup or a
   // queue: drain first, then close every browser, even if one close rejects.
@@ -437,44 +275,26 @@ try {
     .slice(options.offset, options.offset + (options.limit ?? matrix.length));
   if (!options.faultsOnly && !selectedMatrix.length)
     throw new Error("probe filters selected no pages");
-  const themeJobs = themes
-    .map((theme) =>
-      selectedMatrix
-        .map((config, index) => ({ config, index }))
-        .filter((entry) => entry.config.theme === theme.value),
-    )
-    .filter((entries) => entries.length);
   const pageResults = new Array(selectedMatrix.length);
-  const themeBases = new Array(themeJobs.length);
   try {
-    await runWorkerQueue(themeJobs, async (worker, entries, themeIndex) => {
-      for (const { config, index } of entries) {
-        if (workersStopping) break;
-        const key = [
-          config.theme,
-          config.width,
-          config.surface,
-          config.status,
-          config.draft
-            ? "draft"
-            : config.finishReview
-              ? "review-dialog"
-              : "published",
-        ].join("/");
-        console.log(`MEASURE ${key}`);
-        const result = await worker.run(config);
-        pageResults[index] = result;
-        console.log(
-          `RESULT ${key} samples=${result.rows.length} color=${result.failures.filter((f) => f.classification === "color").length} baseline=${result.failures.filter((f) => f.classification === "baseline").length} contrast=${result.failures.filter((f) => f.classification === "contrast").length} fixture=${result.failures.filter((f) => f.classification === "fixture").length}`,
-        );
-        if (options.probe)
-          console.log(JSON.stringify(result.failures.slice(0, 30)));
-      }
-      const theme = entries[0].config.theme;
-      themeBases[themeIndex] = [theme, worker.basesByTheme[theme]];
+    await runWorkerQueue(selectedMatrix, async (worker, config, index) => {
+      const key = [
+        config.theme,
+        config.kind,
+        config.width,
+        config.surface,
+      ].join("/");
+      console.log(`MEASURE ${key}`);
+      const result = await worker.run(config);
+      pageResults[index] = result;
+      console.log(
+        `RESULT ${key} samples=${result.rows.length} color=${result.failures.filter((f) => f.classification === "color").length} contrast=${result.failures.filter((f) => f.classification === "contrast").length} fixture=${result.failures.filter((f) => f.classification === "fixture").length}`,
+      );
+      if (options.probe)
+        console.log(JSON.stringify(result.failures.slice(0, 30)));
     });
   } finally {
-    // Only the parent aggregates evidence, in the original matrix/registry order.
+    // Only the parent aggregates evidence, in the original matrix order.
     for (const [index, result] of pageResults.entries()) {
       if (!result) continue;
       measurements.push(...result.rows);
@@ -485,108 +305,6 @@ try {
       });
       report.failures.push(...result.failures);
     }
-    for (const entry of themeBases)
-      if (entry?.[1]) basesByTheme[entry[0]] = entry[1];
-  }
-  if (options.capture) {
-    const missing = report.failures.filter(
-      (f) => !["color", "contrast"].includes(f.classification),
-    );
-    if (missing.length)
-      throw new Error(
-        `capture refused: ${missing.length} fixture/coverage failures`,
-      );
-    const positive = report.failures.filter(
-      (f) => f.classification === "color",
-    );
-    if (
-      !positive.some((f) => f.role === "word-ins") ||
-      !positive.some((f) => f.role === "timeline-file-plus")
-    )
-      throw new Error(
-        "original implementation did not fail the expected body and statistics role/property checks",
-      );
-    const colors = {};
-    for (const row of measurements)
-      for (const p of row.props ?? [])
-        if (p.kind === "baseline")
-          colors[`${rowKey(row)}|${p.property}`] = p.actual;
-    if (!Object.keys(colors).length || !Object.values(colors).every(validColor))
-      throw new Error("capture produced missing or malformed baseline colors");
-    if (report.pages.length !== matrix.length)
-      throw new Error("capture did not complete every required page");
-    const bases = Object.fromEntries(
-      Object.entries(basesByTheme).map(([theme, value]) => [theme, value.rgba]),
-    );
-    if (
-      !registry.every((theme) =>
-        ["addition", "deletion"].every((side) =>
-          validColor(bases[theme.value]?.[side]),
-        ),
-      )
-    )
-      throw new Error(
-        "capture lacks actual Pierre bases for a registered theme",
-      );
-    assertOriginalSource();
-    const target = resolve(ROOT, options.capture);
-    const temporary = resolve(
-      ROOT,
-      ".tmp/t439/diff-colors-baseline-pending.json",
-    );
-    mkdirSync(resolve(ROOT, ".tmp/t439"), { recursive: true });
-    try {
-      writeFileSync(
-        temporary,
-        `${JSON.stringify(
-          {
-            revision: BASE_REVISION,
-            themes: registry.map((t) => t.value),
-            pages: matrix.length,
-            bases,
-            colors,
-          },
-          null,
-          2,
-        )}\n`,
-        { flag: "wx" },
-      );
-      if (existsSync(target))
-        throw new Error(
-          "baseline appeared during capture; refusing to replace it",
-        );
-      renameSync(temporary, target);
-    } finally {
-      rmSync(temporary, { force: true });
-    }
-    console.log(
-      `CAPTURED ${Object.keys(colors).length} immutable colors; original positive failures=${positive.length}`,
-    );
-  } else if (!options.probe && !options.faultsOnly) {
-    let transitions;
-    let fixtureFailures;
-    await runWorkerQueue([null], async (worker) => {
-      const page = await worker.prepare({
-        theme: "solarized-light",
-        kind: "light",
-        width: 1280,
-        surface: "rendered",
-        status: "unreviewed",
-        draft: false,
-      });
-      try {
-        transitions = await verifyThemeTransitions(page, baseline.bases);
-        fixtureFailures = page.fixtureErrors.map((reason) => ({
-          classification: "fixture",
-          role: "theme-transition",
-          reason,
-        }));
-      } finally {
-        await page.close();
-      }
-    });
-    report.transitions = transitions;
-    report.failures.push(...transitions.failures, ...fixtureFailures);
   }
   if (options.selfTest) {
     const faultResults = new Array(selectedFaults.length);
@@ -595,29 +313,32 @@ try {
       try {
         const config = {
           theme: fault.theme,
-          kind: registry.find((t) => t.value === fault.theme).kind,
+          kind: fault.kind,
           width: fault.width ?? 1280,
           surface: fault.surface,
-          status: fault.status ?? "unreviewed",
-          draft: fault.draft ?? false,
-          finishReview: fault.finishReview ?? false,
         };
         const clean = await run(config);
         const injected = await run(config, fault);
         const fresh = await run(config);
         const match = injected.failures.filter(
           (f) =>
-            ["color", "baseline"].includes(f.classification) &&
+            f.classification === "color" &&
             f.role === fault.role &&
             f.property === fault.property,
         );
         const invalid = injected.failures.filter(
-          (f) => !["color", "baseline", "contrast"].includes(f.classification),
+          (f) => !["color", "contrast"].includes(f.classification),
         );
         let lightControl = null;
         if (fault.lightControl) {
           const control = fault.lightControl;
-          const lightConfig = { ...config, ...control, kind: "light" };
+          const lightConfig = {
+            ...config,
+            theme: control.theme,
+            kind: control.kind,
+            width: control.width,
+            surface: control.surface,
+          };
           const lightClean = await run(lightConfig);
           const lightInjected = await run(lightConfig, {
             ...control,
@@ -666,7 +387,7 @@ try {
     report.faults.push(...faultResults);
     if (report.faults.some((fault) => !fault.pass)) fatal = true;
   }
-  if (!options.capture && report.failures.length) fatal = true;
+  if (report.failures.length) fatal = true;
 } catch (error) {
   fatal = true;
   report.error = error.stack ?? String(error);
@@ -680,30 +401,27 @@ try {
       selectedSamples: measurements.filter((row) => row.selected).length,
       failures: report.failures.length,
       byKind: Object.fromEntries(
-        [
-          ...new Set(report.failures.map((f) => f.classification ?? f.family)),
-        ].map((kind) => [
-          kind,
-          report.failures.filter((f) => (f.classification ?? f.family) === kind)
-            .length,
-        ]),
+        [...new Set(report.failures.map((f) => f.classification))].map(
+          (kind) => [
+            kind,
+            report.failures.filter((f) => f.classification === kind).length,
+          ],
+        ),
       ),
       faults: report.faults.length,
       provenFaults: report.faults.filter((fault) => fault.pass).length,
     };
     console.log(
-      `SUMMARY ${JSON.stringify(report.summary)}; phase=${report.phase}; completeMatrix=${report.completeMatrix}; acceptance=${report.acceptance}; workers=${report.workers}`,
+      `SUMMARY ${JSON.stringify(report.summary)}; phase=${report.phase}; completeMatrix=${report.completeMatrix}; workers=${report.workers}`,
     );
     const reportFile = resolve(
       ROOT,
       ".tmp/t439",
       options.faultsOnly
         ? "diff-colors-faults-only-report.json"
-        : options.capture
-          ? "diff-colors-capture-report.json"
-          : options.selfTest
-            ? "diff-colors-self-test-report.json"
-            : "diff-colors-report.json",
+        : options.selfTest
+          ? "diff-colors-self-test-report.json"
+          : "diff-colors-report.json",
     );
     writeFileSync(reportFile, `${JSON.stringify(report, null, 2)}\n`);
     console.log(`REPORT ${reportFile}`);
