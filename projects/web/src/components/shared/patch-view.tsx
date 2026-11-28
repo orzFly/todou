@@ -339,7 +339,7 @@ export function PatchView({
   const [folded, setFolded] = useState<ReadonlyMap<number, boolean>>(
     () => new Map(),
   );
-  const view = useRef<CodeViewHandle<undefined>>(null);
+  const view = useRef<CodeViewHandle<undefined, undefined>>(null);
 
   useEffect(() => {
     let live = true;
@@ -534,7 +534,7 @@ export function PatchView({
       collapsedFiles={collapsed}
       text={text}
       viewRef={view}
-      renderHeader={(item: CodeViewItem) => headers.get(item.id)}
+      renderHeader={(item: CodeViewItem<undefined>) => headers.get(item.id)}
       className={
         clipped ? "max-h-80 overflow-hidden" : "max-h-[70vh] overflow-auto"
       }

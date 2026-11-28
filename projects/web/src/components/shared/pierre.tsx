@@ -91,7 +91,9 @@ const ChunkCodeView = chunkComponent(() =>
   import("@pierre/diffs/react").then(
     (m) =>
       m.CodeView as ComponentType<
-        CodeViewProps & { ref?: Ref<CodeViewHandle<undefined>> }
+        CodeViewProps<undefined, undefined> & {
+          ref?: Ref<CodeViewHandle<undefined, undefined>>;
+        }
       >,
   ),
 );
@@ -111,7 +113,9 @@ const ChunkWorkerCodeView = chunkComponent(() =>
     import("@pierre/diffs/react"),
     import("@pierre/diffs/worker/worker.js?worker"),
   ]).then(([m, { default: PierreWorker }]) => {
-    const CodeView = m.CodeView as ComponentType<CodeViewProps>;
+    const CodeView = m.CodeView as ComponentType<
+      CodeViewProps<undefined, undefined>
+    >;
     // The pool keeps the theme it was created with and overrides each
     // view's own; a theme switch while it lives has to reach it here.
     function ThemeSync({ theme }: { theme: SyntaxTheme }) {
@@ -121,7 +125,7 @@ const ChunkWorkerCodeView = chunkComponent(() =>
       }, [pool, theme]);
       return null;
     }
-    function WorkerCodeView(props: CodeViewProps) {
+    function WorkerCodeView(props: CodeViewProps<undefined, undefined>) {
       const theme = useSyntaxTheme();
       const [poolOptions] = useState(() => ({
         workerFactory: () => new PierreWorker(),
@@ -149,7 +153,10 @@ const ChunkWorkerCodeView = chunkComponent(() =>
 
 export const ChunkMultiFileDiff = chunkComponent(() =>
   import("@pierre/diffs/react").then(
-    (m) => m.MultiFileDiff as ComponentType<MultiFileDiffProps<undefined>>,
+    (m) =>
+      m.MultiFileDiff as ComponentType<
+        MultiFileDiffProps<undefined, undefined>
+      >,
   ),
 );
 
@@ -359,13 +366,22 @@ export const PIERRE_HIGHLIGHTER = "shiki-wasm" as const;
 // Module-scope per the library's props-stability guidance — now one object
 // per theme rather than one overall, so a surface only re-renders when the
 // theme it is rendered under actually changes.
-const SNIPPET_OPTIONS = new Map<SyntaxTheme, CodeViewProps["options"]>();
-const FILE_OPTIONS = new Map<SyntaxTheme, CodeViewProps["options"]>();
+const SNIPPET_OPTIONS = new Map<
+  SyntaxTheme,
+  CodeViewProps<undefined, undefined>["options"]
+>();
+const FILE_OPTIONS = new Map<
+  SyntaxTheme,
+  CodeViewProps<undefined, undefined>["options"]
+>();
 const FENCE_DIFF_OPTIONS = new Map<
   SyntaxTheme,
-  MultiFileDiffProps<undefined>["options"]
+  MultiFileDiffProps<undefined, undefined>["options"]
 >();
-const PATCH_OPTIONS = new Map<SyntaxTheme, CodeViewProps["options"]>();
+const PATCH_OPTIONS = new Map<
+  SyntaxTheme,
+  CodeViewProps<undefined, undefined>["options"]
+>();
 
 // The only file items in a patch view are commit messages, and a message's
 // line numbers count nothing the reader can use. pierre's own
@@ -382,7 +398,9 @@ const COMMIT_MESSAGE_CSS = `
 /** px; the header rows `PatchFiles` callers draw must be exactly this tall. */
 export const PATCH_HEADER_HEIGHT = 36;
 
-function patchOptions(theme: SyntaxTheme): CodeViewProps["options"] {
+function patchOptions(
+  theme: SyntaxTheme,
+): CodeViewProps<undefined, undefined>["options"] {
   const cached = PATCH_OPTIONS.get(theme);
   if (cached) return cached;
   // The spec source diff's look, plus pierre's file header: a patch is a list
@@ -403,7 +421,9 @@ function patchOptions(theme: SyntaxTheme): CodeViewProps["options"] {
   return options;
 }
 
-function snippetOptions(theme: SyntaxTheme): CodeViewProps["options"] {
+function snippetOptions(
+  theme: SyntaxTheme,
+): CodeViewProps<undefined, undefined>["options"] {
   const cached = SNIPPET_OPTIONS.get(theme);
   if (cached) return cached;
   const options = {
@@ -419,7 +439,9 @@ function snippetOptions(theme: SyntaxTheme): CodeViewProps["options"] {
   return options;
 }
 
-function fileOptions(theme: SyntaxTheme): CodeViewProps["options"] {
+function fileOptions(
+  theme: SyntaxTheme,
+): CodeViewProps<undefined, undefined>["options"] {
   const cached = FILE_OPTIONS.get(theme);
   if (cached) return cached;
   const options = {
@@ -435,7 +457,7 @@ function fileOptions(theme: SyntaxTheme): CodeViewProps["options"] {
 
 function fenceDiffOptions(
   theme: SyntaxTheme,
-): MultiFileDiffProps<undefined>["options"] {
+): MultiFileDiffProps<undefined, undefined>["options"] {
   const cached = FENCE_DIFF_OPTIONS.get(theme);
   if (cached) return cached;
   const options = {
@@ -797,7 +819,7 @@ export function PatchFiles({
   text: string;
   className: string;
   /** For scrolling to a file by `patchFileId`. */
-  viewRef?: Ref<CodeViewHandle<undefined>>;
+  viewRef?: Ref<CodeViewHandle<undefined, undefined>>;
   /**
    * What each patch's preamble says, index for index with `patches`. A
    * commit gets an item of its own, carrying its message; null gets none.
@@ -809,15 +831,15 @@ export function PatchFiles({
    * Every item's header row, `PATCH_HEADER_HEIGHT` tall: pierre reserves that
    * height for it without measuring.
    */
-  renderHeader: (item: CodeViewItem) => ReactNode;
+  renderHeader: (item: CodeViewItem<undefined>) => ReactNode;
 }) {
   const syntaxTheme = useSyntaxTheme();
   const options = useMemo(() => patchOptions(syntaxTheme), [syntaxTheme]);
   const generation = useGeneration(patches);
   const items = useMemo(() => {
     let position = 0;
-    return patches.flatMap((patch, commit): CodeViewItem[] => {
-      const files = patch.files.map((fileDiff): CodeViewItem => {
+    return patches.flatMap((patch, commit): CodeViewItem<undefined>[] => {
+      const files = patch.files.map((fileDiff): CodeViewItem<undefined> => {
         const collapsed = collapsedFiles?.has(position) ?? false;
         return {
           id: patchFileId(position++),
