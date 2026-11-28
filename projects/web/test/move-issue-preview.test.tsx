@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import type { MoveIssueResult, Project } from "@todou/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { api, projectsQuery } from "../src/api/queries.ts";
+import { api, labelsQuery, projectsQuery } from "../src/api/queries.ts";
 import { MoveIssueDialog } from "../src/components/issue/move-issue-dialog.tsx";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
@@ -32,25 +32,42 @@ const preview = (over: Partial<MoveIssueResult> = {}): MoveIssueResult => ({
 
 afterEach(() => vi.restoreAllMocks());
 
+function mount() {
+  const client = testQueryClient();
+  client.setQueryData(projectsQuery.queryKey, [destination]);
+  client.setQueryData(labelsQuery("src").queryKey, [
+    { id: 1, name: "area:web", color: "#3b82f6" },
+  ]);
+  renderWithProviders(
+    <MoveIssueDialog
+      slug="src"
+      issueNumber={9}
+      open={true}
+      onOpenChange={() => {}}
+    />,
+    client,
+  );
+}
+
+/** The one-step dialog's field: open it, pick a row. */
+async function pick(name: string) {
+  fireEvent.click(
+    await screen.findByRole("button", { name: /Project Pick a project/ }),
+  );
+  fireEvent.click(
+    await screen.findByRole("option", { name: new RegExp(name) }),
+  );
+}
+
 describe("move dialog · preview failure (T-376)", () => {
   it("offers Retry and shows the mapping once the preview lands", async () => {
     const move = vi
       .spyOn(api, "moveIssue")
       .mockRejectedValueOnce(new Error("preview refused"));
-    const client = testQueryClient();
-    client.setQueryData(projectsQuery.queryKey, [destination]);
-    renderWithProviders(
-      <MoveIssueDialog
-        slug="src"
-        issueNumber={9}
-        open={true}
-        onOpenChange={() => {}}
-      />,
-      client,
-    );
+    mount();
 
     // Pick the destination, which arms the preview query.
-    fireEvent.click(await screen.findByText("Destination"));
+    await pick("Destination");
     expect(await screen.findByText("preview refused")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
 
@@ -59,5 +76,47 @@ describe("move dialog · preview failure (T-376)", () => {
     await waitFor(() => expect(move).toHaveBeenCalledTimes(2));
     await screen.findByText(/Next.*Todo/);
     expect(screen.queryByText("preview refused")).toBeNull();
+  });
+});
+
+describe("move dialog · one step (T-798)", () => {
+  it("keeps Move disabled until a project is picked", async () => {
+    vi.spyOn(api, "moveIssue").mockResolvedValue(preview());
+    mount();
+    const confirm = await screen.findByRole("button", { name: "Move" });
+    expect((confirm as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByText(/Number:/)).toBeNull();
+  });
+
+  it("previews under the field and names the project on the field and the button", async () => {
+    vi.spyOn(api, "moveIssue").mockResolvedValue(preview());
+    mount();
+    await pick("Destination");
+    expect(await screen.findByText(/Next.*Todo/)).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Project Destination" }),
+    ).toBeTruthy();
+    const confirm = screen.getByRole("button", { name: "Move to Destination" });
+    await waitFor(() =>
+      expect((confirm as HTMLButtonElement).disabled).toBe(false),
+    );
+    expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
+  });
+
+  it("draws the dropped labels as chips, and an unknown one as its name", async () => {
+    vi.spyOn(api, "moveIssue").mockResolvedValue(
+      preview({
+        mapping: {
+          status: { from: "Todo", to: "Todo" },
+          dropped_labels: ["area:web", "gone"],
+          dropped_assignees: [],
+        },
+      }),
+    );
+    mount();
+    await pick("Destination");
+    const chip = await screen.findByTitle("area:web");
+    expect(chip.dataset.slot).toBe("badge");
+    expect(screen.getByText("gone")).toBeTruthy();
   });
 });
