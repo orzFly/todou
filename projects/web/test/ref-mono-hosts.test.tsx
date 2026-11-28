@@ -148,7 +148,8 @@ describe("monospace refs outside link chips (T-757)", () => {
   );
 
   it("sets the ref in the watcher list's heading in monospace", async () => {
-    const view = renderWithClient(
+    // Routed: the list names each session with a user chip, which is a link.
+    const view = renderWithProviders(
       <ComposerWatchersLine
         slug={SLUG}
         issueNumber={7}
@@ -156,7 +157,7 @@ describe("monospace refs outside link chips (T-757)", () => {
       />,
       client(),
     );
-    fireEvent.click(view.getByRole("button"));
+    fireEvent.click(await view.findByRole("button"));
     const heading = await screen.findByText(
       (_, el) => el?.tagName === "P" && el.textContent === "Watching T-7",
     );

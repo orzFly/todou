@@ -1,9 +1,10 @@
+import { within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   compactRemaining,
   WatcherDetail,
 } from "../src/components/shared/watcher-detail.tsx";
-import { renderWithClient as render } from "./render.tsx";
+import { renderWithProviders } from "./render.tsx";
 import { BOT, CLAUDE, marked, watcher } from "./watcher-fixtures.ts";
 
 const NOW = Date.parse("2026-10-22T11:00:00.000Z");
@@ -17,8 +18,8 @@ describe("WatcherDetail marks (T-669)", () => {
     vi.useRealTimers();
   });
 
-  it("shows the time a mark has left, and a watch row its age", () => {
-    const view = render(
+  it("shows the time a mark has left, and a watch row its age", async () => {
+    const view = renderWithProviders(
       <WatcherDetail
         heading="Watching this card"
         watchers={[
@@ -29,9 +30,33 @@ describe("WatcherDetail marks (T-669)", () => {
         ]}
       />,
     );
-    const rows = view.getAllByRole("listitem").map((li) => li.textContent);
+    const rows = (await view.findAllByRole("listitem")).map(
+      (li) => li.textContent,
+    );
     expect(rows[0]).toContain("marked · 12m left");
     expect(rows[1]).toContain("this card · 5m ago");
+  });
+});
+
+describe("WatcherDetail names (T-765)", () => {
+  it("names each watcher with the chip that links to their page", async () => {
+    const view = renderWithProviders(
+      <WatcherDetail
+        heading="Watching this card"
+        watchers={[
+          watcher(CLAUDE, { since: "2026-10-22T10:00:00.000Z" }),
+          watcher(BOT, { since: "2026-10-22T10:01:00.000Z" }),
+        ]}
+      />,
+    );
+    const rows = await view.findAllByRole("listitem");
+    expect(
+      rows.map((row) =>
+        within(row)
+          .getByRole("link", { name: /^agent / })
+          .getAttribute("href"),
+      ),
+    ).toEqual(["/users/claude-agent", "/users/bot-one"]);
   });
 });
 

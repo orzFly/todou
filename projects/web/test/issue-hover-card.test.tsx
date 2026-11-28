@@ -18,6 +18,7 @@ import {
 } from "../src/api/references.ts";
 import { BlocksSection } from "../src/components/issue/blocks-section.tsx";
 import { MarkdownView } from "../src/components/shared/markdown-view.tsx";
+import { clippingAncestors } from "./clipping-ancestors.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
 /**
@@ -433,16 +434,45 @@ describe("the preview's assignees reach their own pages (T-391)", () => {
     hover(trigger);
     const card = await opened();
 
-    // The card's whole anchor list: its author is plain text, so the one
-    // assignee's chip is the only user link the preview should hold.
+    // The card's whole anchor list: the author's chip in the header line
+    // (T-765), then the one assignee's.
     expect(
       [...card.querySelectorAll('a[href^="/users/"]')].map((a) =>
         a.getAttribute("href"),
       ),
-    ).toEqual(["/users/bob"]);
+    ).toEqual(["/users/alice", "/users/bob"]);
     // `HoverCardContent` goes through a portal, so this anchor is not a
     // descendant of the reference anchor being hovered — nesting one inside
     // the other would be invalid content and an ambiguous click.
     expect(trigger.contains(card)).toBe(false);
+  });
+});
+
+describe("the preview's header line (T-765)", () => {
+  it("names the author with their chip, its agent badge under no clip", async () => {
+    const agent = {
+      id: 3,
+      login: "bot-one",
+      display_name: "Bot One",
+      kind: "machine" as const,
+      avatar_url: null,
+      owner: null,
+    };
+    const target: IssueListItem = { ...refItem(7, "Target"), author: agent };
+    const client = seeded();
+    client.setQueryData(issueRefQuery("todou", 7).queryKey, target);
+    countingFetch();
+    const view = renderWithProviders(
+      <MarkdownView slug="todou">{REF}</MarkdownView>,
+      client,
+    );
+    hover(await linkToSeven(view.container));
+    const card = await opened();
+
+    const chip = card.querySelector('a[href="/users/bot-one"]');
+    expect(chip?.textContent).toContain("Bot One");
+    const badge = chip?.querySelector("[aria-label='agent']");
+    expect(badge).not.toBeNull();
+    expect(clippingAncestors(chip as Element, card)).toEqual([]);
   });
 });

@@ -19,7 +19,7 @@ import {
   CLOSE_DELAY_MS,
   OPEN_DELAY_MS,
 } from "@/components/shared/hover-preview.ts";
-import { displayNameOf, UserAvatar } from "@/components/shared/user-chip.tsx";
+import { UserChip } from "@/components/shared/user-chip.tsx";
 
 /** What one session holds open, in the words of the command that opened it. */
 export function watchingWhat(watcher: Watcher): string {
@@ -65,15 +65,7 @@ export function WatcherDetail({
             key={`${watcher.user.id}/${watcher.agent_context.session_id ?? watcher.since}/${watcher.kind}/${watcher.scope}`}
             className="flex min-w-0 items-center gap-2 px-2 py-1 text-sm"
           >
-            <UserAvatar
-              user={watcher.user}
-              badge
-              className="shrink-0"
-              aria-hidden
-            />
-            <span className="min-w-0 shrink truncate">
-              {displayNameOf(watcher.user)}
-            </span>
+            <UserChip user={watcher.user} />
             <AgentContextBadge context={watcher.agent_context} />
             <span className="ms-auto shrink-0 ps-2 text-xs whitespace-nowrap text-muted-foreground">
               {watchingWhat(watcher)} ·{" "}

@@ -1,5 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterContextProvider,
+} from "@tanstack/react-router";
+import {
   act,
   fireEvent,
   render,
@@ -206,22 +212,30 @@ function mount(
   const onSend = handlers.onSend ?? vi.fn();
   const onSendWithCommands =
     handlers.onSendWithCommands ?? vi.fn(async () => undefined);
+  // The watchers list names each session with a user chip, which is a link;
+  // the context is all it needs, so no route renders around the composer.
+  const router = createRouter({
+    routeTree: createRootRoute(),
+    history: createMemoryHistory(),
+  });
   const tree = (issueNumber: number, atEnd = handlers.atEnd) => (
-    <QueryClientProvider client={client}>
-      <Composer
-        // Exactly what issue-detail.tsx passes: the card number, so the
-        // router's reused route subtree still gets a fresh composer.
-        key={issueNumber}
-        slug="todou"
-        issueNumber={issueNumber}
-        onSend={onSend}
-        onSendWithCommands={onSendWithCommands}
-        failed={[]}
-        onRetry={vi.fn()}
-        openerHidden={atEnd}
-        watchers={handlers.watchers}
-      />
-    </QueryClientProvider>
+    <RouterContextProvider router={router}>
+      <QueryClientProvider client={client}>
+        <Composer
+          // Exactly what issue-detail.tsx passes: the card number, so the
+          // router's reused route subtree still gets a fresh composer.
+          key={issueNumber}
+          slug="todou"
+          issueNumber={issueNumber}
+          onSend={onSend}
+          onSendWithCommands={onSendWithCommands}
+          failed={[]}
+          onRetry={vi.fn()}
+          openerHidden={atEnd}
+          watchers={handlers.watchers}
+        />
+      </QueryClientProvider>
+    </RouterContextProvider>
   );
   const view = render(tree(7));
   return { ...view, onSend, onSendWithCommands, tree };

@@ -18,7 +18,7 @@ import {
 } from "@/components/shared/hover-preview.ts";
 import { IssueTitle, untitledLine } from "@/components/shared/issue-title.tsx";
 import { MarkdownView } from "@/components/shared/markdown-view.tsx";
-import { displayNameOf, UserChip } from "@/components/shared/user-chip.tsx";
+import { UserChip } from "@/components/shared/user-chip.tsx";
 
 /**
  * What a card is, for a reader who has not opened it: everything
@@ -56,12 +56,23 @@ export function IssueHoverCard({
       {item !== undefined && (
         <HoverCardContent>
           <HoverDepth.Provider value={1}>
-            <div className="mb-2 flex items-center gap-2 text-xs text-muted-foreground">
+            {/* On one baseline, not centred: the author's chip is taller than
+              the text around it, and centring put the ref and the status a
+              pixel above the rest of the line. */}
+            <div className="mb-2 flex items-baseline gap-2 text-xs text-muted-foreground">
               <StatusPill status={item.status} />
               <span className="shrink-0 font-mono">{spelled}</span>
-              <span className="truncate" title={item.created_at}>
-                opened by {displayNameOf(item.author)} ·{" "}
-                <time dateTime={item.created_at}>
+              {/* Flex, not one truncating line of text: in a line the chip's
+                `max-w-full` is the whole line's width, so a long name pushed
+                the chip and the date out past the clip, and the clip also cut
+                the agent badge that hangs below the avatar. Here the chip is
+                the part that narrows, ellipsising the name itself. `gap`
+                draws the spaces; the ones in the text are for whatever reads
+                it without the layout. */}
+              <span className="flex min-w-0 items-baseline gap-1 whitespace-nowrap">
+                opened by{" "}
+                <UserChip user={item.author} nameClassName="text-xs" /> ·{" "}
+                <time dateTime={item.created_at} title={item.created_at}>
                   {new Date(item.created_at).toLocaleDateString()}
                 </time>
               </span>

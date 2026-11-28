@@ -204,8 +204,11 @@ function BrowseRow({
 }) {
   const [expanded, setExpanded] = useState(false);
   const folded = isLong(entry.value) && !expanded;
+  // Flex, so that the chip is what narrows (T-765): as a truncating line of
+  // text, a long name pushed the time out past the clip, and the clip cut the
+  // agent badge that hangs below the avatar.
   const meta = (
-    <span className="block truncate">
+    <span className="flex min-w-0 items-baseline justify-end gap-1 whitespace-nowrap">
       <UserChip user={entry.updated_by} nameClassName="text-xs" /> ·{" "}
       <Timestamp value={entry.updated_at} format="relative" />
     </span>

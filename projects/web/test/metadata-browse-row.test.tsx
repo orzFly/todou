@@ -2,6 +2,7 @@ import { within } from "@testing-library/react";
 import type { IssueMetadataEntry } from "@todou/shared";
 import { afterEach, describe, expect, it } from "vitest";
 import { MetadataBrowse } from "../src/components/issue/metadata-browse.tsx";
+import { clippingAncestors } from "./clipping-ancestors.ts";
 import { renderWithProviders } from "./render.tsx";
 
 /** happy-dom's viewport, which is what its `matchMedia` answers from. */
@@ -109,6 +110,13 @@ describe("the metadata browse table", () => {
     expect(
       row.cells[2].querySelector("a[href='/users/bot-one']")?.textContent,
     ).toContain("Toolbot");
+  });
+
+  it("leaves the writer's agent badge under no clip (T-765)", async () => {
+    const cell = dataRow(await mount([entry()], true)).cells[2];
+    const chip = cell.querySelector("a[href='/users/bot-one']");
+    expect(chip?.querySelector("[aria-label='agent']")).not.toBeNull();
+    expect(clippingAncestors(chip as Element, cell)).toEqual([]);
   });
 
   it("keeps colgroup, header and namespace row in step with the data row", async () => {
