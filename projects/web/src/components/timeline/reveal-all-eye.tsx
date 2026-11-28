@@ -28,8 +28,9 @@ export function RevealAllEye() {
       title={name}
       className="shrink-0 text-muted-foreground"
       onClick={(event) => {
-        // The whole bar scrolls the page to the top when clicked, and
-        // revealing a run is not a request to leave where you are.
+        // Kept from whatever holds the eye: the title bar's heading scrolls
+        // the page to the top when pressed, and revealing a run is not a
+        // request to leave where you are.
         event.stopPropagation();
         revealAll();
       }}

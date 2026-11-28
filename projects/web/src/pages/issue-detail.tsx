@@ -1,4 +1,5 @@
 import { cn } from "@orz/ui";
+import { AvatarGroup } from "@orz/ui/components/avatar";
 import { Button } from "@orz/ui/components/button";
 import { Input } from "@orz/ui/components/input";
 import { Pane } from "@orz/ui/components/pane";
@@ -22,8 +23,14 @@ import {
   type Member,
   type Status,
 } from "@todou/shared";
-import { CheckIcon, PencilIcon, Trash2Icon, XIcon } from "lucide-react";
-import { type CSSProperties, useEffect, useRef, useState } from "react";
+import {
+  CheckIcon,
+  PanelRightIcon,
+  PencilIcon,
+  Trash2Icon,
+  XIcon,
+} from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   issueQuery,
@@ -52,6 +59,7 @@ import {
   EntryActionsMenu,
   QUOTE_REHYPE_PLUGINS,
 } from "@/components/issue/entry-actions-menu.tsx";
+import { IssueDetailsSheet } from "@/components/issue/issue-details-sheet.tsx";
 import { IssueReturnRow } from "@/components/issue/issue-return-row.tsx";
 import { LabelChips } from "@/components/issue/label-chip.tsx";
 import {
@@ -61,7 +69,10 @@ import {
 } from "@/components/issue/label-picker.tsx";
 import { MarkReadOnView } from "@/components/issue/mark-read-on-view.tsx";
 import { MetadataSection } from "@/components/issue/metadata-section.tsx";
-import { IssueMoreActions } from "@/components/issue/more-actions-menu.tsx";
+import {
+  IssueActionsHost,
+  IssueMoreActions,
+} from "@/components/issue/more-actions-menu.tsx";
 import { MuteMenu } from "@/components/issue/mute-menu.tsx";
 import {
   FieldValue,
@@ -78,6 +89,7 @@ import {
 } from "@/components/issue/staged-files.tsx";
 import { StatusMenu } from "@/components/issue/status-menu.tsx";
 import { StatusPill } from "@/components/issue/status-pill.tsx";
+import { useIssuePatch } from "@/components/issue/use-issue-patch.ts";
 import { AgentContextBadge } from "@/components/shared/agent-badge.tsx";
 import {
   COMMENT_BODY,
@@ -95,7 +107,11 @@ import {
 import { MarkdownView } from "@/components/shared/markdown-view.tsx";
 import { IssueReturnLink } from "@/components/shared/return-link.tsx";
 import { RevisionHistory } from "@/components/shared/revision-history.tsx";
-import { displayNameOf, UserChip } from "@/components/shared/user-chip.tsx";
+import {
+  displayNameOf,
+  UserAvatar,
+  UserChip,
+} from "@/components/shared/user-chip.tsx";
 import {
   Composer,
   useCommentComposer,
@@ -109,7 +125,7 @@ import { RevealedRunsProvider } from "@/components/timeline/revealed-runs.tsx";
 import { SelectionQuote } from "@/components/timeline/selection-quote.tsx";
 import { Timeline } from "@/components/timeline/timeline.tsx";
 import { TimelineDivider } from "@/components/timeline/timeline-divider.tsx";
-import { SM_UP, XL_UP } from "@/lib/breakpoints.ts";
+import { LG_UP, SM_UP, XL_UP } from "@/lib/breakpoints.ts";
 import { useRefCompletion } from "@/lib/editor/ref-completion.ts";
 import { useShellHeader } from "@/lib/shell-header.ts";
 import { useHeaderHeight } from "@/lib/use-header-height.ts";
@@ -149,6 +165,9 @@ export function IssueDetailPage() {
   // column until the viewport leaves a gutter to hang it in.
   const headingCarriesBack = useMediaQuery(SM_UP);
   const backFloats = useMediaQuery(XL_UP);
+  // Where the details live (T-800): the column beside the timeline from
+  // `lg` up, a sheet from the bottom edge under it. One `Sidebar` either way.
+  const wide = useMediaQuery(LG_UP);
   const membership = members.data.find((m) => m.user.id === me.data.id);
   const isAdmin = membership?.role === "admin";
   const viewer = {
@@ -163,60 +182,132 @@ export function IssueDetailPage() {
   // permalink changes the location, and opening the run it names is exactly
   // what the reveal state is for (T-327).
   const cardKey = `${slug}/${issueNumber}`;
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  // `/issues/7 → /issues/8` is one route with a changed param, so this state
+  // would otherwise greet the next card with card 7's sheet still up.
+  // Adjusted during the render that sees the new card, as RevealedRunsProvider
+  // does, so no frame of the next card shows it open.
+  const [detailsCard, setDetailsCard] = useState(cardKey);
+  if (detailsCard !== cardKey) {
+    setDetailsCard(cardKey);
+    setDetailsOpen(false);
+  }
+  const canMove = can(viewer.role, "issue.move");
+  const sidebar = (
+    <Sidebar
+      slug={slug}
+      issue={issue.data}
+      statuses={statuses.data}
+      allLabels={labels.data}
+      members={members.data}
+      canDelete={isAdmin || issue.data.author.id === me.data.id}
+      canMove={canMove}
+      trashed={trashed}
+      // A dialog over a sheet would leave the sheet standing behind it once
+      // the dialog is done; the sheet goes first.
+      onBeforeDialog={wide ? undefined : () => setDetailsOpen(false)}
+    />
+  );
+  // What the title bar and the row under the heading carry on a phone, where
+  // there is no column of details to keep Status in view.
+  const statusControl = (
+    <IssueStatusControl
+      slug={slug}
+      issue={issue.data}
+      statuses={statuses.data}
+      trashed={trashed}
+    />
+  );
+  const detailsButton = (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      aria-label="Details"
+      aria-haspopup="dialog"
+      onClick={() => setDetailsOpen(true)}
+    >
+      <PanelRightIcon />
+    </Button>
+  );
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[1fr_240px]">
-      {/* Nothing in the trash is ever unread, so there is no position to
+    <IssueActionsHost slug={slug} issue={issue.data} canMove={canMove}>
+      <div className="grid gap-6 lg:grid-cols-[1fr_240px]">
+        {/* Nothing in the trash is ever unread, so there is no position to
         advance while looking at one — the endpoint would 404. */}
-      {!trashed && <MarkReadOnView slug={slug} number={issueNumber} />}
-      {/* Above both the row and the timeline: the row only mirrors the
+        {!trashed && <MarkReadOnView slug={slug} number={issueNumber} />}
+        {/* Above both the row and the timeline: the row only mirrors the
         reveal entry the timeline's own section line carries (T-281). */}
-      <RevealedRunsProvider card={cardKey}>
-        {/* Inside, so one provider covers both the timeline the Quote reply
+        <RevealedRunsProvider card={cardKey}>
+          {/* Inside, so one provider covers both the timeline the Quote reply
             entries live in and the Composer they write into. */}
-        <QuoteReplyProvider>
-          <div className="min-w-0">
-            {/* Reserves nothing: it overlays this column with a mirror of the
+          <QuoteReplyProvider>
+            <div className="min-w-0">
+              {/* Reserves nothing: it overlays this column with a mirror of the
                 heading — and of the back control travelling with it — once the
                 real one has scrolled away. */}
-            <IssueReturnRow
-              slug={slug}
-              issue={issue.data}
-              watchTarget={titleRef}
-              rowRef={rowRef}
-              mirror={<RevealAllEye />}
-            />
-            <div className="space-y-4">
-              {trashed && <TrashBanner slug={slug} issue={issue.data} />}
-              {/* The back control rides with the heading rather than with the
+              <IssueReturnRow
+                slug={slug}
+                issue={issue.data}
+                watchTarget={titleRef}
+                rowRef={rowRef}
+                mirror={<RevealAllEye />}
+                controls={
+                  wide ? undefined : (
+                    <>
+                      {statusControl}
+                      {detailsButton}
+                    </>
+                  )
+                }
+              />
+              <div className="space-y-4">
+                {trashed && <TrashBanner slug={slug} issue={issue.data} />}
+                {/* The back control rides with the heading rather than with the
                   sticky row above, so it scrolls away with the title it
                   belongs to and comes back with the title mirror (T-461). It
                   sits outside `TitleBlock` on purpose: that block swaps itself
                   for a rename form, and a control nested inside would vanish
                   for as long as the reader is editing. */}
-              <div
-                ref={titleRef}
-                data-testid="issue-title-block"
-                className="relative flex items-start gap-2"
-              >
-                {headingCarriesBack && (
-                  <IssueReturnLink
-                    slug={slug}
-                    scale="heading"
-                    floating={backFloats}
-                  />
-                )}
-                <div className="min-w-0 flex-1">
-                  <TitleBlock
-                    slug={slug}
-                    issue={issue.data}
-                    readOnly={trashed}
-                  />
+                <div
+                  ref={titleRef}
+                  data-testid="issue-title-block"
+                  className="relative flex items-start gap-2"
+                >
+                  {headingCarriesBack && (
+                    <IssueReturnLink
+                      slug={slug}
+                      scale="heading"
+                      floating={backFloats}
+                    />
+                  )}
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <TitleBlock
+                      slug={slug}
+                      issue={issue.data}
+                      readOnly={trashed}
+                    />
+                    {!wide && (
+                      <div
+                        className="flex items-center gap-1"
+                        data-testid="issue-title-controls"
+                      >
+                        {statusControl}
+                        {!trashed && issue.data.assignees.length > 0 && (
+                          <AssigneeButton
+                            slug={slug}
+                            issue={issue.data}
+                            members={members.data}
+                          />
+                        )}
+                        <span className="ms-auto">{detailsButton}</span>
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
-              <BodyBlock slug={slug} issue={issue.data} readOnly={trashed} />
-              <SpecEntryRow slug={slug} issueNumber={issueNumber} />
-              {/* Keyed for the same reason as `Timeline` and `Composer`
+                <BodyBlock slug={slug} issue={issue.data} readOnly={trashed} />
+                <SpecEntryRow slug={slug} issueNumber={issueNumber} />
+                {/* Keyed for the same reason as `Timeline` and `Composer`
                   below: `/issues/7 → /issues/8` is one route with a changed
                   param, so this instance is reused and its fold — "I am
                   reading the older files on card 7" — would greet the reader
@@ -225,91 +316,188 @@ export function IssueDetailPage() {
                   in React's list, so keyed alike the outgoing section is
                   neither matched nor removed and its DOM node stays on the
                   page, one more per jump (T-402). */}
-              <AttachmentList
-                key={`attachments-${cardKey}`}
-                slug={slug}
-                issueNumber={issueNumber}
-              />
-              <TimelineDivider />
-              <Timeline
-                // The row keys inside `Timeline` carry no card, so a jump to
-                // another card that shares a comment id would reuse the row's
-                // instance and let its in-flight write follow the new props.
-                // The slug is in the key because that reuse is what makes a
-                // cross-project jump destructive rather than a 404. Same remedy
-                // and same reason as the `Composer` below. Prefixed against
-                // the sibling above, as that comment sets out.
-                key={`timeline-${cardKey}`}
-                slug={slug}
-                issueNumber={issueNumber}
-                pendingComments={composer.pending.filter((p) => !p.failed)}
-                viewer={viewer}
-              />
-              {/* Out of flow, so it adds no gap, yet it sits where the dock's
+                <AttachmentList
+                  key={`attachments-${cardKey}`}
+                  slug={slug}
+                  issueNumber={issueNumber}
+                />
+                <TimelineDivider />
+                <Timeline
+                  // The row keys inside `Timeline` carry no card, so a jump to
+                  // another card that shares a comment id would reuse the row's
+                  // instance and let its in-flight write follow the new props.
+                  // The slug is in the key because that reuse is what makes a
+                  // cross-project jump destructive rather than a 404. Same remedy
+                  // and same reason as the `Composer` below. Prefixed against
+                  // the sibling above, as that comment sets out.
+                  key={`timeline-${cardKey}`}
+                  slug={slug}
+                  issueNumber={issueNumber}
+                  pendingComments={composer.pending.filter((p) => !p.failed)}
+                  viewer={viewer}
+                />
+                {/* Out of flow, so it adds no gap, yet it sits where the dock's
                   own slot begins. Above the dock rather than inside or below
                   it, because the dock's height changes with what it shows: a
                   mark below that change moves with it, and the taller box
                   swapped in would push the mark off screen and swap itself
                   back out. */}
-              {!trashed && (
-                <div ref={setEnd} aria-hidden className="absolute" />
-              )}
-              {/* Floats at the viewport bottom while the timeline scrolls by,
+                {!trashed && (
+                  <div ref={setEnd} aria-hidden className="absolute" />
+                )}
+                {/* Floats at the viewport bottom while the timeline scrolls by,
               and settles into flow at the end of the page (GitHub-style). */}
-              {!trashed && (
-                <div
-                  ref={composerRef}
-                  // A folded composer (T-532) is one line on a wide screen. On
-                  // a phone it does not float at all: it waits at the end of
-                  // the timeline as ordinary content, and a floating button
-                  // of its own stands in for it everywhere else (T-585). Its
-                  // bottom keeps clear of where a phone's edge swipes start,
-                  // and rides the visual viewport's edge rather than the
-                  // layout's, so the box an on-screen keyboard opened stays
-                  // above it.
-                  style={{ bottom: "var(--vv-bottom, 0px)" }}
-                  className={cn(
-                    "sticky z-10 border-t bg-background pt-3 pb-4",
-                    "has-[[data-collapsed]]:py-2 max-sm:has-[[data-collapsed]]:static max-sm:has-[[data-collapsed]]:pb-4",
-                  )}
-                >
-                  <Composer
-                    // `/issues/7 → /issues/8` is one route with a changed param,
-                    // so the router keeps this subtree and nothing remounts. The
-                    // key is what empties the box on arrival at the next card:
-                    // the draft, the staged files and the editor's own document
-                    // all go together, instead of a lit-up button over an empty
-                    // box that submits nothing. Resetting from inside instead
-                    // does not survive Strict Mode's double render of the
-                    // transition (T-317).
-                    key={issueNumber}
-                    slug={slug}
-                    issueNumber={issueNumber}
-                    onSend={composer.send}
-                    onSendWithCommands={composer.sendWithCommands}
-                    failed={composer.pending.filter((p) => p.failed)}
-                    onRetry={composer.retry}
-                    atEnd={atEnd}
-                    watchers={watchers}
-                  />
-                </div>
-              )}
+                {!trashed && (
+                  <div
+                    ref={composerRef}
+                    // A folded composer (T-532) is one line on a wide screen. On
+                    // a phone it does not float at all: it waits at the end of
+                    // the timeline as ordinary content, and a floating button
+                    // of its own stands in for it everywhere else (T-585). Its
+                    // bottom keeps clear of where a phone's edge swipes start,
+                    // and rides the visual viewport's edge rather than the
+                    // layout's, so the box an on-screen keyboard opened stays
+                    // above it.
+                    style={{ bottom: "var(--vv-bottom, 0px)" }}
+                    className={cn(
+                      "sticky z-10 border-t bg-background pt-3 pb-4",
+                      "has-[[data-collapsed]]:py-2 max-sm:has-[[data-collapsed]]:static max-sm:has-[[data-collapsed]]:pb-4",
+                    )}
+                  >
+                    <Composer
+                      // `/issues/7 → /issues/8` is one route with a changed param,
+                      // so the router keeps this subtree and nothing remounts. The
+                      // key is what empties the box on arrival at the next card:
+                      // the draft, the staged files and the editor's own document
+                      // all go together, instead of a lit-up button over an empty
+                      // box that submits nothing. Resetting from inside instead
+                      // does not survive Strict Mode's double render of the
+                      // transition (T-317).
+                      key={issueNumber}
+                      slug={slug}
+                      issueNumber={issueNumber}
+                      onSend={composer.send}
+                      onSendWithCommands={composer.sendWithCommands}
+                      failed={composer.pending.filter((p) => p.failed)}
+                      onRetry={composer.retry}
+                      atEnd={atEnd}
+                      watchers={watchers}
+                    />
+                  </div>
+                )}
+              </div>
             </div>
-          </div>
-          <SelectionQuote />
-        </QuoteReplyProvider>
-      </RevealedRunsProvider>
-      <Sidebar
-        slug={slug}
-        issue={issue.data}
-        statuses={statuses.data}
-        allLabels={labels.data}
-        members={members.data}
-        canDelete={isAdmin || issue.data.author.id === me.data.id}
-        canMove={can(viewer.role, "issue.move")}
-        trashed={trashed}
-      />
-    </div>
+            <SelectionQuote />
+          </QuoteReplyProvider>
+        </RevealedRunsProvider>
+        {wide ? (
+          <DetailsColumn>{sidebar}</DetailsColumn>
+        ) : (
+          <IssueDetailsSheet open={detailsOpen} onOpenChange={setDetailsOpen}>
+            {sidebar}
+          </IssueDetailsSheet>
+        )}
+      </div>
+    </IssueActionsHost>
+  );
+}
+
+/**
+ * The details beside the timeline from `lg` up (T-63): sticky, so Status
+ * and the Latest spec stay in view while the timeline scrolls, and scrolling
+ * inside itself when taller than the room it has.
+ */
+function DetailsColumn({ children }: { children: ReactNode }) {
+  // Under the header wherever the header is (it follows the visual viewport
+  // and, on a phone, slides away), where `top-20` left the header to cover
+  // the Status heading once the page had scrolled to its end.
+  const headerHeight = useHeaderHeight();
+  const top = headerHeight + SIDEBAR_GAP;
+  return (
+    <Pane purpose="panel" asChild>
+      <aside
+        aria-label="Details"
+        data-header-follow=""
+        className="sticky min-w-0 self-start overflow-y-auto"
+        style={{
+          top: belowHeader(top),
+          // The column ends where the grid does, `SHELL_FOOT` above the end
+          // of the page; any taller and the sticky box is pushed back up
+          // under the header there.
+          maxHeight: `calc(100dvh - ${top}px - ${SHELL_FOOT})`,
+        }}
+      >
+        {children}
+      </aside>
+    </Pane>
+  );
+}
+
+/** The card's status, as a menu where it may change and as text where not. */
+function IssueStatusControl({
+  slug,
+  issue,
+  statuses,
+  trashed,
+}: {
+  slug: string;
+  issue: Issue;
+  statuses: Status[];
+  trashed: boolean;
+}) {
+  const statusMutation = useIssueStatusMutation();
+  return (
+    <StatusMenu
+      status={issue.status}
+      statuses={statuses}
+      onStatus={
+        trashed
+          ? undefined
+          : (s) =>
+              statusMutation.mutate({
+                slug,
+                issueNumber: issue.number,
+                status: s,
+              })
+      }
+    />
+  );
+}
+
+/**
+ * Who has the card, under its title on a phone (T-800): their avatars,
+ * stacked, as the button that opens the assignee picker. Named in full for
+ * a screen reader, which the avatars alone are not.
+ */
+function AssigneeButton({
+  slug,
+  issue,
+  members,
+}: {
+  slug: string;
+  issue: Issue;
+  members: Member[];
+}) {
+  const { toggleAssignee } = useIssuePatch(slug, issue);
+  return (
+    <AssigneePicker
+      members={members}
+      selectedIds={issue.assignees.map((a) => a.id)}
+      onToggle={toggleAssignee}
+      trigger={
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-label={`Assignees: ${issue.assignees.map(displayNameOf).join(", ")}`}
+        >
+          <AvatarGroup>
+            {issue.assignees.map((user) => (
+              <UserAvatar key={user.id} user={user} aria-hidden />
+            ))}
+          </AvatarGroup>
+        </Button>
+      }
+    />
   );
 }
 
@@ -337,12 +525,19 @@ function useInView(el: Element | null): boolean {
  */
 function TrashBanner({ slug, issue }: { slug: string; issue: Issue }) {
   const restore = useRestoreIssueMutation();
-  const by = issue.deleted_by ? displayNameOf(issue.deleted_by) : "someone";
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm">
+    // A grid on a phone, so the icon and the sentence share the first line
+    // and Restore takes the next one at the right, where a wrapping flex row
+    // stood the icon alone on a line and put Restore on the fourth.
+    <Pane
+      purpose="panel"
+      frame="inset"
+      className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 gap-y-2 border-destructive/30 bg-destructive/5 px-3 py-2 text-ui sm:flex"
+    >
       <Trash2Icon className="size-4 shrink-0 text-destructive" />
       <span>
-        In the trash — deleted by {by}
+        In the trash — deleted by{" "}
+        {issue.deleted_by ? <UserChip user={issue.deleted_by} /> : "someone"}
         {issue.deleted_at && (
           <>
             {" "}
@@ -354,13 +549,13 @@ function TrashBanner({ slug, issue }: { slug: string; issue: Issue }) {
       <Button
         size="sm"
         variant="outline"
-        className="ml-auto"
+        className="col-start-2 justify-self-end sm:ml-auto"
         disabled={restore.isPending}
         onClick={() => restore.mutate({ slug, issueNumber: issue.number })}
       >
         Restore
       </Button>
-    </div>
+    </Pane>
   );
 }
 
@@ -430,7 +625,7 @@ export function TitleBlock({
         <Input
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          className="text-lg font-semibold"
+          className="h-auto py-1 text-xl font-semibold"
         />
         <Button
           type="submit"
@@ -438,7 +633,7 @@ export function TitleBlock({
           aria-label="save title"
           disabled={blankRefused}
         >
-          <CheckIcon className="size-4" />
+          <CheckIcon />
         </Button>
         <Button
           type="button"
@@ -450,7 +645,7 @@ export function TitleBlock({
             setEditing(false);
           }}
         >
-          <XIcon className="size-4" />
+          <XIcon />
         </Button>
       </form>
     );
@@ -462,7 +657,7 @@ export function TitleBlock({
           unbroken token stretches the box past the viewport and the whole page
           scrolls sideways. `anywhere` is the variant that also folds the
           soft-wrap opportunities into the min-content width. */}
-      <h1 className="text-2xl font-semibold wrap-anywhere">
+      <h1 className="text-xl font-semibold wrap-anywhere">
         {refLeads ? (
           <>
             <span className="font-mono font-normal text-muted-foreground">
@@ -486,7 +681,7 @@ export function TitleBlock({
           aria-label="edit title"
           onClick={() => setEditing(true)}
         >
-          <PencilIcon className="size-4" />
+          <PencilIcon />
         </Button>
       )}
     </div>
@@ -724,6 +919,7 @@ export function Sidebar({
   canDelete,
   canMove,
   trashed,
+  onBeforeDialog,
 }: {
   slug: string;
   issue: Issue;
@@ -733,67 +929,18 @@ export function Sidebar({
   canDelete: boolean;
   canMove: boolean;
   trashed: boolean;
+  /** Runs before More actions opens a dialog: the sheet closes first. */
+  onBeforeDialog?: () => void;
 }) {
-  const queryClient = useQueryClient();
   const statusMutation = useIssueStatusMutation();
   const canCreateLabels = useCanCreateLabels(slug);
   const createLabel = useCreateLabel(slug);
-  const patch = useMutation({
-    // The card rides in the variables so the request and the settle-time
-    // invalidation read it from there rather than from this closure, which
-    // `/issues/7 → /issues/8` moves out from under them.
-    mutationFn: (vars: {
-      slug: string;
-      issueNumber: number;
-      label_ids?: number[];
-      assignee_ids?: number[];
-    }) =>
-      api.updateIssue(vars.slug, vars.issueNumber, {
-        ...(vars.label_ids === undefined ? {} : { label_ids: vars.label_ids }),
-        ...(vars.assignee_ids === undefined
-          ? {}
-          : { assignee_ids: vars.assignee_ids }),
-      }),
-    onSettled: (_data, _error, vars) => {
-      queryClient.invalidateQueries({
-        queryKey: ["issue", vars.slug, vars.issueNumber],
-      });
-      queryClient.invalidateQueries({ queryKey: ["issues", vars.slug] });
-      queryClient.invalidateQueries({
-        queryKey: ["timeline", vars.slug, vars.issueNumber],
-      });
-    },
-    onError: (error) => toast.error(error.message),
-  });
-
-  // A label toggle is a write with no editor behind it, so nothing else
-  // reports it to the guard.
-  useDirtySource(() => patch.isPending);
-
-  const patchTarget = { slug, issueNumber: issue.number };
-  // Under the header wherever the header is (it follows the visual viewport
-  // and, on a phone, slides away), where `top-20` left the header to cover
-  // the Status heading once the page had scrolled to its end.
-  const headerHeight = useHeaderHeight();
-  const top = headerHeight + SIDEBAR_GAP;
+  const { toggleLabel, toggleAssignee } = useIssuePatch(slug, issue);
 
   return (
-    // Sticky on large screens (T-63): the sidebar keeps Status and the
-    // Latest spec section in view while the timeline scrolls; when taller
-    // than the viewport it scrolls internally.
-    <aside
-      data-header-follow=""
-      className="min-w-0 space-y-3 text-ui lg:sticky lg:top-(--sidebar-top) lg:max-h-(--sidebar-height) lg:self-start lg:overflow-y-auto"
-      style={
-        {
-          "--sidebar-top": belowHeader(top),
-          // The column ends where the grid does, `SHELL_FOOT` above the end
-          // of the page; any taller and the sticky box is pushed back up
-          // under the header there.
-          "--sidebar-height": `calc(100dvh - ${top}px - ${SHELL_FOOT})`,
-        } as CSSProperties
-      }
-    >
+    // The same sections in the same order wherever they are drawn: the
+    // column beside the timeline, or the sheet a phone opens them in.
+    <div className="min-w-0 space-y-3 text-ui" data-testid="issue-sidebar">
       <SidebarSection name="status" title="Status">
         {trashed ? (
           <FieldValue readOnly>
@@ -829,15 +976,7 @@ export function Sidebar({
             <LabelPicker
               allLabels={allLabels}
               selected={issue.labels}
-              onToggle={(label) => {
-                const current = issue.labels.map((l) => l.id);
-                patch.mutate({
-                  ...patchTarget,
-                  label_ids: current.includes(label.id)
-                    ? current.filter((id) => id !== label.id)
-                    : [...current, label.id],
-                });
-              }}
+              onToggle={(label) => toggleLabel(label.id)}
               onCreate={canCreateLabels ? createLabel : undefined}
               trigger={
                 <FieldValue empty={issue.labels.length === 0}>
@@ -859,15 +998,7 @@ export function Sidebar({
             <AssigneePicker
               members={members}
               selectedIds={issue.assignees.map((a) => a.id)}
-              onToggle={(userId) => {
-                const current = issue.assignees.map((a) => a.id);
-                patch.mutate({
-                  ...patchTarget,
-                  assignee_ids: current.includes(userId)
-                    ? current.filter((id) => id !== userId)
-                    : [...current, userId],
-                });
-              }}
+              onToggle={toggleAssignee}
               trigger={
                 <FieldValue empty={issue.assignees.length === 0}>
                   <AssigneeChips assignees={issue.assignees} />
@@ -893,9 +1024,14 @@ export function Sidebar({
       />
 
       {canDelete && !trashed && (
-        <IssueMoreActions slug={slug} issue={issue} canMove={canMove} />
+        <IssueMoreActions
+          slug={slug}
+          issue={issue}
+          canMove={canMove}
+          onBeforeDialog={onBeforeDialog}
+        />
       )}
-    </aside>
+    </div>
   );
 }
 

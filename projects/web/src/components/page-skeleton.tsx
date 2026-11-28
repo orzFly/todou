@@ -195,10 +195,13 @@ function DetailSkeleton() {
       data-kind="detail"
     >
       <div className="min-w-0 space-y-4">
-        <Skeleton className="h-8 w-3/4" />
-        <div className="flex items-center gap-2">
-          <Skeleton className="h-6 w-20 rounded-full" />
-          <Skeleton className="h-4 w-48" />
+        {/* The title's 20px line, and on a phone the row under it: status,
+            assignees, and the Details button at the end. */}
+        <Skeleton className="h-7 w-3/4" />
+        <div className="flex items-center gap-2 lg:hidden">
+          <Skeleton className="h-6 w-24" />
+          <Skeleton className="size-6 rounded-full" />
+          <Skeleton className="ms-auto size-7" />
         </div>
         <div className="space-y-2 rounded-lg border p-4">
           <Skeleton className="h-4 w-full" />
@@ -217,7 +220,8 @@ function DetailSkeleton() {
           ))}
         </div>
       </div>
-      <div className="space-y-4">
+      {/* Below `lg` the details are a sheet, not a column. */}
+      <div className="space-y-4 max-lg:hidden">
         {SIDEBAR_FIELDS.map((field) => (
           <div key={field.id} className="space-y-2">
             <Skeleton className="h-3 w-16" />

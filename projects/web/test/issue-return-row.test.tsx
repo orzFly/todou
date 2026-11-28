@@ -135,7 +135,13 @@ function seededClient(
   return client;
 }
 
-function Harness({ mirror }: { mirror?: ReactNode }) {
+function Harness({
+  mirror,
+  controls,
+}: {
+  mirror?: ReactNode;
+  controls?: ReactNode;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   return (
     <>
@@ -145,6 +151,7 @@ function Harness({ mirror }: { mirror?: ReactNode }) {
         issue={issue}
         watchTarget={ref}
         mirror={mirror}
+        controls={controls}
       />
     </>
   );
@@ -508,17 +515,41 @@ describe("the way back (T-407, T-461)", () => {
     );
     const view = within(container);
     const bar = await view.findByTestId("floating-title-bar");
+    const controls = view.getByTestId("issue-return-row-controls");
     // Faded rather than unmounted, which is what makes anything necessary
     // here at all: the control is in the DOM at both ends of the threshold.
-    expect(within(bar).getByText("Reveal all")).toBeTruthy();
+    expect(within(controls).getByText("Reveal all")).toBeTruthy();
 
-    // `aria-hidden` has already taken it out of the accessibility tree, so
-    // what is left to go wrong is the tab order — and happy-dom has no tab
-    // order to walk. `inert` is the attribute a browser reads for it, and
-    // therefore the assertable form of the promise.
+    // happy-dom has no tab order to walk. `inert` is the attribute a browser
+    // reads for it, and therefore the assertable form of the promise, on the
+    // heading's copy and on the controls beside it alike.
     expect(bar.hasAttribute("inert")).toBe(true);
+    expect(controls.hasAttribute("inert")).toBe(true);
     setIntersecting(false);
     expect(bar.hasAttribute("inert")).toBe(false);
+    expect(controls.hasAttribute("inert")).toBe(false);
+  });
+
+  it("keeps its controls out of the heading's aria-hidden copy (T-800)", async () => {
+    const { container } = renderWithProviders(
+      <Harness
+        mirror={<button type="button">Reveal all</button>}
+        controls={<button type="button">Details</button>}
+      />,
+      seededClient(),
+    );
+    const view = within(container);
+    await view.findByTestId("floating-title-bar");
+    setIntersecting(false);
+    // A control a reader reaches only here has to be in the tree a screen
+    // reader reads; the copy of the heading beside it is the one hidden.
+    for (const name of ["Reveal all", "Details"]) {
+      const control = view.getByRole("button", { name });
+      expect(control.closest("[aria-hidden='true']")).toBeNull();
+      expect(view.getByTestId("floating-title-bar").contains(control)).toBe(
+        false,
+      );
+    }
   });
 
   it("hands its own height to the page's scroll insets", async () => {

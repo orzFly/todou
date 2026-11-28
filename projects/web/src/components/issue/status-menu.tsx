@@ -46,7 +46,13 @@ export function StatusMenu({
           </Button>
         )}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-auto min-w-64">
+      {/* Named: on a phone the menu rises as a sheet titled by its name,
+          and the trigger shows only the current value. */}
+      <DropdownMenuContent
+        align="start"
+        className="w-auto min-w-64"
+        aria-label="Status"
+      >
         <DropdownMenuRadioGroup
           value={String(status.id)}
           onValueChange={(id) => {

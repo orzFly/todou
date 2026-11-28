@@ -80,7 +80,11 @@ export function MuteControl({
             {notifying ? "Notifying" : muteLabelOf(mode)}
           </FieldValue>
         </DropdownMenuTrigger>
-        <DropdownMenuContent className="w-auto" align="start">
+        <DropdownMenuContent
+          className="w-auto"
+          align="start"
+          aria-label="Notifications"
+        >
           <DropdownMenuRadioGroup
             value={radioValue(mode ?? null)}
             onValueChange={(value) => {
