@@ -319,7 +319,7 @@ describe("QuestionsCard (unanswered)", () => {
     expect(declineBtn.getAttribute("aria-checked")).toBe("false");
   });
 
-  it("moves a single choice rather than clearing it, and clears a multiple one", async () => {
+  it("re-clicking a selected option clears it, back to unanswered", async () => {
     stubFetch();
     const view = renderCard();
     await view.findByText("awaiting answer");
@@ -336,33 +336,96 @@ describe("QuestionsCard (unanswered)", () => {
       expect(submit.getAttribute("aria-disabled")).toBe("false"),
     );
 
-    // …and a radio pressed again stays chosen (T-800): a single choice moves
-    // to another option or to Decline, and is never left empty by a click.
+    // …and clearing the single-select pick closes it again (T-181).
     fireEvent.click(optionButton(view, "New entity"));
     expect(optionButton(view, "New entity").getAttribute("aria-checked")).toBe(
-      "true",
-    );
-    expect(submit.getAttribute("aria-disabled")).toBe("false");
-
-    // A checkbox clears, which takes the second question back to open.
-    fireEvent.click(optionButton(view, "dev"));
-    expect(optionButton(view, "dev").getAttribute("aria-checked")).toBe(
       "false",
     );
     await waitFor(() =>
       expect(submit.getAttribute("aria-disabled")).toBe("true"),
     );
 
-    // Picking an option withdraws a decline, and the decline stays available.
+    // Multi-select deselect keeps working.
+    fireEvent.click(optionButton(view, "dev"));
+    expect(optionButton(view, "dev").getAttribute("aria-checked")).toBe(
+      "false",
+    );
+
+    // Clearing an option does not hand the question back to decline…
     const declineBtn = declineButton(view);
     fireEvent.click(declineBtn);
+    fireEvent.click(optionButton(view, "Inline"));
+    fireEvent.click(optionButton(view, "Inline"));
+    expect(optionButton(view, "Inline").getAttribute("aria-checked")).toBe(
+      "false",
+    );
+    expect(declineBtn.getAttribute("aria-checked")).toBe("false");
+    // …it just stays available.
+    fireEvent.click(declineBtn);
+    expect(declineBtn.getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("clears a single choice from wherever its row is pressed, Decline too", async () => {
+    stubFetch();
+    const view = renderCard();
+    await view.findByText("awaiting answer");
+
+    const checked = () =>
+      within(
+        view.container.querySelector(
+          '[data-question-key="schema"]',
+        ) as HTMLElement,
+      )
+        .getAllByRole("radio")
+        .filter((radio) => radio.getAttribute("aria-checked") === "true");
+
+    // The label forwards its press to the radio; the row takes it itself.
+    for (const press of [
+      () => fireEvent.click(optionLabel(view, "New entity")),
+      () => fireEvent.click(optionRow(view, "New entity")),
+    ]) {
+      press();
+      expect(
+        optionButton(view, "New entity").getAttribute("aria-checked"),
+      ).toBe("true");
+      press();
+      expect(checked()).toEqual([]);
+    }
+
+    for (const press of [
+      () => fireEvent.click(declineButton(view)),
+      () => fireEvent.click(declineRow(view).querySelector("label") as Element),
+      () => fireEvent.click(declineRow(view)),
+    ]) {
+      press();
+      expect(declineButton(view).getAttribute("aria-checked")).toBe("true");
+      press();
+      expect(checked()).toEqual([]);
+    }
+  });
+
+  it("still moves a single choice with the arrow keys, never clearing it", async () => {
+    stubFetch();
+    const view = renderCard();
+    await view.findByText("awaiting answer");
+
+    // Radix checks the radio an arrow key lands on by clicking it, the same
+    // click that clears the radio already checked.
+    fireEvent.click(optionButton(view, "New entity"));
+    act(() => optionButton(view, "New entity").focus());
+    // Held down until the move lands: Radix moves the focus a task later,
+    // and checks the radio only while the arrow key is still down.
+    fireEvent.keyDown(optionButton(view, "New entity"), { key: "ArrowDown" });
+    await waitFor(() =>
+      expect(document.activeElement).toBe(optionButton(view, "Inline")),
+    );
+    fireEvent.keyUp(document.activeElement as Element, { key: "ArrowDown" });
+    expect(optionButton(view, "Inline").getAttribute("aria-checked")).toBe(
+      "true",
+    );
     expect(optionButton(view, "New entity").getAttribute("aria-checked")).toBe(
       "false",
     );
-    fireEvent.click(optionButton(view, "Inline"));
-    expect(declineBtn.getAttribute("aria-checked")).toBe("false");
-    fireEvent.click(declineBtn);
-    expect(declineBtn.getAttribute("aria-checked")).toBe("true");
   });
 
   it("submits everything at once, with other text and multi-select", async () => {

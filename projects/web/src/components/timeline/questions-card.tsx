@@ -727,8 +727,10 @@ function QuestionForm({
         ? { ...d, declined: false }
         : { ...d, declined: true, selected: new Set() },
     );
-  // A radio is never unchecked by pressing it again, so a single choice only
-  // ever moves: onto an option, or onto Decline.
+  // Radix only ever reports a radio being checked, so this only moves a single
+  // choice. Clearing it by pressing the checked radio again (T-181) is each
+  // item's `onClick` below; Radix's own click handler leaves a checked radio
+  // alone.
   const pick = (value: string) => {
     if (value === DECLINE) {
       if (!draft.declined) toggleDecline();
@@ -754,9 +756,7 @@ function QuestionForm({
             key={option.label}
             controlId={controlId}
             disabled={disabled}
-            onPress={() =>
-              question.multiple ? toggleOption(index) : pick(String(index))
-            }
+            onPress={() => toggleOption(index)}
             className={`flex w-full items-start gap-2 rounded-md border px-2 py-1.5 text-left text-ui transition-colors ${
               active
                 ? "border-primary bg-primary/10 not-data-disabled:hover:bg-primary/30"
@@ -776,6 +776,9 @@ function QuestionForm({
                   id={controlId}
                   value={String(index)}
                   disabled={disabled}
+                  onClick={() => {
+                    if (active) toggleOption(index);
+                  }}
                   className="mt-0.5"
                 />
               )
@@ -802,7 +805,7 @@ function QuestionForm({
       <OptionRow
         controlId={`${id}-decline`}
         disabled={disabled}
-        onPress={() => (question.multiple ? toggleDecline() : pick(DECLINE))}
+        onPress={toggleDecline}
         className={`flex w-full items-start gap-2 rounded-md border px-2 py-1.5 text-left text-ui transition-colors ${
           draft.declined
             ? "border-destructive/60 bg-destructive/10 not-data-disabled:hover:bg-destructive/20"
@@ -822,6 +825,9 @@ function QuestionForm({
               id={`${id}-decline`}
               value={DECLINE}
               disabled={disabled}
+              onClick={() => {
+                if (draft.declined) toggleDecline();
+              }}
               className="mt-0.5"
             />
           )
