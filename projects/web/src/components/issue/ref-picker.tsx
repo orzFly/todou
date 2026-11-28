@@ -1,3 +1,4 @@
+import { cn } from "@orz/ui";
 import { FilterMenu, type FilterMenuRow } from "@orz/ui/components/filter-menu";
 import { useQuery } from "@tanstack/react-query";
 import type { IssueListItem } from "@todou/shared";
@@ -5,6 +6,7 @@ import { type ReactElement, type ReactNode, useRef, useState } from "react";
 import { projectsQuery } from "@/api/queries.ts";
 import { useRefCandidates } from "@/api/ref-candidates.ts";
 import { StatusPill } from "@/components/issue/status-pill.tsx";
+import { ISSUE_REF_FACE } from "@/components/shared/issue-ref.tsx";
 import { IssueTitle } from "@/components/shared/issue-title.tsx";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
 import { ProjectRow } from "@/components/shared/project-row.tsx";
@@ -164,7 +166,9 @@ export function RefPicker({
           />
         ) : row.kind === "issue" ? (
           <>
-            <span className="shrink-0 font-mono text-xs text-muted-foreground">
+            <span
+              className={cn(ISSUE_REF_FACE, "shrink-0 text-muted-foreground")}
+            >
               {row.ref}
             </span>
             <span className="min-w-0 flex-1 truncate">
@@ -175,7 +179,7 @@ export function RefPicker({
         ) : (
           <>
             <span className="text-muted-foreground">+</span>
-            <span className="min-w-0 flex-1 truncate font-mono text-xs">
+            <span className={cn(ISSUE_REF_FACE, "min-w-0 flex-1 truncate")}>
               {row.ref}
             </span>
             <span className="shrink-0 text-xs text-muted-foreground">

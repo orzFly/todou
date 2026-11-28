@@ -197,6 +197,14 @@ describe("block reference picker", () => {
     ).toBe(true);
     expect(trigger.closest("a")).toBeNull();
     expect(document.querySelectorAll("a a")).toHaveLength(0);
+    // Each card's ref in the monospace ref face, grey beside its title (T-757).
+    for (const option of options) {
+      const ref = option.querySelector(".font-mono");
+      expect(ref?.textContent).toMatch(/^T-\d$/);
+      expect(ref?.classList).toContain("text-ui-sm");
+      expect(ref?.classList).toContain("text-muted-foreground");
+      expect(ref?.classList).not.toContain("text-xs");
+    }
   });
 
   it("groups closed word matches after all open matches", async () => {
@@ -300,6 +308,14 @@ describe("block reference picker", () => {
         screen.getByRole("option", { selected: true }).textContent,
       ).toContain("as typed"),
     );
+    // The typed ref is the row's content: monospace, in the text colour (T-757).
+    const typed = screen
+      .getByRole("option", { selected: true })
+      .querySelector(".font-mono");
+    expect(typed?.textContent).toBe("T-998");
+    expect(typed?.classList).toContain("text-ui-sm");
+    expect(typed?.classList).not.toContain("text-muted-foreground");
+    expect(typed?.classList).not.toContain("text-xs");
     fireEvent.change(input, { target: { value: "sidebar" } });
     await waitFor(() =>
       expect(
