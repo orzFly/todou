@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { evaluate } from "../lib/browser-cdp.mjs";
+import { themePreference } from "./diff-colors-theme.mjs";
 
 /** Text identities for production nodes; these are source, never injected DOM. */
 export const FIXTURE_MARKERS = Object.freeze({
@@ -696,72 +697,9 @@ async function prepareFences(page, comparing) {
   }
 }
 
-async function prepareSource(page) {
-  await waitFor(
-    page,
-    "source diff mounted",
-    () => document.querySelectorAll("diffs-container").length > 0,
-  );
-  // Pure unchanged and pure renamed entries mount their source only on demand.
-  await waitFor(page, "unchanged source file controls", () => ({
-    ready:
-      [...document.querySelectorAll('button[aria-expanded="false"]')].filter(
-        (node) => node.textContent.includes("show file"),
-      ).length === 2,
-  }));
-  await evaluate(page, () => {
-    for (const node of document.querySelectorAll(
-      'button[aria-expanded="false"]',
-    )) {
-      if (node.textContent.includes("show file")) node.click();
-    }
-  });
-  await waitFor(page, "all source files mounted", () => ({
-    ready: document.querySelectorAll("diffs-container").length === 6,
-  }));
-  for (let index = 0; index < 6; index++) {
-    await evaluate(
-      page,
-      (index) =>
-        document
-          .querySelectorAll("diffs-container")
-          [index].scrollIntoView({ block: "center", behavior: "instant" }),
-      index,
-    );
-    await waitFor(
-      page,
-      `source file ${index + 1} real lines`,
-      (index) => {
-        const host = document.querySelectorAll("diffs-container")[index];
-        const shadow = host?.shadowRoot;
-        if (shadow?.querySelector("[data-error-wrapper]"))
-          return { error: "Pierre reported a source render error" };
-        return {
-          ready: !!shadow?.querySelector("[data-line]")?.getBoundingClientRect()
-            .height,
-        };
-      },
-      index,
-    );
-  }
-  await evaluate(page, () => {
-    const plan = document.querySelector('[data-file-diff="plan.md"]');
-    if (!plan) throw new Error("source plan.md entry is missing");
-    plan.scrollIntoView({ block: "start", behavior: "instant" });
-  });
-  await waitFor(page, "source additions and deletions", () => {
-    const plan = document.querySelector(
-      '[data-file-diff="plan.md"] diffs-container',
-    )?.shadowRoot;
-    return {
-      ready:
-        !!plan?.querySelector('[data-line-type="change-addition"]') &&
-        !!plan.querySelector('[data-line-type="change-deletion"]'),
-    };
-  });
-}
-
 async function prepareIssue(page, version) {
+  // Below lg the sidebar lives in the Details sheet (T-800), which exists
+  // only while it is open, so the page offers its Details button instead.
   await waitFor(
     page,
     "issue spec entry and sidebar",
@@ -770,10 +708,18 @@ async function prepareIssue(page, version) {
         !!document
           .querySelector('[data-testid="spec-entry"]')
           ?.textContent.includes(`Spec v${version}`) &&
-        !!document.querySelector('[data-testid="spec-sidebar"]'),
+        (!!document.querySelector('[data-testid="spec-sidebar"]') ||
+          !!document.querySelector('button[aria-label="Details"]')),
     }),
     version,
   );
+  await evaluate(page, () => {
+    if (!document.querySelector('[data-testid="spec-sidebar"]'))
+      document.querySelector('button[aria-label="Details"]')?.click();
+  });
+  await waitFor(page, "issue sidebar", () => ({
+    ready: !!document.querySelector('[data-testid="spec-sidebar"]'),
+  }));
   await evaluate(page, () => {
     document.querySelector('[data-testid="reveal-all-eye"]')?.click();
     for (const button of document.querySelectorAll(
@@ -802,9 +748,12 @@ async function prepareIssue(page, version) {
           node.closest('[data-testid="spec-sidebar"]') === null,
       );
       const card = title?.parentElement?.parentElement;
+      // The timeline fills its older units behind an invisible placeholder
+      // during idle time (T-602); a loaded page can still hold the card there.
       const ready =
         !!sidebar?.querySelector("ul") &&
         !!card?.querySelector("ul") &&
+        getComputedStyle(card).visibility === "visible" &&
         [m.addedFile, m.removedFile, m.modifiedFile, m.renamedTo].every(
           (path) => card.textContent.includes(path),
         ) &&
@@ -822,138 +771,33 @@ async function prepareIssue(page, version) {
   );
 }
 
-async function stageDraft(page) {
-  await evaluate(
-    page,
-    (text) => {
-      const paragraph = [
-        ...document.querySelectorAll('[data-testid="annotated-markdown"] p'),
-      ].find((node) => node.textContent === text);
-      if (!paragraph) throw new Error("draft source paragraph is missing");
-      paragraph.scrollIntoView({ block: "center", behavior: "instant" });
-      const range = document.createRange();
-      const walker = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT);
-      const nodes = [];
-      while (walker.nextNode()) nodes.push(walker.currentNode);
-      if (nodes.length === 0)
-        throw new Error("draft paragraph has no selectable text");
-      // Production column mapping requires text-node endpoints, as a user's
-      // character selection supplies; selectNodeContents uses element endpoints.
-      range.setStart(nodes[0], 0);
-      range.setEnd(nodes.at(-1), nodes.at(-1).textContent.length);
-      const selection = window.getSelection();
-      selection.removeAllRanges();
-      selection.addRange(range);
-      document.dispatchEvent(new Event("selectionchange"));
-    },
-    FIXTURE_MARKERS.draft,
-  );
-  await waitFor(page, "selection comment action", () => {
-    const button = [
-      ...document.querySelectorAll("button[data-annotation-ui]"),
-    ].find((node) => /^Comment L\d/.test(node.textContent.trim()));
-    if (!button) return { ready: false };
-    button.click();
-    return true;
-  });
-  await waitFor(page, "spec comment composer", () => {
-    const editor = document.querySelector(
-      '[contenteditable="true"][aria-label="Spec comment"]',
-    );
-    if (!editor) return { ready: false };
-    editor.focus();
-    return true;
-  });
-  await page.send("Input.insertText", { text: FIXTURE_MARKERS.draftBody });
-  await clickButton(page, "stage draft comment", "Stage comment");
-  await waitFor(
-    page,
-    "staged draft annotation",
-    (text) => {
-      const marks = [...document.querySelectorAll(".spec-mark-draft")];
-      const finish = [
-        ...document.querySelectorAll('button[aria-label^="Finish review"]'),
-      ];
-      return {
-        ready:
-          marks.some(
-            (node) =>
-              node.textContent.includes(text) &&
-              node.getBoundingClientRect().height > 0,
-          ) &&
-          finish.some(
-            (node) =>
-              node.getAttribute("aria-label") === "Finish review (1 staged)",
-          ),
-        marks: marks.map((node) => ({
-          text: node.textContent,
-          html: node.outerHTML,
-          height: node.getBoundingClientRect().height,
-        })),
-        finish: finish.map((node) => ({
-          label: node.getAttribute("aria-label"),
-          text: node.textContent,
-        })),
-        paragraph: [
-          ...document.querySelectorAll('[data-testid="annotated-markdown"] p'),
-        ].find((node) => node.textContent.includes(text))?.outerHTML,
-        editors: [...document.querySelectorAll('[contenteditable="true"]')].map(
-          (node) => ({
-            label: node.getAttribute("aria-label"),
-            text: node.textContent,
-          }),
-        ),
-        drafts: Object.keys(localStorage)
-          .filter((key) => key.startsWith("todou-spec-review:"))
-          .map((key) => ({ key, value: localStorage.getItem(key) })),
-      };
-    },
-    FIXTURE_MARKERS.draft,
-  );
-}
-
 /**
  * Every call owns a fresh incognito context. Close the returned page normally;
- * its close method also disposes that context and any local review draft.
- * surfaces: rendered, source, issue, plain (no comparison), files (mobile).
- * finishReview opens the actual verdict dialog without submitting a review.
+ * its close method also disposes that context.
+ * surfaces: rendered, issue, files (mobile).
+ * theme is an @orz/themes id and kind the scheme to show it in; the page
+ * loads with that pick already stored, as a reload after picking it would.
  */
 export async function openDiffPage(browser, base, fixture, options = {}) {
   const {
     surface = "rendered",
     status = "unreviewed",
-    theme = "light",
+    theme = "default",
+    kind = "light",
     width = surface === "files" ? 390 : 1280,
     height = 1000,
-    draft = false,
-    finishReview = false,
     systemTheme = "light",
-    warmup = ["rendered", "source", "files"].includes(surface),
+    warmup = ["rendered", "files"].includes(surface),
   } = options;
-  if (!["rendered", "source", "issue", "plain", "files"].includes(surface))
+  if (!["rendered", "issue", "files"].includes(surface))
     throw fixtureError(`unknown page surface ${surface}`);
   if (surface === "files" && width >= 1024)
     throw fixtureError("Files popover needs a viewport below lg (1024px)");
-  if (draft && !["rendered", "plain", "files"].includes(surface))
-    throw fixtureError("draft selection requires a rendered page");
+  if (!["light", "dark"].includes(kind))
+    throw fixtureError(`unknown color scheme ${kind}`);
   const issue = fixture.issues[status];
   if (!issue) throw fixtureError(`unknown review status ${status}`);
-  const preference = typeof theme === "string" ? theme : theme.value;
-  const lightThemes = [
-    "light",
-    "pico-light",
-    "solarized-light",
-    "vs-light",
-    "github-light",
-    "catppuccin-latte",
-    "gruvbox-light",
-  ];
-  const kind =
-    preference === "system"
-      ? systemTheme
-      : (options.kind ??
-        (typeof theme === "object" ? theme.kind : undefined) ??
-        (lightThemes.includes(preference) ? "light" : "dark"));
+  const preference = themePreference({ value: theme, kind });
   const route = `/projects/${fixture.slug}/issues/${issue.number}`;
   const url = new URL(
     surface === "issue"
@@ -961,8 +805,8 @@ export async function openDiffPage(browser, base, fixture, options = {}) {
       : `${route}/spec?${new URLSearchParams({
           file: "plan.md",
           v: String(issue.version),
-          ...(surface === "plain" ? {} : { compare: String(issue.baseline) }),
-          view: surface === "source" ? "source" : "rendered",
+          compare: String(issue.baseline),
+          view: "rendered",
         })}`,
     base,
   ).href;
@@ -980,7 +824,6 @@ export async function openDiffPage(browser, base, fixture, options = {}) {
       },
       scripts: [
         `localStorage.setItem('todou-theme', ${JSON.stringify(preference)});
-        localStorage.setItem('todou-theme-kind', ${JSON.stringify(kind)});
         localStorage.setItem('todou-spec-fold', 'on');
         window.__diffFixtureRejections = [];
         window.addEventListener('unhandledrejection', (event) => {
@@ -1001,7 +844,7 @@ export async function openDiffPage(browser, base, fixture, options = {}) {
     page.fixture = {
       surface,
       status,
-      theme: preference,
+      theme,
       kind,
       width,
       height,
@@ -1096,8 +939,7 @@ export async function openDiffPage(browser, base, fixture, options = {}) {
     await page.send("Emulation.setEmulatedMedia", {
       features: [{ name: "prefers-color-scheme", value: systemTheme }],
     });
-    const startPlain = warmup || surface === "plain";
-    const initialUrl = startPlain
+    const initialUrl = warmup
       ? new URL(
           `${route}/spec?${new URLSearchParams({
             file: "plan.md",
@@ -1112,11 +954,10 @@ export async function openDiffPage(browser, base, fixture, options = {}) {
     await waitFor(
       page,
       "production initial route and theme",
-      (preference, kind, systemTheme, surface, expectedUrl) => ({
+      (preference, theme, kind, surface, expectedUrl) => ({
         ready:
           location.href === expectedUrl &&
-          document.documentElement?.dataset.theme ===
-            (preference === "system" ? systemTheme : preference) &&
+          document.documentElement?.dataset.theme === theme &&
           document.documentElement?.classList.contains("dark") ===
             (kind === "dark") &&
           localStorage.getItem("todou-theme") === preference &&
@@ -1126,15 +967,16 @@ export async function openDiffPage(browser, base, fixture, options = {}) {
               : '[data-testid="annotated-markdown"], [data-file-diff]',
           ),
         theme: document.documentElement?.dataset.theme ?? null,
+        dark: document.documentElement?.classList.contains("dark") ?? null,
         text: document.body?.innerText.slice(0, 350),
       }),
       preference,
+      theme,
       kind,
-      systemTheme,
       surface,
       initialUrl,
     );
-    if (startPlain) {
+    if (warmup) {
       try {
         await clickButton(
           page,
@@ -1153,47 +995,26 @@ export async function openDiffPage(browser, base, fixture, options = {}) {
         const timeOrigin = await evaluate(page, () => performance.timeOrigin);
         page.fixture.warmupUrl = await evaluate(page, () => location.href);
         await prepareFences(page, false);
-        if (warmup && surface !== "plain") {
-          await clickButton(
-            page,
-            "restore production comparison",
-            "turn comparing on",
-          );
-          await waitFor(
-            page,
-            "comparison restored in same document",
-            (baseline, timeOrigin) => ({
-              ready:
-                performance.timeOrigin === timeOrigin &&
-                !!document.querySelector(
-                  `button[aria-label="comparing against v${baseline}, turn comparing off"][aria-pressed="true"]`,
-                ),
-              timeOrigin: performance.timeOrigin,
-            }),
-            issue.baseline,
-            timeOrigin,
-          );
-          if (surface === "source") {
-            await clickButton(
-              page,
-              "open production source link",
-              "source",
-              'fieldset[aria-label="comparison view"] a',
-            );
-            await waitFor(
-              page,
-              "source comparison route",
-              (baseline) => ({
-                ready:
-                  new URLSearchParams(location.search).get("compare") ===
-                    String(baseline) &&
-                  !!document.querySelector('[data-file-diff="plan.md"]'),
-              }),
-              issue.baseline,
-            );
-          }
-          page.fixture.warmupReady = true;
-        }
+        await clickButton(
+          page,
+          "restore production comparison",
+          "turn comparing on",
+        );
+        await waitFor(
+          page,
+          "comparison restored in same document",
+          (baseline, timeOrigin) => ({
+            ready:
+              performance.timeOrigin === timeOrigin &&
+              !!document.querySelector(
+                `button[aria-label="comparing against v${baseline}, turn comparing off"][aria-pressed="true"]`,
+              ),
+            timeOrigin: performance.timeOrigin,
+          }),
+          issue.baseline,
+          timeOrigin,
+        );
+        page.fixture.warmupReady = true;
       } catch (error) {
         throw fixtureError(
           `plain production preparation failed: ${error.message}`,
@@ -1202,50 +1023,7 @@ export async function openDiffPage(browser, base, fixture, options = {}) {
     }
     page.fixture.url = await evaluate(page, () => location.href);
     if (surface === "issue") await prepareIssue(page, issue.version);
-    else if (surface === "source") await prepareSource(page);
-    else await prepareRendered(page, surface !== "plain");
-    if (draft) await stageDraft(page);
-    if (finishReview) {
-      if (surface === "issue")
-        throw fixtureError("finishReview needs a spec page");
-      if (surface === "files")
-        throw fixtureError(
-          "finishReview and Files are separate overlay samples",
-        );
-      await clickButton(
-        page,
-        "open review dialog",
-        draft ? "Finish review (1 staged)" : "Finish review",
-      );
-      await waitFor(page, "review verdict controls", () => {
-        const controls = [
-          ...document.querySelectorAll('[role="dialog"] button'),
-        ];
-        const visible = (node) =>
-          !!node && node.getBoundingClientRect().height > 0;
-        return {
-          ready:
-            ["Comment", "Approve", "Request changes"].every((text) =>
-              controls.some(
-                (node) => node.textContent.trim() === text && visible(node),
-              ),
-            ) &&
-            ["Approve", "Request changes"].every((text) =>
-              controls.some(
-                (node) => node.textContent.trim() === text && !node.disabled,
-              ),
-            ),
-          controls: controls.map((node) => ({
-            text: node.textContent.trim(),
-            disabled: node.disabled,
-            height: node.getBoundingClientRect().height,
-            html: node.outerHTML.slice(0, 1000),
-          })),
-          activeElement: document.activeElement?.outerHTML.slice(0, 1000),
-          body: document.body.innerText.slice(-2500),
-        };
-      });
-    }
+    else await prepareRendered(page, true);
     if (surface === "files") {
       await waitFor(page, "open mobile Files", () => {
         const button = [...document.querySelectorAll("button")].find(

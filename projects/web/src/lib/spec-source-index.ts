@@ -1,5 +1,5 @@
+import { parseMarkdown } from "@orz/ui-markdown/lib/markdown-processor";
 import type { Nodes } from "mdast";
-import { parseMarkdown } from "./markdown-processor.ts";
 import type { LineRange } from "./spec-changes.ts";
 
 /**

@@ -1,10 +1,10 @@
+import { bagWith, type WordBag } from "@orz/ui-code/word-diff";
 import { matchByWords } from "./group-align.ts";
 import {
   partsText,
   type TableCell,
   type TableMatrix,
 } from "./spec-source-index.ts";
-import { bagWith, type WordBag } from "./word-diff.ts";
 
 /** Which old positions became which new ones, and what neither side kept. */
 export type Matching = {

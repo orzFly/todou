@@ -13,11 +13,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../src/api/queries.ts";
 import {
   type StagedFiles,
+  StagedFileTray,
   useStagedFiles,
 } from "../src/components/issue/staged-files.tsx";
 import { MarkdownEditor } from "../src/components/shared/markdown-editor.tsx";
 import { STAGED_TOKEN_TYPE } from "../src/lib/staged-tokens.ts";
-import { testQueryClient } from "./render.tsx";
+import { cmGetValue, cmView } from "./cm.ts";
+import { renderWithClient, testQueryClient } from "./render.tsx";
 import {
   dropFiles,
   type MountedStaging,
@@ -402,9 +404,36 @@ describe("one file placed in several spots", () => {
   });
 });
 
+/**
+ * `mountStaging` inside the content registry the app mounts at its root,
+ * which is what the tray's viewer draws a file with.
+ */
+function mountStagingInApp(): MountedStaging {
+  let latest: StagedFiles | null = null;
+  function Harness() {
+    const staging = useStagedFiles();
+    latest = staging;
+    return (
+      <>
+        <MarkdownEditor staging={staging.editor} />
+        <StagedFileTray staged={staging.staged} onRemove={staging.remove} />
+      </>
+    );
+  }
+  const view = renderWithClient(<Harness />);
+  const root = view.container;
+  return {
+    root,
+    hook: () => latest as StagedFiles,
+    cm: () => cmView(root),
+    text: () => cmGetValue(root),
+    unmount: view.unmount,
+  };
+}
+
 describe("the tray opens what the viewer can show", () => {
   it("opens an image thumbnail on its own object URL", async () => {
-    const mounted = mountStaging();
+    const mounted = mountStagingInApp();
     pasteFiles(mounted, image("shot.png"));
     const thumbnail = screen.getByRole("img") as HTMLImageElement;
     fireEvent.click(screen.getByRole("button", { name: "view shot.png" }));
@@ -419,25 +448,27 @@ describe("the tray opens what the viewer can show", () => {
     );
   });
 
-  it("pages between every viewable file, and offers none for a PDF", async () => {
-    const mounted = mountStaging();
+  it("pages between every viewable file, and offers none for an archive", async () => {
+    const mounted = mountStagingInApp();
     act(() => {
       mounted
         .hook()
         .stage([
           image("shot.png"),
           new File(["# notes"], "notes.md", { type: "text/markdown" }),
-          new File(["%PDF"], "spec.pdf", { type: "application/pdf" }),
+          new File(["PK"], "bundle.zip", { type: "application/zip" }),
         ]);
     });
-    expect(screen.queryByRole("button", { name: "view spec.pdf" })).toBeNull();
-    expect(screen.getByTitle("spec.pdf")).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "view bundle.zip" }),
+    ).toBeNull();
+    expect(screen.getByTitle("bundle.zip")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "view notes.md" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("2 / 2")).toBeTruthy();
     fireEvent.click(
-      within(dialog).getByRole("button", { name: "next attachment" }),
+      within(dialog).getByRole("button", { name: "Next attachment" }),
     );
     expect(within(dialog).getByText("1 / 2")).toBeTruthy();
     expect(within(dialog).getByRole("heading").textContent).toBe("shot.png");
@@ -457,7 +488,7 @@ describe("the tray opens what the viewer can show", () => {
         ([, blob]) => blob instanceof File && blob.name === name,
       )?.[0];
 
-    const mounted = mountStaging();
+    const mounted = mountStagingInApp();
     act(() => {
       mounted
         .hook()
@@ -481,7 +512,7 @@ describe("the tray opens what the viewer can show", () => {
       expect(page).toContain(`<iframe sandbox="allow-scripts"`);
       expect(page).toContain(`src="${file}"`);
       fireEvent.click(
-        within(dialog).getByRole("button", { name: "next attachment" }),
+        within(dialog).getByRole("button", { name: "Next attachment" }),
       );
     }
   });

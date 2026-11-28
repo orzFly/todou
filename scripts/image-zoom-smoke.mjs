@@ -4,7 +4,8 @@
  * fit / 100% / background / scaling menu (T-537), and the dialog growing
  * with the zoom up to its cap (T-548), tweened, and paging tweened too
  * (T-551), the height held while the pointer rests on ‹ › (T-556) and
- * for a moment after it leaves (T-559), widening with the zoom up to
+ * while it strays no further than a short way off the title bar (UI-305),
+ * widening with the zoom up to
  * the viewport (T-774), the image holding still while the dialog
  * tweens (T-781) and while the canvas lands at once, with the dialog's
  * size still easing around it (T-782), and the dialog's width landing at
@@ -44,9 +45,14 @@ fresh browser context, so no run inherits another's stored choices.
 Exit codes: 0 pass, 1 assertion, 2 infrastructure error.
 `;
 
-// The viewer's RELEASE_DELAY: how long the height stays held after the
-// pointer leaves the title-bar controls (T-559).
-const RELEASE_DELAY = 400;
+// How far the pointer may stray from the title bar before the viewer lets
+// its held height go (@orz/ui's POINTER_HOLD_DISTANCE). UI-305 settled on
+// this distance in place of the 400 ms delay T-559 had.
+const HOLD_DISTANCE = 48;
+// Within reach of the title bar, and clear of its edge.
+const NEAR_BAR = HOLD_DISTANCE / 2;
+// Long enough for a release, its tween and the paint after it.
+const SETTLE_MS = 500;
 const DESKTOP = { width: 1440, height: 1000, deviceScaleFactor: 1 };
 const PHONE = { width: 390, height: 844, deviceScaleFactor: 2, mobile: true };
 
@@ -150,7 +156,9 @@ function readState() {
   const canvas = document.querySelector("[data-testid=image-canvas]");
   if (!canvas) return null;
   const img = canvas.querySelector("img");
-  const m = img.style.transform.match(
+  // The view is placed on the picture box around the image (@orz/ui-content).
+  const picture = canvas.querySelector("[data-slot=zoom-canvas-picture]");
+  const m = picture.style.transform.match(
     /translate\(([-\d.e]+)px, ([-\d.e]+)px\) scale\(([-\d.e]+)\)/,
   );
   const rect = canvas.getBoundingClientRect();
@@ -158,15 +166,25 @@ function readState() {
   const title = dialog.querySelector("h2");
   const button = (label) =>
     dialog.querySelector(`button[aria-label="${label}"]`);
-  const readout = button("zoom and display options");
-  const shown = (el) => el !== null && getComputedStyle(el).display !== "none";
+  const readout = button("Zoom and display options");
+  // A toolbar part moved into the ⋯ stays in the DOM, invisible (@orz/ui).
+  const shown = (el) =>
+    el !== null &&
+    getComputedStyle(el).display !== "none" &&
+    getComputedStyle(el).visibility === "visible";
   const box = (el) => {
     if (!el) return null;
     const r = el.getBoundingClientRect();
     return { x: r.x, y: r.y, w: r.width, h: r.height };
   };
+  // The title bar is one toolbar row (@orz/ui's DialogTitleBar); a part the
+  // row had no room for stays in it, invisible, its place taken by the ⋯.
+  const bar = title.closest("[data-slot=dialog-title-bar]");
   const sameRow = (el) =>
-    el !== null && el.parentElement.closest("div") === title.parentElement;
+    el !== null &&
+    bar !== null &&
+    el.closest("[data-slot=dialog-title-bar]") === bar &&
+    getComputedStyle(el).visibility === "visible";
   return {
     title: title.textContent,
     rect: { x: rect.x, y: rect.y, w: rect.width, h: rect.height },
@@ -175,7 +193,7 @@ function readState() {
     natural: { w: img.naturalWidth, h: img.naturalHeight },
     cursor: getComputedStyle(canvas).cursor,
     readout: readout?.textContent ?? null,
-    zoomButtonsShown: [button("zoom out"), button("zoom in")].map(shown),
+    zoomButtonsShown: [button("Zoom out"), button("Zoom in")].map(shown),
     // The ellipsis sits on the text's own box inside the title, beside the
     // title's marker, so the title itself never overflows.
     titleTruncated: [title, ...title.querySelectorAll("*")].some(
@@ -188,10 +206,10 @@ function readState() {
       rendering: getComputedStyle(img).imageRendering,
       stored: localStorage.getItem("todou:image-look:v1"),
     },
-    zoomOutDisabled: button("zoom out")?.disabled ?? null,
+    zoomOutDisabled: button("Zoom out")?.disabled ?? null,
     groupInTitleBar:
-      [button("zoom out"), readout, button("zoom in")].every(sameRow) &&
-      sameRow(button("maximize") ?? button("restore size")),
+      [button("Zoom out"), readout, button("Zoom in")].every(sameRow) &&
+      sameRow(button("Maximize") ?? button("Restore size")),
     scrollY: window.scrollY,
   };
 }
@@ -203,8 +221,9 @@ const FAULTS = {
   keys: `addEventListener("keydown", (e) => { if (e.key === "0" || e.key === "1") e.stopImmediatePropagation(); }, { capture: true });`,
   // The write goes nowhere; reads still work, so only persistence breaks.
   storage: `Storage.prototype.setItem = function () {};`,
-  // What T-535 shipped on a phone: − and + beside the filename.
-  "zoom-buttons-shown": `addEventListener("DOMContentLoaded", () => document.head.append(Object.assign(document.createElement("style"), { textContent: '[aria-label="zoom out"], [aria-label="zoom in"] { display: inline-flex !important; }' })));`,
+  // What T-535 shipped on a phone: − and + beside the filename. A toolbar
+  // part with no room is moved out of flow and made invisible (@orz/ui).
+  "zoom-buttons-shown": `addEventListener("DOMContentLoaded", () => document.head.append(Object.assign(document.createElement("style"), { textContent: '[aria-label="Zoom out"], [aria-label="Zoom in"] { display: inline-flex !important; visibility: visible !important; position: static !important; }' })));`,
   // The height lands at once: no tween to see (T-771).
   "tween-skipped": `{ const animate = Element.prototype.animate; Element.prototype.animate = function (keyframes, options) { return animate.call(this, keyframes, { ...options, duration: 0 }); }; }`,
   // The tween plays to its end, but the canvas is pinned at its final
@@ -332,10 +351,11 @@ async function startSampling(page) {
     const ro = new ResizeObserver(() => {
       const img = dialog.querySelector("[data-testid=image-canvas] img");
       const r = img?.getBoundingClientRect();
+      const box = img?.closest("[data-testid=image-canvas]");
       samples.push({
         h: dialog.getBoundingClientRect().height,
-        canvas: img?.parentElement.getBoundingClientRect().height ?? null,
-        cw: img?.parentElement.getBoundingClientRect().width ?? null,
+        canvas: box?.getBoundingClientRect().height ?? null,
+        cw: box?.getBoundingClientRect().width ?? null,
         imageMid: r ? r.y + r.height / 2 : null,
         image: r ? { x: r.x, y: r.y, w: r.width } : null,
         t: Math.round(performance.now()),
@@ -376,43 +396,39 @@ async function startSampling(page) {
 }
 
 /**
- * Log, in page time, the pointer entering and leaving the controls whose
- * hover holds the height (− 100%▾ + ‹ ›).
- *
- * Each leave also starts a probe: a timer of the viewer's own delay, set in
- * the same dispatch as the viewer's, so it queues behind the same tasks.
- * A loaded page makes both late by the same amount, which the probe's
- * firing time measures (T-786). Probes go in their own log because
- * round-trip-over-image-holds-height expects only crossings in this one.
+ * Log, in page time, the pointer entering and leaving the title bar whose
+ * hover holds the height (− 100%▾ + ‹ › are on it).
  */
 async function trackHoldRegion(page) {
-  await evaluate(
-    page,
-    (delay) => {
-      const region = document.querySelector(
-        '[role=dialog] button[aria-label="previous attachment"]',
-      ).parentElement;
-      const log = [];
-      const probes = [];
-      for (const type of ["pointerenter", "pointerleave"])
-        region.addEventListener(type, () => {
-          log.push({ type, t: Math.round(performance.now()) });
-          if (type === "pointerleave")
-            setTimeout(
-              () => probes.push({ t: Math.round(performance.now()) }),
-              delay,
-            );
-        });
-      window.__holdRegion = log;
-      window.__holdProbe = probes;
-    },
-    RELEASE_DELAY,
-  );
+  await evaluate(page, () => {
+    // The viewer holds the height while the pointer is anywhere on its
+    // title bar (@orz/ui-content), which carries − 100%▾ + and ‹ ›.
+    const region = document.querySelector(
+      "[role=dialog] [data-slot=dialog-title-bar]",
+    );
+    const log = [];
+    for (const type of ["pointerenter", "pointerleave"])
+      region.addEventListener(type, () => {
+        log.push({ type, t: Math.round(performance.now()) });
+      });
+    window.__holdRegion = log;
+  });
 }
 const readHoldRegion = (page) =>
   evaluate(page, () => window.__holdRegion.splice(0));
-const readHoldProbe = (page) =>
-  evaluate(page, () => window.__holdProbe.splice(0));
+/** A point `NEAR_BAR` below the title bar, under `x`. */
+const nearBar = (page, x) =>
+  evaluate(
+    page,
+    ([px, below]) => ({
+      x: px,
+      y:
+        document
+          .querySelector("[role=dialog] [data-slot=dialog-title-bar]")
+          .getBoundingClientRect().bottom + below,
+    }),
+    [x, NEAR_BAR],
+  );
 
 /**
  * Log, in page time, the canvas being handed a new height and the first key
@@ -448,12 +464,6 @@ const readHeightTarget = (page) =>
     window.__heightTarget.mo.disconnect();
     return window.__heightTarget.log;
   });
-
-/** When the dialog first left height `from`, relative to `since`, if it did. */
-function firstMove({ samples }, from, since) {
-  const moved = samples.find((x) => !near(x.h, from, 0.5));
-  return moved === undefined ? null : moved.t - since;
-}
 
 async function stopSampling(page, { paged = false } = {}) {
   // Paging: the next image has to load before its height can move. The
@@ -689,7 +699,7 @@ function input(page) {
       // A tweening dialog carries the trigger away from where it was read.
       await settle(page);
       const trigger = await centre(
-        '[role=dialog] button[aria-label="zoom and display options"]',
+        '[role=dialog] button[aria-label="Zoom and display options"]',
         null,
       );
       if (!trigger) throw new Error("no zoom menu trigger");
@@ -869,7 +879,7 @@ async function desktopCases(page, fixture) {
 
   await io.menu("Fit");
   const s6 = await io.state();
-  await io.press("zoom in");
+  await io.press("Zoom in");
   const s7 = await io.state();
   const stops = zoomStops(s6.natural, s6.fit, await evaluate(page, readDialog));
   check(
@@ -930,7 +940,7 @@ async function desktopCases(page, fixture) {
   // At exactly 100% a pixel is a screen pixel, so pixelated waits for more.
   await io.menu("Pixelated");
   const p1 = await io.state();
-  await io.press("zoom in");
+  await io.press("Zoom in");
   const p2 = await io.state();
   check(
     "pixelated-only-above-100",
@@ -941,7 +951,7 @@ async function desktopCases(page, fixture) {
     { at100: p1.look.rendering, above: p2.look.rendering, z: p2.view.z },
   );
 
-  await io.press("maximize");
+  await io.press("Maximize");
   await sleep(300);
   const s9 = await io.state();
   check(
@@ -952,6 +962,9 @@ async function desktopCases(page, fixture) {
     { before: p2.view.z, after: s9.view.z },
   );
 
+  // The zoom menu hands the focus back to its trigger in the title bar, a
+  // toolbar whose ← → move between its controls rather than page (UI-258).
+  await evaluate(page, () => document.querySelector("[role=dialog]").focus());
   await io.key("ArrowRight", "ArrowRight", 39);
   await sleep(500);
   const s10 = await io.state();
@@ -984,7 +997,7 @@ async function desktopCases(page, fixture) {
   // Back to fit, so restoring below tests that fit stops upscaling.
   await io.key("0", "Digit0", 48);
 
-  await io.press("restore size");
+  await io.press("Restore size");
   await sleep(300);
   const s11 = await io.state();
   check(
@@ -1012,7 +1025,7 @@ async function desktopCases(page, fixture) {
     return {
       title: dialog.querySelector("h2").textContent,
       canvas: dialog.querySelector("[data-testid=image-canvas]") !== null,
-      zoomButtons: dialog.querySelectorAll('button[aria-label^="zoom"]').length,
+      zoomButtons: dialog.querySelectorAll('button[aria-label^="Zoom"]').length,
       visible: img !== null && getComputedStyle(img).visibility === "visible",
     };
   });
@@ -1029,7 +1042,7 @@ async function desktopCases(page, fixture) {
   await page.send("Page.reload");
   await waitForViewer(page, fixture.names[0]);
   await io.menu("100%");
-  await io.press("zoom in");
+  await io.press("Zoom in");
   const r = await io.state();
   check(
     "look-persists-across-reload",
@@ -1209,12 +1222,12 @@ async function growCases(page, { reduced = false, widthLands = false } = {}) {
   await io.wheel(px, py, -100, 3);
   const { s: s4 } = await sample();
   await startSampling(page);
-  await io.press("maximize");
+  await io.press("Maximize");
   await sleep(300);
   const maximizing = await stopSampling(page);
   const { s: s5 } = await sample();
   await startSampling(page);
-  await io.press("restore size");
+  await io.press("Restore size");
   await sleep(300);
   const restoring = await stopSampling(page);
   const { s: s6, d: d6 } = await sample();
@@ -1285,7 +1298,7 @@ async function growCases(page, { reduced = false, widthLands = false } = {}) {
       },
       label,
     );
-  const plusAt = () => centreOf("zoom in");
+  const plusAt = () => centreOf("Zoom in");
   const p0 = await plusAt();
   const stops = zoomStops(s7.natural, s7.fit, d7);
   const clicks = [];
@@ -1319,39 +1332,31 @@ async function growCases(page, { reduced = false, widthLands = false } = {}) {
   });
 
   await trackHoldRegion(page);
-  // Leaving for good: nothing moves for RELEASE_DELAY, then the tween.
+  // Off the bar but within reach of it: the height stays held.
+  const nearPoint = await nearBar(page, px);
   await startSampling(page);
-  await trackHeightTarget(page);
-  await io.move(px, s7.rect.y + s7.rect.h / 2);
-  await sleep(RELEASE_DELAY + 100);
-  const grew = await stopSampling(page);
-  const grewTarget = await readHeightTarget(page);
+  await io.move(nearPoint.x, nearPoint.y);
+  await sleep(SETTLE_MS);
+  const nearby = await stopSampling(page);
   const [left] = await readHoldRegion(page);
-  const [probe] = await readHoldProbe(page);
-  const { s: s8, d: d8 } = await sample();
-  const grown = tweenVerdict(grew, dHeld.h, d8.h, reduced);
-  const resized = grewTarget.heights[0]?.t;
-  const after = left && resized !== undefined ? resized - left.t : null;
-  const afterProbe = probe && resized !== undefined ? resized - probe.t : null;
   check(
-    "leave-waits-before-resizing",
+    "near-controls-holds-height",
     left?.type === "pointerleave" &&
-      after !== null &&
-      after >= RELEASE_DELAY &&
-      afterProbe !== null &&
-      // Judged from the probe, not the leave: a loaded host makes the timer
-      // fire hundreds of milliseconds late, while a second hold commits a
-      // whole RELEASE_DELAY after it does. On a quick page a second hold
-      // commits after heights are read, and `after` is null instead.
-      afterProbe < RELEASE_DELAY / 2,
+      nearby.samples.length > 0 &&
+      nearby.samples.every((x) => near(x.h, dHeld.h, 0.5)),
     {
-      resizedAfterLeaveMs: after,
-      probeFiredAfterLeaveMs: left && probe ? probe.t - left.t : null,
-      resizedAfterProbeMs: afterProbe,
-      paintedAfterLeaveMs: left ? firstMove(grew, dHeld.h, left.t) : null,
-      delay: RELEASE_DELAY,
+      dialogH: dHeld.h,
+      below: NEAR_BAR,
+      heights: nearby.samples.map((x) => Math.round(x.h * 10) / 10),
     },
   );
+  // Out of reach, over the image: the hold lets go, then the tween.
+  await startSampling(page);
+  await io.move(px, s7.rect.y + s7.rect.h / 2);
+  await sleep(SETTLE_MS);
+  const grew = await stopSampling(page);
+  const { s: s8, d: d8 } = await sample();
+  const grown = tweenVerdict(grew, dHeld.h, d8.h, reduced);
   check(
     reduced ? "pointer-leave-grows-at-once" : "pointer-leave-tweens-height",
     grown.ok,
@@ -1387,43 +1392,37 @@ async function growCases(page, { reduced = false, widthLands = false } = {}) {
     { z: s9.view.z, h: s9.rect.h },
   );
 
-  // A key pressed while the hold is about to let go acts at once, as it
-  // does with the pointer elsewhere: rest on ‹, leave, and press 0 back to
-  // fit before RELEASE_DELAY is up.
-  const prevKey = await centreOf("previous attachment");
+  // A key pressed while the hold is still on, the pointer off the bar but
+  // within reach, lets go at once, as it does with the pointer elsewhere:
+  // rest on ‹, step off it, and press 0 back to fit.
+  const prevKey = await centreOf("Previous attachment");
   await io.move(prevKey.x, prevKey.y);
   await sleep(100);
   await readHoldRegion(page);
-  const { d: d9 } = await sample();
+  const besidePrev = await nearBar(page, prevKey.x);
   await trackHeightTarget(page);
-  await io.move(px, d9.y + d9.h / 2);
+  await io.move(besidePrev.x, besidePrev.y);
+  await sleep(150);
   await io.key("0", "Digit0", 48);
-  // Past the delay, so a broken release does not leak into the cases below.
-  await sleep(RELEASE_DELAY);
+  await sleep(SETTLE_MS);
   const target = await readHeightTarget(page);
   await settle(page);
   const [leftForKey] = await readHoldRegion(page);
   const { s: sFit, d: dFit } = await sample();
-  const since = (t) =>
-    leftForKey && t !== null && t !== undefined ? t - leftForKey.t : null;
-  const keyAfter = since(target.key);
-  const resizedAfter = since(target.heights[0]?.t);
+  const resized = target.heights[0]?.t;
   check(
     "key-after-leaving-resizes-at-once",
     leftForKey?.type === "pointerleave" &&
       near(sFit.view.z, sFit.fit, 1e-4) &&
       sFit.rect.h < s9.rect.h - 100 &&
-      keyAfter !== null &&
-      // A key that arrives once the delay is up proves nothing either way.
-      keyAfter < RELEASE_DELAY &&
-      resizedAfter !== null &&
-      // The release fires RELEASE_DELAY after the leave at the earliest, so
-      // a new height before then is the key's.
-      resizedAfter < RELEASE_DELAY,
+      target.key !== null &&
+      resized !== undefined &&
+      // Held up to the key, so the new height is the key's, not the leave's.
+      resized >= target.key,
     {
-      keyAfterLeaveMs: keyAfter,
-      resizedAfterLeaveMs: resizedAfter,
-      delay: RELEASE_DELAY,
+      leftAt: leftForKey?.t ?? null,
+      keyAt: target.key,
+      resizedAt: resized ?? null,
       canvasH: sFit.rect.h,
     },
   );
@@ -1432,8 +1431,8 @@ async function growCases(page, { reduced = false, widthLands = false } = {}) {
   // way, through images of different heights, so the next click lands on the
   // button again. From wide.png: icon, sheet, icon, sheet.
   const pager = async () => ({
-    previous: await centreOf("previous attachment"),
-    next: await centreOf("next attachment"),
+    previous: await centreOf("Previous attachment"),
+    next: await centreOf("Next attachment"),
   });
   // No throw on a miss: on a viewer that resizes, the click lands elsewhere,
   // even outside the dialog and closing it, and the case reports that.
@@ -1477,7 +1476,7 @@ async function growCases(page, { reduced = false, widthLands = false } = {}) {
   // Across the gap from ‹ to + and back: one hold, not two with a release
   // between them. Paced like a real mouse: moves sent faster than a frame
   // release and re-hold before anything paints, and a broken hold goes green.
-  const plus = await centreOf("zoom in");
+  const plus = await centreOf("Zoom in");
   for (const [from, to] of [
     [pager0.previous, plus],
     [plus, pager0.previous],
@@ -1526,10 +1525,9 @@ async function growCases(page, { reduced = false, widthLands = false } = {}) {
     { start: pager0, after: pages.map(({ at }) => at) },
   );
 
-  // T-559: from ‹ to + the long way round, down over the image and back up,
-  // and back to ‹ the same way, is still one hold. Paced so frames paint
-  // between moves, as the sweep above is, yet back well inside the delay.
-  const imageY = dFit.y + dFit.h / 2;
+  // From ‹ to + the long way round, down off the bar and back up, and back
+  // to ‹ the same way, is still one hold while it stays within reach.
+  const { y: belowBar } = await nearBar(page, 0);
   const trips = [];
   for (const [start, end] of [
     [pager0.previous, plus],
@@ -1538,12 +1536,12 @@ async function growCases(page, { reduced = false, widthLands = false } = {}) {
     await readHoldRegion(page);
     await startSampling(page);
     for (const [from, to] of [
-      [start, { x: start.x, y: imageY }],
+      [start, { x: start.x, y: belowBar }],
       [
-        { x: start.x, y: imageY },
-        { x: end.x, y: imageY },
+        { x: start.x, y: belowBar },
+        { x: end.x, y: belowBar },
       ],
-      [{ x: end.x, y: imageY }, end],
+      [{ x: end.x, y: belowBar }, end],
     ])
       for (let i = 1; i <= 2; i++) {
         await io.move(
@@ -1552,35 +1550,28 @@ async function growCases(page, { reduced = false, widthLands = false } = {}) {
         );
         await sleep(20);
       }
-    await sleep(RELEASE_DELAY + 300);
+    await sleep(SETTLE_MS);
     const trip = await stopSampling(page);
     const crossings = await readHoldRegion(page);
     trips.push({
-      away:
-        crossings.length === 2 &&
-        crossings[0].type === "pointerleave" &&
-        crossings[1].type === "pointerenter"
-          ? crossings[1].t - crossings[0].t
-          : null,
+      left: crossings.some((c) => c.type === "pointerleave"),
       crossings,
       heights: trip.samples.map((x) => Math.round(x.h * 10) / 10),
     });
   }
   check(
-    "round-trip-over-image-holds-height",
+    "round-trip-near-controls-holds-height",
     trips.every(
-      ({ away, heights }) =>
-        // A trip slower than the delay proves nothing either way.
-        away !== null &&
-        away < RELEASE_DELAY - 50 &&
-        heights.every((h) => near(h, dFit.h, 0.5)),
+      ({ left, heights }) =>
+        // A trip that never left the bar proves nothing either way.
+        left && heights.every((h) => near(h, dFit.h, 0.5)),
     ),
-    { dialogH: dFit.h, trips },
+    { dialogH: dFit.h, below: NEAR_BAR, trips },
   );
 
   await startSampling(page);
   await io.move(px, dFit.y + dFit.h / 2);
-  await sleep(RELEASE_DELAY + 100);
+  await sleep(SETTLE_MS);
   const released = await stopSampling(page);
   const { s: s10, d: d10 } = await sample();
   const landed = tweenVerdict(released, dFit.h, d10.h, reduced);

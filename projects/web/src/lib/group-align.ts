@@ -1,6 +1,6 @@
+import { type WordBag, wordBag } from "@orz/ui-code/word-diff";
 import { diffArrays } from "diff";
 import type { SourceBlockType } from "./spec-source-index.ts";
-import { type WordBag, wordBag } from "./word-diff.ts";
 
 /** One leaf block, as a candidate for alignment. */
 export type AlignGroup = {

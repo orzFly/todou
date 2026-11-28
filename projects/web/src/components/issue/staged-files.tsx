@@ -1,22 +1,30 @@
 import { Button } from "@orz/ui/components/button";
 import { useDirtySource } from "@orz/ui/lib/unsaved-guard";
+import {
+  type FileLike,
+  formatSize,
+  isAudioFile,
+  isHtmlFile,
+  isImageFile,
+  isMailFile,
+  isTextFile,
+  isVideoFile,
+} from "@orz/ui-content";
+import {
+  AttachmentViewerProvider,
+  type FileSource,
+  sandboxedPage,
+} from "@orz/ui-content/attachment";
 import { useQueryClient } from "@tanstack/react-query";
 import type { Attachment } from "@todou/shared";
 import { FileIcon, Maximize2Icon, PaperclipIcon, XIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/api/queries.ts";
-import { AttachmentViewerDialog } from "@/components/issue/attachment-viewer.tsx";
 import type {
   EditorFileStaging,
   StagingSurface,
 } from "@/components/shared/markdown-editor.tsx";
-import {
-  formatSize,
-  isPreviewableImage,
-  opensInBrowserTab,
-  type PreviewTarget,
-  previewKind,
-} from "@/lib/attachment-preview.ts";
+import { opensInBrowserTab } from "@/lib/attachment-refs.ts";
 import { renameIfClipboardDefault } from "@/lib/pasted-filename.ts";
 import {
   resolveStagedTokens,
@@ -160,19 +168,18 @@ function withdraw(item: StagedFile): void {
 }
 
 /**
- * A page showing `src` the way the viewer and the /view route do: in a frame
- * sandboxed to scripts alone, whose opaque origin reaches neither this app's
- * cookies nor its storage. Opened bare, a staged file's object URL would run
- * in this app's origin, and the CSP sandbox /view sends needs a response
- * header an object URL does not have.
+ * What the viewer draws, by the type the browser gave the file: anything
+ * else stays a card in the tray, to drag into the text.
  */
-function sandboxedPage(title: string, src: string): string {
-  const text = title.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+function opensInViewer(file: FileLike): boolean {
   return (
-    `<!doctype html><meta charset="utf-8"><title>${text}</title>` +
-    "<style>html,body{margin:0;height:100%}" +
-    "iframe{display:block;width:100%;height:100%;border:0}</style>" +
-    `<iframe sandbox="allow-scripts" title="${text}" src="${src}"></iframe>`
+    isImageFile(file) ||
+    isHtmlFile(file) ||
+    isTextFile(file) ||
+    isVideoFile(file) ||
+    isAudioFile(file) ||
+    isMailFile(file) ||
+    file.mime === "application/pdf"
   );
 }
 
@@ -312,24 +319,17 @@ export function useStagedFiles(): StagedFiles {
     const added = list.map((file): StagedFile => {
       const key = newKey(nextOrdinal.current++);
       pageFiles.set(key, file);
-      const target = { filename: file.name, content_type: file.type };
-      const previewUrl =
-        previewKind({ ...target, size: file.size }) === null
-          ? null
-          : URL.createObjectURL(file);
+      const kind: FileLike = { name: file.name, mime: file.type };
+      const previewUrl = opensInViewer(kind) ? URL.createObjectURL(file) : null;
       return {
         key,
         file,
-        token: stagedToken(key, file.name, isPreviewableImage(target)),
+        token: stagedToken(key, file.name, isImageFile(kind)),
         previewUrl,
         tabUrl:
-          previewUrl === null || !opensInBrowserTab(target)
+          previewUrl === null || !opensInBrowserTab({ content_type: file.type })
             ? null
-            : URL.createObjectURL(
-                new Blob([sandboxedPage(file.name, previewUrl)], {
-                  type: "text/html",
-                }),
-              ),
+            : URL.createObjectURL(sandboxedPage(file.name, previewUrl)),
       };
     });
     // Before the dispatch, whose sync has to recognize the new tokens.
@@ -655,25 +655,28 @@ export function StagedFileTray({
   const nameOf = (item: StagedFile) =>
     item.uploaded?.filename ?? item.file.name;
   const viewable = staged.filter((item) => item.previewUrl !== null);
-  const items: PreviewTarget[] = viewable.map((item) => ({
-    filename: nameOf(item),
+  const items: FileSource[] = viewable.map((item) => ({
+    kind: "file",
+    key: item.key,
+    name: nameOf(item),
     url: item.previewUrl ?? "",
-    content_type: item.file.type,
+    mime: item.file.type,
     size: item.file.size,
-    ...(item.tabUrl === null ? {} : { tabUrl: item.tabUrl }),
   }));
   const index = viewable.findIndex((item) => item.key === viewing);
+  // A staged file is only an object URL so far: a new tab shows it in the
+  // sandboxed page made for it, or not at all.
+  const tabOf = (file: FileSource) =>
+    viewable.find((item) => item.key === file.key)?.tabUrl ?? undefined;
 
   return (
     <div className="flex flex-wrap items-end gap-2">
       {staged.map((item) => {
         const name = nameOf(item);
-        const image =
-          previewKind({
-            filename: item.file.name,
-            content_type: item.file.type,
-            size: item.file.size,
-          }) === "image";
+        const image = isImageFile({
+          name: item.file.name,
+          mime: item.file.type,
+        });
         const face =
           image && item.previewUrl !== null ? (
             <img
@@ -730,10 +733,18 @@ export function StagedFileTray({
           </div>
         );
       })}
-      <AttachmentViewerDialog
+      {/* A viewer of the tray's own, nested inside the page's: these files
+          are not the card's yet, and page through each other alone. */}
+      <AttachmentViewerProvider
+        viewHref={tabOf}
         state={index === -1 ? null : { items, index }}
-        onNavigate={(next) => setViewing(viewable[next]?.key ?? null)}
-        onClose={() => setViewing(null)}
+        onStateChange={(next) =>
+          setViewing(
+            next === null || !("items" in next)
+              ? null
+              : (viewable[next.index]?.key ?? null),
+          )
+        }
       />
     </div>
   );

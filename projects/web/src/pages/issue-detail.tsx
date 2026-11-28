@@ -54,10 +54,11 @@ import {
   AttachmentList,
   AttachmentSidebarSection,
 } from "@/components/issue/attachment-list.tsx";
+import { CardAttachmentViewer } from "@/components/issue/attachment-markdown.tsx";
 import { BlocksSection } from "@/components/issue/blocks-section.tsx";
 import {
   EntryActionsMenu,
-  QUOTE_REHYPE_PLUGINS,
+  QUOTE_HOST,
 } from "@/components/issue/entry-actions-menu.tsx";
 import { IssueDetailsSheet } from "@/components/issue/issue-details-sheet.tsx";
 import { IssueReturnRow } from "@/components/issue/issue-return-row.tsx";
@@ -135,6 +136,17 @@ import { useShellHeader } from "@/lib/shell-header.ts";
 import { useHeaderHeight } from "@/lib/use-header-height.ts";
 
 export function IssueDetailPage() {
+  const { slug, number: numberParam } = useParams({
+    from: "/authed/projects/$slug/issues/$number",
+  });
+  return (
+    <CardAttachmentViewer slug={slug} issueNumber={Number(numberParam)}>
+      <IssueDetail />
+    </CardAttachmentViewer>
+  );
+}
+
+function IssueDetail() {
   const { slug, number: numberParam } = useParams({
     from: "/authed/projects/$slug/issues/$number",
   });
@@ -916,7 +928,7 @@ export function BodyBlock({
               <MarkdownView
                 slug={slug}
                 issueNumber={issue.number}
-                rehypePlugins={QUOTE_REHYPE_PLUGINS}
+                host={QUOTE_HOST}
               >
                 {issue.body}
               </MarkdownView>

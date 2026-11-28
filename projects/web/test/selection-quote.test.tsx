@@ -3,7 +3,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import { useRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { QUOTE_REHYPE_PLUGINS } from "../src/components/issue/entry-actions-menu.tsx";
+import { QUOTE_HOST } from "../src/components/issue/entry-actions-menu.tsx";
 import { MarkdownView } from "../src/components/shared/markdown-view.tsx";
 import {
   QuoteReplyProvider,
@@ -21,11 +21,7 @@ function Entry({ id, body }: { id: string; body: string }) {
     <div data-testid={id}>
       <header>{id} wrote</header>
       <div ref={quoteRef}>
-        <MarkdownView
-          slug="p"
-          issueNumber={1}
-          rehypePlugins={QUOTE_REHYPE_PLUGINS}
-        >
+        <MarkdownView slug="p" issueNumber={1} host={QUOTE_HOST}>
           {body}
         </MarkdownView>
       </div>

@@ -13,7 +13,7 @@ import {
   type ReferenceConfig,
   type TimelineComment,
 } from "@todou/shared";
-import type { ReactElement } from "react";
+import type { ComponentProps, ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   commentLocationQuery,
@@ -190,6 +190,14 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** What the plugins after `MarkdownLink` draw a plain link as. */
+function PlainLink({
+  node: _node,
+  ...props
+}: { node?: unknown } & ComponentProps<"a">) {
+  return <a {...props} />;
+}
+
 describe("visible reference session cache", () => {
   it.each(["issue", "full comment", "bare comment"] as const)(
     "resolves a %s once and preserves its anchor through ten minutes, focus, reconnect, invalidation and remount",
@@ -213,7 +221,13 @@ describe("visible reference session cache", () => {
           <MarkdownLink
             slug={SLUG}
             href="#xref-comment-42"
-            node={{ children: [{ type: "text", value: "#comment-42" }] }}
+            node={{
+              type: "element",
+              tagName: "a",
+              properties: {},
+              children: [{ type: "text", value: "#comment-42" }],
+            }}
+            Next={PlainLink}
           >
             #comment-42
           </MarkdownLink>

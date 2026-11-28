@@ -3,7 +3,11 @@ import { waitFor } from "@testing-library/react";
 import type { Attachment } from "@todou/shared";
 import { describe, expect, it, vi } from "vitest";
 import { attachmentsQuery } from "../src/api/attachments.ts";
-import { MarkdownView } from "../src/components/shared/markdown-view.tsx";
+import { CardAttachmentViewer } from "../src/components/issue/attachment-markdown.tsx";
+import {
+  type MarkdownHost,
+  MarkdownView,
+} from "../src/components/shared/markdown-view.tsx";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
 vi.mock("@pierre/diffs/react", () => ({
@@ -59,11 +63,14 @@ function seeded(items: Attachment[] = MOVED): QueryClient {
   return client;
 }
 
-const body = (markdown: string, client?: QueryClient) =>
+/** A body on the card's page, which lends it the page's viewer. */
+const body = (markdown: string, client?: QueryClient, host?: MarkdownHost) =>
   renderWithProviders(
-    <MarkdownView slug="b" issueNumber={7}>
-      {markdown}
-    </MarkdownView>,
+    <CardAttachmentViewer slug="b" issueNumber={7}>
+      <MarkdownView slug="b" issueNumber={7} host={host}>
+        {markdown}
+      </MarkdownView>
+    </CardAttachmentViewer>,
     client,
   );
 
@@ -220,13 +227,15 @@ describe("spec-diff decorations", () => {
     };
     walk(tree);
   };
+  const MARKED: MarkdownHost = {
+    passes: { name: "mark-images", rehypePlugins: [markImages] },
+  };
 
   it("survive the swap to the inline image component (T-223)", async () => {
-    const view = renderWithProviders(
-      <MarkdownView slug="b" issueNumber={7} rehypePlugins={[markImages]}>
-        {"![](/api/projects/a/attachments/88/download/pic.png)"}
-      </MarkdownView>,
+    const view = body(
+      "![](/api/projects/a/attachments/88/download/pic.png)",
       seeded([MOVED[1] as Attachment]),
+      MARKED,
     );
     const img = await waitFor(() => {
       const el = view.container.querySelector("img");

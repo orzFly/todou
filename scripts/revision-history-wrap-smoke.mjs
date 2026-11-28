@@ -1801,16 +1801,37 @@ function compareProse(before, after, viewport, phase) {
   return failures;
 }
 
-/** Both the description and the comment have to be on screen and edited. */
+/**
+ * Both the description and the comment have to be on screen and edited, and
+ * their fences drawn: @orz/ui-code shows a placeholder until pierre's lines
+ * are in, so a fence measured earlier is not the one the dialogs must leave
+ * alone.
+ */
 async function waitForIssuePage(page) {
   for (let attempt = 0; attempt < 150; attempt += 1) {
-    const ready = await evaluate(page, () => ({
-      bodies: document.querySelectorAll(".markdown-body").length,
-      markers: [...document.querySelectorAll("button")].filter(
-        (button) => button.textContent === "(edited)",
-      ).length,
-    })).catch(() => ({ bodies: 0, markers: 0 }));
-    if (ready.bodies >= 2 && ready.markers >= 2) {
+    const ready = await evaluate(page, () => {
+      const fences = [
+        ...document.querySelectorAll(".markdown-body diffs-container"),
+      ];
+      return {
+        bodies: document.querySelectorAll(".markdown-body").length,
+        markers: [...document.querySelectorAll("button")].filter(
+          (button) => button.textContent === "(edited)",
+        ).length,
+        fences: fences.length,
+        drawn: fences.filter(
+          (node) =>
+            node.shadowRoot?.querySelector("[data-line]") &&
+            getComputedStyle(node).visibility === "visible",
+        ).length,
+      };
+    }).catch(() => ({ bodies: 0, markers: 0, fences: 0, drawn: 0 }));
+    if (
+      ready.bodies >= 2 &&
+      ready.markers >= 2 &&
+      ready.fences > 0 &&
+      ready.drawn === ready.fences
+    ) {
       await sleep(300);
       return ready;
     }

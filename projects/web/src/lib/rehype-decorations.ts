@@ -1,3 +1,4 @@
+import { isPairImage } from "@orz/ui-markdown/lib/rehype-image-pairs";
 import type { Element, ElementContent, Root, RootContent, Text } from "hast";
 import {
   type BaselineTree,
@@ -1228,14 +1229,10 @@ export function rehypeDecorations(options: Decorations = NO_DECORATIONS) {
           // address, and the comparison is drawn in React (T-722).
           // An author's pair (T-767) is a comparison already: a swap of
           // either of its images marks it changed and leaves its sides alone.
-          if (
-            child.tagName === "img" &&
-            child.properties.dataComparePair !== undefined
-          ) {
+          if (child.tagName === "img" && isPairImage(child)) {
             const at = child.position?.start.offset;
-            const rawBeforeAt = child.properties.dataPairBeforeAt;
-            const beforeAt =
-              rawBeforeAt === "" ? Number.NaN : Number(rawBeforeAt);
+            // Absent when the first image had no position: NaN, no match.
+            const beforeAt = Number(child.properties.dataPairBeforeAt);
             const touched = images.some(
               (image) =>
                 image.at.start === at ||

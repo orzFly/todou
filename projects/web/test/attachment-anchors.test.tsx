@@ -1,18 +1,22 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { waitFor } from "@testing-library/react";
 import type { Attachment } from "@todou/shared";
+import type { ReactElement } from "react";
 import { describe, expect, it } from "vitest";
 import { attachmentsQuery } from "../src/api/attachments.ts";
 import {
   AttachmentEventLink,
   AttachmentList,
-  AttachmentRichLink,
 } from "../src/components/issue/attachment-list.tsx";
+import { CardAttachmentViewer } from "../src/components/issue/attachment-markdown.tsx";
+import { MarkdownView } from "../src/components/shared/markdown-view.tsx";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
 /**
  * Where the three attachment anchors point (T-201): viewable types at /view
- * so a middle-click shows the file, everything else at /download.
+ * so a middle-click shows the file, everything else at /download. The list
+ * and the markdown link take /view from the page's viewer, so they are drawn
+ * inside one, as on the card's page.
  */
 
 const uploader = {
@@ -53,9 +57,17 @@ function seeded(): QueryClient {
 const hrefs = (container: HTMLElement) =>
   [...container.querySelectorAll("a")].map((a) => a.getAttribute("href"));
 
+const onPage = (ui: ReactElement, client?: QueryClient) =>
+  renderWithProviders(
+    <CardAttachmentViewer slug="demo" issueNumber={7}>
+      {ui}
+    </CardAttachmentViewer>,
+    client,
+  );
+
 describe("attachment list rows", () => {
   it("points a viewable row at /view and keeps a download action beside it", async () => {
-    const view = renderWithProviders(
+    const view = onPage(
       <AttachmentList slug="demo" issueNumber={7} />,
       seeded(),
     );
@@ -68,13 +80,10 @@ describe("attachment list rows", () => {
       "/api/projects/demo/attachments/1/view/demo.html",
       "/api/projects/demo/attachments/1/download/demo.html",
     ]);
-    const download = row.querySelector("a[download]");
-    expect(download?.getAttribute("download")).toBe("demo.html");
-    expect(download?.getAttribute("aria-label")).toBe("download demo.html");
   });
 
   it("leaves a non-viewable row on /download", async () => {
-    const view = renderWithProviders(
+    const view = onPage(
       <AttachmentList slug="demo" issueNumber={7} />,
       seeded(),
     );
@@ -149,15 +158,14 @@ describe("timeline attached-event link", () => {
 });
 
 describe("markdown rich link", () => {
+  const LITERAL =
+    "see [demo.html](/api/projects/demo/attachments/1/download/demo.html)";
+
   it("upgrades a /download literal in old comment bodies to /view", async () => {
-    const view = renderWithProviders(
-      <AttachmentRichLink
-        slug="demo"
-        issueNumber={7}
-        attachmentId={1}
-        href="/api/projects/demo/attachments/1/download/demo.html"
-        fallbackName="demo.html"
-      />,
+    const view = onPage(
+      <MarkdownView slug="demo" issueNumber={7}>
+        {LITERAL}
+      </MarkdownView>,
       seeded(),
     );
     await waitFor(() => {
@@ -168,14 +176,10 @@ describe("markdown rich link", () => {
   });
 
   it("keeps the markdown literal while the type is unknown", async () => {
-    const view = renderWithProviders(
-      <AttachmentRichLink
-        slug="demo"
-        issueNumber={7}
-        attachmentId={1}
-        href="/api/projects/demo/attachments/1/download/demo.html"
-        fallbackName="demo.html"
-      />,
+    const view = onPage(
+      <MarkdownView slug="demo" issueNumber={7}>
+        {LITERAL}
+      </MarkdownView>,
     );
     await waitFor(() => {
       expect(hrefs(view.container)).toEqual([

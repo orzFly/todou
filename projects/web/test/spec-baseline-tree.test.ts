@@ -1,9 +1,9 @@
-import type { Element, RootContent } from "hast";
-import { describe, expect, it } from "vitest";
 import {
   CODE_CONTENT_START_ATTR,
   SOURCE_LINE_ATTR,
-} from "../src/lib/rehype-source-lines.ts";
+} from "@orz/ui-markdown/lib/rehype-source-lines";
+import type { Element, RootContent } from "hast";
+import { describe, expect, it } from "vitest";
 import {
   buildBaselineTree,
   extractBaselineNode,

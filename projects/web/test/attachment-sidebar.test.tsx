@@ -7,6 +7,7 @@ import {
   AttachmentList,
   AttachmentSidebarSection,
 } from "../src/components/issue/attachment-list.tsx";
+import { CardAttachmentViewer } from "../src/components/issue/attachment-markdown.tsx";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
 /**
@@ -125,8 +126,11 @@ describe("the sidebar attachment section", () => {
   });
 
   it("opens the viewer on the file the row names", async () => {
+    // The page's viewer, which the row opens as it does on the card.
     const view = renderWithProviders(
-      <AttachmentSidebarSection slug="demo" issueNumber={7} />,
+      <CardAttachmentViewer slug="demo" issueNumber={7}>
+        <AttachmentSidebarSection slug="demo" issueNumber={7} />
+      </CardAttachmentViewer>,
       seeded(8),
     );
     const section = await view.findByTestId("attachment-sidebar");
@@ -134,6 +138,7 @@ describe("the sidebar attachment section", () => {
     firstRow.click();
     const dialog = await view.findByRole("dialog");
     // Fifth of eight, not first of four — the viewer pages the whole list.
-    expect(within(dialog).getByText("shot-5.png")).toBeTruthy();
+    expect(within(dialog).getByRole("heading").textContent).toBe("shot-5.png");
+    expect(within(dialog).getByText("5 / 8")).toBeTruthy();
   });
 });

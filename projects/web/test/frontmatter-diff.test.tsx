@@ -1,8 +1,8 @@
+import { parseSourceLoc } from "@orz/ui-markdown/lib/rehype-source-lines";
 import { waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { AnnotatedMarkdown } from "../src/components/spec/annotated-markdown.tsx";
 import { alignGroups } from "../src/lib/group-align.ts";
-import { parseSourceLoc } from "../src/lib/rehype-source-lines.ts";
 import { changedLineRanges } from "../src/lib/spec-changes.ts";
 import { changeDecorations, leavesOf } from "../src/lib/spec-decorations.ts";
 import { buildSegmentIndex } from "../src/lib/spec-source-index.ts";

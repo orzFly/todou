@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { Attachment } from "@todou/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -7,6 +7,7 @@ import {
 } from "../src/api/attachments.ts";
 import { api, meQuery, projectQuery } from "../src/api/queries.ts";
 import { AttachmentList } from "../src/components/issue/attachment-list.tsx";
+import { CardAttachmentViewer } from "../src/components/issue/attachment-markdown.tsx";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
 afterEach(() => {
@@ -81,7 +82,7 @@ describe("attachment multi-select (T-699)", () => {
       seeded([file(1, "only.txt")]),
     );
     await screen.findByText("only.txt");
-    expect(screen.queryByLabelText("select all attachments")).toBeNull();
+    expect(screen.queryByRole("checkbox")).toBeNull();
     expect(screen.queryByTestId("attachment-bulk-download")).toBeNull();
   });
 
@@ -93,26 +94,33 @@ describe("attachment multi-select (T-699)", () => {
     await screen.findByText("only.txt");
     const row = view.container.querySelector("li") as HTMLElement;
     expect(row.querySelector("label")).toBeNull();
-    expect(row.querySelector("a [data-attachment-icon]")).not.toBeNull();
+    // The row's own link, not the download beside it.
+    const link = row.querySelector("a:not([download])") as HTMLAnchorElement;
+    expect(link.querySelector(":scope > svg")).not.toBeNull();
   });
 
   it("selects from the file's icon, and opens from its name (T-732)", async () => {
     stubFetch({});
     const view = renderWithProviders(
-      <AttachmentList slug="b" issueNumber={7} />,
+      <CardAttachmentViewer slug="b" issueNumber={7}>
+        <AttachmentList slug="b" issueNumber={7} />
+      </CardAttachmentViewer>,
       seeded([file(1, "a.txt"), file(2, "b.txt")]),
     );
     const name = await screen.findByText("b.txt");
     const row = name.closest("li") as HTMLElement;
-    expect(row.querySelector("a svg[data-attachment-icon]")).toBeNull();
     const icon = row.querySelector(
-      "label [data-attachment-icon]",
+      "label [data-slot=select-slot-icon] svg",
     ) as SVGElement;
     expect(icon).not.toBeNull();
     const box = screen.getByRole("checkbox", { name: "select b.txt" });
 
     fireEvent.click(name);
     expect(box.getAttribute("aria-checked")).toBe("false");
+    expect(
+      within(await screen.findByRole("dialog")).getByRole("heading")
+        .textContent,
+    ).toBe("b.txt");
     fireEvent.click(icon);
     expect(box.getAttribute("aria-checked")).toBe("true");
     expect(view.container.querySelectorAll("label")).toHaveLength(2);
@@ -171,26 +179,6 @@ describe("attachment multi-select (T-699)", () => {
     expect(fetched).toEqual([]);
   });
 
-  it("shift-click selects the run between two rows", async () => {
-    renderWithProviders(
-      <AttachmentList slug="b" issueNumber={7} />,
-      seeded([file(1, "a"), file(2, "b"), file(3, "c"), file(4, "d")]),
-    );
-    fireEvent.click(await screen.findByLabelText("select a"));
-    fireEvent.click(screen.getByLabelText("select c"), { shiftKey: true });
-    const checked = (name: string) =>
-      screen.getByLabelText(`select ${name}`).getAttribute("aria-checked") ===
-      "true";
-    expect(["a", "b", "c", "d"].map(checked)).toEqual([
-      true,
-      true,
-      true,
-      false,
-    ]);
-    const all = screen.getByLabelText("select all attachments");
-    expect(all.getAttribute("aria-checked")).toBe("mixed");
-  });
-
   it("deletes the selected files after one confirmation", async () => {
     vi.spyOn(api, "listAttachmentReferences").mockResolvedValue([]);
     const remove = vi.spyOn(api, "deleteAttachment").mockResolvedValue();
@@ -220,7 +208,9 @@ describe("attachment multi-select (T-699)", () => {
       <AttachmentList slug="b" issueNumber={7} />,
       seeded([file(1, "a"), file(2, "b"), file(3, "c")]),
     );
-    fireEvent.click(await screen.findByLabelText("select all attachments"));
+    fireEvent.click(
+      await screen.findByRole("checkbox", { name: "Select all" }),
+    );
     fireEvent.click(screen.getByTestId("attachment-bulk-delete"));
     const list = await screen.findByTestId("attachment-references");
     await waitFor(() => expect(list.textContent).toContain("a, b"));

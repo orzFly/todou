@@ -1,7 +1,9 @@
-import { type ReactNode, Suspense, use } from "react";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { Suspense, use } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CodeBlock } from "../src/components/shared/pierre.tsx";
+import { MarkdownView } from "../src/components/shared/markdown-view.tsx";
+import { AppContent, testQueryClient } from "./render.tsx";
 
 // T-600: a code block that suspended for pierre's chunk threw away the render
 // of the page around it. The page had itself just been waiting on its data,
@@ -37,7 +39,8 @@ afterEach(() => {
   env.IS_REACT_ACT_ENVIRONMENT = actEnvironment;
 });
 
-async function renderAfterData(block: ReactNode, testId: string) {
+/** How many times a page waiting on its data renders `markdown` once the data is in. */
+async function rendersAfterData(markdown: string, testId: string) {
   let resolve!: () => void;
   const data = new Promise<void>((r) => {
     resolve = r;
@@ -46,7 +49,7 @@ async function renderAfterData(block: ReactNode, testId: string) {
   function Page() {
     use(data);
     renders++;
-    return block;
+    return <MarkdownView>{markdown}</MarkdownView>;
   }
   const container = document.createElement("div");
   document.body.append(container);
@@ -56,9 +59,13 @@ async function renderAfterData(block: ReactNode, testId: string) {
     container.remove();
   };
   root.render(
-    <Suspense fallback={<p>page pending</p>}>
-      <Page />
-    </Suspense>,
+    <AppContent>
+      <QueryClientProvider client={testQueryClient()}>
+        <Suspense fallback={<p>page pending</p>}>
+          <Page />
+        </Suspense>
+      </QueryClientProvider>
+    </AppContent>,
   );
   await vi.waitFor(() => expect(container.textContent).toBe("page pending"));
   // Lets React finish pre-rendering the suspended page behind the fallback,
@@ -72,10 +79,10 @@ async function renderAfterData(block: ReactNode, testId: string) {
   return renders;
 }
 
-describe("a code block while pierre's chunk loads (T-600)", () => {
+describe("a code fence while pierre's chunk loads (T-600)", () => {
   it("renders the page around it once", async () => {
-    const renders = await renderAfterData(
-      <CodeBlock filename="a.ts" contents="const a = 1;" />,
+    const renders = await rendersAfterData(
+      "```ts\nconst a = 1;\n```\n",
       "code-view",
     );
     expect(renders).toBe(1);

@@ -1,3 +1,5 @@
+import { ContentRenderers } from "@orz/ui-content";
+import { CompareModeProvider } from "@orz/ui-content/compare";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   createMemoryHistory,
@@ -7,8 +9,9 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import { render } from "@testing-library/react";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { userSearchSchema } from "../src/api/users.ts";
+import { CONTENT_RENDERERS } from "../src/lib/content-renderers.ts";
 import { ShellHeaderContext } from "../src/lib/shell-header.ts";
 
 // happy-dom ships no EventSource, and the shell opens the user-level stream
@@ -38,6 +41,19 @@ export const DOCUMENT_HEADER = {
     return document.querySelector("header");
   },
 };
+
+/**
+ * The content providers `main.tsx` puts around the app, minus the code
+ * worker: pierre is mocked in most tests, and a test that wants the worker
+ * mounts `CodeWorkerProvider` itself.
+ */
+export function AppContent({ children }: { children: ReactNode }) {
+  return (
+    <ContentRenderers renderers={CONTENT_RENDERERS} maxDepth={1}>
+      <CompareModeProvider>{children}</CompareModeProvider>
+    </ContentRenderers>
+  );
+}
 
 export function testQueryClient(): QueryClient {
   return new QueryClient({
@@ -131,9 +147,11 @@ export function renderWithProviders(
   return {
     ...render(
       <ShellHeaderContext.Provider value={DOCUMENT_HEADER}>
-        <QueryClientProvider client={client}>
-          <RouterProvider router={router} />
-        </QueryClientProvider>
+        <AppContent>
+          <QueryClientProvider client={client}>
+            <RouterProvider router={router} />
+          </QueryClientProvider>
+        </AppContent>
       </ShellHeaderContext.Provider>,
     ),
     // Where a gesture ended up, which is the only thing that tells a link that
@@ -157,7 +175,9 @@ export function renderWithClient(
   // A wrapper rather than a wrapping element, so `rerender` keeps the client.
   return render(ui, {
     wrapper: ({ children }) => (
-      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      <AppContent>
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      </AppContent>
     ),
   });
 }

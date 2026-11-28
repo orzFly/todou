@@ -1,3 +1,4 @@
+import { wordDiff } from "@orz/ui-code/word-diff";
 import { describe, expect, it } from "vitest";
 import { changeDecorations } from "../src/lib/spec-decorations.ts";
 import {
@@ -14,7 +15,6 @@ import {
   type TableMatrix,
   tableOf,
 } from "../src/lib/spec-source-index.ts";
-import { wordDiff } from "../src/lib/word-diff.ts";
 
 /** What the rendered view highlights, straight off the engine. */
 function insertedText(oldBody: string, newBody: string): string[] {

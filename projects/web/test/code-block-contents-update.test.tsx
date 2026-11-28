@@ -1,37 +1,43 @@
-import { render, waitFor } from "@testing-library/react";
+import { waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import {
-  CodeBlock,
-  PatchFiles,
-  parsePatch,
-} from "../src/components/shared/pierre.tsx";
+import { MarkdownView } from "../src/components/shared/markdown-view.tsx";
+import { renderWithClient } from "./render.tsx";
 
 // Real pierre, not a mock: what regressed is pierre's own reconciliation of a
 // controlled CodeView, which a stand-in would only restate (T-787).
 
-/** Text as the reader can reach it, shadow roots included. */
-function deepText(root: Element | DocumentFragment): string {
-  const parts = [root.textContent ?? ""];
+/**
+ * The text pierre drew, which lives in shadow roots. The plain text a block
+ * shows until pierre has drawn sits outside them, so it cannot pass for it.
+ */
+function drawnText(root: Element | DocumentFragment): string {
+  const parts: string[] = [];
   for (const el of root.querySelectorAll("*")) {
-    if (el.shadowRoot !== null) parts.push(deepText(el.shadowRoot));
+    if (el.shadowRoot !== null) {
+      parts.push(el.shadowRoot.textContent ?? "", drawnText(el.shadowRoot));
+    }
   }
   return parts.join("\n");
 }
 
 async function drawn(container: HTMLElement, text: string) {
-  await waitFor(() => expect(deepText(container)).toContain(text), {
+  await waitFor(() => expect(drawnText(container)).toContain(text), {
     timeout: 5000,
   });
 }
 
-describe("CodeBlock follows its contents", () => {
+const fence = (lang: string, body: string) =>
+  `\`\`\`${lang}\n${body}\n\`\`\`\n`;
+
+describe("a comment's code fence after an edit", () => {
   it("drops a line removed from the fence", async () => {
-    const { container, rerender } = render(
-      <CodeBlock filename="snippet.txt" contents={"alpha\nstale"} plain />,
+    const { container, rerender } = renderWithClient(
+      <MarkdownView>{fence("txt", "alpha\nstale")}</MarkdownView>,
     );
     await drawn(container, "stale");
-    rerender(<CodeBlock filename="snippet.txt" contents="alpha" plain />);
-    await waitFor(() => expect(deepText(container)).not.toContain("stale"));
+    rerender(<MarkdownView>{fence("txt", "alpha")}</MarkdownView>);
+    await waitFor(() => expect(drawnText(container)).not.toContain("stale"));
+    expect(drawnText(container)).toContain("alpha");
   });
 });
 
@@ -43,29 +49,18 @@ function patchOf(added: string): string {
     "@@ -1 +1,2 @@",
     " keep",
     `+${added}`,
-    "",
   ].join("\n");
 }
 
-describe("PatchFiles follows its patch", () => {
+describe("a comment's patch fence after an edit", () => {
   it("draws the edited patch rather than the one first shown", async () => {
-    const first = await parsePatch(patchOf("first-addition"));
-    const second = await parsePatch(patchOf("second-addition"));
-    if (first === null || second === null) throw new Error("patch unparsed");
-    const view = (patches: typeof first, text: string) => (
-      <PatchFiles
-        patches={patches}
-        text={text}
-        className="h-96"
-        commits={patches.map(() => null)}
-        renderHeader={() => null}
-      />
-    );
-    const { container, rerender } = render(
-      view(first, patchOf("first-addition")),
+    const { container, rerender } = renderWithClient(
+      <MarkdownView>{fence("diff", patchOf("first-addition"))}</MarkdownView>,
     );
     await drawn(container, "first-addition");
-    rerender(view(second, patchOf("second-addition")));
+    rerender(
+      <MarkdownView>{fence("diff", patchOf("second-addition"))}</MarkdownView>,
+    );
     await drawn(container, "second-addition");
   });
 });

@@ -1,10 +1,15 @@
+import { FENCE_COLLAPSE_LINES } from "@orz/ui-code";
 import { screen, waitFor } from "@testing-library/react";
-import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { QUOTE_HOST } from "../src/components/issue/entry-actions-menu.tsx";
 import { MarkdownView } from "../src/components/shared/markdown-view.tsx";
-import { FENCE_COLLAPSE_LINES } from "../src/lib/fence-meta.ts";
-import { rehypeSourceLines } from "../src/lib/rehype-source-lines.ts";
 import { renderWithProviders } from "./render.tsx";
+
+/**
+ * A fence in todou's markdown, end to end: orz's `Markdown` stamps and wraps
+ * it, todou's registry hands it to orz's code renderer, which frames it. orz
+ * tests each half; this is the only place the two meet.
+ */
 
 vi.mock("@pierre/diffs/react", () => ({
   CodeView: ({ items }: { items: Array<{ file: { contents: string } }> }) => (
@@ -15,17 +20,11 @@ vi.mock("@pierre/diffs/react", () => ({
   MultiFileDiff: ({ newFile }: { newFile: { contents: string } }) => (
     <pre data-testid="fence-diff">{newFile.contents}</pre>
   ),
-  WorkerPoolContextProvider: ({ children }: { children: ReactNode }) =>
-    children,
-  useWorkerPool: () => undefined,
 }));
 
 async function mount(source: string, collapseLongFences?: boolean) {
   const { container } = renderWithProviders(
-    <MarkdownView
-      rehypePlugins={[rehypeSourceLines]}
-      collapseLongFences={collapseLongFences}
-    >
+    <MarkdownView host={QUOTE_HOST} collapseLongFences={collapseLongFences}>
       {source}
     </MarkdownView>,
   );
@@ -39,13 +38,20 @@ function lines(count: number): string {
   return Array.from({ length: count }, (_, i) => `line ${i + 1}`).join("\n");
 }
 
+const SHOW_ALL = /^Show all/;
+
 describe("fence frames (T-706)", () => {
   it("frames a fence inside its wrapper, with its language in the toolbar", async () => {
     const container = await mount("```ts\nconst a = 1;\n```\n");
-    const frame = container.querySelector(".markdown-fence > .fence-frame");
-    expect(frame).not.toBeNull();
+    const frame = await waitFor(() => {
+      const el = container.querySelector(
+        '.markdown-fence [data-slot="fence-frame"]',
+      );
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
+    });
     expect(
-      frame?.querySelector(".fence-tools span.font-mono")?.textContent,
+      frame.querySelector('[data-slot="fence-tools"] span')?.textContent,
     ).toBe("ts");
     expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
   });
@@ -53,40 +59,55 @@ describe("fence frames (T-706)", () => {
   const LONG = `\`\`\`\n${lines(FENCE_COLLAPSE_LINES + 1)}\n\`\`\`\n`;
 
   it(`collapses a fence of ${FENCE_COLLAPSE_LINES + 1} lines`, async () => {
-    const container = await mount(LONG);
-    expect(container.querySelector(".fence-scroll")).not.toBeNull();
-    expect(screen.getByRole("button", { name: "Expand" })).toBeTruthy();
+    await mount(LONG);
+    expect(await screen.findByRole("button", { name: SHOW_ALL })).toBeTruthy();
   });
 
   it(`leaves a fence of ${FENCE_COLLAPSE_LINES} lines whole`, async () => {
     const container = await mount(
       `\`\`\`\n${lines(FENCE_COLLAPSE_LINES)}\n\`\`\`\n`,
     );
-    expect(container.querySelector(".fence-scroll")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Expand" })).toBeNull();
+    await waitFor(() =>
+      expect(
+        container.querySelector('[data-slot="fence-frame"]'),
+      ).not.toBeNull(),
+    );
+    expect(screen.queryByRole("button", { name: SHOW_ALL })).toBeNull();
   });
 
   it("leaves a long fence whole where collapsing is off", async () => {
     const container = await mount(LONG, false);
-    expect(container.querySelector(".fence-scroll")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Expand" })).toBeNull();
+    await waitFor(() =>
+      expect(
+        container.querySelector('[data-slot="fence-frame"]'),
+      ).not.toBeNull(),
+    );
+    expect(screen.queryByRole("button", { name: SHOW_ALL })).toBeNull();
   });
 
   it.each(["```yaml compose.yaml", '```yaml title="compose.yaml"'])(
     "heads %s with a download named after the file",
     async (opening) => {
       const container = await mount(`${opening}\nservices: {}\n\`\`\`\n`);
-      expect(
-        container.querySelector('.fence-head a[download="compose.yaml"]'),
-      ).not.toBeNull();
-      expect(container.querySelector(".fence-tools")).toBeNull();
+      await waitFor(() =>
+        expect(
+          container.querySelector(
+            '[data-slot="fence-frame"] a[download="compose.yaml"]',
+          ),
+        ).not.toBeNull(),
+      );
+      expect(container.querySelector('[data-slot="fence-tools"]')).toBeNull();
     },
   );
 
   it("offers only Copy for a fence with no language", async () => {
     const container = await mount("```\nplain\n```\n");
-    const tools = container.querySelector(".fence-tools");
-    expect(tools?.querySelector("span.font-mono")).toBeNull();
+    const tools = await waitFor(() => {
+      const el = container.querySelector('[data-slot="fence-tools"]');
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
+    });
+    expect(tools.querySelector("span:not([aria-live])")).toBeNull();
     expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
   });
 
@@ -96,6 +117,8 @@ describe("fence frames (T-706)", () => {
     const wrapper = container.querySelector("div.markdown-fence");
     expect(wrapper?.getAttribute("data-loc")).toBe("3-6");
     expect(wrapper?.getAttribute("data-loc-content-start")).toBe("4");
-    expect(wrapper?.querySelector(".fence-head")).not.toBeNull();
+    await waitFor(() =>
+      expect(wrapper?.querySelector('a[download="x.ts"]')).not.toBeNull(),
+    );
   });
 });

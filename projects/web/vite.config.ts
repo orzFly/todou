@@ -120,6 +120,11 @@ export default defineConfig(() => ({
       "@": fileURLToPath(new URL("./src", import.meta.url)),
     },
   },
+  // pierre's worker reaches its highlighter, and every grammar shiki ships,
+  // through `import()`. A classic worker inlines all of it — an 11 MB script
+  // fetched before the first line is coloured; a module worker keeps each
+  // grammar a chunk of its own, loaded when a fence asks for it.
+  worker: { format: "es" as const },
   server: {
     port: 8636,
     proxy: {

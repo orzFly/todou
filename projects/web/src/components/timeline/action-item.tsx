@@ -17,7 +17,7 @@ import { useRef, useState } from "react";
 import { api } from "@/api/queries.ts";
 import {
   EntryActionsMenu,
-  QUOTE_REHYPE_PLUGINS,
+  QUOTE_HOST,
 } from "@/components/issue/entry-actions-menu.tsx";
 import { AgentContextBadge } from "@/components/shared/agent-badge.tsx";
 import { MarkdownView } from "@/components/shared/markdown-view.tsx";
@@ -205,7 +205,7 @@ export function ActionItem({
             <MarkdownView
               slug={slug}
               issueNumber={issueNumber}
-              rehypePlugins={QUOTE_REHYPE_PLUGINS}
+              host={QUOTE_HOST}
             >
               {inlineActionSource(comment.body)}
             </MarkdownView>

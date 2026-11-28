@@ -1,3 +1,7 @@
+import {
+  parseSourceLoc,
+  rehypeSourceLines,
+} from "@orz/ui-markdown/lib/rehype-source-lines";
 import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   act,
@@ -9,7 +13,10 @@ import {
 } from "@testing-library/react";
 import type { SpecReviewSubmitInput } from "@todou/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MarkdownView } from "../src/components/shared/markdown-view.tsx";
+import {
+  type MarkdownHost,
+  MarkdownView,
+} from "../src/components/shared/markdown-view.tsx";
 import {
   anchorRangeForNode,
   blockForLine,
@@ -18,10 +25,6 @@ import {
 } from "../src/components/spec/annotated-markdown.tsx";
 import { ReviewSubmitDialog } from "../src/components/spec/review-submit.tsx";
 import { SpecCommentAnchorCard } from "../src/components/timeline/spec-comment-card.tsx";
-import {
-  parseSourceLoc,
-  rehypeSourceLines,
-} from "../src/lib/rehype-source-lines.ts";
 import { useSpecReviewDrafts } from "../src/lib/spec-drafts.ts";
 import { buildSegmentIndex } from "../src/lib/spec-source-index.ts";
 import { cmGetValue, cmPressKey, cmSetValue } from "./cm.ts";
@@ -48,12 +51,21 @@ vi.mock("@pierre/diffs/react", () => ({
   MultiFileDiff: () => null,
 }));
 
+/** The spec review's source-line stamps, alone. */
+const SOURCE_LINES: MarkdownHost = {
+  passes: {
+    name: "source-lines",
+    inherited: false,
+    rehypePlugins: [rehypeSourceLines],
+  },
+};
+
 describe("rehypeSourceLines", () => {
   it("stamps block elements with their markdown source lines", () => {
     const md = "# Title\n\nFirst paragraph.\n\n- item one\n- item two\n";
     const view = render(
       <QueryClientProvider client={testQueryClient()}>
-        <MarkdownView rehypePlugins={[rehypeSourceLines]}>{md}</MarkdownView>
+        <MarkdownView host={SOURCE_LINES}>{md}</MarkdownView>
       </QueryClientProvider>,
     );
     const h1 = view.container.querySelector("h1");
@@ -75,7 +87,7 @@ describe("rehypeSourceLines", () => {
     const md = "intro\n\n```ts\nconst a = 1;\nconst b = 2;\n```\n";
     const view = render(
       <QueryClientProvider client={testQueryClient()}>
-        <MarkdownView rehypePlugins={[rehypeSourceLines]}>{md}</MarkdownView>
+        <MarkdownView host={SOURCE_LINES}>{md}</MarkdownView>
       </QueryClientProvider>,
     );
     // The fence spans source lines 3-6; its contents begin after the ```.
@@ -114,9 +126,7 @@ describe("rehypeSourceLines", () => {
       const source = of(CODE_LINES);
       const view = render(
         <QueryClientProvider client={testQueryClient()}>
-          <MarkdownView rehypePlugins={[rehypeSourceLines]}>
-            {source}
-          </MarkdownView>
+          <MarkdownView host={SOURCE_LINES}>{source}</MarkdownView>
         </QueryClientProvider>,
       );
       const wrapper = view.container.querySelector("[data-loc-content-start]");

@@ -150,7 +150,9 @@ The web client is built from `@orz/ui`: its components, hooks, theme store and s
   version, in every package that depends on one:
   ```bash
   V=$(pnpm view @orz/ui@master version)
-  pnpm --filter @todou/web add @orz/ui@$V @orz/themes@$V @orz/query@$V
+  pnpm --filter @todou/web add @orz/ui@$V @orz/themes@$V @orz/query@$V \
+    @orz/ui-markdown@$V @orz/ui-code@$V @orz/ui-mermaid@$V @orz/ui-content@$V \
+    @orz/ui-json@$V @orz/ui-ansi@$V @orz/ui-mail@$V
   pnpm --filter @todou/shared --filter @todou/server --filter @todou/cli add @orz/query@$V
   ```
   A card that adds another `@orz/*` package adds it to the matching line. They must all be one

@@ -1,27 +1,19 @@
+import { Content } from "@orz/ui-content";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { renderHook, waitFor } from "@testing-library/react";
 import type { Attachment } from "@todou/shared";
-import type { Element, ElementContent, Root } from "hast";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import {
   attachmentsQuery,
   attachmentTextQuery,
 } from "../src/api/attachments.ts";
-import { DocumentCard } from "../src/components/shared/document-card.tsx";
 import {
   MarkdownView,
-  useMarkdownRemarkPlugins,
+  useRefRemarkPlugins,
 } from "../src/components/shared/markdown-view.tsx";
 import { AnnotatedMarkdown } from "../src/components/spec/annotated-markdown.tsx";
-import { rehypeBlockBreaks } from "../src/lib/rehype-block-breaks.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
-
-const h = (
-  tagName: string,
-  children: ElementContent[] = [],
-  properties: Element["properties"] = {},
-): Element => ({ type: "element", tagName, properties, children });
 
 vi.mock("@pierre/diffs/react", () => ({
   CodeView: ({ items }: { items: Array<{ file: { contents: string } }> }) => (
@@ -109,12 +101,12 @@ describe("a single newline (T-702)", () => {
   });
 });
 
-describe("useMarkdownRemarkPlugins (T-702)", () => {
+describe("useRefRemarkPlugins (T-702)", () => {
   it.each([
     [undefined, {}],
-    [undefined, { document: true }],
+    [undefined, { preview: true }],
     ["p", {}],
-    ["p", { document: true }],
+    ["p", { preview: true }],
   ] as const)(
     "keeps its reference across renders (slug %s, %o)",
     (slug, options) => {
@@ -123,7 +115,7 @@ describe("useMarkdownRemarkPlugins (T-702)", () => {
         <QueryClientProvider client={client}>{children}</QueryClientProvider>
       );
       const { result, rerender } = renderHook(
-        () => useMarkdownRemarkPlugins(slug, options),
+        () => useRefRemarkPlugins(slug, options),
         { wrapper },
       );
       const first = result.current;
@@ -174,28 +166,8 @@ describe("a block embed in a message (T-702)", () => {
       issueNumber: 1,
     });
     const p = await paragraph(view.container);
-    expect(p.querySelector(".media-compare")).toBeNull();
+    expect(p.querySelector('[data-slot="media-compare"]')).toBeNull();
     expect(ownBreaks(p)).toHaveLength(1);
-  });
-
-  it("drops the break after an image comparison", () => {
-    const tree: Root = {
-      type: "root",
-      children: [
-        h("p", [
-          h("img", [], { src: "/b.png", dataSwapSrc: "/a.png" }),
-          { type: "text", value: " " },
-          h("br"),
-          { type: "text", value: "\n" },
-          { type: "text", value: "after" },
-        ]),
-      ],
-    };
-    rehypeBlockBreaks({ textEmbeds: false })(tree);
-    const p = tree.children[0] as Element;
-    expect(
-      p.children.map((c) => (c.type === "element" ? c.tagName : c.type)),
-    ).toEqual(["img", "text", "text", "text"]);
   });
 
   it("keeps the break between two links without an issue", async () => {
@@ -209,9 +181,12 @@ describe("a block embed in a message (T-702)", () => {
 });
 
 describe("document surfaces (T-702)", () => {
-  it("a markdown document card keeps a single newline a space", async () => {
+  it("a markdown file in the viewer keeps a single newline a space", async () => {
     const view = renderWithProviders(
-      <DocumentCard filename="notes.md" text={"a\nb"} />,
+      <Content
+        source={{ kind: "file", name: "notes.md", load: async () => "a\nb" }}
+        placement="viewer"
+      />,
     );
     const body = await waitFor(() => {
       const el = view.container.querySelector(".markdown-body p");

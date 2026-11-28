@@ -2,6 +2,10 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, waitFor } from "@testing-library/react";
 import type { SpecCommentItem } from "@todou/shared";
 import { describe, expect, it, vi } from "vitest";
+import {
+  attachmentsQuery,
+  deletedAttachmentsQuery,
+} from "../src/api/attachments.ts";
 import { FENCE_DIFF_CLASS } from "../src/components/shared/markdown-view.tsx";
 import {
   AnnotatedMarkdown,
@@ -35,7 +39,9 @@ vi.mock("@pierre/diffs/react", () => {
     const host = document.createElement("diffs-container");
     const line = document.createElement("div");
     line.dataset.line = "1";
-    host.attachShadow({ mode: "open" }).appendChild(line);
+    // pierre's own `diffs-container` attaches its shadow root itself once a
+    // code view has loaded pierre; until then this stands in for it.
+    (host.shadowRoot ?? host.attachShadow({ mode: "open" })).appendChild(line);
     node.appendChild(host);
     options.onPostRender?.(host, {}, "mount");
   };
@@ -88,6 +94,11 @@ async function renderDiff(
   annotations: DisplayedAnnotation[] = [],
   compareLabels?: { before: string; after: string },
 ) {
+  // Nothing on the card: every image is this project's file drawn as written,
+  // with nothing left to look up.
+  const client = testQueryClient();
+  client.setQueryData(attachmentsQuery("p", 1).queryKey, []);
+  client.setQueryData(deletedAttachmentsQuery("p", 1).queryKey, []);
   const view = renderWithProviders(
     <AnnotatedMarkdown
       slug="p"
@@ -102,6 +113,7 @@ async function renderDiff(
       onRemoveDraft={() => {}}
       onResolve={() => {}}
     />,
+    client,
   );
   const container = await waitFor(() => {
     const el = view.getByTestId("annotated-markdown");
@@ -1358,6 +1370,26 @@ describe("an edited fence renders as pierre's diff (T-343)", () => {
       true,
     ]);
   });
+
+  it("draws a changed diagram as its two versions, in the marked wrapper (T-724)", async () => {
+    const diagram = (node: string) =>
+      `\`\`\`mermaid\nflowchart LR\n  ${node}\n\`\`\`\n`;
+    const { container } = await renderDiff(diagram("A[旧]"), diagram("A[新]"));
+    const fence = container.querySelector(
+      `.markdown-fence.${FENCE_DIFF_CLASS}`,
+    );
+    expect(fence?.getAttribute("data-loc")).toBe("1-4");
+    // A comparison, which shows the source diff until both versions are
+    // drawn: mermaid lays nothing out here.
+    expect(fence?.querySelector('[data-slot="media-compare"]')).not.toBeNull();
+    await waitFor(() =>
+      expect(
+        fence
+          ?.querySelector("[data-testid='fence-diff']")
+          ?.getAttribute("data-old"),
+      ).toBe("flowchart LR\n  A[旧]\n"),
+    );
+  });
 });
 
 function comment(
@@ -1617,7 +1649,7 @@ describe("how image edits render (T-223)", () => {
       `## 图\n\n![](${IMG_B})\n`,
     );
     expect(container.querySelector(".spec-img-del, .spec-img-new")).toBeNull();
-    const compare = container.querySelector(".media-compare");
+    const compare = container.querySelector('[data-slot="media-compare"]');
     // The decoration classes land on the component's root, so ↑↓ still stops
     // on it and the fold pass still counts it as a change.
     expect([...(compare?.classList ?? [])]).toEqual(
@@ -1643,7 +1675,10 @@ describe("how image edits render (T-223)", () => {
       [],
       { before: "v2", after: "v5" },
     );
-    expect(texts(container, ".media-compare-label")).toEqual(["v2", "v5"]);
+    expect(texts(container, '[data-slot="compare-label-name"]')).toEqual([
+      "v2",
+      "v5",
+    ]);
   });
 
   it("names them Before and After when nothing names the versions", async () => {
@@ -1651,7 +1686,7 @@ describe("how image edits render (T-223)", () => {
       `![](${IMG_A})\n`,
       `![](${IMG_B})\n`,
     );
-    expect(texts(container, ".media-compare-label")).toEqual([
+    expect(texts(container, '[data-slot="compare-label-name"]')).toEqual([
       "Before",
       "After",
     ]);
@@ -1692,9 +1727,18 @@ describe("how image edits render (T-223)", () => {
       `![改后](${IMG_A})\n`,
     );
     expect(container.querySelector(".spec-img-del")).toBeNull();
+    const fresh = container.querySelectorAll("img.spec-ins-block");
+    expect(fresh).toHaveLength(1);
+    expect(fresh[0]?.classList.contains("spec-img-new")).toBe(false);
+  });
+
+  it("draws the new version's alt on it (UI-299)", async () => {
+    const { container } = await renderDiff(
+      `![改前](${IMG_A})\n`,
+      `![改后](${IMG_A})\n`,
+    );
     const fresh = container.querySelector("img.spec-ins-block");
     expect(fresh?.getAttribute("alt")).toBe("改后");
-    expect(fresh?.classList.contains("spec-img-new")).toBe(false);
   });
 
   it("leaves the sentence around an inline swap untouched", async () => {
@@ -1706,7 +1750,7 @@ describe("how image edits render (T-223)", () => {
     expect(
       [...(paragraph?.childNodes ?? [])].map((node) =>
         node.nodeType === 1
-          ? (node as Element).classList.contains("media-compare")
+          ? (node as Element).matches('[data-slot="media-compare"]')
             ? "COMPARE"
             : (node as Element).tagName
           : node.textContent,
@@ -1735,7 +1779,7 @@ describe("how image edits render (T-223)", () => {
     expect(removed.children).toHaveLength(1);
     expect(removed.children[0]?.tagName).toBe("IMG");
     expect(removed.children[0]?.getAttribute("src")).toBe(IMG_A);
-    expect(removed.children[0]?.getAttribute("alt")).toBe("");
+    // Its empty alt is UI-299's, below.
     expect(container.querySelectorAll(`img[src="${IMG_A}"]`)).toHaveLength(1);
     expect(removed.previousElementSibling).toBe(container.querySelector("h2"));
     expect(removed.nextElementSibling?.textContent).toBe("正文。");
@@ -1743,6 +1787,15 @@ describe("how image edits render (T-223)", () => {
       container.querySelector("h2")?.parentElement,
     );
     expect(container.querySelector(".spec-img-del, .spec-img-new")).toBeNull();
+  });
+
+  it("keeps a removed image's empty alt (UI-299)", async () => {
+    const { container } = await renderDiff(
+      `## 图\n\n![](${IMG_A})\n\n正文。\n`,
+      "## 图\n\n正文。\n",
+    );
+    const removed = restoredBlock(container, "p");
+    expect(removed.children[0]?.getAttribute("alt")).toBe("");
   });
 
   it("keeps a swap inside the table cell it happened in", async () => {
@@ -2454,7 +2507,9 @@ describe("an edit inside an inline code span (T-695)", () => {
 describe("an author's image pair in the spec comparison (T-767)", () => {
   const pair = (a: string, b: string) => `## 图\n\n![旧](${a}) → ![新](${b})\n`;
   const pairBlock = (container: HTMLElement) => {
-    const blocks = container.querySelectorAll<HTMLElement>(".media-compare");
+    const blocks = container.querySelectorAll<HTMLElement>(
+      '[data-slot="media-compare"]',
+    );
     expect(blocks).toHaveLength(1);
     return blocks[0];
   };
@@ -2473,7 +2528,10 @@ describe("an author's image pair in the spec comparison (T-767)", () => {
     const block = pairBlock(container);
     expect(block.classList.contains("spec-ins-block")).toBe(true);
     expect(srcs(block)).toEqual([IMG_A, IMG_D]);
-    expect(texts(container, ".media-compare-label-name")).toEqual(["旧", "新"]);
+    expect(texts(container, '[data-slot="compare-label-name"]')).toEqual([
+      "旧",
+      "新",
+    ]);
   });
 
   it("marks it changed when its first image was swapped", async () => {

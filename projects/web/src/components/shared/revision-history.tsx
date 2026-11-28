@@ -12,6 +12,13 @@ import {
 } from "@orz/ui/components/popover";
 import { Timestamp } from "@orz/ui/components/timestamp";
 import { Toggle } from "@orz/ui/components/toggle";
+import {
+  LazyMultiFileDiff,
+  PIERRE_HIGHLIGHTER,
+  PIERRE_THEME_TYPE,
+  redrawOnRemount,
+  useSyntaxTheme,
+} from "@orz/ui-code";
 import { hashKey, useQuery } from "@tanstack/react-query";
 import type { Revision, RevisionPage } from "@todou/shared";
 import { WrapTextIcon } from "lucide-react";
@@ -21,13 +28,6 @@ import {
   LoadFailure,
   RefreshFailure,
 } from "@/components/shared/load-failure.tsx";
-import {
-  ChunkMultiFileDiff,
-  PIERRE_HIGHLIGHTER,
-  PIERRE_THEME_TYPE,
-  redrawOnRemount,
-  useSyntaxTheme,
-} from "@/components/shared/pierre.tsx";
 import { UserChip } from "@/components/shared/user-chip.tsx";
 import { useReadFailure } from "@/lib/use-read-failure.ts";
 
@@ -277,7 +277,7 @@ function RevisionDiff({
   );
   return (
     <div className="max-h-[70vh] overflow-auto rounded-md">
-      <ChunkMultiFileDiff
+      <LazyMultiFileDiff
         fallback={
           <p className="py-8 text-center text-sm text-muted-foreground">
             Loading diff…

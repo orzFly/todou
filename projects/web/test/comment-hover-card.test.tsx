@@ -498,7 +498,9 @@ describe("comment hover card (T-371)", () => {
     );
 
     await waitFor(() => {
-      expect(view.container.querySelector("section")).not.toBeNull();
+      expect(
+        view.container.querySelector('[data-slot="content-frame"]'),
+      ).not.toBeNull();
     });
     expect(view.container.querySelector("img")).toBeNull();
   });

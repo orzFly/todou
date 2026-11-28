@@ -11,6 +11,7 @@ import {
   DropdownMenuTrigger,
 } from "@orz/ui/components/dropdown-menu";
 import { copyToClipboard } from "@orz/ui/lib/clipboard";
+import { rehypeSourceLines } from "@orz/ui-markdown/lib/rehype-source-lines";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { can } from "@todou/shared";
@@ -24,35 +25,36 @@ import {
   TextQuoteIcon,
 } from "lucide-react";
 import {
-  type ComponentProps,
   type ReactNode,
   type RefObject,
   useMemo,
   useRef,
   useState,
 } from "react";
-import type Markdown from "react-markdown";
 import { projectQuery, projectsQuery } from "@/api/queries.ts";
 import { useProjectOrder } from "@/api/useProjectOrder.ts";
+import type { MarkdownHost } from "@/components/shared/markdown-view.tsx";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
 import { ProjectRow } from "@/components/shared/project-row.tsx";
 import { useQuoteReply } from "@/components/timeline/quote-reply.tsx";
 import { matchProject } from "@/lib/project-match.ts";
 import { sourceLines } from "@/lib/quote-markdown.ts";
 import { selectedSourceRange } from "@/lib/quote-selection.ts";
-import { rehypeSourceLines } from "@/lib/rehype-source-lines.ts";
 import { commentAnchor } from "@/lib/timeline-anchors.ts";
 import { useProjectRefs } from "@/lib/use-project-refs.ts";
 
 /**
  * What stamps a rendered body with the source lines Quote reply maps a
- * selection back to. Module-level because `MarkdownView` hands this straight
- * to react-markdown, where a fresh array rebuilds the very text nodes a live
- * selection lives in (T-60).
+ * selection back to: the body's own, never an embedded file's. Module-level
+ * because a fresh plugin reparses the document (T-60).
  */
-export const QUOTE_REHYPE_PLUGINS: ComponentProps<
-  typeof Markdown
->["rehypePlugins"] = [rehypeSourceLines];
+export const QUOTE_HOST: MarkdownHost = {
+  passes: {
+    name: "quote-source-lines",
+    inherited: false,
+    rehypePlugins: [rehypeSourceLines],
+  },
+};
 
 /** Where the quote comes from, whichever project the new card is filed in. */
 type QuoteSource = {
