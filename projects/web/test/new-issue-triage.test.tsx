@@ -1465,6 +1465,29 @@ describe("the new-issue page's staged files", () => {
   });
 });
 
+describe("the new-issue page's order on a phone (T-800)", () => {
+  it("puts the fields between the description and the buttons, once", async () => {
+    const { container } = renderAs("admin");
+    const status = await screen.findByRole("heading", { name: "Status" });
+    const description = screen.getByLabelText("Description");
+    const create = screen.getByRole("button", { name: /Create/ });
+    const follows = (a: Node, b: Node) =>
+      (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    // In the DOM in reading order, which is the order below `lg`: the
+    // description, the fields filled in on the way down, then the button.
+    expect(follows(description, status)).toBe(true);
+    expect(follows(status, create)).toBe(true);
+    expect(
+      container.querySelectorAll('[data-sidebar-section="status"]'),
+    ).toHaveLength(1);
+    // The button sits outside the form and still submits it.
+    expect(create.closest("form")).toBeNull();
+    expect(create.getAttribute("form")).toBe(
+      container.querySelector("form")?.id,
+    );
+  });
+});
+
 describe("the new-issue page without a title (T-785)", () => {
   afterEach(() => {
     vi.restoreAllMocks();
@@ -1479,10 +1502,10 @@ describe("the new-issue page without a title (T-785)", () => {
       .mockResolvedValue({ id: 1, number: 12, body: "" } as Issue);
     const { container } = renderAs("admin");
     const title = (await screen.findByLabelText("Title")) as HTMLInputElement;
-    expect(title.required).toBe(false);
-    expect(submit().disabled).toBe(true);
+    expect(title.getAttribute("aria-required")).toBe("false");
     cmSetValue(container, "the potatoes sprouted");
-    await waitFor(() => expect(submit().disabled).toBe(false));
+    await waitFor(() => expect(cmGetValue(container)).toContain("sprouted"));
+    expect(submit().disabled).toBe(false);
     submit().click();
     await waitFor(() => expect(createIssue).toHaveBeenCalled());
     expect(createIssue.mock.calls[0]?.[1]).toMatchObject({
@@ -1491,14 +1514,36 @@ describe("the new-issue page without a title (T-785)", () => {
     });
   });
 
-  it("holds the button until there is a title where the project requires one", async () => {
+  it("says a title is missing when there is neither, and sends nothing", async () => {
+    const createIssue = vi.spyOn(api, "createIssue");
+    renderAs("admin");
+    const title = (await screen.findByLabelText("Title")) as HTMLInputElement;
+    // Pressable, so the press can say why (T-800).
+    expect(submit().disabled).toBe(false);
+    submit().click();
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe("Add a title.");
+    expect(createIssue).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(title);
+    expect(title.getAttribute("aria-invalid")).toBe("true");
+    expect(title.getAttribute("aria-describedby")).toBe(alert.id);
+    fireEvent.change(title, { target: { value: "Dig up the potatoes" } });
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(title.getAttribute("aria-invalid")).toBe("false");
+  });
+
+  it("asks for the title the project requires, body or not", async () => {
+    const createIssue = vi.spyOn(api, "createIssue");
     const { container } = renderAs("admin", { require_title: true });
     const title = (await screen.findByLabelText("Title")) as HTMLInputElement;
-    expect(title.required).toBe(true);
+    // No native `required`: the browser's own bubble would answer the press
+    // before the form could.
+    expect(title.required).toBe(false);
+    expect(title.getAttribute("aria-required")).toBe("true");
     cmSetValue(container, "the potatoes sprouted");
     await waitFor(() => expect(cmGetValue(container)).toContain("sprouted"));
-    expect(submit().disabled).toBe(true);
-    fireEvent.change(title, { target: { value: "Dig up the potatoes" } });
-    await waitFor(() => expect(submit().disabled).toBe(false));
+    submit().click();
+    expect((await screen.findByRole("alert")).textContent).toBe("Add a title.");
+    expect(createIssue).not.toHaveBeenCalled();
   });
 });

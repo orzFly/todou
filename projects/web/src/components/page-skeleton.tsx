@@ -15,12 +15,13 @@ export type PageSkeletonKind =
   | "projects"
   | "inbox"
   | "muted"
-  | "trash";
+  | "trash"
+  | "new-issue";
 
 /**
  * What a route gets when it declares nothing: a title bar over bordered
- * blocks, which is what the settings pages, the new-issue form and the
- * project overview all look like.
+ * blocks, which is what the settings pages and the project overview look
+ * like.
  */
 const DEFAULT_KIND: PageSkeletonKind = "sections";
 
@@ -46,6 +47,8 @@ export function PageSkeleton({ kind }: { kind: PageSkeletonKind }) {
       return <MutedSkeleton />;
     case "trash":
       return <TrashSkeleton />;
+    case "new-issue":
+      return <NewIssueSkeleton />;
   }
 }
 
@@ -542,6 +545,40 @@ const SECTIONS: SkeletonLine[] = [
   { id: "s2", width: "w-1/2" },
   { id: "s3", width: "w-3/4" },
 ];
+
+/**
+ * The new-issue form: its title, the Title field, the Description box, and
+ * from `lg` up the details beside them — the shape the form arrives in.
+ */
+function NewIssueSkeleton() {
+  return (
+    <div
+      className="grid gap-x-6 gap-y-4 lg:grid-cols-[1fr_240px]"
+      data-testid="page-skeleton"
+      data-kind="new-issue"
+    >
+      <div className="min-w-0 space-y-4">
+        <Skeleton className="h-7 w-32" />
+        <div className="space-y-2">
+          <Skeleton className="h-4 w-12" />
+          <Skeleton className="h-9 w-full" />
+        </div>
+        <div className="space-y-2">
+          <Skeleton className="h-4 w-20" />
+          <Skeleton className="h-56 w-full" />
+        </div>
+      </div>
+      <div className="space-y-4 max-lg:hidden">
+        {SIDEBAR_FIELDS.map((field) => (
+          <div key={field.id} className="space-y-2">
+            <Skeleton className="h-3 w-16" />
+            <Skeleton className={cn("h-4", field.width)} />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 function SectionsSkeleton() {
   return (

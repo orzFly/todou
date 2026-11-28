@@ -88,6 +88,10 @@ export function pickDefaultStatus(statuses: Status[]): Status | undefined {
  * `MarkdownEditor` reads `initialValue` once at mount and the quoted text
  * arrives from the network: the form may not mount before it is here.
  */
+/** The form the button row submits from outside it. */
+const FORM_ID = "new-issue-form";
+const TITLE_ERROR_ID = "new-issue-title-error";
+
 export function NewIssuePage() {
   const { slug } = useParams({ from: "/authed/projects/$slug/issues/new" });
   const search = useSearch({ from: "/authed/projects/$slug/issues/new" });
@@ -105,7 +109,7 @@ export function NewIssuePage() {
 
   if (quotedIssue === undefined) return <NewIssueForm slug={slug} />;
   const source = quotedComment === undefined ? issue : comment;
-  if (source.isLoading) return <PageSkeleton kind="sections" />;
+  if (source.isLoading) return <PageSkeleton kind="new-issue" />;
 
   const quoted = source.data ?? null;
   const address = `${window.location.origin}/projects/${from}/issues/${quotedIssue}`;
@@ -165,6 +169,10 @@ function NewIssueForm({
   const registry = useCommandRegistry(slug, "new-issue");
 
   const [title, setTitle] = useState("");
+  // Set by a press of Create issue that the title cannot carry; any typing in
+  // the title clears it.
+  const [titleMissing, setTitleMissing] = useState(false);
+  const titleInput = useRef<HTMLInputElement>(null);
   const editor = useRef<MarkdownEditorHandle>(null);
   // Seeded rather than left empty: the live command parsing reads `draft`,
   // and submitting re-reads the editor anyway, so this only governs what the
@@ -254,7 +262,14 @@ function NewIssueForm({
 
   async function submit() {
     const trimmedTitle = title.trim();
-    if (submitting || !canSubmit) return;
+    if (submitting) return;
+    if (!canSubmit) {
+      // Pressable while the title is missing, so the press can say what is
+      // missing under the field it is missing from (T-800). Nothing is sent.
+      setTitleMissing(true);
+      titleInput.current?.focus();
+      return;
+    }
     // Re-parsed from the document rather than from the onChange mirror: the
     // text at submit time is what gets executed.
     const raw = editor.current?.getValue() ?? "";
@@ -376,29 +391,146 @@ function NewIssueForm({
     }
   }
 
+  const sidebar = (
+    <>
+      {canTriage && (
+        <>
+          <SidebarSection name="status" title="Status">
+            {shownStatus && (
+              <StatusMenu
+                status={shownStatus}
+                statuses={statuses.data}
+                onStatus={(s) => setStatusId(String(s.id))}
+                trigger={
+                  <FieldValue>
+                    <StatusPill status={shownStatus} />
+                  </FieldValue>
+                }
+              />
+            )}
+          </SidebarSection>
+
+          <SidebarSection name="labels" title="Labels">
+            <LabelPicker
+              allLabels={labels.data}
+              selected={labels.data.filter((label) =>
+                labelIds.includes(label.id),
+              )}
+              onToggle={(label) =>
+                setLabelIds((prev) =>
+                  prev.includes(label.id)
+                    ? prev.filter((id) => id !== label.id)
+                    : [...prev, label.id],
+                )
+              }
+              onCreate={canCreateLabels ? createLabel : undefined}
+              trigger={
+                <FieldValue empty={labelIds.length === 0}>
+                  <LabelChips
+                    labels={labels.data.filter((label) =>
+                      labelIds.includes(label.id),
+                    )}
+                  />
+                </FieldValue>
+              }
+            />
+          </SidebarSection>
+
+          <SidebarSection name="assignees" title="Assignees">
+            <AssigneePicker
+              members={members.data}
+              selectedIds={assigneeIds}
+              onToggle={(userId) =>
+                setAssigneeIds((prev) =>
+                  prev.includes(userId)
+                    ? prev.filter((id) => id !== userId)
+                    : [...prev, userId],
+                )
+              }
+              trigger={
+                <FieldValue empty={assigneeIds.length === 0}>
+                  <span className="flex flex-wrap gap-x-2 gap-y-1">
+                    {members.data
+                      .filter((member) => assigneeIds.includes(member.user.id))
+                      .map((member) => (
+                        // Unlinked: a link inside the button that opens
+                        // the picker would be a control in a control.
+                        <UserChip
+                          key={member.user.id}
+                          user={member.user}
+                          link={false}
+                        />
+                      ))}
+                  </span>
+                </FieldValue>
+              }
+            />
+          </SidebarSection>
+        </>
+      )}
+
+      {canBlock && (
+        <StagedBlockSections
+          slug={slug}
+          blocks={blocks}
+          disabled={submitting}
+        />
+      )}
+
+      <SidebarSection name="notifications" title="Notifications">
+        <MuteControl slug={slug} mode={mute} onPick={setMute} />
+      </SidebarSection>
+    </>
+  );
+
   return (
+    // One grid, so each part is in the DOM once: from `lg` up the details
+    // stand beside the form and its buttons; below it they come between the
+    // description and the buttons, where they are filled in on the way to
+    // Create issue rather than after it.
     <div
-      className={cn("grid gap-6", showSidebar && "lg:grid-cols-[1fr_240px]")}
+      className={cn(
+        "grid gap-x-6 gap-y-4",
+        showSidebar && "lg:grid-cols-[1fr_240px] lg:grid-rows-[auto_1fr]",
+      )}
       inert={submitting}
     >
       <form
-        className="min-w-0 space-y-4"
+        id={FORM_ID}
+        className="min-w-0 space-y-4 lg:col-start-1 lg:row-start-1"
         onSubmit={(e) => {
           e.preventDefault();
           void submit();
         }}
       >
-        <h1 className="text-2xl font-semibold">New issue</h1>
+        <h1 className="text-xl font-semibold">New issue</h1>
         <div className="space-y-2">
           <Label htmlFor="new-issue-title">Title</Label>
+          {/* No `required`: the browser's own bubble would answer the press
+              before the form could, and say less than the line below. */}
           <Input
+            ref={titleInput}
             id="new-issue-title"
             value={title}
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={(e) => {
+              setTitle(e.target.value);
+              setTitleMissing(false);
+            }}
             placeholder="Dig up the potatoes"
-            required={requireTitle}
+            aria-required={requireTitle}
+            aria-invalid={titleMissing}
+            aria-describedby={titleMissing ? TITLE_ERROR_ID : undefined}
             autoFocus
           />
+          {titleMissing && (
+            <p
+              id={TITLE_ERROR_ID}
+              role="alert"
+              className="text-ui-sm text-destructive"
+            >
+              Add a title.
+            </p>
+          )}
         </div>
         <div className="space-y-2">
           {/* A contenteditable is not a labelable element, so the caption
@@ -433,135 +565,49 @@ function NewIssueForm({
             disabled={submitting}
           />
         </div>
-        <div className="flex justify-end gap-2">
-          <div className="mr-auto flex items-center gap-1">
-            <StagedFileUploadButton
-              onFiles={staging.stage}
-              disabled={submitting}
-              label="Attach files"
-            />
-            <EditorShortcutsHelp />
-          </div>
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={() => {
-              // Cancel is still a guarded departure. Keep every staged item
-              // intact until the reader actually chooses to discard it.
-              navigate({ to: "/projects/$slug", params: { slug }, search: {} });
-            }}
-          >
-            Cancel
-          </Button>
-          <Button
-            type="submit"
-            disabled={submitting || !canSubmit || broken.length > 0}
-          >
-            {newIssueSubmitLabel({
-              submitting,
-              broken: broken.length,
-              summaries: parsed?.summaries ?? [],
-            })}
-          </Button>
-        </div>
       </form>
 
       {showSidebar && (
         // A grid item floors at min-content, so without `min-w-0` the Labels
         // chips never shrink; and unlike issue-detail's sidebar there is no
-        // `lg:overflow-y-auto` here to clip them — they paint over the form.
-        <aside className="min-w-0 space-y-3 text-ui">
-          {canTriage && (
-            <>
-              <SidebarSection name="status" title="Status">
-                {shownStatus && (
-                  <StatusMenu
-                    status={shownStatus}
-                    statuses={statuses.data}
-                    onStatus={(s) => setStatusId(String(s.id))}
-                    trigger={
-                      <FieldValue>
-                        <StatusPill status={shownStatus} />
-                      </FieldValue>
-                    }
-                  />
-                )}
-              </SidebarSection>
-
-              <SidebarSection name="labels" title="Labels">
-                <LabelPicker
-                  allLabels={labels.data}
-                  selected={labels.data.filter((label) =>
-                    labelIds.includes(label.id),
-                  )}
-                  onToggle={(label) =>
-                    setLabelIds((prev) =>
-                      prev.includes(label.id)
-                        ? prev.filter((id) => id !== label.id)
-                        : [...prev, label.id],
-                    )
-                  }
-                  onCreate={canCreateLabels ? createLabel : undefined}
-                  trigger={
-                    <FieldValue empty={labelIds.length === 0}>
-                      <LabelChips
-                        labels={labels.data.filter((label) =>
-                          labelIds.includes(label.id),
-                        )}
-                      />
-                    </FieldValue>
-                  }
-                />
-              </SidebarSection>
-
-              <SidebarSection name="assignees" title="Assignees">
-                <AssigneePicker
-                  members={members.data}
-                  selectedIds={assigneeIds}
-                  onToggle={(userId) =>
-                    setAssigneeIds((prev) =>
-                      prev.includes(userId)
-                        ? prev.filter((id) => id !== userId)
-                        : [...prev, userId],
-                    )
-                  }
-                  trigger={
-                    <FieldValue empty={assigneeIds.length === 0}>
-                      <span className="flex flex-wrap gap-x-2 gap-y-1">
-                        {members.data
-                          .filter((member) =>
-                            assigneeIds.includes(member.user.id),
-                          )
-                          .map((member) => (
-                            // Unlinked: a link inside the button that opens
-                            // the picker would be a control in a control.
-                            <UserChip
-                              key={member.user.id}
-                              user={member.user}
-                              link={false}
-                            />
-                          ))}
-                      </span>
-                    </FieldValue>
-                  }
-                />
-              </SidebarSection>
-            </>
-          )}
-
-          {canBlock && (
-            <StagedBlockSections
-              slug={slug}
-              blocks={blocks}
-              disabled={submitting}
-            />
-          )}
-
-          <SidebarSection name="notifications" title="Notifications">
-            <MuteControl slug={slug} mode={mute} onPick={setMute} />
-          </SidebarSection>
+        // `overflow-y-auto` here to clip them — they paint over the form.
+        <aside className="min-w-0 space-y-3 text-ui lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          {sidebar}
         </aside>
       )}
+
+      <div className="flex justify-end gap-2 self-start lg:col-start-1 lg:row-start-2">
+        <div className="mr-auto flex items-center gap-1">
+          <StagedFileUploadButton
+            onFiles={staging.stage}
+            disabled={submitting}
+            label="Attach files"
+          />
+          <EditorShortcutsHelp />
+        </div>
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={() => {
+            // Cancel is still a guarded departure. Keep every staged item
+            // intact until the reader actually chooses to discard it.
+            navigate({ to: "/projects/$slug", params: { slug }, search: {} });
+          }}
+        >
+          Cancel
+        </Button>
+        <Button
+          type="submit"
+          form={FORM_ID}
+          disabled={submitting || broken.length > 0}
+        >
+          {newIssueSubmitLabel({
+            submitting,
+            broken: broken.length,
+            summaries: parsed?.summaries ?? [],
+          })}
+        </Button>
+      </div>
     </div>
   );
 }
