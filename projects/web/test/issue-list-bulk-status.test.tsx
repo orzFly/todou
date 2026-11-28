@@ -35,7 +35,12 @@ import { testQueryClient } from "./render.tsx";
 
 vi.mock("sonner", async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
+  // Callable too: a bulk move says what it did with a plain `toast()` (T-797).
+  toast: Object.assign(vi.fn(), {
+    success: vi.fn(),
+    error: vi.fn(),
+    warning: vi.fn(),
+  }),
 }));
 const { toast } = await import("sonner");
 

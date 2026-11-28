@@ -29,7 +29,7 @@ import { BulkLabelMenu } from "@/components/issue/bulk-label-menu.tsx";
 import {
   BulkStatusItems,
   BulkStatusMenu,
-  useBulkIssueStatus,
+  useMoveSelection,
 } from "@/components/issue/bulk-status-menu.tsx";
 import { useSelectedRows } from "@/lib/use-selected-rows.ts";
 
@@ -116,7 +116,7 @@ function BulkOverflowMenu({
   // teardown drops focus to the body, and the picker reads that as a focus
   // leaving it and closes again.
   const pending = useRef<"labels" | "assignees" | null>(null);
-  const move = useBulkIssueStatus(slug, issueNumbers, onMoved);
+  const move = useMoveSelection(slug, issueNumbers, onMoved);
   // Never clicked: it only gives the pickers a place to hang from. Over the
   // menu button, so they open where the menu did.
   const anchor = (
