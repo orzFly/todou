@@ -44,6 +44,8 @@ export type PageCard = {
   items?: TimelineItem[];
   /** What `/questions` answers. */
   questions?: unknown;
+  /** The card is not there for this reader: its read answers 404. */
+  missing?: boolean;
 };
 
 export const ISSUE_ID = 4207;
@@ -116,7 +118,14 @@ function stubPage(card: PageCard) {
         total_count: items.length,
       });
     }
-    if (/\/issues\/7$/.test(url)) return json(pageIssue(card));
+    if (/\/issues\/7$/.test(url)) {
+      return card.missing
+        ? new Response(JSON.stringify({ error: "not_found" }), {
+            status: 404,
+            headers: { "content-type": "application/json" },
+          })
+        : json(pageIssue(card));
+    }
     if (url.endsWith("/labels") || url.endsWith("/statuses")) return json([]);
     if (url.endsWith("/members")) {
       return json(
