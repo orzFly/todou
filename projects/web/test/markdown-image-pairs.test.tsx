@@ -3,7 +3,7 @@ import type { Attachment } from "@todou/shared";
 import { describe, expect, it } from "vitest";
 import { attachmentsQuery } from "../src/api/attachments.ts";
 import { MarkdownView } from "../src/components/shared/markdown-view.tsx";
-import { CompareLabelsContext } from "../src/components/shared/media-compare.tsx";
+import { AnnotatedMarkdown } from "../src/components/spec/annotated-markdown.tsx";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
 const uploader = {
@@ -43,7 +43,7 @@ function renderMarkdown(body: string, issueNumber?: number) {
 }
 
 const labels = (root: ParentNode) =>
-  [...root.querySelectorAll(".media-compare-label-name")].map(
+  [...root.querySelectorAll('[data-slot="compare-label-name"]')].map(
     (el) => el.textContent,
   );
 
@@ -53,7 +53,7 @@ describe("an author's image pair (T-767)", () => {
   it("renders as one comparison in a paragraph that is a div, labelled by its alts", async () => {
     const view = renderMarkdown(PAIR, 1);
     const block = await waitFor(() => {
-      const el = view.container.querySelector(".media-compare");
+      const el = view.container.querySelector('[data-slot="media-compare"]');
       if (el === null) throw new Error("not rendered yet");
       return el;
     });
@@ -76,51 +76,39 @@ describe("an author's image pair (T-767)", () => {
     await waitFor(() => {
       expect(view.container.querySelectorAll("img")).toHaveLength(2);
     });
-    expect(view.container.querySelector(".media-compare")).toBeNull();
+    expect(
+      view.container.querySelector('[data-slot="media-compare"]'),
+    ).toBeNull();
     expect(view.container.textContent).toContain("→");
   });
 
   it("keeps its alts on a page whose comparisons are versions", async () => {
-    const swap = `![old](${FILES[3].url})`;
     const client = testQueryClient();
     client.setQueryData(attachmentsQuery("p", 1).queryKey, FILES);
-    // The swap as rehype-decorations leaves it: the new image carrying the old one's address.
+    // The spec view compares v2 with v5: the lone image was replaced, which
+    // the review draws as a comparison tagged with the two versions.
     const view = renderWithProviders(
-      <CompareLabelsContext.Provider value={{ before: "v2", after: "v5" }}>
-        <MarkdownView
-          slug="p"
-          issueNumber={1}
-          rehypePlugins={[markSwap(FILES[2].url)]}
-        >
-          {`${PAIR}\n${swap}\n`}
-        </MarkdownView>
-      </CompareLabelsContext.Provider>,
+      <AnnotatedMarkdown
+        slug="p"
+        issueNumber={1}
+        body={`${PAIR}\n![new](${FILES[3].url})\n`}
+        baselineBody={`${PAIR}\n![old](${FILES[2].url})\n`}
+        compareLabels={VERSIONS}
+        annotations={[]}
+        onStage={() => {}}
+        onEditDraft={() => {}}
+        onRemoveDraft={() => {}}
+        onResolve={() => {}}
+      />,
       client,
     );
     await waitFor(() => {
-      expect(view.container.querySelectorAll(".media-compare")).toHaveLength(2);
+      expect(
+        view.container.querySelectorAll('[data-slot="media-compare"]'),
+      ).toHaveLength(2);
     });
     expect(labels(view.container)).toEqual(["master", "T-767", "v2", "v5"]);
   });
 });
 
-/** A stand-in for the spec diff: every lone image becomes a swap of `old`. */
-function markSwap(old: string) {
-  return () =>
-    (tree: import("hast").Root): void => {
-      const visit = (node: import("hast").Root | import("hast").Element) => {
-        for (const child of node.children) {
-          if (child.type !== "element") continue;
-          if (
-            child.tagName === "img" &&
-            child.properties.dataComparePair === undefined
-          ) {
-            child.properties.dataSwapSrc = old;
-            child.properties.dataSwapAlt = "old";
-          }
-          visit(child);
-        }
-      };
-      visit(tree);
-    };
-}
+const VERSIONS = { before: "v2", after: "v5" };

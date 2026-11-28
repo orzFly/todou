@@ -1,17 +1,21 @@
-import { QueryClientProvider } from "@tanstack/react-query";
-import { render, waitFor } from "@testing-library/react";
+import { rehypeSourceLines } from "@orz/ui-markdown/lib/rehype-source-lines";
+import { waitFor } from "@testing-library/react";
 import type { ComponentProps } from "react";
-import Markdown from "react-markdown";
 import { describe, expect, it, vi } from "vitest";
-import { MarkdownView } from "../src/components/shared/markdown-view.tsx";
+import { QUOTE_HOST } from "../src/components/issue/entry-actions-menu.tsx";
+import {
+  type MarkdownHost,
+  MarkdownView,
+} from "../src/components/shared/markdown-view.tsx";
 import {
   NO_DECORATIONS,
   rehypeDecorations,
 } from "../src/lib/rehype-decorations.ts";
-import { rehypeExpandDetails } from "../src/lib/rehype-details.ts";
-import { rehypeFoldUnchanged } from "../src/lib/rehype-fold-unchanged.ts";
-import { rehypeSourceLines } from "../src/lib/rehype-source-lines.ts";
-import { renderWithProviders, testQueryClient } from "./render.tsx";
+import {
+  rehypeExpandDetails,
+  rehypeFoldUnchanged,
+} from "../src/lib/rehype-fold-unchanged.ts";
+import { renderWithProviders } from "./render.tsx";
 
 vi.mock("@pierre/diffs/react", () => ({
   CodeView: ({ items }: { items: Array<{ file: { contents: string } }> }) => (
@@ -22,43 +26,47 @@ vi.mock("@pierre/diffs/react", () => ({
   MultiFileDiff: () => null,
 }));
 
-type RehypePlugins = ComponentProps<typeof Markdown>["rehypePlugins"];
-
 /** Everything a surface configures, bar the body it is handed. */
 type Surface = Omit<ComponentProps<typeof MarkdownView>, "children">;
 
 /** What the spec review view stacks on top, with nothing marked to review. */
-const SPEC_PLUGINS: RehypePlugins = [
-  rehypeSourceLines,
-  [rehypeDecorations, NO_DECORATIONS],
-  [rehypeExpandDetails, { changedRanges: [], annotationRanges: [] }],
-  [
-    rehypeFoldUnchanged,
-    {
-      changedRanges: [],
-      annotationRanges: [],
-      expanded: new Set<string>(),
-      keepHeading: true,
-    },
-  ],
-];
-
-const STAMPED: RehypePlugins = [rehypeSourceLines];
+const SPEC_HOST: MarkdownHost = {
+  passes: {
+    name: "spec-passes",
+    inherited: false,
+    rehypePlugins: [
+      rehypeSourceLines,
+      [rehypeDecorations, NO_DECORATIONS],
+      [rehypeExpandDetails, { changedRanges: [], annotationRanges: [] }],
+      [
+        rehypeFoldUnchanged,
+        {
+          changedRanges: [],
+          annotationRanges: [],
+          expanded: new Set<string>(),
+          keepHeading: true,
+        },
+      ],
+    ],
+  },
+};
 
 /**
  * Every prop combination the product mounts `MarkdownView` under. The
  * whitelist is one list and cannot be one of these surfaces' business, so a
- * difference between two rows here is a bug wherever it appears.
+ * difference between two rows here is a bug wherever it appears. A document
+ * a card embeds is drawn by orz's markdown renderer with the host's plugins
+ * that are inherited; it is the `document` row with no host.
  */
 const SURFACES: Array<[string, Surface]> = [
-  ["issue body", { slug: "demo", issueNumber: 7, rehypePlugins: STAMPED }],
-  ["comment", { slug: "demo", issueNumber: 7, rehypePlugins: STAMPED }],
+  ["issue body", { slug: "demo", issueNumber: 7, host: QUOTE_HOST }],
+  ["comment", { slug: "demo", issueNumber: 7, host: QUOTE_HOST }],
   ["question card", { slug: "demo", issueNumber: 7 }],
   [
     "spec document",
-    { slug: "demo", issueNumber: 7, rehypePlugins: SPEC_PLUGINS },
+    { slug: "demo", issueNumber: 7, host: SPEC_HOST, document: true },
   ],
-  ["document card", { slug: "demo", issueNumber: 7, embedded: true }],
+  ["document card", { slug: "demo", issueNumber: 7, document: true }],
   ["comment hover card", { slug: "demo" }],
 ];
 
@@ -317,7 +325,8 @@ it("builds no element the whitelist does not name", async () => {
     const container = await mount(row.source, {
       slug: "demo",
       issueNumber: 7,
-      rehypePlugins: SPEC_PLUGINS,
+      host: SPEC_HOST,
+      document: true,
     });
     for (const el of container.querySelectorAll(".markdown-body *")) {
       seen.add(el.tagName.toLowerCase());
@@ -327,20 +336,4 @@ it("builds no element the whitelist does not name", async () => {
   // The check is worth nothing if the sources build nothing to begin with.
   expect(seen.has("details")).toBe(true);
   expect(seen.has("summary")).toBe(true);
-});
-
-/**
- * The one third-party contract this renderer's escaping rests on. react-markdown
- * replaces every `raw` node with a text node holding its source; were that to
- * change in an upgrade, raw HTML would start reaching the DOM and every guard
- * above would go on passing, because they are all mounted behind our plugins.
- */
-it("still gets raw HTML as text from react-markdown alone", () => {
-  const { container } = render(
-    <QueryClientProvider client={testQueryClient()}>
-      <Markdown>{"<iframe src=x></iframe>\n"}</Markdown>
-    </QueryClientProvider>,
-  );
-  expect(container.querySelector("iframe")).toBeNull();
-  expect(container.textContent).toContain("<iframe src=x></iframe>");
 });

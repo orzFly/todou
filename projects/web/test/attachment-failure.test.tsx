@@ -1,16 +1,21 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, waitFor } from "@testing-library/react";
+import { useAttachmentViewer } from "@orz/ui-content/attachment";
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
+import { fireEvent, waitFor } from "@testing-library/react";
 import type { Attachment } from "@todou/shared";
 import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { attachmentsQuery } from "../src/api/attachments.ts";
-import { AttachmentDocumentEmbed } from "../src/components/issue/attachment-embed.tsx";
-import { AttachmentViewerDialog } from "../src/components/issue/attachment-viewer.tsx";
+import {
+  attachmentItem,
+  CardAttachmentViewer,
+} from "../src/components/issue/attachment-markdown.tsx";
+import { MarkdownView } from "../src/components/shared/markdown-view.tsx";
+import { renderWithClient, testQueryClient } from "./render.tsx";
 
-/** The failure branches of the two attachment text surfaces: the inline
- * embed (T-376) and the viewer dialog's text pane. Neither had any failure
- * case before — attachment-refs-stored.test.tsx always seeds the text
- * query, so the error path was unobservable. */
+/** The failure branches of the two attachment text surfaces: the card a
+ * body embeds (T-376) and the viewer's text pane, both reading the text
+ * through todou's cache. attachment-refs-stored.test.tsx always seeds the
+ * text query, so the error path is unobservable there. */
 
 vi.mock("@pierre/diffs/react", () => ({
   CodeView: ({ items }: { items: Array<{ file: { contents: string } }> }) => (
@@ -40,13 +45,29 @@ const doc: Attachment = {
   aliases: [],
 };
 
-const client = () =>
-  new QueryClient({ defaultOptions: { queries: { retry: false } } });
+const client = testQueryClient;
 
 function mount(ui: ReactElement, queries: QueryClient) {
   queries.setQueryData(attachmentsQuery("a", 7).queryKey, [doc]);
-  return render(
-    <QueryClientProvider client={queries}>{ui}</QueryClientProvider>,
+  return renderWithClient(
+    <CardAttachmentViewer slug="a" issueNumber={7}>
+      {ui}
+    </CardAttachmentViewer>,
+    queries,
+  );
+}
+
+/** Opens the page's viewer on `doc`, as a click on its link would. */
+function OpenDoc() {
+  const viewer = useAttachmentViewer();
+  const queryClient = useQueryClient();
+  return (
+    <button
+      type="button"
+      onClick={() => viewer?.show(attachmentItem(doc, queryClient))}
+    >
+      open
+    </button>
   );
 }
 
@@ -81,17 +102,13 @@ describe("the embedded document when its text fails to load (T-376)", () => {
   it("retries the text query alone and renders the document", async () => {
     const { gets, succeed } = textFetch("hello from notes.txt\n");
     const view = mount(
-      <AttachmentDocumentEmbed
-        slug="a"
-        issueNumber={7}
-        attachmentId={1}
-        href={doc.url}
-        fallbackName="notes.txt"
-      />,
+      <MarkdownView slug="a" issueNumber={7}>
+        {`![notes.txt](${doc.url})`}
+      </MarkdownView>,
       client(),
     );
 
-    expect(await view.findByText(/Failed to load: /)).toBeTruthy();
+    expect(await view.findByText(/download failed \(HTTP 500\)/)).toBeTruthy();
     expect(view.container.textContent).not.toContain("hello from notes.txt");
     succeed();
     fireEvent.click(view.getByRole("button", { name: "Retry" }));
@@ -105,28 +122,10 @@ describe("the embedded document when its text fails to load (T-376)", () => {
 describe("the attachment viewer's text pane when loading fails (T-376)", () => {
   it("retries and shows the document", async () => {
     const { gets, succeed } = textFetch("viewer text\n");
-    const view = mount(
-      <AttachmentViewerDialog
-        state={{
-          items: [
-            {
-              filename: "notes.txt",
-              url: doc.url,
-              content_type: "text/plain",
-              size: 26,
-            },
-          ],
-          index: 0,
-        }}
-        onNavigate={() => {}}
-        onClose={() => {}}
-        slug="a"
-        issueNumber={7}
-      />,
-      client(),
-    );
+    const view = mount(<OpenDoc />, client());
+    fireEvent.click(view.getByRole("button", { name: "open" }));
 
-    expect(await view.findByText(/Failed to load notes.txt: /)).toBeTruthy();
+    expect(await view.findByText(/download failed \(HTTP 500\)/)).toBeTruthy();
     succeed();
     fireEvent.click(view.getByRole("button", { name: "Retry" }));
     await waitFor(() =>

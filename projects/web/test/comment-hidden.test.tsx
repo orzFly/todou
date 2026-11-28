@@ -133,6 +133,7 @@ function replyFor(url: string, page: TimelinePage): unknown {
   if (url.endsWith("/api/projects")) return [];
   if (url.includes("/labels") || url.includes("/statuses")) return [];
   if (url.includes("/members")) return [];
+  if (url.includes("/attachments")) return [];
   return ISSUE;
 }
 

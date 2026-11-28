@@ -40,6 +40,15 @@ describe("CONTENT_RENDERERS", () => {
     },
   );
 
+  it("draws a mermaid fence as a diagram, and any other as code", () => {
+    expect(drawnBy(fence("mermaid"), "document")).toEqual(["mermaid"]);
+    expect(drawnBy(fence("ts"), "document")).toEqual(["code"]);
+  });
+
+  it.each(["diff", "patch"])("draws a fence tagged %s as a patch", (lang) => {
+    expect(drawnBy(fence(lang), "document")).toEqual(["patch"]);
+  });
+
   it("draws a .log file in the viewer as a log", () => {
     expect(drawnBy(file("build.log", "text/plain"), "viewer")).toEqual(["log"]);
   });

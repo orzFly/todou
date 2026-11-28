@@ -347,13 +347,11 @@ describe("T-405 structural deletions in the rendered document", () => {
       expect(rendered).not.toBeNull();
       if (rendered === null)
         throw new Error("annotated markdown did not mount");
-      expect(
-        rendered.querySelector("section.spec-del-structure"),
-      ).not.toBeNull();
+      expect(rendered.querySelector(".spec-del-structure")).not.toBeNull();
       return rendered;
     });
     const link = container.querySelector<HTMLAnchorElement>(
-      'section.spec-del-structure a[href$="note.md"]',
+      '.spec-del-structure a[href$="note.md"]',
     );
     expect(link).not.toBeNull();
     const text = link?.firstChild ?? null;

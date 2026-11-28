@@ -412,11 +412,11 @@ describe("```diff fences (T-528)", () => {
     await waitFor(() =>
       expect(document.querySelector("[data-file]")).not.toBeNull(),
     );
-    const frame = document.querySelector(".fence-frame");
+    const frame = document.querySelector('[data-slot="fence-frame"]');
     expect(frame?.querySelector("[data-file]")).not.toBeNull();
-    expect(frame?.querySelector(".fence-tools")?.textContent).toContain(
-      "patch",
-    );
+    expect(
+      frame?.querySelector('[data-slot="fence-tools"]')?.textContent,
+    ).toContain("patch");
     expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
   });
 });

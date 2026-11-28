@@ -13,7 +13,7 @@ import { api } from "@/api/queries.ts";
 import { invalidateSearchRefQueries } from "@/api/search-refs.ts";
 import {
   EntryActionsMenu,
-  QUOTE_REHYPE_PLUGINS,
+  QUOTE_HOST,
 } from "@/components/issue/entry-actions-menu.tsx";
 import {
   StagedFileTray,
@@ -427,7 +427,7 @@ function PlainCommentItem({
               <MarkdownView
                 slug={slug}
                 issueNumber={issueNumber}
-                rehypePlugins={QUOTE_REHYPE_PLUGINS}
+                host={QUOTE_HOST}
               >
                 {comment.body}
               </MarkdownView>

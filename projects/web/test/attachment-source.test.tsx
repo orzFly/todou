@@ -1,6 +1,6 @@
 import type { ContentSource } from "@orz/ui-content";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { renderHook } from "@testing-library/react";
+import { QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { renderHook, waitFor } from "@testing-library/react";
 import type { Attachment } from "@todou/shared";
 import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
@@ -136,9 +136,9 @@ describe("useAttachmentResolver's useSource", () => {
     );
     const { result } = renderHook(
       () => {
-        const resolver = useAttachmentResolver("b", 7);
-        const resolved = resolver.resolve(href) as ContentSource;
-        return { resolved, looked: resolver.useSource?.(href, resolved) };
+        const resolver = useAttachmentResolver("b", 7, `[x](${href})`);
+        const resolved = resolver?.resolve(href) as ContentSource;
+        return { resolved, looked: resolver?.useSource?.(href, resolved) };
       },
       { wrapper },
     );
@@ -203,5 +203,49 @@ describe("useAttachmentResolver's useSource", () => {
       { attachments: [], deleted: [] },
     );
     expect(looked).toBe(resolved);
+  });
+});
+
+describe("useAttachmentResolver's identity", () => {
+  function watch(text: string) {
+    const client = testQueryClient();
+    client.setQueryData(projectsQuery.queryKey, PROJECTS as never);
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    const view = renderHook(
+      () => ({
+        resolver: useAttachmentResolver("b", 7, text),
+        // What the hook saw of the list in the same render, so a resolver
+        // that held is known to have held through the list's arrival.
+        listed: useQuery(attachmentsQuery("b", 7)).data !== undefined,
+      }),
+      { wrapper },
+    );
+    const arrive = (attachments: Attachment[]) =>
+      waitFor(() => {
+        client.setQueryData(attachmentsQuery("b", 7).queryKey, attachments);
+        expect(view.result.current.listed).toBe(true);
+      });
+    return { view, arrive };
+  }
+
+  it("holds while the card's list arrives, for a text of this project's files", async () => {
+    const { view, arrive } = watch(
+      "![](/api/projects/b/attachments/3/download/a.png) and ![](/api/projects/2/attachments/4/download/b.md)",
+    );
+    const before = view.result.current.resolver;
+    await arrive([attachment(3, "a.png", "image/png")]);
+    // A new resolver rebuilds the plugins, and their wrappers remount every
+    // paragraph and image in the document.
+    expect(view.result.current.resolver).toBe(before);
+  });
+
+  it("stops calling another project's address a file once nothing here moved from it", async () => {
+    const href = "/api/projects/c/attachments/99/download/other.md";
+    const { view, arrive } = watch(`![](${href})`);
+    expect(view.result.current.resolver?.resolve(href)).not.toBeNull();
+    await arrive([attachment(3, "a.png", "image/png")]);
+    expect(view.result.current.resolver?.resolve(href)).toBeNull();
   });
 });

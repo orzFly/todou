@@ -2,8 +2,8 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { Attachment } from "@todou/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { attachmentsQuery } from "../src/api/attachments.ts";
+import { CardAttachmentViewer } from "../src/components/issue/attachment-markdown.tsx";
 import { AnnotatedMarkdown } from "../src/components/spec/annotated-markdown.tsx";
-import { resetCompareMode } from "../src/lib/compare-mode.ts";
 import { changedLineRanges } from "../src/lib/spec-changes.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
@@ -14,7 +14,6 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
-  resetCompareMode();
 });
 
 const uploader = {
@@ -48,30 +47,35 @@ async function renderSwaps() {
   const after = `${img(FILES[1])}\n\nBetween.\n\n${img(FILES[3])}\n`;
   const client = testQueryClient();
   client.setQueryData(attachmentsQuery("p", 1).queryKey, FILES);
+  // The spec page's viewer, which the page's comparisons page through.
   const view = renderWithProviders(
-    <AnnotatedMarkdown
-      slug="p"
-      issueNumber={1}
-      body={after}
-      baselineBody={before}
-      annotations={[]}
-      compareLabels={{ before: "v1", after: "v2" }}
-      changedRanges={changedLineRanges(before, after)}
-      onStage={() => {}}
-      onEditDraft={() => {}}
-      onRemoveDraft={() => {}}
-      onResolve={() => {}}
-    />,
+    <CardAttachmentViewer slug="p" issueNumber={1}>
+      <AnnotatedMarkdown
+        slug="p"
+        issueNumber={1}
+        body={after}
+        baselineBody={before}
+        annotations={[]}
+        compareLabels={{ before: "v1", after: "v2" }}
+        changedRanges={changedLineRanges(before, after)}
+        onStage={() => {}}
+        onEditDraft={() => {}}
+        onRemoveDraft={() => {}}
+        onResolve={() => {}}
+      />
+    </CardAttachmentViewer>,
     client,
   );
   const container = await waitFor(() => {
     const el = view.getByTestId("annotated-markdown");
-    if (el.querySelectorAll(".media-compare").length < 2) {
+    if (el.querySelectorAll('[data-slot="media-compare"]').length < 2) {
       throw new Error("not rendered yet");
     }
     return el;
   });
-  return [...container.querySelectorAll<HTMLElement>(".media-compare")];
+  return [
+    ...container.querySelectorAll<HTMLElement>('[data-slot="media-compare"]'),
+  ];
 }
 
 function load(block: HTMLElement, side: string, width: number, height: number) {
@@ -84,23 +88,24 @@ function load(block: HTMLElement, side: string, width: number, height: number) {
   fireEvent.load(image);
 }
 
-const openButton = (block: HTMLElement) =>
-  within(block).getByRole<HTMLButtonElement>("button", {
+/** Each picture of a comparison that can open is the button that opens it. */
+const openButtons = (block: HTMLElement) =>
+  within(block).queryAllByRole<HTMLButtonElement>("button", {
     name: "Open in the viewer",
   });
 
 describe("opening a swapped image in the viewer", () => {
   it("waits for both sizes, and stays off when a side fails", async () => {
     const [block] = await renderSwaps();
-    expect(openButton(block).disabled).toBe(true);
+    expect(openButtons(block)).toHaveLength(0);
     load(block, "before", 720, 400);
-    expect(openButton(block).disabled).toBe(true);
+    expect(openButtons(block)).toHaveLength(0);
     load(block, "after", 720, 460);
-    expect(openButton(block).disabled).toBe(false);
+    await waitFor(() => expect(openButtons(block)).toHaveLength(2));
     const after = block.querySelector('[data-side="after"] img');
     if (after === null) throw new Error("no after image");
     fireEvent.error(after);
-    expect(openButton(block).disabled).toBe(true);
+    await waitFor(() => expect(openButtons(block)).toHaveLength(0));
   });
 
   it("pages through the page's comparisons in document order", async () => {
@@ -109,7 +114,8 @@ describe("opening a swapped image in the viewer", () => {
       load(block, "before", 720, 400);
       load(block, "after", 720, 460);
     }
-    fireEvent.click(openButton(blocks[1]));
+    await waitFor(() => expect(openButtons(blocks[1])).toHaveLength(2));
+    fireEvent.click(openButtons(blocks[1])[1] as HTMLButtonElement);
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByRole("heading").textContent).toBe(
       "menu-v1.png → menu-v2.png",
@@ -119,7 +125,7 @@ describe("opening a swapped image in the viewer", () => {
       within(dialog).getByText("image/png · 3.0 KB → 4.0 KB"),
     ).toBeTruthy();
     fireEvent.click(
-      within(dialog).getByRole("button", { name: "next comparison" }),
+      within(dialog).getByRole("button", { name: "Next comparison" }),
     );
     expect(within(dialog).getByRole("heading").textContent).toBe(
       "login-v1.png → login-v2.png",
@@ -127,20 +133,17 @@ describe("opening a swapped image in the viewer", () => {
     expect(within(dialog).getByText("1 / 2")).toBeTruthy();
   });
 
-  it("still opens the one image a click lands on", async () => {
+  it("opens the comparison from a click on either picture", async () => {
     const [block] = await renderSwaps();
     load(block, "before", 720, 400);
     load(block, "after", 720, 460);
+    await waitFor(() => expect(openButtons(block)).toHaveLength(2));
     const after = block.querySelector('[data-side="after"] img');
     if (after === null) throw new Error("no after image");
     fireEvent.click(after);
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByRole("heading").textContent).toBe(
-      "login-v2.png",
+      "login-v1.png → login-v2.png",
     );
-    expect(
-      within(dialog).queryByRole("group", { name: "Comparison" }),
-    ).toBeNull();
-    expect(within(dialog).getByTestId("image-canvas")).toBeTruthy();
   });
 });

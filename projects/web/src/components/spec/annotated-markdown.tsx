@@ -12,25 +12,45 @@ import {
   useOwnHold,
 } from "@orz/ui/hooks/scroll-insets";
 import { POINTER_FINE, useMediaQuery } from "@orz/ui/hooks/use-media-query";
+import { CodeDiffBlock, FenceFrame, fenceFilename } from "@orz/ui-code";
+import { DEFAULT_COMPARE_LABELS } from "@orz/ui-content/compare";
+import {
+  type ElementProps,
+  type FenceProps,
+  fenceTitle,
+  type MarkdownPlugin,
+} from "@orz/ui-markdown";
+import { MARKDOWN_SYNTAX_PLUGINS } from "@orz/ui-markdown/lib/markdown-processor";
+import { PAIR_ATTR, pairLabel } from "@orz/ui-markdown/lib/rehype-image-pairs";
+import {
+  CODE_CONTENT_START_ATTR,
+  parseSourceLoc,
+  rehypeSourceLines,
+  SOURCE_LINE_ATTR,
+} from "@orz/ui-markdown/lib/rehype-source-lines";
+import { MermaidCompare } from "@orz/ui-mermaid";
 import { formatAnchorRange, type SpecCommentItem } from "@todou/shared";
+import type { Element as HastElement, Root as HastRoot } from "hast";
 import {
   CheckIcon,
   MessageSquarePlusIcon,
   MessageSquareTextIcon,
 } from "lucide-react";
-import type { ComponentProps, CSSProperties } from "react";
+import type { ComponentType, CSSProperties } from "react";
 import {
+  createContext,
   memo,
   type MouseEvent as ReactMouseEvent,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
-import type Markdown from "react-markdown";
-import { CompareViewerProvider } from "@/components/issue/attachment-markdown.tsx";
+import type { PluggableList } from "unified";
+import { ImageSwapCompare } from "@/components/issue/attachment-markdown.tsx";
 import {
   COMMENT_HEADER_ACTION,
   COMMENT_HEADER_ANCHOR,
@@ -41,32 +61,28 @@ import {
   CommentHeaderMeta,
 } from "@/components/shared/comment-header-meta.tsx";
 import {
-  MarkdownViewWithPlugins,
-  useMarkdownRemarkPlugins,
+  FENCE_DIFF_CLASS,
+  type MarkdownHost,
+  MarkdownView,
+  useMarkdownPage,
+  useRefRemarkPlugins,
 } from "@/components/shared/markdown-view.tsx";
-import {
-  CompareLabelsContext,
-  DEFAULT_COMPARE_LABELS,
-} from "@/components/shared/media-compare.tsx";
 import { displayNameOf, UserChip } from "@/components/shared/user-chip.tsx";
+import { isSwapImgNode } from "@/lib/block-embeds.ts";
 import {
   INS_BLOCK_CLASS,
   MARK_KEY_ATTR,
   NO_DECORATIONS,
   rehypeDecorations,
+  SWAP_ALT_ATTR,
+  SWAP_SRC_ATTR,
 } from "@/lib/rehype-decorations.ts";
-import { rehypeExpandDetails } from "@/lib/rehype-details.ts";
 import {
   FOLD_CLASS,
   FOLD_KEY_ATTR,
+  rehypeExpandDetails,
   rehypeFoldUnchanged,
 } from "@/lib/rehype-fold-unchanged.ts";
-import {
-  CODE_CONTENT_START_ATTR,
-  parseSourceLoc,
-  rehypeSourceLines,
-  SOURCE_LINE_ATTR,
-} from "@/lib/rehype-source-lines.ts";
 import { buildBaselineTree } from "@/lib/spec-baseline-tree.ts";
 import { type LineRange, rangesIntersect } from "@/lib/spec-changes.ts";
 import {
@@ -84,13 +100,170 @@ import {
   sourceOffsetOfRendered,
 } from "@/lib/spec-source-index.ts";
 
-type RehypePlugins = ComponentProps<typeof Markdown>["rehypePlugins"];
+/**
+ * The baseline body of each code block edited in place, by the source line
+ * it opens on (T-343). A context rather than the plugin's closure, so the
+ * baseline changing with the compared version leaves the fence wrapper — and
+ * so every mounted fence — alone.
+ */
+const FenceBaselinesContext = createContext<
+  ReadonlyMap<number, string> | undefined
+>(undefined);
 
-// Stable array — MarkdownView passes it straight to react-markdown.
-const REHYPE_PLUGINS: RehypePlugins = [rehypeSourceLines];
+/** What a swapped image's or diagram's two sides are called (T-722). */
+const CompareLabelsContext = createContext(DEFAULT_COMPARE_LABELS);
 
-// Stable empty defaults, for the same reason as the array above: a fresh `[]`
-// on every render invalidates the memo the plugin array hangs on.
+/**
+ * A fence the compared version edited in place, drawn as the diff of its two
+ * versions; any other fence goes on to the registry.
+ */
+function SpecFence({
+  Next,
+  ...fence
+}: FenceProps & { Next: ComponentType<FenceProps> }) {
+  const baselines = useContext(FenceBaselinesContext);
+  const labels = useContext(CompareLabelsContext);
+  const baseline =
+    fence.loc === null ? undefined : baselines?.get(fence.loc.start);
+  if (baseline === undefined) return <Next {...fence} />;
+  const title = fenceTitle(fence.meta);
+  // A changed diagram is drawn as its two versions side by side (T-724). A
+  // changed patch stays a source diff: a diff of a diff only reads as text.
+  if (fence.lang?.toLowerCase() === "mermaid") {
+    return (
+      <MermaidCompare
+        before={baseline}
+        after={fence.code}
+        labels={labels}
+        title={title}
+      />
+    );
+  }
+  return (
+    <FenceFrame text={fence.code} lang={fence.lang} title={title}>
+      <CodeDiffBlock
+        filename={fenceFilename(fence.lang)}
+        before={baseline}
+        after={fence.code}
+      />
+    </FenceFrame>
+  );
+}
+
+/**
+ * An image the compared version replaced, drawn as the comparison of the two
+ * (T-722). Where it is one side of a pair the author wrote, the pair's own
+ * tags name the sides (T-767).
+ */
+function SpecImage({
+  Next,
+  node,
+  ...props
+}: ElementProps<"img"> & { Next: ComponentType<ElementProps<"img">> }) {
+  const page = useMarkdownPage();
+  const pageLabels = useContext(CompareLabelsContext);
+  const marks = props as Record<string, unknown>;
+  const swapSrc = marks[SWAP_SRC_ATTR];
+  if (typeof swapSrc !== "string" || page?.issueNumber === undefined) {
+    return <Next node={node} {...props} />;
+  }
+  const swapAlt = marks[SWAP_ALT_ATTR];
+  const before = {
+    src: swapSrc,
+    alt: typeof swapAlt === "string" ? swapAlt : "",
+  };
+  const after = { src: props.src ?? "", alt: props.alt ?? "" };
+  const labels =
+    marks[PAIR_ATTR] === undefined
+      ? pageLabels
+      : {
+          before: pairLabel(
+            before.alt,
+            before.src,
+            DEFAULT_COMPARE_LABELS.before,
+          ),
+          after: pairLabel(after.alt, after.src, DEFAULT_COMPARE_LABELS.after),
+        };
+  return (
+    <ImageSwapCompare
+      slug={page.slug}
+      issueNumber={page.issueNumber}
+      before={before}
+      after={after}
+      labels={labels}
+      className={props.className}
+    />
+  );
+}
+
+/**
+ * A comparison is block content, which HTML forbids inside `<p>`: a paragraph
+ * holding a swapped image is a `<div>` with the paragraph's typography.
+ */
+function SpecParagraph({
+  Next,
+  node,
+  ...props
+}: ElementProps<"p"> & { Next: ComponentType<ElementProps<"p">> }) {
+  if (!(node?.children ?? []).some(isSwapImgNode)) {
+    return <Next node={node} {...props} />;
+  }
+  const { children, className, ...rest } = props;
+  return (
+    // A decoration class on the paragraph (a wholly-new pair, T-767) joins
+    // this one rather than replacing it.
+    <div
+      {...rest}
+      className={["markdown-paragraph", className].filter(Boolean).join(" ")}
+    >
+      {children}
+    </div>
+  );
+}
+
+/**
+ * The review's own elements, for the document under review alone: a file it
+ * embeds is drawn without them. Module-level, so nothing the review does
+ * remounts an element (T-60).
+ */
+const SPEC_ELEMENTS: MarkdownPlugin = {
+  name: "spec-elements",
+  inherited: false,
+  components: { img: SpecImage, p: SpecParagraph },
+  fence: SpecFence,
+};
+
+/**
+ * Marks the `<pre>` of each fence drawn as a diff: orz carries the class to
+ * the fence's frame, where ↑↓ still stops and the block wash stands down.
+ */
+function rehypeFenceDiffs({ lines }: { lines: ReadonlySet<number> }) {
+  const visit = (parent: HastRoot | HastElement) => {
+    for (const child of parent.children) {
+      if (child.type !== "element") continue;
+      const line = child.position?.start.line;
+      if (child.tagName === "pre" && line !== undefined && lines.has(line)) {
+        const current = child.properties.className;
+        child.properties.className = [
+          ...(Array.isArray(current) ? current : []),
+          FENCE_DIFF_CLASS,
+        ];
+      }
+      visit(child);
+    }
+  };
+  return (tree: HastRoot) => visit(tree);
+}
+
+/** The passes a document with nothing to review gets: its source lines. */
+const PLAIN_PASSES: MarkdownPlugin = {
+  name: "spec-passes",
+  inherited: false,
+  rehypePlugins: [rehypeSourceLines],
+};
+
+// Stable empty defaults: a fresh `[]` on every render invalidates the memo
+// the plugin hangs on.
 const NO_RANGES: LineRange[] = [];
 const NO_FOLDS: ReadonlySet<string> = new Set();
 
@@ -663,7 +836,14 @@ export const AnnotatedMarkdown = memo(function AnnotatedMarkdown({
   const pressTimerRef = useRef<number | null>(null);
   const pendingRef = useRef<PendingSelection | null>(null);
   const pointerFine = useMediaQuery(POINTER_FINE);
-  const remarkPlugins = useMarkdownRemarkPlugins(slug, { document: true });
+  const refRemark = useRefRemarkPlugins(slug);
+  // The baseline has to parse the way the document is drawn, references
+  // included: a ref that is a link in one and text in the other is a change
+  // nobody made.
+  const remarkPlugins = useMemo<PluggableList>(
+    () => [...MARKDOWN_SYNTAX_PLUGINS, ...(refRemark ?? [])],
+    [refRemark],
+  );
 
   const index = useMemo(() => buildSegmentIndex(body), [body]);
   const baselineIndex = useMemo(
@@ -713,11 +893,12 @@ export const AnnotatedMarkdown = memo(function AnnotatedMarkdown({
     [annotations],
   );
   // Referential stability is load-bearing, not tidiness: a fresh plugin
-  // array re-runs react-markdown and rebuilds the text nodes a live
-  // selection lives in (T-60). None of these inputs move while a selection
-  // is pending — folding is switched from the toolbar, and opening a
-  // placeholder is a click, which no selection outlives anyway.
-  const rehypePlugins = useMemo<RehypePlugins>(() => {
+  // reparses the document and rebuilds the text nodes a live selection lives
+  // in (T-60). None of these inputs move while a selection is pending —
+  // folding is switched from the toolbar, and opening a placeholder is a
+  // click, which no selection outlives anyway. Only passes change here; the
+  // wrappers are SPEC_ELEMENTS', which never do.
+  const passes = useMemo<MarkdownPlugin>(() => {
     const decorated =
       decorations.spans.length > 0 ||
       decorations.deletions.length > 0 ||
@@ -725,18 +906,24 @@ export const AnnotatedMarkdown = memo(function AnnotatedMarkdown({
       decorations.tables.length > 0 ||
       decorations.images.length > 0 ||
       decorations.structures.length > 0;
+    const diffed = fenceBaselines !== undefined && fenceBaselines.size > 0;
     // Annotations alone used to take this exit: they always come with
     // decorations to paint. A `<details>` that has to be opened for them does
-    // not, and skipping the array would leave the chip pointing into a fold
+    // not, and skipping the passes would leave the chip pointing into a fold
     // nothing ever opened.
-    if (!decorated && !foldUnchanged && annotationRanges.length === 0) {
-      return REHYPE_PLUGINS;
+    if (
+      !decorated &&
+      !diffed &&
+      !foldUnchanged &&
+      annotationRanges.length === 0
+    ) {
+      return PLAIN_PASSES;
     }
-    // This order is the only thing holding the three passes together, and
-    // nothing but the array enforces it: rehypeExpandDetails reads the classes
+    // This order is the only thing holding the passes together, and nothing
+    // but the array enforces it: rehypeExpandDetails reads the classes
     // rehypeDecorations paints, and rehypeFoldUnchanged counts top-level
     // blocks a fold has already been resolved into.
-    const plugins: NonNullable<RehypePlugins> = [rehypeSourceLines];
+    const plugins: PluggableList = [rehypeSourceLines];
     if (decorated) plugins.push([rehypeDecorations, decorations]);
     plugins.push([rehypeExpandDetails, { changedRanges, annotationRanges }]);
     if (foldUnchanged) {
@@ -745,8 +932,25 @@ export const AnnotatedMarkdown = memo(function AnnotatedMarkdown({
         { changedRanges, annotationRanges, expanded, keepHeading: true },
       ]);
     }
-    return plugins;
-  }, [decorations, foldUnchanged, changedRanges, annotationRanges, expanded]);
+    if (diffed) {
+      plugins.push([
+        rehypeFenceDiffs,
+        { lines: new Set(fenceBaselines.keys()) },
+      ]);
+    }
+    return { name: "spec-passes", inherited: false, rehypePlugins: plugins };
+  }, [
+    decorations,
+    fenceBaselines,
+    foldUnchanged,
+    changedRanges,
+    annotationRanges,
+    expanded,
+  ]);
+  const host = useMemo<MarkdownHost>(
+    () => ({ elements: SPEC_ELEMENTS, passes }),
+    [passes],
+  );
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a different document, or folding switched, invalidates both which folds are open and where a pending selection sat
   useEffect(() => {
@@ -1040,24 +1244,22 @@ export const AnnotatedMarkdown = memo(function AnnotatedMarkdown({
       onClick={onClick}
       data-testid="annotated-markdown"
     >
-      {/* Always the provider, never only when there are labels: a wrapper
-          that came and went would remount the document under it (T-60). */}
+      {/* Always the providers, never only when there is something to give:
+          a wrapper that came and went would remount the document (T-60). */}
       <CompareLabelsContext.Provider
         value={compareLabels ?? DEFAULT_COMPARE_LABELS}
       >
-        <CompareViewerProvider slug={slug} issueNumber={issueNumber}>
-          <MarkdownViewWithPlugins
+        <FenceBaselinesContext.Provider value={fenceBaselines}>
+          <MarkdownView
             slug={slug}
             issueNumber={issueNumber}
-            rehypePlugins={rehypePlugins}
-            fenceBaselines={fenceBaselines}
+            host={host}
             collapseLongFences={false}
             document
-            remarkPlugins={remarkPlugins}
           >
             {body}
-          </MarkdownViewWithPlugins>
-        </CompareViewerProvider>
+          </MarkdownView>
+        </FenceBaselinesContext.Provider>
       </CompareLabelsContext.Provider>
 
       {chips.map((chip) => (

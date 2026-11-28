@@ -58,7 +58,7 @@ import { CardAttachmentViewer } from "@/components/issue/attachment-markdown.tsx
 import { BlocksSection } from "@/components/issue/blocks-section.tsx";
 import {
   EntryActionsMenu,
-  QUOTE_REHYPE_PLUGINS,
+  QUOTE_HOST,
 } from "@/components/issue/entry-actions-menu.tsx";
 import { IssueDetailsSheet } from "@/components/issue/issue-details-sheet.tsx";
 import { IssueReturnRow } from "@/components/issue/issue-return-row.tsx";
@@ -928,7 +928,7 @@ export function BodyBlock({
               <MarkdownView
                 slug={slug}
                 issueNumber={issue.number}
-                rehypePlugins={QUOTE_REHYPE_PLUGINS}
+                host={QUOTE_HOST}
               >
                 {issue.body}
               </MarkdownView>

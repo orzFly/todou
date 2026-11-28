@@ -14,9 +14,8 @@ import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, meQuery, projectQuery } from "../src/api/queries.ts";
 import { specFilesQuery, specQuery } from "../src/api/spec.ts";
-import { MarkdownViewWithPlugins } from "../src/components/shared/markdown-view.tsx";
+import { MarkdownView } from "../src/components/shared/markdown-view.tsx";
 import { AppShell } from "../src/components/shell.tsx";
-import { MARKDOWN_SYNTAX_PLUGINS } from "../src/lib/markdown-processor.ts";
 import { parseSpecSearch } from "../src/lib/spec-search.ts";
 import { SpecViewPage } from "../src/pages/spec-view.tsx";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
@@ -219,7 +218,7 @@ describe("typing on the spec page (T-599)", () => {
   });
 });
 
-describe("MarkdownViewWithPlugins (T-599)", () => {
+describe("MarkdownView (T-599)", () => {
   it("does not re-parse when its host re-renders with the same props", async () => {
     let bump = () => {};
     function Host() {
@@ -227,9 +226,7 @@ describe("MarkdownViewWithPlugins (T-599)", () => {
       bump = () => setN((x) => x + 1);
       return (
         <div data-n={n}>
-          <MarkdownViewWithPlugins remarkPlugins={MARKDOWN_SYNTAX_PLUGINS}>
-            {"stable body"}
-          </MarkdownViewWithPlugins>
+          <MarkdownView slug="p">{"stable body"}</MarkdownView>
         </div>
       );
     }

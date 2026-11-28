@@ -1,5 +1,6 @@
 import { cn } from "@orz/ui";
 import { LinkChip } from "@orz/ui/components/link-chip";
+import type { ElementProps } from "@orz/ui-markdown";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
@@ -10,7 +11,12 @@ import {
   type Status,
 } from "@todou/shared";
 import { CircleDotIcon, CircleIcon, CircleSlashIcon } from "lucide-react";
-import { type ComponentProps, Fragment, type ReactNode } from "react";
+import {
+  type ComponentProps,
+  type ComponentType,
+  Fragment,
+  type ReactNode,
+} from "react";
 import {
   commentLocationQuery,
   commentRefQuery,
@@ -25,7 +31,6 @@ import {
 } from "@/api/prefs.ts";
 import { projectsQuery } from "@/api/queries.ts";
 import { referenceConfigQuery } from "@/api/references.ts";
-import { BodyAnchor } from "@/components/shared/body-anchor.tsx";
 import { CommentHoverCard } from "@/components/shared/comment-hover-card.tsx";
 import { CommentReference } from "@/components/shared/comment-reference.tsx";
 import { useCanHoverPreview } from "@/components/shared/hover-preview.ts";
@@ -567,16 +572,15 @@ const XREF_COMMENT_HREF = /^#xref-comment-(\d{1,9})$/;
 const MENTION_HREF = /^#mention-([a-z0-9][a-z0-9-]*)$/;
 const USER_HREF = /^\/users\/(\d{1,15})$/;
 
-type AnchorProps = ComponentProps<"a"> & {
-  node?: { children?: Array<{ type: string; value?: string }> };
-};
+type AnchorProps = ElementProps<"a">;
 
 const numberOr = (raw: string | undefined): number | undefined =>
   raw === undefined ? undefined : Number(raw);
 
 /**
- * react-markdown `a` renderer: upgrades a stored reference link, a
- * remarkIssueRefs token and a pasted same-origin permalink to <IssueLink>.
+ * The markdown `a` wrapper: upgrades a stored reference link, a
+ * remarkIssueRefs token and a pasted same-origin permalink to <IssueLink>,
+ * and hands every other link on to `Next`, the plugins after it.
  *
  * Since T-266 the stored form of a reference IS a link, so an internal issue
  * address is decorated whatever text it carries. That does mean a
@@ -590,12 +594,15 @@ export function MarkdownLink({
   pageNumber,
   node,
   repeat = false,
+  Next,
   ...props
 }: AnchorProps & {
   slug: string;
   /** The card this document is being read on; see IssueLink's own prop. */
   pageNumber?: number;
   repeat?: boolean;
+  /** How the link is drawn when it is none of the above. */
+  Next: ComponentType<AnchorProps>;
 }) {
   const child = node?.children?.length === 1 ? node.children[0] : undefined;
   // The written token, so an unresolvable ref falls back to exactly what
@@ -695,5 +702,5 @@ export function MarkdownLink({
       />
     );
   }
-  return <BodyAnchor {...props} />;
+  return <Next node={node} {...props} />;
 }

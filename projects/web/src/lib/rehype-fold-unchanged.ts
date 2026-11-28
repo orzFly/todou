@@ -255,3 +255,31 @@ export function rehypeFoldUnchanged(options: FoldOptions) {
     }
   };
 }
+
+/**
+ * Open the folds a reviewer has something to look at inside. A closed
+ * `<details>` renders its contents `display: none`, which takes the diff
+ * highlight, the annotation anchors and every rect the chip layout measures
+ * with it.
+ *
+ * Runs after `rehypeDecorations`, whose classes are half of what
+ * `reviewInterestOf` reads, and before `rehypeFoldUnchanged`, which has to see
+ * a fold that already knows whether it is open.
+ */
+export function rehypeExpandDetails(options: ReviewInterestOptions) {
+  return (tree: Root) => {
+    const visit = (parent: Root | Element): void => {
+      for (const child of parent.children) {
+        if (child.type !== "element") continue;
+        if (child.tagName === "details") {
+          const interest = reviewInterestOf(child, options);
+          if (interest.changed || interest.annotated) {
+            child.properties.open = true;
+          }
+        }
+        visit(child);
+      }
+    };
+    visit(tree);
+  };
+}

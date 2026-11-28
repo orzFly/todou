@@ -23,7 +23,9 @@ import {
   referenceConfigQuery,
   referenceDirectoryQuery,
 } from "../src/api/references.ts";
+import { CardAttachmentViewer } from "../src/components/issue/attachment-markdown.tsx";
 import { MarkdownView } from "../src/components/shared/markdown-view.tsx";
+import { AppContent } from "./render.tsx";
 
 // A `.txt` embed renders through CodeBlock, whose real pierre CodeView is
 // lazy and paints into a shadow root: the document text sits in the light
@@ -121,20 +123,25 @@ function renderWithProviders(ui: ReactElement, client: QueryClient) {
     ]),
   });
   return render(
-    <QueryClientProvider client={client}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
+    <AppContent>
+      <QueryClientProvider client={client}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>
+    </AppContent>,
   );
 }
 
 const client = () =>
   new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
+/** A body on the card's page, which lends it the page's viewer. */
 const body = (markdown: string, queries: QueryClient) =>
   renderWithProviders(
-    <MarkdownView slug="a" issueNumber={7}>
-      {markdown}
-    </MarkdownView>,
+    <CardAttachmentViewer slug="a" issueNumber={7}>
+      <MarkdownView slug="a" issueNumber={7}>
+        {markdown}
+      </MarkdownView>
+    </CardAttachmentViewer>,
     queries,
   );
 
@@ -212,7 +219,9 @@ describe("stored id-anchored attachment references", () => {
     // The worst of the ten forms before this card: image syntax on a text
     // attachment fell through to a bare <img>, i.e. a broken-image icon.
     await waitFor(() => {
-      const el = view.container.querySelector("[aria-label='expand a.txt']");
+      const el = view.container.querySelector(
+        "[aria-label='Open in the viewer']",
+      );
       expect(el).not.toBeNull();
       return el as HTMLElement;
     });

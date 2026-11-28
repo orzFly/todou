@@ -5,7 +5,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { issueRefQuery } from "../src/api/issue-refs.ts";
 import { prefsQuery } from "../src/api/prefs.ts";
 import { referenceConfigQuery } from "../src/api/references.ts";
-import { isExternalHref } from "../src/components/shared/body-anchor.tsx";
 import { MarkdownView } from "../src/components/shared/markdown-view.tsx";
 import { AnnotatedMarkdown } from "../src/components/spec/annotated-markdown.tsx";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
@@ -210,22 +209,4 @@ describe("open external links in a new tab (T-552)", () => {
       }
     });
   }
-});
-
-describe("isExternalHref", () => {
-  it.each([
-    ["https://github.com/o/r", true],
-    ["HTTP://Other.Example/x", true],
-    ["//protocol-relative.example/x", true],
-    [`${origin}/projects/todou/issues/7`, false],
-    ["/projects/todou/board", false],
-    ["notes.md", false],
-    ["#top", false],
-    ["?q=1", false],
-    ["mailto:noreply@example.com", false],
-    ["javascript:alert(1)", false],
-    [undefined, false],
-  ])("%s → %s", (href, expected) => {
-    expect(isExternalHref(href)).toBe(expected);
-  });
 });

@@ -165,7 +165,7 @@ function MarkdownDocument({
       />
     </>
   ) : (
-    <MarkdownView slug={slug} issueNumber={issueNumber} embedded document>
+    <MarkdownView slug={slug} issueNumber={issueNumber} document>
       {text}
     </MarkdownView>
   );
