@@ -30,6 +30,13 @@ export type RefCandidates = {
   target: string;
   anchor: string;
   typedTarget: { slug: string; number: number } | null;
+  /** Enabled, and still waiting on a lookup this list depends on. */
+  loading: boolean;
+  /**
+   * The input is a bare number whose card that project has answered for, and
+   * the answer was "no such card": a ref typed as is would only be refused.
+   */
+  typedMissing: boolean;
 };
 
 // Reserve one row for the picker’s manual-ref fallback.
@@ -97,6 +104,9 @@ export function useRefCandidates(
           : query.length >= 2 && search.isPending && search.isFetching));
   const typedTarget =
     cards !== null && numeric ? { slug: target, number: Number(query) } : null;
+  const loading = enabled && (!ready || waiting);
+  const typedMissing =
+    cards !== null && numeric && exact.isSuccess && exact.data === null;
 
   const projectRows: ProjectRefOption[] = [];
   if (cards !== null && !cards.fromShape && query !== "") {
@@ -147,6 +157,8 @@ export function useRefCandidates(
     target,
     anchor: cards?.anchor ?? "",
     typedTarget,
+    loading,
+    typedMissing,
   };
   useEffect(() => {
     if (enabled && ready && cards !== null && !waiting) {
@@ -161,6 +173,8 @@ export function useRefCandidates(
       target: slug,
       anchor: "",
       typedTarget,
+      loading,
+      typedMissing: false,
     };
   }
   // Retain the entire old list, including its spelling and project. Relabeling
@@ -176,5 +190,13 @@ export function useRefCandidates(
   const budget = MAX_OPTIONS - projectOptions.length;
   const open = result.open.filter(allowed).slice(0, budget);
   const closed = result.closed.filter(allowed).slice(0, budget - open.length);
-  return { ...result, projects: projectOptions, open, closed, typedTarget };
+  return {
+    ...result,
+    projects: projectOptions,
+    open,
+    closed,
+    typedTarget,
+    loading,
+    typedMissing,
+  };
 }

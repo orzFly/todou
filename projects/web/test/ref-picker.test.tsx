@@ -255,16 +255,35 @@ describe("block reference picker", () => {
     const { input } = await openPicker({ queryClient });
     fireEvent.change(input, { target: { value: "mir" } });
     await waitFor(() =>
-      expect(screen.getByRole("option").textContent).toContain("MIR-"),
+      expect(screen.getByRole("option").textContent).toContain("Mirror"),
     );
     fireEvent.keyDown(input, { key: "Enter" });
     expect(input.value).toBe("MIR-");
     expect(add).not.toHaveBeenCalled();
+    // Still open, listing that project's cards.
+    expect(screen.getByRole("listbox")).toBeTruthy();
+  });
+
+  it("draws a project row as the switcher does: icon, name, REF (T-798)", async () => {
+    const queryClient = client();
+    queryClient.setQueryData(
+      recentOpenIssuesQuery("mirror", 8).queryKey,
+      page([]),
+    );
+    const { input } = await openPicker({ queryClient });
+    fireEvent.change(input, { target: { value: "mir" } });
+    const row = await screen.findByRole("option");
+    expect(row.querySelector('[data-slot="avatar"]')).toBeTruthy();
+    expect(within(row).getByText("Mirror")).toBeTruthy();
+    expect(
+      row.querySelector('[data-slot="project-spelling"]')?.textContent,
+    ).toBe("MIR");
   });
 
   it("shows the input-dependent initial highlight", async () => {
+    // The exact lookup for 998 never answers, so the typed ref stays offered.
+    vi.spyOn(api, "listIssues").mockReturnValue(new Promise(() => {}));
     const queryClient = client();
-    queryClient.setQueryData(issueRefQuery("p", 999).queryKey, null);
     queryClient.setQueryData(
       issueCompletionQuery("p").queryKey,
       page([item(12, "Sidebar work")]),
@@ -275,7 +294,7 @@ describe("block reference picker", () => {
     );
     const { input } = await openPicker({ queryClient });
     expect(screen.queryByRole("option", { selected: true })).toBeNull();
-    fireEvent.change(input, { target: { value: "T-999" } });
+    fireEvent.change(input, { target: { value: "T-998" } });
     await waitFor(() =>
       expect(
         screen.getByRole("option", { selected: true }).textContent,
@@ -289,7 +308,7 @@ describe("block reference picker", () => {
     );
   });
 
-  it("uses Tab to fill without submitting and Escape to close", async () => {
+  it("closes on Tab without filling or submitting", async () => {
     const add = vi
       .spyOn(api, "addIssueBlockedBy")
       .mockResolvedValue({ blocked_by: [] });
@@ -308,8 +327,13 @@ describe("block reference picker", () => {
       expect(screen.getByRole("option", { selected: true })).toBeTruthy(),
     );
     fireEvent.keyDown(input, { key: "Tab" });
-    expect(input.value).toBe("T-12");
+    expect(input.value).toBe("sidebar");
     expect(add).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+  });
+
+  it("closes on Escape", async () => {
+    const { input } = await openPicker();
     fireEvent.keyDown(input, { key: "Escape" });
     await waitFor(() =>
       expect(
@@ -323,8 +347,9 @@ describe("block reference picker", () => {
     vi.spyOn(api, "addIssueBlockedBy").mockRejectedValue(
       new Error("not found"),
     );
+    // Unanswered, so the number is not yet known to be missing.
+    vi.spyOn(api, "listIssues").mockReturnValue(new Promise(() => {}));
     const queryClient = client();
-    queryClient.setQueryData(issueRefQuery("p", 999).queryKey, null);
     const { input } = await openPicker({ queryClient });
     fireEvent.change(input, { target: { value: "T-999" } });
     await waitFor(() =>
@@ -335,7 +360,36 @@ describe("block reference picker", () => {
       expect(api.addIssueBlockedBy).toHaveBeenCalledWith("p", 1, "T-999"),
     );
     expect(screen.getByPlaceholderText("#12 or other-project#12")).toBeTruthy();
+    expect(screen.getByRole("listbox")).toBeTruthy();
     expect(input.value).toBe("T-999");
+  });
+
+  it("offers no as-typed row for a number the project says it lacks (T-798)", async () => {
+    const queryClient = client();
+    queryClient.setQueryData(issueRefQuery("p", 999).queryKey, null);
+    const { input } = await openPicker({ queryClient });
+    fireEvent.change(input, { target: { value: "T-999" } });
+    await waitFor(() =>
+      expect(screen.getByText("No matching issues")).toBeTruthy(),
+    );
+    expect(screen.queryByRole("option")).toBeNull();
+  });
+
+  it("says Loading… while the first candidates are on their way (T-798)", async () => {
+    const queryClient = client();
+    queryClient.removeQueries({
+      queryKey: recentOpenIssuesQuery("p", 8).queryKey,
+    });
+    let finish: (value: IssueListPage) => void = () => {};
+    vi.spyOn(api, "listIssues").mockReturnValue(
+      new Promise<IssueListPage>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    await openPicker({ queryClient });
+    expect(await screen.findByText("Loading…")).toBeTruthy();
+    finish(page([]));
+    expect(await screen.findByText("No matching issues")).toBeTruthy();
   });
 
   it("keeps old project spellings while a foreign query is in flight", async () => {
@@ -473,7 +527,7 @@ describe("block reference picker", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
-  it("keeps keyboard selection in view and caps the list including the manual row", async () => {
+  it("walks the list by keyboard and caps it including the manual row", async () => {
     const queryClient = client();
     queryClient.setQueryData(
       issueCompletionQuery("p").queryKey,
@@ -487,15 +541,9 @@ describe("block reference picker", () => {
       issueCompletionSearchQuery("p", "sidebar").queryKey,
       page([]),
     );
-    const scroll = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
     const { input } = await openPicker({ queryClient });
     fireEvent.change(input, { target: { value: "sidebar" } });
-    scroll.mockClear();
     fireEvent.keyDown(input, { key: "End" });
-    expect(scroll).toHaveBeenCalledWith({ block: "nearest" });
-    expect(scroll.mock.instances[0]).toBe(
-      screen.getByRole("option", { selected: true }),
-    );
     fireEvent.keyDown(input, { key: "ArrowDown" });
     expect(screen.getByRole("option", { selected: true })).toBe(
       screen.getAllByRole("option").at(-1),
@@ -522,32 +570,36 @@ describe("block reference picker", () => {
     fireEvent.change(input, { target: { value: ref } });
     fireEvent.keyDown(input, { key: "Enter" });
     await waitFor(() => expect(add).toHaveBeenCalledWith("p", 1, ref));
-    expect(input.disabled).toBe(true);
-    expect(
-      screen
-        .getAllByRole("option")
-        .every((row) => (row as HTMLButtonElement).disabled),
-    ).toBe(true);
+    expect(input.value).toBe(ref);
+    await waitFor(() =>
+      expect(
+        screen
+          .getAllByRole("option")
+          .every((row) => row.getAttribute("aria-disabled") === "true"),
+      ).toBe(true),
+    );
+    // A second Enter while the first is in flight writes nothing more.
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(add).toHaveBeenCalledTimes(1);
     finish({ blocked_by: [] });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
-  it("scrolls the selected raw row again when async candidates move it down", async () => {
+  it("keeps the as-typed row first and highlighted as candidates arrive", async () => {
     const queryClient = client();
     queryClient.removeQueries({ queryKey: issueCompletionQuery("p").queryKey });
-    queryClient.setQueryData(issueRefQuery("p", 1).queryKey, null);
     let finish: (value: IssueListPage) => void = () => {};
     const response = new Promise<IssueListPage>((resolve) => {
       finish = resolve;
     });
     vi.spyOn(api, "listIssues").mockReturnValue(response);
-    const scroll = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
     const { input } = await openPicker({ queryClient });
     fireEvent.change(input, { target: { value: "1" } });
-    expect(
-      screen.getByRole("option", { selected: true }).textContent,
-    ).toContain("as typed");
-    scroll.mockClear();
+    await waitFor(() =>
+      expect(
+        screen.getByRole("option", { selected: true }).textContent,
+      ).toContain("as typed"),
+    );
     finish(
       page(
         Array.from({ length: 20 }, (_, index) => item(100 + index, "Prefix")),
@@ -556,8 +608,7 @@ describe("block reference picker", () => {
     await waitFor(() =>
       expect(screen.getAllByRole("option").length).toBeGreaterThan(10),
     );
-    expect(scroll).toHaveBeenCalledWith({ block: "nearest" });
-    expect(scroll.mock.instances.at(-1)).toBe(
+    expect(screen.getAllByRole("option")[0]).toBe(
       screen.getByRole("option", { selected: true }),
     );
   });

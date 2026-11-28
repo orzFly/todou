@@ -370,10 +370,21 @@ const isStatusPicker = (file: string, source: string) =>
 const STATUS_PICKERS = [
   "components/issue/bulk-status-menu.tsx",
   "components/issue/filter-bar.tsx",
-  "components/issue/ref-picker.tsx",
   "components/issue/status-menu.tsx",
   "components/search-box.tsx",
 ];
+
+/**
+ * Pickers that show a status inside orz's `FilterMenu` (T-798). Their row is
+ * the library's, so they must not size it: no `PICKER_ROW`, no `min-h-`.
+ */
+const FILTER_MENU_STATUS_PICKERS = ["components/issue/ref-picker.tsx"];
+
+const isFilterMenuStatusPicker = (source: string) =>
+  /<StatusPill\b/.test(source) && /<FilterMenu\b/.test(source);
+
+const sizesFilterMenuRow = (source: string) =>
+  /\bPICKER_ROW\b|\bmin-h-/.test(source);
 
 /** Rows in a status picker that hold no status, with exact counts. */
 const WIDE_ROW_EXCEPTIONS: Record<string, { count: number; reason: string }> = {
@@ -436,8 +447,28 @@ describe("the T-739 scanner catches the drawings it exists for", () => {
   });
 });
 
+describe("the FilterMenu status pickers leave the row to it (T-798)", () => {
+  it("tells a FilterMenu picker that sizes its row from one that does not", () => {
+    const picker = `<FilterMenu renderRow={(row) => <StatusPill status={row.status} />} />`;
+    expect(isFilterMenuStatusPicker(picker)).toBe(true);
+    expect(sizesFilterMenuRow(picker)).toBe(false);
+    expect(
+      sizesFilterMenuRow(`renderRow={(row) => <span className="min-h-8" />}`),
+    ).toBe(true);
+    expect(sizesFilterMenuRow("className={cn(PICKER_ROW)}")).toBe(true);
+  });
+});
+
 describe("one status picker, one row height (T-739)", () => {
   const all = sources();
+
+  it("offers a status in a FilterMenu only through the listed pickers, unsized", () => {
+    const found = all.filter((s) => isFilterMenuStatusPicker(s.source));
+    expect(found.map((s) => s.file)).toEqual(FILTER_MENU_STATUS_PICKERS);
+    expect(
+      found.filter((s) => sizesFilterMenuRow(s.source)).map((s) => s.file),
+    ).toEqual([]);
+  });
 
   it("offers a status only through the listed pickers", () => {
     expect(
