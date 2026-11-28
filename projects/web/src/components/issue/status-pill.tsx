@@ -7,9 +7,9 @@ import type { Status } from "@todou/shared";
  * any drawing that goes around it. StatusHeading below is the one sanctioned
  * exception.
  *
- * Vertical metrics (text-xs, py-0.5, border) must equal the label chip's —
- * see the note there (T-98). `shrink-0` because on a shared line the labels
- * are what give ground; `align-middle` only acts in running text.
+ * No box: the dot and the name, so it reads apart from a label chip at a
+ * glance (T-798). `shrink-0` because on a shared line the labels are what
+ * give ground; `align-middle` only acts in running text.
  *
  * The prop is only the face of a status so that timeline events, whose
  * payloads are name-and-id snapshots, can render one too.
@@ -20,7 +20,7 @@ export function StatusPill({
   status: Pick<Status, "name" | "color">;
 }) {
   return (
-    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 align-middle text-xs whitespace-nowrap">
+    <span className="inline-flex shrink-0 items-center gap-1.5 align-middle text-ui-sm whitespace-nowrap">
       <span
         className="size-2 rounded-full"
         style={{ backgroundColor: status.color }}

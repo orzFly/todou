@@ -1,6 +1,7 @@
+import { Badge } from "@orz/ui/components/badge";
 import type { Label } from "@todou/shared";
 import { XIcon } from "lucide-react";
-import { Fragment } from "react";
+import { type CSSProperties, Fragment } from "react";
 import { groupLabelsByPrefix, splitLabelName } from "@/lib/labels.ts";
 
 /**
@@ -72,7 +73,7 @@ function LabelGroup({
   return (
     <span className="inline-flex min-w-0 items-center gap-1 align-middle">
       {prefix && (
-        <span className="text-xs text-muted-foreground">{prefix}</span>
+        <span className="text-ui-xs text-muted-foreground">{prefix}</span>
       )}
       {labels.map((label) => (
         <Fragment key={label.id}>
@@ -97,28 +98,38 @@ function LabelGroup({
 }
 
 /**
- * Tinted chip (T-90): a `${color}22` background with same-color text and no
- * dot, so it reads differently from a status pill at a glance.
+ * Tinted chip (T-90): orz's outline Badge, a `${color}22` background, and no
+ * dot, so it reads differently from a status at a glance.
  *
- * Vertical metrics (text-xs, py-0.5, border) must equal StatusPill's: the two
- * share the list's meta line and the board card, and any difference shows up
- * as misaligned boxes and baselines (T-98).
+ * The text keeps the label's hue with its lightness held in range — at most
+ * 0.42 light, at least 0.85 dark — so a user-picked yellow or white stays
+ * readable on page, card and popover alike. `label-chip-contrast.test.ts`
+ * reads both bounds out of this file and holds them to 4.5:1 on every
+ * default-style palette. A browser without relative colour syntax drops the
+ * declaration and the text inherits the ordinary text colour.
+ *
+ * `shrink min-w-0` in place of the Badge's `shrink-0`, so a chip that cannot
+ * fit truncates rather than overflowing its row; `overflow-clip` in place of
+ * its `overflow-hidden`, because `hidden` would move the chip's baseline to
+ * its bottom edge where it sits in a sentence.
  */
 function Chip({ label, text }: { label: Label; text: string }) {
   return (
-    <span
-      className="inline-flex min-w-0 items-center rounded-full border px-2 py-0.5 text-xs font-medium whitespace-nowrap"
-      style={{
-        backgroundColor: `${label.color}22`,
-        color: label.color,
-        borderColor: `${label.color}55`,
-      }}
+    <Badge
+      variant="outline"
+      className="shrink min-w-0 overflow-clip text-[oklch(from_var(--label)_min(l,0.42)_c_h)] dark:text-[oklch(from_var(--label)_max(l,0.85)_c_h)]"
+      style={
+        {
+          "--label": label.color,
+          backgroundColor: `${label.color}22`,
+          borderColor: `${label.color}55`,
+        } as CSSProperties
+      }
       title={label.name}
     >
       {/* `text-overflow` has no effect on the inline-flex box itself, hence the
-          inner span; `clip` rather than `hidden`, because `hidden` would move
-          the chip's baseline to its bottom edge where it sits in a sentence. */}
+          inner span, clipped for the same baseline reason as the chip. */}
       <span className="min-w-0 overflow-clip text-ellipsis">{text}</span>
-    </span>
+    </Badge>
   );
 }

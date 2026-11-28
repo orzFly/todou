@@ -467,8 +467,9 @@ describe("one status picker, one row height (T-739)", () => {
   });
 
   it("keeps PICKER_ROW the narrow row the user chose", () => {
-    // 30px: a 22px pill with 4px above and below. The 34px row the card page
-    // had is the one T-739 retired.
+    // 30px, held there by `min-h-7.5`: the status inside has had no box of
+    // its own since T-798. The 34px row the card page had is the one T-739
+    // retired.
     expect(PICKER_ROW.split(" ")).toEqual(
       expect.arrayContaining(["min-h-7.5", "py-1"]),
     );

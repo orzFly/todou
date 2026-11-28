@@ -28,6 +28,8 @@ describe("LabelChips truncation (T-305)", () => {
     for (const label of labels) {
       const chip = chipOf(view, label);
       expect(chip.className).toContain("min-w-0");
+      // The Badge underneath is shrink-0; the chip has to take that back.
+      expect(chip.className.split(" ")).not.toContain("shrink-0");
       const text = chip.firstElementChild as HTMLElement;
       // clip, not hidden: hidden moves the baseline in running text
       expect(text.className).toContain("overflow-clip");
