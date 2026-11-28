@@ -698,6 +698,8 @@ async function prepareFences(page, comparing) {
 }
 
 async function prepareIssue(page, version) {
+  // Below lg the sidebar lives in the Details sheet (T-800), which exists
+  // only while it is open, so the page offers its Details button instead.
   await waitFor(
     page,
     "issue spec entry and sidebar",
@@ -706,10 +708,18 @@ async function prepareIssue(page, version) {
         !!document
           .querySelector('[data-testid="spec-entry"]')
           ?.textContent.includes(`Spec v${version}`) &&
-        !!document.querySelector('[data-testid="spec-sidebar"]'),
+        (!!document.querySelector('[data-testid="spec-sidebar"]') ||
+          !!document.querySelector('button[aria-label="Details"]')),
     }),
     version,
   );
+  await evaluate(page, () => {
+    if (!document.querySelector('[data-testid="spec-sidebar"]'))
+      document.querySelector('button[aria-label="Details"]')?.click();
+  });
+  await waitFor(page, "issue sidebar", () => ({
+    ready: !!document.querySelector('[data-testid="spec-sidebar"]'),
+  }));
   await evaluate(page, () => {
     document.querySelector('[data-testid="reveal-all-eye"]')?.click();
     for (const button of document.querySelectorAll(
@@ -738,9 +748,12 @@ async function prepareIssue(page, version) {
           node.closest('[data-testid="spec-sidebar"]') === null,
       );
       const card = title?.parentElement?.parentElement;
+      // The timeline fills its older units behind an invisible placeholder
+      // during idle time (T-602); a loaded page can still hold the card there.
       const ready =
         !!sidebar?.querySelector("ul") &&
         !!card?.querySelector("ul") &&
+        getComputedStyle(card).visibility === "visible" &&
         [m.addedFile, m.removedFile, m.modifiedFile, m.renamedTo].every(
           (path) => card.textContent.includes(path),
         ) &&
