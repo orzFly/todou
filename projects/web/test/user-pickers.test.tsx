@@ -180,14 +180,28 @@ describe("Add person's preview of the account a login names (T-677)", () => {
     ]);
   });
 
-  it("says when no account has the login", async () => {
-    vi.stubGlobal("fetch", (async () =>
-      Response.json(
+  // A 404 is also what an account sharing no project with you answers, and
+  // Add still finds that one (T-799): the form says nothing either way.
+  it("says nothing when the lookup finds no account", async () => {
+    const lookups = vi.fn();
+    vi.stubGlobal("fetch", (async (input: unknown) => {
+      lookups(String(input));
+      return Response.json(
         { error: { code: "not_found", message: "user not found" } },
         { status: 404 },
-      )) as typeof fetch);
-    fireEvent.change(await openForm(), { target: { value: "nobody" } });
-    expect(await screen.findByText("No account with this login.")).toBeTruthy();
+      );
+    }) as typeof fetch);
+    const input = await openForm();
+    const form = input.closest("form") as HTMLFormElement;
+    const before = form.textContent;
+    fireEvent.change(input, { target: { value: "nobody" } });
+    await waitFor(() =>
+      expect(
+        lookups.mock.calls.filter(([url]) => String(url).includes("/users/")),
+      ).toHaveLength(1),
+    );
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(form.textContent).toBe(before);
   });
 
   it("never looks up an all-digit entry, which would read as a user id", async () => {

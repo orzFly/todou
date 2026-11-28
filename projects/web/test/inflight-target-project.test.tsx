@@ -30,6 +30,7 @@ import type {
   Status,
 } from "@todou/shared";
 import { useState } from "react";
+import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useBoardMove } from "../src/api/board.ts";
 import { insightsSettingsQuery } from "../src/api/insights.ts";
@@ -66,6 +67,24 @@ import {
 } from "../src/pages/project-settings.tsx";
 import { cmSetValue } from "./cm.ts";
 import { renderWithProviders } from "./render.tsx";
+
+// The Undo rows press the action the last toast offered.
+vi.mock("sonner", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }),
+}));
+
+/** The Undo of the last toast, once the write before it has landed. */
+async function undoOfLastToast(): Promise<() => void> {
+  const action = await waitFor(() => {
+    const options = vi.mocked(toast).mock.calls.at(-1)?.[1] as
+      | { action?: { label: string; onClick: () => void } }
+      | undefined;
+    expect(options?.action?.label).toBe("Undo");
+    return options?.action as { onClick: () => void };
+  });
+  return action.onClick;
+}
 
 /**
  * The project-side twin of `inflight-target.test.tsx`: that file records
@@ -169,6 +188,25 @@ function stubFetch(): Call[] {
         headers: { "content-type": "application/json" },
       });
     }
+    // Refetched after the removals the Undo rows make first.
+    const listed = url.match(
+      /\/api\/projects\/([^/]+)\/(members|references\/config)$/,
+    );
+    if ((method ?? "GET") === "GET" && listed) {
+      const body =
+        listed[2] === "members" ? members : referenceConfig(listed[1] ?? "p");
+      return new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    // The project icon editor reads the prefix its fallback draws.
+    if (url.endsWith("/me/reference-directory")) {
+      return new Response(JSON.stringify({ entries: [], contested: [] }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }
     if (method === "PATCH" && call.body) {
       const slug = url.match(/\/api\/projects\/([^/]+)$/)?.[1];
       return new Response(JSON.stringify(project(slug ?? "p", "Pea")), {
@@ -197,6 +235,7 @@ function queryClient() {
  * route-param change leaves the component mounted.
  */
 function seed(client: QueryClient) {
+  client.setQueryData(projectQuery("p").queryKey, project("p", "Pea"));
   client.setQueryData(projectQuery("q").queryKey, project("q", "Quince"));
   client.setQueryData(meQuery.queryKey, me);
   client.setQueryData(agentsQuery.queryKey, [] as Agent[]);
@@ -283,6 +322,11 @@ function SlugHarness({
 type ProjectCase = {
   name: string;
   section: SectionComponent;
+  /**
+   * Online, before the write under test: the Undo rows first make the
+   * removal whose toast offers it. Requests made here are not counted.
+   */
+  prepare?: (view: SectionView) => Promise<void>;
   trigger: (view: SectionView) => void | Promise<void>;
   editWhilePaused: boolean;
   edit?: (view: SectionView) => void;
@@ -292,7 +336,7 @@ type ProjectCase = {
 };
 
 /**
- * The 14 `project-settings.tsx` sites, one row each. `editWhilePaused`
+ * The project settings sites, one row each. `editWhilePaused`
  * marks the six rows whose payload comes from form state: without the
  * paused-edit step those rows cannot fail on an unfixed tree, because the
  * form's `useState` does not follow the navigation.
@@ -303,7 +347,7 @@ const cases: ProjectCase[] = [
     section: SlugSection,
     trigger: (view: RenderResult) => {
       const input = view.container.querySelector(
-        "input[aria-label='project slug']",
+        "input[aria-label='Slug']",
       ) as HTMLInputElement;
       fireEvent.change(input, { target: { value: "zeta" } });
       fireEvent.click(
@@ -315,7 +359,7 @@ const cases: ProjectCase[] = [
     editWhilePaused: true,
     edit: (view: ReturnType<typeof render>) => {
       const input = view.container.querySelector(
-        "input[aria-label='project slug']",
+        "input[aria-label='Slug']",
       ) as HTMLInputElement;
       fireEvent.change(input, { target: { value: "edited" } });
     },
@@ -349,7 +393,7 @@ const cases: ProjectCase[] = [
     section: ReferencesSection,
     trigger: (view) => {
       const input = view.container.querySelector(
-        "input[aria-label='reference format prefix']",
+        "input[aria-label='Issue reference format']",
       ) as HTMLInputElement;
       fireEvent.change(input, { target: { value: "t" } });
       fireEvent.click(view.getByRole("button", { name: "Save" }));
@@ -357,7 +401,7 @@ const cases: ProjectCase[] = [
     editWhilePaused: true,
     edit: (view) => {
       const input = view.container.querySelector(
-        "input[aria-label='reference format prefix']",
+        "input[aria-label='Issue reference format']",
       ) as HTMLInputElement;
       fireEvent.change(input, { target: { value: "edited" } });
     },
@@ -371,14 +415,14 @@ const cases: ProjectCase[] = [
     section: ReferencesSection,
     trigger: (view) => {
       const prefixInput = view.container.querySelector(
-        "input[aria-label='autolink prefix']",
+        "input#autolink-prefix",
       ) as HTMLInputElement;
       fireEvent.change(prefixInput, { target: { value: "GH" } });
       fireEvent.change(
         view.container.querySelector(
-          "input[aria-label='autolink url template']",
+          "input#autolink-template",
         ) as HTMLInputElement,
-        { target: { value: "https://github.com/x/y/<num>" } },
+        { target: { value: "https://tracker.example/x/<num>" } },
       );
       fireEvent.click(view.getByRole("button", { name: "Add" }));
     },
@@ -389,7 +433,7 @@ const cases: ProjectCase[] = [
       // tree that computes the payload on resume sends this instead.
       fireEvent.change(
         view.container.querySelector(
-          "input[aria-label='autolink prefix']",
+          "input#autolink-prefix",
         ) as HTMLInputElement,
         { target: { value: "EDITED" } },
       );
@@ -398,7 +442,7 @@ const cases: ProjectCase[] = [
       expect(call.url).toContain("/api/projects/p/references/autolinks");
       expect(JSON.parse(call.body ?? "{}")).toEqual({
         prefix: "GH",
-        url_template: "https://github.com/x/y/<num>",
+        url_template: "https://tracker.example/x/<num>",
       });
     },
   },
@@ -408,7 +452,7 @@ const cases: ProjectCase[] = [
     trigger: (view) => {
       fireEvent.click(
         view.container.querySelector(
-          "button[aria-label='delete autolink JIRA-']",
+          "button[aria-label='Remove autolink JIRA-']",
         ) as HTMLButtonElement,
       );
     },
@@ -438,12 +482,48 @@ const cases: ProjectCase[] = [
     },
   },
   {
+    name: "ReferencesSection restoreAutolink (Undo)",
+    section: ReferencesSection,
+    prepare: async (view) => {
+      fireEvent.click(
+        view.getByRole("button", { name: "Remove autolink JIRA-" }),
+      );
+    },
+    trigger: () => {},
+    editWhilePaused: false,
+    expect: (call) => {
+      expect(call.method).toBe("POST");
+      expect(call.url).toContain("/api/projects/p/references/autolinks");
+      expect(JSON.parse(call.body ?? "{}")).toEqual({
+        prefix: "JIRA-",
+        url_template: "https://p.example/<num>",
+      });
+    },
+  },
+  {
+    name: "MembersSection restore (Undo)",
+    section: MembersSection,
+    prepare: async (view) => {
+      fireEvent.click(view.getByRole("button", { name: "Remove bob" }));
+    },
+    trigger: () => {},
+    editWhilePaused: false,
+    expect: (call) => {
+      expect(call.method).toBe("POST");
+      expect(call.url).toContain("/api/projects/p/members");
+      expect(JSON.parse(call.body ?? "{}")).toEqual({
+        login: "bob",
+        role: "admin",
+      });
+    },
+  },
+  {
     name: "MembersSection remove",
     section: MembersSection,
     trigger: (view) => {
       fireEvent.click(
         view.container.querySelector(
-          "button[aria-label='remove bob']",
+          "button[aria-label='Remove bob']",
         ) as HTMLButtonElement,
       );
     },
@@ -531,6 +611,23 @@ const cases: ProjectCase[] = [
     },
   },
   {
+    name: "StatusesSection reorder",
+    section: StatusesSection,
+    asAdmin: true,
+    trigger: (view) => {
+      fireEvent.click(view.getByRole("button", { name: "Move open down" }));
+    },
+    editWhilePaused: false,
+    expect: (call) => {
+      expect(call.method).toBe("PUT");
+      expect(call.url).toContain("/api/projects/p/statuses/order");
+      expect(JSON.parse(call.body ?? "{}")).toEqual({
+        ids: [2, 1],
+        block_clear_status_id: null,
+      });
+    },
+  },
+  {
     name: "LabelsSection create",
     section: LabelsSection,
     trigger: (view) => {
@@ -573,12 +670,15 @@ const cases: ProjectCase[] = [
     // there is no form left to edit while paused.
     name: "LabelsSection update",
     section: LabelsSection,
-    trigger: (view) => {
+    trigger: async (view) => {
       fireEvent.click(view.getByLabelText("edit label bug"));
       fireEvent.change(view.getByLabelText("Name"), {
         target: { value: "regression" },
       });
-      fireEvent.click(view.getByLabelText("set regression color #22c55e"));
+      fireEvent.click(
+        view.getByRole("button", { name: "Color of regression" }),
+      );
+      fireEvent.click(await view.findByRole("button", { name: "#22c55e" }));
       fireEvent.click(view.getByRole("button", { name: "Save" }));
     },
     editWhilePaused: false,
@@ -613,10 +713,19 @@ describe("a project write the settings page then left", () => {
       expect(view.container.querySelector("input, button")).not.toBeNull(),
     );
 
+    let undo = () => {};
+    if (c.prepare) {
+      // An earlier case's toast would hand over an Undo bound to a tree long gone.
+      vi.mocked(toast).mockClear();
+      await c.prepare(view);
+      undo = await undoOfLastToast();
+      calls.length = 0;
+    }
+
     // Go offline first, then click: the retryer parks the write before the
     // request function ever runs.
     onlineManager.setOnline(false);
-    await c.trigger(view);
+    await (c.prepare ? act(() => undo()) : c.trigger(view));
     await letTheLoopRun();
     expect(writeCalls(calls).length).toBe(0);
 
@@ -1051,7 +1160,7 @@ describe("the rename redirect", () => {
 
     // Park the rename offline, then leave p while the write is in flight.
     const input = document.querySelector(
-      "input[aria-label='project slug']",
+      "input[aria-label='Slug']",
     ) as HTMLInputElement;
     onlineManager.setOnline(false);
     fireEvent.change(input, { target: { value: "zeta" } });

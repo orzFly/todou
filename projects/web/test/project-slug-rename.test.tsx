@@ -21,6 +21,7 @@ const PROJECT: Project = {
   description: "The tracker itself.",
   created_at: "2026-08-01T00:00:00.000Z",
   former_slugs: ["todo-u", "todou-old"],
+  viewer_role: "admin",
 };
 
 type Call = { url: string; method?: string; body?: string };
@@ -98,7 +99,7 @@ describe("SlugSection", () => {
       jsonResponse(200, { ...PROJECT, slug: "todou2", former_slugs: [] }),
     ]);
     const router = renderAtSettings("todou", <SlugSection slug="todou" />);
-    const input = await screen.findByLabelText("project slug");
+    const input = await screen.findByRole("textbox", { name: "Slug" });
     fireEvent.change(input, { target: { value: "todou2" } });
     fireEvent.click(screen.getByRole("button", { name: "Rename" }));
 
@@ -122,13 +123,17 @@ describe("SlugSection", () => {
       jsonResponse(200, { ...PROJECT, slug: "taken", former_slugs: [] }),
     ]);
     const router = renderAtSettings("todou", <SlugSection slug="todou" />);
-    const input = await screen.findByLabelText("project slug");
+    const input = await screen.findByRole("textbox", { name: "Slug" });
     fireEvent.change(input, { target: { value: "taken" } });
     fireEvent.click(screen.getByRole("button", { name: "Rename" }));
 
-    const confirm = await screen.findByRole("button", {
-      name: "Take it over anyway",
+    const dialog = await screen.findByRole("dialog", {
+      name: "Take over taken?",
     });
+    expect(dialog.textContent).toContain(
+      "taken still redirects to the project that used it.",
+    );
+    const confirm = screen.getByRole("button", { name: "Take it over" });
     // The first attempt must not have carried reclaim on its own.
     expect(JSON.parse(calls[0]?.body ?? "{}")).toEqual({ slug: "taken" });
 
@@ -141,6 +146,39 @@ describe("SlugSection", () => {
       slug: "taken",
       reclaim: true,
     });
+  });
+});
+
+describe("SlugSection taking over a slug", () => {
+  it("sends nothing more when the takeover is cancelled", async () => {
+    const reserved = {
+      error: { code: "slug_reserved", message: "reserved", details: {} },
+    };
+    const calls = stubFetch([jsonResponse(409, reserved)]);
+    renderAtSettings("todou", <SlugSection slug="todou" />);
+    const input = await screen.findByRole("textbox", { name: "Slug" });
+    fireEvent.change(input, { target: { value: "taken" } });
+    fireEvent.click(screen.getByRole("button", { name: "Rename" }));
+    await screen.findByRole("dialog", { name: "Take over taken?" });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(1);
+  });
+
+  it("shows a writer the slug as text, with no Rename", async () => {
+    stubFetch();
+    const project = { ...PROJECT, viewer_role: "writer" as const };
+    const client = testQueryClient();
+    client.setQueryData(projectQuery("todou").queryKey, project);
+    const view = render(
+      <QueryClientProvider client={client}>
+        <SlugSection slug="todou" />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByText("todou")).toBeTruthy();
+    expect(screen.getByText("todo-u")).toBeTruthy();
+    expect(view.container.querySelector("input")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Rename" })).toBeNull();
   });
 });
 

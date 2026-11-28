@@ -6,7 +6,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@orz/ui/components/select";
-import { MEMBER_ROLES, type MemberRole, ROLE_RANK } from "@todou/shared";
+import { MEMBER_ROLES, type MemberRole, roleRankOf } from "@todou/shared";
 
 /**
  * The one role control on Members, Add person, an agent's projects and Grant
@@ -33,7 +33,7 @@ export function RolePicker({
   className?: string;
   "aria-label": string;
 }) {
-  const ceilingRank = ceiling === undefined ? undefined : ROLE_RANK[ceiling];
+  const ceilingRank = ceiling === undefined ? undefined : roleRankOf(ceiling);
   return (
     <Select
       value={value}
@@ -51,8 +51,11 @@ export function RolePicker({
       </SelectTrigger>
       <SelectContent>
         {MEMBER_ROLES.map((role) => {
+          const rank = roleRankOf(role);
           const above =
-            ceilingRank !== undefined && ROLE_RANK[role] > ceilingRank;
+            ceilingRank !== undefined &&
+            rank !== undefined &&
+            rank > ceilingRank;
           return (
             <SelectItem
               key={role}

@@ -97,17 +97,19 @@ describe("role values from newer servers", () => {
         await screen.findByRole("region", { name: "Projects for probe-bot" }),
       );
       const select = dialog.getByRole("combobox", {
-        name: "role in Alpha",
+        name: "Role in Alpha",
       }) as HTMLButtonElement;
       expect(select.disabled).toBe(true);
       fireEvent.click(select);
       expect(dialog.queryByRole("option")).toBeNull();
       expect(setMember).not.toHaveBeenCalled();
-      expect(dialog.getByRole("button", { name: "remove Alpha" })).toBeTruthy();
+      expect(
+        dialog.getByRole("button", { name: "Remove Probe Bot from Alpha" }),
+      ).toBeTruthy();
     },
   );
 
-  it("does not enable Add when a newer owner role is the ceiling", async () => {
+  it("does not add when a newer owner role is the ceiling", async () => {
     const setMember = vi.spyOn(api, "setMember").mockResolvedValue(undefined);
     const client = testQueryClient();
     client.setQueryData(agentMembershipsQuery.queryKey, {
@@ -120,16 +122,10 @@ describe("role values from newer servers", () => {
     const dialog = within(
       await screen.findByRole("region", { name: "Projects for probe-bot" }),
     );
-    fireEvent.keyDown(
-      dialog.getByRole("combobox", { name: "Project to add" }),
-      { key: "ArrowDown" },
-    );
-    fireEvent.click(await screen.findByRole("option", { name: "Alpha" }));
-    const add = dialog.getByRole("button", {
-      name: "Add",
-    }) as HTMLButtonElement;
-    expect(add.disabled).toBe(true);
-    fireEvent.click(add);
+    fireEvent.click(dialog.getByRole("button", { name: "Add to project" }));
+    const alpha = await screen.findByRole("option", { name: /Alpha/ });
+    expect(alpha.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(alpha);
     expect(setMember).not.toHaveBeenCalled();
   });
 
@@ -220,9 +216,9 @@ describe("role values from newer servers", () => {
       );
       await within(container).findByRole("heading", { name: "Members" });
       const remove = within(container).getByRole("button", {
-        name: "remove Probe Bot",
+        name: "Remove Probe Bot",
       });
-      const row = remove.closest("tr");
+      const row = remove.closest("li");
       expect(row).not.toBeNull();
       expect(within(row as HTMLElement).queryByRole("combobox")).toBeNull();
       expect(row?.textContent).toContain("(locked)");

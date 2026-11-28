@@ -1,27 +1,19 @@
 import { cn } from "@orz/ui";
+import { Badge } from "@orz/ui/components/badge";
 import { Button } from "@orz/ui/components/button";
+import { ColorPickerPopover } from "@orz/ui/components/color-picker";
 import { ConfirmDialog } from "@orz/ui/components/confirm-dialog";
+import { EmptyState } from "@orz/ui/components/empty-state";
+import { FieldDescription, FieldError } from "@orz/ui/components/field";
+import { GroupHeading } from "@orz/ui/components/group-heading";
+import { InlineCode } from "@orz/ui/components/inline-code";
 import { Input } from "@orz/ui/components/input";
 import { Label } from "@orz/ui/components/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@orz/ui/components/select";
+import { List, ListItem } from "@orz/ui/components/list";
 import { Switch } from "@orz/ui/components/switch";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@orz/ui/components/table";
 import { Textarea } from "@orz/ui/components/textarea";
+import { useDirtySource } from "@orz/ui/lib/unsaved-guard";
 import {
-  type UseMutationResult,
   useMutation,
   useQuery,
   useQueryClient,
@@ -30,6 +22,7 @@ import {
 import { Link, Outlet, useNavigate, useParams } from "@tanstack/react-router";
 import {
   type AccessDenial,
+  type Autolink,
   enumValue,
   formatRef,
   type LabelCreateInput,
@@ -40,12 +33,11 @@ import {
   type Member,
   type MemberRole,
   type ProjectUpdateInput,
-  ROLE_RANK,
   roleRankOf,
   type TodouError,
 } from "@todou/shared";
 import { ChevronDownIcon, PlusIcon, Trash2Icon } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
   accessDenialsQuery,
@@ -62,7 +54,7 @@ import {
 import { referenceConfigQuery } from "@/api/references.ts";
 import { userQuery } from "@/api/users.ts";
 import { LabelChip } from "@/components/issue/label-chip.tsx";
-import { ColorSwatches } from "@/components/settings/color-swatches.tsx";
+import { RolePicker } from "@/components/settings/role-picker.tsx";
 import { StatusesSection } from "@/components/settings/statuses-section.tsx";
 import { projectSettings } from "@/components/settings-categories.ts";
 import { SettingsLayout } from "@/components/settings-layout.tsx";
@@ -72,6 +64,7 @@ import { projectIconFallback } from "@/components/shared/project-icon.tsx";
 import { RolePermissionsDialog } from "@/components/shared/role-permissions-table.tsx";
 import { displayNameOf, UserChip } from "@/components/shared/user-chip.tsx";
 import { UserOption } from "@/components/shared/user-picker.tsx";
+import { useComposedInput, VERBATIM_FIELD } from "@/lib/composed-input.ts";
 import { labelColorFor, PRESET_COLORS } from "@/lib/labels.ts";
 import { cappedRole } from "@/lib/roles.ts";
 import { useProjectRefs } from "@/lib/use-project-refs.ts";
@@ -80,6 +73,30 @@ import { useProjectRefs } from "@/lib/use-project-refs.ts";
 export const ROLES: readonly MemberRole[] = MEMBER_ROLES;
 
 export { PRESET_COLORS };
+
+const PAGE_TITLE = "font-heading text-title font-semibold";
+
+function Group({
+  title,
+  action,
+  children,
+}: {
+  title: string;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section className="space-y-3">
+      <div className="flex min-h-8 items-center justify-between gap-3">
+        <GroupHeading asChild>
+          <h2>{title}</h2>
+        </GroupHeading>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
 
 /** Everything under /projects/$slug/settings, one category per route (T-557). */
 export function ProjectSettingsLayout() {
@@ -99,7 +116,8 @@ function useSettingsSlug(): string {
 export function ProjectGeneralSettingsPage() {
   const slug = useSettingsSlug();
   return (
-    <div className="space-y-10">
+    <div className="space-y-8">
+      <h1 className={PAGE_TITLE}>General</h1>
       <ProjectSection slug={slug} />
       <SlugSection slug={slug} />
     </div>
@@ -109,7 +127,7 @@ export function ProjectGeneralSettingsPage() {
 export function ProjectMembersSettingsPage() {
   const slug = useSettingsSlug();
   return (
-    <div className="space-y-10">
+    <div className="space-y-8">
       <MembersSection slug={slug} />
       <AccessDenialsSection slug={slug} />
     </div>
@@ -130,14 +148,24 @@ export function ProjectReferencesSettingsPage() {
 
 export function SlugSection({ slug }: { slug: string }) {
   const project = useSuspenseQuery(projectQuery(slug));
+  const mayRename = useCan(slug, "project.update");
   const [draft, setDraft] = useState(slug);
-  const [confirming, setConfirming] = useState(false);
+  const [reclaiming, setReclaiming] = useState<string | null>(null);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
 
   const target = draft.trim();
   const dirty = target !== "" && target !== project.data.slug;
   const formerSlugs = project.data.former_slugs ?? [];
+  const markClean = useDirtySource(() => dirty);
+  const slugInput = useComposedInput(
+    draft,
+    (next) => {
+      setDraft(next);
+      setReclaiming(null);
+    },
+    (raw) => raw.trim().toLowerCase(),
+  );
 
   const rename = useMutation({
     mutationFn: (vars: { slug: string; target: string; reclaim: boolean }) =>
@@ -146,7 +174,7 @@ export function SlugSection({ slug }: { slug: string }) {
         ...(vars.reclaim ? { reclaim: true } : {}),
       }),
     onSuccess: (updated, vars) => {
-      setConfirming(false);
+      setReclaiming(null);
       // Every cache key in the app is keyed by slug; none of them are
       // reachable under the new one, so drop the lot rather than remap.
       queryClient.invalidateQueries();
@@ -155,6 +183,9 @@ export function SlugSection({ slug }: { slug: string }) {
       // reader back to `p`'s settings would turn a finished rename into a
       // navigation bug, so only follow when still standing on it.
       if (vars.slug === slug) {
+        // The draft still differs from the slug this page was opened under,
+        // and the guard would ask before the redirect could land.
+        markClean();
         navigate({
           to: "/projects/$slug/settings",
           params: { slug: updated.slug },
@@ -163,80 +194,98 @@ export function SlugSection({ slug }: { slug: string }) {
       }
       toast.success(`Renamed to ${updated.slug}`);
     },
-    onError: (error) => {
+    onError: (error, vars) => {
       if ((error as TodouError).code === "slug_reserved") {
-        setConfirming(true);
+        setReclaiming(vars.target);
         return;
       }
-      setConfirming(false);
+      setReclaiming(null);
       toast.error(error.message);
     },
   });
 
-  return (
-    <section className="space-y-3">
-      <h2 className="text-lg font-semibold">Slug</h2>
-      <div className="max-w-xl space-y-3 rounded-lg border border-destructive/40 p-4">
-        <p className="text-sm text-muted-foreground">
-          Renaming keeps the old slug working — it redirects here until some
-          other project takes it over.
+  const alsoReachable = formerSlugs.length > 0 && (
+    <p className="text-ui text-muted-foreground">
+      Also reachable as{" "}
+      {formerSlugs.map((former, i) => (
+        <span key={former}>
+          {i > 0 && ", "}
+          <InlineCode>{former}</InlineCode>
+        </span>
+      ))}
+      .
+    </p>
+  );
+
+  if (!mayRename) {
+    return (
+      <Group title="Slug">
+        <p>
+          <InlineCode>{project.data.slug}</InlineCode>
         </p>
-        <form
-          className="flex flex-wrap items-center gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (dirty) rename.mutate({ slug, target, reclaim: false });
-          }}
-        >
+        {alsoReachable}
+      </Group>
+    );
+  }
+
+  return (
+    <Group title="Slug">
+      <p className="max-w-xl text-ui text-pretty text-muted-foreground">
+        Renaming keeps the old slug working — it redirects here until some other
+        project takes it over.
+      </p>
+      <form
+        className="grid max-w-md gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (dirty) rename.mutate({ slug, target, reclaim: false });
+        }}
+      >
+        <div className="flex items-center gap-2">
           <Input
-            value={draft}
-            onChange={(e) => {
-              setDraft(e.target.value.trim().toLowerCase());
-              setConfirming(false);
-            }}
-            aria-label="project slug"
-            className="w-64 font-mono"
+            {...slugInput}
+            {...VERBATIM_FIELD}
+            autoCapitalize="none"
+            aria-label="Slug"
+            aria-describedby="project-slug-rules"
+            className="min-w-0 flex-1 font-mono"
           />
           <Button
             type="submit"
-            size="sm"
-            variant="destructive"
+            variant="outline"
             disabled={!dirty || rename.isPending}
           >
             {rename.isPending ? "Renaming…" : "Rename"}
           </Button>
-        </form>
-        {confirming && (
-          <div className="space-y-2 rounded-md border border-destructive/40 bg-destructive/5 p-3">
-            <p className="text-sm">
-              <code>{target}</code> still redirects to the project that used it.
-              Taking it over sends that project's existing links — including
-              attachment URLs in its old comments — here instead.
-            </p>
-            <Button
-              size="sm"
-              variant="destructive"
-              disabled={rename.isPending}
-              onClick={() => rename.mutate({ slug, target, reclaim: true })}
-            >
-              Take it over anyway
-            </Button>
-          </div>
-        )}
-        {formerSlugs.length > 0 && (
-          <p className="text-sm text-muted-foreground">
-            Also reachable as{" "}
-            {formerSlugs.map((former, i) => (
-              <span key={former}>
-                {i > 0 && ", "}
-                <code>{former}</code>
-              </span>
-            ))}
-            .
-          </p>
-        )}
-      </div>
-    </section>
+        </div>
+        <FieldDescription id="project-slug-rules">
+          Lowercase letters, digits and dashes.
+        </FieldDescription>
+      </form>
+      {alsoReachable}
+      <ConfirmDialog
+        open={reclaiming !== null}
+        onOpenChange={(open) => {
+          if (!open) setReclaiming(null);
+        }}
+        title={`Take over ${reclaiming ?? ""}?`}
+        description={
+          <>
+            <InlineCode>{reclaiming}</InlineCode> still redirects to the project
+            that used it. Taking it over sends that project's existing links —
+            including attachment URLs in its old comments — here instead.
+          </>
+        }
+        confirmLabel="Take it over"
+        destructive
+        pending={rename.isPending}
+        onConfirm={() => {
+          if (reclaiming !== null) {
+            rename.mutate({ slug, target: reclaiming, reclaim: true });
+          }
+        }}
+      />
+    </Group>
   );
 }
 
@@ -254,20 +303,21 @@ function ProjectIconEditor({ slug }: { slug: string }) {
 
   // Everything that draws an icon: this page, the project list and the home
   // cards, and the bot list's project chips.
-  const invalidate = () => {
+  const invalidate = (slug: string) => {
     queryClient.invalidateQueries({ queryKey: ["project", slug] });
     queryClient.invalidateQueries({ queryKey: ["projects"] });
     queryClient.invalidateQueries({ queryKey: ["agent-memberships"] });
   };
   const upload = useMutation({
-    mutationFn: (file: File) => api.uploadProjectIcon(slug, file),
+    mutationFn: (vars: { slug: string; file: File }) =>
+      api.uploadProjectIcon(vars.slug, vars.file),
     onError: (error) => toast.error(error.message),
-    onSettled: invalidate,
+    onSettled: (_data, _error, vars) => invalidate(vars.slug),
   });
   const remove = useMutation({
-    mutationFn: () => api.deleteProjectIcon(slug),
+    mutationFn: (vars: { slug: string }) => api.deleteProjectIcon(vars.slug),
     onError: (error) => toast.error(error.message),
-    onSettled: invalidate,
+    onSettled: (_data, _error, vars) => invalidate(vars.slug),
   });
 
   const prefix = refs.get(slug)?.prefix ?? null;
@@ -279,8 +329,8 @@ function ProjectIconEditor({ slug }: { slug: string }) {
       }}
       shape="square"
       fallback={projectIconFallback({ slug, name: project.data.name, prefix })}
-      onUpload={(file) => upload.mutate(file)}
-      onRemove={() => remove.mutate()}
+      onUpload={(file) => upload.mutate({ slug, file })}
+      onRemove={() => remove.mutate({ slug })}
       pending={upload.isPending || remove.isPending}
     />
   );
@@ -288,9 +338,7 @@ function ProjectIconEditor({ slug }: { slug: string }) {
 
 export function ProjectSection({ slug }: { slug: string }) {
   const project = useSuspenseQuery(projectQuery(slug));
-  // Hidden rather than shown disabled: a reader has nothing to read here that
-  // the icon beside the project's name upstairs does not already show.
-  const mayEditIcon = useCan(slug, "project.update");
+  const mayUpdate = useCan(slug, "project.update");
   const [nameDraft, setNameDraft] = useState<string | null>(null);
   const [descriptionDraft, setDescriptionDraft] = useState<string | null>(null);
   const queryClient = useQueryClient();
@@ -310,7 +358,9 @@ export function ProjectSection({ slug }: { slug: string }) {
   ) {
     changes.description = descriptionDraft.trim();
   }
-  const dirty = Object.keys(changes).length > 0 && name.trim() !== "";
+  const edited = Object.keys(changes).length > 0;
+  const dirty = edited && name.trim() !== "";
+  useDirtySource(() => edited);
 
   const save = useMutation({
     mutationFn: (vars: { slug: string; changes: ProjectUpdateInput }) =>
@@ -323,22 +373,39 @@ export function ProjectSection({ slug }: { slug: string }) {
       });
       // The name rides along in the header, the switcher and the project list.
       queryClient.invalidateQueries({ queryKey: ["projects"] });
+      toast.success("Project updated");
     },
     onError: (error) => toast.error(error.message),
   });
 
+  if (!mayUpdate) {
+    return (
+      <dl className="grid max-w-xl gap-5">
+        <div className="grid gap-2">
+          <dt className="text-ui leading-none font-medium">Name</dt>
+          <dd>{current.name}</dd>
+        </div>
+        {current.description && (
+          <div className="grid gap-2">
+            <dt className="text-ui leading-none font-medium">Description</dt>
+            <dd className="whitespace-pre-wrap">{current.description}</dd>
+          </div>
+        )}
+      </dl>
+    );
+  }
+
   return (
-    <section className="space-y-3">
-      <h2 className="text-lg font-semibold">Project</h2>
-      {mayEditIcon && <ProjectIconEditor slug={slug} />}
+    <>
+      <ProjectIconEditor slug={slug} />
       <form
-        className="max-w-xl space-y-4"
+        className="grid max-w-xl gap-5"
         onSubmit={(e) => {
           e.preventDefault();
           if (dirty) save.mutate({ slug, changes });
         }}
       >
-        <div className="space-y-2">
+        <div className="grid gap-2">
           <Label htmlFor="project-settings-name">Name</Label>
           <Input
             id="project-settings-name"
@@ -347,7 +414,7 @@ export function ProjectSection({ slug }: { slug: string }) {
             placeholder="My potato field"
           />
         </div>
-        <div className="space-y-2">
+        <div className="grid gap-2">
           <Label htmlFor="project-settings-description">Description</Label>
           <Textarea
             id="project-settings-description"
@@ -356,16 +423,23 @@ export function ProjectSection({ slug }: { slug: string }) {
             placeholder="Optional"
           />
         </div>
-        <Button type="submit" size="sm" disabled={!dirty}>
-          {save.isPending ? "Saving…" : "Save"}
-        </Button>
+        <div>
+          <Button type="submit" disabled={!dirty || save.isPending}>
+            {save.isPending ? "Saving…" : "Save"}
+          </Button>
+        </div>
       </form>
-      {mayEditIcon && <RequireTitleRow slug={slug} />}
-    </section>
+      <Group title="Issues">
+        <RequireTitleRow slug={slug} />
+      </Group>
+    </>
   );
 }
 
-/** Saved on toggle, apart from the form above and its Save button (T-785). */
+/**
+ * Saved on toggle, apart from the form above and its Save button (T-785):
+ * orz keeps a Switch out of a form that has one.
+ */
 function RequireTitleRow({ slug }: { slug: string }) {
   const project = useSuspenseQuery(projectQuery(slug));
   const queryClient = useQueryClient();
@@ -394,6 +468,7 @@ function RequireTitleRow({ slug }: { slug: string }) {
 
 export function ReferencesSection({ slug }: { slug: string }) {
   const config = useSuspenseQuery(referenceConfigQuery(slug));
+  const mayManage = useCan(slug, "reference.manage");
   const [prefixDraft, setPrefixDraft] = useState<string | null>(null);
   const [linkPrefix, setLinkPrefix] = useState("");
   const [linkTemplate, setLinkTemplate] = useState("");
@@ -404,12 +479,27 @@ export function ReferencesSection({ slug }: { slug: string }) {
   // null = untouched form; the input shows the live value until edited.
   const draft = prefixDraft ?? current ?? "";
   const dirty = prefixDraft !== null && (prefixDraft || null) !== current;
+  useDirtySource(() => dirty || linkPrefix !== "" || linkTemplate !== "");
+
+  const prefixInput = useComposedInput(draft, setPrefixDraft, (raw) =>
+    raw.toUpperCase().trim(),
+  );
+  const linkPrefixInput = useComposedInput(linkPrefix, setLinkPrefix, (raw) =>
+    raw.trim(),
+  );
+  const linkTemplateInput = useComposedInput(
+    linkTemplate,
+    setLinkTemplate,
+    (raw) => raw.trim(),
+  );
+
   const setFormat = useMutation({
     mutationFn: (vars: { slug: string; prefix: string | null }) =>
       api.setReferenceFormat(vars.slug, { prefix: vars.prefix }),
     onSuccess: (_data, vars) => {
       setPrefixDraft(null);
       invalidate(vars.slug);
+      toast.success("Reference format updated");
     },
     onError: (error) => toast.error(error.message),
   });
@@ -426,125 +516,160 @@ export function ReferencesSection({ slug }: { slug: string }) {
     },
     onError: (error) => toast.error(error.message),
   });
-  const removeAutolink = useMutation({
-    mutationFn: (vars: { slug: string; id: number }) =>
-      api.deleteAutolink(vars.slug, vars.id),
+  const restoreAutolink = useMutation({
+    mutationFn: (vars: { slug: string; prefix: string; urlTemplate: string }) =>
+      api.createAutolink(vars.slug, {
+        prefix: vars.prefix,
+        url_template: vars.urlTemplate,
+      }),
     onSuccess: (_data, vars) => invalidate(vars.slug),
     onError: (error) => toast.error(error.message),
   });
+  const removeAutolink = useMutation({
+    mutationFn: (vars: { slug: string; rule: Autolink }) =>
+      api.deleteAutolink(vars.slug, vars.rule.id),
+    onSuccess: (_data, vars) => {
+      invalidate(vars.slug);
+      toast(`Autolink ${vars.rule.prefix} removed`, {
+        action: {
+          label: "Undo",
+          onClick: () =>
+            restoreAutolink.mutate({
+              slug: vars.slug,
+              prefix: vars.rule.prefix,
+              urlTemplate: vars.rule.url_template,
+            }),
+        },
+      });
+    },
+    onError: (error) => toast.error(error.message),
+  });
+
+  const autolinks = config.data.autolinks;
 
   return (
-    <section className="space-y-4">
-      <h2 className="text-lg font-semibold">References</h2>
-      <div className="space-y-2">
-        <h3 className="text-sm font-medium">Issue reference format</h3>
-        <p className="text-sm text-muted-foreground">
-          References already written keep pointing where they did — this only
-          changes how new ones are read.
-        </p>
-        <form
-          className="flex items-center gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (dirty) setFormat.mutate({ slug, prefix: draft.trim() || null });
-          }}
-        >
-          <Input
-            value={draft}
-            onChange={(e) =>
-              setPrefixDraft(e.target.value.toUpperCase().trim())
-            }
-            placeholder="#"
-            aria-label="reference format prefix"
-            className="w-32"
-          />
-          <span
-            className="text-sm text-muted-foreground"
-            data-testid="ref-format-preview"
+    <div className="space-y-8">
+      <h1 className={PAGE_TITLE}>References</h1>
+      <Group title="Issue reference format">
+        {mayManage ? (
+          <form
+            className="grid max-w-md gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (dirty) {
+                setFormat.mutate({ slug, prefix: draft.trim() || null });
+              }
+            }}
           >
-            {formatRef(draft.trim() || null, 76)}
-          </span>
-          <Button type="submit" size="sm" disabled={!dirty}>
-            {setFormat.isPending ? "Saving…" : "Save"}
-          </Button>
-        </form>
-      </div>
-      <div className="space-y-2">
-        <h3 className="text-sm font-medium">Autolinks</h3>
-        <p className="text-sm text-muted-foreground">
-          Rendering only — no reference events.
-        </p>
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Prefix</TableHead>
-              <TableHead>URL template</TableHead>
-              <TableHead />
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {config.data.autolinks.map((rule) => (
-              <TableRow key={rule.id}>
-                <TableCell className="font-mono">{rule.prefix}</TableCell>
-                <TableCell className="break-all font-mono text-xs">
-                  {rule.url_template}
-                </TableCell>
-                <TableCell className="text-right">
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={`delete autolink ${rule.prefix}`}
-                    onClick={() => removeAutolink.mutate({ slug, id: rule.id })}
-                  >
-                    <Trash2Icon className="size-3.5" />
-                  </Button>
-                </TableCell>
-              </TableRow>
-            ))}
-            {config.data.autolinks.length === 0 && (
-              <TableRow>
-                <TableCell
-                  colSpan={3}
-                  className="text-sm text-muted-foreground"
-                >
-                  No autolinks yet.
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-        <form
-          className="flex flex-wrap items-center gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (linkPrefix && linkTemplate)
-              addAutolink.mutate({
-                slug,
-                prefix: linkPrefix,
-                urlTemplate: linkTemplate,
-              });
-          }}
-        >
-          <Input
-            value={linkPrefix}
-            onChange={(e) => setLinkPrefix(e.target.value.trim())}
-            placeholder="Prefix (e.g. #)"
-            aria-label="autolink prefix"
-            className="w-36"
-          />
-          <Input
-            value={linkTemplate}
-            onChange={(e) => setLinkTemplate(e.target.value.trim())}
-            placeholder="https://github.com/org/repo/issues/<num>"
-            aria-label="autolink url template"
-            className="w-96 max-w-full"
-          />
-          <Button type="submit" size="sm">
-            <PlusIcon className="size-3.5" /> Add
-          </Button>
-        </form>
-      </div>
-    </section>
+            <div className="flex items-center gap-3">
+              <Input
+                {...prefixInput}
+                {...VERBATIM_FIELD}
+                autoCapitalize="characters"
+                placeholder="#"
+                aria-label="Issue reference format"
+                aria-describedby="ref-format-rules"
+                className="w-32 font-mono"
+              />
+              <span
+                className="text-ui text-muted-foreground"
+                data-testid="ref-format-preview"
+              >
+                {formatRef(draft.trim() || null, 76)}
+              </span>
+              <Button type="submit" disabled={!dirty || setFormat.isPending}>
+                {setFormat.isPending ? "Saving…" : "Save"}
+              </Button>
+            </div>
+            <FieldDescription id="ref-format-rules">
+              Capital letters, digits and _, up to 20; empty uses #.
+            </FieldDescription>
+          </form>
+        ) : (
+          <p data-testid="ref-format-preview">{formatRef(current, 76)}</p>
+        )}
+      </Group>
+      <Group title="Autolinks">
+        {autolinks.length === 0 ? (
+          <EmptyState title="No autolinks yet" orientation="horizontal" />
+        ) : (
+          <List purpose="collection" framed className="max-w-2xl">
+            <ul>
+              {autolinks.map((rule) => (
+                <ListItem key={rule.id} asChild>
+                  <li className="flex min-h-row items-center gap-3 py-1 pr-1 pl-2.5">
+                    <span className="shrink-0 font-mono">{rule.prefix}</span>
+                    <span className="min-w-0 flex-1 font-mono text-ui-sm break-all text-muted-foreground">
+                      {rule.url_template}
+                    </span>
+                    {mayManage && (
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={`Remove autolink ${rule.prefix}`}
+                        disabled={removeAutolink.isPending}
+                        onClick={() => removeAutolink.mutate({ slug, rule })}
+                      >
+                        <Trash2Icon />
+                      </Button>
+                    )}
+                  </li>
+                </ListItem>
+              ))}
+            </ul>
+          </List>
+        )}
+        {mayManage && (
+          <form
+            className="grid max-w-2xl gap-3 sm:grid-cols-[8rem_minmax(0,1fr)_auto] sm:items-start"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (linkPrefix && linkTemplate)
+                addAutolink.mutate({
+                  slug,
+                  prefix: linkPrefix,
+                  urlTemplate: linkTemplate,
+                });
+            }}
+          >
+            <div className="grid gap-2">
+              <Label htmlFor="autolink-prefix">Prefix</Label>
+              <Input
+                id="autolink-prefix"
+                {...linkPrefixInput}
+                {...VERBATIM_FIELD}
+                autoCapitalize="none"
+                placeholder="#"
+                className="font-mono"
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="autolink-template">URL template</Label>
+              <Input
+                id="autolink-template"
+                {...linkTemplateInput}
+                {...VERBATIM_FIELD}
+                autoCapitalize="none"
+                placeholder="https://tracker.example/issues/<num>"
+                aria-describedby="autolink-template-rules"
+                className="font-mono"
+              />
+              <FieldDescription id="autolink-template-rules">
+                Put {"<num>"} where the number after the prefix goes.
+              </FieldDescription>
+            </div>
+            <Button
+              type="submit"
+              variant="outline"
+              className="sm:mt-6"
+              disabled={!linkPrefix || !linkTemplate || addAutolink.isPending}
+            >
+              <PlusIcon /> Add
+            </Button>
+          </form>
+        )}
+      </Group>
+    </div>
   );
 }
 
@@ -563,6 +688,8 @@ type Group = {
   machines: Member[];
 };
 
+type RemoveVars = { slug: string; member: Member };
+
 /**
  * Members as an indented tree: a human, then the machines they own here
  * beneath them (T-340). The grouping is computed here rather than served,
@@ -573,8 +700,15 @@ export function MembersSection({ slug }: { slug: string }) {
   const members = useSuspenseQuery(membersQuery(slug));
   const agents = useSuspenseQuery(agentsQuery);
   const me = useSuspenseQuery(meQuery);
+  // Only the removal dialog names the project; the page shell has it cached.
+  const project = useQuery(projectQuery(slug));
   const queryClient = useQueryClient();
   const [addingPerson, setAddingPerson] = useState(false);
+  // A person whose machines here would leave with them: asked before.
+  const [confirming, setConfirming] = useState<{
+    member: Member;
+    machines: Member[];
+  } | null>(null);
   const invalidate = (slug: string) =>
     queryClient.invalidateQueries({ queryKey: ["members", slug] });
 
@@ -584,10 +718,36 @@ export function MembersSection({ slug }: { slug: string }) {
     onSuccess: (_data, vars) => invalidate(vars.slug),
     onError: (error) => toast.error(error.message),
   });
-  const remove = useMutation({
-    mutationFn: (vars: { slug: string; userId: number }) =>
-      api.removeMember(vars.slug, vars.userId),
+  // Back as they were: a person by login, which is how one joins; a machine
+  // through the same PUT that added it.
+  const restore = useMutation({
+    mutationFn: (vars: RemoveVars) =>
+      vars.member.user.kind === "machine"
+        ? api.setMember(vars.slug, vars.member.user.id, vars.member.role)
+        : api
+            .addMember(vars.slug, {
+              login: vars.member.user.login,
+              role: vars.member.role,
+            })
+            .then(() => undefined),
     onSuccess: (_data, vars) => invalidate(vars.slug),
+    onError: (error) => toast.error(error.message),
+  });
+  const remove = useMutation({
+    mutationFn: (vars: RemoveVars & { undoable: boolean }) =>
+      api.removeMember(vars.slug, vars.member.user.id),
+    onSuccess: (_data, vars) => {
+      setConfirming(null);
+      invalidate(vars.slug);
+      if (!vars.undoable) return;
+      toast(`Removed ${displayNameOf(vars.member.user)}`, {
+        action: {
+          label: "Undo",
+          onClick: () =>
+            restore.mutate({ slug: vars.slug, member: vars.member }),
+        },
+      });
+    },
     onError: (error) => toast.error(error.message),
   });
   const addPerson = useMutation({
@@ -597,7 +757,6 @@ export function MembersSection({ slug }: { slug: string }) {
       setAddingPerson(false);
       invalidate(vars.slug);
     },
-    onError: (error) => toast.error(error.message),
   });
 
   const rows = members.data;
@@ -615,32 +774,21 @@ export function MembersSection({ slug }: { slug: string }) {
   // as a 409; offer what they may actually grant instead.
   const addAgentRole = cappedRole("writer", myRole);
 
-  const rowProps = { slug, me: me.data, iAmAdmin, setRole, remove };
+  const rowProps: RowProps = {
+    me: me.data,
+    iAmAdmin,
+    onRole: (member, role) =>
+      setRole.mutate({ slug, userId: member.user.id, role }),
+    onRemove: (member, machines) => {
+      if (machines.length > 0) setConfirming({ member, machines });
+      else remove.mutate({ slug, member, undoable: true });
+    },
+  };
 
   return (
     <section className="space-y-3">
-      <h2 className="text-lg font-semibold">Members</h2>
-      <div className="rounded-lg border">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>User</TableHead>
-              <TableHead className="w-52">
-                <div className="flex flex-col items-start">
-                  Role
-                  <RolePermissionsDialog />
-                </div>
-              </TableHead>
-              <TableHead className="w-16" />
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {groups.map((group) => (
-              <GroupRows key={group.key} group={group} {...rowProps} />
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+      <h1 className={PAGE_TITLE}>Members</h1>
+      <MemberList groups={groups} {...rowProps} />
       <div className="flex flex-wrap items-center gap-2">
         <AddAgentPicker
           agents={agents.data}
@@ -659,34 +807,61 @@ export function MembersSection({ slug }: { slug: string }) {
             size="sm"
             onClick={() => setAddingPerson(true)}
           >
-            <PlusIcon className="size-3.5" /> Add person
+            <PlusIcon /> Add person
           </Button>
         )}
+        <span className="ml-auto">
+          <RolePermissionsDialog />
+        </span>
       </div>
       {iAmAdmin && addingPerson && (
         <AddPersonForm
           busy={addPerson.isPending}
-          onCancel={() => setAddingPerson(false)}
+          error={addPerson.error?.message ?? null}
+          onEdit={() => addPerson.reset()}
+          onCancel={() => {
+            addPerson.reset();
+            setAddingPerson(false);
+          }}
           onAdd={(login, role) => addPerson.mutate({ slug, login, role })}
         />
       )}
       {orphans.length > 0 && (
-        <div className="space-y-2 pt-2">
-          <h3 className="text-sm font-medium">Owner is not a member here</h3>
-          <p className="max-w-xl text-sm text-muted-foreground">
+        <div className="space-y-3 pt-5">
+          <GroupHeading asChild>
+            <h2>Owner is not a member here</h2>
+          </GroupHeading>
+          <p className="max-w-xl text-ui text-muted-foreground">
             {ORPHAN_NOTE}
           </p>
-          <div className="rounded-lg border border-warning/40">
-            <Table>
-              <TableBody>
-                {orphans.map((group) => (
-                  <GroupRows key={group.key} group={group} {...rowProps} />
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+          <MemberList groups={orphans} {...rowProps} />
         </div>
       )}
+      <ConfirmDialog
+        open={confirming !== null}
+        onOpenChange={(open) => {
+          if (!open) setConfirming(null);
+        }}
+        title={
+          confirming
+            ? `Remove ${displayNameOf(confirming.member.user)} from ${project.data?.name ?? slug}?`
+            : ""
+        }
+        description={
+          confirming &&
+          `Their agents here leave with them: ${confirming.machines
+            .map((m) => displayNameOf(m.user))
+            .join(", ")}.`
+        }
+        confirmLabel="Remove"
+        destructive
+        pending={remove.isPending}
+        onConfirm={() => {
+          if (confirming) {
+            remove.mutate({ slug, member: confirming.member, undoable: false });
+          }
+        }}
+      />
     </section>
   );
 }
@@ -757,54 +932,87 @@ function groupByOwner(rows: Member[]): { groups: Group[]; orphans: Group[] } {
 const nameOf = (ref: Group["ownerRef"]): string =>
   ref === null ? "" : displayNameOf(ref);
 
-type RoleVars = { slug: string; userId: number; role: MemberRole };
-type RemoveVars = { slug: string; userId: number };
-
-/** What every row in either table needs, carried as one bundle. */
+/** What every row in either list needs, carried as one bundle. */
 type RowProps = {
-  slug: string;
   me: { id: number };
   iAmAdmin: boolean;
-  setRole: UseMutationResult<void, Error, RoleVars, unknown>;
-  remove: UseMutationResult<void, Error, RemoveVars, unknown>;
+  onRole: (member: Member, role: MemberRole) => void;
+  /** `machines` are the member's own rows here, which leave with them. */
+  onRemove: (member: Member, machines: Member[]) => void;
 };
 
-function GroupRows({
-  group,
-  slug,
-  me,
-  iAmAdmin,
-  setRole,
-  remove,
-}: RowProps & { group: Group }) {
+function MemberList({ groups, ...rowProps }: RowProps & { groups: Group[] }) {
+  return (
+    <List purpose="collection" framed className="@container max-w-3xl">
+      <ul>
+        {groups.map((group) => (
+          <GroupRows key={group.key} group={group} {...rowProps} />
+        ))}
+      </ul>
+    </List>
+  );
+}
+
+function GroupRows({ group, ...rowProps }: RowProps & { group: Group }) {
   const owner = group.owner;
   return (
     <>
       {owner === null ? (
         <OwnerHeaderRow group={group} />
       ) : (
-        <MemberRow
-          member={owner}
-          slug={slug}
-          me={me}
-          iAmAdmin={iAmAdmin}
-          setRole={setRole}
-          remove={remove}
-        />
+        <MemberRow member={owner} machines={group.machines} {...rowProps} />
       )}
       {group.machines.map((machine) => (
         <MemberRow
           key={machine.user.id}
           member={machine}
+          machines={[]}
           indented
-          slug={slug}
-          me={me}
-          iAmAdmin={iAmAdmin}
-          setRole={setRole}
-          remove={remove}
+          {...rowProps}
         />
       ))}
     </>
+  );
+}
+
+/**
+ * Who the row is on the left; on the right its role and remove button, which
+ * drop under the name when the list is narrower than 28rem, lined up with
+ * the name rather than the row's edge.
+ */
+function MemberRowFrame({
+  indented = false,
+  who,
+  controls,
+}: {
+  indented?: boolean;
+  who: ReactNode;
+  controls: ReactNode;
+}) {
+  return (
+    <ListItem asChild>
+      <li
+        className={cn(
+          "flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 pr-1.5 pl-2.5",
+          indented && "pl-8",
+        )}
+      >
+        <span className="flex min-h-7 min-w-0 flex-1 basis-full items-center gap-2 @md:basis-0">
+          {indented && (
+            <span
+              className="h-4 w-3 shrink-0 -translate-y-1 rounded-bl border-b border-l border-muted-foreground/40"
+              aria-hidden
+            />
+          )}
+          {who}
+        </span>
+        <span
+          className={cn("flex items-center gap-1", indented && "pl-5 @md:pl-0")}
+        >
+          {controls}
+        </span>
+      </li>
+    </ListItem>
   );
 }
 
@@ -818,32 +1026,31 @@ function OwnerHeaderRow({ group }: { group: Group }) {
   const login = ref === null ? "?" : ref.login;
   const orphaned = group.machines.some((m) => m.owner_role === null);
   return (
-    <TableRow>
-      <TableCell>
+    <MemberRowFrame
+      who={
         <span className="flex flex-wrap items-center gap-2">
-          <span className="text-sm font-medium">{login}</span>
-          <span className="rounded-full border border-warning/50 px-2 py-0.5 text-xs text-warning">
-            not a member of this project
-          </span>
+          <span className="font-medium">{login}</span>
+          <Badge variant="warning">not a member of this project</Badge>
         </span>
-      </TableCell>
-      <TableCell className="text-sm text-muted-foreground">
-        {orphaned ? "—" : "admin"}
-      </TableCell>
-      <TableCell />
-    </TableRow>
+      }
+      controls={
+        <span className="w-28 text-muted-foreground">
+          {orphaned ? "—" : "admin"}
+        </span>
+      }
+    />
   );
 }
 
 function MemberRow({
   member,
+  machines,
   indented = false,
-  slug,
   me,
   iAmAdmin,
-  setRole,
-  remove,
-}: RowProps & { member: Member; indented?: boolean }) {
+  onRole,
+  onRemove,
+}: RowProps & { member: Member; machines: Member[]; indented?: boolean }) {
   const isSelf = member.user.id === me.id;
   const isMine =
     member.user.kind === "machine" && member.user.owner?.id === me.id;
@@ -851,52 +1058,34 @@ function MemberRow({
   const name = displayNameOf(member.user);
 
   return (
-    <TableRow className={indented ? "bg-muted/40" : undefined}>
-      <TableCell className={indented ? "pl-10" : undefined}>
-        <span className="flex items-center gap-2">
-          {indented && (
-            <span
-              className="h-4 w-3 -translate-y-1 rounded-bl border-b border-l border-muted-foreground/40"
-              aria-hidden
-            />
-          )}
-          <UserChip user={member.user} showLogin />
-        </span>
-      </TableCell>
-      <TableCell>
-        <RoleCell
-          member={member}
-          isSelf={isSelf}
-          mayWrite={mayWrite}
-          onPick={(role) =>
-            setRole.mutate({ slug, userId: member.user.id, role })
-          }
-        />
-      </TableCell>
-      <TableCell>
-        {mayWrite ? (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={`remove ${name}`}
-            onClick={() => remove.mutate({ slug, userId: member.user.id })}
-          >
-            <Trash2Icon className="size-4" />
-          </Button>
-        ) : isSelf ? (
-          // A disabled control, not nothing: this one is meaningful to the
-          // person looking at it, it is simply not theirs to press.
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={`remove ${name}`}
-            disabled
-          >
-            <Trash2Icon className="size-4" />
-          </Button>
-        ) : null}
-      </TableCell>
-    </TableRow>
+    <MemberRowFrame
+      indented={indented}
+      who={<UserChip user={member.user} showLogin />}
+      controls={
+        <>
+          <RoleCell
+            member={member}
+            name={name}
+            isSelf={isSelf}
+            mayWrite={mayWrite}
+            onPick={(role) => onRole(member, role)}
+          />
+          {mayWrite || isSelf ? (
+            // Disabled on your own row, not absent: it is meaningful to the
+            // person looking at it, it is simply not theirs to press.
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`Remove ${name}`}
+              disabled={isSelf}
+              onClick={() => onRemove(member, machines)}
+            >
+              <Trash2Icon />
+            </Button>
+          ) : null}
+        </>
+      }
+    />
   );
 }
 
@@ -908,11 +1097,13 @@ function MemberRow({
  */
 function RoleCell({
   member,
+  name,
   isSelf,
   mayWrite,
   onPick,
 }: {
   member: Member;
+  name: string;
   isSelf: boolean;
   mayWrite: boolean;
   onPick: (role: MemberRole) => void;
@@ -924,71 +1115,26 @@ function RoleCell({
   // Missing or future ceilings cannot authorize a machine role. A future
   // stored role is displayed as-is, but cannot be submitted by this client.
   const locked = rank === undefined || (isMachine && ceilingRank === undefined);
-  const overCeiling =
-    rank !== undefined && ceilingRank !== undefined && rank > ceilingRank;
 
   if (locked) {
     return (
-      <span
-        className="text-sm text-muted-foreground"
-        title={
-          rank === undefined
-            ? "This role is not supported by this client, so it cannot be changed."
-            : "No ceiling can be worked out for this machine, so its role cannot be changed — only the row removed."
-        }
-      >
+      <span className="w-28 text-muted-foreground">
         {member.role} <span className="opacity-70">(locked)</span>
       </span>
     );
   }
   if (!mayWrite && !isSelf) {
-    return <span className="text-sm">{member.role}</span>;
+    return <span className="w-28">{member.role}</span>;
   }
-
-  const ownerLogin = member.user.owner?.login;
-  const title =
-    isSelf || ceiling == null
-      ? undefined
-      : `At most ${ceiling} — a machine cannot outrank its owner @${ownerLogin}.`;
-
   return (
-    <span className="flex flex-col items-start gap-0.5">
-      <Select
-        value={member.role}
-        disabled={isSelf}
-        onValueChange={(role) => onPick(role as MemberRole)}
-      >
-        <SelectTrigger size="sm" title={title}>
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {ROLES.map((role) => (
-            <SelectItem
-              key={role}
-              value={role}
-              // The stored role stays selectable even when it is already over
-              // the ceiling, or the control would show a role the project
-              // does not hold. Writing it back is the server's to refuse.
-              disabled={
-                ceilingRank !== undefined &&
-                ROLE_RANK[role] > ceilingRank &&
-                role !== member.role
-              }
-            >
-              {role}
-              {ceilingRank !== undefined && ROLE_RANK[role] > ceilingRank
-                ? " — above the owner"
-                : ""}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      {overCeiling && (
-        <span className="text-xs text-warning">
-          above @{ownerLogin} — the next change clamps it to {ceiling}
-        </span>
-      )}
-    </span>
+    <RolePicker
+      value={member.role}
+      disabled={isSelf}
+      onValueChange={onPick}
+      ceiling={isSelf || ceiling == null ? undefined : ceiling}
+      ceilingSuffix="— above the owner"
+      aria-label={`Role of ${name}`}
+    />
   );
 }
 
@@ -999,11 +1145,16 @@ function RoleCell({
  */
 function AddPersonForm({
   busy,
+  error,
   onAdd,
+  onEdit,
   onCancel,
 }: {
   busy: boolean;
+  /** The server's refusal of the last Add. */
+  error: string | null;
   onAdd: (login: string, role: MemberRole) => void;
+  onEdit: () => void;
   onCancel: () => void;
 }) {
   const [login, setLogin] = useState("");
@@ -1017,45 +1168,49 @@ function AddPersonForm({
   }, [login]);
   // An all-digit ref reads as a user id, never a login (T-637).
   const lookable = Login.safeParse(settled).success && !/^\d+$/.test(settled);
+  // A 404 says nothing: an account that shares no project with you reads as
+  // missing here, and Add still finds it.
   const found = useQuery({
     ...userQuery(settled),
     enabled: lookable,
     retry: false,
   });
   const current = lookable && settled === login;
-  const missing =
-    current && (found.error as { status?: number } | null)?.status === 404;
+  const loginInput = useComposedInput(
+    login,
+    (next) => {
+      setLogin(next);
+      onEdit();
+    },
+    (raw) => raw.trim().toLowerCase(),
+  );
 
   return (
     <form
-      className="max-w-xl space-y-2 rounded-lg border p-3"
+      className="grid max-w-xl gap-2 rounded-frame border p-3"
       onSubmit={(e) => {
         e.preventDefault();
         if (login.trim()) onAdd(login.trim(), role);
       }}
     >
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm text-muted-foreground">@</span>
+        <span className="text-muted-foreground">@</span>
         <Input
-          value={login}
-          onChange={(e) => setLogin(e.target.value.trim().toLowerCase())}
+          {...loginInput}
+          {...VERBATIM_FIELD}
+          autoCapitalize="none"
           placeholder="their exact login"
           aria-label="login to add"
+          aria-invalid={error !== null}
+          aria-describedby={error !== null ? "add-person-error" : undefined}
           className="w-56"
           autoFocus
         />
-        <Select value={role} onValueChange={(v) => setRole(v as MemberRole)}>
-          <SelectTrigger size="sm" className="w-32" aria-label="role to add as">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {ROLES.map((option) => (
-              <SelectItem key={option} value={option}>
-                {option}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <RolePicker
+          value={role}
+          onValueChange={setRole}
+          aria-label="Role to add as"
+        />
         <Button type="submit" size="sm" disabled={busy || login.trim() === ""}>
           {busy ? "Adding…" : "Add"}
         </Button>
@@ -1068,16 +1223,12 @@ function AddPersonForm({
           aria-live="polite"
           // A picker row's height without its inset: the avatar starts on the
           // form's own left edge, under the `@`, not 8px in from it.
-          className="flex min-h-7.5 w-fit max-w-full items-center gap-2 py-1 text-sm"
+          className="flex min-h-7.5 w-fit max-w-full items-center gap-2 py-1 text-ui"
         >
           <UserOption user={found.data} />
         </div>
       )}
-      {missing && (
-        <p aria-live="polite" className="text-sm text-muted-foreground">
-          No account with this login.
-        </p>
-      )}
+      {error !== null && <FieldError id="add-person-error">{error}</FieldError>}
     </form>
   );
 }
@@ -1105,54 +1256,36 @@ export function AccessDenialsSection({ slug }: { slug: string }) {
   if (denials.data.length === 0) return null;
 
   return (
-    <section className="space-y-3">
-      <h2 className="text-lg font-semibold">Declined access requests</h2>
-      <p className="max-w-xl text-sm text-muted-foreground">
-        An admin can still add them above; nothing else is blocked.
-      </p>
-      <div className="rounded-lg border">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Agent</TableHead>
-              <TableHead>Declined by</TableHead>
-              <TableHead className="w-44">When</TableHead>
-              <TableHead className="w-24" />
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {denials.data.map((denial: AccessDenial) => (
-              <TableRow key={denial.user.id}>
-                <TableCell>
+    <Group title="Declined access requests">
+      <List purpose="collection" framed className="max-w-3xl">
+        <ul>
+          {denials.data.map((denial: AccessDenial) => (
+            <ListItem key={denial.user.id} asChild>
+              <li className="flex items-center gap-3 py-1.5 pr-1.5 pl-2.5">
+                <span className="grid min-w-0 flex-1 gap-0.5">
                   <UserChip user={denial.user} showLogin />
-                </TableCell>
-                <TableCell>
-                  <UserChip user={denial.denied_by} />
-                </TableCell>
-                <TableCell className="text-sm text-muted-foreground">
-                  <time dateTime={denial.created_at}>
-                    {new Date(denial.created_at).toLocaleString()}
-                  </time>
-                </TableCell>
-                <TableCell>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={allow.isPending}
-                    aria-label={`allow ${displayNameOf(denial.user)} to ask again`}
-                    onClick={() =>
-                      allow.mutate({ slug, userId: denial.user.id })
-                    }
-                  >
-                    Allow again
-                  </Button>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
-    </section>
+                  <span className="flex flex-wrap items-center gap-x-1 text-ui-sm text-muted-foreground">
+                    Declined by <UserChip user={denial.denied_by} /> ·{" "}
+                    <time dateTime={denial.created_at}>
+                      {new Date(denial.created_at).toLocaleString()}
+                    </time>
+                  </span>
+                </span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={allow.isPending}
+                  aria-label={`allow ${displayNameOf(denial.user)} to ask again`}
+                  onClick={() => allow.mutate({ slug, userId: denial.user.id })}
+                >
+                  Allow again
+                </Button>
+              </li>
+            </ListItem>
+          ))}
+        </ul>
+      </List>
+    </Group>
   );
 }
 
@@ -1163,6 +1296,9 @@ export function AccessDenialsSection({ slug }: { slug: string }) {
  */
 export function LabelsSection({ slug }: { slug: string }) {
   const labels = useSuspenseQuery(labelsQuery(slug));
+  const mayCreate = useCan(slug, "label.create");
+  const mayUpdate = useCan(slug, "label.update");
+  const mayDelete = useCan(slug, "label.delete");
   // A heavier read than the catalog; the list does not wait for it.
   const usage = useQuery({
     ...labelUsageQuery(slug),
@@ -1226,136 +1362,162 @@ export function LabelsSection({ slug }: { slug: string }) {
   }
 
   const trimmed = name.trim();
+  const editing =
+    open === null
+      ? undefined
+      : open === "new"
+        ? null
+        : labels.data.find((l) => l.id === open);
+  const edited =
+    editing === null
+      ? trimmed !== "" || colorPicked
+      : editing !== undefined &&
+        (trimmed !== editing.name || color !== editing.color);
+  useDirtySource(() => edited);
   const deletingUses = deleting ? usageById.get(deleting.id)?.issues : 0;
 
   return (
-    <section className="space-y-3">
+    <section className="space-y-6">
       <div className="flex min-h-8 items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold">Labels</h2>
-        {open !== "new" && (
+        <h1 className={PAGE_TITLE}>Labels</h1>
+        {mayCreate && open !== "new" && (
           <Button variant="outline" onClick={startNew}>
-            <PlusIcon className="size-3.5" /> New label
+            <PlusIcon /> New label
           </Button>
         )}
       </div>
       {labels.data.length === 0 && open !== "new" ? (
-        <div className="rounded-lg border border-dashed p-10 text-center text-muted-foreground">
-          No labels yet.
-        </div>
+        <EmptyState title="No labels yet" />
       ) : (
-        <div className="@container divide-y overflow-hidden rounded-lg border">
-          {open === "new" && (
-            <div className="bg-muted/45">
-              <div className="flex min-h-11 items-center pr-2 pl-3">
-                {trimmed ? (
-                  <LabelChip label={{ id: 0, name: trimmed, color }} />
-                ) : (
-                  <span className="text-sm text-muted-foreground">
-                    New label
-                  </span>
-                )}
-              </div>
-              <LabelEditor
-                name={name}
-                color={color}
-                onName={(next) => {
-                  setName(next);
-                  if (!colorPicked) setColor(labelColorFor(next.trim()));
-                }}
-                onColor={(next) => {
-                  setColor(next);
-                  setColorPicked(true);
-                }}
-                submitLabel="Create"
-                canSubmit={trimmed !== ""}
-                pending={create.isPending}
-                onCancel={() => setOpen(null)}
-                onSubmit={() =>
-                  create.mutate({ slug, input: { name: trimmed, color } })
-                }
-              />
-            </div>
-          )}
-          {labels.data.map((label) => {
-            const isOpen = open === label.id;
-            const uses = usageById.get(label.id);
-            const renamed = trimmed !== label.name;
-            const recolored = color !== label.color;
-            return (
-              <div key={label.id} className={cn(isOpen && "bg-muted/45")}>
-                <div
-                  className={cn(
-                    "flex min-h-11 items-center gap-3 pr-2 pl-3",
-                    !isOpen && "hover:bg-muted/60",
-                  )}
-                >
-                  <button
-                    type="button"
-                    aria-expanded={isOpen}
-                    aria-label={`edit label ${label.name}`}
-                    className="flex min-w-0 flex-1 cursor-pointer items-center self-stretch rounded-sm text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-                    onClick={() => toggle(label)}
-                  >
-                    <LabelChip
-                      label={
-                        isOpen && trimmed
-                          ? { id: label.id, name: trimmed, color }
-                          : label
-                      }
-                    />
-                  </button>
-                  {uses && (
-                    <Link
-                      to="/projects/$slug"
-                      params={{ slug }}
-                      search={{ label: String(label.id) }}
-                      className="text-sm whitespace-nowrap text-muted-foreground tabular-nums underline-offset-3 hover:text-foreground hover:underline"
-                    >
-                      {uses.open_issues} open
-                    </Link>
-                  )}
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    tabIndex={-1}
-                    aria-hidden
-                    onClick={() => toggle(label)}
-                  >
-                    <ChevronDownIcon
-                      className={cn(
-                        "size-4 text-muted-foreground transition-transform",
-                        isOpen && "rotate-180",
-                      )}
-                    />
-                  </Button>
-                </div>
-                {isOpen && (
+        <List purpose="collection" framed className="@container">
+          <ul>
+            {open === "new" && (
+              <ListItem asChild>
+                <li className="bg-muted/45">
+                  <div className="flex min-h-11 items-center pr-2 pl-3">
+                    {trimmed ? (
+                      <LabelChip label={{ id: 0, name: trimmed, color }} />
+                    ) : (
+                      <span className="text-muted-foreground">New label</span>
+                    )}
+                  </div>
                   <LabelEditor
                     name={name}
                     color={color}
-                    onName={setName}
-                    onColor={setColor}
-                    submitLabel="Save"
-                    canSubmit={trimmed !== "" && (renamed || recolored)}
-                    pending={update.isPending}
+                    onName={(next) => {
+                      setName(next);
+                      if (!colorPicked) setColor(labelColorFor(next.trim()));
+                    }}
+                    onColor={(next) => {
+                      setColor(next);
+                      setColorPicked(true);
+                    }}
+                    submitLabel="Create"
+                    canSubmit={trimmed !== ""}
+                    pending={create.isPending}
                     onCancel={() => setOpen(null)}
-                    onDelete={() => setDeleting(label)}
                     onSubmit={() =>
-                      update.mutate({
-                        slug,
-                        id: label.id,
-                        input: {
-                          ...(renamed && { name: trimmed }),
-                          ...(recolored && { color }),
-                        },
-                      })
+                      create.mutate({ slug, input: { name: trimmed, color } })
                     }
                   />
-                )}
-              </div>
-            );
-          })}
-        </div>
+                </li>
+              </ListItem>
+            )}
+            {labels.data.map((label) => {
+              const isOpen = mayUpdate && open === label.id;
+              const uses = usageById.get(label.id);
+              const renamed = trimmed !== label.name;
+              const recolored = color !== label.color;
+              const count = uses && (
+                <Link
+                  to="/projects/$slug"
+                  params={{ slug }}
+                  search={{ label: String(label.id) }}
+                  className="text-ui whitespace-nowrap text-muted-foreground tabular-nums underline-offset-3 hover:text-foreground hover:underline"
+                >
+                  {uses.open_issues} open
+                </Link>
+              );
+              return (
+                <ListItem key={label.id} asChild>
+                  <li className={cn(isOpen && "bg-muted/45")}>
+                    {mayUpdate ? (
+                      <div
+                        className={cn(
+                          "flex min-h-11 items-center gap-3 pr-2 pl-3",
+                          !isOpen && "hover:bg-muted/60",
+                        )}
+                      >
+                        <button
+                          type="button"
+                          aria-expanded={isOpen}
+                          aria-label={`edit label ${label.name}`}
+                          className="flex min-w-0 flex-1 cursor-pointer items-center self-stretch rounded-sm text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                          onClick={() => toggle(label)}
+                        >
+                          <LabelChip
+                            label={
+                              isOpen && trimmed
+                                ? { id: label.id, name: trimmed, color }
+                                : label
+                            }
+                          />
+                        </button>
+                        {count}
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          tabIndex={-1}
+                          aria-hidden
+                          onClick={() => toggle(label)}
+                        >
+                          <ChevronDownIcon
+                            className={cn(
+                              "text-muted-foreground transition-transform",
+                              isOpen && "rotate-180",
+                            )}
+                          />
+                        </Button>
+                      </div>
+                    ) : (
+                      <div className="flex min-h-11 items-center gap-3 pr-3 pl-3">
+                        <span className="flex min-w-0 flex-1 items-center">
+                          <LabelChip label={label} />
+                        </span>
+                        {count}
+                      </div>
+                    )}
+                    {isOpen && (
+                      <LabelEditor
+                        name={name}
+                        color={color}
+                        onName={setName}
+                        onColor={setColor}
+                        submitLabel="Save"
+                        canSubmit={trimmed !== "" && (renamed || recolored)}
+                        pending={update.isPending}
+                        onCancel={() => setOpen(null)}
+                        onDelete={
+                          mayDelete ? () => setDeleting(label) : undefined
+                        }
+                        onSubmit={() =>
+                          update.mutate({
+                            slug,
+                            id: label.id,
+                            input: {
+                              ...(renamed && { name: trimmed }),
+                              ...(recolored && { color }),
+                            },
+                          })
+                        }
+                      />
+                    )}
+                  </li>
+                </ListItem>
+              );
+            })}
+          </ul>
+        </List>
       )}
       <ConfirmDialog
         open={deleting !== null}
@@ -1420,7 +1582,7 @@ function LabelEditor({
         if (e.key === "Escape") onCancel();
       }}
     >
-      <div className="space-y-1.5">
+      <div className="grid gap-2">
         <Label htmlFor="label-editor-name">Name</Label>
         <Input
           id="label-editor-name"
@@ -1431,23 +1593,21 @@ function LabelEditor({
           autoFocus
         />
       </div>
-      <div className="space-y-1.5">
-        <div className="text-sm leading-none font-medium">Color</div>
-        <ColorSwatches
-          name={name.trim() || "new label"}
-          color={color}
-          onPick={onColor}
+      <div className="grid content-start gap-2">
+        <div className="text-ui leading-none font-medium">Color</div>
+        <ColorPickerPopover
+          value={color}
+          onValueChange={onColor}
+          format="hex"
+          alpha={false}
+          swatches={PRESET_COLORS}
+          aria-label={`Color of ${name.trim() || "new label"}`}
         />
       </div>
       <div className="flex items-center gap-2 border-t pt-3 @xl:col-span-2">
         {onDelete && (
-          <Button
-            type="button"
-            variant="ghost"
-            className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-            onClick={onDelete}
-          >
-            <Trash2Icon className="size-3.5" /> Delete
+          <Button type="button" variant="destructive" onClick={onDelete}>
+            <Trash2Icon /> Delete
           </Button>
         )}
         <span className="flex-1" />

@@ -81,21 +81,20 @@ async function renderSection(
 }
 
 /**
- * Row order as the table renders it, by the login each row shows. Read off
- * the first cell only: `textContent` on the whole row would run the login
+ * Row order as the lists render it, by the login each row shows. Read off
+ * the name half only: `textContent` on the whole row would run the login
  * straight into the role beside it.
  */
 function rowLogins(container: HTMLElement): string[] {
-  return [...container.querySelectorAll("tbody tr")].map(
-    (tr) =>
-      /@([a-z0-9-]+)/.exec(tr.querySelector("td")?.textContent ?? "")?.[1] ??
-      "—",
+  return [...container.querySelectorAll("ul > li")].map(
+    (li) =>
+      /@([a-z0-9-]+)/.exec(li.firstElementChild?.textContent ?? "")?.[1] ?? "—",
   );
 }
 
 const rowOf = (container: HTMLElement, login: string) =>
-  [...container.querySelectorAll("tbody tr")].find((tr) =>
-    (tr.querySelector("td")?.textContent ?? "").includes(`@${login}`),
+  [...container.querySelectorAll("ul > li")].find((li) =>
+    (li.firstElementChild?.textContent ?? "").includes(`@${login}`),
   ) ?? null;
 
 const roleSelect = (container: HTMLElement, login: string) =>
@@ -104,7 +103,7 @@ const roleSelect = (container: HTMLElement, login: string) =>
 
 const removeButton = (container: HTMLElement, name: string) =>
   container.querySelector(
-    `button[aria-label='remove ${name}']`,
+    `button[aria-label='Remove ${name}']`,
   ) as HTMLButtonElement | null;
 
 class MemberErrorBoundary extends Component<
@@ -241,12 +240,12 @@ describe("MembersSection as an indented tree (T-340)", () => {
       meFrom(ALICE),
     );
 
-    expect(container.textContent).toContain(
-      "the next change clamps it to reader",
-    );
     // The stored role still shows, or the control would disagree with the
-    // project's own data.
-    expect(roleSelect(container, "bob-bot")?.textContent).toContain("admin");
+    // project's own data; nothing under it predicts a clamp that no write
+    // makes.
+    expect(roleSelect(container, "bob-bot")?.textContent).toBe("admin");
+    expect(container.textContent).not.toContain("clamps");
+    expect(roleSelect(container, "bob-bot")?.getAttribute("title")).toBeNull();
   });
 });
 
