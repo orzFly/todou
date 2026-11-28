@@ -1732,9 +1732,7 @@ describe("how image edits render (T-223)", () => {
     expect(fresh[0]?.classList.contains("spec-img-new")).toBe(false);
   });
 
-  // Fails while orz draws an embedded image's alt as its file name (UI-299):
-  // when this starts passing, drop `.fails`.
-  it.fails("draws the new version's alt on it (UI-299)", async () => {
+  it("draws the new version's alt on it (UI-299)", async () => {
     const { container } = await renderDiff(
       `![改前](${IMG_A})\n`,
       `![改后](${IMG_A})\n`,
@@ -1791,7 +1789,7 @@ describe("how image edits render (T-223)", () => {
     expect(container.querySelector(".spec-img-del, .spec-img-new")).toBeNull();
   });
 
-  it.fails("keeps a removed image's empty alt (UI-299)", async () => {
+  it("keeps a removed image's empty alt (UI-299)", async () => {
     const { container } = await renderDiff(
       `## 图\n\n![](${IMG_A})\n\n正文。\n`,
       "## 图\n\n正文。\n",
