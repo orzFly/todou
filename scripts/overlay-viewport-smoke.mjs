@@ -486,6 +486,52 @@ function pageHelpers() {
       return body.scrollTop;
     },
 
+    /**
+     * Resolves once nothing can still be carrying an open overlay along, and
+     * says how long that took. An animation's clock only advances when the
+     * browser produces a frame, and one still pending holds at its start, so
+     * on a loaded machine two readings 50ms apart can show the same mid-entry
+     * rectangle (T-841). A paused animation is left out: it will not move,
+     * and its `finished` never comes.
+     *
+     * Then two frames, because floating-ui converges a frame at a time too:
+     * a capped width resizes the overlay, ResizeObserver reports it at the
+     * next rendering, and only then is the position recomputed. Two frames
+     * keep a reading from being compared with the very frame before it.
+     */
+    async atRest(budgetMs) {
+      const start = performance.now();
+      const deadline = start + budgetMs;
+      for (;;) {
+        const running = [...document.querySelectorAll(OVERLAYS)]
+          .filter((element) => element.getAttribute("data-state") === "open")
+          .flatMap((element) => {
+            const chain = [];
+            for (let node = element; node; node = node.parentElement)
+              chain.push(node);
+            return chain;
+          })
+          .flatMap((node) => node.getAnimations())
+          .filter(
+            (animation) =>
+              Number.isFinite(animation.effect?.getComputedTiming().endTime) &&
+              (animation.pending || animation.playState === "running"),
+          );
+        const left = deadline - performance.now();
+        if (running.length === 0 || left <= 0) break;
+        await Promise.race([
+          Promise.all(
+            running.map((animation) => animation.finished.catch(() => {})),
+          ),
+          new Promise((resolve) => setTimeout(resolve, left)),
+        ]);
+      }
+      await new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      );
+      return performance.now() - start;
+    },
+
     /** Every open overlay, measured. */
     overlays() {
       return [...document.querySelectorAll(OVERLAYS)]
@@ -785,6 +831,26 @@ const FAULTS = {
   },
 };
 
+/**
+ * Overlay animations stretched to 2s: no defect, so not a fault — a fault has
+ * to break an invariant, and this has to break none. It stands in for a
+ * machine too loaded to draw (T-841): a reading taken before the entry
+ * finishes catches a sheet still 12px below the bottom edge. Two seconds
+ * stays inside `positionAfterClose`'s budget, since the exit slows as well.
+ */
+const SLOW_MOTION = {
+  // An arrow, not a method: this is stringified into the page, and
+  // `inject() {…}` is a method shorthand rather than an expression there.
+  inject: () => {
+    const style = document.createElement("style");
+    style.textContent =
+      '[data-slot="dropdown-menu-content"],[data-slot="popover-content"],' +
+      '[data-slot="dropdown-menu-sub-content"]' +
+      "{animation-duration:2000ms !important}";
+    document.head.append(style);
+  },
+};
+
 // ------------------------------------------------------------------ the checks
 
 async function tap(page, point) {
@@ -975,19 +1041,41 @@ async function waitForOverlays(page, want, budgetMs = 2000) {
 }
 
 /**
+ * The longest `atRest` wait since it was last zeroed. The slow-motion pass
+ * reads it to show its slowdown reached the overlays at all: were that to
+ * stop working, the pass would be an ordinary scan that cannot fail.
+ */
+let longestAnimationWait = 0;
+
+/**
  * Read the overlays once their boxes stop moving. Capping a width feeds back
  * into floating-ui's next recompute — size() runs after flip(), so the
  * available width it publishes is the one for the placement before the cap —
  * and measuring mid-convergence reports a position no user ever sees. Returns
  * the last reading either way, so an overlay that never settles is still
  * judged rather than silently skipped.
+ *
+ * Every reading waits for the overlays to come to rest first (`atRest`): two
+ * equal readings alone do not mean settled on a machine too busy to draw
+ * between them. The budget is generous for the same reason; a run that
+ * settles normally never comes near it.
  */
-async function settleOverlays(page, want, budgetMs = 1000) {
+async function settleOverlays(page, want, budgetMs = 5000) {
+  await waitForOverlays(page, want);
   const deadline = Date.now() + budgetMs;
-  let previous = await waitForOverlays(page, want);
+  const read = async () => {
+    const waited = await evaluate(
+      page,
+      (ms) => window.__smoke.atRest(ms),
+      Math.max(0, deadline - Date.now()),
+    );
+    longestAnimationWait = Math.max(longestAnimationWait, waited);
+    return await evaluate(page, () => window.__smoke.overlays());
+  };
+  let previous = await read();
   for (;;) {
     await sleep(50);
-    const current = await evaluate(page, () => window.__smoke.overlays());
+    const current = await read();
     const same =
       current.length === previous.length &&
       current.every((overlay, i) => {
@@ -1361,7 +1449,12 @@ async function probeMetadataClose(page, target, viewport, how) {
 
 // ------------------------------------------------------------------- one pass
 
-async function runPass(page, target, opts, { stopWhen = null } = {}) {
+async function runPass(
+  page,
+  target,
+  opts,
+  { stopWhen = null, limit = Number.POSITIVE_INFINITY } = {},
+) {
   // `skipped` is the honest one — no pixel of the trigger was inside the
   // viewport, so a finger could not have started this. `inert` is the
   // suspicious one: the tap landed on the trigger and nothing opened, which
@@ -1398,8 +1491,13 @@ async function runPass(page, target, opts, { stopWhen = null } = {}) {
     }
   };
   const fallbacksBefore = escapeFallbacks;
-  /** Fault passes stop at the failure they were seeded to cause, not at any. */
-  const done = () => stopWhen !== null && tally.failures.some(stopWhen);
+  /**
+   * Fault passes stop at the failure they were seeded to cause, not at any;
+   * the slow-motion pass stops at `limit` checks, each of them seconds long.
+   */
+  const done = () =>
+    (stopWhen !== null && tally.failures.some(stopWhen)) ||
+    tally.checks >= limit;
 
   for (const viewport of VIEWPORTS) {
     await page.cdp.send(
@@ -1497,8 +1595,11 @@ async function runPass(page, target, opts, { stopWhen = null } = {}) {
   return tally;
 }
 
-/** Install the helpers, plus a fault when one is asked for, before every document. */
-async function arm(page, fault) {
+/**
+ * Install the helpers, plus a fault's or SLOW_MOTION's `inject` when one is
+ * given, before every document.
+ */
+async function arm(page, inject) {
   for (const id of page.injected ?? []) {
     await page.cdp.send(
       "Page.removeScriptToEvaluateOnNewDocument",
@@ -1508,13 +1609,14 @@ async function arm(page, fault) {
   }
   page.injected = [];
   const sources = [`(${pageHelpers.toString()})()`];
-  // A document-start script runs before the parser has made <html>, so a fault
-  // that touches the DOM at once throws and installs nothing — silently, and
-  // the run then reads as a clean pass. Hold each one until there is a
-  // document. pageHelpers only defines a global, so it needs no such wait.
-  if (fault) {
+  // A document-start script runs before the parser has made <html>, so an
+  // injection that touches the DOM at once throws and installs nothing —
+  // silently, and the run then reads as a clean pass. Hold each one until
+  // there is a document. pageHelpers only defines a global, so it needs no
+  // such wait.
+  if (inject) {
     sources.push(
-      `(() => { const run = ${FAULTS[fault].inject.toString()};
+      `(() => { const run = ${inject.toString()};
          if (document.readyState === "loading")
            document.addEventListener("DOMContentLoaded", run, { once: true });
          else run(); })()`,
@@ -1696,7 +1798,7 @@ async function run() {
     );
 
     if (!opts.selfTest) {
-      await arm(page, opts.seedFault);
+      await arm(page, opts.seedFault && FAULTS[opts.seedFault].inject);
       const tally = report(
         opts.seedFault ? `fault:${opts.seedFault}` : "clean",
         await runPass(page, target, opts),
@@ -1734,7 +1836,7 @@ async function run() {
 
     const faulted = {};
     for (const [fault, { invariant, stops }] of Object.entries(FAULTS)) {
-      await arm(page, fault);
+      await arm(page, FAULTS[fault].inject);
       const stopWhen =
         stops === undefined
           ? isNew(invariant)
@@ -1744,6 +1846,17 @@ async function run() {
         await runPass(page, target, opts, { stopWhen }),
       );
     }
+
+    // Six: at 412×915, the size T-841 was reported at, the six triggers at
+    // the foot of the page all open a sheet.
+    const SLOW_CHECKS = 6;
+    longestAnimationWait = 0;
+    await arm(page, SLOW_MOTION.inject);
+    const slow = report(
+      "slow motion",
+      await runPass(page, target, opts, { limit: SLOW_CHECKS }),
+    );
+    const slowWait = Math.round(longestAnimationWait);
 
     const verdicts = [
       ["clean run is green", clean.failures.length === 0],
@@ -1768,6 +1881,18 @@ async function run() {
           (failure) =>
             isNew("I3")(failure) && failure.key.includes("metadata-close"),
         ),
+      ],
+      [
+        `slow motion is green over ${SLOW_CHECKS} checks`,
+        slow.checks >= SLOW_CHECKS &&
+          slow.failures.length === 0 &&
+          slow.inert.length === 0,
+      ],
+      // Half the slowed 2s. Unslowed, the longest wait is the 100ms entry
+      // plus two frames.
+      [
+        `slow motion reached the overlays — longest wait ${slowWait}ms, needs 1000ms`,
+        slowWait >= 1000,
       ],
     ];
     console.log("");
