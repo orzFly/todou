@@ -72,7 +72,9 @@ function viewportOf(element: Element): HTMLElement | null {
  * the virtualizer skips measuring a card mounted mid-scroll and waits for the
  * observer, whose happy-dom stand-in never calls back.
  *
- * Returns the undo; nothing here is a spy, so call it yourself.
+ * Returns the undo; nothing here is a spy, so call it yourself. Its `resize`
+ * gives one drawn card another height and has the observer report it at once,
+ * before anything has rendered again (T-860).
  */
 export function layOutCards({
   cardHeight,
@@ -80,7 +82,7 @@ export function layOutCards({
 }: {
   cardHeight: number;
   top?: number;
-}): () => void {
+}): (() => void) & { resize: (card: HTMLElement, height: number) => void } {
   const height = boardViewport.height;
   boardViewport.height = 600;
   const element = Element.prototype;
@@ -94,12 +96,15 @@ export function layOutCards({
     viewport.querySelector<HTMLElement>(":scope > .relative");
   const contentOf = (viewport: HTMLElement) =>
     Number.parseFloat(listOf(viewport)?.style.height ?? "0") + 2 * PADDING;
+  const heights = new WeakMap<Element, number>();
+  const heightOf = (card: Element) => heights.get(card) ?? cardHeight;
+  const observers = new WeakMap<Element, (card: Element) => void>();
 
   Object.defineProperty(html, "offsetHeight", {
     configurable: true,
     get(this: HTMLElement) {
       if (this.hasAttribute("data-index") && viewportOf(this) !== null) {
-        return cardHeight;
+        return heightOf(this);
       }
       return offsetHeight?.get?.call(this) ?? 0;
     },
@@ -134,7 +139,7 @@ export function layOutCards({
     if (this === listOf(viewport)) {
       return new DOMRect(0, listTop, 272, contentOf(viewport) - 2 * PADDING);
     }
-    return new DOMRect(0, listTop + translateOf(this), 272, cardHeight);
+    return new DOMRect(0, listTop + translateOf(this), 272, heightOf(this));
   };
   const Observer = window.ResizeObserver;
   window.ResizeObserver = class extends Observer {
@@ -148,22 +153,31 @@ export function layOutCards({
       if (!target.hasAttribute("data-index") || viewportOf(target) === null) {
         return;
       }
-      setTimeout(() => {
-        if (!target.isConnected) return;
-        const size = { blockSize: cardHeight, inlineSize: 272 };
+      const report = (card: Element) => {
+        if (!card.isConnected) return;
+        const size = { blockSize: heightOf(card), inlineSize: 272 };
         const entry = {
-          target,
+          target: card,
           borderBoxSize: [size],
           contentBoxSize: [size],
           devicePixelContentBoxSize: [size],
-          contentRect: new DOMRect(0, 0, 272, cardHeight),
+          contentRect: new DOMRect(0, 0, 272, size.blockSize),
         } as ResizeObserverEntry;
         this.#report([entry], this);
-      }, 0);
+      };
+      observers.set(target, report);
+      setTimeout(() => report(target), 0);
     }
   };
 
-  return () => {
+  const resize = (card: HTMLElement, to: number) => {
+    const report = observers.get(card);
+    if (report === undefined) throw new Error("no observer watches this card");
+    heights.set(card, to);
+    report(card);
+  };
+
+  const undo = () => {
     boardViewport.height = height;
     window.ResizeObserver = Observer;
     element.getBoundingClientRect = measure;
@@ -176,4 +190,5 @@ export function layOutCards({
       else Object.defineProperty(target, name, descriptor);
     }
   };
+  return Object.assign(undo, { resize });
 }

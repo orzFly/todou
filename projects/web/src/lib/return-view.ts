@@ -178,9 +178,11 @@ export type ScrollArea = {
    */
   locate?: (id: string) => number | undefined;
   /**
-   * Whether every drawn row has its final size. A virtualized region sizes a
-   * row only after drawing it, and a row above the anchor that grows then
-   * pushes the anchor down, so a placement made before then is not final.
+   * Whether every drawn row has its final size and stands where that size
+   * puts it. A virtualized region sizes a row only after drawing it, and a
+   * row above the anchor that grows then pushes the anchor down — on the
+   * region's next render, not when the size arrives — so a placement made
+   * before then is not final.
    */
   settled?: () => boolean;
   /**

@@ -118,7 +118,8 @@ function maxScrollOf(element: HTMLElement | null, axis: "x" | "y"): number {
  *
  * It also means the placement is provisional (T-840): the anchor came from
  * `locate`'s estimate, which the scroll draws so the next attempt can measure
- * the element itself, or rows the region has drawn are not sized yet.
+ * the element itself, or rows the region has drawn are not sized yet, or not
+ * yet drawn at their size (T-860).
  */
 function applyArea(
   area: ScrollArea,

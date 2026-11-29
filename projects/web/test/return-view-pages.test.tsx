@@ -57,6 +57,7 @@ import type * as CalendarSectionModule from "../src/components/activity-calendar
 import * as returnContext from "../src/components/shared/return-context.tsx";
 import { ReturnViewProvider } from "../src/components/shared/return-context.tsx";
 import {
+  boardColumnRegion,
   RETURN_VIEW_VERSION,
   type ReturnView,
   type ScrollRegion,
@@ -2176,6 +2177,7 @@ function mountBoard({
   statuses = [todo, next],
   pending,
   deep,
+  extra,
 }: {
   statuses?: Status[];
   pending?: ReturnView;
@@ -2185,6 +2187,7 @@ function mountBoard({
    * leaves it.
    */
   deep?: { status: Status; total: number };
+  extra?: ReactNode;
 } = {}) {
   const client = testQueryClient();
   client.setQueryData(statusesQuery("alpha").queryKey, statuses);
@@ -2220,7 +2223,7 @@ function mountBoard({
     return page(BOARD_CARDS[id] ?? [], null);
   });
 
-  const rootRoute = returnRoot(account(VIEWER));
+  const rootRoute = returnRoot(account(VIEWER), extra);
   const authedRoute = createRoute({
     getParentRoute: () => rootRoute,
     id: "authed",
@@ -2533,6 +2536,43 @@ describe("a column anchors on a card it has not drawn (T-840)", () => {
       ).toBe(300);
     } finally {
       undo();
+    }
+  });
+});
+
+describe("a column is settled once its cards are drawn at their size (T-860)", () => {
+  it("is not settled while a size the virtualizer took waits to be drawn", async () => {
+    const layout = layOutCards({ cardHeight: 100 });
+    try {
+      let registry: ReturnType<typeof returnContext.useReturnRegistry>;
+      function RegistryProbe() {
+        registry = returnContext.useReturnRegistry();
+        return null;
+      }
+      const view = mountBoard({
+        deep: { status: next, total: 100 },
+        extra: <RegistryProbe />,
+      });
+      const settledNow = () =>
+        registry?.areas.get(boardColumnRegion(next.id))?.settled?.();
+      await settleUntil(() => settledNow() === true);
+      expect(settledNow()).toBe(true);
+
+      const card = view.container.querySelector<HTMLElement>(
+        `[data-return-id="${next.id}"] [data-index="2"]`,
+      );
+      expect(card).toBeTruthy();
+      let meanwhile: boolean | undefined;
+      act(() => {
+        layout.resize(card as HTMLElement, 140);
+        // act holds the render the new size asks for, so every card below
+        // this one is still drawn where 100px put it.
+        meanwhile = settledNow();
+      });
+      expect(meanwhile).toBe(false);
+      expect(settledNow()).toBe(true);
+    } finally {
+      layout();
     }
   });
 });

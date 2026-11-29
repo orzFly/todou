@@ -606,14 +606,7 @@ const BoardColumn = memo(function BoardColumn({
       if (index < 0) return undefined;
       return startOf(cards.virtualizer, index);
     },
-    settled: () => {
-      const sized = new Set(
-        cards.virtualizer.takeSnapshot().map((card) => card.key),
-      );
-      return cards.virtualizer
-        .getVirtualItems()
-        .every((card) => sized.has(card.key));
-    },
+    settled: cards.settled,
   });
 
   return (
@@ -688,7 +681,7 @@ const BoardColumn = memo(function BoardColumn({
               className="relative shrink-0"
               style={{ height: cards.virtualizer.getTotalSize() }}
             >
-              {cards.virtualizer.getVirtualItems().map((row) => {
+              {cards.rows.map((row) => {
                 const issue = items[row.index];
                 if (issue === undefined) return null;
                 return (
@@ -942,6 +935,27 @@ function useCardWindow({
     scrollMargin,
     rangeExtractor,
   });
+  // Kept as the very array the virtualizer handed out: it returns that same
+  // array until a size, the range or an option changes, so a different one
+  // later is a layout it holds and the column has not drawn.
+  const rows = virtualizer.getVirtualItems();
+  const drawn = useRef<VirtualItem[] | null>(null);
+  useLayoutEffect(() => {
+    drawn.current = rows;
+  });
+  /**
+   * Every card drawn is measured, and drawn where its size puts it. A size the
+   * virtualizer takes after a commit moves the cards below that card only when
+   * the column renders again, which can be a frame later: a restore placing in
+   * between would read the anchor where it was drawn, and that render then
+   * moves it (T-860).
+   */
+  const settled = useCallback(() => {
+    const now = virtualizer.getVirtualItems();
+    if (now !== drawn.current) return false;
+    const sized = new Set(virtualizer.takeSnapshot().map((card) => card.key));
+    return now.every((card) => sized.has(card.key));
+  }, [virtualizer]);
   useLayoutEffect(() => {
     instance.current = virtualizer;
   }, [virtualizer]);
@@ -977,7 +991,7 @@ function useCardWindow({
       setFocusedId((current) => (current === id ? null : current)),
     [],
   );
-  return { virtualizer, list, onCardFocus, onCardBlur };
+  return { virtualizer, rows, settled, list, onCardFocus, onCardBlur };
 }
 
 /** Where a column's virtualizer puts a card, and how it hears back. */
