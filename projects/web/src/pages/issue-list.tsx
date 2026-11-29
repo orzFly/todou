@@ -5,6 +5,7 @@ import { LoadFailure, RefreshFailure } from "@orz/ui/components/load-failure";
 import { LoadMoreFooter } from "@orz/ui/components/load-more";
 import { SelectionBar } from "@orz/ui/components/selection-bar";
 import { Skeleton } from "@orz/ui/components/skeleton";
+import { Timestamp } from "@orz/ui/components/timestamp";
 import { POINTER_FINE, useMediaQuery } from "@orz/ui/hooks/use-media-query";
 import { usePagedAppend } from "@orz/ui/hooks/use-paged-append";
 import { type Selection, useSelection } from "@orz/ui/hooks/use-selection";
@@ -584,14 +585,9 @@ export function TrashView({
                 trailing={
                   <span className="ml-auto flex shrink-0 items-center gap-2">
                     {issue.deleted_at && (
-                      <span
-                        className="text-xs whitespace-nowrap text-muted-foreground"
-                        title={issue.deleted_at}
-                      >
+                      <span className="text-xs whitespace-nowrap text-muted-foreground">
                         deleted{" "}
-                        <time dateTime={issue.deleted_at}>
-                          {new Date(issue.deleted_at).toLocaleDateString()}
-                        </time>
+                        <Timestamp value={issue.deleted_at} format="date" />
                       </span>
                     )}
                     <Button

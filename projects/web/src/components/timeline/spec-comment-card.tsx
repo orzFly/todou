@@ -1,5 +1,6 @@
 import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
+import { formatTimestamp } from "@orz/ui/components/timestamp";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { formatAnchorRange, type SpecCommentComponent } from "@todou/shared";
@@ -72,7 +73,7 @@ export function SpecCommentAnchorCard({
         {resolvedAt !== null && (
           <span
             className="shrink-0 rounded-full border px-1.5 border-success/40 bg-success/10 text-[color-mix(in_oklab,var(--success),var(--foreground)_65%)]"
-            title={resolvedAt}
+            title={formatTimestamp(resolvedAt)}
           >
             resolved
           </span>

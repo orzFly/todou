@@ -571,7 +571,7 @@ function TrashBanner({ slug, issue }: { slug: string; issue: Issue }) {
         {issue.deleted_at && (
           <>
             {" "}
-            on <Timestamp value={issue.deleted_at} />
+            on <Timestamp value={issue.deleted_at} format="date" />
           </>
         )}
         .

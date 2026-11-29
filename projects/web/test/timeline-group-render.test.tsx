@@ -649,11 +649,12 @@ describe("EventGroup", () => {
     expect(queryByTestId("event-group-toggle")).toBeNull();
 
     // Anchors sit on the resident list rows — `#event-N` deep links land
-    // without any expansion — and each row's created_at is its tooltip.
+    // without any expansion — and each row's created_at is its tooltip,
+    // written as a time on screen is rather than as the server's ISO (T-756).
     for (const e of [first, last]) {
       const row = container.querySelector(`li[id="event-${e.id}"]`);
       expect(row).toBeTruthy();
-      expect(row?.getAttribute("title")).toBe(e.created_at);
+      expect(row?.getAttribute("title")).toBe(formatTimestamp(e.created_at));
     }
     await waitFor(() => {
       expect(container.querySelector('[data-issue-link="7"]')).toBeTruthy();
@@ -1644,7 +1645,9 @@ describe("block groups (T-598)", () => {
     );
     await findByTestId("event-group");
     expect(container.querySelectorAll("li")).toHaveLength(1);
-    expect(container.querySelector("li")?.title).toBe(only.created_at);
+    expect(container.querySelector("li")?.title).toBe(
+      formatTimestamp(only.created_at),
+    );
   });
 
   it("keeps a card the reader cannot see as a row", async () => {
@@ -1875,7 +1878,7 @@ describe("block groups (T-598)", () => {
       expect(row?.id).toBe(`event-${add.id}`);
       expect(row?.querySelector(`#event-${remove.id}`)).toBeTruthy();
       expect(row?.title).toBe(
-        `added ${add.created_at} · removed ${remove.created_at}`,
+        `added ${formatTimestamp(add.created_at)} · removed ${formatTimestamp(remove.created_at)}`,
       );
       await waitFor(() =>
         expect(row?.querySelector('[data-issue-link="5"]')).toBeTruthy(),

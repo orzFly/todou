@@ -1,4 +1,5 @@
 import { ConfirmDialog } from "@orz/ui/components/confirm-dialog";
+import { formatTimestamp } from "@orz/ui/components/timestamp";
 import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   createMemoryHistory,
@@ -34,6 +35,7 @@ import { MarkdownView } from "../src/components/shared/markdown-view.tsx";
 import { ICONS, renderEvent } from "../src/components/timeline/event-row.tsx";
 import { NO_ENTITIES } from "../src/components/timeline/use-event-entities.ts";
 import { TrashView } from "../src/pages/issue-list.tsx";
+import { happyDom, pageIssue, renderIssuePage } from "./issue-page.tsx";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
 // The lazily-imported pierre CodeView (T-31) would make the DOM depend on
@@ -384,6 +386,10 @@ describe("the trash view", () => {
 
     const restore = await view.findByRole("button", { name: "Restore" });
     expect(view.container.textContent).toContain(SECRET);
+    // The day alone, as the card's own banner writes it (T-756).
+    expect(view.container.querySelector("time")?.textContent).toBe(
+      formatTimestamp("2026-08-13T09:00:00Z", "date"),
+    );
     fireEvent.click(restore);
     await waitFor(() => expect(restored).toEqual([5]));
   });
@@ -415,6 +421,23 @@ function trashServer(items: IssueListItem[], status = 200) {
   }) as typeof fetch);
   return { release: (number: number) => held.get(number)?.() };
 }
+
+describe("the trash banner on a card", () => {
+  afterEach(() => happyDom.happyDOM.setViewport({ width: 1024 }));
+
+  // The same day the trash list gives it, not a time the list leaves out:
+  // when a card went to the trash is one kind of time, one format (T-756).
+  it("says on which day the card went to the trash", async () => {
+    const view = renderIssuePage(1024, { trashed: true });
+    const banner = (
+      await view.findByText(/In the trash/, {}, { timeout: 5000 })
+    ).closest("span") as HTMLElement;
+    const time = banner.querySelector("time");
+    expect(time?.textContent).toBe(
+      formatTimestamp(pageIssue({ trashed: true }).deleted_at ?? "", "date"),
+    );
+  });
+});
 
 describe("the trash page (T-797)", () => {
   const deleted = { deleted_at: "2026-08-13T09:00:00Z" };

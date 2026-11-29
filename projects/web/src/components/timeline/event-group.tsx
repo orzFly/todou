@@ -1,5 +1,6 @@
 import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
+import { formatTimestamp } from "@orz/ui/components/timestamp";
 import type { Label, TimelineEvent } from "@todou/shared";
 import {
   ChevronDownIcon,
@@ -462,7 +463,7 @@ function ReferencedGroup({
       rows={events.map((event) => ({
         key: event.id,
         id: eventAnchor(event.id),
-        title: event.created_at,
+        title: formatTimestamp(event.created_at),
         node: referenceSource(event, ctx).node,
       }))}
     />
@@ -532,7 +533,7 @@ function BlockGroup({
           return {
             key: event.id,
             id: eventAnchor(event.id),
-            title: `added ${event.created_at} · removed ${remove.created_at}`,
+            title: `added ${formatTimestamp(event.created_at)} · removed ${formatTimestamp(remove.created_at)}`,
             node: <span id={eventAnchor(remove.id)}>{other.node}</span>,
           };
         }
@@ -542,7 +543,7 @@ function BlockGroup({
         return {
           key: event.id,
           id: eventAnchor(event.id),
-          title: event.created_at,
+          title: formatTimestamp(event.created_at),
           node:
             fromComments.length === 0
               ? other.node
@@ -645,7 +646,7 @@ function AttachmentsGroup({
         return {
           key: event.id,
           id: eventAnchor(event.id),
-          title: event.created_at,
+          title: formatTimestamp(event.created_at),
           node:
             file?.id === undefined ? (
               filename
@@ -696,7 +697,7 @@ function DeletedAttachmentsGroup({
         return {
           key: event.id,
           id: eventAnchor(event.id),
-          title: event.created_at,
+          title: formatTimestamp(event.created_at),
           node: (
             <span className="text-muted-foreground">
               <Icon
@@ -759,7 +760,7 @@ function SpecResolvedGroup({
       (annotation.hidden ? hidden : shown).push({
         key: annotation.id,
         id: annotation === anchored ? eventAnchor(event.id) : undefined,
-        title: event.created_at,
+        title: formatTimestamp(event.created_at),
         node: annotation.node,
       });
     }

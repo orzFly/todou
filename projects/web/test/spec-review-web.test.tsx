@@ -1,3 +1,4 @@
+import { formatTimestamp } from "@orz/ui/components/timestamp";
 import {
   parseSourceLoc,
   rehypeSourceLines,
@@ -576,7 +577,10 @@ describe("SpecCommentAnchorCard", () => {
         canResolve
       />,
     );
-    expect(await view.findByText("resolved")).toBeTruthy();
+    // Hovered, it says when as a time on screen does, not as ISO (T-756).
+    expect((await view.findByText("resolved")).getAttribute("title")).toBe(
+      formatTimestamp("2026-08-12T07:00:00Z"),
+    );
     expect(view.queryByText("Resolve")).toBeNull();
   });
 });

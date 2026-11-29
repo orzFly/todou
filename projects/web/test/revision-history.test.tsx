@@ -217,6 +217,25 @@ describe("toDiffFiles", () => {
   });
 });
 
+describe("RevisionHistory · the (edited) marker", () => {
+  // Hovered, it says when as every time on screen says it, never the ISO
+  // string the server sent (T-756).
+  it("titles itself with the edit time", async () => {
+    renderWithProviders(
+      <RevisionHistory
+        label="comment"
+        editedAt="2026-08-12T10:00:00Z"
+        filename="comment.md"
+        queryKey={["revisions", "comment", 1]}
+        fetchRevisions={vi.fn()}
+      />,
+    );
+    expect((await screen.findByText("(edited)")).getAttribute("title")).toBe(
+      formatTimestamp("2026-08-12T10:00:00Z"),
+    );
+  });
+});
+
 describe("RevisionHistory · load failure (T-376)", () => {
   it("offers Retry inside the popover and lists revisions on success", async () => {
     const fetchRevisions = vi

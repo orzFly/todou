@@ -5,6 +5,7 @@ import {
   HoverCardTrigger,
 } from "@orz/ui/components/hover-card";
 import { Skeleton } from "@orz/ui/components/skeleton";
+import { Timestamp } from "@orz/ui/components/timestamp";
 import { useQuery } from "@tanstack/react-query";
 import type { IssueListItem } from "@todou/shared";
 import type { ReactNode } from "react";
@@ -72,9 +73,7 @@ export function IssueHoverCard({
               <span className="flex min-w-0 items-baseline gap-1 whitespace-nowrap">
                 opened by{" "}
                 <UserChip user={item.author} nameClassName="text-xs" /> ·{" "}
-                <time dateTime={item.created_at} title={item.created_at}>
-                  {new Date(item.created_at).toLocaleDateString()}
-                </time>
+                <Timestamp value={item.created_at} />
               </span>
             </div>
             {/* In full: the link's own title may have been cut to the chip's

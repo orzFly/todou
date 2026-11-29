@@ -1,3 +1,4 @@
+import { formatTimestamp } from "@orz/ui/components/timestamp";
 import { type QueryClient, QueryObserver } from "@tanstack/react-query";
 import { act, fireEvent, waitFor } from "@testing-library/react";
 import type {
@@ -241,6 +242,11 @@ describe("issue hover preview (T-408)", () => {
     expect(fetches.reads()).toHaveLength(1);
     // The header's ref, monospace (T-757).
     expect(card.querySelector(".font-mono")?.textContent).toBe("T-7");
+    // Opened when the card's own description header says, to the minute
+    // rather than the day alone (T-756).
+    expect(card.querySelector("time")?.textContent).toBe(
+      formatTimestamp(refItem(7, "Target").created_at),
+    );
   });
 
   it("does not fetch the body again when the same card reopens", async () => {

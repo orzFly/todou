@@ -10,7 +10,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@orz/ui/components/popover";
-import { Timestamp } from "@orz/ui/components/timestamp";
+import { formatTimestamp, Timestamp } from "@orz/ui/components/timestamp";
 import { Toggle } from "@orz/ui/components/toggle";
 import {
   LazyMultiFileDiff,
@@ -112,7 +112,7 @@ function KeyedRevisionHistory({
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger
           className="shrink-0 cursor-pointer text-ui-sm whitespace-nowrap text-muted-foreground hover:underline"
-          title={editedAt}
+          title={formatTimestamp(editedAt)}
         >
           (edited)
         </PopoverTrigger>
