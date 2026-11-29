@@ -8,6 +8,9 @@ import {
 } from "@todou/shared";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../src/api/queries.ts";
+// The route loads this page lazily; loaded with the file instead, its first
+// load stays out of the first case's time limit.
+import "../src/pages/spec-view.tsx";
 import { router } from "../src/router.tsx";
 import {
   renderOnTheAppRouter,
@@ -250,6 +253,21 @@ async function toCurrentVersion() {
   );
 }
 
+const COMPOSER_DRAFT = "P1 unsaved composer\nline two";
+const SUMMARY_DRAFT = "P1 hidden summary\nline two";
+
+// v1 is its baseline, so opening it fetches nothing but its own files.
+const FAILING = 2;
+const FAILING_FILES = `/projects/demo/issues/7/spec/files?version=${FAILING}`;
+
+// The fixture breaks a body stream only on a request sent on its own, so that
+// failure navigates without a companion request to batch with.
+const FAILURES = [
+  { failure: "forbidden", batched: true },
+  { failure: "network", batched: true },
+  { failure: "body-reset", batched: false },
+] as const;
+
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -260,139 +278,95 @@ afterEach(() => {
 afterAll(teardownAppRouter);
 
 describe("spec drafts on the application browser-history router", () => {
-  it("keeps both drafts through HTTP, pre-header, and body-stream failures", async () => {
-    const fixture = appFixture();
-    vi.stubGlobal("fetch", fixture.fetch);
-    const batchedApi = new TodouClient({ batch: true });
-    vi.spyOn(api, "request").mockImplementation(
-      batchedApi.request.bind(batchedApi),
-    );
-    await router.navigate({
-      to: "/projects/$slug/issues/$number/spec",
-      params: { slug: "demo", number: "7" },
-      search: { v: 1, file: "a.md" },
-      replace: true,
-      ignoreBlocker: true,
-    });
-    const mounted = renderOnTheAppRouter(testQueryClient());
+  it.each(FAILURES)(
+    "keeps both drafts through a $failure failure",
+    async ({ failure, batched }) => {
+      const fixture = appFixture();
+      vi.stubGlobal("fetch", fixture.fetch);
+      const batchedApi = new TodouClient({ batch: true });
+      vi.spyOn(api, "request").mockImplementation(
+        batchedApi.request.bind(batchedApi),
+      );
+      // The singleton app router can leave navigate pending between unmounted
+      // trees. As in startAtDraftPage, mount first and await the rendered page.
+      void router
+        .navigate({
+          to: "/projects/$slug/issues/$number/spec",
+          params: { slug: "demo", number: "7" },
+          search: { v: 1, file: "a.md" },
+          replace: true,
+          ignoreBlocker: true,
+        })
+        .catch(() => undefined);
+      const mounted = renderOnTheAppRouter(testQueryClient());
 
-    try {
-      fireEvent.click(
-        await screen.findByRole("button", { name: "Comment file" }),
-      );
-      await screen.findByLabelText("Spec comment");
-      cmSetValue(mounted.container, "P1 unsaved composer\nline two");
+      try {
+        fireEvent.click(
+          await screen.findByRole("button", { name: "Comment file" }),
+        );
+        await screen.findByLabelText("Spec comment");
+        cmSetValue(mounted.container, COMPOSER_DRAFT);
 
-      await toCurrentVersion();
-      fireEvent.click(screen.getByRole("button", { name: /finish review/i }));
-      await screen.findByLabelText("Review summary");
-      cmSetValue(document.body, "P1 hidden summary\nline two", 1);
-      fireEvent.click(screen.getByRole("button", { name: "Close" }));
-      await waitFor(() =>
-        expect(screen.queryByLabelText("Review summary")).toBeNull(),
-      );
+        await toCurrentVersion();
+        fireEvent.click(screen.getByRole("button", { name: /finish review/i }));
+        await screen.findByLabelText("Review summary");
+        cmSetValue(document.body, SUMMARY_DRAFT, 1);
+        fireEvent.click(screen.getByRole("button", { name: "Close" }));
+        await waitFor(() =>
+          expect(screen.queryByLabelText("Review summary")).toBeNull(),
+        );
 
-      expect(hasUnsavedWork()).toBe(true);
-      expect(beforeUnloadPrevented()).toBe(true);
-      expect(
-        fixture.calls.filter((call) => call.includes("/spec/files")),
-      ).toEqual([
-        "/projects/demo/issues/7/spec/files?version=1",
-        `/projects/demo/issues/7/spec/files?version=${CURRENT}`,
-      ]);
-      expect(fixture.batchCalls.length).toBeGreaterThan(0);
+        expect(hasUnsavedWork()).toBe(true);
+        expect(beforeUnloadPrevented()).toBe(true);
+        expect(
+          fixture.calls.filter((call) => call.includes("/spec/files")),
+        ).toEqual([
+          "/projects/demo/issues/7/spec/files?version=1",
+          `/projects/demo/issues/7/spec/files?version=${CURRENT}`,
+        ]);
+        expect(fixture.batchCalls.length).toBeGreaterThan(0);
 
-      fixture.failWith("forbidden", 2);
-      await navigateVersionInBatch(batchedApi, 2);
-      expect(fixture.batchCalls.flat()).toContain(
-        "/projects/demo/issues/7/spec/files?version=2",
-      );
+        fixture.failWith(failure, FAILING);
+        if (batched) {
+          await navigateVersionInBatch(batchedApi, FAILING);
+        } else {
+          void router.navigate({
+            to: "/projects/$slug/issues/$number/spec",
+            params: { slug: "demo", number: "7" },
+            search: { v: FAILING, file: "a.md" },
+          });
+        }
 
-      expect(await screen.findByText("Couldn't load this spec.")).toBeTruthy();
-      expect(router.state.location.search).toMatchObject({ v: 2 });
-      expect(screen.queryByText("Leave with unsaved changes?")).toBeNull();
-      expect(hasUnsavedWork()).toBe(true);
-      expect(beforeUnloadPrevented()).toBe(true);
-      expect(screen.getByRole("banner")).toBeTruthy();
+        expect(
+          await screen.findByText("Couldn't load this spec."),
+        ).toBeTruthy();
+        if (batched) {
+          expect(fixture.batchCalls.flat()).toContain(FAILING_FILES);
+        } else {
+          expect(fixture.batchCalls.flat()).not.toContain(FAILING_FILES);
+        }
+        expect(router.state.location.search).toMatchObject({ v: FAILING });
+        expect(screen.queryByText("Leave with unsaved changes?")).toBeNull();
+        expect(hasUnsavedWork()).toBe(true);
+        expect(beforeUnloadPrevented()).toBe(true);
+        expect(screen.getByRole("banner")).toBeTruthy();
 
-      fixture.recover();
-      fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-      await screen.findByText("Version 2");
+        fixture.recover();
+        fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+        await screen.findByText(`Version ${FAILING}`);
+        expect(cmGetValue(mounted.container)).toBe(COMPOSER_DRAFT);
+        expect(mounted.container.querySelector("main")?.textContent).toContain(
+          "a.mdfile comment · v1",
+        );
 
-      expect(cmGetValue(mounted.container)).toBe(
-        "P1 unsaved composer\nline two",
-      );
-      expect(mounted.container.querySelector("main")?.textContent).toContain(
-        "a.mdfile comment · v1",
-      );
-      await toCurrentVersion();
-      fireEvent.click(screen.getByRole("button", { name: /finish review/i }));
-      await screen.findByLabelText("Review summary");
-      expect(cmGetValue(document.body, 1)).toBe("P1 hidden summary\nline two");
-      fireEvent.click(screen.getByRole("button", { name: "Close" }));
-      await waitFor(() =>
-        expect(screen.queryByLabelText("Review summary")).toBeNull(),
-      );
-
-      fixture.failWith("network", 3);
-      await navigateVersionInBatch(batchedApi, 3);
-      expect(fixture.batchCalls.flat()).toContain(
-        "/projects/demo/issues/7/spec/files?version=3",
-      );
-      expect(await screen.findByText("Couldn't load this spec.")).toBeTruthy();
-      expect(router.state.location.search).toMatchObject({ v: 3 });
-      expect(hasUnsavedWork()).toBe(true);
-      expect(beforeUnloadPrevented()).toBe(true);
-
-      fixture.recover();
-      fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-      await screen.findByText("Version 3");
-      expect(cmGetValue(mounted.container)).toBe(
-        "P1 unsaved composer\nline two",
-      );
-      expect(mounted.container.querySelector("main")?.textContent).toContain(
-        "a.mdfile comment · v1",
-      );
-      await toCurrentVersion();
-      fireEvent.click(screen.getByRole("button", { name: /finish review/i }));
-      await screen.findByLabelText("Review summary");
-      expect(cmGetValue(document.body, 1)).toBe("P1 hidden summary\nline two");
-      fireEvent.click(screen.getByRole("button", { name: "Close" }));
-      await waitFor(() =>
-        expect(screen.queryByLabelText("Review summary")).toBeNull(),
-      );
-
-      fixture.failWith("body-reset", 4);
-      void router.navigate({
-        to: "/projects/$slug/issues/$number/spec",
-        params: { slug: "demo", number: "7" },
-        search: { v: 4, file: "a.md" },
-      });
-      expect(await screen.findByText("Couldn't load this spec.")).toBeTruthy();
-      expect(router.state.location.search).toMatchObject({ v: 4 });
-      expect(fixture.batchCalls.flat()).not.toContain(
-        "/projects/demo/issues/7/spec/files?version=4",
-      );
-      expect(hasUnsavedWork()).toBe(true);
-      expect(beforeUnloadPrevented()).toBe(true);
-      expect(screen.getByRole("banner")).toBeTruthy();
-
-      fixture.recover();
-      fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-      await screen.findByText("Version 4");
-      expect(cmGetValue(mounted.container)).toBe(
-        "P1 unsaved composer\nline two",
-      );
-      expect(mounted.container.querySelector("main")?.textContent).toContain(
-        "a.mdfile comment · v1",
-      );
-      await toCurrentVersion();
-      fireEvent.click(screen.getByRole("button", { name: /finish review/i }));
-      await screen.findByLabelText("Review summary");
-      expect(cmGetValue(document.body, 1)).toBe("P1 hidden summary\nline two");
-    } finally {
-      mounted.unmount();
-      restoreAppRouterPage();
-    }
-  });
+        await toCurrentVersion();
+        fireEvent.click(screen.getByRole("button", { name: /finish review/i }));
+        await screen.findByLabelText("Review summary");
+        expect(cmGetValue(document.body, 1)).toBe(SUMMARY_DRAFT);
+      } finally {
+        mounted.unmount();
+        restoreAppRouterPage();
+      }
+    },
+  );
 });
