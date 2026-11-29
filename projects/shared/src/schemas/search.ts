@@ -1,6 +1,8 @@
 import { z } from "zod";
+import { AgentContext } from "./agent-context.ts";
 import { Id, Timestamp } from "./common.ts";
 import { Status } from "./project.ts";
+import { UserRef } from "./user.ts";
 
 /** Which of the three searchable domains a hit came from (T-141). */
 export const SearchKind = z.enum(["issue", "comment", "spec"]);
@@ -58,6 +60,22 @@ export const SearchItem = z.object({
    * surprised to find a placeholder there.
    */
   hidden: z.boolean().default(false),
+  /**
+   * Who wrote the matched text, read the way `harness:` and `session:` read
+   * it (T-815): a comment's author, the pusher of a spec version, the opener
+   * of a card for its title and its body.
+   *
+   * This and the three fields after it are optional rather than defaulted
+   * because responses are cast, not parsed: a server predating T-815 sends
+   * none of these keys.
+   */
+  author: UserRef.optional(),
+  /** What that writer reported; for a card, its `opened` event's. Null when nothing was reported. */
+  agent_context: AgentContext.nullable().optional(),
+  /** When the matched text was written: a comment's or a card's creation, a spec version's push. */
+  created_at: Timestamp.optional(),
+  /** kind=spec: the version the file was read from — always the issue's newest. Null for every other kind. */
+  spec_version: z.number().int().positive().nullable().optional(),
   updated_at: Timestamp,
 });
 export type SearchItem = z.infer<typeof SearchItem>;
