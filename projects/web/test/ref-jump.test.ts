@@ -6,6 +6,7 @@ import {
   foldRefSpelling,
   type JumpCandidate,
   type JumpContext,
+  type JumpHome,
   refJumpCandidates,
 } from "../src/lib/ref-jump.ts";
 
@@ -30,10 +31,10 @@ const GITHUB = {
   url_template: "https://github.com/o/r/issues/<num>",
 };
 
+const HOME: JumpHome = { slug: "todou", prefix: "T", autolinks: [] };
+
 const base: JumpContext = {
-  slug: "todou",
-  prefix: "T",
-  autolinks: [],
+  home: HOME,
   readableSlugs: ["todou", "mirror"],
   directory: DIRECTORY,
   origin: "http://localhost:3000",
@@ -45,8 +46,24 @@ const issue = (
   over: Omit<Partial<Extract<JumpCandidate, { kind: "issue" }>>, "kind"> = {},
 ): JumpCandidate[] => [{ kind: "issue", slug, number, ...over }];
 
-const of = (q: string, over: Partial<JumpContext> = {}) =>
-  refJumpCandidates(q, { ...base, ...over });
+/** Read in todou, with its format or its autolinks changed by `over`. */
+const of = (
+  q: string,
+  {
+    prefix,
+    autolinks,
+    ...over
+  }: Partial<Omit<JumpContext, "home"> & Omit<JumpHome, "slug">> = {},
+) =>
+  refJumpCandidates(q, {
+    ...base,
+    ...over,
+    home: {
+      ...HOME,
+      ...(prefix === undefined ? {} : { prefix }),
+      ...(autolinks === undefined ? {} : { autolinks }),
+    },
+  });
 
 describe("refJumpCandidates · this project's own card", () => {
   it("takes every spelling of its own number", () => {
@@ -316,6 +333,70 @@ describe("refJumpCandidates · a project named without a card", () => {
     for (const named of ["M-", "mirror/", "mirror#", "mirror/#"]) {
       expect(of(`${named}1`), named).toEqual(issue("mirror", 1));
     }
+  });
+});
+
+describe("refJumpCandidates · outside every project", () => {
+  // `T` held by todou, as it would be on a server where todou writes `T-N`:
+  // that holder is how `T-12` reaches todou from any page but todou's own.
+  // A directory of its own, because the shared one leaves `T` unheld on
+  // purpose.
+  const held: ReferenceDirectory = {
+    ...DIRECTORY,
+    entries: [
+      ...DIRECTORY.entries,
+      {
+        prefix: "T",
+        slug: "todou",
+        from: "2020-01-01T00:00:00.000Z",
+        to: null,
+      },
+    ],
+  };
+  const outside = (q: string) =>
+    refJumpCandidates(q, { ...base, directory: held, home: null });
+
+  it("goes wherever a spelling names its own project", () => {
+    const named: Array<[string, JumpCandidate[]]> = [
+      ["M-3", issue("mirror", 3)],
+      ["m-3", issue("mirror", 3)],
+      ["T-12", issue("todou", 12)],
+      ["mirror/3", issue("mirror", 3)],
+      ["mirror#3", issue("mirror", 3)],
+      ["mirror/M-3", issue("mirror", 3, { writtenPrefix: "M" })],
+      [
+        "mirror/M-3#comment-9",
+        issue("mirror", 3, { writtenPrefix: "M", commentId: 9 }),
+      ],
+      ["todou/12", issue("todou", 12)],
+      ["todou#12", issue("todou", 12)],
+      ["todou/T-12", issue("todou", 12, { writtenPrefix: "T" })],
+      ["http://localhost:3000/projects/mirror/issues/3", issue("mirror", 3)],
+      [
+        "http://localhost:3000/projects/mirror/issues/3#comment-9",
+        issue("mirror", 3, { commentId: 9 }),
+      ],
+    ];
+    for (const [q, expected] of named) expect(outside(q), q).toEqual(expected);
+  });
+
+  it("names a project the same four ways", () => {
+    for (const q of ["M-", "mirror/", "mirror#", "mirror/#"]) {
+      expect(outside(q), q).toEqual([{ kind: "project", slug: "mirror" }]);
+    }
+  });
+
+  // One case each, so a reading that leaks shows every spelling it leaks.
+  it.each(["#12", "12", "#comment-34"])(
+    "reads nothing into %s, which only a project gives a meaning",
+    (q) => {
+      expect(outside(q)).toEqual([]);
+    },
+  );
+
+  it("reads no autolink, there being no project for a rule to belong to", () => {
+    // Inside todou with `GH-` as its autolink this is an external link.
+    expect(outside("GH-76")).toEqual([]);
   });
 });
 

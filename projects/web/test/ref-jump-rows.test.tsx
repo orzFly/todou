@@ -1,4 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
+import { cleanup } from "@testing-library/react";
 import type {
   IssueListItem,
   Project,
@@ -136,14 +137,15 @@ function seedContext(
 }
 
 /** The hook's output verbatim, so a test reads what the box will read. */
-function Probe({ slug, q }: { slug: string; q: string }) {
+function Probe({ slug, q }: { slug: string | null; q: string }) {
   return <pre data-testid="rows">{JSON.stringify(useJumpRows(slug, q))}</pre>;
 }
 
+/** `slug` null is the box outside every project. */
 async function rowsOf(
   client: QueryClient,
   q: string,
-  slug = "todou",
+  slug: string | null = "todou",
 ): Promise<JumpRow[]> {
   const { findByTestId } = renderWithProviders(
     <Probe slug={slug} q={q} />,
@@ -505,6 +507,51 @@ describe("useJumpRows", () => {
         text: "GH-76",
         host: "github.com",
       },
+    ]);
+  });
+});
+
+describe("useJumpRows · outside every project", () => {
+  it("spells a card with its project, as from any other project", async () => {
+    const client = seedContext(testQueryClient());
+    client.setQueryData(issueRefQuery("todou", 12).queryKey, item(12, "Ours"));
+    expect(await rowsOf(client, "todou/12", null)).toMatchObject([
+      {
+        kind: "issue",
+        state: "ready",
+        slug: "todou",
+        number: 12,
+        spelled: "todou/T-12",
+        crossProject: true,
+      },
+    ]);
+  });
+
+  it("offers nothing for #12, which todou's own box reads as its card", async () => {
+    const client = seedContext(testQueryClient());
+    client.setQueryData(issueRefQuery("todou", 12).queryKey, item(12, "Ours"));
+    // The same cache, so the empty answer below is about the box having no
+    // project rather than about a card nobody seeded.
+    expect(await rowsOf(client, "#12", "todou")).toHaveLength(1);
+    cleanup();
+    expect(await rowsOf(client, "#12", null)).toEqual([]);
+  });
+
+  it("offers a project's home for a query that names one and stops", async () => {
+    const client = seedContext(testQueryClient());
+    expect(await rowsOf(client, "todou/", null)).toMatchObject([
+      { kind: "project", slug: "todou", spelled: "todou/" },
+    ]);
+  });
+
+  it("waits on no project's format of its own", async () => {
+    // With todou's config missing, a box that still waited on a home format
+    // would never settle, and so never offer mirror's card.
+    const client = seedContext(testQueryClient());
+    client.removeQueries({ queryKey: referenceConfigQuery("todou").queryKey });
+    client.setQueryData(issueRefQuery("mirror", 3).queryKey, item(3, "Theirs"));
+    expect(await rowsOf(client, "M-3", null)).toMatchObject([
+      { state: "ready", slug: "mirror", spelled: "mirror/M-3" },
     ]);
   });
 });
