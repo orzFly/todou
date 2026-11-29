@@ -1,6 +1,7 @@
 import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
 import { Skeleton } from "@orz/ui/components/skeleton";
+import { TimestampProvider } from "@orz/ui/components/timestamp";
 import type { ActivitySelection } from "@todou/shared";
 import { useRef } from "react";
 import {
@@ -53,11 +54,6 @@ export function ActivityCardList({
   onLoadMore,
   onRetry,
 }: ActivityCardListProps) {
-  const timestamp = new Intl.DateTimeFormat(undefined, {
-    timeZone: timezone,
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
   // The same columns as the cards this list is swapped in for on the user
   // page, marker track included. The DTO carries no read state, so that track
   // stays empty here — which is exactly what an already-read card looks like
@@ -144,40 +140,39 @@ export function ActivityCardList({
               </p>
             )
           ) : (
-            <ul className={grid}>
-              {selection.items.map((card) => (
-                // The shared row, with every affordance it cannot back switched
-                // off: this list reports what happened on a day, and has no
-                // questions, spec review or blocks to offer.
-                <IssueRow
-                  key={`${card.project.id}:${card.issue_id}`}
-                  slug={card.project.slug}
-                  issue={{
-                    id: card.issue_id,
-                    number: card.number,
-                    title: card.title,
-                    body_preview: card.body_preview,
-                  }}
-                  badges={false}
-                  blocked={false}
-                  returnAnchor={false}
-                  trailing={
-                    <IssueRowProjectTrailing
-                      status={card.status}
-                      project={{
-                        slug: card.project.slug,
-                        name: card.project.name,
-                        prefix: card.project.issue_prefix,
-                      }}
-                      activeAt={{
-                        dateTime: card.last_active_at,
-                        text: timestamp.format(new Date(card.last_active_at)),
-                      }}
-                    />
-                  }
-                />
-              ))}
-            </ul>
+            <TimestampProvider timeZone={timezone}>
+              <ul className={grid}>
+                {selection.items.map((card) => (
+                  // The shared row, with every affordance it cannot back switched
+                  // off: this list reports what happened on a day, and has no
+                  // questions, spec review or blocks to offer.
+                  <IssueRow
+                    key={`${card.project.id}:${card.issue_id}`}
+                    slug={card.project.slug}
+                    issue={{
+                      id: card.issue_id,
+                      number: card.number,
+                      title: card.title,
+                      body_preview: card.body_preview,
+                    }}
+                    badges={false}
+                    blocked={false}
+                    returnAnchor={false}
+                    trailing={
+                      <IssueRowProjectTrailing
+                        status={card.status}
+                        project={{
+                          slug: card.project.slug,
+                          name: card.project.name,
+                          prefix: card.project.issue_prefix,
+                        }}
+                        activeAt={card.last_active_at}
+                      />
+                    }
+                  />
+                ))}
+              </ul>
+            </TimestampProvider>
           )}
         </section>
       )}

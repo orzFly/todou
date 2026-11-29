@@ -12,6 +12,7 @@ import { Label } from "@orz/ui/components/label";
 import { List, ListItem } from "@orz/ui/components/list";
 import { Switch } from "@orz/ui/components/switch";
 import { Textarea } from "@orz/ui/components/textarea";
+import { Timestamp } from "@orz/ui/components/timestamp";
 import { useDirtySource } from "@orz/ui/lib/unsaved-guard";
 import {
   useMutation,
@@ -1281,9 +1282,7 @@ export function AccessDenialsSection({ slug }: { slug: string }) {
                   <UserChip user={denial.user} showLogin />
                   <span className="flex flex-wrap items-center gap-x-1 text-ui-sm text-muted-foreground">
                     Declined by <UserChip user={denial.denied_by} /> ·{" "}
-                    <time dateTime={denial.created_at}>
-                      {new Date(denial.created_at).toLocaleString()}
-                    </time>
+                    <Timestamp value={denial.created_at} />
                   </span>
                 </span>
                 <Button

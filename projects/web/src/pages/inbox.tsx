@@ -6,6 +6,7 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@orz/ui/components/segmented-control";
+import { Timestamp } from "@orz/ui/components/timestamp";
 import {
   Toolbar,
   ToolbarButton,
@@ -403,14 +404,10 @@ const InboxRow = memo(function InboxRow({
             statuses={statuses}
             onStatus={onStatus && ((status) => onStatus(item.number, status))}
           />
-          <span
+          <Timestamp
+            value={item.last_activity_at}
             className="text-xs text-muted-foreground"
-            title={item.last_activity_at}
-          >
-            <time dateTime={item.last_activity_at}>
-              {new Date(item.last_activity_at).toLocaleString()}
-            </time>
-          </span>
+          />
         </span>
       }
     />

@@ -1,3 +1,4 @@
+import { formatTimestamp } from "@orz/ui/components/timestamp";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import {
@@ -163,6 +164,19 @@ describe("personal tokens by holder (T-560)", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toContain("td_11");
     expect(view.queryByText(SUBTITLES)).toBeNull();
+    // Created to the minute, not `toLocaleString()` seconds; the token has
+    // never been used and never expires, so those two have no time (T-756).
+    expect(
+      Array.from(view.getAllByRole("row")[1].querySelectorAll("time"), (t) => [
+        t.textContent,
+        t.getAttribute("datetime"),
+      ]),
+    ).toEqual([
+      [
+        formatTimestamp(MINE.created_at),
+        new Date(MINE.created_at).toISOString(),
+      ],
+    ]);
   });
 
   it("an unknown ?holder= falls back to User", async () => {

@@ -1,3 +1,4 @@
+import { formatTimestamp } from "@orz/ui/components/timestamp";
 import { QueryClientProvider } from "@tanstack/react-query";
 import {
   createMemoryHistory,
@@ -213,6 +214,11 @@ describe("InboxPage", () => {
     expect(await view.findByText("Project greenhouse")).toBeTruthy();
     expect(await view.findByText("Project potato-field")).toBeTruthy();
     expect(await view.findByText("issue 42")).toBeTruthy();
+    // Written as the timeline writes a time, to the minute, rather than with
+    // `toLocaleString()` seconds (T-756).
+    expect(
+      Array.from(view.container.querySelectorAll("time"), (t) => t.textContent),
+    ).toEqual(Array(2).fill(formatTimestamp("2026-01-02T00:00:00Z")));
     // The same badges the issue row and the board card wear, addressed the
     // same way board-card.test does — not an inbox-only vocabulary (T-116).
     expect(await view.findByTitle("1 unanswered question(s)")).toBeTruthy();

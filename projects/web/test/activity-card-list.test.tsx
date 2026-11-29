@@ -1,3 +1,4 @@
+import { formatTimestamp } from "@orz/ui/components/timestamp";
 import { act, fireEvent, waitFor, within } from "@testing-library/react";
 import {
   type ActivityCard,
@@ -6,7 +7,7 @@ import {
   MePrefs,
 } from "@todou/shared";
 import { useState } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { prefsQuery } from "../src/api/prefs.ts";
 import { referenceConfigQuery } from "../src/api/references.ts";
 import { ActivityCalendar } from "../src/components/activity-calendar/activity-calendar.tsx";
@@ -159,11 +160,7 @@ function skeletons(container: HTMLElement): HTMLElement[] {
 // Fixed local wall-clock instants, formatted in the runner's locale. Expectations
 // below spell out the timezone conversion independently of the component.
 function wallTime(iso: string) {
-  return new Intl.DateTimeFormat(undefined, {
-    timeZone: "UTC",
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(iso));
+  return formatTimestamp(iso, "datetime", { timeZone: "UTC" });
 }
 
 describe("ActivityCalendar and ActivityCardList shared selection", () => {
@@ -428,6 +425,15 @@ describe("ActivityCardList native navigation", () => {
 });
 
 describe("ActivityCardList timestamps", () => {
+  // Whether the year is written depends on the year "now" is in, read in the
+  // zone being shown. Pinned mid-year (Date only, so findBy still polls), a
+  // run on New Year's Eve cannot read 2027 in UTC and 2026 in Los Angeles.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-06-15T12:00:00Z"));
+  });
+  afterEach(() => vi.useRealTimers());
+
   it.each([
     ["America/Los_Angeles", "2026-07-02T00:30:00Z", "2026-07-01T17:30:00Z"],
     ["America/Los_Angeles", "2026-01-02T00:30:00Z", "2026-01-01T16:30:00Z"],
@@ -445,7 +451,9 @@ describe("ActivityCardList timestamps", () => {
       await view.findByRole("link", { name: alpha.title });
       const times = view.container.querySelectorAll("time");
       expect(times).toHaveLength(1);
-      expect(times[0].getAttribute("datetime")).toBe(instant);
+      expect(times[0].getAttribute("datetime")).toBe(
+        new Date(instant).toISOString(),
+      );
       expect(times[0].textContent).toBe(wallTime(local));
       expect(times[0].textContent).not.toBe(wallTime(instant));
       expect(times[0].textContent).not.toBe("2026-07-02");
@@ -461,7 +469,9 @@ describe("ActivityCardList timestamps", () => {
     expect(view.getByRole("link", { name: alpha.title })).toBe(link);
     expect(time?.textContent).toBe(wallTime("2026-07-01T17:30:00Z"));
     expect(time?.textContent).not.toBe(wallTime("2026-07-02T00:30:00Z"));
-    expect(time?.getAttribute("datetime")).toBe("2026-07-02T00:30:00Z");
+    expect(time?.getAttribute("datetime")).toBe(
+      new Date("2026-07-02T00:30:00Z").toISOString(),
+    );
   });
 });
 

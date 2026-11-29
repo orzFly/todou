@@ -1,5 +1,6 @@
 import { cn } from "@orz/ui";
 import { Checkbox } from "@orz/ui/components/checkbox";
+import { Timestamp } from "@orz/ui/components/timestamp";
 import { Link } from "@tanstack/react-router";
 import {
   formatRef,
@@ -351,8 +352,11 @@ export function IssueRowProjectTrailing({
     prefix: string | null;
     icon_url?: string | null;
   };
-  /** Last activity, for the list whose group is a date rather than a person. */
-  activeAt?: { dateTime: string; text: string };
+  /**
+   * Last activity, for the list whose group is a date rather than a person.
+   * Written in the zone of the nearest `TimestampProvider`.
+   */
+  activeAt?: string;
 }) {
   return (
     <span className="ml-auto flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
@@ -367,11 +371,7 @@ export function IssueRowProjectTrailing({
             resolves this flex item's `min-width: auto` to 0. */}
         <span className="truncate">{project.name}</span>
       </span>
-      {activeAt && (
-        <time className="shrink-0" dateTime={activeAt.dateTime}>
-          {activeAt.text}
-        </time>
-      )}
+      {activeAt && <Timestamp value={activeAt} className="shrink-0" />}
     </span>
   );
 }

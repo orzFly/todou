@@ -2,6 +2,7 @@ import { Button } from "@orz/ui/components/button";
 import { EmptyState } from "@orz/ui/components/empty-state";
 import { List, ListItem } from "@orz/ui/components/list";
 import { LoadFailure } from "@orz/ui/components/load-failure";
+import { Timestamp } from "@orz/ui/components/timestamp";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { MutedIssue, MutedProject } from "@todou/shared";
@@ -133,13 +134,10 @@ export function MutedProjectRow({ project }: { project: MutedProject }) {
             />
             <span className="truncate">{project.name}</span>
           </Link>
-          <time
-            dateTime={project.muted_at}
-            title={project.muted_at}
+          <Timestamp
+            value={project.muted_at}
             className="block text-xs text-muted-foreground"
-          >
-            {new Date(project.muted_at).toLocaleString()}
-          </time>
+          />
         </div>
         <Button
           variant="ghost"
@@ -202,9 +200,7 @@ export function MutedIssueRow({ issue }: { issue: MutedIssue }) {
           <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
             <span>{issue.project.name}</span>
             <span>{muteLabelOf(issue.mode)}</span>
-            <time dateTime={issue.muted_at} title={issue.muted_at}>
-              {new Date(issue.muted_at).toLocaleString()}
-            </time>
+            <Timestamp value={issue.muted_at} />
           </div>
         </div>
         <Button

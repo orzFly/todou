@@ -1,4 +1,5 @@
 import { Skeleton } from "@orz/ui/components/skeleton";
+import { Timestamp } from "@orz/ui/components/timestamp";
 import { useQuery } from "@tanstack/react-query";
 import { Navigate } from "@tanstack/react-router";
 import type { UserIssueRole, UserIssueState } from "@todou/shared";
@@ -236,10 +237,7 @@ export function UserProfilePage({
             )}
             <p className="flex items-center gap-1.5 text-muted-foreground">
               <CalendarIcon aria-hidden className="size-4" />
-              joined{" "}
-              <time dateTime={me.created_at}>
-                {new Date(me.created_at).toLocaleDateString()}
-              </time>
+              joined <Timestamp value={me.created_at} format="date" />
             </p>
           </div>
 

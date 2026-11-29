@@ -10,12 +10,12 @@ import {
   TableHeader,
   TableRow,
 } from "@orz/ui/components/table";
+import { Timestamp } from "@orz/ui/components/timestamp";
 import type { TokenListItem } from "@todou/shared";
 import { useState } from "react";
 import { UserChip } from "@/components/shared/user-chip.tsx";
 
-const when = (iso: string | null) =>
-  iso ? <time dateTime={iso}>{new Date(iso).toLocaleString()}</time> : "—";
+const when = (iso: string | null) => (iso ? <Timestamp value={iso} /> : "—");
 
 /*
  * Below @xl the table cannot fit its columns (a 390px phone showed Name and

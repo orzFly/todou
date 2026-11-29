@@ -1,3 +1,4 @@
+import { formatTimestamp } from "@orz/ui/components/timestamp";
 import {
   act,
   fireEvent,
@@ -264,8 +265,14 @@ describe("muted page (T-380)", () => {
       screen.getByRole("link", { name: /noisy card/ }),
     ]) {
       const time = link.closest("li")?.querySelector("time");
-      expect(time?.getAttribute("title")).toBe("2026-01-01T00:00:00Z");
-      expect(time?.getAttribute("datetime")).toBe("2026-01-01T00:00:00Z");
+      // To the minute like every other time (T-756), not `toLocaleString()`
+      // seconds; the full instant is the title, never the server's ISO.
+      expect(time?.textContent).toBe(formatTimestamp("2026-01-01T00:00:00Z"));
+      expect(time?.getAttribute("datetime")).toBe(
+        new Date("2026-01-01T00:00:00Z").toISOString(),
+      );
+      expect(time?.getAttribute("title")).toBeTruthy();
+      expect(time?.getAttribute("title")).not.toBe("2026-01-01T00:00:00Z");
     }
   });
 

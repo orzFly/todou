@@ -1,3 +1,4 @@
+import { formatTimestamp } from "@orz/ui/components/timestamp";
 import { QueryClient } from "@tanstack/react-query";
 import { fireEvent, waitFor } from "@testing-library/react";
 import type { AccessDenial } from "@todou/shared";
@@ -59,6 +60,10 @@ describe("AccessDenialsSection", () => {
     expect(view.container.textContent).toContain("bot-one");
     expect(view.container.textContent).toContain("Declined by");
     expect(view.container.textContent).toContain("alice");
+    // To the minute, not `toLocaleString()` seconds (T-756).
+    expect(view.container.querySelector("time")?.textContent).toBe(
+      formatTimestamp(DENIAL.created_at),
+    );
     // T-799 dropped the paragraph: Allow again already is the way out.
     expect(view.container.textContent).not.toContain("can still add them");
   });

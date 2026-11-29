@@ -1,3 +1,4 @@
+import { formatTimestamp } from "@orz/ui/components/timestamp";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   createMemoryHistory,
@@ -181,7 +182,10 @@ describe("UserProfilePage (T-373)", () => {
     const view = renderAt("/users/alice", clientWith(alice));
     expect(await view.findByText("Alice Potato")).toBeTruthy();
     expect(view.getByText("@alice")).toBeTruthy();
-    expect(view.getByText(/joined/)).toBeTruthy();
+    // The day alone, as orz writes a date someone joined (T-756).
+    expect(view.getByText(/joined/).querySelector("time")?.textContent).toBe(
+      formatTimestamp(alice.created_at, "date"),
+    );
   });
 
   it("names the machine account and its owner", async () => {
