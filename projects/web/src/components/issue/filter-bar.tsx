@@ -436,7 +436,7 @@ function TextFilter({
             }}
           >
             <FilterIcon />
-            <OverflowName marked={false}>Filter</OverflowName>
+            <OverflowName marked={false}>Keyword</OverflowName>
             {value !== "" && (
               <OverflowValue active>{quoted(value)}</OverflowValue>
             )}
@@ -454,7 +454,7 @@ function TextFilter({
             <ToolbarLabel
               className={value === "" ? undefined : "text-muted-foreground"}
             >
-              Filter
+              Keyword
             </ToolbarLabel>
             {value !== "" && <span>{quoted(value)}</span>}
           </ToolbarButton>
@@ -479,8 +479,8 @@ function TextFilter({
         <Input
           ref={input}
           type="search"
-          aria-label="Filter issues"
-          placeholder="Filter issues…"
+          aria-label="Title or body contains"
+          placeholder="Title or body contains…"
           value={typed}
           onChange={(event) => onTyped(event.target.value)}
           onKeyDown={(event) => {

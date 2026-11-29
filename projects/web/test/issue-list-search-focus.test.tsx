@@ -319,13 +319,17 @@ function urlQ(router: { state: { location: { search: unknown } } }): unknown {
 
 /**
  * The text filter's box, focused the way a user reaches it: the toolbar's
- * Filter button opens it (T-797), and it stays open while the user types.
+ * Keyword button opens it (T-797), and it stays open while the user types.
  */
 function searchBox(): HTMLInputElement {
-  if (screen.queryByRole("searchbox", { name: "Filter issues" }) === null) {
-    fireEvent.click(screen.getByRole("button", { name: /^Filter/ }));
+  if (
+    screen.queryByRole("searchbox", { name: "Title or body contains" }) === null
+  ) {
+    fireEvent.click(screen.getByRole("button", { name: /^Keyword/ }));
   }
-  const input = screen.getByRole("searchbox", { name: "Filter issues" });
+  const input = screen.getByRole("searchbox", {
+    name: "Title or body contains",
+  });
   input.focus();
   return input as HTMLInputElement;
 }
@@ -529,7 +533,7 @@ describe("the search box and the URL (T-381)", () => {
     const view = mountList(server, "/projects/alpha?q=foc");
 
     // The word shows on the closed filter's button, and in its box.
-    await screen.findByRole("button", { name: "Filter “foc”" });
+    await screen.findByRole("button", { name: "Keyword “foc”" });
     expect(searchBox().value).toBe("foc");
     await waitFor(() =>
       expect(rowTitles(view.container)).toEqual([

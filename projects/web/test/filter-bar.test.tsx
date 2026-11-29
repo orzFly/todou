@@ -247,37 +247,43 @@ describe("the text filter (T-797)", () => {
   it("is a button, not a box, until it is opened", () => {
     renderWithClient(<TypedBar />);
     expect(screen.queryByRole("searchbox")).toBeNull();
-    expect(screen.getByRole("button", { name: "Filter" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Keyword" })).toBeTruthy();
   });
 
   it("opens a box with the focus in it, and keeps what was typed on Enter", async () => {
     renderWithClient(<TypedBar />);
-    const button = screen.getByRole("button", { name: "Filter" });
+    const button = screen.getByRole("button", { name: "Keyword" });
     fireEvent.click(button);
-    const box = await screen.findByRole("searchbox", { name: "Filter issues" });
+    const box = await screen.findByRole("searchbox", {
+      name: "Title or body contains",
+    });
     await waitFor(() => expect(document.activeElement).toBe(box));
-    expect(box.getAttribute("placeholder")).toBe("Filter issues…");
+    expect(box.getAttribute("placeholder")).toBe("Title or body contains…");
     fireEvent.change(box, { target: { value: "bug" } });
     fireEvent.keyDown(box, { key: "Enter" });
     await waitFor(() => expect(screen.queryByRole("searchbox")).toBeNull());
-    const named = screen.getByRole("button", { name: "Filter “bug”" });
+    const named = screen.getByRole("button", { name: "Keyword “bug”" });
     await waitFor(() => expect(document.activeElement).toBe(named));
   });
 
   it("keeps what was typed on Escape", async () => {
     renderWithClient(<TypedBar />);
-    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
-    const box = await screen.findByRole("searchbox", { name: "Filter issues" });
+    fireEvent.click(screen.getByRole("button", { name: "Keyword" }));
+    const box = await screen.findByRole("searchbox", {
+      name: "Title or body contains",
+    });
     fireEvent.change(box, { target: { value: "dirt" } });
     fireEvent.keyDown(box, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("searchbox")).toBeNull());
-    expect(screen.getByRole("button", { name: "Filter “dirt”" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Keyword “dirt”" })).toBeTruthy();
   });
 
   it("clears from its Clear button, which only a value shows", async () => {
     renderWithClient(<TypedBar />);
-    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
-    const box = await screen.findByRole("searchbox", { name: "Filter issues" });
+    fireEvent.click(screen.getByRole("button", { name: "Keyword" }));
+    const box = await screen.findByRole("searchbox", {
+      name: "Title or body contains",
+    });
     expect(screen.queryByRole("button", { name: "Clear" })).toBeNull();
     fireEvent.change(box, { target: { value: "dirt" } });
     fireEvent.click(screen.getByRole("button", { name: "Clear" }));
@@ -287,18 +293,20 @@ describe("the text filter (T-797)", () => {
 
   it("holds its button still while the box is open, so the bar does not re-lay out under it", async () => {
     renderWithClient(<TypedBar initial="ab" />);
-    fireEvent.click(screen.getByRole("button", { name: "Filter “ab”" }));
-    const box = await screen.findByRole("searchbox", { name: "Filter issues" });
+    fireEvent.click(screen.getByRole("button", { name: "Keyword “ab”" }));
+    const box = await screen.findByRole("searchbox", {
+      name: "Title or body contains",
+    });
     fireEvent.change(box, { target: { value: "abcdef" } });
-    expect(screen.getByRole("button", { name: "Filter “ab”" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Keyword “ab”" })).toBeTruthy();
     fireEvent.keyDown(box, { key: "Enter" });
-    await screen.findByRole("button", { name: "Filter “abcdef”" });
+    await screen.findByRole("button", { name: "Keyword “abcdef”" });
   });
 
   it("shows a value it arrives with, cut short past 16 characters", () => {
     renderWithClient(<TypedBar initial="a very long filter word" />);
     expect(
-      screen.getByRole("button", { name: "Filter “a very long filt…”" }),
+      screen.getByRole("button", { name: "Keyword “a very long filt…”" }),
     ).toBeTruthy();
   });
 });

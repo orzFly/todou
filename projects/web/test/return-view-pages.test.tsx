@@ -729,10 +729,13 @@ describe("a new search word starts from page one", () => {
     await settle(150);
 
     // The toolbar's text filter opens from its button (T-797).
-    fireEvent.click(view.getByRole("button", { name: "Filter" }));
-    fireEvent.change(view.getByRole("searchbox", { name: "Filter issues" }), {
-      target: { value: "pot" },
-    });
+    fireEvent.click(view.getByRole("button", { name: "Keyword" }));
+    fireEvent.change(
+      view.getByRole("searchbox", { name: "Title or body contains" }),
+      {
+        target: { value: "pot" },
+      },
+    );
     // Past the 300ms debounce, so the new word reaches the URL and its own
     // first page lands with a cursor of its own to be tempted by.
     await settle(500);

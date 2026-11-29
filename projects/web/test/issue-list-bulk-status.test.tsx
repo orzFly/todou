@@ -467,7 +467,7 @@ describe("selecting issues on the list (T-707)", () => {
     mountList(statefulServer(), { role: "admin" });
     await screen.findByText("card 22");
     const idleParts = () => [
-      screen.queryByRole("button", { name: "Filter" }),
+      screen.queryByRole("button", { name: "Keyword" }),
       screen.queryByRole("button", { name: /^Open/ }),
       screen.queryByLabelText("Mark this project as read"),
       screen.queryByLabelText("Mute alpha"),
@@ -495,14 +495,14 @@ describe("selecting issues on the list (T-707)", () => {
     expect(screen.queryByLabelText("select every issue in Todo")).toBeNull();
     expect(document.querySelector("li input[type=checkbox]")).toBeNull();
     // The bar is the filters alone.
-    expect(screen.getByRole("button", { name: "Filter" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Keyword" })).toBeTruthy();
   });
 
   it("offers no select-all to a finger, only the filters (T-732, T-797)", async () => {
     mountList(statefulServer(), { pointer: "coarse" });
     await screen.findByText("card 22");
     expect(screen.queryByRole("checkbox", { name: "Select all" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Filter" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Keyword" })).toBeTruthy();
   });
 });
 
