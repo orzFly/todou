@@ -32,7 +32,6 @@ import {
   type StatusOrderInput,
   type StatusUpdateInput,
   type StatusUsage,
-  TodouError,
 } from "@todou/shared";
 import { ChevronDownIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
@@ -46,6 +45,7 @@ import {
   useCan,
 } from "@/api/queries.ts";
 import { StatusPill } from "@/components/issue/status-pill.tsx";
+import { type FailureMessage, toastFailure } from "@/lib/failure-toast.ts";
 import { labelColorFor, PRESET_COLORS } from "@/lib/labels.ts";
 import {
   arrangementOf,
@@ -70,6 +70,9 @@ type Draft = {
   role: string;
   isDefault: boolean;
 };
+
+/** "In burn charts" is written by a request of its own, which can fail alone. */
+const ROLE_FAILURE = "Couldn't save how it counts in burn charts";
 
 const ROLE_LABELS: Record<Role, string> = {
   remaining: "Remaining",
@@ -175,7 +178,7 @@ export function StatusesSection({ slug }: { slug: string }) {
           );
         });
       }
-      toast.error(error.message);
+      toastFailure("Couldn't reorder the statuses", error);
     },
     // Here rather than in a `mutate()` callback, which TanStack calls only
     // while the page is still mounted: the Undo is owed either way.
@@ -224,21 +227,29 @@ export function StatusesSection({ slug }: { slug: string }) {
       patch: StatusUpdateInput | null;
       role: Role | null;
     }) => {
-      const results = await Promise.allSettled([
+      const [patch, role] = await Promise.allSettled([
         vars.patch && api.updateStatus(vars.slug, vars.id, vars.patch),
         vars.role && api.setInsightsRole(vars.slug, vars.id, vars.role),
       ]);
-      return results.flatMap((r) =>
-        r.status === "rejected" ? [errorMessage(r.reason)] : [],
-      );
+      const failures: { message: FailureMessage; cause: unknown }[] = [];
+      if (patch.status === "rejected") {
+        failures.push({
+          message: "Couldn't save the status",
+          cause: patch.reason,
+        });
+      }
+      if (role.status === "rejected") {
+        failures.push({ message: ROLE_FAILURE, cause: role.reason });
+      }
+      return failures;
     },
     onSuccess: (failures, vars) => {
-      for (const message of failures) toast.error(message);
+      for (const { message, cause } of failures) toastFailure(message, cause);
       if (failures.length === 0) setOpen(null);
       afterWrite(vars.slug);
       if (vars.patch?.category !== undefined) invalidateBlocks();
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error) => toastFailure("Couldn't save the status", error),
   });
 
   const create = useMutation({
@@ -256,7 +267,7 @@ export function StatusesSection({ slug }: { slug: string }) {
         try {
           await api.setInsightsRole(vars.slug, created.id, vars.role);
         } catch (error) {
-          toast.error(errorMessage(error));
+          toastFailure(ROLE_FAILURE, error);
         }
       }
       return created;
@@ -265,7 +276,7 @@ export function StatusesSection({ slug }: { slug: string }) {
       setOpen(null);
       afterWrite(vars.slug);
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error) => toastFailure("Couldn't create the status", error),
   });
 
   const remove = useMutation({
@@ -277,7 +288,7 @@ export function StatusesSection({ slug }: { slug: string }) {
       afterWrite(vars.slug);
     },
     onError: (error, vars) => {
-      toast.error(error.message);
+      toastFailure("Couldn't delete the status", error);
       queryClient.invalidateQueries({
         queryKey: statusUsageQuery(vars.slug).queryKey,
       });
@@ -558,12 +569,6 @@ export function StatusesSection({ slug }: { slug: string }) {
       />
     </section>
   );
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof TodouError || error instanceof Error
-    ? error.message
-    : String(error);
 }
 
 const sameDraft = (a: Draft, b: Draft) =>

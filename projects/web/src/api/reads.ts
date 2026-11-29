@@ -6,6 +6,7 @@ import {
 import type { InboxPage, IssueListPage } from "@todou/shared";
 import { toast } from "sonner";
 import { api } from "@/api/queries.ts";
+import { toastFailure } from "@/lib/failure-toast.ts";
 
 /**
  * Read positions write no timeline entry, no change event and no /activity
@@ -137,14 +138,14 @@ export function useMarkAllReadAction() {
       }
       return { lists, inboxes };
     },
-    onError: (error, _vars, context) => {
+    onError: (error, vars, context) => {
       for (const [key, data] of [
         ...(context?.lists ?? []),
         ...(context?.inboxes ?? []),
       ]) {
         queryClient.setQueryData(key, data);
       }
-      toast.error(`Could not mark as read: ${error.message}`);
+      toastFailure(`Couldn't mark ${vars.scope} as read`, error);
     },
     // Here rather than in a `mutate()` callback: TanStack calls those only
     // while the calling component is mounted, and an inbox group header's
@@ -156,8 +157,7 @@ export function useMarkAllReadAction() {
       toast.success(`Marked ${vars.scope} as read`, {
         action: {
           label: "Undo",
-          onClick: () =>
-            void undoMarkAllRead(queryClient, vars.slug, result.undo),
+          onClick: () => void undoMarkAllRead(queryClient, vars, result.undo),
         },
       });
     },
@@ -178,15 +178,13 @@ export function useMarkAllReadAction() {
  */
 export async function undoMarkAllRead(
   queryClient: QueryClient,
-  slug: string | undefined,
+  { slug, scope }: BulkReadTarget,
   undo: string,
 ): Promise<void> {
   try {
     await api.undoMarkAllRead({ undo });
   } catch (error) {
-    toast.error(
-      `Could not undo: ${error instanceof Error ? error.message : String(error)}`,
-    );
+    toastFailure(`Couldn't undo marking ${scope} as read`, error);
   } finally {
     for (const queryKey of readInvalidations(slug)) {
       queryClient.invalidateQueries({ queryKey });
@@ -213,11 +211,15 @@ export function useMarkIssuesReadAction() {
       }
       return { snapshot };
     },
-    onError: (error, _vars, context) => {
+    onError: (error, vars, context) => {
       for (const [key, data] of context?.snapshot ?? []) {
         queryClient.setQueryData(key, data);
       }
-      toast.error(`Could not mark as read: ${error.message}`);
+      const n = vars.numbers.length;
+      toastFailure(
+        `Couldn't mark ${n} issue${n === 1 ? "" : "s"} as read`,
+        error,
+      );
     },
     onSettled: (_data, _error, vars) => {
       for (const queryKey of readInvalidations(vars.slug)) {
@@ -270,7 +272,7 @@ export function useMarkReadAction() {
       for (const [key, data] of context?.snapshot ?? []) {
         queryClient.setQueryData(key, data);
       }
-      toast.error(`Could not mark as read: ${error.message}`);
+      toastFailure("Couldn't mark the issue as read", error);
     },
     onSettled: (_data, _error, vars) => {
       for (const queryKey of readInvalidations(vars.slug)) {

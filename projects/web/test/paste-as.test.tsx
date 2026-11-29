@@ -371,9 +371,10 @@ describe("Mod-Alt-V", () => {
     place(view.container, "draft");
     press(view.container, "v", 86, { ctrlKey: true, altKey: true });
     await vi.waitFor(() => expect(toast.error).toHaveBeenCalledOnce());
-    expect(vi.mocked(toast.error).mock.calls[0]?.[0]).toBe(
-      "Can't read the clipboard here — paste with Ctrl+V, then pick Quote",
-    );
+    expect(vi.mocked(toast.error).mock.calls[0]).toEqual([
+      "Couldn't read the clipboard",
+      { description: "Paste with Ctrl+V, then pick Quote" },
+    ]);
     expect(cmGetValue(view.container)).toBe("draft");
   });
 

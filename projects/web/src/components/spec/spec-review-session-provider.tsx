@@ -18,7 +18,6 @@ import {
   useMemo,
   useSyncExternalStore,
 } from "react";
-import { toast } from "sonner";
 import { api, meQuery } from "@/api/queries.ts";
 import {
   invalidateSpecState,
@@ -27,6 +26,7 @@ import {
 } from "@/api/spec.ts";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
 import { useReviewCompletion } from "@/components/spec/use-review-completion.ts";
+import { toastFailure } from "@/lib/failure-toast.ts";
 import type { ReturnLinkState } from "@/lib/return-view-history.ts";
 import {
   confirmSubmittedSpecReviewDrafts,
@@ -113,7 +113,8 @@ function SessionOwner({
         specQuery(slug, issueNumber).queryKey,
       );
       if (latest && latest.current_version > version) {
-        toast.error(
+        toastFailure(
+          "Couldn't submit the review",
           state.summary.trim() === "" && drafts.length === 0
             ? `Spec v${version} is no longer current.`
             : `Spec v${version} is no longer current. Your review draft has been kept.`,
@@ -125,7 +126,10 @@ function SessionOwner({
         latest.review_status === "withdrawn" &&
         verdict !== "comment"
       ) {
-        toast.error(`Spec v${version} has been withdrawn.`);
+        toastFailure(
+          "Couldn't submit the review",
+          `Spec v${version} has been withdrawn.`,
+        );
         return;
       }
       if (
@@ -136,7 +140,8 @@ function SessionOwner({
           version,
         )
       ) {
-        toast.error(
+        toastFailure(
+          "Couldn't submit the review",
           `You already approved spec v${version} in the current review round.`,
         );
         return;
@@ -179,9 +184,7 @@ function SessionOwner({
               void invalidateSpecState(queryClient, slug, issueNumber);
             }
             if (isCurrentSpecReviewSession(state.identity, state.token)) {
-              toast.error(
-                error instanceof Error ? error.message : "Review failed",
-              );
+              toastFailure("Couldn't submit the review", error);
             }
           },
         );

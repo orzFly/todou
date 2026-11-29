@@ -31,7 +31,6 @@ import {
   XIcon,
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
 import {
   issueQuery,
   useIssueStatusMutation,
@@ -132,6 +131,7 @@ import { Timeline } from "@/components/timeline/timeline.tsx";
 import { TimelineDivider } from "@/components/timeline/timeline-divider.tsx";
 import { LG_UP, SM_UP, XL_UP } from "@/lib/breakpoints.ts";
 import { useRefCompletion } from "@/lib/editor/ref-completion.ts";
+import { toastFailure } from "@/lib/failure-toast.ts";
 import { useShellHeader } from "@/lib/shell-header.ts";
 import { useHeaderHeight } from "@/lib/use-header-height.ts";
 
@@ -624,7 +624,7 @@ export function TitleBlock({
       });
       setEditing(false);
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error) => toastFailure("Couldn't save the title", error),
   });
 
   // A rename is the one page write with no editor behind it, so nothing else
@@ -747,7 +747,7 @@ export function BodyBlock({
       setEditing(false);
       staging.clear();
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error) => toastFailure("Couldn't save the body", error),
   });
 
   function toggleEditor() {
@@ -776,7 +776,7 @@ export function BodyBlock({
       try {
         full = await staging.resolve(body, target.slug, target.issueNumber);
       } catch (error) {
-        toast.error(`Could not upload files: ${(error as Error).message}`);
+        toastFailure("Couldn't upload the files", error);
         return;
       } finally {
         setUploading(false);

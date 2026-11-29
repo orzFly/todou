@@ -46,6 +46,7 @@ import { QuestionsCard } from "@/components/timeline/questions-card.tsx";
 import { useQuoteTarget } from "@/components/timeline/quote-reply.tsx";
 import { SpecCommentAnchorCard } from "@/components/timeline/spec-comment-card.tsx";
 import { useRefCompletion } from "@/lib/editor/ref-completion.ts";
+import { toastFailure } from "@/lib/failure-toast.ts";
 import { commentAnchor } from "@/lib/timeline-anchors.ts";
 
 export type Viewer = {
@@ -112,21 +113,23 @@ export const CommentItem = memo(function CommentItem(props: CommentItemProps) {
  * share. Callbacks rather than state, because what a successful save closes
  * is the caller's own editor.
  *
- * A hide sent with `undoable` raises `hiddenToast` with Undo (T-858). The
- * toast outlives the caller: a hidden comment folds away and unmounts, and
- * Undo still runs, because `MutationObserver.mutate` builds a fresh mutation
- * whatever is subscribed and the options' callbacks travel with it.
+ * A hide sent with `undoable` raises "Comment hidden" or "Action hidden" with
+ * Undo (T-858). The toast outlives the caller: a hidden comment folds away and
+ * unmounts, and Undo still runs, because `MutationObserver.mutate` builds a
+ * fresh mutation whatever is subscribed and the options' callbacks travel with
+ * it.
  */
 export function useCommentWrites({
   onSaved,
   onDeleted,
-  hiddenToast,
+  noun,
 }: {
   onSaved: () => void;
   onDeleted: () => void;
-  hiddenToast: string;
+  noun: "comment" | "action";
 }) {
   const queryClient = useQueryClient();
+  const hiddenToast = noun === "comment" ? "Comment hidden" : "Action hidden";
   const invalidateComment = (target: Target) => {
     queryClient.invalidateQueries({
       queryKey: ["timeline", target.slug, target.issueNumber],
@@ -142,7 +145,7 @@ export function useCommentWrites({
       invalidateComment(vars);
       onSaved();
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error) => toastFailure(`Couldn't save the ${noun}`, error),
   });
   const setHidden = useMutation({
     mutationFn: (vars: Target & { hidden: boolean; undoable?: boolean }) =>
@@ -162,7 +165,11 @@ export function useCommentWrites({
         },
       });
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error, vars) =>
+      toastFailure(
+        `Couldn't ${vars.hidden ? "hide" : "unhide"} the ${noun}`,
+        error,
+      ),
   });
   const remove = useMutation({
     mutationFn: (vars: Target) =>
@@ -171,7 +178,7 @@ export function useCommentWrites({
       onDeleted();
       return invalidateComment(vars);
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error) => toastFailure(`Couldn't delete the ${noun}`, error),
   });
   return { save, setHidden, remove };
 }
@@ -237,7 +244,7 @@ function PlainCommentItem({
       staging.clear();
     },
     onDeleted: () => setConfirmingDelete(false),
-    hiddenToast: "Comment hidden",
+    noun: "comment",
   });
 
   function toggleEditor() {
@@ -264,7 +271,7 @@ function PlainCommentItem({
       try {
         full = await staging.resolve(body, target.slug, target.issueNumber);
       } catch (error) {
-        toast.error(`Could not upload files: ${(error as Error).message}`);
+        toastFailure("Couldn't upload the files", error);
         return;
       } finally {
         setUploading(false);

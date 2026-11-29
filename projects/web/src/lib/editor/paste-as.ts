@@ -15,14 +15,13 @@ import {
   type TooltipView,
   ViewPlugin,
 } from "@codemirror/view";
-import { toast } from "sonner";
-
 import {
   createToolbarDom,
   toolbarButton,
   toolbarTheme,
   wireToolbar,
 } from "@/lib/editor/editor-toolbar.ts";
+import { toastFailure } from "@/lib/failure-toast.ts";
 import type { PasteSource } from "@/lib/paste/html-to-markdown.ts";
 import { pasteConverter } from "@/lib/paste/load.ts";
 import { modKeyLabels } from "@/lib/platform.ts";
@@ -284,8 +283,9 @@ function pasteAsQuote(plain: boolean) {
         if (state.reading !== token) return;
         state.reading = null;
         state.intent = null;
-        toast.error(
-          `Can't read the clipboard here — paste with ${modKeyLabels().mod}+V, then pick Quote`,
+        toastFailure(
+          "Couldn't read the clipboard",
+          `Paste with ${modKeyLabels().mod}+V, then pick Quote`,
         );
       },
     );

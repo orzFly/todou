@@ -11,6 +11,7 @@ import { meQuery } from "@/api/queries.ts";
 import { invalidateSpecState, specQuery } from "@/api/spec.ts";
 import { prepareSpecReviewTarget } from "@/api/spec-review-target.ts";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
+import { toastFailure } from "@/lib/failure-toast.ts";
 import type { ReturnLinkState } from "@/lib/return-view-history.ts";
 import { eventAnchor } from "@/lib/timeline-anchors.ts";
 
@@ -80,9 +81,7 @@ export function useReviewCompletion(slug: string, issueNumber: number) {
           try {
             label = specReviewVerdictLabel(result.verdict);
           } catch (error) {
-            toast.error(
-              error instanceof Error ? error.message : "Invalid review verdict",
-            );
+            toastFailure("Couldn't show the review", error);
             settle();
             return;
           }

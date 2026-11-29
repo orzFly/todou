@@ -28,6 +28,7 @@ import {
 import { useCan } from "@/api/queries.ts";
 import { MetadataBrowse } from "@/components/issue/metadata-browse.tsx";
 import { MetadataEditorTab } from "@/components/issue/metadata-editor-tab.tsx";
+import { ActionFailure } from "@/components/shared/action-failure.tsx";
 import type { CodeEditorHandle } from "@/components/shared/code-editor.tsx";
 import { metadataJsonSupport } from "@/lib/editor/json-lang.ts";
 import {
@@ -591,9 +592,10 @@ export function MetadataDialog({
         </div>
 
         {write.isError && conflicts.length === 0 && (
-          <p className="text-sm text-destructive">
-            {(write.error as Error).message}
-          </p>
+          <ActionFailure
+            message="Couldn't save the metadata."
+            detail={write.error}
+          />
         )}
       </DialogContent>
     </Dialog>

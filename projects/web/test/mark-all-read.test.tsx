@@ -169,7 +169,10 @@ describe("MarkAllReadButton (T-100)", () => {
     );
     fireEvent.click(await view.findByRole("button", { name: /mark .* read/i }));
     await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith("Could not mark as read: boom"),
+      expect(toast.error).toHaveBeenCalledWith(
+        "Couldn't mark greenhouse as read",
+        { description: "boom" },
+      ),
     );
     expect(client.getQueryData<IssueListPage>(key)?.items[0]?.unread).toBe(
       true,
@@ -264,7 +267,10 @@ describe("MarkAllReadButton (T-100)", () => {
       const { client, undo } = await sweepForUndo();
       undo();
       await waitFor(() =>
-        expect(toast.error).toHaveBeenCalledWith("Could not undo: boom"),
+        expect(toast.error).toHaveBeenCalledWith(
+          "Couldn't undo marking greenhouse as read",
+          { description: "boom" },
+        ),
       );
       await waitFor(() => expect(stale(client)).toEqual([true, true]));
     });

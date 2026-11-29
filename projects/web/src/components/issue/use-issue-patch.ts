@@ -1,8 +1,8 @@
 import { useDirtySource } from "@orz/ui/lib/unsaved-guard";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { Issue } from "@todou/shared";
-import { toast } from "sonner";
 import { api } from "@/api/queries.ts";
+import { toastFailure } from "@/lib/failure-toast.ts";
 
 /**
  * A card's label and assignee writes, for every control on the page that
@@ -37,7 +37,11 @@ export function useIssuePatch(slug: string, issue: Issue) {
         queryKey: ["timeline", vars.slug, vars.issueNumber],
       });
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error, vars) =>
+      toastFailure(
+        `Couldn't change the ${vars.label_ids === undefined ? "assignees" : "labels"}`,
+        error,
+      ),
   });
 
   // A label toggle is a write with no editor behind it, so nothing else

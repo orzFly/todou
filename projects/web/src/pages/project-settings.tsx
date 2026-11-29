@@ -66,6 +66,7 @@ import { RolePermissionsDialog } from "@/components/shared/role-permissions-tabl
 import { displayNameOf, UserChip } from "@/components/shared/user-chip.tsx";
 import { UserOption } from "@/components/shared/user-picker.tsx";
 import { useComposedInput, VERBATIM_FIELD } from "@/lib/composed-input.ts";
+import { toastFailure } from "@/lib/failure-toast.ts";
 import { labelColorFor, PRESET_COLORS } from "@/lib/labels.ts";
 import { cappedRole } from "@/lib/roles.ts";
 import { useProjectRefs } from "@/lib/use-project-refs.ts";
@@ -199,7 +200,7 @@ export function SlugSection({ slug }: { slug: string }) {
         return;
       }
       setReclaiming(null);
-      toast.error(error.message);
+      toastFailure(`Couldn't rename to ${vars.target}`, error);
     },
   });
 
@@ -310,12 +311,12 @@ function ProjectIconEditor({ slug }: { slug: string }) {
   const upload = useMutation({
     mutationFn: (vars: { slug: string; file: File }) =>
       api.uploadProjectIcon(vars.slug, vars.file),
-    onError: (error) => toast.error(error.message),
+    onError: (error) => toastFailure("Couldn't upload the icon", error),
     onSettled: (_data, _error, vars) => invalidate(vars.slug),
   });
   const remove = useMutation({
     mutationFn: (vars: { slug: string }) => api.deleteProjectIcon(vars.slug),
-    onError: (error) => toast.error(error.message),
+    onError: (error) => toastFailure("Couldn't remove the icon", error),
     onSettled: (_data, _error, vars) => invalidate(vars.slug),
   });
 
@@ -375,7 +376,7 @@ export function ProjectSection({ slug }: { slug: string }) {
       queryClient.invalidateQueries({ queryKey: ["projects"] });
       toast.success("Project updated");
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error) => toastFailure("Couldn't update the project", error),
   });
 
   if (!mayUpdate) {
@@ -450,7 +451,11 @@ function RequireTitleRow({ slug }: { slug: string }) {
       api.updateProject(vars.slug, { require_title: vars.require }),
     onSuccess: (_data, vars) =>
       queryClient.invalidateQueries({ queryKey: ["project", vars.slug] }),
-    onError: (error) => toast.error(error.message),
+    onError: (error, vars) =>
+      toastFailure(
+        `Couldn't turn ${vars.require ? "on" : "off"} Require a title`,
+        error,
+      ),
   });
   const checked = toggle.isPending
     ? toggle.variables.require
@@ -503,7 +508,8 @@ export function ReferencesSection({ slug }: { slug: string }) {
       invalidate(vars.slug);
       toast.success("Reference format updated");
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error) =>
+      toastFailure("Couldn't change the reference format", error),
   });
   const addAutolink = useMutation({
     mutationFn: (vars: { slug: string; prefix: string; urlTemplate: string }) =>
@@ -516,7 +522,8 @@ export function ReferencesSection({ slug }: { slug: string }) {
       setLinkTemplate("");
       invalidate(vars.slug);
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error, vars) =>
+      toastFailure(`Couldn't add the autolink ${vars.prefix}`, error),
   });
   const restoreAutolink = useMutation({
     mutationFn: (vars: { slug: string; prefix: string; urlTemplate: string }) =>
@@ -525,7 +532,8 @@ export function ReferencesSection({ slug }: { slug: string }) {
         url_template: vars.urlTemplate,
       }),
     onSuccess: (_data, vars) => invalidate(vars.slug),
-    onError: (error) => toast.error(error.message),
+    onError: (error, vars) =>
+      toastFailure(`Couldn't restore the autolink ${vars.prefix}`, error),
   });
   const removeAutolink = useMutation({
     mutationFn: (vars: { slug: string; rule: Autolink }) =>
@@ -544,7 +552,8 @@ export function ReferencesSection({ slug }: { slug: string }) {
         },
       });
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error, vars) =>
+      toastFailure(`Couldn't remove the autolink ${vars.rule.prefix}`, error),
   });
 
   const autolinks = config.data.autolinks;
@@ -733,7 +742,7 @@ export function MembersSection({ slug }: { slug: string }) {
     mutationFn: (vars: { slug: string; userId: number; role: MemberRole }) =>
       api.setMember(vars.slug, vars.userId, vars.role),
     onSuccess: (_data, vars) => invalidate(vars.slug),
-    onError: (error) => toast.error(error.message),
+    onError: (error) => toastFailure("Couldn't change the role", error),
   });
   // Back as they were: a person by login, which is how one joins; a machine
   // through the same PUT that added it.
@@ -748,7 +757,11 @@ export function MembersSection({ slug }: { slug: string }) {
             })
             .then(() => undefined),
     onSuccess: (_data, vars) => invalidate(vars.slug),
-    onError: (error) => toast.error(error.message),
+    onError: (error, vars) =>
+      toastFailure(
+        `Couldn't add ${displayNameOf(vars.member.user)} back`,
+        error,
+      ),
   });
   const remove = useMutation({
     mutationFn: (vars: RemoveVars & { undoable: boolean }) =>
@@ -765,7 +778,8 @@ export function MembersSection({ slug }: { slug: string }) {
         },
       });
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error, vars) =>
+      toastFailure(`Couldn't remove ${displayNameOf(vars.member.user)}`, error),
   });
   const addPerson = useMutation({
     mutationFn: (vars: { slug: string; login: string; role: MemberRole }) =>
@@ -1261,13 +1275,14 @@ export function AccessDenialsSection({ slug }: { slug: string }) {
   const queryClient = useQueryClient();
 
   const allow = useMutation({
-    mutationFn: (vars: { slug: string; userId: number }) =>
+    mutationFn: (vars: { slug: string; userId: number; name: string }) =>
       api.allowAccess(vars.slug, vars.userId),
     onSuccess: (_data, vars) =>
       queryClient.invalidateQueries({
         queryKey: ["access-denials", vars.slug],
       }),
-    onError: (error) => toast.error(error.message),
+    onError: (error, vars) =>
+      toastFailure(`Couldn't allow ${vars.name} to ask again`, error),
   });
 
   if (denials.data.length === 0) return null;
@@ -1291,7 +1306,13 @@ export function AccessDenialsSection({ slug }: { slug: string }) {
                   size="sm"
                   disabled={allow.isPending}
                   aria-label={`allow ${displayNameOf(denial.user)} to ask again`}
-                  onClick={() => allow.mutate({ slug, userId: denial.user.id })}
+                  onClick={() =>
+                    allow.mutate({
+                      slug,
+                      userId: denial.user.id,
+                      name: displayNameOf(denial.user),
+                    })
+                  }
                 >
                   Allow again
                 </Button>
@@ -1338,21 +1359,27 @@ export function LabelsSection({ slug }: { slug: string }) {
       setOpen(null);
       invalidate(vars.slug);
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error, vars) =>
+      toastFailure(`Couldn't create the label ${vars.input.name}`, error),
   });
   const update = useMutation({
-    mutationFn: (vars: { slug: string; id: number; input: LabelUpdateInput }) =>
-      api.updateLabel(vars.slug, vars.id, vars.input),
+    mutationFn: (vars: {
+      slug: string;
+      id: number;
+      name: string;
+      input: LabelUpdateInput;
+    }) => api.updateLabel(vars.slug, vars.id, vars.input),
     onSuccess: (_data, vars) => {
       setOpen(null);
       invalidate(vars.slug);
       // Issue rows and board cards embed label names and colours.
       queryClient.invalidateQueries({ queryKey: ["issues", vars.slug] });
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error, vars) =>
+      toastFailure(`Couldn't save the label ${vars.name}`, error),
   });
   const remove = useMutation({
-    mutationFn: (vars: { slug: string; id: number }) =>
+    mutationFn: (vars: { slug: string; id: number; name: string }) =>
       api.deleteLabel(vars.slug, vars.id),
     onSuccess: (_data, vars) => {
       setDeleting(null);
@@ -1360,7 +1387,8 @@ export function LabelsSection({ slug }: { slug: string }) {
       invalidate(vars.slug);
       queryClient.invalidateQueries({ queryKey: ["issues", vars.slug] });
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error, vars) =>
+      toastFailure(`Couldn't delete the label ${vars.name}`, error),
   });
 
   function toggle(label: LabelEntity) {
@@ -1519,6 +1547,7 @@ export function LabelsSection({ slug }: { slug: string }) {
                           update.mutate({
                             slug,
                             id: label.id,
+                            name: label.name,
                             input: {
                               ...(renamed && { name: trimmed }),
                               ...(recolored && { color }),
@@ -1556,7 +1585,9 @@ export function LabelsSection({ slug }: { slug: string }) {
         destructive
         pending={remove.isPending}
         onConfirm={() => {
-          if (deleting) remove.mutate({ slug, id: deleting.id });
+          if (deleting) {
+            remove.mutate({ slug, id: deleting.id, name: deleting.name });
+          }
         }}
       />
     </section>

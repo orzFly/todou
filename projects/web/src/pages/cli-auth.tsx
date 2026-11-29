@@ -1,6 +1,5 @@
 import { Button } from "@orz/ui/components/button";
 import { Card, CardContent } from "@orz/ui/components/card";
-import { FieldError } from "@orz/ui/components/field";
 import { GroupHeading } from "@orz/ui/components/group-heading";
 import { InlineCode } from "@orz/ui/components/inline-code";
 import { LoadFailure, RefreshFailure } from "@orz/ui/components/load-failure";
@@ -19,6 +18,7 @@ import {
   cliAuthRequestQuery,
   meQuery,
 } from "@/api/queries.ts";
+import { ActionFailure } from "@/components/shared/action-failure.tsx";
 import {
   type AuthTarget,
   AuthTargetFieldset,
@@ -217,9 +217,11 @@ export function CliAuthCard({
           </div>
           <AuthTargetFieldset me={me} picker={picker} />
           {authorize.isError ? (
-            <FieldError className="text-center">
-              Could not issue the token: {authorize.error.message}
-            </FieldError>
+            <ActionFailure
+              message="Couldn't issue the token."
+              detail={authorize.error}
+              className="text-center"
+            />
           ) : null}
           <div className="flex justify-center gap-2">
             <Button
@@ -370,13 +372,17 @@ export function CliAuthCodeCard({
           </div>
           <AuthTargetFieldset me={me} picker={picker} />
           {authorize.isError ? (
-            <FieldError className="text-center">
-              Could not issue the token: {authorize.error.message}
-            </FieldError>
+            <ActionFailure
+              message="Couldn't issue the token."
+              detail={authorize.error}
+              className="text-center"
+            />
           ) : deny.isError ? (
-            <FieldError className="text-center">
-              Could not deny the request: {deny.error.message}
-            </FieldError>
+            <ActionFailure
+              message="Couldn't deny the request."
+              detail={deny.error}
+              className="text-center"
+            />
           ) : null}
           <div className="flex justify-center gap-2">
             <Button

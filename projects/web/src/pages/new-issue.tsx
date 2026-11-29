@@ -17,7 +17,6 @@ import type {
   Status,
 } from "@todou/shared";
 import { useMemo, useRef, useState } from "react";
-import { toast } from "sonner";
 import { issueQuery } from "@/api/issues.ts";
 import { invalidateAfterMute } from "@/api/mutes.ts";
 import {
@@ -70,6 +69,7 @@ import {
   commandCompletionSource,
   commandDecoration,
 } from "@/lib/editor/slash-commands.ts";
+import { toastFailure } from "@/lib/failure-toast.ts";
 import { quotedReference } from "@/lib/quote-markdown.ts";
 import {
   applyDraftCommands,
@@ -385,7 +385,14 @@ function NewIssueForm({
         ignoreBlocker: true,
       });
     } catch (error) {
-      toast.error((error as Error).message);
+      // Past the create, the card exists and the same button finishes the
+      // rest; it must not read as though nothing was made.
+      toastFailure(
+        createdRef.current === null
+          ? "Couldn't create the issue"
+          : "Couldn't finish creating the issue",
+        error,
+      );
     } finally {
       setSubmitting(false);
     }

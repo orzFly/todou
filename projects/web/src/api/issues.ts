@@ -16,13 +16,13 @@ import type {
   UserRef,
 } from "@todou/shared";
 import { enumValue, ISSUE_BULK_MAX_NUMBERS } from "@todou/shared";
-import { toast } from "sonner";
 import { z } from "zod";
 import { inboxQuery } from "@/api/inbox.ts";
 import { issuesEntry } from "@/api/issues-cache.ts";
 import { api } from "@/api/queries.ts";
 import { invalidateSearchRefQueries } from "@/api/search-refs.ts";
 import { applyInvalidation } from "@/api/useUserEvents.ts";
+import { toastFailure } from "@/lib/failure-toast.ts";
 
 export const ID_CSV = /^\d+(,\d+)*$/;
 
@@ -426,7 +426,7 @@ export function useIssueStatusMutation() {
     },
     onError: (error, _vars, context) => {
       restoreStatusMove(queryClient, context);
-      toast.error(`Could not move issue: ${error.message}`);
+      toastFailure("Couldn't change the status", error);
     },
     onSettled: (_data, _error, vars) =>
       invalidateAfterStatusMove(queryClient, vars.slug, [vars.issueNumber]),
@@ -537,9 +537,10 @@ export function useBulkIssueMutation() {
       }
       return context;
     },
-    onError: (error, _vars, context) => {
+    onError: (error, vars, context) => {
       restoreStatusMove(queryClient, context);
-      toast.error(`Could not update issues: ${error.message}`);
+      const n = vars.issueNumbers.length;
+      toastFailure(`Couldn't update ${n} issue${n === 1 ? "" : "s"}`, error);
     },
     onSettled: (_data, error, vars) => {
       for (const issueNumber of vars.issueNumbers) {
@@ -736,7 +737,8 @@ export function useDeleteIssueMutation() {
   return useMutation({
     mutationFn: (vars: { slug: string; issueNumber: number }) =>
       api.deleteIssue(vars.slug, vars.issueNumber),
-    onError: (error) => toast.error(`Could not delete issue: ${error.message}`),
+    onError: (error) =>
+      toastFailure("Couldn't move the issue to the trash", error),
     onSettled: (_data, _error, vars) =>
       invalidateAfterTrashMove(queryClient, vars.slug, vars.issueNumber),
   });
@@ -747,8 +749,7 @@ export function useRestoreIssueMutation() {
   return useMutation({
     mutationFn: (vars: { slug: string; issueNumber: number }) =>
       api.restoreIssue(vars.slug, vars.issueNumber),
-    onError: (error) =>
-      toast.error(`Could not restore issue: ${error.message}`),
+    onError: (error) => toastFailure("Couldn't restore the issue", error),
     onSettled: (_data, _error, vars) =>
       invalidateAfterTrashMove(queryClient, vars.slug, vars.issueNumber),
   });
@@ -796,8 +797,7 @@ export function useAddBlockMutation() {
       }
       await api.addIssueBlocks(vars.slug, vars.issueNumber, vars.ref);
     },
-    onError: (error) =>
-      toast.error(`Could not add the block: ${error.message}`),
+    onError: (error) => toastFailure("Couldn't add the block", error),
     onSettled: (_data, _error, vars) =>
       invalidateAfterBlock(queryClient, vars.slug, vars.issueNumber),
   });
@@ -815,8 +815,7 @@ export function useRemoveBlockMutation() {
       vars.direction === "blocked_by"
         ? api.removeIssueBlockedBy(vars.slug, vars.issueNumber, vars.edgeId)
         : api.removeIssueBlocks(vars.slug, vars.issueNumber, vars.edgeId),
-    onError: (error) =>
-      toast.error(`Could not remove the block: ${error.message}`),
+    onError: (error) => toastFailure("Couldn't remove the block", error),
     onSettled: (_data, _error, vars) =>
       invalidateAfterBlock(queryClient, vars.slug, vars.issueNumber),
   });
@@ -858,7 +857,8 @@ export function useMoveIssueMutation() {
         to_project: vars.toProject,
         dry_run: false,
       }),
-    onError: (error) => toast.error(`Could not move issue: ${error.message}`),
+    onError: (error, vars) =>
+      toastFailure(`Couldn't move the issue to ${vars.toProject}`, error),
     onSettled: (result, _error, vars) => {
       // Both ends move: refresh the affected pages and search destinations.
       invalidateAfterTrashMove(queryClient, vars.slug, vars.issueNumber, false);
@@ -931,7 +931,7 @@ function useIssueRowMutation<V extends { slug: string; issueNumber: number }>(
       for (const [key, data] of context?.snapshots ?? []) {
         queryClient.setQueryData(key, data);
       }
-      toast.error(`Could not update ${field}: ${error.message}`);
+      toastFailure(`Couldn't change the ${field}`, error);
     },
     onSettled: (_data, _error, vars) => {
       queryClient.invalidateQueries({

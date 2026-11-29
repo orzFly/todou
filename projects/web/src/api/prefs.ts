@@ -5,8 +5,8 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { MePrefs, type MePrefsPatch } from "@todou/shared";
-import { toast } from "sonner";
 import { api } from "@/api/queries.ts";
+import { toastFailure } from "@/lib/failure-toast.ts";
 
 export const prefsQuery = queryOptions({
   queryKey: ["me-prefs"],
@@ -103,7 +103,7 @@ export function usePatchPrefs() {
       if (context?.before) {
         queryClient.setQueryData(["me-prefs"], context.before);
       }
-      toast.error(`Could not save preferences: ${error.message}`);
+      toastFailure("Couldn't save the setting", error);
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["me-prefs"] });

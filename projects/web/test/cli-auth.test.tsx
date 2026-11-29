@@ -433,7 +433,7 @@ describe("CliAuthCard", () => {
     );
     fireEvent.click(getByRole("button", { name: "Authorize" }));
     await waitFor(() =>
-      expect(getByText(/Could not issue the token/)).toBeTruthy(),
+      expect(getByText("Couldn't issue the token.")).toBeTruthy(),
     );
     fireEvent.click(getByRole("button", { name: "Cancel" }));
     expect(onCancel).toHaveBeenCalled();
@@ -578,11 +578,10 @@ describe("CliAuthCodeCard", () => {
     );
     fireEvent.click(getByRole("button", { name: "Deny" }));
     await waitFor(() =>
-      expect(
-        getByText("Could not deny the request: request gone"),
-      ).toBeTruthy(),
+      expect(getByText("Couldn't deny the request.")).toBeTruthy(),
     );
-    expect(queryByText(/Could not issue the token/)).toBeNull();
+    expect(getByText("request gone")).toBeTruthy();
+    expect(queryByText(/Couldn't issue the token/)).toBeNull();
     expect(getByRole("button", { name: "Authorize" })).toBeTruthy();
   });
 

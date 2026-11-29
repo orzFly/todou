@@ -12,6 +12,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { userAvatarFallback } from "@/components/shared/user-chip.tsx";
 import { fitAvatar } from "@/lib/avatar-resize.ts";
+import { toastFailure } from "@/lib/failure-toast.ts";
 
 const MAX_MB = AVATAR_MAX_BYTES / 1024 / 1024;
 
@@ -72,7 +73,7 @@ export function AvatarEditor({
 
   const handleFile = async (file: File) => {
     if (!isAvatarContentType(file.type)) {
-      toast.error(NOT_AN_IMAGE);
+      toastFailure("Couldn't use that file", NOT_AN_IMAGE);
       return;
     }
     setPreparing(true);
@@ -83,13 +84,13 @@ export function AvatarEditor({
       setPreparing(false);
     }
     if (result.kind === "undecodable") {
-      toast.error("Couldn't read that image.");
+      toastFailure("Couldn't read that image");
       return;
     }
     if (result.kind === "too-large") {
       // The server would truncate the request anyway; saying so here spares
       // the user a multi-megabyte round trip for the same answer.
-      toast.error(`Couldn't get this under the ${MAX_MB} MB limit.`);
+      toastFailure(`Couldn't get this under the ${MAX_MB} MB limit`);
       return;
     }
     if (result.kind === "resized" && file.type === "image/gif") {
@@ -108,7 +109,7 @@ export function AvatarEditor({
         aria-label={shape === "square" ? "icon" : "avatar"}
         accept={AVATAR_CONTENT_TYPES.join(",")}
         onFile={(file) => void handleFile(file)}
-        onReject={() => toast.error(NOT_AN_IMAGE)}
+        onReject={() => toastFailure("Couldn't use that file", NOT_AN_IMAGE)}
         disabled={busy}
         className="flex items-center gap-4"
       >

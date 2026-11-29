@@ -30,13 +30,13 @@ import {
   PowerOffIcon,
 } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 import { agentsQuery, api } from "@/api/queries.ts";
 import {
   AgentProjectsNotice,
   AgentProjectsSummary,
 } from "@/components/shared/agent-projects.tsx";
 import { UserChip } from "@/components/shared/user-chip.tsx";
+import { toastFailure } from "@/lib/failure-toast.ts";
 
 type AgentSegment = "active" | "deactivated";
 
@@ -163,7 +163,7 @@ function CreateAgentDialog() {
         params: { login: agent.login },
       });
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error) => toastFailure("Couldn't create the agent", error),
   });
 
   return (

@@ -6,11 +6,11 @@ import { Link } from "@tanstack/react-router";
 import { formatAnchorRange, type SpecCommentComponent } from "@todou/shared";
 import { CheckIcon, FileTextIcon } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 import { api } from "@/api/queries.ts";
 import { specFilesQuery } from "@/api/spec.ts";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
 import type { Target } from "@/components/timeline/comment-item.tsx";
+import { toastFailure } from "@/lib/failure-toast.ts";
 
 const CONTEXT_LINES = 8;
 
@@ -54,7 +54,7 @@ export function SpecCommentAnchorCard({
         queryClient.invalidateQueries({ queryKey: key });
       }
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error) => toastFailure("Couldn't resolve the comment", error),
   });
   const returnState = useReturnLinkState();
 

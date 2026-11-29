@@ -21,6 +21,7 @@ import { RolePicker } from "@/components/settings/role-picker.tsx";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
 import { ProjectRow } from "@/components/shared/project-row.tsx";
 import { displayNameOf } from "@/components/shared/user-chip.tsx";
+import { toastFailure } from "@/lib/failure-toast.ts";
 import { matchProject, type ProjectMatch } from "@/lib/project-match.ts";
 import { cappedRole } from "@/lib/roles.ts";
 import { useProjectRefs } from "@/lib/use-project-refs.ts";
@@ -156,7 +157,7 @@ function AgentProjectsBody({ agent }: { agent: Agent }) {
   const setRole = useMutation({
     mutationFn: (vars: { slug: string; role: MemberRole }) =>
       api.setMember(vars.slug, agent.id, vars.role),
-    onError: (error) => toast.error(error.message),
+    onError: (error) => toastFailure("Couldn't change the role", error),
     onSettled: (_data, _error, vars) => invalidate(vars.slug),
   });
   const remove = useMutation({
@@ -169,7 +170,8 @@ function AgentProjectsBody({ agent }: { agent: Agent }) {
           onClick: () => setRole.mutate({ slug: vars.slug, role: vars.role }),
         },
       }),
-    onError: (error) => toast.error(error.message),
+    onError: (error, vars) =>
+      toastFailure(`Couldn't remove from ${vars.name}`, error),
     onSettled: (_data, _error, vars) => invalidate(vars.slug),
   });
 

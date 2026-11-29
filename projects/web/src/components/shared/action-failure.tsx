@@ -1,0 +1,24 @@
+import { FieldError } from "@orz/ui/components/field";
+import { detailText, type FailureMessage } from "@/lib/failure-toast.ts";
+
+/**
+ * A failed action said where it was started, under its form (T-859). The
+ * detail takes a line of its own, as a toast's description and a
+ * `LoadFailure`'s detail keep it out of the sentence.
+ */
+export function ActionFailure({
+  message,
+  detail,
+  className,
+}: {
+  message: `${FailureMessage}.`;
+  detail: unknown;
+  className?: string;
+}) {
+  return (
+    <div className={className}>
+      <FieldError>{message}</FieldError>
+      <p className="text-ui text-muted-foreground">{detailText(detail)}</p>
+    </div>
+  );
+}

@@ -41,6 +41,7 @@ import { AgentProjectsSection } from "@/components/shared/agent-projects.tsx";
 import { AvatarEditor } from "@/components/shared/avatar-editor.tsx";
 import { TokenTable } from "@/components/shared/token-table.tsx";
 import { UserAvatar } from "@/components/shared/user-chip.tsx";
+import { toastFailure } from "@/lib/failure-toast.ts";
 import { useReadFailure } from "@/lib/use-read-failure.ts";
 
 /**
@@ -158,7 +159,7 @@ function DisableAgentRow({ agent }: { agent: Agent }) {
     },
     onError: (error) => {
       setConfirming(false);
-      toast.error(error.message);
+      toastFailure(`Couldn't disable ${agent.login}`, error);
     },
   });
   return (
@@ -190,7 +191,8 @@ function EnableAgentButton({ agent }: { agent: Agent }) {
         `${agent.login} re-enabled. Old tokens stay revoked — issue a new one.`,
       );
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error) =>
+      toastFailure(`Couldn't re-enable ${agent.login}`, error),
   });
   return (
     <Button
@@ -235,7 +237,8 @@ function EditAgentDialog({
       toast.success("Agent profile updated.");
       if (updated.login !== agent.login) onRenamed(updated.login);
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error) =>
+      toastFailure("Couldn't update the agent profile", error),
   });
   const upload = useMutation({
     mutationFn: (file: File) => api.uploadAgentAvatar(agent.id, file),
@@ -243,7 +246,7 @@ function EditAgentDialog({
       applyUpdate();
       toast.success("Avatar updated.");
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error) => toastFailure("Couldn't upload the avatar", error),
   });
   const removeAvatar = useMutation({
     mutationFn: () => api.deleteAgentAvatar(agent.id),
@@ -251,7 +254,7 @@ function EditAgentDialog({
       applyUpdate();
       toast.success("Avatar removed.");
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error) => toastFailure("Couldn't remove the avatar", error),
   });
 
   const dirty = login !== agent.login || displayName !== agent.display_name;
@@ -373,7 +376,7 @@ export function AgentTokensSection({ agent }: { agent: Agent }) {
       setCreated({ token, holder: agent.login });
       invalidate();
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error) => toastFailure("Couldn't create the token", error),
   });
   const revoke = useMutation({
     mutationFn: (token: { id: number; name: string }) =>
@@ -382,7 +385,8 @@ export function AgentTokensSection({ agent }: { agent: Agent }) {
       invalidate();
       toast(`Token ${token.name} revoked`);
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error, token) =>
+      toastFailure(`Couldn't revoke the token ${token.name}`, error),
   });
 
   return (

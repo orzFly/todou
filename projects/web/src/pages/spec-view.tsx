@@ -57,7 +57,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { toast } from "sonner";
 import { issueQuery } from "@/api/issues.ts";
 import { useRefPlacement } from "@/api/prefs.ts";
 import { api } from "@/api/queries.ts";
@@ -111,6 +110,7 @@ import {
 import type { Target } from "@/components/timeline/comment-item.tsx";
 import { StatNumbers } from "@/components/timeline/spec-version-card.tsx";
 import { LG_UP, MD_UP, SM_UP, XL_UP } from "@/lib/breakpoints.ts";
+import { toastFailure } from "@/lib/failure-toast.ts";
 import { useShellHeader } from "@/lib/shell-header.ts";
 import {
   acceptsShortcut,
@@ -928,7 +928,7 @@ function SpecViewBody({
         queryClient.invalidateQueries({ queryKey: key });
       }
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error) => toastFailure("Couldn't resolve the comment", error),
   });
 
   // Stable, because the document and every chip on it are memoised against

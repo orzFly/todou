@@ -214,13 +214,16 @@ describe("create-project refusals land under their fields (T-795)", () => {
     const { toastError } = await refuse(
       new TodouError(500, "internal", "the server fell over"),
     );
-    // Right above the buttons, after every field.
-    const message = await screen.findByText("the server fell over");
-    expect(message.nextElementSibling?.getAttribute("data-slot")).toBe(
+    // Right above the buttons, after every field: what failed, then the
+    // server's words on a line of their own (T-859).
+    const message = await screen.findByText("Couldn't create the project.");
+    const failure = message.parentElement as HTMLElement;
+    expect(within(failure).getByText("the server fell over")).toBeTruthy();
+    expect(failure.nextElementSibling?.getAttribute("data-slot")).toBe(
       "dialog-footer",
     );
     expect(
-      within(message.nextElementSibling as HTMLElement).getByRole("button", {
+      within(failure.nextElementSibling as HTMLElement).getByRole("button", {
         name: "Create",
       }),
     ).toBeTruthy();

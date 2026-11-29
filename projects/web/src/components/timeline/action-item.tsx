@@ -95,7 +95,7 @@ export function ActionItem({
   const { save, setHidden, remove } = useCommentWrites({
     onSaved: closeEditor,
     onDeleted: () => setConfirmingDelete(false),
-    hiddenToast: "Action hidden",
+    noun: "action",
   });
   const problem = editing ? actionTextProblem(draft) : null;
 

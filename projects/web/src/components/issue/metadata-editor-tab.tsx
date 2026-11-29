@@ -9,6 +9,7 @@ import {
   type MetadataWriteVars,
   useWriteIssueMetadata,
 } from "@/api/metadata.ts";
+import { ActionFailure } from "@/components/shared/action-failure.tsx";
 import {
   CodeEditor,
   type CodeEditorHandle,
@@ -168,7 +169,10 @@ export function MetadataEditorTab({
         </div>
       )}
       {saveError !== null && write.isError && (
-        <p className="text-sm text-destructive">{saveError}</p>
+        <ActionFailure
+          message="Couldn't save the metadata."
+          detail={saveError}
+        />
       )}
       <CodeEditor
         ref={editorRef}

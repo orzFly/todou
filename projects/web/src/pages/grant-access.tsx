@@ -34,6 +34,7 @@ import {
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
 import { RolePermissionsDialog } from "@/components/shared/role-permissions-table.tsx";
 import { displayNameOf, UserChip } from "@/components/shared/user-chip.tsx";
+import { detailText, toastFailure } from "@/lib/failure-toast.ts";
 import { type GrantTarget, resolveGrantTarget } from "@/lib/grant-target.ts";
 import {
   type ProjectRefOption,
@@ -163,13 +164,19 @@ function preselect(
  * writes several in a row — so the slug has to be put back in, or the reader
  * is told to add somebody somewhere.
  */
-export function grantFailure(slug: string, cause: unknown): string {
-  const message = cause instanceof Error ? cause.message : String(cause);
-  const owner = /@([a-z0-9][a-z0-9-]*)/.exec(message)?.[1];
-  if (owner !== undefined && message.includes("not a member")) {
-    return `${slug}: add @${owner}, this agent's owner, to ${slug} first — an agent cannot hold a role where its owner holds none.`;
+export class GrantFailure extends Error {
+  readonly slug: string;
+
+  constructor(slug: string, cause: unknown) {
+    const message = detailText(cause);
+    const owner = /@([a-z0-9][a-z0-9-]*)/.exec(message)?.[1];
+    super(
+      owner !== undefined && message.includes("not a member")
+        ? `Add @${owner}, this agent's owner, to ${slug} first — an agent cannot hold a role where its owner holds none.`
+        : message,
+    );
+    this.slug = slug;
   }
-  return `${slug}: ${message}`;
 }
 
 export function GrantAccessCard({
@@ -280,7 +287,7 @@ export function GrantAccessCard({
         try {
           await api.setMember(row.slug, userId, row.role);
         } catch (cause) {
-          throw new Error(grantFailure(row.slug, cause));
+          throw new GrantFailure(row.slug, cause);
         }
       }
       return grantable.map((row) => row.slug);
@@ -291,13 +298,19 @@ export function GrantAccessCard({
           ? `Added to ${done[0]}`
           : `Added to ${done.length} projects`,
       ),
-    onError: (error) => toast.error(error.message),
+    onError: (error) =>
+      toastFailure(
+        error instanceof GrantFailure
+          ? `Couldn't add to ${error.slug}`
+          : "Couldn't add to the projects",
+        error,
+      ),
   });
 
   const allow = useMutation({
     mutationFn: (vars: { slug: string; userId: number }) =>
       api.allowAccess(vars.slug, vars.userId),
-    onError: (error) => toast.error(error.message),
+    onError: (error) => toastFailure("Couldn't undo the decline", error),
   });
   const decline = useMutation({
     mutationFn: (vars: { slug: string; userId: number }) =>
@@ -306,7 +319,7 @@ export function GrantAccessCard({
       toast("Declined — the CLI will stop offering this link", {
         action: { label: "Undo", onClick: () => allow.mutate(vars) },
       }),
-    onError: (error) => toast.error(error.message),
+    onError: (error) => toastFailure("Couldn't decline the request", error),
   });
 
   const subjectAgent = agents.find((a) => a.id === subject);

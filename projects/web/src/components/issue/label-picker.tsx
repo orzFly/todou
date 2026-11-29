@@ -7,11 +7,11 @@ import {
   useCallback,
   useState,
 } from "react";
-import { toast } from "sonner";
 import { api, useCan } from "@/api/queries.ts";
 import { LabelChip } from "@/components/issue/label-chip.tsx";
 import { usePickerOrder } from "@/components/issue/picker-row.ts";
 import type { PickerToolbarProps } from "@/components/shared/user-picker.tsx";
+import { toastFailure } from "@/lib/failure-toast.ts";
 import {
   canonicalizeLabelName,
   labelColorFor,
@@ -40,7 +40,7 @@ export function useCreateLabel(slug: string): (name: string) => Promise<Label> {
         queryClient.invalidateQueries({ queryKey: ["labels", slug] });
         return label;
       } catch (error) {
-        toast.error(`Could not create label: ${(error as Error).message}`);
+        toastFailure(`Couldn't create the label ${name}`, error);
         throw error;
       }
     },

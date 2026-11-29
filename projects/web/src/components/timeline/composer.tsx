@@ -58,6 +58,7 @@ import {
   commandCompletionSource,
   commandDecoration,
 } from "@/lib/editor/slash-commands.ts";
+import { toastFailure } from "@/lib/failure-toast.ts";
 import { blockquote } from "@/lib/quote-markdown.ts";
 import {
   buildCommandRegistry,
@@ -737,7 +738,7 @@ export function Composer({
         full = await staging.resolve(full, target.slug, target.issueNumber);
       } catch (error) {
         // Draft and staged images stay put for another attempt.
-        toast.error(`Could not upload files: ${(error as Error).message}`);
+        toastFailure("Couldn't upload the files", error);
         return;
       } finally {
         setUploading(false);
@@ -769,7 +770,7 @@ export function Composer({
       } catch (error) {
         // The whole submission was refused, comment included — the draft is
         // the only copy of it, so it stays exactly as typed.
-        toast.error(`Could not run the commands: ${(error as Error).message}`);
+        toastFailure("Couldn't run the commands", error);
         return;
       } finally {
         setRunning(false);
@@ -798,7 +799,7 @@ export function Composer({
           className="flex items-center justify-between gap-2 px-3 py-1.5 text-ui"
         >
           <span className="truncate text-destructive">
-            Failed to send: {entry.comment.body}
+            Couldn't send: {entry.comment.body}
           </span>
           <Button
             variant="outline"

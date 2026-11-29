@@ -6,8 +6,8 @@ import {
   type IssueMuteMode,
   type MuteList,
 } from "@todou/shared";
-import { toast } from "sonner";
 import { api } from "@/api/queries.ts";
+import { toastFailure } from "@/lib/failure-toast.ts";
 /**
  * The stored mute settings (T-372), one query for the whole account: the
  * card-detail control reads its row out of it, and the Muted page renders
@@ -77,8 +77,7 @@ export function useMuteIssue() {
   return useMutation({
     mutationFn: (vars: { slug: string; number: number; mode: IssueMuteMode }) =>
       api.muteIssue(vars.slug, vars.number, { mode: vars.mode }),
-    onError: (error) =>
-      toast.error("Muting failed", { description: String(error) }),
+    onError: (error) => toastFailure("Couldn't mute the issue", error),
     onSettled: (_d, _e, vars) =>
       invalidateAfterMute(queryClient, "issue", vars.slug),
   });
@@ -89,8 +88,7 @@ export function useUnmuteIssue() {
   return useMutation({
     mutationFn: (vars: { slug: string; number: number }) =>
       api.unmuteIssue(vars.slug, vars.number),
-    onError: (error) =>
-      toast.error("Unmuting failed", { description: String(error) }),
+    onError: (error) => toastFailure("Couldn't unmute the issue", error),
     onSettled: (_d, _e, vars) =>
       invalidateAfterMute(queryClient, "issue", vars.slug),
   });
@@ -100,8 +98,7 @@ export function useMuteProject() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (vars: { slug: string }) => api.muteProject(vars.slug),
-    onError: (error) =>
-      toast.error("Muting the project failed", { description: String(error) }),
+    onError: (error) => toastFailure("Couldn't mute the project", error),
     onSettled: () => invalidateAfterMute(queryClient, "project"),
   });
 }
@@ -110,10 +107,7 @@ export function useUnmuteProject() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (vars: { slug: string }) => api.unmuteProject(vars.slug),
-    onError: (error) =>
-      toast.error("Unmuting the project failed", {
-        description: String(error),
-      }),
+    onError: (error) => toastFailure("Couldn't unmute the project", error),
     onSettled: () => invalidateAfterMute(queryClient, "project"),
   });
 }

@@ -22,6 +22,7 @@ import {
   TokenCreatedDialog,
 } from "@/components/settings/token-created-dialog.tsx";
 import { TokenTable } from "@/components/shared/token-table.tsx";
+import { toastFailure } from "@/lib/failure-toast.ts";
 
 type HolderFilter = "user" | "agents" | "all";
 
@@ -78,7 +79,7 @@ export function TokensSettingsPage() {
       setCreated(result);
       invalidate();
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error) => toastFailure("Couldn't create the token", error),
   });
   const revoke = useMutation({
     mutationFn: (token: TokenListItem) =>
@@ -89,7 +90,8 @@ export function TokensSettingsPage() {
       invalidate();
       toast(`Token ${token.name} revoked`);
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error, token) =>
+      toastFailure(`Couldn't revoke the token ${token.name}`, error),
   });
 
   return (

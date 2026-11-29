@@ -429,7 +429,10 @@ describe("Statuses settings (T-712)", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Completed" }));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() =>
-      expect(error).toHaveBeenCalledWith("insights settings are busy"),
+      expect(error).toHaveBeenCalledWith(
+        "Couldn't save how it counts in burn charts",
+        { description: "insights settings are busy" },
+      ),
     );
     expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe(
       "Up Next",

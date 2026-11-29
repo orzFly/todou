@@ -285,7 +285,7 @@ describe("an optimistic comment's header (T-435)", () => {
     posts[0]?.settle("fail");
 
     const failure = await waitFor(() => {
-      const el = view.getByText(/Failed to send: doomed send/);
+      const el = view.getByText(/Couldn't send: doomed send/);
       return el.closest("div") as HTMLElement;
     });
     // It left the timeline: `issue-detail` sends only `!failed` there.
@@ -308,7 +308,7 @@ describe("an optimistic comment's header (T-435)", () => {
     const retry = await waitFor(() =>
       within(
         view
-          .getByText(/Failed to send: retried send/)
+          .getByText(/Couldn't send: retried send/)
           .closest("div") as HTMLElement,
       ).getByText("Retry"),
     );
@@ -336,7 +336,7 @@ describe("an optimistic comment's header (T-435)", () => {
     });
     expectHeaderMeta(settled, "/projects/p/issues/7#comment-900", 900, CREATED);
     expect(settled.textContent).not.toContain("sending…");
-    expect(view.queryByText(/Failed to send/)).toBeNull();
+    expect(view.queryByText(/Couldn't send/)).toBeNull();
   });
 });
 

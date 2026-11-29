@@ -11,7 +11,6 @@ import type {
   IssueListPage,
   Status,
 } from "@todou/shared";
-import { toast } from "sonner";
 import {
   type IssueSearch,
   invalidateAfterRowMoves,
@@ -22,6 +21,7 @@ import {
 } from "@/api/issues.ts";
 import { issuesEntry } from "@/api/issues-cache.ts";
 import { api } from "@/api/queries.ts";
+import { toastFailure } from "@/lib/failure-toast.ts";
 
 /** The server's own ceiling on `limit`. */
 export const BOARD_PAGE_SIZE = 100;
@@ -236,7 +236,7 @@ export function useBoardMove() {
         queryClient.setQueryData(context.toKey, context.snapshot.to);
         queryClient.setQueryData(context.countsKey, context.snapshot.counts);
       }
-      toast.error(`Could not move issue: ${error.message}`);
+      toastFailure("Couldn't move the issue", error);
     },
     onSettled: (data, _error, vars) => {
       invalidateAfterRowMoves(

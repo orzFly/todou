@@ -43,9 +43,9 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { toast } from "sonner";
 import { api } from "@/api/queries.ts";
 import { questionsQuery } from "@/api/questions.ts";
+import { ActionFailure } from "@/components/shared/action-failure.tsx";
 import {
   MarkdownEditor,
   type MarkdownEditorHandle,
@@ -62,6 +62,7 @@ import {
   writeDraft,
 } from "@/lib/drafts.ts";
 import { useRefCompletion } from "@/lib/editor/ref-completion.ts";
+import { toastFailure } from "@/lib/failure-toast.ts";
 import { documentPip, useDocumentPip } from "@/lib/use-document-pip.ts";
 
 type Draft = { selected: Set<number>; other: string; declined: boolean };
@@ -471,7 +472,7 @@ function AnswerForm({
       }
     },
     onError: (error, vars) => {
-      toast.error(error.message);
+      toastFailure("Couldn't submit the answers", error);
       // A conflict means someone answered or withdrew first; show which.
       queryClient.invalidateQueries({
         queryKey: ["questions", vars.slug, vars.issueNumber],
@@ -541,7 +542,9 @@ function AnswerForm({
         width: Math.round(Math.min((rect?.width ?? 480) + pad, 480)),
         height: Math.round(Math.min((rect?.height ?? 640) + pad, 720)),
       })
-      .catch((error: Error) => toast.error(error.message));
+      .catch((error: unknown) =>
+        toastFailure("Couldn't open the floating window", error),
+      );
   };
 
   const form = (
@@ -642,7 +645,10 @@ function AnswerForm({
         </div>
         {/* The failure toast lands in the page, behind the floating window. */}
         {pip.window && submit.isError && (
-          <p className="text-ui text-destructive">{submit.error.message}</p>
+          <ActionFailure
+            message="Couldn't submit the answers."
+            detail={submit.error}
+          />
         )}
       </div>
       <ConfirmDialog

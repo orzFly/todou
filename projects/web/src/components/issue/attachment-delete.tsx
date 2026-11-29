@@ -12,9 +12,9 @@ import {
 } from "@todou/shared";
 import { Trash2Icon } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 import { attachmentReferencesQuery } from "@/api/attachments.ts";
 import { api, meQuery, projectQuery } from "@/api/queries.ts";
+import { toastFailure } from "@/lib/failure-toast.ts";
 import { commentAnchor } from "@/lib/timeline-anchors.ts";
 
 /**
@@ -60,7 +60,8 @@ export function AttachmentDeleteButton({
         }),
       ]);
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error) =>
+      toastFailure(`Couldn't delete ${attachment.filename}`, error),
   });
 
   if (

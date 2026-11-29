@@ -51,6 +51,7 @@ import {
 } from "@/components/shared/fallback-glyph.tsx";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
 import { UserAvatar } from "@/components/shared/user-chip.tsx";
+import { toastFailure } from "@/lib/failure-toast.ts";
 import {
   setPlainTextEditor,
   usePlainTextEditor,
@@ -83,7 +84,7 @@ export function ProfileSettingsPage() {
       applyUpdate(updated);
       toast.success("Profile updated");
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error) => toastFailure("Couldn't update your profile", error),
   });
   const upload = useMutation({
     mutationFn: (file: File) => api.uploadMyAvatar(file),
@@ -91,7 +92,7 @@ export function ProfileSettingsPage() {
       applyUpdate(updated);
       toast.success("Avatar updated");
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error) => toastFailure("Couldn't upload the avatar", error),
   });
   const removeAvatar = useMutation({
     mutationFn: () => api.deleteMyAvatar(),
@@ -99,7 +100,7 @@ export function ProfileSettingsPage() {
       applyUpdate(updated);
       toast.success("Avatar removed");
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error) => toastFailure("Couldn't remove the avatar", error),
   });
 
   const patch: MeUpdateInput = {};

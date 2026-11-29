@@ -25,6 +25,7 @@ import { type ReactNode, useRef, useState } from "react";
 import { inboxQuery, unreadCounts } from "@/api/inbox.ts";
 import { api, projectsQuery, watchersQuery } from "@/api/queries.ts";
 import { useProjectOrder } from "@/api/useProjectOrder.ts";
+import { ActionFailure } from "@/components/shared/action-failure.tsx";
 import {
   ProjectCard,
   ProjectCardGrid,
@@ -327,7 +328,12 @@ function CreateProjectDialog({ children }: { children: ReactNode }) {
             </FieldDescription>
             {fieldError("ref_prefix")}
           </div>
-          {errors.form !== undefined && <FieldError>{errors.form}</FieldError>}
+          {errors.form !== undefined && (
+            <ActionFailure
+              message="Couldn't create the project."
+              detail={errors.form}
+            />
+          )}
           <DialogFooter>
             <Button type="submit" disabled={create.isPending}>
               Create

@@ -79,7 +79,10 @@ describe("MarkReadButton (T-81)", () => {
         view.queryByRole("button", { name: /mark as read/i }),
       ).toBeTruthy(),
     );
-    expect(toast.error).toHaveBeenCalledWith("Could not mark as read: boom");
+    expect(toast.error).toHaveBeenCalledWith(
+      "Couldn't mark the issue as read",
+      { description: "boom" },
+    );
   });
 
   it("vanishes entirely for weak unread when the preference is off", async () => {

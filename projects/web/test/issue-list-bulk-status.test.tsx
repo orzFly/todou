@@ -398,9 +398,9 @@ describe("selecting issues on the list (T-707)", () => {
     await chooseStatus("Done");
 
     await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith(
-        "Could not update issues: issues not found: 21",
-      ),
+      expect(toast.error).toHaveBeenCalledWith("Couldn't update 2 issues", {
+        description: "issues not found: 21",
+      }),
     );
     await waitFor(() => expect(screen.getByText("card 51")).toBeTruthy());
     expect(screen.getByText("card 21")).toBeTruthy();

@@ -6,6 +6,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { isSameSitePath } from "@todou/shared";
 import { useEffect, useRef } from "react";
 import { api, authModeQuery } from "@/api/queries.ts";
+import { ActionFailure } from "@/components/shared/action-failure.tsx";
 
 /** Only same-site paths may be resumed after login (no open redirects). */
 export function safeRedirect(value: unknown): string | undefined {
@@ -26,7 +27,7 @@ export function oidcErrorText(code: string): string {
     case "provision_denied":
       return "Signed in, but no account exists here for that identity (and auto-creation is off).";
     default:
-      return "Sign-in failed. Try again.";
+      return "Couldn't sign in.";
   }
 }
 
@@ -141,9 +142,11 @@ export function LoginPage() {
             </>
           ) : login.isError ? (
             <>
-              <p className="text-center text-ui text-destructive">
-                Could not sign in: {login.error.message}
-              </p>
+              <ActionFailure
+                message="Couldn't sign in."
+                detail={login.error}
+                className="text-center"
+              />
               <Button onClick={() => login.mutate()}>Try again</Button>
             </>
           ) : (

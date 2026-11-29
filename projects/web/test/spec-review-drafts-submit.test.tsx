@@ -207,9 +207,9 @@ describe("confirming an atomic spec review", () => {
     renderReentrySession();
     fireEvent.click(await screen.findByRole("button", { name: "submit" }));
     await waitFor(() =>
-      expect(failure).toHaveBeenCalledWith(
-        "verdict must be a non-empty string",
-      ),
+      expect(failure).toHaveBeenCalledWith("Couldn't show the review", {
+        description: "verdict must be a non-empty string",
+      }),
     );
     expect(success).not.toHaveBeenCalled();
   });

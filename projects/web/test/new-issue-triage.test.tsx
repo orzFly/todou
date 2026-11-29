@@ -837,13 +837,20 @@ describe("the new-issue page's edited retries (T-477)", () => {
     fireEvent.click(submitButtonFor());
   };
 
+  // Every failure here comes after the create, so the card exists and the
+  // toast must not read as though nothing was made (T-859).
   const expectFailure = async (
     error: MockInstance<typeof toast.error>,
     message: string,
   ) => {
     await waitFor(() =>
       expect(error).toHaveBeenLastCalledWith(
-        message.startsWith("edge ") ? `#404: ${message}` : message,
+        "Couldn't finish creating the issue",
+        {
+          description: message.startsWith("edge ")
+            ? `#404: ${message}`
+            : message,
+        },
       ),
     );
     await waitFor(() =>
@@ -1443,7 +1450,9 @@ describe("the new-issue page's staged files", () => {
 
     fireEvent.click(submitButtonFor());
     await waitFor(() =>
-      expect(error).toHaveBeenLastCalledWith("notes.txt: upload unavailable"),
+      expect(error).toHaveBeenLastCalledWith("Couldn't create the issue", {
+        description: "notes.txt: upload unavailable",
+      }),
     );
     await waitFor(() =>
       expect((submitButtonFor() as HTMLButtonElement).disabled).toBe(false),

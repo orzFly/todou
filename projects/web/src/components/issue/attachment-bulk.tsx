@@ -11,7 +11,6 @@ import { Link } from "@tanstack/react-router";
 import type { Attachment, AttachmentReference } from "@todou/shared";
 import { DownloadIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 import { attachmentReferencesQuery } from "@/api/attachments.ts";
 import { api, meQuery, projectQuery } from "@/api/queries.ts";
 import {
@@ -19,6 +18,7 @@ import {
   referenceLabel,
 } from "@/components/issue/attachment-delete.tsx";
 import { viewHrefFromDownload } from "@/lib/attachment-refs.ts";
+import { toastFailure } from "@/lib/failure-toast.ts";
 import { pickSaveTarget, saveStream } from "@/lib/save-stream.ts";
 import { tarStream } from "@/lib/tar.ts";
 import { commentAnchor } from "@/lib/timeline-anchors.ts";
@@ -71,7 +71,7 @@ function useBundleDownload(slug: string, issueNumber: number) {
         extension: ".tar",
       });
     } catch (error) {
-      toast.error((error as Error).message);
+      toastFailure("Couldn't download the files", error);
       return;
     }
     if (target === null) return;
@@ -100,7 +100,7 @@ function useBundleDownload(slug: string, issueNumber: number) {
         ),
       );
     } catch (error) {
-      toast.error((error as Error).message);
+      toastFailure("Couldn't download the files", error);
     } finally {
       setProgress(null);
     }
@@ -185,10 +185,11 @@ export function AttachmentSelectionActions({
       // Deleted files leave the list, and with it the selection; the ones
       // that failed stay selected for another try.
       if (failures.length > 0) {
-        toast.error(
+        toastFailure(
           failures.length === 1
-            ? `${failures[0].file.filename}: ${failures[0].reason.message}`
-            : `${failures.length} files were not deleted: ${failures[0].reason.message}`,
+            ? `Couldn't delete ${failures[0].file.filename}`
+            : `Couldn't delete ${failures.length} files`,
+          failures[0].reason,
         );
       }
       return Promise.all([

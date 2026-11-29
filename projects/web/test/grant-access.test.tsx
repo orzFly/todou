@@ -19,8 +19,8 @@ import { resolveGrantTarget } from "../src/lib/grant-target.ts";
 import {
   GrantAccessCard,
   GrantAccessPage,
+  GrantFailure,
   type GrantSearch,
-  grantFailure,
   parseGrantSearch,
   readReason,
 } from "../src/pages/grant-access.tsx";
@@ -563,7 +563,7 @@ describe("the reason the requester attached", () => {
 
 describe("the refusal Grant can now walk into (T-340)", () => {
   it("names the project and what to do about it", () => {
-    const message = grantFailure(
+    const failure = new GrantFailure(
       "acme",
       new Error(
         "the owner of this machine, @bob, is not a member of this project — add them first",
@@ -572,15 +572,16 @@ describe("the refusal Grant can now walk into (T-340)", () => {
 
     // The server knows the owner but not which project was being written,
     // and Grant writes several in a row — so the slug has to come back in.
-    expect(message).toContain("acme");
-    expect(message).toContain("@bob");
-    expect(message).toContain("add @bob");
+    expect(failure.slug).toBe("acme");
+    expect(failure.message).toBe(
+      "Add @bob, this agent's owner, to acme first — an agent cannot hold a role where its owner holds none.",
+    );
   });
 
-  it("passes any other failure through, still naming the project", () => {
-    expect(grantFailure("acme", new Error("requires admin role"))).toBe(
-      "acme: requires admin role",
-    );
+  it("passes any other failure through, keeping the project beside it", () => {
+    const failure = new GrantFailure("acme", new Error("requires admin role"));
+    expect(failure.slug).toBe("acme");
+    expect(failure.message).toBe("requires admin role");
   });
 });
 

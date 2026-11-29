@@ -13,7 +13,6 @@ import {
   TodouError,
 } from "@todou/shared";
 import { type ReactNode, useRef, useState } from "react";
-import { toast } from "sonner";
 import { api } from "@/api/queries.ts";
 import {
   invalidateSpecState,
@@ -30,6 +29,7 @@ import {
   useReviewCompletion,
 } from "@/components/spec/use-review-completion.ts";
 import { useRefCompletion } from "@/lib/editor/ref-completion.ts";
+import { toastFailure } from "@/lib/failure-toast.ts";
 import {
   confirmSubmittedSpecReviewDrafts,
   type SpecReviewDraft,
@@ -177,7 +177,7 @@ export function ReviewSubmitDialog({
       }
       setLocalVerdict(null);
       localSubmitting.current = false;
-      toast.error(error.message);
+      toastFailure("Couldn't submit the review", error);
     },
   });
   const pendingVerdict =
