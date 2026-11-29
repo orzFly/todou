@@ -6,7 +6,13 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import type { SpecComments, SpecFiles, SpecInfo } from "@todou/shared";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -16,11 +22,21 @@ import { SpecViewPage } from "../src/pages/spec-view.tsx";
 import { testQueryClient } from "./render.tsx";
 
 // The real diff renders in a shadow root happy-dom cannot lay out; this
-// suite only asks which entry the stack drew for which file. `File` does
-// render its annotations, which is the one thing about an unfolded block
-// that is not visible from the outside.
+// suite only asks which entry the stack drew for which file, and with which
+// of pierre's options. `File` does render its annotations, which is the one
+// thing about an unfolded block that is not visible from the outside.
 vi.mock("@pierre/diffs/react", () => ({
-  MultiFileDiff: () => <div data-testid="diff" />,
+  MultiFileDiff: ({
+    options,
+  }: {
+    options?: { disableFileHeader?: boolean; diffIndicators?: string };
+  }) => (
+    <div
+      data-testid="diff"
+      data-file-header={options?.disableFileHeader === true ? "off" : "on"}
+      data-indicators={options?.diffIndicators}
+    />
+  ),
   File: ({
     lineAnnotations,
     renderAnnotation,
@@ -314,9 +330,25 @@ describe("source stack draws every file (T-203)", () => {
     const view = await stack("?v=3&compare=2");
     expect(marks(view, "data-file-diff")).toEqual(["keep.md"]);
     expect(marks(view, "data-file-unchanged")).toHaveLength(4);
-    const next = view.getByRole("button", { name: /^next / });
+    // One file differs, so there is nowhere for ↑↓ to go.
+    const next = view.getByRole("button", { name: "Next file diff" });
     expect(next.hasAttribute("disabled")).toBe(true);
-    expect(next.getAttribute("aria-label")).toContain("Only one file differs");
+  });
+
+  it("names each file once, in its own header with the counts (T-801)", async () => {
+    mockSpec();
+    const view = await stack("?v=3&compare=2");
+    const entry = view.container.querySelector(
+      '[data-file-diff="keep.md"]',
+    ) as HTMLElement;
+    const header = entry.querySelector("[data-header-follow]") as HTMLElement;
+    expect(header.textContent).toContain("keep.md");
+    expect(header.textContent).toContain("+1 −1");
+    // pierre's own header would name the file a second time under ours, and
+    // the + / − column says which version each line number counts.
+    const diff = within(entry).getByTestId("diff");
+    expect(diff.getAttribute("data-file-header")).toBe("off");
+    expect(diff.getAttribute("data-indicators")).toBe("classic");
   });
 
   it("states an empty file's arrival and departure instead of dropping it", async () => {
@@ -351,9 +383,9 @@ describe("rename detection on the spec page (T-203)", () => {
       "new-name.md",
     ]);
     expect(view.getByText(/renamed from old-name\.md/)).toBeTruthy();
-    const rail = view
-      .getAllByRole("link")
-      .map((link) => link.getAttribute("href") ?? "")
+    const rail = within(view.getByRole("navigation", { name: "Files" }))
+      .getAllByRole("treeitem")
+      .map((row) => row.getAttribute("href") ?? "")
       .filter((href) => href.includes("file="));
     expect(rail.some((href) => href.includes("new-name.md"))).toBe(true);
     expect(rail.some((href) => href.includes("old-name.md"))).toBe(false);
@@ -374,7 +406,11 @@ describe("rename detection on the spec page (T-203)", () => {
     mockSpec();
     const view = renderSpecView("?v=2&file=drifted.md&compare=1&view=rendered");
     await view.findByRole("button", { name: /finish review/i });
-    await view.findByText(/renamed from drift\.md/);
+    // The rail names the path it moved from, after its own.
+    const row = await within(
+      view.getByRole("navigation", { name: "Files" }),
+    ).findByRole("treeitem", { name: /^drifted\.md/ });
+    expect(row.textContent).toContain("← drift.md");
     // The baseline followed the old path, so the edit washes up as a change
     // rather than the whole file reading as new.
     await waitFor(() =>
@@ -383,6 +419,10 @@ describe("rename detection on the spec page (T-203)", () => {
           .length,
       ).toBeGreaterThan(0),
     );
+    // …and a moved file with edits folds like any other (T-801).
+    expect(
+      view.getByRole("button", { name: "Fold" }).hasAttribute("disabled"),
+    ).toBe(false);
   });
 });
 
@@ -411,9 +451,7 @@ describe("the paths out of a removed file (T-203)", () => {
     const view = renderSpecView("?v=2&file=doomed.md");
     await view.findByRole("button", { name: /finish review/i });
     await view.findByText(/was removed in v2/);
-    fireEvent.click(
-      screen.getByRole("button", { name: /turn comparing off$/i }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Compare" }));
     await waitFor(() =>
       expect(view.router.state.location.search).toEqual({ v: 2 }),
     );

@@ -36,12 +36,16 @@ const AUTHOR = {
 
 // v2 renumbers the items below the first and re-pads the table. Every byte it
 // moves is one the parser throws away, so the page is identical to v1's.
+// notes.md changes in words the page shows, and is the file the sentence
+// must stay off.
 const BODIES: Record<number, Record<string, string>> = {
   1: {
+    "notes.md": "Old note.\n",
     "plan.md":
       "# 计划\n\n1. 第一步\n2. 第二步\n3. 第三步\n\n| 键 | 值 |\n|---|---|\n| a | 1 |\n",
   },
   2: {
+    "notes.md": "New note.\n",
     "plan.md":
       "# 计划\n\n1. 第一步\n7. 第二步\n9. 第三步\n\n| 键   | 值 |\n| --- | -- |\n| a   | 1 |\n",
   },
@@ -89,7 +93,7 @@ function mockSpec(): void {
   });
 }
 
-async function openSpec() {
+async function openSpec(file = "plan.md") {
   mockSpec();
   const header = document.createElement("header");
   header.getBoundingClientRect = () => ({ height: 57 }) as DOMRect;
@@ -114,7 +118,7 @@ async function openSpec() {
       authedRoute.addChildren([projectRoute.addChildren([specRoute])]),
     ]),
     history: createMemoryHistory({
-      initialEntries: ["/projects/demo/issues/1/spec?v=2&file=plan.md"],
+      initialEntries: [`/projects/demo/issues/1/spec?v=2&file=${file}`],
     }),
     defaultPendingMs: 0,
   });
@@ -131,19 +135,37 @@ async function openSpec() {
 }
 
 describe("a file only the source changed in", () => {
-  it("says so on the fold control instead of claiming nothing changed", async () => {
+  it("says the change is in the source, with the way to it (T-383, T-801)", async () => {
     const view = await openSpec();
-    const fold = view.getByRole("button", { name: /^fold/ });
+    // Nothing on the page is marked, so there is nothing to fold around.
+    const fold = view.getByRole("button", { name: "Fold" });
     expect(fold.hasAttribute("disabled")).toBe(true);
-    expect(fold.getAttribute("aria-label")).toContain(
-      "Only the source changed",
+    expect(
+      await view.findByText("Only the markdown source changed since v1."),
+    ).toBeTruthy();
+    expect(
+      view
+        .getByRole("link", { name: "Open the source diff" })
+        .getAttribute("href"),
+    ).toBe("/projects/demo/issues/1/spec?file=plan.md&v=2&compare=1");
+  });
+
+  it("says nothing of the kind on a file whose change the page shows", async () => {
+    const view = await openSpec("notes.md");
+    await waitFor(() =>
+      expect(
+        view.getByRole("button", { name: "Fold" }).hasAttribute("disabled"),
+      ).toBe(false),
     );
+    expect(view.queryByText(/Only the markdown source changed/)).toBeNull();
+    expect(
+      view.queryByRole("link", { name: "Open the source diff" }),
+    ).toBeNull();
   });
 
   it("stays a stop for ↑↓", async () => {
     const view = await openSpec();
-    const next = view.getByRole("button", { name: /^next / });
+    const next = view.getByRole("button", { name: "Next changed file" });
     expect(next.hasAttribute("disabled")).toBe(false);
-    expect(next.getAttribute("aria-label")).toBe("next changed file");
   });
 });

@@ -182,12 +182,15 @@ describe("spec compare focus anchoring (T-188)", () => {
 
     // The two add up rather than override: 136 of padding against 144 of
     // margin landed a path header 279.7px down instead of 144.
-    const main = view.container.querySelector("main");
-    const focused = view.container.querySelector('[data-file-diff="b.md"]');
-    expect(main).not.toBeNull();
+    const focused = view.container.querySelector<HTMLElement>(
+      '[data-file-diff="b.md"]',
+    );
     expect(focused).not.toBeNull();
-    expect((main as HTMLElement).style.scrollMarginTop).toBe("");
-    expect((focused as HTMLElement).style.scrollMarginTop).toBe("");
+    // The column the stack sits in, which was a `<main>` of its own until
+    // T-801 left the shell's the only one.
+    const column = focused?.parentElement?.parentElement;
+    expect(column?.style.scrollMarginTop).toBe("");
+    expect(focused?.style.scrollMarginTop).toBe("");
     expect(document.documentElement.style.scrollPaddingTop).not.toBe("");
   });
 

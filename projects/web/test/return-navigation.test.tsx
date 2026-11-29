@@ -750,7 +750,11 @@ describe("the spec page's own moves", () => {
     openWithTheMouse(await screen.findByRole("link", { name: "a.md" }));
     await landedOn("/projects/demo/issues/11/spec");
 
-    fireEvent.click((await screen.findAllByTitle("b.md"))[0] as HTMLElement);
+    fireEvent.click(
+      within(
+        await screen.findByRole("navigation", { name: "Files" }),
+      ).getByRole("treeitem", { name: /^b\.md/ }),
+    );
     await waitFor(() =>
       expect(router.state.location.search).toMatchObject({ file: "b.md" }),
     );
@@ -759,7 +763,7 @@ describe("the spec page's own moves", () => {
     // page's own search params, which is exactly where an origin carried as
     // `state` beside them is easiest to drop.
     fireEvent.pointerDown(
-      await screen.findByRole("button", { name: "viewing v3, switch version" }),
+      await screen.findByRole("button", { name: "Version v3" }),
       { button: 0, pointerType: "mouse" },
     );
     fireEvent.click(await screen.findByRole("menuitem", { name: /v2/ }));

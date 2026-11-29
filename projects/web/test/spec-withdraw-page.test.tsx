@@ -707,17 +707,10 @@ describe("the spec page reads the version its URL names", () => {
     const page = await mountPage({ viewedVersion: 1 });
     const before = await pushNext(page);
     await expectRefreshed(page, before, 2, "unreviewed");
+    // Greyed and no more: the toast already leads to the version that can be
+    // reviewed (T-801).
     const stale = screen.getByRole("button", { name: /finish review/i });
     expectDisabled(stale, true);
-    expect(stale.getAttribute("aria-label")).toContain(
-      "Only the current version can be reviewed",
-    );
-    // A disabled button gets no hover, so the reason is on its wrapper too.
-    expect(
-      stale
-        .closest('[data-toolbar-slot="finish-review"]')
-        ?.getAttribute("title"),
-    ).toBe("Only the current version can be reviewed");
     fireEvent.click(stale);
     await act(async () => {});
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -749,9 +742,7 @@ describe("the spec page reads the version its URL names", () => {
     const finish = screen.getByRole("button", { name: /finish review/i });
     expectDisabled(finish, false);
     expect(newerToast()).toBeNull();
-    const status = document.querySelector(
-      '[data-toolbar-slot="review-status"]',
-    )?.textContent;
+    const status = reviewStatus()?.textContent;
     expect(status).toBeTruthy();
     expect(status).not.toBe("old version");
     const dialog = await openReview(2);
@@ -763,10 +754,8 @@ describe("the spec page reads the version its URL names", () => {
 
   it("leads from an older version to the current one by a toast", async () => {
     await mountPage({ version: 2, viewedVersion: 1 });
-    const slot = () =>
-      document.querySelector('[data-toolbar-slot="review-status"]');
     // The status is the current version's, so an older one shows none.
-    expect(slot()).toBeNull();
+    expect(reviewStatus()).toBeNull();
     // Named by its words alone: the arrow is decoration.
     const link = await screen.findByRole("link", { name: "Open v2" });
     expect(link.closest("[data-sonner-toast]")).not.toBeNull();
@@ -777,7 +766,7 @@ describe("the spec page reads the version its URL names", () => {
     fireEvent.click(link);
     await waitFor(() => expect(router.state.location.search.v).toBe(2));
     await waitFor(() => expect(shownTitle()).toBe("Version 2"));
-    expect(slot()?.textContent).toBe("awaiting review");
+    expect(reviewStatus()?.textContent).toBe("awaiting review");
     await waitFor(() => expect(newerToast()).toBeNull());
   });
 
@@ -801,6 +790,11 @@ describe("the spec page reads the version its URL names", () => {
  * by role: a modal dialog hides everything outside it from the role queries,
  * and the toast with it.
  */
+/** The review status beside the title, in the toolbar's pinned rows. */
+function reviewStatus() {
+  return document.querySelector('[data-header-follow] [data-slot="badge"]');
+}
+
 function newerToast() {
   return (
     [

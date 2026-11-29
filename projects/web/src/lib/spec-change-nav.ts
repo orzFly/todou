@@ -40,6 +40,81 @@ export function currentIndex(stops: Stops): number {
   return next === -1 ? stops.positions.length : next;
 }
 
+/**
+ * `Stops` on a page that ends. The stops near the end come to rest past the
+ * furthest the page scrolls, so scrolling cannot tell them apart: at the
+ * bottom every one of them is still "ahead", and ↓ used to land on the first
+ * of them for good while the counter stayed short of the total.
+ */
+export type Walk = Stops & {
+  /** The furthest the page scrolls, in the same coordinates. */
+  max: number;
+  /** The stop the reader stepped onto at the bottom, 0-based, or null. */
+  walked: number | null;
+};
+
+/**
+ * What a step that scrolls nothing announces, on the target the page hands
+ * the counter and the rail: they otherwise re-measure on scroll alone.
+ */
+export const CHANGE_STEPPED = "stepped";
+
+/** Where a step lands, and what it leaves the reader on. */
+export type WalkStep = {
+  index: number;
+  /** False for a stop reached at the bottom, where there is nowhere to go. */
+  scroll: boolean;
+  /** The stop to remember at the bottom, or null when position says it. */
+  walked: number | null;
+};
+
+function atBottom({ pivot, max, tolerance = DEFAULT_TOLERANCE }: Walk) {
+  return pivot >= max - tolerance;
+}
+
+function beyondReach(walk: Walk, index: number): boolean {
+  const position = walk.positions[index];
+  return (
+    position !== undefined &&
+    position > walk.max + (walk.tolerance ?? DEFAULT_TOLERANCE)
+  );
+}
+
+/**
+ * Where `direction` takes the reader, or null when nothing is that way.
+ *
+ * Off the bottom this is `stepIndex`. At the bottom the stops that scrolling
+ * cannot reach are taken one at a time, in order, by count rather than by
+ * position, and ↑ retraces them until a stop the page can scroll to again.
+ */
+export function walkStep(walk: Walk, direction: 1 | -1): WalkStep | null {
+  const remembered =
+    walk.walked !== null && atBottom(walk) ? walk.walked : null;
+  if (remembered === null) {
+    const index = stepIndex(walk, direction);
+    if (index === -1) return null;
+    return {
+      index,
+      scroll: !(atBottom(walk) && beyondReach(walk, index)),
+      walked: beyondReach(walk, index) ? index : null,
+    };
+  }
+  const index = remembered + direction;
+  if (index < 0 || index >= walk.positions.length) return null;
+  const unreachable = beyondReach(walk, index);
+  return {
+    index,
+    scroll: !unreachable,
+    walked: unreachable ? index : null,
+  };
+}
+
+/** The counter beside ↑↓, 1-based: position, until the reader walks the bottom. */
+export function walkCount(walk: Walk): number {
+  if (walk.walked !== null && atBottom(walk)) return walk.walked + 1;
+  return currentIndex(walk);
+}
+
 const TYPING_TAGS = ["INPUT", "TEXTAREA", "SELECT"];
 
 /** Radix runs its own first-letter typeahead over these same keys. */

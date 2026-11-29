@@ -1,9 +1,9 @@
+import { Timestamp } from "@orz/ui/components/timestamp";
 import type { SpecVersionInfo } from "@todou/shared";
 import { XIcon } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef } from "react";
 import { toast } from "sonner";
-import { displayNameOf, UserAvatar } from "@/components/shared/user-chip.tsx";
-import { formatTimelineTime } from "@/lib/timeline-time.ts";
+import { UserChip } from "@/components/shared/user-chip.tsx";
 
 /**
  * Keeps one toast up for as long as `open` holds, drawing what `content`
@@ -81,9 +81,8 @@ export function NewerVersionCard({
   return (
     <div className="grid w-full gap-2 rounded-lg border bg-popover px-3.5 pt-3 pb-3.5 text-popover-foreground text-sm shadow-lg ring-1 ring-foreground/5">
       <div className="flex min-w-0 items-center gap-2">
-        <UserAvatar user={version.author} className="shrink-0" aria-hidden />
         <p className="min-w-0 flex-1 truncate">
-          <span className="font-semibold">{displayNameOf(version.author)}</span>
+          <UserChip user={version.author} nameClassName="font-semibold" />
           {" pushed "}
           <span className="font-semibold">
             <VersionNumber version={version.number} />
@@ -98,19 +97,17 @@ export function NewerVersionCard({
           <XIcon className="size-4" />
         </button>
       </div>
-      <div className="grid gap-2.5 pl-7">
+      {/* Under the name: the chip's avatar box and the gap after it. */}
+      <div className="grid gap-2.5 pl-6.5">
         {version.message !== null && (
           <p className="line-clamp-2 wrap-anywhere">{version.message}</p>
         )}
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           {action}
-          <time
-            dateTime={version.created_at}
-            title={version.created_at}
+          <Timestamp
+            value={version.created_at}
             className="text-muted-foreground text-xs tabular-nums"
-          >
-            {formatTimelineTime(version.created_at)}
-          </time>
+          />
         </div>
       </div>
     </div>

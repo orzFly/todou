@@ -1,10 +1,7 @@
 import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@orz/ui/components/popover";
+import { GroupHeading } from "@orz/ui/components/group-heading";
+import { NavListFrame } from "@orz/ui/components/nav-list";
 import {
   holdRevealed,
   type RevealMode,
@@ -16,10 +13,7 @@ import {
 } from "@orz/ui/hooks/scroll-insets";
 import { useElementHeight } from "@orz/ui/hooks/use-element-height";
 import { useMediaQuery } from "@orz/ui/hooks/use-media-query";
-import {
-  belowHeader,
-  VIEWPORT_CHROME_EVENT,
-} from "@orz/ui/hooks/viewport-chrome";
+import { belowHeader } from "@orz/ui/hooks/viewport-chrome";
 import {
   PIERRE_HIGHLIGHTER,
   PIERRE_THEME_TYPE,
@@ -47,31 +41,18 @@ import {
   useSearch,
 } from "@tanstack/react-router";
 import {
-  detectRenames,
   formatAnchorRange,
   type SpecCommentItem,
   type SpecFile,
   type SpecInfo,
 } from "@todou/shared";
 import { diffLines } from "diff";
-import {
-  ArrowDownIcon,
-  ArrowRightIcon,
-  ArrowUpIcon,
-  ChevronDownIcon,
-  ChevronRightIcon,
-  ChevronUpIcon,
-  FileTextIcon,
-  FoldVerticalIcon,
-  WrapTextIcon,
-} from "lucide-react";
+import { ArrowRightIcon, ChevronRightIcon } from "lucide-react";
 import {
   type ComponentProps,
   type ReactNode,
-  type RefObject,
   useCallback,
   useEffect,
-  useId,
   useMemo,
   useRef,
   useState,
@@ -112,34 +93,39 @@ import {
   VersionNumber,
 } from "@/components/spec/newer-version-toast.tsx";
 import { ReviewSubmitDialog } from "@/components/spec/review-submit.tsx";
-import { SpecBaselinePicker } from "@/components/spec/spec-baseline-picker.tsx";
-import { SpecCompareToggle } from "@/components/spec/spec-compare-toggle.tsx";
 import {
   type ComposerStaging,
   SpecComposer,
 } from "@/components/spec/spec-composer.tsx";
+import { SpecFileTree } from "@/components/spec/spec-file-tree.tsx";
 import {
   SpecReviewSessionScope,
   useSpecReviewSessionHandle,
   useSpecReviewSessionValue,
 } from "@/components/spec/spec-review-session-provider.tsx";
-import { SpecVersionPicker } from "@/components/spec/spec-version-picker.tsx";
-import { SpecViewToggle } from "@/components/spec/spec-view-toggle.tsx";
-import { useLinkedTriggerWidths } from "@/components/spec/use-linked-trigger-widths.ts";
-import type { Target } from "@/components/timeline/comment-item.tsx";
 import {
-  DiffstatBar,
-  StatNumbers,
-} from "@/components/timeline/spec-version-card.tsx";
-import { LG_UP, SM_UP, XL_UP } from "@/lib/breakpoints.ts";
+  type ChangePosition,
+  type DisplayToggle,
+  SpecToolbar,
+} from "@/components/spec/spec-toolbar.tsx";
+import type { Target } from "@/components/timeline/comment-item.tsx";
+import { StatNumbers } from "@/components/timeline/spec-version-card.tsx";
+import { LG_UP, MD_UP, SM_UP, XL_UP } from "@/lib/breakpoints.ts";
 import { useShellHeader } from "@/lib/shell-header.ts";
 import {
   acceptsShortcut,
-  currentIndex,
-  type Stops,
-  stepIndex,
+  CHANGE_STEPPED,
+  type Walk,
+  walkCount,
+  walkStep,
 } from "@/lib/spec-change-nav.ts";
 import { changedLineRanges } from "@/lib/spec-changes.ts";
+import {
+  diffEntries,
+  fileTreeStatus,
+  isDifference,
+  type SpecDiffEntry,
+} from "@/lib/spec-diff-entries.ts";
 import { type DraftPlacement, placeDraft } from "@/lib/spec-draft-placement.ts";
 import {
   type SpecReviewDraft,
@@ -152,6 +138,7 @@ import {
   specMode,
   specSearchFor,
 } from "@/lib/spec-search.ts";
+import { shownMessage } from "@/lib/spec-version-message.ts";
 import {
   computeVersionStats,
   type SpecFileStat,
@@ -163,9 +150,6 @@ const CHANGED_SELECTOR = ".spec-changed, .spec-ins-block";
 
 /** What ↑↓ stops on in source-diff mode: one per file pair (T-190). */
 const FILE_DIFF_SELECTOR = "[data-file-diff]";
-
-/** Where the reader stands among what ↑↓ steps over, 1-based (T-224). */
-type ChangePosition = { index: number; total: number };
 
 /**
  * The stops inside `root`, in document order and never one inside another.
@@ -193,11 +177,17 @@ function stopsIn(root: HTMLElement, selector: string): HTMLElement[] {
  * landing itself goes through — is what keeps the counter from naming a
  * different stop than the arrow lands on: the stop the reader is on has to
  * exclude itself from both directions, or ↑↓ keep re-finding it (T-61).
+ * With them, how far the page scrolls and the stop ↓ last reached at its
+ * bottom, which no position can tell apart from the stops beside it (T-801).
  *
  * `sourceDiff` is the mode: whole file diffs are the one thing top-aligned
  * whether they fit or not (T-190 §5).
  */
-function stopsFor(els: HTMLElement[], sourceDiff: boolean): Stops {
+function walkOver(
+  els: HTMLElement[],
+  sourceDiff: boolean,
+  walked: number | null,
+): Walk {
   const usable = usableViewport();
   return {
     positions: els.map((el) => {
@@ -209,200 +199,28 @@ function stopsFor(els: HTMLElement[], sourceDiff: boolean): Stops {
       );
     }),
     pivot: window.scrollY,
+    max: maxScrollY(),
+    walked,
   };
 }
 
-/** Two toolbar rows, until the measurement lands. */
-const TOOLBAR_FALLBACK_HEIGHT = 78;
-
-/**
- * The one content slot in the toolbar's second row: `fold`, `wrap` and the
- * new-file note render as this same box, sized to whichever is showing. That
- * leaves the slot ~8px narrower on a toggle than on the note, and since the
- * slot is anchored right, swapping them shifts it by that much — accepted on
- * T-194 in exchange for the 61px of hollow the old fixed width cost on every
- * other state.
- */
-const DISPLAY_SLOT =
-  "inline-flex h-7 shrink-0 items-center justify-center gap-1 rounded-full border px-2.5 text-xs";
-const DISPLAY_SLOT_ON = "border-primary bg-primary text-primary-foreground";
-const DISPLAY_SLOT_OFF = "text-muted-foreground hover:border-foreground/50";
-const DISPLAY_SLOT_DISABLED = "border-dashed text-muted-foreground/60";
-
-/**
- * A fixed position in the toolbar. Every slot renders in every state (T-190),
- * so a control that does not apply is disabled rather than unmounted — and a
- * disabled element fires no pointer events, which is why the explanation
- * hangs on this wrapper instead of on the control itself.
- *
- * The baseline slot is the one exception: with comparing off there is no
- * baseline to disable a picker against, and an empty box in the middle of a
- * range is worse than a shorter range (T-200).
- */
-function ToolbarSlot({
-  name,
-  title,
-  className,
-  children,
-}: {
-  name: string;
-  title?: string;
-  className?: string;
-  children: ReactNode;
-}) {
-  return (
-    <span
-      data-toolbar-slot={name}
-      title={title}
-      className={cn("inline-flex shrink-0 items-center", className)}
-    >
-      {children}
-    </span>
-  );
+/** The furthest the page scrolls, as `window.scrollY` counts. */
+function maxScrollY(): number {
+  return document.documentElement.scrollHeight - window.innerHeight;
 }
 
-/**
- * The counter beside ↑↓. Its own component because it is the one thing on the
- * page that changes as the reader scrolls: held by the page, every changed
- * block scrolled past re-rendered the toolbar, the document and every
- * annotation chip with it (T-601).
- */
-function ChangeCount({
-  measure,
-  contentRef,
-  fold,
-  unit,
-  reason,
-}: {
-  measure: () => ChangePosition | null;
-  contentRef: RefObject<HTMLElement | null>;
-  /** Folding changes the blocks' heights, not `measure`'s inputs. */
-  fold: boolean;
-  unit: string;
-  reason: string | undefined;
-}) {
-  const [position, setPosition] = useState<ChangePosition | null>(null);
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: fold changes the blocks' heights, not measure's inputs
-  useEffect(() => {
-    let frame = 0;
-    const sync = () => {
-      frame = 0;
-      const next = measure();
-      setPosition((prev) =>
-        prev?.index === next?.index && prev?.total === next?.total
-          ? prev
-          : next,
-      );
-    };
-    const schedule = () => {
-      if (frame === 0) frame = requestAnimationFrame(sync);
-    };
-    sync();
-    window.addEventListener("scroll", schedule, { passive: true });
-    window.addEventListener("resize", schedule);
-    // Whether a fold placeholder is open lives inside AnnotatedMarkdown, and
-    // opening one changes the document's height without producing a scroll
-    // event — height is the only signal that reaches this far.
-    const root = contentRef.current;
-    let observer: ResizeObserver | null = null;
-    if (root !== null && typeof ResizeObserver !== "undefined") {
-      observer = new ResizeObserver(schedule);
-      observer.observe(root);
-    }
-    return () => {
-      if (frame !== 0) cancelAnimationFrame(frame);
-      window.removeEventListener("scroll", schedule);
-      window.removeEventListener("resize", schedule);
-      observer?.disconnect();
-    };
-  }, [measure, contentRef, fold]);
-
-  return (
-    <ToolbarSlot
-      name="change-count"
-      title={
-        reason ??
-        (position === null
-          ? undefined
-          : `${unit} ${position.index} of ${position.total}`)
-      }
-    >
-      <span className="text-xs tabular-nums text-muted-foreground">
-        {position === null ? (
-          "–"
-        ) : (
-          <>
-            {/* Reserved by the total's width, not the index's: the
-                index grows a digit going from 9 to 10, and that
-                happens while the reader is scrolling — ↓ would step
-                sideways under the cursor. */}
-            <span
-              className="inline-block text-right"
-              style={{ minWidth: `${String(position.total).length}ch` }}
-            >
-              {position.index}
-            </span>
-            /{position.total}
-          </>
-        )}
-      </span>
-    </ToolbarSlot>
-  );
-}
-
-type SpecDiffEntry = {
-  /** The path in the viewed version; the baseline's for a removed file. */
-  path: string;
-  kind: "added" | "removed" | "changed" | "renamed" | "unchanged";
-  /** The baseline path a renamed file moved from. */
-  from?: string;
-  oldBody: string;
-  newBody: string;
-};
+/** How far short of `maxScrollY` the page still counts as at its bottom. */
+const BOTTOM_SLACK = 8;
 
 /**
- * Every file of either version, classified. The source stack draws the whole
- * set rather than the differing subset, so a file neither version touched is
- * a collapsed placeholder instead of an absence (T-203) — and presence, not
- * body text, is what separates a class from a class, which is how an empty
- * file's addition stops reading as "these versions are identical".
+ * A stop ↓ reached at the bottom of the page, which scrolling cannot tell
+ * from the stops around it. `arrived` waits out the smooth scroll that takes
+ * the page there, so passing through on the way does not count as leaving.
  */
-function diffEntries(before: SpecFile[], after: SpecFile[]): SpecDiffEntry[] {
-  const from = new Map(before.map((f) => [f.path, f.body]));
-  const to = new Map(after.map((f) => [f.path, f.body]));
-  const renames = detectRenames(from, to);
-  const renamedFrom = new Map(renames.map((r) => [r.to, r.from]));
-  const renamedAway = new Set(renames.map((r) => r.from));
-  return [...new Set([...from.keys(), ...to.keys()])]
-    .filter((path) => !renamedAway.has(path))
-    .sort()
-    .map((path): SpecDiffEntry => {
-      const source = renamedFrom.get(path) ?? path;
-      const oldBody = from.get(source);
-      const newBody = to.get(path);
-      if (oldBody === undefined) {
-        return { path, kind: "added", oldBody: "", newBody: newBody ?? "" };
-      }
-      if (newBody === undefined) {
-        return { path, kind: "removed", oldBody, newBody: "" };
-      }
-      if (source !== path) {
-        return { path, kind: "renamed", from: source, oldBody, newBody };
-      }
-      return {
-        path,
-        kind: oldBody === newBody ? "unchanged" : "changed",
-        oldBody,
-        newBody,
-      };
-    });
-}
+type BottomWalk = { index: number; arrived: boolean };
 
-/** What the stack draws as a difference, and what ↑↓ therefore steps over. */
-function isDifference(entry: SpecDiffEntry): boolean {
-  return entry.kind !== "unchanged";
-}
+/** Two toolbar rows from md up, one below it, until the measurement lands. */
+const TOOLBAR_FALLBACK_HEIGHT = { rows: 78, row: 52 };
 
 export function SpecViewPage() {
   const { slug, number: numberParam } = useParams({
@@ -565,9 +383,11 @@ function SpecViewBody({
   // hangs in the gutter the centred column leaves (T-461).
   const toolbarCarriesBack = useMediaQuery(SM_UP);
   const backFloats = useMediaQuery(XL_UP);
-  // Where the file rail joins the layout, and the toolbar's two rows can stay
-  // pinned without costing a third of the screen (T-593).
-  const wide = useMediaQuery(LG_UP);
+  // Where the file rail joins the layout, and the Files sheet goes.
+  const rail = useMediaQuery(LG_UP);
+  // Where the toolbar can keep two rows pinned without costing a third of the
+  // screen (T-593, T-801).
+  const twoRows = useMediaQuery(MD_UP);
   // Back and the ref are the same destination here, so they are one button —
   // but only while the ref leads. Placed after the title the two are not
   // adjacent, and one button reaching across would put the whole title inside
@@ -603,9 +423,7 @@ function SpecViewBody({
   const [offView, setOffView] = useState<SpecView>("rendered");
   const [wrap, setWrap] = useState(readDiffWrap);
   const [fold, setFold] = useState(readSpecFold);
-  const [filesOpen, setFilesOpen] = useState(false);
-  const contentRef = useRef<HTMLElement>(null);
-  const rowBRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
 
   const { baseline, view: urlView } = specMode(search, version, compareOff);
   const comparing = baseline !== null;
@@ -622,86 +440,23 @@ function SpecViewBody({
     if (baseline !== null) lastBaselineRef.current = baseline;
   }, [baseline]);
 
-  const messageOf = (n: number | null) =>
-    n === null
-      ? null
-      : (spec.versions.find((v) => v.number === n)?.message ?? null);
-  // The two triggers are sized against each other, which no CSS can express.
-  // `wide` too: crossing lg puts row B in a new element.
-  useLinkedTriggerWidths(rowBRef, [
-    wide,
-    version,
-    baseline,
-    messageOf(version),
-    messageOf(baseline),
-  ]);
-
   // The sticky stack: shell header, then this page's toolbar. Both heights
-  // are runtime values — the header grows a nav row below sm, the toolbar
-  // wraps to two lines when its buttons no longer fit (T-178).
+  // are runtime values — the header grows a nav row below sm, the toolbar is
+  // two rows from md up and one below (T-178, T-801).
   const toolbarRef = useRef<HTMLDivElement>(null);
   const headerHeight = useHeaderHeight();
   const toolbarHeight = useElementHeight(
     () => toolbarRef.current,
-    TOOLBAR_FALLBACK_HEIGHT,
+    twoRows ? TOOLBAR_FALLBACK_HEIGHT.rows : TOOLBAR_FALLBACK_HEIGHT.row,
   );
   const stickyTop = headerHeight + toolbarHeight;
-
-  // Below lg only the toolbar's first row is sticky (T-593). `collapsed`:
-  // some of the controls after it have slid under it. `controlsPinned`: the
-  // reader asked for them back.
-  const controlsRef = useRef<HTMLDivElement>(null);
-  const layoutRef = useRef<HTMLDivElement>(null);
-  const controlsId = useId();
-  const [collapsed, setCollapsed] = useState(false);
-  const [controlsPinned, setControlsPinned] = useState(false);
-  useEffect(() => {
-    if (wide) return;
-    const measure = () => {
-      const bar = toolbarRef.current;
-      const controls = controlsRef.current;
-      const layout = layoutRef.current;
-      if (bar === null || controls === null || layout === null) return;
-      // Read off what follows the controls, not off the controls: pinned,
-      // they sit wherever sticky puts them, while the space they hold in the
-      // flow keeps moving with the page.
-      const gap = Number.parseFloat(getComputedStyle(controls).marginBottom);
-      const naturalTop =
-        layout.getBoundingClientRect().top -
-        (Number.isFinite(gap) ? gap : 0) -
-        controls.getBoundingClientRect().height;
-      // A pixel of slack: at rest the two edges coincide, in fractions.
-      setCollapsed(naturalTop < bar.getBoundingClientRect().bottom - 1);
-    };
-    measure();
-    window.addEventListener("scroll", measure, { passive: true });
-    window.addEventListener("resize", measure);
-    // The row also moves with no scroll at all, when the header settles in or
-    // out after the finger lifts (T-594).
-    window.addEventListener(VIEWPORT_CHROME_EVENT, measure);
-    return () => {
-      window.removeEventListener("scroll", measure);
-      window.removeEventListener("resize", measure);
-      window.removeEventListener(VIEWPORT_CHROME_EVENT, measure);
-    };
-  }, [wide]);
-  // Back at the top the controls are in view anyway, and a pin left set would
-  // spring them out again on the next scroll down.
-  useEffect(() => {
-    if (!collapsed) setControlsPinned(false);
-  }, [collapsed]);
 
   // Kept apart from `stickyTop`, which serves CSS offsets that want the
   // toolbar's own edge rather than a strip to land things in (T-299).
   const composerRef = useRef<HTMLDivElement>(null);
   // The shell's header first: the insets count only what they are given.
   const header = useShellHeader();
-  useScrollInsets({
-    top: controlsPinned
-      ? [header, toolbarRef, controlsRef]
-      : [header, toolbarRef],
-    bottom: [composerRef],
-  });
+  useScrollInsets({ top: [header, toolbarRef], bottom: [composerRef] });
 
   const issue = useQuery(issueQuery(slug, issueNumber));
   const navigate = useNavigate();
@@ -823,15 +578,6 @@ function SpecViewBody({
     [entries],
   );
 
-  // A file with no baseline counterpart is brand new: highlighting every
-  // block tells the reviewer nothing (T-61) — render it normally and say
-  // "new file" instead.
-  const isNewFile =
-    baselineFiles !== undefined &&
-    selected !== undefined &&
-    !baselineFiles.files.some((f) => f.path === selected.path);
-  const renamedSource =
-    selected === undefined ? undefined : renamedFrom.get(selected.path);
   // The baseline body drives BOTH aids: line ranges for the block-level
   // wash and the ↑↓ nav, and the word-level diff inside those blocks (T-142).
   // A renamed file takes it from the path it moved from, or every block of it
@@ -855,16 +601,16 @@ function SpecViewBody({
     [baseline, version],
   );
 
-  // Files of the viewed version that differ from the baseline (new or
-  // modified), in sidebar order — the rail the change navigation rides
-  // across file boundaries (T-61).
-  const changedFiles = useMemo(() => {
-    if (!baselineFiles) return [];
-    const before = new Map(baselineFiles.files.map((f) => [f.path, f.body]));
-    return files.data.files
-      .filter((f) => before.get(f.path) !== f.body)
-      .map((f) => f.path);
-  }, [baselineFiles, files.data.files]);
+  // Files of the viewed version that differ from the baseline (new,
+  // modified or moved), in the rail's order — the rail the change navigation
+  // rides across file boundaries (T-61).
+  const changedFiles = useMemo(
+    () =>
+      entries
+        .filter((e) => e.kind !== "removed" && e.kind !== "unchanged")
+        .map((e) => e.path),
+    [entries],
+  );
 
   // Files the baseline had and this version does not — a path the rename
   // pairing claimed is not one of them. The rendered view has no way to draw
@@ -876,55 +622,20 @@ function SpecViewBody({
     [entries],
   );
 
-  // The rail is the same element in every state; only its contents change.
-  // The source diff follows the stack, file for file and in its order — the
-  // stack holds every file now, so nothing is missing from either (T-203).
-  const railEntries = useMemo(() => {
-    if (sourceDiff) {
-      return entries.map((entry) => ({
-        path: entry.path,
-        removed: entry.kind === "removed",
-        from: entry.from,
-      }));
-    }
-    return [
-      ...files.data.files.map((f) => ({
-        path: f.path,
-        removed: false,
-        from: renamedFrom.get(f.path),
-      })),
-      ...removedFiles.map((path) => ({
-        path,
-        removed: true,
-        from: undefined,
-      })),
-    ];
-  }, [sourceDiff, files.data.files, entries, removedFiles, renamedFrom]);
-
-  // Diffstat beside every rail row, same visuals as the T-59 version card.
-  const sidebarStats = useMemo(() => {
-    if (!baselineFiles) return new Map<string, SpecFileStat>();
-    const before = new Map(baselineFiles.files.map((f) => [f.path, f.body]));
-    const after = new Map(files.data.files.map((f) => [f.path, f.body]));
-    const stats = computeVersionStats(
-      {
-        added: files.data.files
-          .filter((f) => !before.has(f.path))
-          .map((f) => f.path),
-        changed: files.data.files
-          .filter((f) => {
-            const old = before.get(f.path);
-            return old !== undefined && old !== f.body;
-          })
-          .map((f) => f.path),
-        removed: [...before.keys()].filter((path) => !after.has(path)),
-      },
-      before,
-      after,
-      diffLines,
-    );
-    return new Map(stats.map((s) => [s.path, s]));
-  }, [baselineFiles, files.data.files]);
+  // The same files in every view of a comparison, the removed ones included,
+  // so the rail does not change under a rendered↔source switch (T-192,
+  // T-203); the tree orders them itself.
+  const railPaths = useMemo(
+    () =>
+      baselineFiles === undefined
+        ? files.data.files.map((f) => f.path)
+        : entries.map((e) => e.path),
+    [baselineFiles, entries, files.data.files],
+  );
+  const railStatus = useMemo(
+    () => (baselineFiles === undefined ? undefined : fileTreeStatus(entries)),
+    [baselineFiles, entries],
+  );
 
   // Held like every other landing (T-527). Native scroll anchoring already
   // keeps the stop here in Chromium; the hold is for engines without it.
@@ -938,6 +649,52 @@ function SpecViewBody({
     keepHold(holdRevealed(target, document.body, mode, "smooth"));
   };
 
+  // The stop ↓ reached at the bottom of the page, while the reader stays
+  // there; see `walkStep`. A ref, because the counter and the rail read it
+  // as they measure, and neither should re-render the page.
+  const walkRef = useRef<BottomWalk | null>(null);
+  // What tells the counter and the rail about a step that scrolled nothing.
+  const [stepped] = useState(() => new EventTarget());
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a walk belongs to the stops on screen, and these replace them
+  useEffect(() => {
+    walkRef.current = null;
+  }, [selectedPath, sourceDiff, version, baseline]);
+  useEffect(() => {
+    const onScroll = () => {
+      const walk = walkRef.current;
+      if (walk === null) return;
+      if (window.scrollY >= maxScrollY() - BOTTOM_SLACK) walk.arrived = true;
+      else if (walk.arrived) walkRef.current = null;
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  /** One step among `els`; false when nothing is that way. */
+  const stepAmong = (
+    els: HTMLElement[],
+    direction: 1 | -1,
+    mode: RevealMode,
+  ): boolean => {
+    const walk = walkOver(
+      els,
+      mode === "start",
+      walkRef.current?.index ?? null,
+    );
+    const step = walkStep(walk, direction);
+    const target = step === null ? undefined : els[step.index];
+    if (step === null || target === undefined) return false;
+    walkRef.current =
+      step.walked === null
+        ? null
+        : { index: step.walked, arrived: !step.scroll };
+    flashTo(target, mode);
+    // Every step, not only the ones that walk: a step meant to scroll may
+    // find the page already where it would go, and send no scroll event.
+    stepped.dispatchEvent(new Event(CHANGE_STEPPED));
+    return true;
+  };
+
   /**
    * False when this file has no further change that way, which is what hands
    * the step over to `jumpChange` and its file boundaries.
@@ -945,12 +702,7 @@ function SpecViewBody({
   const jumpWithin = (direction: 1 | -1): boolean => {
     const root = contentRef.current;
     if (!root) return false;
-    const els = stopsIn(root, CHANGED_SELECTOR);
-    if (els.length === 0) return false;
-    const target = els[stepIndex(stopsFor(els, false), direction)];
-    if (!target) return false;
-    flashTo(target);
-    return true;
+    return stepAmong(stopsIn(root, CHANGED_SELECTOR), direction, "auto");
   };
 
   // Set before a cross-file hop; consumed once the new file's changed
@@ -980,47 +732,27 @@ function SpecViewBody({
   const jumpFileDiff = (direction: 1 | -1) => {
     const root = contentRef.current;
     if (!root) return;
-    const els = stopsIn(root, FILE_DIFF_SELECTOR);
-    if (els.length === 0) return;
-    const target = els[stepIndex(stopsFor(els, true), direction)];
-    if (!target) return;
-    flashTo(target, "start");
+    stepAmong(stopsIn(root, FILE_DIFF_SELECTOR), direction, "start");
   };
 
   /**
-   * ↑↓ never leave the toolbar (T-190) — only what they step over, and
-   * whether there is anything to step over, changes with the state.
+   * What ↑↓ step over, and whether there is anything to step over. From v2
+   * on they never leave the toolbar (T-190), only grey out; v1 has nothing
+   * before it, so they are not drawn at all there (T-801).
    */
-  const changeNav = ((): { unit: string; reason?: string } => {
-    if (sourceDiff) {
-      if (differing.length > 1) return { unit: "file diff" };
-      return {
-        unit: "file diff",
-        reason:
-          differing.length === 1
-            ? "Only one file differs between these versions"
-            : `Nothing changed since v${baseline}`,
-      };
-    }
-    if (version === 1) {
-      return {
-        unit: "change",
-        reason: "v1 is the first version — nothing has changed yet",
-      };
-    }
-    if (!comparing) {
-      return {
-        unit: "change",
-        reason: "Turn comparing on to step through what changed",
-      };
-    }
-    if (changedFiles.length === 0) {
-      return { unit: "change", reason: `Nothing changed since v${baseline}` };
+  const changeNav = ((): { unit: string; disabled: boolean } => {
+    if (sourceDiff)
+      return { unit: "file diff", disabled: differing.length < 2 };
+    if (!comparing || changedFiles.length === 0) {
+      return { unit: "change", disabled: true };
     }
     // A file with no highlighted block of its own — brand new in this
     // version, or untouched by it — steps across file boundaries instead,
     // which is what `jumpChange` falls back to anyway (T-190 §4).
-    return { unit: changedRanges.length === 0 ? "changed file" : "change" };
+    return {
+      unit: changedRanges.length === 0 ? "changed file" : "change",
+      disabled: false,
+    };
   })();
 
   // What a step needs is rebuilt on every render; the listener reads it
@@ -1028,7 +760,7 @@ function SpecViewBody({
   const navRef = useRef({ disabled: true, step: (_direction: 1 | -1) => {} });
   useEffect(() => {
     navRef.current = {
-      disabled: changeNav.reason !== undefined,
+      disabled: version === 1 || changeNav.disabled,
       step: (direction) =>
         sourceDiff ? jumpFileDiff(direction) : jumpChange(direction),
     };
@@ -1048,50 +780,50 @@ function SpecViewBody({
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  /**
+   * Different from the baseline, and nothing marked: the change is one the
+   * rendered document does not show, such as trailing spaces. The rail marks
+   * the file M all the same, so the page says where the change went, or the
+   * reader takes the unmarked page for a fault (T-383).
+   */
   const onlySourceChanged =
     changedRanges.length === 0 &&
     selected !== undefined &&
     baselineBody !== undefined &&
     baselineBody !== selected.body;
   /**
-   * The display slot's rendered half is `fold`, and it is the one control of
-   * the three that can be refused: a file with nothing marked would fold into
-   * a single placeholder over the document the reader came to read.
-   *
-   * The rail beside such a file still reads `+3/−3`, counted in bytes, and
-   * says nothing about where they went, so the source-only case names itself:
-   * otherwise the reader takes the unmarked page for a fault (T-383).
+   * The one display toggle that can be refused: a file with nothing marked
+   * would fold into a single placeholder over the document the reader came
+   * to read.
    */
-  const foldReason = !comparing
-    ? "Turn comparing on to fold unchanged blocks"
-    : selected === undefined
-      ? `This file is not part of v${version}`
-      : changedRanges.length === 0
-        ? onlySourceChanged
-          ? `Only the source changed in this file since v${baseline} — see the source diff`
-          : `Nothing changed in this file since v${baseline}`
-        : undefined;
-  const foldUnchanged =
-    renderedCompare && !isNewFile && foldReason === undefined && fold;
-  /** …and `wrap` is the source half; the new-file note outranks both. */
-  const showsFold = view === "rendered" && !(renderedCompare && isNewFile);
+  const foldDisabled =
+    !comparing || selected === undefined || changedRanges.length === 0;
+  const foldUnchanged = renderedCompare && !foldDisabled && fold;
+  const display: DisplayToggle | null =
+    view === "source"
+      ? {
+          kind: "wrap",
+          pressed: wrap,
+          onToggle: () => {
+            setWrap(!wrap);
+            writeDiffWrap(!wrap);
+          },
+        }
+      : version === 1
+        ? null
+        : {
+            kind: "fold",
+            pressed: fold,
+            disabled: foldDisabled,
+            onToggle: () => {
+              setFold(!fold);
+              writeSpecFold(!fold);
+            },
+          };
 
-  const compareReason =
-    version === 1
-      ? `v${version} has no earlier version to compare against`
-      : undefined;
-
-  const commentFileReason = sourceDiff
-    ? "Drag across the diff's line numbers to comment on a range"
-    : selected === undefined
-      ? `This file is not part of v${version}`
-      : undefined;
   // Ahead of the cached current version is the cache lagging behind a push,
   // not an old version.
   const isCurrent = version >= spec.current_version;
-  const finishReviewReason = isCurrent
-    ? undefined
-    : "Only the current version can be reviewed";
 
   /**
    * The counter beside ↑↓, measured the way they measure. The total comes off
@@ -1105,7 +837,7 @@ function SpecViewBody({
   // sticky stack can grow a row with no window resize to notice it by.
   // biome-ignore lint/correctness/useExhaustiveDependencies: stickyTop above
   const measurePosition = useCallback((): ChangePosition | null => {
-    if (changeNav.reason !== undefined) return null;
+    if (changeNav.disabled) return null;
     // With no marked block of its own, this file's ↑↓ step over files, and
     // the position is the file's place among the changed ones.
     if (!sourceDiff && changedRanges.length === 0) {
@@ -1123,17 +855,50 @@ function SpecViewBody({
     );
     if (els.length === 0) return null;
     return {
-      index: currentIndex(stopsFor(els, sourceDiff)),
+      index: walkCount(
+        walkOver(els, sourceDiff, walkRef.current?.index ?? null),
+      ),
       total: els.length,
     };
   }, [
-    changeNav.reason,
+    changeNav.disabled,
     sourceDiff,
     changedRanges,
     changedFiles,
     selectedPath,
     stickyTop,
   ]);
+
+  /**
+   * In the source diff the rail follows the reader: the file at the line the
+   * counter measures against, every file in the stack counted, or the one
+   * ↓ stepped onto at the bottom of the page. Above the first file, the
+   * first.
+   */
+  const locateFile = useCallback((): string | undefined => {
+    const root = contentRef.current;
+    if (root === null) return undefined;
+    const walk = walkRef.current;
+    if (walk !== null && window.scrollY >= maxScrollY() - BOTTOM_SLACK) {
+      const walked = stopsIn(root, FILE_DIFF_SELECTOR)[walk.index];
+      const path = walked?.getAttribute("data-file-diff");
+      if (path) return path;
+    }
+    const frames = [
+      ...root.querySelectorAll<HTMLElement>(
+        "[data-file-diff], [data-file-unchanged]",
+      ),
+    ];
+    const line = usableViewport().top + BOTTOM_SLACK;
+    const at =
+      frames.findLast((frame) => frame.getBoundingClientRect().top <= line) ??
+      frames[0];
+    return (
+      at?.getAttribute("data-file-diff") ??
+      at?.getAttribute("data-file-unchanged") ??
+      undefined
+    );
+  }, []);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: changedRanges signals that the new file's highlights are stamped
   useEffect(() => {
@@ -1381,9 +1146,7 @@ function SpecViewBody({
   // as that version's own, so there is none, and the toast below says the
   // version is not the latest.
   const reviewStatus = isCurrent ? (
-    <ToolbarSlot name="review-status">
-      <SpecStatusBadge status={spec.review_status} />
-    </ToolbarSlot>
+    <SpecStatusBadge status={spec.review_status} />
   ) : null;
   const newerSearch = versionSearch(spec.current_version);
   const newerInfo = spec.versions.find(
@@ -1436,439 +1199,129 @@ function SpecViewBody({
       <span aria-hidden> →</span>
     </Link>
   );
-  /* Below lg the file rail is gone from the flow; this is where it went. In
-     source mode it lists the files that differ, and its links carry the
-     baseline so they land on that file's diff. */
-  const filesControl = (
-    <Popover open={filesOpen} onOpenChange={setFilesOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          size="sm"
-          variant="outline"
-          className="shrink-0"
-          data-toolbar-slot="files"
-        >
-          <span className="tabular-nums">Files ({railEntries.length})</span>
-          <ChevronDownIcon className="size-3.5" />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent
-        align="end"
-        className="max-h-[55vh] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto"
-      >
-        <SpecFileList
-          entries={railEntries}
-          selectedPath={selectedPath}
-          params={params}
-          searchFor={fileSearch}
-          unresolvedByPath={unresolvedByPath}
-          sidebarStats={sidebarStats}
-          onNavigate={() => setFilesOpen(false)}
-        />
-      </PopoverContent>
-    </Popover>
+  const fileTree = (onNavigate?: () => void) => (
+    <SpecFileTree
+      paths={railPaths}
+      status={railStatus}
+      renamedFrom={renamedFrom}
+      unresolved={unresolvedByPath}
+      current={selectedPath}
+      locate={sourceDiff ? locateFile : undefined}
+      stepped={stepped}
+      params={params}
+      searchFor={fileSearch}
+      loading={comparing && baselineQuery.isPending}
+      skeletonRows={files.data.files.length}
+      onNavigate={onNavigate}
+    />
   );
-  const commentFile = (
-    <ToolbarSlot name="comment-file" title={commentFileReason}>
-      <Button
-        size="sm"
-        variant="outline"
-        className="shrink-0"
-        disabled={commentFileReason !== undefined}
-        aria-label={
-          commentFileReason === undefined
-            ? "Comment file"
-            : `Comment file — ${commentFileReason}`
-        }
-        onClick={() => {
-          if (selected === undefined) return;
-          stage({
-            path: selected.path,
-            version,
-            lineStart: null,
-            lineEnd: null,
-            colStart: null,
-            colEnd: null,
-            quote: "",
-          });
-        }}
-      >
-        Comment file
-      </Button>
-    </ToolbarSlot>
-  );
-  const finishLabel =
-    drafts.drafts.length > 0
-      ? `Finish review (${drafts.drafts.length} staged)`
-      : "Finish review";
-  const finishReview = (
-    <ToolbarSlot name="finish-review" title={finishReviewReason}>
-      <Button
-        size="sm"
-        className="shrink-0"
-        disabled={finishReviewReason !== undefined}
-        aria-label={
-          finishReviewReason === undefined
-            ? finishLabel
-            : `${finishLabel} — ${finishReviewReason}`
-        }
-        onClick={() => session.setFinishOpen(true)}
-      >
-        Finish review
-        {/* T-190 reserved this box so staging the first draft would not
-            widen the button — at the cost of 24px of hollow beside
-            `Finish review` on every page with no drafts, which is every
-            page most of the time. T-200 takes the one-off shift. */}
-        {drafts.drafts.length > 0 && (
-          <span
-            aria-hidden
-            className="inline-flex min-w-6 justify-center rounded-full bg-primary-foreground/20 px-1 tabular-nums"
-          >
-            {drafts.drafts.length}
-          </span>
-        )}
-      </Button>
-    </ToolbarSlot>
-  );
-  const viewToggle = (
-    <ToolbarSlot name="view-toggle">
-      <SpecViewToggle
-        slug={slug}
-        issueNumber={issueNumber}
-        view={view}
-        {...(comparing ? { searchFor: viewSearch } : { onSelect: setOffView })}
-      />
-    </ToolbarSlot>
-  );
-  /* shrink, not shrink-0: the message span's capped max-width is what a long
-     push message truncates against, and this is what lets that happen rather
-     than push the right-anchored cluster off the row. */
-  const versionPicker = (
-    <ToolbarSlot name="version" className="min-w-0 shrink">
-      <SpecVersionPicker
-        slug={slug}
-        issueNumber={issueNumber}
-        versions={spec.versions}
-        version={version}
-        searchFor={versionSearch}
-      />
-    </ToolbarSlot>
-  );
-  const compareToggle = (
-    <ToolbarSlot name="compare" title={compareReason}>
-      <SpecCompareToggle
-        comparing={comparing}
-        baseline={baseline}
-        disabledReason={compareReason}
-        onToggle={toggleComparing}
-      />
-    </ToolbarSlot>
-  );
-  const baselinePicker = baseline !== null && (
-    <ToolbarSlot name="baseline" className="min-w-0 shrink">
-      <SpecBaselinePicker
-        slug={slug}
-        issueNumber={issueNumber}
-        versions={spec.versions}
-        version={version}
-        baseline={baseline}
-        searchFor={baselineSearch}
-      />
-    </ToolbarSlot>
-  );
-  const displayToggle = (
-    <ToolbarSlot
-      name="display-toggle"
-      title={showsFold ? foldReason : undefined}
-    >
-      {renderedCompare && isNewFile ? (
-        // Nothing is highlighted on a file the baseline never had, and
-        // saying why beats leaving the reader to wonder. A renamed one
-        // does have a baseline — under its old name (T-203).
-        <span
-          className={cn(DISPLAY_SLOT, DISPLAY_SLOT_ON)}
-          title={
-            renamedSource === undefined
-              ? `This file does not exist in v${baseline}`
-              : `In v${baseline} this file was ${renamedSource}`
-          }
-        >
-          {renamedSource === undefined
-            ? `new in v${version}`
-            : `renamed from ${renamedSource}`}
-        </span>
-      ) : showsFold ? (
-        <button
-          type="button"
-          aria-pressed={fold}
-          disabled={foldReason !== undefined}
-          aria-label={
-            foldReason === undefined
-              ? "fold unchanged blocks"
-              : `fold — ${foldReason}`
-          }
-          onClick={() => {
-            setFold(!fold);
-            writeSpecFold(!fold);
-          }}
-          className={cn(
-            DISPLAY_SLOT,
-            foldReason === undefined
-              ? cn("cursor-pointer", fold ? DISPLAY_SLOT_ON : DISPLAY_SLOT_OFF)
-              : DISPLAY_SLOT_DISABLED,
-          )}
-          title={
-            foldReason !== undefined
-              ? undefined
-              : fold
-                ? "Show every block again"
-                : "Fold the blocks that did not change"
-          }
-        >
-          <FoldVerticalIcon className="size-3.5" />
-          fold
-        </button>
-      ) : (
-        <button
-          type="button"
-          aria-pressed={wrap}
-          aria-label="wrap long lines"
-          onClick={() => {
-            setWrap(!wrap);
-            writeDiffWrap(!wrap);
-          }}
-          className={cn(
-            DISPLAY_SLOT,
-            "cursor-pointer",
-            wrap ? DISPLAY_SLOT_ON : DISPLAY_SLOT_OFF,
-          )}
-          title="Wrap long lines instead of scrolling horizontally"
-        >
-          <WrapTextIcon className="size-3.5" />
-          wrap
-        </button>
-      )}
-    </ToolbarSlot>
-  );
-  /* One wrapping unit: two more controls landed in this row, and a narrow
-     viewport was breaking the pair apart, stranding ↓ on a line of its own. */
-  const changeNavigation = (
-    <span className="inline-flex shrink-0 items-center gap-2">
-      <ToolbarSlot name="prev-change" title={changeNav.reason}>
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          disabled={changeNav.reason !== undefined}
-          aria-label={
-            changeNav.reason === undefined
-              ? `previous ${changeNav.unit}`
-              : `previous ${changeNav.unit} — ${changeNav.reason}`
-          }
-          aria-keyshortcuts="p"
-          // A disabled button fires no pointer events, so the reason on
-          // the slot around it is what shows through in that state.
-          title={
-            changeNav.reason === undefined
-              ? `previous ${changeNav.unit} (p)`
-              : undefined
-          }
-          onClick={() => (sourceDiff ? jumpFileDiff(-1) : jumpChange(-1))}
-        >
-          <ArrowUpIcon className="size-4" />
-        </Button>
-      </ToolbarSlot>
-      <ChangeCount
-        measure={measurePosition}
-        contentRef={contentRef}
-        fold={fold}
-        unit={changeNav.unit}
-        reason={changeNav.reason}
-      />
-      <ToolbarSlot name="next-change" title={changeNav.reason}>
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          disabled={changeNav.reason !== undefined}
-          aria-label={
-            changeNav.reason === undefined
-              ? `next ${changeNav.unit}`
-              : `next ${changeNav.unit} — ${changeNav.reason}`
-          }
-          aria-keyshortcuts="n"
-          title={
-            changeNav.reason === undefined
-              ? `next ${changeNav.unit} (n)`
-              : undefined
-          }
-          onClick={() => (sourceDiff ? jumpFileDiff(1) : jumpChange(1))}
-        >
-          <ArrowDownIcon className="size-4" />
-        </Button>
-      </ToolbarSlot>
-    </span>
-  );
+  /** Rendered or source: while comparing, a new address; off, session state. */
+  const changeView = (next: SpecView) => {
+    if (!comparing) {
+      setOffView(next);
+      return;
+    }
+    // The page's own search params, which is where `navigate` stays right
+    // (AGENTS.md, "Navigation is links").
+    void navigate({
+      to: "/projects/$slug/issues/$number/spec",
+      params,
+      search: viewSearch(next),
+      state: returnState,
+    });
+  };
 
   return (
     <div className="space-y-4">
       {/* Sticky rather than in-flow: version switching, the change toggles
           and Finish review are all mid-read actions, and a document long
           enough to need them is long enough to have scrolled them away
-          (T-178). Same surface as the issue page's floating title bar.
-
-          One element in both layouts, so the height observers measuring it
-          keep their target across the lg boundary. Below lg it holds a
-          single row and the rest of the controls follow it in flow — five
-          wrapped rows pinned there took 205 of a phone's 844px (T-593). */}
-      <div
-        ref={toolbarRef}
-        data-header-follow=""
-        style={{ top: belowHeader(headerHeight) }}
-        className={cn(
-          "sticky z-30 -mx-2 border-b bg-background/95 px-2 py-2 backdrop-blur",
-          wide
-            ? "space-y-1.5"
-            : // Against `space-y-4`, whose margin would open a gap between
-              // this row and the controls that continue it. The border only
-              // shows once something has slid under the row: before that it
-              // would cut the toolbar in two.
-              cn(
-                "mb-0",
-                !(collapsed && !controlsPinned) && "border-transparent",
-              ),
+          (T-178). One row below md, where two pinned rows took a third of a
+          phone's screen (T-593, T-801). */}
+      <SpecToolbar
+        wide={twoRows}
+        rail={rail}
+        barRef={toolbarRef}
+        top={belowHeader(headerHeight)}
+        back={backControl}
+        identity={identity}
+        reviewStatus={reviewStatus}
+        fileTree={fileTree}
+        slug={slug}
+        issueNumber={issueNumber}
+        versions={spec.versions}
+        version={version}
+        versionSearch={versionSearch}
+        message={shownMessage(
+          spec.versions.find((v) => v.number === version)?.message ?? null,
+          version,
         )}
-      >
-        {wide ? (
-          <>
-            {/* Row A — who and what, then the actions. The row's one elastic
-                gap sits after the review badge, so the title truncates
-                instead of pushing the action cluster around: nothing to the
-                right of the gap moves, in any state (T-190).
-
-                No wrapping is what lets the truncation T-190 asked for
-                actually happen: line breaking runs before flex shrinking and
-                measures each item unshrunk, so a title wide enough to need an
-                ellipsis pushed Finish review onto a second line instead — the
-                row "fit" by wrapping, which left the title nothing to shrink
-                for (T-206). */}
-            {/* `relative` so the gutter arrow measures from the text column
-                (T-470). The toolbar around this row would be the containing
-                block otherwise — `backdrop-blur` makes one of it — and it is
-                `-mx-2`, which put the arrow 8px further out here than on the
-                issue page for the same `mr-2`. */}
-            <div className="relative flex items-center gap-2">
-              {backControl}
-              {identity}
-              {reviewStatus}
-              <span className="ml-auto" />
-              {commentFile}
-              {finishReview}
-            </div>
-
-            {/* Row B — how the document is drawn, then what is being read
-                against what. The presentation switch, the version range and
-                the compare toggle sit left of the row's one elastic gap, each
-                sized to its own content; the display slot and ↑↓ are anchored
-                right (T-192, reordered by T-200). */}
-            <div ref={rowBRef} className="flex flex-wrap items-center gap-2">
-              {viewToggle}
-              {versionPicker}
-              {compareToggle}
-              {baselinePicker}
-              <span className="ml-auto" />
-              {displayToggle}
-              {changeNavigation}
-            </div>
-          </>
-        ) : (
-          // What a reader reaches for mid-read: which card, the next change,
-          // and the way out. No wrapping, so the identity is what gives.
-          <div className="relative flex items-center gap-2">
-            {backControl}
-            {identity}
-            <span className="ml-auto" />
-            {changeNavigation}
-            {/* Rendered at the top of the page too, disabled, so ↑↓ do not
-                step sideways the moment the reader starts scrolling (T-190). */}
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              className="shrink-0"
-              data-toolbar-slot="more-controls"
-              disabled={!collapsed}
-              aria-expanded={controlsPinned}
-              aria-controls={controlsId}
-              aria-label={
-                controlsPinned
-                  ? "Hide toolbar controls"
-                  : "Show toolbar controls"
+        view={view}
+        onViewChange={changeView}
+        compare={
+          version === 1
+            ? null
+            : {
+                comparing,
+                baseline,
+                baselineSearch,
+                onToggle: toggleComparing,
               }
-              onClick={() => setControlsPinned(!controlsPinned)}
-            >
-              {controlsPinned ? (
-                <ChevronUpIcon className="size-4" />
-              ) : (
-                <ChevronDownIcon className="size-4" />
-              )}
-            </Button>
-            {finishReview}
-          </div>
-        )}
-      </div>
-      {!wide && (
-        // Scrolls away under the row above, unless the reader asks for it
-        // back — and then it pins right beneath that row, out of the flow it
-        // already holds a place in, so nothing below it moves.
-        <div
-          id={controlsId}
-          ref={controlsRef}
-          data-header-follow=""
-          style={controlsPinned ? { top: belowHeader(stickyTop) } : {}}
-          className={cn(
-            "-mx-2 space-y-1.5 border-b px-2 pb-2",
-            controlsPinned && "sticky z-30 bg-background/95 backdrop-blur",
-          )}
-        >
-          <div className="flex flex-wrap items-center gap-2">
-            {reviewStatus}
-            <span className="ml-auto" />
-            {filesControl}
-            {commentFile}
-          </div>
-          <div ref={rowBRef} className="flex flex-wrap items-center gap-2">
-            {viewToggle}
-            {versionPicker}
-            {compareToggle}
-            {baselinePicker}
-            <span className="ml-auto" />
-            {displayToggle}
-          </div>
-        </div>
-      )}
+        }
+        display={display}
+        nav={
+          version === 1
+            ? null
+            : {
+                unit: changeNav.unit,
+                disabled: changeNav.disabled,
+                onStep: (direction) =>
+                  sourceDiff ? jumpFileDiff(direction) : jumpChange(direction),
+                measure: measurePosition,
+                contentRef,
+                fold,
+                stepped,
+              }
+        }
+        commentFile={{
+          disabled: sourceDiff || selected === undefined,
+          onClick: () => {
+            if (selected === undefined) return;
+            stage({
+              path: selected.path,
+              version,
+              lineStart: null,
+              lineEnd: null,
+              colStart: null,
+              colEnd: null,
+              quote: "",
+            });
+          },
+        }}
+        finish={{
+          disabled: !isCurrent,
+          staged: drafts.drafts.length,
+          onClick: () => session.setFinishOpen(true),
+        }}
+      />
 
       {/* One skeleton behind both presentations: the rail stays put across a
-          rendered↔source switch, only its contents narrow (T-192). That also
-          keeps the Files popover's "below lg only" rule true in every state,
-          which is what T-190 §5 wanted from the rail. */}
-      <div ref={layoutRef} className="grid gap-6 lg:grid-cols-[260px_1fr]">
-        {/* self-start, or the grid would stretch the rail to the row's
-            height and leave sticky nothing to travel through. */}
-        <aside
-          style={{
-            top: stickyTop + 16,
-            maxHeight: `calc(100vh - ${stickyTop + 32}px)`,
-          }}
-          className="hidden self-start space-y-1 overflow-y-auto overscroll-contain lg:sticky lg:block"
-        >
-          <SpecFileList
-            entries={railEntries}
-            selectedPath={selectedPath}
-            params={params}
-            searchFor={fileSearch}
-            unresolvedByPath={unresolvedByPath}
-            sidebarStats={sidebarStats}
-          />
-        </aside>
-        <main className="min-w-0 space-y-4" ref={contentRef}>
+          rendered↔source switch, only its contents change (T-192). */}
+      <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
+        {rail && (
+          // self-start, or the grid would stretch the rail to the row's
+          // height and leave sticky nothing to travel through.
+          <NavListFrame
+            style={{
+              top: stickyTop + 16,
+              maxHeight: `calc(100vh - ${stickyTop + 32}px)`,
+            }}
+            className="sticky self-start overflow-y-auto overscroll-contain"
+          >
+            {fileTree()}
+          </NavListFrame>
+        )}
+        <div className="min-w-0 space-y-4" ref={contentRef}>
           {sourceDiff && baseline !== null ? (
             <SpecDiff
               slug={slug}
@@ -1886,9 +1339,9 @@ function SpecViewBody({
             <>
               {(fileLevel.length > 0 || fileLevelDrafts.length > 0) && (
                 <div className="space-y-2 rounded-lg border px-4 py-3">
-                  <h3 className="text-xs font-medium text-muted-foreground uppercase">
-                    File comments
-                  </h3>
+                  <GroupHeading asChild>
+                    <h3>File comments</h3>
+                  </GroupHeading>
                   {fileLevel.map((item) => (
                     <UnplacedComment
                       key={item.comment_id}
@@ -1932,6 +1385,28 @@ function SpecViewBody({
                   ))}
                 </div>
               )}
+              {onlySourceChanged &&
+                selected !== undefined &&
+                baseline !== null && (
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted-foreground">
+                    <p>Only the markdown source changed since v{baseline}.</p>
+                    <Button asChild size="sm" variant="outline">
+                      <Link
+                        to="/projects/$slug/issues/$number/spec"
+                        params={params}
+                        search={specSearchFor({
+                          file: selected.path,
+                          version,
+                          baseline,
+                          view: "source",
+                        })}
+                        state={returnState}
+                      >
+                        Open the source diff
+                      </Link>
+                    </Button>
+                  </div>
+                )}
               {fullSource && selected !== undefined ? (
                 // Brings its own frame, so it stands outside the prose box.
                 <SpecSourceFile
@@ -1988,9 +1463,9 @@ function SpecViewBody({
               )}
               {(unplaced.length > 0 || unplacedDrafts.length > 0) && (
                 <div className="space-y-2 rounded-lg border px-4 py-3">
-                  <h3 className="text-xs font-medium text-muted-foreground uppercase">
-                    Comments without a place in v{version}
-                  </h3>
+                  <GroupHeading asChild>
+                    <h3>Comments without a place in v{version}</h3>
+                  </GroupHeading>
                   {unplaced.map((item) => (
                     <UnplacedComment
                       key={item.comment_id}
@@ -2015,7 +1490,7 @@ function SpecViewBody({
               )}
             </>
           )}
-        </main>
+        </div>
       </div>
 
       {staging !== null && (
@@ -2092,113 +1567,6 @@ function SessionReviewSubmitDialog({
   return <ReviewSubmitDialog {...props} summary={summary} />;
 }
 
-/** One rail row: a file of the viewed version, or one the baseline had. */
-type RailEntry = { path: string; removed: boolean; from?: string };
-
-/**
- * The file rail, rendered twice: as the sticky aside from lg up, and inside
- * the toolbar's Files popover below it (T-178).
- */
-function SpecFileList({
-  entries,
-  selectedPath,
-  params,
-  searchFor,
-  unresolvedByPath,
-  sidebarStats,
-  onNavigate,
-}: {
-  entries: RailEntry[];
-  selectedPath?: string;
-  params: { slug: string; number: string };
-  /** Carries the version, baseline and presentation across a file switch. */
-  searchFor: (path: string) => SpecSearch;
-  unresolvedByPath: Map<string, number>;
-  sidebarStats: Map<string, SpecFileStat>;
-  onNavigate?: () => void;
-}) {
-  // Read here rather than threaded down: the rail is the page's busiest way
-  // of staying on the page, and a file switch that dropped the origin would
-  // cost the reader the collection they came from (T-407).
-  const returnState = useReturnLinkState();
-  return (
-    <div className="space-y-1">
-      {entries.map((entry) => {
-        const unresolved = unresolvedByPath.get(entry.path) ?? 0;
-        const stat = sidebarStats.get(entry.path);
-        return (
-          <Link
-            key={entry.path}
-            to="/projects/$slug/issues/$number/spec"
-            params={params}
-            search={searchFor(entry.path)}
-            state={returnState}
-            title={
-              entry.removed
-                ? `${entry.path} (removed)`
-                : entry.from !== undefined
-                  ? `${entry.path} (renamed from ${entry.from})`
-                  : entry.path
-            }
-            onClick={(event) => {
-              // A modified click opens a background tab; tearing the
-              // popover down under the reader's cursor would be wrong.
-              if (
-                event.metaKey ||
-                event.ctrlKey ||
-                event.shiftKey ||
-                event.altKey
-              ) {
-                return;
-              }
-              onNavigate?.();
-            }}
-            className={cn(
-              "flex items-center gap-2 rounded-md px-2 py-1.5 text-sm",
-              entry.path === selectedPath
-                ? "bg-muted font-medium"
-                : "text-muted-foreground hover:bg-muted/50",
-            )}
-          >
-            <FileTextIcon className="size-4 shrink-0" />
-            {/* The old path goes on its own line rather than inline before
-                the new one: at the rail's width `old → new` truncates away
-                the half that is the file's current name. */}
-            <span className="min-w-0 flex-1">
-              <span
-                className={cn(
-                  "block truncate font-mono text-xs",
-                  entry.removed && "text-muted-foreground line-through",
-                )}
-              >
-                {entry.path}
-              </span>
-              {entry.from !== undefined && (
-                <span className="block truncate font-mono text-[10px] text-muted-foreground">
-                  ← {entry.from}
-                </span>
-              )}
-            </span>
-            <span className="ml-auto inline-flex shrink-0 items-center gap-1.5">
-              {unresolved > 0 && (
-                <span className="rounded-full border px-1.5 text-xs border-warning/40 bg-warning/10 text-[color-mix(in_oklab,var(--warning),var(--foreground)_65%)]">
-                  {unresolved}
-                </span>
-              )}
-              {stat && (
-                <span className="inline-flex items-center gap-1.5 text-[11px]">
-                  <StatNumbers stat={stat} />
-                  <DiffstatBar stat={stat} />
-                </span>
-              )}
-            </span>
-          </Link>
-        );
-      })}
-    </div>
-  );
-}
-
 /**
  * Stand-in for a file the baseline had and this version does not. A rendered
  * document cannot draw a deletion, so the rail's removed rows land here and
@@ -2220,9 +1588,6 @@ function RemovedFileNotice({
     <div className="space-y-3 py-2 text-sm">
       <p>
         <span className="font-mono">{path}</span> was removed in v{version}.
-      </p>
-      <p className="text-muted-foreground">
-        What it held is still readable as a deletion in the source diff.
       </p>
       <Button asChild size="sm" variant="outline">
         <Link
@@ -2420,6 +1785,29 @@ function SpecDiff({
     [from.data.files, toFiles],
   );
   const differing = entries.filter(isDifference);
+  // The +N −M each diff's header carries, counted as the timeline's version
+  // card counts them (T-59), now that pierre's own header is gone.
+  const stats = useMemo(() => {
+    const before = new Map(from.data.files.map((f) => [f.path, f.body]));
+    const after = new Map(toFiles.map((f) => [f.path, f.body]));
+    return new Map(
+      computeVersionStats(
+        {
+          added: toFiles.filter((f) => !before.has(f.path)).map((f) => f.path),
+          changed: toFiles
+            .filter((f) => {
+              const old = before.get(f.path);
+              return old !== undefined && old !== f.body;
+            })
+            .map((f) => f.path),
+          removed: [...before.keys()].filter((path) => !after.has(path)),
+        },
+        before,
+        after,
+        diffLines,
+      ).map((stat) => [stat.path, stat]),
+    );
+  }, [from.data.files, toFiles]);
 
   return (
     <div className="space-y-4">
@@ -2447,6 +1835,7 @@ function SpecDiff({
             slug={slug}
             issueNumber={issueNumber}
             entry={entry}
+            stat={stats.get(entry.path)}
             fromVersion={fromVersion}
             toVersion={toVersion}
             comments={comments}
@@ -2466,6 +1855,7 @@ function SpecStackEntry({
   slug,
   issueNumber,
   entry,
+  stat,
   fromVersion,
   toVersion,
   comments,
@@ -2478,6 +1868,7 @@ function SpecStackEntry({
   slug: string;
   issueNumber: number;
   entry: SpecDiffEntry;
+  stat: SpecFileStat | undefined;
   fromVersion: number;
   toVersion: number;
   comments: SpecCommentItem[];
@@ -2534,6 +1925,7 @@ function SpecStackEntry({
       newPath={path}
       oldBody={oldBody}
       newBody={newBody}
+      stat={stat}
       fromVersion={fromVersion}
       toVersion={toVersion}
       comments={comments}
@@ -2552,10 +1944,13 @@ function SpecStackEntry({
  */
 function SpecStackFrame({
   header,
+  aside,
   stickyTop,
   children,
 }: {
   header: ReactNode;
+  /** At the header's far end. */
+  aside?: ReactNode;
   stickyTop: number;
   children: ReactNode;
 }) {
@@ -2564,9 +1959,12 @@ function SpecStackFrame({
       <div
         data-header-follow=""
         style={{ top: belowHeader(stickyTop) }}
-        className="sticky z-20 border-b bg-background/95 px-3 py-1.5 font-mono text-xs backdrop-blur"
+        className="sticky z-20 flex items-baseline gap-3 border-b bg-background/95 px-3 py-1.5 font-mono text-xs backdrop-blur"
       >
-        {header}
+        <span className="min-w-0 break-words">{header}</span>
+        {aside !== undefined && (
+          <span className="ml-auto shrink-0">{aside}</span>
+        )}
       </div>
       {children}
     </div>
@@ -2683,6 +2081,7 @@ function AnnotatedFileDiff({
   newPath,
   oldBody,
   newBody,
+  stat,
   fromVersion,
   toVersion,
   comments,
@@ -2698,6 +2097,7 @@ function AnnotatedFileDiff({
   newPath: string;
   oldBody: string;
   newBody: string;
+  stat: SpecFileStat | undefined;
   fromVersion: number;
   toVersion: number;
   comments: SpecCommentItem[];
@@ -2719,6 +2119,12 @@ function AnnotatedFileDiff({
       theme: syntaxTheme ?? undefined,
       themeType: PIERRE_THEME_TYPE,
       diffStyle: "unified" as const,
+      // The frame's header already names the file; pierre's would say it a
+      // second time, right under it.
+      disableFileHeader: true,
+      // One column of line numbers holds both versions' numbers, and the
+      // + / − before each line is what says which version a number counts.
+      diffIndicators: "classic" as const,
       overflow: wrap ? ("wrap" as const) : ("scroll" as const),
       preferredHighlighter: PIERRE_HIGHLIGHTER,
       onPostRender: redrawOnRemount,
@@ -2789,6 +2195,7 @@ function AnnotatedFileDiff({
           </>
         )
       }
+      aside={stat && <StatNumbers stat={stat} />}
       stickyTop={stickyTop}
     >
       {/* Not before the reader's syntax theme is known to pierre: drawn

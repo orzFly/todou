@@ -4,6 +4,9 @@ import {
   currentIndex,
   type Stops,
   stepIndex,
+  type Walk,
+  walkCount,
+  walkStep,
 } from "../src/lib/spec-change-nav.ts";
 
 const POSITIONS = [100, 300, 500];
@@ -42,6 +45,73 @@ describe("spec change navigation (T-224)", () => {
     expect(currentIndex({ positions: POSITIONS, pivot: 300 })).toBe(2);
     expect(currentIndex({ positions: POSITIONS, pivot: 1000 })).toBe(3);
     expect(currentIndex({ positions: [], pivot: 0 })).toBe(0);
+  });
+});
+
+describe("walking the bottom of the page (T-801)", () => {
+  // Two stops come to rest past the furthest the page scrolls (955), so
+  // scrolling alone would leave the counter at 1/3 for good.
+  const positions = [100, 1400, 1800];
+  const max = 955;
+
+  it("takes the stops scrolling cannot reach one at a time, and retraces them", () => {
+    let walk: Walk = { positions, pivot: 100, max, walked: null };
+    expect(walkCount(walk)).toBe(1);
+
+    const steps: Array<[1 | -1, number | null, boolean, number]> = [
+      // direction, lands on, scrolls, counter after
+      [1, 1, true, 2],
+      [1, 2, false, 3],
+      [1, null, false, 3],
+      [-1, 1, false, 2],
+      [-1, 0, true, 1],
+    ];
+    for (const [direction, index, scroll, count] of steps) {
+      const step = walkStep(walk, direction);
+      if (index === null) {
+        expect(step).toBeNull();
+      } else {
+        expect(step).toMatchObject({ index, scroll });
+        if (step === null) throw new Error("no step");
+        const pivot = step.scroll
+          ? Math.min(positions[step.index] ?? 0, max)
+          : walk.pivot;
+        walk = { positions, pivot, max, walked: step.walked };
+      }
+      expect(walkCount(walk)).toBe(count);
+    }
+  });
+
+  it("walks from the bottom reached by hand", () => {
+    const walk: Walk = { positions, pivot: max, max, walked: null };
+    expect(walkCount(walk)).toBe(1);
+    expect(walkStep(walk, 1)).toEqual({ index: 1, scroll: false, walked: 1 });
+    expect(walkStep(walk, -1)).toEqual({
+      index: 0,
+      scroll: true,
+      walked: null,
+    });
+  });
+
+  it("forgets the walk once the reader leaves the bottom", () => {
+    const walk: Walk = { positions, pivot: 600, max, walked: 2 };
+    expect(walkCount(walk)).toBe(currentIndex(walk));
+    expect(walkStep(walk, 1)?.index).toBe(stepIndex(walk, 1));
+  });
+
+  it("is stepIndex and currentIndex wherever every stop is in reach", () => {
+    const near = [100, 300, 500, 900];
+    // Nothing is beyond reach, so a step never leaves a walk to remember.
+    for (const pivot of [0, 100, 105, 300, 310, 500, 900, 955]) {
+      const walk: Walk = { positions: near, pivot, max, walked: null };
+      expect(walkCount(walk)).toBe(currentIndex(walk));
+      for (const direction of [1, -1] as const) {
+        const index = stepIndex(walk, direction);
+        const step = walkStep(walk, direction);
+        if (index === -1) expect(step).toBeNull();
+        else expect(step).toEqual({ index, scroll: true, walked: null });
+      }
+    }
   });
 });
 

@@ -20,14 +20,14 @@ import { testQueryClient } from "./render.tsx";
 // T-601: the counter beside ↑↓ moves as the reader scrolls past changed
 // blocks, and while the page held it, each step re-rendered the document and
 // every annotation chip — each one a whole Radix popover. happy-dom has no
-// layout, so where the reader stands is driven through `currentIndex`.
+// layout, so where the reader stands is driven through `walkCount`.
 
 const counts = vi.hoisted(() => ({ annotated: 0, chips: 0, index: 0 }));
 
 vi.mock("../src/lib/spec-change-nav.ts", async (importOriginal) => {
   const actual =
     await importOriginal<typeof import("../src/lib/spec-change-nav.ts")>();
-  return { ...actual, currentIndex: () => counts.index };
+  return { ...actual, walkCount: () => counts.index };
 });
 
 vi.mock(
@@ -224,8 +224,7 @@ describe("scrolling the spec page (T-601)", () => {
     await view.findByText("bravo");
     await view.findByRole("button", { name: "1 comment(s) on this block" });
     const counter = () =>
-      view.container.querySelector('[data-toolbar-slot="change-count"]')
-        ?.textContent;
+      view.container.querySelector('[data-testid="change-count"]')?.textContent;
     await scrollTo(0);
     expect(counter()).toBe("0/2");
 

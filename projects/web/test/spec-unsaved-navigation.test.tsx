@@ -15,6 +15,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import type { Me, SpecComments, SpecFiles, SpecInfo } from "@todou/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -251,9 +252,7 @@ describe("spec review drafts across navigation", () => {
     act(() => setEditorValue(firstSummary, "summary marker in full"));
     fireEvent.click(view.getByRole("button", { name: "Close" }));
 
-    const versionTrigger = view.getByRole("button", {
-      name: /switch version/i,
-    });
+    const versionTrigger = view.getByRole("button", { name: /^Version v\d+$/ });
     fireEvent.pointerDown(versionTrigger, { button: 0, pointerType: "mouse" });
     const toV2 = (await screen.findAllByRole("menuitem")).find((item) =>
       item.getAttribute("href")?.includes("v=2"),
@@ -319,9 +318,9 @@ describe("spec review drafts across navigation", () => {
     );
     act(() => setEditorValue(composer, "file navigation marker"));
 
-    const otherFile = view
-      .getAllByRole("link")
-      .find((link) => link.getAttribute("href")?.includes("file=b.md"));
+    const otherFile = within(view.getByRole("navigation", { name: "Files" }))
+      .getAllByRole("treeitem")
+      .find((row) => row.getAttribute("href")?.includes("file=b.md"));
     expect(otherFile).toBeDefined();
     fireEvent.click(otherFile as HTMLElement);
     await waitFor(() =>

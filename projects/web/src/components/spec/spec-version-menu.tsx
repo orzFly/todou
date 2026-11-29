@@ -1,0 +1,218 @@
+import { cn } from "@orz/ui";
+import { DropdownMenuItem } from "@orz/ui/components/dropdown-menu";
+import { Timestamp } from "@orz/ui/components/timestamp";
+import { ToolbarMenu } from "@orz/ui/components/toolbar";
+import { Link } from "@tanstack/react-router";
+import type { SpecVersionInfo } from "@todou/shared";
+import { CheckIcon, HistoryIcon } from "lucide-react";
+import { useReturnLinkState } from "@/components/shared/return-context.tsx";
+import { UserChip } from "@/components/shared/user-chip.tsx";
+import type { SpecSearch } from "@/lib/spec-search.ts";
+import { shownMessage } from "@/lib/spec-version-message.ts";
+
+/** Both menus carry the same push messages, so they share one width. */
+const MENU_WIDTH = "max-h-[60vh] w-[min(26rem,calc(100vw-2rem))]";
+
+export function MessageText({ message }: { message: string | null }) {
+  if (message === null) {
+    return <span className="text-muted-foreground italic">no message</span>;
+  }
+  return <>{message}</>;
+}
+
+/**
+ * One row of a version menu: the number, the push message, who and when.
+ * Shared by the version and baseline menus, which ask the same question
+ * about the same objects; the trailing tag is the whole of the difference
+ * (T-200).
+ */
+export function SpecVersionMenuRow({
+  version,
+  message,
+  author,
+  createdAt,
+  withdrawal,
+  active,
+  tag,
+}: {
+  version: number;
+  message: string | null;
+  author: SpecVersionInfo["author"];
+  createdAt: string;
+  withdrawal?: SpecVersionInfo["withdrawal"];
+  active: boolean;
+  tag?: string;
+}) {
+  return (
+    <>
+      <CheckIcon
+        aria-hidden
+        className={cn("mt-0.5 size-3.5", !active && "invisible")}
+      />
+      {/* tabular-nums, so the numbers of a long history line up down the
+          menu. */}
+      <span className="shrink-0 font-medium tabular-nums">v{version}</span>
+      <span className="min-w-0 flex-1">
+        <span className="line-clamp-2">
+          <MessageText message={shownMessage(message, version)} />
+        </span>
+        <span className="mt-1 flex items-baseline gap-1.5 text-xs text-muted-foreground">
+          <UserChip user={author} nameClassName="text-xs" link={false} />
+          <span aria-hidden>·</span>
+          <Timestamp value={createdAt} className="truncate" />
+        </span>
+        {withdrawal && (
+          <span className="text-xs text-muted-foreground">
+            {"Previously withdrawn by "}
+            <UserChip
+              user={withdrawal.actor}
+              nameClassName="text-xs"
+              link={false}
+            />
+            {" · "}
+            <Timestamp value={withdrawal.created_at} />
+            {withdrawal.reason !== null && (
+              <>
+                {" — "}
+                {withdrawal.reason}
+              </>
+            )}
+          </span>
+        )}
+      </span>
+      {tag !== undefined && (
+        <span className="mt-0.5 shrink-0 text-muted-foreground text-xs">
+          {tag}
+        </span>
+      )}
+    </>
+  );
+}
+
+type MenuProps = {
+  slug: string;
+  issueNumber: number;
+  /** All versions, oldest first, as `SpecInfo` carries them. */
+  versions: SpecVersionInfo[];
+  /** The version being viewed. */
+  version: number;
+  priority?: number;
+};
+
+/** The rows of a version menu, each a link to the page it names. */
+function VersionLinks({
+  slug,
+  issueNumber,
+  versions,
+  chosen,
+  previous,
+  searchFor,
+}: {
+  slug: string;
+  issueNumber: number;
+  /** In menu order. */
+  versions: SpecVersionInfo[];
+  chosen: number;
+  /** Tagged as the one before the version being viewed. */
+  previous?: number;
+  searchFor: (version: number) => SpecSearch;
+}) {
+  // Read here rather than threaded in as a prop: a version or baseline switch
+  // stays on the spec page, and a reader who makes one must not lose the way
+  // back to the collection they arrived from (T-407). `search` and history
+  // `state` are independent fields — rewriting one must not drop the other.
+  const returnState = useReturnLinkState();
+  const params = { slug, number: String(issueNumber) };
+  return versions.map((v) => {
+    const active = v.number === chosen;
+    return (
+      <DropdownMenuItem key={v.number} asChild>
+        <Link
+          to="/projects/$slug/issues/$number/spec"
+          params={params}
+          search={searchFor(v.number)}
+          state={returnState}
+          aria-current={active ? "true" : undefined}
+          className="items-start gap-2 py-1.5"
+        >
+          <SpecVersionMenuRow
+            version={v.number}
+            message={v.message}
+            author={v.author}
+            createdAt={v.created_at}
+            withdrawal={v.withdrawal}
+            active={active}
+            tag={v.number === previous ? "previous" : undefined}
+          />
+        </Link>
+      </DropdownMenuItem>
+    );
+  });
+}
+
+/** Which version is on screen; a submenu once the toolbar runs short. */
+export function SpecVersionMenu({
+  slug,
+  issueNumber,
+  versions,
+  version,
+  priority,
+  searchFor,
+}: MenuProps & { searchFor: (version: number) => SpecSearch }) {
+  return (
+    <ToolbarMenu
+      icon={<HistoryIcon />}
+      label="Version"
+      value={`v${version}`}
+      priority={priority}
+      contentClassName={MENU_WIDTH}
+    >
+      <VersionLinks
+        slug={slug}
+        issueNumber={issueNumber}
+        versions={[...versions].reverse()}
+        chosen={version}
+        searchFor={searchFor}
+      />
+    </ToolbarMenu>
+  );
+}
+
+/**
+ * What the version on screen is read against (T-192). Only while comparing,
+ * and only the versions before the one being viewed.
+ */
+export function SpecBaselineMenu({
+  slug,
+  issueNumber,
+  versions,
+  version,
+  baseline,
+  priority,
+  searchFor,
+}: MenuProps & {
+  baseline: number;
+  searchFor: (baseline: number) => SpecSearch;
+}) {
+  const earlier = versions
+    .filter((v) => v.number < version)
+    .sort((a, b) => b.number - a.number);
+  return (
+    <ToolbarMenu
+      label="Against"
+      value={`v${baseline}`}
+      active={baseline !== version - 1}
+      priority={priority}
+      contentClassName={MENU_WIDTH}
+    >
+      <VersionLinks
+        slug={slug}
+        issueNumber={issueNumber}
+        versions={earlier}
+        chosen={baseline}
+        previous={version - 1}
+        searchFor={searchFor}
+      />
+    </ToolbarMenu>
+  );
+}

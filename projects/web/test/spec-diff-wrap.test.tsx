@@ -155,14 +155,14 @@ describe("spec diff wrap toggle (T-143)", () => {
     mockSpec();
     const view = renderSpecView("?v=2");
     await view.findByRole("button", { name: /finish review/i });
-    expect(view.queryByRole("button", { name: /^wrap/ })).toBeNull();
-    expect(view.getByRole("button", { name: /^fold/ })).toBeTruthy();
+    expect(view.queryByRole("button", { name: "Wrap" })).toBeNull();
+    expect(view.getByRole("button", { name: "Fold" })).toBeTruthy();
   });
 
   it("defaults to on and wraps the diff", async () => {
     mockSpec();
     const view = renderSpecView("?v=2&compare=1");
-    const toggle = await view.findByRole("button", { name: /wrap/i });
+    const toggle = await view.findByRole("button", { name: "Wrap" });
     expect(toggle.getAttribute("aria-pressed")).toBe("true");
     await waitFor(() => {
       expect(view.getByTestId("diff").getAttribute("data-overflow")).toBe(
@@ -174,7 +174,7 @@ describe("spec diff wrap toggle (T-143)", () => {
   it("flips to horizontal scrolling and remembers the choice", async () => {
     mockSpec();
     const view = renderSpecView("?v=2&compare=1");
-    const toggle = await view.findByRole("button", { name: /wrap/i });
+    const toggle = await view.findByRole("button", { name: "Wrap" });
     fireEvent.click(toggle);
     await waitFor(() => {
       expect(view.getByTestId("diff").getAttribute("data-overflow")).toBe(
@@ -189,7 +189,7 @@ describe("spec diff wrap toggle (T-143)", () => {
     localStorage.setItem("todou-spec-diff-wrap", "off");
     mockSpec();
     const view = renderSpecView("?v=2&compare=1");
-    const toggle = await view.findByRole("button", { name: /wrap/i });
+    const toggle = await view.findByRole("button", { name: "Wrap" });
     expect(toggle.getAttribute("aria-pressed")).toBe("false");
     await waitFor(() => {
       expect(view.getByTestId("diff").getAttribute("data-overflow")).toBe(
@@ -202,7 +202,7 @@ describe("spec diff wrap toggle (T-143)", () => {
     localStorage.setItem("todou-spec-diff-wrap", "on");
     mockSpec();
     const view = renderSpecView("?v=2&compare=1");
-    const toggle = await view.findByRole("button", { name: /wrap/i });
+    const toggle = await view.findByRole("button", { name: "Wrap" });
     expect(toggle.getAttribute("aria-pressed")).toBe("true");
   });
 });
@@ -220,9 +220,9 @@ const REVISION = {
 };
 
 /**
- * The real edit history, entered the way a reader does. Both surfaces label
- * their control "wrap long lines", so the two are never on screen together
- * here: each is mounted, driven and unmounted before the other appears.
+ * The real edit history, entered the way a reader does. Each surface is
+ * mounted, driven and unmounted before the other appears, so neither can
+ * read the other's control by mistake.
  */
 function renderEditHistory() {
   return renderWithProviders(
@@ -260,7 +260,7 @@ async function expectSpecMode(
   view: ReturnType<typeof renderSpecView>,
   wrap: boolean,
 ) {
-  const toggle = await view.findByRole("button", { name: /wrap/i });
+  const toggle = await view.findByRole("button", { name: "Wrap" });
   expect(toggle.getAttribute("aria-pressed")).toBe(String(wrap));
   await waitFor(() => {
     const diff = view.getByTestId("diff");

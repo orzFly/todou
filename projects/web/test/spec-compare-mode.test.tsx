@@ -140,25 +140,22 @@ async function ready(view: ReturnType<typeof renderSpecView>) {
   await view.findByRole("button", { name: /finish review/i });
 }
 
-/** The baseline picker's trigger; absent while comparing is off (T-200). */
+/** The baseline menu's trigger; absent while comparing is off (T-200). */
 const baselineTrigger = () =>
-  screen.getByRole("button", { name: /pick another baseline$/i });
+  screen.getByRole("button", { name: /^Against v\d+$/ });
 
-// Anchored on both ends: the baseline trigger's label also opens with
-// "comparing against vN", and ↑↓ explain themselves with "Turn comparing on".
-const TOGGLE_LABEL = /^turn comparing on$|turn comparing off$|^compare —/i;
-const compareToggle = () => screen.getByRole("button", { name: TOGGLE_LABEL });
+const compareToggle = () => screen.getByRole("button", { name: "Compare" });
 
-/** A presentation segment — a link while comparing, a button while off. */
-const segment = (label: "rendered" | "source"): HTMLElement =>
-  within(screen.getByRole("group", { name: "comparison view" })).getByText(
-    label,
-  );
+/** A presentation, Rendered or Source: one segment of the View control. */
+const segment = (label: "Rendered" | "Source"): HTMLElement =>
+  within(screen.getByRole("group", { name: "View" })).getByRole("button", {
+    name: label,
+  });
 
-/** The rail rows, in order, as plain paths. */
+/** The rail rows, in order, as plain paths: each row is a link to its file. */
 function railPaths(view: ReturnType<typeof renderSpecView>): string[] {
-  return view
-    .getAllByRole("link")
+  return within(view.getByRole("navigation", { name: "Files" }))
+    .getAllByRole("treeitem")
     .map((link) => link.getAttribute("href") ?? "")
     .filter((href) => href.includes("file="))
     .map((href) =>
@@ -171,21 +168,15 @@ describe("spec compare controls (T-192)", () => {
     mockSpec();
     const view = renderSpecView("?v=3");
     await ready(view);
-    expect(baselineTrigger().getAttribute("aria-label")).toBe(
-      "comparing against v2, pick another baseline",
-    );
+    expect(baselineTrigger().textContent).toContain("v2");
     expect(compareToggle().getAttribute("aria-pressed")).toBe("true");
-    expect(
-      view.getByRole("link", { name: "rendered" }).getAttribute("aria-current"),
-    ).toBe("page");
-    expect(
-      view.getByRole("link", { name: "source" }).getAttribute("aria-current"),
-    ).toBeNull();
+    expect(segment("Rendered").getAttribute("aria-pressed")).toBe("true");
+    expect(segment("Source").getAttribute("aria-pressed")).toBe("false");
     // Enabled once the baseline lands: which blocks changed is what decides
     // whether there is anything to fold around.
     await waitFor(() =>
       expect(
-        view.getByRole("button", { name: /^fold/ }).hasAttribute("disabled"),
+        view.getByRole("button", { name: "Fold" }).hasAttribute("disabled"),
       ).toBe(false),
     );
     expect(view.queryAllByTestId("diff")).toHaveLength(0);
@@ -195,30 +186,28 @@ describe("spec compare controls (T-192)", () => {
     mockSpec();
     const view = renderSpecView("?v=3&compare=2");
     await ready(view);
+    expect(segment("Source").getAttribute("aria-pressed")).toBe("true");
+    expect(segment("Rendered").getAttribute("aria-pressed")).toBe("false");
     expect(
-      view.getByRole("link", { name: "source" }).getAttribute("aria-current"),
-    ).toBe("page");
-    expect(
-      view.getByRole("link", { name: "rendered" }).getAttribute("aria-current"),
-    ).toBeNull();
-    expect(
-      view.getByRole("button", { name: /^wrap/ }).hasAttribute("disabled"),
+      view.getByRole("button", { name: "Wrap" }).hasAttribute("disabled"),
     ).toBe(false);
     await waitFor(() =>
       expect(view.getAllByTestId("diff").length).toBeGreaterThan(0),
     );
   });
 
-  it("offers the other presentation as a link that keeps the baseline", async () => {
+  it("switches the presentation to an address that keeps the baseline", async () => {
+    // A segment, not a link (T-801): the switch rewrites the page's own
+    // search params, as a filter control does.
     mockSpec();
     const view = renderSpecView("?v=3&compare=1&view=rendered");
     await ready(view);
-    expect(baselineTrigger().getAttribute("aria-label")).toBe(
-      "comparing against v1, pick another baseline",
+    expect(baselineTrigger().textContent).toContain("v1");
+    fireEvent.click(segment("Source"));
+    await waitFor(() =>
+      expect(view.router.state.location.search).toEqual({ v: 3, compare: 1 }),
     );
-    expect(
-      view.getByRole("link", { name: "source" }).getAttribute("href"),
-    ).toBe("/projects/demo/issues/1/spec?v=3&compare=1");
+    expect(segment("Source").getAttribute("aria-pressed")).toBe("true");
   });
 
   it("lists every earlier version as its own link (T-200)", async () => {
@@ -243,25 +232,21 @@ describe("spec compare controls (T-192)", () => {
     expect(screen.queryByText(/no baseline/i)).toBeNull();
   });
 
-  it("disables the compare toggle at v1 but keeps the presentation usable", async () => {
+  it("draws no comparison at v1, and keeps the presentation usable (T-801)", async () => {
     mockSpec();
     const view = renderSpecView("?v=1");
     await ready(view);
-    expect(
-      screen.queryByRole("button", { name: /pick another baseline/i }),
-    ).toBeNull();
-    expect(compareToggle().hasAttribute("disabled")).toBe(true);
-    expect(compareToggle().getAttribute("aria-label")).toContain(
-      "no earlier version",
-    );
+    // Nothing comes before v1, so the controls that compare never could.
+    expect(screen.queryByRole("button", { name: "Compare" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Against/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Fold" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Previous / })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Next / })).toBeNull();
+    expect(screen.queryByTestId("change-count")).toBeNull();
     // The presentation is orthogonal to comparing, so it stays live (T-200).
-    for (const label of ["rendered", "source"] as const) {
+    for (const label of ["Rendered", "Source"] as const) {
       expect(segment(label).hasAttribute("disabled")).toBe(false);
     }
-    // ↑↓ keep their slots and explain themselves instead (T-190).
-    const prev = view.getByRole("button", { name: /^previous / });
-    expect(prev.hasAttribute("disabled")).toBe(true);
-    expect(prev.getAttribute("aria-label")).toContain("first version");
   });
 
   it("turns comparing off without putting the choice in the url", async () => {
@@ -273,11 +258,9 @@ describe("spec compare controls (T-192)", () => {
     await waitFor(() =>
       expect(compareToggle().getAttribute("aria-pressed")).toBe("false"),
     );
-    expect(
-      screen.queryByRole("button", { name: /pick another baseline/i }),
-    ).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Against/ })).toBeNull();
     expect(view.router.state.location.search).toEqual({ v: 3 });
-    expect(segment("source").hasAttribute("disabled")).toBe(false);
+    expect(segment("Source").hasAttribute("disabled")).toBe(false);
   });
 
   it("comes back to the baseline it left, not to the previous version", async () => {
@@ -291,11 +274,7 @@ describe("spec compare controls (T-192)", () => {
     expect(view.router.state.location.search).toEqual({ v: 3 });
 
     fireEvent.click(compareToggle());
-    await waitFor(() =>
-      expect(baselineTrigger().getAttribute("aria-label")).toBe(
-        "comparing against v1, pick another baseline",
-      ),
-    );
+    await waitFor(() => expect(baselineTrigger().textContent).toContain("v1"));
     expect(view.router.state.location.search).toEqual({ v: 3, compare: 1 });
   });
 
@@ -310,9 +289,7 @@ describe("spec compare controls (T-192)", () => {
 
     // Down to v2 while off — v2 was the remembered baseline, and a version
     // cannot be compared against itself.
-    const versionTrigger = view.getByRole("button", {
-      name: /switch version/i,
-    });
+    const versionTrigger = view.getByRole("button", { name: /^Version v3$/ });
     fireEvent.pointerDown(versionTrigger, { button: 0, pointerType: "mouse" });
     await waitFor(() => expect(screen.getByRole("menu")).toBeTruthy());
     const toV2 = screen
@@ -326,11 +303,7 @@ describe("spec compare controls (T-192)", () => {
     );
 
     fireEvent.click(compareToggle());
-    await waitFor(() =>
-      expect(baselineTrigger().getAttribute("aria-label")).toBe(
-        "comparing against v1, pick another baseline",
-      ),
-    );
+    await waitFor(() => expect(baselineTrigger().textContent).toContain("v1"));
   });
 
   it("shows the whole source of one version with comparing off (T-200)", async () => {
@@ -341,20 +314,19 @@ describe("spec compare controls (T-192)", () => {
     await waitFor(() =>
       expect(compareToggle().getAttribute("aria-pressed")).toBe("false"),
     );
-    fireEvent.click(segment("source"));
+    fireEvent.click(segment("Source"));
 
     await waitFor(() =>
       expect(view.getAllByTestId("file-view")).toHaveLength(1),
     );
     // Neither half of the off position reaches the URL.
     expect(view.router.state.location.search).toEqual({ v: 3, file: "a.md" });
-    // wrap works on any source view now; ↑↓ point back at the toggle.
+    // wrap works on any source view now; ↑↓ wait for comparing.
     expect(
-      view.getByRole("button", { name: /^wrap/ }).hasAttribute("disabled"),
+      view.getByRole("button", { name: "Wrap" }).hasAttribute("disabled"),
     ).toBe(false);
-    const next = view.getByRole("button", { name: /^next / });
+    const next = view.getByRole("button", { name: /^Next / });
     expect(next.hasAttribute("disabled")).toBe(true);
-    expect(next.getAttribute("aria-label")).toContain("Turn comparing on");
   });
 
   it("carries the presentation across the toggle in both directions", async () => {
@@ -388,12 +360,13 @@ describe("spec compare controls (T-192)", () => {
     );
   });
 
-  it("keeps every file plus the removed one in the rendered comparison", async () => {
+  it("lists the same files in the same order in the rendered comparison (T-801)", async () => {
     mockSpec();
     const view = renderSpecView("?v=3");
     await ready(view);
+    // The removed file keeps its place by name rather than trailing the rest.
     await waitFor(() =>
-      expect(railPaths(view)).toEqual(["a.md", "b.md", "d.md", "c.md"]),
+      expect(railPaths(view)).toEqual(["a.md", "b.md", "c.md", "d.md"]),
     );
   });
 
@@ -401,10 +374,14 @@ describe("spec compare controls (T-192)", () => {
     mockSpec();
     const view = renderSpecView("?v=3&file=d.md");
     await ready(view);
-    await view.findByText(/new in v3/);
-    const prev = view.getByRole("button", { name: /^previous / });
-    expect(prev.hasAttribute("disabled")).toBe(false);
-    expect(prev.getAttribute("aria-label")).toBe("previous changed file");
+    const prev = await view.findByRole("button", {
+      name: "Previous changed file",
+    });
+    await waitFor(() => expect(prev.hasAttribute("disabled")).toBe(false));
+    // Nothing on a brand-new file is marked, so there is nothing to fold.
+    expect(
+      view.getByRole("button", { name: "Fold" }).hasAttribute("disabled"),
+    ).toBe(true);
   });
 
   it("navigates between file diffs in source mode", async () => {
@@ -412,8 +389,7 @@ describe("spec compare controls (T-192)", () => {
     const view = renderSpecView("?v=3&compare=2");
     await ready(view);
     await waitFor(() => expect(view.getAllByTestId("diff")).toHaveLength(3));
-    const next = view.getByRole("button", { name: /^next / });
-    expect(next.getAttribute("aria-label")).toBe("next file diff");
+    const next = view.getByRole("button", { name: "Next file diff" });
     expect(next.hasAttribute("disabled")).toBe(false);
   });
 

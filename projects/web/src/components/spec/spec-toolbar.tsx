@@ -1,0 +1,488 @@
+import { Button } from "@orz/ui/components/button";
+import { Pane } from "@orz/ui/components/pane";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@orz/ui/components/segmented-control";
+import {
+  Sheet,
+  SheetBody,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from "@orz/ui/components/sheet";
+import {
+  Toolbar,
+  ToolbarButton,
+  ToolbarGroup,
+  ToolbarItem,
+  ToolbarItemText,
+  ToolbarLabel,
+  ToolbarOverflow,
+  ToolbarSpacer,
+} from "@orz/ui/components/toolbar";
+import type { SpecVersionInfo } from "@todou/shared";
+import {
+  ArrowDownIcon,
+  ArrowUpIcon,
+  FolderTreeIcon,
+  FoldVerticalIcon,
+  GitCompareIcon,
+  WrapTextIcon,
+} from "lucide-react";
+import { type ReactNode, type RefObject, useEffect, useState } from "react";
+import {
+  SpecBaselineMenu,
+  SpecVersionMenu,
+} from "@/components/spec/spec-version-menu.tsx";
+import { CHANGE_STEPPED } from "@/lib/spec-change-nav.ts";
+import type { SpecSearch, SpecView } from "@/lib/spec-search.ts";
+
+/** Where the reader stands among what ↑↓ steps over, 1-based (T-224). */
+export type ChangePosition = { index: number; total: number };
+
+/**
+ * The counter beside ↑↓. Its own component because it is the one thing on the
+ * page that changes as the reader scrolls: held by the page, every changed
+ * block scrolled past re-rendered the toolbar, the document and every
+ * annotation chip with it (T-601).
+ */
+function ChangeCount({
+  measure,
+  contentRef,
+  fold,
+  stepped,
+}: {
+  measure: () => ChangePosition | null;
+  contentRef: RefObject<HTMLElement | null>;
+  /** Folding changes the blocks' heights, not `measure`'s inputs. */
+  fold: boolean;
+  /** Hears a step taken at the bottom of the page, which scrolls nothing. */
+  stepped: EventTarget;
+}) {
+  const [position, setPosition] = useState<ChangePosition | null>(null);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: fold changes the blocks' heights, not measure's inputs
+  useEffect(() => {
+    let frame = 0;
+    const sync = () => {
+      frame = 0;
+      const next = measure();
+      setPosition((prev) =>
+        prev?.index === next?.index && prev?.total === next?.total
+          ? prev
+          : next,
+      );
+    };
+    const schedule = () => {
+      if (frame === 0) frame = requestAnimationFrame(sync);
+    };
+    sync();
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    stepped.addEventListener(CHANGE_STEPPED, schedule);
+    // Whether a fold placeholder is open lives inside AnnotatedMarkdown, and
+    // opening one changes the document's height without producing a scroll
+    // event — height is the only signal that reaches this far.
+    const root = contentRef.current;
+    let observer: ResizeObserver | null = null;
+    if (root !== null && typeof ResizeObserver !== "undefined") {
+      observer = new ResizeObserver(schedule);
+      observer.observe(root);
+    }
+    return () => {
+      if (frame !== 0) cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+      stepped.removeEventListener(CHANGE_STEPPED, schedule);
+      observer?.disconnect();
+    };
+  }, [measure, contentRef, fold, stepped]);
+
+  return (
+    <ToolbarItem data-testid="change-count" className="px-0.5">
+      <span className="text-xs tabular-nums text-muted-foreground">
+        {position === null ? (
+          "–"
+        ) : (
+          <>
+            {/* Reserved by the total's width, not the index's: the index
+                grows a digit going from 9 to 10, and that happens while the
+                reader is scrolling — ↓ would step sideways under the
+                cursor. */}
+            <span
+              className="inline-block text-right"
+              style={{ minWidth: `${String(position.total).length}ch` }}
+            >
+              {position.index}
+            </span>
+            /{position.total}
+          </>
+        )}
+      </span>
+    </ToolbarItem>
+  );
+}
+
+/**
+ * A toggle drawn as orz draws one that is on: a group of one with
+ * `selection="multiple"`, a check item once in the ⋯. A lone `ToolbarButton`
+ * with `aria-pressed` looks the same on as off under the default style.
+ * Never counted on the ⋯: on is how the page opens, or a preference the
+ * reader keeps.
+ */
+function OnOff({
+  value,
+  on,
+  disabled,
+  priority,
+  onToggle,
+  children,
+}: {
+  value: string;
+  on: boolean;
+  disabled?: boolean;
+  priority?: number;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <ToolbarGroup
+      selection="multiple"
+      priority={priority}
+      active={false}
+      value={on ? [value] : []}
+      onValueChange={(next) => {
+        if (next.includes(value) !== on) onToggle();
+      }}
+    >
+      <ToolbarButton value={value} disabled={disabled}>
+        {children}
+      </ToolbarButton>
+    </ToolbarGroup>
+  );
+}
+
+export type ChangeNav = {
+  /** What one step goes to: "change", "changed file" or "file diff". */
+  unit: string;
+  disabled: boolean;
+  onStep: (direction: 1 | -1) => void;
+  measure: () => ChangePosition | null;
+  contentRef: RefObject<HTMLElement | null>;
+  fold: boolean;
+  stepped: EventTarget;
+};
+
+export type DisplayToggle =
+  | { kind: "fold"; pressed: boolean; disabled: boolean; onToggle: () => void }
+  | { kind: "wrap"; pressed: boolean; onToggle: () => void };
+
+/**
+ * The spec page's controls (T-801). From md up two rows stay pinned: who and
+ * what with the review's actions, then how the document is read. Below md one
+ * row does: the card, ↑↓, the ⋯ and Finish review, everything else moving
+ * into the ⋯ in the order the bar gives it.
+ */
+export function SpecToolbar({
+  wide,
+  rail,
+  barRef,
+  top,
+  back,
+  identity,
+  reviewStatus,
+  fileTree,
+  slug,
+  issueNumber,
+  versions,
+  version,
+  versionSearch,
+  message,
+  view,
+  onViewChange,
+  compare,
+  display,
+  nav,
+  commentFile,
+  finish,
+}: {
+  /** md and up: two rows. */
+  wide: boolean;
+  /** lg and up, where the file rail stands beside the document. */
+  rail: boolean;
+  barRef: RefObject<HTMLDivElement | null>;
+  /** The CSS `top` that pins the bar under the shell's header. */
+  top: string;
+  back: ReactNode;
+  identity: ReactNode;
+  /** The current version's; null beside an older one. */
+  reviewStatus: ReactNode;
+  /** The files in the sheet below lg, handed what closes the sheet. */
+  fileTree: (onNavigate: () => void) => ReactNode;
+  slug: string;
+  issueNumber: number;
+  versions: SpecVersionInfo[];
+  version: number;
+  versionSearch: (version: number) => SpecSearch;
+  /** The version's push message as shown, or null. */
+  message: string | null;
+  view: SpecView;
+  onViewChange: (view: SpecView) => void;
+  /** Absent at v1, which has nothing before it to compare against. */
+  compare: null | {
+    comparing: boolean;
+    baseline: number | null;
+    baselineSearch: (baseline: number) => SpecSearch;
+    onToggle: () => void;
+  };
+  /** Absent at v1's rendered view, where there is nothing to fold. */
+  display: DisplayToggle | null;
+  /** Absent at v1. */
+  nav: ChangeNav | null;
+  commentFile: { disabled: boolean; onClick: () => void };
+  finish: { disabled: boolean; staged: number; onClick: () => void };
+}) {
+  const [filesOpen, setFilesOpen] = useState(false);
+  // Crossing lg puts the rail back beside the document; a sheet left open
+  // over it would hold a second copy of the same tree.
+  useEffect(() => {
+    if (rail) setFilesOpen(false);
+  }, [rail]);
+
+  const files = !rail && (
+    // No `aria-haspopup`: the bar reads it as a trigger of a surface of its
+    // own and keeps the button out of the ⋯ for good, at any width.
+    <ToolbarButton priority={4} onClick={() => setFilesOpen(true)}>
+      <FolderTreeIcon />
+      <ToolbarLabel>Files</ToolbarLabel>
+    </ToolbarButton>
+  );
+  const viewToggle = (
+    <SegmentedControl
+      aria-label="View"
+      value={view}
+      onValueChange={(next) => onViewChange(next as SpecView)}
+      priority={2}
+    >
+      <SegmentedControlItem value="rendered">Rendered</SegmentedControlItem>
+      <SegmentedControlItem value="source">Source</SegmentedControlItem>
+    </SegmentedControl>
+  );
+  const versionMenu = (
+    <SpecVersionMenu
+      slug={slug}
+      issueNumber={issueNumber}
+      versions={versions}
+      version={version}
+      priority={3}
+      searchFor={versionSearch}
+    />
+  );
+  const comparison = compare !== null && (
+    <ToolbarGroup
+      priority={2}
+      active={
+        !compare.comparing ||
+        (compare.baseline !== null && compare.baseline !== version - 1)
+      }
+    >
+      <OnOff value="compare" on={compare.comparing} onToggle={compare.onToggle}>
+        <GitCompareIcon />
+        <ToolbarLabel>Compare</ToolbarLabel>
+      </OnOff>
+      {compare.comparing && compare.baseline !== null && (
+        <SpecBaselineMenu
+          slug={slug}
+          issueNumber={issueNumber}
+          versions={versions}
+          version={version}
+          baseline={compare.baseline}
+          searchFor={compare.baselineSearch}
+        />
+      )}
+    </ToolbarGroup>
+  );
+  const displayToggle = display !== null && (
+    <OnOff
+      priority={1}
+      value={display.kind}
+      on={display.pressed}
+      disabled={display.kind === "fold" && display.disabled}
+      onToggle={display.onToggle}
+    >
+      {display.kind === "fold" ? <FoldVerticalIcon /> : <WrapTextIcon />}
+      <ToolbarLabel>{display.kind === "fold" ? "Fold" : "Wrap"}</ToolbarLabel>
+    </OnOff>
+  );
+  const changeNavigation = nav !== null && (
+    <ToolbarGroup priority="pin">
+      <ToolbarButton
+        aria-label={`Previous ${nav.unit}`}
+        aria-keyshortcuts="p"
+        shortcut="p"
+        disabled={nav.disabled}
+        onClick={() => nav.onStep(-1)}
+      >
+        <ArrowUpIcon />
+      </ToolbarButton>
+      <ChangeCount
+        measure={nav.measure}
+        contentRef={nav.contentRef}
+        fold={nav.fold}
+        stepped={nav.stepped}
+      />
+      <ToolbarButton
+        aria-label={`Next ${nav.unit}`}
+        aria-keyshortcuts="n"
+        shortcut="n"
+        disabled={nav.disabled}
+        onClick={() => nav.onStep(1)}
+      >
+        <ArrowDownIcon />
+      </ToolbarButton>
+    </ToolbarGroup>
+  );
+  const finishLabel =
+    finish.staged > 0
+      ? `Finish review (${finish.staged} staged)`
+      : "Finish review";
+  const finishContent = (
+    <>
+      Finish review
+      {/* T-190 reserved this box so staging the first draft would not widen
+          the button — at the cost of 24px of hollow beside `Finish review` on
+          every page with no drafts, which is every page most of the time.
+          T-200 takes the one-off shift. */}
+      {finish.staged > 0 && (
+        <span
+          aria-hidden
+          className="inline-flex min-w-6 justify-center rounded-full bg-primary-foreground/20 px-1 tabular-nums"
+        >
+          {finish.staged}
+        </span>
+      )}
+    </>
+  );
+
+  const sheet = !rail && (
+    <Sheet open={filesOpen} onOpenChange={setFilesOpen}>
+      <SheetContent side="left" aria-describedby={undefined}>
+        <SheetHeader>
+          <SheetTitle>Files</SheetTitle>
+        </SheetHeader>
+        <SheetBody>{fileTree(() => setFilesOpen(false))}</SheetBody>
+      </SheetContent>
+    </Sheet>
+  );
+
+  if (wide) {
+    return (
+      <>
+        <Pane
+          purpose="toolbar"
+          edge="bottom"
+          ref={barRef}
+          data-header-follow=""
+          style={{ top }}
+          className="sticky z-30 -mx-2 space-y-1 bg-background px-2 py-1.5"
+        >
+          {/* Who and what, then the actions. The title truncates rather than
+              push the actions around: nothing right of the gap moves, in any
+              state (T-190). `relative` so the gutter arrow past 1440px
+              measures from the text column (T-470). */}
+          <div className="relative flex min-h-8 items-center gap-2">
+            {back}
+            {identity}
+            {reviewStatus}
+            <span className="ml-auto" />
+            <Button
+              size="sm"
+              variant="outline"
+              className="shrink-0"
+              disabled={commentFile.disabled}
+              onClick={commentFile.onClick}
+            >
+              Comment file
+            </Button>
+            <Button
+              size="sm"
+              className="shrink-0"
+              disabled={finish.disabled}
+              aria-label={finishLabel}
+              onClick={finish.onClick}
+            >
+              {finishContent}
+            </Button>
+          </div>
+          <Toolbar aria-label="Spec" size="sm" pane={false} className="-mx-1">
+            {files}
+            {viewToggle}
+            {versionMenu}
+            {message !== null && (
+              // Its own width while it fits, rather than all the room the
+              // row has: Compare belongs beside the version it compares.
+              <ToolbarItem flex minWidth={0} className="flex-initial px-1">
+                <ToolbarItemText className="text-ui-sm text-muted-foreground">
+                  {message}
+                </ToolbarItemText>
+              </ToolbarItem>
+            )}
+            {comparison}
+            <ToolbarSpacer />
+            {displayToggle}
+            {changeNavigation}
+          </Toolbar>
+        </Pane>
+        {sheet}
+      </>
+    );
+  }
+
+  return (
+    <>
+      <Toolbar
+        ref={barRef}
+        aria-label="Spec"
+        edge="bottom"
+        data-header-follow=""
+        style={{ top }}
+        className="sticky z-30 -mx-2 bg-background px-1"
+      >
+        <ToolbarItem flex minWidth={TITLE_MIN_WIDTH} className="gap-2 px-1">
+          {back}
+          {identity}
+        </ToolbarItem>
+        {files}
+        {viewToggle}
+        {versionMenu}
+        {comparison}
+        {displayToggle}
+        <ToolbarButton
+          priority={1}
+          disabled={commentFile.disabled}
+          onClick={commentFile.onClick}
+        >
+          Comment file
+        </ToolbarButton>
+        {/* No spacer: the title takes the room the commands leave, and a
+            spacer beside it would split that room with it. */}
+        {changeNavigation}
+        <ToolbarOverflow />
+        <ToolbarButton
+          variant="default"
+          priority="pin"
+          disabled={finish.disabled}
+          aria-label={finishLabel}
+          onClick={finish.onClick}
+        >
+          {finishContent}
+        </ToolbarButton>
+      </Toolbar>
+      {sheet}
+    </>
+  );
+}
+
+/** Enough of the card's ref and title to tell which card this is. */
+const TITLE_MIN_WIDTH = 72;

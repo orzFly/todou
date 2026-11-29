@@ -27,7 +27,7 @@ import {
   AnnotatedMarkdown,
   type DisplayedAnnotation,
 } from "@/components/spec/annotated-markdown.tsx";
-import { SpecVersionMenuRow } from "@/components/spec/spec-version-picker.tsx";
+import { SpecVersionMenuRow } from "@/components/spec/spec-version-menu.tsx";
 import { CommentItem } from "@/components/timeline/comment-item.tsx";
 import { EventGroup } from "@/components/timeline/event-group.tsx";
 import { EventRow } from "@/components/timeline/event-row.tsx";

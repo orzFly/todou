@@ -1,10 +1,18 @@
+import { formatTimestamp } from "@orz/ui/components/timestamp";
+import { Toolbar } from "@orz/ui/components/toolbar";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import type { SpecVersionInfo, UserRef } from "@todou/shared";
-import { describe, expect, it } from "vitest";
-import { SpecBaselinePicker } from "../src/components/spec/spec-baseline-picker.tsx";
-import { SpecVersionPicker } from "../src/components/spec/spec-version-picker.tsx";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  SpecBaselineMenu,
+  SpecVersionMenu,
+} from "../src/components/spec/spec-version-menu.tsx";
 import { specSearchFor } from "../src/lib/spec-search.ts";
 import { renderWithProviders } from "./render.tsx";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 const AUTHOR: UserRef = {
   id: 1,
@@ -48,34 +56,41 @@ const WITHDRAWAL: NonNullable<SpecVersionInfo["withdrawal"]> = {
   reason: "Rework **scope** with @user and #123 [notes](https://example.test)",
 };
 
-function renderPicker(
-  props: Partial<Parameters<typeof SpecVersionPicker>[0]> = {},
+function renderMenu(
+  props: Partial<Parameters<typeof SpecVersionMenu>[0]> = {},
 ) {
   return renderWithProviders(
-    <SpecVersionPicker
-      slug="demo"
-      issueNumber={7}
-      versions={VERSIONS}
-      version={3}
-      searchFor={(target) =>
-        specSearchFor({
-          file: "design.md",
-          version: target,
-          baseline: null,
-          view: "rendered",
-        })
-      }
-      {...props}
-    />,
+    <Toolbar aria-label="Spec">
+      <SpecVersionMenu
+        slug="demo"
+        issueNumber={7}
+        versions={VERSIONS}
+        version={3}
+        searchFor={(target) =>
+          specSearchFor({
+            file: "design.md",
+            version: target,
+            baseline: null,
+            view: "rendered",
+          })
+        }
+        {...props}
+      />
+    </Toolbar>,
   );
 }
 
+// `hidden`: an open menu hides the rest of the page from the accessibility
+// tree, its own trigger included.
+const trigger = () =>
+  screen.getByRole("button", { name: /^Version v\d+$/, hidden: true });
+
 async function openMenu(
-  props?: Partial<Parameters<typeof SpecVersionPicker>[0]>,
+  props?: Partial<Parameters<typeof SpecVersionMenu>[0]>,
 ) {
-  const view = renderPicker(props);
-  const trigger = await view.findByRole("button");
-  fireEvent.pointerDown(trigger, { button: 0, pointerType: "mouse" });
+  const view = renderMenu(props);
+  await waitFor(() => expect(trigger()).toBeTruthy());
+  fireEvent.pointerDown(trigger(), { button: 0, pointerType: "mouse" });
   // The menu mounts in a portal, outside the render container.
   await waitFor(() => expect(screen.getByRole("menu")).toBeTruthy());
   return view;
@@ -87,25 +102,13 @@ const versionLinks = () =>
     .getAllByRole("menuitem")
     .filter((item) => /^v\d/.test(item.textContent ?? ""));
 
-describe("SpecVersionPicker (T-178)", () => {
-  it("shows the current version's message on the trigger", async () => {
-    const view = renderPicker();
-    const trigger = await view.findByRole("button");
-    expect(trigger.textContent).toContain("v3");
-    expect(trigger.textContent).toContain("plan v1: nine steps");
-    expect(trigger.getAttribute("title")).toBe("plan v1: nine steps");
-  });
-
-  it("sizes the version chip to its digits, keeping them tabular (T-194)", async () => {
-    // The chip only ever spells one version (T-192 moved the comparison to
-    // the baseline picker), so the min-width it used to carry was 20px of
-    // padding around `v1` and nothing else. tabular-nums stays: it is what
-    // keeps the digits column-aligned with the menu's chips.
-    const view = renderPicker({ version: 1 });
-    const chip = (await view.findByRole("button")).firstElementChild;
-    expect(chip?.textContent).toBe("v1");
-    expect(chip?.className).not.toContain("min-w-14");
-    expect(chip?.className).toContain("tabular-nums");
+describe("SpecVersionMenu (T-178, T-801)", () => {
+  it("names the version on screen, and leaves its message to the toolbar", async () => {
+    renderMenu();
+    await waitFor(() => expect(trigger()).toBeTruthy());
+    expect(trigger().textContent).toContain("v3");
+    expect(trigger().textContent).not.toContain("plan v1: nine steps");
+    expect(trigger().getAttribute("title")).toBeNull();
   });
 
   it("lists versions newest first with message, pusher and time", async () => {
@@ -120,11 +123,16 @@ describe("SpecVersionPicker (T-178)", () => {
     const oldest = items[2];
     expect(oldest?.textContent).toContain("first cut of the design");
     expect(oldest?.textContent).toContain("Bot One");
+    // As the timeline writes it: to the minute (T-756), the instant whole in
+    // the title.
     const stamp = oldest?.querySelector("time");
-    expect(stamp?.getAttribute("title")).toBe("2026-01-01T10:00:00Z");
-    expect(stamp?.textContent).toBe(
-      new Date("2026-01-01T10:00:00Z").toLocaleString(),
+    expect(new Date(stamp?.getAttribute("datetime") ?? "").toISOString()).toBe(
+      "2026-01-01T10:00:00.000Z",
     );
+    expect(stamp?.textContent).toBe(
+      formatTimestamp("2026-01-01T10:00:00Z", "datetime"),
+    );
+    expect(stamp?.textContent).not.toMatch(/\d:\d\d:\d\d/);
   });
 
   it("leaves the pusher's chip unlinked inside the menu item (T-391)", async () => {
@@ -135,8 +143,8 @@ describe("SpecVersionPicker (T-178)", () => {
     // nested in it is invalid content, and whichever of the two won the
     // click, one of them would be the wrong destination.
     expect(oldest.querySelectorAll('a[href^="/users/"]')).toHaveLength(0);
-    // The other half: without it, a picker that stopped rendering the chip
-    // at all would satisfy the line above.
+    // The other half: without it, a menu that stopped rendering the chip at
+    // all would satisfy the line above.
     expect(oldest.textContent).toContain("Bot One");
   });
 
@@ -144,6 +152,18 @@ describe("SpecVersionPicker (T-178)", () => {
     await openMenu();
     const items = versionLinks();
     expect(items[1]?.textContent).toContain("no message");
+  });
+
+  it("drops a message that only repeats the version's number (T-801)", async () => {
+    await openMenu({
+      versions: VERSIONS.map((v) =>
+        v.number === 2 ? { ...v, message: "v2" } : v,
+      ),
+    });
+    const [, second] = versionLinks();
+    // Read as "v2 v2" before; the number is all it said.
+    expect(second?.textContent).toContain("no message");
+    expect(second?.textContent).not.toMatch(/v2\s*v2/);
   });
 
   it("marks the version being viewed, and only it", async () => {
@@ -181,23 +201,22 @@ describe("SpecVersionPicker (T-178)", () => {
   });
 
   it("keeps withdrawal history on its version after a new submission", async () => {
-    const view = await openMenu({
+    await openMenu({
       versions: VERSIONS.map((v) =>
         v.number === 2 ? { ...v, withdrawal: WITHDRAWAL } : v,
       ),
     });
-    expect(
-      view.getByRole("button", { hidden: true }).textContent,
-    ).not.toContain("withdrawn");
+    expect(trigger().textContent).not.toContain("withdrawn");
     const [latest, withdrawn, oldest] = versionLinks();
     expect(latest?.textContent).not.toContain("withdrawn");
     expect(oldest?.textContent).not.toContain("withdrawn");
     expect(withdrawn?.textContent).toContain("Previously withdrawn by ");
     expect(withdrawn?.textContent).toContain("Alice");
     expect(withdrawn?.textContent).toContain(WITHDRAWAL.reason);
-    expect(
-      withdrawn?.querySelector(`time[datetime="${WITHDRAWAL.created_at}"]`),
-    ).not.toBeNull();
+    const stamp = [...(withdrawn?.querySelectorAll("time") ?? [])].at(-1);
+    expect(new Date(stamp?.getAttribute("datetime") ?? "").toISOString()).toBe(
+      new Date(WITHDRAWAL.created_at).toISOString(),
+    );
     expect(withdrawn?.querySelectorAll("a, strong, em")).toHaveLength(0);
     expect(withdrawn?.getAttribute("href")).toBe(
       "/projects/demo/issues/7/spec?file=design.md&v=2",
@@ -205,9 +224,7 @@ describe("SpecVersionPicker (T-178)", () => {
   });
 
   it("leaves a version's withdrawal to the menu, not the closed trigger", async () => {
-    // On a phone the extra words pushed the compare toggle onto a row of its
-    // own; the page's old-version badge already says this is not current.
-    const view = await openMenu({
+    await openMenu({
       version: 2,
       versions: VERSIONS.map((v) =>
         v.number === 2
@@ -215,30 +232,37 @@ describe("SpecVersionPicker (T-178)", () => {
           : v,
       ),
     });
-    const trigger = view.getByRole("button", { hidden: true });
-    expect(trigger.textContent).toContain("v2");
-    expect(trigger.textContent).not.toContain("withdrawn");
+    expect(trigger().textContent).toContain("v2");
+    expect(trigger().textContent).not.toContain("withdrawn");
     const [, withdrawn] = versionLinks();
     expect(withdrawn?.textContent).toContain("Previously withdrawn by ");
   });
+});
 
+describe("SpecBaselineMenu (T-200, T-801)", () => {
   it("retains a withdrawn baseline and its historical comparison destination", async () => {
-    const view = renderWithProviders(
-      <SpecBaselinePicker
-        slug="demo"
-        issueNumber={7}
-        version={3}
-        baseline={2}
-        versions={VERSIONS.map((v) =>
-          v.number === 2 ? { ...v, withdrawal: WITHDRAWAL } : v,
-        )}
-        searchFor={(baseline) => ({ v: 3, compare: baseline })}
-      />,
+    renderWithProviders(
+      <Toolbar aria-label="Spec">
+        <SpecBaselineMenu
+          slug="demo"
+          issueNumber={7}
+          version={3}
+          baseline={2}
+          versions={VERSIONS.map((v) =>
+            v.number === 2 ? { ...v, withdrawal: WITHDRAWAL } : v,
+          )}
+          searchFor={(baseline) => ({ v: 3, compare: baseline })}
+        />
+      </Toolbar>,
     );
-    const trigger = await view.findByRole("button");
-    fireEvent.pointerDown(trigger, { button: 0, pointerType: "mouse" });
+    const against = await screen.findByRole("button", { name: "Against v2" });
+    // No push message on the trigger: the version menu beside it says what
+    // the viewed version is, and this one only which it is read against.
+    expect(against.textContent).not.toContain("withdrawn");
+    fireEvent.pointerDown(against, { button: 0, pointerType: "mouse" });
     await waitFor(() => expect(screen.getByRole("menu")).toBeTruthy());
     const [withdrawn, oldest] = versionLinks();
+    expect(withdrawn?.textContent).toContain("previous");
     expect(withdrawn?.textContent).toContain("Previously withdrawn by ");
     expect(withdrawn?.textContent).toContain("Alice");
     expect(withdrawn?.textContent).toContain(WITHDRAWAL.reason);
@@ -247,5 +271,6 @@ describe("SpecVersionPicker (T-178)", () => {
       "/projects/demo/issues/7/spec?v=3&compare=2",
     );
     expect(oldest?.textContent).not.toContain("withdrawn");
+    expect(oldest?.textContent).not.toContain("previous");
   });
 });

@@ -43,6 +43,8 @@ afterEach(() => {
   // testing-library removes only the container it made, and the shell stub
   // stands beside it.
   for (const header of document.querySelectorAll("header")) header.remove();
+  // Back to happy-dom's own answer, which `pageHeight` shadows.
+  delete (document.documentElement as { scrollHeight?: number }).scrollHeight;
 });
 
 /**
@@ -57,6 +59,19 @@ function shellHeader(height = 57): void {
   header.getBoundingClientRect = () =>
     ({ height, top: 0, bottom: height }) as DOMRect;
   document.body.append(header);
+}
+
+/**
+ * How tall the document is. happy-dom lays nothing out and answers 0, which
+ * reads as a page already at its bottom with every stop out of reach; the
+ * page's ↓ walks those one by one without scrolling (T-801). Every case gets
+ * a long page unless it is about the bottom.
+ */
+function pageHeight(height: number): void {
+  Object.defineProperty(document.documentElement, "scrollHeight", {
+    configurable: true,
+    get: () => height,
+  });
 }
 
 const AUTHOR = {
@@ -123,34 +138,47 @@ const ISSUE = {
   moves: [],
 } satisfies Issue;
 
-function mockSpec(detail: RefPlacement = "before") {
+type SpecOptions = {
+  detail?: RefPlacement;
+  /** The newest version; 1 is a spec with nothing before or after it. */
+  current?: 1 | 2;
+  /** Each version's push message, by number; `v<n>` unless given. */
+  messages?: Record<number, string | null>;
+};
+
+function mockSpec({
+  detail = "before",
+  current = 2,
+  messages = {},
+}: SpecOptions = {}) {
   // The identity reads the card and the reader's ref-placement preference
   // (T-407). Both are real requests; unmocked they ride the offline guard.
   vi.spyOn(api, "getIssue").mockResolvedValue(ISSUE);
   vi.spyOn(api, "getMyPrefs").mockResolvedValue(
     MePrefs.parse({ ref_placement_detail: detail }),
   );
+  const numbers = current === 1 ? [1] : [1, 2];
   const info: SpecInfo = {
-    current_version: 2,
-    current_version_cursor: "c2",
+    current_version: current,
+    current_version_cursor: `c${current}`,
     review_status: "unreviewed",
     unresolved_comments: 0,
     unresolved_carried_comments: 0,
-    files: Object.entries(BODIES[2] ?? {}).map(([path, body]) => ({
+    files: Object.entries(BODIES[current] ?? {}).map(([path, body]) => ({
       path,
       size: body.length,
     })),
-    versions: [1, 2].map((number) => ({
+    versions: numbers.map((number) => ({
       number,
       author: AUTHOR,
-      message: `v${number}`,
+      message: number in messages ? (messages[number] ?? null) : `v${number}`,
       created_at: `2026-01-0${number}T00:00:00Z`,
     })),
   };
   vi.spyOn(api, "getSpec").mockResolvedValue(info);
   vi.spyOn(api, "getSpecFiles").mockImplementation(
     (_slug, _number, version): Promise<SpecFiles> => {
-      const v = version ?? 2;
+      const v = version ?? current;
       return Promise.resolve({
         version: v,
         files: Object.entries(BODIES[v] ?? {}).map(([path, body]) => ({
@@ -161,7 +189,7 @@ function mockSpec(detail: RefPlacement = "before") {
       });
     },
   );
-  const comments: SpecComments = { current_version: 2, items: [] };
+  const comments: SpecComments = { current_version: current, items: [] };
   vi.spyOn(api, "getSpecComments").mockResolvedValue(comments);
   // The prefix carries no separator of its own — `refToken` adds the dash —
   // so this project spells its first card `T-1`.
@@ -214,37 +242,82 @@ function renderSpecView(search: string) {
 }
 
 /** The toolbar, once its data has landed. */
-async function toolbar(search: string, detail?: RefPlacement) {
-  mockSpec(detail);
+async function toolbar(search: string, options?: SpecOptions) {
+  pageHeight(5000);
+  mockSpec(options);
   const view = renderSpecView(search);
   await view.findByRole("button", { name: /finish review/i });
-  // The baseline snapshot decides several slots' state; wait for it rather
-  // than assert against the moment before it arrives.
-  await waitFor(() =>
-    expect(api.getSpecFiles).toHaveBeenCalledWith("demo", 1, 1),
-  );
+  await view.findByText(TITLE);
+  // The baseline snapshot decides several controls' state; wait for it
+  // rather than assert against the moment before it arrives.
+  if ((options?.current ?? 2) > 1) {
+    await waitFor(() =>
+      expect(api.getSpecFiles).toHaveBeenCalledWith("demo", 1, 1),
+    );
+  }
   return view;
 }
 
-const slotNames = (view: { container: HTMLElement }) =>
-  [...view.container.querySelectorAll("[data-toolbar-slot]")].map(
-    (el) => el.getAttribute("data-toolbar-slot") ?? "",
-  );
+type View = Awaited<ReturnType<typeof toolbar>>;
 
-const jumpButtons = (view: ReturnType<typeof renderSpecView>) => ({
-  prev: view.getByRole("button", { name: /^previous / }),
-  next: view.getByRole("button", { name: /^next / }),
+/**
+ * Every control the toolbar may draw, found the way a reader finds it: by
+ * role and name, the counter by its test id.
+ */
+const PROBES: [name: string, find: (view: View) => Element | null][] = [
+  ["back", (v) => v.queryByRole("link", { name: /^Back to/ })],
+  ["title", (v) => v.queryByText(TITLE)],
+  ["status", (v) => v.queryByText("awaiting review")],
+  ["comment-file", (v) => v.queryByRole("button", { name: "Comment file" })],
+  ["finish", (v) => v.queryByRole("button", { name: /^Finish review/ })],
+  ["files", (v) => v.queryByRole("button", { name: "Files" })],
+  ["rendered", (v) => v.queryByRole("button", { name: "Rendered" })],
+  ["source", (v) => v.queryByRole("button", { name: "Source" })],
+  ["version", (v) => v.queryByRole("button", { name: /^Version v\d/ })],
+  ["compare", (v) => v.queryByRole("button", { name: "Compare" })],
+  ["against", (v) => v.queryByRole("button", { name: /^Against v\d/ })],
+  ["fold", (v) => v.queryByRole("button", { name: "Fold" })],
+  ["wrap", (v) => v.queryByRole("button", { name: "Wrap" })],
+  ["prev", (v) => v.queryByRole("button", { name: /^Previous / })],
+  ["count", (v) => countOf(v)],
+  ["next", (v) => v.queryByRole("button", { name: /^Next / })],
+];
+
+/** The controls on screen, in document order. */
+function controls(view: View): string[] {
+  const found = PROBES.flatMap(([name, find]) => {
+    const el = find(view);
+    return el === null ? [] : [{ name, el }];
+  });
+  found.sort((a, b) =>
+    a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_FOLLOWING
+      ? -1
+      : 1,
+  );
+  return found.map((entry) => entry.name);
+}
+
+const button = (view: View, name: string | RegExp) =>
+  view.getByRole("button", { name });
+
+const isDisabled = (el: Element) => el.hasAttribute("disabled");
+
+const compareToggle = (view: View) => button(view, "Compare");
+
+const jumpButtons = (view: View) => ({
+  prev: button(view, /^Previous /),
+  next: button(view, /^Next /),
 });
 
-const countSlot = (view: { container: HTMLElement }) =>
-  view.container.querySelector('[data-toolbar-slot="change-count"]');
+const countOf = (view: { container: HTMLElement }) =>
+  view.container.querySelector('[data-testid="change-count"]');
 
 /** The stops source-diff mode steps over, as `stopsIn` selects them. */
 const FILE_DIFF_SELECTOR = "[data-file-diff]";
 
 /**
  * Place the stops and let the counter re-measure. happy-dom lays nothing out,
- * so every rect is zero until a test says otherwise. Both modes now compare
+ * so every rect is zero until a test says otherwise. Both modes compare
  * resting scroll positions against the current one, which is 0 here: a stop is
  * behind the reader once it would come to rest at or above the page top. The
  * strip it rests in is 65px down — the 57px shell header plus 8px of breathing
@@ -263,74 +336,115 @@ function stubTops(
   fireEvent.scroll(window);
 }
 
+/**
+ * `useMediaQuery` reads its snapshot during render and happy-dom fires no
+ * change event for a resize, so a width has to be set before the mount.
+ */
+const setViewportWidth = (width: number) =>
+  (
+    window as unknown as {
+      happyDOM: { setViewport: (viewport: { width: number }) => void };
+    }
+  ).happyDOM.setViewport({ width });
+
+/** Renders at `width`, and puts happy-dom back at its 1024 afterwards. */
+async function toolbarAt(width: number, search: string) {
+  setViewportWidth(width);
+  onTestFinished(() => setViewportWidth(1024));
+  return toolbar(search);
+}
+
 /** The columns of the T-190 state matrix, as T-192 re-cut them. */
-const STATES: [label: string, search: string][] = [
-  ["R2 · modified file", "?v=2&file=design.md"],
-  ["RN · new file", "?v=2&file=fresh.md"],
-  ["RU · untouched file", "?v=2&file=stable.md"],
-  ["C · source diff", "?v=2&compare=1"],
+const STATES: [label: string, search: string, display: string][] = [
+  ["R2 · modified file", "?v=2&file=design.md", "fold"],
+  ["RN · new file", "?v=2&file=fresh.md", "fold"],
+  ["RU · untouched file", "?v=2&file=stable.md", "fold"],
+  ["C · source diff", "?v=2&compare=1", "wrap"],
 ];
 
-// Anchored on both ends: the baseline trigger's label also opens with
-// "comparing against vN", and ↑↓ explain themselves with "Turn comparing on".
-const TOGGLE_LABEL = /^turn comparing on$|turn comparing off$|^compare —/i;
-const compareToggle = (view: ReturnType<typeof renderSpecView>) =>
-  view.getByRole("button", { name: TOGGLE_LABEL });
-
-const SLOTS_COMPARING = [
-  "back",
-  "title",
-  "review-status",
-  "comment-file",
-  "finish-review",
-  "view-toggle",
+/** The second row's controls, comparing, at 1024 and up. */
+const ROW_B = (display: string) => [
+  "rendered",
+  "source",
   "version",
   "compare",
-  "baseline",
-  "display-toggle",
-  "prev-change",
-  "change-count",
-  "next-change",
+  "against",
+  display,
+  "prev",
+  "count",
+  "next",
 ];
 
-const SLOTS_PLAIN = SLOTS_COMPARING.filter((name) => name !== "baseline");
+const ROW_A = ["back", "title", "status", "comment-file", "finish"];
 
-describe("spec toolbar fixed slots (T-190)", () => {
-  it("renders the same slots in every state that compares", async () => {
-    const seen: string[][] = [];
-    for (const [, search] of STATES) {
+describe("the spec toolbar's controls (T-190, T-801)", () => {
+  it.each(STATES)(
+    "draws the same controls in every state that compares: %s",
+    async (_label, search, display) => {
+      // Every column of the matrix, including the two the old toolbar
+      // unmounted controls for: switching file or entering compare mode.
       const view = await toolbar(search);
-      seen.push(slotNames(view));
-      view.unmount();
-      vi.restoreAllMocks();
-    }
-    // Every column of the matrix, including the two the old toolbar
-    // unmounted controls for: switching file or entering compare mode.
-    for (const names of seen) expect(names).toEqual(SLOTS_COMPARING);
-  });
+      expect(controls(view)).toEqual([...ROW_A, ...ROW_B(display)]);
+    },
+  );
 
-  it("drops the baseline slot alone when comparing goes off (T-200)", async () => {
-    // The one exception to "every slot in every state": there is no baseline
-    // to disable a picker against, and a hollow box mid-range reads worse
-    // than a shorter range. Everything else keeps its place.
+  it("drops the baseline alone when comparing goes off (T-200)", async () => {
+    // There is no baseline to disable a menu against, and a hollow box
+    // mid-range reads worse than a shorter range. Everything else keeps its
+    // place.
     const view = await toolbar("?v=2&file=design.md");
     fireEvent.click(compareToggle(view));
-    await waitFor(() => expect(slotNames(view)).toEqual(SLOTS_PLAIN));
+    await waitFor(() =>
+      expect(controls(view)).toEqual([
+        ...ROW_A,
+        ...ROW_B("fold").filter((name) => name !== "against"),
+      ]),
+    );
     expect(view.router.state.location.search).toEqual({
       v: 2,
       file: "design.md",
     });
   });
 
-  it("has no baseline slot at v1 either, and disables the toggle there", async () => {
-    const view = await toolbar("?v=1");
-    // v1 is also an older version here, and the status is the current one's.
-    expect(slotNames(view)).toEqual(
-      SLOTS_PLAIN.filter((name) => name !== "review-status"),
+  it("draws nothing that compares at v1, a later version or not (T-801)", async () => {
+    // v1 has nothing before it, so Compare, the baseline, Fold, ↑↓ and the
+    // counter could never become usable there. v1 is also an older version
+    // here, and the status is the current one's.
+    const older = await toolbar("?v=1&file=design.md");
+    expect(controls(older)).toEqual([
+      "back",
+      "title",
+      "comment-file",
+      "finish",
+      "rendered",
+      "source",
+      "version",
+    ]);
+    older.unmount();
+    vi.restoreAllMocks();
+
+    const only = await toolbar("?v=1&file=design.md", { current: 1 });
+    expect(controls(only)).toEqual([
+      "back",
+      "title",
+      "status",
+      "comment-file",
+      "finish",
+      "rendered",
+      "source",
+      "version",
+    ]);
+  });
+
+  it("keeps Wrap at v1, where the source view still has lines to wrap", async () => {
+    const view = await toolbar("?v=1&file=design.md", { current: 1 });
+    fireEvent.click(button(view, "Source"));
+    await waitFor(() =>
+      expect(button(view, "Source").getAttribute("aria-pressed")).toBe("true"),
     );
-    const toggle = compareToggle(view);
-    expect(toggle.hasAttribute("disabled")).toBe(true);
-    expect(toggle.getAttribute("aria-label")).toContain("no earlier version");
+    expect(controls(view)).toContain("wrap");
+    expect(controls(view)).not.toContain("compare");
+    expect(controls(view)).not.toContain("prev");
   });
 
   it("presses the compare toggle in and out (T-200)", async () => {
@@ -350,25 +464,55 @@ describe("spec toolbar fixed slots (T-190)", () => {
     // T-190 reserved the box to hold the button still; the hollow it left on
     // every draftless page is what the card was opened about.
     const view = await toolbar("?v=2&file=design.md");
-    const button = view.container.querySelector(
-      '[data-toolbar-slot="finish-review"]',
-    );
-    expect(button?.textContent).toBe("Finish review");
-    expect(button?.querySelector(".tabular-nums")).toBeNull();
+    const finish = button(view, /^Finish review/);
+    expect(finish.textContent).toBe("Finish review");
+    expect(finish.querySelector(".tabular-nums")).toBeNull();
+  });
+
+  it("disables Finish review on an older version, and drops the status there", async () => {
+    // The status is the current version's: beside an older one it would read
+    // as that version's own. Comment file still works, on what is on screen.
+    const view = await toolbar("?v=1&file=design.md");
+    expect(isDisabled(button(view, /^Finish review/))).toBe(true);
+    expect(view.queryByText("awaiting review")).toBeNull();
+    expect(isDisabled(button(view, "Comment file"))).toBe(false);
+  });
+
+  it("names the version on its menu, and its push message only when it says more", async () => {
+    // "v2" as v2's message read "v2 v2" beside the number it repeats.
+    const plain = await toolbar("?v=2&file=design.md");
+    expect(button(plain, /^Version/).textContent).toContain("v2");
+    expect(
+      within(plain.getByRole("toolbar", { name: "Spec" })).queryByText("v2", {
+        exact: true,
+        selector: "[data-slot=toolbar-item-text]",
+      }),
+    ).toBeNull();
+    plain.unmount();
+    vi.restoreAllMocks();
+
+    const said = await toolbar("?v=2&file=design.md", {
+      messages: { 2: "plan v1: nine steps" },
+    });
+    expect(
+      within(said.getByRole("toolbar", { name: "Spec" })).getByText(
+        "plan v1: nine steps",
+      ),
+    ).toBeTruthy();
   });
 
   it("offers no way back into comparing from the baseline menu", async () => {
     // The toggle is the only entry point, so the menu only answers "against
     // which version" (T-200).
     const view = await toolbar("?v=2&file=design.md");
-    const trigger = view.getByRole("button", {
-      name: /pick another baseline/i,
+    fireEvent.pointerDown(button(view, /^Against v1/), {
+      button: 0,
+      pointerType: "mouse",
     });
-    fireEvent.pointerDown(trigger, { button: 0, pointerType: "mouse" });
     await waitFor(() => expect(screen.getByRole("menu")).toBeTruthy());
     expect(screen.queryByText(/no baseline/i)).toBeNull();
     expect(screen.queryAllByRole("menuitemradio")).toHaveLength(0);
-    // Every baseline has a URL of its own now, so the entries are links.
+    // Every baseline has a URL of its own, so the entries are links.
     const entries = screen.getAllByRole("menuitem");
     expect(entries).toHaveLength(1);
     expect(entries[0]?.getAttribute("href")).toBe(
@@ -376,197 +520,124 @@ describe("spec toolbar fixed slots (T-190)", () => {
     );
   });
 
-  it("disables ↑↓ at v1 rather than dropping them", async () => {
-    const view = await toolbar("?v=1");
-    const { prev, next } = jumpButtons(view);
-    expect(prev.hasAttribute("disabled")).toBe(true);
-    expect(next.hasAttribute("disabled")).toBe(true);
-    expect(prev.getAttribute("aria-label")).toContain("first version");
+  it("switches to the source while comparing by its own address", async () => {
+    // A comparison is shareable, so the presentation it is drawn in is part
+    // of its URL; the baseline comes along.
+    const view = await toolbar("?v=2&file=design.md");
+    expect(button(view, "Rendered").getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(button(view, "Source"));
+    await waitFor(() =>
+      expect(view.router.state.location.search).toEqual({
+        file: "design.md",
+        v: 2,
+        compare: 1,
+      }),
+    );
+    expect(button(view, "Source").getAttribute("aria-pressed")).toBe("true");
   });
 
   it("steps changes on a modified file, and stops when comparing goes off", async () => {
     const view = await toolbar("?v=2&file=design.md");
-    expect(jumpButtons(view).next.hasAttribute("disabled")).toBe(false);
+    expect(isDisabled(jumpButtons(view).next)).toBe(false);
     fireEvent.click(compareToggle(view));
-    await waitFor(() =>
-      expect(jumpButtons(view).next.hasAttribute("disabled")).toBe(true),
-    );
-    expect(jumpButtons(view).next.getAttribute("aria-label")).toContain(
-      "Turn comparing on",
-    );
+    await waitFor(() => expect(isDisabled(jumpButtons(view).next)).toBe(true));
+    expect(isDisabled(jumpButtons(view).prev)).toBe(true);
   });
 
-  it("sizes row B's controls to their content, at one shared height (T-194)", async () => {
-    // Geometry is a browser measurement and happy-dom lays nothing out, so
-    // what a suite can hold is the declaration behind it. These three widths
-    // bought stillness with hollow boxes — 61px of it in the display slot —
-    // and T-194 traded them back.
-    const view = await toolbar("?v=2&file=design.md");
-    const cls = (selector: string) =>
-      view.container.querySelector(selector)?.className ?? "";
-    expect(cls('[data-toolbar-slot="version"]')).not.toContain("lg:w-80");
-    expect(cls('[data-toolbar-slot="baseline"] button')).not.toContain(
-      "min-w-32",
-    );
-    expect(cls('[data-toolbar-slot="view-toggle"] fieldset')).not.toContain(
-      "w-36",
-    );
-    // The version trigger's own cap moved onto the message span, because the
-    // baseline's cap is computed from whatever this one measures out to
-    // (T-200) — and a button-level cap would hide that measurement.
-    expect(cls('[data-toolbar-slot="version"] button')).not.toContain(
-      "max-w-80",
-    );
-    expect(cls('[data-linked-msg="version"]')).toContain(
-      "max-w-[var(--spec-vmsg-max,20rem)]",
-    );
-    expect(cls('[data-linked-msg="baseline"]')).toContain(
-      "max-w-[var(--spec-bmsg-max,8rem)]",
-    );
-    // One height across the row, or the pills line up on nothing: their
-    // natural heights are 22, 28 and 30px.
-    expect(cls('[data-toolbar-slot="version"] button')).toContain("h-7");
-    expect(cls('[data-toolbar-slot="baseline"] button')).toContain("h-7");
-    expect(cls('[data-toolbar-slot="compare"] button')).toContain("h-7");
-    expect(cls('[data-toolbar-slot="view-toggle"] fieldset')).toContain("h-7");
-    expect(cls('[data-toolbar-slot="display-toggle"] > *')).toContain("h-7");
-  });
-
-  it("keeps row A on one line from lg up, where the title can shrink (T-206)", async () => {
-    // Line breaking runs before flex shrinking and measures each item
-    // unshrunk, so with `flex-wrap` on at lg the row met a long title by
-    // pushing Finish review onto a second line — and the title, having caused
-    // no overflow, never truncated. Same reason as T-194 above for asserting
-    // the declaration: happy-dom lays nothing out.
-    const view = await toolbar("?v=2&file=design.md");
-    const cls = (selector: string) =>
-      view.container.querySelector(selector)?.className ?? "";
-    const rowA = view.container.querySelector(
-      '[data-toolbar-slot="back"]',
-    )?.parentElement;
-    expect(rowA?.className).not.toMatch(/(^|\s)flex-wrap\b/);
-    expect(slot(view, "finish-review")?.parentElement).toBe(rowA);
-    // The ellipsis needs both halves, and neither may become a fixed width
-    // (T-194) or a grown flex child, which would strand the review badge.
-    expect(cls('[data-toolbar-slot="title"]')).toContain("min-w-0");
-    expect(cls('[data-toolbar-slot="title"]')).toContain("truncate");
-    expect(cls('[data-toolbar-slot="title"]')).not.toMatch(/\bflex-1\b|basis-/);
-    expect(cls('[data-toolbar-slot="title"]')).not.toMatch(/(^|\s)(w-|max-w-)/);
-    // And it has to be able to shrink at all. With the row not wrapping, a
-    // `shrink-0` identity meets a long title by pushing the row past the
-    // viewport instead of truncating — the overflow T-206 removed, back
-    // through the one item that is allowed to give.
-    expect(cls('[data-toolbar-slot="title"]')).not.toMatch(/(^|\s)shrink-0\b/);
-  });
-
-  it("shows fold on the rendered views and wrap on the source ones", async () => {
+  it("shows Fold on the rendered views and Wrap on the source ones", async () => {
     // The display slot used to hold a permanently disabled `wrap` on every
     // rendered view — a button that could never be pressed (T-222).
     const view = await toolbar("?v=2&file=design.md");
-    const fold = view.getByRole("button", { name: /^fold/ });
-    expect(fold.hasAttribute("disabled")).toBe(false);
+    const fold = button(view, "Fold");
+    expect(isDisabled(fold)).toBe(false);
     expect(fold.getAttribute("aria-pressed")).toBe("true");
-    expect(view.queryByRole("button", { name: /^wrap/ })).toBeNull();
+    expect(view.queryByRole("button", { name: "Wrap" })).toBeNull();
     view.unmount();
     vi.restoreAllMocks();
 
     const untouched = await toolbar("?v=2&file=stable.md");
-    const disabled = untouched.getByRole("button", { name: /^fold/ });
-    expect(disabled.hasAttribute("disabled")).toBe(true);
-    expect(disabled.getAttribute("aria-label")).toContain("Nothing changed");
+    expect(isDisabled(button(untouched, "Fold"))).toBe(true);
     untouched.unmount();
     vi.restoreAllMocks();
 
+    // A new file has nothing marked to fold around; the old "new in v2" pill
+    // is gone, the rail's A says it (T-801).
     const fresh = await toolbar("?v=2&file=fresh.md");
-    expect(fresh.getByText("new in v2")).toBeTruthy();
-    expect(fresh.queryByRole("button", { name: /^fold/ })).toBeNull();
-    expect(fresh.queryByRole("button", { name: /^wrap/ })).toBeNull();
+    expect(fresh.queryByText("new in v2")).toBeNull();
+    expect(isDisabled(button(fresh, "Fold"))).toBe(true);
+    expect(fresh.queryByRole("button", { name: "Wrap" })).toBeNull();
     fresh.unmount();
     vi.restoreAllMocks();
 
     const source = await toolbar("?v=2&compare=1");
-    expect(
-      source.getByRole("button", { name: /^wrap/ }).hasAttribute("disabled"),
-    ).toBe(false);
-    expect(source.queryByRole("button", { name: /^fold/ })).toBeNull();
+    expect(isDisabled(button(source, "Wrap"))).toBe(false);
+    expect(source.queryByRole("button", { name: "Fold" })).toBeNull();
   });
 
-  it("turns fold off, remembers it, and refuses it with comparing off", async () => {
+  it("turns Fold off, remembers it, and refuses it with comparing off", async () => {
     const view = await toolbar("?v=2&file=design.md");
-    fireEvent.click(view.getByRole("button", { name: /^fold/ }));
+    fireEvent.click(button(view, "Fold"));
     await waitFor(() =>
-      expect(
-        view
-          .getByRole("button", { name: /^fold/ })
-          .getAttribute("aria-pressed"),
-      ).toBe("false"),
+      expect(button(view, "Fold").getAttribute("aria-pressed")).toBe("false"),
     );
     expect(localStorage.getItem("todou-spec-fold")).toBe("off");
 
     fireEvent.click(compareToggle(view));
-    await waitFor(() =>
-      expect(
-        view.getByRole("button", { name: /^fold/ }).hasAttribute("disabled"),
-      ).toBe(true),
-    );
-    expect(
-      view.getByRole("button", { name: /^fold/ }).getAttribute("aria-label"),
-    ).toContain("Turn comparing on");
+    await waitFor(() => expect(isDisabled(button(view, "Fold"))).toBe(true));
   });
 
-  it("opens with fold off when storage says so", async () => {
+  it("opens with Fold off when storage says so", async () => {
     localStorage.setItem("todou-spec-fold", "off");
     const view = await toolbar("?v=2&file=design.md");
-    expect(
-      view.getByRole("button", { name: /^fold/ }).getAttribute("aria-pressed"),
-    ).toBe("false");
+    expect(button(view, "Fold").getAttribute("aria-pressed")).toBe("false");
   });
 
   it("keeps ↑↓ usable on a file that is new in this version", async () => {
     // The named bug: `new in v2` used to unmount the buttons outright, so
     // there was no way to step off a brand-new file.
     const view = await toolbar("?v=2&file=fresh.md");
-    expect(view.getByText("new in v2")).toBeTruthy();
     const { prev, next } = jumpButtons(view);
-    expect(next.hasAttribute("disabled")).toBe(false);
-    expect(prev.getAttribute("aria-label")).toBe("previous changed file");
+    expect(isDisabled(next)).toBe(false);
+    expect(prev.getAttribute("aria-label")).toBe("Previous changed file");
+    expect(next.getAttribute("aria-label")).toBe("Next changed file");
   });
 
   it("steps whole file diffs in source-diff mode", async () => {
     const view = await toolbar("?v=2&compare=1");
     const { prev, next } = jumpButtons(view);
-    expect(next.hasAttribute("disabled")).toBe(false);
-    expect(prev.getAttribute("aria-label")).toBe("previous file diff");
+    expect(isDisabled(next)).toBe(false);
+    expect(prev.getAttribute("aria-label")).toBe("Previous file diff");
     expect(view.container.querySelectorAll("[data-file-diff]")).toHaveLength(2);
   });
 
   it("counts the change ↓ would step to (T-224)", async () => {
     const view = await toolbar("?v=2&file=design.md");
-    await waitFor(() => expect(countSlot(view)?.textContent).toBe("3/3"));
+    await waitFor(() => expect(countOf(view)?.textContent).toBe("3/3"));
 
     // Every block below the pivot: ↓ lands on the first, so the reader is on
     // none of them yet.
     stubTops(view, [500, 700, 900]);
-    await waitFor(() => expect(countSlot(view)?.textContent).toBe("0/3"));
+    await waitFor(() => expect(countOf(view)?.textContent).toBe("0/3"));
 
     stubTops(view, [100, 500, 900]);
-    await waitFor(() => expect(countSlot(view)?.textContent).toBe("1/3"));
+    await waitFor(() => expect(countOf(view)?.textContent).toBe("1/3"));
 
     stubTops(view, [-100, 200, 900]);
-    await waitFor(() => expect(countSlot(view)?.textContent).toBe("2/3"));
-    expect(countSlot(view)?.getAttribute("title")).toBe("change 2 of 3");
+    await waitFor(() => expect(countOf(view)?.textContent).toBe("2/3"));
   });
 
   it("takes the total from the DOM, not from the changed ranges (T-224)", async () => {
     // T-223 turns a replaced image into a stop of its own, and any count
     // derived from the ranges would keep saying 3 while ↓ visits four.
     const view = await toolbar("?v=2&file=design.md");
-    await waitFor(() => expect(countSlot(view)?.textContent).toBe("3/3"));
+    await waitFor(() => expect(countOf(view)?.textContent).toBe("3/3"));
     const extra = document.createElement("p");
     extra.className = "spec-ins-block";
-    view.container.querySelector("main")?.append(extra);
+    view.container
+      .querySelector('[data-testid="annotated-markdown"]')
+      ?.append(extra);
     stubTops(view, [100, 500, 900, 950]);
-    await waitFor(() => expect(countSlot(view)?.textContent).toBe("1/4"));
+    await waitFor(() => expect(countOf(view)?.textContent).toBe("1/4"));
   });
 
   it("counts a mark nested in another mark as one stop (T-223, T-224)", async () => {
@@ -575,7 +646,7 @@ describe("spec toolbar fixed slots (T-190)", () => {
     // in, it would stop the reader twice within one paragraph and inflate the
     // total against what the reader can see.
     const view = await toolbar("?v=2&file=design.md");
-    await waitFor(() => expect(countSlot(view)?.textContent).toBe("3/3"));
+    await waitFor(() => expect(countOf(view)?.textContent).toBe("3/3"));
     const blocks = view.container.querySelectorAll("p.spec-changed");
     const host = blocks[blocks.length - 1];
     if (host === undefined) throw new Error("no changed block to nest inside");
@@ -583,53 +654,42 @@ describe("spec toolbar fixed slots (T-190)", () => {
     nested.className = "spec-ins-block";
     host.append(nested);
     stubTops(view, [100, 500, 900]);
-    await waitFor(() => expect(countSlot(view)?.textContent).toBe("1/3"));
+    await waitFor(() => expect(countOf(view)?.textContent).toBe("1/3"));
   });
 
   it("counts files where ↑↓ step over files (T-224)", async () => {
     const view = await toolbar("?v=2&file=stable.md");
     // stable.md is not one of the two changed files, so ↓ goes to the first.
-    await waitFor(() => expect(countSlot(view)?.textContent).toBe("0/2"));
-    expect(countSlot(view)?.getAttribute("title")).toBe("changed file 0 of 2");
+    await waitFor(() => expect(countOf(view)?.textContent).toBe("0/2"));
   });
 
   it("counts whole file diffs, and steps over them by their tops (T-224)", async () => {
     const view = await toolbar("?v=2&compare=1");
     // Both rects are zero here, which reads as a reader who has passed both
     // diffs. Only the total says anything until the tops are placed (T-237).
-    await waitFor(() => expect(countSlot(view)?.textContent).toBe("2/2"));
+    await waitFor(() => expect(countOf(view)?.textContent).toBe("2/2"));
 
     stubTops(view, [40, 500], FILE_DIFF_SELECTOR);
-    await waitFor(() => expect(countSlot(view)?.textContent).toBe("1/2"));
-    expect(countSlot(view)?.getAttribute("title")).toBe("file diff 1 of 2");
+    await waitFor(() => expect(countOf(view)?.textContent).toBe("1/2"));
 
     stubTops(view, [500, 900], FILE_DIFF_SELECTOR);
-    await waitFor(() => expect(countSlot(view)?.textContent).toBe("0/2"));
+    await waitFor(() => expect(countOf(view)?.textContent).toBe("0/2"));
 
     stubTops(view, [-100, -50], FILE_DIFF_SELECTOR);
-    await waitFor(() => expect(countSlot(view)?.textContent).toBe("2/2"));
+    await waitFor(() => expect(countOf(view)?.textContent).toBe("2/2"));
   });
 
-  it("shows the arrows' own reason where there is nothing to count (T-224)", async () => {
-    const view = await toolbar("?v=1");
-    expect(countSlot(view)?.textContent).toBe("–");
-    expect(countSlot(view)?.getAttribute("title")).toContain("first version");
-    view.unmount();
-    vi.restoreAllMocks();
-
-    const comparing = await toolbar("?v=2&file=design.md");
-    fireEvent.click(compareToggle(comparing));
-    await waitFor(() => expect(countSlot(comparing)?.textContent).toBe("–"));
-    expect(countSlot(comparing)?.getAttribute("title")).toContain(
-      "Turn comparing on",
-    );
+  it("shows a dash where there is nothing to count (T-224)", async () => {
+    const view = await toolbar("?v=2&file=design.md");
+    fireEvent.click(compareToggle(view));
+    await waitFor(() => expect(countOf(view)?.textContent).toBe("–"));
   });
 
   it("holds the change n lands on while the page goes on loading (T-527)", async () => {
     vi.stubGlobal("ResizeObserver", FakeResizeObserver);
     const view = await toolbar("?v=2&file=design.md");
     stubTops(view, [500, 700, 900]);
-    await waitFor(() => expect(countSlot(view)?.textContent).toBe("0/3"));
+    await waitFor(() => expect(countOf(view)?.textContent).toBe("0/3"));
     const reveals: { el: Element; behavior?: ScrollBehavior }[] = [];
     vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (
       this: Element,
@@ -711,7 +771,7 @@ describe("spec toolbar fixed slots (T-190)", () => {
     const input = document.createElement("input");
     document.body.append(input);
     fireEvent.keyDown(input, { key: "n" });
-    await waitFor(() => expect(countSlot(view)?.textContent).toBe("0/2"));
+    await waitFor(() => expect(countOf(view)?.textContent).toBe("0/2"));
     expect(view.router.state.location.search).toMatchObject({
       file: "stable.md",
     });
@@ -722,23 +782,49 @@ describe("spec toolbar fixed slots (T-190)", () => {
     // Radix runs its own typeahead over the same letters, and the reader who
     // opened the dialog is not asking the page behind it to scroll.
     const view = await toolbar("?v=2&file=stable.md");
-    fireEvent.click(view.getByRole("button", { name: /finish review/i }));
+    fireEvent.click(button(view, /^Finish review/));
     const dialog = await screen.findByRole("dialog");
     const target = within(dialog).getAllByRole("button")[0];
     if (target === undefined) throw new Error("the dialog has no button");
     fireEvent.keyDown(target, { key: "n" });
-    await waitFor(() => expect(countSlot(view)?.textContent).toBe("0/2"));
+    await waitFor(() => expect(countOf(view)?.textContent).toBe("0/2"));
+    expect(view.router.state.location.search).toMatchObject({
+      file: "stable.md",
+    });
+  });
+
+  it("leaves n and p alone inside the version menu (T-224)", async () => {
+    const view = await toolbar("?v=2&file=stable.md");
+    fireEvent.pointerDown(button(view, /^Version/), {
+      button: 0,
+      pointerType: "mouse",
+    });
+    const menu = await screen.findByRole("menu");
+    const item = within(menu).getAllByRole("menuitem")[0];
+    if (item === undefined) throw new Error("the menu has no item");
+    fireEvent.keyDown(item, { key: "n" });
     expect(view.router.state.location.search).toMatchObject({
       file: "stable.md",
     });
   });
 
   it("keeps n and p as disabled as the arrows are (T-224)", async () => {
-    const view = await toolbar("?v=1");
-    const before = view.router.state.location.search;
+    const off = await toolbar("?v=2&file=stable.md");
+    fireEvent.click(compareToggle(off));
+    await waitFor(() => expect(isDisabled(jumpButtons(off).next)).toBe(true));
+    const before = off.router.state.location.search;
     fireEvent.keyDown(document.body, { key: "n" });
-    await waitFor(() => expect(countSlot(view)?.textContent).toBe("–"));
-    expect(view.router.state.location.search).toEqual(before);
+    await waitFor(() => expect(countOf(off)?.textContent).toBe("–"));
+    expect(off.router.state.location.search).toEqual(before);
+    off.unmount();
+    vi.restoreAllMocks();
+
+    // And where there are no arrows at all.
+    const first = await toolbar("?v=1&file=design.md");
+    const was = first.router.state.location.search;
+    fireEvent.keyDown(document.body, { key: "n" });
+    await waitFor(() => expect(countOf(first)).toBeNull());
+    expect(first.router.state.location.search).toEqual(was);
   });
 
   it("says on the arrows which keys drive them (T-224)", async () => {
@@ -746,47 +832,21 @@ describe("spec toolbar fixed slots (T-190)", () => {
     const { prev, next } = jumpButtons(view);
     expect(prev.getAttribute("aria-keyshortcuts")).toBe("p");
     expect(next.getAttribute("aria-keyshortcuts")).toBe("n");
-    expect(next.getAttribute("title")).toBe("next change (n)");
-    expect(prev.getAttribute("title")).toBe("previous change (p)");
-    // The label carries the disabled reason, so the tooltip steps aside and
-    // lets the slot's own title through.
-    expect(next.getAttribute("aria-label")).toBe("next change");
-    view.unmount();
-    vi.restoreAllMocks();
-
-    const first = await toolbar("?v=1");
-    expect(jumpButtons(first).next.getAttribute("title")).toBeNull();
+    // The name is the control's own, with no reason hung on it (T-801).
+    expect(next.getAttribute("aria-label")).toBe("Next change");
+    expect(prev.getAttribute("aria-label")).toBe("Previous change");
   });
 
   it("disables Comment file in source-diff mode instead of hiding it", async () => {
     const view = await toolbar("?v=2&compare=1");
-    const button = view.getByRole("button", { name: /^Comment file/ });
-    expect(button.hasAttribute("disabled")).toBe(true);
-    expect(button.getAttribute("aria-label")).toContain("line numbers");
-  });
-
-  it("lists the whole file set in source-diff mode, carrying the baseline", async () => {
-    // Below lg, where the popover stands in for the rail.
-    setViewportWidth(390);
-    onTestFinished(() => setViewportWidth(1024));
-    const view = await toolbar("?v=2&compare=1");
-    // design.md changed, fresh.md is new, stable.md did not move (T-203).
-    expect(view.getByRole("button", { name: /Files \(3\)/ })).toBeTruthy();
-    // Scoped to the popover: the rail renders the same list, hidden by CSS
-    // that happy-dom does not run (T-192).
-    fireEvent.click(view.getByRole("button", { name: /Files \(3\)/ }));
-    const popover = await screen.findByRole("dialog");
-    const link = within(popover).getByRole("link", { name: /fresh\.md/ });
-    expect(link.getAttribute("href")).toBe(
-      "/projects/demo/issues/1/spec?file=fresh.md&v=2&compare=1",
-    );
+    expect(isDisabled(button(view, "Comment file"))).toBe(true);
   });
 
   it("gives an old version no row of its own in the toolbar", async () => {
     // A toast says it instead, so the sticky toolbar is as tall as on the
     // current version.
     const old = await toolbar("?v=1&file=design.md");
-    const bar = slot(old, "title")?.closest(".sticky");
+    const bar = old.getByText(TITLE).closest(".sticky");
     expect(bar).toBeTruthy();
     expect(
       within(bar as HTMLElement).queryByRole("link", {
@@ -796,19 +856,166 @@ describe("spec toolbar fixed slots (T-190)", () => {
   });
 });
 
-const slot = (view: { container: HTMLElement }, name: string) =>
-  view.container.querySelector<HTMLElement>(`[data-toolbar-slot="${name}"]`);
+describe("walking the bottom of the page (T-801)", () => {
+  /**
+   * A page that cannot scroll at all, so every stop resting below its top is
+   * one scrolling cannot reach: the case where ↓ used to stop counting.
+   */
+  async function shortSourceDiff() {
+    const view = await toolbar("?v=2&compare=1");
+    pageHeight(window.innerHeight);
+    const selector = "[data-file-diff], [data-file-unchanged]";
+    // The stack draws once the baseline it diffs against has landed.
+    await waitFor(() =>
+      expect(view.container.querySelectorAll(selector)).toHaveLength(3),
+    );
+    const frames = [...view.container.querySelectorAll<HTMLElement>(selector)];
+    // design.md and fresh.md differ, stable.md is folded shut after them.
+    const tops = [40, 500, 700];
+    frames.forEach((el, i) => {
+      el.getBoundingClientRect = () =>
+        ({ top: tops[i] ?? 0, height: 20 }) as DOMRect;
+    });
+    fireEvent.scroll(window);
+    await waitFor(() => expect(countOf(view)?.textContent).toBe("1/2"));
+    return view;
+  }
 
-/**
- * `useMediaQuery` reads its snapshot during render and happy-dom fires no
- * change event for a resize, so a width has to be set before the mount.
- */
-const setViewportWidth = (width: number) =>
-  (
-    window as unknown as {
-      happyDOM: { setViewport: (viewport: { width: number }) => void };
+  const located = (view: View) =>
+    view.container.querySelector('nav[aria-label="Files"] [aria-current]');
+
+  it("takes the diffs scrolling cannot reach one at a time, and back", async () => {
+    const view = await shortSourceDiff();
+    fireEvent.keyDown(document.body, { key: "n" });
+    await waitFor(() => expect(countOf(view)?.textContent).toBe("2/2"));
+    // Nothing further: the counter stays on the last.
+    fireEvent.keyDown(document.body, { key: "n" });
+    expect(countOf(view)?.textContent).toBe("2/2");
+    fireEvent.click(jumpButtons(view).prev);
+    await waitFor(() => expect(countOf(view)?.textContent).toBe("1/2"));
+  });
+
+  it("marks in the rail the file ↓ walked onto", async () => {
+    const view = await shortSourceDiff();
+    await waitFor(() =>
+      expect(located(view)?.getAttribute("aria-current")).toBe("location"),
+    );
+    expect(located(view)?.textContent).toContain("design.md");
+    fireEvent.keyDown(document.body, { key: "n" });
+    await waitFor(() =>
+      expect(located(view)?.textContent).toContain("fresh.md"),
+    );
+  });
+});
+
+describe("the rail and the Files sheet (T-801)", () => {
+  it("lists every file in a rail of its own from lg up, the page's file current", async () => {
+    const view = await toolbar("?v=2&file=design.md");
+    expect(view.queryByRole("button", { name: "Files" })).toBeNull();
+    const rail = view.getByRole("navigation", { name: "Files" });
+    const rows = within(rail).getAllByRole("treeitem");
+    expect(rows.map((row) => row.textContent)).toEqual([
+      expect.stringContaining("design.md"),
+      expect.stringContaining("fresh.md"),
+      expect.stringContaining("stable.md"),
+    ]);
+    const current = within(rail).getByRole("treeitem", { current: "page" });
+    expect(current.textContent).toContain("design.md");
+  });
+
+  it("lists the whole file set in source-diff mode below lg, carrying the baseline", async () => {
+    const view = await toolbarAt(900, "?v=2&compare=1");
+    // Below lg the rail is gone from the flow, and the sheet is where it went.
+    expect(view.queryByRole("navigation", { name: "Files" })).toBeNull();
+    fireEvent.click(button(view, "Files"));
+    const sheet = await screen.findByRole("dialog", { name: "Files" });
+    // design.md changed, fresh.md is new, stable.md did not move (T-203).
+    const rows = within(sheet).getAllByRole("treeitem");
+    expect(rows).toHaveLength(3);
+    const fresh = within(sheet).getByRole("treeitem", { name: /fresh\.md/ });
+    expect(fresh.getAttribute("href")).toBe(
+      "/projects/demo/issues/1/spec?file=fresh.md&v=2&compare=1",
+    );
+  });
+
+  it("closes the sheet on a plain click on a file, and keeps it for a modified one", async () => {
+    const view = await toolbarAt(900, "?v=2&file=design.md");
+    fireEvent.click(button(view, "Files"));
+    let sheet = await screen.findByRole("dialog", { name: "Files" });
+    // A modified click opens a tab behind the sheet; the reader is still
+    // choosing.
+    fireEvent.click(
+      within(sheet).getByRole("treeitem", { name: /fresh\.md/ }),
+      {
+        ctrlKey: true,
+      },
+    );
+    expect(screen.queryByRole("dialog", { name: "Files" })).not.toBeNull();
+    sheet = screen.getByRole("dialog", { name: "Files" });
+    fireEvent.click(within(sheet).getByRole("treeitem", { name: /fresh\.md/ }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Files" })).toBeNull(),
+    );
+    await waitFor(() =>
+      expect(view.router.state.location.search).toMatchObject({
+        file: "fresh.md",
+      }),
+    );
+  });
+});
+
+describe("the toolbar's two layouts (T-801)", () => {
+  it("keeps two rows from md up, Files leading the second below lg", async () => {
+    const view = await toolbarAt(900, "?v=2&file=design.md");
+    expect(controls(view)).toEqual([...ROW_A, "files", ...ROW_B("fold")]);
+  });
+
+  it("pins one row below md: the card, everything else, ↑↓, then Finish review", async () => {
+    const view = await toolbarAt(390, "?v=2&file=design.md");
+    // The header's nav carries the way back below sm, and the issue page
+    // carries the status.
+    expect(controls(view)).toEqual([
+      "title",
+      "files",
+      "rendered",
+      "source",
+      "version",
+      "compare",
+      "against",
+      "fold",
+      "comment-file",
+      "prev",
+      "count",
+      "next",
+      "finish",
+    ]);
+    // One bar, the whole of what is pinned: no rows that scroll away under
+    // it, and no arrow to pin them back.
+    const bar = view.getByRole("toolbar", { name: "Spec" });
+    expect(bar.className).toMatch(/(^|\s)sticky\b/);
+    expect(within(bar).getByText(TITLE)).toBeTruthy();
+    expect(within(bar).getByRole("button", { name: /^Finish review/ })).toBe(
+      button(view, /^Finish review/),
+    );
+    expect(
+      view.queryByRole("button", { name: /toolbar controls$/ }),
+    ).toBeNull();
+  });
+
+  it("draws Finish review as the one filled button in either layout", async () => {
+    for (const width of [390, 1024]) {
+      const view = await toolbarAt(width, "?v=2&file=design.md");
+      const bar = view.getByText(TITLE).closest<HTMLElement>(".sticky");
+      if (bar === null) throw new Error("no sticky bar");
+      const filled = [...bar.querySelectorAll("[data-variant]")].filter(
+        (el) => el.getAttribute("data-variant") === "default",
+      );
+      expect(filled).toEqual([button(view, /^Finish review/)]);
+      view.unmount();
+      vi.restoreAllMocks();
     }
-  ).happyDOM.setViewport({ width });
+  });
+});
 
 /**
  * What a class list adds to each horizontal edge, in Tailwind's quarter-rem
@@ -830,31 +1037,33 @@ function horizontalInset(className: string): { left: number; right: number } {
   return inset;
 }
 
+const backOf = (view: View) => view.getByRole("link", { name: /^Back to/ });
+
+/** The identity's own box, around the title and (where it trails) the ref. */
+const identityOf = (view: View) => view.getByText(TITLE).parentElement;
+
 describe("the way back and the identity beside it (T-407)", () => {
   it("goes to this spec's own issue, in one step", async () => {
     const view = await toolbar("?v=2&file=design.md");
-    const back = slot(view, "back");
+    const back = backOf(view);
     // A real anchor with its destination resolved at render, so a reader who
     // arrived at this spec from a search hit or a review badge can preview,
     // middle-click and bookmark the way home before following it.
-    expect(back?.tagName).toBe("A");
-    expect(back?.getAttribute("href")).toBe("/projects/demo/issues/1");
+    expect(back.tagName).toBe("A");
+    expect(back.getAttribute("href")).toBe("/projects/demo/issues/1");
     // Back and the card's own ref are the same destination here, so T-461
     // made them one control: the ref is the visible label, which is why the
     // accessible name has to carry it too (WCAG 2.5.3).
-    expect(back?.getAttribute("aria-label")).toBe("Back to T-1");
-    expect(back?.textContent).toBe("T-1");
+    expect(back.getAttribute("aria-label")).toBe("Back to T-1");
+    expect(back.textContent).toBe("T-1");
     // No button box, unlike the issue page's copy: the requirement the merge
     // has to keep is that the ref stays at the pixel it would sit at without
     // it, and a `Button`'s padding would push it across the row. Padding
     // itself is allowed back as long as it moves nothing — the hover tint
     // T-470 asks for needs somewhere to sit — so what the case holds is the
     // net inset rather than the absence of a declaration.
-    expect(back?.dataset.slot).toBeUndefined();
-    expect(horizontalInset(back?.className ?? "")).toEqual({
-      left: 0,
-      right: 0,
-    });
+    expect(back.dataset.slot).toBeUndefined();
+    expect(horizontalInset(back.className)).toEqual({ left: 0, right: 0 });
   });
 
   it("says the number once, and in the control that goes there", async () => {
@@ -864,14 +1073,14 @@ describe("the way back and the identity beside it (T-407)", () => {
     // and the merge must not bring it back: the identity gives the number up
     // to the control rather than printing a second copy beside it.
     expect(view.getAllByText("T-1")).toHaveLength(1);
-    expect(slot(view, "back")?.contains(ref)).toBe(true);
-    expect(slot(view, "title")?.textContent).toBe(TITLE);
+    expect(backOf(view).contains(ref)).toBe(true);
+    expect(identityOf(view)?.textContent).toBe(TITLE);
   });
 
   it.each(["before", "after"] as const)(
     "places the ref per ref_placement_detail=%s",
     async (detail) => {
-      const view = await toolbar("?v=2&file=design.md", detail);
+      const view = await toolbar("?v=2&file=design.md", { detail });
       const ref = await view.findByText("T-1");
       const title = view.getByText(TITLE);
       const [first, second] = detail === "before" ? [ref, title] : [title, ref];
@@ -893,80 +1102,62 @@ describe("the way back and the identity beside it (T-407)", () => {
   );
 
   it("hangs the merged arrow off the row, not the toolbar (T-470)", async () => {
-    setViewportWidth(1441);
-    try {
-      const view = await toolbar("?v=2&file=design.md");
-      const back = slot(view, "back");
-      const arrow = back?.querySelector("svg")?.parentElement;
-      expect(arrow?.className).toMatch(/(^|\s)absolute\b/);
-      // The row the ref sits in, never the toolbar around it. `backdrop-blur`
-      // makes the toolbar a containing block whether or not anyone asked, and
-      // that box is `-mx-2` — eight pixels outside the text column, which is
-      // the whole of why this gutter gap measured 16px where the issue page's
-      // measured 12px for the same offset.
-      expect(arrow?.closest(".relative")).toBe(back?.parentElement);
-    } finally {
-      setViewportWidth(1024);
-    }
+    const view = await toolbarAt(1441, "?v=2&file=design.md");
+    const back = backOf(view);
+    const arrow = back.querySelector("svg")?.parentElement;
+    expect(arrow?.className).toMatch(/(^|\s)absolute\b/);
+    // The row the ref sits in, never the toolbar around it: that box is
+    // `-mx-2` — eight pixels outside the text column, which is the whole of
+    // why this gutter gap once measured 16px where the issue page's measured
+    // 12px for the same offset.
+    expect(arrow?.closest(".relative")).toBe(back.parentElement);
   });
 
   it.each([1441, 1024] as const)(
     "tints as one box covering both halves at %spx (T-484)",
     async (width) => {
-      setViewportWidth(width);
-      try {
-        const view = await toolbar("?v=2&file=design.md");
-        const back = slot(view, "back");
-        // Any spelling of "paint a background while hovered" counts, the
-        // `group-hover/…:` one included — that was the second box.
-        const tinted = [back, ...(back?.querySelectorAll("*") ?? [])].filter(
-          (node) =>
-            /(^|\s)(group-)?hover(\/[\w-]+)?:bg-/.test(
-              node?.getAttribute("class") ?? "",
-            ),
-        );
-        // One control, one highlight. A second box that lights up alongside
-        // reads as two buttons that happen to sit near each other — and in
-        // the gutter, where the column's edge runs between the arrow and the
-        // ref, that is exactly what it looked like.
-        expect(tinted).toHaveLength(1);
-        expect(tinted[0]).toBe(back);
-        // Which is only worth anything if the one box holds both halves.
-        expect(back?.querySelector("svg")).not.toBeNull();
-        expect(back?.textContent).toBe("T-1");
-        // And, in the gutter, if it reaches them. The arrow is hung off the
-        // row by `right-full mr-2` at `size-6`, so it stands that far left of
-        // the box's content edge; the box's own padding has to cover at least
-        // as much, or the single tint stops short of the arrow it is meant to
-        // include. Both numbers are read off the markup, so moving either one
-        // alone breaks the comparison.
-        if (width >= 1441) {
-          const arrow = back?.querySelector("svg")?.parentElement;
-          const step = (className: string, pattern: RegExp) =>
-            Number(pattern.exec(className)?.[1] ?? 0);
-          const arrowClass = arrow?.getAttribute("class") ?? "";
-          const reach =
-            step(arrowClass, /\bmr-(\d+)\b/) +
-            step(arrowClass, /\bsize-(\d+)\b/);
-          const padding = step(
-            back?.getAttribute("class") ?? "",
-            /\bpl-(\d+)\b/,
-          );
-          expect(padding).toBeGreaterThanOrEqual(reach);
-        }
-      } finally {
-        setViewportWidth(1024);
+      const view = await toolbarAt(width, "?v=2&file=design.md");
+      const back = backOf(view);
+      // Any spelling of "paint a background while hovered" counts, the
+      // `group-hover/…:` one included — that was the second box.
+      const tinted = [back, ...back.querySelectorAll("*")].filter((node) =>
+        /(^|\s)(group-)?hover(\/[\w-]+)?:bg-/.test(
+          node.getAttribute("class") ?? "",
+        ),
+      );
+      // One control, one highlight. A second box that lights up alongside
+      // reads as two buttons that happen to sit near each other — and in
+      // the gutter, where the column's edge runs between the arrow and the
+      // ref, that is exactly what it looked like.
+      expect(tinted).toHaveLength(1);
+      expect(tinted[0]).toBe(back);
+      // Which is only worth anything if the one box holds both halves.
+      expect(back.querySelector("svg")).not.toBeNull();
+      expect(back.textContent).toBe("T-1");
+      // And, in the gutter, if it reaches them. The arrow is hung off the
+      // row by `right-full mr-2` at `size-6`, so it stands that far left of
+      // the box's content edge; the box's own padding has to cover at least
+      // as much, or the single tint stops short of the arrow it is meant to
+      // include. Both numbers are read off the markup, so moving either one
+      // alone breaks the comparison.
+      if (width >= 1441) {
+        const arrow = back.querySelector("svg")?.parentElement;
+        const step = (className: string, pattern: RegExp) =>
+          Number(pattern.exec(className)?.[1] ?? 0);
+        const arrowClass = arrow?.getAttribute("class") ?? "";
+        const reach =
+          step(arrowClass, /\bmr-(\d+)\b/) + step(arrowClass, /\bsize-(\d+)\b/);
+        const padding = step(back.getAttribute("class") ?? "", /\bpl-(\d+)\b/);
+        expect(padding).toBeGreaterThanOrEqual(reach);
       }
     },
   );
 
   it("truncates the identity on a narrow screen instead of hiding it", async () => {
-    const view = await toolbar("?v=2&file=design.md");
-    const className = slot(view, "title")?.className ?? "";
-    // happy-dom answers no media query, so the declaration is what a suite
-    // can hold. It matters because below lg this identity used to be
-    // `display:none`, and at 360px nothing else on the row says which card
-    // the spec belongs to.
+    const view = await toolbarAt(390, "?v=2&file=design.md");
+    const className = identityOf(view)?.className ?? "";
+    // Below lg this identity used to be `display:none`, and at 360px nothing
+    // else on the row says which card the spec belongs to.
     expect(className.split(/\s+/)).not.toContain("hidden");
     expect(className).not.toMatch(/\blg:(inline-)?flex\b/);
     expect(className).toContain("truncate");
@@ -988,103 +1179,5 @@ describe("the way back and the identity beside it (T-407)", () => {
     const back = view.getByRole("link", { name: /^Back to [#T]/ });
     expect(back.getAttribute("href")).toBe("/projects/demo/issues/1");
     expect(back.textContent).toMatch(/^Back to [#T]/);
-    // There is no toolbar here to belong to, so it claims no slot on one.
-    expect(back.hasAttribute("data-toolbar-slot")).toBe(false);
-  });
-});
-
-describe("the toolbar below lg (T-593)", () => {
-  async function narrowToolbar(search = "?v=2&file=design.md") {
-    setViewportWidth(390);
-    onTestFinished(() => setViewportWidth(1024));
-    const view = await toolbar(search);
-    const more = view.getByRole("button", { name: /toolbar controls$/ });
-    const bar = more.closest<HTMLElement>(".sticky");
-    const controls = document.getElementById(
-      more.getAttribute("aria-controls") ?? "",
-    );
-    if (bar === null || controls === null) throw new Error("no toolbar");
-    return { view, more, bar, controls };
-  }
-
-  /**
-   * happy-dom lays nothing out, so the page is placed by hand: the kept row
-   * ends at 102px, the controls after it are 100px tall, and `naturalTop` is
-   * where they would start in the flow.
-   */
-  function placeControls(
-    bar: HTMLElement,
-    controls: HTMLElement,
-    naturalTop: number,
-  ) {
-    const layout = controls.nextElementSibling as HTMLElement;
-    bar.getBoundingClientRect = () =>
-      ({ top: 57, bottom: 102, height: 45 }) as DOMRect;
-    controls.getBoundingClientRect = () => ({ height: 100 }) as DOMRect;
-    layout.getBoundingClientRect = () => ({ top: naturalTop + 100 }) as DOMRect;
-    fireEvent.scroll(window);
-  }
-
-  const names = (el: HTMLElement) =>
-    [...el.querySelectorAll("[data-toolbar-slot]")].map((s) =>
-      s.getAttribute("data-toolbar-slot"),
-    );
-
-  it("keeps only the mid-read controls in the sticky row", async () => {
-    const { bar, controls } = await narrowToolbar();
-    expect(names(bar)).toEqual([
-      "title",
-      "prev-change",
-      "change-count",
-      "next-change",
-      "more-controls",
-      "finish-review",
-    ]);
-    expect(names(controls)).toEqual([
-      "review-status",
-      "files",
-      "comment-file",
-      "view-toggle",
-      "version",
-      "compare",
-      "baseline",
-      "display-toggle",
-    ]);
-    expect(controls.className).not.toMatch(/(^|\s)sticky\b/);
-  });
-
-  it("offers the controls back only once they have slid under the row", async () => {
-    const { more, bar, controls } = await narrowToolbar();
-    placeControls(bar, controls, 102);
-    // Present but disabled at the top of the page, so ↑↓ beside it never
-    // move when it becomes usable.
-    await waitFor(() => expect(more.hasAttribute("disabled")).toBe(true));
-    placeControls(bar, controls, 60);
-    await waitFor(() => expect(more.hasAttribute("disabled")).toBe(false));
-    expect(more.getAttribute("aria-expanded")).toBe("false");
-
-    fireEvent.click(more);
-    await waitFor(() =>
-      expect(more.getAttribute("aria-expanded")).toBe("true"),
-    );
-    expect(controls.className).toMatch(/(^|\s)sticky\b/);
-
-    // Back at the top the pin drops, or the next scroll down would bring the
-    // controls out again unasked.
-    placeControls(bar, controls, 102);
-    await waitFor(() =>
-      expect(more.getAttribute("aria-expanded")).toBe("false"),
-    );
-    expect(controls.className).not.toMatch(/(^|\s)sticky\b/);
-  });
-
-  it("borders the kept row only while something is under it", async () => {
-    const { bar, controls } = await narrowToolbar();
-    placeControls(bar, controls, 102);
-    await waitFor(() => expect(bar.className).toContain("border-transparent"));
-    placeControls(bar, controls, 60);
-    await waitFor(() =>
-      expect(bar.className).not.toContain("border-transparent"),
-    );
   });
 });

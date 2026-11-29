@@ -6,7 +6,7 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { fireEvent, render, waitFor } from "@testing-library/react";
+import { fireEvent, render, waitFor, within } from "@testing-library/react";
 import type {
   SpecCommentItem,
   SpecComments,
@@ -312,7 +312,10 @@ describe("spec annotation headers carry the id and time (T-435)", () => {
     // version whole — the `File` path rather than the diff.
     const view = await page("?v=1&file=design.md");
     fireEvent.click(
-      await view.findByTitle("Read this version's raw markdown source"),
+      within(await view.findByRole("group", { name: "View" })).getByRole(
+        "button",
+        { name: "Source" },
+      ),
     );
     const card = await waitFor(() => {
       const els = view.container.querySelectorAll(
@@ -522,7 +525,10 @@ describe("spec annotation headers split in two below sm (T-445)", () => {
     mockSpec([annotation(405, { version: 1, line_start: 1, line_end: 1 })]);
     const view = await page("?v=1&file=design.md");
     fireEvent.click(
-      await view.findByTitle("Read this version's raw markdown source"),
+      within(await view.findByRole("group", { name: "View" })).getByRole(
+        "button",
+        { name: "Source" },
+      ),
     );
     const card = await waitFor(() => {
       const els = view.container.querySelectorAll(
