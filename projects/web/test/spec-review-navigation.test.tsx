@@ -988,6 +988,17 @@ describe("T-407 real application origins and browser history", () => {
         );
       }
       await screen.findByRole("button", { name: /finish review/i }, WAIT);
+      // The file link opens the spec without `v`; the page writes the version
+      // into this same entry once its query settles, which under load lands
+      // after the button does (T-853). Read earlier, `specHref` names an
+      // address Back can never return to.
+      await waitFor(
+        () =>
+          expect(new URLSearchParams(window.location.search).get("v")).toBe(
+            "1",
+          ),
+        WAIT,
+      );
       const before = structuredClone(
         readCurrentReturnEntry(appRouter, ME.id).origin,
       );
