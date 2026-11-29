@@ -80,7 +80,7 @@ export function useWriteIssueMetadata(options?: {
    * For a write that may outlive its component, such as a toast's Undo:
    * `mutate()`'s own callbacks stop firing once the component unmounts.
    */
-  onError?: (error: Error) => void;
+  onError?: (error: Error, vars: MetadataWriteVars) => void;
 }) {
   const queryClient = useQueryClient();
   return useMutation({

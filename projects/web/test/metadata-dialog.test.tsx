@@ -892,7 +892,9 @@ describe("the metadata dialog shell", () => {
     options.action.onClick();
     await waitFor(() => expect(spy).toHaveBeenCalledTimes(2));
     await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith("if_match did not hold"),
+      expect(toast.error).toHaveBeenCalledWith("Couldn't restore orch/phase", {
+        description: "if_match did not hold",
+      }),
     );
   });
 

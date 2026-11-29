@@ -37,6 +37,7 @@ import {
   metadataBulkSupport,
   selectValueOf,
 } from "@/lib/editor/metadata-bulk-lang.ts";
+import { toastFailure } from "@/lib/failure-toast.ts";
 import { parseBulk, serializeBulk } from "@/lib/metadata-bulk.ts";
 import {
   applyWrite,
@@ -106,7 +107,9 @@ export function MetadataDialog({
   const canWrite = useCan(slug, "metadata.write") && !readOnly;
   const write = useWriteIssueMetadata();
   const restore = useWriteIssueMetadata({
-    onError: (error) => toast.error(error.message),
+    // An Undo writes back the one key it deleted.
+    onError: (error, { entries: [{ namespace, key }] }) =>
+      toastFailure(`Couldn't restore ${namespace}/${key}`, error),
   });
   const entries = metadata.data?.entries ?? [];
   const groups = groupMetadata(entries);
