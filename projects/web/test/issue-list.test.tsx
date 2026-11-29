@@ -191,10 +191,9 @@ describe("presentational chips", () => {
     const chip = render(
       <LabelChip label={{ id: 1, name: "bug", color: "#ff0000" }} />,
     ).getByTitle("bug");
-    expect(chip.style.backgroundColor).not.toBe("");
-    // The text takes the label's hue through `--label` (T-798).
-    expect(chip.style.getPropertyValue("--label")).toBe("#ff0000");
-    expect(chip.className).toContain("text-[oklch(from_var(--label)");
+    // orz's marker draws the colour from the theme's tag colours (T-812).
+    expect(chip.dataset.variant).toBe("marker");
+    expect(chip.style.getPropertyValue("--tag-ink")).not.toBe("");
     expect(chip.querySelector(".rounded-full")).toBeNull();
   });
 

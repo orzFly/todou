@@ -1,6 +1,5 @@
 import { Badge } from "@orz/ui/components/badge";
 import type { Label } from "@todou/shared";
-import type { CSSProperties } from "react";
 import { groupLabelsByPrefix, splitLabelName } from "@/lib/labels.ts";
 
 /**
@@ -68,15 +67,13 @@ function LabelGroup({
 }
 
 /**
- * Tinted chip (T-90): orz's outline Badge, a `${color}22` background, and no
- * dot, so it reads differently from a status at a glance.
- *
- * The text keeps the label's hue with its lightness held in range — at most
- * 0.42 light, at least 0.85 dark — so a user-picked yellow or white stays
- * readable on page, card and popover alike. `label-chip-contrast.test.ts`
- * reads both bounds out of this file and holds them to 4.5:1 on every
- * default-style palette. A browser without relative colour syntax drops the
- * declaration and the text inherits the ordinary text colour.
+ * Tinted chip with no dot (T-90), so it reads differently from a status at a
+ * glance. The stored colour is a tag colour handed to orz's marker (T-812):
+ * the theme draws its hue at a lightness that holds 4.5:1 on the chip's own
+ * fill, and that fill is opaque, so a highlighted menu row or a hovered list
+ * row under the chip changes nothing. Writing the colours here instead is how
+ * a chip once fell to 1.94:1, and to 3.69:1 on a highlighted row;
+ * `label-chip-contrast.test.ts` measures what the marker writes.
  *
  * `shrink min-w-0` in place of the Badge's `shrink-0`, so a chip that cannot
  * fit truncates rather than overflowing its row; `overflow-clip` in place of
@@ -86,15 +83,9 @@ function LabelGroup({
 function Chip({ label, text }: { label: Label; text: string }) {
   return (
     <Badge
-      variant="outline"
-      className="shrink min-w-0 overflow-clip text-[oklch(from_var(--label)_min(l,0.42)_c_h)] dark:text-[oklch(from_var(--label)_max(l,0.85)_c_h)]"
-      style={
-        {
-          "--label": label.color,
-          backgroundColor: `${label.color}22`,
-          borderColor: `${label.color}55`,
-        } as CSSProperties
-      }
+      variant="marker"
+      color={label.color}
+      className="shrink min-w-0 overflow-clip"
       title={label.name}
     >
       {/* `text-overflow` has no effect on the inline-flex box itself, hence the
