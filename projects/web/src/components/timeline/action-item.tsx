@@ -95,6 +95,7 @@ export function ActionItem({
   const { save, setHidden, remove } = useCommentWrites({
     onSaved: closeEditor,
     onDeleted: () => setConfirmingDelete(false),
+    hiddenToast: "Action hidden",
   });
   const problem = editing ? actionTextProblem(draft) : null;
 
@@ -292,7 +293,13 @@ export function ActionItem({
                   {mayHide && (
                     <DropdownMenuItem
                       onSelect={() =>
-                        setHidden.mutate({ ...target, hidden: true })
+                        // An action carries no component, so hiding one
+                        // settles nothing and Undo gives all of it back.
+                        setHidden.mutate({
+                          ...target,
+                          hidden: true,
+                          undoable: true,
+                        })
                       }
                     >
                       <EyeOffIcon />

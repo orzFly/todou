@@ -1,6 +1,8 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type {
+  CommentComponent,
   Issue,
+  IssueQuestionsItem,
   TimelineComment,
   TimelineItem,
   TimelinePage,
@@ -14,6 +16,12 @@ import { RevealedRunsProvider } from "../src/components/timeline/revealed-runs.t
 import { Timeline } from "../src/components/timeline/timeline.tsx";
 import { TimelineDivider } from "../src/components/timeline/timeline-divider.tsx";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
+
+vi.mock("sonner", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }),
+}));
+const { toast } = await import("sonner");
 
 /**
  * Hidden comments on the web (T-281): the placeholder, the four entries that
@@ -31,19 +39,69 @@ const author = {
 
 const comment = (
   id: number,
-  over: { hidden?: boolean; body?: string } = {},
+  over: {
+    hidden?: boolean;
+    body?: string;
+    component?: CommentComponent;
+    resolved?: boolean;
+    kind?: "comment" | "action";
+  } = {},
 ): TimelineComment => ({
   type: "comment",
   id,
   author,
   body: over.body ?? `body ${id}`,
-  component: null,
+  component: over.component ?? null,
+  ...(over.kind === undefined ? {} : { kind: over.kind }),
   created_at: "2026-09-08T10:00:00Z",
   edited_at: null,
-  resolved_at: null,
+  resolved_at: over.resolved === true ? "2026-09-08T10:45:00Z" : null,
   hidden_at: over.hidden === true ? "2026-09-08T11:00:00Z" : null,
   agent_context: null,
 });
+
+const asking = (count: number): CommentComponent => ({
+  type: "questions",
+  questions: Array.from({ length: count }, (_, at) => ({
+    key: `q${at + 1}`,
+    multiple: false,
+    question: `Question ${at + 1}?`,
+    options: [{ label: "Yes" }, { label: "No" }],
+  })),
+});
+
+const ANNOTATION: CommentComponent = {
+  type: "spec_comment",
+  anchor: {
+    path: "design.md",
+    version: 1,
+    line_start: 4,
+    line_end: 4,
+    col_start: null,
+    col_end: null,
+    quote: "a sentence",
+  },
+};
+
+/** The `/questions` entry for comment 101, settled one way or not at all. */
+const questionsItem = (
+  settled: "answer" | "withdrawal" | null,
+): IssueQuestionsItem => {
+  const record = {
+    event_id: 900,
+    actor: author,
+    created_at: "2026-09-08T10:40:00Z",
+  };
+  return {
+    comment_id: 101,
+    author,
+    created_at: "2026-09-08T10:00:00Z",
+    // Nothing reads them back: the card draws the comment's own component.
+    questions: [],
+    answer: settled === "answer" ? { ...record, answers: [] } : null,
+    withdrawal: settled === "withdrawal" ? { ...record, reason: null } : null,
+  };
+};
 
 const event = (id: number): TimelineItem => ({
   type: "event",
@@ -92,11 +150,24 @@ const ISSUE: Issue = {
 type Call = { url: string; method?: string; body?: string };
 
 /**
+ * What `/questions` answers: the entries it lists, or a failure. The default
+ * lists nothing, which settles nothing — a question comment reads as open.
+ */
+type QuestionsReply = IssueQuestionsItem[] | "fail";
+
+/**
  * One timeline page per request, so the whole card arrives at once and the
  * fold block never appears — the two collapses are independent, and only the
  * hidden one is under test here.
+ *
+ * A hide or unhide lands in that page, so the refetch it triggers reads the
+ * comment the way the server would hand it back.
  */
-function stubFetch(items: TimelineItem[], total = items.length): Call[] {
+function stubFetch(
+  items: TimelineItem[],
+  total = items.length,
+  questions: QuestionsReply = [],
+): Call[] {
   const calls: Call[] = [];
   const page: TimelinePage = {
     items,
@@ -106,13 +177,27 @@ function stubFetch(items: TimelineItem[], total = items.length): Call[] {
   };
   vi.stubGlobal("fetch", (async (input: unknown, init?: RequestInit) => {
     const url = String(input);
-    calls.push({
-      url,
-      method: init?.method,
-      body: init?.body === undefined ? undefined : String(init.body),
-    });
+    const body = init?.body === undefined ? undefined : String(init.body);
+    calls.push({ url, method: init?.method, body });
     if (init?.method === "DELETE") return new Response(null, { status: 204 });
-    return new Response(JSON.stringify(replyFor(url, page)), {
+    if (url.includes("/questions") && questions === "fail") {
+      return new Response(
+        JSON.stringify({ error: { code: "internal", message: "boom" } }),
+        { status: 500, headers: { "content-type": "application/json" } },
+      );
+    }
+    if (url.includes("/comments/hide") && body !== undefined) {
+      const write = JSON.parse(body) as {
+        hidden: boolean;
+        comment_ids: number[];
+      };
+      page.items = page.items.map((item) =>
+        item.type === "comment" && write.comment_ids.includes(item.id)
+          ? { ...item, hidden_at: write.hidden ? "2026-09-08T12:00:00Z" : null }
+          : item,
+      );
+    }
+    return new Response(JSON.stringify(replyFor(url, page, questions)), {
       status: 200,
       headers: { "content-type": "application/json" },
     });
@@ -121,7 +206,15 @@ function stubFetch(items: TimelineItem[], total = items.length): Call[] {
 }
 
 /** Everything a mounted comment and timeline read on the way to rendering. */
-function replyFor(url: string, page: TimelinePage): unknown {
+function replyFor(
+  url: string,
+  page: TimelinePage,
+  questions: QuestionsReply,
+): unknown {
+  if (url.includes("/questions")) {
+    const items = questions === "fail" ? [] : questions;
+    return { items, open: 0 };
+  }
   if (url.includes("/timeline")) return page;
   if (url.includes("/comments/hide")) return { hidden: [101], unchanged: [] };
   if (url.includes("/references/config")) {
@@ -137,7 +230,11 @@ function replyFor(url: string, page: TimelinePage): unknown {
   return ISSUE;
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.mocked(toast).mockClear();
+  vi.mocked(toast.error).mockClear();
+});
 
 /** The page as far as hiding is concerned: the bar, the rule, the timeline. */
 function renderPage(items: TimelineItem[], hash = "") {
@@ -381,7 +478,7 @@ describe("a #comment anchor landing in a hidden run", () => {
           : url.includes("last=1")
             ? "tail"
             : "head";
-      const body = key === null ? replyFor(url, tail) : pages[key];
+      const body = key === null ? replyFor(url, tail, []) : pages[key];
       return new Response(JSON.stringify(body), {
         status: 200,
         headers: { "content-type": "application/json" },
@@ -597,5 +694,262 @@ describe("a comment's own hide controls", () => {
     // Radix restores focus to the menu item, which is gone — the component
     // puts it back on the trigger a frame later.
     await waitFor(() => expect(document.activeElement).toBe(trigger));
+  });
+});
+
+/**
+ * A hide that settles something cannot be taken back by unhiding, so it asks
+ * first; every other hide happens at once and offers Undo (T-858, after the
+ * orz rule T-799 q7 chose).
+ */
+describe("what a hide settles, and the way back", () => {
+  const mount = (
+    over: Parameters<typeof comment>[1],
+    questions: QuestionsReply = [],
+  ) => {
+    const calls = stubFetch([], 0, questions);
+    const view = renderWithProviders(
+      <CommentItem
+        slug="p"
+        issueNumber={7}
+        comment={comment(101, over)}
+        viewer={{ id: 1, isAdmin: false, role: "writer" }}
+      />,
+      testQueryClient(),
+    );
+    return { ...view, calls };
+  };
+
+  const hideWrites = (calls: Call[]) =>
+    calls
+      .filter((c) => c.url.includes("/comments/hide"))
+      .map((c) => JSON.parse(c.body ?? "{}"));
+
+  /** Radix opens on pointerdown, not on click. */
+  const openMenu = async (
+    view: ReturnType<typeof mount>,
+    label = "comment actions",
+  ) => {
+    const trigger = await waitFor(() =>
+      within(view.container).getByRole("button", { name: label }),
+    );
+    fireEvent.pointerDown(trigger, { button: 0, pointerType: "mouse" });
+    await waitFor(() => expect(screen.getByRole("menu")).toBeTruthy());
+    return trigger;
+  };
+
+  /** Exact names: a pattern would take `Hide comment` for `Hide comment…`. */
+  const menuItem = (name: string) => screen.getByRole("menuitem", { name });
+
+  const confirmBox = () => within(screen.getByRole("dialog"));
+
+  /** The toast a direct hide raised, and its action. */
+  const undoToast = async (message: string) => {
+    const call = await waitFor(() => {
+      const found = vi
+        .mocked(toast)
+        .mock.calls.find(([text]) => text === message);
+      expect(found).toBeDefined();
+      return found;
+    });
+    const options = call?.[1] as {
+      action: { label: string; onClick: () => void };
+    };
+    return options.action;
+  };
+
+  it("asks before hiding unanswered questions, and Cancel writes nothing", async () => {
+    const view = mount({ component: asking(3) });
+    const trigger = await openMenu(view);
+    fireEvent.click(menuItem("Hide comment…"));
+
+    const box = confirmBox();
+    expect(
+      box.getByRole("heading", {
+        name: "Hide this comment and decline its 3 questions?",
+      }),
+    ).toBeTruthy();
+    expect(
+      box.getByText(
+        "Unhiding brings back only the comment: answers cannot be changed afterwards.",
+      ),
+    ).toBeTruthy();
+    const confirm = box.getByRole("button", { name: "Hide and decline" });
+    expect(confirm.getAttribute("data-variant")).toBe("destructive");
+    expect(hideWrites(view.calls)).toEqual([]);
+
+    fireEvent.click(box.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
+    expect(hideWrites(view.calls)).toEqual([]);
+  });
+
+  it("hides the questions comment once confirmed, with no Undo", async () => {
+    const view = mount({ component: asking(3) });
+    await openMenu(view);
+    fireEvent.click(menuItem("Hide comment…"));
+    fireEvent.click(
+      confirmBox().getByRole("button", { name: "Hide and decline" }),
+    );
+
+    await waitFor(() =>
+      expect(hideWrites(view.calls)).toEqual([
+        { hidden: true, comment_ids: [101] },
+      ]),
+    );
+    // Closed on success, which is after onSuccess had its chance to toast.
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(toast).not.toHaveBeenCalled();
+  });
+
+  it("counts a single question in the singular", async () => {
+    const view = mount({ component: asking(1) });
+    await openMenu(view);
+    fireEvent.click(menuItem("Hide comment…"));
+    expect(
+      confirmBox().getByRole("heading", {
+        name: "Hide this comment and decline its 1 question?",
+      }),
+    ).toBeTruthy();
+  });
+
+  it("asks when /questions cannot say whether they were answered", async () => {
+    const view = mount({ component: asking(2) }, "fail");
+    await waitFor(() =>
+      expect(view.calls.some((c) => c.url.includes("/questions"))).toBe(true),
+    );
+    await openMenu(view);
+    expect(menuItem("Hide comment…")).toBeTruthy();
+  });
+
+  it.each([
+    ["answered", "answer"],
+    ["withdrawn", "withdrawal"],
+  ] as const)("hides %s questions at once", async (_name, settled) => {
+    const view = mount({ component: asking(2) }, [questionsItem(settled)]);
+    // The menu reads the settlement once /questions is in; before that it
+    // has to assume the questions are open.
+    await waitFor(() =>
+      expect(view.getByText(/(answered|withdrawn) by/)).toBeTruthy(),
+    );
+    await openMenu(view);
+    fireEvent.click(menuItem("Hide comment"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() =>
+      expect(hideWrites(view.calls)).toEqual([
+        { hidden: true, comment_ids: [101] },
+      ]),
+    );
+  });
+
+  it("asks before resolving an open annotation", async () => {
+    const view = mount({ component: ANNOTATION });
+    await openMenu(view);
+    fireEvent.click(menuItem("Hide comment…"));
+
+    const box = confirmBox();
+    expect(
+      box.getByRole("heading", {
+        name: "Hide this comment and resolve its annotation?",
+      }),
+    ).toBeTruthy();
+    expect(
+      box.getByText(
+        "Unhiding brings back only the comment: a resolved annotation cannot be reopened.",
+      ),
+    ).toBeTruthy();
+    const confirm = box.getByRole("button", { name: "Hide and resolve" });
+    expect(confirm.getAttribute("data-variant")).toBe("destructive");
+    expect(hideWrites(view.calls)).toEqual([]);
+
+    fireEvent.click(confirm);
+    await waitFor(() =>
+      expect(hideWrites(view.calls)).toEqual([
+        { hidden: true, comment_ids: [101] },
+      ]),
+    );
+  });
+
+  it("hides a resolved annotation at once", async () => {
+    const view = mount({ component: ANNOTATION, resolved: true });
+    await openMenu(view);
+    fireEvent.click(menuItem("Hide comment"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() =>
+      expect(hideWrites(view.calls)).toEqual([
+        { hidden: true, comment_ids: [101] },
+      ]),
+    );
+  });
+
+  it("hides a plain comment at once, and Undo unhides it", async () => {
+    const view = mount({});
+    await openMenu(view);
+    fireEvent.click(menuItem("Hide comment"));
+
+    const action = await undoToast("Comment hidden");
+    expect(action.label).toBe("Undo");
+    expect(hideWrites(view.calls)).toEqual([
+      { hidden: true, comment_ids: [101] },
+    ]);
+
+    action.onClick();
+    await waitFor(() =>
+      expect(hideWrites(view.calls)).toEqual([
+        { hidden: true, comment_ids: [101] },
+        { hidden: false, comment_ids: [101] },
+      ]),
+    );
+    // Undoing is not itself a hide: no second toast offering to undo it.
+    expect(
+      vi.mocked(toast).mock.calls.filter(([text]) => text === "Comment hidden"),
+    ).toHaveLength(1);
+  });
+
+  it("still undoes after the hidden comment has folded away", async () => {
+    // On the page a hidden comment folds into the placeholder and its
+    // component unmounts; the toast's Undo outlives it.
+    const view = renderPage([comment(101), comment(102)]);
+    await waitFor(() => expect(view.getByText("body 101")).toBeTruthy());
+    const article = view.getByText("body 101").closest("article");
+    const trigger = within(article as HTMLElement).getByRole("button", {
+      name: "comment actions",
+    });
+    fireEvent.pointerDown(trigger, { button: 0, pointerType: "mouse" });
+    await waitFor(() => expect(screen.getByRole("menu")).toBeTruthy());
+    fireEvent.click(menuItem("Hide comment"));
+
+    const action = await undoToast("Comment hidden");
+    await waitFor(() => expect(view.queryByText("body 101")).toBeNull());
+    expect(
+      view.container.querySelectorAll("[data-testid='hidden-block']"),
+    ).toHaveLength(1);
+
+    action.onClick();
+    await waitFor(() => expect(view.getByText("body 101")).toBeTruthy());
+    expect(
+      view.container.querySelectorAll("[data-testid='hidden-block']"),
+    ).toHaveLength(0);
+    expect(hideWrites(view.calls)).toEqual([
+      { hidden: true, comment_ids: [101] },
+      { hidden: false, comment_ids: [101] },
+    ]);
+  });
+
+  it("hides an action at once, and Undo unhides it", async () => {
+    const view = mount({ kind: "action", body: "is digging" });
+    await openMenu(view, "action actions");
+    fireEvent.click(menuItem("Hide action"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    const action = await undoToast("Action hidden");
+    expect(action.label).toBe("Undo");
+    action.onClick();
+    await waitFor(() =>
+      expect(hideWrites(view.calls)).toEqual([
+        { hidden: true, comment_ids: [101] },
+        { hidden: false, comment_ids: [101] },
+      ]),
+    );
   });
 });

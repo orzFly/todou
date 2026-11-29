@@ -38,6 +38,10 @@ import { MarkdownView } from "@/components/shared/markdown-view.tsx";
 import { RevisionHistory } from "@/components/shared/revision-history.tsx";
 import { UserChip } from "@/components/shared/user-chip.tsx";
 import { ActionItem } from "@/components/timeline/action-item.tsx";
+import {
+  type HideSettles,
+  useHideSettles,
+} from "@/components/timeline/hide-settles.ts";
 import { QuestionsCard } from "@/components/timeline/questions-card.tsx";
 import { useQuoteTarget } from "@/components/timeline/quote-reply.tsx";
 import { SpecCommentAnchorCard } from "@/components/timeline/spec-comment-card.tsx";
@@ -107,13 +111,20 @@ export const CommentItem = memo(function CommentItem(props: CommentItemProps) {
  * The three writes every timeline comment offers, with the invalidation they
  * share. Callbacks rather than state, because what a successful save closes
  * is the caller's own editor.
+ *
+ * A hide sent with `undoable` raises `hiddenToast` with Undo (T-858). The
+ * toast outlives the caller: a hidden comment folds away and unmounts, and
+ * Undo still runs, because `MutationObserver.mutate` builds a fresh mutation
+ * whatever is subscribed and the options' callbacks travel with it.
  */
 export function useCommentWrites({
   onSaved,
   onDeleted,
+  hiddenToast,
 }: {
   onSaved: () => void;
   onDeleted: () => void;
+  hiddenToast: string;
 }) {
   const queryClient = useQueryClient();
   const invalidateComment = (target: Target) => {
@@ -134,12 +145,23 @@ export function useCommentWrites({
     onError: (error) => toast.error(error.message),
   });
   const setHidden = useMutation({
-    mutationFn: (vars: Target & { hidden: boolean }) =>
+    mutationFn: (vars: Target & { hidden: boolean; undoable?: boolean }) =>
       api.setCommentsHidden(vars.slug, vars.issueNumber, {
         hidden: vars.hidden,
         comment_ids: [vars.commentId],
       }),
-    onSuccess: (_result, vars) => invalidateComment(vars),
+    onSuccess: (_result, vars) => {
+      invalidateComment(vars);
+      if (!vars.hidden || !vars.undoable) return;
+      toast(hiddenToast, {
+        action: {
+          label: "Undo",
+          // The hide's own target: by now the page may show another card.
+          onClick: () =>
+            setHidden.mutate({ ...vars, hidden: false, undoable: false }),
+        },
+      });
+    },
     onError: (error) => toast.error(error.message),
   });
   const remove = useMutation({
@@ -154,6 +176,31 @@ export function useCommentWrites({
   return { save, setHidden, remove };
 }
 
+/** The confirmation's words, as the user chose them on T-858. */
+function hideConfirmation(asks: HideSettles): {
+  title: string;
+  description: string;
+  confirmLabel: string;
+} {
+  if (asks?.kind === "questions") {
+    const noun = asks.count === 1 ? "question" : "questions";
+    return {
+      title: `Hide this comment and decline its ${asks.count} ${noun}?`,
+      description:
+        "Unhiding brings back only the comment: answers cannot be changed afterwards.",
+      confirmLabel: "Hide and decline",
+    };
+  }
+  // The only other thing a hide settles; `null` is never shown, since the
+  // dialog opens only with something to settle.
+  return {
+    title: "Hide this comment and resolve its annotation?",
+    description:
+      "Unhiding brings back only the comment: a resolved annotation cannot be reopened.",
+    confirmLabel: "Hide and resolve",
+  };
+}
+
 function PlainCommentItem({
   slug,
   issueNumber,
@@ -163,6 +210,10 @@ function PlainCommentItem({
 }: CommentItemProps) {
   const [editing, setEditing] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [confirmingHide, setConfirmingHide] = useState(false);
+  // Kept apart from `confirmingHide` so the dialog keeps its words while it
+  // fades out: the refetch after the hide turns `settles` to null.
+  const [hideAsks, setHideAsks] = useState<HideSettles>(null);
   const menuTrigger = useRef<HTMLButtonElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const quoteRef = useQuoteTarget(comment.body, bodyRef);
@@ -174,12 +225,19 @@ function PlainCommentItem({
   const mayHide = canHideComment(viewer) && !isHidden(comment);
   const mayEdit = canEditComment(viewer, comment.author.id);
   const mayDelete = canEditComment(viewer, comment.author.id);
+  const settles = useHideSettles(
+    slug,
+    issueNumber,
+    comment,
+    mayHide && !pending,
+  );
   const { save, setHidden, remove } = useCommentWrites({
     onSaved: () => {
       setEditing(false);
       staging.clear();
     },
     onDeleted: () => setConfirmingDelete(false),
+    hiddenToast: "Comment hidden",
   });
 
   function toggleEditor() {
@@ -338,12 +396,21 @@ function PlainCommentItem({
                   <>
                     {mayHide && (
                       <DropdownMenuItem
-                        onSelect={() =>
-                          setHidden.mutate({ ...target, hidden: true })
-                        }
+                        onSelect={() => {
+                          if (settles === null) {
+                            setHidden.mutate({
+                              ...target,
+                              hidden: true,
+                              undoable: true,
+                            });
+                            return;
+                          }
+                          setHideAsks(settles);
+                          setConfirmingHide(true);
+                        }}
                       >
                         <EyeOffIcon />
-                        Hide comment
+                        {settles === null ? "Hide comment" : "Hide comment…"}
                       </DropdownMenuItem>
                     )}
                     {mayDelete && (
@@ -467,6 +534,26 @@ function PlainCommentItem({
           destructive
           pending={remove.isPending}
           onConfirm={() => remove.mutate(target)}
+        />
+        <ConfirmDialog
+          open={confirmingHide}
+          onOpenChange={(next) => {
+            setConfirmingHide(next);
+            // The same hand-back as the delete dialog's, for the same reason.
+            if (!next)
+              requestAnimationFrame(() => menuTrigger.current?.focus());
+          }}
+          {...hideConfirmation(hideAsks)}
+          destructive
+          pending={setHidden.isPending}
+          // No `undoable`: what this hide settles is exactly what Undo could
+          // not give back.
+          onConfirm={() =>
+            setHidden.mutate(
+              { ...target, hidden: true },
+              { onSuccess: () => setConfirmingHide(false) },
+            )
+          }
         />
       </article>
     </Pane>
