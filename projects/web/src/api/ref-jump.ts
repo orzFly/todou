@@ -36,6 +36,7 @@ import {
   foldRefSpelling,
   type JumpCandidate,
   type JumpContext,
+  type JumpHome,
   refJumpCandidates,
 } from "@/lib/ref-jump.ts";
 
@@ -129,46 +130,60 @@ const candidateOf = (resolved: ResolvedRef): JumpCardCandidate => ({
   number: resolved.at.number,
 });
 
+const homeOf = (slug: string, config: ReferenceConfig): JumpHome => ({
+  slug,
+  prefix: config.format.prefix,
+  autolinks: config.autolinks,
+});
+
 function jumpContext(
-  slug: string,
-  config: ReferenceConfig,
+  home: JumpHome | null,
   directory: ReferenceDirectory | null,
   projects: readonly { slug: string }[],
 ): JumpContext {
   return {
-    slug,
-    prefix: config.format.prefix,
-    autolinks: config.autolinks,
+    home,
     readableSlugs: projects.map((project) => project.slug),
     directory,
     origin: window.location.origin,
   };
 }
 
-export function useJumpRows(slug: string, q: string): JumpRow[] {
+/**
+ * `home` is the project the box belongs to, or null for the box outside
+ * every project (T-810), which has no format of its own to wait for and
+ * spells every card it offers with the card's project.
+ */
+export function useJumpRows(home: string | null, q: string): JumpRow[] {
   // The box is mounted on every project page. Until someone types in it
   // there is no question to answer, so it asks nothing.
   const asked = q.trim() !== "";
-  const config = useQuery({ ...referenceConfigQuery(slug), enabled: asked });
+  const config = useQuery({
+    ...referenceConfigQuery(home ?? ""),
+    enabled: asked && home !== null,
+  });
   const directory = useQuery({ ...referenceDirectoryQuery, enabled: asked });
   const projects = useQuery({ ...projectsQuery, enabled: asked });
 
   const prefix = config.data?.format.prefix ?? null;
-  const candidates = useMemo(() => {
-    if (
-      config.data === undefined ||
-      directory.data === undefined ||
-      projects.data === undefined
-    ) {
-      // Reading a query against half its context would resolve foreign
-      // spellings as this project's own for one render.
-      return [];
+  // Reading a query against half its context would resolve foreign
+  // spellings as this project's own for one render.
+  const context = useMemo(() => {
+    if (directory.data === undefined || projects.data === undefined) {
+      return null;
     }
-    return refJumpCandidates(
-      q,
-      jumpContext(slug, config.data, directory.data, projects.data),
+    if (home === null) return jumpContext(null, directory.data, projects.data);
+    if (config.data === undefined) return null;
+    return jumpContext(
+      homeOf(home, config.data),
+      directory.data,
+      projects.data,
     );
-  }, [q, slug, config.data, directory.data, projects.data]);
+  }, [home, config.data, directory.data, projects.data]);
+  const candidates = useMemo(
+    () => (context === null ? [] : refJumpCandidates(q, context)),
+    [q, context],
+  );
   const projectRefs = useMemo(
     () => projectSpellings(projects.data, directory.data),
     [projects.data, directory.data],
@@ -178,10 +193,7 @@ export function useJumpRows(slug: string, q: string): JumpRow[] {
   // Asked only once the context has landed, and only when it settled
   // nothing: otherwise every ref typed here — including this project's own
   // — would spend a request before the directory got a chance to answer.
-  const settled =
-    config.data !== undefined &&
-    directory.data !== undefined &&
-    projects.data !== undefined;
+  const settled = context !== null;
   const unresolved =
     settled && direct === undefined ? barePrefixedRef(q) : null;
   const resolved = useQuery({
@@ -199,12 +211,12 @@ export function useJumpRows(slug: string, q: string): JumpRow[] {
   // first question rather than the last.
   const located = useQuery({
     ...commentLocationQuery(
-      card?.slug ?? slug,
+      card?.slug ?? home ?? "",
       card?.kind === "comment" ? card.commentId : 0,
     ),
     enabled: card?.kind === "comment",
   });
-  const locatedNote = locatedCommentRef(card?.slug ?? slug, located.data);
+  const locatedNote = locatedCommentRef(card?.slug ?? home ?? "", located.data);
   const isComment = card?.commentId !== undefined;
 
   const target: JumpTarget | null =
@@ -221,7 +233,7 @@ export function useJumpRows(slug: string, q: string): JumpRow[] {
         : (locatedNote?.at ?? null);
 
   const targetConfig = useQuery({
-    ...referenceConfigQuery(target?.slug ?? slug),
+    ...referenceConfigQuery(target?.slug ?? home ?? ""),
     enabled: target !== null,
   });
   const prefixOk =
@@ -230,7 +242,7 @@ export function useJumpRows(slug: string, q: string): JumpRow[] {
       writesPrefix(targetConfig.data, writtenPrefix));
 
   const issue = useQuery({
-    ...issueRefQuery(target?.slug ?? slug, target?.number ?? 0),
+    ...issueRefQuery(target?.slug ?? home ?? "", target?.number ?? 0),
     enabled: target !== null && prefixOk,
   });
   // The reader typed an address; the row is about the card behind it. Once
@@ -238,14 +250,14 @@ export function useJumpRows(slug: string, q: string): JumpRow[] {
   // does Enter, which then spends no redirect getting there.
   const shown = issue.data?.at ?? target;
   const shownConfig = useQuery({
-    ...referenceConfigQuery(shown?.slug ?? slug),
+    ...referenceConfigQuery(shown?.slug ?? home ?? ""),
     // Same key as targetConfig for a card that never moved, so the common
     // case costs no second request.
     enabled: shown !== null,
   });
   const noteQuery = useQuery({
     ...commentRefQuery(
-      target?.slug ?? slug,
+      target?.slug ?? home ?? "",
       target?.number ?? 0,
       target?.commentId ?? 0,
     ),
@@ -285,13 +297,13 @@ export function useJumpRows(slug: string, q: string): JumpRow[] {
   // Whichever project the row ended up naming writes the prefix: the card may
   // have moved, and a moved card is spelled where it lives now.
   const shownPrefix =
-    shown === null || shown.slug === slug
+    shown === null || shown.slug === home
       ? prefix
       : (shownConfig.data?.format.prefix ?? null);
   const spelled =
     shown === null
       ? ""
-      : shown.slug === slug
+      : shown.slug === home
         ? formatRef(shownPrefix, shown.number)
         : qualifiedRefSpelling(shown.slug, shownPrefix, shown.number);
 
@@ -324,7 +336,7 @@ export function useJumpRows(slug: string, q: string): JumpRow[] {
           commentTarget !== null && note.data
             ? displayNameOf(note.data.author)
             : null,
-        crossProject: shown.slug !== slug,
+        crossProject: shown.slug !== home,
       });
     }
   }
@@ -536,27 +548,34 @@ export type JumpDestination =
  *
  * `fetchQuery` joins a request already in flight rather than starting a
  * second one, so the answer is the same one the row is about to show.
+ * `home` is `useJumpRows`'s.
  */
 export async function jumpDestinationPromise(
   client: QueryClient,
-  slug: string,
+  home: string | null,
   q: string,
 ): Promise<JumpDestination | null> {
   // Two gates, because the shapes are two: a card ends in digits, a project
   // named on its own ends in the separator that would have preceded them.
   if (!couldBeRef(q) && !couldNameProject(q)) return null;
   const [config, directory, projects] = await Promise.all([
-    client.fetchQuery(referenceConfigQuery(slug)).catch(() => null),
+    home === null
+      ? null
+      : client.fetchQuery(referenceConfigQuery(home)).catch(() => null),
     client.fetchQuery(referenceDirectoryQuery).catch(() => null),
     client.fetchQuery(projectsQuery).catch(() => null),
   ]);
-  if (config === null || projects === null) return null;
+  if ((home !== null && config === null) || projects === null) return null;
 
   const candidates = refJumpCandidates(
     q,
     // A directory that cannot be read is one that resolves nothing, which
     // is the renderer's degradation too.
-    jumpContext(slug, config, directory, projects),
+    jumpContext(
+      home === null || config === null ? null : homeOf(home, config),
+      directory,
+      projects,
+    ),
   );
   // A project needs no lookup at all: the candidate only exists because the
   // directory already resolved it, so Enter does not wait on a round trip.

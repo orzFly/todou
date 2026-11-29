@@ -23,8 +23,13 @@ import { SearchBox } from "@/components/search-box.tsx";
  * No focus trap and no `inert` underneath: this is an inline disclosure, not
  * a modal. Tab past the close button and focus leaves the overlay, which
  * closes it, so nothing covered can be reached while it is still covered.
+ *
+ * Without a `slug`, the box inside is `SearchBox`'s jump-only one, and the
+ * controls are named for jumping.
  */
-export function SearchToggle({ slug }: { slug: string }) {
+export function SearchToggle({ slug }: { slug?: string }) {
+  const name = slug === undefined ? "Jump to" : "Search";
+  const closeName = slug === undefined ? "Close" : "Close search";
   const [open, setOpen] = useState(false);
   useSlashShortcut(() => setOpen(true));
 
@@ -63,14 +68,14 @@ export function SearchToggle({ slug }: { slug: string }) {
             ref={trigger}
             variant="ghost"
             size="icon-sm"
-            aria-label="Search"
+            aria-label={name}
             aria-expanded={false}
             onClick={() => setOpen(true)}
           >
             <SearchIcon />
           </Button>
         </TooltipTrigger>
-        <TooltipContent>Search</TooltipContent>
+        <TooltipContent>{name}</TooltipContent>
       </Tooltip>
     );
   }
@@ -82,7 +87,7 @@ export function SearchToggle({ slug }: { slug: string }) {
     // rather than a layout box, and only a grouping element may carry the
     // focus handler that closes it.
     <fieldset
-      aria-label="Search"
+      aria-label={name}
       className="absolute inset-0 z-10 flex items-center gap-2 bg-background px-4"
       // focusout bubbles, so this reads as "focus left the overlay" — no
       // extra tab stop on the container itself.
@@ -103,13 +108,13 @@ export function SearchToggle({ slug }: { slug: string }) {
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label="Close search"
+            aria-label={closeName}
             onClick={close}
           >
             <XIcon />
           </Button>
         </TooltipTrigger>
-        <TooltipContent>Close search</TooltipContent>
+        <TooltipContent>{closeName}</TooltipContent>
       </Tooltip>
     </fieldset>
   );

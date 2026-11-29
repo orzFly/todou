@@ -1,4 +1,11 @@
-import { type CompletionValue, parseQuery, type ValueOption } from "@orz/query";
+import {
+  type CompiledQuerySchema,
+  type CompletionValue,
+  defineQuerySchema,
+  parseQuery,
+  type ValueOption,
+  type ValueProviders,
+} from "@orz/query";
 import { cn } from "@orz/ui";
 import { Kbd } from "@orz/ui/components/kbd";
 import {
@@ -48,16 +55,26 @@ import {
   projectRefCompletions,
 } from "@/lib/project-ref-completion.ts";
 import { projectSpellings } from "@/lib/project-spellings.ts";
+import { couldBeRef, couldNameProject } from "@/lib/ref-jump.ts";
 import { commentAnchor } from "@/lib/timeline-anchors.ts";
 
 /** What the app adds to the panel: jumps, a project's cards, project names. */
 type BoxRow = JumpRow | ProjectPeekRow | ProjectRefRow;
 
-type Destination =
+/** Somewhere a query names, as opposed to a search for it. */
+type Jump =
   | { to: "card"; target: JumpTarget }
   | { to: "project"; slug: string }
-  | { to: "external"; href: string }
-  | { to: "search"; q: string };
+  | { to: "external"; href: string };
+
+type Destination = Jump | { to: "search"; q: string };
+
+/**
+ * The box outside every project has nothing to search (T-810), so its query
+ * has no keys: completing `label:` or colouring it would offer a filter that
+ * filters nothing.
+ */
+const JUMP_SCHEMA = defineQuerySchema({ qualifiers: {} });
 
 /** What the value providers carry beyond the value, for `renderValue`. */
 type LabelOption = ValueOption & { label: Label };
@@ -165,6 +182,11 @@ function renderValue({
  *
  * The destination is a page, so submitting navigates there rather than
  * searching in place — which is also what makes a result URL shareable.
+ *
+ * Without a `slug` it is the box on the pages outside every project (T-810).
+ * With no project to search, it only jumps: to a card or a project whose
+ * spelling says which project it is in. It has no submit row, history or
+ * keys, and Enter on text that names nowhere leaves everything as it was.
  */
 export function SearchBox({
   slug,
@@ -177,7 +199,7 @@ export function SearchBox({
   invalid = false,
   describedBy,
 }: {
-  slug: string;
+  slug?: string;
   className?: string;
   /**
    * The width a focused box takes, over whatever is to its left rather than
@@ -224,25 +246,34 @@ export function SearchBox({
   }
   const [focused, setFocused] = useState(false);
   const [open, setOpen] = useState(false);
+  // The box's own "Escape or a taken submit hid the panel, until the query
+  // changes or the box is focused again", which `QueryBox` keeps to itself.
+  // Outside every project a panel with no rows is hidden too, and
+  // `panelOpen` cannot tell that apart from Escape: a reference pasted and
+  // entered before its row arrives has to jump, Enter after Escape must not.
+  const [hidden, setHidden] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const [caret, setCaret] = useState(shown.length);
   const slot = useRef<HTMLDivElement>(null);
   // `QueryBox` keeps its input to itself; the slot is where to find it.
   const input = () => slot.current?.querySelector("input") ?? null;
 
-  const project = useQuery(projectQuery(slug));
-  const parts = useMemo(() => parseQuery(SEARCH_SCHEMA, value), [value]);
+  const outside = slug === undefined;
+  const schema: CompiledQuerySchema = outside ? JUMP_SCHEMA : SEARCH_SCHEMA;
+  const project = useQuery({ ...projectQuery(slug ?? ""), enabled: !outside });
+  const parts = useMemo(() => parseQuery(schema, value), [schema, value]);
   const qualified = parts.some((part) => part.kind === "filter");
 
   // Only once the box is in use: it is mounted on every project page, and
   // four lists nobody has asked for is four requests nobody wanted.
   const asked = focused && value !== "";
-  const labels = useQuery({ ...labelsQuery(slug), enabled: asked });
-  const statuses = useQuery({ ...statusesQuery(slug), enabled: asked });
-  const members = useQuery({ ...membersQuery(slug), enabled: asked });
+  const values = asked && !outside;
+  const labels = useQuery({ ...labelsQuery(slug ?? ""), enabled: values });
+  const statuses = useQuery({ ...statusesQuery(slug ?? ""), enabled: values });
+  const members = useQuery({ ...membersQuery(slug ?? ""), enabled: values });
   // Cached by the shell before this box can be typed in: no request of its own.
   const me = useQuery(meQuery);
-  const facets = useQuery(searchFacetsQuery(slug, asked));
+  const facets = useQuery(searchFacetsQuery(slug ?? "", values));
   // The same two the jump offer reads, so completing a project name costs
   // nothing beyond what resolving one already did.
   const projects = useQuery({ ...projectsQuery, enabled: asked });
@@ -250,7 +281,8 @@ export function SearchBox({
 
   // Undefined until asked for and answered, which the box paints as unknown
   // rather than flashing every value as wrong while a list loads.
-  const providers = useMemo(() => {
+  const providers = useMemo((): ValueProviders => {
+    if (outside) return {};
     const options = (list: readonly ValueOption[] | undefined) => ({
       options: list,
     });
@@ -293,12 +325,18 @@ export function SearchBox({
         })),
       ),
     };
-  }, [labels.data, statuses.data, members.data, facets.data, me.data]);
+  }, [outside, labels.data, statuses.data, members.data, facets.data, me.data]);
 
   // Only resolve while the offer is visible. A retained value after blur or
   // Escape must not leave hidden reference observers polling in the header.
-  // A qualified query still belongs to ordinary search.
-  const jumpRows = useJumpRows(slug, open && !qualified ? value : "");
+  // A qualified query still belongs to ordinary search. The box outside
+  // every project opens only once there are rows, so it resolves for as
+  // long as its panel could be showing them.
+  const resolving = outside ? focused && !hidden : open;
+  const jumpRows = useJumpRows(
+    slug ?? null,
+    resolving && !qualified ? value : "",
+  );
   const named = jumpRows.find((row) => row.kind === "project");
   // A project named without a card is a weaker aim than a card: the reader
   // may well be on their way to one whose number they do not remember.
@@ -311,26 +349,69 @@ export function SearchBox({
     () => projectRefCompletions(projectRefs, parts, value, caret),
     [projectRefs, parts, value, caret],
   );
-  const elsewhere = jumpRows.some((row) => pointsElsewhere(row, slug));
+  const elsewhere =
+    slug !== undefined && jumpRows.some((row) => pointsElsewhere(row, slug));
 
+  // Called whether or not it is used: a hook cannot be skipped.
   const history = useQueryHistory({
     // The login gate reads `me` before any project page renders, so this is
     // the real id rather than a guess that would later change keys under it.
     storageKey: historyKey(me.data?.id ?? "anon"),
-    scope: slug,
+    scope: slug ?? "",
   });
-  const searchHref = (q: string) =>
-    router.buildLocation({
-      to: "/projects/$slug/search",
-      params: { slug },
-      search: { q },
-    }).href;
 
   useSlashShortcut(() => {
     const el = input();
     el?.focus();
     el?.select();
   });
+
+  /** Where a row goes with nothing left to ask, or null when it still has to. */
+  const rowJump = (chosen: BoxRow): Jump | null => {
+    if (chosen.kind === "external") {
+      return { to: "external", href: chosen.href };
+    }
+    if (
+      chosen.kind === "issue" &&
+      chosen.state === "ready" &&
+      chosen.commentId === undefined
+    ) {
+      return { to: "card", target: chosen };
+    }
+    if (chosen.kind === "project") {
+      return { to: "project", slug: chosen.slug };
+    }
+    if (chosen.kind === "project-issue") {
+      return {
+        to: "card",
+        target: { slug: chosen.slug, number: chosen.number },
+      };
+    }
+    return null;
+  };
+
+  // A selected comment still needs current confirmation: invalidation can
+  // arrive before React removes its ready row. A row that is loading, or a
+  // list that has not appeared yet, is also waited for — pasting a ref and
+  // hitting Enter must reach the same place as waiting for its row.
+  const lookUp = async (query: string): Promise<Jump | null> => {
+    setWaiting(true);
+    try {
+      const found = await jumpDestinationPromise(
+        queryClient,
+        slug ?? null,
+        query,
+      );
+      if (found?.kind === "issue") return { to: "card", target: found.target };
+      if (found?.kind === "project") return { to: "project", slug: found.slug };
+      if (found?.kind === "external") {
+        return { to: "external", href: found.href };
+      }
+    } finally {
+      setWaiting(false);
+    }
+    return null;
+  };
 
   const decide = async (
     query: string,
@@ -348,51 +429,22 @@ export function SearchBox({
       return { to: "search", q: query };
     }
     if (submission.from === "row") {
-      const chosen = submission.row;
-      if (chosen.kind === "external") {
-        return { to: "external", href: chosen.href };
-      }
-      if (
-        chosen.kind === "issue" &&
-        chosen.state === "ready" &&
-        chosen.commentId === undefined
-      ) {
-        return { to: "card", target: chosen };
-      }
-      if (chosen.kind === "project") {
-        return { to: "project", slug: chosen.slug };
-      }
-      if (chosen.kind === "project-issue") {
-        return {
-          to: "card",
-          target: { slug: chosen.slug, number: chosen.number },
-        };
-      }
+      const jump = rowJump(submission.row);
+      if (jump !== null) return jump;
     }
     if (hasQualifier(query)) return { to: "search", q: query };
-    // A selected comment still needs current confirmation: invalidation can
-    // arrive before React removes its ready row. A row that is loading, or a
-    // list that has not appeared yet, is also waited for — pasting a ref and
-    // hitting Enter must reach the same place as waiting for its row.
-    setWaiting(true);
-    try {
-      const found = await jumpDestinationPromise(queryClient, slug, query);
-      if (found?.kind === "issue") return { to: "card", target: found.target };
-      if (found?.kind === "project") return { to: "project", slug: found.slug };
-      if (found?.kind === "external") {
-        return { to: "external", href: found.href };
-      }
-    } finally {
-      setWaiting(false);
-    }
-    return { to: "search", q: query };
+    return (await lookUp(query)) ?? { to: "search", q: query };
   };
 
-  const submit = async (query: string, submission: QuerySubmission<BoxRow>) => {
+  const submit = async (
+    home: string,
+    query: string,
+    submission: QuerySubmission<BoxRow>,
+  ) => {
     // The search row of an empty box: the search page itself, where the
     // syntax help is. Nothing was searched, so nothing is remembered.
     if (query === "") {
-      navigate({ to: "/projects/$slug/search", params: { slug } });
+      navigate({ to: "/projects/$slug/search", params: { slug: home } });
       return;
     }
     const destination = await decide(query, submission);
@@ -400,11 +452,45 @@ export function SearchBox({
       history.record(destination.q);
       navigate({
         to: "/projects/$slug/search",
-        params: { slug },
+        params: { slug: home },
         search: { q: destination.q },
       });
       return;
     }
+    go(destination);
+  };
+
+  /**
+   * Enter outside every project, where there is nothing to search: a query
+   * goes where it names, and anything else is refused, so the box stays as
+   * it was. A query that only might name somewhere is taken and looked up;
+   * if it names nowhere after all, nothing happens either.
+   */
+  const jumpOnly = (
+    query: string,
+    submission: QuerySubmission<BoxRow>,
+  ): false | undefined => {
+    if (submission.from === "row") {
+      const jump = rowJump(submission.row);
+      if (jump !== null) {
+        go(jump);
+        return;
+      }
+    } else if (
+      submission.from !== "input" ||
+      (!submission.panelOpen && hidden)
+    ) {
+      return false;
+    }
+    if (!couldBeRef(query) && !couldNameProject(query)) return false;
+    // Taken, so `QueryBox` hides its panel; mirrored for `hidden`.
+    setHidden(true);
+    void lookUp(query).then((jump) => {
+      if (jump !== null) go(jump);
+    });
+  };
+
+  const go = (destination: Jump) => {
     // A jump is not a search: the box empties rather than keep a ref that
     // now names the page the reader is on.
     setValue("");
@@ -636,7 +722,7 @@ export function SearchBox({
       ),
   };
 
-  const renderSubmitRow = (query: string, option: OptionProps) => {
+  const submitRow = (home: string) => (query: string, option: OptionProps) => {
     // With nothing typed there is no search to offer, so the row stops
     // pretending to be one: `Search for “”` searched for nothing, while the
     // page it leads to is a real destination — the syntax help lives there.
@@ -644,7 +730,7 @@ export function SearchBox({
     return (
       <Link
         to="/projects/$slug/search"
-        params={{ slug }}
+        params={{ slug: home }}
         search={blank ? {} : { q: query }}
         {...option}
         onClick={follow(option)}
@@ -660,13 +746,28 @@ export function SearchBox({
           ) : (
             <>
               Search for “{query}”
-              {elsewhere && ` in ${project.data?.name ?? slug}`}
+              {elsewhere && ` in ${project.data?.name ?? home}`}
             </>
           )}
         </span>
       </Link>
     );
   };
+
+  // What only a box with a project to search has.
+  const searching =
+    slug === undefined
+      ? {}
+      : {
+          history,
+          queryHref: (q: string) =>
+            router.buildLocation({
+              to: "/projects/$slug/search",
+              params: { slug },
+              search: { q },
+            }).href,
+          renderSubmitRow: submitRow(slug),
+        };
 
   const readCaret = (e: React.SyntheticEvent<HTMLInputElement>) =>
     setCaret(e.currentTarget.selectionStart ?? e.currentTarget.value.length);
@@ -683,11 +784,12 @@ export function SearchBox({
       )}
     >
       <QueryBox<BoxRow>
-        schema={SEARCH_SCHEMA}
+        schema={schema}
         providers={providers}
         value={value}
         onValueChange={(next) => {
           setValue(next);
+          setHidden(false);
           // Typed: the input already holds `next`, caret and all. Taken from
           // a row: the box puts the caret where the row says once `next` is
           // in, and the select event that follows reports it; until then the
@@ -700,13 +802,12 @@ export function SearchBox({
           );
         }}
         onSubmit={(query, submission) => {
-          void submit(query, submission);
+          if (slug === undefined) return jumpOnly(query, submission);
+          void submit(slug, query, submission);
         }}
         onOpenChange={setOpen}
         sources={[jumpSource, projectRefSource]}
-        history={history}
-        queryHref={searchHref}
-        renderSubmitRow={renderSubmitRow}
+        {...searching}
         renderValue={renderValue}
         busy={waiting}
         listAlign={listAlign}
@@ -731,14 +832,28 @@ export function SearchBox({
         }
         inputProps={{
           name: "q",
-          "aria-label": "Search this project",
-          placeholder: "Search…",
+          ...(outside
+            ? {
+                "aria-label": "Jump to",
+                placeholder: "Jump to…",
+                enterKeyHint: "go",
+              }
+            : { "aria-label": "Search this project", placeholder: "Search…" }),
           autoFocus,
           "aria-keyshortcuts": "/",
           "aria-invalid": invalid || undefined,
           "aria-describedby": describedBy,
-          onFocus: () => setFocused(true),
+          onFocus: () => {
+            setFocused(true);
+            setHidden(false);
+          },
           onBlur: () => setFocused(false),
+          onKeyDown: (e) => {
+            // Ahead of the box's own handling, which closes an open panel on
+            // the first Escape outside an IME and leaves a closed one alone.
+            const composing = e.nativeEvent.isComposing || e.keyCode === 229;
+            if (e.key === "Escape" && open && !composing) setHidden(true);
+          },
           onSelect: readCaret,
           onKeyUp: readCaret,
           onClick: readCaret,

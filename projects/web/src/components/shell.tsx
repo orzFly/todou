@@ -29,7 +29,12 @@ import {
 } from "@tanstack/react-router";
 import { can, type Me, type Project } from "@todou/shared";
 import { Fragment, type ReactNode, Suspense, useMemo, useRef } from "react";
-import { api, authModeQuery, projectQuery } from "@/api/queries.ts";
+import {
+  api,
+  authModeQuery,
+  projectQuery,
+  projectsQuery,
+} from "@/api/queries.ts";
 import { useUserEvents } from "@/api/useUserEvents.ts";
 import { VersionFooter } from "@/components/footer.tsx";
 import { InboxButton } from "@/components/inbox-button.tsx";
@@ -152,7 +157,13 @@ export function AppShell({
   const maySearch =
     (viewerRole === undefined || can(viewerRole, "search.run")) &&
     !onSearchPage;
-  const searchBox = wide && slug != null && maySearch;
+  // Outside every project the header's box only jumps (T-810), so it waits
+  // for a project to jump to: none readable, or the list not in, and it is
+  // left out rather than offered empty. Inside one the switcher reads the
+  // same list.
+  const projects = useQuery({ ...projectsQuery, enabled: slug == null });
+  const jumpOutside = slug == null && (projects.data?.length ?? 0) > 0;
+  const searchBox = wide && maySearch && (slug != null || jumpOutside);
 
   return (
     // Around the header and `<main>` alike, and here rather than in main.tsx:
@@ -256,9 +267,13 @@ export function AppShell({
                           !searchBox && "ml-auto",
                         )}
                       >
-                        {!wide && oneRow && slug != null && maySearch && (
-                          <SearchToggle slug={slug} />
-                        )}
+                        {/* A page outside every project has no second row, so
+                      its icon stays up here at every width. */}
+                        {!wide &&
+                          maySearch &&
+                          (slug != null ? oneRow : jumpOutside) && (
+                            <SearchToggle slug={slug} />
+                          )}
                         {slug != null && oneRow && (
                           <NewIssueButton slug={slug} />
                         )}

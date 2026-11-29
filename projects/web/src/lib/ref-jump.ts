@@ -23,12 +23,22 @@ import { parseIssuePermalink } from "@/lib/timeline-anchors.ts";
  * without a server.
  */
 
-export type JumpContext = {
-  /** The project the box belongs to. */
+/** The project a box belongs to, which every unqualified spelling is read in. */
+export type JumpHome = {
   slug: string;
   /** Its current format: null = `#N`, "T" = `T-N`. */
   prefix: string | null;
   autolinks: readonly AutolinkRule[];
+};
+
+export type JumpContext = {
+  /**
+   * Null outside every project (T-810). `#12`, `12`, `#comment-34` and an
+   * autolink then name nothing: each only ever meant something in one
+   * project, and reading it in a guessed one could quietly jump to that
+   * project's card of the same number.
+   */
+  home: JumpHome | null;
   /** Slugs the viewer may name; anything else is not a candidate. */
   readableSlugs: readonly string[];
   /** Null = the cross-project grammar stays shut. */
@@ -185,7 +195,15 @@ function localRefAt(
 }
 
 function scanConfigOf(ctx: JumpContext): ScanConfig {
-  const base = { internalPrefix: ctx.prefix, autolinks: ctx.autolinks };
+  // With no home, `#N` is still claimed as a local card, for the caller to
+  // drop, rather than left to be read some other way. The local rung comes
+  // after the qualified one and before a foreign prefix, and `#` reaches
+  // neither `BILL-12` nor `T-12`, so both keep the directory's reading they
+  // have in any other project.
+  const base = {
+    internalPrefix: ctx.home?.prefix ?? null,
+    autolinks: ctx.home?.autolinks ?? [],
+  };
   const directory = ctx.directory;
   if (directory === null) return base;
   return {
@@ -282,9 +300,12 @@ export function refJumpCandidates(
     return link === null ? [] : readableOnly([{ kind: "issue", ...link }], ctx);
   }
 
+  const home = ctx.home;
   const out: JumpCandidate[] = [];
-  const local = localRefAt(text, ctx.prefix);
-  if (local !== null) out.push({ kind: "issue", slug: ctx.slug, ...local });
+  if (home !== null) {
+    const local = localRefAt(text, home.prefix);
+    if (local !== null) out.push({ kind: "issue", slug: home.slug, ...local });
+  }
 
   // Folding is a fallback, never an override: a spelling that resolves as
   // written keeps resolving to exactly what it did, and `writtenPrefixOf`
@@ -297,15 +318,20 @@ export function refJumpCandidates(
   if (token?.type === "autolink") {
     out.push({ kind: "external", href: token.href, text: token.text });
   } else if (out.length === 0 && token?.type === "issue") {
-    out.push({
-      kind: "issue",
-      slug: token.slug ?? ctx.slug,
-      number: token.number,
-      ...(token.commentId === undefined ? {} : { commentId: token.commentId }),
-      ...writtenPrefixOf(folded),
-    });
-  } else if (out.length === 0 && token?.type === "comment") {
-    out.push({ kind: "comment", slug: ctx.slug, commentId: token.commentId });
+    const slug = token.slug ?? home?.slug;
+    if (slug !== undefined) {
+      out.push({
+        kind: "issue",
+        slug,
+        number: token.number,
+        ...(token.commentId === undefined
+          ? {}
+          : { commentId: token.commentId }),
+        ...writtenPrefixOf(folded),
+      });
+    }
+  } else if (out.length === 0 && token?.type === "comment" && home !== null) {
+    out.push({ kind: "comment", slug: home.slug, commentId: token.commentId });
   }
 
   return readableOnly(out, ctx);
