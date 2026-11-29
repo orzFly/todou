@@ -87,7 +87,9 @@ export type FilterBarProps = {
 /**
  * The list's toolbar on its own, where nothing can be selected: as padded
  * and as tall as the `SelectionBar` that holds the same parts elsewhere, so
- * the page skeleton has one height to stand in for.
+ * the page skeleton has one height to stand in for under a mouse. On a touch
+ * screen the toolbar pane's own `touch:min-h-touch` outranks `min-h-11`, and
+ * the skeleton follows that instead.
  */
 export function FilterBar(props: FilterBarProps) {
   return (

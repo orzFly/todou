@@ -88,6 +88,32 @@ describe("PageSkeleton", () => {
     expect(row.className).not.toContain("flex-wrap");
   });
 
+  it("draws the list's, the board's and the inbox's bars as the real ones are drawn, under either pointer (T-816)", () => {
+    // The real bars are toolbar panes of 24px controls: 44px under a mouse,
+    // and the pane's touch height on a touch screen, where it outranks the
+    // bars' own `min-h-11`. Measured in Chromium, 2026-11-29.
+    for (const kind of ["list", "board", "inbox"] as const) {
+      const view = render(<PageSkeleton kind={kind} />);
+      const bar = (
+        kind === "inbox"
+          ? view.getByTestId("page-skeleton").firstElementChild
+          : view.getByTestId("toolbar-skeleton").firstElementChild
+      ) as HTMLElement;
+      expect(bar.className.split(" ")).toEqual(
+        expect.arrayContaining(["h-11", "touch:h-touch"]),
+      );
+      // The inbox's first is its title, not a control.
+      const controls = [...bar.querySelectorAll("[data-slot=skeleton]")].slice(
+        kind === "inbox" ? 1 : 0,
+      );
+      expect(controls.length).toBeGreaterThan(0);
+      for (const control of controls) {
+        expect(control.className.split(" ")).toContain("h-control-sm");
+      }
+      view.unmount();
+    }
+  });
+
   it("renders the body half on its own", () => {
     const view = render(<IssueListBodySkeleton />);
     expect(view.getByTestId("issue-list-body-skeleton")).toBeTruthy();

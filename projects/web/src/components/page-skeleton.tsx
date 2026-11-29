@@ -135,9 +135,12 @@ function ListSkeleton() {
 
 /**
  * The list's and the board's one bar (T-797): never wrapped, as tall as the
- * `SelectionBar` with its 32px box, which the plain bar matches. The list's
- * `-mx-4 px-4` bleed is its real bar's own (T-88); without it the controls
- * would step sideways the moment the real bar arrives.
+ * `SelectionBar` with its 32px box, which the plain bar matches. On a touch
+ * screen, where there is no `SelectionBar`, the plain bar is the toolbar
+ * pane's touch height instead: the pane's `touch:min-h-touch` outranks the
+ * bar's own `min-h-11` (T-816). The list's `-mx-4 px-4` bleed is its real
+ * bar's own (T-88); without it the controls would step sideways the moment
+ * the real bar arrives.
  */
 function ToolbarSkeleton({
   controls = TOOLBAR_CONTROLS,
@@ -149,14 +152,14 @@ function ToolbarSkeleton({
 }) {
   return (
     <div className={cn(bleed && "-mx-4 px-4")} data-testid="toolbar-skeleton">
-      <div className="flex h-11 items-center gap-2 overflow-hidden px-1.5">
+      <div className="flex h-11 items-center gap-2 overflow-hidden px-1.5 touch:h-touch">
         {controls.map((control) => (
           <Skeleton
             key={control.id}
-            className={cn("h-7 min-w-0 shrink", control.width)}
+            className={cn("h-control-sm min-w-0 shrink", control.width)}
           />
         ))}
-        <Skeleton className="ml-auto h-7 w-28 min-w-0 shrink" />
+        <Skeleton className="ml-auto h-control-sm w-28 min-w-0 shrink" />
       </div>
     </div>
   );
@@ -660,9 +663,15 @@ function ProjectsSkeleton() {
  * A page title with its back link or its bar, as the inbox, the muted page
  * and the trash all start (T-797).
  */
-function TitleRowSkeleton({ children }: { children?: ReactNode }) {
+function TitleRowSkeleton({
+  className,
+  children,
+}: {
+  className?: string;
+  children?: ReactNode;
+}) {
   return (
-    <div className="flex h-11 items-center gap-3">
+    <div className={cn("flex h-11 items-center gap-3", className)}>
       <Skeleton className="h-5 w-16" />
       {children}
     </div>
@@ -676,13 +685,17 @@ const INBOX_ROWS: SkeletonLine[] = [
   { id: "i4", width: "w-3/4" },
 ];
 
-/** The inbox: its bar, then one project's group of one-line rows. */
+/**
+ * The inbox: its bar, then one project's group of one-line rows. The bar is
+ * a toolbar pane like the list's, so on a touch screen it is the pane's touch
+ * height too (`ToolbarSkeleton`).
+ */
 function InboxSkeleton() {
   return (
     <div className="space-y-4" data-testid="page-skeleton" data-kind="inbox">
-      <TitleRowSkeleton>
-        <Skeleton className="h-7 w-80 min-w-0 max-w-[50%] shrink" />
-        <Skeleton className="ml-auto h-7 w-40 min-w-0 shrink" />
+      <TitleRowSkeleton className="touch:h-touch">
+        <Skeleton className="h-control-sm w-80 min-w-0 max-w-[50%] shrink" />
+        <Skeleton className="ml-auto h-control-sm w-40 min-w-0 shrink" />
       </TitleRowSkeleton>
       <div className="overflow-hidden rounded-lg border">
         <div className="flex items-center gap-2 border-b bg-muted/50 px-3.5 py-2">
