@@ -297,7 +297,7 @@ const CASES = [
     "revision-history",
     "author",
     "projects/web/src/components/shared/revision-history.tsx",
-    /items-baseline gap-2 rounded-md/,
+    /items-baseline gap-2 px-1\.5 py-1/,
   ),
   guard(
     "spec-version-menu-row",

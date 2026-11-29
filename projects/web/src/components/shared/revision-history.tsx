@@ -5,6 +5,7 @@ import {
   DialogTitle,
   DialogTitleBar,
 } from "@orz/ui/components/dialog";
+import { List, ListItem } from "@orz/ui/components/list";
 import {
   Popover,
   PopoverContent,
@@ -149,28 +150,35 @@ function KeyedRevisionHistory({
                   This edit history predates tracking.
                 </p>
               ) : (
-                data.items.map((revision) => (
-                  <button
-                    key={revision.id}
-                    type="button"
-                    className="flex w-full cursor-pointer items-baseline gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted"
-                    onClick={() => setSelected(revision)}
-                  >
-                    <UserChip
-                      user={revision.actor}
-                      nameClassName="font-medium text-foreground"
-                      link={false}
-                    />
-                    <AgentContextBadge
-                      context={revision.agent_context}
-                      className="shrink self-center"
-                    />
-                    <Timestamp
-                      value={revision.created_at}
-                      className="ml-auto shrink-0 text-ui-sm text-muted-foreground"
-                    />
-                  </button>
-                ))
+                <List purpose="menu">
+                  <ul>
+                    {data.items.map((revision) => (
+                      <li key={revision.id}>
+                        <ListItem asChild>
+                          <button
+                            type="button"
+                            className="flex min-h-row w-full items-baseline gap-2 px-1.5 py-1 text-left"
+                            onClick={() => setSelected(revision)}
+                          >
+                            <UserChip
+                              user={revision.actor}
+                              nameClassName="font-medium text-foreground"
+                              link={false}
+                            />
+                            <AgentContextBadge
+                              context={revision.agent_context}
+                              className="shrink self-center"
+                            />
+                            <Timestamp
+                              value={revision.created_at}
+                              className="ml-auto shrink-0 text-ui-sm text-muted-foreground"
+                            />
+                          </button>
+                        </ListItem>
+                      </li>
+                    ))}
+                  </ul>
+                </List>
               )}
             </>
           )}

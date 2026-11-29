@@ -1,7 +1,9 @@
+import { List, ListItem } from "@orz/ui/components/list";
 import { formatTimestamp } from "@orz/ui/components/timestamp";
 import {
   act,
   fireEvent,
+  render,
   screen,
   waitFor,
   within,
@@ -651,6 +653,47 @@ describe("the revision list's actor chip stays unlinked (T-391)", () => {
     // The name is the other half: a row that rendered no chip would satisfy
     // the line above on its own.
     expect(row.textContent).toContain("User");
+  });
+});
+
+describe("the revision list's rows highlight as every picker's rows do (T-766)", () => {
+  /** The classes that colour a row under the pointer or the keyboard. */
+  const highlight = (el: Element) =>
+    [...el.classList]
+      .filter((c) => /(^|:)(hover|focus|focus-visible):(bg|text)-/.test(c))
+      .sort();
+
+  it("draws each row as an orz menu row, with no highlight of its own", async () => {
+    renderHistory(historyEntries[0], [revision, { ...revision, id: 4 }]);
+    fireEvent.click(await screen.findByText("(edited)"));
+    const popover = await screen.findByRole("dialog", { name: "" });
+    const rows = await within(popover).findAllByRole("button", {
+      name: /User/,
+    });
+    expect(rows).toHaveLength(2);
+
+    // orz's own row, beside it: whatever orz paints a hovered or focused menu
+    // row with, a revision row has to be painted with that and nothing more.
+    // A hand-written `hover:bg-muted` was the difference (T-766).
+    const reference = render(
+      <List purpose="menu">
+        <ListItem asChild>
+          <button type="button">reference</button>
+        </ListItem>
+      </List>,
+    );
+    const expected = highlight(
+      reference.container.querySelector("button") as HTMLElement,
+    );
+    expect(expected.length).toBeGreaterThan(0);
+
+    for (const row of rows) {
+      expect(row.getAttribute("data-slot")).toBe("list-item");
+      expect(
+        row.closest("[data-slot=list]")?.getAttribute("data-purpose"),
+      ).toBe("menu");
+      expect(highlight(row)).toEqual(expected);
+    }
   });
 });
 
