@@ -394,5 +394,5 @@ describe("spec drafts on the application browser-history router", () => {
       mounted.unmount();
       restoreAppRouterPage();
     }
-  }, 20_000);
+  });
 });

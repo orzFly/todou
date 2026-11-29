@@ -1,6 +1,23 @@
-import { beforeEach } from "vitest";
+import { configure } from "@testing-library/react";
+import { beforeEach, vi } from "vitest";
 import { installBoardViewport } from "./board-layout.ts";
+import { stopLeftoverCases } from "./leftover-cases.ts";
 import { offlineFetch } from "./offline-fetch.ts";
+
+// Not testing-library's 1 s: the issue list's first render takes 640 ms of it
+// on an idle machine, and with a full run's 31 workers on 8 CPUs the slowest
+// wait took 6.9 s.
+const WAIT_MS = 10_000;
+configure({ asyncUtilTimeout: WAIT_MS });
+stopLeftoverCases();
+
+// vi.waitFor keeps a 1 s default of its own, with no setting to change it.
+const { waitFor } = vi;
+vi.waitFor = ((callback, options) =>
+  waitFor(
+    callback,
+    typeof options === "number" ? options : { timeout: WAIT_MS, ...options },
+  )) as typeof waitFor;
 
 globalThis.fetch = offlineFetch;
 

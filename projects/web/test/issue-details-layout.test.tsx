@@ -24,13 +24,7 @@ afterEach(() => {
 describe("the details of a card below lg", () => {
   it("are a sheet the Details button opens, and only ever one sidebar", async () => {
     const view = renderPage(390);
-    const row = await view.findByTestId(
-      "issue-title-controls",
-      {},
-      {
-        timeout: 5000,
-      },
-    );
+    const row = await view.findByTestId("issue-title-controls");
     // No column, no sidebar until asked for.
     expect(view.container.querySelector("aside")).toBeNull();
     expect(statusSections()).toHaveLength(0);
@@ -43,13 +37,7 @@ describe("the details of a card below lg", () => {
 
   it("put the status and the people under the title", async () => {
     const view = renderPage(390, { assignees: [alice, user] });
-    const row = await view.findByTestId(
-      "issue-title-controls",
-      {},
-      {
-        timeout: 5000,
-      },
-    );
+    const row = await view.findByTestId("issue-title-controls");
     expect(within(row).getByRole("button", { name: "Todo" })).toBeTruthy();
     const people = within(row).getByRole("button", {
       name: "Assignees: Alice Liu, User",
@@ -59,13 +47,7 @@ describe("the details of a card below lg", () => {
 
   it("leave the people out of that row when nobody has the card", async () => {
     const view = renderPage(390);
-    const row = await view.findByTestId(
-      "issue-title-controls",
-      {},
-      {
-        timeout: 5000,
-      },
-    );
+    const row = await view.findByTestId("issue-title-controls");
     expect(
       within(row).queryByRole("button", { name: /^Assignees/ }),
     ).toBeNull();
@@ -75,13 +57,7 @@ describe("the details of a card below lg", () => {
 
   it("change nothing from that row on a card in the trash", async () => {
     const view = renderPage(390, { assignees: [alice], trashed: true });
-    const row = await view.findByTestId(
-      "issue-title-controls",
-      {},
-      {
-        timeout: 5000,
-      },
-    );
+    const row = await view.findByTestId("issue-title-controls");
     expect(row.textContent).toContain("Todo");
     // Details is the one button left: the status is text, the people are
     // not offered.
@@ -94,7 +70,7 @@ describe("the details of a card below lg", () => {
 
   it("follow the reader into the title bar, as controls a screen reader reaches", async () => {
     const view = renderPage(390);
-    await view.findByTestId("issue-title-controls", {}, { timeout: 5000 });
+    await view.findByTestId("issue-title-controls");
     const controls = view.getByTestId("issue-return-row-controls");
     expect(within(controls).getByRole("button", { name: "Details" })).toBe(
       within(controls).getAllByRole("button").at(-1),
@@ -107,11 +83,7 @@ describe("the details of a card below lg", () => {
 describe("the details of a card from lg up", () => {
   it("are the column beside the timeline, with no Details button and no row", async () => {
     const view = renderPage(1280, { assignees: [alice] });
-    const aside = await view.findByRole(
-      "complementary",
-      { name: "Details" },
-      { timeout: 5000 },
-    );
+    const aside = await view.findByRole("complementary", { name: "Details" });
     await waitFor(() => expect(statusSections()).toHaveLength(1));
     expect(aside.contains(statusSections()[0] as Node)).toBe(true);
     expect(view.queryByTestId("issue-title-controls")).toBeNull();

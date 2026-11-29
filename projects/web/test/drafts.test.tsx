@@ -190,12 +190,10 @@ describe("a question card's unsubmitted answers", () => {
     const first = renderCard();
     await first.findByText("awaiting answer");
     fireEvent.click(checkbox(first, "prod"));
-    await waitFor(
-      () =>
-        expect(readDraft(questionsDraftKey(42))).toEqual({
-          scope: { selected: [1], declined: false, other: "" },
-        }),
-      { timeout: 2000 },
+    await waitFor(() =>
+      expect(readDraft(questionsDraftKey(42))).toEqual({
+        scope: { selected: [1], declined: false, other: "" },
+      }),
     );
     first.unmount();
 
@@ -224,13 +222,7 @@ describe("the comment box's draft, on the issue page", () => {
       "half a thought ![shot.png](staged:1-abc) and the rest",
     );
     const view = renderIssuePage(1280);
-    const box = await view.findByLabelText(
-      "Write a comment",
-      {},
-      {
-        timeout: 5000,
-      },
-    );
+    const box = await view.findByLabelText("Write a comment");
     const composer = box.closest("form")?.parentElement as HTMLElement;
     await waitFor(() =>
       expect(cmGetValue(composer)).toBe("half a thought and the rest"),
@@ -241,19 +233,11 @@ describe("the comment box's draft, on the issue page", () => {
 
   it("is written while typing and gone once sent", async () => {
     const view = renderIssuePage(1280);
-    const box = await view.findByLabelText(
-      "Write a comment",
-      {},
-      {
-        timeout: 5000,
-      },
-    );
+    const box = await view.findByLabelText("Write a comment");
     const composer = box.closest("form")?.parentElement as HTMLElement;
     cmSetValue(composer, "something to say");
-    await waitFor(
-      () =>
-        expect(readDraft(commentDraftKey(ISSUE_ID))).toBe("something to say"),
-      { timeout: 2000 },
+    await waitFor(() =>
+      expect(readDraft(commentDraftKey(ISSUE_ID))).toBe("something to say"),
     );
     fireEvent.click(within(composer).getByRole("button", { name: /Comment/ }));
     await waitFor(() =>
@@ -264,13 +248,7 @@ describe("the comment box's draft, on the issue page", () => {
 
 describe("the floating Comment button over an unanswered question", () => {
   const openCard = async (view: ReturnType<typeof renderIssuePage>) => {
-    const badge = await view.findByText(
-      "awaiting answer",
-      {},
-      {
-        timeout: 5000,
-      },
-    );
+    const badge = await view.findByText("awaiting answer");
     return badge.closest('[data-purpose="panel"]') as HTMLElement;
   };
   const opener = () =>
@@ -302,9 +280,9 @@ describe("the floating Comment button over an unanswered question", () => {
       items: [questionComment],
       questions: { items: [questionsItem(ANSWER)], open: 0 },
     });
-    const answered = (
-      await view.findByText("answered by", {}, { timeout: 5000 })
-    ).closest('[data-purpose="panel"]') as HTMLElement;
+    const answered = (await view.findByText("answered by")).closest(
+      '[data-purpose="panel"]',
+    ) as HTMLElement;
     await waitFor(() => expect(opener()).toBeTruthy());
     expect(
       FakeIntersectionObserver.all.some((o) => o.watched.has(answered)),

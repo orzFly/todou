@@ -429,9 +429,9 @@ describe("the trash banner on a card", () => {
   // when a card went to the trash is one kind of time, one format (T-756).
   it("says on which day the card went to the trash", async () => {
     const view = renderIssuePage(1024, { trashed: true });
-    const banner = (
-      await view.findByText(/In the trash/, {}, { timeout: 5000 })
-    ).closest("span") as HTMLElement;
+    const banner = (await view.findByText(/In the trash/)).closest(
+      "span",
+    ) as HTMLElement;
     const time = banner.querySelector("time");
     expect(time?.textContent).toBe(
       formatTimestamp(pageIssue({ trashed: true }).deleted_at ?? "", "date"),

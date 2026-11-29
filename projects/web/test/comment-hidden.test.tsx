@@ -401,9 +401,7 @@ describe("a #comment anchor landing in a hidden run", () => {
       { initialEntry: "/#comment-102" },
     );
 
-    await waitFor(() => expect(view.getByText("body 102")).toBeTruthy(), {
-      timeout: 3000,
-    });
+    await waitFor(() => expect(view.getByText("body 102")).toBeTruthy());
     expect(view.container.querySelector("#comment-102")).not.toBeNull();
   });
 });

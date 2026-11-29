@@ -651,26 +651,23 @@ function scrolling(): Scrolling {
 }
 
 async function landed(view: View, scroll: Scrolling, id: number, count = 1) {
-  await waitFor(
-    () => {
-      expect(view.router.state.location.hash).toBe(`comment-${id}`);
-      const target = view.container.querySelector(`#comment-${id}`);
-      // Presence gets its own assertion: through an optional chain a missing
-      // row and a row that rendered without the flash both report
-      // `expected undefined to be true`, and the two need different fixes.
-      expect(target, `#comment-${id} never rendered`).not.toBeNull();
-      expect(target?.classList.contains("anchor-flash")).toBe(true);
-      expect(scroll.reveals(`comment-${id}`)).toBe(count);
-      const commits = scroll.commits.filter(
-        ({ element }) => element.id === `comment-${id}`,
-      );
-      expect(commits).toHaveLength(count);
-      expect(commits.at(-1)?.element).toBe(target);
-      expect(commits.at(-1)?.current).toBe(target);
-      expect(commits.at(-1)?.connected).toBe(true);
-    },
-    { timeout: 3_000 },
-  );
+  await waitFor(() => {
+    expect(view.router.state.location.hash).toBe(`comment-${id}`);
+    const target = view.container.querySelector(`#comment-${id}`);
+    // Presence gets its own assertion: through an optional chain a missing
+    // row and a row that rendered without the flash both report
+    // `expected undefined to be true`, and the two need different fixes.
+    expect(target, `#comment-${id} never rendered`).not.toBeNull();
+    expect(target?.classList.contains("anchor-flash")).toBe(true);
+    expect(scroll.reveals(`comment-${id}`)).toBe(count);
+    const commits = scroll.commits.filter(
+      ({ element }) => element.id === `comment-${id}`,
+    );
+    expect(commits).toHaveLength(count);
+    expect(commits.at(-1)?.element).toBe(target);
+    expect(commits.at(-1)?.current).toBe(target);
+    expect(commits.at(-1)?.connected).toBe(true);
+  });
   expect(view.queryByText(LOCATE_FAILURE)).toBeNull();
   expect(view.queryByText(UNAVAILABLE)).toBeNull();
 }
@@ -1210,7 +1207,7 @@ describe("question landing through the real issue route", () => {
         ),
       ),
     );
-    await view.findByText(UNAVAILABLE, {}, { timeout: 3_000 });
+    await view.findByText(UNAVAILABLE);
     expect(
       server
         .timeline()
@@ -1243,8 +1240,6 @@ describe("question landing through the real issue route", () => {
 
     await view.findByText(
       /Couldn't refresh the timeline \(middle page unavailable\)/,
-      {},
-      { timeout: 3_000 },
     );
     expect(view.queryByText(UNAVAILABLE)).toBeNull();
     expect(view.queryByText(LOCATE_FAILURE)).toBeNull();
@@ -1284,7 +1279,7 @@ describe("question landing through the real issue route", () => {
     const scroll = scrolling();
     const view = renderAt();
 
-    await view.findByText(LOCATE_FAILURE, {}, { timeout: 3_000 });
+    await view.findByText(LOCATE_FAILURE);
     expect(view.queryByText(UNAVAILABLE)).toBeNull();
     expect(view.router.state.location.hash).toBe("comment-125");
     expect(scroll.reveals("comment-125")).toBe(0);
@@ -1683,14 +1678,11 @@ describe("question landing through the real issue route", () => {
     // Opening the target group schedules one extra page before its rows
     // mount. Hold that response to prove landing does not need exhaustion.
     const last = await requested("cursor-150");
-    await waitFor(
-      () => {
-        if (scroll.reveals("event-1002") === 0) {
-          throw new Error("Waiting for the direct event anchor reveal");
-        }
-      },
-      { timeout: 3_000 },
-    );
+    await waitFor(() => {
+      if (scroll.reveals("event-1002") === 0) {
+        throw new Error("Waiting for the direct event anchor reveal");
+      }
+    });
     const target = view.container.querySelector("#event-1002");
     const group = target?.closest('[data-testid="event-group"]');
     expect(pages("head").map((page) => page.items.length)).toEqual([

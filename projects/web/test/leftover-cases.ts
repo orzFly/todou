@@ -21,6 +21,10 @@ import { afterEach } from "vitest";
  * A leftover that resumes from some other await -- an `act()`, say -- and only
  * then starts a wait is not caught: by then that wait looks like the running
  * case's own.
+ *
+ * Counting ends assumes a file's cases run one at a time. Beside a
+ * `.concurrent` case, a wait would take its neighbour's end for its own and
+ * never settle.
  */
 export function stopLeftoverCases(): void {
   let ended = 0;

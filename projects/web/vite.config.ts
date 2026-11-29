@@ -155,6 +155,10 @@ export default defineConfig(() => ({
     // tests (otherwise renders leak across cases).
     globals: true,
     setupFiles: ["./test/setup.ts"],
+    // A page case renders whole routes once per step. With a full run's 31
+    // workers on 16 CPUs the slowest case took 17 s; test/setup.ts widens
+    // each wait to match (T-845).
+    testTimeout: 30_000,
     // @orz/* runs through Vite like the app's own modules, not straight from
     // node_modules: a test's vi.mock("sonner") then reaches the toasts
     // @orz/ui raises too (its clipboard helpers, for one).

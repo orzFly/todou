@@ -61,10 +61,9 @@ describe("fresh visitor (no session)", () => {
         <RouterProvider router={router} />
       </QueryClientProvider>,
     );
-    await waitFor(
-      () => expect(router.state.location.pathname).toBe("/projects"),
-      { timeout: 5000 },
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/projects"),
     );
     expect(router.state.location.search).toEqual({});
-  }, 10000);
+  });
 });

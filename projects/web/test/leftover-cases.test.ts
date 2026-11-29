@@ -1,8 +1,8 @@
 import { waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { stopLeftoverCases } from "./leftover-cases.ts";
 
-stopLeftoverCases();
+// No stopLeftoverCases() here: what these pairs exercise is the guard
+// test/setup.ts installs for every web test, so they fail if it stops.
 
 // Each describe is a pair run in order: the first case leaves a wait running
 // past its own end, as a timed-out case does, and the second watches that wait

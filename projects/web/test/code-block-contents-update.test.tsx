@@ -21,9 +21,7 @@ function drawnText(root: Element | DocumentFragment): string {
 }
 
 async function drawn(container: HTMLElement, text: string) {
-  await waitFor(() => expect(drawnText(container)).toContain(text), {
-    timeout: 5000,
-  });
+  await waitFor(() => expect(drawnText(container)).toContain(text));
 }
 
 const fence = (lang: string, body: string) =>

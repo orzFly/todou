@@ -524,7 +524,6 @@ describe.each(WIDTHS)("review navigation at %ipx", (width) => {
           ),
         ).toEqual({ dir: "after", cursor: "after-904" });
       },
-      25_000,
     );
 
     it.each(VERDICTS)(
@@ -570,7 +569,6 @@ describe.each(WIDTHS)("review navigation at %ipx", (width) => {
         expect(failure).not.toHaveBeenCalled();
         noLocatingCopy();
       },
-      25_000,
     );
   });
 });
@@ -642,7 +640,7 @@ describe.each(BRANCHES)("%s completion failure boundaries", (branch) => {
     expect(server.posts[1]?.body.verdict).toBe("approve");
     expect(failure).not.toHaveBeenCalled();
     // afterEach retires the deliberately still-pending refresh and second POST.
-  }, 25_000);
+  });
 
   it("finishes a quick miss after two rounds without a fixed 3000ms minimum", async () => {
     server.timelineReply = async () => json(reviewPages("comment").empty);
@@ -753,7 +751,7 @@ describe.each(BRANCHES)("%s completion failure boundaries", (branch) => {
         ?.pages.flatMap((page) => page.items)
         .some((item) => item.id === 901),
     ).toBe(true);
-  }, 25_000);
+  });
 
   it("3000ms never completes a pending POST, and POST failure preserves input", async () => {
     const view = await startTimedSubmit(branch, 1280, "comment");
@@ -837,7 +835,6 @@ describe("controlled session ownership", () => {
       // treating any issue-owned cache population as stale-operation seeding.
       expect(document.getElementById("event-901")).toBeNull();
     },
-    25_000,
   );
 
   it("a completed POST on a departed page cannot reclaim the current route", async () => {
@@ -855,7 +852,7 @@ describe("controlled session ownership", () => {
     expect(href(view.router)).toBe(ISSUE_URL);
     expect(view.router.history.location.state.__TSR_index).toBe(entry);
     expect(view.router.state.location.hash).toBe("");
-  }, 25_000);
+  });
 
   it("new text entered during POST keeps the ordinary unsaved guard; cancelling does not ask twice", async () => {
     const post = held<Response>();
@@ -887,7 +884,7 @@ describe("controlled session ownership", () => {
     expect(screen.queryByText("Leave with unsaved changes?")).toBeNull();
     expect(href(view.router)).toBe(SPEC_URL);
     expect(server.posts).toHaveLength(1);
-  }, 25_000);
+  });
 });
 
 const SOURCES = [
@@ -1028,7 +1025,6 @@ describe("T-407 real application origins and browser history", () => {
         expect(restored.view?.pages).toEqual(before?.pages);
       }, WAIT);
     },
-    30_000,
   );
 
   it("a direct spec href has no recent-source fallback after a review", async () => {
@@ -1049,7 +1045,7 @@ describe("T-407 real application origins and browser history", () => {
     expect(back.getAttribute("href")).toBe("/projects/demo");
     clickLink(back);
     await waitFor(() => expect(addressBar()).toBe("/projects/demo"), WAIT);
-  }, 25_000);
+  });
 });
 
 describe("real review rows, MarkdownView permalinks and highlight lifetime", () => {
@@ -1105,5 +1101,5 @@ describe("real review rows, MarkdownView permalinks and highlight lifetime", () 
     });
     expect(target.classList.contains("anchor-flash")).toBe(false);
     expect(document.querySelectorAll(".anchor-flash")).toHaveLength(0);
-  }, 25_000);
+  });
 });

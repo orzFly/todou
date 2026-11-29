@@ -358,17 +358,9 @@ async function mountPage(options: FixtureOptions = {}) {
     storageKey: fixture.storageKey,
   });
   if (options.absent) {
-    await screen.findByText(
-      "This issue has no spec yet.",
-      {},
-      { timeout: 4000 },
-    );
+    await screen.findByText("This issue has no spec yet.");
   } else {
-    await screen.findByRole(
-      "button",
-      { name: /finish review/i },
-      { timeout: 4000 },
-    );
+    await screen.findByRole("button", { name: /finish review/i });
   }
   await waitFor(() =>
     expect(client.getQueryState(["project", "demo"])?.status).toBe("success"),
@@ -844,7 +836,7 @@ describe("the newer-version toast", () => {
     // sonner's own default is 4s.
     await act(() => new Promise((resolve) => setTimeout(resolve, 4500)));
     expect(newerToast()).not.toBeNull();
-  }, 10_000);
+  });
 
   it("says who pushed the newer version and what the push says", async () => {
     const page = await mountPage();

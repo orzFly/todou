@@ -154,7 +154,7 @@ describe("the attachment shell page (T-652)", () => {
     open("website", 5, {
       "/projects/website/attachments/5": detail(),
     });
-    await screen.findByText(SENTENCE, {}, { timeout: 4000 });
+    await screen.findByText(SENTENCE);
     expect(screen.getAllByText(SENTENCE)).toHaveLength(1);
 
     const card = await within(bar()).findByRole("link", {
@@ -199,7 +199,7 @@ describe("the attachment shell page (T-652)", () => {
         issue_number: null,
       }),
     });
-    await screen.findByText(SENTENCE, {}, { timeout: 4000 });
+    await screen.findByText(SENTENCE);
     const links = within(bar()).getAllByRole("link");
     expect(links.map((a) => a.getAttribute("href"))).toEqual([
       "/projects",
@@ -213,8 +213,6 @@ describe("the attachment shell page (T-652)", () => {
     open("website", 7, { "/projects/website/attachments/7": 404 });
     await screen.findByText(
       "This file does not exist, or you do not have access to it.",
-      {},
-      { timeout: 4000 },
     );
     expect(
       screen.getByRole("link", { name: "All projects" }).getAttribute("href"),
@@ -225,7 +223,7 @@ describe("the attachment shell page (T-652)", () => {
 
   it("offers a retry when the file could not be read", async () => {
     open("website", 8, { "/projects/website/attachments/8": 500 });
-    await screen.findByText("Couldn't load this file.", {}, { timeout: 4000 });
+    await screen.findByText("Couldn't load this file.");
     expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
     expect(frame()).toBeNull();
   });
@@ -235,14 +233,12 @@ describe("the attachment shell page (T-652)", () => {
       "/projects/website/attachments/9": new Promise<never>(() => {}),
     });
     // The page itself is up and asking, not the account still loading.
-    await waitFor(
-      () =>
-        expect(
-          fetch.mock.calls.some(([input]) =>
-            String(input).endsWith("/projects/website/attachments/9"),
-          ),
-        ).toBe(true),
-      { timeout: 4000 },
+    await waitFor(() =>
+      expect(
+        fetch.mock.calls.some(([input]) =>
+          String(input).endsWith("/projects/website/attachments/9"),
+        ),
+      ).toBe(true),
     );
     const skeleton = await screen.findByTestId("page-skeleton");
     expect(skeleton.dataset.kind).toBe("attachment-frame");
@@ -265,23 +261,19 @@ describe("the attachment shell page (T-652)", () => {
       }),
       "/projects/archive/issues/4": 404,
     });
-    await waitFor(
-      () =>
-        expect(router.state.location.pathname).toBe(
-          "/projects/website/attachments/10",
-        ),
-      { timeout: 4000 },
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(
+        "/projects/website/attachments/10",
+      ),
     );
     const entries = window.history.length;
-    await waitFor(
-      () =>
-        expect(router.state.location.pathname).toBe(
-          "/projects/archive/attachments/31",
-        ),
-      { timeout: 4000 },
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(
+        "/projects/archive/attachments/31",
+      ),
     );
     expect(window.history.length).toBe(entries);
-    await screen.findByText(SENTENCE, {}, { timeout: 4000 });
+    await screen.findByText(SENTENCE);
     expect(frame()?.getAttribute("src")).toBe(
       "/api/projects/archive/attachments/31/view/login.html",
     );
