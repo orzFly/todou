@@ -946,6 +946,368 @@ describe("search qualifiers", () => {
   });
 });
 
+const BYLINE = "byline-proj";
+
+/** A hit with the fields T-815 adds, as the route returns them. */
+type AttributedHit = Hit & {
+  hidden: boolean;
+  author: { id: number; login: string };
+  agent_context: {
+    agent: string;
+    session_id?: string;
+    model?: string;
+  } | null;
+  created_at: string;
+  spec_version: number | null;
+  updated_at: string;
+};
+
+// Its own app and project: the qualifier suite above has queries made of
+// qualifiers alone, whose expected rows any card added there would change.
+describe("who wrote each hit (T-815)", () => {
+  const ANCHOR = "署名锚点";
+  const CODEX_A = {
+    agent: "codex",
+    model: "gpt-5.3-codex",
+    session_id: "sess-a",
+  };
+  const CLAUDE_B = {
+    agent: "claude-code",
+    model: "claude-opus-5-5",
+    session_id: "sess-b",
+  };
+  const CLAUDE_C = { agent: "claude-code", session_id: "sess-c" };
+  const CLAUDE_D = { agent: "claude-code", session_id: "sess-d" };
+  const CODEX_D = { agent: "codex", session_id: "sess-d" };
+  const CODEX_E = { agent: "codex", session_id: "sess-e" };
+  const CODEX_F = { agent: "codex", session_id: "sess-f" };
+
+  let t: TestApp;
+  let cookie: string;
+  let meLogin = "";
+  let writerLogin = "";
+  let writer: Record<string, string>;
+
+  /** What each seeded write answered with, for the assertions to compare. */
+  const seeded = {
+    card1Created: "",
+    card2Created: "",
+    editedComment: 0,
+    editedCommentCreated: "",
+    editedCommentEdited: "",
+    humanComment: 0,
+    humanCommentCreated: "",
+    hiddenComment: 0,
+    codexComment: 0,
+    v2Created: "",
+  };
+
+  const as = (agent: Ctx, base: Record<string, string> = { cookie }) => ({
+    "content-type": "application/json",
+    ...base,
+    ...(agent === null
+      ? {}
+      : { "x-todou-agent-context": JSON.stringify(agent) }),
+  });
+
+  const send = async (
+    method: string,
+    path: string,
+    body: unknown,
+    headers: Record<string, string>,
+    status: number,
+  ) => {
+    const res = await t.app.request(`/api/projects/${BYLINE}${path}`, {
+      method,
+      headers,
+      body: JSON.stringify(body),
+    });
+    expect(res.status).toBe(status);
+    return res.status === 204 ? null : json(res);
+  };
+
+  const search = async (q: string): Promise<AttributedHit[]> => {
+    const res = await t.app.request(
+      `/api/projects/${BYLINE}/search?q=${encodeURIComponent(q)}&limit=100`,
+      { headers: { cookie } },
+    );
+    expect(res.status).toBe(200);
+    return (await json(res)).items as AttributedHit[];
+  };
+
+  /** `number:kind[:comment id]`, enough to tell every seeded hit apart. */
+  const keyOf = (hit: AttributedHit) =>
+    `${hit.issue.number}:${hit.kind}${hit.comment_id === null ? "" : `:${hit.comment_id}`}`;
+
+  const only = async (q: string, key: string): Promise<AttributedHit> => {
+    const hits = (await search(q)).filter((hit) => keyOf(hit) === key);
+    expect(hits).toHaveLength(1);
+    return hits[0] as AttributedHit;
+  };
+
+  beforeAll(async () => {
+    t = await makeTestApp();
+    cookie = await t.login();
+    meLogin = (
+      await json(await t.app.request("/api/me", { headers: { cookie } }))
+    ).login as string;
+    const created = await t.app.request("/api/projects", {
+      method: "POST",
+      headers: as(null),
+      body: JSON.stringify({ slug: BYLINE, name: "Bylines" }),
+    });
+    expect(created.status).toBe(201);
+
+    const w = await addUserWithToken(t.ctx, "byline-writer");
+    writer = w.headers;
+    writerLogin = w.user.login;
+    await send(
+      "PUT",
+      `/members/${w.user.id}`,
+      { role: "writer" },
+      as(null),
+      204,
+    );
+
+    // 1 — opened by codex; its body later rewritten by claude-code, which
+    // must not change who the card reads as written by.
+    const card1 = await send(
+      "POST",
+      "/issues",
+      { title: "署名卡一 标题专有词", body: `正文一 ${ANCHOR} 正文专有词` },
+      as(CODEX_A),
+      201,
+    );
+    seeded.card1Created = card1.created_at;
+    await send(
+      "PATCH",
+      "/issues/1",
+      { body: `正文一改 ${ANCHOR} 正文专有词` },
+      as(CLAUDE_D),
+      200,
+    );
+    const edited = await send(
+      "POST",
+      "/issues/1/comments",
+      { body: `评论甲 ${ANCHOR}` },
+      as(CLAUDE_B),
+      201,
+    );
+    seeded.editedComment = edited.id;
+    seeded.editedCommentCreated = edited.created_at;
+    // Far enough on that the edit cannot share the creation's millisecond.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const patched = await send(
+      "PATCH",
+      `/issues/1/comments/${edited.id}`,
+      { body: `评论甲改 ${ANCHOR}` },
+      as(CODEX_D),
+      200,
+    );
+    seeded.editedCommentEdited = patched.edited_at;
+    const human = await send(
+      "POST",
+      "/issues/1/comments",
+      { body: `评论乙 ${ANCHOR}` },
+      as(null),
+      201,
+    );
+    seeded.humanComment = human.id;
+    seeded.humanCommentCreated = human.created_at;
+    const hidden = await send(
+      "POST",
+      "/issues/1/comments",
+      { body: `评论丁 ${ANCHOR}` },
+      as(CLAUDE_B),
+      201,
+    );
+    seeded.hiddenComment = hidden.id;
+    await send(
+      "POST",
+      "/issues/1/comments/hide",
+      { hidden: true, comment_ids: [hidden.id] },
+      as(null),
+      200,
+    );
+
+    // 2 — opened from a browser; v1 of its spec pushed by codex, v2 by
+    // another member under claude-code.
+    const card2 = await send(
+      "POST",
+      "/issues",
+      { title: "署名卡二", body: `正文二 ${ANCHOR}` },
+      as(null),
+      201,
+    );
+    seeded.card2Created = card2.created_at;
+    await send(
+      "POST",
+      "/issues/2/spec/push",
+      {
+        files: [{ path: "design.md", body: `第一版 ${ANCHOR} 第一版专有词` }],
+        message: "v1",
+      },
+      as(CODEX_E),
+      200,
+    );
+    await send(
+      "POST",
+      "/issues/2/spec/push",
+      {
+        files: [{ path: "design.md", body: `定稿 ${ANCHOR}` }],
+        message: "v2",
+      },
+      as(CLAUDE_C, writer),
+      200,
+    );
+    const spec = await json(
+      await t.app.request(`/api/projects/${BYLINE}/issues/2/spec`, {
+        headers: { cookie },
+      }),
+    );
+    seeded.v2Created = spec.versions[1].created_at;
+    const codex = await send(
+      "POST",
+      "/issues/2/comments",
+      { body: `评论丙 ${ANCHOR}` },
+      as(CODEX_F),
+      201,
+    );
+    seeded.codexComment = codex.id;
+  });
+
+  afterAll(async () => {
+    await t?.cleanup();
+  });
+
+  it("gives a comment hit its author, its context and its creation", async () => {
+    const human = await only(ANCHOR, `1:comment:${seeded.humanComment}`);
+    expect(human.author.login).toBe(meLogin);
+    expect(human.agent_context).toBeNull();
+    expect(human.created_at).toBe(seeded.humanCommentCreated);
+    expect(human.spec_version).toBeNull();
+
+    const codex = await only(ANCHOR, `2:comment:${seeded.codexComment}`);
+    expect(codex.agent_context).toEqual(CODEX_F);
+  });
+
+  it("keeps an edited comment's creation time, and its own context", async () => {
+    const hit = await only(ANCHOR, `1:comment:${seeded.editedComment}`);
+    expect(hit.agent_context).toEqual(CLAUDE_B);
+    expect(hit.created_at).toBe(seeded.editedCommentCreated);
+    // The ranking's recency still follows the edit.
+    expect(hit.updated_at).toBe(seeded.editedCommentEdited);
+    expect(hit.created_at).not.toBe(hit.updated_at);
+  });
+
+  it("gives a spec hit the pusher and the number of the version it came from", async () => {
+    const hits = (await search(`${ANCHOR} is:spec`)).map((hit) => ({
+      key: keyOf(hit),
+      login: hit.author.login,
+      agent_context: hit.agent_context,
+      spec_version: hit.spec_version,
+      created_at: hit.created_at,
+    }));
+    expect(hits).toEqual([
+      {
+        key: "2:spec",
+        login: writerLogin,
+        agent_context: CLAUDE_C,
+        spec_version: 2,
+        created_at: seeded.v2Created,
+      },
+    ]);
+    expect(await search("第一版专有词")).toEqual([]);
+  });
+
+  it("gives a card's title and body to its opener, whoever edited the body", async () => {
+    const title = await only("标题专有词", "1:issue");
+    const body = await only("正文专有词", "1:issue");
+    expect(title.field).toBe("title");
+    expect(body.field).toBe("body");
+    for (const hit of [title, body]) {
+      expect(hit.author.login).toBe(meLogin);
+      expect(hit.agent_context).toEqual(CODEX_A);
+      expect(hit.created_at).toBe(seeded.card1Created);
+      expect(hit.spec_version).toBeNull();
+    }
+    const card2 = await only(ANCHOR, "2:issue");
+    expect(card2.agent_context).toBeNull();
+    expect(card2.created_at).toBe(seeded.card2Created);
+  });
+
+  it("still names who wrote a hidden comment", async () => {
+    const hit = await only(ANCHOR, `1:comment:${seeded.hiddenComment}`);
+    expect(hit.hidden).toBe(true);
+    expect(hit.author.login).toBe(meLogin);
+    expect(hit.agent_context).toEqual(CLAUDE_B);
+  });
+
+  // Acceptance 2 of the proposal: a filtered list can be checked row by row.
+  it("shows on every row the writer harness: and session: selected it by", async () => {
+    const check = async (
+      q: string,
+      expected: string[],
+      holds: (ctx: AttributedHit["agent_context"]) => boolean,
+    ) => {
+      const hits = await search(`${q} ${ANCHOR}`);
+      expect(hits.length).toBeGreaterThan(0);
+      expect(hits.map(keyOf).sort()).toEqual([...expected].sort());
+      for (const hit of hits) {
+        expect({ q, key: keyOf(hit), holds: holds(hit.agent_context) }).toEqual(
+          { q, key: keyOf(hit), holds: true },
+        );
+      }
+    };
+    const c = seeded;
+    await check(
+      "harness:codex",
+      ["1:issue", `2:comment:${c.codexComment}`],
+      (ctx) => ctx?.agent === "codex",
+    );
+    await check(
+      "harness:claude-code",
+      [
+        `1:comment:${c.editedComment}`,
+        `1:comment:${c.hiddenComment}`,
+        "2:spec",
+      ],
+      (ctx) => ctx?.agent === "claude-code",
+    );
+    await check(
+      "harness:none",
+      [`1:comment:${c.humanComment}`, "2:issue"],
+      (ctx) => ctx === null,
+    );
+    await check(
+      "-harness:codex",
+      [
+        `1:comment:${c.editedComment}`,
+        `1:comment:${c.humanComment}`,
+        `1:comment:${c.hiddenComment}`,
+        "2:issue",
+        "2:spec",
+      ],
+      (ctx) => ctx?.agent !== "codex",
+    );
+    await check(
+      "session:sess-a",
+      ["1:issue"],
+      (ctx) => ctx?.session_id === "sess-a",
+    );
+    await check(
+      "session:sess-b",
+      [`1:comment:${c.editedComment}`, `1:comment:${c.hiddenComment}`],
+      (ctx) => ctx?.session_id === "sess-b",
+    );
+    await check(
+      "session:sess-c",
+      ["2:spec"],
+      (ctx) => ctx?.session_id === "sess-c",
+    );
+  });
+});
+
 describe("buildSnippet", () => {
   it("returns short text whole, with every hit marked", () => {
     const snippet = buildSnippet("alpha beta alpha", ["alpha"]);

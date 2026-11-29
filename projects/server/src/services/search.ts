@@ -7,6 +7,7 @@ import {
   specialValue,
 } from "@orz/query";
 import type {
+  AgentContext,
   SearchDiagnostic,
   SearchDomain,
   SearchField,
@@ -17,6 +18,7 @@ import type {
   SearchQuery,
   SearchSnippet,
   Status,
+  UserRef,
 } from "@todou/shared";
 import {
   HARNESS_IDS,
@@ -32,6 +34,7 @@ import {
 } from "@todou/shared";
 import {
   and,
+  asc,
   desc,
   eq,
   ilike,
@@ -63,6 +66,7 @@ import { requireCapability, routeInfoOf } from "./access.ts";
 import { previewOf, previewSourceColumn } from "./body-preview.ts";
 import { issueFilterConditions } from "./issues.ts";
 import { toStatus } from "./statuses.ts";
+import { getUserRefs } from "./users.ts";
 
 /**
  * How many rows one domain contributes before ranking (T-141).
@@ -188,7 +192,18 @@ const WEIGHT: Record<SearchKind | "issue-title", number> = {
   spec: 0,
 };
 
-type Candidate = SearchItem & { weight: number };
+/**
+ * A hit before ranking. Who wrote it travels unresolved beside it: logins
+ * and a card's `opened` event are read for the page alone, after the cut,
+ * rather than for every candidate ranked.
+ */
+type Candidate = Omit<SearchItem, "author" | "agent_context"> & {
+  weight: number;
+  authorId: number;
+  writer:
+    | { from: "row"; agentContext: AgentContext | null }
+    | { from: "opened"; issueId: number };
+};
 
 /**
  * What the qualifiers in `q` add to the query: conditions on the card, which
@@ -664,6 +679,69 @@ async function planQualifiers(
   return plan;
 }
 
+/**
+ * The page's hits with their writers resolved: at most one read of `opened`
+ * events and one batch of user refs, whatever the page size.
+ *
+ * A card's agent context is its first `opened` event's, by id. `harness:`
+ * tests the same events with `exists`, so the row shows whoever the filter
+ * took the card's writer to be. A card with no such event (very old rows,
+ * relocated cards) has none, which is also how the filter reads it.
+ */
+async function attributeHits(
+  ctx: AppContext,
+  db: Db,
+  page: Candidate[],
+): Promise<SearchItem[]> {
+  if (page.length === 0) return [];
+
+  const cards = [
+    ...new Set(
+      page.flatMap((hit) =>
+        hit.writer.from === "opened" ? [hit.writer.issueId] : [],
+      ),
+    ),
+  ];
+  const opened = new Map<number, AgentContext | null>();
+  if (cards.length > 0) {
+    const events = await db
+      .select({
+        issueId: issueEvents.issueId,
+        agentContext: issueEvents.agentContext,
+      })
+      .from(issueEvents)
+      .where(
+        and(
+          eq(issueEvents.type, "opened"),
+          inArray(issueEvents.issueId, cards),
+        ),
+      )
+      .orderBy(asc(issueEvents.id));
+    for (const event of events) {
+      if (!opened.has(event.issueId)) {
+        opened.set(event.issueId, event.agentContext ?? null);
+      }
+    }
+  }
+
+  const authors = await getUserRefs(
+    ctx.router.system(),
+    page.map((hit) => hit.authorId),
+  );
+  return page.map(({ weight: _weight, authorId, writer, ...item }) => {
+    const author: UserRef | undefined = authors.get(authorId);
+    if (!author) throw new Error(`search hit author ${authorId} unresolved`);
+    return {
+      ...item,
+      author,
+      agent_context:
+        writer.from === "row"
+          ? writer.agentContext
+          : (opened.get(writer.issueId) ?? null),
+    };
+  });
+}
+
 export async function searchProject(
   ctx: AppContext,
   actor: UserRow,
@@ -753,6 +831,8 @@ export async function searchProject(
         statusId: issues.statusId,
         updatedAt: issues.updatedAt,
         id: issues.id,
+        authorId: issues.authorId,
+        createdAt: issues.createdAt,
       })
       .from(issues)
       .where(
@@ -787,8 +867,14 @@ export async function searchProject(
         field,
         snippet: buildSnippet(inTitle ? row.title : row.body, terms),
         hidden: false,
+        created_at: row.createdAt.toISOString(),
+        spec_version: null,
         updated_at: row.updatedAt.toISOString(),
         weight: inTitle ? WEIGHT["issue-title"] : WEIGHT.issue,
+        // Title and body alike are the opener's, the reading `harness:`
+        // gives them: a later edit by someone else does not change it.
+        authorId: row.authorId,
+        writer: { from: "opened", issueId: row.id },
       });
     }
   }
@@ -801,6 +887,8 @@ export async function searchProject(
         createdAt: comments.createdAt,
         editedAt: comments.editedAt,
         hiddenAt: comments.hiddenAt,
+        authorId: comments.authorId,
+        agentContext: comments.agentContext,
         number: issues.number,
         title: issues.title,
         previewSource: previewSourceColumn(),
@@ -833,8 +921,14 @@ export async function searchProject(
         // Reported, not filtered: search is the one read that reaches across
         // hidden comments, and the row says so rather than dropping the hit.
         hidden: row.hiddenAt !== null,
+        // An edit moves `updated_at`, the ranking's recency, but not this:
+        // the comment header the hit links to shows the creation time.
+        created_at: row.createdAt.toISOString(),
+        spec_version: null,
         updated_at: (row.editedAt ?? row.createdAt).toISOString(),
         weight: WEIGHT.comment,
+        authorId: row.authorId,
+        writer: { from: "row", agentContext: row.agentContext ?? null },
       });
     }
   }
@@ -846,6 +940,9 @@ export async function searchProject(
         body: specVersionFiles.body,
         createdAt: specVersions.createdAt,
         versionId: specVersions.id,
+        versionNumber: specVersions.number,
+        authorId: specVersions.authorId,
+        agentContext: specVersions.agentContext,
         number: issues.number,
         title: issues.title,
         previewSource: previewSourceColumn(),
@@ -885,8 +982,12 @@ export async function searchProject(
         field: inPath ? "path" : "body",
         snippet: buildSnippet(inPath ? row.path : row.body, terms),
         hidden: false,
+        created_at: row.createdAt.toISOString(),
+        spec_version: row.versionNumber,
         updated_at: row.createdAt.toISOString(),
         weight: WEIGHT.spec,
+        authorId: row.authorId,
+        writer: { from: "row", agentContext: row.agentContext ?? null },
       });
     }
   }
@@ -903,7 +1004,7 @@ export async function searchProject(
 
   const page = candidates.slice(query.offset, query.offset + query.limit);
   return {
-    items: page.map(({ weight: _weight, ...item }) => item),
+    items: await attributeHits(ctx, db, page),
     // True only within the candidate window; past it the answer is "there
     // were more than we ranked", which reads the same to a paginator.
     has_more: candidates.length > query.offset + query.limit,
