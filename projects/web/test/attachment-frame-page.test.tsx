@@ -223,7 +223,7 @@ describe("the attachment shell page (T-652)", () => {
 
   it("offers a retry when the file could not be read", async () => {
     open("website", 8, { "/projects/website/attachments/8": 500 });
-    await screen.findByText("Couldn't load this file.");
+    await screen.findByText("Couldn't load this file");
     expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
     expect(frame()).toBeNull();
   });

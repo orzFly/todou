@@ -13,7 +13,7 @@ import {
   type MemberRole,
   roleRankOf,
 } from "@todou/shared";
-import { PlusIcon, Trash2Icon } from "lucide-react";
+import { FolderIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { agentMembershipsQuery, api } from "@/api/queries.ts";
@@ -62,7 +62,7 @@ export function AgentProjectsSummary({ agent }: { agent: Agent }) {
     return (
       <span
         className="text-sm text-muted-foreground"
-        title={`Could not load projects: ${replace}`}
+        title={`Couldn't load projects: ${replace}`}
       >
         —
       </span>
@@ -187,7 +187,9 @@ function AgentProjectsBody({ agent }: { agent: Agent }) {
   if (replace !== null) {
     return (
       <LoadFailure
-        message={replace}
+        orientation="horizontal"
+        icon={FolderIcon}
+        message="Couldn't load the projects"
         detail={replace}
         onRetry={() => memberships.refetch()}
         retrying={memberships.isFetching}

@@ -4,6 +4,7 @@ import { Checkbox } from "@orz/ui/components/checkbox";
 import { ConfirmDialog } from "@orz/ui/components/confirm-dialog";
 import { GroupHeading } from "@orz/ui/components/group-heading";
 import { Label } from "@orz/ui/components/label";
+import { LoadFailure } from "@orz/ui/components/load-failure";
 import { Pane } from "@orz/ui/components/pane";
 import { RadioGroup, RadioGroupItem } from "@orz/ui/components/radio-group";
 import { Skeleton } from "@orz/ui/components/skeleton";
@@ -45,7 +46,6 @@ import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import { api } from "@/api/queries.ts";
 import { questionsQuery } from "@/api/questions.ts";
-import { LoadFailure } from "@/components/shared/load-failure.tsx";
 import {
   MarkdownEditor,
   type MarkdownEditorHandle,
@@ -304,7 +304,7 @@ export function QuestionsCard({
       ))}
       {status.isError ? (
         <LoadFailure
-          message="Failed to load answer status."
+          message="Couldn't load answer status."
           detail={status.error.message}
           onRetry={() => status.refetch()}
           retrying={status.isFetching}

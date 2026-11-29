@@ -967,7 +967,7 @@ describe("an address without a version", () => {
     });
     await waitFor(() => expect(router.state.location.search.v).toBe(1));
     expect(shownTitle()).toBe("Version 1");
-    expect(screen.queryByText("Couldn't load this spec.")).toBeNull();
+    expect(screen.queryByText("Couldn't load this spec")).toBeNull();
   });
 
   it("pins in place, keeping the entry and its history state", async () => {

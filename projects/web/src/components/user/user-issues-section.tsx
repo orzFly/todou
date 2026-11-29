@@ -1,4 +1,6 @@
 import { cn } from "@orz/ui";
+import { LoadFailure, RefreshFailure } from "@orz/ui/components/load-failure";
+import { LoadMoreFooter } from "@orz/ui/components/load-more";
 import {
   SegmentedControl,
   SegmentedControlItem,
@@ -11,6 +13,7 @@ import type {
   UserIssueState,
   UserIssuesPage,
 } from "@todou/shared";
+import { ListTodoIcon } from "lucide-react";
 import { useEffect, useMemo, useRef } from "react";
 import { userIssuesPageQuery, userIssuesQuery } from "@/api/users.ts";
 import {
@@ -18,11 +21,6 @@ import {
   IssueRowProjectTrailing,
   useIssueListGrid,
 } from "@/components/issue/issue-row.tsx";
-import {
-  LoadFailure,
-  RefreshFailure,
-} from "@/components/shared/load-failure.tsx";
-import { LoadMoreFooter } from "@/components/shared/load-more.tsx";
 import {
   useCancelReturnRestore,
   useRegisterReturnArea,
@@ -222,15 +220,14 @@ export function UserIssuesSection({
       )}
 
       {replace ? (
-        <div className="rounded-lg border border-dashed p-10 text-center">
-          <LoadFailure
-            message={`Could not load these cards: ${replace}`}
-            detail={replace}
-            onRetry={() => first.refetch()}
-            retrying={first.isFetching}
-            className="justify-center"
-          />
-        </div>
+        <LoadFailure
+          orientation="horizontal"
+          icon={ListTodoIcon}
+          message="Couldn't load these cards"
+          detail={replace}
+          onRetry={() => first.refetch()}
+          retrying={first.isFetching}
+        />
       ) : !hasContent ? (
         <Skeleton className="h-32 w-full" />
       ) : items.length === 0 ? (

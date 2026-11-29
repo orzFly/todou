@@ -1329,7 +1329,8 @@ describe("the results page · load failure (T-376)", () => {
     const client = seedJumpContext(testQueryClient());
     renderWithProviders(<SearchResults slug="todou" search={params} />, client);
 
-    expect(await screen.findByText(/Search failed:/)).toBeTruthy();
+    expect(await screen.findByText("Couldn't load the results")).toBeTruthy();
+    expect(screen.getByText("index rebuilding")).toBeTruthy();
     spy.mockResolvedValueOnce({
       diagnostics: [],
       items: [hit()],
@@ -1339,7 +1340,7 @@ describe("the results page · load failure (T-376)", () => {
     await screen.findByText("1 hit");
     // The recovered list renders the hit; nothing else on the page had
     // to reload for that to happen (the one spy counts the requests).
-    expect(screen.queryByText(/Search failed:/)).toBeNull();
+    expect(screen.queryByText("Couldn't load the results")).toBeNull();
   });
 });
 
@@ -1360,9 +1361,8 @@ describe("the results page · saved data (T-415)", () => {
         Object.assign(new Error("cold search unavailable"), { status: 500 }),
       );
     });
-    const message = await view.findByText(
-      "Search failed: cold search unavailable",
-    );
+    const message = await view.findByText("Couldn't load the results");
+    expect(view.getByText("cold search unavailable")).toBeTruthy();
     expect(view.queryByText("1 hit")).toBeNull();
 
     const retry = deferred<SearchPage>();
@@ -1378,9 +1378,8 @@ describe("the results page · saved data (T-415)", () => {
         ).disabled,
       ).toBe(true),
     );
-    expect(
-      view.getByText("Search failed: cold search unavailable"),
-    ).toBeTruthy();
+    expect(view.getByText("Couldn't load the results")).toBeTruthy();
+    expect(view.getByText("cold search unavailable")).toBeTruthy();
 
     await act(async () => {
       retry.resolve({ diagnostics: [], items: [hit()], has_more: false });
@@ -1389,7 +1388,7 @@ describe("the results page · saved data (T-415)", () => {
     expect(
       view.container.querySelector('li > a[href="/projects/todou/issues/141"]'),
     ).not.toBeNull();
-    expect(view.queryByText(/Search failed:/)).toBeNull();
+    expect(view.queryByText("Couldn't load the results")).toBeNull();
   });
 
   it("keeps the hit count and concrete hit under a failed 500 refresh, then Retry recovers them", async () => {
@@ -1460,7 +1459,8 @@ describe("the results page · saved data (T-415)", () => {
         queryKey: searchQuery("todou", params).queryKey,
       });
     });
-    await view.findByText("Search failed: search forbidden");
+    await view.findByText("search forbidden");
+    expect(view.getByText("Couldn't load the results")).toBeTruthy();
     expect(view.queryByText("Fresh result")).toBeNull();
     expect(view.queryByText("1 hit")).toBeNull();
   });
@@ -1494,7 +1494,7 @@ describe("the results page · saved data (T-415)", () => {
         <RouterProvider router={router} />
       </QueryClientProvider>,
     );
-    await view.findByText("Search failed: failure only for alpha");
+    await view.findByText("failure only for alpha");
 
     await act(async () => {
       await router.navigate({ to: "/", search: { q: "beta" } });
@@ -1509,9 +1509,7 @@ describe("the results page · saved data (T-415)", () => {
       client.getQueryState(searchQuery("todou", { q: "beta" }).queryKey)
         ?.status,
     ).toBe("pending");
-    expect(
-      view.queryByText("Search failed: failure only for alpha"),
-    ).toBeNull();
+    expect(view.queryByText("failure only for alpha")).toBeNull();
     expect(
       view.container.querySelectorAll('[data-slot="skeleton"]'),
     ).toHaveLength(2);

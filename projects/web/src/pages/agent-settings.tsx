@@ -25,7 +25,7 @@ import {
 } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import type { Agent, AgentUpdateInput } from "@todou/shared";
-import { ArrowLeftIcon, PowerIcon } from "lucide-react";
+import { ArrowLeftIcon, KeyRoundIcon, PowerIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { agentsQuery, api, myTokensQuery } from "@/api/queries.ts";
@@ -391,7 +391,9 @@ export function AgentTokensSection({ agent }: { agent: Agent }) {
       </GroupHeading>
       {replace !== null ? (
         <LoadFailure
-          message={replace}
+          orientation="horizontal"
+          icon={KeyRoundIcon}
+          message="Couldn't load the tokens"
           detail={replace}
           onRetry={() => tokens.refetch()}
           retrying={tokens.isFetching}

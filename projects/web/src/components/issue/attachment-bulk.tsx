@@ -1,4 +1,5 @@
 import { ConfirmDialog } from "@orz/ui/components/confirm-dialog";
+import { LoadFailure } from "@orz/ui/components/load-failure";
 import { ToolbarButton } from "@orz/ui/components/toolbar";
 import {
   useMutation,
@@ -17,7 +18,6 @@ import {
   canDeleteAttachment,
   referenceLabel,
 } from "@/components/issue/attachment-delete.tsx";
-import { LoadFailure } from "@/components/shared/load-failure.tsx";
 import { viewHrefFromDownload } from "@/lib/attachment-refs.ts";
 import { pickSaveTarget, saveStream } from "@/lib/save-stream.ts";
 import { tarStream } from "@/lib/tar.ts";
@@ -286,7 +286,7 @@ function BulkReferenceList({
       </ul>
       {failed.length > 0 && (
         <LoadFailure
-          message="Failed to load where these files are linked."
+          message="Couldn't load where these files are linked."
           detail={failed[0].error?.message}
           onRetry={() => {
             for (const r of failed) r.refetch();

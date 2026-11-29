@@ -564,7 +564,7 @@ describe("a board column's own states (T-797)", () => {
     await screen.findByText("card 61");
     const failed = column("Next");
     await waitFor(() =>
-      expect(failed.textContent).toContain("Could not load this column"),
+      expect(failed.textContent).toContain("Couldn't load this column"),
     );
     const heading = screen.getByRole("heading", { name: "Next" });
     expect(heading.parentElement?.textContent).toBe("Next");

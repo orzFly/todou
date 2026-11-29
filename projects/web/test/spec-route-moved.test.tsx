@@ -321,6 +321,6 @@ describe("an old spec deep link (T-245)", () => {
     renderAt("/projects/a/issues/1/spec");
 
     expect(await screen.findByText(ABOVE)).toBeTruthy();
-    expect(screen.queryByText("Couldn't load this spec.")).toBeNull();
+    expect(screen.queryByText("Couldn't load this spec")).toBeNull();
   });
 });

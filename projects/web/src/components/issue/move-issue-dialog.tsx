@@ -9,6 +9,7 @@ import {
 } from "@orz/ui/components/dialog";
 import { FilterMenu } from "@orz/ui/components/filter-menu";
 import { Label } from "@orz/ui/components/label";
+import { LoadFailure } from "@orz/ui/components/load-failure";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { can, type MoveIssueResult, type Project } from "@todou/shared";
@@ -18,7 +19,6 @@ import { movePreviewQuery, useMoveIssueMutation } from "@/api/issues.ts";
 import { labelsQuery, projectsQuery } from "@/api/queries.ts";
 import { useProjectOrder } from "@/api/useProjectOrder.ts";
 import { LabelChips } from "@/components/issue/label-chip.tsx";
-import { LoadFailure } from "@/components/shared/load-failure.tsx";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
 import { ProjectRow } from "@/components/shared/project-row.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
@@ -203,7 +203,8 @@ export function MoveIssueDialog({
             )}
             {preview.isError && (
               <LoadFailure
-                message={(preview.error as Error).message}
+                orientation="horizontal"
+                message="Couldn't check what changes"
                 detail={(preview.error as Error).message}
                 onRetry={() => preview.refetch()}
                 retrying={preview.isFetching}

@@ -1,5 +1,6 @@
 import { Button } from "@orz/ui/components/button";
 import { GroupHeading } from "@orz/ui/components/group-heading";
+import { LoadFailure, RefreshFailure } from "@orz/ui/components/load-failure";
 import {
   SegmentedControl,
   SegmentedControlItem,
@@ -11,6 +12,7 @@ import {
   Grain,
   type Grain as GrainValue,
 } from "@todou/shared";
+import { ChartLineIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { insightsBurnQuery, insightsSettingsQuery } from "@/api/insights.ts";
@@ -19,10 +21,6 @@ import { ActivityCalendarSection } from "@/components/activity-calendar/activity
 import { BurnChart } from "@/components/insights/burn-chart.tsx";
 import { StatusFlowChart } from "@/components/insights/status-flow-chart.tsx";
 import { InsightsResultsSkeleton } from "@/components/page-skeleton.tsx";
-import {
-  LoadFailure,
-  RefreshFailure,
-} from "@/components/shared/load-failure.tsx";
 import {
   activityDateSearchParams,
   activityToday,
@@ -162,10 +160,13 @@ export function InsightsPage() {
         </p>
       ) : coldFailure !== null ? (
         <LoadFailure
-          message={`Could not load insights: ${coldFailure.error?.message}`}
+          orientation="vertical"
+          icon={ChartLineIcon}
+          message="Couldn't load insights"
           detail={coldFailure.error?.message}
           onRetry={() => void coldFailure.refetch()}
           retrying={coldFailure.isFetching}
+          className="py-16"
         />
       ) : result.data === undefined ? (
         <InsightsResultsSkeleton />

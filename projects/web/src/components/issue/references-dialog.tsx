@@ -5,6 +5,7 @@ import {
   DialogTitle,
 } from "@orz/ui/components/dialog";
 import { GroupHeading } from "@orz/ui/components/group-heading";
+import { LoadFailure } from "@orz/ui/components/load-failure";
 import { Skeleton } from "@orz/ui/components/skeleton";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -13,7 +14,6 @@ import { type MouseEvent, type ReactNode, useMemo } from "react";
 import { issueReferencesQuery } from "@/api/issue-references.ts";
 import { projectsQuery } from "@/api/queries.ts";
 import { IssueLink } from "@/components/shared/issue-link.tsx";
-import { LoadFailure } from "@/components/shared/load-failure.tsx";
 import { commentAnchor } from "@/lib/timeline-anchors.ts";
 
 const keyOf = (e: IssueReferenceEntry) => `${e.project_id}/${e.number}`;
@@ -72,7 +72,7 @@ export function IssueReferencesDialog({
         </DialogHeader>
         {references.isError ? (
           <LoadFailure
-            message="Failed to load references."
+            message="Couldn't load references."
             detail={references.error.message}
             onRetry={() => references.refetch()}
             retrying={references.isFetching}

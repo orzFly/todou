@@ -7,6 +7,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import type { Me, Project } from "@todou/shared";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
@@ -326,10 +327,11 @@ describe("/api/me failing while a draft is on screen", () => {
   it("refetches the account on Retry, error text still on screen", async () => {
     const view = await mountColdStart();
 
-    // The whole sentence, error included: what T-376 did at three other
-    // panels was move the raw error off the line and onto the `title` alone,
-    // and only asserting the joined string notices that happening here.
-    await screen.findByText("Failed to reach the todou server: HTTP 502");
+    // The error itself as well as the sentence: a pane has the room to show
+    // it, and asserting the sentence alone would not notice the error going
+    // back to a `title` that a touch screen never shows (T-758).
+    await screen.findByText("Couldn't reach the todou server");
+    expect(screen.getByText("HTTP 502")).toBeTruthy();
     // Pinned before the click as well as after: the "before" is what makes
     // the "after" mean the click did it, and it also says nothing else on
     // this panel is fetching on its own.
@@ -346,14 +348,17 @@ describe("/api/me failing while a draft is on screen", () => {
     // The old wording is gone from the tree, so "renamed the old button" and
     // "forgot to delete it" both fail here instead of passing as an adoption.
     expect(screen.queryByText("Try again")).toBeNull();
-    // The raw error rides the message line's `title`, and nothing rides the
-    // button's — the part of the shared contract a hand-written pair of
-    // elements never happens to have.
+    // The failure fills the page as orz draws one: an empty state in the
+    // destructive tone, the error under its title, the Retry inside it —
+    // the part of the shared contract a hand-written pair of elements never
+    // happens to have.
+    const pane = retry.closest('[data-slot="empty-state"]');
+    expect(pane?.getAttribute("data-tone")).toBe("destructive");
+    expect(pane?.getAttribute("role")).toBe("status");
     expect(
-      screen
-        .getByText("Failed to reach the todou server: HTTP 502")
-        .getAttribute("title"),
-    ).toBe("HTTP 502");
+      within(pane as HTMLElement).getByText("Couldn't reach the todou server"),
+    ).toBeTruthy();
+    expect(within(pane as HTMLElement).getByText("HTTP 502")).toBeTruthy();
     expect(retry.getAttribute("title")).toBeNull();
   });
 
@@ -376,9 +381,7 @@ describe("/api/me failing while a draft is on screen", () => {
     // screen to PagePending for the length of every attempt — the 15s poll's
     // as much as this click's.
     expect(retry.isConnected).toBe(true);
-    expect(
-      screen.getByText("Failed to reach the todou server: HTTP 502"),
-    ).toBeTruthy();
+    expect(screen.getByText("Couldn't reach the todou server")).toBeTruthy();
     // Both halves, because "no skeletons" alone also holds for a panel that
     // rendered nothing at all.
     expect(document.querySelectorAll("[data-slot=skeleton]")).toHaveLength(0);
@@ -436,9 +439,7 @@ describe("/api/me failing while a draft is on screen", () => {
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: "Retry" })).toBeNull(),
     );
-    expect(
-      screen.queryByText("Failed to reach the todou server: HTTP 502"),
-    ).toBeNull();
+    expect(screen.queryByText("Couldn't reach the todou server")).toBeNull();
     expect(await screen.findByLabelText("Title")).toBeTruthy();
   });
 

@@ -6,6 +6,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@orz/ui/components/dialog";
+import { LoadFailure } from "@orz/ui/components/load-failure";
 import {
   Tabs,
   TabsContent,
@@ -28,7 +29,6 @@ import { useCan } from "@/api/queries.ts";
 import { MetadataBrowse } from "@/components/issue/metadata-browse.tsx";
 import { MetadataEditorTab } from "@/components/issue/metadata-editor-tab.tsx";
 import type { CodeEditorHandle } from "@/components/shared/code-editor.tsx";
-import { LoadFailure } from "@/components/shared/load-failure.tsx";
 import { metadataJsonSupport } from "@/lib/editor/json-lang.ts";
 import {
   appendNewEntry,
@@ -484,7 +484,7 @@ export function MetadataDialog({
                 failure={
                   failed ? (
                     <LoadFailure
-                      message="Failed to load metadata."
+                      message="Couldn't load metadata."
                       detail={metadata.error.message}
                       onRetry={() => metadata.refetch()}
                       retrying={metadata.isFetching}

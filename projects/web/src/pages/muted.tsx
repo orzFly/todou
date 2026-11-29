@@ -51,7 +51,7 @@ export function MutedPage() {
         <LoadFailure
           orientation="vertical"
           icon={BellOffIcon}
-          message="Could not load the muted list"
+          message="Couldn't load the muted list"
           detail={error.message}
           onRetry={() => refetch()}
           retrying={isFetching}

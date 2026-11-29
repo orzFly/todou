@@ -344,7 +344,7 @@ describe("GroupedIssueList · group load failure (T-376)", () => {
         search={{}}
       />,
     );
-    await view.findByText(/Could not load this group/);
+    await view.findByText(/Couldn't load this group/);
     await view.findByText("todo one");
     const todoCallsBefore = gets.filter((s) => s === "2").length;
 

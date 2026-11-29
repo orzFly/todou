@@ -550,11 +550,11 @@ describe("ActivityCardList selection and request states", () => {
       onRetry,
       onLoadMore,
     });
-    expect((await view.findByRole("alert")).textContent).toContain(
-      "Request failed",
-    );
+    expect(
+      (await view.findByText("Couldn't load activity.")).getAttribute("title"),
+    ).toBe("Request failed");
     expect(view.queryByRole("list")).toBeNull();
-    expect(view.queryByRole("status")).toBeNull();
+    expect(view.queryByText("Loading activity…")).toBeNull();
     expect(view.queryByText("Select a day.")).toBeNull();
     expect(view.queryByText("No active cards on 2026-07-02.")).toBeNull();
     expect(onRetry).not.toHaveBeenCalled();
@@ -598,11 +598,13 @@ describe("ActivityCardList selection and request states", () => {
     expect(view.queryByRole("button", { name: "Load more" })).toBeNull();
     expect(view.getByRole("button", { name: "Loading…" })).not.toBeNull();
     view.update({ error: "Refresh failed" });
-    expect(view.getByRole("alert").textContent).toContain("Refresh failed");
+    expect(
+      view.getByText("Couldn't load activity.").getAttribute("title"),
+    ).toBe("Refresh failed");
     expect(view.getByRole("link", { name: alpha.title })).toBe(link);
     expect(view.getAllByRole("listitem")).toHaveLength(2);
     expect(dayTotal(view)).toBe("17");
-    expect(view.queryByRole("status")).toBeNull();
+    expect(view.queryByText("Loading activity…")).toBeNull();
     expect(view.queryByRole("button", { name: "Load more" })).toBeNull();
   });
 
@@ -669,10 +671,10 @@ describe("ActivityCardList pagination", () => {
     expect(onLoadMore).toHaveBeenCalledTimes(1);
 
     view.update({ error: "Page unavailable" });
-    expect(view.getByRole("alert").textContent).toContain(
-      "Could not load activity: Page unavailable",
-    );
-    expect(view.queryByRole("status")).toBeNull();
+    expect(
+      view.getByText("Couldn't load activity.").getAttribute("title"),
+    ).toBe("Page unavailable");
+    expect(view.queryByText("Loading more activity…")).toBeNull();
     expect(view.getByRole("region").getAttribute("aria-busy")).toBe("false");
     expect(view.getAllByRole("link")).toEqual([first, second]);
     expect(dayTotal(view)).toBe("17");
@@ -710,7 +712,7 @@ describe("ActivityCardList pagination", () => {
     );
     expect(dayTotal(view)).toBe("17");
     expect(view.queryByRole("button")).toBeNull();
-    expect(view.queryByRole("alert")).toBeNull();
+    expect(view.queryByText("Couldn't load activity.")).toBeNull();
     expect(view.queryByRole("status")).toBeNull();
     expect(onLoadMore).toHaveBeenCalledTimes(1);
     expect(onRetry).toHaveBeenCalledTimes(1);

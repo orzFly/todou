@@ -221,7 +221,7 @@ export function InboxPage() {
         <LoadFailure
           orientation="vertical"
           icon={InboxIcon}
-          message="Could not load the inbox"
+          message="Couldn't load the inbox"
           detail={replace}
           onRetry={() => inbox.refetch()}
           retrying={inbox.isFetching}

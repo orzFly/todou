@@ -589,7 +589,7 @@ describe("a failed counts read (T-381)", () => {
   it("offers a retry in the list area instead of throwing the page away", async () => {
     const view = mountList(gatedServer({ failCounts: true }));
 
-    await screen.findByText(/Could not load the counts/);
+    await screen.findByText(/Couldn't load the counts/);
     expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
     const header = view.container.querySelector("header");
     expect(header).not.toBeNull();
@@ -609,7 +609,7 @@ describe("a failed counts read (T-381)", () => {
       });
     });
 
-    await screen.findByText(/Could not load the counts/);
+    await screen.findByText(/Couldn't load the counts/);
     expect(screen.getByText("focus falls out of the box")).toBeTruthy();
     expect(
       view.container.querySelectorAll("section[aria-labelledby]"),

@@ -675,7 +675,7 @@ const BoardColumn = memo(function BoardColumn({
           {failureShown && (
             <LoadFailure
               size="xs"
-              message="Could not load this column"
+              message="Couldn't load this column."
               detail={column.error?.message}
               onRetry={() => column.refetch()}
               retrying={column.isFetching}

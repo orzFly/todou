@@ -257,7 +257,9 @@ describe("LoginPage when the mode query itself fails (T-376)", () => {
       .mockRejectedValueOnce(new Error("server unreachable"));
     const view = renderLogin(testQueryClient(), "/login");
 
-    expect(await view.findByText(/Could not reach the server/)).toBeTruthy();
+    expect(
+      await view.findByText(/Couldn't reach the todou server/),
+    ).toBeTruthy();
     mode.mockResolvedValueOnce({ mode: "forward" });
     fireEvent.click(view.getByRole("button", { name: "Retry" }));
     await waitFor(() => expect(mode).toHaveBeenCalledTimes(2));

@@ -499,7 +499,7 @@ describe("the trash page (T-797)", () => {
     const view = renderWithProviders(
       <TrashView slug="todou" search={{ deleted: true }} />,
     );
-    expect(await view.findByText("Could not load the trash")).toBeTruthy();
+    expect(await view.findByText("Couldn't load the trash")).toBeTruthy();
     expect(view.getByRole("button", { name: "Retry" })).toBeTruthy();
   });
 

@@ -667,7 +667,7 @@ describe("GrantAccessPage · saved core data", () => {
     expect(notice.textContent).toContain("projects unavailable");
     expect(screen.getByText("Mine")).toBeTruthy();
     expect(screen.getByRole("checkbox", { name: "include mine" })).toBeTruthy();
-    expect(screen.queryByText(/Could not load your projects/)).toBeNull();
+    expect(screen.queryByText(/Couldn't load your projects/)).toBeNull();
 
     const updated = withResolvers<Project[]>();
     getProjects.mockReturnValueOnce(updated.promise);
@@ -722,7 +722,7 @@ describe("GrantAccessPage · saved core data", () => {
         "error",
       );
     });
-    await screen.findByText("Could not load your projects");
+    await screen.findByText("Couldn't load your projects");
     // What failed is the title; the server's own words sit under it.
     expect(screen.getByText("projects forbidden")).toBeTruthy();
     expect(screen.queryByText("Mine")).toBeNull();
@@ -735,9 +735,7 @@ describe("GrantAccessPage · saved core data", () => {
         status: 500,
       }),
     });
-    expect(
-      await screen.findByText("Could not load your projects"),
-    ).toBeTruthy();
+    expect(await screen.findByText("Couldn't load your projects")).toBeTruthy();
     expect(screen.getByText("projects unavailable")).toBeTruthy();
     expect(screen.queryByText("Mine")).toBeNull();
 
@@ -750,7 +748,7 @@ describe("GrantAccessPage · saved core data", () => {
           .disabled,
       ).toBe(true),
     );
-    expect(screen.getByText("Could not load your projects")).toBeTruthy();
+    expect(screen.getByText("Couldn't load your projects")).toBeTruthy();
     await act(async () => {
       recovered.resolve(
         PAGE_PROJECTS.map((project) =>
@@ -765,7 +763,7 @@ describe("GrantAccessPage · saved core data", () => {
       await screen.findByRole("checkbox", { name: "include mine" }),
     ).toBeTruthy();
     expect(getMembers).toHaveBeenCalledWith("mine");
-    expect(screen.queryByText(/Could not load your projects/)).toBeNull();
+    expect(screen.queryByText(/Couldn't load your projects/)).toBeNull();
   });
 
   it("does not gate the concrete page on a failed reference directory", async () => {
@@ -785,7 +783,7 @@ describe("GrantAccessPage · saved core data", () => {
     );
     expect(getDirectory).toHaveBeenCalledTimes(1);
     expect(getMembers).toHaveBeenCalledWith("mine");
-    expect(screen.queryByText(/Could not load your projects/)).toBeNull();
+    expect(screen.queryByText(/Couldn't load your projects/)).toBeNull();
     expect(screen.queryByText(/Couldn't refresh your projects/)).toBeNull();
   });
 
@@ -808,7 +806,7 @@ describe("GrantAccessPage · saved core data", () => {
     expect(
       screen.getByRole("button", { name: "Add Agent 5 to Mine" }),
     ).toBeTruthy();
-    expect(screen.queryByText(/Could not load your projects/)).toBeNull();
+    expect(screen.queryByText(/Couldn't load your projects/)).toBeNull();
     expect(screen.queryByText(/Couldn't refresh your projects/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
   });

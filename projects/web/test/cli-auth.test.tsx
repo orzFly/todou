@@ -707,7 +707,7 @@ describe("CliAuthPage read failures", () => {
       if (entry === "code") page.client.setQueryData(requestKey, pageRequest);
       page.agentsRead.mockRejectedValue(httpError("agents unavailable", 500));
       const view = page.render();
-      expect(await view.findByText("Could not load your agents")).toBeTruthy();
+      expect(await view.findByText("Couldn't load your agents")).toBeTruthy();
       // What failed is the title; the server's own words sit under it.
       expect(view.getByText("agents unavailable")).toBeTruthy();
       expect(
@@ -727,13 +727,13 @@ describe("CliAuthPage read failures", () => {
             .disabled,
         ).toBe(true),
       );
-      expect(view.getByText("Could not load your agents")).toBeTruthy();
+      expect(view.getByText("Couldn't load your agents")).toBeTruthy();
       await act(async () => retry.resolve([agent(8, "bot-two")]));
       expect(await view.findByText(content)).toBeTruthy();
       expect(
         view.getByRole("radio", { name: "Agent 8 @bot-two" }),
       ).toBeTruthy();
-      expect(view.queryByText(/Could not load your agents/)).toBeNull();
+      expect(view.queryByText(/Couldn't load your agents/)).toBeNull();
       expect(page.requestRead).toHaveBeenCalledTimes(requestCalls);
     });
 
@@ -813,7 +813,7 @@ describe("CliAuthPage read failures", () => {
     page.client.setQueryData(agentsQuery.queryKey, [agent(7, "bot-one")]);
     page.requestRead.mockRejectedValue(httpError("request unavailable", 500));
     const view = page.render();
-    expect(await view.findByText("Could not load this request")).toBeTruthy();
+    expect(await view.findByText("Couldn't load this request")).toBeTruthy();
     expect(view.getByText("request unavailable")).toBeTruthy();
     expect(
       view.queryByText(
@@ -833,11 +833,11 @@ describe("CliAuthPage read failures", () => {
           .disabled,
       ).toBe(true),
     );
-    expect(view.getByText("Could not load this request")).toBeTruthy();
+    expect(view.getByText("Couldn't load this request")).toBeTruthy();
     await act(async () => retry.resolve(pageRequest));
     expect(await view.findByText("AB3D-EFGH")).toBeTruthy();
     expect(view.getByText("cli @ bot-one")).toBeTruthy();
-    expect(view.queryByText(/Could not load this request/)).toBeNull();
+    expect(view.queryByText(/Couldn't load this request/)).toBeNull();
     expect(page.meRead).toHaveBeenCalledTimes(meCalls);
     expect(page.agentsRead).toHaveBeenCalledTimes(agentsCalls);
   });

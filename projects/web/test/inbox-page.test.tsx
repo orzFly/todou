@@ -824,7 +824,7 @@ describe("InboxPage · saved data (T-415)", () => {
     );
     const view = renderWithProviders(<InboxPage />);
     // The title names what failed, the server's words stand below it (T-758).
-    await view.findByText("Could not load the inbox");
+    await view.findByText("Couldn't load the inbox");
     expect(view.getByText("cold inbox unavailable")).toBeTruthy();
 
     let finish: (data: InboxPageData) => void = () => undefined;
@@ -839,13 +839,13 @@ describe("InboxPage · saved data (T-415)", () => {
           .disabled,
       ).toBe(true),
     );
-    expect(view.getByText("Could not load the inbox")).toBeTruthy();
+    expect(view.getByText("Couldn't load the inbox")).toBeTruthy();
     expect(view.getByText("cold inbox unavailable")).toBeTruthy();
     await act(async () => {
       finish(inboxFixture({ items: [makeItem("a", 44)], truncated: false }));
     });
     await view.findByText("issue 44");
-    expect(view.queryByText(/Could not load the inbox/)).toBeNull();
+    expect(view.queryByText(/Couldn't load the inbox/)).toBeNull();
   });
 });
 
@@ -873,7 +873,7 @@ describe("InboxPage · load failure (T-376)", () => {
     });
     const view = renderWithProviders(<InboxPage />);
 
-    expect(await view.findByText(/Could not load the inbox/)).toBeTruthy();
+    expect(await view.findByText(/Couldn't load the inbox/)).toBeTruthy();
     expect(view.getByRole("button", { name: "Retry" })).toBeTruthy();
     // The old control was underlined text; its label is gone for good.
     expect(view.queryByText("Try again")).toBeNull();
@@ -1073,7 +1073,7 @@ describe("InboxPage · a tab with nothing in it (T-797)", () => {
   it("stands a vertical failure in place of the list, with no dashed box", async () => {
     vi.spyOn(api, "getInbox").mockRejectedValue(new Error("inbox gone"));
     const view = renderInbox("/inbox");
-    const title = await view.findByText("Could not load the inbox");
+    const title = await view.findByText("Couldn't load the inbox");
     expect(
       title
         .closest("[data-slot=empty-state]")

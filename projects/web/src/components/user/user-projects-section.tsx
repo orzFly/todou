@@ -1,12 +1,10 @@
+import { LoadFailure, RefreshFailure } from "@orz/ui/components/load-failure";
 import { Skeleton } from "@orz/ui/components/skeleton";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { FolderIcon } from "lucide-react";
 import { useMemo } from "react";
 import { userProjectsQuery } from "@/api/users.ts";
-import {
-  LoadFailure,
-  RefreshFailure,
-} from "@/components/shared/load-failure.tsx";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
 import { useProjectRefs } from "@/lib/use-project-refs.ts";
 import { useReadFailure } from "@/lib/use-read-failure.ts";
@@ -53,15 +51,14 @@ export function UserProjectsSection({ login }: { login: string }) {
       )}
 
       {replace ? (
-        <div className="rounded-lg border border-dashed p-6 text-center">
-          <LoadFailure
-            message={`Could not load these projects: ${replace}`}
-            detail={replace}
-            onRetry={() => projects.refetch()}
-            retrying={projects.isFetching}
-            className="justify-center"
-          />
-        </div>
+        <LoadFailure
+          orientation="horizontal"
+          icon={FolderIcon}
+          message="Couldn't load these projects"
+          detail={replace}
+          onRetry={() => projects.refetch()}
+          retrying={projects.isFetching}
+        />
       ) : !hasContent ? (
         <div className="space-y-2">
           {SKELETONS.map((i) => (

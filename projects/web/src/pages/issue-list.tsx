@@ -360,7 +360,7 @@ export function ProjectIssueListPage({
     <LoadFailure
       orientation="vertical"
       icon={ListTodoIcon}
-      message="Could not load the counts"
+      message="Couldn't load the counts"
       detail={counts.error.message}
       onRetry={() => counts.refetch()}
       retrying={counts.isFetching}
@@ -558,7 +558,7 @@ export function TrashView({
         <LoadFailure
           orientation="vertical"
           icon={Trash2Icon}
-          message="Could not load the trash"
+          message="Couldn't load the trash"
           detail={issues.error.message}
           onRetry={() => issues.refetch()}
           retrying={issues.isFetching}
@@ -679,7 +679,7 @@ export function FlatIssueList({
       <LoadFailure
         orientation="vertical"
         icon={ListTodoIcon}
-        message="Could not load the issues"
+        message="Couldn't load the issues"
         detail={replace}
         onRetry={() => issues.refetch()}
         retrying={issues.isFetching}
@@ -1105,7 +1105,7 @@ function IssueGroup({
         {group.isError && (
           <li className={cn(ISSUE_LIST_ROW, "p-3")}>
             <LoadFailure
-              message="Could not load this group"
+              message="Couldn't load this group."
               detail={group.error.message}
               onRetry={() => group.refetch()}
               retrying={group.isFetching}

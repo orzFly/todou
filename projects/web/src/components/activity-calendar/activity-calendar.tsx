@@ -1,5 +1,6 @@
 import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
+import { LoadFailure } from "@orz/ui/components/load-failure";
 import {
   type ActivityDay,
   type ActivitySelection,
@@ -473,17 +474,12 @@ export function ActivityCalendar({
         </p>
       )}
       {error && (
-        <div role="alert" className="flex flex-wrap items-center gap-2 text-sm">
-          <span>{error}</span>
-          <button
-            type="button"
-            onClick={onRetry}
-            disabled={loading}
-            className="rounded border px-2 py-1 disabled:opacity-50"
-          >
-            Retry
-          </button>
-        </div>
+        <LoadFailure
+          message="Couldn't load activity."
+          detail={error}
+          onRetry={onRetry}
+          retrying={loading}
+        />
       )}
       <p id={`${id}-instructions`} className="sr-only">
         Up and Down move one day; Left and Right move one week. Home and End

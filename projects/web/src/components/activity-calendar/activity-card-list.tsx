@@ -1,5 +1,6 @@
 import { cn } from "@orz/ui";
-import { Button } from "@orz/ui/components/button";
+import { LoadFailure } from "@orz/ui/components/load-failure";
+import { LoadMoreFooter } from "@orz/ui/components/load-more";
 import { Skeleton } from "@orz/ui/components/skeleton";
 import { TimestampProvider } from "@orz/ui/components/timestamp";
 import type { ActivitySelection } from "@todou/shared";
@@ -11,7 +12,6 @@ import {
 } from "@/components/issue/issue-row.tsx";
 import { GroupCount } from "@/components/shared/group-count.tsx";
 import { GroupHeader } from "@/components/shared/group-header.tsx";
-import { LoadMoreFooter } from "@/components/shared/load-more.tsx";
 
 /**
  * Placeholder rows for a day whose cards are still on the wire. Heights, not
@@ -83,18 +83,13 @@ export function ActivityCardList({
         </p>
       )}
       {hasError && (
-        <div role="alert" className="space-y-2 text-sm break-words">
-          <p>Could not load activity: {error}</p>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={busy}
-            onClick={() => onRetry()}
-          >
-            Retry
-          </Button>
-        </div>
+        <LoadFailure
+          message="Couldn't load activity."
+          detail={error}
+          onRetry={() => onRetry()}
+          retrying={busy}
+          className="break-words"
+        />
       )}
       {!busy && !hasError && !selection && (
         <p className="text-sm text-muted-foreground">Select a day.</p>

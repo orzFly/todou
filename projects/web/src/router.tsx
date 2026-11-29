@@ -7,6 +7,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@orz/ui/components/dialog";
+import { LoadFailure } from "@orz/ui/components/load-failure";
 import { Toaster } from "@orz/ui/components/sonner";
 import { hasUnsavedWork } from "@orz/ui/lib/unsaved-guard";
 import { useQuery } from "@tanstack/react-query";
@@ -21,6 +22,7 @@ import {
   redirect,
   useNavigate,
 } from "@tanstack/react-router";
+import { ServerOffIcon } from "lucide-react";
 import { useState } from "react";
 import { issueSearchSchema, newIssueSearchSchema } from "@/api/issues.ts";
 import { meQuery } from "@/api/queries.ts";
@@ -31,7 +33,6 @@ import {
   PagePending,
   type PageSkeletonKind,
 } from "@/components/page-skeleton.tsx";
-import { LoadFailure } from "@/components/shared/load-failure.tsx";
 import type { BackControlKind } from "@/components/shared/return-link.tsx";
 import { AppShell } from "@/components/shell.tsx";
 import { TitleController } from "@/components/title-controller.tsx";
@@ -170,15 +171,15 @@ function AuthedLayout() {
     // "unavailable" instead of spinning a skeleton forever.
     return (
       <AppShell accountUnavailable>
-        <main className="mx-auto max-w-lg px-4 py-20 text-center">
-          <LoadFailure
-            message={`Failed to reach the todou server: ${coldStartFailure}`}
-            detail={coldStartFailure}
-            onRetry={() => me.refetch()}
-            retrying={me.isFetching}
-            className="justify-center"
-          />
-        </main>
+        <LoadFailure
+          orientation="vertical"
+          icon={ServerOffIcon}
+          message="Couldn't reach the todou server"
+          detail={coldStartFailure}
+          onRetry={() => me.refetch()}
+          retrying={me.isFetching}
+          className="py-16"
+        />
       </AppShell>
     );
   }

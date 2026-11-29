@@ -256,16 +256,16 @@ describe("RevisionHistory · load failure (T-376)", () => {
 
     fireEvent.click(await screen.findByText("(edited)"));
     expect(
-      (await screen.findByText(/Failed to load history/)).closest(
+      (await screen.findByText("Couldn't load history.")).closest(
         '[role="status"]',
       )?.className,
-    ).toContain("text-xs");
+    ).toContain("text-ui-sm");
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     // The refetch re-issues this section's own fetch — one more call, and
     // the recovered list renders the revision's author.
     await waitFor(() => expect(fetchRevisions).toHaveBeenCalledTimes(2));
     await screen.findByText("User");
-    expect(screen.queryByText(/Failed to load history/)).toBeNull();
+    expect(screen.queryByText("Couldn't load history.")).toBeNull();
   });
 });
 
@@ -323,7 +323,7 @@ describe("RevisionHistory · warm-cache refresh failure", () => {
     );
     expect(notice.textContent).toContain("HTTP 500");
     const status = notice.closest('[role="status"]') as HTMLElement;
-    expect(status.className).toContain("text-xs");
+    expect(status.className).toContain("text-ui-sm");
     expect(within(status).getByRole("button", { name: "Retry" })).toBeTruthy();
 
     fireEvent.click(retainedRow);
@@ -373,11 +373,11 @@ describe("RevisionHistory · refresh edge cases", () => {
     expect(
       within(popover).getByText("This edit history predates tracking."),
     ).toBeTruthy();
-    expect(within(popover).queryByText(/Failed to load history/)).toBeNull();
+    expect(within(popover).queryByText("Couldn't load history.")).toBeNull();
     const status = within(popover).getByRole("status");
     expect(status.textContent).toContain("Couldn't refresh");
     expect(status.textContent).toContain("HTTP 500");
-    expect(status.className).toContain("text-xs");
+    expect(status.className).toContain("text-ui-sm");
     expect(within(status).getByRole("button", { name: "Retry" })).toBeTruthy();
     expect(client.getQueryData(queryKey)).toEqual({ items: [] });
   });
@@ -410,13 +410,12 @@ describe("RevisionHistory · refresh edge cases", () => {
     await act(async () => {
       await client.refetchQueries({ queryKey, exact: true });
     });
-    const failure = await within(popover).findByText(
-      `Failed to load history: HTTP ${code}`,
-    );
+    const failure = await within(popover).findByText("Couldn't load history.");
+    expect(failure.getAttribute("title")).toBe(`HTTP ${code}`);
     expect(within(popover).queryByRole("button", { name: /User/ })).toBeNull();
     expect(within(popover).queryByText(/Couldn't refresh/)).toBeNull();
     const status = failure.closest('[role="status"]') as HTMLElement;
-    expect(status.className).toContain("text-xs");
+    expect(status.className).toContain("text-ui-sm");
     expect(within(status).getByRole("button", { name: "Retry" })).toBeTruthy();
     expect(fetchRevisions).toHaveBeenCalledTimes(2);
   });
@@ -615,14 +614,15 @@ describe("RevisionHistory · query-key isolation", () => {
       await pendingSecond.catch(() => {});
     });
     const failure = await within(secondPopover).findByText(
-      "Failed to load history: new history offline",
+      "Couldn't load history.",
     );
+    expect(failure.getAttribute("title")).toBe("new history offline");
     expect(
       within(secondPopover).queryByRole("button", { name: /User/ }),
     ).toBeNull();
     expect(within(secondPopover).queryByText(/Couldn't refresh/)).toBeNull();
     const status = failure.closest('[role="status"]') as HTMLElement;
-    expect(status.className).toContain("text-xs");
+    expect(status.className).toContain("text-ui-sm");
     expect(within(status).getByRole("button", { name: "Retry" })).toBeTruthy();
     expect(client.getQueryData(firstKey)).toEqual({ items: [revision] });
     expect(client.getQueryState(secondKey)?.status).toBe("error");

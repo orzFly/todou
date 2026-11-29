@@ -397,7 +397,7 @@ describe("FlatIssueList · read failures (T-415)", () => {
     });
     // The title names what failed; the server's words are below it once
     // (T-758).
-    const message = await view.findByText("Could not load the issues");
+    const message = await view.findByText("Couldn't load the issues");
     expect(view.getByText("issues unavailable")).toBeTruthy();
 
     const retry = deferred<IssueListPage>();
@@ -415,13 +415,13 @@ describe("FlatIssueList · read failures (T-415)", () => {
         ).disabled,
       ).toBe(true),
     );
-    expect(view.getByText(/Could not load the issues/)).toBeTruthy();
+    expect(view.getByText(/Couldn't load the issues/)).toBeTruthy();
 
     await act(async () => {
       retry.resolve(flatPage(42, "Recovered issue"));
     });
     await view.findByText("Recovered issue");
-    expect(view.queryByText(/Could not load the issues/)).toBeNull();
+    expect(view.queryByText(/Couldn't load the issues/)).toBeNull();
   });
 
   it("keeps a cached issue under a transient refresh notice, recovers, and refuses stale content", async () => {
@@ -464,7 +464,7 @@ describe("FlatIssueList · read failures (T-415)", () => {
         queryKey: issuesQuery("todou", search).queryKey,
       });
     });
-    await view.findByText("Could not load the issues");
+    await view.findByText("Couldn't load the issues");
     expect(view.getByText("issues forbidden")).toBeTruthy();
     expect(view.queryByText("Fresh issue")).toBeNull();
   });
@@ -508,7 +508,7 @@ describe("FlatIssueList · read failures (T-415)", () => {
         }),
       );
     });
-    await view.findByText("Could not load the issues");
+    await view.findByText("Couldn't load the issues");
     expect(view.getByText("filtered issues unavailable")).toBeTruthy();
     expect(view.queryByText("Old filter issue")).toBeNull();
     expect(view.queryByText(/Couldn't refresh the issues/)).toBeNull();

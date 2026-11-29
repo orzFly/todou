@@ -25,7 +25,7 @@ export class SpecReadError extends Error {
   readonly status?: number;
 
   constructor(error: unknown) {
-    super(error instanceof Error ? error.message : "Could not load spec");
+    super(error instanceof Error ? error.message : "Couldn't load the spec");
     this.name = "SpecReadError";
     this.cause = error;
     this.status = error instanceof TodouError ? error.status : undefined;

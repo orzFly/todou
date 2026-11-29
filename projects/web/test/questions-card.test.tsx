@@ -1053,10 +1053,10 @@ describe("QuestionsCard when /questions fails (T-376)", () => {
     const view = renderCard();
 
     expect(
-      (await view.findByText("Failed to load answer status.")).closest(
+      (await view.findByText("Couldn't load answer status.")).closest(
         '[role="status"]',
       )?.className,
-    ).toContain("text-xs");
+    ).toContain("text-ui-sm");
     expect(view.getByRole("button", { name: "Retry" })).toBeTruthy();
     // The query is still enabled here (the verdict is unknown), so the
     // retry is a real refetch, not a disabled control.

@@ -1,10 +1,11 @@
 import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
 import { EmptyState } from "@orz/ui/components/empty-state";
+import { LoadFailure } from "@orz/ui/components/load-failure";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { type AttachmentDetail, formatRef } from "@todou/shared";
-import { FileQuestionIcon, TriangleAlertIcon } from "lucide-react";
+import { FileIcon, FileQuestionIcon, TriangleAlertIcon } from "lucide-react";
 import { useEffect } from "react";
 import { attachmentQuery } from "@/api/attachments.ts";
 import { issueQuery } from "@/api/issues.ts";
@@ -12,7 +13,6 @@ import { projectQuery } from "@/api/queries.ts";
 import { useRefPrefix } from "@/api/references.ts";
 import { PagePending } from "@/components/page-skeleton.tsx";
 import { IssueTitle } from "@/components/shared/issue-title.tsx";
-import { LoadFailure } from "@/components/shared/load-failure.tsx";
 import {
   parseAttachmentHref,
   viewHrefFromDownload,
@@ -62,11 +62,13 @@ export function AttachmentFramePage() {
   if (attachment.data === undefined && attachment.isError) {
     return (
       <LoadFailure
-        className="p-4"
-        message="Couldn't load this file."
+        orientation="vertical"
+        icon={FileIcon}
+        message="Couldn't load this file"
         detail={attachment.error?.message}
         onRetry={() => attachment.refetch()}
         retrying={attachment.isFetching}
+        className="p-4 pt-10"
       />
     );
   }

@@ -465,7 +465,7 @@ function LoopbackFlow({
   if (replace) {
     return (
       <PageFailure
-        message="Could not load your agents"
+        message="Couldn't load your agents"
         detail={replace}
         onRetry={retry}
         retrying={retrying}
@@ -533,7 +533,7 @@ function CodeFlow({ code }: { code: string }) {
   if (requestFailure.replace) {
     return (
       <PageFailure
-        message="Could not load this request"
+        message="Couldn't load this request"
         detail={requestFailure.replace}
         onRetry={retryRequest}
         retrying={request.isFetching}
@@ -543,7 +543,7 @@ function CodeFlow({ code }: { code: string }) {
   if (agentsFailure.replace) {
     return (
       <PageFailure
-        message="Could not load your agents"
+        message="Couldn't load your agents"
         detail={agentsFailure.replace}
         onRetry={retryAgents}
         retrying={retryingAgents}

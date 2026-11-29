@@ -93,11 +93,11 @@ export function LoginPage() {
           </span>
           {mode.isError ? (
             <LoadFailure
-              message={`Could not reach the server: ${mode.error.message}`}
+              orientation="vertical"
+              message="Couldn't reach the todou server"
               detail={mode.error.message}
               onRetry={() => mode.refetch()}
               retrying={mode.isFetching}
-              className="justify-center"
             />
           ) : modeName === "forward" ? (
             <p className="text-center text-ui text-destructive">

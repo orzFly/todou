@@ -736,11 +736,8 @@ describe("User profile section failures (T-420)", () => {
           .getByRole("heading", { name: "Their cards" })
           .closest("section") as HTMLElement,
       );
-      expect(
-        await cards.findByText(
-          `Could not load these cards: cards refused ${status}`,
-        ),
-      ).toBeTruthy();
+      expect(await cards.findByText(`cards refused ${status}`)).toBeTruthy();
+      expect(cards.getByText("Couldn't load these cards")).toBeTruthy();
       expect(cards.queryByText("First private card")).toBeNull();
       expect(cards.queryByText("Appended private card")).toBeNull();
       expect(cards.queryByText(/Couldn't refresh these cards/)).toBeNull();
@@ -820,8 +817,8 @@ describe("User profile section failures (T-420)", () => {
         /Couldn't refresh these projects \(empty projects 500\)/,
       ),
     ).toBeTruthy();
-    expect(cards.queryByText(/Could not load these cards/)).toBeNull();
-    expect(memberships.queryByText(/Could not load these projects/)).toBeNull();
+    expect(cards.queryByText("Couldn't load these cards")).toBeNull();
+    expect(memberships.queryByText("Couldn't load these projects")).toBeNull();
     expect(client.getQueryData(cardsKey)).toEqual(page([]));
     expect(client.getQueryData(projectsKey)).toEqual(noProjects());
     expect(listIssues).toHaveBeenNthCalledWith(2, "alice", {
@@ -891,11 +888,8 @@ describe("User profile section failures (T-420)", () => {
         .getByRole("heading", { name: "Their cards" })
         .closest("section") as HTMLElement,
     );
-    expect(
-      await cards.findByText(
-        "Could not load these cards: old assigned failure",
-      ),
-    ).toBeTruthy();
+    expect(await cards.findByText("old assigned failure")).toBeTruthy();
+    expect(cards.getByText("Couldn't load these cards")).toBeTruthy();
     expect(cards.queryByText("Old first card")).toBeNull();
     expect(cards.queryByText("Old appended card")).toBeNull();
     expect(listIssues).toHaveBeenCalledWith("alice", {
@@ -914,11 +908,8 @@ describe("User profile section failures (T-420)", () => {
     });
 
     fireEvent.click(view.getByRole("button", { name: "Assigned" }));
-    expect(
-      await cards.findByText(
-        "Could not load these cards: old assigned failure",
-      ),
-    ).toBeTruthy();
+    expect(await cards.findByText("old assigned failure")).toBeTruthy();
+    expect(cards.getByText("Couldn't load these cards")).toBeTruthy();
 
     await act(async () => {
       await view.router.navigate({
@@ -980,15 +971,13 @@ describe("User profile section failures (T-420)", () => {
         .getByRole("heading", { name: "Their cards" })
         .closest("section") as HTMLElement,
     );
-    expect(
-      await cards.findByText("Could not load these cards: cold cards 500"),
-    ).toBeTruthy();
+    expect(await cards.findByText("cold cards 500")).toBeTruthy();
+    expect(cards.getByText("Couldn't load these cards")).toBeTruthy();
 
     fireEvent.click(cards.getByRole("button", { name: "Retry" }));
     await waitFor(() => expect(listIssues).toHaveBeenCalledTimes(2));
-    expect(
-      cards.getByText("Could not load these cards: cold cards 500"),
-    ).toBeTruthy();
+    expect(cards.getByText("cold cards 500")).toBeTruthy();
+    expect(cards.getByText("Couldn't load these cards")).toBeTruthy();
     expect(
       cards.getByRole("button", { name: "Retry" }).hasAttribute("disabled"),
     ).toBe(true);

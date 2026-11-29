@@ -908,7 +908,7 @@ describe("the metadata dialog when /metadata fails (T-376)", () => {
   it("says nothing it cannot know: no counts, no empty-card sentence, Add stays", async () => {
     mountOpenDialogFailing();
     // A failed read produced no numbers and established no emptiness.
-    expect(await screen.findByText("Failed to load metadata.")).toBeTruthy();
+    expect(await screen.findByText("Couldn't load metadata.")).toBeTruthy();
     await waitFor(() =>
       expect(screen.queryByTestId("metadata-counts")).toBeNull(),
     );
@@ -923,7 +923,7 @@ describe("the metadata dialog when /metadata fails (T-376)", () => {
 
   it("turns both assertions back into facts when Retry succeeds", async () => {
     const get = mountOpenDialogFailing();
-    await screen.findByText("Failed to load metadata.");
+    await screen.findByText("Couldn't load metadata.");
     get.mockResolvedValue({
       entries: [entry("ci", "run", "green"), entry("orch", "phase", "plan")],
     });
@@ -940,6 +940,6 @@ describe("the metadata dialog when /metadata fails (T-376)", () => {
     expect(screen.getByTestId("metadata-group-ci").textContent).toContain(
       "green",
     );
-    expect(screen.queryByText("Failed to load metadata.")).toBeNull();
+    expect(screen.queryByText("Couldn't load metadata.")).toBeNull();
   });
 });

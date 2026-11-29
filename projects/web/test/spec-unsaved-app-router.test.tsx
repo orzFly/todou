@@ -337,9 +337,7 @@ describe("spec drafts on the application browser-history router", () => {
           });
         }
 
-        expect(
-          await screen.findByText("Couldn't load this spec."),
-        ).toBeTruthy();
+        expect(await screen.findByText("Couldn't load this spec")).toBeTruthy();
         if (batched) {
           expect(fixture.batchCalls.flat()).toContain(FAILING_FILES);
         } else {

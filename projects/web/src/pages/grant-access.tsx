@@ -644,7 +644,7 @@ export function GrantAccessPage() {
       <PageShell>
         <LoadFailure
           orientation="vertical"
-          message="Could not load your projects"
+          message="Couldn't load your projects"
           detail={replace}
           onRetry={retry}
           retrying={retrying}

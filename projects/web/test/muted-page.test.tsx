@@ -185,7 +185,7 @@ describe("muted page (T-380)", () => {
     const retry = await screen.findByRole("button", { name: "Retry" });
     // What failed is the title; the server's words stand below it once
     // (T-758), the failure upright in place of the lists (T-797).
-    const title = screen.getByText("Could not load the muted list");
+    const title = screen.getByText("Couldn't load the muted list");
     expect(screen.getByText("boom")).toBeTruthy();
     expect(
       title

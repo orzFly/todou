@@ -286,7 +286,7 @@ describe("agent projects column (T-227)", () => {
   it("degrades to a dash when the endpoint fails, without taking the page down", async () => {
     renderPage("error");
 
-    const cell = await screen.findByTitle(/^Could not load projects: /);
+    const cell = await screen.findByTitle(/^Couldn't load projects: /);
     expect(cell.textContent).toBe("—");
     // The rest of the row is untouched.
     expect(screen.getByText("@probe-bot")).toBeTruthy();
@@ -560,8 +560,8 @@ describe("agent projects column (T-227)", () => {
           dialog.queryByRole("combobox", { name: "Role in Alpha" }),
         ).toBeNull();
       });
-      expect(probeRow.getByTitle(/^Could not load projects:/)).toBeTruthy();
-      expect(otherRow.getByTitle(/^Could not load projects:/)).toBeTruthy();
+      expect(probeRow.getByTitle(/^Couldn't load projects:/)).toBeTruthy();
+      expect(otherRow.getByTitle(/^Couldn't load projects:/)).toBeTruthy();
       expect(dialog.queryByText("Alpha")).toBeNull();
       expect(
         dialog.getByText(`membership access refused (${status})`),

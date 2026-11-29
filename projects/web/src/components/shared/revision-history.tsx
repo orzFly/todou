@@ -6,6 +6,7 @@ import {
   DialogTitleBar,
 } from "@orz/ui/components/dialog";
 import { List, ListItem } from "@orz/ui/components/list";
+import { LoadFailure, RefreshFailure } from "@orz/ui/components/load-failure";
 import {
   Popover,
   PopoverContent,
@@ -25,10 +26,6 @@ import type { Revision, RevisionPage } from "@todou/shared";
 import { WrapTextIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { AgentContextBadge } from "@/components/shared/agent-badge.tsx";
-import {
-  LoadFailure,
-  RefreshFailure,
-} from "@/components/shared/load-failure.tsx";
 import { UserChip } from "@/components/shared/user-chip.tsx";
 import { useReadFailure } from "@/lib/use-read-failure.ts";
 
@@ -121,7 +118,7 @@ function KeyedRevisionHistory({
           {replace ? (
             <div className="px-2 py-1.5">
               <LoadFailure
-                message={`Failed to load history: ${replace}`}
+                message="Couldn't load history."
                 detail={replace}
                 onRetry={() => history.refetch()}
                 retrying={history.isFetching}

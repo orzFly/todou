@@ -175,7 +175,7 @@ describe("the metadata sidebar when /metadata fails (T-376)", () => {
 
   it("gives a writer the failure line and a retry, not a blind write entry", async () => {
     mountFailed("writer");
-    expect(await screen.findByText("Failed to load metadata.")).toBeTruthy();
+    expect(await screen.findByText("Couldn't load metadata.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
     // The entry rule does not come back on failure: opening the dialog
     // would assert nothing has been written, which a failed read has not
@@ -189,7 +189,7 @@ describe("the metadata sidebar when /metadata fails (T-376)", () => {
 
   it("recovers the section, and with it the write entry, when Retry succeeds", async () => {
     const get = mountFailed("writer");
-    await screen.findByText("Failed to load metadata.");
+    await screen.findByText("Couldn't load metadata.");
     get.mockResolvedValue({
       entries: [entry("ci", "run", "green")],
     });
@@ -200,18 +200,18 @@ describe("the metadata sidebar when /metadata fails (T-376)", () => {
     await waitFor(() =>
       expect(screen.getByTestId("metadata-open").textContent).toContain("ci"),
     );
-    expect(screen.queryByText("Failed to load metadata.")).toBeNull();
+    expect(screen.queryByText("Couldn't load metadata.")).toBeNull();
   });
 
   it("shows a reader the same failure", async () => {
     mountFailed("reader");
-    expect(await screen.findByText("Failed to load metadata.")).toBeTruthy();
+    expect(await screen.findByText("Couldn't load metadata.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
   });
 
   it("no longer says retrying may help", async () => {
     mountFailed("reader");
-    await screen.findByText("Failed to load metadata.");
+    await screen.findByText("Couldn't load metadata.");
     expect(document.body.textContent ?? "").not.toContain("retrying may help");
   });
 });
@@ -511,7 +511,7 @@ describe("the metadata dialog's focus restore with both doors gone (T-430)", () 
     await waitFor(() =>
       expect(doorsGone(sidebar)).toEqual({ summary: null, heading: null }),
     );
-    expect(sidebar.textContent).toContain("Failed to load metadata.");
+    expect(sidebar.textContent).toContain("Couldn't load metadata.");
 
     fireEvent.keyDown(document, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

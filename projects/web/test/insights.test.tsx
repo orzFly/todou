@@ -1143,7 +1143,11 @@ describe("Insights page", () => {
       },
     });
     const activity = await screen.findByRole("region", { name: "Activity" });
-    await within(activity).findByText(/calendar unavailable/);
+    expect(
+      (
+        await within(activity).findByText("Couldn't load activity.")
+      ).getAttribute("title"),
+    ).toBe("calendar unavailable");
     await screen.findByRole("heading", { name: "Burn chart" });
     expect(
       screen.getByRole("heading", { name: "Status flow chart" }),
@@ -1311,7 +1315,8 @@ describe("Insights page", () => {
       .mockRejectedValueOnce(new Error("read unavailable"))
       .mockResolvedValueOnce(data);
     const failed = renderPage();
-    await screen.findByText(/Could not load insights: read unavailable/);
+    await screen.findByText("Couldn't load insights");
+    expect(screen.getByText("read unavailable")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     await screen.findByRole("heading", { name: "Burn chart" });
     failed.unmount();

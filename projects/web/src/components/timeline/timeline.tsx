@@ -1,4 +1,5 @@
 import { Button } from "@orz/ui/components/button";
+import { LoadFailure, RefreshFailure } from "@orz/ui/components/load-failure";
 import { Skeleton } from "@orz/ui/components/skeleton";
 import {
   isHoldingTarget,
@@ -9,7 +10,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
 import type { TimelineComment, TimelineItem } from "@todou/shared";
 import { enumValue, settlementsByComment } from "@todou/shared";
-import { ArrowDownIcon } from "lucide-react";
+import { ArrowDownIcon, MessagesSquareIcon } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -28,10 +29,6 @@ import {
   useTimelineHead,
   useTimelineTail,
 } from "@/api/timeline.ts";
-import {
-  LoadFailure,
-  RefreshFailure,
-} from "@/components/shared/load-failure.tsx";
 import {
   CommentItem,
   type Viewer,
@@ -552,14 +549,14 @@ export function Timeline({
 
   if (replace) {
     return (
-      <div className="rounded-lg border border-destructive/40 p-4 text-sm">
-        <LoadFailure
-          message={`Failed to load timeline: ${replace}`}
-          detail={replace}
-          onRetry={retryFailed}
-          retrying={tail.isFetching || head.isFetching}
-        />
-      </div>
+      <LoadFailure
+        orientation="horizontal"
+        icon={MessagesSquareIcon}
+        message="Couldn't load the timeline"
+        detail={replace}
+        onRetry={retryFailed}
+        retrying={tail.isFetching || head.isFetching}
+      />
     );
   }
   if (!hasContent) {

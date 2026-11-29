@@ -1,5 +1,6 @@
 import { Button } from "@orz/ui/components/button";
 import { EmptyState } from "@orz/ui/components/empty-state";
+import { LoadFailure } from "@orz/ui/components/load-failure";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   type ErrorComponentProps,
@@ -8,12 +9,11 @@ import {
   useParams,
 } from "@tanstack/react-router";
 import { formatRef, GoneError, MovedError } from "@todou/shared";
-import { FileQuestionIcon } from "lucide-react";
+import { FileQuestionIcon, FileTextIcon } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { api } from "@/api/queries.ts";
 import { useRefPrefix } from "@/api/references.ts";
 import { SpecReadError } from "@/api/spec.ts";
-import { LoadFailure } from "@/components/shared/load-failure.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
 import { isQuestionLandingHash } from "@/lib/question-landing.ts";
 import { parseTimelineAnchor } from "@/lib/timeline-anchors.ts";
@@ -179,15 +179,15 @@ function SpecReadFailure({
   };
 
   return (
-    <div className="py-20">
-      <LoadFailure
-        message="Couldn't load this spec."
-        detail={error.message}
-        onRetry={() => void retry()}
-        retrying={retrying}
-        className="justify-center"
-      />
-    </div>
+    <LoadFailure
+      orientation="vertical"
+      icon={FileTextIcon}
+      message="Couldn't load this spec"
+      detail={error.message}
+      onRetry={() => void retry()}
+      retrying={retrying}
+      className="py-16"
+    />
   );
 }
 

@@ -248,7 +248,7 @@ describe("UserProfilePage load failure (T-409)", () => {
       "/users/alice",
       new QueryClient({ defaultOptions: { queries: { retry: false } } }),
     );
-    await view.findByText(/Could not load this user/);
+    await view.findByText(/Couldn't load this user/);
     expect(view.queryByText("Try again in a moment.")).toBeNull();
     expect(getUser).toHaveBeenCalledTimes(1);
 
@@ -276,7 +276,7 @@ describe("UserProfilePage load failure (T-409)", () => {
       "/users/bot-one",
       new QueryClient({ defaultOptions: { queries: { retry: false } } }),
     );
-    await view.findByText(/Could not load this user/);
+    await view.findByText(/Couldn't load this user/);
 
     failing = false;
     fireEvent.click(view.getByRole("button", { name: "Retry" }));
@@ -350,7 +350,8 @@ describe("UserProfilePage · saved data policy (T-415)", () => {
         await view.findByText("No such user here");
         expect(view.queryByRole("button", { name: "Retry" })).toBeNull();
       } else {
-        await view.findByText(/Could not load this user: access refused/);
+        await view.findByText("access refused");
+        expect(view.getByText("Couldn't load this user")).toBeTruthy();
       }
       expect(view.queryByText("Alice Potato")).toBeNull();
       expect(view.queryByText(/Couldn't refresh/)).toBeNull();
@@ -417,7 +418,7 @@ describe("the id address under a failing read (T-414)", () => {
     const view = renderAt("/users/7", client);
     await settle();
     expect(getUser.mock.calls.length).toBeLessThanOrEqual(3);
-    expect(view.getByText(/Could not load this user/)).toBeTruthy();
+    expect(view.getByText(/Couldn't load this user/)).toBeTruthy();
   });
 
   it("reads the account once when it arrives by id", async () => {

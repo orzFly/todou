@@ -220,7 +220,7 @@ describe("a board column loads more at its foot (T-813)", () => {
     });
     await waitFor(() => expect(document.activeElement).toBe(retry));
     expect(
-      within(board.column()).queryByText(/Could not load this column/),
+      within(board.column()).queryByText(/Couldn't load this column/),
     ).toBeNull();
     expect(board.cards()).toBe(100);
     board.server.failOn = undefined;

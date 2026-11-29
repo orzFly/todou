@@ -21,7 +21,12 @@ import {
   type SearchItem,
   type SearchQualifier,
 } from "@todou/shared";
-import { ArrowRightIcon, ExternalLinkIcon, SearchXIcon } from "lucide-react";
+import {
+  ArrowRightIcon,
+  ExternalLinkIcon,
+  SearchIcon,
+  SearchXIcon,
+} from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { useRefPlacement } from "@/api/prefs.ts";
 import { type JumpRow, useJumpRows } from "@/api/ref-jump.ts";
@@ -254,10 +259,13 @@ export function SearchResults({
         <SyntaxHelp />
       ) : replace ? (
         <LoadFailure
-          message={`Search failed: ${replace}`}
+          orientation="vertical"
+          icon={SearchIcon}
+          message="Couldn't load the results"
           detail={replace}
           onRetry={() => results.refetch()}
           retrying={results.isFetching}
+          className="py-10"
         />
       ) : !hasContent ? (
         <div className="space-y-3">

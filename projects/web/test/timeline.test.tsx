@@ -999,17 +999,16 @@ describe("timeline load failure (T-376)", FILL_CASE, () => {
           )
         : Response.json(aPage([7, 8])),
     );
-    const { findByText, findByRole, queryByText } = renderWithRouter(
+    const { findByText, findByRole, getByText, queryByText } = renderWithRouter(
       <Timeline slug="p" issueNumber={19} pendingComments={[]} />,
       testQueryClient(),
     );
-    expect(
-      await findByText("Failed to load timeline: timeline unavailable"),
-    ).toBeTruthy();
+    expect(await findByText("Couldn't load the timeline")).toBeTruthy();
+    expect(getByText("timeline unavailable")).toBeTruthy();
     failing = false;
     fireEvent.click(await findByRole("button", { name: "Retry" }));
     await findByText("c7");
-    expect(queryByText(/Failed to load timeline/)).toBeNull();
+    expect(queryByText("Couldn't load the timeline")).toBeNull();
     expect(calls.length).toBeGreaterThanOrEqual(2);
   });
 
@@ -1062,7 +1061,8 @@ describe("timeline load failure (T-376)", FILL_CASE, () => {
       <Timeline slug="p" issueNumber={19} pendingComments={[]} />,
       testQueryClient(),
     );
-    await view.findByText("Failed to load timeline: cold timeline gone");
+    await view.findByText("Couldn't load the timeline");
+    expect(view.getByText("cold timeline gone")).toBeTruthy();
     expect(view.queryByTestId("timeline-scroll")).toBeNull();
 
     let resolveRetry: (response: Response) => void = () => undefined;
@@ -1076,14 +1076,13 @@ describe("timeline load failure (T-376)", FILL_CASE, () => {
           .disabled,
       ).toBe(true),
     );
-    expect(
-      view.getByText("Failed to load timeline: cold timeline gone"),
-    ).toBeTruthy();
+    expect(view.getByText("Couldn't load the timeline")).toBeTruthy();
+    expect(view.getByText("cold timeline gone")).toBeTruthy();
     await act(async () => {
       resolveRetry(Response.json(aPage([9])));
     });
     await view.findByText("c9");
-    expect(view.queryByText(/Failed to load timeline/)).toBeNull();
+    expect(view.queryByText("Couldn't load the timeline")).toBeNull();
     expect(calls.filter((u) => u.includes("last=1"))).toHaveLength(2);
     expect(calls.filter((u) => !u.includes("last=1"))).toHaveLength(0);
   });

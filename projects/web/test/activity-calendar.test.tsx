@@ -768,10 +768,10 @@ describe("ActivityCalendar controlled state and recovery", () => {
         error="Activity could not be loaded."
       />,
     );
-    expect(screen.queryByRole("status")).toBeNull();
-    expect(screen.getByRole("alert").textContent).toContain(
-      "Activity could not be loaded.",
-    );
+    expect(screen.queryByText("Loading activity…")).toBeNull();
+    expect(
+      screen.getByText("Couldn't load activity.").getAttribute("title"),
+    ).toBe("Activity could not be loaded.");
     expect(screen.queryByText(/No available dates/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(p.onRetry).toHaveBeenCalledOnce();
@@ -808,7 +808,9 @@ describe("ActivityCalendar controlled state and recovery", () => {
     expect(tile("2024-01-10").getAttribute("aria-label")).toBe(
       "2024-01-10: 17 active cards",
     );
-    expect(screen.getByRole("alert").textContent).toContain("Refresh failed.");
+    expect(
+      screen.getByText("Couldn't load activity.").getAttribute("title"),
+    ).toBe("Refresh failed.");
     expect(screen.queryByText(/No available dates/)).toBeNull();
   });
 

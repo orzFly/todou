@@ -69,6 +69,7 @@ describe("move dialog · preview failure (T-376)", () => {
     // Pick the destination, which arms the preview query.
     await pick("Destination");
     expect(await screen.findByText("preview refused")).toBeTruthy();
+    expect(screen.getByText("Couldn't check what changes")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
 
     move.mockResolvedValueOnce(preview());
@@ -76,6 +77,7 @@ describe("move dialog · preview failure (T-376)", () => {
     await waitFor(() => expect(move).toHaveBeenCalledTimes(2));
     await screen.findByText(/Next.*Todo/);
     expect(screen.queryByText("preview refused")).toBeNull();
+    expect(screen.queryByText("Couldn't check what changes")).toBeNull();
   });
 });
 

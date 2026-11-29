@@ -1,18 +1,15 @@
+import { LoadFailure, RefreshFailure } from "@orz/ui/components/load-failure";
 import { Skeleton } from "@orz/ui/components/skeleton";
 import { Timestamp } from "@orz/ui/components/timestamp";
 import { useQuery } from "@tanstack/react-query";
 import { Navigate } from "@tanstack/react-router";
 import type { UserIssueRole, UserIssueState } from "@todou/shared";
-import { CalendarIcon } from "lucide-react";
+import { CalendarIcon, UserIcon } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { meQuery } from "@/api/queries.ts";
 import { userQuery, userSearchParams } from "@/api/users.ts";
 import type { ActivityDayChangeOptions } from "@/components/activity-calendar/activity-calendar-section.tsx";
-import {
-  LoadFailure,
-  RefreshFailure,
-} from "@/components/shared/load-failure.tsx";
 import { displayNameOf, UserAvatar } from "@/components/shared/user-chip.tsx";
 import { UserIssuesSection } from "@/components/user/user-issues-section.tsx";
 import { UserProjectsSection } from "@/components/user/user-projects-section.tsx";
@@ -160,15 +157,15 @@ export function UserProfilePage({
     }
     if (replace) {
       return (
-        <div className="rounded-lg border border-dashed p-10 text-center">
-          <LoadFailure
-            message={`Could not load this user: ${replace}`}
-            detail={replace}
-            onRetry={() => user.refetch()}
-            retrying={user.isFetching}
-            className="justify-center"
-          />
-        </div>
+        <LoadFailure
+          orientation="vertical"
+          icon={UserIcon}
+          message="Couldn't load this user"
+          detail={replace}
+          onRetry={() => user.refetch()}
+          retrying={user.isFetching}
+          className="py-16"
+        />
       );
     }
   }

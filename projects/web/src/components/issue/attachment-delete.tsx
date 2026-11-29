@@ -1,5 +1,6 @@
 import { Button } from "@orz/ui/components/button";
 import { ConfirmDialog } from "@orz/ui/components/confirm-dialog";
+import { LoadFailure } from "@orz/ui/components/load-failure";
 import { Skeleton } from "@orz/ui/components/skeleton";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -14,7 +15,6 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { attachmentReferencesQuery } from "@/api/attachments.ts";
 import { api, meQuery, projectQuery } from "@/api/queries.ts";
-import { LoadFailure } from "@/components/shared/load-failure.tsx";
 import { commentAnchor } from "@/lib/timeline-anchors.ts";
 
 /**
@@ -120,7 +120,7 @@ function ReferenceList({
   if (references.isError) {
     return (
       <LoadFailure
-        message="Failed to load where this file is linked."
+        message="Couldn't load where this file is linked."
         detail={references.error.message}
         onRetry={() => references.refetch()}
         retrying={references.isFetching}

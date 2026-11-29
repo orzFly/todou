@@ -1,4 +1,5 @@
 import { Button } from "@orz/ui/components/button";
+import { LoadFailure } from "@orz/ui/components/load-failure";
 import { Skeleton } from "@orz/ui/components/skeleton";
 import { Timestamp } from "@orz/ui/components/timestamp";
 import { useQuery } from "@tanstack/react-query";
@@ -8,7 +9,6 @@ import { groupMetadata, issueMetadataQuery } from "@/api/metadata.ts";
 import { useCan } from "@/api/queries.ts";
 import { MetadataDialog } from "@/components/issue/metadata-dialog.tsx";
 import { SidebarSection } from "@/components/issue/sidebar-section.tsx";
-import { LoadFailure } from "@/components/shared/load-failure.tsx";
 
 /**
  * The "Metadata" sidebar section (T-282): one line per namespace, and the
@@ -84,7 +84,7 @@ export function MetadataSection({
         // The exit for a state that will not heal itself: refetch this one
         // query, and both ways into the dialog come back on their own.
         <LoadFailure
-          message="Failed to load metadata."
+          message="Couldn't load metadata."
           detail={metadata.error.message}
           onRetry={() => metadata.refetch()}
           retrying={metadata.isFetching}
