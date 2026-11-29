@@ -204,6 +204,18 @@ describe("grouped toggle (T-88)", () => {
     expect(onChange).toHaveBeenCalledWith({ group: undefined });
   });
 
+  // orz draws a toolbar toggle as on from Radix's `data-state="on"`, which a
+  // lone `aria-pressed` button never gets: it looks the same either way.
+  it("is drawn as on only while grouped (T-850)", () => {
+    const state = () =>
+      screen.getByRole("button", { name: "Grouped" }).dataset.state;
+    const grouped = renderBar({});
+    expect(state()).toBe("on");
+    grouped.unmount();
+    renderBar({ group: "none" });
+    expect(state()).toBe("off");
+  });
+
   it("only exists in the open view", () => {
     renderBar({ category: "closed" }).unmount();
     expect(screen.queryByRole("button", { name: "Grouped" })).toBeNull();

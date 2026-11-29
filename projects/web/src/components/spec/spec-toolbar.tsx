@@ -31,6 +31,7 @@ import {
   WrapTextIcon,
 } from "lucide-react";
 import { type ReactNode, type RefObject, useEffect, useState } from "react";
+import { ToolbarToggle } from "@/components/shared/toolbar-toggle.tsx";
 import {
   SpecBaselineMenu,
   SpecVersionMenu,
@@ -121,45 +122,6 @@ function ChangeCount({
         )}
       </span>
     </ToolbarItem>
-  );
-}
-
-/**
- * A toggle drawn as orz draws one that is on: a group of one with
- * `selection="multiple"`, a check item once in the ⋯. A lone `ToolbarButton`
- * with `aria-pressed` looks the same on as off under the default style.
- * Never counted on the ⋯: on is how the page opens, or a preference the
- * reader keeps.
- */
-function OnOff({
-  value,
-  on,
-  disabled,
-  priority,
-  onToggle,
-  children,
-}: {
-  value: string;
-  on: boolean;
-  disabled?: boolean;
-  priority?: number;
-  onToggle: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <ToolbarGroup
-      selection="multiple"
-      priority={priority}
-      active={false}
-      value={on ? [value] : []}
-      onValueChange={(next) => {
-        if (next.includes(value) !== on) onToggle();
-      }}
-    >
-      <ToolbarButton value={value} disabled={disabled}>
-        {children}
-      </ToolbarButton>
-    </ToolbarGroup>
   );
 }
 
@@ -287,10 +249,14 @@ export function SpecToolbar({
         (compare.baseline !== null && compare.baseline !== version - 1)
       }
     >
-      <OnOff value="compare" on={compare.comparing} onToggle={compare.onToggle}>
+      <ToolbarToggle
+        value="compare"
+        on={compare.comparing}
+        onToggle={compare.onToggle}
+      >
         <GitCompareIcon />
         <ToolbarLabel>Compare</ToolbarLabel>
-      </OnOff>
+      </ToolbarToggle>
       {compare.comparing && compare.baseline !== null && (
         <SpecBaselineMenu
           slug={slug}
@@ -304,7 +270,7 @@ export function SpecToolbar({
     </ToolbarGroup>
   );
   const displayToggle = display !== null && (
-    <OnOff
+    <ToolbarToggle
       priority={1}
       value={display.kind}
       on={display.pressed}
@@ -313,7 +279,7 @@ export function SpecToolbar({
     >
       {display.kind === "fold" ? <FoldVerticalIcon /> : <WrapTextIcon />}
       <ToolbarLabel>{display.kind === "fold" ? "Fold" : "Wrap"}</ToolbarLabel>
-    </OnOff>
+    </ToolbarToggle>
   );
   const changeNavigation = nav !== null && (
     <ToolbarGroup priority="pin">

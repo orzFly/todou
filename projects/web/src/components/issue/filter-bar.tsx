@@ -62,6 +62,7 @@ import {
 import { LabelChip } from "@/components/issue/label-chip.tsx";
 import { ProjectCommands } from "@/components/issue/project-commands.tsx";
 import { StatusPill } from "@/components/issue/status-pill.tsx";
+import { ToolbarToggle } from "@/components/shared/toolbar-toggle.tsx";
 import { displayNameOf } from "@/components/shared/user-chip.tsx";
 import { UserPicker } from "@/components/shared/user-picker.tsx";
 
@@ -276,18 +277,19 @@ export function FilterBarParts({
 
       {/* Grouping only exists in the open-category view (T-88). */}
       {category === "open" && (
-        <ToolbarButton
+        <ToolbarToggle
+          value="grouped"
+          on={grouped}
           priority={2}
-          aria-pressed={grouped}
           // Grouped is the default, so it is the ungrouped list that counts.
           active={!grouped}
-          onClick={() =>
+          onToggle={() =>
             onChange({ ...search, group: grouped ? "none" : undefined })
           }
         >
           <Rows3Icon />
           <ToolbarLabel>Grouped</ToolbarLabel>
-        </ToolbarButton>
+        </ToolbarToggle>
       )}
 
       <ToolbarSpacer />
