@@ -84,13 +84,11 @@ fault(
   { planRow: 98 },
 );
 
-// Every shared DiffstatBar mounting surface. Mobile Files is an independent
-// surface at its real width.
+// Every shared DiffstatBar mounting surface. The spec page's file rail drew
+// one too until T-801 left it the status letters alone.
 const fileSurfaces = [
   { name: "timeline", prefix: "timeline", surface: "issue", width: 1280 },
   { name: "sidebar", prefix: "sidebar", surface: "issue", width: 1280 },
-  { name: "desktop-files", prefix: "rail", surface: "rendered", width: 1280 },
-  { name: "mobile-files", prefix: "rail", surface: "files", width: 390 },
 ];
 for (const { name, prefix, surface, width } of fileSurfaces) {
   for (const side of ["plus", "minus"]) {

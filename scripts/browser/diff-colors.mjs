@@ -12,14 +12,10 @@ export async function installRoles(page, config, base) {
   });
   return evaluate(
     page,
-    ({ surface, width }, base) => {
+    ({ surface }, base) => {
       const all = (selector, root = document) => [
         ...root.querySelectorAll(selector),
       ];
-      const shown = (e) =>
-        e &&
-        getComputedStyle(e).display !== "none" &&
-        e.getClientRects().length > 0;
       const exact = (root, text, tag = "span") =>
         all(tag, root).filter((e) => e.textContent.trim() === text);
       const roles = [];
@@ -166,10 +162,6 @@ export async function installRoles(page, config, base) {
         const card = title?.parentElement?.parentElement;
         statScope("timeline", card?.querySelector("ul"), { badges: true });
       }
-      if (surface === "files" || (surface === "rendered" && width >= 1024)) {
-        const link = all('a[title="plan.md"]').find(shown);
-        statScope("rail", link?.parentElement);
-      }
       window.__diffRoles = roles;
       return roles.map(({ id, elements, properties }) => ({
         id,
@@ -255,23 +247,11 @@ export async function measureRoles(page, config, state = "normal") {
           actual: window.__diffColors.normalize(css.getPropertyValue(property)),
           expected: window.__diffColors.resolve(e, recipe),
         });
-      const link = role.id.startsWith("rail-") ? e.closest("a[title]") : null;
-      const selected =
-        !!link &&
-        new URL(link.href).searchParams.get("file") ===
-          new URL(location.href).searchParams.get("file");
-      if (selected && !link.classList.contains("bg-muted")) {
-        results.push({
-          index,
-          classification: "fixture",
-          reason: "selected file route has no production selected styling",
-        });
-        continue;
-      }
       results.push({
         index,
         props,
-        selected,
+        // Only the file rail had a selected row, and it lost its bar (T-801).
+        selected: false,
         count: role.elements.length,
         text: e.textContent.trim().slice(0, 100),
         contrast: role.contrast ? window.__diffColors.contrast(e) : null,

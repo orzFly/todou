@@ -119,24 +119,80 @@ async function waitUntil(page, probe, timeoutMs, ...args) {
   return false;
 }
 
-async function click(page, label) {
-  const clicked = await evaluate(
+/**
+ * Runs the spec toolbar's command named `name` (T-801): on the bar where it
+ * stands there, otherwise from the bar's ⋯, which is where a phone keeps it.
+ */
+async function command(page, name) {
+  const how = await evaluate(
     page,
-    (wanted) => {
-      const control = document.querySelector(
-        `[aria-label="${CSS.escape(wanted)}"]`,
+    async (wanted) => {
+      const bar = document.querySelector('[role="toolbar"][aria-label="Spec"]');
+      if (!bar) return "no toolbar";
+      // From md up the actions stand in the row above the bar.
+      const pinned = bar.closest("[data-header-follow]") ?? bar;
+      const named = (el) =>
+        (el.getAttribute("aria-label") ?? el.textContent.trim()) === wanted;
+      const control = [...pinned.querySelectorAll("button")].find(named);
+      if (!control || control.disabled) return `no enabled "${wanted}"`;
+      if (!control.closest("[data-overflowed]")) {
+        control.click();
+        return "bar";
+      }
+      const more = [...bar.querySelectorAll("button")].find((el) =>
+        (el.getAttribute("aria-label") ?? "").startsWith("More actions"),
       );
-      if (!control || control.disabled) return false;
-      control.click();
-      return true;
+      if (!more) return "no ⋯";
+      more.dispatchEvent(
+        new PointerEvent("pointerdown", {
+          bubbles: true,
+          button: 0,
+          pointerType: "mouse",
+        }),
+      );
+      for (let tries = 0; tries < 50; tries++) {
+        const item = [
+          ...document.querySelectorAll(
+            '[role="menu"] [role="menuitem"], [role="menu"] [role="menuitemcheckbox"]',
+          ),
+        ].find((el) => el.textContent.trim() === wanted);
+        if (item) {
+          item.click();
+          return "menu";
+        }
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      return `no "${wanted}" in the ⋯`;
     },
-    label,
+    name,
   );
-  if (!clicked) throw new Error(`no enabled control labelled "${label}"`);
+  if (how !== "bar" && how !== "menu") throw new Error(how);
 }
 
-const labelled = (label) =>
-  !!document.querySelector(`[aria-label="${CSS.escape(label)}"]:enabled`);
+/** Whether the toolbar's command `name` stands enabled, on the bar or in its ⋯. */
+const enabled = (name) =>
+  [
+    ...(document
+      .querySelector('[role="toolbar"][aria-label="Spec"]')
+      ?.closest("[data-header-follow]")
+      ?.querySelectorAll("button") ?? []),
+  ].some(
+    (el) =>
+      (el.getAttribute("aria-label") ?? el.textContent.trim()) === name &&
+      !el.disabled,
+  );
+
+/** Whether comparing is on or off, as the Compare toggle says. */
+const comparingIs = (on) =>
+  [
+    ...(document
+      .querySelector('[role="toolbar"][aria-label="Spec"]')
+      ?.querySelectorAll("button[aria-pressed]") ?? []),
+  ].some(
+    (el) =>
+      el.textContent.trim() === "Compare" &&
+      el.getAttribute("aria-pressed") === String(on),
+  );
 
 const present = (selector) => !!document.querySelector(selector);
 
@@ -152,16 +208,17 @@ async function openComposer(page, fixture, stack) {
   await page.navigate(
     `http://127.0.0.1:${stack.webPort}/projects/${fixture.slug}/issues/${fixture.number}/spec?${search}`,
   );
-  const comparing = "comparing against v1, turn comparing off";
-  if (!(await waitUntil(page, labelled, 30_000, comparing)))
-    throw new Error(`the compare view never offered "${comparing}"`);
-  await click(page, comparing);
-  if (!(await waitUntil(page, labelled, 15_000, "Comment file")))
+  if (!(await waitUntil(page, comparingIs, 30_000, true)))
+    throw new Error("the compare view never showed Compare pressed");
+  await command(page, "Compare");
+  if (!(await waitUntil(page, comparingIs, 15_000, false)))
+    throw new Error("Compare never let go");
+  if (!(await waitUntil(page, enabled, 15_000, "Comment file")))
     throw new Error('"Comment file" never became enabled');
-  await click(page, "Comment file");
+  await command(page, "Comment file");
   if (!(await waitUntil(page, present, 15_000, COMPOSER_SELECTOR)))
     return false;
-  await click(page, "turn comparing on");
+  await command(page, "Compare");
   const stacked = await waitUntil(
     page,
     (count) => document.querySelectorAll("[data-file-diff]").length === count,

@@ -302,7 +302,7 @@ const CASES = [
   guard(
     "spec-version-menu-row",
     "author",
-    "projects/web/src/components/spec/spec-version-picker.tsx",
+    "projects/web/src/components/spec/spec-version-menu.tsx",
     /mt-1 flex items-baseline gap-1\.5/,
   ),
   guard(
@@ -1477,11 +1477,13 @@ async function specRouteRun(
           if (toggleToSource) {
             // The page's own control, not a rewritten URL: reading one
             // version's source is session state with no address to link to.
+            // On a phone the bar keeps it in its ⋯; the copy held there for
+            // the bar still takes the click (T-801).
             const toggle = [
               ...document.querySelectorAll(
-                'fieldset[aria-label="comparison view"] button',
+                'fieldset[aria-label="View"] button',
               ),
-            ].find((button) => button.textContent.trim() === "source");
+            ].find((button) => button.textContent.trim() === "Source");
             if (toggle && toggle.getAttribute("aria-pressed") !== "true") {
               toggle.click();
               return { ready: false, text: "switching to the source view" };

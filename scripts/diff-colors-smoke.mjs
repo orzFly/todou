@@ -13,7 +13,7 @@ import { startBrowser } from "./lib/browser-cdp.mjs";
 import { createBrowserStack } from "./lib/browser-stack.mjs";
 
 const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
-const SURFACES = ["rendered", "issue", "files"];
+const SURFACES = ["rendered", "issue"];
 const options = {
   selfTest: false,
   faultsOnly: false,
@@ -107,17 +107,12 @@ for (const fault of selectedFaults)
   for (const { theme, kind } of [fault, fault.lightControl ?? fault])
     if (!themeOf(theme, kind))
       throw new Error(`fault ${fault.id} names an unknown theme ${theme}`);
-// Every page samples a role no other page does: the spec decorations and the
-// desktop file rail on the rendered page, the timeline and sidebar on the
-// issue page, the phone's Files popover.
+// Every page samples a role no other page does: the spec decorations on the
+// rendered page, the timeline and sidebar on the issue page.
 const matrix = [];
 for (const theme of themes)
   for (const width of [1280, 390])
-    for (const surface of [
-      "rendered",
-      "issue",
-      ...(width === 390 ? ["files"] : []),
-    ])
+    for (const surface of ["rendered", "issue"])
       matrix.push({ theme: theme.value, kind: theme.kind, width, surface });
 let stack;
 let fatal = false;

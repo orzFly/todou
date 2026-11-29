@@ -784,15 +784,13 @@ export async function openDiffPage(browser, base, fixture, options = {}) {
     status = "unreviewed",
     theme = "default",
     kind = "light",
-    width = surface === "files" ? 390 : 1280,
+    width = 1280,
     height = 1000,
     systemTheme = "light",
-    warmup = ["rendered", "files"].includes(surface),
+    warmup = surface === "rendered",
   } = options;
-  if (!["rendered", "issue", "files"].includes(surface))
+  if (!["rendered", "issue"].includes(surface))
     throw fixtureError(`unknown page surface ${surface}`);
-  if (surface === "files" && width >= 1024)
-    throw fixtureError("Files popover needs a viewport below lg (1024px)");
   if (!["light", "dark"].includes(kind))
     throw fixtureError(`unknown color scheme ${kind}`);
   const issue = fixture.issues[status];
@@ -978,15 +976,12 @@ export async function openDiffPage(browser, base, fixture, options = {}) {
     );
     if (warmup) {
       try {
-        await clickButton(
-          page,
-          "turn production comparison off",
-          `comparing against v${issue.baseline}, turn comparing off`,
-        );
+        // One Compare toggle since T-801, pressed while comparing.
+        await clickButton(page, "turn production comparison off", "Compare");
         await waitFor(page, "real plain reading state", () => ({
           ready:
-            !!document.querySelector(
-              'button[aria-label="turn comparing on"][aria-pressed="false"]',
+            [...document.querySelectorAll('button[aria-pressed="false"]')].some(
+              (button) => button.textContent.trim() === "Compare",
             ) &&
             document.querySelectorAll(
               ".spec-fence-diff, ins.spec-ins, del.spec-del",
@@ -995,19 +990,18 @@ export async function openDiffPage(browser, base, fixture, options = {}) {
         const timeOrigin = await evaluate(page, () => performance.timeOrigin);
         page.fixture.warmupUrl = await evaluate(page, () => location.href);
         await prepareFences(page, false);
-        await clickButton(
-          page,
-          "restore production comparison",
-          "turn comparing on",
-        );
+        await clickButton(page, "restore production comparison", "Compare");
         await waitFor(
           page,
           "comparison restored in same document",
           (baseline, timeOrigin) => ({
             ready:
               performance.timeOrigin === timeOrigin &&
-              !!document.querySelector(
-                `button[aria-label="comparing against v${baseline}, turn comparing off"][aria-pressed="true"]`,
+              [
+                ...document.querySelectorAll('button[aria-pressed="true"]'),
+              ].some((button) => button.textContent.trim() === "Compare") &&
+              [...document.querySelectorAll("button")].some(
+                (button) => button.textContent.trim() === `Againstv${baseline}`,
               ),
             timeOrigin: performance.timeOrigin,
           }),
@@ -1024,42 +1018,6 @@ export async function openDiffPage(browser, base, fixture, options = {}) {
     page.fixture.url = await evaluate(page, () => location.href);
     if (surface === "issue") await prepareIssue(page, issue.version);
     else await prepareRendered(page, true);
-    if (surface === "files") {
-      await waitFor(page, "open mobile Files", () => {
-        const button = [...document.querySelectorAll("button")].find(
-          (node) =>
-            /^Files \(/.test(node.textContent.trim()) &&
-            node.getBoundingClientRect().height > 0,
-        );
-        if (!button) return { ready: false };
-        button.scrollIntoView({ block: "center", behavior: "instant" });
-        button.click();
-        return true;
-      });
-      await waitFor(
-        page,
-        "mobile Files contents",
-        (m) => {
-          const popup = document.querySelector(
-            "[data-radix-popper-content-wrapper]",
-          );
-          return {
-            ready:
-              !!popup &&
-              popup.getBoundingClientRect().height > 0 &&
-              [
-                m.addedFile,
-                m.removedFile,
-                m.renamedTo,
-                m.unchangedFile,
-                m.modifiedFile,
-              ].every((path) => popup.textContent.includes(path)) &&
-              popup.textContent.includes("±0"),
-          };
-        },
-        FIXTURE_MARKERS,
-      );
-    }
     const fontLoad = await evaluate(page, async () => {
       let timer;
       try {
