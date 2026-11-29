@@ -1,5 +1,5 @@
 import { hasUnsavedWork } from "@orz/ui/lib/unsaved-guard";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import {
   type Me,
   type SpecFiles,
@@ -311,7 +311,10 @@ describe("spec drafts on the application browser-history router", () => {
         fireEvent.click(screen.getByRole("button", { name: /finish review/i }));
         await screen.findByLabelText("Review summary");
         cmSetValue(document.body, SUMMARY_DRAFT, 1);
-        fireEvent.click(screen.getByRole("button", { name: "Close" }));
+        // The newer-version toast the composer dismissed on v1 can still be
+        // playing its exit here, and it has a Close button of its own.
+        const review = screen.getByRole("dialog", { name: /finish review/i });
+        fireEvent.click(within(review).getByRole("button", { name: "Close" }));
         await waitFor(() =>
           expect(screen.queryByLabelText("Review summary")).toBeNull(),
         );
