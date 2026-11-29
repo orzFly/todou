@@ -101,7 +101,8 @@ describe("project icon generators (T-555)", () => {
         shape="square"
         fallback={projectIconFallback(project)}
         onUpload={() => {}}
-        onRemove={() => {}}
+        onRemove={async () => {}}
+        removeTitle="Remove the image?"
         pending={false}
       />
     );
@@ -174,7 +175,8 @@ describe("user avatar generators (T-555)", () => {
       <AvatarEditor
         subject={{ name: person.display_name, imageUrl: null }}
         onUpload={() => {}}
-        onRemove={() => {}}
+        onRemove={async () => {}}
+        removeTitle="Remove the image?"
         pending={false}
       />,
       {},

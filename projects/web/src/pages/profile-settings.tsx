@@ -119,7 +119,8 @@ export function ProfileSettingsPage() {
           imageUrl: me.data.avatar_url,
         }}
         onUpload={(file) => upload.mutate(file)}
-        onRemove={() => removeAvatar.mutate()}
+        onRemove={() => removeAvatar.mutateAsync()}
+        removeTitle="Remove your avatar?"
         pending={upload.isPending || removeAvatar.isPending}
       />
 

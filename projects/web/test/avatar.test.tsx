@@ -1,4 +1,5 @@
-import { fireEvent, waitFor } from "@testing-library/react";
+import { fireEvent, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AvatarEditor } from "../src/components/shared/avatar-editor.tsx";
 import { initialsOf, UserChip } from "../src/components/shared/user-chip.tsx";
@@ -170,7 +171,8 @@ describe("AvatarEditor", () => {
       <AvatarEditor
         subject={{ name: human.display_name, imageUrl: human.avatar_url }}
         onUpload={onUpload}
-        onRemove={() => {}}
+        onRemove={async () => {}}
+        removeTitle="Remove your avatar?"
       />,
     );
     const input = container.querySelector(
@@ -186,28 +188,86 @@ describe("AvatarEditor", () => {
   });
 
   it("only offers Remove when an avatar exists", () => {
-    const { queryByText, rerender, getByText } = render(
+    const { queryByRole } = render(
       <AvatarEditor
-        subject={{ name: human.display_name, imageUrl: human.avatar_url }}
+        subject={{ name: human.display_name, imageUrl: null }}
         onUpload={() => {}}
-        onRemove={() => {}}
+        onRemove={async () => {}}
+        removeTitle="Remove your avatar?"
       />,
     );
-    expect(queryByText("Remove")).toBeNull();
+    expect(queryByRole("button", { name: /Remove/ })).toBeNull();
+  });
+});
 
-    const onRemove = vi.fn();
-    rerender(
+describe("AvatarEditor's Remove asks first (T-761)", () => {
+  const withImage = {
+    name: human.display_name,
+    imageUrl: "/api/users/1/avatar?v=abc",
+  };
+
+  function Harness({ onRemove }: { onRemove: () => Promise<unknown> }) {
+    // Stands in for the page: the image goes once the removal lands.
+    const [imageUrl, setImageUrl] = useState<string | null>(withImage.imageUrl);
+    return (
       <AvatarEditor
-        subject={{
-          name: human.display_name,
-          imageUrl: "/api/users/1/avatar?v=abc",
-        }}
+        subject={{ name: withImage.name, imageUrl }}
         onUpload={() => {}}
-        onRemove={onRemove}
-      />,
+        onRemove={() => onRemove().then(() => setImageUrl(null))}
+        removeTitle="Remove your avatar?"
+      />
     );
-    fireEvent.click(getByText("Remove"));
-    expect(onRemove).toHaveBeenCalled();
+  }
+
+  it("names the image and says it cannot be brought back, removing nothing until confirmed", async () => {
+    const onRemove = vi.fn(async () => {});
+    const view = render(<Harness onRemove={onRemove} />);
+    fireEvent.click(view.getByRole("button", { name: "Remove…" }));
+    const dialog = await view.findByRole("dialog");
+    expect(within(dialog).getByRole("heading").textContent).toBe(
+      "Remove your avatar?",
+    );
+    expect(dialog.textContent).toContain(
+      "The image is erased and cannot be brought back.",
+    );
+    expect(onRemove).not.toHaveBeenCalled();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
+    expect(onRemove).not.toHaveBeenCalled();
+    expect(view.getByRole("button", { name: "Remove…" })).toBeTruthy();
+  });
+
+  it("removes on Remove, then hands the focus to Upload…", async () => {
+    const onRemove = vi.fn(async () => {});
+    const view = render(<Harness onRemove={onRemove} />);
+    const upload = () => view.getByRole("button", { name: "Upload…" });
+    const trigger = view.getByRole("button", { name: "Remove…" });
+    // Pressed from the keyboard: the focus is on the trigger it then loses.
+    trigger.focus();
+    fireEvent.click(trigger);
+    const dialog = await view.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
+    expect(onRemove).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
+    expect(view.queryByRole("button", { name: "Remove…" })).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(upload()));
+    // The dialog's own hand-back runs a task later; it must not undo this.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(document.activeElement).toBe(upload());
+  });
+
+  it("keeps the image, and returns the focus to Remove…, when the removal fails", async () => {
+    const onRemove = vi.fn(() => Promise.reject(new Error("refused")));
+    const view = render(<Harness onRemove={onRemove} />);
+    const trigger = view.getByRole("button", { name: "Remove…" });
+    trigger.focus();
+    fireEvent.click(trigger);
+    const dialog = await view.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
+    expect(view.getByRole("button", { name: "Remove…" })).toBe(trigger);
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
   });
 });
 
@@ -260,7 +320,8 @@ describe("AvatarEditor drop and paste (T-226)", () => {
       <AvatarEditor
         subject={{ name: human.display_name, imageUrl: human.avatar_url }}
         onUpload={onUpload}
-        onRemove={() => {}}
+        onRemove={async () => {}}
+        removeTitle="Remove your avatar?"
       />,
     );
     const zone = container.querySelector(

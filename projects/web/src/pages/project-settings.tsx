@@ -329,7 +329,8 @@ function ProjectIconEditor({ slug }: { slug: string }) {
       shape="square"
       fallback={projectIconFallback({ slug, name: project.data.name, prefix })}
       onUpload={(file) => upload.mutate({ slug, file })}
-      onRemove={() => remove.mutate({ slug })}
+      onRemove={() => remove.mutateAsync({ slug })}
+      removeTitle={`Remove ${project.data.name}'s icon?`}
       pending={upload.isPending || remove.isPending}
     />
   );

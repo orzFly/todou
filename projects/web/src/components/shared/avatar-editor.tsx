@@ -1,5 +1,6 @@
 import { Avatar, AvatarImage } from "@orz/ui/components/avatar";
 import { Button } from "@orz/ui/components/button";
+import { ConfirmDialog } from "@orz/ui/components/confirm-dialog";
 import { FileDrop, FileDropTrigger } from "@orz/ui/components/file-drop";
 import {
   AVATAR_CONTENT_TYPES,
@@ -7,7 +8,7 @@ import {
   isAvatarContentType,
 } from "@todou/shared";
 import { Trash2Icon, UploadIcon } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { userAvatarFallback } from "@/components/shared/user-chip.tsx";
 import { fitAvatar } from "@/lib/avatar-resize.ts";
@@ -29,6 +30,7 @@ export function AvatarEditor({
   fallback,
   onUpload,
   onRemove,
+  removeTitle,
   pending = false,
 }: {
   subject: { name: string; imageUrl: string | null };
@@ -36,11 +38,37 @@ export function AvatarEditor({
   /** Drawn in place of `subject.name`'s generated avatar; a project shows its REF. */
   fallback?: ReactNode;
   onUpload: (file: File) => void;
-  onRemove: () => void;
+  /** Settles when the removal has; a failure is the caller's to report. */
+  onRemove: () => Promise<unknown>;
+  /** The confirmation's question, naming whose image goes. */
+  removeTitle: string;
   pending?: boolean;
 }) {
   const [preparing, setPreparing] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const busy = pending || preparing;
+  const uploadTrigger = useRef<HTMLButtonElement>(null);
+  const focusUploadOnceGone = useRef(false);
+
+  // The dialog hands the focus back to Remove, which goes with the image it
+  // removed and leaves the focus on <body>; Upload… is the next step. This
+  // waits for three things: the image to be gone, the trigger to be enabled
+  // (a disabled button takes no focus), and the dialog to stop trapping the
+  // focus. A passive effect, so it runs after the dialog's own effects have
+  // released the trap.
+  useEffect(() => {
+    if (
+      subject.imageUrl !== null ||
+      busy ||
+      confirming ||
+      !focusUploadOnceGone.current
+    ) {
+      return;
+    }
+    focusUploadOnceGone.current = false;
+    uploadTrigger.current?.focus();
+  }, [subject.imageUrl, busy, confirming]);
 
   const handleFile = async (file: File) => {
     if (!isAvatarContentType(file.type)) {
@@ -73,43 +101,66 @@ export function AvatarEditor({
   };
 
   return (
-    <FileDrop
-      // The whole row takes the drop, not the 64 px picture: too small to aim
-      // a dragged file at.
-      aria-label={shape === "square" ? "icon" : "avatar"}
-      accept={AVATAR_CONTENT_TYPES.join(",")}
-      onFile={(file) => void handleFile(file)}
-      onReject={() => toast.error(NOT_AN_IMAGE)}
-      disabled={busy}
-      className="flex items-center gap-4"
-    >
-      <Avatar size="lg" shape={shape}>
-        {subject.imageUrl && <AvatarImage src={subject.imageUrl} alt="" />}
-        {fallback ?? userAvatarFallback(subject.name)}
-      </Avatar>
-      <div className="flex flex-col gap-1">
-        <div className="flex gap-2">
-          <FileDropTrigger size="sm">
-            <UploadIcon /> Upload…
-          </FileDropTrigger>
-          {subject.imageUrl && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={busy}
-              onClick={onRemove}
-            >
-              <Trash2Icon /> Remove
-            </Button>
-          )}
+    <>
+      <FileDrop
+        // The whole row takes the drop, not the 64 px picture: too small to aim
+        // a dragged file at.
+        aria-label={shape === "square" ? "icon" : "avatar"}
+        accept={AVATAR_CONTENT_TYPES.join(",")}
+        onFile={(file) => void handleFile(file)}
+        onReject={() => toast.error(NOT_AN_IMAGE)}
+        disabled={busy}
+        className="flex items-center gap-4"
+      >
+        <Avatar size="lg" shape={shape}>
+          {subject.imageUrl && <AvatarImage src={subject.imageUrl} alt="" />}
+          {fallback ?? userAvatarFallback(subject.name)}
+        </Avatar>
+        <div className="flex flex-col gap-1">
+          <div className="flex gap-2">
+            <FileDropTrigger ref={uploadTrigger} size="sm">
+              <UploadIcon /> Upload…
+            </FileDropTrigger>
+            {subject.imageUrl && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                onClick={() => setConfirming(true)}
+              >
+                <Trash2Icon /> Remove…
+              </Button>
+            )}
+          </div>
+          {/* Drop and paste have no affordance of their own, and a phone has
+              neither. */}
+          <p className="text-ui-sm text-muted-foreground touch:hidden">
+            Drop or paste an image here.
+          </p>
         </div>
-        {/* Drop and paste have no affordance of their own, and a phone has
-            neither. */}
-        <p className="text-ui-sm text-muted-foreground touch:hidden">
-          Drop or paste an image here.
-        </p>
-      </div>
-    </FileDrop>
+      </FileDrop>
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title={removeTitle}
+        description="The image is erased and cannot be brought back."
+        confirmLabel="Remove"
+        destructive
+        pending={removing}
+        onConfirm={() => {
+          setRemoving(true);
+          focusUploadOnceGone.current = true;
+          onRemove()
+            .catch(() => {
+              focusUploadOnceGone.current = false;
+            })
+            .finally(() => {
+              setRemoving(false);
+              setConfirming(false);
+            });
+        }}
+      />
+    </>
   );
 }
