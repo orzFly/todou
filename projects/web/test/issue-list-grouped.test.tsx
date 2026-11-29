@@ -273,7 +273,7 @@ describe("GroupedIssueList", () => {
     expect(clear.getAttribute("href")).toBe("/projects/p?sort=created");
   });
 
-  it("draws the group count as the one group count (T-755)", async () => {
+  it("draws the group's head as the one group head and count (T-755)", async () => {
     vi.stubGlobal(
       "fetch",
       fakeGroupServer({
@@ -290,6 +290,7 @@ describe("GroupedIssueList", () => {
       />,
     );
     const heading = await view.findByRole("heading", { name: "Todo" });
+    expect(heading.closest("[data-slot=group-header]")).not.toBeNull();
     const count = heading.parentElement?.querySelector(".tabular-nums");
     expect(count?.className).toContain("text-ui-sm");
     expect(count?.className).toContain("text-muted-foreground");

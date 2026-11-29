@@ -9,14 +9,17 @@ import {
   IssueRowProjectTrailing,
   useIssueListGrid,
 } from "@/components/issue/issue-row.tsx";
+import { GroupCount } from "@/components/shared/group-count.tsx";
+import { GroupHeader } from "@/components/shared/group-header.tsx";
 import { LoadMoreFooter } from "@/components/shared/load-more.tsx";
 
 /**
  * Placeholder rows for a day whose cards are still on the wire. Heights, not
- * guesses at a row's content: `h-10` and `h-11` are what the real header and
- * the real row measure, so the group the reader is about to read does not
- * move once it arrives. Widths vary because a column of identical bars reads
- * as a rendered table rather than as something still loading.
+ * guesses at a row's content: the header is the real one's band around a bar
+ * of its line height, and `h-11` is what the real row measures, so the group
+ * the reader is about to read does not move once it arrives. Widths vary
+ * because a column of identical bars reads as a rendered table rather than as
+ * something still loading.
  */
 const SKELETON_ROWS: { id: string; width: string }[] = [
   { id: "s1", width: "w-3/5" },
@@ -105,10 +108,10 @@ export function ActivityCardList({
           aria-hidden="true"
           className="min-w-0 max-w-full overflow-hidden rounded-lg border"
         >
-          <div className="flex h-10 items-center justify-between gap-2 border-b bg-muted/50 px-3.5">
-            <Skeleton className="h-4 w-28" />
-            <Skeleton className="h-3 w-20" />
-          </div>
+          <GroupHeader className="border-b">
+            <Skeleton className="h-5 w-20" />
+            <Skeleton className="h-4 w-6" />
+          </GroupHeader>
           {SKELETON_ROWS.map((row) => (
             <div
               key={row.id}
@@ -124,15 +127,10 @@ export function ActivityCardList({
           good answer, and dropping them would punish the reader for the retry. */}
       {selection && (
         <section className="min-w-0 max-w-full overflow-hidden rounded-lg border">
-          <header className="flex flex-wrap items-baseline justify-between gap-2 border-b bg-muted/50 px-3.5 py-2">
-            <h3 className="min-w-0 font-semibold break-words">
-              {selection.date}
-            </h3>
-            <span className="text-xs text-muted-foreground">
-              {selection.total} active{" "}
-              {selection.total === 1 ? "card" : "cards"}
-            </span>
-          </header>
+          <GroupHeader as="header" className="border-b">
+            <h3 className="min-w-0 font-medium">{selection.date}</h3>
+            <GroupCount count={selection.total} />
+          </GroupHeader>
           {selection.items.length === 0 ? (
             !busy && (
               <p className="px-3.5 py-2.5 text-sm text-muted-foreground">

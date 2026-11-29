@@ -40,6 +40,7 @@ import {
 import { StatusMenu } from "@/components/issue/status-menu.tsx";
 import { PageSkeleton } from "@/components/page-skeleton.tsx";
 import { GroupCount } from "@/components/shared/group-count.tsx";
+import { GroupHeader } from "@/components/shared/group-header.tsx";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
 import {
   useCancelReturnRestore,
@@ -313,12 +314,12 @@ function InboxGroupSection({
     <section
       className={cn("overflow-hidden rounded-lg border", ISSUE_ROWS_WRAP)}
     >
-      <header className="flex items-center justify-between gap-2 border-b bg-muted/50 px-3.5 py-2">
+      <GroupHeader as="header" className="justify-between border-b">
         <div className="flex items-center gap-2">
           <Link
             to="/projects/$slug"
             params={{ slug: group.project.slug }}
-            className="flex items-center gap-1.5 font-semibold hover:underline"
+            className="flex items-center gap-1.5 font-medium hover:underline"
           >
             <ProjectIcon
               project={{
@@ -340,7 +341,7 @@ function InboxGroupSection({
           compact
           className="-my-1"
         />
-      </header>
+      </GroupHeader>
       <ul className={grid}>
         {group.items.map((item) => (
           <InboxRow

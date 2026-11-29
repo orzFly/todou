@@ -326,6 +326,19 @@ describe("InboxPage", () => {
     expect(name.closest("a")?.textContent).toContain("GH");
   });
 
+  it("heads each project with the list's group head and count (T-755)", async () => {
+    mockInbox({
+      items: [makeItem("greenhouse", 42), makeItem("greenhouse", 43)],
+      truncated: false,
+    });
+    const view = renderWithProviders(<InboxPage />);
+
+    const name = await view.findByText("Project greenhouse");
+    const head = name.closest("[data-slot=group-header]");
+    expect(head).not.toBeNull();
+    expect(head?.querySelector(".tabular-nums")?.textContent).toBe("2");
+  });
+
   it("keeps the reason badges out of the desktop-only meta group", async () => {
     mockInbox({
       items: [

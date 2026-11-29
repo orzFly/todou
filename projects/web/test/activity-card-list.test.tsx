@@ -150,6 +150,11 @@ function mount(
   };
 }
 
+/** The day's total, which the group header draws right after the date. */
+function dayTotal(scope: Pick<ReturnType<typeof within>, "getByRole">) {
+  return scope.getByRole("heading").nextElementSibling?.textContent;
+}
+
 /** The placeholder bars, which no role query can reach. */
 function skeletons(container: HTMLElement): HTMLElement[] {
   return Array.from(
@@ -220,8 +225,7 @@ describe("ActivityCalendar and ActivityCardList shared selection", () => {
     const list = within(
       view.getByRole("region", { name: "Selected day activity" }),
     );
-    expect(list.getByText("3 active cards")).not.toBeNull();
-    expect(list.queryByText("2 active cards")).toBeNull();
+    expect(dayTotal(list)).toBe("3");
     expect(list.getAllByRole("listitem")).toHaveLength(3);
     const links = list.getAllByRole("link");
     expect(links.map((link) => link.getAttribute("href"))).toEqual([
@@ -257,9 +261,11 @@ describe("ActivityCardList cards", () => {
       "Publish the package",
     ]);
     expect(view.getByRole("heading").textContent).toBe("2026-07-02");
-    expect(view.getByText("17 active cards")).not.toBeNull();
-    expect(view.queryByText("2 active cards")).toBeNull();
-    expect(view.queryByText("34 active cards")).toBeNull();
+    // The list's group head and count, so a day reads as a group (T-755).
+    expect(
+      view.getByRole("heading").closest("[data-slot=group-header]"),
+    ).not.toBeNull();
+    expect(dayTotal(view)).toBe("17");
 
     // Status, then the project icon's glyphs beside its name, then the time:
     // the trailing group the user page's own card list wears, so that picking
@@ -367,8 +373,7 @@ describe("ActivityCardList cards", () => {
     expect(links[0]).toBe(second);
     expect(links[1]).toBe(first);
     expect(links[2].textContent).toBe("Document the queue");
-    expect(view.getByText("17 active cards")).not.toBeNull();
-    expect(view.queryByText("3 active cards")).toBeNull();
+    expect(dayTotal(view)).toBe("17");
   });
 });
 
@@ -481,7 +486,6 @@ describe("ActivityCardList selection and request states", () => {
     await view.findByText("Select a day.");
     expect(view.queryByRole("heading")).toBeNull();
     expect(view.queryByRole("list")).toBeNull();
-    expect(view.queryByText("0 active cards")).toBeNull();
     expect(view.queryByText("No active cards on 2026-07-02.")).toBeNull();
     view.update({
       selection: {
@@ -493,25 +497,10 @@ describe("ActivityCardList selection and request states", () => {
       },
     });
     expect(view.getByText("No active cards on 2026-07-02.")).not.toBeNull();
-    expect(view.getByText("0 active cards")).not.toBeNull();
+    expect(dayTotal(view)).toBe("0");
     expect(view.queryByText("Select a day.")).toBeNull();
     expect(view.queryByRole("list")).toBeNull();
     expect(view.queryByRole("button")).toBeNull();
-  });
-
-  it("uses the server total for singular wording", async () => {
-    const view = mount({
-      selection: {
-        ...selection,
-        total: 1,
-        items: [alpha],
-        has_more: false,
-        next_cursor: null,
-      },
-    });
-    await view.findByText("1 active card");
-    expect(view.queryByText("1 active cards")).toBeNull();
-    expect(view.getAllByRole("link")).toHaveLength(1);
   });
 
   it("shows initial loading without an empty state or an actionable retry", async () => {
@@ -533,6 +522,12 @@ describe("ActivityCardList selection and request states", () => {
     for (const bar of skeletons(view.container)) {
       expect(bar.closest("[aria-hidden='true']")).not.toBeNull();
     }
+    // Its header is the real one's band, so the day lands where it stood.
+    expect(
+      view.container.querySelector(
+        "[aria-hidden='true'] > [data-slot=group-header]",
+      ),
+    ).not.toBeNull();
   });
 
   it("drops the outline rather than the cards it already has", async () => {
@@ -598,7 +593,7 @@ describe("ActivityCardList selection and request states", () => {
     view.update({ loading: true });
     expect(view.getByRole("link", { name: alpha.title })).toBe(link);
     expect(view.getAllByRole("listitem")).toHaveLength(2);
-    expect(view.getByText("17 active cards")).not.toBeNull();
+    expect(dayTotal(view)).toBe("17");
     // The shared footer reports progress in its label, not by disabling.
     expect(view.queryByRole("button", { name: "Load more" })).toBeNull();
     expect(view.getByRole("button", { name: "Loading…" })).not.toBeNull();
@@ -606,7 +601,7 @@ describe("ActivityCardList selection and request states", () => {
     expect(view.getByRole("alert").textContent).toContain("Refresh failed");
     expect(view.getByRole("link", { name: alpha.title })).toBe(link);
     expect(view.getAllByRole("listitem")).toHaveLength(2);
-    expect(view.getByText("17 active cards")).not.toBeNull();
+    expect(dayTotal(view)).toBe("17");
     expect(view.queryByRole("status")).toBeNull();
     expect(view.queryByRole("button", { name: "Load more" })).toBeNull();
   });
@@ -667,7 +662,7 @@ describe("ActivityCardList pagination", () => {
     expect(view.getByRole("status").textContent).toBe("Loading more activity…");
     expect(view.getByRole("region").getAttribute("aria-busy")).toBe("true");
     expect(view.getAllByRole("link")).toEqual([first, second]);
-    expect(view.getByText("17 active cards")).not.toBeNull();
+    expect(dayTotal(view)).toBe("17");
     const pending = view.getByRole("button", { name: "Loading…" });
     // Clickable, but a second request is refused while one is in flight.
     fireEvent.click(pending);
@@ -680,7 +675,7 @@ describe("ActivityCardList pagination", () => {
     expect(view.queryByRole("status")).toBeNull();
     expect(view.getByRole("region").getAttribute("aria-busy")).toBe("false");
     expect(view.getAllByRole("link")).toEqual([first, second]);
-    expect(view.getByText("17 active cards")).not.toBeNull();
+    expect(dayTotal(view)).toBe("17");
     expect(view.queryByText("No active cards on 2026-07-02.")).toBeNull();
     expect(view.queryByRole("button", { name: "Load more" })).toBeNull();
     const retry = view.getByRole("button", {
@@ -713,8 +708,7 @@ describe("ActivityCardList pagination", () => {
     expect(links[2].getAttribute("href")).toBe(
       "/projects/alpha-engine/issues/7",
     );
-    expect(view.getByText("17 active cards")).not.toBeNull();
-    expect(view.queryByText("3 active cards")).toBeNull();
+    expect(dayTotal(view)).toBe("17");
     expect(view.queryByRole("button")).toBeNull();
     expect(view.queryByRole("alert")).toBeNull();
     expect(view.queryByRole("status")).toBeNull();

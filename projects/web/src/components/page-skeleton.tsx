@@ -3,6 +3,7 @@ import { ModuleGrid } from "@orz/ui/components/card";
 import { Skeleton } from "@orz/ui/components/skeleton";
 import { useMatches } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { GroupHeader } from "@/components/shared/group-header.tsx";
 
 /** Which shape the shell draws in `<main>` while a route's data is in flight. */
 export type PageSkeletonKind =
@@ -177,11 +178,11 @@ export function IssueListBodySkeleton() {
     <div className="space-y-4" data-testid="issue-list-body-skeleton">
       {LIST_GROUPS.map((group) => (
         <div key={group.id}>
-          <div className="flex items-center gap-2 rounded-t-lg border bg-muted px-3.5 py-2">
+          <GroupHeader className="rounded-t-lg border">
             <Skeleton className="size-2.5 rounded-full" />
             <Skeleton className="h-5 w-24" />
             <Skeleton className="h-4 w-6" />
-          </div>
+          </GroupHeader>
           <ul className="rounded-b-lg border border-t-0">
             {group.rows.map((row) => (
               <li
@@ -698,10 +699,10 @@ function InboxSkeleton() {
         <Skeleton className="ml-auto h-control-sm w-40 min-w-0 shrink" />
       </TitleRowSkeleton>
       <div className="overflow-hidden rounded-lg border">
-        <div className="flex items-center gap-2 border-b bg-muted/50 px-3.5 py-2">
+        <GroupHeader className="border-b">
           <Skeleton className="size-5" />
           <Skeleton className="h-5 w-28" />
-        </div>
+        </GroupHeader>
         <ul>
           {INBOX_ROWS.map((row) => (
             <li

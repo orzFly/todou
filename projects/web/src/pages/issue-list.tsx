@@ -97,6 +97,7 @@ import {
   PageSkeleton,
 } from "@/components/page-skeleton.tsx";
 import { GroupCount } from "@/components/shared/group-count.tsx";
+import { GroupHeader } from "@/components/shared/group-header.tsx";
 import {
   useCancelReturnRestore,
   useRegisterReturnArea,
@@ -1072,8 +1073,8 @@ function IssueGroup({
           top: "calc(var(--group-sticky-top, 56px) + var(--vv-top, 0px) - var(--header-hide, 0px))",
         }}
       >
-        <div
-          className="flex items-center gap-2 rounded-t-lg border bg-muted px-3.5 py-2 text-sm"
+        <GroupHeader
+          className="rounded-t-lg border"
           onPointerEnter={(e) => setHeadHover(e.pointerType !== "touch")}
           onPointerLeave={() => setHeadHover(false)}
         >
@@ -1093,7 +1094,7 @@ function IssueGroup({
             }
           />
           <GroupCount count={total} />
-        </div>
+        </GroupHeader>
       </div>
       <ul className={cn("rounded-b-lg border border-t-0", grid)}>
         {group.isPending && (
