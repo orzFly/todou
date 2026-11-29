@@ -1,6 +1,7 @@
-import { fireEvent, waitFor } from "@testing-library/react";
+import { fireEvent, render, waitFor } from "@testing-library/react";
 import { HARNESS_IDS } from "@todou/shared";
 import { describe, expect, it, vi } from "vitest";
+import { AgentContextBadge } from "../src/components/shared/agent-badge.tsx";
 import { CommentItem } from "../src/components/timeline/comment-item.tsx";
 import { EventRow } from "../src/components/timeline/event-row.tsx";
 import { renderWithProviders } from "./render.tsx";
@@ -226,6 +227,29 @@ describe("AgentContextBadge in the timeline", () => {
       model: "claude-fable-5",
     });
     expect(badge.tagName).not.toBe("BUTTON");
+  });
+
+  it("draws a session's badge as plain text when not interactive (T-815)", () => {
+    const context = {
+      agent: "claude-code",
+      session_id: "sess-123",
+      model: "claude-fable-5",
+    };
+    const view = render(
+      <>
+        <AgentContextBadge context={context} interactive={false} />
+        <AgentContextBadge context={context} />
+      </>,
+    );
+    const [still, live] = view.getAllByTestId("agent-context-badge") as [
+      HTMLElement,
+      HTMLElement,
+    ];
+    expect(still.tagName).not.toBe("BUTTON");
+    expect(still.querySelector("button")).toBeNull();
+    expect(still.title).toBe("claude-code");
+    expect(still.textContent).toBe("claude-fable-5");
+    expect(live.tagName).toBe("BUTTON");
   });
 
   it("also marks event rows", async () => {

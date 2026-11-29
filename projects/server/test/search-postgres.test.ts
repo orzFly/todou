@@ -164,5 +164,14 @@ describe.skipIf(!PG_URL)("project search on real postgres", () => {
     expect(items[0].field).toBe("body");
     const [start, end] = items[0].snippet.ranges[0];
     expect(items[0].snippet.text.slice(start, end)).toBe("全局搜索");
+
+    // T-815's attribution runs its own two reads after the cut.
+    const me = await json(
+      await t.app.request("/api/me", { headers: { cookie } }),
+    );
+    expect(items[0].author.login).toBe(me.login);
+    expect(items[0].agent_context).toBeNull();
+    expect(typeof items[0].created_at).toBe("string");
+    expect(items[0].spec_version).toBeNull();
   });
 });
