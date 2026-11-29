@@ -609,7 +609,7 @@ export function StagedFileUploadButton({
         className={className}
         onClick={() => fileInput.current?.click()}
       >
-        <PaperclipIcon className="size-3.5" />
+        <PaperclipIcon />
         {label}
       </Button>
     </>

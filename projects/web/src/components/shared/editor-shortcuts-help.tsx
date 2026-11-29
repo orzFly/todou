@@ -42,7 +42,7 @@ export function EditorShortcutsHelp() {
             aria-label="Keyboard shortcuts"
             title="Keyboard shortcuts"
           >
-            <KeyboardIcon className="size-3.5" />
+            <KeyboardIcon />
           </Button>
         </PopoverTrigger>
         <PopoverContent

@@ -90,7 +90,7 @@ export function SpecComposer({
             aria-label="cancel comment"
             onClick={onCancel}
           >
-            <XIcon className="size-3.5" />
+            <XIcon />
           </Button>
         </div>
         {shown.length > 0 && (

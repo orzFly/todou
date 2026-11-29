@@ -54,7 +54,7 @@ export function MarkAllReadButton({
       aria-label={label}
       onClick={markAllRead}
     >
-      <CheckCheckIcon className="size-3.5" />
+      <CheckCheckIcon />
       {!compact && <span>Mark all read</span>}
     </Button>
   );

@@ -82,7 +82,7 @@ export function AttachmentDeleteButton({
         onClick={() => setOpen(true)}
         className="-ml-1 mr-2 shrink-0 text-muted-foreground hover:text-destructive"
       >
-        <Trash2Icon className="size-3.5" />
+        <Trash2Icon />
       </Button>
       <ConfirmDialog
         open={open}
