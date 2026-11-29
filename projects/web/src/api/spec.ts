@@ -1,16 +1,13 @@
 import {
   type QueryClient,
   queryOptions,
-  useMutation,
   useQuery,
-  useQueryClient,
 } from "@tanstack/react-query";
 import {
   GoneError,
   MovedError,
   type SpecInfo,
   SpecPushedPayload,
-  type SpecWithdrawInput,
   TodouError,
   TodouNetworkError,
 } from "@todou/shared";
@@ -102,30 +99,6 @@ export function invalidateSpecState(
       ["inbox"],
     ].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
   );
-}
-
-export type WithdrawSpecVariables = SpecWithdrawInput & {
-  slug: string;
-  issueNumber: number;
-};
-
-export function useWithdrawSpec() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      slug,
-      issueNumber,
-      version,
-      reason,
-    }: WithdrawSpecVariables) =>
-      api.withdrawSpec(slug, issueNumber, {
-        version,
-        ...(reason === undefined ? {} : { reason }),
-      }),
-    onSettled: (_result, _error, { slug, issueNumber }) => {
-      void invalidateSpecState(queryClient, slug, issueNumber);
-    },
-  });
 }
 
 /**
