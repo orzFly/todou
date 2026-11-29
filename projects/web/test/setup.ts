@@ -28,6 +28,13 @@ beforeEach(() => {
   globalThis.fetch = offlineFetch;
 });
 
+// One localStorage serves a whole file, so a draft one case saved is restored
+// by the next. Before each case, not after: the composer saves its unsent
+// draft on unmount, which testing-library runs after every other afterEach.
+beforeEach(() => {
+  localStorage.clear();
+});
+
 // happy-dom has no Web Animations; the image viewer's height tween (T-551)
 // cancels its running ones on every height change.
 Element.prototype.getAnimations ??= () => [];
