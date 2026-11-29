@@ -10,7 +10,9 @@ import {
 } from "@tanstack/react-router";
 import {
   act,
+  configure,
   fireEvent,
+  getConfig,
   render,
   screen,
   waitFor,
@@ -27,7 +29,15 @@ import {
 } from "@todou/shared";
 import { createElement } from "react";
 import * as sonner from "sonner";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { projectActivityCalendarQuery } from "../src/api/activity-calendar.ts";
 import { insightsKeys } from "../src/api/insights.ts";
 import { api, meQuery, projectQuery } from "../src/api/queries.ts";
@@ -50,6 +60,7 @@ import {
   InsightsResults,
 } from "../src/pages/insights.tsx";
 import { router } from "../src/router.tsx";
+import { stopLeftoverCases } from "./leftover-cases.ts";
 import { testQueryClient } from "./render.tsx";
 
 /**
@@ -353,6 +364,17 @@ function renderPage(
   );
   return { ...view, router: testRouter, client, requests, calendarRequest };
 }
+
+// A page case renders the whole page, the year-long calendar included, once
+// per step. With vitest pinned to a fifth of a core -- the case that failed at
+// a full web run's load of 37 took about as long there -- the longest case took
+// 6.2 s and the longest single wait 2.2 s, past both defaults (5 s and 1 s). At
+// an eighth of a core they took 19 s and 6.1 s, still inside these (T-844).
+vi.setConfig({ testTimeout: 30_000 });
+const defaultWait = getConfig().asyncUtilTimeout;
+beforeAll(() => configure({ asyncUtilTimeout: 10_000 }));
+afterAll(() => configure({ asyncUtilTimeout: defaultWait }));
+stopLeftoverCases();
 
 afterEach(() => {
   vi.mocked(sonner.toast).mockClear();
