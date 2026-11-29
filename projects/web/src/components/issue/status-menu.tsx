@@ -8,6 +8,7 @@ import {
 } from "@orz/ui/components/dropdown-menu";
 import type { Status } from "@todou/shared";
 import type { ReactElement } from "react";
+import { PICKER_MENU_WIDTH } from "@/components/issue/picker-row.ts";
 import { StatusPill } from "@/components/issue/status-pill.tsx";
 
 /**
@@ -50,7 +51,7 @@ export function StatusMenu({
           and the trigger shows only the current value. */}
       <DropdownMenuContent
         align="start"
-        className="w-auto min-w-64"
+        className={PICKER_MENU_WIDTH}
         aria-label="Status"
       >
         <DropdownMenuRadioGroup

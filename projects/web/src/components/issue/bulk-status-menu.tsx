@@ -7,6 +7,7 @@ import { useCallback } from "react";
 import { toast } from "sonner";
 import { useBulkIssueMutation } from "@/api/issues.ts";
 import { statusesQuery } from "@/api/queries.ts";
+import { PICKER_MENU_WIDTH } from "@/components/issue/picker-row.ts";
 import { StatusPill } from "@/components/issue/status-pill.tsx";
 import { useSelectedRows } from "@/lib/use-selected-rows.ts";
 
@@ -36,7 +37,7 @@ export function BulkStatusMenu({
       icon={<CircleDotIcon />}
       label="Set status"
       disabled={issueNumbers.length === 0}
-      contentClassName="w-auto min-w-48"
+      contentClassName={PICKER_MENU_WIDTH}
     >
       {statuses.map((s) => (
         <DropdownMenuItem key={s.id} onSelect={() => move(s)}>

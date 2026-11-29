@@ -60,6 +60,7 @@ import {
   toggleId,
 } from "@/api/issues.ts";
 import { LabelChip } from "@/components/issue/label-chip.tsx";
+import { PICKER_MENU_WIDTH } from "@/components/issue/picker-row.ts";
 import { ProjectCommands } from "@/components/issue/project-commands.tsx";
 import { StatusPill } from "@/components/issue/status-pill.tsx";
 import { ToolbarToggle } from "@/components/shared/toolbar-toggle.tsx";
@@ -169,7 +170,7 @@ export function FilterBarParts({
         )}
         active={selectedStatuses.length > 0}
         priority={3}
-        contentClassName="w-auto min-w-48"
+        contentClassName={PICKER_MENU_WIDTH}
       >
         {offered.map((s) => (
           <DropdownMenuCheckboxItem
@@ -198,7 +199,7 @@ export function FilterBarParts({
         )}
         active={selectedLabels.length > 0}
         priority={3}
-        contentClassName="w-auto min-w-48"
+        contentClassName={PICKER_MENU_WIDTH}
       >
         {labels.length === 0 && (
           <DropdownMenuItem disabled>None defined</DropdownMenuItem>
@@ -260,6 +261,7 @@ export function FilterBarParts({
         value={SORTS.find((choice) => choice.key === sortKey)?.name}
         active={sortKey !== DEFAULT_SORT}
         priority={2}
+        contentClassName={PICKER_MENU_WIDTH}
       >
         <DropdownMenuRadioGroup
           value={sortKey}

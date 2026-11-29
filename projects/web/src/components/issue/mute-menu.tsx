@@ -16,6 +16,7 @@ import {
   useMuteIssue,
   useUnmuteIssue,
 } from "@/api/mutes.ts";
+import { PICKER_MENU_WIDTH } from "@/components/issue/picker-row.ts";
 import {
   FieldValue,
   SidebarSection,
@@ -81,7 +82,7 @@ export function MuteControl({
           </FieldValue>
         </DropdownMenuTrigger>
         <DropdownMenuContent
-          className="w-auto"
+          className={PICKER_MENU_WIDTH}
           align="start"
           aria-label="Notifications"
         >
