@@ -727,9 +727,10 @@ async function resolve(
   if (target === undefined) return null;
   const name =
     marker.filename === null ? "" : `/${encodeURIComponent(marker.filename)}`;
+  const suffix = marker.variant === "detail" ? "" : `/${marker.variant}${name}`;
   return {
     target,
-    path: `/projects/${target.slug}/attachments/${alias.id}/${marker.variant}${name}`,
+    path: `/projects/${target.slug}/attachments/${alias.id}${suffix}`,
     body: null,
     title: null,
     movedTo: null,

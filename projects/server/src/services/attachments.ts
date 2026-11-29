@@ -3,6 +3,7 @@ import {
   type AgentContext,
   type Attachment,
   type AttachmentAlias,
+  type AttachmentDetail,
   type AttachmentReference,
   type ChangeEvent,
   can,
@@ -622,11 +623,17 @@ export async function openAttachment(
   slug: string,
   attachmentId: number,
   /** Which route asked, so a redirect can point at the same one. */
-  via: { variant: "download" | "view"; filename: string | null } = {
+  via: { variant: "download" | "view" | "detail"; filename: string | null } = {
     variant: "download",
     filename: null,
   },
-): Promise<{ row: AttachmentRow }> {
+): Promise<{
+  row: AttachmentRow;
+  /** The project's slug now, whichever spelling `slug` used. */
+  slug: string;
+  /** The card it hangs on; null for a draft that has no card yet. */
+  issueNumber: number | null;
+}> {
   // Attachment URLs are pasted into bodies and followed long afterwards, so
   // reading one is decided by where the file is now (T-242) — otherwise a
   // reader of the destination alone sees a broken image.
@@ -655,7 +662,7 @@ export async function openAttachment(
       if (role === null || loose.uploaderId !== actor.id) {
         throw new NotFoundError("attachment not found");
       }
-      return { row: loose };
+      return { row: loose, slug: project.slug, issueNumber: null };
     }
     // Not here may mean this project held it before the card moved (T-231);
     // only a miss pays for the system-database lookup.
@@ -682,7 +689,28 @@ export async function openAttachment(
   if (found.row.draft && found.row.uploaderId !== actor.id) {
     throw new NotFoundError("attachment not found");
   }
-  return { row: found.row };
+  return { row: found.row, slug: project.slug, issueNumber: found.number };
+}
+
+/**
+ * One file and the card it hangs on, under exactly `openAttachment`'s rules:
+ * the shell page that frames an attachment (T-652) links back to that card,
+ * and has to answer 404, 301 or 410 wherever the bytes would.
+ */
+export async function getAttachmentDetail(
+  ctx: AppContext,
+  actor: UserRow,
+  slug: string,
+  attachmentId: number,
+): Promise<AttachmentDetail> {
+  const { row, issueNumber } = await openAttachment(
+    ctx,
+    actor,
+    slug,
+    attachmentId,
+    { variant: "detail", filename: null },
+  );
+  return { ...(await toAttachment(ctx, slug, row)), issue_number: issueNumber };
 }
 
 export async function listIssueAttachments(

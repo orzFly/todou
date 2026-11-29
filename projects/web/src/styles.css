@@ -30,6 +30,14 @@ html body[data-scroll-locked] {
     margin-right: var(--page-scrollbar-width, 0px) !important;
 }
 
+/* A chromeless page (T-652) is exactly the viewport and never scrolls — the
+   frame on it scrolls inside itself — so there is no scrollbar to make room
+   for, and the reserved gutter would only leave an empty strip beside its bar
+   (T-821's gutter otherwise). */
+html:has([data-chromeless]) {
+    scrollbar-gutter: auto !important;
+}
+
 /* An annotation is light DOM slot content, and slot content inherits from
    the slot it is assigned to, which sits under pierre's shadow <pre>. So a
    comment drawn there took the code font, pierre's monospace fallback chain,

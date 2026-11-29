@@ -16,7 +16,8 @@ export type PageSkeletonKind =
   | "inbox"
   | "muted"
   | "trash"
-  | "new-issue";
+  | "new-issue"
+  | "attachment-frame";
 
 /**
  * What a route gets when it declares nothing: a title bar over bordered
@@ -49,7 +50,27 @@ export function PageSkeleton({ kind }: { kind: PageSkeletonKind }) {
       return <TrashSkeleton />;
     case "new-issue":
       return <NewIssueSkeleton />;
+    case "attachment-frame":
+      return <AttachmentFrameSkeleton />;
   }
+}
+
+/**
+ * The shell page's bar with the path still to come, at the bar's own height
+ * (T-652); nothing below it, where the frame will be.
+ */
+function AttachmentFrameSkeleton() {
+  return (
+    <div
+      className="flex min-h-9 items-center gap-2 border-b px-4"
+      data-testid="page-skeleton"
+      data-kind="attachment-frame"
+    >
+      <Skeleton className="h-4 w-16" />
+      <Skeleton className="h-4 w-24" />
+      <Skeleton className="h-4 w-40 min-w-0 shrink" />
+    </div>
+  );
 }
 
 /**

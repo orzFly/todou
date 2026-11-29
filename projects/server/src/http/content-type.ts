@@ -50,6 +50,27 @@ const VIEWABLE_TYPES: Record<string, true> = {
   "text/xml": true,
 };
 
+/**
+ * Served types a browser draws as a whole page of its own — forms, scripts,
+ * anything — when one is opened top-level. `/view` hands their bytes only to
+ * a frame or a script and sends a top-level visit to todou's own shell page
+ * instead (T-652): a link is all an attacker can send, and a link opens a
+ * document. XML is here because elements in the XHTML namespace render and
+ * run inside it; SVG because a top-level SVG is a scripted document too.
+ */
+const FRAME_ONLY_TYPES: ReadonlySet<string> = new Set([
+  "text/html",
+  "application/xhtml+xml",
+  "application/xml",
+  "text/xml",
+  "image/svg+xml",
+]);
+
+/** Whether `served`, a value `servedContentType` produced, is frame-only. */
+export function isFrameOnly(served: string): boolean {
+  return FRAME_ONLY_TYPES.has(served.split(";")[0].trim().toLowerCase());
+}
+
 /** Source-like `application/*` types; nothing wants them rendered as such. */
 const TEXT_LIKE_APPLICATION: Record<string, true> = {
   "application/javascript": true,

@@ -13,6 +13,13 @@ export const attachmentsQuery = (slug: string, issueNumber: number) =>
     queryFn: () => api.listAttachments(slug, issueNumber),
   });
 
+/** One file and the card it is on; after a move, the file where it is now. */
+export const attachmentQuery = (slug: string, id: number) =>
+  queryOptions({
+    queryKey: ["attachment", slug, id],
+    queryFn: () => api.getAttachment(slug, id),
+  });
+
 /**
  * Which project a reference landed on: undefined while the directory is
  * still loading, null once it is in and holds no such project, or when the

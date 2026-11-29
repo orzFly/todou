@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
 import { formatRef } from "@todou/shared";
 import { useEffect } from "react";
+import { attachmentQuery } from "@/api/attachments.ts";
 import { issueQuery } from "@/api/issues.ts";
 import { prefsQuery, useRefPlacement } from "@/api/prefs.ts";
 import { projectQuery } from "@/api/queries.ts";
@@ -26,6 +27,8 @@ export type TitleParts = {
   user: { name: string; login: string } | null | undefined;
   /** The user page's address, by login or by id. */
   userRef?: string;
+  /** Null when the attachment could not be loaded. */
+  filename?: string | null;
 };
 
 /**
@@ -95,6 +98,10 @@ export function titleFor(
       return whole`${issueLabel} · ${ctx.projectName}`;
     case "/authed/projects/$slug/issues/$number/spec":
       return whole`${ref} spec · ${ctx.projectName}`;
+    case "/authed/projects/$slug/attachments/$id":
+      return ctx.filename === null
+        ? FALLBACK
+        : whole`${ctx.filename} · ${ctx.projectName}`;
     case "/authed/inbox":
       return "Inbox · todou";
     case "/authed/inbox/muted":
@@ -147,11 +154,13 @@ export function TitleController() {
     number: numberParam,
     login,
     ref,
+    id,
   } = (match?.params ?? {}) as {
     slug?: string;
     number?: string;
     login?: string;
     ref?: string;
+    id?: string;
   };
   const issueNumber = numberParam ? Number(numberParam) : undefined;
 
@@ -173,6 +182,11 @@ export function TitleController() {
   // observer mounts — and mounting onto a failed read with no data reads
   // again (`retryOnMount`).
   const user = useQuery({ ...userQuery(ref ?? ""), enabled: false });
+  // Never fetches either, for the same reason: the page does.
+  const attachment = useQuery({
+    ...attachmentQuery(slug ?? "", Number(id)),
+    enabled: false,
+  });
 
   // Second observers on the queries these hooks read: the hooks hand back a
   // default while loading, indistinguishable from the settled value.
@@ -198,6 +212,9 @@ export function TitleController() {
         ? { name: displayNameOf(user.data), login: user.data.login }
         : null,
     userRef: ref,
+    filename: attachment.isPending
+      ? undefined
+      : (attachment.data?.filename ?? null),
   });
 
   useEffect(() => {

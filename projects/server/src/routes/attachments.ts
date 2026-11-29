@@ -2,6 +2,7 @@ import { Readable } from "node:stream";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import {
   Attachment,
+  AttachmentDetail,
   AttachmentReference,
   DeletedAttachment,
   DirectUploadRequest,
@@ -14,10 +15,12 @@ import type { AppEnv } from "../auth/middleware.ts";
 import { ValidationFailedError } from "../errors.ts";
 import { byteRangeOf } from "../http/byte-range.ts";
 import { contentDisposition } from "../http/content-disposition.ts";
-import { servedContentType } from "../http/content-type.ts";
+import { isFrameOnly, servedContentType } from "../http/content-type.ts";
+import { requestProto } from "../http/proxy.ts";
 import {
   completeDirectUpload,
   deleteAttachment,
+  getAttachmentDetail,
   listAttachmentReferences,
   listDeletedAttachments,
   listIssueAttachments,
@@ -188,6 +191,29 @@ const deletedListRoute = createRoute({
   },
 });
 
+const detailRoute = createRoute({
+  method: "get",
+  path: "/{slug}/attachments/{id}",
+  summary: "Read one attachment and the issue it is on (member)",
+  request: {
+    params: z.object({
+      slug: ProjectRef,
+      id: z.coerce.number().int().positive(),
+    }),
+  },
+  responses: {
+    200: {
+      description:
+        "The attachment. `issue_number` is null for a draft that no issue " +
+        "has claimed yet.",
+      content: { "application/json": { schema: AttachmentDetail } },
+    },
+    301: blobResponses[301],
+    410: blobResponses[410],
+    404: blobResponses[404],
+  },
+});
+
 const directUploadRoute = createRoute({
   method: "post",
   path: "/{slug}/attachments/direct-uploads",
@@ -264,10 +290,22 @@ const downloadNamedRoute = createRoute({
   },
 });
 
+/** T-652; the rule itself is `framedOrFetched` below. */
+const viewShellRedirect = {
+  description:
+    "An HTML, XML or SVG file requested neither by a frame nor by a " +
+    "script: `Location` is the web page `/projects/{slug}/attachments/{id}`, " +
+    "which shows it in a sandboxed frame under todou's own bar. Responses " +
+    "for these types carry `Cache-Control: no-store` and " +
+    "`Vary: Sec-Fetch-Dest`.",
+};
+
 const viewRoute = createRoute({
   method: "get",
   path: "/{slug}/attachments/{id}/view",
-  summary: "Render an attachment inline, CSP-sandboxed (member)",
+  summary:
+    "Render an attachment inline, CSP-sandboxed; HTML, XML and SVG only " +
+    "inside a frame (member)",
   request: {
     params: z.object({
       slug: ProjectRef,
@@ -276,6 +314,7 @@ const viewRoute = createRoute({
   },
   responses: {
     200: { description: "Inline file stream" },
+    302: viewShellRedirect,
     ...blobResponses,
   },
 });
@@ -284,8 +323,8 @@ const viewNamedRoute = createRoute({
   method: "get",
   path: "/{slug}/attachments/{id}/view/{name}",
   summary:
-    "Render an attachment inline, CSP-sandboxed; the name segment is " +
-    "ignored (member)",
+    "Render an attachment inline, CSP-sandboxed; HTML, XML and SVG only " +
+    "inside a frame; the name segment is ignored (member)",
   request: {
     params: z.object({
       slug: ProjectRef,
@@ -295,9 +334,31 @@ const viewNamedRoute = createRoute({
   },
   responses: {
     200: { description: "Inline file stream" },
+    302: viewShellRedirect,
     ...blobResponses,
   },
 });
+
+/**
+ * Whether a frame-only attachment's bytes may answer this request (T-652):
+ * only a frame, which todou's own pages alone may hold (`frame-ancestors
+ * 'self'`), or a script's fetch, which renders nothing — the bulk download
+ * reads `/view` that way. `Sec-Fetch-Dest` is set by the browser and no page
+ * can forge it, and a link — all an attacker can send — always opens a
+ * `document`.
+ *
+ * Browsers send it to trustworthy origins only, so over HTTPS its absence
+ * means an old browser or not a browser at all, and the shell page is the
+ * safe answer. Over plain HTTP no browser sends it and a frame cannot be told
+ * from a tab; that deployment's network can already rewrite every page.
+ */
+function framedOrFetched(c: Context<AppEnv>): boolean {
+  const dest = c.req.header("sec-fetch-dest");
+  if (dest === undefined) {
+    return requestProto(c, c.get("appCtx").config) !== "https";
+  }
+  return dest === "iframe" || dest === "frame" || dest === "empty";
+}
 
 export function attachmentRoutes() {
   const app = new OpenAPIHono<AppEnv>();
@@ -330,6 +391,18 @@ export function attachmentRoutes() {
       issue_number,
     );
     return c.json(list, 200);
+  });
+
+  // After `deleted`, which would otherwise be read as an id and fail it.
+  app.openapi(detailRoute, async (c) => {
+    const { slug, id } = c.req.valid("param");
+    const detail = await getAttachmentDetail(
+      c.get("appCtx"),
+      c.get("user"),
+      slug,
+      id,
+    );
+    return c.json(detail, 200);
   });
 
   app.openapi(deleteRoute, async (c) => {
@@ -505,10 +578,26 @@ export function attachmentRoutes() {
     name: string | null = null,
   ) => {
     const ctx = c.get("appCtx");
-    const { row } = await openAttachment(ctx, c.get("user"), slug, id, {
-      variant: "view",
-      filename: name,
-    });
+    // Permissions, drafts, deleted cards and moves answer first, so nobody
+    // learns from a redirect that a file they cannot read exists.
+    const { row, slug: current } = await openAttachment(
+      ctx,
+      c.get("user"),
+      slug,
+      id,
+      { variant: "view", filename: name },
+    );
+    if (!isFrameOnly(servedContentType(row.contentType, "view"))) {
+      return streamAttachment(c, row, "inline");
+    }
+    // One URL now answers two ways by a request header. Without these, the
+    // bytes a frame loaded — or a prefetch did — could be replayed from the
+    // cache to a later top-level visit, skipping the check below entirely.
+    c.header("cache-control", "no-store");
+    c.header("vary", "Sec-Fetch-Dest", { append: true });
+    if (!framedOrFetched(c)) {
+      return c.redirect(`/projects/${current}/attachments/${row.id}`, 302);
+    }
     return streamAttachment(c, row, "inline");
   };
 

@@ -94,6 +94,9 @@ export function AppShell({
   const fillsViewport = useMatches({
     select: (matches) => matches.some((m) => m.staticData.fillsViewport),
   });
+  const chromeless = useMatches({
+    select: (matches) => matches.some((m) => m.staticData.chromeless),
+  });
 
   // Which back control this route asks the nav for, from the deepest match
   // that names one (T-461). A primitive, so `select` can compare it and the
@@ -128,7 +131,11 @@ export function AppShell({
   // sliding it away hid the one thing saying why the page had stopped.
   const pathname = useLocation({ select: (location) => location.pathname });
   const headerRef = useRef<HTMLElement>(null);
-  useAutoHideHeader(headerRef, !oneRow && notice === undefined, pathname);
+  useAutoHideHeader(
+    headerRef,
+    !chromeless && !oneRow && notice === undefined,
+    pathname,
+  );
   const project = useQuery({
     ...projectQuery(slug ?? ""),
     enabled: slug != null,
@@ -158,28 +165,39 @@ export function AppShell({
           that consumes one is chrome. A provider around the routed page would
           leave a card opened from the search box with no way back (T-407). */}
           <ReturnViewProvider viewerId={me?.id}>
-            <div
-              className={cn(
-                "bg-background",
-                fillsViewport ? "flex h-dvh flex-col" : "min-h-dvh",
-              )}
-            >
-              <UnsavedChangesGuard />
-              {/* Pinned to the visual viewport's top rather than the layout's, so a
+            {chromeless ? (
+              <div
+                data-chromeless=""
+                className="flex h-dvh flex-col bg-background"
+              >
+                {/* Kept: with no header to ride in, it is still the one
+                thing saying why the page stopped. */}
+                {notice}
+                <Suspense fallback={<PagePending />}>{children}</Suspense>
+              </div>
+            ) : (
+              <div
+                className={cn(
+                  "bg-background",
+                  fillsViewport ? "flex h-dvh flex-col" : "min-h-dvh",
+                )}
+              >
+                <UnsavedChangesGuard />
+                {/* Pinned to the visual viewport's top rather than the layout's, so a
               keyboard-panned page keeps it on screen; `--header-hide` is
               the share it has slid away on a phone (T-585, T-594). Full width,
               as the pages that fill the viewport are: a header centred over a
               board starting at the window's edge put the two out of line. */}
-              <Pane purpose="banner" edge="bottom" asChild>
-                <header
-                  ref={headerRef}
-                  data-header-follow=""
-                  className="sticky z-40"
-                  style={{
-                    top: "calc(var(--vv-top, 0px) - var(--header-hide, 0px))",
-                  }}
-                >
-                  {/* How the row gives way as it narrows: the search box down to
+                <Pane purpose="banner" edge="bottom" asChild>
+                  <header
+                    ref={headerRef}
+                    data-header-follow=""
+                    className="sticky z-40"
+                    style={{
+                      top: "calc(var(--vv-top, 0px) - var(--header-hide, 0px))",
+                    }}
+                  >
+                    {/* How the row gives way as it narrows: the search box down to
                   its least, then the tabs into their `⋯`, then the project name,
                   then the account name. The tabs take what their links need
                   before anything that grows beside them, and give it up before
@@ -188,127 +206,130 @@ export function AppShell({
                   rest, so it docks against the account cluster. Between the two
                   names, shrink weights decide (T-500). `relative` is the anchor
                   the collapsed search expands against. */}
-                  <div
-                    data-shell-row="primary"
-                    className="relative flex h-11 items-stretch gap-2 px-4"
-                  >
-                    <div className="flex min-w-0 shrink-[1000] items-center gap-2 self-center overflow-x-clip">
-                      <Link
-                        to="/projects"
-                        // Only the projects page itself: elsewhere this is the
-                        // first step of a breadcrumb, and the tabs say where
-                        // the reader is.
-                        activeOptions={{ exact: true, includeSearch: false }}
-                        aria-label="todou"
-                        className="relative flex shrink-0 items-center gap-2 font-semibold touch:hit-area"
-                      >
-                        <span aria-hidden>🥔</span>
-                        {slug == null && <span>todou</span>}
-                      </Link>
-                      {slug != null && (
-                        <>
-                          <span
-                            aria-hidden
-                            className="text-muted-foreground/50"
-                          >
-                            /
-                          </span>
-                          <ProjectLink slug={slug} project={project.data} />
-                          <ProjectSwitcher slug={slug} />
-                        </>
+                    <div
+                      data-shell-row="primary"
+                      className="relative flex h-11 items-stretch gap-2 px-4"
+                    >
+                      <div className="flex min-w-0 shrink-[1000] items-center gap-2 self-center overflow-x-clip">
+                        <Link
+                          to="/projects"
+                          // Only the projects page itself: elsewhere this is the
+                          // first step of a breadcrumb, and the tabs say where
+                          // the reader is.
+                          activeOptions={{ exact: true, includeSearch: false }}
+                          aria-label="todou"
+                          className="relative flex shrink-0 items-center gap-2 font-semibold touch:hit-area"
+                        >
+                          <span aria-hidden>🥔</span>
+                          {slug == null && <span>todou</span>}
+                        </Link>
+                        {slug != null && (
+                          <>
+                            <span
+                              aria-hidden
+                              className="text-muted-foreground/50"
+                            >
+                              /
+                            </span>
+                            <ProjectLink slug={slug} project={project.data} />
+                            <ProjectSwitcher slug={slug} />
+                          </>
+                        )}
+                      </div>
+                      {slug != null && oneRow && (
+                        <ProjectNav slug={slug} viewerRole={viewerRole} />
                       )}
-                    </div>
-                    {slug != null && oneRow && (
-                      <ProjectNav slug={slug} viewerRole={viewerRole} />
-                    )}
-                    {searchBox && (
-                      <SearchBox
-                        slug={slug}
-                        className="ml-auto max-w-80 min-w-32 shrink-0 grow basis-32"
-                        focusWidth="w-80"
-                      />
-                    )}
-                    {/* Shrinkable only because one thing in here has a smaller
+                      {searchBox && (
+                        <SearchBox
+                          slug={slug}
+                          className="ml-auto max-w-80 min-w-32 shrink-0 grow basis-32"
+                          focusWidth="w-80"
+                        />
+                      )}
+                      {/* Shrinkable only because one thing in here has a smaller
                     form: the account button's name ellipsises (T-486). The rest
                     are icons with nothing to give, and every `Button` is
                     `shrink-0`. */}
-                    <div
-                      className={cn(
-                        "flex min-w-0 items-center gap-1 self-center",
-                        !searchBox && "ml-auto",
-                      )}
-                    >
-                      {!wide && oneRow && slug != null && maySearch && (
-                        <SearchToggle slug={slug} />
-                      )}
-                      {slug != null && oneRow && <NewIssueButton slug={slug} />}
-                      <InboxButton />
-                      <ThemeMenu />
-                      <AccountMenu
-                        me={me}
-                        accountUnavailable={accountUnavailable}
-                      />
+                      <div
+                        className={cn(
+                          "flex min-w-0 items-center gap-1 self-center",
+                          !searchBox && "ml-auto",
+                        )}
+                      >
+                        {!wide && oneRow && slug != null && maySearch && (
+                          <SearchToggle slug={slug} />
+                        )}
+                        {slug != null && oneRow && (
+                          <NewIssueButton slug={slug} />
+                        )}
+                        <InboxButton />
+                        <ThemeMenu />
+                        <AccountMenu
+                          me={me}
+                          accountUnavailable={accountUnavailable}
+                        />
+                      </div>
                     </div>
-                  </div>
-                  {projectRow && (
-                    <div
-                      data-shell-row="project"
-                      className="relative flex min-h-9 items-stretch gap-2 px-4"
-                    >
-                      {/* Mounted rather than hidden by a class, because "exactly
+                    {projectRow && (
+                      <div
+                        data-shell-row="project"
+                        className="relative flex min-h-9 items-stretch gap-2 px-4"
+                      >
+                        {/* Mounted rather than hidden by a class, because "exactly
                       one back control on screen" is the rule this and the
                       page's own copy have to keep between them, and a copy CSS
                       has hidden is still a copy (T-461). */}
-                      {backControl !== undefined && (
-                        <div className="flex shrink-0 items-center gap-1 self-center">
-                          <NavBackControl
-                            kind={backControl}
-                            slug={slug}
-                            number={number}
-                          />
-                          <span
-                            aria-hidden
-                            className="text-muted-foreground/50"
-                          >
-                            |
-                          </span>
+                        {backControl !== undefined && (
+                          <div className="flex shrink-0 items-center gap-1 self-center">
+                            <NavBackControl
+                              kind={backControl}
+                              slug={slug}
+                              number={number}
+                            />
+                            <span
+                              aria-hidden
+                              className="text-muted-foreground/50"
+                            >
+                              |
+                            </span>
+                          </div>
+                        )}
+                        <ProjectNav slug={slug} viewerRole={viewerRole} />
+                        <div className="ml-auto flex shrink-0 items-center gap-1 self-center">
+                          {maySearch && <SearchToggle slug={slug} />}
+                          <NewIssueButton slug={slug} iconOnly />
                         </div>
-                      )}
-                      <ProjectNav slug={slug} viewerRole={viewerRole} />
-                      <div className="ml-auto flex shrink-0 items-center gap-1 self-center">
-                        {maySearch && <SearchToggle slug={slug} />}
-                        <NewIssueButton slug={slug} iconOnly />
                       </div>
-                    </div>
-                  )}
-                  {/* The connection banner lives INSIDE the header, not after it:
+                    )}
+                    {/* The connection banner lives INSIDE the header, not after it:
                   the header is sticky, so a bar after it either scrolls away
                   behind the backdrop-blur or — pinned sticky — lands on the
                   same strip the page's own toolbars pin to and gets covered by
                   them. In here it rides the sticky chrome; the header grows,
                   and every pinned toolbar shifts down with it because they all
                   measure this same element through useHeaderHeight(). */}
-                  {notice}
-                </header>
-              </Pane>
-              {/* Drawn below the chrome on purpose: the router's own boundary wraps
+                    {notice}
+                  </header>
+                </Pane>
+                {/* Drawn below the chrome on purpose: the router's own boundary wraps
             the root `<Outlet/>` (`Match.js:144`) above everything here, so a
             page waiting on a cold `useSuspenseQuery` used to take the whole
             shell down with it (T-265). Pages draw further boundaries inside
             this one. Component identity across a card switch comes from keys
             (`issue-detail.tsx`, T-324). */}
-              <main
-                className={cn(
-                  "px-4 pt-6",
-                  fillsViewport
-                    ? "flex min-h-0 flex-1 flex-col pb-4"
-                    : "mx-auto max-w-6xl pb-6",
-                )}
-              >
-                <Suspense fallback={<PagePending />}>{children}</Suspense>
-              </main>
-              {!fillsViewport && <VersionFooter />}
-            </div>
+                <main
+                  className={cn(
+                    "px-4 pt-6",
+                    fillsViewport
+                      ? "flex min-h-0 flex-1 flex-col pb-4"
+                      : "mx-auto max-w-6xl pb-6",
+                  )}
+                >
+                  <Suspense fallback={<PagePending />}>{children}</Suspense>
+                </main>
+                {!fillsViewport && <VersionFooter />}
+              </div>
+            )}
           </ReturnViewProvider>
         </SpecReviewSessionProvider>
       </ShellHeaderContext.Provider>

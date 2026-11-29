@@ -11,6 +11,7 @@ const ctx = {
   login: "bot-one",
   user: { name: "Alice Example", login: "alice" },
   userRef: "alice",
+  filename: "login.html",
 };
 
 /** Routes that can be the last match: they draw a page and nest none. */
@@ -43,6 +44,14 @@ describe("document title", () => {
     );
   });
 
+  it("names the attachment shell page by the file and its project (T-652)", () => {
+    const page = "/authed/projects/$slug/attachments/$id";
+    expect(titleFor(page, { ...ctx, projectName: "Website" })).toBe(
+      "login.html · Website",
+    );
+    expect(titleFor(page, { ...ctx, filename: undefined })).toBeUndefined();
+  });
+
   it("names the access request page by its heading (T-808)", () => {
     expect(titleFor("/authed/grant-access", ctx)).toBe(
       "Access request · todou",
@@ -71,6 +80,7 @@ describe("document title", () => {
       login: "bot-one",
       user: undefined,
       userRef: "alice",
+      filename: undefined,
     };
     const early = pageRouteIds
       .map((id) => [id, titleFor(id, loading), titleFor(id, ctx)] as const)

@@ -1390,3 +1390,268 @@ describe("attachments (s3 backend)", () => {
     expect(res.status).toBe(422);
   });
 });
+
+/**
+ * T-652: a file a browser draws as a page of its own is handed over only to a
+ * frame or a script. A link — all an attacker can send — opens a document,
+ * and a document gets todou's shell page instead, which frames the file under
+ * a bar of todou's own.
+ */
+describe("frame-only types on /view (T-652)", () => {
+  let t: TestApp;
+  let cookie: string;
+  let projectId = 0;
+  const slug = "frames";
+  const other = "frames-b";
+  const renamed = "frames-renamed";
+
+  const FRAME_ONLY: Array<[name: string, type: string, body: string]> = [
+    ["page.html", "text/html", "<form><input name=password></form>"],
+    [
+      "page.xhtml",
+      "application/xhtml+xml",
+      '<html xmlns="http://www.w3.org/1999/xhtml"><form/></html>',
+    ],
+    ["data.xml", "application/xml", "<root><a/></root>"],
+    ["feed.xml", "text/xml", "<feed/>"],
+    [
+      "logo.svg",
+      "image/svg+xml",
+      '<svg xmlns="http://www.w3.org/2000/svg"><script>1</script></svg>',
+    ],
+  ];
+  const [HTML_NAME, HTML_TYPE, HTML_BODY] = FRAME_ONLY[0] as [
+    string,
+    string,
+    string,
+  ];
+
+  const jsonType = { "content-type": "application/json" };
+  const fromPeer = (remoteAddress: string) => ({
+    incoming: { socket: { remoteAddress } },
+  });
+
+  async function upload(
+    project: string,
+    name: string,
+    type: string,
+    body: string,
+    issue = 1,
+  ): Promise<{ id: number; url: string }> {
+    const form = new FormData();
+    form.set("file", new File([body], name, { type }));
+    form.set("issue_number", String(issue));
+    const res = await t.app.request(`/api/projects/${project}/attachments`, {
+      method: "POST",
+      headers: { cookie },
+      body: form,
+    });
+    expect(res.status).toBe(201);
+    return json(res);
+  }
+
+  const viewOf = (url: string) => url.replace(/\/download\/.*$/, "/view");
+  const view = (
+    url: string,
+    dest: string | null,
+    init: { method?: string; headers?: Record<string, string> } = {},
+    env?: unknown,
+  ) =>
+    t.app.request(
+      url,
+      {
+        method: init.method ?? "GET",
+        headers: {
+          cookie,
+          ...(dest === null ? {} : { "sec-fetch-dest": dest }),
+          ...init.headers,
+        },
+      },
+      env,
+    );
+
+  const expectGuarded = (res: Response) => {
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(res.headers.get("vary") ?? "").toMatch(/(^|,)\s*Sec-Fetch-Dest/i);
+  };
+
+  beforeAll(async () => {
+    t = await makeTestApp("shared");
+    cookie = await t.login();
+    for (const s of [slug, other, renamed]) {
+      const res = await t.app.request("/api/projects", {
+        method: "POST",
+        headers: { cookie, ...jsonType },
+        body: JSON.stringify({ slug: s, name: s }),
+      });
+      expect(res.status).toBe(201);
+      if (s === slug) projectId = (await json(res)).id;
+      await t.app.request(`/api/projects/${s}/issues`, {
+        method: "POST",
+        headers: { cookie, ...jsonType },
+        body: JSON.stringify({ title: "with files" }),
+      });
+    }
+  });
+
+  afterAll(async () => {
+    await t.cleanup();
+  });
+
+  it.each(FRAME_ONLY)(
+    "hands %s (%s) to a frame or a fetch, byte for byte",
+    async (name, type, body) => {
+      const file = await upload(slug, name, type, body);
+      for (const dest of ["iframe", "frame", "empty"]) {
+        const res = await view(`${viewOf(file.url)}/${name}`, dest);
+        expect(res.status).toBe(200);
+        expect(await res.text()).toBe(body);
+        expect(res.headers.get("content-security-policy")).toBe(
+          "sandbox allow-scripts; frame-ancestors 'self'",
+        );
+        expectGuarded(res);
+      }
+    },
+  );
+
+  it.each(FRAME_ONLY)(
+    "sends a document asking for %s (%s) to the shell page",
+    async (name, type, body) => {
+      const file = await upload(slug, name, type, body);
+      for (const dest of ["document", "object", "embed"]) {
+        const res = await view(`${viewOf(file.url)}/${name}`, dest);
+        expect(res.status).toBe(302);
+        expect(res.headers.get("location")).toBe(
+          `/projects/${slug}/attachments/${file.id}`,
+        );
+        expectGuarded(res);
+        expect(await res.text()).not.toContain(body);
+      }
+    },
+  );
+
+  it("treats a missing header as top-level over HTTPS only", async () => {
+    const file = await upload(slug, HTML_NAME, HTML_TYPE, HTML_BODY);
+    const url = viewOf(file.url);
+    const https = { headers: { "x-forwarded-proto": "https" } };
+
+    const tls = await view(url, null, https, fromPeer("127.0.0.1"));
+    expect(tls.status).toBe(302);
+    expectGuarded(tls);
+
+    // Plain HTTP: no browser sends Fetch Metadata here, so a frame and a tab
+    // look the same, and the frame has to keep working.
+    const plain = await view(url, null, {}, fromPeer("127.0.0.1"));
+    expect(plain.status).toBe(200);
+    expect(await plain.text()).toBe(HTML_BODY);
+
+    // Only a trusted proxy may say the request came in over HTTPS.
+    const forged = await view(url, null, https, fromPeer("10.9.9.9"));
+    expect(forged.status).toBe(200);
+    expect(await forged.text()).toBe(HTML_BODY);
+  });
+
+  it("answers the bare /view, a named /view and HEAD alike", async () => {
+    const file = await upload(slug, HTML_NAME, HTML_TYPE, HTML_BODY);
+    const shell = `/projects/${slug}/attachments/${file.id}`;
+    for (const url of [viewOf(file.url), `${viewOf(file.url)}/any.name`]) {
+      for (const method of ["GET", "HEAD"]) {
+        const res = await view(url, "document", { method });
+        expect(res.status).toBe(302);
+        expect(res.headers.get("location")).toBe(shell);
+      }
+      const framed = await view(url, "iframe");
+      expect(framed.status).toBe(200);
+      expect(await framed.text()).toBe(HTML_BODY);
+    }
+  });
+
+  it.each([
+    ["shot.png", "image/png"],
+    ["paper.pdf", "application/pdf"],
+    ["data.json", "application/json"],
+    ["notes.txt", "text/plain"],
+  ])("leaves %s (%s) opening top-level as before", async (name, type) => {
+    const file = await upload(slug, name, type, "bytes");
+    const res = await view(viewOf(file.url), "document");
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe("bytes");
+    expect(res.headers.get("cache-control")).toBeNull();
+    expect(res.headers.get("vary") ?? "").not.toMatch(/Sec-Fetch-Dest/i);
+  });
+
+  it("answers a non-member 404, never the redirect", async () => {
+    const file = await upload(slug, HTML_NAME, HTML_TYPE, HTML_BODY);
+    const outsider = await addUserWithToken(t.ctx, "frames-outsider");
+    const res = await t.app.request(viewOf(file.url), {
+      headers: { ...outsider.headers, "sec-fetch-dest": "document" },
+    });
+    expect(res.status).toBe(404);
+    expect(res.headers.get("location")).toBeNull();
+  });
+
+  it("follows a move first, then answers at the new address", async () => {
+    const created = await t.app.request(`/api/projects/${slug}/issues`, {
+      method: "POST",
+      headers: { cookie, ...jsonType },
+      body: JSON.stringify({ title: "moves away" }),
+    });
+    const number = (await json(created)).number as number;
+    const file = await upload(slug, HTML_NAME, HTML_TYPE, HTML_BODY, number);
+    const moved = await t.app.request(
+      `/api/projects/${slug}/issues/${number}/move`,
+      {
+        method: "POST",
+        headers: { cookie, ...jsonType },
+        body: JSON.stringify({ to_project: other }),
+      },
+    );
+    expect(moved.status).toBe(200);
+    const to = (await json(moved)).moved_to.number as number;
+    const [landed] = await json(
+      await t.app.request(
+        `/api/projects/${other}/attachments?issue_number=${to}`,
+        { headers: { cookie } },
+      ),
+    );
+
+    const old = await view(viewOf(file.url), "document");
+    expect(old.status).toBe(301);
+    expect(old.headers.get("location")).toBe(
+      `/api/projects/${other}/attachments/${landed.id}/view`,
+    );
+    const now = await view(old.headers.get("location") as string, "document");
+    expect(now.status).toBe(302);
+    expect(now.headers.get("location")).toBe(
+      `/projects/${other}/attachments/${landed.id}`,
+    );
+  });
+
+  it("names the project's current slug, however it was asked for", async () => {
+    const byId = await upload(slug, HTML_NAME, HTML_TYPE, HTML_BODY);
+    const res = await view(
+      `/api/projects/${projectId}/attachments/${byId.id}/view`,
+      "document",
+    );
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe(
+      `/projects/${slug}/attachments/${byId.id}`,
+    );
+
+    const file = await upload(renamed, HTML_NAME, HTML_TYPE, HTML_BODY);
+    const patched = await t.app.request(`/api/projects/${renamed}`, {
+      method: "PATCH",
+      headers: { cookie, ...jsonType },
+      body: JSON.stringify({ slug: `${renamed}-now` }),
+    });
+    expect(patched.status).toBe(200);
+    const old = await view(
+      `/api/projects/${renamed}/attachments/${file.id}/view`,
+      "document",
+    );
+    expect(old.status).toBe(302);
+    expect(old.headers.get("location")).toBe(
+      `/projects/${renamed}-now/attachments/${file.id}`,
+    );
+  });
+});

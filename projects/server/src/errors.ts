@@ -277,8 +277,11 @@ export class CommentMovedError extends Error {
 export class AttachmentMovedError extends Error {
   readonly projectId: number;
   readonly attachmentId: number;
-  /** Preserved so the redirect lands on the same route the reader used. */
-  readonly variant: "download" | "view";
+  /**
+   * Preserved so the redirect lands on the same route the reader used;
+   * `detail` is the metadata route, whose address has no suffix.
+   */
+  readonly variant: "download" | "view" | "detail";
   readonly filename: string | null;
   /** See `IssueMovedError.sourceReadable`. */
   readonly sourceReadable: boolean;
@@ -286,7 +289,7 @@ export class AttachmentMovedError extends Error {
   constructor(
     projectId: number,
     attachmentId: number,
-    variant: "download" | "view",
+    variant: "download" | "view" | "detail",
     filename: string | null,
     sourceReadable: boolean,
   ) {

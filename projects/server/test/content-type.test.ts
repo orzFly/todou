@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { servedContentType } from "../src/http/content-type.ts";
+import { isFrameOnly, servedContentType } from "../src/http/content-type.ts";
 
 type Row = [stored: string, download: string, view: string];
 
@@ -140,6 +140,34 @@ describe("servedContentType", () => {
       expect(servedContentType("application/octet-stream", "download")).toBe(
         OCTET,
       );
+    });
+  });
+
+  describe("isFrameOnly (T-652)", () => {
+    const FRAME_ONLY = [
+      "text/html",
+      "application/xhtml+xml",
+      "application/xml",
+      "text/xml",
+      "image/svg+xml",
+    ];
+
+    it.each(FRAME_ONLY)("%s is frame-only, with or without a charset", (t) => {
+      expect(isFrameOnly(t)).toBe(true);
+      expect(isFrameOnly(`${t}; charset=utf-8`)).toBe(true);
+    });
+
+    it.each([PLAIN, "image/png", "application/pdf", "application/json", OCTET])(
+      "%s is not",
+      (t) => {
+        expect(isFrameOnly(t)).toBe(false);
+      },
+    );
+
+    it("judges what /view serves, not how the upload spelled it", () => {
+      expect(
+        isFrameOnly(servedContentType("TEXT/HTML; Charset=UTF-8", "view")),
+      ).toBe(true);
     });
   });
 

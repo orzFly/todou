@@ -15,6 +15,7 @@ import type {
   AgentUpdateInput,
   AnswersSubmitInput,
   Attachment,
+  AttachmentDetail,
   AttachmentReference,
   AuthMode,
   Autolink,
@@ -1210,6 +1211,15 @@ export class TodouClient {
     this.request<Attachment[]>("GET", `/projects/${slug}/attachments`, {
       query: { issue_number: issueNumber },
     });
+  /**
+   * After a move this follows the 301 and returns the file at its new
+   * address; compare its `url` with what was asked for to notice.
+   */
+  getAttachment = (slug: string, attachmentId: number) =>
+    this.request<AttachmentDetail>(
+      "GET",
+      `/projects/${slug}/attachments/${attachmentId}`,
+    );
   /**
    * `issueNumber` null uploads a draft before its card exists; the card that
    * the uploader then creates with a body linking it claims it.

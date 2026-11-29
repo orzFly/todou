@@ -1056,9 +1056,15 @@ Three operational requirements:
   (top-level navigations) don't need CORS at all.
 
 - **Keep `public_endpoint` on its own origin**, not a path under the API
-  host. HTML attachments are served through the sandboxed `/view` route
-  either way, but a separate origin removes the whole class of
-  same-origin confusion.
+  host. HTML, XML and SVG attachments never come from the bucket in a form
+  a browser renders: the server streams them through `/view` itself, and
+  only into a sandboxed frame on todou's own pages — opening a `/view`
+  address directly lands on todou's page that frames the file under a bar
+  saying it is not part of todou. That needs HTTPS: the server tells a
+  frame from a tab by the browser's `Sec-Fetch-Dest` header, which browsers
+  send only to secure origins (and `localhost`), so over plain HTTP the file
+  opens on its own, CSP-sandboxed as before. A separate origin still
+  removes the whole class of same-origin confusion.
 
 - **Set `X-Content-Type-Options: nosniff` as a default response header**
   on the bucket, or at the CDN in front of it. Attachment responses the

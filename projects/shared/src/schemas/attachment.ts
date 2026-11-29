@@ -29,6 +29,13 @@ export const Attachment = z.object({
 });
 export type Attachment = z.infer<typeof Attachment>;
 
+/** One attachment read on its own (T-652), with the card it hangs on. */
+export const AttachmentDetail = Attachment.extend({
+  /** The card's number; null for a draft that has no card yet. */
+  issue_number: z.number().int().positive().nullable(),
+});
+export type AttachmentDetail = z.infer<typeof AttachmentDetail>;
+
 export const DirectUploadRequest = z.object({
   /** Required unless `draft` is true; see the multipart upload's field. */
   issue_number: z.number().int().positive().optional(),

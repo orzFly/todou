@@ -42,6 +42,7 @@ import { INBOX_TABS, type InboxTab } from "@/lib/return-view.ts";
 import { parseSpecSearch } from "@/lib/spec-search.ts";
 import { AgentSettingsPage } from "@/pages/agent-settings.tsx";
 import { AgentsSettingsPage } from "@/pages/agents-settings.tsx";
+import { AttachmentFramePage } from "@/pages/attachment-frame.tsx";
 import { BoardPage } from "@/pages/board.tsx";
 import { CliAuthPage } from "@/pages/cli-auth.tsx";
 import { GrantAccessPage } from "@/pages/grant-access.tsx";
@@ -330,6 +331,11 @@ declare module "@tanstack/react-router" {
      * itself, exactly as it does on the page.
      */
     backControl?: BackControlKind;
+    /**
+     * The shell draws neither its header nor its footer: the page owns the
+     * whole viewport. For a page whose top edge has to be its own (T-652).
+     */
+    chromeless?: boolean;
   }
 }
 
@@ -401,6 +407,21 @@ const specViewRoute = createRoute({
   // the spec page's own chunk could not answer for a spec that is not here.
   errorComponent: SpecRouteError,
   staticData: { pageSkeleton: "spec", backControl: "spec" },
+});
+
+// Where the server sends a top-level visit to an HTML, XML or SVG file's
+// `/view` (T-652): the file framed under a bar of todou's own.
+const attachmentFrameRoute = createRoute({
+  getParentRoute: () => projectRoute,
+  path: "attachments/$id",
+  component: AttachmentFramePage,
+  staticData: {
+    chromeless: true,
+    // A file that moved with its card answers from where it is now, for a
+    // reader who can read only that project.
+    resolvesProjectMiss: true,
+    pageSkeleton: "attachment-frame",
+  },
 });
 
 const projectSettingsRoute = createRoute({
@@ -621,6 +642,7 @@ const routeTree = rootRoute.addChildren([
       newIssueRoute,
       issueRoute,
       specViewRoute,
+      attachmentFrameRoute,
       projectSettingsRoute.addChildren([
         projectSettingsIndexRoute,
         projectMembersSettingsRoute,
