@@ -1,4 +1,5 @@
-import { cn } from "@orz/ui";
+import { Button } from "@orz/ui/components/button";
+import { ToolbarFocusable, useToolbar } from "@orz/ui/components/toolbar";
 import { useQuery } from "@tanstack/react-query";
 import type { Watcher } from "@todou/shared";
 import { projectQuery, projectWatchersQuery } from "@/api/queries.ts";
@@ -43,31 +44,31 @@ export function ProjectWatchersButton({
 }
 
 /**
- * The list and board toolbar's chip. Renders nothing while the read is
- * pending, failed or empty: presence is decoration, and an error state would
- * be louder than the feature.
+ * The list and board toolbar's chip, one of the bar's commands: drawn at its
+ * size, so it is no taller than the commands beside it (T-816), and in its
+ * arrow-key order. Renders nothing while the read is pending, failed or
+ * empty: presence is decoration, and an error state would be louder than the
+ * feature.
  */
-export function ProjectWatchersChip({
-  slug,
-  className,
-}: {
-  slug: string;
-  className?: string;
-}) {
+export function ProjectWatchersChip({ slug }: { slug: string }) {
   const watchers = useQuery(projectWatchersQuery(slug)).data?.project ?? [];
   const name = useQuery(projectQuery(slug)).data?.name ?? slug;
-  // No wrapper at all when empty: an empty flex item would still take a gap,
-  // and on a phone a line of its own.
+  const size = useToolbar()?.size ?? "sm";
   if (watchers.length === 0) return null;
   return (
-    <span className={cn("flex", className)}>
-      <ProjectWatchersButton
-        projectName={name}
-        watchers={watchers}
-        // The height of the `size="sm"` ghost buttons beside it, so the row
-        // keeps its shape.
-        className="h-7 px-1.5 hover:bg-accent"
-      />
-    </span>
+    <WatcherPopover
+      heading={`Watching ${name}`}
+      watchers={watchers}
+      label={watchingLabel(groupWatchers(watchers))}
+      asChild
+    >
+      {/* Not a `ToolbarButton`: one with no words shows its name as a
+          tooltip on hover, over the list the hover opens. */}
+      <ToolbarFocusable>
+        <Button variant="ghost" size={size}>
+          <WatcherStack watchers={watchers} pulse aria-hidden />
+        </Button>
+      </ToolbarFocusable>
+    </WatcherPopover>
   );
 }

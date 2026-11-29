@@ -641,6 +641,25 @@ describe("the list's watchers (T-540)", () => {
     expect(screen.getAllByLabelText(/· watching$/)).toHaveLength(1);
   });
 
+  it("draws the chip as one of the bar's commands, at their size and in their arrow-key order (T-816)", async () => {
+    const view = mountList(gatedServer());
+    view.client.setQueryData(["watchers", "alpha"], {
+      project: [watcher(CLAUDE, { scope: "project" })],
+      issues: {},
+    });
+    await waitFor(() => expect(chip()).not.toBeNull());
+    const markAll = screen.getByRole("button", {
+      name: "Mark this project as read",
+    });
+    // A hand-drawn button had a height of its own, 28px beside 24px ones.
+    expect(chip()?.getAttribute("data-size")).toBe(
+      markAll.getAttribute("data-size"),
+    );
+    expect(chip()?.getAttribute("data-variant")).toBe("ghost");
+    // Not a Tab stop of its own beside the bar's one.
+    expect(chip()?.tabIndex).toBe(-1);
+  });
+
   it("renders no chip without project watchers", async () => {
     mountList(gatedServer());
     await screen.findByText("cursor semantics");

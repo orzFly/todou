@@ -6,6 +6,7 @@ import {
 } from "@orz/ui/components/popover";
 import { Timestamp } from "@orz/ui/components/timestamp";
 import type { Watcher } from "@todou/shared";
+import { Slot } from "radix-ui";
 import {
   type ComponentProps,
   type MouseEvent,
@@ -94,6 +95,7 @@ export function WatcherPopover({
   watchers,
   label,
   container,
+  asChild = false,
   className,
   children,
   ...props
@@ -104,6 +106,8 @@ export function WatcherPopover({
   label?: string;
   /** Where the list is portalled; `<body>` when absent. */
   container?: HTMLElement | null;
+  /** The child is the trigger, such as a toolbar's own button. */
+  asChild?: boolean;
   children: ReactNode;
 } & Omit<ComponentProps<"button">, "children">) {
   const [open, setOpen] = useState(false);
@@ -130,14 +134,16 @@ export function WatcherPopover({
       if (event.pointerType === "mouse") handler();
     };
   if (watchers.length === 0) return null;
+  const Trigger = asChild ? Slot.Root : "button";
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button
+        <Trigger
           type="button"
           aria-label={label}
           className={cn(
-            "inline-flex cursor-pointer items-center rounded-md",
+            // A child of its own brings its own look; these would fight it.
+            !asChild && "inline-flex cursor-pointer items-center rounded-md",
             className,
           )}
           onPointerEnter={hoverOnly(() => {
@@ -155,7 +161,7 @@ export function WatcherPopover({
           {...props}
         >
           {children}
-        </button>
+        </Trigger>
       </PopoverTrigger>
       <PopoverContent
         container={container}
