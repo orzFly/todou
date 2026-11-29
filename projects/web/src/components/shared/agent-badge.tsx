@@ -48,14 +48,18 @@ function HarnessIcon({ agent }: { agent: string }) {
 
 /**
  * Small provenance marker for timeline items written by an agent.
- * With a session id the badge is a button that copies the resume command.
+ * With a session id the badge is a button that copies the resume command,
+ * unless `interactive` is false: inside a link (a search hit, T-815) a
+ * button would be interactive content nested in interactive content.
  */
 export function AgentContextBadge({
   context,
   className,
+  interactive = true,
 }: {
   context: AgentContext | null | undefined;
   className?: string;
+  interactive?: boolean;
 }) {
   if (!context) return null;
   const sessionId = context.session_id;
@@ -76,7 +80,8 @@ export function AgentContextBadge({
     className,
   );
 
-  const copy = sessionId ? sessionCopy(context.agent, sessionId) : null;
+  const copy =
+    interactive && sessionId ? sessionCopy(context.agent, sessionId) : null;
   if (!sessionId || !copy) {
     return (
       <Badge
