@@ -9,7 +9,13 @@ import {
   RouterProvider,
   useNavigate,
 } from "@tanstack/react-router";
-import { act, fireEvent, render, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  getConfig,
+  render,
+  waitFor,
+} from "@testing-library/react";
 import type {
   ActivityCalendarResponse,
   InboxItem,
@@ -316,8 +322,14 @@ async function settle(ms = 80) {
  * Waiting for a condition weakens nothing: the expectations after the wait are
  * unchanged, so a replay that walks the wrong cursors still fails on them, and
  * one that never happens spends the whole budget and fails anyway.
+ *
+ * The budget is the one test/setup.ts gives every testing-library wait, so a
+ * loaded run that budget was sized for cannot spend this one first.
  */
-async function settleUntil(done: () => boolean, budget = 2000) {
+async function settleUntil(
+  done: () => boolean,
+  budget = getConfig().asyncUtilTimeout,
+) {
   const deadline = Date.now() + budget;
   while (!done() && Date.now() < deadline) await settle(25);
 }
@@ -2409,7 +2421,7 @@ describe("the board registers one region per column and one for its canvas", () 
         ],
       }),
     });
-    await settle(250);
+    await settleUntil(settled(view.router));
 
     // A column that has since been deleted is not a reason to abandon the
     // other regions: the restore finishes and stops advertising a target it
@@ -2458,7 +2470,7 @@ describe("the board remembers how deep each column was read (T-813)", () => {
           scroll: [region({ region: "status:5", y: 180 })],
         }),
       });
-      await settleUntil(settled(view.router), 4000);
+      await settleUntil(settled(view.router));
 
       expect(entryOf(view.router).pending).toBeUndefined();
       expect(columnCursorsOf(next.id)).toEqual(["d100", "d200"]);
@@ -2504,7 +2516,7 @@ describe("a column anchors on a card it has not drawn (T-840)", () => {
           ],
         }),
       });
-      await settleUntil(settled(view.router), 4000);
+      await settleUntil(settled(view.router));
 
       expect(entryOf(view.router).pending).toBeUndefined();
       const column = view.container.querySelector<HTMLElement>(
