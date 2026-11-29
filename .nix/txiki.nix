@@ -263,10 +263,17 @@ let
   # because the sandbox's build root is /build, and the absence of that string
   # is what the install check looks for. `-s` rather than BUILD_WITH_STRIP:
   # cmake's strip step would call `zig objcopy`, which cannot strip.
+  #
+  # Each target gets a copy of the tree because txiki's configure step checks
+  # whether its mbedtls and lws patches are applied and then applies them in
+  # place; two configures doing that at once on one tree fail.
   mkRuntime = { name, triple, system, processor, extraCmakeFlags ? [ ], ... }@t: dest: {
     inherit name;
     script = ''
       echo "==> txiki ${version} for ${name} (${triple})"
+      cp -r ${src} "$TMPDIR/txiki-${name}"
+      chmod -R u+w "$TMPDIR/txiki-${name}"
+      cd "$TMPDIR/txiki-${name}"
       flags="-Wno-date-time -ffile-prefix-map=$PWD=txiki.js"
       cmake -S . -B "out/${name}" -G Ninja \
         -DCMAKE_TOOLCHAIN_FILE=${toolchainFile name t} \
@@ -283,13 +290,16 @@ let
 
   # The builds run side by side: most of each one's time is cmake's configure
   # checks, which are serial, and zig's cache is safe to share between them.
-  # Each log is printed whole once its build has finished.
+  # Each log is printed whole once its build has finished, except that failed
+  # ones wait until the end: nix shows only a log's last lines.
   mkRuntimes = { pname, builds, meta, passthru ? { } }: stdenvNoCC.mkDerivation {
     inherit pname version src meta passthru;
     # git because txiki's configure step applies its own mbedtls and lws
     # patches with `git apply`.
     nativeBuildInputs = [ cmake ninja gitMinimal ];
     dontUseCmakeConfigure = true;
+    # Each build copies the source for itself; see mkRuntime.
+    dontUnpack = true;
 
     buildPhase = ''
       runHook preBuild
@@ -305,12 +315,14 @@ let
       failed=
       for entry in "''${pids[@]}"; do
         name=''${entry#*:}
-        status=0
-        wait "''${entry%%:*}" || status=$?
-        cat "$TMPDIR/$name.log"
-        if [ "$status" != 0 ]; then
+        if wait "''${entry%%:*}"; then
+          cat "$TMPDIR/$name.log"
+        else
           failed="$failed $name"
         fi
+      done
+      for name in $failed; do
+        cat "$TMPDIR/$name.log"
       done
       if [ -n "$failed" ]; then
         echo "failed:$failed" >&2
