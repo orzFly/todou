@@ -473,8 +473,26 @@ const optionsOf = (container: HTMLElement) => [
   ...container.querySelectorAll('[role="option"]'),
 ];
 
+/**
+ * A row's words, leaving out what it hides from a reader: `textContent`
+ * would put a project icon's fallback letters ahead of the spelling.
+ */
+const wordsOf = (row: Element | undefined) =>
+  [...(row?.children ?? [])]
+    .filter((part) => !part.hasAttribute("aria-hidden"))
+    .map((part) => part.textContent);
+
 const listboxOf = (container: HTMLElement) =>
   container.querySelector('[role="listbox"]');
+
+/** An image the avatar reads as already loaded, so it draws the `<img>`. */
+class LoadedImage extends EventTarget {
+  complete = true;
+  naturalWidth = 20;
+  crossOrigin: string | null = null;
+  referrerPolicy = "";
+  src = "";
+}
 
 function seedBox(autolinks: Autolink[] = []): QueryClient {
   const client = seedJumpContext(testQueryClient(), autolinks);
@@ -1710,14 +1728,21 @@ describe("SearchBox · qualifier completion", () => {
     expect(input.selectionStart).toBe(2);
   });
 
+  it("draws a project it completes with the project's icon, spelling first (T-743)", async () => {
+    vi.stubGlobal("Image", LoadedImage);
+    const utils = renderBox(seedPools(seedBox()));
+    await typeInto(utils, "mi");
+    await waitFor(() =>
+      expect(rowTexts(utils.container)[0]).toContain("mirror/"),
+    );
+    const [row] = optionsOf(utils.container);
+    expect(
+      row?.querySelector("[data-slot=avatar] img")?.getAttribute("src"),
+    ).toBe("/api/projects/2/icon?v=search-jump");
+    expect(wordsOf(row)).toEqual(["mirror/", "Mirror"]);
+  });
+
   it("offers the project's home first once its name is complete", async () => {
-    class LoadedImage extends EventTarget {
-      complete = true;
-      naturalWidth = 20;
-      crossOrigin: string | null = null;
-      referrerPolicy = "";
-      src = "";
-    }
     vi.stubGlobal("Image", LoadedImage);
     const client = seedPeek(seedPools(seedBox()));
     const utils = renderBox(client);
@@ -2691,8 +2716,8 @@ describe("SearchBox · todou's own rows on QueryBox (T-796)", () => {
     const utils = renderBox(seedPools(seedBox()));
     const input = await typeInto(utils, "m");
     const row = await waitFor(() => {
-      const found = optionsOf(utils.container).find((o) =>
-        o.textContent?.startsWith("M-"),
+      const found = optionsOf(utils.container).find(
+        (o) => wordsOf(o)[0] === "M-",
       );
       expect(found).toBeDefined();
       return found as HTMLElement;

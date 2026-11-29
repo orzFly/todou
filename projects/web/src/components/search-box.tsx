@@ -15,12 +15,7 @@ import { isPlainClick } from "@orz/ui/lib/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { type Label, SEARCH_SCHEMA, type Status } from "@todou/shared";
-import {
-  ArrowRightIcon,
-  ExternalLinkIcon,
-  FolderIcon,
-  SearchIcon,
-} from "lucide-react";
+import { ArrowRightIcon, ExternalLinkIcon, SearchIcon } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import {
   labelsQuery,
@@ -102,6 +97,13 @@ const NO_ICON = <span />;
  * `label-status-rendering.test.ts` holds every pill and chip here to it.
  */
 const IN_ROW = "flex h-4.5 shrink-0 items-center";
+
+/**
+ * The icon column with a project's icon in it, as `QueryBox` sets a person's
+ * avatar there: centred on the column and sized to the line, so the words
+ * start where every other row's do.
+ */
+const ICON_SLOT = "flex w-3.5 shrink-0 justify-center";
 
 /**
  * A value drawn as the rest of the app draws it. A chip or a pill stands in
@@ -612,9 +614,21 @@ export function SearchBox({
     apply: (row) => (row.kind === "project-ref" ? row.apply : null),
     render: (row, option) =>
       row.kind !== "project-ref" ? null : (
+        // In a person's order (T-677): the spelling leads, set like a login,
+        // because it is what is being completed (T-743).
         <button type="button" {...option}>
-          <FolderIcon className={ICON} aria-hidden />
-          <span className="truncate font-mono text-ui-sm">{row.spelling}</span>
+          <span aria-hidden className={ICON_SLOT}>
+            <ProjectIcon
+              project={{
+                slug: row.slug,
+                name: row.name,
+                prefix: row.prefix,
+                icon_url: row.icon_url,
+              }}
+              className="size-4.5"
+            />
+          </span>
+          <span className="shrink-0">{row.spelling}</span>
           <span className="truncate text-muted-foreground text-ui-sm">
             {row.name}
           </span>

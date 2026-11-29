@@ -5,7 +5,11 @@ import type { ReferenceDirectory } from "@todou/shared";
  * bot list holds `ProjectBrief`s, and a prefix is looked up by slug either
  * way.
  */
-export type NamedProject = { slug: string; name: string };
+export type NamedProject = {
+  slug: string;
+  name: string;
+  icon_url?: string | null;
+};
 
 /** A project in the completion pool, with its equivalent spellings ranked. */
 export type ProjectRefOption = {
@@ -23,6 +27,7 @@ export type ProjectRefOption = {
    * because this one names a project, not a card waiting for its number.
    */
   prefix: string | null;
+  icon_url: string | null;
 };
 
 /**
@@ -65,6 +70,7 @@ export function projectSpellings(
         ? [`${(claim as { prefix: string }).prefix}-`, `${project.slug}/`]
         : [`${project.slug}/`],
       prefix: usable ? (claim as { prefix: string }).prefix : null,
+      icon_url: project.icon_url ?? null,
     };
   });
   // `GET /api/projects` has no ORDER BY, so without this the rows would sit

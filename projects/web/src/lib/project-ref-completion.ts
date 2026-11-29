@@ -6,6 +6,8 @@ export type ProjectRefRow = {
   kind: "project-ref";
   slug: string;
   name: string;
+  prefix: string | null;
+  icon_url: string | null;
   spelling: string;
   /** The whole query after taking it, and where the caret lands. */
   apply: { value: string; caret: number };
@@ -67,6 +69,8 @@ export function projectRefCompletions(
       kind: "project-ref",
       slug: project.slug,
       name: project.name,
+      prefix: project.prefix,
+      icon_url: project.icon_url,
       spelling,
       // No trailing space: a prefix is completed to `ACC-` so that a number
       // can be typed straight onto it (T-268).

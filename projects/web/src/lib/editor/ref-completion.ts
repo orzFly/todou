@@ -32,6 +32,11 @@ import {
 import { faceOption, faceOptionClass } from "@/lib/editor/face-completion.tsx";
 import { mentionCompletionSource } from "@/lib/editor/mention-completion.ts";
 import {
+  projectIconOption,
+  projectOptionClass,
+  withProject,
+} from "@/lib/editor/project-completion.tsx";
+import {
   snippetFieldKeys,
   tagCompletionSource,
 } from "@/lib/editor/tag-completion.ts";
@@ -73,20 +78,25 @@ function projectOptions(pool: ProjectRefOption[], typed: string): Completion[] {
         candidate.toLowerCase() !== lower,
     );
     if (spelling === undefined) continue;
-    options.push({
-      label: spelling,
-      detail: project.name,
-      type: "project-ref",
-      apply: (view, _completion, from, to) => {
-        view.dispatch({
-          changes: { from, to, insert: spelling },
-          selection: { anchor: from + spelling.length },
-        });
-        // A project is half a reference. Reopening the panel on the spot is
-        // what carries `mir` Tab `1` through to mirror#1 in one run.
-        startCompletion(view);
-      },
-    });
+    options.push(
+      withProject(
+        {
+          label: spelling,
+          detail: project.name,
+          type: "project-ref",
+          apply: (view, _completion, from, to) => {
+            view.dispatch({
+              changes: { from, to, insert: spelling },
+              selection: { anchor: from + spelling.length },
+            });
+            // A project is half a reference. Reopening the panel on the spot
+            // is what carries `mir` Tab `1` through to mirror#1 in one run.
+            startCompletion(view);
+          },
+        },
+        project,
+      ),
+    );
   }
   return options;
 }
@@ -228,7 +238,10 @@ export function refCompletionSource(
  */
 export function completionWith(
   sources: CompletionSource[],
-  /** Draws avatars on rows that name a person; without it they go bare. */
+  /**
+   * Draws avatars on rows that name a person, and icons on rows that name a
+   * project; without it they go bare.
+   */
   queryClient?: QueryClient,
 ): Extension {
   return [
@@ -239,10 +252,14 @@ export function completionWith(
     autocompletion({
       override: [tagCompletionSource, ...sources],
       optionClass: (completion) =>
-        userOptionClass(completion) || faceOptionClass(completion),
+        userOptionClass(completion) ||
+        projectOptionClass(completion) ||
+        faceOptionClass(completion),
       addToOptions: [
         faceOption(),
-        ...(queryClient === undefined ? [] : [userAvatarOption(queryClient)]),
+        ...(queryClient === undefined
+          ? []
+          : [userAvatarOption(queryClient), projectIconOption(queryClient)]),
       ],
     }),
     spaceAfterAccept,
@@ -314,22 +331,26 @@ export const completionTheme = EditorView.theme({
     whiteSpace: "nowrap",
   },
   ".cm-completionMatchedText": { textDecoration: "none", fontWeight: "600" },
-  // A person's row is drawn like every user picker's (T-677): the avatar
-  // takes the icon's place, and the login is set like a name, not like code.
-  // Named in full: CodeMirror's base theme sets the list's font and its rows'
-  // 1px padding through `.cm-tooltip.cm-tooltip-autocomplete > ul`, which
-  // outranks a shorter selector. The row is held to PICKER_ROW's 30px and
-  // padding: at the panel's own 22px, the 20px avatar touched both edges and
-  // its badge hung into the next row.
-  ".cm-tooltip.cm-tooltip-autocomplete > ul > li.cm-completion-user": {
-    alignItems: "center",
-    gap: "0.5rem",
-    minHeight: "1.875rem",
-    padding: "0.25rem 0.5rem",
-    fontFamily: "var(--font-sans)",
-    fontSize: "0.875rem",
-  },
-  ".cm-completion-user .cm-completionIcon": { display: "none" },
+  // A person's row is drawn like every user picker's (T-677), and a project's
+  // like every project chooser's (T-743): the avatar or the project's icon
+  // takes the icon's place, and the login or the spelling is set like a name,
+  // not like code. Named in full: CodeMirror's base theme sets the list's
+  // font and its rows' 1px padding through
+  // `.cm-tooltip.cm-tooltip-autocomplete > ul`, which outranks a shorter
+  // selector. The row is held to PICKER_ROW's 30px and padding: at the
+  // panel's own 22px, the 20px avatar touched both edges and its badge hung
+  // into the next row.
+  ".cm-tooltip.cm-tooltip-autocomplete > ul > li.cm-completion-user, .cm-tooltip.cm-tooltip-autocomplete > ul > li.cm-completion-project":
+    {
+      alignItems: "center",
+      gap: "0.5rem",
+      minHeight: "1.875rem",
+      padding: "0.25rem 0.5rem",
+      fontFamily: "var(--font-sans)",
+      fontSize: "0.875rem",
+    },
+  ".cm-completion-user .cm-completionIcon, .cm-completion-project .cm-completionIcon":
+    { display: "none" },
   // A status or a label is drawn like every picker's row (T-739): the face
   // shows the name, so neither the icon nor the label text is printed.
   ".cm-tooltip.cm-tooltip-autocomplete > ul > li.cm-completion-face": {
@@ -341,13 +362,15 @@ export const completionTheme = EditorView.theme({
   ".cm-completion-face .cm-completionIcon, .cm-completion-face .cm-completionLabel":
     { display: "none" },
   ".cm-completionFace": { display: "inline-flex", minWidth: "0" },
-  ".cm-completion-user .cm-completionLabel": { fontFamily: "inherit" },
+  ".cm-completion-user .cm-completionLabel, .cm-completion-project .cm-completionLabel":
+    { fontFamily: "inherit" },
   // AVATAR_SLOT's width, room for the badge's overhang.
   ".cm-completionAvatar": {
     display: "inline-flex",
     flex: "none",
     width: "1.625rem",
   },
+  ".cm-completionProjectIcon": { display: "inline-flex", flex: "none" },
   ".cm-completionIcon": { width: "1em", paddingRight: "0", opacity: "1" },
   ".cm-completionIcon-issue-open::after": {
     content: "'○'",
@@ -368,9 +391,5 @@ export const completionTheme = EditorView.theme({
   ".cm-completionIcon-tag::after": {
     content: "'<'",
     color: "var(--primary)",
-  },
-  ".cm-completionIcon-project-ref::after": {
-    content: "'◇'",
-    color: "var(--muted-foreground)",
   },
 });

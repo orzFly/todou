@@ -607,15 +607,22 @@ describe("one status picker, one row height (T-739)", () => {
     ).toEqual([]);
   });
 
-  it("holds the editor's status, label and person rows to the same 30px", () => {
+  it("holds the editor's status, label, person and project rows to the same 30px", () => {
     // CodeMirror's panel cannot take a class string, so its theme spells the
     // row out; this pins the spelling to PICKER_ROW's height.
     const theme = readFileSync(
       join(SRC, "lib/editor/ref-completion.ts"),
       "utf8",
     );
-    for (const row of ["cm-completion-face", "cm-completion-user"]) {
-      const block = theme.match(new RegExp(`li\\.${row}": \\{([^}]*)\\}`))?.[1];
+    for (const row of [
+      "cm-completion-face",
+      "cm-completion-user",
+      "cm-completion-project",
+    ]) {
+      // The rule may name several rows; its block is the first after them.
+      const block = theme.match(
+        new RegExp(`li\\.${row}\\b[^"]*":\\s*\\{([^}]*)\\}`),
+      )?.[1];
       expect(block, row).toMatch(/minHeight: "1\.875rem"/);
       expect(block, row).toMatch(/padding: "0\.25rem 0\.5rem"/);
     }

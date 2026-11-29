@@ -4,6 +4,7 @@ import {
 } from "@codemirror/autocomplete";
 import { EditorState } from "@codemirror/state";
 import { QueryClient } from "@tanstack/react-query";
+import { act } from "@testing-library/react";
 import type {
   IssueListItem,
   IssueListPage,
@@ -27,6 +28,10 @@ import {
   type ResolvedIssueRef,
 } from "../src/api/search-refs.ts";
 import { inCodeContext } from "../src/lib/editor/code-context.ts";
+import {
+  projectIconOption,
+  projectOptionClass,
+} from "../src/lib/editor/project-completion.tsx";
 import { refCompletionSource } from "../src/lib/editor/ref-completion.ts";
 import {
   projectTriggerAt,
@@ -524,6 +529,25 @@ describe("refCompletionSource", () => {
     it("offers nothing against a word after a hyphen", async () => {
       const client = seededClient();
       expect(await completeAt(client, "todou", "see about-mir")).toBeNull();
+    });
+
+    it("draws the project's icon on its row and on no card's (T-743)", async () => {
+      const client = seededClient({ pages: { mirror: [item(7, "Theirs")] } });
+      const icon = projectIconOption(client);
+      const project = (await completeAt(client, "todou", "see acc"))
+        ?.options[0];
+      if (project === undefined) throw new Error("expected a project row");
+      expect(projectOptionClass(project)).toBe("cm-completion-project");
+      const host = icon.render(project) as HTMLElement;
+      await act(async () => {});
+      // No icon uploaded, so the fallback: the REF the row is spelling.
+      expect(host.querySelector("[data-slot=avatar]")?.textContent).toBe("ACC");
+
+      const card = (await completeAt(client, "todou", "see mirror/"))
+        ?.options[0];
+      if (card === undefined) throw new Error("expected a card row");
+      expect(projectOptionClass(card)).toBe("");
+      expect(icon.render(card)).toBeNull();
     });
   });
 });
