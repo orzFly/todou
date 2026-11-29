@@ -738,10 +738,13 @@ describe("the spec page's own moves", () => {
     openWithTheMouse(await screen.findByRole("link", { name: "a.md" }));
     await landedOn("/projects/demo/issues/11/spec");
 
+    // The rail draws skeleton rows until the baseline's files arrive, and
+    // this fixture's card page never fetches v2's (its timeline holds no
+    // push), so the rail is on screen before its rows are (T-851).
     fireEvent.click(
-      within(
+      await within(
         await screen.findByRole("navigation", { name: "Files" }),
-      ).getByRole("treeitem", { name: /^b\.md/ }),
+      ).findByRole("treeitem", { name: /^b\.md/ }),
     );
     await waitFor(() =>
       expect(router.state.location.search).toMatchObject({ file: "b.md" }),
