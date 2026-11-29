@@ -218,7 +218,7 @@ describe("GroupedIssueList", () => {
 
     // The loaded row must stay visible; hiding the group would turn this
     // append failure into the separate cold-load behavior.
-    expect(await view.findByText(/Could not load more/)).toBeTruthy();
+    expect(await view.findByText(/Couldn't load more/)).toBeTruthy();
     expect(view.getByText("ship one")).toBeTruthy();
     expect(view.queryByText("Load more")).toBeNull();
     expect(view.queryByText("1 more")).toBeNull();

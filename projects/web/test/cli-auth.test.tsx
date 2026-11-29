@@ -673,7 +673,7 @@ describe("CliAuthPage read failures", () => {
         await page.client.refetchQueries({ queryKey: agentsQuery.queryKey });
       });
       const notice = await view.findByText(/Couldn't refresh your agents/);
-      expect(notice.textContent).toContain("agents offline");
+      expect(notice.title).toBe("agents offline");
       expect(notice.closest('[role="status"]')?.className).toContain(
         "text-warning",
       );
@@ -682,7 +682,7 @@ describe("CliAuthPage read failures", () => {
         view.getByRole("radio", { name: "Agent 7 @bot-one" }),
       ).toBeTruthy();
       expect(
-        view.queryByText(/Couldn't refresh this request|Could not load/),
+        view.queryByText(/Couldn't refresh this request|Couldn't load/),
       ).toBeNull();
       expect(view.queryByText(/expired/i)).toBeNull();
 
@@ -758,7 +758,7 @@ describe("CliAuthPage read failures", () => {
       expect(
         view.getByRole("radio", { name: "Agent 7 @bot-one" }),
       ).toBeTruthy();
-      expect(view.queryByText(/Couldn't refresh|Could not load/)).toBeNull();
+      expect(view.queryByText(/Couldn't refresh|Couldn't load/)).toBeNull();
       expect(view.queryByText(/expired/i)).toBeNull();
     });
   });
@@ -779,14 +779,14 @@ describe("CliAuthPage read failures", () => {
       await page.client.refetchQueries({ queryKey: requestKey });
     });
     const notice = await view.findByText(/Couldn't refresh this request/);
-    expect(notice.textContent).toContain("request offline");
+    expect(notice.title).toBe("request offline");
     expect(notice.closest('[role="status"]')?.className).toContain(
       "text-warning",
     );
     expect(view.getByText("AB3D-EFGH")).toBeTruthy();
     expect(view.getByText("cli @ bot-one")).toBeTruthy();
     expect(
-      view.queryByText(/Couldn't refresh your agents|Could not load/),
+      view.queryByText(/Couldn't refresh your agents|Couldn't load/),
     ).toBeNull();
     expect(view.queryByText(/expired/i)).toBeNull();
 
@@ -868,7 +868,7 @@ describe("CliAuthPage read failures", () => {
       expect(view.queryByText("AB3D-EFGH")).toBeNull();
       expect(view.queryByText("cli @ bot-one")).toBeNull();
       expect(view.queryByRole("button", { name: "Authorize" })).toBeNull();
-      expect(view.queryByText(/Couldn't refresh|Could not load/)).toBeNull();
+      expect(view.queryByText(/Couldn't refresh|Couldn't load/)).toBeNull();
     },
   );
 });

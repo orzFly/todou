@@ -1137,8 +1137,8 @@ describe("timeline load failure (T-376)", FILL_CASE, () => {
     );
 
     fireEvent.click(view.getByRole("button", { name: "Load more" }));
-    await view.findByText(
-      /Couldn't refresh the timeline \(expanded head gone\)/,
+    expect((await view.findByText(/Couldn't refresh the timeline/)).title).toBe(
+      "expanded head gone",
     );
     expect(view.queryByText("c100")).toBeNull();
     expect(view.getByText("c1")).toBeTruthy();

@@ -14,9 +14,10 @@ import { describe, expect, it } from "vitest";
  * `vitest related` never lists it: run it on purpose after touching `src/`.
  *
  * What it cannot see: a load failure worded around some other verb (the
- * search page's "Search failed" was one), and strings inside @orz packages —
- * `LoadMoreFailure` still says "Could not load more" (orzui UI-353). Failed
- * actions, toasts mostly, are T-859's and not held to this.
+ * search page's "Search failed" was one), and strings inside @orz packages,
+ * which the screen tests pin where todou shows them — the pagination tests
+ * hold `LoadMoreFailure` to "Couldn't load more.". Failed actions, toasts
+ * mostly, are T-859's and not held to this.
  */
 const SRC = resolve(process.cwd(), "src");
 const OTHER_VERB = /\b(?:Could not|Failed to|Unable to) (?:load|reach)\b/;

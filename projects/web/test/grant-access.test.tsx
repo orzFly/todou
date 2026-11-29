@@ -664,7 +664,7 @@ describe("GrantAccessPage · saved core data", () => {
       await client.refetchQueries({ queryKey: projectsQuery.queryKey });
     });
     const notice = await screen.findByText(/Couldn't refresh your projects/);
-    expect(notice.textContent).toContain("projects unavailable");
+    expect(notice.title).toBe("projects unavailable");
     expect(screen.getByText("Mine")).toBeTruthy();
     expect(screen.getByRole("checkbox", { name: "include mine" })).toBeTruthy();
     expect(screen.queryByText(/Couldn't load your projects/)).toBeNull();

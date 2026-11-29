@@ -1238,8 +1238,8 @@ describe("question landing through the real issue route", () => {
     const scroll = scrolling();
     const view = renderAt();
 
-    await view.findByText(
-      /Couldn't refresh the timeline \(middle page unavailable\)/,
+    expect((await view.findByText(/Couldn't refresh the timeline/)).title).toBe(
+      "middle page unavailable",
     );
     expect(view.queryByText(UNAVAILABLE)).toBeNull();
     expect(view.queryByText(LOCATE_FAILURE)).toBeNull();

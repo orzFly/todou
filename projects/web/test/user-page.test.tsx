@@ -368,9 +368,8 @@ describe("UserProfilePage · saved data policy (T-415)", () => {
     await act(async () => {
       await client.refetchQueries({ queryKey: userQuery("alice").queryKey });
     });
-    const warning = await view.findByText(
-      /Couldn't refresh this user \(offline\)/,
-    );
+    const warning = await view.findByText(/Couldn't refresh this user/);
+    expect(warning.title).toBe("offline");
     expect(view.getByText("Alice Potato")).toBeTruthy();
     get.mockResolvedValue({ ...alice, display_name: "Alice Online" });
     const warningRow = warning.closest('[role="status"]');

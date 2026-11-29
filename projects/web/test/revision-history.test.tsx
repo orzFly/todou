@@ -321,7 +321,7 @@ describe("RevisionHistory · warm-cache refresh failure", () => {
     const notice = await within(popover).findByText(
       /Couldn't refresh .*history/,
     );
-    expect(notice.textContent).toContain("HTTP 500");
+    expect(notice.title).toBe("HTTP 500");
     const status = notice.closest('[role="status"]') as HTMLElement;
     expect(status.className).toContain("text-ui-sm");
     expect(within(status).getByRole("button", { name: "Retry" })).toBeTruthy();
@@ -376,7 +376,7 @@ describe("RevisionHistory · refresh edge cases", () => {
     expect(within(popover).queryByText("Couldn't load history.")).toBeNull();
     const status = within(popover).getByRole("status");
     expect(status.textContent).toContain("Couldn't refresh");
-    expect(status.textContent).toContain("HTTP 500");
+    expect(within(status).getByTitle("HTTP 500")).toBeTruthy();
     expect(status.className).toContain("text-ui-sm");
     expect(within(status).getByRole("button", { name: "Retry" })).toBeTruthy();
     expect(client.getQueryData(queryKey)).toEqual({ items: [] });
@@ -516,7 +516,7 @@ describe("RevisionHistory · refresh edge cases", () => {
     expect(
       within(popover).queryByRole("button", { name: /Editor/ }),
     ).toBeNull();
-    expect(notice.textContent).toContain("HTTP 500");
+    expect(within(notice).getByTitle("HTTP 500")).toBeTruthy();
 
     await act(async () => {
       resolveRetry({ items: [updated] });

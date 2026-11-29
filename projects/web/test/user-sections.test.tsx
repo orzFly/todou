@@ -422,9 +422,8 @@ describe("UserIssuesSection (T-374)", () => {
     fireEvent.click(view.getByRole("button", { name: "Load more" }));
 
     // A pagination error must not hide the first page that already loaded.
-    expect(
-      await view.findByText("Could not load more: page unavailable"),
-    ).toBeTruthy();
+    const failure = await view.findByText("Couldn't load more.");
+    expect(failure.getAttribute("title")).toBe("page unavailable");
     expect(view.getByText("T-12")).toBeTruthy();
     expect(view.queryByRole("button", { name: "Load more" })).toBeNull();
   });
@@ -480,8 +479,9 @@ describe("UserIssuesSection (T-374)", () => {
         view
           .getByRole("heading", { name: "Their cards" })
           .closest("section")
-          ?.querySelector('[role="status"]')?.textContent,
-      ).toContain("cards refresh failed"),
+          ?.querySelector('[role="status"] [title]')
+          ?.getAttribute("title"),
+      ).toBe("cards refresh failed"),
     );
 
     const section = view
@@ -491,11 +491,9 @@ describe("UserIssuesSection (T-374)", () => {
     const cards = within(section as HTMLElement);
     expectVisible(cards.getByText("First cached card"));
     expectVisible(cards.getByText("Appended cached card"));
-    expect(
-      await cards.findByText(
-        /Couldn't refresh these cards \(cards refresh failed\)/,
-      ),
-    ).toBeTruthy();
+    expect((await cards.findByText(/Couldn't refresh these cards/)).title).toBe(
+      "cards refresh failed",
+    );
     expect(cards.getByRole("button", { name: "Retry" })).toBeTruthy();
   });
 });
@@ -566,8 +564,9 @@ describe("UserProjectsSection (T-374)", () => {
         view
           .getByRole("heading", { name: "Their projects" })
           .closest("section")
-          ?.querySelector('[role="status"]')?.textContent,
-      ).toContain("projects refresh failed"),
+          ?.querySelector('[role="status"] [title]')
+          ?.getAttribute("title"),
+      ).toBe("projects refresh failed"),
     );
 
     const section = view
@@ -578,10 +577,8 @@ describe("UserProjectsSection (T-374)", () => {
     expectVisible(memberships.getByText("Todou Workspace"));
     expectVisible(memberships.getByText("admin"));
     expect(
-      await memberships.findByText(
-        /Couldn't refresh these projects \(projects refresh failed\)/,
-      ),
-    ).toBeTruthy();
+      (await memberships.findByText(/Couldn't refresh these projects/)).title,
+    ).toBe("projects refresh failed");
     expect(memberships.getByRole("button", { name: "Retry" })).toBeTruthy();
   });
 });
@@ -654,14 +651,12 @@ describe("User profile section failures (T-420)", () => {
         .getByRole("heading", { name: "Their projects" })
         .closest("section") as HTMLElement,
     );
+    expect((await cards.findByText(/Couldn't refresh these cards/)).title).toBe(
+      "cards 500",
+    );
     expect(
-      await cards.findByText(/Couldn't refresh these cards \(cards 500\)/),
-    ).toBeTruthy();
-    expect(
-      await memberships.findByText(
-        /Couldn't refresh these projects \(projects 500\)/,
-      ),
-    ).toBeTruthy();
+      (await memberships.findByText(/Couldn't refresh these projects/)).title,
+    ).toBe("projects 500");
     expect(view.getAllByRole("status")).toHaveLength(2);
     expect(cards.getByText("Saved cross-section card")).toBeTruthy();
     expect(memberships.getByText("Saved Workspace")).toBeTruthy();
@@ -673,7 +668,9 @@ describe("User profile section failures (T-420)", () => {
     await waitFor(() => expect(memberships.queryByRole("status")).toBeNull());
     expect(memberships.queryByText("Saved Workspace")).toBeNull();
     expect(cards.getByText("Saved cross-section card")).toBeTruthy();
-    expect(cards.getByRole("status").textContent).toContain("cards 500");
+    expect(
+      within(cards.getByRole("status")).getByTitle("cards 500"),
+    ).toBeTruthy();
     expect(client.getQueryData(cardsKey)).toEqual(cachedCards);
     expect(client.getQueryData(projectsKey)).toEqual(recoveredProjects);
     expect(listIssues).toHaveBeenNthCalledWith(1, "alice", {
@@ -807,16 +804,12 @@ describe("User profile section failures (T-420)", () => {
     expect(
       memberships.getByText("No projects you are both in 🥔"),
     ).toBeTruthy();
+    expect((await cards.findByText(/Couldn't refresh these cards/)).title).toBe(
+      "empty cards 500",
+    );
     expect(
-      await cards.findByText(
-        /Couldn't refresh these cards \(empty cards 500\)/,
-      ),
-    ).toBeTruthy();
-    expect(
-      await memberships.findByText(
-        /Couldn't refresh these projects \(empty projects 500\)/,
-      ),
-    ).toBeTruthy();
+      (await memberships.findByText(/Couldn't refresh these projects/)).title,
+    ).toBe("empty projects 500");
     expect(cards.queryByText("Couldn't load these cards")).toBeNull();
     expect(memberships.queryByText("Couldn't load these projects")).toBeNull();
     expect(client.getQueryData(cardsKey)).toEqual(page([]));

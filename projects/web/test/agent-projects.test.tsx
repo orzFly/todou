@@ -346,7 +346,9 @@ describe("agent projects column (T-227)", () => {
     expectVisible(otherRow.getByText("Alpha"));
     const notice = await tableSurface.findByRole("status");
     expect(notice.textContent).toMatch(/Couldn't refresh.*projects/i);
-    expect(notice.textContent).toContain("memberships temporarily unavailable");
+    expect(
+      within(notice).getByTitle("memberships temporarily unavailable"),
+    ).toBeTruthy();
     expect(tableSurface.getAllByRole("status")).toHaveLength(1);
     expect(tableSurface.getAllByRole("button", { name: "Retry" })).toHaveLength(
       1,
@@ -400,7 +402,9 @@ describe("agent projects column (T-227)", () => {
       dialog.getByRole("combobox", { name: "Role in Alpha" }).textContent,
     ).toContain("writer");
     const notice = await dialog.findByRole("status");
-    expect(notice.textContent).toContain("memberships temporarily unavailable");
+    expect(
+      within(notice).getByTitle("memberships temporarily unavailable"),
+    ).toBeTruthy();
     expect(dialog.getByRole("button", { name: "Retry" })).toBeTruthy();
   });
 
@@ -590,9 +594,9 @@ describe("agent projects column (T-227)", () => {
     expect(probeRow.getByText("Not in any project")).toBeTruthy();
     expect(otherRow.getByText("Not in any project")).toBeTruthy();
     const notice = await table.findByRole("status");
-    expect(notice.textContent).toContain(
-      "empty catalog temporarily unavailable",
-    );
+    expect(
+      within(notice).getByTitle("empty catalog temporarily unavailable"),
+    ).toBeTruthy();
     expect(table.getAllByRole("status")).toHaveLength(1);
     expect(table.getAllByRole("button", { name: "Retry" })).toHaveLength(1);
   });

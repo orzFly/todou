@@ -1286,7 +1286,7 @@ describe("a page that fails during the replay", () => {
       () => view.queryByRole("button", { name: "Retry" }) !== null,
     );
 
-    expect(view.getByText(/Could not load more/)).toBeTruthy();
+    expect(view.getByText(/Couldn't load more/)).toBeTruthy();
     expect(view.getByRole("button", { name: "Retry" })).toBeTruthy();
     // The reader asked for nothing and did nothing: what they had read to is
     // still owed, so a retry — or a reload — can still deliver it.
@@ -1302,7 +1302,7 @@ describe("a page that fails during the replay", () => {
     await settleUntil(
       () => view.queryByRole("button", { name: "Retry" }) !== null,
     );
-    expect(view.getByText(/Could not load more/)).toBeTruthy();
+    expect(view.getByText(/Couldn't load more/)).toBeTruthy();
 
     server.failing.delete("c1");
     fireEvent.click(view.getByRole("button", { name: "Retry" }));

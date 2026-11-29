@@ -496,9 +496,12 @@ describe("agent tokens section · refresh failure", () => {
       await client.refetchQueries({ queryKey, exact: true });
     });
     await waitFor(() =>
-      expect(within(dialog).queryByRole("status")?.textContent).toContain(
-        "token refresh unavailable",
-      ),
+      expect(
+        within(dialog)
+          .queryByRole("status")
+          ?.querySelector("[title]")
+          ?.getAttribute("title"),
+      ).toBe("token refresh unavailable"),
     );
 
     expectVisible(within(dialog).getByRole("cell", { name: token.name }));
@@ -532,7 +535,7 @@ describe("agent tokens section · refresh failure", () => {
     });
     const notice = await within(dialog).findByRole("status");
     expect(notice.textContent).toContain("Couldn't refresh");
-    expect(notice.textContent).toContain("empty list refresh failed");
+    expect(within(notice).getByTitle("empty list refresh failed")).toBeTruthy();
     expect(within(dialog).getByText("No active tokens")).toBeTruthy();
     expect(within(notice).getByRole("button", { name: "Retry" })).toBeTruthy();
     expect(list.mock.calls).toEqual([[PROBE.id], [PROBE.id]]);
@@ -633,7 +636,7 @@ describe("agent tokens section · refresh failure", () => {
       await client.refetchQueries({ queryKey, exact: true });
     });
     const notice = await within(dialog).findByRole("status");
-    expect(notice.textContent).toContain("token refresh unavailable");
+    expect(within(notice).getByTitle("token refresh unavailable")).toBeTruthy();
     const retry = within(notice).getByRole("button", { name: "Retry" });
 
     fireEvent.click(retry);
@@ -644,9 +647,11 @@ describe("agent tokens section · refresh failure", () => {
     expect(
       within(dialog).getByRole("cell", { name: `${AUTOMATION.prefix}…` }),
     ).toBeTruthy();
-    expect(within(dialog).getByRole("status").textContent).toContain(
-      "token refresh unavailable",
-    );
+    expect(
+      within(within(dialog).getByRole("status")).getByTitle(
+        "token refresh unavailable",
+      ),
+    ).toBeTruthy();
     expect(list.mock.calls).toEqual([[PROBE.id], [PROBE.id], [PROBE.id]]);
 
     await act(async () => {
@@ -718,8 +723,10 @@ describe("agent tokens section · identity and one-time secret", () => {
       });
     });
     expect(
-      (await within(probeDialog).findByRole("status")).textContent,
-    ).toContain("probe refresh failed");
+      within(await within(probeDialog).findByRole("status")).getByTitle(
+        "probe refresh failed",
+      ),
+    ).toBeTruthy();
 
     fireEvent.click(
       screen.getByRole("button", { name: "Switch agent", hidden: true }),

@@ -212,9 +212,9 @@ describe("a board column loads more at its foot (T-813)", () => {
     board.server.failOn = "c100";
     fireEvent.click(board.loadMore() as HTMLElement);
     const failure = await within(board.column()).findByText(
-      "Could not load more: page refused",
+      "Couldn't load more.",
     );
-    expect(failure).toBeTruthy();
+    expect(failure.getAttribute("title")).toBe("page refused");
     const retry = within(board.column()).getByRole("button", {
       name: /retry/i,
     });
@@ -226,9 +226,7 @@ describe("a board column loads more at its foot (T-813)", () => {
     board.server.failOn = undefined;
     fireEvent.click(retry);
     await waitFor(() => expect(board.cards()).toBe(200));
-    expect(
-      within(board.column()).queryByText(/Could not load more/),
-    ).toBeNull();
+    expect(within(board.column()).queryByText(/Couldn't load more/)).toBeNull();
   });
 
   it("offers nothing when the counts say every card is already here", async () => {

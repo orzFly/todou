@@ -173,7 +173,7 @@ describe("issue list Load More pagination state", () => {
 
     // The retained row matters: this must be an append failure, not a cold
     // failure that replaces the content already on screen.
-    expect(await view.findByText(/Could not load more/)).toBeTruthy();
+    expect(await view.findByText(/Couldn't load more/)).toBeTruthy();
     expect(view.getByText("first")).toBeTruthy();
     expect(view.queryByText("Load more")).toBeNull();
   });
@@ -216,12 +216,12 @@ describe("issue list Load More pagination state", () => {
     );
 
     fireEvent.click(await view.findByText("Load more"));
-    expect(await view.findByText(/Could not load more/)).toBeTruthy();
+    expect(await view.findByText(/Couldn't load more/)).toBeTruthy();
 
     failing = false;
     fireEvent.click(view.getByRole("button", { name: "Retry" }));
     expect(await view.findByText("second")).toBeTruthy();
-    expect(view.queryByText(/Could not load more/)).toBeNull();
+    expect(view.queryByText(/Couldn't load more/)).toBeNull();
     expect(view.getByRole("button", { name: "Load more" })).toBeTruthy();
   });
 
@@ -408,12 +408,12 @@ describe("issue list Load More pagination state", () => {
 
     const view = renderWithProviders(<Harness />);
     fireEvent.click(await view.findByText("Load more"));
-    expect(await view.findByText(/Could not load more/)).toBeTruthy();
+    expect(await view.findByText(/Couldn't load more/)).toBeTruthy();
 
     fireEvent.click(view.getByText("switch to open"));
     await view.findByText("open one");
     await waitFor(() =>
-      expect(view.queryByText(/Could not load more/)).toBeNull(),
+      expect(view.queryByText(/Couldn't load more/)).toBeNull(),
     );
     expect(view.getByRole("button", { name: "Load more" })).toBeTruthy();
   });
