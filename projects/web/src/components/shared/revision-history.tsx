@@ -162,8 +162,12 @@ function KeyedRevisionHistory({
                               nameClassName="font-medium text-foreground"
                               link={false}
                             />
+                            {/* The row is already the button; a session's
+                                badge drawn as its own copy button would be a
+                                button inside a button (T-870). */}
                             <AgentContextBadge
                               context={revision.agent_context}
+                              interactive={false}
                               className="shrink self-center"
                             />
                             <Timestamp

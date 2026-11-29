@@ -8,6 +8,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import type { Revision } from "@todou/shared";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -118,7 +119,7 @@ type HistoryEntry = (typeof historyEntries)[number];
 
 function renderHistory(
   entry: HistoryEntry = historyEntries[0],
-  items = [revision],
+  items: Revision[] = [revision],
 ) {
   const client = testQueryClient();
   const fetchRevisions = vi.fn().mockResolvedValue({ items });
@@ -653,6 +654,34 @@ describe("the revision list's actor chip stays unlinked (T-391)", () => {
     // The name is the other half: a row that rendered no chip would satisfy
     // the line above on its own.
     expect(row.textContent).toContain("User");
+  });
+});
+
+describe("an agent's badge in a revision row is no button of its own (T-870)", () => {
+  it("draws a session's badge inside the row, and a click on it opens the diff", async () => {
+    renderHistory(historyEntries[0], [
+      {
+        ...revision,
+        agent_context: {
+          agent: "claude-code",
+          model: "claude-fable-5",
+          session_id: "sess-123",
+        },
+      },
+    ]);
+    fireEvent.click(await screen.findByText("(edited)"));
+    const popover = await screen.findByRole("dialog", { name: "" });
+    const row = await within(popover).findByRole("button", { name: /User/ });
+
+    // A badge that was not drawn at all would satisfy the nesting check on
+    // its own; the model name is what proves it is still in the row.
+    const badge = within(row).getByTestId("agent-context-badge");
+    expect(badge.textContent).toBe("claude-fable-5");
+    expect(row.querySelector("button, [role='button']")).toBeNull();
+
+    // A badge that kept a click handler of its own would swallow this.
+    fireEvent.click(badge);
+    await screen.findByRole("dialog", { name: "Edit history — comment" });
   });
 });
 
