@@ -201,4 +201,25 @@ describe("the metadata browse table", () => {
     );
     expect(nsHead?.className).not.toContain("border-t");
   });
+
+  it("draws the namespace's delete at the size of a key's delete (T-764)", async () => {
+    // Falsifies by: the namespace delete was a `sm` text-size button with a
+    // 14px icon written at the call site, over key deletes that are
+    // `icon-xs` with the 12px the button gives. The icon size follows the
+    // button's `data-size`, so the two have to carry the same one and
+    // neither may write its own.
+    const container = await mount([entry()], true);
+    const ns = within(container).getByRole("button", {
+      name: "Delete namespace ns",
+    });
+    const key = within(container).getByRole("button", {
+      name: "Delete ns/key",
+    });
+    expect(ns.dataset.size).toBe(key.dataset.size);
+    for (const button of [ns, key]) {
+      expect(button.querySelector("svg")?.getAttribute("class")).not.toMatch(
+        /(^|\s)size-/,
+      );
+    }
+  });
 });

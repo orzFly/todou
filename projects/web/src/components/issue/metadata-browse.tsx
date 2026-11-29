@@ -114,7 +114,7 @@ export function MetadataBrowse({
                   {group.entries.length === 1 ? "key" : "keys"}
                 </span>
                 {canWrite && (
-                  <span className="float-right flex gap-1">
+                  <span className="float-right flex items-center gap-1">
                     <Button
                       size="sm"
                       variant="ghost"
@@ -123,13 +123,15 @@ export function MetadataBrowse({
                     >
                       <PlusIcon className="size-3.5" /> key
                     </Button>
+                    {/* Sized as the key rows' delete under it, not as the
+                        text button beside it (T-764). */}
                     <Button
-                      size="sm"
+                      size="icon-xs"
                       variant="ghost"
                       onClick={() => setConfirmingNs(group.namespace)}
                       aria-label={`Delete namespace ${group.namespace}`}
                     >
-                      <Trash2Icon className="size-3.5" />
+                      <Trash2Icon />
                     </Button>
                   </span>
                 )}
