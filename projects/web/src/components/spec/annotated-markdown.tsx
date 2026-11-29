@@ -1340,7 +1340,7 @@ function StageButton({
       onMouseDown={(e) => e.preventDefault()}
       onClick={onStage}
     >
-      <MessageSquarePlusIcon className="size-4" />
+      <MessageSquarePlusIcon />
       Comment{" "}
       {formatAnchorRange({
         line_start: anchor.lineStart,

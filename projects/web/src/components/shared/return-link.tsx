@@ -338,7 +338,7 @@ export function SpecEmptyReturnButton({
         params={{ slug, number: String(number) }}
         state={state}
       >
-        <ArrowLeftIcon className="size-4" />
+        <ArrowLeftIcon />
         Back to <span className="font-mono">{formatRef(prefix, number)}</span>
       </Link>
     </Button>

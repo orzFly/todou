@@ -636,7 +636,7 @@ export function Timeline({
                 setNewBelow(false);
               }}
             >
-              <ArrowDownIcon className="size-4" /> New messages
+              <ArrowDownIcon /> New messages
             </Button>
           </div>
         )}

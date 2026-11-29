@@ -942,7 +942,7 @@ export function Composer({
               size="sm"
               disabled={uploading || running || broken.length > 0}
             >
-              <SendIcon className="size-4" /> {label}
+              <SendIcon /> {label}
             </Button>
           </div>
         )}
