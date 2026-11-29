@@ -100,7 +100,7 @@ function samplerSource(fault) {
         loadingVisible:
           !!document.querySelector('.animate-pulse,[data-slot="skeleton"]') ||
           !todoColumn ||
-          todoColumn.querySelectorAll('a[href*="/issues/"]').length < 15,
+          todoColumn.querySelectorAll('a[href*="/issues/"]').length === 0,
         columns: {},
       };
       for (const column of columns) {
@@ -368,13 +368,17 @@ async function runPass({ browser, stack, fixture, fault, label }) {
       () => {
         const columns = document.querySelectorAll('[data-testid^="column-"]');
         const todo = document.querySelector('[data-testid="column-Todo"]');
+        // A column draws only the cards near its viewport (T-840), so the
+        // fifteen are read off its header and the cards only have to be there.
+        const header = todo?.querySelector("h2")?.parentElement?.textContent;
         return (
           columns.length === 8 &&
-          todo?.querySelectorAll('a[href*="/issues/"]').length === 15 &&
+          header?.endsWith("15") === true &&
+          todo.querySelectorAll('a[href*="/issues/"]').length > 0 &&
           !!todo.querySelector(".os-scrollbar-vertical")
         );
       },
-      "eight board columns, fifteen Todo cards, and scrollbar",
+      "eight board columns, Todo counting fifteen cards, and scrollbar",
     );
 
     await evaluate(page, () => window.__boardSmoke.setPhase("initial-reveal"));
