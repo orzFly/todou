@@ -115,6 +115,10 @@ function maxScrollOf(element: HTMLElement | null, axis: "x" | "y"): number {
  * writing 0 into it is the failure the card names, a position "restored" onto
  * a skeleton. A region that has its rows and still cannot scroll is simply
  * shorter than it was, and the clamp below is the right answer for it.
+ *
+ * It also means the placement is provisional (T-840): the anchor came from
+ * `locate`'s estimate, which the scroll draws so the next attempt can measure
+ * the element itself, or rows the region has drawn are not sized yet.
  */
 function applyArea(
   area: ScrollArea,
@@ -138,11 +142,16 @@ function applyArea(
   const start = originOf(area, element);
   const current = scrollOf(element);
   const here = axis === "x" ? current.x : current.y;
+  let estimated = false;
   const to = locateRegion(
     { y: wanted, candidates: remembered.candidates },
     (id) => {
       const row = rows.get(id);
-      if (row === undefined) return undefined;
+      if (row === undefined) {
+        const at = area.locate?.(id);
+        if (at !== undefined) estimated = true;
+        return at;
+      }
       // Back into the region's own scroll coordinates: where this row would
       // sit if the region were scrolled to its origin.
       return leading(row.element.getBoundingClientRect(), axis) - start + here;
@@ -151,11 +160,12 @@ function applyArea(
   );
   if (element === null) {
     window.scrollTo(axis === "x" ? { left: to } : { top: to });
-    return true;
+  } else if (axis === "x") {
+    element.scrollLeft = to;
+  } else {
+    element.scrollTop = to;
   }
-  if (axis === "x") element.scrollLeft = to;
-  else element.scrollTop = to;
-  return true;
+  return force || (!estimated && (area.settled?.() ?? true));
 }
 
 function sameTarget(a: ReturnTarget, b: ReturnTarget): boolean {

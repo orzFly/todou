@@ -165,12 +165,15 @@ describe("the board columns' overlay scrollbars", () => {
     expect(cards).toHaveLength(2);
     for (const element of cards) {
       // Not a hook added for this test: `useDraggable` puts the attribute on
-      // every card, and it is the card's own root that must stay a child of
-      // the scroll container — a library-inserted viewport in between would
-      // take `gap-2` off the cards and close the spacing to 0.
-      const parent = element.parentElement as HTMLElement;
-      expect(parent.className).toContain("overflow-y-auto");
-      expect(parent.className).toContain("gap-2");
+      // every card. Its parent is the virtualizer's list (T-840), and that
+      // list must stay a child of the scroll container — a library-inserted
+      // viewport in between would be what scrolls instead of the element the
+      // virtualizer listens to, and would take `gap-2` off the list and the
+      // Load more foot.
+      const list = element.parentElement as HTMLElement;
+      const scroller = list.parentElement as HTMLElement;
+      expect(scroller.className).toContain("overflow-y-auto");
+      expect(scroller.className).toContain("gap-2");
     }
   });
 

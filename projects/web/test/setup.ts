@@ -1,4 +1,5 @@
 import { beforeEach } from "vitest";
+import { installBoardViewport } from "./board-layout.ts";
 import { offlineFetch } from "./offline-fetch.ts";
 
 globalThis.fetch = offlineFetch;
@@ -13,3 +14,5 @@ beforeEach(() => {
 // happy-dom has no Web Animations; the image viewer's height tween (T-551)
 // cancels its running ones on every height change.
 Element.prototype.getAnimations ??= () => [];
+
+installBoardViewport();

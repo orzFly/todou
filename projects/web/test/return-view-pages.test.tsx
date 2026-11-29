@@ -64,6 +64,7 @@ import { BoardPage } from "../src/pages/board.tsx";
 import { InboxPage } from "../src/pages/inbox.tsx";
 import { ProjectIssueListPage } from "../src/pages/issue-list.tsx";
 import { router as appRouter } from "../src/router.tsx";
+import { layOutCards } from "./board-layout.ts";
 import { DOCUMENT_HEADER, testQueryClient } from "./render.tsx";
 
 /**
@@ -2233,7 +2234,7 @@ function mountBoard({
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
-  return { ...view, router };
+  return { ...view, router, client };
 }
 
 /**
@@ -2458,11 +2459,63 @@ describe("the board remembers how deep each column was read (T-813)", () => {
 
       expect(entryOf(view.router).pending).toBeUndefined();
       expect(columnCursorsOf(next.id)).toEqual(["d100", "d200"]);
-      expect(cardsIn(view.container, next.id)).toBe(300);
+      // Counted in the cache: the column draws only a window of what it has
+      // read (T-840), and this viewport is 300px tall.
+      expect(
+        view.client.getQueryData(boardColumnQuery("alpha", next.id).queryKey)
+          ?.items.length,
+      ).toBe(300);
       const viewport = view.container
         .querySelector<HTMLElement>(`[data-return-id="${next.id}"]`)
         ?.querySelector<HTMLElement>(".overflow-y-auto");
       expect(viewport?.scrollTop).toBe(180);
+    } finally {
+      undo();
+    }
+  });
+});
+
+describe("a column anchors on a card it has not drawn (T-840)", () => {
+  it("scrolls to the estimate, then places the drawn card at its offset", async () => {
+    // Cards measure 100px against the virtualizer's 72px estimate. The
+    // virtualizer holds still what is above the viewport as each card is
+    // measured, but the cards between the viewport's top and the anchor grow
+    // below that edge and push the anchor down: only the drawn anchor can say
+    // by how much.
+    const undo = layOutCards({ cardHeight: 100 });
+    try {
+      const anchor = String(9000 + 250);
+      const view = mountBoard({
+        deep: { status: next, total: 300 },
+        pending: snapshot({
+          target: { kind: "board", slug: "alpha" },
+          pages: [{ lane: "status:5", extraPages: 2 }],
+          // A pixel nowhere near the anchor: landing on it is the fallback
+          // this case exists to rule out.
+          scroll: [
+            region({
+              region: "status:5",
+              y: 1234,
+              candidates: [{ id: anchor, offset: 300 }],
+            }),
+          ],
+        }),
+      });
+      await settleUntil(settled(view.router), 4000);
+
+      expect(entryOf(view.router).pending).toBeUndefined();
+      const column = view.container.querySelector<HTMLElement>(
+        `[data-return-id="${next.id}"]`,
+      );
+      const viewport = column?.querySelector<HTMLElement>(".overflow-y-auto");
+      const card = column?.querySelector<HTMLElement>(
+        `[data-index][data-return-id="${anchor}"]`,
+      );
+      expect(card).toBeTruthy();
+      expect(
+        (card?.getBoundingClientRect().top ?? 0) -
+          (viewport?.getBoundingClientRect().top ?? 0),
+      ).toBe(300);
     } finally {
       undo();
     }

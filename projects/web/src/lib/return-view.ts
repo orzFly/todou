@@ -171,6 +171,19 @@ export type ScrollArea = {
   /** The rows now in this region, in display order, each stably identified. */
   rows: () => { id: string; element: HTMLElement }[];
   /**
+   * Where a row that exists but is not drawn would start, in the region's own
+   * scroll coordinates — a virtualized region holds rows `rows` cannot return
+   * (T-840). An estimate: scrolling to it draws the row, and the restore then
+   * places against the drawn element.
+   */
+  locate?: (id: string) => number | undefined;
+  /**
+   * Whether every drawn row has its final size. A virtualized region sizes a
+   * row only after drawing it, and a row above the anchor that grows then
+   * pushes the anchor down, so a placement made before then is not final.
+   */
+  settled?: () => boolean;
+  /**
    * How much of this region's leading edge fixed chrome covers, so the anchor
    * is the first row the reader can actually see rather than the first one
    * behind the sticky header.

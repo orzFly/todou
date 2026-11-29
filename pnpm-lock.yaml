@@ -438,6 +438,9 @@ importers:
       '@tanstack/react-router':
         specifier: ^1.170.25
         version: 1.170.25(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+      '@tanstack/react-virtual':
+        specifier: ^3.14.28
+        version: 3.14.28(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@todou/shared':
         specifier: workspace:*
         version: link:../shared

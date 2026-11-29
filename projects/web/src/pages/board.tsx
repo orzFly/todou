@@ -29,6 +29,13 @@ import {
 } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import {
+  defaultRangeExtractor,
+  type Range,
+  useVirtualizer,
+  type VirtualItem,
+  type Virtualizer,
+} from "@tanstack/react-virtual";
+import {
   formatRef,
   type IssueCounts,
   type IssueListItem,
@@ -42,9 +49,11 @@ import { TagIcon, UserPlusIcon } from "lucide-react";
 import {
   memo,
   type PointerEvent,
+  type RefObject,
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -198,6 +207,7 @@ const boardRows = (
 const NO_LABELS: Label[] = [];
 const NO_MEMBERS: Member[] = [];
 const NO_NUMBERS: readonly number[] = [];
+const NO_ISSUES: readonly IssueListItem[] = [];
 
 export function BoardPage() {
   const { slug } = useParams({ from: "/authed/projects/$slug" });
@@ -559,6 +569,7 @@ const BoardColumn = memo(function BoardColumn({
     exhausted: (column.data?.next_cursor ?? null) === null,
     loadMore: more.loadNextPage,
   });
+  const items = column.data?.items ?? NO_ISSUES;
   const numbers = useMemo(
     () => column.data?.items.map((issue) => issue.number) ?? NO_NUMBERS,
     [column.data],
@@ -569,11 +580,18 @@ const BoardColumn = memo(function BoardColumn({
   const headingId = useId();
   // One project-wide read that every column shares, not one per card.
   const watchers = useQuery(projectWatchersQuery(slug)).data?.issues;
-  const { setNodeRef, isOver } = useDroppable({ id: status.id });
+  const { setNodeRef, isOver, active } = useDroppable({ id: status.id });
   const { slot, viewport } = useOverlayScrollbars(
     column.data !== undefined,
     COLUMN_SCROLLBARS,
   );
+  const failureShown = column.isError && more.error === null;
+  const cards = useCardWindow({
+    items,
+    viewport,
+    draggedId: (active?.data.current as CardDragData | undefined)?.issue.id,
+    failureShown,
+  });
   // The column registers its own scrolling region because the page above it
   // never holds this element (T-407). `viewport` and not `slot`: overlay
   // scrollbars adopt this div rather than inserting one of their own, so its
@@ -583,6 +601,19 @@ const BoardColumn = memo(function BoardColumn({
     region: boardColumnRegion(status.id),
     element: () => viewport.current,
     rows: () => returnRowsIn(viewport.current, "[data-return-id]"),
+    locate: (id) => {
+      const index = items.findIndex((issue) => String(issue.id) === id);
+      if (index < 0) return undefined;
+      return startOf(cards.virtualizer, index);
+    },
+    settled: () => {
+      const sized = new Set(
+        cards.virtualizer.takeSnapshot().map((card) => card.key),
+      );
+      return cards.virtualizer
+        .getVirtualItems()
+        .every((card) => sized.has(card.key));
+    },
   });
 
   return (
@@ -641,28 +672,47 @@ const BoardColumn = memo(function BoardColumn({
             ))}
           {/* A Load more that failed answers at the foot, where it was
               asked; the same error is the query's too. */}
-          {column.isError && more.error === null && (
+          {failureShown && (
             <LoadFailure
               size="xs"
               message="Could not load this column"
-              detail={column.error.message}
+              detail={column.error?.message}
               onRetry={() => column.refetch()}
               retrying={column.isFetching}
               className="px-1"
             />
           )}
-          {column.data?.items.map((issue) => (
-            <BoardCard
-              key={issue.id}
-              slug={slug}
-              issue={issue}
-              statusId={status.id}
-              edit={edit}
-              watchers={watchers?.[String(issue.number)]}
-              selected={select?.isSelected(issue.number) ?? false}
-              onSelect={select?.onSelect}
-            />
-          ))}
+          {items.length > 0 && (
+            <div
+              ref={cards.list}
+              className="relative shrink-0"
+              style={{ height: cards.virtualizer.getTotalSize() }}
+            >
+              {cards.virtualizer.getVirtualItems().map((row) => {
+                const issue = items[row.index];
+                if (issue === undefined) return null;
+                return (
+                  <BoardCard
+                    key={issue.id}
+                    slug={slug}
+                    issue={issue}
+                    statusId={status.id}
+                    edit={edit}
+                    watchers={watchers?.[String(issue.number)]}
+                    selected={select?.isSelected(issue.number) ?? false}
+                    onSelect={select?.onSelect}
+                    place={{
+                      index: row.index,
+                      top: row.start - cards.virtualizer.options.scrollMargin,
+                      measure: cards.virtualizer.measureElement,
+                      onFocus: cards.onCardFocus,
+                      onBlur: cards.onCardBlur,
+                    }}
+                  />
+                );
+              })}
+            </div>
+          )}
           {showMore && (
             <div className="flex shrink-0 items-center justify-center gap-2 py-1">
               <LoadMoreFooter
@@ -750,6 +800,196 @@ function useColumnMore(slug: string, statusId: number, dataUpdatedAt: number) {
   };
 }
 
+/** Room a card gets before it is measured: a title line and a meta row. */
+const CARD_ESTIMATE = 72;
+/** `gap-2`, what separated the cards when the column was a flex list. */
+const CARD_GAP = 8;
+const estimateCard = () => CARD_ESTIMATE;
+
+/**
+ * Where card `index` starts in the column's scrolled content. Cards measured
+ * since the layout was last read — those mounted in the commit now running,
+ * among them — are not in `measurementsCache` yet; reading the total size
+ * rebuilds it first.
+ */
+function startOf(
+  virtualizer: Virtualizer<HTMLDivElement, Element>,
+  index: number,
+): number | undefined {
+  virtualizer.getTotalSize();
+  return virtualizer.measurementsCache[index]?.start;
+}
+
+/**
+ * The cards in view before the column's list changed, each with its distance
+ * below the viewport's top edge, first one first.
+ */
+type HeldPlace = { key: VirtualItem["key"]; offset: number }[];
+
+/**
+ * A card leaving or arriving above the viewport moves every card below it. In
+ * a list laid out in flow the browser holds the reader's place through that
+ * (scroll anchoring); cards placed by transform give it nothing to hold on to,
+ * so the column does it (T-840).
+ *
+ * The anchor is the one T-407's snapshot takes — the first card whose top is
+ * in view, not the card straddling the edge — with the cards after it as
+ * stand-ins should it leave too. At the top of the column nothing is held, as
+ * the browser holds nothing there: a card arriving is seen.
+ */
+function holdPlace(
+  previous: Virtualizer<HTMLDivElement, Element>,
+): HeldPlace | null {
+  const top = previous.scrollOffset ?? 0;
+  if (top <= 0) return null;
+  const held = previous
+    .getVirtualItems()
+    .filter((card) => card.start >= top)
+    .slice(0, 6)
+    .map((card) => ({ key: card.key, offset: card.start - top }));
+  return held.length === 0 ? null : held;
+}
+
+/**
+ * Where to scroll so the first held card still there sits where the first
+ * held card sat: what is above stays put, and a card that left from among
+ * those in view closes up from below, as in flow.
+ */
+function placeAgain(
+  held: HeldPlace,
+  virtualizer: Virtualizer<HTMLDivElement, Element>,
+  items: readonly IssueListItem[],
+): number | undefined {
+  const reading = held[0]?.offset ?? 0;
+  for (const card of held) {
+    const index = items.findIndex((issue) => issue.id === card.key);
+    if (index < 0) continue;
+    const start = startOf(virtualizer, index);
+    return start === undefined ? undefined : start - reading;
+  }
+  return undefined;
+}
+
+/**
+ * The cards a column draws (T-840): those near its viewport, and the two that
+ * must stay mounted wherever the column is scrolled. The card being dragged is
+ * the node dnd-kit measured the drag from, and the faded stand-in left where
+ * it was picked up; a column scrolled mid-drag must not take it away. (dnd-kit
+ * auto-scrolls only what holds the column under the pointer — the canvas —
+ * never a column's own cards.) The card holding focus —
+ * React's focus events follow the component tree through portals, so this
+ * includes its open label and assignee menus — would otherwise drop focus to
+ * the body as the reader scrolls it away.
+ */
+function useCardWindow({
+  items,
+  viewport,
+  draggedId,
+  failureShown,
+}: {
+  items: readonly IssueListItem[];
+  viewport: RefObject<HTMLDivElement | null>;
+  draggedId: number | undefined;
+  failureShown: boolean;
+}) {
+  const [focusedId, setFocusedId] = useState<number | null>(null);
+  const pinned = useMemo(() => {
+    const indexes = new Set<number>();
+    for (const id of [draggedId, focusedId]) {
+      if (id === undefined || id === null) continue;
+      const index = items.findIndex((issue) => issue.id === id);
+      if (index >= 0) indexes.add(index);
+    }
+    return [...indexes];
+  }, [items, draggedId, focusedId]);
+  const rangeExtractor = useCallback(
+    (range: Range) => {
+      const drawn = defaultRangeExtractor(range);
+      const extra = pinned.filter((index) => !drawn.includes(index));
+      // In index order, so the DOM still reads top to bottom: Tab, the return
+      // snapshot's rows and the sweep all walk it in that order.
+      return extra.length === 0
+        ? drawn
+        : [...drawn, ...extra].sort((a, b) => a - b);
+    },
+    [pinned],
+  );
+  // By issue id, so a size already measured follows its card when a card
+  // above it moves away, rather than staying with the slot.
+  const getItemKey = useCallback(
+    (index: number) => items[index]?.id ?? index,
+    [items],
+  );
+  const list = useRef<HTMLDivElement>(null);
+  // Where the cards start inside the scrolled content: the column's padding,
+  // and a failed refresh's notice when one sits above them.
+  const [scrollMargin, setScrollMargin] = useState(0);
+  const instance = useRef<Virtualizer<HTMLDivElement, Element> | null>(null);
+  // Read before `useVirtualizer` hands the instance this render's cards: the
+  // only moment the old layout and the reader's position are both still there.
+  const held = useRef<HeldPlace | null>(null);
+  const previous = instance.current;
+  if (previous !== null && previous.options.getItemKey !== getItemKey) {
+    held.current = holdPlace(previous);
+  }
+  const virtualizer = useVirtualizer({
+    count: items.length,
+    getScrollElement: () => viewport.current,
+    estimateSize: estimateCard,
+    getItemKey,
+    gap: CARD_GAP,
+    overscan: 5,
+    scrollMargin,
+    rangeExtractor,
+  });
+  useLayoutEffect(() => {
+    instance.current = virtualizer;
+  }, [virtualizer]);
+  // `held` was filled during the render that brought these cards.
+  useLayoutEffect(() => {
+    const place = held.current;
+    held.current = null;
+    const scroller = viewport.current;
+    if (place === null || scroller === null) return;
+    const to = placeAgain(place, virtualizer, items);
+    if (to !== undefined && Math.abs(to - scroller.scrollTop) >= 1) {
+      scroller.scrollTop = to;
+    }
+  }, [items, virtualizer, viewport]);
+  const hasCards = items.length > 0;
+  // biome-ignore lint/correctness/useExhaustiveDependencies(hasCards): the list mounts with the first card, and only then is there anything to measure.
+  // biome-ignore lint/correctness/useExhaustiveDependencies(failureShown): the notice above the cards is what moves them.
+  useLayoutEffect(() => {
+    const at = list.current;
+    const scroller = viewport.current;
+    if (at === null || scroller === null) return;
+    setScrollMargin(
+      Math.round(
+        at.getBoundingClientRect().top -
+          scroller.getBoundingClientRect().top +
+          scroller.scrollTop,
+      ),
+    );
+  }, [hasCards, failureShown, viewport]);
+  const onCardFocus = useCallback((id: number) => setFocusedId(id), []);
+  const onCardBlur = useCallback(
+    (id: number) =>
+      setFocusedId((current) => (current === id ? null : current)),
+    [],
+  );
+  return { virtualizer, list, onCardFocus, onCardBlur };
+}
+
+/** Where a column's virtualizer puts a card, and how it hears back. */
+type CardPlace = {
+  index: number;
+  /** From the top of the column's list of cards. */
+  top: number;
+  measure: (node: HTMLDivElement | null) => void;
+  onFocus: (issueId: number) => void;
+  onBlur: (issueId: number) => void;
+};
+
 function BoardCard({
   slug,
   issue,
@@ -758,6 +998,7 @@ function BoardCard({
   watchers,
   selected,
   onSelect,
+  place,
 }: {
   slug: string;
   issue: IssueListItem;
@@ -766,6 +1007,7 @@ function BoardCard({
   watchers?: Watcher[];
   selected: boolean;
   onSelect?: (issueNumber: number, extend: boolean) => void;
+  place: CardPlace;
 }) {
   const { active, attributes, listeners, setNodeRef, isDragging } =
     useDraggable({
@@ -777,18 +1019,31 @@ function BoardCard({
         selected,
       } satisfies CardDragData,
     });
+  const { measure, onFocus, onBlur } = place;
+  const ref = useCallback(
+    (node: HTMLDivElement | null) => {
+      setNodeRef(node);
+      measure(node);
+    },
+    [setNodeRef, measure],
+  );
   // Riding along with a selected card someone else picked up. dnd-kit already
   // re-renders every draggable as a drag starts, so reading it costs nothing.
   const carried =
     selected &&
     (active?.data.current as CardDragData | undefined)?.selected === true;
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: dnd-kit's `attributes` give it its role and tab stop; the focus handlers only keep it mounted
     <div
-      ref={setNodeRef}
+      ref={ref}
       {...attributes}
       {...listeners}
+      data-index={place.index}
+      style={{ transform: `translateY(${place.top}px)` }}
+      onFocus={() => onFocus(issue.id)}
+      onBlur={() => onBlur(issue.id)}
       className={cn(
-        "group/card relative cursor-grab rounded-md border bg-background p-2.5 shadow-xs",
+        "group/card absolute inset-x-0 top-0 cursor-grab rounded-md border bg-background p-2.5 shadow-xs",
         selected && "border-primary bg-primary/10 ring-1 ring-primary/70",
         (isDragging || carried) && "opacity-30",
       )}
