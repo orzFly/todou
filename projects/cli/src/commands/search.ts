@@ -3,7 +3,13 @@ import type { SearchDiagnostic, SearchItem, TodouClient } from "@todou/shared";
 import { enumValue, formatRef, SEARCH_SCHEMA } from "@todou/shared";
 import { Command, Option } from "clipanion";
 import { ProjectCommand } from "../api-command.ts";
-import { makePainter, type Painter, plural, table } from "../format.ts";
+import {
+  makePainter,
+  type Painter,
+  plural,
+  relativeTime,
+  table,
+} from "../format.ts";
 import { parseChoice, parsePositiveInt, splitCommaList } from "../parse.ts";
 import { refFormat, withRef } from "../refs.ts";
 import {
@@ -83,9 +89,31 @@ function locator(item: SearchItem): string {
     const away = item.hidden ? " (hidden)" : "";
     return `${commentRef(item.comment_id)}${away}`;
   }
-  if (kind === "spec") return `spec ${item.spec_path}`;
+  if (kind === "spec") {
+    // The version in parentheses, as a spec annotation's `(v2, resolved)`
+    // is in the timeline.
+    return typeof item.spec_version === "number"
+      ? `spec ${item.spec_path} (v${item.spec_version})`
+      : `spec ${item.spec_path}`;
+  }
   if (kind === "issue") return "issue";
   return `unknown kind: ${kind}`;
+}
+
+/**
+ * `@login`, and the harness when one was reported. No session id: at 36
+ * characters it would be the widest cell in the row.
+ */
+function whoCell(item: SearchItem, paint: Painter): string {
+  if (!item.author) return "";
+  const handle = paint("cyan", `@${item.author.login}`);
+  return item.agent_context
+    ? `${handle}${paint("dim", ` (${item.agent_context.agent})`)}`
+    : handle;
+}
+
+function whenCell(item: SearchItem, paint: Painter): string {
+  return item.created_at ? paint("dim", relativeTime(item.created_at)) : "";
 }
 
 export class SearchCommand extends ProjectCommand {
@@ -101,10 +129,16 @@ export class SearchCommand extends ProjectCommand {
       together; without quotes the words may land anywhere in the same hit,
       and for an issue that means the title and the body count as one place.
 
-      Every line is \`<ref>  <where>  <snippet>\`, where \`<where>\` is the
-      id to read next — \`#comment-<id>\`, \`spec <path>\`, or plain
-      \`issue\`. Hits are ordered by domain (issue title, then issue body,
-      then comment, then spec) and then by recency.
+      Every line is \`<ref>  <where>  <who>  <when>  <snippet>\`, where
+      \`<where>\` is the id to read next — \`#comment-<id>\`,
+      \`spec <path> (v<n>)\`, or plain \`issue\`. \`<who>\` is the \`@login\`
+      that wrote the matched text, with the harness in parentheses when an
+      agent did: a comment's author, whoever pushed the spec version, and
+      for an issue's title and body whoever opened the card. \`<when>\` is
+      when that text was written — a comment's or a card's creation, a
+      version's push — so an edit does not move it. A server too old to say
+      leaves both columns out. Hits are ordered by domain (issue title, then
+      issue body, then comment, then spec) and then by recency.
 
       The query also takes qualifiers, spelled the same here and on the web
       (T-262):
@@ -217,10 +251,16 @@ export class SearchCommand extends ProjectCommand {
       () => {
         if (page.items.length === 0) return "no matches";
         const paint = makePainter(this.context.stdout, this.context.env);
+        // Decided per page: a server predating T-815 gets today's three
+        // columns, not two blank ones whose padding trails every line.
+        const attributed = page.items.some((item) => item.author);
         const body = table(
           page.items.map((item) => [
             formatRef(refPrefix, item.issue.number),
             paint("dim", locator(item)),
+            ...(attributed
+              ? [whoCell(item, paint), whenCell(item, paint)]
+              : []),
             paintSnippet(item.snippet, paint),
           ]),
         );

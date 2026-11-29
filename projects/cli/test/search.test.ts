@@ -82,6 +82,175 @@ describe("todou search", () => {
     expect(url.searchParams.get("in")).toBeNull();
   });
 
+  describe("who wrote each hit (T-815)", () => {
+    const claude = {
+      id: 2,
+      login: "claude",
+      display_name: "Claude",
+      kind: "machine",
+      avatar_url: null,
+      owner: { id: 1, login: "alice" },
+    };
+    const alice = {
+      id: 1,
+      login: "alice",
+      display_name: "Alice",
+      kind: "human",
+      avatar_url: null,
+      owner: null,
+    };
+    const twoDaysAgo = () =>
+      new Date(Date.now() - 2 * 86_400_000 - 60_000).toISOString();
+    const by = (
+      author: Record<string, unknown>,
+      agent: string | null,
+      over: Record<string, unknown> = {},
+    ) =>
+      hit({
+        author,
+        agent_context:
+          agent === null
+            ? null
+            : { agent, model: "m", session_id: "5e1d9a70-3b2c-4f8e" },
+        created_at: twoDaysAgo(),
+        spec_version: null,
+        ...over,
+      });
+
+    it("adds who and when between the locator and the snippet", async () => {
+      const { fetchImpl } = fakeFetch(
+        routes({
+          items: [
+            by(alice, "codex"),
+            by(claude, "claude-code", {
+              kind: "comment",
+              comment_id: 88,
+              field: "body",
+              snippet: { text: "实测：全文搜索走 GIN", ranges: [[3, 7]] },
+            }),
+            by(alice, null, {
+              kind: "spec",
+              spec_path: "design.md",
+              spec_version: 3,
+              field: "body",
+              snippet: { text: "全文搜索的定稿", ranges: [[0, 4]] },
+            }),
+          ],
+          has_more: false,
+        }),
+      );
+      const res = await runCli(["search", "全文搜索"], {
+        fetchImpl,
+        env: loggedInEnv("todou"),
+      });
+      expect(res.exitCode).toBe(0);
+      const lines = res.stdout.trimEnd().split("\n");
+      expect(lines).toHaveLength(4);
+      expect(lines[0]).toMatch(
+        /^T-141\s+issue\s+@alice \(codex\)\s+2d ago\s+增加项目内全文搜索功能$/,
+      );
+      expect(lines[1]).toMatch(
+        /^T-141\s+#comment-88\s+@claude \(claude-code\)\s+2d ago\s+实测：全文搜索走 GIN$/,
+      );
+      expect(lines[2]).toMatch(
+        /^T-141\s+spec design\.md \(v3\)\s+@alice\s+2d ago\s+全文搜索的定稿$/,
+      );
+      // The session id is left out: it would be the widest cell in the row.
+      expect(res.stdout).not.toContain("5e1d9a70");
+    });
+
+    it("prints an older server's page exactly as before", async () => {
+      const { fetchImpl } = fakeFetch(
+        routes({
+          items: [
+            hit(),
+            hit({
+              kind: "spec",
+              spec_path: "design.md",
+              field: "body",
+              snippet: { text: "全文搜索的定稿", ranges: [[0, 4]] },
+            }),
+          ],
+          has_more: false,
+        }),
+      );
+      const res = await runCli(["search", "全文搜索"], {
+        fetchImpl,
+        env: loggedInEnv("todou"),
+      });
+      // Literal spacing: `\s+` would also accept two blank columns' padding.
+      expect(res.stdout).toBe(
+        [
+          "T-141  issue           增加项目内全文搜索功能",
+          "T-141  spec design.md  全文搜索的定稿",
+          "2 hits",
+          "",
+        ].join("\n"),
+      );
+    });
+
+    it("leaves both cells blank on a hit without them, still aligned", async () => {
+      const { fetchImpl } = fakeFetch(
+        routes({
+          items: [
+            by(claude, "claude-code", {
+              kind: "comment",
+              comment_id: 88,
+              field: "body",
+              snippet: { text: "实测：全文搜索走 GIN", ranges: [[3, 7]] },
+            }),
+            hit(),
+          ],
+          has_more: false,
+        }),
+      );
+      const res = await runCli(["search", "全文搜索"], {
+        fetchImpl,
+        env: loggedInEnv("todou"),
+      });
+      expect(res.exitCode).toBe(0);
+      const [attributed, bare] = res.stdout.trimEnd().split("\n") as [
+        string,
+        string,
+      ];
+      expect(bare).toMatch(/^T-141\s+issue\s+增加项目内全文搜索功能$/);
+      expect(bare).not.toContain("@");
+      // Everything ahead of the snippets is ASCII, so the string index is
+      // the terminal column.
+      expect(bare.indexOf("增加")).toBe(attributed.indexOf("实测"));
+      expect(bare.indexOf("增加")).toBeGreaterThan(
+        "T-141  #comment-88  @claude (claude-code)  2d ago".length,
+      );
+    });
+
+    it("passes the four fields through --json", async () => {
+      const created = twoDaysAgo();
+      const item = by(claude, "claude-code", {
+        kind: "spec",
+        spec_path: "design.md",
+        spec_version: 3,
+        field: "body",
+        created_at: created,
+      });
+      const { fetchImpl } = fakeFetch(
+        routes({ items: [item], has_more: false }),
+      );
+      const res = await runCli(["search", "x", "--json"], {
+        fetchImpl,
+        env: loggedInEnv("todou"),
+      });
+      const [got] = JSON.parse(res.stdout).items;
+      expect(got.author).toEqual(claude);
+      expect(got.agent_context).toEqual({
+        agent: "claude-code",
+        model: "m",
+        session_id: "5e1d9a70-3b2c-4f8e",
+      });
+      expect(got.created_at).toBe(created);
+      expect(got.spec_version).toBe(3);
+    });
+  });
+
   it.each(["future_search_kind", "constructor", "__proto__"])(
     "prints unknown search kind %s without relabeling it as an issue",
     async (kind) => {
