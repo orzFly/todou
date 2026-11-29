@@ -104,6 +104,9 @@ export function MetadataDialog({
   const metadata = useQuery(issueMetadataQuery(slug, issueNumber));
   const canWrite = useCan(slug, "metadata.write") && !readOnly;
   const write = useWriteIssueMetadata();
+  const restore = useWriteIssueMetadata({
+    onError: (error) => toast.error(error.message),
+  });
   const entries = metadata.data?.entries ?? [];
   const groups = groupMetadata(entries);
   const [tab, setTab] = useState<TabName>("browse");
@@ -165,25 +168,32 @@ export function MetadataDialog({
    * is what lets the next save expect the values this one just put there;
    * with no session (Browse deletes) there is nothing to fold into.
    */
-  const onWriteSucceeded = (written: IssueMetadataWriteEntry[]) => {
+  const onWriteSucceeded = (
+    written: IssueMetadataWriteEntry[],
+    announce: () => void = () =>
+      toast.success(
+        `Saved ${written.length} ${written.length === 1 ? "entry" : "entries"}`,
+      ),
+  ) => {
     setSession((s) =>
       s === null ? s : { ...s, snapshot: applyWrite(s.snapshot, written) },
     );
     setRefused(null);
     setConflictNotice([]);
     setGate(null);
-    toast.success(
-      `Saved ${written.length} ${written.length === 1 ? "entry" : "entries"}`,
-    );
+    announce();
   };
 
-  const submit = (writeEntries: IssueMetadataWriteEntry[]) => {
+  const submit = (
+    writeEntries: IssueMetadataWriteEntry[],
+    announce?: () => void,
+  ) => {
     setRefused(writeEntries);
     write.mutate(
       { slug, issueNumber, entries: writeEntries } satisfies MetadataWriteVars,
       {
         onSuccess: () => {
-          onWriteSucceeded(writeEntries);
+          onWriteSucceeded(writeEntries, announce);
         },
         onError: (error) => {
           // A refused write is explained by pairing what the user was
@@ -237,14 +247,32 @@ export function MetadataDialog({
       (e) => e.namespace === namespace && e.key === key,
     );
     if (entry === undefined) return;
-    submit([
-      {
-        namespace,
-        key,
-        value: null,
-        if_match: entry.value,
-      },
-    ]);
+    submit(
+      [
+        {
+          namespace,
+          key,
+          value: null,
+          if_match: entry.value,
+        },
+      ],
+      () =>
+        toast(`${namespace}/${key} deleted`, {
+          action: {
+            label: "Undo",
+            onClick: () =>
+              restore.mutate({
+                slug,
+                issueNumber,
+                // Expects the key still gone: a value someone wrote since
+                // is theirs, and Undo must not write over it.
+                entries: [
+                  { namespace, key, value: entry.value, if_match: null },
+                ],
+              }),
+          },
+        }),
+    );
   };
 
   /**

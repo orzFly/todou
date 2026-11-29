@@ -11,7 +11,7 @@ import { renderWithProviders, testQueryClient } from "./render.tsx";
 
 vi.mock("sonner", async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  toast: { success: vi.fn(), error: vi.fn() },
+  toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }),
 }));
 const { toast } = await import("sonner");
 
@@ -97,6 +97,7 @@ describe("the metadata editor tabs", () => {
     vi.restoreAllMocks();
     // restoreAllMocks does not clear factory vi.fn()s — without this the
     // previous test's toast calls land on the next test's account.
+    vi.mocked(toast).mockClear();
     vi.mocked(toast.success).mockClear();
     vi.mocked(toast.error).mockClear();
   });
@@ -485,6 +486,7 @@ describe("the metadata editor tabs", () => {
 describe("the metadata dialog shell", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    vi.mocked(toast).mockClear();
     vi.mocked(toast.success).mockClear();
     vi.mocked(toast.error).mockClear();
   });
@@ -842,19 +844,55 @@ describe("the metadata dialog shell", () => {
     );
   });
 
-  it("toasts after a Browse delete", async () => {
-    // Every successful write gets a receipt, Browse deletions included.
-    // Falsifies by: toasting only on the panel Save — this path never
-    // touches the panel.
+  it("toasts a Browse delete with Undo, which writes the value back expecting the key still gone (T-761)", async () => {
+    // Falsifies by: Undo writing unconditionally (if_match absent), which
+    // would overwrite a value someone wrote after the delete; or the old
+    // "Saved 1 entry" receipt, which offers no way back.
     const spy = vi
       .spyOn(api, "writeIssueMetadata")
       .mockResolvedValue({ entries: [] });
     mount([entry("orch", "phase", "plan"), entry("orch", "owner", "old")]);
     await openDialog();
     fireEvent.click(screen.getByRole("button", { name: "Delete orch/phase" }));
-    await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
+    expect(toast.success).not.toHaveBeenCalled();
+    const [message, options] = vi.mocked(toast).mock.calls[0] as unknown as [
+      string,
+      { action: { label: string; onClick: () => void } },
+    ];
+    expect(message).toBe("orch/phase deleted");
+    expect(options.action.label).toBe("Undo");
+
+    options.action.onClick();
+    await waitFor(() => expect(spy).toHaveBeenCalledTimes(2));
+    expect(spy.mock.calls[1]?.[2]).toEqual({
+      entries: [
+        { namespace: "orch", key: "phase", value: "plan", if_match: null },
+      ],
+    });
+  });
+
+  it("reports a refused Undo even after the dialog has gone (T-761)", async () => {
+    // The toast outlives the dialog. Falsifies by: handling the error in
+    // mutate()'s own callbacks, which stop firing once the dialog unmounts.
+    const spy = vi
+      .spyOn(api, "writeIssueMetadata")
+      .mockResolvedValueOnce({ entries: [] })
+      .mockRejectedValueOnce(new Error("if_match did not hold"));
+    const view = mount([entry("orch", "phase", "plan")]);
+    await openDialog();
+    fireEvent.click(screen.getByRole("button", { name: "Delete orch/phase" }));
+    await waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
+    const [, options] = vi.mocked(toast).mock.calls[0] as unknown as [
+      string,
+      { action: { onClick: () => void } },
+    ];
+    view.unmount();
+
+    options.action.onClick();
+    await waitFor(() => expect(spy).toHaveBeenCalledTimes(2));
     await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith("Saved 1 entry"),
+      expect(toast.error).toHaveBeenCalledWith("if_match did not hold"),
     );
   });
 

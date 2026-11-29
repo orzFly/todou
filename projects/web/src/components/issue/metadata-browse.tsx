@@ -60,7 +60,7 @@ export function MetadataBrowse({
   onDeleteNamespace: (namespace: string) => void;
   /** Jump to Bulk with this row's value selected. */
   onEditValue: (namespace: string, key: string) => void;
-  /** Delete one key, immediately (a row is not worth a confirmation). */
+  /** Delete one key, immediately; the caller offers Undo instead of asking first. */
   onDeleteKey: (namespace: string, key: string) => void;
   /** Jump to Bulk with a new-entry snippet at the end. */
   onAdd: () => void;
@@ -226,9 +226,9 @@ function BrowseRow({
       >
         <PencilIcon />
       </Button>
-      {/* No confirmation per row: one key/value pair is not a
-          comment, and a confirm per row turns a cleanup into a
-          clicking game. The namespace-level delete does confirm. */}
+      {/* No confirmation per row: the toast's Undo writes the value
+          back, and a confirm per row turns a cleanup into a clicking
+          game. The namespace-level delete, which has no Undo, confirms. */}
       <Button
         size="icon-xs"
         variant="ghost"

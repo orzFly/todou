@@ -75,13 +75,20 @@ export type MetadataWriteVars = {
   entries: IssueMetadataWriteEntry[];
 };
 
-export function useWriteIssueMetadata() {
+export function useWriteIssueMetadata(options?: {
+  /**
+   * For a write that may outlive its component, such as a toast's Undo:
+   * `mutate()`'s own callbacks stop firing once the component unmounts.
+   */
+  onError?: (error: Error) => void;
+}) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (vars: MetadataWriteVars) =>
       api.writeIssueMetadata(vars.slug, vars.issueNumber, {
         entries: vars.entries,
       }),
+    onError: options?.onError,
     onSettled: (_data, _error, vars) => {
       queryClient.invalidateQueries({
         queryKey: ["issue-metadata", vars.slug, vars.issueNumber],
