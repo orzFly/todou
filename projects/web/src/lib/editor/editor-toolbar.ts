@@ -12,11 +12,10 @@ export const toolbarTheme = EditorView.theme({
   // editor's only popups.
   [`.cm-tooltip.${TOOLBAR_CLASS}`]: {
     border: "1px solid var(--border)",
-    borderRadius: "0.5rem",
+    borderRadius: "min(var(--radius-overlay), 0.5rem)",
     backgroundColor: "var(--popover)",
     color: "var(--popover-foreground)",
-    boxShadow:
-      "0 4px 6px -1px color-mix(in oklab, var(--foreground) 12%, transparent)",
+    boxShadow: "var(--shadow-overlay)",
     fontFamily: "var(--font-sans)",
     display: "flex",
     alignItems: "center",
@@ -26,7 +25,7 @@ export const toolbarTheme = EditorView.theme({
   },
   [`.${TOOLBAR_CLASS} button`]: {
     padding: "0.125rem 0.5rem",
-    borderRadius: "0.375rem",
+    borderRadius: "min(var(--radius-control), 0.375rem)",
     color: "var(--muted-foreground)",
     cursor: "pointer",
   },

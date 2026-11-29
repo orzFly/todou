@@ -276,13 +276,14 @@ export function useRefCompletion(slug: string): Extension {
  * follow without a rebuild.
  */
 export const completionTheme = EditorView.theme({
+  // A Popover's surface, in @orz/ui's tokens as @orz/ui-codemirror draws this
+  // panel: CodeMirror's unlayered theme would outrank a utility class.
   ".cm-tooltip.cm-tooltip-autocomplete": {
     border: "1px solid var(--border)",
-    borderRadius: "0.5rem",
+    borderRadius: "min(var(--radius-overlay), 0.5rem)",
     backgroundColor: "var(--popover)",
     color: "var(--popover-foreground)",
-    boxShadow:
-      "0 4px 6px -1px color-mix(in oklab, var(--foreground) 12%, transparent)",
+    boxShadow: "var(--shadow-overlay)",
     overflow: "hidden",
     fontFamily: "var(--font-sans)",
   },
