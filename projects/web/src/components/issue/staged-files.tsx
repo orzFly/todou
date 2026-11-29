@@ -18,7 +18,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import type { Attachment } from "@todou/shared";
 import { FileIcon, Maximize2Icon, PaperclipIcon, XIcon } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { api } from "@/api/queries.ts";
 import type {
   EditorFileStaging,
@@ -36,6 +36,7 @@ import {
   stagedTokenRanges,
   tokenInsertion,
 } from "@/lib/staged-tokens.ts";
+import { useViewerHistory } from "@/lib/use-viewer-history.ts";
 
 export type StagedFile = {
   /** `<n>-<tag>`: the `n`th file of its editor, and a random tag. */
@@ -646,7 +647,11 @@ export function StagedFileTray({
   onRemove: (key: string) => void;
   disabled?: boolean;
 }) {
-  const [viewing, setViewing] = useState<string | null>(null);
+  // In the history like the page's viewer (T-807), so a back meant to close
+  // it does not leave the page — and ask to discard these very files. The
+  // address cannot name them: they exist only in this editor.
+  const tray = useId();
+  const [viewing, setViewing] = useViewerHistory<string>(`tray:${tray}`);
   if (staged.length === 0) return null;
 
   // Once the server has answered, its name is the authoritative one — it

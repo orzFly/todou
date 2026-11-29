@@ -2,6 +2,7 @@ import type { ContentSource } from "@orz/ui-content";
 import {
   type AttachmentItem,
   AttachmentViewerProvider,
+  type AttachmentViewerState,
   type ComparePair,
   DeletedAttachmentMark,
   type FileSource,
@@ -44,6 +45,11 @@ import {
   parseAttachmentHref,
   viewHrefFromDownload,
 } from "@/lib/attachment-refs.ts";
+import {
+  useViewerHistory,
+  type ViewerAddress,
+} from "@/lib/use-viewer-history.ts";
+import { namesAttachment } from "@/lib/viewer-history.ts";
 
 /**
  * One of this card's files as orz's components take it, its text read
@@ -82,7 +88,8 @@ const IMAGE_LOOK_STORAGE_KEY = "todou:image-look:v1";
 /**
  * The one attachment viewer for a card's page: a file opened from anywhere
  * below pages through the card's whole list, and the comparisons below page
- * as one set (T-733).
+ * as one set (T-733). It is held in the browser history, and a card file
+ * open in it is named in the address (T-807).
  */
 export function CardAttachmentViewer({
   slug,
@@ -96,18 +103,45 @@ export function CardAttachmentViewer({
   const queryClient = useQueryClient();
   const attachments = useQuery(attachmentsQuery(slug, issueNumber)).data;
   const [imageLook, setImageLook] = useStoredImageLook(IMAGE_LOOK_STORAGE_KEY);
+  const items = useMemo(
+    () => attachments?.map((a) => attachmentItem(a, queryClient)),
+    [attachments, queryClient],
+  );
   const group = useMemo(() => {
-    if (attachments === undefined) return undefined;
-    const items = attachments.map((a) => attachmentItem(a, queryClient));
+    if (items === undefined) return undefined;
     return (file: FileSource) => {
       const index = items.findIndex((item) => item.key === file.key);
       return index < 0 ? null : { items, index };
     };
-  }, [attachments, queryClient]);
+  }, [items]);
+  const address = useMemo<ViewerAddress<AttachmentViewerState>>(
+    () => ({
+      attachmentOf: (state) => {
+        if (!("items" in state)) return undefined;
+        const shown = state.items[state.index];
+        if (shown?.kind !== "file" || shown.key === undefined) return undefined;
+        return items?.find((item) => item.key === shown.key)?.name;
+      },
+      valueFor: (name) => {
+        if (items === undefined) return null;
+        const index = items.findIndex((item) =>
+          namesAttachment(name, item.name),
+        );
+        return index < 0 ? null : { items, index };
+      },
+    }),
+    [items],
+  );
+  const [state, setState] = useViewerHistory(
+    `card:${slug}/${issueNumber}`,
+    address,
+  );
   return (
     <AttachmentViewerProvider
       viewHref={viewHrefOf}
       group={group}
+      state={state}
+      onStateChange={setState}
       imageLook={imageLook}
       onImageLookChange={setImageLook}
     >

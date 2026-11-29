@@ -40,6 +40,7 @@ import { statusOf } from "@/lib/http-status.ts";
 import { parseInsightsSearch } from "@/lib/insights-search.ts";
 import { INBOX_TABS, type InboxTab } from "@/lib/return-view.ts";
 import { parseSpecSearch } from "@/lib/spec-search.ts";
+import { parseViewerSearch } from "@/lib/viewer-history.ts";
 import { AgentSettingsPage } from "@/pages/agent-settings.tsx";
 import { AgentsSettingsPage } from "@/pages/agents-settings.tsx";
 import { AttachmentFramePage } from "@/pages/attachment-frame.tsx";
@@ -383,6 +384,7 @@ const issueRoute = createRoute({
   getParentRoute: () => projectRoute,
   path: "issues/$number",
   component: IssueDetailPage,
+  validateSearch: parseViewerSearch,
   errorComponent: IssueRouteError,
   staticData: {
     resolvesProjectMiss: true,

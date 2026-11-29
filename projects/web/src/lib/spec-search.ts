@@ -8,6 +8,8 @@
  * params without pulling @pierre/diffs into the main bundle.
  */
 
+import { parseViewerSearch } from "@/lib/viewer-history.ts";
+
 export type SpecView = "rendered" | "source";
 
 export type SpecSearch = {
@@ -16,6 +18,8 @@ export type SpecSearch = {
   v?: number;
   compare?: number;
   view?: SpecView;
+  /** The card file open in the attachment viewer (T-807). */
+  attachment?: string;
 };
 
 export function parseSpecSearch(search: Record<string, unknown>): SpecSearch {
@@ -24,6 +28,7 @@ export function parseSpecSearch(search: Record<string, unknown>): SpecSearch {
     return Number.isInteger(n) && n > 0 ? n : undefined;
   };
   return {
+    ...parseViewerSearch(search),
     file: typeof search.file === "string" ? search.file : undefined,
     v: num(search.v),
     compare: num(search.compare),

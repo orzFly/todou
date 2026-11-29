@@ -1,7 +1,12 @@
 import { UnsavedChangesDialog } from "@orz/ui/components/unsaved-changes-dialog";
 import { hasUnsavedWork } from "@orz/ui/lib/unsaved-guard";
-import { type ShouldBlockFn, useBlocker } from "@tanstack/react-router";
+import {
+  type ShouldBlockFn,
+  useBlocker,
+  useRouter,
+} from "@tanstack/react-router";
 import { useCallback } from "react";
+import { isViewerStep } from "@/lib/viewer-history.ts";
 
 /**
  * One guard for the whole app (T-317): a single `useBlocker` answers both
@@ -13,12 +18,26 @@ import { useCallback } from "react";
  *
  * Both predicates must keep one identity forever: `useBlocker` re-subscribes
  * whenever they change, so a fresh closure per render would churn the history
- * block on every keystroke. They close over nothing but the registry.
+ * block on every keystroke. They close over nothing but the registry and the
+ * router, which is one object for the app's life.
  */
 export function UnsavedChangesGuard() {
+  const router = useRouter();
   const shouldBlock = useCallback<ShouldBlockFn>(
-    ({ current, next }) => hasUnsavedWork({ current, next }),
-    [],
+    ({ current, next }) =>
+      !isViewerStep(
+        // The router hands this predicate no history state, and the mark that
+        // tells a viewer's entry from the page under it lives there (T-807).
+        // Until a navigation commits, the router's history still stands on
+        // the entry being left. `window.history` does too for a push or a
+        // replace, but on the browser's back or forward the browser has
+        // already moved, so there it holds the entry being entered — and
+        // back and forward are how a reader steps onto or off a viewer entry;
+        // the viewer's own writes skip this guard.
+        { ...current, state: router.history.location.state },
+        { ...next, state: window.history.state },
+      ) && hasUnsavedWork({ current, next }),
+    [router],
   );
   const shouldBlockUnload = useCallback(() => hasUnsavedWork(), []);
   const blocker = useBlocker({
