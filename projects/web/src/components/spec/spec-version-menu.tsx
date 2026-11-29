@@ -1,10 +1,14 @@
-import { cn } from "@orz/ui";
 import { DropdownMenuItem } from "@orz/ui/components/dropdown-menu";
+import {
+  ChoiceMark,
+  MARK_ROOM,
+  MarkPlace,
+} from "@orz/ui/components/dropdown-menu/mark";
 import { Timestamp } from "@orz/ui/components/timestamp";
 import { ToolbarMenu } from "@orz/ui/components/toolbar";
 import { Link } from "@tanstack/react-router";
 import type { SpecVersionInfo } from "@todou/shared";
-import { CheckIcon, HistoryIcon } from "lucide-react";
+import { HistoryIcon } from "lucide-react";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
 import { UserChip } from "@/components/shared/user-chip.tsx";
 import type { SpecSearch } from "@/lib/spec-search.ts";
@@ -32,7 +36,6 @@ export function SpecVersionMenuRow({
   author,
   createdAt,
   withdrawal,
-  active,
   tag,
 }: {
   version: number;
@@ -40,15 +43,10 @@ export function SpecVersionMenuRow({
   author: SpecVersionInfo["author"];
   createdAt: string;
   withdrawal?: SpecVersionInfo["withdrawal"];
-  active: boolean;
   tag?: string;
 }) {
   return (
     <>
-      <CheckIcon
-        aria-hidden
-        className={cn("mt-0.5 size-3.5", !active && "invisible")}
-      />
       {/* tabular-nums, so the numbers of a long history line up down the
           menu. */}
       <span className="shrink-0 font-medium tabular-nums">v{version}</span>
@@ -125,23 +123,32 @@ function VersionLinks({
   const params = { slug, number: String(issueNumber) };
   return versions.map((v) => {
     const active = v.number === chosen;
+    // orz has no menu item for the current one of several links; these are
+    // the parts its TabNav ⋯ marks one with, so the version on screen wears
+    // a radio item's tick in a radio item's place (T-744).
     return (
-      <DropdownMenuItem key={v.number} asChild>
+      <DropdownMenuItem key={v.number} asChild className={MARK_ROOM}>
         <Link
           to="/projects/$slug/issues/$number/spec"
           params={params}
           search={searchFor(v.number)}
           state={returnState}
           aria-current={active ? "true" : undefined}
-          className="items-start gap-2 py-1.5"
+          // The row runs to two or three lines; a mark one line tall centres
+          // on the version's own line, not on the whole row.
+          className="items-start gap-2 py-1.5 [&>[data-slot=spec-version-menu-mark]]:h-lh"
         >
+          {active && (
+            <MarkPlace slot="spec-version-menu-mark">
+              <ChoiceMark />
+            </MarkPlace>
+          )}
           <SpecVersionMenuRow
             version={v.number}
             message={v.message}
             author={v.author}
             createdAt={v.created_at}
             withdrawal={v.withdrawal}
-            active={active}
             tag={v.number === previous ? "previous" : undefined}
           />
         </Link>

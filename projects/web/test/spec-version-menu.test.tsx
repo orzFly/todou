@@ -173,6 +173,17 @@ describe("SpecVersionMenu (T-178, T-801)", () => {
     );
     expect(current).toHaveLength(1);
     expect(current[0]?.textContent?.slice(0, 2)).toBe("v3");
+    // Its tick is orz's mark, standing where a radio item's does, and no other
+    // row draws one (T-744).
+    const ticked = versionLinks().filter(
+      (i) => i.querySelector(".lucide-check") !== null,
+    );
+    expect(ticked).toEqual(current);
+    expect(
+      current[0]?.querySelector(
+        '[data-slot="spec-version-menu-mark"] .lucide-check',
+      ),
+    ).not.toBeNull();
   });
 
   it("points every item at the url its caller builds", async () => {

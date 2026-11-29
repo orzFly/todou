@@ -583,7 +583,6 @@ function Samples({ data }: { data: Data }) {
             message={specVersion.message}
             author={specVersion.author}
             createdAt={specVersion.created_at}
-            active
           />
         </section>
       )}
