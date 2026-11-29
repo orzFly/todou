@@ -1,10 +1,18 @@
+import { cn } from "@orz/ui";
 import { EmptyState } from "@orz/ui/components/empty-state";
 import { FieldDescription, FieldError } from "@orz/ui/components/field";
 import { LinkCard } from "@orz/ui/components/link-card";
 import { List, ListItem } from "@orz/ui/components/list";
 import { LoadFailure, RefreshFailure } from "@orz/ui/components/load-failure";
 import { Skeleton } from "@orz/ui/components/skeleton";
+import { Timestamp } from "@orz/ui/components/timestamp";
 import { Toggle } from "@orz/ui/components/toggle";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@orz/ui/components/tooltip";
 import { useQuery } from "@tanstack/react-query";
 import {
   Link,
@@ -13,6 +21,7 @@ import {
   useSearch,
 } from "@tanstack/react-router";
 import {
+  type AgentContext,
   enumLookup,
   SEARCH_SCHEMA,
   type SearchDiagnostic,
@@ -20,6 +29,7 @@ import {
   type SearchField,
   type SearchItem,
   type SearchQualifier,
+  type UserRef,
 } from "@todou/shared";
 import {
   ArrowRightIcon,
@@ -42,6 +52,7 @@ import { StatusPill } from "@/components/issue/status-pill.tsx";
 import { JumpRowBody } from "@/components/search/jump-row.tsx";
 import { SearchBox } from "@/components/search-box.tsx";
 import { SearchHighlight } from "@/components/search-highlight.tsx";
+import { AgentContextBadge } from "@/components/shared/agent-badge.tsx";
 import { IssueRef } from "@/components/shared/issue-ref.tsx";
 import { IssueTitle } from "@/components/shared/issue-title.tsx";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
@@ -50,6 +61,11 @@ import {
   useRegisterReturnLane,
   useReturnLinkState,
 } from "@/components/shared/return-context.tsx";
+import {
+  displayNameOf,
+  UserAvatar,
+  UserChip,
+} from "@/components/shared/user-chip.tsx";
 import { SM_UP } from "@/lib/breakpoints.ts";
 import { WINDOW_REGION } from "@/lib/return-view.ts";
 import { useShellHeader } from "@/lib/shell-header.ts";
@@ -80,7 +96,10 @@ function whereLabel(item: SearchItem): string {
       issue: field,
       comment:
         item.comment_id === null ? "comment" : `#comment-${item.comment_id}`,
-      spec: item.spec_path ?? "spec",
+      spec:
+        typeof item.spec_version === "number"
+          ? `${item.spec_path ?? "spec"} · v${item.spec_version}`
+          : (item.spec_path ?? "spec"),
     } satisfies Record<SearchItem["kind"], string>,
     item.kind,
     () => "unknown",
@@ -299,7 +318,10 @@ export function SearchResults({
               </EmptyState>
             )
           ) : (
-            <ul className="space-y-4">
+            // A container, so a hit's byline switches layout on the width the
+            // list actually has. Below 48rem the wide layout would leave the
+            // snippet narrower than the byline beside it (T-815).
+            <ul className="@container/hits space-y-4">
               {groupByIssue(data.items).map((group) => (
                 <li key={group.issue.number}>
                   <IssueHits slug={slug} group={group} />
@@ -346,9 +368,43 @@ function IssueHits({
   const refLeads = useRefPlacement("list") === "before";
   const titled = group.hits.find(wholeTitle);
   const rest = group.hits.filter((hit) => hit !== titled);
+  const byline = titled === undefined ? null : bylineOf(titled);
   const ref = (
     <IssueRef slug={slug} number={group.issue.number} className="shrink-0" />
   );
+  const head = (
+    <>
+      {refLeads && ref}
+      <span className="min-w-0 text-base font-medium wrap-break-word">
+        {titled === undefined ? (
+          <IssueTitle item={group.issue} />
+        ) : (
+          <SearchHighlight snippet={titled.snippet} />
+        )}
+      </span>
+      {!refLeads && ref}
+      {byline !== null && (
+        <span
+          data-byline="wide"
+          className="ml-auto hidden shrink-0 items-center gap-2 self-center @3xl/hits:flex"
+        >
+          <BylineAvatar author={byline.author} />
+          <AgentContextBadge context={byline.context} interactive={false} />
+          <BylineTime at={byline.at} />
+        </span>
+      )}
+      {/* Pushed right by the wide byline where it shows, by itself where not. */}
+      <span
+        className={cn(
+          "ml-auto flex shrink-0",
+          byline !== null && "@3xl/hits:ml-0",
+        )}
+      >
+        <StatusPill status={group.issue.status} />
+      </span>
+    </>
+  );
+  const headClass = "bg-muted/40 px-4 py-2 hover:bg-accent";
   return (
     <List purpose="collection" framed>
       <ul>
@@ -367,20 +423,19 @@ function IssueHits({
               to="/projects/$slug/issues/$number"
               params={{ slug, number: String(group.issue.number) }}
               state={linkState}
-              className="flex items-baseline gap-x-2 bg-muted/40 px-4 py-2 hover:bg-accent"
+              className={cn(
+                headClass,
+                byline === null ? "flex items-baseline gap-x-2" : "block",
+              )}
             >
-              {refLeads && ref}
-              <span className="min-w-0 text-base font-medium wrap-break-word">
-                {titled === undefined ? (
-                  <IssueTitle item={group.issue} />
-                ) : (
-                  <SearchHighlight snippet={titled.snippet} />
-                )}
-              </span>
-              {!refLeads && ref}
-              <span className="ml-auto flex shrink-0">
-                <StatusPill status={group.issue.status} />
-              </span>
+              {byline === null ? (
+                head
+              ) : (
+                <>
+                  <span className="flex items-baseline gap-x-2">{head}</span>
+                  <NarrowByline byline={byline} className="mt-1" />
+                </>
+              )}
             </Link>
           </li>
         </ListItem>
@@ -648,34 +703,167 @@ function JumpBanner({ rows }: { rows: JumpRow[] }) {
   );
 }
 
+/** Who wrote a hit and when, the way `harness:` reads it (T-815). */
+type Byline = { author: UserRef; context: AgentContext | null; at: string };
+
+/** Null on a server predating T-815, whose hits carry neither field. */
+function bylineOf(hit: SearchItem): Byline | null {
+  if (!hit.author || !hit.created_at) return null;
+  return {
+    author: hit.author,
+    context: hit.agent_context ?? null,
+    at: hit.created_at,
+  };
+}
+
+/**
+ * Search sees across hidden comments while the timeline collapses them, so
+ * the row says which kind of place the reader is about to land in (T-281).
+ */
+function HiddenMark() {
+  return (
+    <span
+      className="shrink-0 text-xs text-muted-foreground"
+      data-testid="hit-hidden-badge"
+    >
+      hidden
+    </span>
+  );
+}
+
+function BylineTime({ at }: { at: string }) {
+  return (
+    <Timestamp
+      value={at}
+      className="shrink-0 text-ui-sm whitespace-nowrap text-muted-foreground"
+    />
+  );
+}
+
+/**
+ * The wide layout's author: an avatar alone, the name in its tooltip and,
+ * for a screen reader, in text beside it.
+ */
+function BylineAvatar({ author }: { author: UserRef }) {
+  const name = displayNameOf(author);
+  return (
+    <>
+      <TooltipProvider delayDuration={300}>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span className="inline-flex">
+              <UserAvatar user={author} badge aria-hidden />
+            </span>
+          </TooltipTrigger>
+          <TooltipContent>{name}</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
+      <span className="sr-only">{name}</span>
+    </>
+  );
+}
+
+/**
+ * The narrow layout's own line: who on the left, `hidden` and when on the
+ * right. Short of room the badge gives way first and the name second, as in
+ * a comment header (T-696); `hidden` and the time never do.
+ */
+function NarrowByline({
+  byline,
+  hidden = false,
+  className,
+}: {
+  byline: Byline;
+  hidden?: boolean;
+  className?: string;
+}) {
+  return (
+    <span
+      data-byline="narrow"
+      className={cn(
+        "flex min-w-0 items-baseline justify-between gap-2 @3xl/hits:hidden",
+        className,
+      )}
+    >
+      <span className="flex min-w-0 items-baseline gap-2">
+        <UserChip user={byline.author} link={false} />
+        {/* Sized from nothing up to its own width, out of what the name
+            leaves. A shrink factor, however large, still takes a fraction of
+            a pixel from the name, and that is enough to ellipsise it while
+            the badge has text to spare. */}
+        <AgentContextBadge
+          context={byline.context}
+          interactive={false}
+          className="max-w-max grow basis-0 self-center"
+        />
+      </span>
+      <span className="flex shrink-0 items-baseline gap-2">
+        {hidden && <HiddenMark />}
+        <BylineTime at={byline.at} />
+      </span>
+    </span>
+  );
+}
+
 /**
  * One hit, as a real link to the thing it found — comments carry their
  * permalink fragment, spec hits open the file they matched in.
  */
 function HitRow({ slug, hit }: { slug: string; hit: SearchItem }) {
   const linkState = useReturnLinkState();
-  const body = (
-    <>
-      <span className="shrink-0 font-mono text-xs text-muted-foreground">
-        {whereLabel(hit)}
-      </span>
-      <span className="min-w-0 flex-1 text-sm break-words">
-        <SearchHighlight snippet={hit.snippet} />
-      </span>
-      {/* Search sees across hidden comments while the timeline collapses
-          them, so the row says which kind of place the reader is about to
-          land in (T-281). */}
-      {hit.hidden && (
-        <span
-          className="shrink-0 text-xs text-muted-foreground"
-          data-testid="hit-hidden-badge"
-        >
-          hidden
-        </span>
-      )}
-    </>
+  const byline = bylineOf(hit);
+  const where = (
+    <span className="shrink-0 font-mono text-xs text-muted-foreground">
+      {whereLabel(hit)}
+    </span>
   );
-  const className = "flex items-baseline gap-3 px-4 py-2 hover:bg-accent";
+  const snippet = (
+    <span className="min-w-0 flex-1 text-sm break-words">
+      <SearchHighlight snippet={hit.snippet} />
+    </span>
+  );
+  // Both layouts are drawn and a container query shows one, so neither the
+  // badge nor `hidden` has to move between them; `display: none` keeps the
+  // other out of the accessibility tree too.
+  const body =
+    byline === null ? (
+      <>
+        {where}
+        {snippet}
+        {hit.hidden && <HiddenMark />}
+      </>
+    ) : (
+      <>
+        <span data-byline="wide" className="hidden self-center @3xl/hits:flex">
+          <BylineAvatar author={byline.author} />
+        </span>
+        {where}
+        {snippet}
+        <span
+          data-byline="wide"
+          className="hidden items-baseline gap-2 @3xl/hits:flex"
+        >
+          {hit.hidden && <HiddenMark />}
+          <AgentContextBadge
+            context={byline.context}
+            interactive={false}
+            className="self-center"
+          />
+          <BylineTime at={byline.at} />
+        </span>
+        <NarrowByline
+          byline={byline}
+          hidden={hit.hidden}
+          className="col-span-full"
+        />
+      </>
+    );
+  const className = cn(
+    "px-4 py-2 hover:bg-accent",
+    byline === null
+      ? "flex items-baseline gap-3"
+      : "grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1 @3xl/hits:grid-cols-[auto_auto_minmax(0,1fr)_auto]",
+  );
 
   if (hit.kind === "spec") {
     return (

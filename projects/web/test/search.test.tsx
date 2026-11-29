@@ -363,6 +363,228 @@ describe("search results", () => {
     );
     await findByText(/Nothing matched/);
   });
+
+  describe("who wrote each hit (T-815)", () => {
+    const botOne = {
+      id: 3,
+      login: "bot-one",
+      display_name: "Bot One",
+      kind: "machine" as const,
+      avatar_url: null,
+      owner: { id: 1, login: "alice" },
+    };
+    const alice = {
+      id: 1,
+      login: "alice",
+      display_name: "Alice",
+      kind: "human" as const,
+      avatar_url: null,
+      owner: null,
+    };
+    // With a session, so the badge would be a copy button anywhere else.
+    const CODEX = {
+      agent: "codex",
+      model: "gpt-5.3-codex",
+      session_id: "5e1d9a70-3b2c-4f8e-a6d1-9c0b7e2f4a13",
+    };
+    const WHEN = "2026-11-26T16:05:00.000Z";
+    const by = (
+      author: typeof botOne | typeof alice,
+      agent_context: typeof CODEX | null,
+    ): Partial<SearchItem> => ({
+      author,
+      agent_context,
+      created_at: WHEN,
+      spec_version: null,
+    });
+    const codexComment = hit({
+      kind: "comment",
+      comment_id: 88,
+      field: "body",
+      snippet: { text: "实测：全文搜索走 GIN", ranges: [[3, 7]] },
+      ...by(botOne, CODEX),
+    });
+
+    const renderRows = async (items: SearchItem[]) => {
+      const { client, params } = seeded({ items, has_more: false });
+      const view = renderWithProviders(
+        <SearchResults slug="todou" search={params} />,
+        client,
+      );
+      await waitFor(() =>
+        expect(
+          view.container.querySelectorAll("li[data-return-id]").length,
+        ).toBeGreaterThan(0),
+      );
+      const row = (id: string) => {
+        const li = view.container.querySelector<HTMLElement>(
+          `li[data-return-id="${id}"]`,
+        );
+        if (li === null) throw new Error(`no row ${id}`);
+        return li;
+      };
+      return { ...view, row };
+    };
+
+    it("draws the writer twice, one copy per layout", async () => {
+      const { row } = await renderRows([codexComment]);
+      const li = row("141:comment:88");
+
+      const narrow = li.querySelectorAll('[data-byline="narrow"]');
+      expect(narrow).toHaveLength(1);
+      expect(narrow[0]?.textContent).toContain("Bot One");
+      expect(narrow[0]?.textContent).toContain("gpt-5.3-codex");
+
+      const wide = [...li.querySelectorAll('[data-byline="wide"]')];
+      expect(wide).toHaveLength(2);
+      const named = wide.flatMap((el) => [...el.querySelectorAll(".sr-only")]);
+      expect(named.map((el) => el.textContent)).toEqual(["Bot One"]);
+      expect(wide.map((el) => el.textContent).join(" ")).toContain(
+        "gpt-5.3-codex",
+      );
+
+      const times = (els: Element[]) =>
+        els.flatMap((el) => [...el.querySelectorAll("time")]);
+      for (const copy of [[...narrow], wide]) {
+        const stamped = times(copy);
+        expect(stamped).toHaveLength(1);
+        expect(stamped[0]?.getAttribute("datetime")).toBe(WHEN);
+      }
+    });
+
+    it("gives a person's hit no agent badge", async () => {
+      const { row } = await renderRows([
+        hit({
+          field: "body",
+          snippet: { text: "正文里的全文搜索", ranges: [[4, 8]] },
+          ...by(alice, null),
+        }),
+      ]);
+      const li = row("141:issue:body");
+      expect(li.querySelector('[data-byline="narrow"]')?.textContent).toContain(
+        "Alice",
+      );
+      expect(
+        li.querySelector('[data-testid="agent-context-badge"]'),
+      ).toBeNull();
+    });
+
+    it("signs the card's first row when the title hit joins it, and only then", async () => {
+      const long =
+        "When the search page shows a title hit for a card whose title is very long indeed, the snippet is windowed and the first row still has the full title";
+      const { container, row, getByText } = await renderRows([
+        hit({
+          issue: {
+            number: 141,
+            title: "增加项目内全文搜索功能",
+            body_preview: null,
+            status,
+          },
+          ...by(botOne, CODEX),
+        }),
+        hit({
+          issue: { number: 99, title: long, body_preview: null, status },
+          snippet: {
+            text: `${long.slice(0, 120)}…`,
+            ranges: [[9, 15]],
+          },
+          ...by(botOne, CODEX),
+        }),
+      ]);
+
+      // Card 141: the title hit is the first row, not a row of its own.
+      const first = row("141:issue:title");
+      const head = first.querySelector("a");
+      expect(head?.textContent).toContain("Next");
+      expect(head?.querySelectorAll('[data-byline="wide"]')).toHaveLength(1);
+      expect(head?.querySelectorAll('[data-byline="narrow"]')).toHaveLength(1);
+      expect(
+        container.querySelectorAll('li[data-return-id^="141:"]'),
+      ).toHaveLength(1);
+
+      // Card 99: the title is too long to join, so the first row is unsigned
+      // and the hit keeps its own signed row.
+      const longHead = getByText(long).closest("a");
+      expect(longHead?.querySelector("[data-byline]")).toBeNull();
+      expect(
+        row("99:issue:title").querySelectorAll("[data-byline]"),
+      ).toHaveLength(3);
+    });
+
+    it("names the spec version beside the file", async () => {
+      const { row } = await renderRows([
+        hit({
+          kind: "spec",
+          spec_path: "design.md",
+          field: "body",
+          snippet: { text: "全文搜索的定稿", ranges: [[0, 4]] },
+          ...by(botOne, CODEX),
+          spec_version: 2,
+        }),
+      ]);
+      // The row's identity keeps no version, so a remembered position still
+      // finds it after the next push (T-407).
+      const li = row("141:spec:design.md");
+      expect(li.querySelector(".font-mono")?.textContent).toBe(
+        "design.md · v2",
+      );
+    });
+
+    it("carries `hidden` in each copy of the byline", async () => {
+      const { row } = await renderRows([{ ...codexComment, hidden: true }]);
+      const li = row("141:comment:88");
+      const marks = [
+        ...li.querySelectorAll('[data-testid="hit-hidden-badge"]'),
+      ];
+      expect(marks).toHaveLength(2);
+      expect(
+        marks
+          .map((m) => m.closest("[data-byline]")?.getAttribute("data-byline"))
+          .sort(),
+      ).toEqual(["narrow", "wide"]);
+    });
+
+    it("draws an older server's hit as before", async () => {
+      const { container, row } = await renderRows([
+        hit({ kind: "comment", comment_id: 7, field: "body", hidden: true }),
+      ]);
+      expect(container.querySelector("[data-byline]")).toBeNull();
+      expect(
+        row("141:comment:7").querySelectorAll(
+          '[data-testid="hit-hidden-badge"]',
+        ),
+      ).toHaveLength(1);
+    });
+
+    it("nests nothing interactive inside a hit's link", async () => {
+      const { container } = await renderRows([
+        hit({
+          issue: {
+            number: 141,
+            title: "增加项目内全文搜索功能",
+            body_preview: null,
+            status,
+          },
+          ...by(botOne, CODEX),
+        }),
+        { ...codexComment, hidden: true },
+        hit({
+          field: "body",
+          snippet: { text: "正文里的全文搜索", ranges: [[4, 8]] },
+          ...by(alice, null),
+        }),
+      ]);
+      const links = [...container.querySelectorAll("li[data-return-id] a")];
+      expect(links.length).toBeGreaterThan(0);
+      expect(
+        container.querySelectorAll('[data-testid="agent-context-badge"]')
+          .length,
+      ).toBeGreaterThan(0);
+      for (const link of links) {
+        expect(link.querySelector("button, a")).toBeNull();
+      }
+    });
+  });
 });
 
 /**
