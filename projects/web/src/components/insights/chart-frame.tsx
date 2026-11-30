@@ -66,13 +66,6 @@ export function bucketX(bucket: Bucket, x: (time: number) => number): number {
   return x((Date.parse(bucket.start) + Date.parse(bucket.end)) / 2);
 }
 
-export function measureText(measure: Measure | null | undefined): string {
-  if (!measure) return "Not applicable";
-  return measure.value === null
-    ? `Unknown (known: ${measure.known}; unknown: ${measure.unknown})`
-    : `${measure.value} (known: ${measure.known}; unknown: ${measure.unknown})`;
-}
-
 export function chartValue(measure: Measure | null | undefined): string {
   return measure?.value === null || measure === undefined || measure === null
     ? "—"
@@ -87,15 +80,6 @@ export function bucketLabel(bucket: Bucket): string {
     minute: "2-digit",
   });
   return `${format.format(new Date(bucket.start))} – ${format.format(new Date(bucket.end))}`;
-}
-
-export function bucketState(bucket: Bucket): string {
-  return [
-    `Quality: ${bucket.quality}`,
-    bucket.partial ? "Partial" : "Full interval",
-    bucket.current ? "Current" : "Historical",
-    `Reasons: ${bucket.reasons.length ? bucket.reasons.join(", ") : "none"}`,
-  ].join("; ");
 }
 
 export interface CountScale {
