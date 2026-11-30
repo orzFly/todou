@@ -1,3 +1,9 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import {
+  formatTimestamp,
+  formatTimestampRange,
+} from "@orz/ui/components/timestamp";
 import { cleanup, fireEvent, render, within } from "@testing-library/react";
 import type {
   ActivityDay,
@@ -15,6 +21,7 @@ import {
   bucketX,
   CHART_HEIGHT,
   CHART_WIDTH,
+  chartFontUnits,
   countScale,
   PLOT_BOTTOM,
   PLOT_LEFT,
@@ -22,6 +29,7 @@ import {
   PLOT_TOP,
   stepPath,
   timeScale,
+  timeTickCount,
 } from "../src/components/insights/chart-frame.tsx";
 import { StatusFlowChart } from "../src/components/insights/status-flow-chart.tsx";
 import type {
@@ -170,8 +178,8 @@ function SharedSelection({ data }: { data: BurnResponse }) {
   const props = { data, selectedIndex, onSelect };
   return (
     <>
-      <BurnChart {...props} />
-      <StatusFlowChart {...props} />
+      <BurnChart range="30d" {...props} />
+      <StatusFlowChart range="30d" {...props} />
     </>
   );
 }
@@ -196,8 +204,8 @@ function LinkedCharts({
   const props = { data, selectedIndex: 0, onSelect: vi.fn(), link };
   return (
     <>
-      <BurnChart {...props} />
-      <StatusFlowChart {...props} />
+      <BurnChart range="30d" {...props} />
+      <StatusFlowChart range="30d" {...props} />
     </>
   );
 }
@@ -228,7 +236,12 @@ describe("insights charts", () => {
   it("draws scope and completed lines with remaining filled between them", () => {
     const data = response();
     const { container, getByRole } = render(
-      <BurnChart data={data} selectedIndex={1} onSelect={vi.fn()} />,
+      <BurnChart
+        range="30d"
+        data={data}
+        selectedIndex={1}
+        onSelect={vi.fn()}
+      />,
     );
     expect(
       within(getByRole("list", { name: "Burn chart legend" }))
@@ -281,9 +294,200 @@ describe("insights charts", () => {
     );
   });
 
+  // The reader's locale writes these, so the expectations come from orz itself
+  // with the response's zone and `as_of`: what is under test is which format
+  // each place asks for, and that none of it is hand-built any more.
+  it("writes the inspected span and the axis in orz's formats, on the response's clock", () => {
+    const data = response();
+    data.timezone = "America/New_York";
+    const options = { timeZone: data.timezone, now: data.as_of };
+    const bucket = data.buckets[1]!;
+    const { container, getByRole, rerender } = render(
+      <BurnChart
+        range="30d"
+        data={data}
+        selectedIndex={1}
+        onSelect={vi.fn()}
+      />,
+    );
+    fireEvent.focus(getByRole("group", { name: "Burn chart selection" }));
+    const day = formatTimestamp(bucket.start, "date", options);
+    expect(getByRole("tooltip").firstElementChild?.textContent).toBe(day);
+    expect(
+      container
+        .querySelector('[aria-live="polite"]')
+        ?.textContent?.startsWith(`${day}; Scope: `),
+    ).toBe(true);
+    const start = Date.parse(data.buckets[0]!.start);
+    const end = Date.parse(data.buckets.at(-1)!.end);
+    expect(
+      [...container.querySelectorAll('[data-axis="time"] text')].map(
+        (text) => text.textContent,
+      ),
+    ).toEqual(
+      [0, 1, 2, 3, 4].map((tick) =>
+        formatTimestamp(start + ((end - start) * tick) / 4, "date", options),
+      ),
+    );
+
+    // A 24h window is read by the hour, whatever the buckets' grain.
+    rerender(
+      <BurnChart
+        range="24h"
+        data={data}
+        selectedIndex={1}
+        onSelect={vi.fn()}
+      />,
+    );
+    expect(getByRole("tooltip").firstElementChild?.textContent).toBe(
+      formatTimestampRange(bucket.start, bucket.end, "datetime", options),
+    );
+  });
+
+  it("frames each chart as an orz card named by its title", () => {
+    const { getByRole } = render(
+      <BurnChart
+        range="30d"
+        data={response()}
+        selectedIndex={1}
+        onSelect={vi.fn()}
+      />,
+    );
+    const figure = getByRole("figure", { name: "Burn chart" });
+    expect(figure.dataset.slot).toBe("card");
+    expect(
+      within(figure).getByRole("heading", { level: 2, name: "Burn chart" })
+        .parentElement?.dataset.slot,
+    ).toBe("card-title");
+    expect(
+      getByRole("list", { name: "Burn chart legend" }).className,
+    ).toContain("text-ui-sm");
+  });
+
+  it("draws the burn chart's series in the theme's first two chart colours", () => {
+    const { container, getByRole } = render(
+      <BurnChart
+        range="30d"
+        data={response()}
+        selectedIndex={1}
+        onSelect={vi.fn()}
+      />,
+    );
+    expect(
+      container
+        .querySelector('[data-series="remaining"]')!
+        .getAttribute("fill"),
+    ).toBe("var(--chart-1)");
+    expect(
+      container
+        .querySelector('[data-series="completed"]')!
+        .getAttribute("stroke"),
+    ).toBe("var(--chart-2)");
+    const swatches = within(getByRole("list", { name: "Burn chart legend" }))
+      .getAllByRole("listitem")
+      .map((item) => item.querySelector("span")!.style.backgroundColor);
+    expect(swatches).toEqual([
+      "var(--muted-foreground)",
+      "var(--chart-2)",
+      "var(--chart-1)",
+    ]);
+  });
+
+  it("writes no colour of its own: no hex value and no dark: variant", () => {
+    for (const file of ["chart-frame.tsx", "burn-chart.tsx"]) {
+      const source = readFileSync(
+        resolve(process.cwd(), "src/components/insights", file),
+        "utf8",
+      );
+      expect(source).not.toMatch(/#[0-9a-fA-F]{6}\b/);
+      expect(source).not.toMatch(/\bdark:/);
+    }
+  });
+
+  it("draws each status band opaque, in its legend swatch's colour, a hairline apart", () => {
+    const data = response();
+    const { container, getByRole } = render(
+      <StatusFlowChart
+        range="30d"
+        data={data}
+        selectedIndex={0}
+        onSelect={vi.fn()}
+      />,
+    );
+    const bands = [...container.querySelectorAll('[data-series="open-stock"]')];
+    const swatches = within(
+      getByRole("list", { name: "Status flow chart legend" }),
+    )
+      .getAllByRole("listitem")
+      .map((item) => item.querySelector("span")!);
+    expect(bands).toHaveLength(2);
+    bands.forEach((band, index) => {
+      expect(band.hasAttribute("fill-opacity")).toBe(false);
+      expect(band.getAttribute("stroke")).toBe("var(--card)");
+      expect(band.getAttribute("vector-effect")).toBe("non-scaling-stroke");
+      expect(swatches[index]!.style.opacity).toBe("");
+      // happy-dom keeps a swatch's colour as written, so the two compare.
+      expect(swatches[index]!.style.backgroundColor).toBe(
+        band.getAttribute("fill"),
+      );
+    });
+    // The axis title is grey like the ticks, never a series' colour.
+    const title = container.querySelector('[data-axis="Open"] > text')!;
+    expect(title.textContent).toBe("Open");
+    expect(title.getAttribute("fill")).toBe("currentColor");
+    expect(
+      container.querySelector('[data-axis="Open"]')!.getAttribute("class"),
+    ).toBe("text-muted-foreground");
+  });
+
+  it("draws the readout on orz's overlay surface", () => {
+    const { getByRole } = render(
+      <BurnChart
+        range="30d"
+        data={response()}
+        selectedIndex={1}
+        onSelect={vi.fn()}
+      />,
+    );
+    fireEvent.focus(getByRole("group", { name: "Burn chart selection" }));
+    const readout = getByRole("tooltip");
+    for (const name of [
+      "bg-popover",
+      "rounded-overlay",
+      "shadow-overlay",
+      "text-ui-sm",
+    ])
+      expect(readout.classList.contains(name)).toBe(true);
+    expect(readout.className).not.toMatch(/\bshadow-(xs|sm|md|lg|xl|2xl)\b/);
+  });
+
+  it("sizes chart text in viewBox units that render at the legend's size", () => {
+    expect(chartFontUnits(12, 560)).toBe(12);
+    expect(chartFontUnits(12, 280)).toBe(24);
+    expect(chartFontUnits(12, 1120)).toBe(6);
+    // Before the svg has a width, as in happy-dom.
+    expect(chartFontUnits(12, 0)).toBe(10);
+  });
+
+  it("labels as many quarter points as fit, ends hanging inwards", () => {
+    const five = (width: number) => [width, width, width, width, width];
+    expect(timeTickCount(five(60), 16)).toBe(5);
+    expect(timeTickCount(five(150), 16)).toBe(3);
+    expect(timeTickCount(five(300), 16)).toBe(2);
+    // 122 units apart is room for two 100-wide labels centred on their
+    // points, but the first hangs right from its point and would run 28
+    // units into the second.
+    expect(timeTickCount(five(100), 16)).toBe(3);
+  });
+
   it("draws the remaining swatch as translucent as the band", () => {
     const { container, getByRole } = render(
-      <BurnChart data={response()} selectedIndex={1} onSelect={vi.fn()} />,
+      <BurnChart
+        range="30d"
+        data={response()}
+        selectedIndex={1}
+        onSelect={vi.fn()}
+      />,
     );
     const item = within(getByRole("list", { name: "Burn chart legend" }))
       .getAllByRole("listitem")
@@ -299,7 +503,12 @@ describe("insights charts", () => {
     const data = response();
     data.buckets[2]!.stock!.scope = exact(1_000);
     const { container } = render(
-      <BurnChart data={data} selectedIndex={2} onSelect={vi.fn()} />,
+      <BurnChart
+        range="30d"
+        data={data}
+        selectedIndex={2}
+        onSelect={vi.fn()}
+      />,
     );
     const scale = burnScale(1_000);
     const axis = container.querySelector('[data-axis="count"]')!;
@@ -332,7 +541,12 @@ describe("insights charts", () => {
 
   it("draws one axis on the left that owns the gridlines and has no title", () => {
     const { container, getByRole } = render(
-      <BurnChart data={response()} selectedIndex={1} onSelect={vi.fn()} />,
+      <BurnChart
+        range="30d"
+        data={response()}
+        selectedIndex={1}
+        onSelect={vi.fn()}
+      />,
     );
     const svg = getByRole("img", { name: "Burn chart" });
     expect(
@@ -358,7 +572,12 @@ describe("insights charts", () => {
   it("shows open status composition by category and omits closed statuses from series, legend and tooltip", () => {
     const data = response();
     const { container, getByRole } = render(
-      <StatusFlowChart data={data} selectedIndex={0} onSelect={vi.fn()} />,
+      <StatusFlowChart
+        range="30d"
+        data={data}
+        selectedIndex={0}
+        onSelect={vi.fn()}
+      />,
     );
     expect(
       [...container.querySelectorAll("[data-series]")].map((path) => [
@@ -442,7 +661,7 @@ describe("insights charts", () => {
       const data = response();
       const onSelect = vi.fn();
       const { getByRole } = render(
-        <Chart data={data} selectedIndex={0} onSelect={onSelect} />,
+        <Chart range="30d" data={data} selectedIndex={0} onSelect={onSelect} />,
       );
       const group = getByRole("group", { name: `${title} selection` });
       const svg = getByRole("img", { name: title });
@@ -559,6 +778,7 @@ describe("insights charts", () => {
     const at = Date.parse("2026-09-02T06:00:00Z");
     const { container, getByRole } = render(
       <BurnChart
+        range="30d"
         data={data}
         selectedIndex={0}
         onSelect={vi.fn()}
@@ -646,6 +866,7 @@ describe("insights charts", () => {
     const link = linkOf();
     const { container, getByRole } = render(
       <BurnChart
+        range="30d"
         data={data}
         selectedIndex={0}
         onSelect={vi.fn()}
@@ -697,6 +918,7 @@ describe("insights charts", () => {
     const link = linkOf();
     const { container } = render(
       <BurnChart
+        range="30d"
         data={data}
         selectedIndex={0}
         onSelect={vi.fn()}
@@ -704,7 +926,7 @@ describe("insights charts", () => {
       />,
     );
     const group = container.querySelector("fieldset")!;
-    layOut(container.querySelector("svg")!);
+    layOut(container.querySelector('svg[role="img"]')!);
     const x = timeScale(data.buckets);
     const from =
       CLIENT_OFFSET + x(Date.parse(data.buckets[0]!.start) + 3_600_000);
@@ -727,6 +949,7 @@ describe("insights charts", () => {
     const link = linkOf();
     const { getByRole } = render(
       <StatusFlowChart
+        range="30d"
         data={data}
         selectedIndex={0}
         onSelect={vi.fn()}
@@ -759,7 +982,12 @@ describe("insights charts", () => {
     middle.stock!.remaining = unknown(8, 2);
     middle.quality = "mixed";
     const { container, getByRole } = render(
-      <BurnChart data={data} selectedIndex={1} onSelect={vi.fn()} />,
+      <BurnChart
+        range="30d"
+        data={data}
+        selectedIndex={1}
+        onSelect={vi.fn()}
+      />,
     );
     const x = timeScale(data.buckets);
     const y = burnScale(30).y;
@@ -842,12 +1070,24 @@ describe("insights charts", () => {
   it("ignores the completion flow", () => {
     const data = response();
     const { getByRole, rerender } = render(
-      <BurnChart data={data} selectedIndex={1} onSelect={vi.fn()} />,
+      <BurnChart
+        range="30d"
+        data={data}
+        selectedIndex={1}
+        onSelect={vi.fn()}
+      />,
     );
     const before = getByRole("img", { name: "Burn chart" }).outerHTML;
     data.buckets[1]!.flow!.completed = unknown(3, 2);
     data.buckets[2]!.flow!.completed = exact(1_000_000_000);
-    rerender(<BurnChart data={data} selectedIndex={1} onSelect={vi.fn()} />);
+    rerender(
+      <BurnChart
+        range="30d"
+        data={data}
+        selectedIndex={1}
+        onSelect={vi.fn()}
+      />,
+    );
     expect(getByRole("img", { name: "Burn chart" }).outerHTML).toBe(before);
     fireEvent.focus(getByRole("group", { name: "Burn chart selection" }));
     expect(getByRole("tooltip").lastElementChild?.textContent).toBe(
@@ -1059,15 +1299,21 @@ describe("insights charts", () => {
       const onSelect = vi.fn();
       const { container, getByRole, getAllByText } = render(
         <>
-          <BurnChart data={data} selectedIndex={999} onSelect={onSelect} />
+          <BurnChart
+            range="30d"
+            data={data}
+            selectedIndex={999}
+            onSelect={onSelect}
+          />
           <StatusFlowChart
+            range="30d"
             data={data}
             selectedIndex={999}
             onSelect={onSelect}
           />
         </>,
       );
-      const svgs = container.querySelectorAll("svg");
+      const svgs = container.querySelectorAll('svg[role="img"]');
       expect(svgs).toHaveLength(2);
       for (const svg of svgs) {
         expect(svg.outerHTML).not.toMatch(/NaN|Infinity/);
@@ -1195,6 +1441,7 @@ describe("insights linked surfaces", () => {
     return (
       <>
         <BurnChart
+          range="30d"
           data={data}
           selectedIndex={selectedIndex}
           onSelect={onSelect}

@@ -1,10 +1,18 @@
 import { Button } from "@orz/ui/components/button";
-import { GroupHeading } from "@orz/ui/components/group-heading";
+import { ModuleGrid } from "@orz/ui/components/card";
+import { FieldError } from "@orz/ui/components/field";
+import { Input } from "@orz/ui/components/input";
+import { Label } from "@orz/ui/components/label";
 import { LoadFailure, RefreshFailure } from "@orz/ui/components/load-failure";
 import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@orz/ui/components/segmented-control";
+import {
+  Toolbar,
+  ToolbarItem,
+  ToolbarSeparator,
+} from "@orz/ui/components/toolbar";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import {
@@ -51,9 +59,8 @@ import type {
 export function InsightsPage() {
   const { slug } = useParams({ from: "/authed/projects/$slug" });
   // Router search includes raw keys; only the parser may derive invalidity.
-  const search = parseInsightsSearch(
-    useSearch({ from: "/authed/projects/$slug/insights" }),
-  );
+  const routed = useSearch({ from: "/authed/projects/$slug/insights" });
+  const search = parseInsightsSearch(routed);
   const navigate = useNavigate();
   const viewer = useQuery(meQuery);
   const project = useQuery(projectQuery(slug));
@@ -127,120 +134,140 @@ export function InsightsPage() {
         ? result
         : null;
 
+  const applyFilters = (next: InsightsSearch) => {
+    void navigate({
+      to: "/projects/$slug/insights",
+      params: { slug },
+      search: {
+        activity_day: search.activity_day,
+        range: next.range,
+        from: next.from,
+        to: next.to,
+        grain: next.grain,
+      },
+      replace: true,
+    });
+  };
+  // Said once, like the reset activity date, and the address is rewritten to
+  // what the page is really showing, so a reload neither repeats it nor
+  // starts from the same bad filters.
+  // The route's parser has already dropped the bad fields by the time the page
+  // reads them, so parsing what is left finds nothing wrong: the verdict is
+  // the flag the parser left beside them (which also lands in the address).
+  const filtersInvalid = resolved.invalid === true || routed.invalid === true;
+  const filtersResetNotified = useRef(false);
+  useEffect(() => {
+    if (!filtersInvalid || filtersResetNotified.current) return;
+    filtersResetNotified.current = true;
+    toast("Invalid URL filters were reset to safe defaults.");
+    applyFilters(resolved);
+  });
+
   return (
-    <div className="min-w-0 space-y-5">
-      <h1 className="text-xl font-semibold">Insights</h1>
+    <div className="min-w-0 space-y-4">
       <InsightsControls
-        key={`${resolved.range}/${resolved.from}/${resolved.to}/${resolved.grain}/${resolved.tz}`}
         search={resolved}
         context={context}
-        onChange={(next) => {
-          void navigate({
-            to: "/projects/$slug/insights",
-            params: { slug },
-            search: {
-              activity_day: search.activity_day,
-              range: next.range,
-              from: next.from,
-              to: next.to,
-              grain: next.grain,
-            },
-            replace: true,
-          });
-        }}
+        onChange={applyFilters}
       />
-      {resolved.invalid && (
-        <p role="status" className="text-sm text-destructive">
-          Invalid URL filters were reset to safe defaults.
-        </p>
-      )}
-      {request === null ? (
-        <p role="alert" className="text-sm text-destructive">
-          Choose a valid custom range of at most 366 days.
-        </p>
-      ) : coldFailure !== null ? (
-        <LoadFailure
-          orientation="vertical"
-          icon={ChartLineIcon}
-          message="Couldn't load insights"
-          detail={coldFailure.error?.message}
-          onRetry={() => void coldFailure.refetch()}
-          retrying={coldFailure.isFetching}
-          className="py-16"
-        />
-      ) : result.data === undefined ? (
-        <InsightsResultsSkeleton />
-      ) : (
-        <>
-          {settings.isError && (
-            <RefreshFailure
-              what="insights settings"
-              detail={settings.error.message}
-              onRetry={() => void settings.refetch()}
-              retrying={settings.isFetching}
-            />
-          )}
-          {result.isError && (
-            <RefreshFailure
-              what="insights"
-              detail={result.error.message}
-              onRetry={() => void result.refetch()}
-              retrying={result.isFetching}
-            />
-          )}
-          <InsightsResults data={result.data} link={link} />
-        </>
-      )}
-      {viewer.data && project.data && (
-        <ActivityCalendarSection
-          viewerId={viewer.data.id}
-          scope={{
-            kind: "project",
-            projectId: project.data.id,
-            slug: project.data.slug,
-          }}
-          {...activityWindow}
-          day={activity.day}
-          link={link}
-          timezone={context.timezone}
-          today={today}
-          onInvalidDay={(day) => {
-            if (!activityInvalidNotified.current) {
-              activityInvalidNotified.current = true;
-              toast("Invalid activity date was reset.");
-            }
-            void navigate({
-              to: "/projects/$slug/insights",
-              params: { slug },
-              search: activityDateSearchParams(
-                parseInsightsSearch({ ...search, activity_day: day }),
-              ),
-              replace: true,
-            });
-          }}
-          onDayChange={(day, options) =>
-            void navigate({
-              to: "/projects/$slug/insights",
-              params: { slug },
-              search: activityDateSearchParams(
-                parseInsightsSearch({ ...search, activity_day: day }),
-              ),
-              replace: options?.replace ?? false,
-            })
-          }
-          // The charts' span lives in component state and the calendar clears
-          // it itself; the day is in the URL, so dropping it is a navigation.
-          onClearDay={() =>
-            void navigate({
-              to: "/projects/$slug/insights",
-              params: { slug },
-              search: activityDateSearchParams(
-                parseInsightsSearch({ ...search, activity_day: undefined }),
-              ),
-            })
-          }
+      {resolved.range === "custom" && (
+        <InsightsCustomDates
+          key={`${resolved.from}/${resolved.to}/${resolved.grain}/${resolved.tz}`}
+          search={resolved}
+          context={context}
+          invalidRange={request === null}
+          onChange={applyFilters}
         />
       )}
+      {result.data !== undefined && settings.isError && (
+        <RefreshFailure
+          what="insights settings"
+          detail={settings.error.message}
+          onRetry={() => void settings.refetch()}
+          retrying={settings.isFetching}
+        />
+      )}
+      {result.data !== undefined && result.isError && (
+        <RefreshFailure
+          what="insights"
+          detail={result.error.message}
+          onRetry={() => void result.refetch()}
+          retrying={result.isFetching}
+        />
+      )}
+      <ModuleGrid className="p-0! xl:grid-cols-2">
+        {request === null ? null : coldFailure !== null ? (
+          <LoadFailure
+            orientation="vertical"
+            icon={ChartLineIcon}
+            message="Couldn't load insights"
+            detail={coldFailure.error?.message}
+            onRetry={() => void coldFailure.refetch()}
+            retrying={coldFailure.isFetching}
+            className="col-span-full py-16"
+          />
+        ) : result.data === undefined ? (
+          <InsightsResultsSkeleton />
+        ) : (
+          <InsightsResults
+            data={result.data}
+            range={resolved.range}
+            link={link}
+          />
+        )}
+        {viewer.data && project.data && (
+          <div className="col-span-full">
+            <ActivityCalendarSection
+              viewerId={viewer.data.id}
+              scope={{
+                kind: "project",
+                projectId: project.data.id,
+                slug: project.data.slug,
+              }}
+              {...activityWindow}
+              day={activity.day}
+              link={link}
+              timezone={context.timezone}
+              today={today}
+              onInvalidDay={(day) => {
+                if (!activityInvalidNotified.current) {
+                  activityInvalidNotified.current = true;
+                  toast("Invalid activity date was reset.");
+                }
+                void navigate({
+                  to: "/projects/$slug/insights",
+                  params: { slug },
+                  search: activityDateSearchParams(
+                    parseInsightsSearch({ ...search, activity_day: day }),
+                  ),
+                  replace: true,
+                });
+              }}
+              onDayChange={(day, options) =>
+                void navigate({
+                  to: "/projects/$slug/insights",
+                  params: { slug },
+                  search: activityDateSearchParams(
+                    parseInsightsSearch({ ...search, activity_day: day }),
+                  ),
+                  replace: options?.replace ?? false,
+                })
+              }
+              // The charts' span lives in component state and the calendar clears
+              // it itself; the day is in the URL, so dropping it is a navigation.
+              onClearDay={() =>
+                void navigate({
+                  to: "/projects/$slug/insights",
+                  params: { slug },
+                  search: activityDateSearchParams(
+                    parseInsightsSearch({ ...search, activity_day: undefined }),
+                  ),
+                })
+              }
+            />
+          </div>
+        )}
+      </ModuleGrid>
     </div>
   );
 }
@@ -283,6 +310,28 @@ function minimumHourlyBuckets(
   return Math.max(0, Math.floor(hours / step));
 }
 
+/** The 30d preset's dates, which a switch to Custom starts from. */
+function defaultCustomDates(
+  search: ResolvedInsightsSearch,
+  context: InsightsSearchContext,
+): { from: string; to: string } {
+  const preset = insightsPresetRequest(
+    "30d",
+    search.grain,
+    search.tz,
+    context.now,
+  );
+  const end = new Date(`${preset.to}T00:00:00Z`);
+  end.setUTCDate(end.getUTCDate() - 1);
+  return { from: preset.from, to: end.toISOString().slice(0, 10) };
+}
+
+/**
+ * The page's one bar: its title and the two choices that decide what the
+ * charts read. It stays mounted through every change of them, so the bar is
+ * not measured afresh each time; the custom dates, which do start over with
+ * each applied range, are a row of their own below it.
+ */
 export function InsightsControls({
   search,
   context,
@@ -293,26 +342,102 @@ export function InsightsControls({
   onChange: (search: InsightsSearch) => void;
 }) {
   const { tz: _tz, invalid: _invalid, ...filters } = search;
-  const defaultRange = insightsPresetRequest(
-    "30d",
-    search.grain,
-    search.tz,
-    context.now,
+
+  return (
+    <Toolbar size="sm" aria-label="Insights" className="-mx-1 min-h-11 py-1.5">
+      <ToolbarItem>
+        <h1 className="me-2 font-heading text-title font-semibold">Insights</h1>
+      </ToolbarItem>
+      <SegmentedControl
+        aria-label="Time range"
+        value={search.range}
+        onValueChange={(next) => {
+          const range = next as InsightsRange;
+          if (range === "custom") {
+            const dates = defaultCustomDates(search, context);
+            onChange({
+              ...filters,
+              range,
+              from: search.from ?? dates.from,
+              to: search.to ?? dates.to,
+            });
+          } else onChange({ range, grain: search.grain });
+        }}
+        priority={2}
+        toolbarActive={search.range !== "30d"}
+      >
+        {RANGE_OPTIONS.map(([range, label]) => (
+          <SegmentedControlItem key={range} value={range}>
+            {label}
+          </SegmentedControlItem>
+        ))}
+      </SegmentedControl>
+      <ToolbarSeparator />
+      <SegmentedControl
+        aria-label="Granularity"
+        value={search.grain}
+        onValueChange={(next) =>
+          onChange({ ...filters, grain: next as GrainValue })
+        }
+        priority={1}
+        toolbarActive={search.grain !== "auto"}
+      >
+        {Grain.options.map((grain) => (
+          <SegmentedControlItem
+            key={grain}
+            value={grain}
+            disabled={
+              (grain === "1h" || grain === "6h" || grain === "12h") &&
+              (minimumHourlyBuckets(search, context, grain) ?? 0) > 400
+            }
+          >
+            {GRAIN_LABELS[grain]}
+          </SegmentedControlItem>
+        ))}
+      </SegmentedControl>
+    </Toolbar>
   );
-  const defaultEnd = new Date(`${defaultRange.to}T00:00:00Z`);
-  defaultEnd.setUTCDate(defaultEnd.getUTCDate() - 1);
-  const [from, setFrom] = useState(search.from ?? defaultRange.from);
-  const [to, setTo] = useState(
-    search.to ?? defaultEnd.toISOString().slice(0, 10),
-  );
+}
+
+/**
+ * The custom range's two dates, drafted here and applied together. Keyed on
+ * the applied range by the page, so a draft never outlives the range it was
+ * typed against.
+ */
+export function InsightsCustomDates({
+  search,
+  context,
+  invalidRange = false,
+  onChange,
+}: {
+  search: ResolvedInsightsSearch;
+  context: InsightsSearchContext;
+  /** The applied range is no request the server would take. */
+  invalidRange?: boolean;
+  onChange: (search: InsightsSearch) => void;
+}) {
+  const { tz: _tz, invalid: _invalid, ...filters } = search;
+  const dates = defaultCustomDates(search, context);
+  const [from, setFrom] = useState(search.from ?? dates.from);
+  const [to, setTo] = useState(search.to ?? dates.to);
   const [error, setError] = useState<string | null>(null);
-  const rangeId = useId();
-  const grainId = useId();
-  const controlClass = "h-9 rounded-md border bg-background px-2 text-sm";
+  const fromId = useId();
+  const toId = useId();
+  const errorId = useId();
+  const message =
+    error ??
+    (invalidRange ? "Choose a valid custom range of at most 366 days." : null);
+  const invalid =
+    message === null
+      ? {}
+      : {
+          "aria-invalid": true,
+          "aria-describedby": errorId,
+        };
 
   return (
     <form
-      className="space-y-3"
+      className="space-y-1.5"
       onSubmit={(event) => {
         event.preventDefault();
         const next = { ...filters, range: "custom" as const, from, to };
@@ -324,82 +449,39 @@ export function InsightsControls({
         onChange(next);
       }}
     >
-      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:justify-between">
-        <div className="min-w-0 space-y-2">
-          <GroupHeading id={rangeId}>Time range</GroupHeading>
-          <SegmentedControl
-            aria-labelledby={rangeId}
-            value={search.range}
-            onValueChange={(next) => {
-              const range = next as InsightsRange;
-              if (range === "custom") onChange({ ...filters, range, from, to });
-              else onChange({ range, grain: search.grain });
-            }}
-            className="w-fit"
-          >
-            {RANGE_OPTIONS.map(([range, label]) => (
-              <SegmentedControlItem key={range} value={range}>
-                {label}
-              </SegmentedControlItem>
-            ))}
-          </SegmentedControl>
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="grid gap-1.5">
+          <Label htmlFor={fromId}>Start date</Label>
+          <Input
+            id={fromId}
+            type="date"
+            required
+            value={from}
+            onChange={(event) => setFrom(event.target.value)}
+            className="w-auto"
+            {...invalid}
+          />
         </div>
-        <div className="min-w-0 space-y-2">
-          <GroupHeading id={grainId}>Granularity</GroupHeading>
-          <SegmentedControl
-            aria-labelledby={grainId}
-            value={search.grain}
-            onValueChange={(next) =>
-              onChange({ ...filters, grain: next as GrainValue })
-            }
-            className="w-fit"
-          >
-            {Grain.options.map((grain) => (
-              <SegmentedControlItem
-                key={grain}
-                value={grain}
-                disabled={
-                  (grain === "1h" || grain === "6h" || grain === "12h") &&
-                  (minimumHourlyBuckets(search, context, grain) ?? 0) > 400
-                }
-              >
-                {GRAIN_LABELS[grain]}
-              </SegmentedControlItem>
-            ))}
-          </SegmentedControl>
+        <div className="grid gap-1.5">
+          <Label htmlFor={toId}>End date</Label>
+          <Input
+            id={toId}
+            type="date"
+            required
+            value={to}
+            onChange={(event) => setTo(event.target.value)}
+            className="w-auto"
+            {...invalid}
+          />
         </div>
+        <Button type="submit" variant="outline">
+          Apply dates
+        </Button>
       </div>
-      {search.range === "custom" && (
-        <div className="flex flex-wrap items-end gap-2">
-          <label className="grid gap-1 text-sm">
-            Start date
-            <input
-              className={`${controlClass} max-w-32`}
-              type="date"
-              required
-              value={from}
-              onChange={(event) => setFrom(event.target.value)}
-            />
-          </label>
-          <label className="grid gap-1 text-sm">
-            End date
-            <input
-              className={`${controlClass} max-w-32`}
-              type="date"
-              required
-              value={to}
-              onChange={(event) => setTo(event.target.value)}
-            />
-          </label>
-          <Button type="submit" variant="outline" size="sm">
-            Apply dates
-          </Button>
-        </div>
-      )}
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
+      {message !== null && (
+        <FieldError id={errorId} role="alert">
+          {message}
+        </FieldError>
       )}
     </form>
   );
@@ -407,9 +489,11 @@ export function InsightsControls({
 
 export function InsightsResults({
   data,
+  range,
   link,
 }: {
   data: BurnResponse;
+  range: InsightsRange;
   /** Absent where the charts stand alone; they simply draw no linked marks. */
   link?: InsightsLink;
 }) {
@@ -424,30 +508,31 @@ export function InsightsResults({
     selection.data === data ? selection.index : data.buckets.length - 1;
   const props = {
     data,
+    range,
     selectedIndex,
     onSelect: (index: number) => setSelection({ data, index }),
     link,
   };
-  return (
-    <div className="space-y-5">
-      {data.buckets.length === 0 ? (
-        <p
-          role="status"
-          className="rounded-lg border border-dashed p-6 text-muted-foreground"
-        >
-          No data in this range.
-        </p>
-      ) : (
-        <>
-          {data.cohort.count === 0 && (
-            <p role="status">No cards in this project.</p>
-          )}
-          <div className="grid min-w-0 gap-5 xl:grid-cols-2">
-            <BurnChart {...props} />
-            <StatusFlowChart {...props} />
-          </div>
-        </>
-      )}
+  // Cells of the page's module grid: the two charts side by side where it
+  // has two columns, and what stands in for them across the whole row.
+  return data.buckets.length === 0 ? (
+    <div className="col-span-full">
+      <p
+        role="status"
+        className="rounded-lg border border-dashed p-6 text-muted-foreground"
+      >
+        No data in this range.
+      </p>
     </div>
+  ) : (
+    <>
+      {data.cohort.count === 0 && (
+        <div className="col-span-full">
+          <p role="status">No cards in this project.</p>
+        </div>
+      )}
+      <BurnChart {...props} />
+      <StatusFlowChart {...props} />
+    </>
   );
 }

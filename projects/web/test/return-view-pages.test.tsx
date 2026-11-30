@@ -1773,10 +1773,11 @@ describe("the user page", () => {
       });
       await settleUntil(
         () =>
-          view.container.querySelector('section[aria-busy="true"]') !== null,
+          view.container.querySelector('[role="region"][aria-busy="true"]') !==
+          null,
       );
       expect(
-        view.container.querySelector('section[aria-busy="true"]'),
+        view.container.querySelector('[role="region"][aria-busy="true"]'),
       ).not.toBeNull();
       expect(
         view.client.isFetching({ queryKey: ["activity-user"] }),
@@ -1878,11 +1879,12 @@ describe("the user page", () => {
         else {
           await settleUntil(
             () =>
-              view.container.querySelector('section[aria-busy="true"]') !==
-              null,
+              view.container.querySelector(
+                '[role="region"][aria-busy="true"]',
+              ) !== null,
           );
           expect(
-            view.container.querySelector('section[aria-busy="true"]'),
+            view.container.querySelector('[role="region"][aria-busy="true"]'),
           ).not.toBeNull();
         }
         expect(entryOf(view.router).pending?.locate).toBe(true);

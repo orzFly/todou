@@ -477,16 +477,13 @@ describe("UserIssuesSection (T-374)", () => {
     await waitFor(() =>
       expect(
         view
-          .getByRole("heading", { name: "Their cards" })
-          .closest("section")
+          .getByRole("region", { name: "Their cards" })
           ?.querySelector('[role="status"] [title]')
           ?.getAttribute("title"),
       ).toBe("cards refresh failed"),
     );
 
-    const section = view
-      .getByRole("heading", { name: "Their cards" })
-      .closest("section");
+    const section = view.getByRole("region", { name: "Their cards" });
     expect(section).not.toBeNull();
     const cards = within(section as HTMLElement);
     expectVisible(cards.getByText("First cached card"));
@@ -526,6 +523,16 @@ describe("UserProjectsSection (T-374)", () => {
     );
     expect(view.getByText("admin")).toBeTruthy();
     expect(view.getByText("reader")).toBeTruthy();
+    // Rows of orz's collection list in a card, not a list drawing its own
+    // frame.
+    const region = view.getByRole("region", { name: "Their projects" });
+    expect(region.dataset.slot).toBe("card");
+    const list = region.querySelector('[data-slot="list"]') as HTMLElement;
+    expect(list.dataset.purpose).toBe("collection");
+    const rows = list.querySelectorAll('li[data-slot="list-item"]');
+    expect(rows).toHaveLength(2);
+    expect(rows[0]?.contains(link)).toBe(true);
+    expect(list.querySelector("ul")?.className ?? "").not.toContain("border");
   });
 
   it("keeps a project and its role when a warm refresh fails with 500", async () => {
@@ -562,16 +569,13 @@ describe("UserProjectsSection (T-374)", () => {
     await waitFor(() =>
       expect(
         view
-          .getByRole("heading", { name: "Their projects" })
-          .closest("section")
+          .getByRole("region", { name: "Their projects" })
           ?.querySelector('[role="status"] [title]')
           ?.getAttribute("title"),
       ).toBe("projects refresh failed"),
     );
 
-    const section = view
-      .getByRole("heading", { name: "Their projects" })
-      .closest("section");
+    const section = view.getByRole("region", { name: "Their projects" });
     expect(section).not.toBeNull();
     const memberships = within(section as HTMLElement);
     expectVisible(memberships.getByText("Todou Workspace"));
@@ -642,14 +646,10 @@ describe("User profile section failures (T-420)", () => {
     });
 
     const cards = within(
-      view
-        .getByRole("heading", { name: "Their cards" })
-        .closest("section") as HTMLElement,
+      view.getByRole("region", { name: "Their cards" }) as HTMLElement,
     );
     const memberships = within(
-      view
-        .getByRole("heading", { name: "Their projects" })
-        .closest("section") as HTMLElement,
+      view.getByRole("region", { name: "Their projects" }) as HTMLElement,
     );
     expect((await cards.findByText(/Couldn't refresh these cards/)).title).toBe(
       "cards 500",
@@ -729,9 +729,7 @@ describe("User profile section failures (T-420)", () => {
       });
 
       const cards = within(
-        view
-          .getByRole("heading", { name: "Their cards" })
-          .closest("section") as HTMLElement,
+        view.getByRole("region", { name: "Their cards" }) as HTMLElement,
       );
       expect(await cards.findByText(`cards refused ${status}`)).toBeTruthy();
       expect(cards.getByText("Couldn't load these cards")).toBeTruthy();
@@ -772,14 +770,10 @@ describe("User profile section failures (T-420)", () => {
     const view = renderAt("/users/alice", client);
     await view.findByRole("heading", { name: "Their cards" });
     const cards = within(
-      view
-        .getByRole("heading", { name: "Their cards" })
-        .closest("section") as HTMLElement,
+      view.getByRole("region", { name: "Their cards" }) as HTMLElement,
     );
     const memberships = within(
-      view
-        .getByRole("heading", { name: "Their projects" })
-        .closest("section") as HTMLElement,
+      view.getByRole("region", { name: "Their projects" }) as HTMLElement,
     );
     expect(await cards.findByText("No cards you can see 🥔")).toBeTruthy();
     expect(
@@ -877,9 +871,7 @@ describe("User profile section failures (T-420)", () => {
 
     fireEvent.click(view.getByRole("button", { name: "Assigned" }));
     const cards = within(
-      view
-        .getByRole("heading", { name: "Their cards" })
-        .closest("section") as HTMLElement,
+      view.getByRole("region", { name: "Their cards" }) as HTMLElement,
     );
     expect(await cards.findByText("old assigned failure")).toBeTruthy();
     expect(cards.getByText("Couldn't load these cards")).toBeTruthy();
@@ -960,9 +952,7 @@ describe("User profile section failures (T-420)", () => {
     const view = renderAt("/users/alice", clientWithUser());
     await view.findByRole("heading", { name: "Their cards" });
     const cards = within(
-      view
-        .getByRole("heading", { name: "Their cards" })
-        .closest("section") as HTMLElement,
+      view.getByRole("region", { name: "Their cards" }) as HTMLElement,
     );
     expect(await cards.findByText("cold cards 500")).toBeTruthy();
     expect(cards.getByText("Couldn't load these cards")).toBeTruthy();

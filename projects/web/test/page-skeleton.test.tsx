@@ -6,7 +6,7 @@ import {
   Outlet,
   RouterProvider,
 } from "@tanstack/react-router";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import {
   CommentSkeleton,
@@ -72,11 +72,27 @@ describe("PageSkeleton", () => {
 
   it("draws Insights controls, two charts and activity", () => {
     const view = render(<PageSkeleton kind="insights" />);
+    // One bar as tall as the real one: the title and the two choices.
     const controls = view.getByTestId("insights-skeleton-controls");
-    expect(controls.querySelectorAll("[data-slot=skeleton]")).toHaveLength(4);
-    expect(view.getAllByTestId("insights-skeleton-chart")).toHaveLength(2);
-    expect(view.getByTestId("insights-results-skeleton")).toBeTruthy();
-    expect(view.getByTestId("insights-skeleton-activity")).toBeTruthy();
+    expect(controls.className).toContain("min-h-11");
+    expect(controls.querySelectorAll("[data-slot=skeleton]")).toHaveLength(3);
+    // The page's own module grid, the charts its cells and the calendar a
+    // whole row of it.
+    const grid = controls.nextElementSibling as HTMLElement;
+    expect(grid.dataset.slot).toBe("module-grid");
+    expect(grid.className).toContain("xl:grid-cols-2");
+    const charts = view.getAllByTestId("insights-skeleton-chart");
+    expect(charts).toHaveLength(2);
+    for (const chart of charts) expect(chart.dataset.slot).toBe("card");
+    const results = view.getByTestId("insights-results-skeleton");
+    expect(results.parentElement).toBe(grid);
+    expect(results.className).toBe("contents");
+    const activity = view.getByTestId("insights-skeleton-activity");
+    expect(activity.parentElement).toBe(grid);
+    expect(activity.className).toContain("col-span-full");
+    expect(
+      within(activity).getByTestId("activity-calendar-skeleton").dataset.slot,
+    ).toBe("card");
   });
 
   it("builds the list shape out of the body the list page reuses", () => {

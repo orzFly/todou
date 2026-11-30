@@ -92,10 +92,12 @@ export function StatusFlowChart(props: InsightsBucketProps) {
             data-status-id={status.status_id}
             d={bandPath(buckets, bands, x, scale.y)}
             fill={status.color}
-            fillOpacity={0.75}
+            // Opaque, so a band is the colour of its legend swatch; a card-
+            // coloured hairline keeps two bands apart at any scale.
             stroke="var(--card)"
-            strokeWidth={0.5}
+            strokeWidth={1}
             strokeLinejoin="round"
+            vectorEffect="non-scaling-stroke"
           />
         );
       })}

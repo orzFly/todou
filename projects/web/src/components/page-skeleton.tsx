@@ -1,5 +1,11 @@
 import { cn } from "@orz/ui";
-import { Card, CardContent, ModuleGrid } from "@orz/ui/components/card";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardHeader,
+  ModuleGrid,
+} from "@orz/ui/components/card";
 import { Frame } from "@orz/ui/components/frame";
 import { List, ListItem } from "@orz/ui/components/list";
 import { Separator } from "@orz/ui/components/separator";
@@ -690,62 +696,184 @@ function BoardSkeleton() {
   );
 }
 
-const INSIGHTS_CHARTS = ["burn", "status-flow"];
+const ACTIVITY_LEGEND = ["l0", "l1", "l2", "l3", "l4"];
 
-function InsightsSkeleton() {
+/**
+ * The activity calendar's card while its code or its first answer is on the
+ * way: the header with its title and Clear selection, the grid's block and
+ * the legend's row, each as tall as the real one at 1280px, so the cards
+ * below do not move when it lands. The grid's square cells make its height
+ * follow its width, so `column` is the user page's narrower one. The header
+ * holds no button, so it takes the touch height the real one gets from Clear
+ * selection by hand.
+ */
+export function ActivityCalendarSkeleton({
+  column = false,
+  className,
+}: {
+  column?: boolean;
+  className?: string;
+}) {
   return (
-    <div
-      className="min-w-0 space-y-5"
-      data-testid="page-skeleton"
-      data-kind="insights"
+    <Card
+      aria-hidden
+      data-testid="activity-calendar-skeleton"
+      className={cn("w-full", className)}
     >
-      <Skeleton className="h-7 w-32" />
-      <div
-        className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:justify-between"
-        data-testid="insights-skeleton-controls"
-      >
-        <div className="min-w-0 space-y-2">
-          <Skeleton className="h-5 w-20" />
-          <Skeleton className="h-11.5 w-80 max-w-full rounded-lg" />
+      <CardHeader className="touch:min-h-touch">
+        <Skeleton className="h-4 w-16" />
+        <CardAction>
+          <Skeleton className="h-control-sm w-28" />
+        </CardAction>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <Skeleton className={cn("w-full", column ? "h-34" : "h-41")} />
+        <div className="flex h-4.5 items-center gap-3">
+          {ACTIVITY_LEGEND.map((id) => (
+            <Skeleton key={id} className="h-3 w-8" />
+          ))}
         </div>
-        <div className="min-w-0 space-y-2">
-          <Skeleton className="h-5 w-20" />
-          <Skeleton className="h-11.5 w-72 max-w-full rounded-lg" />
+      </CardContent>
+    </Card>
+  );
+}
+
+const ISSUE_ROWS: SkeletonLine[] = [
+  { id: "r1", width: "w-3/5" },
+  { id: "r2", width: "w-4/5" },
+  { id: "r3", width: "w-2/5" },
+  { id: "r4", width: "w-3/4" },
+  { id: "r5", width: "w-1/2" },
+];
+
+/**
+ * Rows of cards while their first page is on the way, each as tall as a
+ * real row and of a different width, so the rows that land take the same
+ * room and the list does not read as an empty table.
+ */
+export function IssueRowsSkeleton() {
+  return (
+    <div aria-hidden data-testid="issue-rows-skeleton">
+      {ISSUE_ROWS.map((row) => (
+        <div
+          key={row.id}
+          className="flex h-11 items-center gap-2 border-b px-3.5 last:border-0"
+        >
+          <Skeleton className={cn("h-4", row.width)} />
+          <Skeleton className="ml-auto h-4 w-24 max-sm:hidden" />
         </div>
-      </div>
-      <InsightsResultsSkeleton />
-      <div
-        className="min-w-0 space-y-3 rounded-xl border bg-card p-4 sm:p-5"
-        data-testid="insights-skeleton-activity"
-      >
-        <Skeleton className="h-6 w-20" />
-        <Skeleton className="h-40 w-full" />
-        <Skeleton className="h-4 w-60 max-w-full" />
-      </div>
+      ))}
     </div>
   );
 }
 
-/** The charts load independently while the page controls and activity stay mounted. */
-export function InsightsResultsSkeleton() {
+const USER_PROJECT_ROWS = ["p1", "p2", "p3"];
+
+/**
+ * The user page before the person is known, in the page's own two columns:
+ * who they are and their projects on the left, their activity and cards on
+ * the right, so nothing jumps when the page fills in.
+ */
+export function UserProfileSkeleton() {
   return (
     <div
-      className="grid min-w-0 gap-5 xl:grid-cols-2"
-      data-testid="insights-results-skeleton"
+      className="grid gap-6 lg:grid-cols-[18rem_minmax(0,1fr)] lg:items-start"
+      data-testid="user-profile-skeleton"
     >
-      {INSIGHTS_CHARTS.map((chart) => (
-        <div
-          key={chart}
-          className="min-w-0 rounded-xl border bg-card p-4 sm:p-5"
-          data-testid="insights-skeleton-chart"
-        >
-          <Skeleton className="h-6 w-32" />
-          <div className="mt-3 mb-4 flex min-h-5 flex-wrap gap-x-4 gap-y-1">
-            <Skeleton className="h-5 w-20" />
-            <Skeleton className="h-5 w-20" />
+      <div className="min-w-0 space-y-6">
+        <div className="flex items-center gap-4 lg:block lg:space-y-4">
+          <Skeleton className="size-20 shrink-0 rounded-full lg:size-64" />
+          <div className="min-w-0 flex-1 space-y-2">
+            <Skeleton className="h-6 w-48 max-w-full" />
+            <Skeleton className="h-4 w-28 max-w-full" />
           </div>
-          <Skeleton className="aspect-[560/340] w-full" />
         </div>
+        <Skeleton className="h-4 w-40 max-w-full" />
+        <Card aria-hidden data-testid="user-projects-skeleton">
+          <CardHeader>
+            <Skeleton className="h-4 w-24" />
+          </CardHeader>
+          <div>
+            {USER_PROJECT_ROWS.map((id) => (
+              <div
+                key={id}
+                className="flex h-11 items-center gap-2.5 px-3 not-first:border-t"
+              >
+                <Skeleton className="size-7 shrink-0" />
+                <Skeleton className="h-4 w-24" />
+              </div>
+            ))}
+          </div>
+        </Card>
+      </div>
+      <ModuleGrid className="p-0!">
+        <ActivityCalendarSkeleton column />
+        <Card aria-hidden data-testid="user-issues-skeleton">
+          <CardHeader className="touch:min-h-touch">
+            <Skeleton className="h-4 w-20" />
+            <CardAction>
+              <Skeleton className="h-control-xs w-80 max-w-full" />
+            </CardAction>
+          </CardHeader>
+          <IssueRowsSkeleton />
+        </Card>
+      </ModuleGrid>
+    </div>
+  );
+}
+
+const INSIGHTS_CHARTS = ["burn", "status-flow"];
+
+/**
+ * The insights page: its bar, title and the two choices on one line as tall
+ * as the real bar, over the same module grid the page draws, so the first
+ * card lands where the skeleton's was.
+ */
+function InsightsSkeleton() {
+  return (
+    <div
+      className="min-w-0 space-y-4"
+      data-testid="page-skeleton"
+      data-kind="insights"
+    >
+      <div
+        className="-mx-1 flex min-h-11 items-center gap-2 overflow-hidden px-1 py-1.5"
+        data-testid="insights-skeleton-controls"
+      >
+        <Skeleton className="me-2 h-5 w-20 shrink-0" />
+        <Skeleton className="h-control-sm w-56 min-w-0 shrink" />
+        <Skeleton className="h-control-sm w-60 min-w-0 shrink" />
+      </div>
+      <ModuleGrid className="p-0! xl:grid-cols-2">
+        <InsightsResultsSkeleton />
+        <div className="col-span-full" data-testid="insights-skeleton-activity">
+          <ActivityCalendarSkeleton />
+        </div>
+      </ModuleGrid>
+    </div>
+  );
+}
+
+/**
+ * The two chart cards while their answer is on the way, as cells of the
+ * page's module grid: `contents`, so each card is a cell of its own.
+ */
+export function InsightsResultsSkeleton() {
+  return (
+    <div className="contents" data-testid="insights-results-skeleton">
+      {INSIGHTS_CHARTS.map((chart) => (
+        <Card key={chart} aria-hidden data-testid="insights-skeleton-chart">
+          <CardHeader>
+            <Skeleton className="h-4 w-24" />
+          </CardHeader>
+          <CardContent>
+            <div className="mb-4 flex min-h-5 flex-wrap items-center gap-x-4 gap-y-1">
+              <Skeleton className="h-4 w-16" />
+              <Skeleton className="h-4 w-16" />
+            </div>
+            <Skeleton className="aspect-[560/340] w-full" />
+          </CardContent>
+        </Card>
       ))}
     </div>
   );

@@ -41,18 +41,11 @@ const DECLARED: Array<{ file: string; className: string; reason: string }> = [
       "it (T-800, question 4)",
   },
   {
-    file: "pages/insights.tsx",
-    className: "text-xl font-semibold",
-    reason:
-      "the chart titles under it are still 16px, so a 15px title would sit " +
-      "below its own sections; T-802 moves it together with them",
-  },
-  {
     file: "pages/user-profile.tsx",
-    className: "truncate text-xl font-semibold lg:text-2xl",
+    className: "truncate text-xl font-semibold",
     reason:
-      "a person's name beside their avatar, not the page's name; T-802 sizes " +
-      "it with the rest of that page",
+      "a person's name beside their avatar, not the page's name; the user " +
+      "chose 20px at every width (T-802, question 4)",
   },
 ];
 
@@ -142,11 +135,11 @@ describe("page titles (T-760)", () => {
       '  className="truncate font-heading text-title font-semibold"',
       ">",
       '<h2 className="text-lg font-semibold">Their cards</h2>',
-      '<h1 className="text-xl font-semibold">Insights</h1>',
+      '<h1 className="text-xl font-semibold wrap-anywhere">A card</h1>',
     ].join("\n");
-    expect(strays("pages/insights.tsx", fine)).toEqual([]);
+    expect(strays("pages/issue-detail.tsx", fine)).toEqual([]);
     expect(strays("pages/search.tsx", fine)).toEqual([
-      "pages/search.tsx:6 text-xl font-semibold",
+      "pages/search.tsx:6 text-xl font-semibold wrap-anywhere",
     ]);
   });
 

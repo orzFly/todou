@@ -1,3 +1,4 @@
+import { formatTimestamp } from "@orz/ui/components/timestamp";
 import type { SearchMiddleware } from "@tanstack/react-router";
 import type { ActivityCalendarResponse } from "@todou/shared";
 
@@ -81,6 +82,24 @@ export function activityToday(now: Date, timezone: string): string {
     parts.map((part) => [part.type, part.value]),
   );
   return `${values.year!.padStart(4, "0")}-${values.month}-${values.day}`;
+}
+
+/**
+ * A calendar date as orz writes a date: "Nov 17", with the year only outside
+ * `today`'s. Both are civil dates with no zone of their own, so each is read
+ * at noon UTC and written in UTC, which no reader's zone can move to another
+ * day; and "this year" is the calendar's, not the wall clock's.
+ */
+export function activityDateLabel(
+  date: string,
+  today: string,
+  locale?: string,
+): string {
+  return formatTimestamp(`${date}T12:00:00Z`, "date", {
+    timeZone: "UTC",
+    now: `${today}T12:00:00Z`,
+    ...(locale === undefined ? {} : { locale }),
+  });
 }
 
 const DAY_MS = 86_400_000;

@@ -16,7 +16,7 @@ import { describe, expect, it } from "vitest";
  *
  * What it cannot see: a date formatted with an `Intl.DateTimeFormat` built by
  * hand (the insights and activity-calendar code builds them for zone
- * arithmetic and chart axes, which are not instants on screen), and a date
+ * arithmetic, which is not an instant on screen), and a date
  * formatted inside a dependency. A number's `toLocaleString()` is caught too;
  * write that one with `Intl.NumberFormat`.
  */
