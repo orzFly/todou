@@ -143,7 +143,7 @@ describe("StatusFlowChart category wire values", () => {
     (category) => {
       const data = response();
       const props = { data, selectedIndex: 0, onSelect: vi.fn() };
-      const view = render(<StatusFlowChart {...props} />);
+      const view = render(<StatusFlowChart range="30d" {...props} />);
       const series = () => [
         ...view.container.querySelectorAll('[data-series="open-stock"]'),
       ];
@@ -154,7 +154,7 @@ describe("StatusFlowChart category wire values", () => {
       for (const path of knownPaths) expect(path).toMatch(/^M.+ Z$/);
 
       addFutureStatus(data, category);
-      view.rerender(<StatusFlowChart {...props} />);
+      view.rerender(<StatusFlowChart range="30d" {...props} />);
       expect(
         series().map((path) => path.getAttribute("data-status-id")),
       ).toEqual(["1", "2"]);
@@ -184,7 +184,12 @@ describe("StatusFlowChart category wire values", () => {
     addFutureStatus(data, "future_category");
     data.statuses = data.statuses.filter((status) => status.status_id >= 3);
     const view = render(
-      <StatusFlowChart data={data} selectedIndex={0} onSelect={vi.fn()} />,
+      <StatusFlowChart
+        range="30d"
+        data={data}
+        selectedIndex={0}
+        onSelect={vi.fn()}
+      />,
     );
     expect(
       view.container.querySelector('[data-series="open-stock"]'),
@@ -206,6 +211,7 @@ describe("StatusFlowChart category wire values", () => {
       expect(() =>
         render(
           <StatusFlowChart
+            range="30d"
             data={invalidResponse(fields)}
             selectedIndex={0}
             onSelect={vi.fn()}

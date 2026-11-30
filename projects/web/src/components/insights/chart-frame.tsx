@@ -1,11 +1,17 @@
 import type { Bucket, BurnResponse, Measure } from "@todou/shared";
 import { type ReactNode, useId, useRef, useState } from "react";
+import type { InsightsRange } from "@/lib/insights-search.ts";
 import {
   type InsightsLink,
   spanContains,
   spanOverlap,
   type TimeSpan,
 } from "@/lib/insights-selection.ts";
+import {
+  bucketSpanLabel,
+  type InsightsTimeContext,
+  timeTickLabel,
+} from "@/lib/insights-time.ts";
 
 export interface InsightsSelectionProps {
   selectedIndex: number;
@@ -14,6 +20,8 @@ export interface InsightsSelectionProps {
 
 export interface InsightsBucketProps extends InsightsSelectionProps {
   data: BurnResponse;
+  /** The page's range: with the response, it decides how times are written. */
+  range: InsightsRange;
   className?: string;
   // One prop, not four: this component already has an `onSelect` of its own for
   // the inspected bucket, and the linked selection speaks in instants.
@@ -70,16 +78,6 @@ export function chartValue(measure: Measure | null | undefined): string {
   return measure?.value === null || measure === undefined || measure === null
     ? "—"
     : String(measure.value);
-}
-
-export function bucketLabel(bucket: Bucket): string {
-  const format = new Intl.DateTimeFormat(undefined, {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-  return `${format.format(new Date(bucket.start))} – ${format.format(new Date(bucket.end))}`;
 }
 
 export interface CountScale {
@@ -249,6 +247,7 @@ const CLICK_SLOP = 3;
 
 export function ChartFrame({
   data,
+  range,
   selectedIndex,
   onSelect,
   link,
@@ -268,12 +267,12 @@ export function ChartFrame({
   const end = Date.parse(data.buckets.at(-1)?.end ?? "");
   const windowSpan: TimeSpan | null =
     data.buckets.length && end > start ? { start, end } : null;
-  const dateFormat = new Intl.DateTimeFormat(
-    undefined,
-    end - start <= 2 * 86_400_000
-      ? { hour: "2-digit", minute: "2-digit" }
-      : { month: "short", day: "numeric" },
-  );
+  const timeContext: InsightsTimeContext = {
+    range,
+    grain: data.resolved_grain,
+    timeZone: data.timezone,
+    now: data.as_of,
+  };
 
   function timeAt(clientX: number, element: HTMLElement): number | null {
     const svg = element.querySelector("svg");
@@ -537,7 +536,7 @@ export function ChartFrame({
                       tick === 0 ? "start" : tick === 4 ? "end" : "middle"
                     }
                   >
-                    {dateFormat.format(time)}
+                    {timeTickLabel(time, end - start, timeContext)}
                   </text>
                 );
               })}
@@ -550,7 +549,7 @@ export function ChartFrame({
             className="pointer-events-none absolute top-0 right-0 z-10 max-w-full rounded-md border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-md"
           >
             <div className="text-muted-foreground tabular-nums">
-              {bucketLabel(selected)}
+              {bucketSpanLabel(selected, timeContext)}
             </div>
             <div className="mt-1">{bucketRead(selected, index)}</div>
           </div>
@@ -567,7 +566,7 @@ export function ChartFrame({
         className="sr-only"
       >
         {selected
-          ? `${bucketLabel(selected)}; ${bucketRead(selected, index)}`
+          ? `${bucketSpanLabel(selected, timeContext)}; ${bucketRead(selected, index)}`
           : "No data"}
       </p>
       {data.buckets.length === 0 && (

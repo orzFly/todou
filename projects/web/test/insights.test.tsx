@@ -1324,7 +1324,7 @@ describe("Insights page", () => {
   });
 
   it("shares selection between both charts and resets it on replacement", () => {
-    const view = render(<InsightsResults data={data} />);
+    const view = render(<InsightsResults range="30d" data={data} />);
     expect(
       [...view.container.querySelectorAll("svg[data-selected-bucket]")].map(
         (svg) => svg.getAttribute("data-selected-bucket"),
@@ -1349,7 +1349,10 @@ describe("Insights page", () => {
       ),
     ).toEqual(["1", "1"]);
     view.rerender(
-      <InsightsResults data={{ ...data, buckets: data.buckets.slice(0, 1) }} />,
+      <InsightsResults
+        range="30d"
+        data={{ ...data, buckets: data.buckets.slice(0, 1) }}
+      />,
     );
     expect(
       [...view.container.querySelectorAll("svg[data-selected-bucket]")].map(
@@ -1361,6 +1364,7 @@ describe("Insights page", () => {
   it("omits the inspector, table and historical explanations", () => {
     render(
       <InsightsResults
+        range="30d"
         data={{
           ...data,
           history_coverage: {
@@ -1392,6 +1396,7 @@ describe("Insights page", () => {
   it("handles empty ranges without technical terminology", () => {
     render(
       <InsightsResults
+        range="30d"
         data={{
           ...data,
           buckets: [],
@@ -1413,6 +1418,7 @@ describe("Insights page", () => {
   it("keeps charts and a concise empty project state when there are no cards", () => {
     render(
       <InsightsResults
+        range="30d"
         data={{ ...data, cohort: { ...data.cohort, count: 0 } }}
       />,
     );

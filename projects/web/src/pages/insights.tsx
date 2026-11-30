@@ -188,7 +188,11 @@ export function InsightsPage() {
               retrying={result.isFetching}
             />
           )}
-          <InsightsResults data={result.data} link={link} />
+          <InsightsResults
+            data={result.data}
+            range={resolved.range}
+            link={link}
+          />
         </>
       )}
       {viewer.data && project.data && (
@@ -407,9 +411,11 @@ export function InsightsControls({
 
 export function InsightsResults({
   data,
+  range,
   link,
 }: {
   data: BurnResponse;
+  range: InsightsRange;
   /** Absent where the charts stand alone; they simply draw no linked marks. */
   link?: InsightsLink;
 }) {
@@ -424,6 +430,7 @@ export function InsightsResults({
     selection.data === data ? selection.index : data.buckets.length - 1;
   const props = {
     data,
+    range,
     selectedIndex,
     onSelect: (index: number) => setSelection({ data, index }),
     link,
