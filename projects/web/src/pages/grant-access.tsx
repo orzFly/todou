@@ -4,7 +4,6 @@ import { Checkbox } from "@orz/ui/components/checkbox";
 import { GroupHeading } from "@orz/ui/components/group-heading";
 import { List, ListItem } from "@orz/ui/components/list";
 import { LoadFailure, RefreshFailure } from "@orz/ui/components/load-failure";
-import { Skeleton } from "@orz/ui/components/skeleton";
 import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
 import type {
@@ -24,6 +23,7 @@ import {
   projectsQuery,
 } from "@/api/queries.ts";
 import { referenceDirectoryQuery } from "@/api/references.ts";
+import { PageSkeleton } from "@/components/page-skeleton.tsx";
 import { RolePicker } from "@/components/settings/role-picker.tsx";
 import {
   AuthTargetFieldset,
@@ -666,12 +666,7 @@ export function GrantAccessPage() {
     );
   }
   if (!hasContent || directory.isPending) {
-    return (
-      <div className="mx-auto max-w-2xl space-y-3 px-4 py-8 sm:py-16">
-        <Skeleton className="h-8 w-2/3" />
-        <Skeleton className="h-48 w-full" />
-      </div>
-    );
+    return <PageSkeleton kind="grant-access" />;
   }
   return (
     <GrantAccessCard

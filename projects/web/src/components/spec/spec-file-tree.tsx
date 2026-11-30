@@ -1,10 +1,10 @@
 import { FileTree, FileTreeItem } from "@orz/ui/components/file-tree";
-import { Skeleton } from "@orz/ui/components/skeleton";
 import { TreeCount } from "@orz/ui/components/tree";
 import type { FileStatus } from "@orz/ui/lib/file-tree";
 import { isPlainClick } from "@orz/ui/lib/link";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
+import { FileTreeSkeleton } from "@/components/page-skeleton.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
 import { CHANGE_STEPPED } from "@/lib/spec-change-nav.ts";
 import type { SpecSearch } from "@/lib/spec-search.ts";
@@ -114,12 +114,7 @@ export function SpecFileTree({
   return (
     <nav aria-label="Files" className={className}>
       {loading ? (
-        <div className="space-y-1.5 px-2 py-1">
-          {Array.from({ length: Math.max(1, skeletonRows) }, (_, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: placeholders with no identity
-            <Skeleton key={i} className="h-5" />
-          ))}
-        </div>
+        <FileTreeSkeleton rows={skeletonRows} />
       ) : (
         <FileTree
           // A folder that comes with another version opens as the rest did.

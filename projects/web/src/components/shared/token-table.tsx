@@ -2,6 +2,7 @@ import { Badge } from "@orz/ui/components/badge";
 import { Button } from "@orz/ui/components/button";
 import { ConfirmDialog } from "@orz/ui/components/confirm-dialog";
 import { EmptyState } from "@orz/ui/components/empty-state";
+import { Skeleton } from "@orz/ui/components/skeleton";
 import {
   Table,
   TableBody,
@@ -28,6 +29,101 @@ const narrowRow =
   "@max-xl:grid @max-xl:grid-cols-[1fr_auto] @max-xl:gap-x-3 @max-xl:gap-y-1 @max-xl:px-3 @max-xl:py-2.5";
 const narrowCell = "@max-xl:col-start-1 @max-xl:p-0 @max-xl:whitespace-normal";
 const narrowMeta = `${narrowCell} @max-xl:before:mr-1.5 @max-xl:before:text-foreground/70`;
+
+/** The column heads, shared with the skeleton so the two cannot disagree. */
+function TokenTableHeader({
+  showHolder,
+  showScopes,
+}: {
+  showHolder: boolean;
+  showScopes: boolean;
+}) {
+  return (
+    <TableHeader className="@max-xl:hidden">
+      <TableRow>
+        {showHolder && <TableHead>Holder</TableHead>}
+        <TableHead>Name</TableHead>
+        {showScopes && <TableHead>Scopes</TableHead>}
+        <TableHead>Prefix</TableHead>
+        <TableHead>Created</TableHead>
+        <TableHead>Last used</TableHead>
+        <TableHead>Expires</TableHead>
+        <TableHead className="w-0" />
+      </TableRow>
+    </TableHeader>
+  );
+}
+
+const SKELETON_ROWS = ["r1", "r2"];
+
+/**
+ * The table while its tokens are on the way: the real heads, then two rows
+ * of the real cells, each holding a block the size of what it will hold —
+ * the revoke button's 24px is what makes a row 33px (measured 2026-11-30).
+ * Below @xl the rows restack exactly as the real ones do.
+ */
+export function TokenTableSkeleton({
+  showHolder = false,
+  showScopes = false,
+}: {
+  showHolder?: boolean;
+  showScopes?: boolean;
+}) {
+  return (
+    <div className="@container" aria-hidden data-testid="token-table-skeleton">
+      <Table className="@max-xl:block">
+        <TokenTableHeader showHolder={showHolder} showScopes={showScopes} />
+        <TableBody className="@max-xl:block">
+          {SKELETON_ROWS.map((row) => (
+            <TableRow key={row} className={narrowRow}>
+              {showHolder && (
+                <TableCell className={narrowCell}>
+                  <Skeleton className="h-5 w-24" />
+                </TableCell>
+              )}
+              {/* Each block in a box as tall as the line it stands for —
+                  the name's 20px, the prefix's 16px — so the restacked rows
+                  below @xl are as tall as the real ones. */}
+              <TableCell className={narrowCell}>
+                <div className="flex h-5 items-center">
+                  <Skeleton className="h-4 w-16" />
+                </div>
+              </TableCell>
+              {showScopes && (
+                <TableCell className={narrowCell}>
+                  <Skeleton className="h-5 w-20" />
+                </TableCell>
+              )}
+              <TableCell className={narrowCell}>
+                <div className="flex h-4 items-center">
+                  <Skeleton className="h-3.5 w-28" />
+                </div>
+              </TableCell>
+              <TableCell
+                className={`${narrowMeta} text-xs text-muted-foreground @max-xl:before:content-['Created']`}
+              >
+                <Skeleton className="inline-block h-3.5 w-20 align-middle" />
+              </TableCell>
+              <TableCell
+                className={`${narrowMeta} text-xs text-muted-foreground @max-xl:before:content-['Last_used']`}
+              >
+                <Skeleton className="inline-block h-3.5 w-16 align-middle" />
+              </TableCell>
+              <TableCell
+                className={`${narrowMeta} text-xs text-muted-foreground @max-xl:before:content-['Expires']`}
+              >
+                <Skeleton className="inline-block h-3.5 w-14 align-middle" />
+              </TableCell>
+              <TableCell className="text-right @max-xl:col-start-2 @max-xl:row-start-1 @max-xl:p-0">
+                <Skeleton className="ms-auto h-6 w-[72px]" />
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
+  );
+}
 
 /**
  * Active-token listing shared by the personal and agent token managers.
@@ -57,18 +153,7 @@ export function TokenTable({
   return (
     <div className="@container">
       <Table className="@max-xl:block">
-        <TableHeader className="@max-xl:hidden">
-          <TableRow>
-            {showHolder && <TableHead>Holder</TableHead>}
-            <TableHead>Name</TableHead>
-            {showScopes && <TableHead>Scopes</TableHead>}
-            <TableHead>Prefix</TableHead>
-            <TableHead>Created</TableHead>
-            <TableHead>Last used</TableHead>
-            <TableHead>Expires</TableHead>
-            <TableHead className="w-0" />
-          </TableRow>
-        </TableHeader>
+        <TokenTableHeader showHolder={showHolder} showScopes={showScopes} />
         <TableBody className="@max-xl:block">
           {tokens.map((token) => (
             <TableRow key={token.id} className={narrowRow}>

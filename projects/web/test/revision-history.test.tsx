@@ -602,7 +602,12 @@ describe("RevisionHistory · query-key isolation", () => {
     }
     const secondPopover = screen.getByRole("dialog");
     await waitFor(() => expect(secondFetch).toHaveBeenCalledTimes(1));
-    expect(within(secondPopover).getByText("Loading history…")).toBeTruthy();
+    expect(within(secondPopover).getByRole("status").textContent).toBe(
+      "Loading history…",
+    );
+    expect(
+      within(secondPopover).getByTestId("revision-history-skeleton"),
+    ).toBeTruthy();
     expect(
       within(secondPopover).queryByRole("button", { name: /User/ }),
     ).toBeNull();
@@ -1049,7 +1054,13 @@ describe("RevisionHistory · wrap lifecycle (T-425)", () => {
     expect(screen.queryByTestId("revision-diff")).toBeNull();
     fireEvent.click(trigger);
     const popover = await screen.findByRole("dialog", { name: "" });
-    expect(await within(popover).findByText("Loading history…")).toBeTruthy();
+    // Said to a screen reader; on screen, rows in the real rows' shape (T-762).
+    const loading = await within(popover).findByRole("status");
+    expect(loading.textContent).toBe("Loading history…");
+    expect(loading.className).toContain("sr-only");
+    expect(
+      within(popover).getByTestId("revision-history-skeleton"),
+    ).toBeTruthy();
     expect(screen.queryByTestId("revision-diff")).toBeNull();
     await act(async () => {
       resolveHistory({ items: [revision] });

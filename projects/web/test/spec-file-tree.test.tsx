@@ -150,7 +150,7 @@ describe("the spec's file rail (T-801)", () => {
     await screen.findByRole("navigation", { name: "Files" });
     expect(rows()).toHaveLength(0);
     expect(
-      view.container.querySelectorAll('[data-slot="skeleton"]'),
+      view.container.querySelectorAll('[data-testid="file-tree-skeleton-row"]'),
     ).toHaveLength(4);
   });
 

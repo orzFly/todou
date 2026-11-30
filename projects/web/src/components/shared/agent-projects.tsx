@@ -31,6 +31,15 @@ import { useReadFailure } from "@/lib/use-read-failure.ts";
 const MAX_ICONS = 4;
 
 /**
+ * A membership row, and its placeholder while the memberships are on the
+ * way: 48px, the project's 28px icon, its name, its role (measured
+ * 2026-11-30).
+ */
+const MEMBERSHIP_ROW = "flex min-h-12 items-center gap-2.5 py-2 pr-2 pl-3";
+
+const SKELETON_ROWS = ["m1", "m2"];
+
+/**
  * The projects part of an agents-list row. Reads the shared memberships
  * query itself rather than taking rows as props, so every row on the page
  * answers from one cache entry.
@@ -200,10 +209,24 @@ function AgentProjectsBody({ agent }: { agent: Agent }) {
   }
   if (memberships.data === undefined) {
     return (
-      <div className="space-y-2">
-        <Skeleton className="h-9 w-full" />
-        <Skeleton className="h-9 w-full" />
-      </div>
+      <List
+        purpose="collection"
+        framed
+        aria-hidden
+        data-testid="agent-projects-skeleton"
+      >
+        <ul>
+          {SKELETON_ROWS.map((row) => (
+            <ListItem key={row} asChild>
+              <li className={MEMBERSHIP_ROW}>
+                <Skeleton className="size-7 shrink-0" />
+                <Skeleton className="h-4 w-32 min-w-0" />
+                <Skeleton className="ms-auto h-7 w-24 shrink-0" />
+              </li>
+            </ListItem>
+          ))}
+        </ul>
+      </List>
     );
   }
 
@@ -407,7 +430,7 @@ function MembershipRow({
     roleRankOf(ceiling) === undefined;
   return (
     <ListItem asChild>
-      <li className="flex min-h-12 items-center gap-2.5 py-2 pr-2 pl-3">
+      <li className={MEMBERSHIP_ROW}>
         <ProjectIcon
           aria-hidden="true"
           project={{

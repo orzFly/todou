@@ -3,7 +3,6 @@ import { Card, CardContent } from "@orz/ui/components/card";
 import { GroupHeading } from "@orz/ui/components/group-heading";
 import { InlineCode } from "@orz/ui/components/inline-code";
 import { LoadFailure, RefreshFailure } from "@orz/ui/components/load-failure";
-import { Skeleton } from "@orz/ui/components/skeleton";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import type { Agent, CliAuthRequestInfo, Me } from "@todou/shared";
@@ -18,6 +17,7 @@ import {
   cliAuthRequestQuery,
   meQuery,
 } from "@/api/queries.ts";
+import { PageSkeleton } from "@/components/page-skeleton.tsx";
 import { ActionFailure } from "@/components/shared/action-failure.tsx";
 import {
   type AuthTarget,
@@ -407,15 +407,6 @@ export function CliAuthCodeCard({
   );
 }
 
-function LoadingCard() {
-  return (
-    <div className="mx-auto max-w-lg space-y-3 px-4 py-20">
-      <Skeleton className="h-8 w-2/3" />
-      <Skeleton className="h-48 w-full" />
-    </div>
-  );
-}
-
 function PageError({ children }: { children: React.ReactNode }) {
   return (
     <div className="mx-auto max-w-lg px-4 py-20 text-center text-destructive">
@@ -478,7 +469,7 @@ function LoopbackFlow({
       />
     );
   }
-  if (!hasContent) return <LoadingCard />;
+  if (!hasContent) return <PageSkeleton kind="cli-auth" />;
   return (
     <CliAuthCard
       request={request}
@@ -556,7 +547,9 @@ function CodeFlow({ code }: { code: string }) {
       />
     );
   }
-  if (!hasRequest || !hasAgents) return <LoadingCard />;
+  if (!hasRequest || !hasAgents) {
+    return <PageSkeleton kind="cli-auth" params={{ code: true }} />;
+  }
   return (
     <CliAuthCodeCard
       request={requestData}

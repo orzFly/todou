@@ -12,6 +12,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@orz/ui/components/popover";
+import { Skeleton } from "@orz/ui/components/skeleton";
 import { formatTimestamp, Timestamp } from "@orz/ui/components/timestamp";
 import { Toggle } from "@orz/ui/components/toggle";
 import {
@@ -21,6 +22,7 @@ import {
   redrawOnRemount,
   useSyntaxTheme,
 } from "@orz/ui-code";
+import { ContentLoading } from "@orz/ui-content";
 import { hashKey, useQuery } from "@tanstack/react-query";
 import type { Revision, RevisionPage } from "@todou/shared";
 import { WrapTextIcon } from "lucide-react";
@@ -35,6 +37,8 @@ import { useReadFailure } from "@/lib/use-read-failure.ts";
  * spec comparison alone and the other way round (T-425).
  */
 const HISTORY_WRAP_STORAGE_KEY = "todou-edit-history-wrap";
+
+const HISTORY_SKELETON_ROWS = ["h1", "h2"];
 
 // An edit history holds prose — a comment or a description — so wrapping,
 // not horizontal scrolling, is the posture it opens in until the reader says
@@ -126,9 +130,30 @@ function KeyedRevisionHistory({
               />
             </div>
           ) : data === undefined ? (
-            <p className="px-2 py-1.5 text-xs text-muted-foreground">
-              Loading history…
-            </p>
+            <>
+              <p role="status" className="sr-only">
+                Loading history…
+              </p>
+              {/* Rows as tall as the real ones, name and time where theirs
+                  sit: 28px (measured 2026-11-30). */}
+              <List
+                purpose="menu"
+                aria-hidden
+                data-testid="revision-history-skeleton"
+              >
+                <ul>
+                  {HISTORY_SKELETON_ROWS.map((row) => (
+                    <li
+                      key={row}
+                      className="flex min-h-row items-center gap-2 px-1.5 py-1"
+                    >
+                      <Skeleton className="h-5 w-28" />
+                      <Skeleton className="ms-auto h-4 w-20" />
+                    </li>
+                  ))}
+                </ul>
+              </List>
+            </>
           ) : (
             <>
               {notice && (
@@ -288,9 +313,12 @@ function RevisionDiff({
     <div className="max-h-[70vh] overflow-auto rounded-md">
       <LazyMultiFileDiff
         fallback={
-          <p className="py-8 text-center text-sm text-muted-foreground">
-            Loading diff…
-          </p>
+          <>
+            <p role="status" className="sr-only">
+              Loading diff…
+            </p>
+            <ContentLoading />
+          </>
         }
         oldFile={oldFile}
         newFile={newFile}

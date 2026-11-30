@@ -16,7 +16,6 @@ import { GroupHeading } from "@orz/ui/components/group-heading";
 import { Input } from "@orz/ui/components/input";
 import { Label } from "@orz/ui/components/label";
 import { LoadFailure, RefreshFailure } from "@orz/ui/components/load-failure";
-import { Skeleton } from "@orz/ui/components/skeleton";
 import {
   useMutation,
   useQuery,
@@ -39,7 +38,10 @@ import {
 } from "@/components/settings/token-created-dialog.tsx";
 import { AgentProjectsSection } from "@/components/shared/agent-projects.tsx";
 import { AvatarEditor } from "@/components/shared/avatar-editor.tsx";
-import { TokenTable } from "@/components/shared/token-table.tsx";
+import {
+  TokenTable,
+  TokenTableSkeleton,
+} from "@/components/shared/token-table.tsx";
 import { UserAvatar } from "@/components/shared/user-chip.tsx";
 import { toastFailure } from "@/lib/failure-toast.ts";
 import { useReadFailure } from "@/lib/use-read-failure.ts";
@@ -404,10 +406,7 @@ export function AgentTokensSection({ agent }: { agent: Agent }) {
           retrying={tokens.isFetching}
         />
       ) : tokens.data === undefined ? (
-        <div className="space-y-2">
-          <Skeleton className="h-9 w-full" />
-          <Skeleton className="h-9 w-full" />
-        </div>
+        <TokenTableSkeleton />
       ) : (
         <>
           {notice !== null && (

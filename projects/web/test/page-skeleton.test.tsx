@@ -9,7 +9,10 @@ import {
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import {
+  CommentSkeleton,
+  FileTreeSkeleton,
   IssueListBodySkeleton,
+  IssueListRowSkeleton,
   PagePending,
   PageSkeleton,
   type PageSkeletonKind,
@@ -29,6 +32,9 @@ const KINDS: PageSkeletonKind[] = [
   "muted",
   "trash",
   "new-issue",
+  "search",
+  "grant-access",
+  "cli-auth",
 ];
 
 describe("PageSkeleton", () => {
@@ -210,6 +216,132 @@ describe("the trash's pending shape (T-797)", () => {
     // No toolbar to stand in for on the trash.
     expect(screen.queryAllByTestId("toolbar-skeleton")).toHaveLength(
       kind === "trash" ? 0 : 1,
+    );
+  });
+});
+
+describe("the shared skeletons (T-762)", () => {
+  it("draws every row of the list body as the one row a pending group shows", () => {
+    const body = render(<IssueListBodySkeleton />);
+    // Five rows across the two groups, each the shared row.
+    expect(body.getAllByTestId("issue-list-row-skeleton")).toHaveLength(5);
+    expect(
+      body.container.querySelectorAll("ul > li:not([data-testid])"),
+    ).toHaveLength(0);
+  });
+
+  it("takes the class that spans a real group's grid", () => {
+    const view = render(
+      <ul>
+        <IssueListRowSkeleton className="col-span-full -mx-3.5" />
+      </ul>,
+    );
+    const row = view.getByTestId("issue-list-row-skeleton");
+    expect(row.className).toContain("col-span-full");
+    expect(row.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("draws a comment as the timeline frames one: header, then its lines", () => {
+    const two = render(<CommentSkeleton />);
+    const comment = two.getByTestId("comment-skeleton");
+    expect(comment.getAttribute("aria-hidden")).toBe("true");
+    const header = two.getByTestId("comment-skeleton-header");
+    // The real header's own classes, the narrow-screen grid included.
+    expect(header.className).toContain("bg-muted/40");
+    expect(header.className).toContain("max-sm:grid");
+    expect(two.getAllByTestId("comment-skeleton-line")).toHaveLength(2);
+    two.unmount();
+
+    const three = render(<CommentSkeleton lines={3} />);
+    expect(three.getAllByTestId("comment-skeleton-line")).toHaveLength(3);
+  });
+
+  it("draws as many file rows as it is asked for, and at least one", () => {
+    const four = render(<FileTreeSkeleton rows={4} />);
+    expect(four.getAllByTestId("file-tree-skeleton-row")).toHaveLength(4);
+    four.unmount();
+    const none = render(<FileTreeSkeleton rows={0} />);
+    expect(none.getAllByTestId("file-tree-skeleton-row")).toHaveLength(1);
+  });
+
+  it("draws the issue page's description and timeline as comments, with no avatar column", () => {
+    const view = render(<PageSkeleton kind="detail" />);
+    const comments = view.getAllByTestId("comment-skeleton");
+    // The description, then two timeline entries.
+    expect(comments).toHaveLength(3);
+    expect(
+      comments[0]?.querySelectorAll('[data-testid="comment-skeleton-line"]'),
+    ).toHaveLength(3);
+    expect(view.container.querySelector(".size-8.rounded-full")).toBeNull();
+  });
+});
+
+describe("the search page's pending shape (T-762)", () => {
+  it("declares the search shape for its route", () => {
+    expect(
+      router.routesById["/authed/projects/$slug/search"].options.staticData
+        ?.pageSkeleton,
+    ).toBe("search");
+  });
+
+  it.each([
+    ["/search", false],
+    ["/search?q=%20", false],
+    ["/search?q=skeleton", true],
+    ["/search?q=12", true],
+  ])("draws %s with results under the box: %s", async (entry, results) => {
+    const rootRoute = createRootRoute();
+    const searchRoute = createRoute({
+      getParentRoute: () => rootRoute,
+      path: "/search",
+      component: PagePending,
+      validateSearch: (search: Record<string, unknown>) => search,
+      staticData: { pageSkeleton: "search" },
+    });
+    const pendingRouter = createRouter({
+      routeTree: rootRoute.addChildren([searchRoute]),
+      history: createMemoryHistory({ initialEntries: [entry] }),
+    });
+    render(<RouterProvider router={pendingRouter} />);
+    const root = await screen.findByTestId("page-skeleton");
+    expect(root.getAttribute("data-kind")).toBe("search");
+    expect(screen.queryAllByTestId("search-results-skeleton")).toHaveLength(
+      results ? 1 : 0,
+    );
+  });
+});
+
+describe("the CLI's sign-in and the access request's pending shapes (T-762)", () => {
+  it("declare their own shapes for their routes", () => {
+    expect(router.routesById["/authed/cli-auth"].options.staticData).toEqual({
+      pageSkeleton: "cli-auth",
+    });
+    expect(
+      router.routesById["/authed/grant-access"].options.staticData,
+    ).toEqual({ pageSkeleton: "grant-access" });
+  });
+
+  it.each([
+    ["/cli-auth?port=4000&state=s", false],
+    ["/cli-auth?code=ABCD2345", true],
+  ])("draws %s with the one-time code: %s", async (entry, code) => {
+    const rootRoute = createRootRoute();
+    const cliAuthRoute = createRoute({
+      getParentRoute: () => rootRoute,
+      path: "/cli-auth",
+      component: PagePending,
+      validateSearch: (search: Record<string, unknown>) => search,
+      staticData: { pageSkeleton: "cli-auth" },
+    });
+    const pendingRouter = createRouter({
+      routeTree: rootRoute.addChildren([cliAuthRoute]),
+      history: createMemoryHistory({ initialEntries: [entry] }),
+    });
+    render(<RouterProvider router={pendingRouter} />);
+    const root = await screen.findByTestId("page-skeleton");
+    expect(root.getAttribute("data-kind")).toBe("cli-auth");
+    expect(screen.queryAllByTestId("cli-auth-skeleton-code")).toHaveLength(
+      code ? 1 : 0,
     );
   });
 });

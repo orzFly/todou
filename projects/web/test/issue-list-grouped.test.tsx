@@ -297,6 +297,46 @@ describe("GroupedIssueList", () => {
   });
 });
 
+describe("GroupedIssueList · a group still loading (T-762)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("draws one list row in the real rows' shape, spanning the group's grid", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(String(input), "http://test");
+        // Ship's page never comes; Todo's does.
+        if (url.searchParams.get("status") === "5")
+          return new Promise(() => {});
+        const page: IssueListPageData = {
+          items: [item(21, "todo one", todo)],
+          next_cursor: null,
+        };
+        return new Response(JSON.stringify(page), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }),
+    );
+    const view = renderWithProviders(
+      <GroupedIssueList
+        slug="p"
+        statuses={statuses}
+        counts={{ open: 2, closed: 0, by_status: { "2": 1, "5": 1 } }}
+        allLabels={[]}
+        search={{}}
+      />,
+    );
+    await view.findByText("todo one");
+    const rows = view.getAllByTestId("issue-list-row-skeleton");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.className).toContain("col-span-full");
+    expect(rows[0]?.closest("ul")?.textContent).toBe("");
+  });
+});
+
 describe("GroupedIssueList · group load failure (T-376)", () => {
   afterEach(() => {
     vi.unstubAllGlobals();

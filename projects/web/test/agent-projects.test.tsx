@@ -883,6 +883,21 @@ describe("agent projects column (T-227)", () => {
   });
 });
 
+describe("the agent's projects while they load (T-762)", () => {
+  it("draws two rows in a membership row's frame and shape", async () => {
+    vi.spyOn(api, "listAgentMemberships").mockReturnValue(
+      new Promise(() => {}),
+    );
+    const view = renderWithProviders(<AgentProjectsSection agent={BOT} />);
+    const skeleton = await view.findByTestId("agent-projects-skeleton");
+    expect(skeleton.getAttribute("aria-hidden")).toBe("true");
+    expect(skeleton.getAttribute("data-slot")).toBe("list");
+    const rows = skeleton.querySelectorAll("li");
+    expect(rows).toHaveLength(2);
+    for (const row of rows) expect(row.className).toContain("min-h-12");
+  });
+});
+
 describe("project icons on the agents list and the agent's page", () => {
   it("draws a square icon for every project in the list, uploaded or not", async () => {
     // The fallback is what the project switcher and every other project list

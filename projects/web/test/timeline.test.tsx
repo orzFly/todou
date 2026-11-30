@@ -1611,7 +1611,7 @@ describe("first load fills in from the bottom (T-602)", () => {
 
   // Idle callbacks held until the case runs them, each with no time left:
   // one unit per callback, so every step of the fill can be looked at.
-  const idle = () => {
+  const idle = (timeline: TimelinePage = page(20)) => {
     const queue: IdleRequestCallback[] = [];
     vi.stubGlobal("requestIdleCallback", (callback: IdleRequestCallback) => {
       queue.push(callback);
@@ -1622,7 +1622,7 @@ describe("first load fills in from the bottom (T-602)", () => {
       const url = String(input);
       return Response.json(
         url.includes("/timeline")
-          ? page(20)
+          ? timeline
           : url.includes("/references/config")
             ? DEFAULT_REFERENCE_CONFIG
             : url.includes("/reference-directory")
@@ -1667,6 +1667,31 @@ describe("first load fills in from the bottom (T-602)", () => {
     await callbacks.runAll();
     expect(container.querySelectorAll("[data-unfilled]")).toHaveLength(0);
     for (let n = 1; n <= 20; n++) expect(queryByText(`c${n}`)).not.toBeNull();
+  });
+
+  it("shapes each placeholder as what fills it: a comment's frame, an event's row (T-762)", async () => {
+    const comments = page(20).items;
+    // Every other unit an event, so no two events sit together to merge.
+    const items: TimelineItem[] = comments.map((comment, i) =>
+      i % 2 === 0
+        ? comment
+        : { ...eventOf("title_changed", { from: "a", to: "b" }), id: i + 1 },
+    );
+    const callbacks = idle({ ...page(20), items });
+    const { container, findByText } = mount();
+    expect(await findByText("c19")).toBeTruthy();
+    const shapes = [...container.querySelectorAll("[data-unfilled]")].map(
+      (placeholder) =>
+        placeholder.firstElementChild?.getAttribute("data-testid"),
+    );
+    expect(shapes).toEqual(
+      Array.from({ length: 14 }, (_, i) =>
+        i % 2 === 0 ? "comment-skeleton" : "event-row-skeleton",
+      ),
+    );
+
+    await callbacks.runAll();
+    expect(container.querySelectorAll("[data-unfilled]")).toHaveLength(0);
   });
 
   // Each unit landing on its own would re-land the page once per unit, and a

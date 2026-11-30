@@ -1,8 +1,12 @@
 import { cn } from "@orz/ui";
-import { ModuleGrid } from "@orz/ui/components/card";
+import { Card, CardContent, ModuleGrid } from "@orz/ui/components/card";
+import { List, ListItem } from "@orz/ui/components/list";
+import { Pane } from "@orz/ui/components/pane";
+import { Separator } from "@orz/ui/components/separator";
 import { Skeleton } from "@orz/ui/components/skeleton";
 import { useMatches } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { COMMENT_HEADER_ROW } from "@/components/shared/comment-header-meta.tsx";
 import { GroupHeader } from "@/components/shared/group-header.tsx";
 
 /** Which shape the shell draws in `<main>` while a route's data is in flight. */
@@ -18,7 +22,21 @@ export type PageSkeletonKind =
   | "muted"
   | "trash"
   | "new-issue"
-  | "attachment-frame";
+  | "attachment-frame"
+  | "search"
+  | "grant-access"
+  | "cli-auth";
+
+/**
+ * What the URL already says about the page that is coming, for the shapes
+ * that depend on it.
+ */
+export type PageSkeletonParams = {
+  /** `search`: a query is asked, so results are on their way under it. */
+  query?: boolean;
+  /** `cli-auth`: the one-time-code flow, which shows the code it checks. */
+  code?: boolean;
+};
 
 /**
  * What a route gets when it declares nothing: a title bar over bordered
@@ -27,7 +45,13 @@ export type PageSkeletonKind =
  */
 const DEFAULT_KIND: PageSkeletonKind = "sections";
 
-export function PageSkeleton({ kind }: { kind: PageSkeletonKind }) {
+export function PageSkeleton({
+  kind,
+  params = {},
+}: {
+  kind: PageSkeletonKind;
+  params?: PageSkeletonParams;
+}) {
   switch (kind) {
     case "list":
       return <ListSkeleton />;
@@ -53,6 +77,12 @@ export function PageSkeleton({ kind }: { kind: PageSkeletonKind }) {
       return <NewIssueSkeleton />;
     case "attachment-frame":
       return <AttachmentFrameSkeleton />;
+    case "search":
+      return <SearchSkeleton query={params.query ?? false} />;
+    case "grant-access":
+      return <GrantAccessSkeleton />;
+    case "cli-auth":
+      return <CliAuthSkeleton code={params.code ?? false} />;
   }
 }
 
@@ -82,7 +112,13 @@ function AttachmentFrameSkeleton() {
  * The deepest declaration wins: `/projects/$slug` says `sections` for its own
  * overview, and its children override that with the shape they actually wear.
  * The list route serves the trash too (T-145), which has no toolbar to stand
- * in for, so `?deleted` picks the trash's shape over the list's (T-797).
+ * in for, so `?deleted` picks the trash's shape over the list's (T-797). The
+ * search page has results under its box only once `?q` asks for some, and
+ * the CLI's sign-in page shows the code it checks only under `?code`.
+ *
+ * One `select` per value, each returning a primitive: the store compares a
+ * selection by identity, so an object built here would re-render this on
+ * every router update.
  */
 export function PagePending() {
   const kind = useMatches({
@@ -91,11 +127,31 @@ export function PagePending() {
         (deepest, match) => match.staticData.pageSkeleton ?? deepest,
         undefined,
       );
-      const search = matches.at(-1)?.search as { deleted?: unknown };
-      return declared === "list" && search?.deleted ? "trash" : declared;
+      return declared === "list" && searchOf(matches).deleted
+        ? "trash"
+        : declared;
     },
   });
-  return <PageSkeleton kind={kind ?? DEFAULT_KIND} />;
+  const query = useMatches({
+    select: (matches) => present(searchOf(matches).q),
+  });
+  const code = useMatches({
+    select: (matches) => present(searchOf(matches).code),
+  });
+  return <PageSkeleton kind={kind ?? DEFAULT_KIND} params={{ query, code }} />;
+}
+
+function searchOf(matches: { search: unknown }[]): Record<string, unknown> {
+  return (matches.at(-1)?.search ?? {}) as Record<string, unknown>;
+}
+
+/**
+ * Whether a search parameter holds anything. The router's decoder turns
+ * `?q=12` into a number, so this does not ask for a string; blank is nothing,
+ * as the search page trims its query before asking.
+ */
+function present(value: unknown): boolean {
+  return value !== undefined && value !== null && String(value).trim() !== "";
 }
 
 type SkeletonLine = { id: string; width: string };
@@ -185,16 +241,7 @@ export function IssueListBodySkeleton() {
           </GroupHeader>
           <ul className="rounded-b-lg border border-t-0">
             {group.rows.map((row) => (
-              <li
-                key={row.id}
-                className="grid grid-cols-[27px_1fr] items-center gap-x-2 border-b px-3.5 py-2.5 last:border-0"
-              >
-                <Skeleton className="size-3 justify-self-center rounded-full" />
-                <div className="space-y-2.5">
-                  <Skeleton className={cn("h-6", row.width)} />
-                  <Skeleton className="h-4 w-1/3" />
-                </div>
-              </li>
+              <IssueListRowSkeleton key={row.id} width={row.width} />
             ))}
           </ul>
         </div>
@@ -203,10 +250,120 @@ export function IssueListBodySkeleton() {
   );
 }
 
-const TIMELINE_ENTRIES: SkeletonLine[] = [
-  { id: "e1", width: "w-4/5" },
-  { id: "e2", width: "w-3/5" },
-];
+/**
+ * One two-line row of the list, as tall as the real one: what the body
+ * skeleton draws under each group header, and what a single group shows
+ * while its own page of rows is on the way. Inside the real group's grid it
+ * is given `ISSUE_LIST_ROW` to span it, as the real rows are.
+ */
+export function IssueListRowSkeleton({
+  width = "w-3/5",
+  className,
+}: {
+  width?: string;
+  className?: string;
+}) {
+  return (
+    <li
+      aria-hidden
+      data-testid="issue-list-row-skeleton"
+      className={cn(
+        "grid grid-cols-[27px_1fr] items-center gap-x-2 border-b px-3.5 py-2.5 last:border-0",
+        className,
+      )}
+    >
+      <Skeleton className="size-3 justify-self-center rounded-full" />
+      <div className="space-y-2.5">
+        <Skeleton className={cn("h-6", width)} />
+        <Skeleton className="h-4 w-1/3" />
+      </div>
+    </li>
+  );
+}
+
+const TIMELINE_ENTRIES = ["e1", "e2"];
+
+/**
+ * Two comments, each spaced as the timeline spaces its entries: what the
+ * issue page shows under the description, and what the timeline shows for
+ * itself while its first or its oldest page is on the way.
+ */
+export function TimelineSkeleton() {
+  return (
+    <div data-testid="timeline-skeleton">
+      {TIMELINE_ENTRIES.map((entry) => (
+        <div key={entry} className="pb-2">
+          <CommentSkeleton />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const COMMENT_LINES = ["w-11/12", "w-4/5", "w-3/5"];
+
+/**
+ * A comment as the timeline draws it — the description is drawn the same
+ * way. The header is the real header's class list, the one `COMMENT_HEADER_ROW`
+ * included, so the three can only change together; inside it the `h-6` is the
+ * height of the header's action buttons, which are what make the real row 37px
+ * with its border (measured 2026-11-30, 1280px).
+ */
+export function CommentSkeleton({ lines = 2 }: { lines?: number }) {
+  return (
+    <Pane
+      purpose="document"
+      frame="card"
+      aria-hidden
+      data-testid="comment-skeleton"
+    >
+      <div
+        className={cn(
+          "flex flex-wrap items-baseline gap-2 border-b bg-muted/40 px-3 py-1.5 text-ui",
+          COMMENT_HEADER_ROW,
+        )}
+        data-testid="comment-skeleton-header"
+      >
+        <div className="flex h-6 min-w-0 grow items-center gap-2">
+          <Skeleton className="h-5 w-28 min-w-0 shrink" />
+          <Skeleton className="ms-auto h-4 w-20 shrink-0" />
+        </div>
+      </div>
+      {/* The body's padding, and a markdown paragraph's line: 14px type on a
+          22.4px line (measured 2026-11-30). */}
+      <div className="px-3 py-2 max-md:px-2">
+        {COMMENT_LINES.slice(0, lines).map((width) => (
+          <div
+            key={width}
+            className="flex h-[22.4px] items-center"
+            data-testid="comment-skeleton-line"
+          >
+            <Skeleton className={cn("h-3.5", width)} />
+          </div>
+        ))}
+      </div>
+    </Pane>
+  );
+}
+
+/**
+ * One event of the timeline — a status change, a merged run of them, a
+ * folded run of hidden comments, a `/me` line — as tall as the real row: its
+ * 20px line in `py-1.5`, 32px (measured 2026-11-30).
+ */
+export function EventRowSkeleton() {
+  return (
+    <div
+      aria-hidden
+      data-testid="event-row-skeleton"
+      className="flex h-8 items-center gap-2 pl-1"
+    >
+      <Skeleton className="size-3.5 shrink-0" />
+      <Skeleton className="h-4 w-1/2 min-w-0" />
+      <Skeleton className="ms-auto h-3.5 w-20 shrink-0" />
+    </div>
+  );
+}
 
 const SIDEBAR_FIELDS: SkeletonLine[] = [
   { id: "f1", width: "w-24" },
@@ -223,30 +380,25 @@ function DetailSkeleton() {
       data-kind="detail"
     >
       <div className="min-w-0 space-y-4">
-        {/* The title's 20px line, and on a phone the row under it: status,
-            assignees, and the Details button at the end. */}
-        <Skeleton className="h-7 w-3/4" />
-        <div className="flex items-center gap-2 lg:hidden">
-          <Skeleton className="h-6 w-24" />
-          <Skeleton className="size-6 rounded-full" />
-          <Skeleton className="ms-auto size-7" />
+        {/* The title's 28px row, and on a phone the 25px row under it —
+            status, assignees, and the Details button at the end — 8px below,
+            as the real title block stacks them (measured 2026-11-30). The
+            gap is the row's own margin, so above `lg`, where the row is
+            gone, it takes the gap with it. */}
+        <div>
+          <Skeleton className="h-7 w-3/4" />
+          <div className="mt-2 flex h-[25px] items-center gap-1 lg:hidden">
+            <Skeleton className="h-[22px] w-16" />
+            <Skeleton className="size-5 rounded-full" />
+            <Skeleton className="ms-auto size-6" />
+          </div>
         </div>
-        <div className="space-y-2 rounded-lg border p-4">
-          <Skeleton className="h-4 w-full" />
-          <Skeleton className="h-4 w-11/12" />
-          <Skeleton className="h-4 w-4/5" />
-        </div>
-        <div className="space-y-4">
-          {TIMELINE_ENTRIES.map((entry) => (
-            <div key={entry.id} className="flex gap-3">
-              <Skeleton className="size-8 shrink-0 rounded-full" />
-              <div className="flex-1 space-y-2 rounded-lg border p-3">
-                <Skeleton className="h-3 w-40" />
-                <Skeleton className={cn("h-4", entry.width)} />
-              </div>
-            </div>
-          ))}
-        </div>
+        {/* The description wears a comment's frame and header, and the line
+            under it is the page's own, so the first entry lands where the
+            real first entry does. */}
+        <CommentSkeleton lines={3} />
+        <Separator />
+        <TimelineSkeleton />
       </div>
       {/* Below `lg` the details are a sheet, not a column. */}
       <div className="space-y-4 max-lg:hidden">
@@ -397,7 +549,45 @@ function SpecToolbarRows({ rows }: { rows: SpecToolbarRow[] }) {
  * is in the data still loading. Four is also what a spec set usually holds —
  * proposal, design, api, plan.
  */
-const SPEC_RAIL_FILES = ["r1", "r2", "r3", "r4"];
+const SPEC_RAIL_FILES = 4;
+
+const FILE_NAME_WIDTHS = ["w-16", "w-24", "w-20", "w-28", "w-14"];
+
+/**
+ * The spec's files as orz's `FileTree` draws them: each row the tree's row
+ * height with no gap between rows, the name past the 8px inset and the
+ * toggle's column, as a top-level file sits (measured 2026-11-30: 28px rows,
+ * icon 28px in). On a touch screen the tree's rows and toggle are the touch
+ * size, and so are these.
+ */
+export function FileTreeSkeleton({
+  rows,
+  rowTestId = "file-tree-skeleton-row",
+}: {
+  rows: number;
+  rowTestId?: string;
+}) {
+  return (
+    <div aria-hidden data-testid="file-tree-skeleton">
+      {Array.from({ length: Math.max(1, rows) }, (_, i) => (
+        <div
+          // biome-ignore lint/suspicious/noArrayIndexKey: placeholders with no identity
+          key={i}
+          className="flex h-row items-center gap-2 pr-3 pl-7 touch:h-touch touch:pl-[calc(var(--spacing)*2+var(--spacing-touch))]"
+          data-testid={rowTestId}
+        >
+          <Skeleton className="size-4 shrink-0" />
+          <Skeleton
+            className={cn(
+              "h-3.5 min-w-0",
+              FILE_NAME_WIDTHS[i % FILE_NAME_WIDTHS.length],
+            )}
+          />
+        </div>
+      ))}
+    </div>
+  );
+}
 
 const SPEC_DOC_LINES: SkeletonLine[] = [
   { id: "d1", width: "w-full" },
@@ -417,11 +607,14 @@ function SpecSkeleton() {
           behind it, a sticky element occupies its in-flow space either way, and
           the real bar's `top` is a measured header height that this display-only
           component would otherwise have to go and measure. */}
+      {/* From lg up the real bar is two 32px rows 4px apart in `py-1.5`,
+          81px with its border (measured 2026-11-30), and the rail and the
+          document start under it. */}
       <div
-        className="relative -mx-2 border-b px-2 py-2"
+        className="relative -mx-2 border-b px-2 py-2 lg:py-1.5"
         data-testid="spec-skeleton-toolbar"
       >
-        <div className="hidden space-y-1.5 lg:block">
+        <div className="hidden space-y-1 *:min-h-8 lg:block">
           <SpecToolbarRows rows={SPEC_TOOLBAR_ROWS} />
         </div>
         <div className="lg:hidden">
@@ -433,14 +626,11 @@ function SpecSkeleton() {
         </div>
       </div>
       <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
-        <aside className="hidden space-y-1 lg:block">
-          {SPEC_RAIL_FILES.map((file) => (
-            <Skeleton
-              key={file}
-              className="h-7 w-full"
-              data-testid="spec-skeleton-rail-file"
-            />
-          ))}
+        <aside className="hidden lg:block">
+          <FileTreeSkeleton
+            rows={SPEC_RAIL_FILES}
+            rowTestId="spec-skeleton-rail-file"
+          />
         </aside>
         <div className="min-w-0 space-y-4">
           <div
@@ -785,6 +975,269 @@ function TrashSkeleton() {
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+/** The domain filter's three chips, each as wide as its word (measured 2026-11-30). */
+const SEARCH_DOMAINS: SkeletonLine[] = [
+  { id: "issues", width: "w-[54px]" },
+  { id: "comments", width: "w-20" },
+  { id: "specs", width: "w-[50px]" },
+];
+
+/**
+ * The search page: its title, the query box's row with the row's own bleed,
+ * and — only when the URL asks something — the filter row and the results.
+ * Without a query the page shows its syntax help, which needs nothing.
+ */
+function SearchSkeleton({ query }: { query: boolean }) {
+  return (
+    <div className="space-y-4" data-testid="page-skeleton" data-kind="search">
+      <Skeleton className="h-5.5 w-20" />
+      <div className="-mx-4 px-4 py-1.5">
+        <Skeleton className="h-7 w-full" />
+      </div>
+      {query && (
+        <>
+          <div className="flex h-5.5 gap-2">
+            {SEARCH_DOMAINS.map((domain) => (
+              <Skeleton
+                key={domain.id}
+                className={cn("h-full", domain.width)}
+              />
+            ))}
+          </div>
+          <SearchResultsSkeleton />
+        </>
+      )}
+    </div>
+  );
+}
+
+const SEARCH_GROUPS: { id: string; title: string; hits: SkeletonLine[] }[] = [
+  { id: "g1", title: "w-2/5", hits: [{ id: "g1h1", width: "w-3/5" }] },
+  {
+    id: "g2",
+    title: "w-1/3",
+    hits: [
+      { id: "g2h1", width: "w-1/2" },
+      { id: "g2h2", width: "w-2/3" },
+    ],
+  },
+];
+
+/**
+ * Two cards' worth of hits, each card in the real one's framed list: its
+ * head row (ref, title, status), 40px on the muted fill, then 36px rows of
+ * where-label and snippet (measured 2026-11-30, 1280px). The avatar and the
+ * time sit in the row only where the results are wide enough to hold them,
+ * as the real byline does.
+ */
+export function SearchResultsSkeleton() {
+  return (
+    <ul
+      aria-hidden
+      className="@container/hits space-y-4"
+      data-testid="search-results-skeleton"
+    >
+      {SEARCH_GROUPS.map((group) => (
+        <li key={group.id}>
+          <List purpose="collection" framed>
+            <ul>
+              <ListItem asChild>
+                <li>
+                  <div className="flex h-10 items-center gap-x-2 bg-muted/40 px-4">
+                    <Skeleton className="h-4 w-8 shrink-0" />
+                    <Skeleton className={cn("h-5 min-w-0", group.title)} />
+                    <Skeleton className="ms-auto h-4.5 w-12 shrink-0" />
+                  </div>
+                </li>
+              </ListItem>
+              {group.hits.map((hit) => (
+                <ListItem key={hit.id} asChild>
+                  <li>
+                    <div className="flex h-9 items-center gap-3 px-4">
+                      <Skeleton className="hidden size-5 shrink-0 rounded-full @3xl/hits:block" />
+                      <Skeleton className="h-3.5 w-20 shrink-0" />
+                      <Skeleton className={cn("h-4 min-w-0", hit.width)} />
+                      <Skeleton className="ms-auto hidden h-3.5 w-24 shrink-0 @3xl/hits:block" />
+                    </div>
+                  </li>
+                </ListItem>
+              ))}
+            </ul>
+          </List>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * An account picker, as `AuthTargetFieldset` draws it: its legend over a
+ * framed list of 40px rows — radio, avatar, name (measured 2026-11-30).
+ */
+function AuthTargetSkeleton({ rows }: { rows: string[] }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      <Skeleton className="h-4.5 w-24" />
+      <List purpose="listbox" framed>
+        {rows.map((row) => (
+          <div key={row} className="flex items-center gap-3 px-3 py-2.5">
+            <Skeleton className="size-4 shrink-0 rounded-full" />
+            <Skeleton className="size-5 shrink-0 rounded-full" />
+            <Skeleton className="h-4 w-28 min-w-0" />
+          </div>
+        ))}
+      </List>
+    </div>
+  );
+}
+
+const GRANT_TARGETS = ["t1", "t2"];
+
+/**
+ * The access-request page: its card, with the title and the line under it,
+ * a framed list of requested projects (60px rows: icon, name over slug, the
+ * role), the account picker and the button row (measured 2026-11-30).
+ */
+function GrantAccessSkeleton() {
+  return (
+    <div
+      className="mx-auto max-w-2xl px-4 py-8 sm:py-16"
+      data-testid="page-skeleton"
+      data-kind="grant-access"
+    >
+      <Card>
+        <CardContent className="flex flex-col gap-5 pt-6">
+          <div className="flex flex-col gap-2">
+            <Skeleton className="h-5.5 w-40" />
+            {/* The sentence under the title takes two lines on a phone. */}
+            <TextLinesSkeleton lines={["w-4/5"]} phoneLines={["w-1/3"]} />
+          </div>
+          <List purpose="collection" framed>
+            <ul>
+              {GRANT_TARGETS.map((target) => (
+                <ListItem key={target} asChild>
+                  <li className="flex items-center gap-3 px-3 py-3">
+                    <Skeleton className="size-5 shrink-0" />
+                    <div className="grid h-9 min-w-0 flex-1 content-center gap-1.5">
+                      <Skeleton className="h-4 w-28 max-w-full" />
+                      <Skeleton className="h-3 w-16" />
+                    </div>
+                    <Skeleton className="h-7 w-24 shrink-0" />
+                  </li>
+                </ListItem>
+              ))}
+            </ul>
+          </List>
+          <AuthTargetSkeleton rows={["a1"]} />
+          <div className="flex items-center justify-between gap-2">
+            <Skeleton className="h-6 w-32" />
+            <Skeleton className="h-7 w-44" />
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+const CLI_AUTH_WARNING = ["w-full", "w-11/12", "w-full", "w-1/2"];
+
+/**
+ * A short paragraph of 14px text on 20px lines, as the auth cards write
+ * theirs; `phoneLines` are the lines it gains below `sm`, where the card is
+ * narrow enough to wrap it once more (measured 2026-11-30, 390px).
+ */
+function TextLinesSkeleton({
+  lines,
+  phoneLines = [],
+  centred = false,
+}: {
+  lines: string[];
+  phoneLines?: string[];
+  centred?: boolean;
+}) {
+  const line = cn("flex h-5 w-full items-center", centred && "justify-center");
+  return (
+    <div className="w-full">
+      {lines.map((width, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: widths repeat; the order is the identity
+        <div key={i} className={line}>
+          <Skeleton className={cn("h-4", width)} />
+        </div>
+      ))}
+      {phoneLines.map((width, i) => (
+        <div
+          // biome-ignore lint/suspicious/noArrayIndexKey: as above
+          key={`phone-${i}`}
+          className={cn(line, "sm:hidden")}
+        >
+          <Skeleton className={cn("h-4", width)} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * The CLI's sign-in card: the centred mark, title and request line, the
+ * account picker and the two buttons. The code flow adds the one-time code
+ * over the line, and under it where the request came from and the warning
+ * (measured 2026-11-30: the code block 58px, the warning four lines at
+ * 1280px).
+ */
+function CliAuthSkeleton({ code }: { code: boolean }) {
+  return (
+    <div
+      className="mx-auto max-w-lg px-4 py-20"
+      data-testid="page-skeleton"
+      data-kind="cli-auth"
+      data-code={code || undefined}
+    >
+      <Card>
+        <CardContent className="flex flex-col gap-5 pt-6">
+          <div className="flex flex-col items-center gap-4">
+            <Skeleton className="h-10 w-11" />
+            <Skeleton className="h-5.5 w-40" />
+            {code ? (
+              <>
+                <div
+                  className="flex flex-col items-center gap-1"
+                  data-testid="cli-auth-skeleton-code"
+                >
+                  <Skeleton className="h-4.5 w-24" />
+                  <Skeleton className="h-9 w-48" />
+                </div>
+                <TextLinesSkeleton
+                  lines={["w-2/3"]}
+                  phoneLines={["w-1/3"]}
+                  centred
+                />
+                {/* Where the request came from: one 16px line. */}
+                <Skeleton className="h-4 w-1/2" />
+                <TextLinesSkeleton
+                  lines={CLI_AUTH_WARNING}
+                  phoneLines={["w-1/3"]}
+                  centred
+                />
+              </>
+            ) : (
+              <TextLinesSkeleton
+                lines={["w-full", "w-2/3"]}
+                phoneLines={["w-1/3"]}
+                centred
+              />
+            )}
+          </div>
+          <AuthTargetSkeleton rows={["me", "a1"]} />
+          <div className="flex justify-center gap-2">
+            <Skeleton className="h-7 w-20" />
+            <Skeleton className="h-7 w-14" />
+          </div>
+        </CardContent>
+      </Card>
     </div>
   );
 }

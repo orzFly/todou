@@ -372,7 +372,7 @@ const projectSearchRoute = createRoute({
   path: "search",
   component: SearchPage,
   validateSearch: (search) => searchPageSchema.parse(search),
-  staticData: { backControl: "project" },
+  staticData: { pageSkeleton: "search", backControl: "project" },
 });
 
 // Registered before issues/$number so the static segment wins the match.
@@ -636,6 +636,7 @@ const cliAuthRoute = createRoute({
   getParentRoute: () => authedRoute,
   path: "/cli-auth",
   component: CliAuthPage,
+  staticData: { pageSkeleton: "cli-auth" },
 });
 
 // Under the authed layout, so a visitor without a session is sent to /login
@@ -644,6 +645,7 @@ const grantAccessRoute = createRoute({
   getParentRoute: () => authedRoute,
   path: "/grant-access",
   component: GrantAccessPage,
+  staticData: { pageSkeleton: "grant-access" },
 });
 
 const routeTree = rootRoute.addChildren([

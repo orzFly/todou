@@ -639,6 +639,30 @@ function httpError(message: string, status: number) {
   return Object.assign(new Error(message), { status });
 }
 
+describe("CliAuthPage while its reads are on the way (T-762)", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    ["loopback", false],
+    ["code", true],
+  ] as const)(
+    "draws the %s card's own shape, code block: %s",
+    async (entry, code) => {
+      const page = cliPage(entry);
+      page.agentsRead.mockReturnValue(new Promise(() => {}));
+      const view = page.render();
+      const skeleton = await view.findByTestId("page-skeleton");
+      expect(skeleton.getAttribute("data-kind")).toBe("cli-auth");
+      expect(view.queryAllByTestId("cli-auth-skeleton-code")).toHaveLength(
+        code ? 1 : 0,
+      );
+    },
+  );
+});
+
 describe("CliAuthPage read failures", () => {
   beforeEach(() => {
     window.localStorage.clear();

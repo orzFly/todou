@@ -595,15 +595,18 @@ function renderPage({
   cached = false,
   projectsFailure,
   directoryFailure,
+  agentsPending = false,
 }: {
   cached?: boolean;
   projectsFailure?: Error;
   directoryFailure?: Error;
+  /** The agents never answer, so the page stays loading. */
+  agentsPending?: boolean;
 } = {}) {
   const getMe = vi.spyOn(api, "me").mockResolvedValue(me);
-  const getAgents = vi
-    .spyOn(api, "listAgents")
-    .mockResolvedValue([agent(5, "bot")]);
+  const getAgents = vi.spyOn(api, "listAgents");
+  if (agentsPending) getAgents.mockReturnValue(new Promise(() => {}));
+  else getAgents.mockResolvedValue([agent(5, "bot")]);
   const getProjects = vi
     .spyOn(api, "listProjects")
     .mockResolvedValue(PAGE_PROJECTS);
@@ -644,6 +647,21 @@ function renderPage({
     getMembers,
   };
 }
+
+describe("GrantAccessPage · loading (T-762)", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("draws the page's own shape, the one its route draws first", async () => {
+    renderPage({ agentsPending: true });
+    const skeleton = await screen.findByTestId("page-skeleton");
+    expect(skeleton.getAttribute("data-kind")).toBe("grant-access");
+    expect(
+      screen.queryByRole("heading", { name: "Access request" }),
+    ).toBeNull();
+  });
+});
 
 describe("GrantAccessPage · saved core data", () => {
   it("keeps the concrete project card on a 500 refresh and Retry replaces it with fresh data", async () => {

@@ -4,7 +4,6 @@ import { EmptyState } from "@orz/ui/components/empty-state";
 import { LoadFailure, RefreshFailure } from "@orz/ui/components/load-failure";
 import { LoadMoreFooter } from "@orz/ui/components/load-more";
 import { SelectionBar } from "@orz/ui/components/selection-bar";
-import { Skeleton } from "@orz/ui/components/skeleton";
 import { Timestamp } from "@orz/ui/components/timestamp";
 import { POINTER_FINE, useMediaQuery } from "@orz/ui/hooks/use-media-query";
 import { usePagedAppend } from "@orz/ui/hooks/use-paged-append";
@@ -94,6 +93,7 @@ import {
 import { StatusHeading } from "@/components/issue/status-pill.tsx";
 import {
   IssueListBodySkeleton,
+  IssueListRowSkeleton,
   PageSkeleton,
 } from "@/components/page-skeleton.tsx";
 import { GroupCount } from "@/components/shared/group-count.tsx";
@@ -1097,11 +1097,7 @@ function IssueGroup({
         </GroupHeader>
       </div>
       <ul className={cn("rounded-b-lg border border-t-0", grid)}>
-        {group.isPending && (
-          <li className={cn(ISSUE_LIST_ROW, "p-3")}>
-            <Skeleton className="h-12 w-full" />
-          </li>
-        )}
+        {group.isPending && <IssueListRowSkeleton className={ISSUE_LIST_ROW} />}
         {group.isError && (
           <li className={cn(ISSUE_LIST_ROW, "p-3")}>
             <LoadFailure

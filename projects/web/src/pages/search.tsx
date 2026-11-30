@@ -4,7 +4,6 @@ import { FieldDescription, FieldError } from "@orz/ui/components/field";
 import { LinkCard } from "@orz/ui/components/link-card";
 import { List, ListItem } from "@orz/ui/components/list";
 import { LoadFailure, RefreshFailure } from "@orz/ui/components/load-failure";
-import { Skeleton } from "@orz/ui/components/skeleton";
 import { Toggle } from "@orz/ui/components/toggle";
 import {
   Tooltip,
@@ -47,6 +46,7 @@ import {
   withDomains,
 } from "@/api/search.ts";
 import { StatusPill } from "@/components/issue/status-pill.tsx";
+import { SearchResultsSkeleton } from "@/components/page-skeleton.tsx";
 import {
   type Byline,
   BylineTime,
@@ -287,10 +287,7 @@ export function SearchResults({
           className="py-10"
         />
       ) : !hasContent ? (
-        <div className="space-y-3">
-          <Skeleton className="h-20 w-full" />
-          <Skeleton className="h-20 w-full" />
-        </div>
+        <SearchResultsSkeleton />
       ) : (
         <>
           {notice && (

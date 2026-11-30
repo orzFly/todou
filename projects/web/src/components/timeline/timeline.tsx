@@ -1,6 +1,5 @@
 import { Button } from "@orz/ui/components/button";
 import { LoadFailure, RefreshFailure } from "@orz/ui/components/load-failure";
-import { Skeleton } from "@orz/ui/components/skeleton";
 import {
   isHoldingTarget,
   landAtBottom,
@@ -9,7 +8,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
 import type { TimelineComment, TimelineItem } from "@todou/shared";
-import { enumValue, settlementsByComment } from "@todou/shared";
+import { enumValue, isAction, settlementsByComment } from "@todou/shared";
 import { ArrowDownIcon, MessagesSquareIcon } from "lucide-react";
 import {
   useCallback,
@@ -29,6 +28,11 @@ import {
   useTimelineHead,
   useTimelineTail,
 } from "@/api/timeline.ts";
+import {
+  CommentSkeleton,
+  EventRowSkeleton,
+  TimelineSkeleton,
+} from "@/components/page-skeleton.tsx";
 import {
   CommentItem,
   type Viewer,
@@ -504,17 +508,29 @@ export function Timeline({
   const anchorTarget = parseTimelineAnchor(anchorHash ?? "");
   const anchorEventId =
     anchorTarget?.kind === "event" ? anchorTarget.id : undefined;
-  const placeholder = (key: string) => (
+  // Shaped as what fills it: a comment's frame for a comment, a row for
+  // everything drawn as one — an event, a merged run, a folded run of hidden
+  // comments, a `/me` line.
+  const placeholder = (unit: RenderUnit, key: string) => (
     <div key={key} className="pb-2" data-unfilled>
-      <Skeleton className="h-16 w-full" />
+      {unit.kind === "item" &&
+      unit.item.type === "comment" &&
+      !isAction(unit.item) ? (
+        <CommentSkeleton />
+      ) : (
+        <EventRowSkeleton />
+      )}
     </div>
   );
   const renderUnit = (unit: RenderUnit) => {
     const key = unitKey(unit);
-    if (unfilled.has(key)) return placeholder(key);
+    if (unfilled.has(key)) return placeholder(unit, key);
     if (!curtained.has(key)) return renderContent(unit, key);
     // The unit keeps its own key, so revealing it does not remount it.
-    return [placeholder(`${key}-placeholder`), renderContent(unit, key, true)];
+    return [
+      placeholder(unit, `${key}-placeholder`),
+      renderContent(unit, key, true),
+    ];
   };
   const renderContent = (unit: RenderUnit, key: string, behind?: boolean) => {
     if (unit.kind === "item") return renderItem(unit.item, behind);
@@ -559,14 +575,7 @@ export function Timeline({
       />
     );
   }
-  if (!hasContent) {
-    return (
-      <div className="space-y-3">
-        <Skeleton className="h-20 w-full" />
-        <Skeleton className="h-20 w-full" />
-      </div>
-    );
-  }
+  if (!hasContent) return <TimelineSkeleton />;
 
   return (
     // Native scroll anchoring would fight the manual insert compensation
@@ -599,12 +608,7 @@ export function Timeline({
             className="mb-3"
           />
         )}
-        {headEnabled && head.isPending && (
-          <div className="space-y-3 pb-2">
-            <Skeleton className="h-16 w-full" />
-            <Skeleton className="h-16 w-full" />
-          </div>
-        )}
+        {headEnabled && head.isPending && <TimelineSkeleton />}
         {unitsAbove.flatMap(renderUnit)}
         {gap && (
           <div ref={blockRef} className="pb-2">

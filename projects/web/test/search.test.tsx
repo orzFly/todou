@@ -1738,9 +1738,8 @@ describe("the results page · saved data (T-415)", () => {
         ?.status,
     ).toBe("pending");
     expect(view.queryByText("failure only for alpha")).toBeNull();
-    expect(
-      view.container.querySelectorAll('[data-slot="skeleton"]'),
-    ).toHaveLength(2);
+    // The results' own shape, the one the route draws for them too (T-762).
+    expect(view.getByTestId("search-results-skeleton")).toBeTruthy();
   });
 });
 
