@@ -3,6 +3,7 @@ import { Button } from "@orz/ui/components/button";
 import { Input } from "@orz/ui/components/input";
 import { Label } from "@orz/ui/components/label";
 import { useDirtySource } from "@orz/ui/lib/unsaved-guard";
+import { EditorShortcutsHelp } from "@orz/ui-codemirror/components/editor-shortcuts-help";
 import {
   useQuery,
   useQueryClient,
@@ -53,7 +54,6 @@ import { StatusMenu } from "@/components/issue/status-menu.tsx";
 import { StatusPill } from "@/components/issue/status-pill.tsx";
 import { PageSkeleton } from "@/components/page-skeleton.tsx";
 import { CommandErrors } from "@/components/shared/command-errors.tsx";
-import { EditorShortcutsHelp } from "@/components/shared/editor-shortcuts-help.tsx";
 import {
   MarkdownEditor,
   type MarkdownEditorHandle,

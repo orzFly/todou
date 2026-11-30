@@ -1,6 +1,10 @@
 import type { Extension } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { Button } from "@orz/ui/components/button";
+import {
+  CodeEditor,
+  type CodeEditorHandle,
+} from "@orz/ui-codemirror/components/code-editor";
 import type { IssueMetadataWriteEntry } from "@todou/shared";
 import { type RefObject, useState } from "react";
 import {
@@ -10,10 +14,6 @@ import {
   useWriteIssueMetadata,
 } from "@/api/metadata.ts";
 import { ActionFailure } from "@/components/shared/action-failure.tsx";
-import {
-  CodeEditor,
-  type CodeEditorHandle,
-} from "@/components/shared/code-editor.tsx";
 import {
   diffMetadata,
   METADATA_ENTRIES_PER_WRITE,

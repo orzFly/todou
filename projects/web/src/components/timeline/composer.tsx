@@ -2,6 +2,8 @@ import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
 import { Frame } from "@orz/ui/components/frame";
 import { useDirtySource } from "@orz/ui/lib/unsaved-guard";
+import { EditorShortcutsHelp } from "@orz/ui-codemirror/components/editor-shortcuts-help";
+import { stagedTokenRanges } from "@orz/ui-codemirror/extensions/staged-tokens";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
   CommandInput,
@@ -31,7 +33,6 @@ import {
   useStagedFiles,
 } from "@/components/issue/staged-files.tsx";
 import { CommandErrors } from "@/components/shared/command-errors.tsx";
-import { EditorShortcutsHelp } from "@/components/shared/editor-shortcuts-help.tsx";
 import {
   MarkdownEditor,
   type MarkdownEditorHandle,
@@ -70,7 +71,6 @@ import {
   parseCommandLines,
   summarizeCommands,
 } from "@/lib/slash-commands.ts";
-import { stagedTokenRanges } from "@/lib/staged-tokens.ts";
 
 export type PendingComment = {
   key: number;

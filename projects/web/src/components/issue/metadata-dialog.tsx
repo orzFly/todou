@@ -14,6 +14,8 @@ import {
   TabsTrigger,
 } from "@orz/ui/components/tabs";
 import { useDirtySource } from "@orz/ui/lib/unsaved-guard";
+import type { CodeEditorHandle } from "@orz/ui-codemirror/components/code-editor";
+import { jsonSupport } from "@orz/ui-codemirror/extensions/json";
 import { useQuery } from "@tanstack/react-query";
 import type { IssueMetadataWriteEntry } from "@todou/shared";
 import { type ComponentProps, useRef, useState } from "react";
@@ -29,8 +31,6 @@ import { useCan } from "@/api/queries.ts";
 import { MetadataBrowse } from "@/components/issue/metadata-browse.tsx";
 import { MetadataEditorTab } from "@/components/issue/metadata-editor-tab.tsx";
 import { ActionFailure } from "@/components/shared/action-failure.tsx";
-import type { CodeEditorHandle } from "@/components/shared/code-editor.tsx";
-import { metadataJsonSupport } from "@/lib/editor/json-lang.ts";
 import {
   appendNewEntry,
   insertKeyInGroup,
@@ -635,7 +635,7 @@ function JsonPanel(
     <MetadataEditorTab
       {...props}
       readOnly={!props.canWrite}
-      language={metadataJsonSupport}
+      language={jsonSupport}
       parse={parseJsonDoc}
       helpText={JSON_HELP}
       placeholder={'{"namespace": {"key": "value"}}'}

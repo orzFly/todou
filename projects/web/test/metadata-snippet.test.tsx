@@ -7,9 +7,9 @@ import type { Extension } from "@codemirror/state";
 import { EditorSelection, EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
+import { jsonSupport } from "@orz/ui-codemirror/extensions/json";
 import type { IssueMetadataEntry } from "@todou/shared";
 import { describe, expect, it } from "vitest";
-import { metadataJsonSupport } from "../src/lib/editor/json-lang.ts";
 import {
   appendNewEntry,
   insertKeyInGroup,
@@ -441,10 +441,7 @@ describe("JSON tab highlighting", () => {
     // J6. Falsifies by: dropping the parser or syntaxHighlighting from the
     // support list — the tree then stays empty and highlightingFor
     // resolves no class for the node.
-    const { view, host } = mount(
-      '{"ci": {"status": "passing"}}',
-      metadataJsonSupport,
-    );
+    const { view, host } = mount('{"ci": {"status": "passing"}}', jsonSupport);
     const tree = syntaxTree(view.state);
     // The tree really parsed: a String node exists below the root
     // (getChild only walks one level, and values nest in Properties).

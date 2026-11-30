@@ -1,4 +1,5 @@
 import { undo } from "@codemirror/commands";
+import { STAGED_FILE_TYPE } from "@orz/ui-codemirror/extensions/staged-tokens";
 import { QueryClientProvider } from "@tanstack/react-query";
 import {
   act,
@@ -9,6 +10,7 @@ import {
   within,
 } from "@testing-library/react";
 import type { Attachment } from "@todou/shared";
+import { StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, versionQuery } from "../src/api/queries.ts";
 import {
@@ -17,7 +19,6 @@ import {
   useStagedFiles,
 } from "../src/components/issue/staged-files.tsx";
 import { MarkdownEditor } from "../src/components/shared/markdown-editor.tsx";
-import { STAGED_TOKEN_TYPE } from "../src/lib/staged-tokens.ts";
 import { cmGetValue, cmView } from "./cm.ts";
 import { renderWithClient, testQueryClient } from "./render.tsx";
 import {
@@ -548,7 +549,7 @@ describe("the tray opens what the viewer can show", () => {
   it("ignores a tray item dragged in from another tab", () => {
     const mounted = mountStaging({ initialValue: "text" });
     const event = trayDrop({
-      [STAGED_TOKEN_TYPE]: JSON.stringify({
+      [STAGED_FILE_TYPE]: JSON.stringify({
         page: "another-tab",
         key: "1-zzzz",
       }),
@@ -623,12 +624,201 @@ describe("the tray opens what the viewer can show", () => {
         .getByRole("button", { name: "view shot.png" })
         .dispatchEvent(event);
     });
-    expect([...data.keys()]).toEqual([STAGED_TOKEN_TYPE]);
-    expect(JSON.parse(data.get(STAGED_TOKEN_TYPE) ?? "")).toEqual({
+    expect([...data.keys()]).toEqual([STAGED_FILE_TYPE]);
+    expect(JSON.parse(data.get(STAGED_FILE_TYPE) ?? "")).toEqual({
       page: expect.any(String),
       key: mounted.hook().staged[0]?.key,
     });
     expect(dataTransfer.effectAllowed).toBe("copy");
+  });
+});
+
+/**
+ * Every object URL made and revoked from here on, by URL. A revoked URL
+ * that is still made use of is one the tray let go too early; one made and
+ * never revoked is a leak.
+ */
+function objectUrlBook() {
+  const made: string[] = [];
+  const revoked: string[] = [];
+  const create = URL.createObjectURL.bind(URL);
+  const revoke = URL.revokeObjectURL.bind(URL);
+  vi.spyOn(URL, "createObjectURL").mockImplementation((blob) => {
+    const url = create(blob);
+    made.push(url);
+    return url;
+  });
+  vi.spyOn(URL, "revokeObjectURL").mockImplementation((url) => {
+    revoked.push(url);
+    revoke(url);
+  });
+  return { made, revoked };
+}
+
+const sorted = (urls: string[]) => [...urls].sort();
+
+describe("the tray's object URLs", () => {
+  const html = () =>
+    new File(["<p>hi</p>"], "page.html", { type: "text/html" });
+
+  it("revokes each one once when its file is taken out", () => {
+    const book = objectUrlBook();
+    const mounted = mountStaging();
+    act(() => {
+      mounted.hook().stage([image("shot.png"), html()]);
+    });
+    // Each file's preview, and the sandboxed page a new tab shows it in.
+    expect(book.made).toHaveLength(4);
+    fireEvent.click(screen.getByRole("button", { name: "remove page.html" }));
+    expect(book.revoked).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "remove shot.png" }));
+    expect(sorted(book.revoked)).toEqual(sorted(book.made));
+  });
+
+  it("revokes them once the sent files are cleared", () => {
+    const book = objectUrlBook();
+    const mounted = mountStaging();
+    act(() => {
+      mounted.hook().stage([image("shot.png"), html()]);
+    });
+    act(() => {
+      mounted
+        .cm()
+        .dispatch({ changes: { from: 0, to: mounted.text().length } });
+      mounted.hook().clear();
+    });
+    expect(book.made).toHaveLength(4);
+    expect(sorted(book.revoked)).toEqual(sorted(book.made));
+  });
+
+  it("revokes them when the tray goes", () => {
+    const book = objectUrlBook();
+    const mounted = mountStaging();
+    act(() => {
+      mounted.hook().stage([image("shot.png"), html()]);
+    });
+    mounted.unmount();
+    expect(book.made).toHaveLength(4);
+    expect(sorted(book.revoked)).toEqual(sorted(book.made));
+  });
+
+  it("draws an image as its thumbnail from the first frame", () => {
+    const mounted = mountStaging();
+    const observer = new MutationObserver(() => {});
+    observer.observe(mounted.root, { childList: true, subtree: true });
+    act(() => {
+      mounted.hook().stage([image("shot.png")]);
+    });
+    // Whatever stood for the file at any point: a face drawn and then
+    // replaced is still whole inside the node that was taken out.
+    const faces = new Set<Element>();
+    for (const record of observer.takeRecords()) {
+      for (const node of [...record.addedNodes, ...record.removedNodes]) {
+        if (!(node instanceof Element)) continue;
+        if (node.matches('[title="shot.png"]')) faces.add(node);
+        for (const face of node.querySelectorAll('[title="shot.png"]')) {
+          faces.add(face);
+        }
+      }
+    }
+    observer.disconnect();
+    expect([...faces].map((face) => face.tagName)).toEqual(["IMG"]);
+  });
+
+  it("shows no revoked URL under StrictMode, and leaves none behind", async () => {
+    const book = objectUrlBook();
+    let latest: StagedFiles | null = null;
+    function Harness({ tray }: { tray: boolean }) {
+      const staging = useStagedFiles();
+      latest = staging;
+      return (
+        <>
+          <MarkdownEditor staging={staging.editor} />
+          {tray && (
+            <StagedFileTray staged={staging.staged} onRemove={staging.remove} />
+          )}
+        </>
+      );
+    }
+    const client = testQueryClient();
+    const at = (tray: boolean) => (
+      <StrictMode>
+        <QueryClientProvider client={client}>
+          <Harness tray={tray} />
+        </QueryClientProvider>
+      </StrictMode>
+    );
+    const view = render(at(false));
+    act(() => {
+      (latest as StagedFiles | null)?.stage([image("shot.png")]);
+    });
+    // A tray mounted with a file in it, whose effects StrictMode runs twice:
+    // the first cleanup revokes what the first render made, and the tray has
+    // to draw anew.
+    view.rerender(at(true));
+    await waitFor(() => {
+      const src = screen.getByRole("img").getAttribute("src") ?? "";
+      expect(book.made).toContain(src);
+      expect(book.revoked).not.toContain(src);
+    });
+    view.unmount();
+    expect(sorted(book.revoked)).toEqual(sorted(book.made));
+  });
+});
+
+describe("withdrawing an upload", () => {
+  async function sentOnce(issueNumber: number | null) {
+    vi.spyOn(api, "uploadAttachment").mockResolvedValue(stored(813, "a.png"));
+    const remove = vi.spyOn(api, "deleteAttachment").mockResolvedValue();
+    const client = testQueryClient();
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+    let latest: StagedFiles | null = null;
+    function Harness() {
+      const staging = useStagedFiles();
+      latest = staging;
+      return (
+        <>
+          <MarkdownEditor staging={staging.editor} />
+          <StagedFileTray staged={staging.staged} onRemove={staging.remove} />
+        </>
+      );
+    }
+    render(
+      <QueryClientProvider client={client}>
+        <Harness />
+      </QueryClientProvider>,
+    );
+    const hook = () => latest as StagedFiles;
+    act(() => {
+      hook().stage([image("a.png")]);
+    });
+    await act(async () => {
+      await hook().resolve(cmGetValue(document.body), "p", issueNumber);
+    });
+    invalidate.mockClear();
+    return { remove, invalidate };
+  }
+
+  it("deletes the draft and refreshes its card's attachments", async () => {
+    const { remove, invalidate } = await sentOnce(1);
+    fireEvent.click(screen.getByRole("button", { name: "remove a.png" }));
+    expect(remove).toHaveBeenCalledWith("p", 813);
+    await waitFor(() =>
+      expect(invalidate).toHaveBeenCalledWith({
+        queryKey: ["attachments", "p", 1],
+      }),
+    );
+  });
+
+  it("refreshes nothing for a card that does not exist yet", async () => {
+    const { remove, invalidate } = await sentOnce(null);
+    fireEvent.click(screen.getByRole("button", { name: "remove a.png" }));
+    expect(remove).toHaveBeenCalledWith("p", 813);
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(invalidate).not.toHaveBeenCalled();
   });
 });
 

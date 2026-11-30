@@ -44,7 +44,7 @@ import {
   restoreAppRouterPage,
   teardownAppRouter,
 } from "./app-router.tsx";
-import { cmSetValue } from "./cm.ts";
+import { cmPasteFiles, cmSetValue } from "./cm.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 import { mountStaging } from "./staging.tsx";
 
@@ -508,6 +508,64 @@ function mountNewIssue() {
   );
 }
 
+/** `mountNewIssue` inside the shell that asks, with a card to arrive on. */
+function mountNewIssueInShell() {
+  const client = testQueryClient();
+  client.setQueryData(projectQuery("p").queryKey, {
+    id: 1,
+    slug: "p",
+    name: "p",
+    description: "",
+    created_at: "2026-01-01T00:00:00Z",
+    viewer_role: "admin",
+  });
+  client.setQueryData(statusesQuery("p").queryKey, []);
+  client.setQueryData(labelsQuery("p").queryKey, []);
+  client.setQueryData(membersQuery("p").queryKey, []);
+  client.setQueryData(meQuery.queryKey, me);
+
+  const rootRoute = createRootRoute({ component: () => <Outlet /> });
+  const authedRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    id: "authed",
+    component: () => (
+      <AppShell me={me}>
+        <Outlet />
+      </AppShell>
+    ),
+  });
+  const projectRoute = createRoute({
+    getParentRoute: () => authedRoute,
+    path: "/projects/$slug",
+    component: () => <Outlet />,
+  });
+  const newIssueRoute = createRoute({
+    getParentRoute: () => projectRoute,
+    path: "issues/new",
+    component: NewIssuePage,
+  });
+  const issueRoute = createRoute({
+    getParentRoute: () => projectRoute,
+    path: "issues/$number",
+    component: () => <div>the new card</div>,
+  });
+  const testRouter = createRouter({
+    routeTree: rootRoute.addChildren([
+      authedRoute.addChildren([
+        projectRoute.addChildren([newIssueRoute, issueRoute]),
+      ]),
+    ]),
+    history: createMemoryHistory({
+      initialEntries: ["/projects/p/issues/new"],
+    }),
+  });
+  return render(
+    <QueryClientProvider client={client}>
+      <RouterProvider router={testRouter} />
+    </QueryClientProvider>,
+  );
+}
+
 function mountQuestionsCard() {
   const client = testQueryClient();
   // Answer state resolves to "nothing answered yet", which is what puts the
@@ -606,6 +664,41 @@ describe("leaving a page with unsaved work", () => {
     expect(view.container.querySelector(".cm-content")?.textContent).toBe(
       "half a thought",
     );
+  });
+
+  it("lets a new issue created with a staged file go to its card unasked", async () => {
+    vi.spyOn(api, "uploadAttachment").mockResolvedValue({
+      id: 5,
+      filename: "shot.png",
+      content_type: "image/png",
+      size: 1,
+      url: "/api/projects/p/attachments/5/download/shot.png",
+      uploader: me,
+      created_at: "2026-01-01T00:00:00Z",
+      aliases: [],
+    });
+    const createIssue = vi
+      .spyOn(api, "createIssue")
+      .mockResolvedValue({ ...CARD, number: 31 });
+    const view = mountNewIssueInShell();
+    fireEvent.change(await screen.findByLabelText("Title"), {
+      target: { value: "With a screenshot" },
+    });
+    await waitFor(() =>
+      expect(
+        view.container.querySelector('[data-slot="markdown-editor"]'),
+      ).not.toBeNull(),
+    );
+    cmPasteFiles(view.container, [
+      new File(["x"], "shot.png", { type: "image/png" }),
+    ]);
+    expect(hasUnsavedWork()).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "Create issue" }));
+
+    expect(await screen.findByText("the new card")).toBeTruthy();
+    expect(createIssue.mock.calls[0]?.[1].body).toContain("shot.png");
+    expect(screen.queryByText("Leave with unsaved changes?")).toBeNull();
   });
 
   it("arrives on 'Discard and leave'", async () => {

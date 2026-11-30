@@ -13,6 +13,7 @@ import type { Extension } from "@codemirror/state";
 import { Transaction } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
+import { PROGRAMMATIC_USER_EVENT } from "@orz/ui-codemirror/components/code-editor";
 import {
   HEREDOC_INTRO,
   scanBulkEntries,
@@ -158,7 +159,7 @@ function insertSnippetAt(view: EditorView, template: string, at: number): void {
       dispatch: (d) =>
         view.dispatch({
           ...d,
-          annotations: [Transaction.userEvent.of("todou.programmatic")],
+          annotations: [Transaction.userEvent.of(PROGRAMMATIC_USER_EVENT)],
         }),
     },
     null,
