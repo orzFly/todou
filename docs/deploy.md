@@ -539,6 +539,17 @@ answered by the first line of the log, no shell on the host required:
 http.trusted_proxies compiled to: Address: IPv4 192.168.1.5 | Subnet: IPv4 10.0.0.0/8
 ```
 
+An IPv6 entry that reaches into the IPv4-mapped block `::ffff:0:0/96`
+matches IPv4 peers as well: `::/0`, and any `::/N` with N ≤ 80, matches
+every IPv4 address, and `::ffff:10.0.0.0/104` matches `10.0.0.0/8`. The
+startup line marks such a rule with the IPv4 range it reaches, and a warning
+on stderr names the entry:
+
+```text
+http.trusted_proxies compiled to: Subnet: IPv6 ::/0 (also matches IPv4 0.0.0.0/0)
+http.trusted_proxies: IPv6 entry "::/0" also trusts IPv4 0.0.0.0/0
+```
+
 The session cookie is `HttpOnly; SameSite=Lax`; its `Secure` flag follows
 the request — set automatically when a trusted proxy says
 `X-Forwarded-Proto: https`, absent over plain HTTP, so one deployment can

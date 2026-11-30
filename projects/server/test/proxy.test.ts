@@ -7,6 +7,7 @@ import {
   remoteAddrOf,
   requestOrigin,
   requestProto,
+  trustedProxyWarnings,
 } from "../src/http/proxy.ts";
 
 function fakeRequest(options: {
@@ -110,6 +111,100 @@ describe("describeTrustedProxies", () => {
     ).toBe(
       "http.trusted_proxies compiled to: (nothing — no peer can ever be trusted)",
     );
+  });
+});
+
+describe("IPv6 entries that reach into ::ffff:0:0/96 (T-643)", () => {
+  it("still match IPv4 peers — node's BlockList behaviour, pinned", () => {
+    // Undocumented in node: an IPv4 lookup consults IPv6 rules covering the
+    // mapped block. The startup annotation describes exactly this, so a node
+    // that stops doing it must turn this red before the annotation lies.
+    for (const entry of ["::/0", "::/80"]) {
+      const check = compileTrustedProxies([entry]);
+      expect(check("203.0.113.7")).toBe(true);
+      expect(check("::ffff:203.0.113.7")).toBe(true);
+    }
+    for (const entry of ["::/81", "2001:db8::/32", "fd00::/8"]) {
+      expect(compileTrustedProxies([entry])("203.0.113.7")).toBe(false);
+    }
+    const mapped = compileTrustedProxies(["::ffff:10.0.0.0/104"]);
+    expect(mapped("10.0.0.5")).toBe(true);
+    expect(mapped("11.0.0.5")).toBe(false);
+  });
+
+  it("records the IPv4 range each one reaches", () => {
+    // 证伪: dropping the both-ends probe → the ::/0 and ::/80 rows go red
+    // (neither has a mapped base to fall back on).
+    const reach = (entries: string[]) =>
+      compileTrustedProxies(entries).alsoMatchesIPv4;
+    expect(reach(["::/0"])).toEqual([
+      { entry: "::/0", rule: "Subnet: IPv6 ::/0", ipv4: "0.0.0.0/0" },
+    ]);
+    expect(reach(["::/80"]).map((r) => r.ipv4)).toEqual(["0.0.0.0/0"]);
+    expect(reach(["::ffff:0:0/96"])).toEqual([
+      {
+        entry: "::ffff:0:0/96",
+        rule: "Subnet: IPv6 ::ffff:0.0.0.0/96",
+        ipv4: "0.0.0.0/0",
+      },
+    ]);
+    expect(reach(["::ffff:0:0/97"]).map((r) => r.ipv4)).toEqual(["0.0.0.0/1"]);
+    expect(reach(["::ffff:10.0.0.0/104"]).map((r) => r.ipv4)).toEqual([
+      "10.0.0.0/8",
+    ]);
+    expect(reach(["::ffff:10.0.0.1"])).toEqual([
+      {
+        entry: "::ffff:10.0.0.1",
+        rule: "Address: IPv6 ::ffff:10.0.0.1",
+        ipv4: "10.0.0.1",
+      },
+    ]);
+  });
+
+  it("records nothing for entries that stay out of the mapped block", () => {
+    // 证伪: flagging every IPv6 entry → red.
+    expect(
+      compileTrustedProxies([
+        "127.0.0.1/32",
+        "::1/128",
+        "::/81",
+        "::/96",
+        "64:ff9b::/96",
+        "2001:db8::/32",
+        "fd00::/8",
+      ]).alsoMatchesIPv4,
+    ).toEqual([]);
+  });
+
+  it("keeps configuration order and skips IPv4 entries", () => {
+    // 证伪: deriving the list from the sorted rules → ::/0 first → red.
+    expect(
+      compileTrustedProxies([
+        "::ffff:10.0.0.1",
+        "10.0.0.0/8",
+        "::/0",
+      ]).alsoMatchesIPv4.map((r) => r.entry),
+    ).toEqual(["::ffff:10.0.0.1", "::/0"]);
+  });
+
+  const reaching = configWith(
+    '[http]\ntrusted_proxies = ["10.0.0.0/8", "::/0", "::ffff:192.168.0.0/112"]',
+  );
+
+  it("marks such rules on the startup line", () => {
+    // 证伪: leaving describeTrustedProxies untouched → red. toBe: the
+    // annotation must sit on its own rule, not trail the whole line.
+    expect(describeTrustedProxies(reaching)).toBe(
+      "http.trusted_proxies compiled to: Subnet: IPv4 10.0.0.0/8 | Subnet: IPv6 ::/0 (also matches IPv4 0.0.0.0/0) | Subnet: IPv6 ::ffff:192.168.0.0/112 (also matches IPv4 192.168.0.0/16)",
+    );
+  });
+
+  it("warns once per such entry, quoting it as configured", () => {
+    expect(trustedProxyWarnings(reaching)).toEqual([
+      'http.trusted_proxies: IPv6 entry "::/0" also trusts IPv4 0.0.0.0/0',
+      'http.trusted_proxies: IPv6 entry "::ffff:192.168.0.0/112" also trusts IPv4 192.168.0.0/16',
+    ]);
+    expect(trustedProxyWarnings(configWith(""))).toEqual([]);
   });
 });
 

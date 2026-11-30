@@ -6,7 +6,7 @@ import { bootstrap, makeStorage } from "./bootstrap.ts";
 import { loadConfig, readConfigDocument, resolveS3Settings } from "./config.ts";
 import { DbRouter } from "./db/router.ts";
 import { projects } from "./db/system-schema.ts";
-import { describeTrustedProxies } from "./http/proxy.ts";
+import { describeTrustedProxies, trustedProxyWarnings } from "./http/proxy.ts";
 import { relabelAttachments } from "./services/attachment-relabel.ts";
 import {
   runStartupChores,
@@ -66,6 +66,9 @@ class ServeCommand extends ConfiguredCommand {
     // storage backend kills startup — it is the one diagnostic that does
     // not require logging into the host.
     this.context.stdout.write(`${describeTrustedProxies(config)}\n`);
+    for (const line of trustedProxyWarnings(config)) {
+      this.context.stderr.write(`${line}\n`);
+    }
     const context = await bootstrap(config);
     const app = createApp(context);
     const port = this.port ? Number(this.port) : config.http.port;
