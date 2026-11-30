@@ -95,10 +95,10 @@ describe("CONTENT_RENDERERS", () => {
     ]);
   });
 
-  it("frames a .json file embedded in a body, the card's body code", () => {
+  it("frames a .json file embedded in a body, the card's body the JSON renderer (UI-348)", () => {
     expect(drawnBy(file("data.json", "application/json"), "document")).toEqual([
       "attachment-card",
-      "code",
+      "json",
     ]);
   });
 
