@@ -190,6 +190,27 @@ describe("the attachment shell page (T-652)", () => {
     expect(screen.queryByText(/new issue/i)).toBeNull();
   });
 
+  it("links the bar to the file's download (T-872)", async () => {
+    // An id of its own: navigating to the address the test before left
+    // the router on renders nothing new.
+    open("website", 11, {
+      "/projects/website/attachments/11": detail({
+        id: 11,
+        url: "/api/projects/website/attachments/11/download/login.html",
+      }),
+    });
+    const header = (await screen.findByText(SENTENCE)).closest("header");
+    if (header === null) throw new Error("the sentence sits outside a header");
+    const download = within(header).getByRole("link", { name: "Download" });
+    // The anchor is the button itself, not an anchor inside a <button>.
+    expect(download.tagName).toBe("A");
+    expect(download.closest("button")).toBeNull();
+    expect(download.getAttribute("href")).toBe(
+      "/api/projects/website/attachments/11/download/login.html",
+    );
+    expect(download.hasAttribute("title")).toBe(false);
+  });
+
   it("leaves the card out of the path for a draft that has none", async () => {
     open("website", 6, {
       "/projects/website/attachments/6": detail({

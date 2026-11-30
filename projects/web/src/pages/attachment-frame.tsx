@@ -5,7 +5,12 @@ import { LoadFailure } from "@orz/ui/components/load-failure";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { type AttachmentDetail, formatRef } from "@todou/shared";
-import { FileIcon, FileQuestionIcon, TriangleAlertIcon } from "lucide-react";
+import {
+  DownloadIcon,
+  FileIcon,
+  FileQuestionIcon,
+  TriangleAlertIcon,
+} from "lucide-react";
 import { useEffect } from "react";
 import { attachmentQuery } from "@/api/attachments.ts";
 import { issueQuery } from "@/api/issues.ts";
@@ -119,8 +124,8 @@ function FramedFile({
   return (
     <>
       {/* Below `sm` the path takes the first line whole and the sentence
-      wraps under it; nothing is hidden at any width, and only the card's
-      title and the file name give up room. */}
+      and Download wrap under it; nothing is hidden at any width, and only
+      the card's title and the file name give up room. */}
       <header className="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-0.5 border-[color-mix(in_oklab,var(--warning)_35%,var(--border))] border-b bg-warning/10 px-4 py-1.5 text-ui">
         <nav
           aria-label="Breadcrumb"
@@ -178,6 +183,12 @@ function FramedFile({
           <TriangleAlertIcon aria-hidden className="size-4 shrink-0" />
           The page below isn't part of todou.
         </p>
+        <Button asChild variant="ghost" size="xs">
+          <a href={attachment.url}>
+            <DownloadIcon aria-hidden />
+            Download
+          </a>
+        </Button>
       </header>
       <main className="flex min-h-0 flex-1">
         <iframe
