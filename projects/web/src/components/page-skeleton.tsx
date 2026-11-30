@@ -740,60 +740,56 @@ export function ActivityCalendarSkeleton({
 
 const INSIGHTS_CHARTS = ["burn", "status-flow"];
 
+/**
+ * The insights page: its bar, title and the two choices on one line as tall
+ * as the real bar, over the same module grid the page draws, so the first
+ * card lands where the skeleton's was.
+ */
 function InsightsSkeleton() {
   return (
     <div
-      className="min-w-0 space-y-5"
+      className="min-w-0 space-y-4"
       data-testid="page-skeleton"
       data-kind="insights"
     >
-      <Skeleton className="h-7 w-32" />
       <div
-        className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:justify-between"
+        className="-mx-1 flex min-h-11 items-center gap-2 overflow-hidden px-1 py-1.5"
         data-testid="insights-skeleton-controls"
       >
-        <div className="min-w-0 space-y-2">
-          <Skeleton className="h-5 w-20" />
-          <Skeleton className="h-11.5 w-80 max-w-full rounded-lg" />
-        </div>
-        <div className="min-w-0 space-y-2">
-          <Skeleton className="h-5 w-20" />
-          <Skeleton className="h-11.5 w-72 max-w-full rounded-lg" />
-        </div>
+        <Skeleton className="me-2 h-5 w-20 shrink-0" />
+        <Skeleton className="h-control-sm w-56 min-w-0 shrink" />
+        <Skeleton className="h-control-sm w-60 min-w-0 shrink" />
       </div>
-      <InsightsResultsSkeleton />
-      <div
-        className="min-w-0 space-y-3 rounded-xl border bg-card p-4 sm:p-5"
-        data-testid="insights-skeleton-activity"
-      >
-        <Skeleton className="h-6 w-20" />
-        <Skeleton className="h-40 w-full" />
-        <Skeleton className="h-4 w-60 max-w-full" />
-      </div>
+      <ModuleGrid className="p-0! xl:grid-cols-2">
+        <InsightsResultsSkeleton />
+        <div className="col-span-full" data-testid="insights-skeleton-activity">
+          <ActivityCalendarSkeleton />
+        </div>
+      </ModuleGrid>
     </div>
   );
 }
 
-/** The charts load independently while the page controls and activity stay mounted. */
+/**
+ * The two chart cards while their answer is on the way, as cells of the
+ * page's module grid: `contents`, so each card is a cell of its own.
+ */
 export function InsightsResultsSkeleton() {
   return (
-    <div
-      className="grid min-w-0 gap-5 xl:grid-cols-2"
-      data-testid="insights-results-skeleton"
-    >
+    <div className="contents" data-testid="insights-results-skeleton">
       {INSIGHTS_CHARTS.map((chart) => (
-        <div
-          key={chart}
-          className="min-w-0 rounded-xl border bg-card p-4 sm:p-5"
-          data-testid="insights-skeleton-chart"
-        >
-          <Skeleton className="h-6 w-32" />
-          <div className="mt-3 mb-4 flex min-h-5 flex-wrap gap-x-4 gap-y-1">
-            <Skeleton className="h-5 w-20" />
-            <Skeleton className="h-5 w-20" />
-          </div>
-          <Skeleton className="aspect-[560/340] w-full" />
-        </div>
+        <Card key={chart} aria-hidden data-testid="insights-skeleton-chart">
+          <CardHeader>
+            <Skeleton className="h-4 w-24" />
+          </CardHeader>
+          <CardContent>
+            <div className="mb-4 flex min-h-5 flex-wrap items-center gap-x-4 gap-y-1">
+              <Skeleton className="h-4 w-16" />
+              <Skeleton className="h-4 w-16" />
+            </div>
+            <Skeleton className="aspect-[560/340] w-full" />
+          </CardContent>
+        </Card>
       ))}
     </div>
   );

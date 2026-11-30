@@ -10,6 +10,7 @@ import {
 } from "@tanstack/react-router";
 import {
   act,
+  cleanup,
   fireEvent,
   render,
   screen,
@@ -25,7 +26,7 @@ import {
   type Me,
   type Project,
 } from "@todou/shared";
-import { createElement } from "react";
+import { createElement, StrictMode } from "react";
 import * as sonner from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { projectActivityCalendarQuery } from "../src/api/activity-calendar.ts";
@@ -46,6 +47,7 @@ import type {
 } from "../src/lib/insights-selection.ts";
 import {
   InsightsControls,
+  InsightsCustomDates,
   InsightsPage,
   InsightsResults,
 } from "../src/pages/insights.tsx";
@@ -292,11 +294,14 @@ function renderPage(
   {
     seedIdentities = true,
     calendar = calendarSnapshot,
+    strict = false,
   }: {
     seedIdentities?: boolean;
     calendar?: (
       query: ActivityCalendarQuery,
     ) => ActivityCalendarResponse | Promise<ActivityCalendarResponse>;
+    /** Under StrictMode, as the app runs, which runs each effect twice on mount. */
+    strict?: boolean;
   } = {},
 ) {
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -346,11 +351,12 @@ function renderPage(
     client.setQueryData(meQuery.queryKey, viewer);
     client.setQueryData(projectQuery("x").queryKey, canonicalProject);
   }
-  const view = render(
+  const page = (
     <QueryClientProvider client={client}>
       <RouterProvider router={testRouter} />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const view = render(strict ? <StrictMode>{page}</StrictMode> : page);
   return { ...view, router: testRouter, client, requests, calendarRequest };
 }
 
@@ -461,7 +467,11 @@ describe("Insights controls", () => {
       context,
     );
     render(
-      <InsightsControls search={custom} context={context} onChange={change} />,
+      <InsightsCustomDates
+        search={custom}
+        context={context}
+        onChange={change}
+      />,
     );
     fireEvent.change(screen.getByLabelText("Start date"), {
       target: { value: "2026-09-18" },
@@ -487,6 +497,85 @@ describe("Insights controls", () => {
     expect(insightsRequest(change.mock.calls[0][0], context)?.to).toBe(
       "2026-09-19",
     );
+  });
+
+  it("names the two choices for screen readers only, beside the page title", () => {
+    render(
+      <InsightsControls search={search} context={context} onChange={vi.fn()} />,
+    );
+    const bar = screen.getByRole("toolbar", { name: "Insights" });
+    expect(
+      within(bar).getByRole("heading", { level: 1, name: "Insights" })
+        .className,
+    ).toBe("me-2 font-heading text-title font-semibold");
+    expect(within(bar).getByRole("group", { name: "Time range" })).toBeTruthy();
+    expect(
+      within(bar).getByRole("group", { name: "Granularity" }),
+    ).toBeTruthy();
+    // The pressed segment already says what it is; the bar spells out no
+    // names above them.
+    expect(screen.queryByText("Time range")).toBeNull();
+    expect(screen.queryByText("Granularity")).toBeNull();
+    expect(screen.queryByLabelText("Start date")).toBeNull();
+  });
+
+  it("draws the custom dates as labelled orz fields, the error under them", () => {
+    const change = vi.fn();
+    const custom = resolveInsightsSearch(
+      { range: "custom", from: "2026-09-18", to: "2026-09-17" },
+      context,
+    );
+    render(
+      <InsightsCustomDates
+        search={custom}
+        context={context}
+        invalidRange
+        onChange={change}
+      />,
+    );
+    const start = screen.getByLabelText("Start date") as HTMLInputElement;
+    const end = screen.getByLabelText("End date") as HTMLInputElement;
+    for (const field of [start, end]) {
+      expect(field.dataset.slot).toBe("input");
+      expect(field.type).toBe("date");
+      expect(field.required).toBe(true);
+    }
+    // The address asked for a range no request can carry.
+    let alert = screen.getByRole("alert");
+    expect(alert.textContent).toBe(
+      "Choose a valid custom range of at most 366 days.",
+    );
+    expect(alert.dataset.slot).toBe("field-error");
+    for (const field of [start, end]) {
+      expect(field.getAttribute("aria-invalid")).toBe("true");
+      expect(field.getAttribute("aria-describedby")).toBe(alert.id);
+    }
+    // The reader's own dates, checked before they leave the form, say their
+    // own thing in the same place.
+    fireEvent.change(end, { target: { value: "2026-09-10" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply dates" }));
+    alert = screen.getByRole("alert");
+    expect(alert.textContent).toBe(
+      "Choose valid dates in order, spanning at most 366 days.",
+    );
+    expect(start.getAttribute("aria-describedby")).toBe(alert.id);
+    expect(change).not.toHaveBeenCalled();
+    // A range the server takes carries no error at all.
+    cleanup();
+    render(
+      <InsightsCustomDates
+        search={resolveInsightsSearch(
+          { range: "custom", from: "2026-09-10", to: "2026-09-17" },
+          context,
+        )}
+        context={context}
+        onChange={change}
+      />,
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(
+      screen.getByLabelText("Start date").hasAttribute("aria-invalid"),
+    ).toBe(false);
   });
 
   it("disables unavailable grains without explanatory copy and enables shorter ranges", () => {
@@ -788,6 +877,56 @@ describe("Insights page", () => {
       view.client.clear();
     },
   );
+
+  it("keeps its one bar mounted through a change of range", async () => {
+    vi.spyOn(api, "getInsightsSettings").mockResolvedValue(settings);
+    vi.spyOn(api, "getInsightsBurn").mockResolvedValue(data);
+    const view = renderPage("/projects/x/insights?range=7d&grain=6h");
+    await screen.findByRole("heading", { name: "Burn chart" });
+    const bar = screen.getByRole("toolbar", { name: "Insights" });
+    fireEvent.click(within(bar).getByRole("button", { name: "30d" }));
+    await waitFor(() =>
+      expect(view.router.state.location.search.range).toBe("30d"),
+    );
+    fireEvent.click(within(bar).getByRole("button", { name: "12h" }));
+    await waitFor(() =>
+      expect(view.router.state.location.search.grain).toBe("12h"),
+    );
+    expect(bar.isConnected).toBe(true);
+    expect(screen.getByRole("toolbar", { name: "Insights" })).toBe(bar);
+    view.unmount();
+    view.client.clear();
+  });
+
+  it("says once that bad URL filters were reset, and puts the reset ones in the address", async () => {
+    vi.spyOn(api, "getInsightsSettings").mockResolvedValue(settings);
+    vi.spyOn(api, "getInsightsBurn").mockResolvedValue(data);
+    const view = renderPage("/projects/x/insights?range=bogus&grain=6h", {
+      strict: true,
+    });
+    await waitFor(() => {
+      expect(sonner.toast).toHaveBeenCalledExactlyOnceWith(
+        "Invalid URL filters were reset to safe defaults.",
+      );
+      expect(view.router.state.location.search).toEqual({
+        range: "30d",
+        grain: "6h",
+      });
+    });
+    expect(view.router.history.canGoBack()).toBe(false);
+    await screen.findByRole("heading", { name: "Burn chart" });
+    fireEvent.click(screen.getByRole("button", { name: "12h" }));
+    await waitFor(() =>
+      expect(view.router.state.location.search.grain).toBe("12h"),
+    );
+    expect(sonner.toast).toHaveBeenCalledTimes(1);
+    // A toast, not a line on the page.
+    expect(
+      screen.queryByText("Invalid URL filters were reset to safe defaults."),
+    ).toBeNull();
+    view.unmount();
+    view.client.clear();
+  });
 
   it("leaves an empty project year with no requested day quiet", async () => {
     vi.spyOn(api, "getInsightsSettings").mockResolvedValue(settings);
