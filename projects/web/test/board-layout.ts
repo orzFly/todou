@@ -70,7 +70,11 @@ function viewportOf(element: Element): HTMLElement | null {
  * later, which is what the virtualizer listens to and happy-dom never sends.
  * A `ResizeObserver` reports each card's height a task after it is observed:
  * the virtualizer skips measuring a card mounted mid-scroll and waits for the
- * observer, whose happy-dom stand-in never calls back.
+ * observer, whose happy-dom stand-in never calls back. A card's computed
+ * `transform` is the matrix a browser serializes its `translateY` to, with the
+ * origin at its centre; happy-dom hands back the inline text, which dnd-kit
+ * does not parse, so a drag measured there could never see the card's own
+ * offset (T-874).
  *
  * Returns the undo; nothing here is a spy, so call it yourself. Its `resize`
  * gives one drawn card another height and has the observer report it at once,
@@ -91,6 +95,7 @@ export function layOutCards({
   const scrollHeight = Object.getOwnPropertyDescriptor(element, "scrollHeight");
   const scrollTop = Object.getOwnPropertyDescriptor(element, "scrollTop");
   const measure = element.getBoundingClientRect;
+  const computedStyle = window.getComputedStyle;
 
   const listOf = (viewport: HTMLElement) =>
     viewport.querySelector<HTMLElement>(":scope > .relative");
@@ -141,6 +146,22 @@ export function layOutCards({
     }
     return new DOMRect(0, listTop + translateOf(this), 272, heightOf(this));
   };
+  window.getComputedStyle = (target, pseudo) => {
+    const style = computedStyle.call(window, target, pseudo);
+    if (!target.hasAttribute("data-index") || viewportOf(target) === null) {
+      return style;
+    }
+    const transform = `matrix(1, 0, 0, 1, 0, ${translateOf(target)})`;
+    const transformOrigin = `136px ${heightOf(target) / 2}px`;
+    return new Proxy(style, {
+      get(declaration, name) {
+        if (name === "transform") return transform;
+        if (name === "transformOrigin") return transformOrigin;
+        const value = Reflect.get(declaration, name);
+        return typeof value === "function" ? value.bind(declaration) : value;
+      },
+    });
+  };
   const Observer = window.ResizeObserver;
   window.ResizeObserver = class extends Observer {
     readonly #report: ResizeObserverCallback;
@@ -181,6 +202,7 @@ export function layOutCards({
     boardViewport.height = height;
     window.ResizeObserver = Observer;
     element.getBoundingClientRect = measure;
+    window.getComputedStyle = computedStyle;
     for (const [target, name, descriptor] of [
       [html, "offsetHeight", offsetHeight],
       [element, "scrollHeight", scrollHeight],

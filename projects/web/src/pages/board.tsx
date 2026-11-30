@@ -4,6 +4,8 @@ import {
   type DragEndEvent,
   DragOverlay,
   type DragStartEvent,
+  getClientRect,
+  type MeasuringConfiguration,
   PointerSensor,
   useDraggable,
   useDroppable,
@@ -209,6 +211,18 @@ const NO_MEMBERS: Member[] = [];
 const NO_NUMBERS: readonly number[] = [];
 const NO_ISSUES: readonly IssueListItem[] = [];
 
+/**
+ * dnd-kit measures a draggable with its CSS transform taken back out, on the
+ * assumption that the only transform on it is the drag's own. A card's is not:
+ * `translateY` is where the column placed it (T-840), and the drag moves the
+ * overlay, never the card. Measured that way every card sat at the top of its
+ * list, so the overlay started there instead of under the pointer, and a drop
+ * that found that spot scrolled out of view scrolled the column (T-874).
+ */
+const MEASURE_AS_DRAWN: MeasuringConfiguration = {
+  draggable: { measure: getClientRect },
+};
+
 export function BoardPage() {
   const { slug } = useParams({ from: "/authed/projects/$slug" });
   const statuses = useSuspenseQuery(statusesQuery(slug));
@@ -408,6 +422,7 @@ export function BoardPage() {
   return (
     <DndContext
       sensors={sensors}
+      measuring={MEASURE_AS_DRAWN}
       collisionDetection={closestCorners}
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}

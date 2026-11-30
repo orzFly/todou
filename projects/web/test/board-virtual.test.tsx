@@ -334,3 +334,38 @@ describe("a board column draws only the cards near its viewport (T-840)", () => 
     expect(board.offsetOf(301)).toBe(8);
   });
 });
+
+describe("a picked-up card's overlay starts where the card is drawn (T-874)", () => {
+  /** The overlay's positioned box around its copy of card `n`. */
+  function overlayOf(column: HTMLElement, n: number): HTMLElement {
+    const copy = screen
+      .getAllByRole("link", { name: `card ${n}` })
+      .find((link) => !column.contains(link));
+    let box = copy?.parentElement ?? null;
+    while (box !== null && box.style.position !== "fixed") {
+      box = box.parentElement;
+    }
+    if (box === null) throw new Error(`no overlay holds card ${n}`);
+    return box;
+  }
+
+  it("lifts a card from a scrolled column on top of the card", async () => {
+    const board = mountBoard(300);
+    await screen.findByRole("link", { name: "card 1" });
+    // Both offsets at once: 202 rows down the list, 200 of them scrolled away.
+    await scrollTo(board.viewport(), 200 * ROW);
+    await waitFor(() => expect(board.drawn()).toContain(203));
+    const drawnAt = board.cardOf(203)?.getBoundingClientRect() as DOMRect;
+    expect(drawnAt.top).toBe(100 + 8 + 2 * ROW);
+
+    const title = screen.getByRole("link", { name: "card 203" });
+    fireEvent.pointerDown(title, pointer);
+    fireEvent.pointerMove(document, { ...pointer, clientX: 30 });
+    const overlay = await waitFor(() => overlayOf(board.column(), 203));
+
+    expect(overlay.style.top).toBe(`${drawnAt.top}px`);
+    expect(overlay.style.left).toBe(`${drawnAt.left}px`);
+
+    fireEvent.pointerUp(document, { ...pointer, clientX: 30 });
+  });
+});
