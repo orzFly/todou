@@ -7,6 +7,7 @@ import {
 } from "../src/components/activity-calendar/activity-calendar.tsx";
 import { activityDateLabel } from "../src/lib/activity-calendar-search.ts";
 import type { InsightsLink } from "../src/lib/insights-selection.ts";
+import { hasEmptyStateIcon } from "./empty-state.ts";
 
 /**
  * The server states each cell's instants; fixtures spell out plain UTC ones so
@@ -674,9 +675,13 @@ describe("ActivityCalendar controlled state and recovery", () => {
     expect(document.activeElement).toBe(
       screen.getByRole("heading", { name: "Activity" }),
     );
+    const empty = screen.getByText("No available dates in this range");
+    expect(hasEmptyStateIcon(empty)).toBe(true);
     expect(
-      screen.getByText("No available dates in this range."),
-    ).not.toBeNull();
+      empty
+        .closest("[data-slot=empty-state]")
+        ?.getAttribute("data-orientation"),
+    ).toBe("horizontal");
     // The readout keeps its place, with nothing in it.
     expect(screen.getByRole("tooltip").textContent).toBe("");
     expect(screen.queryByRole("button", { name: /0 active cards/ })).toBeNull();
@@ -713,7 +718,7 @@ describe("ActivityCalendar controlled state and recovery", () => {
         );
       rerender(tree(false));
       expect(
-        screen.getByText("No available dates in this range."),
+        screen.getByText("No available dates in this range"),
       ).not.toBeNull();
       // Removing the dates unmounts the focused cell. The heading survives every
       // window, so it is where the reader lands -- but never by stealing focus
@@ -788,9 +793,7 @@ describe("ActivityCalendar controlled state and recovery", () => {
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(p.onRetry).toHaveBeenCalledOnce();
     rerender(<ActivityCalendar {...p} loading={false} />);
-    expect(
-      screen.getByText("No available dates in this range."),
-    ).not.toBeNull();
+    expect(screen.getByText("No available dates in this range")).not.toBeNull();
     expect(screen.queryByRole("spinbutton")).toBeNull();
   });
 

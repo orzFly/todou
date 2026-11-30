@@ -19,6 +19,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../src/api/queries.ts";
 import { parseSpecSearch } from "../src/lib/spec-search.ts";
 import { SpecViewPage } from "../src/pages/spec-view.tsx";
+import { hasEmptyStateIcon } from "./empty-state.ts";
 import { testQueryClient } from "./render.tsx";
 
 // The real diff renders in a shadow root happy-dom cannot lay out; this
@@ -366,7 +367,13 @@ describe("source stack draws every file (T-203)", () => {
   it("still says two identical versions are identical, blocks and all", async () => {
     mockSpec();
     const view = await stack("?v=5&compare=4");
-    expect(view.getByText("v4 and v5 are identical.")).toBeTruthy();
+    const empty = view.getByText("v4 and v5 are identical");
+    expect(hasEmptyStateIcon(empty)).toBe(true);
+    expect(
+      empty
+        .closest("[data-slot=empty-state]")
+        ?.getAttribute("data-orientation"),
+    ).toBe("horizontal");
     expect(marks(view, "data-file-diff")).toHaveLength(0);
     expect(marks(view, "data-file-unchanged")).toHaveLength(4);
   });

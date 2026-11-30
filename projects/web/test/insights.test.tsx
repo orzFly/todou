@@ -618,7 +618,7 @@ describe("Insights page", () => {
     const entry =
       "/projects/x/insights?range=custom&from=2026-09-17&to=2026-09-18&grain=6h&tz=America%2FNew_York";
     const view = renderPage(entry, { seedIdentities: false });
-    await screen.findByText("No available dates in this range.");
+    await screen.findByText("No available dates in this range");
     await screen.findByRole("heading", { name: "Burn chart" });
     expect(view.router.state.location.href).toBe(entry);
     expect(view.router.state.location.search).not.toHaveProperty(
@@ -842,7 +842,7 @@ describe("Insights page", () => {
         },
       );
       if (availability === "all unavailable") {
-        await screen.findByText("No available dates in this range.");
+        await screen.findByText("No available dates in this range");
       } else {
         // The rejected day is cleared rather than swapped for another, and
         // with nothing selected there is no card list to render at all.
@@ -932,7 +932,7 @@ describe("Insights page", () => {
     vi.spyOn(api, "getInsightsSettings").mockResolvedValue(settings);
     vi.spyOn(api, "getInsightsBurn").mockResolvedValue(data);
     const view = renderPage("/projects/x/insights?range=7d&grain=6h");
-    await screen.findByText("No available dates in this range.");
+    await screen.findByText("No available dates in this range");
     expect(view.router.state.location.search).toEqual({
       range: "7d",
       grain: "6h",
@@ -1123,7 +1123,7 @@ describe("Insights page", () => {
     const view = renderPage(
       "/projects/x/insights?range=custom&from=2026-09-15&to=2026-09-18&grain=6h&activity_day=2025-02-30",
     );
-    await screen.findByText("No available dates in this range.");
+    await screen.findByText("No available dates in this range");
     const normalized = {
       range: "custom",
       from: "2026-09-15",
@@ -1151,7 +1151,7 @@ describe("Insights page", () => {
     view.client.clear();
     vi.mocked(sonner.toast).mockClear();
     const reopened = renderPage(shared);
-    await screen.findByText("No available dates in this range.");
+    await screen.findByText("No available dates in this range");
     expect(reopened.router.state.location.search).toEqual({
       ...normalized,
       grain: "12h",
@@ -1334,7 +1334,7 @@ describe("Insights page", () => {
     });
     view.calendarRequest.mockImplementation(calendarSnapshot);
     fireEvent.click(within(activity).getByRole("button", { name: "Retry" }));
-    await screen.findByText("No available dates in this range.");
+    await screen.findByText("No available dates in this range");
     expect(within(activity).queryByRole("alert")).toBeNull();
     expect(burn).toHaveBeenCalledTimes(2);
     expect(screen.getByRole("heading", { name: "Burn chart" })).toBeTruthy();

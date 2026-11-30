@@ -52,6 +52,7 @@ import {
   ArrowRightIcon,
   BookOpenTextIcon,
   ChevronRightIcon,
+  GitCompareIcon,
 } from "lucide-react";
 import {
   type ComponentProps,
@@ -1821,9 +1822,11 @@ function SpecDiff({
   return (
     <div className="space-y-4">
       {differing.length === 0 ? (
-        <p className="text-center text-sm text-muted-foreground">
-          v{fromVersion} and v{toVersion} are identical.
-        </p>
+        <EmptyState
+          orientation="horizontal"
+          icon={GitCompareIcon}
+          title={`v${fromVersion} and v${toVersion} are identical`}
+        />
       ) : (
         <p className="text-xs text-muted-foreground">
           Drag across line numbers to comment on a range (old side anchors to v

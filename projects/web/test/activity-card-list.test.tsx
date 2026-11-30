@@ -15,6 +15,7 @@ import {
   ActivityCardList,
   type ActivityCardListProps,
 } from "../src/components/activity-calendar/activity-card-list.tsx";
+import { hasEmptyStateIcon } from "./empty-state.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
 /**
@@ -495,7 +496,7 @@ describe("ActivityCardList selection and request states", () => {
     await view.findByText("Select a day.");
     expect(view.queryByRole("heading")).toBeNull();
     expect(view.queryByRole("list")).toBeNull();
-    expect(view.queryByText("No active cards on Jul 2.")).toBeNull();
+    expect(view.queryByText("No active cards on Jul 2")).toBeNull();
     view.update({
       selection: {
         ...selection,
@@ -505,7 +506,13 @@ describe("ActivityCardList selection and request states", () => {
         next_cursor: null,
       },
     });
-    expect(view.getByText("No active cards on Jul 2.")).not.toBeNull();
+    const empty = view.getByText("No active cards on Jul 2");
+    expect(hasEmptyStateIcon(empty)).toBe(true);
+    expect(
+      empty
+        .closest("[data-slot=empty-state]")
+        ?.getAttribute("data-orientation"),
+    ).toBe("horizontal");
     expect(dayTotal(view)).toBe("0");
     expect(view.queryByText("Select a day.")).toBeNull();
     expect(view.queryByRole("list")).toBeNull();
@@ -520,7 +527,7 @@ describe("ActivityCardList selection and request states", () => {
     );
     expect(view.getByRole("region").getAttribute("aria-busy")).toBe("true");
     expect(view.queryByText("Select a day.")).toBeNull();
-    expect(view.queryByText("No active cards on Jul 2.")).toBeNull();
+    expect(view.queryByText("No active cards on Jul 2")).toBeNull();
     expect(view.queryByRole("list")).toBeNull();
     expect(view.queryByRole("button")).toBeNull();
     expect(onRetry).not.toHaveBeenCalled();
@@ -565,7 +572,7 @@ describe("ActivityCardList selection and request states", () => {
     expect(view.queryByRole("list")).toBeNull();
     expect(view.queryByText("Loading activity…")).toBeNull();
     expect(view.queryByText("Select a day.")).toBeNull();
-    expect(view.queryByText("No active cards on Jul 2.")).toBeNull();
+    expect(view.queryByText("No active cards on Jul 2")).toBeNull();
     expect(onRetry).not.toHaveBeenCalled();
     fireEvent.click(view.getByRole("button", { name: "Retry" }));
     expect(onRetry.mock.calls).toEqual([[]]);
@@ -687,7 +694,7 @@ describe("ActivityCardList pagination", () => {
     expect(view.getByRole("region").getAttribute("aria-busy")).toBe("false");
     expect(view.getAllByRole("link")).toEqual([first, second]);
     expect(dayTotal(view)).toBe("17");
-    expect(view.queryByText("No active cards on Jul 2.")).toBeNull();
+    expect(view.queryByText("No active cards on Jul 2")).toBeNull();
     expect(view.queryByRole("button", { name: "Load more" })).toBeNull();
     const retry = view.getByRole("button", {
       name: "Retry",
