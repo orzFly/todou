@@ -268,7 +268,12 @@ describe("UserProfilePage (T-373)", () => {
       "/users/alice",
       new QueryClient({ defaultOptions: { queries: { retry: false } } }),
     );
-    expect(await view.findByText("No such user here")).toBeTruthy();
+    const title = await view.findByText("No such user here");
+    const state = title.closest("[data-slot=empty-state]");
+    expect(state?.firstElementChild?.tagName.toLowerCase()).toBe("svg");
+    expect(
+      state?.querySelector("[data-slot=empty-state-description]")?.textContent,
+    ).toBe("The link may be old, or the account may be private to you.");
     // 404 is an empty state, not a failure: there is nothing to retry into.
     // Green before this card too — a fence against "swap the whole isError
     // block for a LoadFailure", not evidence the card was fixed.

@@ -1,10 +1,11 @@
 import { ModuleGrid } from "@orz/ui/components/card";
+import { EmptyState } from "@orz/ui/components/empty-state";
 import { LoadFailure, RefreshFailure } from "@orz/ui/components/load-failure";
 import { Timestamp } from "@orz/ui/components/timestamp";
 import { useQuery } from "@tanstack/react-query";
 import { Navigate } from "@tanstack/react-router";
 import type { UserIssueRole, UserIssueState } from "@todou/shared";
-import { CalendarIcon, UserIcon } from "lucide-react";
+import { CalendarIcon, UserIcon, UserXIcon } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { meQuery } from "@/api/queries.ts";
@@ -140,12 +141,13 @@ export function UserProfilePage({
     // 404 is an empty state, not a failure: there is nothing to retry into.
     if (status === 404) {
       return (
-        <div className="rounded-lg border border-dashed p-10 text-center">
-          <p className="font-medium">No such user here</p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            The link may be old, or the account may be private to you.
-          </p>
-        </div>
+        <EmptyState
+          icon={UserXIcon}
+          title="No such user here"
+          className="py-16"
+        >
+          The link may be old, or the account may be private to you.
+        </EmptyState>
       );
     }
     if (replace) {

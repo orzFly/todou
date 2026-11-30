@@ -4,6 +4,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@orz/ui/components/card";
+import { EmptyState } from "@orz/ui/components/empty-state";
 import { List, ListItem } from "@orz/ui/components/list";
 import { LoadFailure, RefreshFailure } from "@orz/ui/components/load-failure";
 import { Skeleton } from "@orz/ui/components/skeleton";
@@ -83,9 +84,11 @@ export function UserProjectsSection({ login }: { login: string }) {
         </CardContent>
       ) : data.items.length === 0 ? (
         <CardContent>
-          <div className="rounded-lg border border-dashed p-6 text-center text-muted-foreground">
-            No projects you are both in 🥔
-          </div>
+          <EmptyState
+            orientation="horizontal"
+            icon={FolderIcon}
+            title="No projects you are both in"
+          />
         </CardContent>
       ) : (
         <List purpose="collection">

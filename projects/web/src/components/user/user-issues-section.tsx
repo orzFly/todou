@@ -4,6 +4,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@orz/ui/components/card";
+import { EmptyState } from "@orz/ui/components/empty-state";
 import { LoadFailure, RefreshFailure } from "@orz/ui/components/load-failure";
 import { LoadMoreFooter } from "@orz/ui/components/load-more";
 import {
@@ -263,9 +264,11 @@ export function UserIssuesSection({
         <IssueRowsSkeleton />
       ) : items.length === 0 ? (
         <CardContent>
-          <div className="rounded-lg border border-dashed p-10 text-center text-muted-foreground">
-            No cards you can see 🥔
-          </div>
+          <EmptyState
+            orientation="horizontal"
+            icon={ListTodoIcon}
+            title="No cards you can see"
+          />
         </CardContent>
       ) : (
         <>
