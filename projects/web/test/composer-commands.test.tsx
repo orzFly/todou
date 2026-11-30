@@ -30,7 +30,9 @@ import {
   meQuery,
   statusesQuery,
 } from "../src/api/queries.ts";
+import { referenceConfigQuery } from "../src/api/references.ts";
 import { allCommentsQuery } from "../src/api/timeline.ts";
+import { setPlainTextEditor } from "../src/lib/plain-text-editor.ts";
 
 vi.mock("sonner", async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -44,7 +46,13 @@ import {
   type Target,
   useCommentComposer,
 } from "../src/components/timeline/composer.tsx";
-import { cmFocus, cmGetValue, cmSetValue, cmView } from "./cm.ts";
+import {
+  cmFocus,
+  cmGetValue,
+  cmPlaceholder,
+  cmSetValue,
+  cmView,
+} from "./cm.ts";
 import { testQueryClient } from "./render.tsx";
 import { BOT, CLAUDE, watcher } from "./watcher-fixtures.ts";
 
@@ -190,6 +198,11 @@ function mount(
     timeline?: TimelineItem[];
     atEnd?: boolean;
     watchers?: Watcher[];
+    /**
+     * The project's reference prefix, `null` for none; left out, the
+     * project's reference settings are never read.
+     */
+    reference?: string | null;
   } = {},
 ) {
   const client = new QueryClient({
@@ -209,6 +222,12 @@ function mount(
     allCommentsQuery("todou", 7).queryKey,
     handlers.timeline ?? [],
   );
+  if (handlers.reference !== undefined) {
+    client.setQueryData(referenceConfigQuery("todou").queryKey, {
+      format: { prefix: handlers.reference, history: [] },
+      autolinks: [],
+    });
+  }
   const onSend = handlers.onSend ?? vi.fn();
   const onSendWithCommands =
     handlers.onSendWithCommands ?? vi.fn(async () => undefined);
@@ -1205,5 +1224,75 @@ describe("Composer watchers", () => {
     expect(line(view)).toBeNull();
     expect(opener(view)?.hasAttribute("aria-label")).toBe(false);
     expect(opener(view)?.textContent).toBe(" Comment");
+  });
+});
+
+describe("the comment box's placeholder (T-805)", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const openedPlaceholder = async (view: { container: HTMLElement }) => {
+    cmFocus(view.container);
+    await waitFor(() => expect(folded(view)).toBe(false));
+    return cmPlaceholder(view.container);
+  };
+
+  it("spells a reference this project's way, under a prefix", async () => {
+    const view = mount({ reference: "ALP" });
+    expect(await openedPlaceholder(view)).toBe(
+      "Write a comment… (ALP-N references other issues, / runs a command)",
+    );
+  });
+
+  it("spells it #N without one", async () => {
+    const view = mount({ reference: null });
+    expect(await openedPlaceholder(view)).toBe(
+      "Write a comment… (#N references other issues, / runs a command)",
+    );
+  });
+
+  it("says only Write a comment… until the project's spelling is read", async () => {
+    vi.spyOn(api, "getReferenceConfig").mockReturnValue(new Promise(() => {}));
+    const view = mount();
+    expect(await openedPlaceholder(view)).toBe("Write a comment…");
+    // Still nothing to read a moment later: the wait is the spelling's.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(cmPlaceholder(view.container)).toBe("Write a comment…");
+  });
+
+  it("says only Write a comment… while folded", () => {
+    const view = mount({ reference: "ALP" });
+    expect(folded(view)).toBe(true);
+    expect(cmPlaceholder(view.container)).toBe("Write a comment…");
+  });
+});
+
+describe("the shortcut help under the plain text box (T-805)", () => {
+  afterEach(() => setPlainTextEditor(false));
+
+  const help = (view: { container: HTMLElement }) =>
+    view.container.querySelector('button[aria-label="Keyboard shortcuts"]');
+
+  it("is not drawn for a textarea, whose keys it would not be", async () => {
+    setPlainTextEditor(true);
+    const view = mount();
+    const box = view.container.querySelector("textarea");
+    expect(box).not.toBeNull();
+    fireEvent.focusIn(box as HTMLTextAreaElement);
+    await waitFor(() => expect(folded(view)).toBe(false));
+    expect(
+      view.container.querySelector('button[type="submit"]'),
+    ).not.toBeNull();
+    expect(help(view)).toBeNull();
+  });
+
+  it("is back once the setting is off and the box mounts again", async () => {
+    setPlainTextEditor(true);
+    const first = mount();
+    first.unmount();
+    setPlainTextEditor(false);
+    const view = mount();
+    cmFocus(view.container);
+    await waitFor(() => expect(folded(view)).toBe(false));
+    expect(help(view)).not.toBeNull();
   });
 });

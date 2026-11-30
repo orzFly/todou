@@ -27,6 +27,7 @@ import {
   meQuery,
   statusesQuery,
 } from "@/api/queries.ts";
+import { useRefSpelling } from "@/api/references.ts";
 import { allCommentsQuery } from "@/api/timeline.ts";
 import {
   StagedFileTray,
@@ -61,6 +62,7 @@ import {
   commandMarks,
 } from "@/lib/editor/slash-commands.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
+import { plainTextEditor } from "@/lib/plain-text-editor.ts";
 import { blockquote } from "@/lib/quote-markdown.ts";
 import {
   buildCommandRegistry,
@@ -572,6 +574,10 @@ export function Composer({
   const staging = useStagedFiles();
   const queryClient = useQueryClient();
   const registry = useCommandRegistry(slug, "comment");
+  const spelling = useRefSpelling(slug);
+  // Read when the box mounts, as the editor reads it: the keys this button
+  // lists are CodeMirror's, which the plain textarea has none of.
+  const [plain] = useState(plainTextEditor);
   const me = useQuery(meQuery);
 
   useQuoteSink((markdown) => {
@@ -858,8 +864,8 @@ export function Composer({
           initialValue={saved.initial}
           ariaLabel="Write a comment"
           placeholder={
-            expanded
-              ? "Write a comment… (#N references other issues, / runs a command, < inserts a collapsible block; paste or drop files)"
+            expanded && spelling !== null
+              ? `Write a comment… (${spelling} references other issues, / runs a command)`
               : "Write a comment…"
           }
           // Sticky at the viewport bottom: an auto-growing draft must not
@@ -933,7 +939,7 @@ export function Composer({
                 onFiles={staging.stage}
                 disabled={uploading}
               />
-              <EditorShortcutsHelp />
+              {!plain && <EditorShortcutsHelp />}
             </div>
             <Button
               type="submit"

@@ -28,6 +28,7 @@ import {
   statusesQuery,
   useCan,
 } from "@/api/queries.ts";
+import { useRefSpelling } from "@/api/references.ts";
 import { searchCommentRefQuery as commentRefQuery } from "@/api/search-refs.ts";
 import { AssigneePicker } from "@/components/issue/assignee-picker.tsx";
 import { LabelChips } from "@/components/issue/label-chip.tsx";
@@ -70,6 +71,7 @@ import {
   commandMarks,
 } from "@/lib/editor/slash-commands.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
+import { plainTextEditor } from "@/lib/plain-text-editor.ts";
 import { quotedReference } from "@/lib/quote-markdown.ts";
 import {
   applyDraftCommands,
@@ -167,6 +169,10 @@ function NewIssueForm({
   // as the one capability that currently decides it.
   const showSidebar = canTriage || canBlock;
   const registry = useCommandRegistry(slug, "new-issue");
+  const spelling = useRefSpelling(slug);
+  // Read when the page mounts, as the editor reads it: the keys this button
+  // lists are CodeMirror's, which the plain textarea has none of.
+  const [plain] = useState(plainTextEditor);
 
   const [title, setTitle] = useState("");
   // Set by a press of Create issue that the title cannot carry; any typing in
@@ -552,9 +558,11 @@ function NewIssueForm({
             initialValue={initialBody}
             ariaLabel="Description"
             placeholder={
-              canTriage
-                ? "Markdown supported. #N references other issues, / runs a command, < inserts a collapsible block; paste or drop files."
-                : "Markdown supported. Reference other issues with #N, < inserts a collapsible block; paste or drop files."
+              spelling === null
+                ? ""
+                : canTriage
+                  ? `Markdown supported. ${spelling} references other issues, / runs a command.`
+                  : `Markdown supported. Reference other issues with ${spelling}.`
             }
             className="min-h-56"
             extensions={extensions}
@@ -588,7 +596,7 @@ function NewIssueForm({
             disabled={submitting}
             label="Attach files"
           />
-          <EditorShortcutsHelp />
+          {!plain && <EditorShortcutsHelp />}
         </div>
         <Button
           type="button"

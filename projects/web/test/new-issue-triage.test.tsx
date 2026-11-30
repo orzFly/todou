@@ -36,11 +36,14 @@ import {
   projectQuery,
   statusesQuery,
 } from "../src/api/queries.ts";
+import { referenceConfigQuery } from "../src/api/references.ts";
 import { UnsavedChangesGuard } from "../src/components/shared/unsaved-guard.tsx";
+import { setPlainTextEditor } from "../src/lib/plain-text-editor.ts";
 import { NewIssuePage } from "../src/pages/new-issue.tsx";
 import {
   cmGetValue,
   cmPasteFiles,
+  cmPlaceholder,
   cmPressKey,
   cmSetValue,
   cmView,
@@ -98,7 +101,15 @@ const ME: Me = {
 };
 
 /** The new-issue page as seen by someone holding `role` here. */
-function renderAs(role: MemberRole, extra: Partial<Project> = {}) {
+function renderAs(
+  role: MemberRole,
+  extra: Partial<Project> = {},
+  /**
+   * The project's reference prefix, `null` for none; left out, the
+   * project's reference settings are never read.
+   */
+  reference?: string | null,
+) {
   const project: Project = {
     id: 1,
     slug: SLUG,
@@ -117,6 +128,12 @@ function renderAs(role: MemberRole, extra: Partial<Project> = {}) {
   // The Notifications control reads it for the project-wide mute note; left
   // unseeded it would go to a network this fixture does not have.
   client.setQueryData(mutesQuery.queryKey, { issues: [], projects: [] });
+  if (reference !== undefined) {
+    client.setQueryData(referenceConfigQuery(SLUG).queryKey, {
+      format: { prefix: reference, history: [] },
+      autolinks: [],
+    });
+  }
 
   // The guard rather than `AppShell`, whose only contribution to leaving is to
   // render this: the shell would also open the user-level stream, fetch the
@@ -1554,5 +1571,72 @@ describe("the new-issue page without a title (T-785)", () => {
     submit().click();
     expect((await screen.findByRole("alert")).textContent).toBe("Add a title.");
     expect(createIssue).not.toHaveBeenCalled();
+  });
+});
+
+describe("the description's placeholder (T-805)", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const placeholderAs = async (role: MemberRole, reference?: string | null) => {
+    const { container } = renderAs(role, {}, reference);
+    await screen.findByLabelText("Title");
+    await waitFor(() => expect(cmView(container)).toBeDefined());
+    return cmPlaceholder(container);
+  };
+
+  it.each([
+    [
+      "writer",
+      "ALP",
+      "Markdown supported. ALP-N references other issues, / runs a command.",
+    ],
+    [
+      "writer",
+      null,
+      "Markdown supported. #N references other issues, / runs a command.",
+    ],
+    [
+      "reporter",
+      "ALP",
+      "Markdown supported. Reference other issues with ALP-N.",
+    ],
+    ["reporter", null, "Markdown supported. Reference other issues with #N."],
+  ] as const)(
+    "reads, for a %s under prefix %s, as the project spells it",
+    async (role, reference, text) => {
+      expect(await placeholderAs(role, reference)).toBe(text);
+    },
+  );
+
+  it("shows none until the project's spelling is read", async () => {
+    vi.spyOn(api, "getReferenceConfig").mockReturnValue(new Promise(() => {}));
+    expect(await placeholderAs("writer")).toBe("");
+  });
+});
+
+describe("the shortcut help under the plain text box (T-805)", () => {
+  afterEach(() => setPlainTextEditor(false));
+
+  const help = () =>
+    screen.queryByRole("button", { name: "Keyboard shortcuts" });
+
+  it("is not drawn for a textarea, whose keys it would not be", async () => {
+    setPlainTextEditor(true);
+    const { container } = renderAs("writer");
+    await screen.findByLabelText("Title");
+    expect(container.querySelector("textarea")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Attach files" })).toBeTruthy();
+    expect(help()).toBeNull();
+  });
+
+  it("is back once the setting is off and the page mounts again", async () => {
+    setPlainTextEditor(true);
+    renderAs("writer").unmount();
+    setPlainTextEditor(false);
+    renderAs("writer");
+    await screen.findByLabelText("Title");
+    expect(
+      await screen.findByRole("button", { name: "Keyboard shortcuts" }),
+    ).toBeTruthy();
   });
 });
