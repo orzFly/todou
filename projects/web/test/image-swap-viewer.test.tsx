@@ -88,11 +88,16 @@ function load(block: HTMLElement, side: string, width: number, height: number) {
   fireEvent.load(image);
 }
 
-/** Each picture of a comparison that can open is the button that opens it. */
+/**
+ * Each picture of a comparison that can open is the button that opens it.
+ * The block's header carries a ⤢ of the same name, which is not a picture.
+ */
 const openButtons = (block: HTMLElement) =>
-  within(block).queryAllByRole<HTMLButtonElement>("button", {
-    name: "Open in the viewer",
-  });
+  within(block)
+    .queryAllByRole<HTMLButtonElement>("button", {
+      name: "Open in the viewer",
+    })
+    .filter((button) => button.dataset.slot === "compare-box");
 
 describe("opening a swapped image in the viewer", () => {
   it("waits for both sizes, and stays off when a side fails", async () => {

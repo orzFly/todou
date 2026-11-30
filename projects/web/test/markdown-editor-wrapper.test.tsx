@@ -1,0 +1,135 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
+import { act, render } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { MarkdownEditor } from "../src/components/shared/markdown-editor.tsx";
+import { setPlainTextEditor } from "../src/lib/plain-text-editor.ts";
+import { cmView } from "./cm.ts";
+import { mountStaging, pasteFiles } from "./staging.tsx";
+
+afterEach(() => setPlainTextEditor(false));
+
+/**
+ * `components/shared/markdown-editor.tsx` reads the plain-textarea setting
+ * (T-709) and keeps image pairs to staged files (T-767) for every host. A
+ * host that mounted orz's editor itself would skip both without an error.
+ */
+const WRAPPER = "components/shared/markdown-editor.tsx";
+const ORZ_EDITORS =
+  /@orz\/ui-codemirror\/components\/(?:plain-)?markdown-editor\b/;
+
+function sourceFiles(root: string): Array<{ path: string; text: string }> {
+  return readdirSync(root, { recursive: true, encoding: "utf8" })
+    .filter((name) => /\.tsx?$/.test(name))
+    .map((name) => ({
+      path: relative(root, join(root, name)),
+      text: readFileSync(join(root, name), "utf8"),
+    }));
+}
+
+/** Files other than the wrapper that name orz's markdown editors. */
+function bypasses(files: Array<{ path: string; text: string }>): string[] {
+  return files
+    .filter((file) => file.path !== WRAPPER && ORZ_EDITORS.test(file.text))
+    .map((file) => file.path);
+}
+
+describe("the markdown editor wrapper", () => {
+  const files = sourceFiles(resolve(process.cwd(), "src"));
+
+  it("is the only file that mounts orz's markdown editor", () => {
+    expect(files.some((file) => file.path === WRAPPER)).toBe(true);
+    expect(bypasses(files)).toEqual([]);
+  });
+
+  it("would catch a host that imported orz's editor directly", () => {
+    const planted = [
+      ...files,
+      {
+        path: "components/timeline/planted.tsx",
+        text: 'import { PlainMarkdownEditor } from "@orz/ui-codemirror/components/plain-markdown-editor";',
+      },
+    ];
+    expect(bypasses(planted)).toEqual(["components/timeline/planted.tsx"]);
+  });
+
+  // With the test above, each of these follows the setting: the editor it
+  // draws is the wrapper's. One host missing from the list fails here.
+  it("is what every markdown box in the app draws", () => {
+    const HOSTS = [
+      "components/timeline/composer.tsx",
+      "components/timeline/comment-item.tsx",
+      "pages/issue-detail.tsx",
+      "pages/new-issue.tsx",
+      "components/timeline/questions-card.tsx",
+      "components/spec/review-submit.tsx",
+      "components/spec/spec-composer.tsx",
+    ];
+    const drawing = files
+      .filter((file) => /<MarkdownEditor\b/.test(file.text))
+      .map((file) => file.path)
+      .filter((path) => path !== WRAPPER)
+      .sort();
+    expect(drawing).toEqual([...HOSTS].sort());
+    for (const host of HOSTS) {
+      const text = files.find((file) => file.path === host)?.text ?? "";
+      expect(text, host).toMatch(
+        /import\s*\{[^}]*\bMarkdownEditor\b[^}]*\}\s*from\s*"@\/components\/shared\/markdown-editor\.tsx"/,
+      );
+    }
+  });
+
+  it("mounts a textarea while the setting is on, and CodeMirror while off", () => {
+    setPlainTextEditor(true);
+    const plain = render(<MarkdownEditor initialValue="x" />);
+    expect(plain.container.querySelector("textarea")).not.toBeNull();
+    expect(plain.container.querySelector(".cm-editor")).toBeNull();
+    plain.unmount();
+
+    setPlainTextEditor(false);
+    const rich = render(<MarkdownEditor initialValue="x" />);
+    expect(rich.container.querySelector("textarea")).toBeNull();
+    expect(rich.container.querySelector(".cm-editor")).not.toBeNull();
+  });
+});
+
+const offer = (root: ParentNode) =>
+  root.querySelector<HTMLButtonElement>(".cm-image-pair-offer button");
+
+describe("image pairs offered through the wrapper (T-767)", () => {
+  /** A lone image in a paragraph of its own, the caret two lines under it. */
+  function underAnImage() {
+    const mounted = mountStaging({
+      initialValue: "![before](https://example.com/a.png)\n\n",
+    });
+    const end = mounted.cm().state.doc.length;
+    act(() => {
+      mounted.cm().dispatch({ selection: { anchor: end } });
+    });
+    return mounted;
+  }
+
+  it("offers nothing for an image pasted as a line of Markdown", () => {
+    const mounted = underAnImage();
+    const view = cmView(mounted.root);
+    const text = "![after](https://example.com/b.png)";
+    act(() => {
+      view.dispatch({
+        changes: { from: view.state.doc.length, insert: text },
+        selection: { anchor: view.state.doc.length + text.length },
+        userEvent: "input.paste",
+      });
+    });
+    expect(mounted.text()).toContain(text);
+    expect(offer(mounted.root)).toBeNull();
+  });
+
+  it("offers to compare a file staged in the same spot", () => {
+    const mounted = underAnImage();
+    pasteFiles(mounted, new File(["x"], "after.png", { type: "image/png" }));
+    expect(mounted.hook().staged).toHaveLength(1);
+    expect(offer(mounted.root)?.textContent).toBe(
+      "Compare with the image above",
+    );
+  });
+});

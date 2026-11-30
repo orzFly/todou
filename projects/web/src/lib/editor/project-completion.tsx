@@ -1,8 +1,11 @@
 import type { Completion } from "@codemirror/autocomplete";
+import {
+  completionRowClass,
+  reactOption,
+} from "@orz/ui-codemirror/extensions/completion";
 import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
 import type { ProjectRefOption } from "@/lib/project-spellings.ts";
-import { reactOption } from "./user-completion.tsx";
 
 type CompletedProject = Pick<
   ProjectRefOption,
@@ -28,9 +31,9 @@ export function withProject<C extends Completion>(
   return completion;
 }
 
-/** Tags a project's row so the theme can trade its type icon for the icon. */
+/** A project's row trades its type icon for the project's icon. */
 export function projectOptionClass(completion: Completion): string {
-  return projects.has(completion) ? "cm-completion-project" : "";
+  return projects.has(completion) ? completionRowClass.drawn : "";
 }
 
 /**

@@ -1,8 +1,11 @@
+import type { EditorView } from "@codemirror/view";
 import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
 import { Input } from "@orz/ui/components/input";
 import { Label } from "@orz/ui/components/label";
 import { useDirtySource } from "@orz/ui/lib/unsaved-guard";
+import { EditorShortcutsHelp } from "@orz/ui-codemirror/components/editor-shortcuts-help";
+import { revealBrokenCommands } from "@orz/ui-codemirror/extensions/slash-commands";
 import {
   useQuery,
   useQueryClient,
@@ -27,6 +30,7 @@ import {
   statusesQuery,
   useCan,
 } from "@/api/queries.ts";
+import { useRefSpelling } from "@/api/references.ts";
 import { searchCommentRefQuery as commentRefQuery } from "@/api/search-refs.ts";
 import { AssigneePicker } from "@/components/issue/assignee-picker.tsx";
 import { LabelChips } from "@/components/issue/label-chip.tsx";
@@ -52,8 +56,10 @@ import {
 import { StatusMenu } from "@/components/issue/status-menu.tsx";
 import { StatusPill } from "@/components/issue/status-pill.tsx";
 import { PageSkeleton } from "@/components/page-skeleton.tsx";
-import { CommandErrors } from "@/components/shared/command-errors.tsx";
-import { EditorShortcutsHelp } from "@/components/shared/editor-shortcuts-help.tsx";
+import {
+  CommandErrors,
+  useCommandVerdict,
+} from "@/components/shared/command-errors.tsx";
 import {
   MarkdownEditor,
   type MarkdownEditorHandle,
@@ -62,19 +68,20 @@ import { UserChip } from "@/components/shared/user-chip.tsx";
 import { useCommandRegistry } from "@/components/timeline/composer.tsx";
 import { mentionCompletionSource } from "@/lib/editor/mention-completion.ts";
 import {
-  completionWith,
+  editorCompletion,
   refCompletionSource,
 } from "@/lib/editor/ref-completion.ts";
 import {
-  commandCompletionSource,
-  commandDecoration,
+  commandCompletion,
+  commandMarks,
 } from "@/lib/editor/slash-commands.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
+import { plainTextEditor } from "@/lib/plain-text-editor.ts";
 import { quotedReference } from "@/lib/quote-markdown.ts";
 import {
   applyDraftCommands,
   newIssueSubmitLabel,
-  parseCommandLines,
+  parseDraft,
 } from "@/lib/slash-commands.ts";
 import { commentAnchor } from "@/lib/timeline-anchors.ts";
 
@@ -167,6 +174,10 @@ function NewIssueForm({
   // as the one capability that currently decides it.
   const showSidebar = canTriage || canBlock;
   const registry = useCommandRegistry(slug, "new-issue");
+  const spelling = useRefSpelling(slug);
+  // Read when the page mounts, as the editor reads it: the keys this button
+  // lists are CodeMirror's, which the plain textarea has none of.
+  const [plain] = useState(plainTextEditor);
 
   const [title, setTitle] = useState("");
   // Set by a press of Create issue that the title cannot carry; any typing in
@@ -174,6 +185,7 @@ function NewIssueForm({
   const [titleMissing, setTitleMissing] = useState(false);
   const titleInput = useRef<HTMLInputElement>(null);
   const editor = useRef<MarkdownEditorHandle>(null);
+  const view = useRef<EditorView | null>(null);
   // Seeded rather than left empty: the live command parsing reads `draft`,
   // and submitting re-reads the editor anyway, so this only governs what the
   // form shows before it is sent.
@@ -221,21 +233,21 @@ function NewIssueForm({
     () =>
       canTriage
         ? [
-            completionWith(
+            editorCompletion(
               [
                 refCompletionSource(slug, queryClient),
                 mentionCompletionSource(slug, queryClient),
-                commandCompletionSource(() => registryRef.current),
+                commandCompletion(() => registryRef.current),
               ],
               queryClient,
             ),
-            commandDecoration(() => registryRef.current),
+            commandMarks(() => registryRef.current),
           ]
         : // Every command this page offers writes one of the three triage
           // fields, so without the capability none of them is installed and
           // a `/label` line stays the prose it looks like.
           [
-            completionWith(
+            editorCompletion(
               [
                 refCompletionSource(slug, queryClient),
                 mentionCompletionSource(slug, queryClient),
@@ -248,12 +260,13 @@ function NewIssueForm({
 
   const parsed = useMemo(
     () =>
-      registry === null || !canTriage
-        ? null
-        : parseCommandLines(draft, registry),
+      registry === null || !canTriage ? null : parseDraft(draft, registry),
     [draft, registry, canTriage],
   );
   const broken = parsed?.invalid ?? [];
+  // What the error block and the button say lags the draft by a pause, so a
+  // line on its way to being right is not called wrong (T-805).
+  const verdict = useCommandVerdict(draft, broken);
   // The server refuses a card with neither (T-785), and a blank title
   // outright where the project requires one.
   const hasTitle = title.trim() !== "";
@@ -263,6 +276,9 @@ function NewIssueForm({
   async function submit() {
     const trimmedTitle = title.trim();
     if (submitting) return;
+    // A send judges the draft as it stands, without the pause typing gets,
+    // so a broken line is reported beside a missing title, not after it.
+    const brokenNow = verdict.judgeNow();
     if (!canSubmit) {
       // Pressable while the title is missing, so the press can say what is
       // missing under the field it is missing from (T-800). Nothing is sent.
@@ -270,11 +286,16 @@ function NewIssueForm({
       titleInput.current?.focus();
       return;
     }
+    if (brokenNow) {
+      // The editor marks the lines the block reports, at once.
+      if (view.current !== null) revealBrokenCommands(view.current);
+      return;
+    }
     // Re-parsed from the document rather than from the onChange mirror: the
     // text at submit time is what gets executed.
     const raw = editor.current?.getValue() ?? "";
     const current =
-      registry === null || !canTriage ? null : parseCommandLines(raw, registry);
+      registry === null || !canTriage ? null : parseDraft(raw, registry);
     if (current !== null && current.invalid.length > 0) return;
     const parsedBody = current === null ? raw : current.body;
     // A text whose files go up is sent trimmed at the end, as one with its
@@ -551,12 +572,17 @@ function NewIssueForm({
           )}
           <MarkdownEditor
             ref={editor}
+            onView={(next) => {
+              view.current = next;
+            }}
             initialValue={initialBody}
             ariaLabel="Description"
             placeholder={
-              canTriage
-                ? "Markdown supported. #N references other issues, / runs a command, < inserts a collapsible block; paste or drop files."
-                : "Markdown supported. Reference other issues with #N, < inserts a collapsible block; paste or drop files."
+              spelling === null
+                ? ""
+                : canTriage
+                  ? `Markdown supported. ${spelling} references other issues, / runs a command.`
+                  : `Markdown supported. Reference other issues with ${spelling}.`
             }
             className="min-h-56"
             extensions={extensions}
@@ -565,7 +591,7 @@ function NewIssueForm({
             onSubmit={() => void submit()}
             staging={staging.editor}
           />
-          <CommandErrors broken={broken} />
+          <CommandErrors broken={verdict.shown} />
           <StagedFileTray
             staged={staging.staged}
             onRemove={staging.remove}
@@ -590,7 +616,7 @@ function NewIssueForm({
             disabled={submitting}
             label="Attach files"
           />
-          <EditorShortcutsHelp />
+          {!plain && <EditorShortcutsHelp />}
         </div>
         <Button
           type="button"
@@ -606,11 +632,11 @@ function NewIssueForm({
         <Button
           type="submit"
           form={FORM_ID}
-          disabled={submitting || broken.length > 0}
+          disabled={submitting || verdict.shown.length > 0}
         >
           {newIssueSubmitLabel({
             submitting,
-            broken: broken.length,
+            broken: verdict.shown.length,
             summaries: parsed?.summaries ?? [],
           })}
         </Button>

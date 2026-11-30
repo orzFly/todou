@@ -60,7 +60,15 @@ describe("an author's image pair (T-767)", () => {
     expect(block.parentElement?.closest(".markdown-paragraph")).not.toBeNull();
     expect(view.container.querySelector("p")).toBeNull();
     expect(labels(view.container)).toEqual(["master", "T-767"]);
-    expect(view.container.textContent).not.toContain("→");
+    // The author's arrow is not left standing as text; the block's own header
+    // names the pair with one, as the viewer does.
+    const body = view.container.cloneNode(true) as HTMLElement;
+    for (const header of body.querySelectorAll(
+      '[data-slot="content-header"]',
+    )) {
+      header.remove();
+    }
+    expect(body.textContent).not.toContain("→");
   });
 
   it("falls back to Before / After when the alts are file names", async () => {

@@ -2,6 +2,7 @@ import { Badge } from "@orz/ui/components/badge";
 import { Button } from "@orz/ui/components/button";
 import { Checkbox } from "@orz/ui/components/checkbox";
 import { ConfirmDialog } from "@orz/ui/components/confirm-dialog";
+import { Frame } from "@orz/ui/components/frame";
 import { GroupHeading } from "@orz/ui/components/group-heading";
 import { Label } from "@orz/ui/components/label";
 import { LoadFailure } from "@orz/ui/components/load-failure";
@@ -293,7 +294,7 @@ export function QuestionsCard({
   // footer slot — the one cell whose content the verdict decides — waits
   // as a skeleton, or names the failure when /questions failed.
   return (
-    <Pane purpose="panel" frame="inset" className="mt-1 space-y-3 p-3">
+    <Frame inset className="mt-1 space-y-3 p-3">
       {component.questions.map((q) => (
         <AnsweredQuestion
           key={q.key}
@@ -314,7 +315,7 @@ export function QuestionsCard({
       ) : (
         <Skeleton className="h-4 w-40" />
       )}
-    </Pane>
+    </Frame>
   );
 }
 
@@ -339,7 +340,7 @@ function SettledCard({
   const [showDescriptions, setShowDescriptions] = useState(false);
   const answer = settlement.kind === "answered" ? settlement.answer : null;
   return (
-    <Pane purpose="panel" frame="inset" className="mt-1 space-y-3 p-3">
+    <Frame inset className="mt-1 space-y-3 p-3">
       {component.questions.map((q) => (
         <AnsweredQuestion
           key={q.key}
@@ -390,7 +391,7 @@ function SettledCard({
           </Button>
         )}
       </div>
-    </Pane>
+    </Frame>
   );
 }
 
@@ -548,9 +549,8 @@ function AnswerForm({
   };
 
   const form = (
-    <Pane
-      purpose="panel"
-      frame="inset"
+    <Frame
+      inset
       ref={(element: HTMLDivElement | null) => {
         root.current = element;
         if (!pip.window) setOnPage(element);
@@ -669,7 +669,7 @@ function AnswerForm({
           });
         }}
       />
-    </Pane>
+    </Frame>
   );
 
   if (!pip.window) return form;

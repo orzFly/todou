@@ -1,4 +1,8 @@
-import { completionStatus, startCompletion } from "@codemirror/autocomplete";
+import {
+  completionStatus,
+  selectedCompletion,
+  startCompletion,
+} from "@codemirror/autocomplete";
 import { QueryClient } from "@tanstack/react-query";
 import { act, render, waitFor } from "@testing-library/react";
 import type {
@@ -13,18 +17,19 @@ import type {
 } from "@todou/shared";
 import { describe, expect, it, vi } from "vitest";
 import { issueCompletionQuery } from "../src/api/issues.ts";
-import { projectsQuery } from "../src/api/queries.ts";
+import { membersQuery, projectsQuery } from "../src/api/queries.ts";
 import {
   referenceConfigQuery,
   referenceDirectoryQuery,
 } from "../src/api/references.ts";
 import { MarkdownEditor } from "../src/components/shared/markdown-editor.tsx";
 import { ReviewSubmitDialog } from "../src/components/spec/review-submit.tsx";
+import { mentionCompletionSource } from "../src/lib/editor/mention-completion.ts";
 import {
-  completionWith,
+  editorCompletion,
   refCompletionSource,
 } from "../src/lib/editor/ref-completion.ts";
-import { commandCompletionSource } from "../src/lib/editor/slash-commands.ts";
+import { commandCompletion } from "../src/lib/editor/slash-commands.ts";
 import { buildCommandRegistry } from "../src/lib/slash-commands.ts";
 import { cmGetValue, cmInput, cmPressKey, cmType, cmView } from "./cm.ts";
 import { renderWithProviders } from "./render.tsx";
@@ -122,7 +127,7 @@ const editor = () => {
   return render(
     <MarkdownEditor
       ariaLabel="Body"
-      extensions={completionWith([refCompletionSource("todou", client)])}
+      extensions={editorCompletion([refCompletionSource("todou", client)])}
     />,
   );
 };
@@ -203,13 +208,63 @@ describe("the completion panel's keys", () => {
     expect(cmGetValue(view.container)).toBe("see mirror/1 ");
   });
 
-  it("accepts a project candidate on Enter, exactly as a card is", async () => {
-    // The chosen rule: one Enter for both kinds of row. Writing a project
-    // name in prose therefore needs Escape before the newline.
+  // A sentence that ends in a word naming a project opens the project panel;
+  // Enter there ends the line, and the project is Tab's or a click's.
+  it("ends the line on Enter after a word that names a project", async () => {
     const view = editor();
-    await panelFor(view.container, "see mir");
+    await panelFor(view.container, "…and the mirror");
+    expect(selectedCompletion(cmView(view.container).state)?.type).toBe(
+      "project-ref",
+    );
     cmPressKey(view.container, "Enter");
-    expect(cmGetValue(view.container)).toBe("see mirror/");
+    expect(cmGetValue(view.container)).toBe("…and the mirror\n");
+    expect(completionStatus(cmView(view.container).state)).toBeNull();
+  });
+
+  it("still takes the project on Tab there, and opens its cards", async () => {
+    const view = editor();
+    await panelFor(view.container, "…and the mirror");
+    cmPressKey(view.container, "Tab");
+    expect(cmGetValue(view.container)).toBe("…and the mirror/");
+    await waitFor(() =>
+      expect(completionStatus(cmView(view.container).state)).toBe("active"),
+    );
+  });
+
+  it("takes a card on Enter in a panel a prefix opened", async () => {
+    const view = editor();
+    await panelFor(view.container, "see M-");
+    cmPressKey(view.container, "Enter");
+    expect(cmGetValue(view.container)).toBe("see M-1 ");
+  });
+
+  it("takes a person on Enter in the @ panel", async () => {
+    const client = seededClient();
+    client.setQueryData(membersQuery("todou").queryKey, [
+      {
+        user: {
+          id: 2,
+          login: "alice",
+          display_name: "Alice",
+          kind: "human",
+          avatar_url: null,
+          owner: null,
+        },
+        role: "writer",
+        created_at: "2026-01-01T00:00:00.000Z",
+      },
+    ] satisfies Member[]);
+    const view = render(
+      <MarkdownEditor
+        ariaLabel="Body"
+        extensions={editorCompletion([
+          mentionCompletionSource("todou", client),
+        ])}
+      />,
+    );
+    await panelFor(view.container, "thanks @al");
+    cmPressKey(view.container, "Enter");
+    expect(cmGetValue(view.container)).toBe("thanks @alice ");
   });
 
   it("lets the open panel consume Enter without inserting a newline", async () => {
@@ -275,8 +330,8 @@ const commandRegistry = buildCommandRegistry({
   surface: "comment",
 });
 
-const commandExtensions = completionWith([
-  commandCompletionSource(() => commandRegistry),
+const commandExtensions = editorCompletion([
+  commandCompletion(() => commandRegistry),
 ]);
 
 describe("the slash panel's keys", () => {
@@ -297,5 +352,14 @@ describe("the slash panel's keys", () => {
     cmPressKey(view.container, "ArrowDown");
     cmPressKey(view.container, "Enter");
     expect(cmGetValue(view.container)).toBe("/hide-all force");
+  });
+
+  it("takes a command name on Enter", async () => {
+    const view = render(
+      <MarkdownEditor ariaLabel="Body" extensions={commandExtensions} />,
+    );
+    await panelFor(view.container, "/unhi");
+    cmPressKey(view.container, "Enter");
+    expect(cmGetValue(view.container)).toBe("/unhide-all\n");
   });
 });

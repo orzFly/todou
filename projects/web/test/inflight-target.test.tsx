@@ -343,7 +343,69 @@ describe("a body edit aimed at a card the page then left", () => {
     expect(uploadAttachment.mock.calls[0]?.[1]).toBe(7);
     expect(updateIssue.mock.calls[0]?.[1]).toBe(7);
   });
+
+  // The editor is not keyed by card, so its staging outlives the jump:
+  // orz asks for each file's upload in turn, and the ones after the first
+  // must not follow the page to the card it moved to.
+  it("sends the files after the first to the card the send was aimed at", async () => {
+    const first = held<Attachment>();
+    const uploadAttachment = vi
+      .spyOn(api, "uploadAttachment")
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValueOnce({
+        ...uploaded(),
+        id: 12,
+        filename: "two.png",
+        url: "/x/two.png",
+      });
+    const updateIssue = vi
+      .spyOn(api, "updateIssue")
+      .mockResolvedValue(issue(7, "rewritten"));
+    const view = renderWithProviders(<BodyPageAcrossProjects />);
+
+    fireEvent.click(await view.findByLabelText("edit body"));
+    await waitFor(() => expect(cmView(view.container)).toBeDefined());
+    cmSetValue(view.container, "card 7, rewritten");
+    cmDropFiles(view.container, [
+      shot(),
+      new File(["bytes"], "two.png", { type: "image/png" }),
+    ]);
+    cmPressKey(view.container, "Enter", { ctrlKey: true });
+
+    await waitFor(() => expect(uploadAttachment).toHaveBeenCalledOnce());
+    fireEvent.click(view.getByText("a card in another project"));
+    first.release(uploaded());
+
+    await waitFor(() => expect(updateIssue).toHaveBeenCalled());
+    expect(
+      uploadAttachment.mock.calls.map(([slug, number, file]) => [
+        slug,
+        number,
+        file.name,
+      ]),
+    ).toEqual([
+      [SLUG, 7, "shot.png"],
+      [SLUG, 7, "two.png"],
+    ]);
+    expect(updateIssue.mock.calls[0]?.slice(0, 2)).toEqual([SLUG, 7]);
+  });
 });
+
+/** `BodyPage`, with the next card in another project. */
+function BodyPageAcrossProjects() {
+  const [moved, setMoved] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setMoved(true)}>
+        a card in another project
+      </button>
+      <BodyBlock
+        slug={moved ? "q" : SLUG}
+        issue={moved ? issue(8, "card 8 body") : issue(7, "card 7 body")}
+      />
+    </>
+  );
+}
 
 /**
  * The row's own worth, below the page: `Timeline` is keyed by card, so a real

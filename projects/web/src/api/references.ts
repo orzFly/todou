@@ -4,6 +4,7 @@ import {
   type ReferenceConfig,
   type ReferenceDirectory,
   type ResolvedRef,
+  refToken,
 } from "@todou/shared";
 import { api } from "@/api/queries.ts";
 import type { RefConfig } from "@/lib/issue-refs.ts";
@@ -76,6 +77,19 @@ export function useRefPrefix(slug: string | undefined): string | null {
     enabled: slug !== undefined,
   });
   return query.data?.format.prefix ?? null;
+}
+
+/**
+ * How this project's issue references are written, as text to show: `ALP-N`
+ * under a prefix, `#N` without one. Null until the project's reference
+ * settings are read, which `useRefPrefix` cannot tell from having no prefix,
+ * so that nothing shows `#N` before turning into `ALP-N`.
+ */
+export function useRefSpelling(slug: string): string | null {
+  const query = useQuery(referenceConfigQuery(slug));
+  return query.data === undefined
+    ? null
+    : `${refToken(query.data.format.prefix)}N`;
 }
 
 /** What the cross-project half of the grammar needs from the viewer's session. */

@@ -6,6 +6,7 @@ import {
   hasNextSnippetField,
   startCompletion,
 } from "@codemirror/autocomplete";
+import { pendingSpaceAt } from "@orz/ui-codemirror/extensions/completion-space";
 import { QueryClient } from "@tanstack/react-query";
 import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import type {
@@ -22,10 +23,9 @@ import {
 } from "../src/api/references.ts";
 import { MarkdownEditor } from "../src/components/shared/markdown-editor.tsx";
 import { MarkdownView } from "../src/components/shared/markdown-view.tsx";
-import { pendingSpaceAt } from "../src/lib/editor/completion-space.ts";
 import { mentionCompletionSource } from "../src/lib/editor/mention-completion.ts";
 import {
-  completionWith,
+  editorCompletion,
   refCompletionSource,
 } from "../src/lib/editor/ref-completion.ts";
 import {
@@ -91,7 +91,7 @@ function editor(onCancel?: () => void) {
     <MarkdownEditor
       ariaLabel="Body"
       onCancel={onCancel}
-      extensions={completionWith([
+      extensions={editorCompletion([
         refCompletionSource("todou", client),
         mentionCompletionSource("todou", client),
       ])}
@@ -189,7 +189,7 @@ describe("details completion and snippet fields", () => {
       }),
     );
     const { container } = render(
-      <MarkdownEditor extensions={completionWith(sources)} />,
+      <MarkdownEditor extensions={editorCompletion(sources)} />,
     );
     await panelFor(container, "candidate");
     expect(

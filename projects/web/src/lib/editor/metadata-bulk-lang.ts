@@ -13,6 +13,7 @@ import type { Extension } from "@codemirror/state";
 import { Transaction } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
+import { PROGRAMMATIC_USER_EVENT } from "@orz/ui-codemirror/components/code-editor";
 import {
   HEREDOC_INTRO,
   scanBulkEntries,
@@ -132,7 +133,7 @@ export const metadataBulkHighlighting = HighlightStyle.define([
  * of its own that would out-shout any ordinary `keymap.of` — tests rely on
  * exactly this: a Tab rebinding done on the wrong facet is silently
  * ignored, and a tab-through case then passes for the wrong reason.
- * This facet takes only its first value. Markdown's completionWith installs
+ * This facet takes only its first value. orz's `completionWith` installs
  * its own snippet keys in a separate editor; do not combine both supports
  * in one EditorState without reconciling their bindings.
  */
@@ -158,7 +159,7 @@ function insertSnippetAt(view: EditorView, template: string, at: number): void {
       dispatch: (d) =>
         view.dispatch({
           ...d,
-          annotations: [Transaction.userEvent.of("todou.programmatic")],
+          annotations: [Transaction.userEvent.of(PROGRAMMATIC_USER_EVENT)],
         }),
     },
     null,

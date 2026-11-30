@@ -108,14 +108,14 @@ const AMBER = oklch(
 
 // The unanswered card's own face, read off the classes that draw it rather
 // than restated. Since T-800 the card is orz's inset frame, so the tint is
-// the one `Pane frame="inset"` paints, read from the installed package.
-const OPEN_CARD = /<Pane\s+purpose="panel"\s+frame="inset"\s+ref=/.test(CARD);
-const PANE = readFileSync(
-  createRequire(import.meta.url).resolve("@orz/ui/components/pane"),
+// the one `Frame inset` paints, read from the installed package.
+const OPEN_CARD = /<Frame\s+inset\s+ref=/.test(CARD);
+const FRAME = readFileSync(
+  createRequire(import.meta.url).resolve("@orz/ui/components/frame"),
   "utf8",
 );
 const FACE = (() => {
-  const m = /\binset:\s*"[^"]*\bbg-([a-z-]+)\/(\d+)\b/.exec(PANE);
+  const m = /\binset:\s*"[^"]*\bbg-([a-z-]+)\/(\d+)\b/.exec(FRAME);
   if (!m) throw new Error("orz's inset frame is not a token tint");
   return { token: `--${m[1]}`, alpha: Number(m[2]) / 100 };
 })();

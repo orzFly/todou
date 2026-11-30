@@ -1,6 +1,7 @@
 import { cn } from "@orz/ui";
 import { AvatarGroup } from "@orz/ui/components/avatar";
 import { Button } from "@orz/ui/components/button";
+import { Frame } from "@orz/ui/components/frame";
 import { Input } from "@orz/ui/components/input";
 import { Pane } from "@orz/ui/components/pane";
 import { Skeleton } from "@orz/ui/components/skeleton";
@@ -129,6 +130,7 @@ import { RevealedRunsProvider } from "@/components/timeline/revealed-runs.tsx";
 import { SelectionQuote } from "@/components/timeline/selection-quote.tsx";
 import { Timeline } from "@/components/timeline/timeline.tsx";
 import { TimelineDivider } from "@/components/timeline/timeline-divider.tsx";
+import { useDiscardGuard } from "@/components/timeline/use-discard-guard.tsx";
 import { LG_UP, SM_UP, XL_UP } from "@/lib/breakpoints.ts";
 import { useRefCompletion } from "@/lib/editor/ref-completion.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
@@ -559,9 +561,8 @@ function TrashBanner({ slug, issue }: { slug: string; issue: Issue }) {
     // A grid on a phone, so the icon and the sentence share the first line
     // and Restore takes the next one at the right, where a wrapping flex row
     // stood the icon alone on a line and put Restore on the fourth.
-    <Pane
-      purpose="panel"
-      frame="inset"
+    <Frame
+      inset
       className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 gap-y-2 border-destructive/30 bg-destructive/5 px-3 py-2 text-ui sm:flex"
     >
       <Trash2Icon className="size-4 shrink-0 text-destructive" />
@@ -585,7 +586,7 @@ function TrashBanner({ slug, issue }: { slug: string; issue: Issue }) {
       >
         Restore
       </Button>
-    </Pane>
+    </Frame>
   );
 }
 
@@ -750,11 +751,25 @@ export function BodyBlock({
     onError: (error) => toastFailure("Couldn't save the body", error),
   });
 
+  const discard = useDiscardGuard({
+    editor,
+    original: issue.body,
+    staged: staging.staged.length,
+    close: () => {
+      staging.discard();
+      setEditing(false);
+    },
+  });
+
   function toggleEditor() {
+    if (editing) {
+      discard.requestClose();
+      return;
+    }
     // The editor mounts fresh off issue.body, so entering edit mode always
     // starts from what is on screen.
     staging.discard();
-    setEditing(!editing);
+    setEditing(true);
   }
 
   /** The menu's Edit opens and never closes: it is not the pencil's toggle. */
@@ -786,7 +801,7 @@ export function BodyBlock({
   }
 
   return (
-    <Pane purpose="document" frame="card" asChild>
+    <Frame asChild>
       <article>
         {/* The comment header, to the class: this block is the first entry on
           the card and drifting from the ones under it made the description
@@ -880,12 +895,14 @@ export function BodyBlock({
             <div className="space-y-2">
               <MarkdownEditor
                 ref={editor}
+                autoFocus
                 initialValue={issue.body}
                 ariaLabel="Issue description"
                 className="min-h-44"
                 placeholder="Describe the issue… (paste or drop files)"
                 extensions={refCompletion}
                 onSubmit={() => void handleSave()}
+                onCancel={discard.requestClose}
                 staging={staging.editor}
               />
               <StagedFileTray
@@ -903,10 +920,7 @@ export function BodyBlock({
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={() => {
-                    staging.discard();
-                    setEditing(false);
-                  }}
+                  onClick={discard.requestClose}
                 >
                   Cancel
                 </Button>
@@ -935,8 +949,9 @@ export function BodyBlock({
             </div>
           )}
         </div>
+        {discard.dialog}
       </article>
-    </Pane>
+    </Frame>
   );
 }
 

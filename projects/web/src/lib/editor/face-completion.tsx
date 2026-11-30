@@ -1,14 +1,16 @@
 import type { Completion } from "@codemirror/autocomplete";
+import {
+  completionRowClass,
+  reactOption,
+} from "@orz/ui-codemirror/extensions/completion";
 import type { Label, Status } from "@todou/shared";
 import { LabelChip } from "@/components/issue/label-chip.tsx";
 import { StatusPill } from "@/components/issue/status-pill.tsx";
-import { reactOption } from "./user-completion.tsx";
 
 /**
  * Completion rows that name a status or a label draw it the way every picker
- * does (T-739): the pill or the chip, at the picker row's height. The face
- * already shows the name the row inserts, so the theme hides the label text
- * rather than print it twice.
+ * does (T-739): the pill or the chip. The face already shows the name the
+ * row inserts, so the theme hides the label text rather than print it twice.
  *
  * A WeakMap for the reason `user-completion.tsx` gives: CodeMirror owns the
  * `Completion` shape.
@@ -34,9 +36,9 @@ export function withLabel<C extends Completion>(
   return completion;
 }
 
-/** Tags a face's row so the theme can trade its icon and text for the face. */
+/** A face's row shows the face in place of the label text. */
 export function faceOptionClass(completion: Completion): string {
-  return faces.has(completion) ? "cm-completion-face" : "";
+  return faces.has(completion) ? completionRowClass.face : "";
 }
 
 export function faceOption() {

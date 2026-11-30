@@ -1,7 +1,12 @@
+import type { EditorView } from "@codemirror/view";
+import { summarizeCommands } from "@orz/query";
 import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
-import { Pane } from "@orz/ui/components/pane";
+import { Frame } from "@orz/ui/components/frame";
 import { useDirtySource } from "@orz/ui/lib/unsaved-guard";
+import { EditorShortcutsHelp } from "@orz/ui-codemirror/components/editor-shortcuts-help";
+import { revealBrokenCommands } from "@orz/ui-codemirror/extensions/slash-commands";
+import { stagedTokenRanges } from "@orz/ui-codemirror/extensions/staged-tokens";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
   CommandInput,
@@ -24,14 +29,17 @@ import {
   meQuery,
   statusesQuery,
 } from "@/api/queries.ts";
+import { useRefSpelling } from "@/api/references.ts";
 import { allCommentsQuery } from "@/api/timeline.ts";
 import {
   StagedFileTray,
   StagedFileUploadButton,
   useStagedFiles,
 } from "@/components/issue/staged-files.tsx";
-import { CommandErrors } from "@/components/shared/command-errors.tsx";
-import { EditorShortcutsHelp } from "@/components/shared/editor-shortcuts-help.tsx";
+import {
+  CommandErrors,
+  useCommandVerdict,
+} from "@/components/shared/command-errors.tsx";
 import {
   MarkdownEditor,
   type MarkdownEditorHandle,
@@ -51,26 +59,25 @@ import {
 } from "@/lib/drafts.ts";
 import { mentionCompletionSource } from "@/lib/editor/mention-completion.ts";
 import {
-  completionWith,
+  editorCompletion,
   refCompletionSource,
 } from "@/lib/editor/ref-completion.ts";
 import {
-  commandCompletionSource,
-  commandDecoration,
+  commandCompletion,
+  commandMarks,
 } from "@/lib/editor/slash-commands.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
+import { plainTextEditor } from "@/lib/plain-text-editor.ts";
 import { blockquote } from "@/lib/quote-markdown.ts";
 import {
   buildCommandRegistry,
-  type CommandRegistry,
+  type CommandSet,
   type DraftCommand,
   type HideAllDraft,
   hidePreview,
   hideSelectionFor,
-  parseCommandLines,
-  summarizeCommands,
+  parseDraft,
 } from "@/lib/slash-commands.ts";
-import { stagedTokenRanges } from "@/lib/staged-tokens.ts";
 
 export type PendingComment = {
   key: number;
@@ -265,7 +272,7 @@ export function submitLabel(state: {
 export function useCommandRegistry(
   slug: string,
   surface: "comment" | "new-issue",
-): CommandRegistry | null {
+): CommandSet | null {
   const statuses = useQuery(statusesQuery(slug));
   const labels = useQuery(labelsQuery(slug));
   const members = useQuery(membersQuery(slug));
@@ -557,6 +564,7 @@ export function Composer({
   watchers?: readonly Watcher[];
 }) {
   const editor = useRef<MarkdownEditorHandle>(null);
+  const view = useRef<EditorView | null>(null);
   const [uploading, setUploading] = useState(false);
   const [running, setRunning] = useState(false);
   const saved = useCommentDraft(issueId);
@@ -572,6 +580,10 @@ export function Composer({
   const staging = useStagedFiles();
   const queryClient = useQueryClient();
   const registry = useCommandRegistry(slug, "comment");
+  const spelling = useRefSpelling(slug);
+  // Read when the box mounts, as the editor reads it: the keys this button
+  // lists are CodeMirror's, which the plain textarea has none of.
+  const [plain] = useState(plainTextEditor);
   const me = useQuery(meQuery);
 
   useQuoteSink((markdown) => {
@@ -597,21 +609,21 @@ export function Composer({
   registryRef.current = registry;
   const extensions = useMemo(
     () => [
-      completionWith(
+      editorCompletion(
         [
           refCompletionSource(slug, queryClient),
           mentionCompletionSource(slug, queryClient),
-          commandCompletionSource(() => registryRef.current),
+          commandCompletion(() => registryRef.current),
         ],
         queryClient,
       ),
-      commandDecoration(() => registryRef.current),
+      commandMarks(() => registryRef.current),
     ],
     [slug, queryClient],
   );
 
   const parsed = useMemo(
-    () => (registry === null ? null : parseCommandLines(draft, registry)),
+    () => (registry === null ? null : parseDraft(draft, registry)),
     [draft, registry],
   );
   const commands = parsed?.commands ?? [];
@@ -670,10 +682,13 @@ export function Composer({
   // the focus it hands over does: see `open`.
   const [opening, setOpening] = useState(false);
   const expanded = engaged || opening || !empty || broken.length > 0;
+  // What the error block and the button say lags the draft by a pause, so a
+  // line on its way to being right is not called wrong (T-805).
+  const verdict = useCommandVerdict(draft, broken);
   const label = submitLabel({
     uploading,
     running,
-    broken: broken.length,
+    broken: verdict.shown.length,
     summaries: parsed?.summaries ?? [],
     withComment: (parsed?.body ?? "") !== "" || staging.staged.length > 0,
     action: action !== null,
@@ -696,6 +711,12 @@ export function Composer({
 
   async function submit() {
     if (uploading || running) return;
+    // A send judges the draft as it stands, without the pause typing gets,
+    // and the editor marks the same lines at once.
+    if (verdict.judgeNow()) {
+      if (view.current !== null) revealBrokenCommands(view.current);
+      return;
+    }
     // The card this draft belongs to, read before the first `await`: the page
     // keys this component by card number, so its props name the card the draft
     // was written on for as long as it is mounted — but an upload outlives it,
@@ -714,7 +735,7 @@ export function Composer({
             invalid: [],
             summaries: [],
           }
-        : parseCommandLines(raw, registry);
+        : parseDraft(raw, registry);
     if (current.invalid.length > 0) return;
     if (current.action !== null && staging.staged.length > 0) return;
     if (
@@ -792,10 +813,9 @@ export function Composer({
       data-collapsed={expanded ? undefined : ""}
     >
       {failed.map((entry) => (
-        <Pane
+        <Frame
           key={entry.key}
-          purpose="panel"
-          frame="inset"
+          inset
           className="flex items-center justify-between gap-2 px-3 py-1.5 text-ui"
         >
           <span className="truncate text-destructive">
@@ -808,30 +828,28 @@ export function Composer({
           >
             Retry
           </Button>
-        </Pane>
+        </Frame>
       ))}
       <StagedFileTray
         staged={staging.staged}
         onRemove={staging.remove}
         disabled={uploading}
       />
-      <CommandErrors broken={broken} />
+      <CommandErrors broken={verdict.shown} />
       {action !== null && me.data !== undefined && (
-        <Pane
-          purpose="panel"
-          frame="inset"
+        <Frame
+          inset
           role="status"
           aria-label="action preview"
           className="flex flex-wrap items-baseline gap-x-2 px-3 py-1.5 text-ui"
         >
           <UserChip user={me.data} nameClassName="font-medium" link={false} />
           <span className="min-w-0 wrap-anywhere">{action}</span>
-        </Pane>
+        </Frame>
       )}
       {preview !== null && preview.selection.pick.length > 0 && (
-        <Pane
-          purpose="panel"
-          frame="inset"
+        <Frame
+          inset
           role="status"
           className="px-3 py-1.5 text-ui text-muted-foreground"
         >
@@ -842,7 +860,7 @@ export function Composer({
               {entry.reason}
             </p>
           ))}
-        </Pane>
+        </Frame>
       )}
       <ComposerWatchersLine
         slug={slug}
@@ -858,11 +876,14 @@ export function Composer({
       >
         <MarkdownEditor
           ref={editor}
+          onView={(next) => {
+            view.current = next;
+          }}
           initialValue={saved.initial}
           ariaLabel="Write a comment"
           placeholder={
-            expanded
-              ? "Write a comment… (#N references other issues, / runs a command, < inserts a collapsible block; paste or drop files)"
+            expanded && spelling !== null
+              ? `Write a comment… (${spelling} references other issues, / runs a command)`
               : "Write a comment…"
           }
           // Sticky at the viewport bottom: an auto-growing draft must not
@@ -936,12 +957,12 @@ export function Composer({
                 onFiles={staging.stage}
                 disabled={uploading}
               />
-              <EditorShortcutsHelp />
+              {!plain && <EditorShortcutsHelp />}
             </div>
             <Button
               type="submit"
               size="sm"
-              disabled={uploading || running || broken.length > 0}
+              disabled={uploading || running || verdict.shown.length > 0}
             >
               <SendIcon /> {label}
             </Button>

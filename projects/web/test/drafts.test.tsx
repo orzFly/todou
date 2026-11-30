@@ -249,7 +249,7 @@ describe("the comment box's draft, on the issue page", () => {
 describe("the floating Comment button over an unanswered question", () => {
   const openCard = async (view: ReturnType<typeof renderIssuePage>) => {
     const badge = await view.findByText("awaiting answer");
-    return badge.closest('[data-purpose="panel"]') as HTMLElement;
+    return badge.closest('[data-slot="frame"]') as HTMLElement;
   };
   const opener = () =>
     document.querySelector("[data-composer-opener]")
@@ -281,7 +281,7 @@ describe("the floating Comment button over an unanswered question", () => {
       questions: { items: [questionsItem(ANSWER)], open: 0 },
     });
     const answered = (await view.findByText("answered by")).closest(
-      '[data-purpose="panel"]',
+      '[data-slot="frame"]',
     ) as HTMLElement;
     await waitFor(() => expect(opener()).toBeTruthy());
     expect(

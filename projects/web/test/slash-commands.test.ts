@@ -1,17 +1,22 @@
 import { CompletionContext } from "@codemirror/autocomplete";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import type { Label, Member, Status } from "@todou/shared";
-import { describe, expect, it } from "vitest";
-import { faceOptionClass } from "../src/lib/editor/face-completion.tsx";
-import { commandCompletionSource } from "../src/lib/editor/slash-commands.ts";
 import {
-  buildCommandRegistry,
   commandLinesOf,
-  parseCommandLines,
   recognizeCommandLine,
   slugifyCommandName,
   summarizeCommands,
+} from "@orz/query";
+import type { Label, Member, Status } from "@todou/shared";
+import { describe, expect, it } from "vitest";
+import { faceOptionClass } from "../src/lib/editor/face-completion.tsx";
+import { commandCompletion } from "../src/lib/editor/slash-commands.ts";
+import { userOf } from "../src/lib/editor/user-completion.tsx";
+import {
+  buildCommandRegistry,
+  type CommandSet,
+  type MemberOption,
+  parseDraft,
 } from "../src/lib/slash-commands.ts";
 
 const status = (
@@ -38,7 +43,7 @@ const member = (id: number, login: string): Member => ({
   user: {
     id,
     login,
-    display_name: login,
+    display_name: login === "alice" ? "Alice A." : login,
     kind: "human",
     avatar_url: null,
     owner: null,
@@ -50,7 +55,7 @@ const member = (id: number, login: string): Member => ({
 const MEMBERS: Member[] = [member(100, "alice"), member(101, "Bob")];
 const ME = { id: 100, login: "alice" };
 
-const registry = buildCommandRegistry({
+const set = buildCommandRegistry({
   statuses: STATUSES,
   labels: LABELS,
   members: MEMBERS,
@@ -58,7 +63,13 @@ const registry = buildCommandRegistry({
   surface: "comment",
 });
 
+const recognize = (line: string, commands: CommandSet = set) =>
+  recognizeCommandLine(line, commands.registry, commands.providers);
+const parse = (text: string, commands: CommandSet = set) =>
+  parseDraft(text, commands);
+
 describe("slugifyCommandName", () => {
+  // @orz/query's, which todou's own was copied into: the same names as before.
   it("lowercases and folds whitespace into hyphens", () => {
     expect(slugifyCommandName("In Progress")).toBe("in-progress");
     expect(slugifyCommandName("  Needs   Review ")).toBe("needs-review");
@@ -73,7 +84,7 @@ describe("slugifyCommandName", () => {
 
 describe("buildCommandRegistry", () => {
   it("derives one command per status, plus the fixed ones", () => {
-    expect(registry.commands.map((c) => c.name)).toEqual([
+    expect(set.registry.commands.map((c) => c.name)).toEqual([
       "close",
       "reopen",
       "status",
@@ -91,7 +102,7 @@ describe("buildCommandRegistry", () => {
     ]);
   });
 
-  it("offers no hide commands on the new-issue surface", () => {
+  it("offers no hide commands or /me on the new-issue surface", () => {
     const page = buildCommandRegistry({
       statuses: STATUSES,
       labels: LABELS,
@@ -99,42 +110,47 @@ describe("buildCommandRegistry", () => {
       me: ME,
       surface: "new-issue",
     });
-    expect(page.byName.has("hide-all")).toBe(false);
-    expect(page.byName.has("unhide-all")).toBe(false);
-    expect(page.byName.has("me")).toBe(false);
+    expect(page.registry.byName.has("hide-all")).toBe(false);
+    expect(page.registry.byName.has("unhide-all")).toBe(false);
+    expect(page.registry.byName.has("me")).toBe(false);
     // …and the line stays prose rather than becoming a broken command.
-    expect(recognizeCommandLine("/hide-all", page)).toBeNull();
-    expect(page.byName.has("label")).toBe(true);
+    expect(recognize("/hide-all", page)).toBeNull();
+    expect(page.registry.byName.has("label")).toBe(true);
   });
 
   it("takes /hide-all bare or with force, and nothing else", () => {
-    expect(recognizeCommandLine("/hide-all", registry)?.compiled).toEqual({
+    expect(recognize("/hide-all")?.compiled).toEqual({
       type: "hide_all",
       hidden: true,
       force: false,
     });
-    expect(recognizeCommandLine("/hide-all force", registry)?.compiled).toEqual(
-      { type: "hide_all", hidden: true, force: true },
-    );
-    expect(recognizeCommandLine("/unhide-all", registry)?.compiled).toEqual({
+    expect(recognize("/hide-all force")?.compiled).toEqual({
+      type: "hide_all",
+      hidden: true,
+      force: true,
+    });
+    expect(recognize("/unhide-all")?.compiled).toEqual({
       type: "hide_all",
       hidden: false,
       force: false,
     });
 
-    const wrong = parseCommandLines("/hide-all quietly", registry);
+    const wrong = parse("/hide-all quietly");
     expect(wrong.commands).toEqual([]);
-    expect(wrong.invalid[0]?.reason).toBe(
-      '/hide-all takes nothing or "force", not "quietly"',
-    );
+    expect(wrong.invalid).toEqual([
+      {
+        line: "/hide-all quietly",
+        reason: '/hide-all: "quietly" is not one of force',
+      },
+    ]);
   });
 
   it("closes to the first closed status and reopens to the default open one", () => {
-    expect(recognizeCommandLine("/close", registry)?.compiled).toEqual({
+    expect(recognize("/close")?.compiled).toEqual({
       type: "status",
       status_id: 3,
     });
-    expect(recognizeCommandLine("/reopen", registry)?.compiled).toEqual({
+    expect(recognize("/reopen")?.compiled).toEqual({
       type: "status",
       status_id: 1,
     });
@@ -150,14 +166,35 @@ describe("buildCommandRegistry", () => {
     });
     // /close is still the closed-category shorthand — which here happens to
     // be the same status — and the colliding name is reachable explicitly.
-    expect(colliding.commands.filter((c) => c.name === "close")).toHaveLength(
-      1,
-    );
-    expect(recognizeCommandLine("/status Close", colliding)?.compiled).toEqual({
+    expect(
+      colliding.registry.commands.filter((c) => c.name === "close"),
+    ).toHaveLength(1);
+    expect(recognize("/status Close", colliding)?.compiled).toEqual({
       type: "status",
       status_id: 7,
     });
-    expect(colliding.commands.map((c) => c.name)).toContain("open");
+    expect(colliding.registry.commands.map((c) => c.name)).toContain("open");
+  });
+
+  it("skips a status whose command name another status took", () => {
+    // `createCommandRegistry` throws on a name given twice.
+    const twins = buildCommandRegistry({
+      statuses: [
+        status(1, "In Review", "open", 0),
+        status(2, "In  Review", "open", 1),
+      ],
+      labels: [],
+      members: [],
+      me: ME,
+      surface: "comment",
+    });
+    expect(
+      twins.registry.commands.filter((c) => c.name === "in-review"),
+    ).toHaveLength(1);
+    expect(recognize("/in-review", twins)?.compiled).toEqual({
+      type: "status",
+      status_id: 1,
+    });
   });
 
   it("offers no /close when the project has no closed status", () => {
@@ -168,72 +205,163 @@ describe("buildCommandRegistry", () => {
       me: ME,
       surface: "comment",
     });
-    expect(openOnly.byName.has("close")).toBe(false);
+    expect(openOnly.registry.byName.has("close")).toBe(false);
   });
 });
 
-describe("recognizeCommandLine", () => {
+describe("the names a command's argument is checked against", () => {
+  const options = (commands: CommandSet, source: string) => {
+    const provider = commands.providers[source];
+    return provider !== undefined && "options" in provider
+      ? (provider.options ?? [])
+      : [];
+  };
+
+  it("lists the statuses and labels, each carrying what it names", () => {
+    expect(options(set, "status")).toEqual(
+      STATUSES.map((s) => ({ value: s.name, status: s })),
+    );
+    expect(options(set, "label")).toEqual(
+      LABELS.map((l) => ({ value: l.name, label: l })),
+    );
+  });
+
+  it("puts `me` first when the reader is a member, as who they are", () => {
+    expect(
+      (options(set, "member") as MemberOption[]).map((o) => [
+        o.value,
+        o.hint,
+        o.user.id,
+      ]),
+    ).toEqual([
+      ["me", "Alice A.", 100],
+      ["alice", "Alice A.", 100],
+      ["Bob", "Bob", 101],
+    ]);
+  });
+
+  it("offers no `me` without a reader, and none to draw for a non-member", () => {
+    const anonymous = buildCommandRegistry({
+      statuses: STATUSES,
+      labels: LABELS,
+      members: MEMBERS,
+      me: undefined,
+      surface: "comment",
+    });
+    expect(options(anonymous, "member").map((o) => o.value)).toEqual([
+      "alice",
+      "Bob",
+    ]);
+    expect(anonymous.registry.byName.get("assign")?.args[0]?.value).toEqual({
+      kind: "free",
+      source: "member",
+    });
+
+    const outsider = buildCommandRegistry({
+      statuses: STATUSES,
+      labels: LABELS,
+      members: MEMBERS,
+      me: { id: 999, login: "visitor" },
+      surface: "comment",
+    });
+    expect(options(outsider, "member").map((o) => o.value)).toEqual([
+      "alice",
+      "Bob",
+    ]);
+    expect(recognize("/assign me", outsider)?.compiled).toEqual({
+      type: "assign",
+      user_id: 999,
+    });
+  });
+});
+
+describe("a command line", () => {
   it("takes the rest of the line as the argument", () => {
-    const parsed = recognizeCommandLine("/label area: web", registry);
-    expect(parsed?.argument).toBe("area: web");
+    const parsed = recognize("/label area: web");
+    expect(parsed?.args).toEqual(["area: web"]);
     expect(parsed?.compiled).toEqual({ type: "label_add", label_id: 11 });
   });
 
+  it("takes a quoted argument as one word", () => {
+    const wontFix = buildCommandRegistry({
+      statuses: STATUSES,
+      labels: [{ id: 12, name: "Won't fix", color: "#000000" }],
+      members: [],
+      me: ME,
+      surface: "comment",
+    });
+    expect(recognize(`/label "Won't fix"`, wontFix)?.compiled).toEqual({
+      type: "label_add",
+      label_id: 12,
+    });
+    expect(recognize("/label Won't fix", wontFix)?.compiled).toEqual({
+      type: "label_add",
+      label_id: 12,
+    });
+  });
+
   it("matches label and status names case-insensitively", () => {
-    expect(recognizeCommandLine("/unlabel BUG", registry)?.compiled).toEqual({
+    expect(recognize("/unlabel BUG")?.compiled).toEqual({
       type: "label_remove",
       label_id: 10,
     });
-    expect(recognizeCommandLine("/status done", registry)?.compiled).toEqual({
+    expect(recognize("/status done")?.compiled).toEqual({
       type: "status",
       status_id: 3,
     });
   });
 
   it("resolves me and @-prefixed logins for assignment", () => {
-    expect(recognizeCommandLine("/assign me", registry)?.compiled).toEqual({
+    expect(recognize("/assign me")?.compiled).toEqual({
       type: "assign",
       user_id: 100,
     });
-    expect(recognizeCommandLine("/unassign @bob", registry)?.compiled).toEqual({
+    expect(recognize("/assign @me")?.compiled).toEqual({
+      type: "assign",
+      user_id: 100,
+    });
+    expect(recognize("/unassign @bob")?.compiled).toEqual({
       type: "unassign",
       user_id: 101,
     });
   });
 
-  it("recognizes but does not compile an argument naming nothing", () => {
-    const parsed = recognizeCommandLine("/label nope", registry);
-    expect(parsed?.argument).toBe("nope");
-    expect(parsed?.compiled).toBeNull();
+  it("reads two logins as one that names nobody, not as two", () => {
+    const parsed = parse("/assign alice bob");
+    expect(parsed.commands).toEqual([]);
+    expect(parsed.body).toBe("");
+    expect(parsed.invalid).toEqual([
+      {
+        line: "/assign alice bob",
+        reason: '/assign: nothing named "alice bob"',
+      },
+    ]);
   });
 
   it("ignores unknown commands and misspellings", () => {
-    expect(recognizeCommandLine("/clsoe", registry)).toBeNull();
-    expect(recognizeCommandLine("/", registry)).toBeNull();
+    expect(recognize("/clsoe")).toBeNull();
+    expect(recognize("/")).toBeNull();
   });
 
   it("wants the slash at the start of the line", () => {
-    expect(recognizeCommandLine("please /close", registry)).toBeNull();
-    expect(recognizeCommandLine(" /close", registry)).toBeNull();
+    expect(recognize("please /close")).toBeNull();
+    expect(recognize(" /close")).toBeNull();
   });
 
-  it("rejects a no-argument command with trailing words", () => {
-    expect(recognizeCommandLine("/close this now", registry)).toBeNull();
-    expect(recognizeCommandLine("/close   ", registry)?.argument).toBe("");
+  it("is prose when a command that takes nothing has words after it", () => {
+    expect(recognize("/close this now")).toBeNull();
+    expect(recognize("/close   ")?.args).toEqual([]);
   });
 
-  it("rejects an argument-taking command with no argument", () => {
-    expect(recognizeCommandLine("/label", registry)).toBeNull();
-    expect(recognizeCommandLine("/assign", registry)).toBeNull();
+  it("is prose when a command that takes an argument has none", () => {
+    expect(recognize("/label")).toBeNull();
+    expect(recognize("/assign")).toBeNull();
   });
 });
 
-describe("parseCommandLines", () => {
+describe("parseDraft", () => {
   it("strips the command lines out of the body", () => {
-    const parsed = parseCommandLines(
-      "Shipping this.\n/close\n/label bug",
-      registry,
-    );
+    const parsed = parse("Shipping this.\n/close\n/label bug");
     expect(parsed.body).toBe("Shipping this.");
     expect(parsed.commands).toEqual([
       { type: "status", status_id: 3 },
@@ -243,64 +371,76 @@ describe("parseCommandLines", () => {
   });
 
   it("keeps the surrounding prose intact, blank lines and all", () => {
-    const parsed = parseCommandLines(
-      "first line\n\n/in-progress\n\nsecond line",
-      registry,
-    );
+    const parsed = parse("first line\n\n/in-progress\n\nsecond line");
     expect(parsed.body).toBe("first line\n\n\nsecond line");
   });
 
   it("yields an empty body for a commands-only draft", () => {
-    const parsed = parseCommandLines("/close", registry);
+    const parsed = parse("/close");
     expect(parsed.body).toBe("");
     expect(parsed.commands).toHaveLength(1);
   });
 
   it("leaves unknown slash lines in the body", () => {
-    const parsed = parseCommandLines("/clsoe\n/close", registry);
+    const parsed = parse("/clsoe\n/close");
     expect(parsed.body).toBe("/clsoe");
     expect(parsed.commands).toEqual([{ type: "status", status_id: 3 }]);
   });
 
   it("never reads commands inside a fenced code block", () => {
-    const parsed = parseCommandLines(
-      "```sh\n/close\n```\n/label bug",
-      registry,
-    );
+    const parsed = parse("```sh\n/close\n```\n/label bug");
     expect(parsed.body).toBe("```sh\n/close\n```");
     expect(parsed.commands).toEqual([{ type: "label_add", label_id: 10 }]);
   });
 
   it("honours tilde fences and longer closing fences", () => {
-    expect(parseCommandLines("~~~\n/close\n~~~", registry).commands).toEqual(
-      [],
-    );
-    expect(
-      parseCommandLines("````\n```\n/close\n````\n/close", registry).commands,
-    ).toHaveLength(1);
+    expect(parse("~~~\n/close\n~~~").commands).toEqual([]);
+    expect(parse("````\n```\n/close\n````\n/close").commands).toHaveLength(1);
   });
 
   it("treats an unclosed fence as code to its end", () => {
-    expect(parseCommandLines("```\n/close", registry).commands).toEqual([]);
+    expect(parse("```\n/close").commands).toEqual([]);
   });
 
   it("leaves an inline-code command as prose", () => {
-    const parsed = parseCommandLines("type `/close` to finish", registry);
+    const parsed = parse("type `/close` to finish");
     expect(parsed.body).toBe("type `/close` to finish");
     expect(parsed.commands).toEqual([]);
   });
 
-  it("reports an unresolvable argument instead of guessing", () => {
-    const parsed = parseCommandLines("/label nope\n/assign nobody", registry);
+  it("reports an argument naming nothing, with the nearest name when one is near", () => {
+    const parsed = parse(
+      [
+        "/label nope",
+        "/label bgu",
+        "/unassign nobody",
+        "/assign @alcie",
+        "/status Dnoe",
+        "/status Shipped",
+      ].join("\n"),
+    );
     expect(parsed.commands).toEqual([]);
     expect(parsed.invalid).toEqual([
-      { line: "/label nope", reason: 'no label named "nope"' },
-      { line: "/assign nobody", reason: 'no member named "nobody"' },
+      { line: "/label nope", reason: '/label: nothing named "nope"' },
+      {
+        line: "/label bgu",
+        reason: '/label: nothing named "bgu" (did you mean "bug"?)',
+      },
+      { line: "/unassign nobody", reason: '/unassign: nothing named "nobody"' },
+      {
+        line: "/assign @alcie",
+        reason: '/assign: nothing named "@alcie" (did you mean "alice"?)',
+      },
+      {
+        line: "/status Dnoe",
+        reason: '/status: nothing named "Dnoe" (did you mean "Done"?)',
+      },
+      { line: "/status Shipped", reason: '/status: nothing named "Shipped"' },
     ]);
   });
 
   it("applies repeated commands in the order they appear", () => {
-    const parsed = parseCommandLines("/in-progress\n/close", registry);
+    const parsed = parse("/in-progress\n/close");
     expect(parsed.commands).toEqual([
       { type: "status", status_id: 2 },
       { type: "status", status_id: 3 },
@@ -308,30 +448,21 @@ describe("parseCommandLines", () => {
   });
 
   it("summarizes what the submit button is about to do", () => {
-    const parsed = parseCommandLines(
-      "/close\n/label bug\n/assign me",
-      registry,
-    );
+    const parsed = parse("/close\n/label bug\n/assign me");
     expect(parsed.summaries).toEqual(["close", "label bug", "assign me"]);
     expect(summarizeCommands(parsed.summaries)).toBe(
       "close, label bug and assign me",
     );
-    expect(summarizeCommands(["close"])).toBe("close");
-    expect(summarizeCommands([])).toBe("");
   });
 
   it("names the status a dynamic command moves to", () => {
-    expect(parseCommandLines("/in-progress", registry).summaries).toEqual([
-      "move to In Progress",
-    ]);
-    expect(parseCommandLines("/status Done", registry).summaries).toEqual([
-      "move to Done",
-    ]);
+    expect(parse("/in-progress").summaries).toEqual(["move to In Progress"]);
+    expect(parse("/status Done").summaries).toEqual(["move to Done"]);
   });
 });
 
-describe("commandCompletionSource (the panel)", () => {
-  const source = commandCompletionSource(() => registry);
+describe("the / panel", () => {
+  const source = commandCompletion(() => set);
   const at = (doc: string, pos = doc.length) =>
     source(new CompletionContext(EditorState.create({ doc }), pos, false));
   // A real view for exercising `apply`: hand-rolled dispatch would not catch
@@ -349,7 +480,9 @@ describe("commandCompletionSource (the panel)", () => {
     from: number,
     to: number,
   ) => {
-    const option = at(doc)?.options.find((o) => o.label === label);
+    const result = at(doc);
+    if (result instanceof Promise) throw new Error("a synchronous panel");
+    const option = result?.options.find((o) => o.label === label);
     expect(option).toBeDefined();
     if (typeof option?.apply !== "function") {
       throw new Error(`${label} has no function apply`);
@@ -357,11 +490,14 @@ describe("commandCompletionSource (the panel)", () => {
     option.apply(view, option, from, to);
     return view.state.doc.toString();
   };
+  const optionsAt = (doc: string) => {
+    const result = at(doc);
+    if (result instanceof Promise) throw new Error("a synchronous panel");
+    return result?.options ?? [];
+  };
 
   it("opens the whole command list on a line-leading slash", () => {
-    const result = at("/");
-    expect(result?.from).toBe(0);
-    expect(result?.options.map((o) => o.label)).toEqual([
+    expect(optionsAt("/").map((o) => o.label)).toEqual([
       "/close",
       "/reopen",
       "/status",
@@ -380,7 +516,7 @@ describe("commandCompletionSource (the panel)", () => {
   });
 
   it("shows each command's target so the panel says where it lands", () => {
-    const options = at("/")?.options ?? [];
+    const options = optionsAt("/");
     expect(options.find((o) => o.label === "/close")?.detail).toBe("→ Done");
     expect(options.find((o) => o.label === "/in-progress")?.detail).toBe(
       "→ In Progress",
@@ -388,16 +524,16 @@ describe("commandCompletionSource (the panel)", () => {
   });
 
   it("offers arguments once the command is typed", () => {
-    expect(at("/label ")?.options.map((o) => o.label)).toEqual([
+    expect(optionsAt("/label ").map((o) => o.label)).toEqual([
       "bug",
       "area: web",
     ]);
-    expect(at("/assign ")?.options.map((o) => o.label)).toEqual([
+    expect(optionsAt("/assign ").map((o) => o.label)).toEqual([
       "me",
       "alice",
       "Bob",
     ]);
-    expect(at("/status ")?.options.map((o) => o.label)).toEqual([
+    expect(optionsAt("/status ").map((o) => o.label)).toEqual([
       "Todo",
       "In Progress",
       "Done",
@@ -406,7 +542,7 @@ describe("commandCompletionSource (the panel)", () => {
   });
 
   it("draws status and label arguments as the pickers do (T-739)", () => {
-    const statuses = at("/status ")?.options ?? [];
+    const statuses = optionsAt("/status ");
     expect(statuses.map(faceOptionClass)).toEqual(
       statuses.map(() => "cm-completion-face"),
     );
@@ -415,20 +551,23 @@ describe("commandCompletionSource (the panel)", () => {
     const boosts = statuses.map((o) => o.boost ?? 0);
     expect(boosts).toEqual([...boosts].sort((a, b) => b - a));
     expect(new Set(boosts).size).toBe(boosts.length);
-    const labels = at("/label ")?.options ?? [];
+    const labels = optionsAt("/label ");
     expect(labels.map(faceOptionClass)).toEqual(
       labels.map(() => "cm-completion-face"),
     );
-    // A person's row stays the person's, not a face.
-    expect((at("/assign ")?.options ?? []).map(faceOptionClass)).toEqual([
-      "",
-      "",
-      "",
+    // A person's row is the person's, `me` included, and not a face.
+    const people = optionsAt("/assign ");
+    expect(people.map(faceOptionClass)).toEqual(["", "", ""]);
+    expect(people.map((o) => userOf(o)?.id)).toEqual([100, 100, 101]);
+    expect(people.map((o) => o.detail)).toEqual([
+      "Alice A.",
+      "Alice A.",
+      "Bob",
     ]);
   });
 
   it("leads an optional-argument panel with a row that ends the command", () => {
-    const options = at("/hide-all ")?.options ?? [];
+    const options = optionsAt("/hide-all ");
     expect(options.map((o) => o.label)).toEqual(["↵", "force"]);
     const end = options[0];
     expect(end?.detail).toBe("end of command");
@@ -438,17 +577,12 @@ describe("commandCompletionSource (the panel)", () => {
   });
 
   it("drops that row as soon as the argument has a character", () => {
-    expect(at("/hide-all f")?.options.map((o) => o.label)).toEqual(["force"]);
+    expect(optionsAt("/hide-all f").map((o) => o.label)).toEqual(["force"]);
   });
 
   it("keeps it away from commands whose argument is required", () => {
-    // /label with nothing typed cannot end the command, so the first row is
-    // still the candidate the user is choosing between.
-    expect(at("/label ")?.options.map((o) => o.label)).toEqual([
-      "bug",
-      "area: web",
-    ]);
-    expect(at("/status ")?.options[0]?.label).toBe("Todo");
+    expect(optionsAt("/label ")[0]?.label).toBe("bug");
+    expect(optionsAt("/status ")[0]?.label).toBe("Todo");
   });
 
   it("applies the end row as a newline", () => {
@@ -472,6 +606,7 @@ describe("commandCompletionSource (the panel)", () => {
 
   it("replaces only the argument already typed", () => {
     const result = at("/label ar");
+    if (result instanceof Promise) throw new Error("a synchronous panel");
     expect(result?.from).toBe("/label ".length);
   });
 
@@ -483,55 +618,65 @@ describe("commandCompletionSource (the panel)", () => {
   });
 
   it("yields nothing without a registry", () => {
-    const bare = commandCompletionSource(() => null);
+    const bare = commandCompletion(() => null);
     expect(
       bare(new CompletionContext(EditorState.create({ doc: "/" }), 1, false)),
     ).toBeNull();
   });
 });
 
-describe("commandLinesOf (what the editor highlights)", () => {
+describe("commandLinesOf (what the editor marks)", () => {
   it("reports the line numbers carrying a command", () => {
-    const found = commandLinesOf("prose\n/close\n```\n/close\n```", registry);
+    const found = commandLinesOf(
+      "prose\n/close\n```\n/close\n```",
+      set.registry,
+      set.providers,
+    );
     expect([...found.keys()]).toEqual([1]);
   });
 
-  it("highlights a recognized line even when its argument resolves to nothing", () => {
-    const found = commandLinesOf("/label nope", registry);
+  it("marks a recognized line even when its argument names nothing", () => {
+    const found = commandLinesOf("/label nope", set.registry, set.providers);
     expect(found.get(0)?.compiled).toBeNull();
     expect([...found.keys()]).toEqual([0]);
   });
 });
 
 describe("/me (T-575)", () => {
-  const panel = commandCompletionSource(() => registry);
+  const panel = commandCompletion(() => set);
   const at = (doc: string) =>
     panel(
       new CompletionContext(EditorState.create({ doc }), doc.length, false),
     );
 
   it("turns the whole draft into an action and sends no command", () => {
-    const parsed = parseCommandLines("/me is reviewing.", registry);
-    expect(parsed).toMatchObject({
+    expect(parse("/me is reviewing.")).toMatchObject({
       action: "is reviewing.",
       body: "",
       commands: [],
+      invalid: [],
+      summaries: [],
+    });
+  });
+
+  it("keeps text that opens with a quote as it was typed", () => {
+    expect(parse('/me "LGTM" from me')).toMatchObject({
+      action: '"LGTM" from me',
+      body: "",
       invalid: [],
     });
   });
 
   it("goes along with other command lines", () => {
-    const parsed = parseCommandLines(
-      "/me is reviewing.\n/in-progress",
-      registry,
-    );
+    const parsed = parse("/me is reviewing.\n/in-progress");
     expect(parsed.action).toBe("is reviewing.");
     expect(parsed.commands).toEqual([{ type: "status", status_id: 2 }]);
+    expect(parsed.summaries).toEqual(["move to In Progress"]);
     expect(parsed.invalid).toEqual([]);
   });
 
   it("refuses prose beside it rather than dropping or gluing it", () => {
-    const parsed = parseCommandLines("/me is reviewing.\nand more", registry);
+    const parsed = parse("/me is reviewing.\nand more");
     expect(parsed.invalid).toEqual([
       {
         line: "/me is reviewing.",
@@ -541,7 +686,7 @@ describe("/me (T-575)", () => {
   });
 
   it("takes one /me per message", () => {
-    const parsed = parseCommandLines("/me waves\n/me bows", registry);
+    const parsed = parse("/me waves\n/me bows");
     expect(parsed.action).toBe("waves");
     expect(parsed.invalid).toEqual([
       { line: "/me bows", reason: "one /me per message" },
@@ -549,7 +694,7 @@ describe("/me (T-575)", () => {
   });
 
   it("says why an over-long line is refused", () => {
-    const parsed = parseCommandLines(`/me ${"x".repeat(501)}`, registry);
+    const parsed = parse(`/me ${"x".repeat(501)}`);
     expect(parsed.action).toBeNull();
     expect(parsed.invalid[0]?.reason).toBe(
       "an action is at most 500 characters (this one is 501)",
@@ -558,12 +703,14 @@ describe("/me (T-575)", () => {
 
   it("is prose without text, mid-sentence, or inside a fence", () => {
     for (const draft of ["/me", "I said /me waves", "```\n/me waves\n```"]) {
-      expect(parseCommandLines(draft, registry).action).toBeNull();
+      expect(parse(draft).action).toBeNull();
     }
   });
 
   it("is in the panel and offers nothing for its free text", () => {
-    expect(at("/")?.options.map((o) => o.label)).toContain("/me");
+    const result = at("/");
+    if (result instanceof Promise) throw new Error("a synchronous panel");
+    expect(result?.options.map((o) => o.label)).toContain("/me");
     expect(at("/me ")).toBeNull();
   });
 });

@@ -50,18 +50,7 @@ const CJK =
  *
  * Emoji are not CJK and need no entry — the potato stays.
  */
-const DECLARED: Array<{ file: string; reason: string; lines: string[] }> = [
-  {
-    file: "web/src/lib/editor/completion-space.ts",
-    reason:
-      "the characters the rule matches on, not words anybody reads: CJK " +
-      "closing punctuation takes no space before it, which is the whole " +
-      "question this regex answers",
-    lines: [
-      "const ATTACHES_LEFT = /^(?:[\\p{Pe}\\p{Pf}]|[,.;:!?~，。、；：！？～…])$/u;",
-    ],
-  },
-];
+const DECLARED: Array<{ file: string; reason: string; lines: string[] }> = [];
 
 /**
  * Files the scanner cannot follow to the end, each with what defeats it.
@@ -99,10 +88,6 @@ const UNPARSED: Array<{ file: string; reason: string }> = [
     reason:
       "`sessionCopy` nests a template inside its own interpolation, which " +
       "closes the outer one early",
-  },
-  {
-    file: "web/src/lib/slash-commands.ts",
-    reason: "the markdown fence regex matches a run of backticks",
   },
 ];
 

@@ -1,3 +1,16 @@
+import {
+  type ArgValue,
+  type CommandDef,
+  type CommandRegistry,
+  commandLinesOf,
+  createCommandRegistry,
+  didYouMean,
+  type ParsedDraft as OrzParsedDraft,
+  slugifyCommandName,
+  summarizeCommands,
+  type ValueOption,
+  type ValueProviders,
+} from "@orz/query";
 import type {
   CommandInput,
   CrossedReason,
@@ -13,25 +26,15 @@ import {
   SKIP_REASON_LABEL,
   selectHidable,
 } from "@todou/shared";
+import { displayNameOf } from "@/components/shared/user-chip.tsx";
 
 /**
- * Slash commands (T-161), the text half. A command is an ordinary draft line
- * that happens to parse: it lives in the document, deleting the line cancels
- * it, and typing `/close` by hand is exactly as good as picking it from the
- * panel — the panel is input assistance, not the carrier. Submitting strips
- * the recognized lines out of the body and compiles them to CommandInput.
- *
- * Everything here is pure so both the editor extension (highlighting, the
- * panel) and the composer (button label, submit) read the same verdict.
+ * Slash commands (T-161), todou's half: which commands a page offers, what
+ * each one compiles to, and what a draft that carries them means. The
+ * grammar of a command line is `@orz/query`'s: a command is an ordinary
+ * draft line that happens to parse, the panel only helps type it, and both
+ * the editor and the send read the same verdict from the same registry.
  */
-
-export type CommandArgument =
-  | "none"
-  | "status"
-  | "label"
-  | "member"
-  | "force"
-  | "text";
 
 /**
  * What the parse layer emits. `/hide-all` cannot compile to a `CommandInput`
@@ -55,52 +58,21 @@ export type DraftCommand =
  */
 export type ActionDraft = { type: "action"; text: string };
 
-export type CommandDef = {
-  /** The word after the slash. */
-  name: string;
-  argument: CommandArgument;
-  /** Whether the command also stands alone, with no argument at all. */
-  argumentOptional?: boolean;
-  /** One-line panel description, e.g. "→ Done". */
-  detail: string;
-  /** Summary for the submit button, e.g. "close" or "label area:web". */
-  summarize: (argument: string) => string;
-  compile: (argument: string) => DraftCommand | ActionDraft | null;
-  /** Why this argument compiled to nothing, when the kind cannot say. */
-  invalidReason?: (argument: string) => string;
-};
+export type SlashCommand = DraftCommand | ActionDraft;
 
-export type CommandRegistry = {
-  commands: CommandDef[];
-  byName: Map<string, CommandDef>;
-  /** Argument candidates, for the panel's second stage. */
-  statusNames: string[];
-  labelNames: string[];
-  /** What `statusNames` and `labelNames` name, so the panel can draw them. */
-  statuses: Status[];
-  labels: Label[];
-  memberLogins: string[];
-  /**
-   * Who each of `memberLogins` names, `me` included, so the panel can draw
-   * them; a `me` who is not a member has no entry.
-   */
-  memberUsers: Map<string, Member["user"]>;
+/** The registry and the names its arguments are checked against. */
+export type CommandSet = {
+  registry: CommandRegistry<SlashCommand>;
+  providers: ValueProviders;
 };
 
 /**
- * `In Progress` → `in-progress`. Lowercase, whitespace folded to hyphens,
- * everything a slash command cannot carry dropped: a status named `Won't
- * fix` still gets a typeable command.
+ * Options carry what they name, so the panel draws a status, a label or a
+ * person the way the rest of the app does.
  */
-export function slugifyCommandName(name: string): string {
-  return name
-    .toLowerCase()
-    .trim()
-    .replace(/\s+/g, "-")
-    .replace(/[^a-z0-9-]/g, "")
-    .replace(/-{2,}/g, "-")
-    .replace(/^-|-$/g, "");
-}
+export type StatusOption = ValueOption & { status: Status };
+export type LabelOption = ValueOption & { label: Label };
+export type MemberOption = ValueOption & { user: Member["user"] };
 
 /**
  * Fixed names win over the ones derived from status names. A status called
@@ -138,6 +110,35 @@ function defaultOpenStatus(statuses: Status[]): Status | undefined {
   return open.find((s) => s.is_default) ?? open[0];
 }
 
+/** The one argument every todou command takes at most, as typed. */
+const only = (args: readonly ArgValue[]): string => {
+  const value = args[0];
+  return typeof value === "string" ? value.trim() : "";
+};
+
+/**
+ * Why `typed` names nothing, as `@orz/query` says it of a named value: the
+ * nearest of `candidates`, when one is near enough, as a suggestion.
+ */
+function nothingNamed(
+  command: string,
+  typed: string,
+  candidates: readonly string[],
+  compare = typed,
+): string {
+  const suggestion = didYouMean(compare, candidates);
+  const reason = `/${command}: nothing named "${typed}"`;
+  return suggestion === null
+    ? reason
+    : `${reason} (did you mean "${suggestion}"?)`;
+}
+
+/**
+ * Every argument takes the rest of its line, as a todou command always has:
+ * `/label In Progress` needs no quotes, and `/assign alice bob` is one login
+ * that does not exist, not two. A quoted argument is one word, so `/label
+ * "Won't fix"` works too.
+ */
 export function buildCommandRegistry({
   statuses,
   labels,
@@ -150,8 +151,8 @@ export function buildCommandRegistry({
   members: Member[];
   me: { id: number; login: string } | undefined;
   surface: CommandSurface;
-}): CommandRegistry {
-  const commands: CommandDef[] = [];
+}): CommandSet {
+  const commands: CommandDef<SlashCommand>[] = [];
 
   const statusByName = (name: string): Status | undefined =>
     statuses.find((s) => s.name.toLowerCase() === name.trim().toLowerCase());
@@ -159,10 +160,10 @@ export function buildCommandRegistry({
     name: string,
     target: Status,
     summary: string,
-  ): CommandDef => ({
+  ): CommandDef<SlashCommand> => ({
     name,
-    argument: "none",
     detail: `→ ${target.name}`,
+    args: [],
     summarize: () => summary,
     compile: () => ({ type: "status", status_id: target.id }),
   });
@@ -178,59 +179,85 @@ export function buildCommandRegistry({
 
   commands.push({
     name: "status",
-    argument: "status",
     detail: "move to a status by name",
-    summarize: (argument) =>
-      `move to ${statusByName(argument)?.name ?? argument}`,
-    compile: (argument) => {
-      const status = statusByName(argument);
+    args: [
+      {
+        name: "status",
+        value: { kind: "named", source: "status" },
+        rest: true,
+      },
+    ],
+    summarize: (args) =>
+      `move to ${statusByName(only(args))?.name ?? only(args)}`,
+    compile: (args) => {
+      const status = statusByName(only(args));
       return status === undefined
         ? null
         : { type: "status", status_id: status.id };
     },
   });
 
+  // `free` rather than `named`: a label is found by its canonical spelling,
+  // which folds runs of spaces the provider's names would not.
   const labelByName = (name: string): Label | undefined => {
     const wanted = canonicalizeLabelName(name).toLowerCase();
     return labels.find((l) => l.name.toLowerCase() === wanted);
   };
+  const labelNames = labels.map((l) => l.name);
   for (const [name, type] of [
     ["label", "label_add"],
     ["unlabel", "label_remove"],
   ] as const) {
     commands.push({
       name,
-      argument: "label",
       detail: name === "label" ? "add a label" : "remove a label",
-      summarize: (argument) =>
-        `${name} ${labelByName(argument)?.name ?? argument}`,
-      compile: (argument) => {
-        const label = labelByName(argument);
+      args: [
+        { name: "label", value: { kind: "free", source: "label" }, rest: true },
+      ],
+      summarize: (args) =>
+        `${name} ${labelByName(only(args))?.name ?? only(args)}`,
+      compile: (args) => {
+        const label = labelByName(only(args));
         return label === undefined ? null : { type, label_id: label.id };
       },
+      invalidReason: (args) => nothingNamed(name, only(args), labelNames),
     });
   }
 
-  // `me` is the CLI's spelling too, so muscle memory carries over.
+  // `me` is the CLI's spelling too, so muscle memory carries over. `free`
+  // rather than `named`, so `@alice` and `@me` work as they always have.
   const memberByLogin = (login: string): { id: number } | undefined => {
     const wanted = login.trim().toLowerCase();
     if (wanted === "me" || wanted === "@me") return me;
     const bare = wanted.startsWith("@") ? wanted.slice(1) : wanted;
     return members.find((m) => m.user.login.toLowerCase() === bare)?.user;
   };
+  const logins = members.map((m) => m.user.login);
   for (const [name, type] of [
     ["assign", "assign"],
     ["unassign", "unassign"],
   ] as const) {
     commands.push({
       name,
-      argument: "member",
       detail: name === "assign" ? "assign someone" : "remove an assignee",
-      summarize: (argument) => `${name} ${argument.trim()}`,
-      compile: (argument) => {
-        const user = memberByLogin(argument);
+      args: [
+        {
+          name: "member",
+          value: {
+            kind: "free",
+            source: "member",
+            ...(me === undefined ? {} : { special: ["me"] }),
+          },
+          rest: true,
+        },
+      ],
+      summarize: (args) => `${name} ${only(args)}`,
+      compile: (args) => {
+        const user = memberByLogin(only(args));
         return user === undefined ? null : { type, user_id: user.id };
       },
+      invalidReason: (args) =>
+        nothingNamed(name, only(args), logins, only(args).replace(/^@/, "")),
     });
   }
 
@@ -239,38 +266,47 @@ export function buildCommandRegistry({
   if (surface === "comment") {
     commands.push({
       name: "hide-all",
-      argument: "force",
-      argumentOptional: true,
       detail: "hide every comment before this one",
-      summarize: (argument) =>
-        argument === "" ? "hide every comment" : "hide every comment, force",
-      compile: (argument) =>
-        argument === "" || argument === "force"
-          ? { type: "hide_all", hidden: true, force: argument === "force" }
+      args: [
+        {
+          name: "force",
+          value: { kind: "enum", values: ["force"] },
+          optional: true,
+          rest: true,
+        },
+      ],
+      summarize: (args) =>
+        args.length === 0 ? "hide every comment" : "hide every comment, force",
+      compile: (args) =>
+        args.length === 0 || only(args).toLowerCase() === "force"
+          ? { type: "hide_all", hidden: true, force: args.length > 0 }
           : null,
-      invalidReason: (argument) =>
-        `/hide-all takes nothing or "force", not "${argument}"`,
     });
     commands.push({
       name: "unhide-all",
-      argument: "none",
       detail: "put every hidden comment back",
+      args: [],
       summarize: () => "unhide every comment",
       compile: () => ({ type: "hide_all", hidden: false, force: false }),
     });
     commands.push({
       name: "me",
-      argument: "text",
       detail: "say what you are doing, after your name",
+      // Verbatim, so text that opens with a quote keeps it: `/me "LGTM"`.
+      args: [
+        { name: "text", value: { kind: "free" }, rest: true, verbatim: true },
+      ],
       summarize: () => "post as an action",
-      compile: (argument) =>
-        actionTextProblem(argument) === null
-          ? { type: "action", text: argument }
+      compile: (args) =>
+        actionTextProblem(only(args)) === null
+          ? { type: "action", text: only(args) }
           : null,
-      invalidReason: (argument) => actionTextProblem(argument) ?? "",
+      invalidReason: (args) => actionTextProblem(only(args)) ?? "",
     });
   }
 
+  // `createCommandRegistry` throws on a name given twice, so a status whose
+  // name slugs to one already taken is skipped here, as it always was.
   for (const status of statuses) {
     const name = slugifyCommandName(status.name);
     if (name === "" || RESERVED.has(name)) continue;
@@ -278,124 +314,48 @@ export function buildCommandRegistry({
     commands.push(statusCommand(name, status, `move to ${status.name}`));
   }
 
+  const meMember = members.find((m) => m.user.id === me?.id)?.user;
+  const memberOptions: MemberOption[] = [
+    ...(meMember === undefined
+      ? []
+      : [{ value: "me", hint: displayNameOf(meMember), user: meMember }]),
+    ...members.map((m) => ({
+      value: m.user.login,
+      hint: displayNameOf(m.user),
+      user: m.user,
+    })),
+  ];
   return {
-    commands,
-    byName: new Map(commands.map((c) => [c.name, c])),
-    statusNames: statuses.map((s) => s.name),
-    labelNames: labels.map((l) => l.name),
-    statuses,
-    labels,
-    memberLogins: [
-      ...(me === undefined ? [] : ["me"]),
-      ...members.map((m) => m.user.login),
-    ],
-    memberUsers: new Map([
-      ...members.map((m) => [m.user.login, m.user] as const),
-      ...members
-        .filter((m) => m.user.id === me?.id)
-        .map((m) => ["me", m.user] as const),
-    ]),
+    registry: createCommandRegistry(commands),
+    providers: {
+      status: {
+        options: statuses.map(
+          (status): StatusOption => ({ value: status.name, status }),
+        ),
+      },
+      label: {
+        options: labels.map(
+          (label): LabelOption => ({ value: label.name, label }),
+        ),
+      },
+      member: { options: memberOptions },
+    },
   };
 }
 
-export type RecognizedLine = {
-  command: CommandDef;
-  /** Everything after the command word, trimmed; "" for no-argument commands. */
-  argument: string;
-  /** Null when the argument names nothing that exists. */
-  compiled: DraftCommand | ActionDraft | null;
-};
-
-/**
- * Does this line, on its own, spell a command? Only whole lines count: a `/`
- * mid-sentence is prose, and prose is the default — an unknown `/clsoe` is
- * left exactly where it was typed rather than guessed at.
- */
-export function recognizeCommandLine(
-  line: string,
-  registry: CommandRegistry,
-): RecognizedLine | null {
-  if (!line.startsWith("/")) return null;
-  const match = /^\/([a-z0-9-]+)(?:[ \t]+([\s\S]*))?$/.exec(line.trimEnd());
-  if (match === null) return null;
-  const command = registry.byName.get(match[1] as string);
-  if (command === undefined) return null;
-  // The argument is the rest of the line, so label names with spaces need no
-  // quoting; a no-argument command with trailing words is not that command.
-  const argument = (match[2] ?? "").trim();
-  if (command.argument === "none" && argument !== "") return null;
-  if (
-    command.argument !== "none" &&
-    argument === "" &&
-    command.argumentOptional !== true
-  ) {
-    return null;
-  }
-  return { command, argument, compiled: command.compile(argument) };
-}
-
-export type ParsedDraft = {
-  /** The draft with every recognized command line removed. */
-  body: string;
-  commands: DraftCommand[];
+export type ParsedDraft = OrzParsedDraft<DraftCommand> & {
   /** The `/me` text when the draft is an action (T-575), else null. */
   action: string | null;
-  /** Recognized but unresolvable — a label or member that does not exist. */
-  invalid: { line: string; reason: string }[];
-  /** Submit-button material: one summary per recognized command, in order. */
-  summaries: string[];
 };
 
 /**
- * Which lines a fenced code block covers. Line-based on purpose: 4-space code
- * blocks cannot be told from list continuations without a full markdown parse.
+ * What a draft means: its commands, the body left once their lines are out,
+ * and whether it is a `/me` action. A line that reads as a command but will
+ * not be done is in `invalid`, with the reason the author is shown.
  */
-function fencedLines(lines: string[]): boolean[] {
-  const inCode = lines.map(() => false);
-  let fence: { char: string; len: number } | null = null;
-  for (const [i, line] of lines.entries()) {
-    const open = /^ {0,3}(`{3,}|~{3,})/.exec(line);
-    if (open?.[1] !== undefined) {
-      const char = open[1][0] as string;
-      const len = open[1].length;
-      if (fence === null) {
-        fence = { char, len };
-        inCode[i] = true;
-        continue;
-      }
-      if (char === fence.char && len >= fence.len) {
-        fence = null;
-        inCode[i] = true;
-        continue;
-      }
-    }
-    if (fence !== null) inCode[i] = true;
-  }
-  return inCode;
-}
-
-/** Line indices (0-based) that carry a recognized command. */
-export function commandLinesOf(
-  text: string,
-  registry: CommandRegistry,
-): Map<number, RecognizedLine> {
+export function parseDraft(text: string, set: CommandSet): ParsedDraft {
   const lines = text.split("\n");
-  const inCode = fencedLines(lines);
-  const found = new Map<number, RecognizedLine>();
-  for (const [i, line] of lines.entries()) {
-    if (inCode[i]) continue;
-    const recognized = recognizeCommandLine(line, registry);
-    if (recognized !== null) found.set(i, recognized);
-  }
-  return found;
-}
-
-export function parseCommandLines(
-  text: string,
-  registry: CommandRegistry,
-): ParsedDraft {
-  const lines = text.split("\n");
-  const found = commandLinesOf(text, registry);
+  const found = commandLinesOf(text, set.registry, set.providers);
   const commands: DraftCommand[] = [];
   const invalid: { line: string; reason: string }[] = [];
   const summaries: string[] = [];
@@ -409,19 +369,7 @@ export function parseCommandLines(
       continue;
     }
     if (recognized.compiled === null) {
-      const kind = recognized.command.argument;
-      invalid.push({
-        line: line.trim(),
-        reason:
-          recognized.command.invalidReason?.(recognized.argument) ??
-          (kind === "label"
-            ? `no label named "${recognized.argument}"`
-            : kind === "member"
-              ? `no member named "${recognized.argument}"`
-              : kind === "status"
-                ? `no status named "${recognized.argument}"`
-                : "this command has no target in this project"),
-      });
+      invalid.push({ line: line.trim(), reason: recognized.reason ?? "" });
       continue;
     }
     if (recognized.compiled.type === "action") {
@@ -433,7 +381,7 @@ export function parseCommandLines(
       continue;
     }
     commands.push(recognized.compiled);
-    summaries.push(recognized.command.summarize(recognized.argument));
+    summaries.push(recognized.command.summarize(recognized.args));
   }
 
   const body = kept.join("\n").trim();
@@ -446,12 +394,6 @@ export function parseCommandLines(
     });
   }
   return { body, commands, action, invalid, summaries };
-}
-
-/** "close" / "close and label bug" — the tail of the submit button's label. */
-export function summarizeCommands(summaries: string[]): string {
-  if (summaries.length <= 1) return summaries.join("");
-  return `${summaries.slice(0, -1).join(", ")} and ${summaries.at(-1)}`;
 }
 
 /** The three fields the new-issue sidebar holds, as commands see them. */

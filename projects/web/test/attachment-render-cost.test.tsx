@@ -125,7 +125,7 @@ describe("a markdown attachment in the viewer", () => {
       await screen.findByRole("heading", { name: "Heading" }),
     ).toBeTruthy();
     expect(screen.queryByText("Too large to render automatically.")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "source" }));
+    fireEvent.click(screen.getByRole("button", { name: "Source" }));
     expect((await screen.findByTestId("code")).textContent).toContain(
       "# Heading",
     );
@@ -139,7 +139,7 @@ describe("a markdown attachment in the viewer", () => {
     );
     expect(screen.getByText("Too large to render automatically.")).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Heading" })).toBeNull();
-    const toggle = screen.getByRole("button", { name: "source" });
+    const toggle = screen.getByRole("button", { name: "Source" });
     expect(toggle.getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(toggle);
     await waitFor(() =>
