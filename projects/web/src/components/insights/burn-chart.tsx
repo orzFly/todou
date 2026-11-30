@@ -1,5 +1,6 @@
 import type { Bucket } from "@todou/shared";
 import {
+  bandPath,
   bucketX,
   ChartFrame,
   ChartYAxis,
@@ -12,38 +13,49 @@ import {
   timeScale,
 } from "./chart-frame.tsx";
 
+const SCOPE = "var(--muted-foreground)";
+const COMPLETED = "var(--insights-completed)";
+const REMAINING = "var(--insights-remaining)";
+const REMAINING_OPACITY = 0.35;
+
 const legend = [
-  { label: "Remaining", color: "var(--insights-remaining)", line: true },
-  { label: "Completed", color: "var(--insights-completed)" },
+  { label: "Scope", color: SCOPE, line: true },
+  { label: "Completed", color: COMPLETED, line: true },
+  { label: "Remaining", color: REMAINING, opacity: REMAINING_OPACITY },
 ];
 
+// The three are one snapshot: completed is what scope holds beyond remaining,
+// so without both there is nothing to place on the axis at all.
+function burnValues(
+  bucket: Bucket,
+): { scope: number; completed: number } | null {
+  const scope = bucket.stock?.scope.value ?? null;
+  const remaining = bucket.stock?.remaining.value ?? null;
+  return scope === null || remaining === null
+    ? null
+    : { scope, completed: scope - remaining };
+}
+
 export function burnBucketRead(bucket: Bucket): string {
-  return `Remaining: ${chartValue(bucket.stock?.remaining)} · Completed: ${chartValue(bucket.flow?.completed)}`;
+  const values = burnValues(bucket);
+  return `Scope: ${chartValue(bucket.stock?.scope)} · Completed: ${values ? values.completed : "—"} · Remaining: ${chartValue(bucket.stock?.remaining)}`;
 }
 
 export function BurnChart(props: InsightsBucketProps) {
   const { buckets } = props.data;
-  const remaining = buckets.map(
-    (bucket) => bucket.stock?.remaining.value ?? null,
-  );
-  // Completion is its own flow, never a remaining-stock delta.
-  const completed = buckets.map(
-    (bucket) => bucket.flow?.completed.value ?? null,
-  );
-  // Both series share the plot area and the x axis, reading off opposite edges.
-  // The two y axes stay independent on purpose: a surge in one measure must not
-  // silently rescale the other series under a reader comparing them over time.
-  const stockScale = countScale(
-    Math.max(0, ...remaining.map((value) => value ?? 0)),
-    PLOT_TOP,
-    PLOT_BOTTOM,
-  );
-  const flowScale = countScale(
-    Math.max(0, ...completed.map((value) => value ?? 0)),
+  const values = buckets.map(burnValues);
+  const scope = values.map((value) => value?.scope ?? null);
+  const completed = values.map((value) => value?.completed ?? null);
+  const scale = countScale(
+    Math.max(0, ...scope.map((value) => value ?? 0)),
     PLOT_TOP,
     PLOT_BOTTOM,
   );
   const x = timeScale(buckets);
+  const lines = [
+    { series: "scope", stroke: SCOPE, width: 1.6, values: scope },
+    { series: "completed", stroke: COMPLETED, width: 2.4, values: completed },
+  ];
 
   return (
     <ChartFrame
@@ -52,65 +64,50 @@ export function BurnChart(props: InsightsBucketProps) {
       legend={legend}
       bucketRead={burnBucketRead}
     >
-      <ChartYAxis
-        scale={stockScale}
-        label="Remaining"
-        top={PLOT_TOP}
-        color={legend[0]?.color}
-      />
-      <ChartYAxis
-        scale={flowScale}
-        label="Completed"
-        top={PLOT_TOP}
-        side="right"
-        color={legend[1]?.color}
-      />
-      {buckets.map((bucket, index) => {
-        const value = completed[index];
-        if (value === null || value === undefined) return null;
-        const width =
-          (x(Date.parse(bucket.end)) - x(Date.parse(bucket.start))) * 0.57;
-        return (
-          <rect
-            key={bucket.start}
-            data-series="completed"
-            data-bucket-index={index}
-            data-value={value}
-            x={bucketX(bucket, x) - width / 2}
-            y={flowScale.y(value)}
-            width={width}
-            height={PLOT_BOTTOM - flowScale.y(value)}
-            rx={Math.min(1, width / 2)}
-            fill={legend[1]?.color}
-            opacity={0.78}
-          />
-        );
-      })}
+      <ChartYAxis scale={scale} top={PLOT_TOP} />
       <path
         data-series="remaining"
-        d={stepPath(buckets, remaining, x, stockScale.y)}
-        stroke={legend[0]?.color}
-        strokeWidth={2.4}
-        strokeLinejoin="round"
-        vectorEffect="non-scaling-stroke"
-        fill="none"
+        d={bandPath(
+          buckets,
+          values.map((value) =>
+            value ? [value.completed, value.scope] : null,
+          ),
+          x,
+          scale.y,
+        )}
+        fill={REMAINING}
+        fillOpacity={REMAINING_OPACITY}
       />
-      {buckets.map((bucket, index) => {
-        const value = remaining[index];
-        if (value === null || value === undefined) return null;
-        return (
-          <circle
-            key={bucket.start}
-            data-series="remaining-point"
-            data-bucket-index={index}
-            data-value={value}
-            cx={bucketX(bucket, x)}
-            cy={stockScale.y(value)}
-            r={index === props.selectedIndex ? 3 : 0}
-            fill={legend[0]?.color}
-          />
-        );
-      })}
+      {lines.map((line) => (
+        <path
+          key={line.series}
+          data-series={line.series}
+          d={stepPath(buckets, line.values, x, scale.y)}
+          stroke={line.stroke}
+          strokeWidth={line.width}
+          strokeLinejoin="round"
+          vectorEffect="non-scaling-stroke"
+          fill="none"
+        />
+      ))}
+      {lines.map((line) =>
+        buckets.map((bucket, index) => {
+          const value = line.values[index];
+          if (value === null || value === undefined) return null;
+          return (
+            <circle
+              key={`${line.series}-${bucket.start}`}
+              data-series={`${line.series}-point`}
+              data-bucket-index={index}
+              data-value={value}
+              cx={bucketX(bucket, x)}
+              cy={scale.y(value)}
+              r={index === props.selectedIndex ? 3 : 0}
+              fill={line.stroke}
+            />
+          );
+        }),
+      )}
     </ChartFrame>
   );
 }

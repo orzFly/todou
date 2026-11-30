@@ -30,7 +30,7 @@ import type {
   TimeSpan,
 } from "../src/lib/insights-selection.ts";
 
-// Both burn axes span the whole plot rectangle; they stay independent of each other.
+// The burn chart has one axis, spanning the whole plot rectangle.
 const burnScale = (max: number) => countScale(max, PLOT_TOP, PLOT_BOTTOM);
 
 const exact = (value: number): Measure => ({ value, known: value, unknown: 0 });
@@ -225,91 +225,135 @@ afterEach(() => {
 });
 
 describe("insights charts", () => {
-  it("plots completion from flow and shows only remaining and completed in the burn chart", () => {
+  it("draws scope and completed lines with remaining filled between them", () => {
+    const data = response();
     const { container, getByRole } = render(
-      <BurnChart data={response()} selectedIndex={1} onSelect={vi.fn()} />,
+      <BurnChart data={data} selectedIndex={1} onSelect={vi.fn()} />,
     );
-    expect(
-      [...container.querySelectorAll('[data-series="completed"]')].map((bar) =>
-        bar.getAttribute("data-value"),
-      ),
-    ).toEqual(["7", "13", "19"]);
     expect(
       within(getByRole("list", { name: "Burn chart legend" }))
         .getAllByRole("listitem")
         .map((item) => item.textContent),
-    ).toEqual(["Remaining", "Completed"]);
-    expect(container.querySelector('[data-series^="scope"]')).toBeNull();
-    fireEvent.focus(getByRole("group", { name: "Burn chart selection" }));
-    expect(getByRole("tooltip").lastElementChild?.textContent).toBe(
-      "Remaining: 22 · Completed: 13",
-    );
-  });
-
-  it("keeps scope out of the remaining axis even when scope is very large", () => {
-    const data = response();
-    const { container, rerender } = render(
-      <BurnChart data={data} selectedIndex={1} onSelect={vi.fn()} />,
-    );
-    const axis = container.querySelector('[data-axis="Remaining"]')!.outerHTML;
-    const path = container
-      .querySelector('[data-series="remaining"]')!
-      .getAttribute("d");
-    data.opening!.scope = exact(1_000_000_000);
-    for (const bucket of data.buckets) {
-      bucket.stock!.scope = exact(1_000_000_000);
-    }
-    rerender(<BurnChart data={data} selectedIndex={1} onSelect={vi.fn()} />);
-    expect(container.querySelector('[data-axis="Remaining"]')!.outerHTML).toBe(
-      axis,
+    ).toEqual(["Scope", "Completed", "Remaining"]);
+    expect(container.querySelector("rect[data-series]")).toBeNull();
+    // Scope is 30 throughout, so remaining 10, 22, 2 leaves 20, 8, 28 completed.
+    const x = timeScale(data.buckets);
+    const y = burnScale(30).y;
+    const [a, b, c, d] = [
+      data.buckets[0]!.start,
+      data.buckets[1]!.start,
+      data.buckets[2]!.start,
+      data.buckets[2]!.end,
+    ].map((time) => x(Date.parse(time)));
+    expect(
+      container.querySelector('[data-series="scope"]')!.getAttribute("d"),
+    ).toBe(
+      `M${a},${y(30)} L${b},${y(30)} L${b},${y(30)} L${c},${y(30)} L${c},${y(30)} L${d},${y(30)}`,
     );
     expect(
+      container.querySelector('[data-series="completed"]')!.getAttribute("d"),
+    ).toBe(
+      `M${a},${y(20)} L${b},${y(20)} L${b},${y(8)} L${c},${y(8)} L${c},${y(28)} L${d},${y(28)}`,
+    );
+    // Along scope left to right, then back along completed: the gap between
+    // the two lines is the remaining count.
+    expect(
       container.querySelector('[data-series="remaining"]')!.getAttribute("d"),
-    ).toBe(path);
+    ).toBe(
+      `M${a},${y(30)} L${b},${y(30)} L${b},${y(30)} L${c},${y(30)} L${c},${y(30)} L${d},${y(30)} ` +
+        `L${d},${y(28)} L${c},${y(28)} L${c},${y(8)} L${b},${y(8)} L${b},${y(20)} L${a},${y(20)} Z`,
+    );
+    expect(
+      [...container.querySelectorAll('circle[data-series$="-point"]')]
+        .filter((point) => point.getAttribute("r") !== "0")
+        .map((point) => [
+          point.getAttribute("data-series"),
+          point.getAttribute("data-bucket-index"),
+          point.getAttribute("data-value"),
+        ]),
+    ).toEqual([
+      ["scope-point", "1", "30"],
+      ["completed-point", "1", "8"],
+    ]);
+    fireEvent.focus(getByRole("group", { name: "Burn chart selection" }));
+    expect(getByRole("tooltip").lastElementChild?.textContent).toBe(
+      "Scope: 30 · Completed: 8 · Remaining: 22",
+    );
   });
 
-  it.each(["Remaining", "Completed"] as const)(
-    "keeps the %s axis and geometry unchanged when the other measure becomes very large",
-    (unchanged) => {
-      const data = response();
-      const changed = unchanged === "Remaining" ? "Completed" : "Remaining";
-      const { container, rerender } = render(
-        <BurnChart data={data} selectedIndex={1} onSelect={vi.fn()} />,
-      );
-      const axis = container.querySelector(
-        `[data-axis="${unchanged}"]`,
-      )!.outerHTML;
-      const otherAxis = container.querySelector(
-        `[data-axis="${changed}"]`,
-      )!.outerHTML;
-      const seriesSelector =
-        unchanged === "Remaining"
-          ? '[data-series="remaining"], [data-series="remaining-point"]'
-          : '[data-series="completed"]';
-      const before = [...container.querySelectorAll(seriesSelector)].map(
-        (element) => element.outerHTML,
-      );
-      for (const bucket of data.buckets) {
-        if (changed === "Completed") {
-          bucket.flow!.completed = exact(1_000_000_000);
-        } else {
-          bucket.stock!.remaining = exact(1_000_000_000);
-        }
-      }
-      rerender(<BurnChart data={data} selectedIndex={1} onSelect={vi.fn()} />);
-      expect(
-        container.querySelector(`[data-axis="${unchanged}"]`)!.outerHTML,
-      ).toBe(axis);
-      expect(
-        [...container.querySelectorAll(seriesSelector)].map(
-          (element) => element.outerHTML,
-        ),
-      ).toEqual(before);
-      expect(
-        container.querySelector(`[data-axis="${changed}"]`)!.outerHTML,
-      ).not.toBe(otherAxis);
-    },
-  );
+  it("draws the remaining swatch as translucent as the band", () => {
+    const { container, getByRole } = render(
+      <BurnChart data={response()} selectedIndex={1} onSelect={vi.fn()} />,
+    );
+    const item = within(getByRole("list", { name: "Burn chart legend" }))
+      .getAllByRole("listitem")
+      .find((entry) => entry.textContent === "Remaining")!;
+    const swatch = item.querySelector("span")!;
+    const band = container.querySelector('[data-series="remaining"]')!;
+    expect(swatch.style.opacity).toBe("0.35");
+    expect(band.getAttribute("fill-opacity")).toBe("0.35");
+    expect(swatch.style.backgroundColor).toBe(band.getAttribute("fill"));
+  });
+
+  it("scales its one axis to scope and reads every mark off it", () => {
+    const data = response();
+    data.buckets[2]!.stock!.scope = exact(1_000);
+    const { container } = render(
+      <BurnChart data={data} selectedIndex={2} onSelect={vi.fn()} />,
+    );
+    const scale = burnScale(1_000);
+    const axis = container.querySelector('[data-axis="count"]')!;
+    expect(
+      [...axis.querySelectorAll(":scope > g > text")].map((text) =>
+        Number(text.textContent),
+      ),
+    ).toEqual(scale.ticks);
+    const x = timeScale(data.buckets);
+    // The last interval now holds 998 completed under a scope of 1000.
+    expect(
+      container.querySelector('[data-series="completed"]')!.getAttribute("d"),
+    ).toBe(stepPath(data.buckets, [20, 8, 998], x, scale.y));
+    expect(
+      container.querySelector('[data-series="scope"]')!.getAttribute("d"),
+    ).toBe(stepPath(data.buckets, [30, 30, 1_000], x, scale.y));
+    const band = container
+      .querySelector('[data-series="remaining"]')!
+      .getAttribute("d")!;
+    const end = x(Date.parse(data.buckets[2]!.end));
+    expect(band).toContain(`L${end},${scale.y(1_000)} L${end},${scale.y(998)}`);
+    expect(
+      container
+        .querySelector(
+          '[data-series="completed-point"][data-bucket-index="2"]',
+        )!
+        .getAttribute("cy"),
+    ).toBe(String(scale.y(998)));
+  });
+
+  it("draws one axis on the left that owns the gridlines and has no title", () => {
+    const { container, getByRole } = render(
+      <BurnChart data={response()} selectedIndex={1} onSelect={vi.fn()} />,
+    );
+    const svg = getByRole("img", { name: "Burn chart" });
+    expect(
+      [...svg.querySelectorAll("[data-axis]")].map((axis) =>
+        axis.getAttribute("data-axis"),
+      ),
+    ).toEqual(["count", "time"]);
+    const axis = svg.querySelector('[data-axis="count"]')!;
+    expect(axis.querySelector(":scope > text")).toBeNull();
+    const ticks = axis.querySelectorAll(":scope > g");
+    expect(ticks.length).toBeGreaterThan(1);
+    for (const tick of ticks) {
+      const line = tick.querySelector("line")!;
+      const text = tick.querySelector("text")!;
+      expect(line.getAttribute("x1")).toBe(String(PLOT_LEFT));
+      expect(line.getAttribute("x2")).toBe(String(PLOT_RIGHT));
+      expect(text.getAttribute("x")).toBe(String(PLOT_LEFT - 10));
+      expect(text.getAttribute("text-anchor")).toBe("end");
+    }
+    expect(container.querySelector("[data-side]")).toBeNull();
+  });
 
   it("shows open status composition by category and omits closed statuses from series, legend and tooltip", () => {
     const data = response();
@@ -370,7 +414,7 @@ describe("insights charts", () => {
     fireEvent.keyDown(burn, { key: "ArrowRight" });
     expectSelection(1);
     expect(within(burn).getByRole("tooltip").textContent).toContain(
-      "Remaining: 22 · Completed: 13",
+      "Scope: 30 · Completed: 8 · Remaining: 22",
     );
     fireEvent.keyDown(status, { key: "End" });
     expectSelection(2);
@@ -709,7 +753,7 @@ describe("insights charts", () => {
     expect(link.onHover).toHaveBeenLastCalledWith(null);
   });
 
-  it("breaks the remaining step across an unknown interval and retains its independent completed bar", () => {
+  it("breaks both lines and the band across an unknown interval", () => {
     const data = response();
     const middle = data.buckets[1]!;
     middle.stock!.remaining = unknown(8, 2);
@@ -718,27 +762,29 @@ describe("insights charts", () => {
       <BurnChart data={data} selectedIndex={1} onSelect={vi.fn()} />,
     );
     const x = timeScale(data.buckets);
-    const y = burnScale(10).y;
-    const path = container
-      .querySelector('[data-series="remaining"]')!
-      .getAttribute("d")!;
-    expect(path.split(" M")).toEqual([
-      `M${PLOT_LEFT},${y(10)} L${x(Date.parse(middle.start))},${y(10)}`,
-      `${x(Date.parse(middle.end))},${y(2)} L${PLOT_RIGHT},${y(2)}`,
+    const y = burnScale(30).y;
+    const from = x(Date.parse(middle.start));
+    const to = x(Date.parse(middle.end));
+    const d = (series: string) =>
+      container.querySelector(`[data-series="${series}"]`)!.getAttribute("d")!;
+    expect(d("scope").split(" M")).toEqual([
+      `M${PLOT_LEFT},${y(30)} L${from},${y(30)}`,
+      `${to},${y(30)} L${PLOT_RIGHT},${y(30)}`,
     ]);
+    expect(d("completed").split(" M")).toEqual([
+      `M${PLOT_LEFT},${y(20)} L${from},${y(20)}`,
+      `${to},${y(28)} L${PLOT_RIGHT},${y(28)}`,
+    ]);
+    expect(d("remaining")).toBe(
+      `M${PLOT_LEFT},${y(30)} L${from},${y(30)} L${from},${y(20)} L${PLOT_LEFT},${y(20)} Z ` +
+        `M${to},${y(30)} L${PLOT_RIGHT},${y(30)} L${PLOT_RIGHT},${y(28)} L${to},${y(28)} Z`,
+    );
     expect(
-      container.querySelector(
-        '[data-series="remaining-point"][data-bucket-index="1"]',
-      ),
+      container.querySelector('[data-series$="-point"][data-bucket-index="1"]'),
     ).toBeNull();
-    expect(
-      container
-        .querySelector('[data-series="completed"][data-bucket-index="1"]')!
-        .getAttribute("data-value"),
-    ).toBe("13");
     fireEvent.focus(getByRole("group", { name: "Burn chart selection" }));
     expect(getByRole("tooltip").lastElementChild?.textContent).toBe(
-      "Remaining: — · Completed: 13",
+      "Scope: 30 · Completed: — · Remaining: —",
     );
   });
 
@@ -769,19 +815,19 @@ describe("insights charts", () => {
         expect(segments[1]).toContain(` L${PLOT_RIGHT},`);
         expect(segments[1]).toMatch(/ Z$/);
       }
-      expect(
-        container
-          .querySelector('[data-series="completed"][data-bucket-index="1"]')!
-          .getAttribute("data-value"),
-      ).toBe("13");
       if (scenario !== "missing stock") {
-        expect(
-          container
-            .querySelector(
-              '[data-series="remaining-point"][data-bucket-index="1"]',
-            )!
-            .getAttribute("data-value"),
-        ).toBe("22");
+        for (const [series, value] of [
+          ["scope-point", "30"],
+          ["completed-point", "8"],
+        ]) {
+          expect(
+            container
+              .querySelector(
+                `[data-series="${series}"][data-bucket-index="1"]`,
+              )!
+              .getAttribute("data-value"),
+          ).toBe(value);
+        }
       }
       fireEvent.keyDown(
         getByRole("group", { name: "Status flow chart selection" }),
@@ -793,42 +839,23 @@ describe("insights charts", () => {
     },
   );
 
-  it("omits an unknown completed bar without breaking known remaining or open composition", () => {
+  it("ignores the completion flow", () => {
     const data = response();
+    const { getByRole, rerender } = render(
+      <BurnChart data={data} selectedIndex={1} onSelect={vi.fn()} />,
+    );
+    const before = getByRole("img", { name: "Burn chart" }).outerHTML;
     data.buckets[1]!.flow!.completed = unknown(3, 2);
-    const { container, getByRole } = render(<SharedSelection data={data} />);
-    expect(
-      [...container.querySelectorAll('[data-series="completed"]')].map((bar) =>
-        bar.getAttribute("data-bucket-index"),
-      ),
-    ).toEqual(["0", "2"]);
-    expect(
-      container
-        .querySelector('[data-series="remaining"]')!
-        .getAttribute("d")!
-        .match(/M/g),
-    ).toHaveLength(1);
-    expect(
-      container
-        .querySelector(
-          '[data-series="remaining-point"][data-bucket-index="1"]',
-        )!
-        .getAttribute("data-value"),
-    ).toBe("22");
-    for (const path of container.querySelectorAll(
-      '[data-series="open-stock"]',
-    )) {
-      expect(path.getAttribute("d")!.match(/M/g)).toHaveLength(1);
-    }
-    fireEvent.keyDown(getByRole("group", { name: "Burn chart selection" }), {
-      key: "ArrowRight",
-    });
+    data.buckets[2]!.flow!.completed = exact(1_000_000_000);
+    rerender(<BurnChart data={data} selectedIndex={1} onSelect={vi.fn()} />);
+    expect(getByRole("img", { name: "Burn chart" }).outerHTML).toBe(before);
+    fireEvent.focus(getByRole("group", { name: "Burn chart selection" }));
     expect(getByRole("tooltip").lastElementChild?.textContent).toBe(
-      "Remaining: 22 · Completed: —",
+      "Scope: 30 · Completed: 8 · Remaining: 22",
     );
   });
 
-  it("uses elapsed time for step boundaries, bar widths and selection across DST and a short final interval", () => {
+  it("uses elapsed time for step boundaries, point positions and selection across DST and a short final interval", () => {
     const data = response();
     // New York's spring transition: 24 hours, 23 hours, then 6 hours.
     const boundaries = [
@@ -859,26 +886,22 @@ describe("insights charts", () => {
       PLOT_LEFT + (width * 50) / 53,
     );
     const { container, getByRole } = render(<SharedSelection data={data} />);
-    const bars = container.querySelectorAll('[data-series="completed"]');
-    expect(bars).toHaveLength(3);
-    for (const [index, hours] of [24, 23, 6].entries()) {
-      expect(Number(bars[index]!.getAttribute("width"))).toBeCloseTo(
-        ((width * hours) / 53) * 0.57,
-      );
-      const center =
-        Number(bars[index]!.getAttribute("x")) +
-        Number(bars[index]!.getAttribute("width")) / 2;
-      expect(center).toBeCloseTo(
-        PLOT_LEFT + (width * [12, 35.5, 50][index]!) / 53,
+    const points = container.querySelectorAll(
+      '[data-series="completed-point"]',
+    );
+    expect(points).toHaveLength(3);
+    for (const [index, center] of [12, 35.5, 50].entries()) {
+      expect(Number(points[index]!.getAttribute("cx"))).toBeCloseTo(
+        PLOT_LEFT + (width * center) / 53,
       );
     }
-    const y = burnScale(22).y;
-    const remaining = container.querySelector('[data-series="remaining"]')!;
-    expect(remaining.getAttribute("d")).toContain(
-      `L${x(Date.parse(boundaries[1]!))},${y(10)} L${x(Date.parse(boundaries[1]!))},${y(22)}`,
+    const y = burnScale(30).y;
+    const completed = container.querySelector('[data-series="completed"]')!;
+    expect(completed.getAttribute("d")).toContain(
+      `L${x(Date.parse(boundaries[1]!))},${y(20)} L${x(Date.parse(boundaries[1]!))},${y(8)}`,
     );
-    expect(remaining.getAttribute("d")).toContain(
-      `L${x(Date.parse(boundaries[2]!))},${y(22)} L${x(Date.parse(boundaries[2]!))},${y(2)}`,
+    expect(completed.getAttribute("d")).toContain(
+      `L${x(Date.parse(boundaries[2]!))},${y(8)} L${x(Date.parse(boundaries[2]!))},${y(28)}`,
     );
     for (const path of container.querySelectorAll(
       '[data-series="open-stock"]',
@@ -938,30 +961,21 @@ describe("insights charts", () => {
   it.each([0, 1, 2, 7, 22, 1_000_000_000])(
     "uses zero-based integer count axes for a maximum of %s",
     (max) => {
+      // The burn chart's untitled axis follows scope; the status flow's follows
+      // the open total.
       const scales = [
-        {
-          label: "Remaining",
-          top: PLOT_TOP,
-          bottom: PLOT_BOTTOM,
-          intervals: 4,
-        },
-        {
-          label: "Completed",
-          top: PLOT_TOP,
-          bottom: PLOT_BOTTOM,
-          intervals: 4,
-        },
-        { label: "Open", top: PLOT_TOP, bottom: PLOT_BOTTOM, intervals: 4 },
+        { axis: "count", top: PLOT_TOP, bottom: PLOT_BOTTOM, intervals: 4 },
+        { axis: "Open", top: PLOT_TOP, bottom: PLOT_BOTTOM, intervals: 4 },
       ];
       const data = response();
       for (const bucket of data.buckets) {
+        bucket.stock!.scope = exact(max);
         bucket.stock!.remaining = exact(max);
-        bucket.flow!.completed = exact(max);
         bucket.stock!.open_total = exact(max);
         bucket.stock!.by_status = [{ status_id: 1, count: max }];
       }
       const { container } = render(<SharedSelection data={data} />);
-      for (const { label, top, bottom, intervals } of scales) {
+      for (const { axis: name, top, bottom, intervals } of scales) {
         const scale = countScale(max, top, bottom, intervals);
         expect(scale.ticks[0]).toBe(0);
         expect(scale.ticks.every(Number.isInteger)).toBe(true);
@@ -973,7 +987,7 @@ describe("insights charts", () => {
         for (let index = 1; index < scale.ticks.length; index++) {
           expect(scale.ticks[index]).toBeGreaterThan(scale.ticks[index - 1]!);
         }
-        const axis = container.querySelector(`[data-axis="${label}"]`)!;
+        const axis = container.querySelector(`[data-axis="${name}"]`)!;
         const ticks = [...axis.querySelectorAll(":scope > g > text")].map(
           (text) => Number(text.textContent),
         );
@@ -1015,42 +1029,6 @@ describe("insights charts", () => {
     },
   );
 
-  it("reads remaining off the left edge and completed off the right", () => {
-    const { container } = render(
-      <BurnChart data={response()} selectedIndex={1} onSelect={vi.fn()} />,
-    );
-    const axisOf = (label: string) => {
-      const axis = container.querySelector(`[data-axis="${label}"]`)!;
-      const tick = axis.querySelector(":scope > g")!;
-      return {
-        side: axis.getAttribute("data-side"),
-        label: axis.querySelector(":scope > text")!,
-        line: tick.querySelector("line")!,
-        text: tick.querySelector("text")!,
-      };
-    };
-    const left = axisOf("Remaining");
-    const right = axisOf("Completed");
-
-    expect(left.side).toBe("left");
-    expect(left.text.getAttribute("x")).toBe(String(PLOT_LEFT - 10));
-    expect(left.text.getAttribute("text-anchor")).toBe("end");
-    expect(left.label.getAttribute("x")).toBe(String(PLOT_LEFT));
-    expect(left.label.getAttribute("text-anchor")).toBe("start");
-    // Only the left axis owns gridlines; a second full-width set would double
-    // every stroke.
-    expect(left.line.getAttribute("x1")).toBe(String(PLOT_LEFT));
-    expect(left.line.getAttribute("x2")).toBe(String(PLOT_RIGHT));
-
-    expect(right.side).toBe("right");
-    expect(right.text.getAttribute("x")).toBe(String(PLOT_RIGHT + 8));
-    expect(right.text.getAttribute("text-anchor")).toBe("start");
-    expect(right.label.getAttribute("x")).toBe(String(PLOT_RIGHT));
-    expect(right.label.getAttribute("text-anchor")).toBe("end");
-    expect(right.line.getAttribute("x1")).toBe(String(PLOT_RIGHT));
-    expect(right.line.getAttribute("x2")).toBe(String(PLOT_RIGHT + 4));
-  });
-
   it.each(["empty", "zero", "one", "all unknown", "not applicable"])(
     "renders finite geometry for %s data",
     (scenario) => {
@@ -1064,6 +1042,9 @@ describe("insights charts", () => {
           bucket.flow = null;
         } else if (scenario === "zero" || scenario === "all unknown") {
           const value = scenario === "zero" ? exact(0) : unknown(0, 1);
+          // Scope and remaining count the same cards, so the server leaves
+          // both unknown together.
+          bucket.stock!.scope = value;
           bucket.stock!.remaining = value;
           bucket.stock!.open_total = value;
           bucket.stock!.unknown_cards = scenario === "zero" ? 0 : 1;
@@ -1144,18 +1125,18 @@ describe("insights charts", () => {
       }
       if (scenario === "one") {
         const midpoint = (PLOT_LEFT + PLOT_RIGHT) / 2;
+        for (const series of ["scope-point", "completed-point"]) {
+          expect(
+            Number(
+              container
+                .querySelector(`[data-series="${series}"]`)!
+                .getAttribute("cx"),
+            ),
+          ).toBe(midpoint);
+        }
+        const y = burnScale(30).y(30);
         expect(
-          Number(
-            container
-              .querySelector('[data-series="remaining-point"]')!
-              .getAttribute("cx"),
-          ),
-        ).toBe(midpoint);
-        const y = burnScale(10).y(10);
-        expect(
-          container
-            .querySelector('[data-series="remaining"]')!
-            .getAttribute("d"),
+          container.querySelector('[data-series="scope"]')!.getAttribute("d"),
         ).toBe(`M${PLOT_LEFT},${y} L${PLOT_RIGHT},${y}`);
         for (const path of container.querySelectorAll(
           '[data-series="open-stock"]',
@@ -1166,25 +1147,14 @@ describe("insights charts", () => {
         }
       }
       if (scenario === "zero") {
-        const bars = container.querySelectorAll('[data-series="completed"]');
-        expect(bars).toHaveLength(3);
-        for (const bar of bars) {
-          expect(Number(bar.getAttribute("height"))).toBe(0);
-          expect(Number(bar.getAttribute("y"))).toBe(PLOT_BOTTOM);
-        }
-        const points = container.querySelectorAll(
-          '[data-series="remaining-point"]',
-        );
-        expect(points).toHaveLength(3);
+        const points = container.querySelectorAll('[data-series$="-point"]');
+        expect(points).toHaveLength(6);
         for (const point of points) {
           expect(Number(point.getAttribute("cy"))).toBe(PLOT_BOTTOM);
         }
       }
       if (scenario === "all unknown" || scenario === "not applicable") {
-        expect(container.querySelector('[data-series="completed"]')).toBeNull();
-        expect(
-          container.querySelector('[data-series="remaining-point"]'),
-        ).toBeNull();
+        expect(container.querySelector('[data-series$="-point"]')).toBeNull();
         for (const path of container.querySelectorAll("path[data-series]")) {
           expect(path.getAttribute("d")).toBe("");
         }

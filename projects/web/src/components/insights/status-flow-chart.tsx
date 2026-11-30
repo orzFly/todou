@@ -1,5 +1,6 @@
 import { type Bucket, enumValue, type RoleEntry } from "@todou/shared";
 import {
+  bandPath,
   ChartFrame,
   ChartYAxis,
   countScale,
@@ -8,38 +9,6 @@ import {
   PLOT_TOP,
   timeScale,
 } from "./chart-frame.tsx";
-
-function compositionPath(
-  buckets: readonly Bucket[],
-  bands: readonly ([number, number] | null)[],
-  x: (time: number) => number,
-  y: (value: number) => number,
-): string {
-  const paths: string[] = [];
-  let upper: string[] = [];
-  let lower: string[] = [];
-  function finish() {
-    if (upper.length)
-      paths.push(`${upper.join(" ")} ${lower.reverse().join(" ")} Z`);
-    upper = [];
-    lower = [];
-  }
-  buckets.forEach((bucket, index) => {
-    const band = bands[index];
-    if (!band) {
-      finish();
-      return;
-    }
-    const left = x(Date.parse(bucket.start));
-    const right = x(Date.parse(bucket.end));
-    upper.push(
-      `${upper.length ? "L" : "M"}${left},${y(band[1])} L${right},${y(band[1])}`,
-    );
-    lower.push(`L${right},${y(band[0])} L${left},${y(band[0])}`);
-  });
-  finish();
-  return paths.join(" ");
-}
 
 export function statusFlowBucketRead(
   bucket: Bucket,
@@ -121,7 +90,7 @@ export function StatusFlowChart(props: InsightsBucketProps) {
             key={status.status_id}
             data-series="open-stock"
             data-status-id={status.status_id}
-            d={compositionPath(buckets, bands, x, scale.y)}
+            d={bandPath(buckets, bands, x, scale.y)}
             fill={status.color}
             fillOpacity={0.75}
             stroke="var(--card)"

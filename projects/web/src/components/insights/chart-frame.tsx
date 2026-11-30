@@ -24,6 +24,9 @@ export interface ChartLegendEntry {
   label: string;
   color: string;
   line?: boolean;
+  // A translucent fill's swatch has to be just as translucent, or the legend
+  // shows a colour that appears nowhere in the chart.
+  opacity?: number;
 }
 
 export interface ChartFrameProps extends InsightsBucketProps {
@@ -36,10 +39,9 @@ export interface ChartFrameProps extends InsightsBucketProps {
 export const CHART_WIDTH = 560;
 export const CHART_HEIGHT = 340;
 export const PLOT_LEFT = 43;
-// Symmetric margins leave the right-hand axis the same room as the left, and
-// keep every chart's plot rectangle identical so one x position means the same
+// Every chart shares this plot rectangle so one x position means the same
 // instant in all of them -- which is what makes the linked hover line up.
-export const PLOT_RIGHT = 517;
+export const PLOT_RIGHT = 531;
 export const PLOT_TOP = 30;
 export const PLOT_BOTTOM = 295;
 
@@ -161,47 +163,35 @@ export function ChartYAxis({
   scale,
   label,
   top,
-  color,
-  side = "left",
 }: {
   scale: CountScale;
-  label: string;
+  label?: string;
   top: number;
-  color?: string;
-  side?: "left" | "right";
 }) {
-  const right = side === "right";
-  // Only one axis may own the gridlines; a second full-width set at the same
-  // rows would just double every stroke. The right axis draws stubs instead.
-  const edge = right ? PLOT_RIGHT : PLOT_LEFT;
   return (
     <g
-      data-axis={label}
-      data-side={side}
+      data-axis={label ?? "count"}
       className="text-[16px] text-muted-foreground sm:text-[10px]"
     >
-      <text
-        x={edge}
-        y={top - 14}
-        textAnchor={right ? "end" : "start"}
-        fill={color ?? "currentColor"}
-      >
-        {label}
-      </text>
+      {label !== undefined && (
+        <text x={PLOT_LEFT} y={top - 14} fill="currentColor">
+          {label}
+        </text>
+      )}
       {scale.ticks.map((tick) => (
         <g key={tick}>
           <line
-            x1={right ? PLOT_RIGHT : PLOT_LEFT}
-            x2={right ? PLOT_RIGHT + 4 : PLOT_RIGHT}
+            x1={PLOT_LEFT}
+            x2={PLOT_RIGHT}
             y1={scale.y(tick)}
             y2={scale.y(tick)}
             stroke="currentColor"
-            opacity={right ? 0.35 : 0.13}
+            opacity={0.13}
           />
           <text
-            x={right ? PLOT_RIGHT + 8 : PLOT_LEFT - 10}
+            x={PLOT_LEFT - 10}
             y={scale.y(tick) + 3.5}
-            textAnchor={right ? "start" : "end"}
+            textAnchor="end"
             fill="currentColor"
           >
             {tick}
@@ -233,6 +223,40 @@ export function stepPath(
     })
     .filter(Boolean)
     .join(" ");
+}
+
+// Fill between `[lower, upper]` across each interval, the area counterpart of
+// `stepPath`: a null band ends the shape and the next known one starts afresh.
+export function bandPath(
+  buckets: readonly Bucket[],
+  bands: readonly ([number, number] | null)[],
+  x: (time: number) => number,
+  y: (value: number) => number,
+): string {
+  const paths: string[] = [];
+  let upper: string[] = [];
+  let lower: string[] = [];
+  function finish() {
+    if (upper.length)
+      paths.push(`${upper.join(" ")} ${lower.reverse().join(" ")} Z`);
+    upper = [];
+    lower = [];
+  }
+  buckets.forEach((bucket, index) => {
+    const band = bands[index];
+    if (!band) {
+      finish();
+      return;
+    }
+    const left = x(Date.parse(bucket.start));
+    const right = x(Date.parse(bucket.end));
+    upper.push(
+      `${upper.length ? "L" : "M"}${left},${y(band[1])} L${right},${y(band[1])}`,
+    );
+    lower.push(`L${right},${y(band[0])} L${left},${y(band[0])}`);
+  });
+  finish();
+  return paths.join(" ");
 }
 
 // A tap wobbles by a pixel or two between press and release; under this much
@@ -346,7 +370,7 @@ export function ChartFrame({
                   ? "inline-block h-0.5 w-3"
                   : "inline-block size-2 rounded-xs"
               }
-              style={{ backgroundColor: entry.color }}
+              style={{ backgroundColor: entry.color, opacity: entry.opacity }}
             />
             {entry.label}
           </li>
