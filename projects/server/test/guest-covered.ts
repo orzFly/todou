@@ -21,6 +21,9 @@ export const GUEST_COVERED: Record<string, string[]> = {
   "routes/watchers.ts#projectRoute": ["the project's watchers"],
   "services/attachments.ts#completeDirectUpload": ["writes to the card"],
   "services/attachments.ts#deleteAttachment": ["writes to the card"],
+  "services/attachments.ts#findCardAttachment": [
+    "a card's own files on the user content site",
+  ],
   "services/attachments.ts#listAttachmentReferences": ["an attachment by id"],
   "services/attachments.ts#listDeletedAttachments": [
     "reads of the card and everything hanging off it",

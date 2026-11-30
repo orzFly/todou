@@ -47,6 +47,8 @@ import { statusRoutes } from "./routes/statuses.ts";
 import { userRoutes } from "./routes/users.ts";
 import { versionRoutes } from "./routes/version.ts";
 import { watcherRoutes } from "./routes/watchers.ts";
+import { usercontentApp } from "./usercontent/app.ts";
+import { usercontentHostOf } from "./usercontent/host.ts";
 
 /**
  * Zod validation failures become uniform 422 error bodies. The message is
@@ -116,6 +118,16 @@ export function createApp(ctx: AppContext) {
     c.set("appCtx", ctx);
     await next();
   });
+  // Ahead of everything else: on the user content site's hosts not one of
+  // todou's routes, headers or static files may answer (T-873), or a card's
+  // page could reach `/api/me` on its own origin.
+  if (ctx.config.http.usercontent_origin !== undefined) {
+    const usercontent = usercontentApp(ctx);
+    app.use("*", async (c, next) => {
+      if (usercontentHostOf(c, ctx.config) === null) return next();
+      return usercontent.fetch(c.req.raw, c.env);
+    });
+  }
   app.use("*", forwardedHeaderTrace(ctx));
   app.use("*", securityHeaders(ctx.config.http.static_dir));
   if (ctx.config.http.compression) {

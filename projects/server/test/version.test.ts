@@ -41,4 +41,32 @@ describe("GET /api/version", () => {
       await t.cleanup();
     }
   });
+
+  it("carries the user content origin when one is configured (T-873)", async () => {
+    const t = await makeTestApp("shared", {
+      publicOrigin: "https://todou.test",
+      usercontentOrigin: "https://uc.test",
+    });
+    try {
+      const res = await t.app.request("/api/version");
+      const body = (await res.json()) as { usercontent_origin?: string };
+      expect(body.usercontent_origin).toBe("https://uc.test");
+    } finally {
+      await t.cleanup();
+    }
+  });
+
+  it("omits the user content origin when none is configured", async () => {
+    const t = await makeTestApp("shared", {
+      publicOrigin: "https://todou.test",
+    });
+    try {
+      const res = await t.app.request("/api/version");
+      expect(
+        Object.hasOwn((await res.json()) as object, "usercontent_origin"),
+      ).toBe(false);
+    } finally {
+      await t.cleanup();
+    }
+  });
 });

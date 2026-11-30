@@ -42,7 +42,9 @@ import {
   ConflictError,
   DirectUploadIncompleteError,
   DirectUploadUnavailableError,
+  DomainError,
   ForbiddenError,
+  IssueMovedError,
   NotFoundError,
   ValidationFailedError,
 } from "../errors.ts";
@@ -711,6 +713,97 @@ export async function getAttachmentDetail(
     { variant: "detail", filename: null },
   );
   return { ...(await toAttachment(ctx, slug, row)), issue_number: issueNumber };
+}
+
+/** How a page on the user content site names a file of its card (T-873). */
+export type CardAttachmentAddress =
+  | { kind: "name"; name: string }
+  | { kind: "id"; projectRef: string; id: number };
+
+/**
+ * A file on one card, under `openAttachment`'s rules, for the user content
+ * site (T-873): the card's subdomain serves its own files and nothing else.
+ * By name as the card's names are unique, or by any address `openAttachment`
+ * answers on — an old slug, the project id, or where the file was before
+ * the card moved — so long as the file is on this card now.
+ *
+ * Every refusal is the same NotFoundError: whatever the reader cannot have,
+ * a page on the card has no business telling apart.
+ */
+export async function openCardAttachment(
+  ctx: AppContext,
+  actor: UserRow,
+  card: { projectId: number; number: number },
+  address: CardAttachmentAddress,
+): Promise<AttachmentRow> {
+  try {
+    const row = await findCardAttachment(ctx, actor, card, address);
+    if (row !== null) return row;
+  } catch (err) {
+    const refusal =
+      (err instanceof DomainError && err.status < 500) ||
+      err instanceof IssueMovedError ||
+      err instanceof AttachmentMovedError;
+    if (!refusal) throw err;
+  }
+  throw new NotFoundError("attachment not found");
+}
+
+async function findCardAttachment(
+  ctx: AppContext,
+  actor: UserRow,
+  card: { projectId: number; number: number },
+  address: CardAttachmentAddress,
+): Promise<AttachmentRow | null> {
+  const { project, role } = await projectForRead(
+    ctx,
+    actor,
+    String(card.projectId),
+  );
+  const db = await ctx.router.forProject(routeInfoOf(project));
+  const issue = (
+    await db
+      .select(gateColumns)
+      .from(issues)
+      .where(
+        and(eq(issues.projectId, project.id), eq(issues.number, card.number)),
+      )
+  )[0];
+  if (issue === undefined) return null;
+  assertIssueReadable(issue, actor, role);
+
+  if (address.kind === "name") {
+    const key = nameKey(address.name);
+    const rows = await db
+      .select()
+      .from(attachments)
+      .where(
+        and(eq(attachments.issueId, issue.id), eq(attachments.draft, false)),
+      )
+      .orderBy(asc(attachments.id));
+    return rows.find((row) => nameKey(row.filename) === key) ?? null;
+  }
+
+  let opened: Awaited<ReturnType<typeof openAttachment>>;
+  try {
+    opened = await openAttachment(ctx, actor, address.projectRef, address.id);
+  } catch (err) {
+    if (!(err instanceof AttachmentMovedError)) throw err;
+    const now = await aliasOf(
+      ctx.router.system(),
+      "attachment",
+      err.projectId,
+      err.attachmentId,
+    );
+    if (now === null) return null;
+    opened = await openAttachment(ctx, actor, String(now.projectId), now.id);
+  }
+  const { row, issueNumber } = opened;
+  const here =
+    row.projectId === card.projectId &&
+    issueNumber === card.number &&
+    !row.draft;
+  return here ? row : null;
 }
 
 export async function listIssueAttachments(

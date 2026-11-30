@@ -7,8 +7,9 @@ const versionRoute = createRoute({
   method: "get",
   path: "/version",
   summary:
-    "The running server's version string, and the deployment's public " +
-    "address (public; the web footer compares the version with its own)",
+    "The running server's version string, the deployment's public " +
+    "address and the user content origin (public; the web footer compares " +
+    "the version with its own)",
   responses: {
     200: {
       description: "The version the server was built from",
@@ -23,11 +24,16 @@ export function versionRoutes() {
     // Left out rather than sent as null when unconfigured, so a client can
     // tell "this deployment has no public address" from "this server is old
     // enough not to know the field" — both being cases to fall back on.
-    const publicOrigin = c.get("appCtx").config.http.public_origin;
+    const http = c.get("appCtx").config.http;
+    const publicOrigin = http.public_origin;
+    const usercontentOrigin = http.usercontent_origin;
     return c.json(
       {
         version: await resolveVersion(),
         ...(publicOrigin === undefined ? {} : { public_origin: publicOrigin }),
+        ...(usercontentOrigin === undefined
+          ? {}
+          : { usercontent_origin: usercontentOrigin }),
       },
       200,
     );
