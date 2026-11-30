@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { agentsQuery, membersQuery, meQuery } from "../src/api/queries.ts";
 import { FilterBar } from "../src/components/issue/filter-bar.tsx";
 import { AVATAR_SLOT } from "../src/components/shared/user-picker.tsx";
-import { commandCompletionSource } from "../src/lib/editor/slash-commands.ts";
+import { commandCompletion } from "../src/lib/editor/slash-commands.ts";
 import {
   userAvatarOption,
   userOf,
@@ -245,9 +245,10 @@ describe("person rows in text completion (T-677)", () => {
       surface: "comment",
     });
     const doc = "/assign ";
-    const result = commandCompletionSource(() => registry)(
+    const result = commandCompletion(() => registry)(
       new CompletionContext(EditorState.create({ doc }), doc.length, false),
     );
+    if (result instanceof Promise) throw new Error("a synchronous panel");
     const rows = result?.options ?? [];
     expect(rows.map((o) => [o.label, userOf(o)?.id, o.detail])).toEqual([
       ["me", 1, "User"],

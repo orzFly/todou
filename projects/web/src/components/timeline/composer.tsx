@@ -1,3 +1,4 @@
+import { summarizeCommands } from "@orz/query";
 import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
 import { Frame } from "@orz/ui/components/frame";
@@ -56,20 +57,19 @@ import {
   refCompletionSource,
 } from "@/lib/editor/ref-completion.ts";
 import {
-  commandCompletionSource,
-  commandDecoration,
+  commandCompletion,
+  commandMarks,
 } from "@/lib/editor/slash-commands.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
 import { blockquote } from "@/lib/quote-markdown.ts";
 import {
   buildCommandRegistry,
-  type CommandRegistry,
+  type CommandSet,
   type DraftCommand,
   type HideAllDraft,
   hidePreview,
   hideSelectionFor,
-  parseCommandLines,
-  summarizeCommands,
+  parseDraft,
 } from "@/lib/slash-commands.ts";
 
 export type PendingComment = {
@@ -265,7 +265,7 @@ export function submitLabel(state: {
 export function useCommandRegistry(
   slug: string,
   surface: "comment" | "new-issue",
-): CommandRegistry | null {
+): CommandSet | null {
   const statuses = useQuery(statusesQuery(slug));
   const labels = useQuery(labelsQuery(slug));
   const members = useQuery(membersQuery(slug));
@@ -601,17 +601,17 @@ export function Composer({
         [
           refCompletionSource(slug, queryClient),
           mentionCompletionSource(slug, queryClient),
-          commandCompletionSource(() => registryRef.current),
+          commandCompletion(() => registryRef.current),
         ],
         queryClient,
       ),
-      commandDecoration(() => registryRef.current),
+      commandMarks(() => registryRef.current),
     ],
     [slug, queryClient],
   );
 
   const parsed = useMemo(
-    () => (registry === null ? null : parseCommandLines(draft, registry)),
+    () => (registry === null ? null : parseDraft(draft, registry)),
     [draft, registry],
   );
   const commands = parsed?.commands ?? [];
@@ -714,7 +714,7 @@ export function Composer({
             invalid: [],
             summaries: [],
           }
-        : parseCommandLines(raw, registry);
+        : parseDraft(raw, registry);
     if (current.invalid.length > 0) return;
     if (current.action !== null && staging.staged.length > 0) return;
     if (

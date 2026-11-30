@@ -24,7 +24,7 @@ import {
   editorCompletion,
   refCompletionSource,
 } from "../src/lib/editor/ref-completion.ts";
-import { commandCompletionSource } from "../src/lib/editor/slash-commands.ts";
+import { commandCompletion } from "../src/lib/editor/slash-commands.ts";
 import { buildCommandRegistry } from "../src/lib/slash-commands.ts";
 import { cmGetValue, cmInput, cmPressKey, cmType, cmView } from "./cm.ts";
 import { renderWithProviders } from "./render.tsx";
@@ -276,7 +276,7 @@ const commandRegistry = buildCommandRegistry({
 });
 
 const commandExtensions = editorCompletion([
-  commandCompletionSource(() => commandRegistry),
+  commandCompletion(() => commandRegistry),
 ]);
 
 describe("the slash panel's keys", () => {

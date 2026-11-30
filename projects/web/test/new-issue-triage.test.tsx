@@ -348,7 +348,7 @@ describe("the new-issue page's slash commands", () => {
     cmSetValue(view.container, "/label nope");
     await waitFor(() => expect(screen.queryByRole("alert")).not.toBeNull());
     expect(screen.getByRole("alert").textContent).toContain(
-      'no label named "nope"',
+      '/label: nothing named "nope"',
     );
     expect(submitButton().textContent).toBe("Fix the command");
     submitButton().click();

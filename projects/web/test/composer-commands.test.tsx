@@ -387,7 +387,9 @@ describe("Composer with slash commands", () => {
     const view = mount();
     cmSetValue(view.container, "/label nope");
     await waitFor(() => expect(submitButton(view).disabled).toBe(true));
-    expect(view.container.textContent).toContain('no label named "nope"');
+    expect(view.container.textContent).toContain(
+      '/label: nothing named "nope"',
+    );
     expect(submitButton(view).textContent).toContain("Fix the command");
     submitButton(view).click();
     expect(view.onSendWithCommands).not.toHaveBeenCalled();
@@ -419,10 +421,14 @@ describe("Composer with slash commands", () => {
   it("highlights the command lines and leaves prose alone", async () => {
     const view = mount();
     cmSetValue(view.container, "prose\n/close\n/label nope\n```\n/close\n```");
-    await waitFor(() =>
-      expect(
-        view.container.querySelectorAll(".cm-command-line").length,
-      ).toBeGreaterThan(0),
+    // A line an edit touched is drawn broken once the draft has been still
+    // for orz's `brokenAfter`, a second.
+    await waitFor(
+      () =>
+        expect(
+          view.container.querySelectorAll(".cm-command-line-broken").length,
+        ).toBeGreaterThan(0),
+      { timeout: 3000 },
     );
     const lines = [...view.container.querySelectorAll(".cm-line")].map(
       (line) => ({

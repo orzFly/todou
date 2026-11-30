@@ -89,10 +89,6 @@ const UNPARSED: Array<{ file: string; reason: string }> = [
       "`sessionCopy` nests a template inside its own interpolation, which " +
       "closes the outer one early",
   },
-  {
-    file: "web/src/lib/slash-commands.ts",
-    reason: "the markdown fence regex matches a run of backticks",
-  },
 ];
 
 type Line = { file: string; line: number; text: string };

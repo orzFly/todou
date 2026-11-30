@@ -66,15 +66,15 @@ import {
   refCompletionSource,
 } from "@/lib/editor/ref-completion.ts";
 import {
-  commandCompletionSource,
-  commandDecoration,
+  commandCompletion,
+  commandMarks,
 } from "@/lib/editor/slash-commands.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
 import { quotedReference } from "@/lib/quote-markdown.ts";
 import {
   applyDraftCommands,
   newIssueSubmitLabel,
-  parseCommandLines,
+  parseDraft,
 } from "@/lib/slash-commands.ts";
 import { commentAnchor } from "@/lib/timeline-anchors.ts";
 
@@ -225,11 +225,11 @@ function NewIssueForm({
               [
                 refCompletionSource(slug, queryClient),
                 mentionCompletionSource(slug, queryClient),
-                commandCompletionSource(() => registryRef.current),
+                commandCompletion(() => registryRef.current),
               ],
               queryClient,
             ),
-            commandDecoration(() => registryRef.current),
+            commandMarks(() => registryRef.current),
           ]
         : // Every command this page offers writes one of the three triage
           // fields, so without the capability none of them is installed and
@@ -248,9 +248,7 @@ function NewIssueForm({
 
   const parsed = useMemo(
     () =>
-      registry === null || !canTriage
-        ? null
-        : parseCommandLines(draft, registry),
+      registry === null || !canTriage ? null : parseDraft(draft, registry),
     [draft, registry, canTriage],
   );
   const broken = parsed?.invalid ?? [];
@@ -274,7 +272,7 @@ function NewIssueForm({
     // text at submit time is what gets executed.
     const raw = editor.current?.getValue() ?? "";
     const current =
-      registry === null || !canTriage ? null : parseCommandLines(raw, registry);
+      registry === null || !canTriage ? null : parseDraft(raw, registry);
     if (current !== null && current.invalid.length > 0) return;
     const parsedBody = current === null ? raw : current.body;
     // A text whose files go up is sent trimmed at the end, as one with its
