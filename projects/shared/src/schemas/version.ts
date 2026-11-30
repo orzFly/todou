@@ -14,5 +14,11 @@ export const VersionInfo = z.object({
    * internal forwarding address no browser outside the datacenter can reach.
    */
   public_origin: z.string().optional(),
+  /**
+   * The site HTML, XML and SVG attachments are framed from, as a bare origin
+   * (T-873). Omitted when the deployment has not configured one; those files
+   * then stay sandboxed on an opaque origin.
+   */
+  usercontent_origin: z.string().optional(),
 });
 export type VersionInfo = z.infer<typeof VersionInfo>;

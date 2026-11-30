@@ -106,6 +106,10 @@ const ConfigSchema = z.object({
       // JSON, so this needs generous headroom over typical issue bodies.
       max_json_body_mb: z.coerce.number().positive().default(4),
       public_origin: z.string().optional(),
+      // The separate site HTML, XML and SVG attachments run on, one
+      // subdomain per card (T-873). Unset keeps them on todou's own origin,
+      // sandboxed to an opaque one.
+      usercontent_origin: z.string().optional(),
       trusted_proxies: stringList.default(["127.0.0.1/32", "::1/128"]),
     })
     .prefault({}),
@@ -270,6 +274,52 @@ function bareOrigin(value: string, key: string): string {
   return parsed.origin;
 }
 
+/**
+ * The checks a user content origin has to pass (T-873). Whether the two
+ * hosts share a registrable domain takes the Public Suffix List to answer,
+ * so a sibling such as `uc.example` beside `todou.example` passes here, and
+ * docs/deploy.md carries that rule instead.
+ */
+function usercontentOrigin(
+  value: string,
+  publicOrigin: string | undefined,
+): string {
+  const key = "http.usercontent_origin";
+  const origin = bareOrigin(value, key);
+  // The frames' `frame-ancestors` and the way back from a top-level visit
+  // are both spelled with it.
+  if (publicOrigin === undefined) {
+    throw new ConfigError(`${key} requires http.public_origin`);
+  }
+  const uc = new URL(origin);
+  // Its cookie is `Secure`, which a browser takes over plain HTTP only from
+  // a host it already treats as a secure context.
+  if (
+    uc.protocol === "http:" &&
+    uc.hostname !== "localhost" &&
+    !uc.hostname.endsWith(".localhost")
+  ) {
+    throw new ConfigError(`${key} must be https (http only on localhost)`);
+  }
+  // On todou's own site, its pages could write cookies onto todou's domain,
+  // and SameSite would not tell their requests from todou's. A single label
+  // is never the parent here: with no suffix list entry it is a public
+  // suffix of its own, so `localhost` and `todou.localhost` are two sites.
+  const todou = new URL(publicOrigin).hostname;
+  const under = (child: string, parent: string) =>
+    parent.includes(".") && child.endsWith(`.${parent}`);
+  if (
+    uc.hostname === todou ||
+    under(uc.hostname, todou) ||
+    under(todou, uc.hostname)
+  ) {
+    throw new ConfigError(
+      `${key} must be a different site from http.public_origin`,
+    );
+  }
+  return origin;
+}
+
 function absoluteHttpUrl(value: string, key: string): void {
   let parsed: URL;
   try {
@@ -303,6 +353,7 @@ const ENV_MAP: Array<[string, string[]]> = [
   ["TODOU_STORAGE_PATH", ["storage", "path"]],
   ["TODOU_STORAGE_MAX_UPLOAD_MB", ["storage", "max_upload_mb"]],
   ["TODOU_HTTP_PUBLIC_ORIGIN", ["http", "public_origin"]],
+  ["TODOU_HTTP_USERCONTENT_ORIGIN", ["http", "usercontent_origin"]],
   ["TODOU_HTTP_TRUSTED_PROXIES", ["http", "trusted_proxies"]],
   ["TODOU_AUTH_COOKIE_SECURE", ["auth", "cookie_secure"]],
   ["TODOU_AUTH_OIDC_ISSUER", ["auth", "oidc", "issuer"]],
@@ -467,6 +518,12 @@ export function loadConfig(options?: {
     config.http.public_origin = bareOrigin(
       config.http.public_origin,
       "http.public_origin",
+    );
+  }
+  if (config.http.usercontent_origin !== undefined) {
+    config.http.usercontent_origin = usercontentOrigin(
+      config.http.usercontent_origin,
+      config.http.public_origin,
     );
   }
   // Unconditional, like public_origin: whether a value parses has nothing to

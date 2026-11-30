@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { isFrameOnly, servedContentType } from "../src/http/content-type.ts";
+import {
+  isFrameOnly,
+  servedContentType,
+  usercontentType,
+} from "../src/http/content-type.ts";
 
 type Row = [stored: string, download: string, view: string];
 
@@ -214,5 +218,68 @@ describe("servedContentType", () => {
         expect(() => new Headers().set("content-type", result)).not.toThrow();
       }
     }
+  });
+});
+
+/** T-873 design 4.9: the user content site serves files as what they are. */
+describe("usercontentType", () => {
+  it.each([
+    ["text/html", "page.html", "text/html"],
+    ["application/javascript; charset=UTF-8", "a.js", "application/javascript"],
+    [
+      "text/javascript; charset=utf-8",
+      "a.js",
+      "text/javascript; charset=utf-8",
+    ],
+    ["text/css", "a.css", "text/css"],
+    ["image/svg+xml", "a.svg", "image/svg+xml"],
+    ["text/plain", "notes.txt", PLAIN],
+    // The stored type wins over the name whenever it says something.
+    ["image/png", "misnamed.js", "image/png"],
+  ])("serves a stored %s as itself (%s → %s)", (stored, name, served) => {
+    expect(usercontentType(stored, name)).toBe(served);
+  });
+
+  it.each([
+    ["app.js", "text/javascript"],
+    ["app.mjs", "text/javascript"],
+    ["style.css", "text/css"],
+    ["index.html", "text/html"],
+    ["INDEX.HTM", "text/html"],
+    ["a.svg", "image/svg+xml"],
+    ["m.wasm", "application/wasm"],
+    ["f.woff2", "font/woff2"],
+    ["a.png", "image/png"],
+    ["notes.txt", PLAIN],
+    ["x.bin", OCTET],
+    ["no-extension", OCTET],
+  ])("infers a generic upload's type from its name: %s → %s", (name, type) => {
+    for (const stored of [OCTET, "", "   ", "text", "*/*"]) {
+      expect(usercontentType(stored, name)).toBe(type);
+    }
+  });
+
+  it("never echoes a hostile stored value into the header", () => {
+    for (const stored of [
+      "text/plain\r\nX-Evil: 1",
+      "text/plain中",
+      "x".repeat(20000),
+      "text/plain; charset=中",
+      "text/plain; charset=../x\r\nX-Evil: 1",
+    ]) {
+      for (const name of ["a.js", "a.txt", "a.bin"]) {
+        const result = usercontentType(stored, name);
+        expect(result).not.toMatch(/[\r\n]|[^\x20-\x7e]/);
+        expect(() => new Headers().set("content-type", result)).not.toThrow();
+      }
+    }
+  });
+
+  it("leaves servedContentType's answers for the same inputs alone", () => {
+    expect(servedContentType("text/html", "view")).toBe("text/html");
+    expect(servedContentType("text/html", "download")).toBe(PLAIN);
+    expect(servedContentType("text/javascript", "view")).toBe(PLAIN);
+    expect(servedContentType("text/css", "download")).toBe(PLAIN);
+    expect(servedContentType(OCTET, "view")).toBe(OCTET);
   });
 });

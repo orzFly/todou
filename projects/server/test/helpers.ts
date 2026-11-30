@@ -33,6 +33,9 @@ export type ConfigOverrides = {
   workers?: boolean;
   staticDir?: string;
   cliDistDir?: string;
+  publicOrigin?: string;
+  /** Needs `publicOrigin` as well, as loadConfig does. */
+  usercontentOrigin?: string;
   /** Raw TOML prepended to the generated document (auth sections etc.). */
   extraToml?: string;
   /** Point storage at a fake S3 (see fake-s3.ts); backend flips to "s3". */
@@ -86,6 +89,12 @@ export function testConfig(
   }
   if (overrides?.cliDistDir) {
     http.push(`cli_dist_dir = '${overrides.cliDistDir}'`);
+  }
+  if (overrides?.publicOrigin) {
+    http.push(`public_origin = '${overrides.publicOrigin}'`);
+  }
+  if (overrides?.usercontentOrigin) {
+    http.push(`usercontent_origin = '${overrides.usercontentOrigin}'`);
   }
   if (http.length > 0) {
     lines.unshift("[http]", ...http);

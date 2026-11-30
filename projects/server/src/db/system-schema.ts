@@ -586,3 +586,43 @@ export const blobReaps = pgTable(
     index("blob_reaps_project_id_idx").on(t.projectId),
   ],
 );
+
+// A frame's way onto the user content site (T-873). A row starts as a
+// one-time ticket, minted by `/view` for one reader and one card, and
+// becomes that card's session once the site trades the ticket for its
+// cookie. Only hashes are kept, as for `sessions` and `tokens`.
+//
+// The credential columns record what authenticated the `/view` request, in
+// `StreamCredential`'s terms, so that every request on the site can ask
+// whether it would still authenticate: logging out of todou ends the
+// session there.
+export const usercontentSessions = pgTable(
+  "usercontent_sessions",
+  {
+    id: id(),
+    // Cleared once redeemed, so a ticket works once.
+    ticketHash: text("ticket_hash"),
+    // Null until the ticket is redeemed.
+    tokenHash: text("token_hash"),
+    userId: bigint("user_id", { mode: "number" })
+      .notNull()
+      .references(() => users.id),
+    projectId: bigint("project_id", { mode: "number" }).notNull(),
+    issueNumber: integer("issue_number").notNull(),
+    // Where the redeemed ticket sends the frame: `/` and the encoded name.
+    landingPath: text("landing_path").notNull(),
+    credentialKind: text("credential_kind", {
+      enum: ["pat", "session", "identity"],
+    }).notNull(),
+    credentialHash: text("credential_hash"),
+    actingAs: boolean("acting_as").notNull().default(false),
+    createdAt: createdAt(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    uniqueIndex("usercontent_sessions_ticket_hash_idx").on(t.ticketHash),
+    uniqueIndex("usercontent_sessions_token_hash_idx").on(t.tokenHash),
+    // Every mint sweeps the expired rows first, as cli_auth_requests does.
+    index("usercontent_sessions_expires_at_idx").on(t.expiresAt),
+  ],
+);
