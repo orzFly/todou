@@ -3,11 +3,14 @@ import {
   type CompletionContext,
   type CompletionResult,
   type CompletionSource,
+  closeCompletion,
+  completionStatus,
+  selectedCompletion,
   startCompletion,
 } from "@codemirror/autocomplete";
 import { syntaxTree } from "@codemirror/language";
-import type { Extension } from "@codemirror/state";
-import { EditorView } from "@codemirror/view";
+import { type Extension, Prec } from "@codemirror/state";
+import { EditorView, keymap } from "@codemirror/view";
 import { inCodeContext } from "@orz/ui-codemirror/extensions/code-context";
 import { completionWith } from "@orz/ui-codemirror/extensions/completion";
 import { applyWithSpace } from "@orz/ui-codemirror/extensions/completion-space";
@@ -235,6 +238,33 @@ const todouIconTheme = EditorView.theme({
 });
 
 /**
+ * The project panel opens on a bare word, so a sentence that ends in one
+ * (`…and the mirror`) has a panel open when Enter comes: Enter there is the
+ * end of the line, and only Tab or a click takes the project. Every other
+ * panel, one a `#`, a prefix or a slug opened, still takes its row on Enter.
+ *
+ * Ahead of `completionWith`, whose keymap is at the same precedence: the one
+ * that comes first runs first. With the panel closed, the key goes on to the
+ * editor's own Enter.
+ */
+const projectPanelEnter = Prec.highest(
+  keymap.of([
+    {
+      key: "Enter",
+      run: (view) => {
+        if (
+          completionStatus(view.state) === "active" &&
+          selectedCompletion(view.state)?.type === "project-ref"
+        ) {
+          closeCompletion(view);
+        }
+        return false;
+      },
+    },
+  ]),
+);
+
+/**
  * The completion panel of a todou editor: orz's `completionWith` over
  * `sources`, with a person, a project, a status and a label drawn as the
  * rest of the app draws them. One per surface: a second would install a
@@ -249,6 +279,7 @@ export function editorCompletion(
   queryClient?: QueryClient,
 ): Extension {
   return [
+    projectPanelEnter,
     completionWith(sources, {
       optionClass: (completion) =>
         userOptionClass(completion) ||
