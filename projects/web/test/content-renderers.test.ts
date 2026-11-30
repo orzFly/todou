@@ -3,7 +3,11 @@ import {
   type Placement,
   TEXT_PREVIEW_HARD_MAX_BYTES,
 } from "@orz/ui-content";
-import { type FileSource, useCanPreview } from "@orz/ui-content/attachment";
+import {
+  type FileSource,
+  htmlContent,
+  useCanPreview,
+} from "@orz/ui-content/attachment";
 import { renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { CONTENT_RENDERERS } from "../src/lib/content-renderers.ts";
@@ -115,6 +119,25 @@ describe("CONTENT_RENDERERS", () => {
     expect(drawnBy(file("notes.txt", "text/plain"), "viewer")).toEqual([
       "code",
     ]);
+  });
+
+  it("draws an HTML file in the viewer as the frame did before T-873", () => {
+    const page = file("page.html", "text/html");
+    const plain = htmlContent();
+    expect(drawnBy(page, "viewer")).toEqual([plain.name]);
+    const ours = CONTENT_RENDERERS.find((r) => r.name === plain.name);
+    for (const [source, placement] of [
+      [page, "viewer"],
+      [page, "document"],
+      [file("page.htm", "application/octet-stream"), "viewer"],
+      [file("data.json", "application/json"), "viewer"],
+      [fence("html"), "document"],
+    ] as const) {
+      expect(ours?.accepts(source, placement)).toBe(
+        plain.accepts(source, placement),
+      );
+    }
+    expect(ours?.display).toBe(plain.display);
   });
 
   it.each<Placement>(["viewer", "document"])(

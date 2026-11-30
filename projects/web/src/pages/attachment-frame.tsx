@@ -4,7 +4,7 @@ import { EmptyState } from "@orz/ui/components/empty-state";
 import { LoadFailure } from "@orz/ui/components/load-failure";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
-import { type AttachmentDetail, formatRef } from "@todou/shared";
+import { type AttachmentDetail, formatRef, MovedError } from "@todou/shared";
 import {
   DownloadIcon,
   FileIcon,
@@ -12,9 +12,9 @@ import {
   TriangleAlertIcon,
 } from "lucide-react";
 import { useEffect } from "react";
-import { attachmentQuery } from "@/api/attachments.ts";
+import { attachmentQuery, attachmentsQuery } from "@/api/attachments.ts";
 import { issueQuery } from "@/api/issues.ts";
-import { projectQuery } from "@/api/queries.ts";
+import { projectQuery, versionQuery } from "@/api/queries.ts";
 import { useRefPrefix } from "@/api/references.ts";
 import { PagePending } from "@/components/page-skeleton.tsx";
 import { IssueTitle } from "@/components/shared/issue-title.tsx";
@@ -23,16 +23,17 @@ import {
   viewHrefFromDownload,
 } from "@/lib/attachment-refs.ts";
 import { statusOf } from "@/lib/http-status.ts";
+import { frameSandbox } from "@/lib/usercontent.ts";
+import { namesAttachment } from "@/lib/viewer-history.ts";
 
 /**
  * Where the server sends a browser that opens an HTML, XML or SVG file's
  * `/view` as a page of its own (T-652): the file framed under a bar todou
  * draws, so a page made to look like todou's cannot pass for it.
  *
- * The frame is the embedding every todou page uses for these files: only
- * `allow-scripts`, so the file runs in an opaque origin, and can neither
- * navigate this page nor open windows or dialogs; without `allowfullscreen`
- * it cannot cover the bar either.
+ * The frame is the embedding every todou page uses for these files, its
+ * sandbox from `frameSandbox`: it can never navigate this page or open
+ * windows, and without `allowfullscreen` it cannot cover the bar either.
  */
 export function AttachmentFramePage() {
   const { slug, id } = useParams({
@@ -65,22 +66,96 @@ export function AttachmentFramePage() {
   const status = statusOf(attachment.error);
   if (!valid || status === 404 || status === 410) return <MissingFile />;
   if (attachment.data === undefined && attachment.isError) {
-    return (
-      <LoadFailure
-        orientation="vertical"
-        icon={FileIcon}
-        message="Couldn't load this file"
-        detail={attachment.error?.message}
-        onRetry={() => attachment.refetch()}
-        retrying={attachment.isFetching}
-        className="p-4 pt-10"
-      />
-    );
+    return <FileLoadFailure query={attachment} />;
   }
   // Nothing framed before the answer: the frame would show whatever the
   // address returned, an error's JSON included.
   if (attachment.data === undefined || moved !== null) return <PagePending />;
   return <FramedFile slug={slug} attachment={attachment.data} />;
+}
+
+/**
+ * Where the user content site sends a tab that opened one of a card's files
+ * by its name (T-873): the name is found on the card, and this address gives
+ * way to the file's shell page above. The site cannot look the name up
+ * itself — the tab carries no cookie there — and must not, or a stranger
+ * could ask it which names a card holds.
+ */
+export function AttachmentByNamePage() {
+  const { slug, number, name } = useParams({
+    from: "/authed/projects/$slug/issues/$number/attachments/$name",
+  });
+  const issueNumber = Number(number);
+  const valid = Number.isInteger(issueNumber) && issueNumber > 0;
+  const list = useQuery({
+    ...attachmentsQuery(slug, issueNumber),
+    enabled: valid,
+    // A card that moved is an answer to follow, not a failure to retry.
+    retry: (count, error) => {
+      if (error instanceof MovedError) return false;
+      const status = statusOf(error);
+      return (status === undefined || status >= 500) && count < 2;
+    },
+  });
+  const navigate = useNavigate();
+
+  const file = list.data?.find((item) => namesAttachment(name, item.filename));
+  const ref = file === undefined ? null : parseAttachmentHref(file.url);
+  // The list spells its addresses as it was asked: by the project's id when
+  // the site sent the tab here by id.
+  const fileSlug = ref?.project.kind === "slug" ? ref.project.slug : slug;
+  const fileId = ref?.id;
+  const card = list.error instanceof MovedError ? list.error.movedTo : null;
+  const cardSlug = card?.slug;
+  const cardNumber = card?.number;
+  useEffect(() => {
+    // `replace` both ways: this address only ever stands in for another.
+    if (fileId !== undefined) {
+      navigate({
+        to: "/projects/$slug/attachments/$id",
+        params: { slug: fileSlug, id: String(fileId) },
+        replace: true,
+      });
+    } else if (cardSlug !== undefined && cardNumber !== undefined) {
+      navigate({
+        to: "/projects/$slug/issues/$number/attachments/$name",
+        params: { slug: cardSlug, number: String(cardNumber), name },
+        replace: true,
+      });
+    }
+  }, [fileSlug, fileId, cardSlug, cardNumber, name, navigate]);
+
+  const status = statusOf(list.error);
+  if (
+    !valid ||
+    status === 404 ||
+    status === 410 ||
+    (list.data !== undefined && file === undefined)
+  ) {
+    return <MissingFile />;
+  }
+  if (list.data === undefined && list.isError && card === null) {
+    return <FileLoadFailure query={list} />;
+  }
+  return <PagePending />;
+}
+
+function FileLoadFailure({
+  query,
+}: {
+  query: { error: Error | null; isFetching: boolean; refetch: () => unknown };
+}) {
+  return (
+    <LoadFailure
+      orientation="vertical"
+      icon={FileIcon}
+      message="Couldn't load this file"
+      detail={query.error?.message}
+      onRetry={() => query.refetch()}
+      retrying={query.isFetching}
+      className="p-4 pt-10"
+    />
+  );
 }
 
 /** Where the answer says the file lives, when that is not where it was asked. */
@@ -121,6 +196,8 @@ function FramedFile({
     enabled: issueNumber !== null,
   });
   const prefix = useRefPrefix(slug);
+  const version = useQuery(versionQuery);
+  const src = viewHrefFromDownload(attachment.url);
   return (
     <>
       {/* Below `sm` the path takes the first line whole and the sentence
@@ -191,12 +268,20 @@ function FramedFile({
         </Button>
       </header>
       <main className="flex min-h-0 flex-1">
-        <iframe
-          src={viewHrefFromDownload(attachment.url)}
-          sandbox="allow-scripts"
-          title={attachment.filename}
-          className="block min-h-0 w-full flex-1 border-0 bg-white"
-        />
+        {/* Not before the deployment says whether it has a user content
+        site: framed under `allow-scripts` and then sent there, the page
+        would run on an opaque origin and be refused every file it loads. */}
+        {!version.isPending && (
+          <iframe
+            src={src}
+            sandbox={frameSandbox(
+              src,
+              version.data?.usercontent_origin !== undefined,
+            )}
+            title={attachment.filename}
+            className="block min-h-0 w-full flex-1 border-0 bg-white"
+          />
+        )}
       </main>
     </>
   );

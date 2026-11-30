@@ -10,7 +10,7 @@ import {
 } from "@testing-library/react";
 import type { Attachment } from "@todou/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { api } from "../src/api/queries.ts";
+import { api, versionQuery } from "../src/api/queries.ts";
 import {
   type StagedFiles,
   StagedFileTray,
@@ -408,7 +408,7 @@ describe("one file placed in several spots", () => {
  * `mountStaging` inside the content registry the app mounts at its root,
  * which is what the tray's viewer draws a file with.
  */
-function mountStagingInApp(): MountedStaging {
+function mountStagingInApp(client = testQueryClient()): MountedStaging {
   let latest: StagedFiles | null = null;
   function Harness() {
     const staging = useStagedFiles();
@@ -420,7 +420,7 @@ function mountStagingInApp(): MountedStaging {
       </>
     );
   }
-  const view = renderWithClient(<Harness />);
+  const view = renderWithClient(<Harness />, client);
   const root = view.container;
   return {
     root,
@@ -432,6 +432,31 @@ function mountStagingInApp(): MountedStaging {
 }
 
 describe("the tray opens what the viewer can show", () => {
+  it("frames a staged HTML file opaque even with a user content site (T-873)", async () => {
+    // A staged file's object URL is on todou's own origin: with the site's
+    // tokens it would run as todou.
+    const client = testQueryClient();
+    client.setQueryData(versionQuery.queryKey, {
+      version: "test",
+      usercontent_origin: "https://uc.test",
+    });
+    const mounted = mountStagingInApp(client);
+    act(() => {
+      mounted
+        .hook()
+        .stage([new File(["<p>hi</p>"], "page.html", { type: "text/html" })]);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "view page.html" }));
+    const dialog = await screen.findByRole("dialog");
+    const frame = await waitFor(() => {
+      const found = dialog.querySelector("iframe");
+      expect(found).not.toBeNull();
+      return found as HTMLIFrameElement;
+    });
+    expect(frame.getAttribute("src")).toMatch(/^blob:/);
+    expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
+  });
+
   it("opens an image thumbnail on its own object URL", async () => {
     const mounted = mountStagingInApp();
     pasteFiles(mounted, image("shot.png"));

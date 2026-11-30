@@ -12,6 +12,7 @@ const ctx = {
   user: { name: "Alice Example", login: "alice" },
   userRef: "alice",
   filename: "login.html",
+  attachmentName: "login.html",
 };
 
 /** Routes that can be the last match: they draw a page and nest none. */
@@ -50,6 +51,19 @@ describe("document title", () => {
       "login.html · Website",
     );
     expect(titleFor(page, { ...ctx, filename: undefined })).toBeUndefined();
+  });
+
+  it("titles a card's file by name as the shell page it gives way to (T-873)", () => {
+    const page = "/authed/projects/$slug/issues/$number/attachments/$name";
+    expect(titleFor(page, { ...ctx, projectName: "Website" })).toBe(
+      titleFor("/authed/projects/$slug/attachments/$id", {
+        ...ctx,
+        projectName: "Website",
+      }),
+    );
+    expect(titleFor(page, { ...ctx, projectName: "Website" })).toBe(
+      "login.html · Website",
+    );
   });
 
   it("names the access request page by its heading (T-808)", () => {
