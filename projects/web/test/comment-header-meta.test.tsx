@@ -8,9 +8,9 @@ import {
   Outlet,
   RouterProvider,
 } from "@tanstack/react-router";
-import { fireEvent, render, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import type { SpecCommentItem, TimelineComment } from "@todou/shared";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CommentHoverCard } from "../src/components/shared/comment-hover-card.tsx";
 import { SpecAnnotationHoverCard } from "../src/components/shared/spec-annotation-hover-card.tsx";
 import {
@@ -466,5 +466,192 @@ describe("a comment header's narrow-screen shape (T-445, T-696)", () => {
     });
     // The file row is this card's own, under the header rather than in it.
     expectSplitHeader(headerRowOf(content), { identity: ["Alice"] });
+  });
+});
+
+/**
+ * A comment reference's own chip only names the author; the preview is where
+ * a reader sees whether an agent wrote it, under which harness and model
+ * (T-871). It draws the timeline header's pill, so both are read the same way.
+ */
+describe("a comment preview's agent pill (T-871)", () => {
+  const hoverOpen = async (trigger: HTMLElement) => {
+    trigger.dispatchEvent(
+      new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }),
+    );
+    return waitFor(() => {
+      const el = document.querySelector("[data-slot='hover-card-content']");
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
+    });
+  };
+
+  const triggerIn = (root: HTMLElement) =>
+    waitFor(() => {
+      const el = root.querySelector("[data-slot='hover-card-trigger']");
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
+    });
+
+  const openPreview = async (comment: TimelineComment) => {
+    const view = renderWithProviders(
+      <CommentHoverCard slug="elsewhere" issueNumber={99} comment={comment}>
+        <a href={`/projects/elsewhere/issues/99#comment-${comment.id}`}>
+          preview
+        </a>
+      </CommentHoverCard>,
+    );
+    return hoverOpen(await triggerIn(view.container));
+  };
+
+  /** The pill, checked to sit in the identity group right after the author. */
+  const pillOf = (root: ParentNode) => {
+    const pills = root.querySelectorAll<HTMLElement>(
+      "[data-testid='agent-context-badge']",
+    );
+    expect(pills).toHaveLength(1);
+    const pill = pills[0] as HTMLElement;
+    const author = pill.previousElementSibling;
+    expect(
+      author?.matches("a[href^='/users/']") ||
+        author?.querySelector("a[href^='/users/']") != null,
+      "the pill does not follow the author",
+    ).toBe(true);
+    return pill;
+  };
+
+  it("draws a session's pill as the copy button, harness mark and model", async () => {
+    const content = await openPreview(
+      commentOf(12, {
+        agent_context: {
+          agent: "claude-code",
+          model: "claude-opus-5-5",
+          session_id: "sess-123",
+        },
+      }),
+    );
+    const pill = pillOf(headerRowOf(content));
+    expect(pill.tagName).toBe("BUTTON");
+    expect(
+      pill.querySelector("[data-testid='harness-icon-claude-code']"),
+    ).not.toBeNull();
+    expect(pill.textContent).toBe("claude-opus-5-5");
+  });
+
+  it("draws a pill without a session as plain, falling back to the harness name", async () => {
+    const withModel = await openPreview(
+      commentOf(12, {
+        agent_context: { agent: "codex", model: "gpt-5.3-codex" },
+      }),
+    );
+    const pill = pillOf(headerRowOf(withModel));
+    expect(pill.tagName).not.toBe("BUTTON");
+    expect(pill.querySelector("button")).toBeNull();
+    expect(
+      pill.querySelector("[data-testid='harness-icon-codex']"),
+    ).not.toBeNull();
+    expect(pill.textContent).toBe("gpt-5.3-codex");
+    cleanup();
+
+    const bare = await openPreview(
+      commentOf(13, { agent_context: { agent: "codex" } }),
+    );
+    expect(pillOf(headerRowOf(bare)).textContent).toBe("codex");
+  });
+
+  it("marks a harness it does not know with the robot", async () => {
+    const content = await openPreview(
+      commentOf(12, {
+        agent_context: { agent: "my-harness", model: "m-1" },
+      }),
+    );
+    const pill = pillOf(headerRowOf(content));
+    expect(
+      pill.querySelector("[data-testid='harness-icon-unknown']"),
+    ).not.toBeNull();
+    expect(pill.textContent).toBe("m-1");
+  });
+
+  it("draws no pill for a comment with no agent context", async () => {
+    for (const writer of [
+      author,
+      { ...author, id: 3, login: "import-job", kind: "machine" as const },
+    ]) {
+      const content = await openPreview(commentOf(12, { author: writer }));
+      expect(headerRowOf(content).textContent).toContain(writer.display_name);
+      expect(
+        content.querySelector("[data-testid='agent-context-badge']"),
+      ).toBeNull();
+      cleanup();
+    }
+  });
+
+  it("draws the same pill the comment's own header does", async () => {
+    const comment = commentOf(12, {
+      agent_context: {
+        agent: "claude-code",
+        model: "claude-opus-5-5",
+        session_id: "sess-123",
+      },
+    });
+    const item = renderWithProviders(
+      <CommentItem slug="elsewhere" issueNumber={99} comment={comment} />,
+    );
+    const inHeader = pillOf(await waitFor(() => headerRowOf(item.container)));
+    const inPreview = pillOf(headerRowOf(await openPreview(comment)));
+    // Radix takes everything inside a hover card out of the tab order, the
+    // author and `#comment-N` links included: the card has no keyboard path.
+    expect(inPreview.getAttribute("tabindex")).toBe("-1");
+    const untabbed = inPreview.cloneNode(true) as HTMLElement;
+    untabbed.removeAttribute("tabindex");
+    expect(untabbed.outerHTML).toBe(inHeader.outerHTML);
+  });
+
+  it("keeps the narrow-screen shape with the pill in the author's group", async () => {
+    const content = await openPreview(
+      commentOf(12, {
+        agent_context: { agent: "codex", model: "gpt-6-astra" },
+      }),
+    );
+    expectSplitHeader(headerRowOf(content), {
+      identity: ["Alice", "gpt-6-astra"],
+    });
+    pillOf(headerRowOf(content));
+  });
+
+  it("copies the resume command on click without reaching the paragraph", async () => {
+    const original = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    try {
+      const paragraphClick = vi.fn();
+      const comment = commentOf(12, {
+        agent_context: { agent: "claude-code", session_id: "sess-123" },
+      });
+      const view = renderWithProviders(
+        // biome-ignore lint/a11y/useKeyWithClickEvents: stand-in for the paragraph or event row the link sits in
+        // biome-ignore lint/a11y/noStaticElementInteractions: same stand-in
+        <div onClick={paragraphClick}>
+          <CommentHoverCard slug="elsewhere" issueNumber={99} comment={comment}>
+            <a href="/projects/elsewhere/issues/99#comment-12">preview</a>
+          </CommentHoverCard>
+        </div>,
+      );
+      const content = await hoverOpen(await triggerIn(view.container));
+      // Portalled out of the paragraph, but React still bubbles a click up
+      // to it unless the pill stops it.
+      expect(view.container.contains(content)).toBe(false);
+      fireEvent.click(pillOf(content));
+      expect(writeText).toHaveBeenCalledExactlyOnceWith(
+        "claude --resume sess-123",
+      );
+      expect(paragraphClick).not.toHaveBeenCalled();
+    } finally {
+      if (original) Object.defineProperty(navigator, "clipboard", original);
+      else Reflect.deleteProperty(navigator, "clipboard");
+    }
   });
 });

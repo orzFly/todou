@@ -6,6 +6,7 @@ import {
 } from "@orz/ui/components/hover-card";
 import { isHidden, type TimelineComment } from "@todou/shared";
 import type { ReactNode } from "react";
+import { AgentContextBadge } from "@/components/shared/agent-badge.tsx";
 import {
   COMMENT_HEADER_ROW,
   COMMENT_SURFACE,
@@ -47,6 +48,10 @@ export function CommentHoverCard({
             <CommentHeaderLine>
               <CommentHeaderIdentity>
                 <UserChip user={comment.author} />
+                <AgentContextBadge
+                  context={comment.agent_context}
+                  className="self-center"
+                />
               </CommentHeaderIdentity>
               <CommentHeaderMeta
                 className="ml-auto"

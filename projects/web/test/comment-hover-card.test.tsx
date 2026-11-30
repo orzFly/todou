@@ -632,3 +632,86 @@ describe("referenced-by rows carry the issue preview (T-408)", () => {
     expect(card.textContent).toContain("Target");
   });
 });
+
+/**
+ * The chip names the author and nothing more; the preview it opens carries
+ * the timeline header's pill (T-871), whichever of the two places the
+ * reference sits in.
+ */
+describe("a comment preview carries the agent pill (T-871)", () => {
+  const byAgent: TimelineComment = {
+    ...commentOf(42, BODY),
+    agent_context: {
+      agent: "claude-code",
+      model: "claude-opus-5-5",
+      session_id: "sess-123",
+    },
+  };
+
+  const expectPill = (card: HTMLElement) => {
+    const header = card.firstElementChild as HTMLElement;
+    const pills = header.querySelectorAll(
+      "[data-testid='agent-context-badge']",
+    );
+    expect(pills).toHaveLength(1);
+    expect(
+      pills[0]?.querySelector("[data-testid='harness-icon-claude-code']"),
+    ).not.toBeNull();
+    expect(pills[0]?.textContent).toBe("claude-opus-5-5");
+  };
+
+  const expectBareChip = (trigger: HTMLElement) => {
+    expectCommentIdentity(trigger);
+    expect(
+      trigger.querySelector(
+        "[data-testid='agent-context-badge'], [data-testid^='harness-icon-']",
+      ),
+    ).toBeNull();
+  };
+
+  it("on a reference in a body", async () => {
+    const view = renderWithProviders(
+      <MarkdownView slug="todou">
+        {"see [T-7#comment-42](/projects/todou/issues/7#comment-42)"}
+      </MarkdownView>,
+      seeded(byAgent),
+    );
+    const trigger = await waitFor(() => {
+      const el = view.container.querySelector("a[data-comment-link='42']");
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
+    });
+    expectBareChip(trigger);
+    hover(trigger);
+    expectPill(await opened());
+  });
+
+  it("on a timeline event row's reference", async () => {
+    const event: TimelineEvent = {
+      type: "event",
+      id: 1,
+      event_type: "referenced",
+      actor: author,
+      agent_context: null,
+      payload: {
+        by_project: "todou",
+        by_project_id: 1,
+        by_issue: 7,
+        by_comment: 42,
+      },
+      created_at: "2026-08-12T00:00:00Z",
+    };
+    const view = renderWithProviders(
+      <EventRow event={event} slug="todou" />,
+      seeded(byAgent),
+    );
+    const trigger = await waitFor(() => {
+      const el = view.container.querySelector("a[data-comment-link='42']");
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
+    });
+    expectBareChip(trigger);
+    hover(trigger);
+    expectPill(await opened());
+  });
+});
