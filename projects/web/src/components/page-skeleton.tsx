@@ -1,5 +1,11 @@
 import { cn } from "@orz/ui";
-import { Card, CardContent, ModuleGrid } from "@orz/ui/components/card";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardHeader,
+  ModuleGrid,
+} from "@orz/ui/components/card";
 import { Frame } from "@orz/ui/components/frame";
 import { List, ListItem } from "@orz/ui/components/list";
 import { Separator } from "@orz/ui/components/separator";
@@ -687,6 +693,48 @@ function BoardSkeleton() {
         ))}
       </div>
     </div>
+  );
+}
+
+const ACTIVITY_LEGEND = ["l0", "l1", "l2", "l3", "l4"];
+
+/**
+ * The activity calendar's card while its code or its first answer is on the
+ * way: the header with its title and Clear selection, the grid's block and
+ * the legend's row, each as tall as the real one at 1280px, so the cards
+ * below do not move when it lands. The grid's square cells make its height
+ * follow its width, so `column` is the user page's narrower one. The header
+ * holds no button, so it takes the touch height the real one gets from Clear
+ * selection by hand.
+ */
+export function ActivityCalendarSkeleton({
+  column = false,
+  className,
+}: {
+  column?: boolean;
+  className?: string;
+}) {
+  return (
+    <Card
+      aria-hidden
+      data-testid="activity-calendar-skeleton"
+      className={cn("w-full", className)}
+    >
+      <CardHeader className="touch:min-h-touch">
+        <Skeleton className="h-4 w-16" />
+        <CardAction>
+          <Skeleton className="h-control-sm w-28" />
+        </CardAction>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <Skeleton className={cn("w-full", column ? "h-34" : "h-41")} />
+        <div className="flex h-4.5 items-center gap-3">
+          {ACTIVITY_LEGEND.map((id) => (
+            <Skeleton key={id} className="h-3 w-8" />
+          ))}
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 

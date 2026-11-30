@@ -281,6 +281,7 @@ export function ActivityCalendarSection(props: ActivityCalendarSectionProps) {
         <ActivityCardList
           selection={response?.selection ?? null}
           timezone={response?.timezone ?? props.timezone}
+          today={today}
           loading={loading}
           loadingMore={
             continuation.isPending && continuationCurrent && !loading

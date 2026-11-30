@@ -592,12 +592,12 @@ describe("Insights page", () => {
       }),
     );
     const dates = screen.getByRole("group", {
-      name: "Activity dates 2025-09-22 to 2026-09-18",
+      name: "Activity dates Sep 22, 2025 to Sep 18",
     });
     // The rolling window is 52 columns ending at today, not a calendar year.
     expect(within(dates).getAllByRole("button")).toHaveLength(362);
     expect(
-      within(dates).getByRole("button", { name: /2026-09-17: Not applicable/ }),
+      within(dates).getByRole("button", { name: /Sep 17: Not applicable/ }),
     ).toHaveProperty("disabled", true);
     // The window stops at today, so no future cell is drawn at all.
     expect(within(dates).queryByRole("button", { name: /Future date/ })).toBe(
@@ -632,7 +632,7 @@ describe("Insights page", () => {
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC";
     expect(
       screen
-        .getByRole("button", { name: /2026-09-17: 1 active card/ })
+        .getByRole("button", { name: /Sep 17: 1 active card/ })
         .getAttribute("aria-pressed"),
     ).toBe("true");
     expect(view.calendarRequest.mock.calls.map(([query]) => query.day)).toEqual(
@@ -826,7 +826,7 @@ describe("Insights page", () => {
         new URLSearchParams(view.router.state.location.searchStr).get("tz"),
       ).toBe("Pacific/Honolulu");
       const date = screen.getByRole("button", {
-        name: /2026-09-18: 1 active card/,
+        name: /Sep 18: 1 active card/,
       });
       if (action === "Enter") fireEvent.keyDown(date, { key: "Enter" });
       else fireEvent.click(date);
@@ -875,7 +875,7 @@ describe("Insights page", () => {
       grain: "6h",
     };
     fireEvent.click(
-      screen.getByRole("button", { name: /2026-09-18: 1 active card/ }),
+      screen.getByRole("button", { name: /Sep 18: 1 active card/ }),
     );
     await screen.findByText("Activity on 2026-09-18");
     expect(view.router.state.location.search).toEqual({
@@ -883,7 +883,7 @@ describe("Insights page", () => {
       activity_day: "2026-09-18",
     });
     fireEvent.click(
-      screen.getByRole("button", { name: /2026-09-17: 1 active card/ }),
+      screen.getByRole("button", { name: /Sep 17: 1 active card/ }),
     );
     await screen.findByText("Activity on 2026-09-17");
     expect(view.router.state.location.search).toEqual({
@@ -1078,7 +1078,7 @@ describe("Insights page", () => {
       "Choose a valid custom range",
     );
     fireEvent.click(
-      screen.getByRole("button", { name: /2026-09-18: 1 active card/ }),
+      screen.getByRole("button", { name: /Sep 18: 1 active card/ }),
     );
     await screen.findByText("Activity on 2026-09-18");
     expect(view.router.state.location.search).toEqual({

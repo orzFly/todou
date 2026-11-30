@@ -12,6 +12,7 @@ import {
 } from "@/components/issue/issue-row.tsx";
 import { GroupCount } from "@/components/shared/group-count.tsx";
 import { GroupHeader } from "@/components/shared/group-header.tsx";
+import { activityDateLabel } from "@/lib/activity-calendar-search.ts";
 
 /**
  * Placeholder rows for a day whose cards are still on the wire. Heights, not
@@ -35,6 +36,8 @@ export interface ActivityCardListProps {
   selection: ActivitySelection | null;
   /** Valid IANA timezone from the calendar response, used for every last-active timestamp. */
   timezone: string;
+  /** The calendar's YYYY-MM-DD today, against which a date leaves its year out. */
+  today: string;
   /** Initial fetch or refresh. Existing cards stay mounted and actions are disabled. */
   loading?: boolean;
   /** Next-page request. Existing cards stay mounted and actions are disabled. */
@@ -51,6 +54,7 @@ export interface ActivityCardListProps {
 export function ActivityCardList({
   selection,
   timezone,
+  today,
   loading = false,
   loadingMore = false,
   error = null,
@@ -123,13 +127,15 @@ export function ActivityCardList({
       {selection && (
         <section className="min-w-0 max-w-full overflow-hidden rounded-lg border">
           <GroupHeader as="header" className="border-b">
-            <h3 className="min-w-0 font-medium">{selection.date}</h3>
+            <h3 className="min-w-0 font-medium">
+              {activityDateLabel(selection.date, today)}
+            </h3>
             <GroupCount count={selection.total} />
           </GroupHeader>
           {selection.items.length === 0 ? (
             !busy && (
               <p className="px-3.5 py-2.5 text-sm text-muted-foreground">
-                No active cards on {selection.date}.
+                No active cards on {activityDateLabel(selection.date, today)}.
               </p>
             )
           ) : (

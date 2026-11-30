@@ -93,11 +93,11 @@ describe("ActivityCalendar state identity", () => {
       onDayChange,
     );
     for (const [label, enabled] of [
-      ["2024-01-01: 1 active card", true],
-      ["2024-01-02: 3 active cards", true],
-      ["2024-01-03: Future date", false],
-      ["2024-01-04: Not applicable", false],
-      ["2024-01-05: No data", false],
+      ["Jan 1: 1 active card", true],
+      ["Jan 2: 3 active cards", true],
+      ["Jan 3: Future date", false],
+      ["Jan 4: Not applicable", false],
+      ["Jan 5: No data", false],
     ] as const) {
       const tile = screen.getByRole<HTMLButtonElement>("button", {
         name: label,
@@ -118,7 +118,7 @@ describe("ActivityCalendar state identity", () => {
       );
       // Restoring the old final `: "Not applicable"` breaks this accessible label.
       const tile = screen.getByRole<HTMLButtonElement>("button", {
-        name: "2024-01-01: Unknown activity state",
+        name: "Jan 1: Unknown activity state",
       });
       expect(tile.disabled).toBe(true);
       expect(tile.dataset.level).toBeUndefined();
@@ -127,7 +127,7 @@ describe("ActivityCalendar state identity", () => {
       expect(onDayChange).not.toHaveBeenCalled();
       fireEvent.pointerEnter(tile.parentElement as HTMLElement);
       expect(screen.getByRole("tooltip").textContent).toBe(
-        "2024-01-01: Unknown activity state",
+        "Jan 1: Unknown activity state",
       );
       expect(tile.getAttribute("aria-label")).not.toContain("Not applicable");
     },

@@ -1,6 +1,7 @@
 import type { ActivityCalendarResponse } from "@todou/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  activityDateLabel,
   activityDateSearchParams,
   activityToday,
   browserActivityTimezone,
@@ -273,6 +274,32 @@ function spanOf(window: { from: string; to: string }): number {
     86_400_000
   );
 }
+
+// Run this file again under TZ=Pacific/Kiritimati (UTC+14) and
+// TZ=Pacific/Pago_Pago (UTC-11): a date read or written on the reader's clock
+// lands on another day in one of them.
+describe("activity date label", () => {
+  it("writes a date of today's year without the year", () => {
+    expect(activityDateLabel("2026-11-17", "2026-11-29", "en-US")).toBe(
+      "Nov 17",
+    );
+    expect(activityDateLabel("2026-01-01", "2026-12-31", "en-US")).toBe(
+      "Jan 1",
+    );
+    expect(activityDateLabel("2026-12-31", "2026-01-01", "en-US")).toBe(
+      "Dec 31",
+    );
+  });
+
+  it("writes the year outside today's, by the calendar's today rather than the clock", () => {
+    expect(activityDateLabel("2025-11-17", "2026-11-29", "en-US")).toBe(
+      "Nov 17, 2025",
+    );
+    expect(activityDateLabel("2025-12-31", "2026-01-01", "en-US")).toBe(
+      "Dec 31, 2025",
+    );
+  });
+});
 
 describe("activity calendar windows", () => {
   it.each([

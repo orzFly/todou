@@ -129,6 +129,7 @@ function mount(
   const initial: ActivityCardListProps = {
     selection,
     timezone: "UTC",
+    today: "2026-09-19",
     onLoadMore: vi.fn(),
     onRetry: vi.fn(),
     ...overrides,
@@ -207,6 +208,7 @@ describe("ActivityCalendar and ActivityCardList shared selection", () => {
           <ActivityCardList
             selection={current}
             timezone="UTC"
+            today="2026-09-19"
             onLoadMore={vi.fn()}
             onRetry={vi.fn()}
           />
@@ -215,14 +217,14 @@ describe("ActivityCalendar and ActivityCardList shared selection", () => {
     }
     const view = renderWithProviders(<Combined />);
     const tile = await view.findByRole("button", {
-      name: "2026-07-02: 3 active cards",
+      name: "Jul 2: 3 active cards",
     });
     expect(tile.getAttribute("aria-pressed")).toBe("true");
     // Every active day here has the same count, so there is one level to show
     // and it is the darkest one.
     expect(tile.getAttribute("data-level")).toBe("1");
-    expect(tile.className).toContain("bg-primary");
-    expect(tile.className).not.toContain("bg-primary/");
+    expect(tile.className).toContain("bg-chart-1");
+    expect(tile.className).not.toContain("bg-chart-1/");
     const list = within(
       view.getByRole("region", { name: "Selected day activity" }),
     );
@@ -242,7 +244,7 @@ describe("ActivityCalendar and ActivityCardList shared selection", () => {
     expect(reordered[0]).toBe(links[1]);
     expect(reordered[1]).toBe(links[2]);
     expect(reordered[2]).toBe(links[0]);
-    expect(tile.getAttribute("aria-label")).toBe("2026-07-02: 3 active cards");
+    expect(tile.getAttribute("aria-label")).toBe("Jul 2: 3 active cards");
     expect(
       view.queryByText(/annual|year total|history quality|incomplete/i),
     ).toBeNull();
@@ -261,7 +263,7 @@ describe("ActivityCardList cards", () => {
       "Repair the scheduler",
       "Publish the package",
     ]);
-    expect(view.getByRole("heading").textContent).toBe("2026-07-02");
+    expect(view.getByRole("heading").textContent).toBe("Jul 2");
     // The list's group head and count, so a day reads as a group (T-755).
     expect(
       view.getByRole("heading").closest("[data-slot=group-header]"),
@@ -493,7 +495,7 @@ describe("ActivityCardList selection and request states", () => {
     await view.findByText("Select a day.");
     expect(view.queryByRole("heading")).toBeNull();
     expect(view.queryByRole("list")).toBeNull();
-    expect(view.queryByText("No active cards on 2026-07-02.")).toBeNull();
+    expect(view.queryByText("No active cards on Jul 2.")).toBeNull();
     view.update({
       selection: {
         ...selection,
@@ -503,7 +505,7 @@ describe("ActivityCardList selection and request states", () => {
         next_cursor: null,
       },
     });
-    expect(view.getByText("No active cards on 2026-07-02.")).not.toBeNull();
+    expect(view.getByText("No active cards on Jul 2.")).not.toBeNull();
     expect(dayTotal(view)).toBe("0");
     expect(view.queryByText("Select a day.")).toBeNull();
     expect(view.queryByRole("list")).toBeNull();
@@ -518,7 +520,7 @@ describe("ActivityCardList selection and request states", () => {
     );
     expect(view.getByRole("region").getAttribute("aria-busy")).toBe("true");
     expect(view.queryByText("Select a day.")).toBeNull();
-    expect(view.queryByText("No active cards on 2026-07-02.")).toBeNull();
+    expect(view.queryByText("No active cards on Jul 2.")).toBeNull();
     expect(view.queryByRole("list")).toBeNull();
     expect(view.queryByRole("button")).toBeNull();
     expect(onRetry).not.toHaveBeenCalled();
@@ -563,7 +565,7 @@ describe("ActivityCardList selection and request states", () => {
     expect(view.queryByRole("list")).toBeNull();
     expect(view.queryByText("Loading activity…")).toBeNull();
     expect(view.queryByText("Select a day.")).toBeNull();
-    expect(view.queryByText("No active cards on 2026-07-02.")).toBeNull();
+    expect(view.queryByText("No active cards on Jul 2.")).toBeNull();
     expect(onRetry).not.toHaveBeenCalled();
     fireEvent.click(view.getByRole("button", { name: "Retry" }));
     expect(onRetry.mock.calls).toEqual([[]]);
@@ -685,7 +687,7 @@ describe("ActivityCardList pagination", () => {
     expect(view.getByRole("region").getAttribute("aria-busy")).toBe("false");
     expect(view.getAllByRole("link")).toEqual([first, second]);
     expect(dayTotal(view)).toBe("17");
-    expect(view.queryByText("No active cards on 2026-07-02.")).toBeNull();
+    expect(view.queryByText("No active cards on Jul 2.")).toBeNull();
     expect(view.queryByRole("button", { name: "Load more" })).toBeNull();
     const retry = view.getByRole("button", {
       name: "Retry",
@@ -749,6 +751,7 @@ it("announces a refresh without taking a line from the cards", async () => {
     <ActivityCardList
       selection={selection}
       timezone="UTC"
+      today="2026-09-19"
       loading
       onLoadMore={vi.fn()}
       onRetry={vi.fn()}

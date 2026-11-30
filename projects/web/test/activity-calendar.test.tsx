@@ -1,10 +1,11 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ActivityDay, ActivitySelection } from "@todou/shared";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ActivityCalendar,
   type ActivityCalendarProps,
 } from "../src/components/activity-calendar/activity-calendar.tsx";
+import { activityDateLabel } from "../src/lib/activity-calendar-search.ts";
 import type { InsightsLink } from "../src/lib/insights-selection.ts";
 
 /**
@@ -81,10 +82,13 @@ function Outside({ ...rest }: ActivityCalendarProps) {
   );
 }
 
+/** A date's cell, found by its date: its name is written for people ("Jan 10, 2024"). */
 function tile(date: string): HTMLButtonElement {
-  return screen.getByRole("button", {
-    name: new RegExp(`^${date}:`),
-  }) as HTMLButtonElement;
+  const cell = document.querySelector<HTMLButtonElement>(
+    `button[data-date="${date}"]`,
+  );
+  if (!cell) throw new Error(`no cell for ${date}`);
+  return cell;
 }
 
 function focus(date: string) {
@@ -149,11 +153,11 @@ describe("ActivityCalendar dates and counts", () => {
     expect(screen.getByText("Jan").style.gridColumn).toBe("2 / span 3");
     expect(screen.getByText("Feb").style.gridColumn).toBe("6 / span 3");
     const group = screen.getByRole("group", {
-      name: "Activity dates 2026-01-01 to 2026-12-31",
+      name: "Activity dates Jan 1 to Dec 31",
     });
     // Fluid week columns over a floor, and rows that follow the square cells.
     expect(group.style.gridTemplateColumns).toBe(
-      "2.5rem repeat(53, minmax(0.5rem, 1fr))",
+      "2.5rem repeat(53, minmax(var(--activity-cell-min), 1fr))",
     );
     expect(group.style.gridTemplateRows).toBe("1rem repeat(7, auto)");
   });
@@ -174,7 +178,7 @@ describe("ActivityCalendar dates and counts", () => {
       const button = tile(`2024-01-0${index + 1}`);
       expect(button.dataset.level).toBe(expected[index]);
       expect(button.getAttribute("aria-label")).toBe(
-        `2024-01-0${index + 1}: ${count} active ${count === 1 ? "card" : "cards"}`,
+        `Jan ${index + 1}, 2024: ${count} active ${count === 1 ? "card" : "cards"}`,
       );
     });
     expect(tile("2024-01-08").className).toBe(tile("2024-01-09").className);
@@ -231,8 +235,8 @@ describe("ActivityCalendar dates and counts", () => {
         .getAllByRole("listitem")
         .map((item) => item.textContent),
     ).toEqual(["0", "1", "2"]);
-    expect(tile("2024-01-03").className).toContain("bg-primary");
-    expect(tile("2024-01-03").className).not.toContain("bg-primary/");
+    expect(tile("2024-01-03").className).toContain("bg-chart-1");
+    expect(tile("2024-01-03").className).not.toContain("bg-chart-1/");
   });
 
   it("leaves future and not_applicable disabled without a fake zero or a level", () => {
@@ -251,10 +255,10 @@ describe("ActivityCalendar dates and counts", () => {
       fireEvent.click(tile(date));
     }
     expect(tile("2024-01-01").getAttribute("aria-label")).toBe(
-      "2024-01-01: Not applicable",
+      "Jan 1, 2024: Not applicable",
     );
     expect(tile("2024-01-02").getAttribute("aria-label")).toBe(
-      "2024-01-02: Future date",
+      "Jan 2, 2024: Future date",
     );
     expect(tile("2024-01-01").className).not.toBe(tile("2024-01-02").className);
     expect(tile("2024-01-03").disabled).toBe(false);
@@ -284,7 +288,7 @@ describe("ActivityCalendar dates and counts", () => {
       fireEvent.click(tile(date));
       expect(p.onDayChange).toHaveBeenCalledExactlyOnceWith(date);
       expect(screen.getByRole("tooltip").textContent).toBe(
-        `${date}: 8 active cards`,
+        `${activityDateLabel(date, "2026-09-18")}: 8 active cards`,
       );
     },
   );
@@ -328,7 +332,7 @@ describe("ActivityCalendar keyboard and inspection", () => {
       expect(tile(target).getAttribute("aria-pressed")).toBe("false");
       expect(p.onDayChange).not.toHaveBeenCalled();
       expect(screen.getByRole("tooltip").textContent).toBe(
-        `${target}: 0 active cards`,
+        `${activityDateLabel(target, "2026-09-18")}: 0 active cards`,
       );
     },
   );
@@ -496,24 +500,24 @@ describe("ActivityCalendar keyboard and inspection", () => {
     render(<ActivityCalendar {...p} />);
     focus("2024-01-11");
     expect(screen.getByRole("tooltip").textContent).toBe(
-      "2024-01-11: 42 active cards",
+      "Jan 11, 2024: 42 active cards",
     );
     expect(tile("2024-01-11").getAttribute("aria-describedby")).toBe(
       screen.getByRole("tooltip").id,
     );
     fireEvent.pointerEnter(tile("2024-01-12").parentElement as HTMLElement);
     expect(screen.getByRole("tooltip").textContent).toBe(
-      "2024-01-12: Future date",
+      "Jan 12, 2024: Future date",
     );
     fireEvent.pointerLeave(tile("2024-01-12").parentElement as HTMLElement);
     expect(screen.getByRole("tooltip").textContent).toBe(
-      "2024-01-11: 42 active cards",
+      "Jan 11, 2024: 42 active cards",
     );
     fireEvent.pointerDown(tile("2024-01-12").parentElement as HTMLElement, {
       pointerType: "touch",
     });
     expect(screen.getByRole("tooltip").textContent).toBe(
-      "2024-01-12: Future date",
+      "Jan 12, 2024: Future date",
     );
     expect(p.onDayChange).not.toHaveBeenCalled();
     fireEvent.pointerUp(tile("2024-01-12").parentElement as HTMLElement, {
@@ -523,12 +527,12 @@ describe("ActivityCalendar keyboard and inspection", () => {
       pointerType: "touch",
     });
     expect(screen.getByRole("tooltip").textContent).toBe(
-      "2024-01-12: Future date",
+      "Jan 12, 2024: Future date",
     );
     fireEvent.pointerDown(tile("2024-01-11"), { pointerType: "touch" });
     fireEvent.click(tile("2024-01-11"));
     expect(screen.getByRole("tooltip").textContent).toBe(
-      "2024-01-11: 42 active cards",
+      "Jan 11, 2024: 42 active cards",
     );
     expect(p.onDayChange).toHaveBeenCalledExactlyOnceWith("2024-01-11");
   });
@@ -673,7 +677,8 @@ describe("ActivityCalendar controlled state and recovery", () => {
     expect(
       screen.getByText("No available dates in this range."),
     ).not.toBeNull();
-    expect(screen.queryByRole("tooltip")).toBeNull();
+    // The readout keeps its place, with nothing in it.
+    expect(screen.getByRole("tooltip").textContent).toBe("");
     expect(screen.queryByRole("button", { name: /0 active cards/ })).toBeNull();
     expect(p.onDayChange).not.toHaveBeenCalled();
   });
@@ -797,7 +802,7 @@ describe("ActivityCalendar controlled state and recovery", () => {
     });
     const { rerender } = render(<ActivityCalendar {...p} loading />);
     expect(tile("2024-01-10").getAttribute("aria-label")).toBe(
-      "2024-01-10: 17 active cards",
+      "Jan 10, 2024: 17 active cards",
     );
     expect(
       screen
@@ -806,7 +811,7 @@ describe("ActivityCalendar controlled state and recovery", () => {
     ).toBe("true");
     rerender(<ActivityCalendar {...p} error="Refresh failed." />);
     expect(tile("2024-01-10").getAttribute("aria-label")).toBe(
-      "2024-01-10: 17 active cards",
+      "Jan 10, 2024: 17 active cards",
     );
     expect(
       screen.getByText("Couldn't load activity.").getAttribute("title"),
@@ -828,13 +833,13 @@ describe("ActivityCalendar controlled state and recovery", () => {
     const { rerender } = render(<ActivityCalendar {...p} />);
     expect(tile("2024-01-11").disabled).toBe(true);
     expect(tile("2024-01-11").getAttribute("aria-label")).toBe(
-      "2024-01-11: No data",
+      "Jan 11, 2024: No data",
     );
     expect(tile("2024-01-11").hasAttribute("data-level")).toBe(false);
     rerender(<ActivityCalendar {...p} {...windowOf(2025)} loading />);
-    expect(screen.queryByRole("button", { name: /^2024-/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /, 2024:/ })).toBeNull();
     expect(tile("2025-01-10").getAttribute("aria-label")).toBe(
-      "2025-01-10: No data",
+      "Jan 10, 2025: No data",
     );
     expect(tile("2025-01-10").disabled).toBe(true);
   });
@@ -873,7 +878,9 @@ describe("ActivityCalendar controlled state and recovery", () => {
     // the column track is what still allows one when the cells get too small.
     expect(group.className).toContain("w-full");
     expect(group.className).not.toContain("w-max");
-    expect(group.style.gridTemplateColumns).toContain("minmax(0.5rem, 1fr)");
+    expect(group.style.gridTemplateColumns).toContain(
+      "minmax(var(--activity-cell-min), 1fr)",
+    );
     // happy-dom has no layout engine; the cells' squareness is a CSS contract.
     expect(tile("2024-01-10").className).toContain("aspect-square");
     expect(tile("2024-01-10").className).toContain("w-full");
@@ -1161,5 +1168,267 @@ describe("ActivityCalendar insights link", () => {
       fireEvent.click(clear() as HTMLElement);
       expect(link.onSelect).toHaveBeenCalledExactlyOnceWith(null);
     });
+  });
+});
+
+describe("ActivityCalendar as an orz card", () => {
+  it("is a card named Activity, Clear selection in its header", () => {
+    render(<ActivityCalendar {...props({ onClear: vi.fn() })} />);
+    const region = screen.getByRole("region", { name: "Activity" });
+    expect(region.dataset.slot).toBe("card");
+    expect(
+      screen.getByRole("heading", { name: "Activity" }).parentElement?.dataset
+        .slot,
+    ).toBe("card-title");
+    expect(
+      screen.getByRole("button", { name: "Clear selection" }).parentElement
+        ?.dataset.slot,
+    ).toBe("card-action");
+  });
+
+  it("steps active days through chart-1, outlines an empty one and draws nothing before the project", () => {
+    const days = daysFor(2024, [
+      { date: "2024-01-01", state: "not_applicable", count: null },
+      { date: "2024-01-02", state: "recorded", count: 0 },
+      { date: "2024-01-03", state: "recorded", count: 1 },
+      { date: "2024-01-04", state: "recorded", count: 2 },
+      { date: "2024-01-05", state: "recorded", count: 3 },
+      { date: "2024-01-06", state: "recorded", count: 4 },
+    ]);
+    render(<ActivityCalendar {...props({ days, selection: null })} />);
+    const steps: [string, string][] = [
+      ["2024-01-03", "bg-chart-1/25"],
+      ["2024-01-04", "bg-chart-1/45"],
+      ["2024-01-05", "bg-chart-1/70"],
+      ["2024-01-06", "bg-chart-1"],
+    ];
+    for (const [date, fill] of steps) {
+      const classes = tile(date).className.split(" ");
+      expect(classes).toContain(fill);
+      // Filled edge to edge: the cell's outline gives way to the fill.
+      expect(classes).toContain("border-transparent");
+      expect(classes).not.toContain("border-border");
+    }
+    const empty = tile("2024-01-02").className.split(" ");
+    expect(empty).toContain("border-border");
+    expect(empty).toContain("bg-transparent");
+    expect(empty.some((name) => name.startsWith("bg-chart-1"))).toBe(false);
+    const before = tile("2024-01-01").className.split(" ");
+    expect(before).toContain("border-transparent");
+    expect(before).toContain("bg-transparent");
+    expect(before.some((name) => name.startsWith("bg-muted"))).toBe(false);
+    // The legend draws each step with the very classes its cells carry.
+    const swatches = within(
+      screen.getByRole("list", { name: "Active cards per day" }),
+    )
+      .getAllByRole("listitem")
+      .map((item) => item.querySelector("span")!.className.split(" "));
+    expect(swatches).toHaveLength(5);
+    expect(swatches[0]).toContain("bg-transparent");
+    expect(swatches[0]).toContain("border");
+    steps.forEach(([, fill], index) => {
+      expect(swatches[index + 1]).toContain(fill);
+      expect(swatches[index + 1]).toContain("border-transparent");
+    });
+  });
+
+  it("names a day as orz writes a date, with the year only outside today's", () => {
+    const days = daysFor(2024, [
+      { date: "2024-09-18", state: "recorded", count: 1 },
+    ]);
+    const { rerender } = render(
+      <ActivityCalendar {...props({ days, today: "2024-09-19" })} />,
+    );
+    expect(tile("2024-09-18").getAttribute("aria-label")).toBe(
+      "Sep 18: 1 active card",
+    );
+    expect(screen.getByRole("group").getAttribute("aria-label")).toBe(
+      "Activity dates Jan 1 to Dec 31",
+    );
+    rerender(<ActivityCalendar {...props({ days, today: "2025-01-02" })} />);
+    expect(tile("2024-09-18").getAttribute("aria-label")).toBe(
+      "Sep 18, 2024: 1 active card",
+    );
+  });
+
+  it("draws only the failure when a read fails with nothing to keep", () => {
+    const { container, rerender } = render(
+      <ActivityCalendar
+        {...props({ days: [], selection: null, error: "Boom" })}
+      />,
+    );
+    expect(screen.getByText("Couldn't load activity.")).not.toBeNull();
+    expect(container.querySelector("fieldset")).toBeNull();
+    expect(container.querySelector("[data-activity-scroll]")).toBeNull();
+    expect(
+      screen.queryByRole("list", { name: "Active cards per day" }),
+    ).toBeNull();
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    // With a snapshot to keep, the grid stays under the failure.
+    rerender(<ActivityCalendar {...props({ error: "Boom" })} />);
+    expect(screen.getByText("Couldn't load activity.")).not.toBeNull();
+    expect(container.querySelector("fieldset")).not.toBeNull();
+  });
+
+  it("shows the pointed or focused cell's name beside the legend, and nothing otherwise", () => {
+    const days = daysFor(2024, [
+      { date: "2024-09-17", state: "recorded", count: 8 },
+      { date: "2024-09-18", state: "recorded", count: 2 },
+    ]);
+    render(
+      <>
+        <ActivityCalendar
+          {...props({ days, selection: null, today: "2024-09-19" })}
+        />
+        <button type="button">elsewhere</button>
+      </>,
+    );
+    const readout = screen.getByRole("tooltip");
+    expect(readout.className).not.toContain("sr-only");
+    expect(readout.textContent).toBe("");
+    // Beside the legend, in a row that keeps a line for it either way.
+    expect(readout.parentElement).toBe(
+      screen.getByRole("list", { name: "Active cards per day" }).parentElement,
+    );
+    expect(readout.className).toContain("min-h-[1lh]");
+    fireEvent.pointerEnter(tile("2024-09-17").parentElement as HTMLElement);
+    expect(readout.textContent).toBe("Sep 17: 8 active cards");
+    fireEvent.pointerLeave(tile("2024-09-17").parentElement as HTMLElement);
+    expect(readout.textContent).toBe("");
+    act(() => tile("2024-09-18").focus());
+    expect(readout.textContent).toBe("Sep 18: 2 active cards");
+    act(() => screen.getByRole("button", { name: "elsewhere" }).focus());
+    expect(readout.textContent).toBe("");
+  });
+});
+
+describe("ActivityCalendar on a narrow screen", () => {
+  // happy-dom lays nothing out, so the scroller and its cells are given a
+  // phone's geometry: a 400px box over 2000px of weeks, each day 20px wide in
+  // its week's column.
+  const SCROLL_WIDTH = 2000;
+  const CLIENT_WIDTH = 400;
+  const CELL = 20;
+  let scrollLeft = new WeakMap<Element, number>();
+
+  function column(date: string): number {
+    const start = Date.parse(`${date.slice(0, 4)}-01-01T00:00:00Z`);
+    return Math.floor((Date.parse(`${date}T00:00:00Z`) - start) / 604_800_000);
+  }
+
+  // Each of these lives on whichever prototype happy-dom put it on.
+  function prototypeOf(name: string): HTMLElement {
+    let prototype: object | null = HTMLDivElement.prototype;
+    while (prototype && !Object.getOwnPropertyDescriptor(prototype, name))
+      prototype = Object.getPrototypeOf(prototype);
+    if (!prototype) throw new Error(`no ${name} to stand in for`);
+    return prototype as HTMLElement;
+  }
+
+  function measure(
+    name: "scrollWidth" | "clientWidth" | "offsetLeft" | "offsetWidth",
+    value: (element: HTMLElement) => number,
+  ) {
+    vi.spyOn(prototypeOf(name), name, "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return value(this);
+    });
+  }
+
+  function layOut(wide: boolean) {
+    scrollLeft = new WeakMap();
+    const isScroller = (element: HTMLElement) =>
+      element.hasAttribute("data-activity-scroll");
+    measure("scrollWidth", (element) =>
+      isScroller(element) ? SCROLL_WIDTH : 0,
+    );
+    measure("clientWidth", (element) =>
+      isScroller(element) ? (wide ? SCROLL_WIDTH : CLIENT_WIDTH) : 0,
+    );
+    measure("offsetLeft", (element) => {
+      const date = element.dataset.date;
+      return date ? 40 + column(date) * (CELL + 4) : 0;
+    });
+    measure("offsetWidth", (element) => (element.dataset.date ? CELL : 0));
+    const scroll = prototypeOf("scrollLeft");
+    vi.spyOn(scroll, "scrollLeft", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return scrollLeft.get(this) ?? 0;
+    });
+    vi.spyOn(scroll, "scrollLeft", "set").mockImplementation(function (
+      this: HTMLElement,
+      value: number,
+    ) {
+      scrollLeft.set(this, value);
+    });
+  }
+
+  function scroller(container: HTMLElement): HTMLElement {
+    return container.querySelector("[data-activity-scroll]") as HTMLElement;
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("opens on the newest end, and moves only its own scroller", () => {
+    layOut(false);
+    const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    const { container } = render(
+      <ActivityCalendar {...props({ selection: null })} />,
+    );
+    expect(scroller(container).scrollLeft).toBe(SCROLL_WIDTH);
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it("opens with a picked day in the middle", () => {
+    layOut(false);
+    const { container } = render(
+      <ActivityCalendar {...props({ selection: selected("2024-03-10") })} />,
+    );
+    expect(scroller(container).scrollLeft).toBe(
+      tile("2024-03-10").offsetLeft - (CLIENT_WIDTH - CELL) / 2,
+    );
+  });
+
+  it("places itself again for a new window, never for a day picked within one", () => {
+    layOut(false);
+    const p = props({ selection: null });
+    const { container, rerender } = render(<ActivityCalendar {...p} />);
+    // The reader scrolls back, and picks a day they can see.
+    scroller(container).scrollLeft = 200;
+    rerender(<ActivityCalendar {...p} selection={selected("2024-03-10")} />);
+    expect(scroller(container).scrollLeft).toBe(200);
+    // Another window opens on its newest end again.
+    rerender(
+      <ActivityCalendar
+        {...p}
+        {...windowOf(2025)}
+        days={daysFor(2025)}
+        selection={null}
+      />,
+    );
+    expect(scroller(container).scrollLeft).toBe(SCROLL_WIDTH);
+  });
+
+  it("brings in a picked day the response named after the grid had opened", () => {
+    layOut(false);
+    const p = props({ selection: null });
+    const { container, rerender } = render(<ActivityCalendar {...p} />);
+    expect(scroller(container).scrollLeft).toBe(SCROLL_WIDTH);
+    rerender(<ActivityCalendar {...p} selection={selected("2024-03-10")} />);
+    expect(scroller(container).scrollLeft).toBe(
+      tile("2024-03-10").offsetLeft - (CLIENT_WIDTH - CELL) / 2,
+    );
+  });
+
+  it("leaves a grid that fits alone", () => {
+    layOut(true);
+    const { container } = render(
+      <ActivityCalendar {...props({ selection: null })} />,
+    );
+    expect(scroller(container).scrollLeft).toBe(0);
   });
 });

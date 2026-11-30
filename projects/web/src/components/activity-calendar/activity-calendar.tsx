@@ -1,5 +1,12 @@
 import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@orz/ui/components/card";
 import { LoadFailure } from "@orz/ui/components/load-failure";
 import {
   type ActivityDay,
@@ -7,7 +14,15 @@ import {
   enumLookup,
 } from "@todou/shared";
 import { XIcon } from "lucide-react";
-import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { activityDateLabel } from "@/lib/activity-calendar-search.ts";
 import {
   dayCoverage,
   type InsightsLink,
@@ -68,7 +83,14 @@ const MONTHS = [
   "Nov",
   "Dec",
 ];
-const RAMP = ["bg-primary/25", "bg-primary/45", "bg-primary/70", "bg-primary"];
+// The theme's first chart colour, as a chart's one series is drawn. Each step
+// fills its cell edge to edge; a day with nothing on it is the outline alone.
+const RAMP = [
+  "border-transparent bg-chart-1/25",
+  "border-transparent bg-chart-1/45",
+  "border-transparent bg-chart-1/70",
+  "border-transparent bg-chart-1",
+];
 const ARROW_STEPS: Record<string, number | undefined> = {
   ArrowUp: -1,
   ArrowDown: 1,
@@ -104,7 +126,7 @@ export function activityLevels(counts: readonly number[]): ActivityLevel[] {
     if (bound !== undefined && bound !== bounds.at(-1)) bounds.push(bound);
   }
   return [
-    { label: "0", className: "bg-muted", bound: 0 },
+    { label: "0", className: "bg-transparent", bound: 0 },
     ...bounds.map((bound, index) => {
       const lower = (bounds[index - 1] ?? 0) + 1;
       return {
@@ -198,7 +220,7 @@ function daySpans(days: readonly ActivityDay[]): Map<string, TimeSpan> {
   return spans;
 }
 
-function dayLabel(date: string, day: ActivityDay | undefined) {
+function dayLabel(date: string, day: ActivityDay | undefined, today: string) {
   const value = day
     ? enumLookup(
         {
@@ -211,7 +233,7 @@ function dayLabel(date: string, day: ActivityDay | undefined) {
         "ActivityDay.state",
       )
     : "No data";
-  return `${date}: ${value}`;
+  return `${activityDateLabel(date, today)}: ${value}`;
 }
 
 /** Pure display and interaction: callers atomically supply a calendar snapshot. */
@@ -234,6 +256,9 @@ export function ActivityCalendar({
   const heading = useRef<HTMLHeadingElement>(null);
   const heldFocus = useRef(false);
   const dragAnchor = useRef<TimeSpan | null>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const placedWindow = useRef<string | null>(null);
+  const pointed = useRef<string | null>(null);
   const { dates, offset, weeks } = windowGeometry(from, to);
   const byDate = new Map(days.map((day) => [day.date, day]));
   const spans = daySpans(days);
@@ -255,8 +280,29 @@ export function ActivityCalendar({
   const activeDate =
     rovingDate && recorded.includes(rovingDate) ? rovingDate : defaultDate;
 
+  // The cell a keyboard reader is standing on. Focus a click left behind does
+  // not count: the readout would stay up after the pointer had moved away.
+  function keyboardDate(): string | null {
+    const focused = document.activeElement;
+    // A cell disabled under the focus has let go of it, whatever the engine
+    // still reports as active.
+    if (
+      !(focused instanceof HTMLButtonElement) ||
+      focused.disabled ||
+      !calendar.current?.contains(focused)
+    )
+      return null;
+    try {
+      if (!focused.matches(":focus-visible")) return null;
+    } catch {
+      // An engine without the selector; any focus there counts.
+    }
+    return focused.dataset.date ?? null;
+  }
+
   // A changed controlled selection (including back/forward) resets the tab stop.
   // Move DOM focus only if the user was already navigating the dates.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `keyboardDate` reads only refs and the document.
   useEffect(() => {
     const focused = document.activeElement;
     // A parent clears selection while the requested day's cards load. Keep
@@ -270,11 +316,38 @@ export function ActivityCalendar({
         : undefined;
     const next = retained ?? defaultDate;
     setRovingDate(next);
-    setInspectedDate(null);
+    // Whatever is still pointed at keeps its readout: the click that picked a
+    // day is usually still resting on it.
+    setInspectedDate(pointed.current ?? keyboardDate());
     if (next && calendar.current?.contains(focused)) {
       buttons.current.get(next)?.focus();
     }
   }, [defaultDate, selectedDate]);
+
+  // Fifty-two weeks are wider than a phone, and the grid would open on the
+  // oldest of them. Opening on the newest end, or on the picked day, happens
+  // once per window: after that the reader owns the scroll position, short of
+  // a picked day they cannot see -- one the response brought in late, or Back.
+  // Only this grid's own scroller moves, never the page.
+  useLayoutEffect(() => {
+    const box = scroller.current;
+    if (!box || box.scrollWidth <= box.clientWidth) return;
+    const cell = selectedDate ? buttons.current.get(selectedDate) : undefined;
+    const windowKey = `${from}/${to}`;
+    if (placedWindow.current === windowKey) {
+      if (!cell) return;
+      const left = cell.offsetLeft;
+      if (
+        left >= box.scrollLeft &&
+        left + cell.offsetWidth <= box.scrollLeft + box.clientWidth
+      )
+        return;
+    }
+    placedWindow.current = windowKey;
+    box.scrollLeft = cell
+      ? cell.offsetLeft - (box.clientWidth - cell.offsetWidth) / 2
+      : box.scrollWidth;
+  }, [from, to, selectedDate]);
 
   // Ref cleanup runs before a focused date is removed on a year change.
   // After removal activeElement is body, so a post-commit contains() cannot
@@ -433,246 +506,303 @@ export function ActivityCalendar({
     (selection !== null && onClear !== undefined) ||
     (link?.selection ?? null) !== null;
 
+  // With nothing to keep, a failed read is the failure alone: a grid of empty
+  // cells under it would read as a year with no activity in it.
+  const failedCold = error !== null && days.length === 0;
+  const readoutDate =
+    inspectedDate && dates.includes(inspectedDate) ? inspectedDate : null;
+
   return (
-    <section
+    <Card
+      role="region"
       aria-labelledby={`${id}-heading`}
       aria-busy={loading}
-      className="w-full min-w-0 max-w-full space-y-3 rounded-xl border bg-card p-4 sm:p-5"
+      className="w-full max-w-full"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2
-          ref={heading}
-          id={`${id}-heading`}
-          tabIndex={-1}
-          className="font-semibold focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
-        >
-          Activity
-        </h2>
+      <CardHeader>
+        <CardTitle>
+          <h2
+            ref={heading}
+            id={`${id}-heading`}
+            tabIndex={-1}
+            className="focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
+          >
+            Activity
+          </h2>
+        </CardTitle>
         {/* Drawn whether or not there is anything to clear: a control that
             only appears once the reader has made a selection is a control
             they first meet while already wanting it gone. */}
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          disabled={!clearable}
-          onClick={() => {
-            link?.onHover(null);
-            link?.onSelect(null);
-            onClear?.();
-          }}
-        >
-          <XIcon aria-hidden />
-          Clear selection
-        </Button>
-      </div>
-      {/* A refresh keeps the mounted calendar at its size: only the cold load
+        <CardAction>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={!clearable}
+            onClick={() => {
+              link?.onHover(null);
+              link?.onSelect(null);
+              onClear?.();
+            }}
+          >
+            <XIcon aria-hidden />
+            Clear selection
+          </Button>
+        </CardAction>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {/* A refresh keeps the mounted calendar at its size: only the cold load
           may take layout, so an update never moves what the reader is aiming at. */}
-      {loading && (
-        <p role="status" className="sr-only">
-          Loading activity…
-        </p>
-      )}
-      {error && (
-        <LoadFailure
-          message="Couldn't load activity."
-          detail={error}
-          onRetry={onRetry}
-          retrying={loading}
-        />
-      )}
-      <p id={`${id}-instructions`} className="sr-only">
-        Up and Down move one day; Left and Right move one week. Home and End
-        move to the first and last available day of the week. Enter or Space
-        selects a day.
-      </p>
-      {/* The grid's geometry comes from the window, not from the response, so
+        {loading && (
+          <p role="status" className="sr-only">
+            Loading activity…
+          </p>
+        )}
+        {error && (
+          <LoadFailure
+            message="Couldn't load activity."
+            detail={error}
+            onRetry={onRetry}
+            retrying={loading}
+          />
+        )}
+        {!failedCold && (
+          <>
+            <p id={`${id}-instructions`} className="sr-only">
+              Up and Down move one day; Left and Right move one week. Home and
+              End move to the first and last available day of the week. Enter or
+              Space selects a day.
+            </p>
+            {/* The grid's geometry comes from the window, not from the response, so
           it is always drawn: a cold load shows the cells it is about to fill
           rather than a differently sized block that then swaps for them, and a
           refresh never collapses the grid the reader is pointing at. */}
-      <div
-        className="w-full min-w-0 max-w-full overflow-x-auto overscroll-x-contain"
-        data-activity-scroll
-      >
-        <fieldset
-          ref={calendar}
-          aria-label={`Activity dates ${from} to ${dates.at(-1) ?? from}`}
-          aria-describedby={`${id}-instructions`}
-          className="m-0 grid w-full min-w-0 gap-1 border-0 p-1"
-          style={{
-            // Fluid columns with a floor, not a fixed 1rem: 52 weeks of fixed
-            // cells are wider than any container this sits in, so the grid
-            // always wore a scrollbar. It now takes the width it is given, and
-            // only falls back to scrolling once cells would go under the floor.
-            gridTemplateColumns: `2.5rem repeat(${weeks}, minmax(0.5rem, 1fr))`,
-            gridTemplateRows: "1rem repeat(7, auto)",
-          }}
-        >
-          {WEEKDAYS.map((name, index) => (
-            <span
-              key={name}
-              aria-hidden="true"
-              className="text-[10px] text-muted-foreground"
-              style={{ gridColumn: 1, gridRow: index + 2 }}
+            <div
+              ref={scroller}
+              className="relative w-full min-w-0 max-w-full overflow-x-auto overscroll-x-contain"
+              data-activity-scroll
             >
-              {name}
-            </span>
-          ))}
-          {dates.map((date, index) => {
-            const day = byDate.get(date);
-            const enabled = day?.state === "recorded";
-            const intensity = enabled ? level(day.count, levels) : undefined;
-            const label = dayLabel(date, day);
-            const column = Math.floor((index + offset) / 7) + 2;
-            const span = spans.get(date);
-            const outlined =
-              span !== undefined &&
-              hoverAt !== null &&
-              spanContains(span, hoverAt);
-            const covered =
-              span && link?.selection
-                ? dayCoverage(span, link.selection)
-                : null;
-            return (
-              <span key={date} className="contents">
-                {date.endsWith("-01") && (
+              <fieldset
+                ref={calendar}
+                aria-label={`Activity dates ${activityDateLabel(from, today)} to ${activityDateLabel(dates.at(-1) ?? from, today)}`}
+                aria-describedby={`${id}-instructions`}
+                // The floor under a column: on touch a cell is a target, and 20px
+                // with the 4px gap puts the centres 24px apart (WCAG 2.5.8).
+                className="m-0 grid w-full min-w-0 gap-1 border-0 p-1 [--activity-cell-min:0.5rem] touch:[--activity-cell-min:1.25rem]"
+                style={{
+                  // Fluid columns with a floor, not a fixed 1rem: 52 weeks of fixed
+                  // cells are wider than any container this sits in, so the grid
+                  // always wore a scrollbar. It now takes the width it is given, and
+                  // only falls back to scrolling once cells would go under the floor.
+                  gridTemplateColumns: `2.5rem repeat(${weeks}, minmax(var(--activity-cell-min), 1fr))`,
+                  gridTemplateRows: "1rem repeat(7, auto)",
+                }}
+              >
+                {WEEKDAYS.map((name, index) => (
+                  // `leading-none`: a label's line height would otherwise set the
+                  // row, and stretch the cells beside it into upright bars.
                   <span
+                    key={name}
                     aria-hidden="true"
-                    className="text-[10px] text-muted-foreground"
-                    style={{ gridColumn: `${column} / span 3`, gridRow: 1 }}
+                    className="self-center text-ui-sm leading-none text-muted-foreground"
+                    style={{ gridColumn: 1, gridRow: index + 2 }}
                   >
-                    {MONTHS[Number(date.slice(5, 7)) - 1]}
+                    {name}
                   </span>
-                )}
-                <span
-                  className="flex w-full min-w-0"
-                  style={{
-                    gridColumn: column,
-                    gridRow: ((index + offset) % 7) + 2,
-                  }}
-                  onPointerEnter={() => {
-                    setInspectedDate(date);
-                    if (span) link?.onHover({ at: span.start, span });
-                    dragTo(span);
-                  }}
-                  onPointerLeave={(event) => {
-                    if (event.pointerType !== "touch") setInspectedDate(null);
-                    link?.onHover(null);
-                  }}
-                  onPointerDown={(event) => {
-                    if (event.pointerType === "touch") setInspectedDate(date);
-                    if (event.button === 0) dragAnchor.current = span ?? null;
-                  }}
-                >
-                  <button
-                    ref={(node) => {
-                      if (node) buttons.current.set(date, node);
-                      else {
-                        if (
-                          buttons.current.get(date) === document.activeElement
-                        ) {
-                          heldFocus.current = true;
-                        }
-                        buttons.current.delete(date);
-                      }
-                    }}
-                    type="button"
-                    disabled={!enabled}
-                    tabIndex={enabled && activeDate === date ? 0 : -1}
-                    aria-label={label}
-                    aria-pressed={enabled ? selectedDate === date : undefined}
-                    aria-current={date === today ? "date" : undefined}
-                    aria-describedby={
-                      readDate === date ? `${id}-readout` : undefined
-                    }
-                    data-date={date}
-                    data-state={day?.state ?? "unavailable"}
-                    data-level={intensity}
-                    className={cn(
-                      "relative aspect-square w-full min-w-0 rounded-xs border border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-                      intensity !== undefined
-                        ? levels[intensity]?.className
-                        : "bg-transparent",
-                      day?.state === "future" && "border-dashed opacity-50",
-                      day?.state === "not_applicable" &&
-                        "border-transparent bg-muted/30",
-                      enabled &&
-                        selectedDate === date &&
-                        "outline-2 outline-offset-2 outline-primary",
-                    )}
-                    onFocus={() => {
-                      heldFocus.current = true;
-                      setRovingDate(date);
-                      setInspectedDate(date);
-                    }}
-                    onKeyDown={(event) => onKeyDown(event, index)}
-                    onClick={() => {
-                      focusDate(date);
-                      selectDay(date);
-                      onDayChange(date);
-                    }}
-                  >
-                    {covered && (
-                      // The cell maps time of day from its top to its bottom,
-                      // so a partly selected day is marked over the hours the
-                      // selection covers. A separate overlay is used here to
-                      // keep the count colour visible underneath it.
+                ))}
+                {dates.map((date, index) => {
+                  const day = byDate.get(date);
+                  const enabled = day?.state === "recorded";
+                  const intensity = enabled
+                    ? level(day.count, levels)
+                    : undefined;
+                  const label = dayLabel(date, day, today);
+                  const column = Math.floor((index + offset) / 7) + 2;
+                  const span = spans.get(date);
+                  const outlined =
+                    span !== undefined &&
+                    hoverAt !== null &&
+                    spanContains(span, hoverAt);
+                  const covered =
+                    span && link?.selection
+                      ? dayCoverage(span, link.selection)
+                      : null;
+                  return (
+                    <span key={date} className="contents">
+                      {date.endsWith("-01") && (
+                        <span
+                          aria-hidden="true"
+                          className="text-ui-sm text-muted-foreground"
+                          style={{
+                            gridColumn: `${column} / span 3`,
+                            gridRow: 1,
+                          }}
+                        >
+                          {MONTHS[Number(date.slice(5, 7)) - 1]}
+                        </span>
+                      )}
                       <span
-                        aria-hidden="true"
-                        data-mark="selection"
-                        className="pointer-events-none absolute inset-x-0 rounded-xs bg-foreground/30"
+                        // `items-start`: stretched, the button would take the row's
+                        // height rather than its own square.
+                        className="flex w-full min-w-0 items-start"
                         style={{
-                          top: `${covered[0] * 100}%`,
-                          height: `${(covered[1] - covered[0]) * 100}%`,
+                          gridColumn: column,
+                          gridRow: ((index + offset) % 7) + 2,
                         }}
-                      />
-                    )}
-                    {outlined && (
-                      <span
-                        aria-hidden="true"
-                        data-mark="hover"
-                        className="pointer-events-none absolute inset-0 rounded-xs outline-2 outline-ring"
-                      />
-                    )}
-                  </button>
-                </span>
-              </span>
-            );
-          })}
-        </fieldset>
-      </div>
-      {/* Still the description `aria-describedby` points at, so it keeps its
-          role; it simply no longer takes a line under the grid restating the
-          count that the selected day's own heading already carries. */}
-      {readDate && (
-        <p
-          id={`${id}-readout`}
-          role="tooltip"
-          aria-live="polite"
-          className="sr-only"
-        >
-          {dayLabel(readDate, byDate.get(readDate))}
-        </p>
-      )}
-      {!loading && !error && recorded.length === 0 && (
-        <p className="text-sm text-muted-foreground">
-          No available dates in this range.
-        </p>
-      )}
-      <ul
-        aria-label="Active cards per day"
-        className="flex flex-wrap gap-3 text-xs text-muted-foreground"
-      >
-        {levels.map((entry) => (
-          <li key={entry.label} className="inline-flex items-center gap-1">
-            <span
-              aria-hidden="true"
-              className={cn("size-3 rounded-xs border", entry.className)}
-            />
-            {entry.label}
-          </li>
-        ))}
-      </ul>
-    </section>
+                        onPointerEnter={() => {
+                          pointed.current = date;
+                          setInspectedDate(date);
+                          if (span) link?.onHover({ at: span.start, span });
+                          dragTo(span);
+                        }}
+                        onPointerLeave={(event) => {
+                          if (event.pointerType !== "touch") {
+                            pointed.current = null;
+                            setInspectedDate(keyboardDate());
+                          }
+                          link?.onHover(null);
+                        }}
+                        onPointerDown={(event) => {
+                          if (event.pointerType === "touch")
+                            setInspectedDate(date);
+                          if (event.button === 0)
+                            dragAnchor.current = span ?? null;
+                        }}
+                      >
+                        <button
+                          ref={(node) => {
+                            if (node) buttons.current.set(date, node);
+                            else {
+                              if (
+                                buttons.current.get(date) ===
+                                document.activeElement
+                              ) {
+                                heldFocus.current = true;
+                              }
+                              buttons.current.delete(date);
+                            }
+                          }}
+                          type="button"
+                          disabled={!enabled}
+                          tabIndex={enabled && activeDate === date ? 0 : -1}
+                          aria-label={label}
+                          aria-pressed={
+                            enabled ? selectedDate === date : undefined
+                          }
+                          aria-current={date === today ? "date" : undefined}
+                          aria-describedby={
+                            readDate === date ? `${id}-readout` : undefined
+                          }
+                          data-date={date}
+                          data-state={day?.state ?? "unavailable"}
+                          data-level={intensity}
+                          className={cn(
+                            "relative aspect-square w-full min-w-0 rounded-xs border border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                            intensity !== undefined
+                              ? levels[intensity]?.className
+                              : "bg-transparent",
+                            day?.state === "future" &&
+                              "border-dashed opacity-50",
+                            // Before the project existed: nothing drawn, the place kept.
+                            day?.state === "not_applicable" &&
+                              "border-transparent bg-transparent",
+                            enabled &&
+                              selectedDate === date &&
+                              "outline-2 outline-offset-2 outline-primary",
+                          )}
+                          onFocus={() => {
+                            heldFocus.current = true;
+                            setRovingDate(date);
+                            setInspectedDate(date);
+                          }}
+                          onBlur={(event) => {
+                            if (
+                              !(event.relatedTarget instanceof Node) ||
+                              !calendar.current?.contains(event.relatedTarget)
+                            )
+                              setInspectedDate(pointed.current);
+                          }}
+                          onKeyDown={(event) => onKeyDown(event, index)}
+                          onClick={() => {
+                            focusDate(date);
+                            selectDay(date);
+                            onDayChange(date);
+                          }}
+                        >
+                          {covered && (
+                            // The cell maps time of day from its top to its bottom,
+                            // so a partly selected day is marked over the hours the
+                            // selection covers. A separate overlay is used here to
+                            // keep the count colour visible underneath it.
+                            <span
+                              aria-hidden="true"
+                              data-mark="selection"
+                              className="pointer-events-none absolute inset-x-0 rounded-xs bg-foreground/30"
+                              style={{
+                                top: `${covered[0] * 100}%`,
+                                height: `${(covered[1] - covered[0]) * 100}%`,
+                              }}
+                            />
+                          )}
+                          {outlined && (
+                            <span
+                              aria-hidden="true"
+                              data-mark="hover"
+                              className="pointer-events-none absolute inset-0 rounded-xs outline-2 outline-ring"
+                            />
+                          )}
+                        </button>
+                      </span>
+                    </span>
+                  );
+                })}
+              </fieldset>
+            </div>
+            {!loading && !error && recorded.length === 0 && (
+              <p className="text-sm text-muted-foreground">
+                No available dates in this range.
+              </p>
+            )}
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+              <ul
+                aria-label="Active cards per day"
+                className="flex flex-wrap gap-3 text-ui-sm text-muted-foreground"
+              >
+                {levels.map((entry) => (
+                  <li
+                    key={entry.label}
+                    className="inline-flex items-center gap-1"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "size-3 rounded-xs border",
+                        entry.className,
+                      )}
+                    />
+                    {entry.label}
+                  </li>
+                ))}
+              </ul>
+              {/* The cell under the pointer or the keyboard, by the name a screen
+            reader gives it, and the description its `aria-describedby`
+            points at. Always in place and a line tall even when empty, and
+            wide enough that a longer name never pushes it onto a line of its
+            own: pointing at the grid moves nothing below it. */}
+              <p
+                id={`${id}-readout`}
+                role="tooltip"
+                aria-live="polite"
+                className="min-h-[1lh] min-w-[28ch] flex-1 truncate text-end text-ui-sm text-muted-foreground tabular-nums"
+              >
+                {readoutDate
+                  ? dayLabel(readoutDate, byDate.get(readoutDate), today)
+                  : null}
+              </p>
+            </div>
+          </>
+        )}
+      </CardContent>
+    </Card>
   );
 }
