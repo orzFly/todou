@@ -1,6 +1,6 @@
 import { cn } from "@orz/ui";
 import { Checkbox } from "@orz/ui/components/checkbox";
-import { Timestamp } from "@orz/ui/components/timestamp";
+import { formatTimestamp, Timestamp } from "@orz/ui/components/timestamp";
 import { Link } from "@tanstack/react-router";
 import {
   formatRef,
@@ -376,15 +376,32 @@ export function IssueRowProjectTrailing({
         <span className="truncate">{project.name}</span>
       </span>
       {activeAt && (
-        <Timestamp
-          value={activeAt}
-          format="time"
-          className="shrink-0 max-sm:hidden"
-        />
+        // As wide as the widest time the reader's locale writes, the text
+        // right-aligned: a time only as wide as itself (1:06 AM, 10:48 PM)
+        // moved the status and the project left and right from row to row.
+        // The widest times are laid invisibly in the same cell as
+        // pseudo-elements, so they are not text anyone can select, find or
+        // hear. The zone does not matter to a width, so they are written in
+        // UTC; the locale is the reader's, as the list's provider leaves it.
+        <span
+          data-widest-am={formatTimestamp(WIDEST_TIMES[0], "time", UTC)}
+          data-widest-pm={formatTimestamp(WIDEST_TIMES[1], "time", UTC)}
+          className="inline-grid shrink-0 justify-items-end tabular-nums before:invisible before:col-start-1 before:row-start-1 before:content-[attr(data-widest-am)] after:invisible after:col-start-1 after:row-start-1 after:content-[attr(data-widest-pm)] max-sm:hidden"
+        >
+          <Timestamp
+            value={activeAt}
+            format="time"
+            className="col-start-1 row-start-1"
+          />
+        </span>
       )}
     </span>
   );
 }
+
+/** A two-digit hour in each half of the day: as wide as a time gets. */
+const WIDEST_TIMES = ["2000-01-01T10:58:00Z", "2000-01-01T22:58:00Z"];
+const UTC = { timeZone: "UTC" };
 
 /**
  * The editable second line: status menu, labels, assignees. Split from the

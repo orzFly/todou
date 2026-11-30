@@ -279,12 +279,19 @@ describe("ActivityCardList cards", () => {
       `#42Publish the packageDoneBTBeta Tools${wallTime("2026-07-02T01:45:00Z")}`,
     );
     // On a phone the time leaves with the project, so the title keeps the
-    // room "Their cards" gives it there (T-864).
+    // room "Their cards" gives it there; elsewhere every row's time is as
+    // wide as the widest this locale writes, so the status and the project
+    // stand in one place from row to row (T-864).
     for (const card of cards) {
-      expect(card.querySelector("time")?.classList).toContain("max-sm:hidden");
+      const box = card.querySelector("time")?.parentElement;
+      expect(box?.classList).toContain("max-sm:hidden");
       expect(
         within(card).getByText(/Engine|Tools/).parentElement?.classList,
       ).toContain("max-sm:hidden");
+      expect([box?.dataset.widestAm, box?.dataset.widestPm]).toEqual([
+        wallTime("2000-01-01T10:58:00Z"),
+        wallTime("2000-01-01T22:58:00Z"),
+      ]);
     }
     for (const card of cards) {
       const row = within(card);
