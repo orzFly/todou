@@ -1,9 +1,11 @@
+import type { EditorView } from "@codemirror/view";
 import { summarizeCommands } from "@orz/query";
 import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
 import { Frame } from "@orz/ui/components/frame";
 import { useDirtySource } from "@orz/ui/lib/unsaved-guard";
 import { EditorShortcutsHelp } from "@orz/ui-codemirror/components/editor-shortcuts-help";
+import { revealBrokenCommands } from "@orz/ui-codemirror/extensions/slash-commands";
 import { stagedTokenRanges } from "@orz/ui-codemirror/extensions/staged-tokens";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
@@ -34,7 +36,10 @@ import {
   StagedFileUploadButton,
   useStagedFiles,
 } from "@/components/issue/staged-files.tsx";
-import { CommandErrors } from "@/components/shared/command-errors.tsx";
+import {
+  CommandErrors,
+  useCommandVerdict,
+} from "@/components/shared/command-errors.tsx";
 import {
   MarkdownEditor,
   type MarkdownEditorHandle,
@@ -559,6 +564,7 @@ export function Composer({
   watchers?: readonly Watcher[];
 }) {
   const editor = useRef<MarkdownEditorHandle>(null);
+  const view = useRef<EditorView | null>(null);
   const [uploading, setUploading] = useState(false);
   const [running, setRunning] = useState(false);
   const saved = useCommentDraft(issueId);
@@ -676,10 +682,13 @@ export function Composer({
   // the focus it hands over does: see `open`.
   const [opening, setOpening] = useState(false);
   const expanded = engaged || opening || !empty || broken.length > 0;
+  // What the error block and the button say lags the draft by a pause, so a
+  // line on its way to being right is not called wrong (T-805).
+  const verdict = useCommandVerdict(draft, broken);
   const label = submitLabel({
     uploading,
     running,
-    broken: broken.length,
+    broken: verdict.shown.length,
     summaries: parsed?.summaries ?? [],
     withComment: (parsed?.body ?? "") !== "" || staging.staged.length > 0,
     action: action !== null,
@@ -702,6 +711,12 @@ export function Composer({
 
   async function submit() {
     if (uploading || running) return;
+    // A send judges the draft as it stands, without the pause typing gets,
+    // and the editor marks the same lines at once.
+    if (verdict.judgeNow()) {
+      if (view.current !== null) revealBrokenCommands(view.current);
+      return;
+    }
     // The card this draft belongs to, read before the first `await`: the page
     // keys this component by card number, so its props name the card the draft
     // was written on for as long as it is mounted — but an upload outlives it,
@@ -820,7 +835,7 @@ export function Composer({
         onRemove={staging.remove}
         disabled={uploading}
       />
-      <CommandErrors broken={broken} />
+      <CommandErrors broken={verdict.shown} />
       {action !== null && me.data !== undefined && (
         <Frame
           inset
@@ -861,6 +876,9 @@ export function Composer({
       >
         <MarkdownEditor
           ref={editor}
+          onView={(next) => {
+            view.current = next;
+          }}
           initialValue={saved.initial}
           ariaLabel="Write a comment"
           placeholder={
@@ -944,7 +962,7 @@ export function Composer({
             <Button
               type="submit"
               size="sm"
-              disabled={uploading || running || broken.length > 0}
+              disabled={uploading || running || verdict.shown.length > 0}
             >
               <SendIcon /> {label}
             </Button>

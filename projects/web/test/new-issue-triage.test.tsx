@@ -48,6 +48,7 @@ import {
   cmSetValue,
   cmView,
 } from "./cm.ts";
+import { commandVerdictCases } from "./command-verdict-cases.tsx";
 import { testQueryClient } from "./render.tsx";
 
 const SLUG = "todou";
@@ -1571,6 +1572,24 @@ describe("the new-issue page without a title (T-785)", () => {
     submit().click();
     expect((await screen.findByRole("alert")).textContent).toBe("Add a title.");
     expect(createIssue).not.toHaveBeenCalled();
+  });
+});
+
+describe("the new-issue page's report on a broken command (T-805)", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  commandVerdictCases(async () => {
+    const createIssue = vi.spyOn(api, "createIssue");
+    const { container } = renderAs("writer");
+    fireEvent.change(await screen.findByLabelText("Title"), {
+      target: { value: "Dig up the potatoes" },
+    });
+    await waitFor(() => expect(cmView(container)).toBeDefined());
+    return {
+      container,
+      submit: submitButtonFor as () => HTMLButtonElement,
+      sent: () => createIssue.mock.calls.length,
+    };
   });
 });
 

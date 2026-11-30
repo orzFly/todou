@@ -53,6 +53,7 @@ import {
   cmSetValue,
   cmView,
 } from "./cm.ts";
+import { commandVerdictCases } from "./command-verdict-cases.tsx";
 import { testQueryClient } from "./render.tsx";
 import { BOT, CLAUDE, watcher } from "./watcher-fixtures.ts";
 
@@ -1224,6 +1225,20 @@ describe("Composer watchers", () => {
     expect(line(view)).toBeNull();
     expect(opener(view)?.hasAttribute("aria-label")).toBe(false);
     expect(opener(view)?.textContent).toBe(" Comment");
+  });
+});
+
+describe("the comment box's report on a broken command (T-805)", () => {
+  commandVerdictCases(async () => {
+    const view = mount();
+    await waitFor(() => expect(cmView(view.container)).toBeDefined());
+    return {
+      container: view.container,
+      submit: () => submitButton(view),
+      sent: () =>
+        (view.onSend as ReturnType<typeof vi.fn>).mock.calls.length +
+        (view.onSendWithCommands as ReturnType<typeof vi.fn>).mock.calls.length,
+    };
   });
 });
 

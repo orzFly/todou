@@ -1,9 +1,11 @@
+import type { EditorView } from "@codemirror/view";
 import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
 import { Input } from "@orz/ui/components/input";
 import { Label } from "@orz/ui/components/label";
 import { useDirtySource } from "@orz/ui/lib/unsaved-guard";
 import { EditorShortcutsHelp } from "@orz/ui-codemirror/components/editor-shortcuts-help";
+import { revealBrokenCommands } from "@orz/ui-codemirror/extensions/slash-commands";
 import {
   useQuery,
   useQueryClient,
@@ -54,7 +56,10 @@ import {
 import { StatusMenu } from "@/components/issue/status-menu.tsx";
 import { StatusPill } from "@/components/issue/status-pill.tsx";
 import { PageSkeleton } from "@/components/page-skeleton.tsx";
-import { CommandErrors } from "@/components/shared/command-errors.tsx";
+import {
+  CommandErrors,
+  useCommandVerdict,
+} from "@/components/shared/command-errors.tsx";
 import {
   MarkdownEditor,
   type MarkdownEditorHandle,
@@ -180,6 +185,7 @@ function NewIssueForm({
   const [titleMissing, setTitleMissing] = useState(false);
   const titleInput = useRef<HTMLInputElement>(null);
   const editor = useRef<MarkdownEditorHandle>(null);
+  const view = useRef<EditorView | null>(null);
   // Seeded rather than left empty: the live command parsing reads `draft`,
   // and submitting re-reads the editor anyway, so this only governs what the
   // form shows before it is sent.
@@ -258,6 +264,9 @@ function NewIssueForm({
     [draft, registry, canTriage],
   );
   const broken = parsed?.invalid ?? [];
+  // What the error block and the button say lags the draft by a pause, so a
+  // line on its way to being right is not called wrong (T-805).
+  const verdict = useCommandVerdict(draft, broken);
   // The server refuses a card with neither (T-785), and a blank title
   // outright where the project requires one.
   const hasTitle = title.trim() !== "";
@@ -267,11 +276,19 @@ function NewIssueForm({
   async function submit() {
     const trimmedTitle = title.trim();
     if (submitting) return;
+    // A send judges the draft as it stands, without the pause typing gets,
+    // so a broken line is reported beside a missing title, not after it.
+    const brokenNow = verdict.judgeNow();
     if (!canSubmit) {
       // Pressable while the title is missing, so the press can say what is
       // missing under the field it is missing from (T-800). Nothing is sent.
       setTitleMissing(true);
       titleInput.current?.focus();
+      return;
+    }
+    if (brokenNow) {
+      // The editor marks the lines the block reports, at once.
+      if (view.current !== null) revealBrokenCommands(view.current);
       return;
     }
     // Re-parsed from the document rather than from the onChange mirror: the
@@ -555,6 +572,9 @@ function NewIssueForm({
           )}
           <MarkdownEditor
             ref={editor}
+            onView={(next) => {
+              view.current = next;
+            }}
             initialValue={initialBody}
             ariaLabel="Description"
             placeholder={
@@ -571,7 +591,7 @@ function NewIssueForm({
             onSubmit={() => void submit()}
             staging={staging.editor}
           />
-          <CommandErrors broken={broken} />
+          <CommandErrors broken={verdict.shown} />
           <StagedFileTray
             staged={staging.staged}
             onRemove={staging.remove}
@@ -612,11 +632,11 @@ function NewIssueForm({
         <Button
           type="submit"
           form={FORM_ID}
-          disabled={submitting || broken.length > 0}
+          disabled={submitting || verdict.shown.length > 0}
         >
           {newIssueSubmitLabel({
             submitting,
-            broken: broken.length,
+            broken: verdict.shown.length,
             summaries: parsed?.summaries ?? [],
           })}
         </Button>
