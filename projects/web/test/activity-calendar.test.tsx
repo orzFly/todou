@@ -873,11 +873,24 @@ describe("ActivityCalendar controlled state and recovery", () => {
     ).toContain("min-w-0");
     const group = screen.getByRole("group");
     expect(group.parentElement).toBe(scroller);
-    // The grid takes the container's width rather than its content's, so a
-    // year of cells no longer forces a scrollbar at every size; the floor in
-    // the column track is what still allows one when the cells get too small.
-    expect(group.className).toContain("w-full");
-    expect(group.className).not.toContain("w-max");
+    // The grid takes at least the container's width, so a year of cells no
+    // longer forces a scrollbar at every size; the floor in the column track
+    // is what still allows one when the cells get too small, and then the
+    // grid grows to its weeks rather than spilling out of its own box, which
+    // is what lets the weekday labels stay pinned across all of them.
+    const classes = group.className.split(" ");
+    expect(classes).toContain("min-w-full");
+    expect(classes).toContain("w-max");
+    expect(classes).not.toContain("w-full");
+    // Scrolled to the newest weeks, the days still have their names: the
+    // labels stick to the left edge over the weeks passing under them, and a
+    // cell the keyboard reaches stops clear of them.
+    const monday = screen.getByText("Mon");
+    expect(monday.className.split(" ")).toEqual(
+      expect.arrayContaining(["sticky", "left-0", "bg-card"]),
+    );
+    expect(monday.style.gridColumn).toBe("1 / -1");
+    expect(scroller?.className).toContain("scroll-ps-12");
     expect(group.style.gridTemplateColumns).toContain(
       "minmax(var(--activity-cell-min), 1fr)",
     );

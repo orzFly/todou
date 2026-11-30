@@ -191,12 +191,14 @@ export function UserIssuesSection({
       <CardHeader>
         {/* The inbox's segmented controls rather than `FilterBar`, which is
             built around one project's statuses, labels and members — none of
-            which a list spanning projects has. */}
+            which a list spanning projects has. The bar's own padding comes
+            off, so its title lines up with the other cards' and the header
+            keeps their height. */}
         <Toolbar
           pane={false}
           size="xs"
           aria-label="Their cards"
-          className="min-w-0 flex-1"
+          className="-m-1 min-w-0 flex-1"
         >
           <ToolbarItem>
             <CardTitle>

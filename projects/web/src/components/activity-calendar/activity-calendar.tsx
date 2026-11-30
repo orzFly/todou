@@ -577,9 +577,11 @@ export function ActivityCalendar({
           it is always drawn: a cold load shows the cells it is about to fill
           rather than a differently sized block that then swaps for them, and a
           refresh never collapses the grid the reader is pointing at. */}
+            {/* The scroll padding keeps a cell the keyboard moves to clear of
+                the weekday labels pinned over the left edge. */}
             <div
               ref={scroller}
-              className="relative w-full min-w-0 max-w-full overflow-x-auto overscroll-x-contain"
+              className="relative w-full min-w-0 max-w-full scroll-ps-12 overflow-x-auto overscroll-x-contain"
               data-activity-scroll
             >
               <fieldset
@@ -588,7 +590,7 @@ export function ActivityCalendar({
                 aria-describedby={`${id}-instructions`}
                 // The floor under a column: on touch a cell is a target, and 20px
                 // with the 4px gap puts the centres 24px apart (WCAG 2.5.8).
-                className="m-0 grid w-full min-w-0 gap-1 border-0 p-1 [--activity-cell-min:0.5rem] touch:[--activity-cell-min:1.25rem]"
+                className="m-0 grid w-max min-w-full gap-1 border-0 p-1 [--activity-cell-min:0.5rem] touch:[--activity-cell-min:1.25rem]"
                 style={{
                   // Fluid columns with a floor, not a fixed 1rem: 52 weeks of fixed
                   // cells are wider than any container this sits in, so the grid
@@ -598,14 +600,24 @@ export function ActivityCalendar({
                   gridTemplateRows: "1rem repeat(7, auto)",
                 }}
               >
+                {/* Pinned to the left edge on the card's colour: a phone opens
+                    on the newest weeks, scrolled well past them. A grid item
+                    sticks only within its own area, so each spans its whole
+                    row and keeps to the label column and its gap by width.
+                    `leading-none`: a label's line height would otherwise set
+                    the row, and stretch the cells beside it into upright
+                    bars. */}
+                <span
+                  aria-hidden="true"
+                  className="sticky left-0 z-1 w-11 justify-self-start bg-card"
+                  style={{ gridColumn: "1 / -1", gridRow: 1 }}
+                />
                 {WEEKDAYS.map((name, index) => (
-                  // `leading-none`: a label's line height would otherwise set the
-                  // row, and stretch the cells beside it into upright bars.
                   <span
                     key={name}
                     aria-hidden="true"
-                    className="self-center text-ui-sm leading-none text-muted-foreground"
-                    style={{ gridColumn: 1, gridRow: index + 2 }}
+                    className="sticky left-0 z-1 flex w-11 items-center self-stretch justify-self-start bg-card text-ui-sm leading-none text-muted-foreground"
+                    style={{ gridColumn: "1 / -1", gridRow: index + 2 }}
                   >
                     {name}
                   </span>
