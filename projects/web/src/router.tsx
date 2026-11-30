@@ -44,7 +44,10 @@ import { parseSpecSearch } from "@/lib/spec-search.ts";
 import { parseViewerSearch } from "@/lib/viewer-history.ts";
 import { AgentSettingsPage } from "@/pages/agent-settings.tsx";
 import { AgentsSettingsPage } from "@/pages/agents-settings.tsx";
-import { AttachmentFramePage } from "@/pages/attachment-frame.tsx";
+import {
+  AttachmentByNamePage,
+  AttachmentFramePage,
+} from "@/pages/attachment-frame.tsx";
 import { BoardPage } from "@/pages/board.tsx";
 import { CliAuthPage } from "@/pages/cli-auth.tsx";
 import { GrantAccessPage } from "@/pages/grant-access.tsx";
@@ -427,6 +430,19 @@ const attachmentFrameRoute = createRoute({
   },
 });
 
+// Where the user content site sends a tab that opened a card's file by name
+// (T-873); it gives way to the shell page above.
+const attachmentByNameRoute = createRoute({
+  getParentRoute: () => projectRoute,
+  path: "issues/$number/attachments/$name",
+  component: AttachmentByNamePage,
+  staticData: {
+    chromeless: true,
+    resolvesProjectMiss: true,
+    pageSkeleton: "attachment-frame",
+  },
+});
+
 const projectSettingsRoute = createRoute({
   getParentRoute: () => projectRoute,
   path: "settings",
@@ -646,6 +662,7 @@ const routeTree = rootRoute.addChildren([
       issueRoute,
       specViewRoute,
       attachmentFrameRoute,
+      attachmentByNameRoute,
       projectSettingsRoute.addChildren([
         projectSettingsIndexRoute,
         projectMembersSettingsRoute,

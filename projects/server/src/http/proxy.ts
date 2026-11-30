@@ -139,16 +139,24 @@ export function requestOrigin(c: RequestLike, config: Config): string {
   if (config.http.public_origin !== undefined) {
     return config.http.public_origin;
   }
+  return `${requestProto(c, config)}://${requestHost(c, config)}`;
+}
+
+/**
+ * The host the request was addressed to, port included, as sent: a trusted
+ * proxy's X-Forwarded-Host, else the Host header.
+ */
+export function requestHost(c: RequestLike, config: Config): string {
   const forwardedHost = isTrustedRequest(c, config)
     ? c.req.header("x-forwarded-host")
     : undefined;
-  const host =
+  return (
     (forwardedHost !== undefined ? firstToken(forwardedHost) : undefined) ??
     c.req.header("host") ??
     // Synthetic requests (tests, non-node adapters) carry the host only in
     // the URL.
-    new URL(c.req.url).host;
-  return `${requestProto(c, config)}://${host}`;
+    new URL(c.req.url).host
+  );
 }
 
 /**

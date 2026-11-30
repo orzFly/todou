@@ -157,3 +157,77 @@ function findCharset(parameters: string[]): string | null {
   }
   return null;
 }
+
+/**
+ * What a generic upload is served as on the user content site, by extension.
+ * The CLI sends `.js` and `.css` without a type, and a page there needs them
+ * as script and style; outside this table a generic file stays generic.
+ */
+const USERCONTENT_EXTENSION_TYPES: Record<string, string> = {
+  html: "text/html",
+  htm: "text/html",
+  xhtml: "application/xhtml+xml",
+  xml: "application/xml",
+  svg: "image/svg+xml",
+  js: "text/javascript",
+  mjs: "text/javascript",
+  css: "text/css",
+  json: "application/json",
+  map: "application/json",
+  wasm: "application/wasm",
+  txt: "text/plain",
+  md: "text/markdown",
+  csv: "text/csv",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  avif: "image/avif",
+  bmp: "image/bmp",
+  ico: "image/x-icon",
+  woff: "font/woff",
+  woff2: "font/woff2",
+  ttf: "font/ttf",
+  otf: "font/otf",
+  mp3: "audio/mpeg",
+  m4a: "audio/mp4",
+  oga: "audio/ogg",
+  ogg: "audio/ogg",
+  wav: "audio/wav",
+  flac: "audio/flac",
+  mp4: "video/mp4",
+  m4v: "video/mp4",
+  webm: "video/webm",
+  ogv: "video/ogg",
+  mov: "video/quicktime",
+  pdf: "application/pdf",
+};
+
+/**
+ * The type a file is served as on the user content site (T-873): what it is,
+ * with none of the downgrades above. There a script is meant to run, and the
+ * site gives each card an origin of its own, so nothing of todou's is
+ * exposed by it. Rebuilt from validated pieces all the same, for the reason
+ * at the top of this file.
+ */
+export function usercontentType(stored: string, filename: string): string {
+  const [rawBase, ...parameters] = stored.split(";");
+  const base = rawBase.trim().toLowerCase();
+  const type =
+    MEDIA_TYPE.test(base) && base !== OCTET_STREAM
+      ? base
+      : (USERCONTENT_EXTENSION_TYPES[extensionOf(filename)] ?? OCTET_STREAM);
+  if (!type.startsWith("text/")) return type;
+  // The same charset rule as `servedContentType`; a stored charset counts
+  // only for the stored type it came with.
+  const charset =
+    (type === base ? findCharset(parameters) : null) ??
+    (type === TEXT_PLAIN ? "utf-8" : null);
+  return charset === null ? type : `${type}; charset=${charset}`;
+}
+
+function extensionOf(filename: string): string {
+  const dot = filename.lastIndexOf(".");
+  return dot === -1 ? "" : filename.slice(dot + 1).toLowerCase();
+}

@@ -5,7 +5,13 @@
  * @vitest-environment-options {"settings":{"disableIframePageLoading":true}}
  */
 import { screen, waitFor, within } from "@testing-library/react";
-import type { AttachmentDetail, Me } from "@todou/shared";
+import {
+  type Attachment,
+  type AttachmentDetail,
+  type Me,
+  USERCONTENT_SANDBOX,
+  type VersionInfo,
+} from "@todou/shared";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { router } from "../src/router.tsx";
 import {
@@ -61,11 +67,18 @@ const detail = (
   ...overrides,
 });
 
-type Answer = AttachmentDetail | number | Promise<never>;
+type Answer =
+  | AttachmentDetail
+  | Attachment[]
+  | VersionInfo
+  | number
+  | Response
+  | Promise<never>;
 
 /**
- * The server, for one shell page: `answers` keys an attachment address to
- * what it says, a detail, an error status, or a promise that never settles.
+ * The server, for one shell page: `answers` keys an address to what it says,
+ * a body, an error status, or a promise that never settles. It may also
+ * answer for one of the addresses below in place of what they say.
  */
 function serve(answers: Record<string, Answer>) {
   return vi.fn(async (input: RequestInfo | URL) => {
@@ -77,6 +90,19 @@ function serve(answers: Record<string, Answer>) {
       /^\/api/,
       "",
     );
+    const answer = answers[path];
+    if (answer !== undefined) {
+      if (answer instanceof Promise || answer instanceof Response) {
+        return answer;
+      }
+      if (typeof answer === "number") {
+        return Response.json(
+          { error: { code: "x", message: `status ${answer}` } },
+          { status: answer },
+        );
+      }
+      return Response.json(answer);
+    }
     if (path === "/me") return Response.json(ME);
     if (path === "/version") return Response.json({ version: "test" });
     if (path === "/auth/mode") return Response.json({ mode: "local" });
@@ -104,16 +130,7 @@ function serve(answers: Record<string, Answer>) {
     if (path === "/projects/website/issues/12") {
       return Response.json({ number: 12, title: "Checkout page redesign" });
     }
-    const answer = answers[path];
-    if (answer === undefined) throw new Error(`Unexpected read: ${path}`);
-    if (answer instanceof Promise) return answer;
-    if (typeof answer === "number") {
-      return Response.json(
-        { error: { code: "x", message: `status ${answer}` } },
-        { status: answer },
-      );
-    }
-    return Response.json(answer);
+    throw new Error(`Unexpected read: ${path}`);
   });
 }
 
@@ -134,6 +151,32 @@ function open(slug: string, id: number, answers: Record<string, Answer>) {
     .navigate({
       to: "/projects/$slug/attachments/$id",
       params: { slug, id: String(id) },
+      replace: true,
+      ignoreBlocker: true,
+    })
+    .catch(() => undefined);
+  const page = renderOnTheAppRouter(client);
+  mounted.push(() => {
+    page.unmount();
+    client.clear();
+  });
+  return fetch;
+}
+
+/** The by-name address the user content site sends a tab to (T-873). */
+function openByName(
+  slug: string,
+  number: number,
+  name: string,
+  answers: Record<string, Answer>,
+) {
+  const fetch = serve(answers);
+  vi.stubGlobal("fetch", fetch);
+  const client = testQueryClient();
+  void router
+    .navigate({
+      to: "/projects/$slug/issues/$number/attachments/$name",
+      params: { slug, number: String(number), name },
       replace: true,
       ignoreBlocker: true,
     })
@@ -175,6 +218,8 @@ describe("the attachment shell page (T-652)", () => {
     // The file name closes the path: nothing follows it in the bar.
     expect(bar().lastElementChild).toBe(file);
 
+    // The frame waits for `/api/version` too (T-873).
+    await waitFor(() => expect(frame()).not.toBeNull());
     const iframe = frame();
     expect(iframe?.getAttribute("sandbox")).toBe("allow-scripts");
     expect(iframe?.getAttribute("src")).toBe(
@@ -295,8 +340,191 @@ describe("the attachment shell page (T-652)", () => {
     );
     expect(window.history.length).toBe(entries);
     await screen.findByText(SENTENCE);
+    // The frame waits for `/api/version` too (T-873).
+    await waitFor(() => expect(frame()).not.toBeNull());
     expect(frame()?.getAttribute("src")).toBe(
       "/api/projects/archive/attachments/31/view/login.html",
     );
+  });
+});
+
+const WIDE = USERCONTENT_SANDBOX.join(" ");
+const WITH_SITE: VersionInfo = {
+  version: "test",
+  usercontent_origin: "https://uc.test",
+};
+
+describe("the shell page's frame and the user content site (T-873)", () => {
+  const file = (id: number) => ({
+    [`/projects/website/attachments/${id}`]: detail({
+      id,
+      url: `/api/projects/website/attachments/${id}/download/login.html`,
+    }),
+  });
+
+  it("widens the sandbox where the deployment has the site", async () => {
+    open("website", 20, { ...file(20), "/version": WITH_SITE });
+    await screen.findByText(SENTENCE);
+    await waitFor(() => expect(frame()?.getAttribute("sandbox")).toBe(WIDE));
+    // The address stays todou's own: the server hands the frame on.
+    expect(frame()?.getAttribute("src")).toBe(
+      "/api/projects/website/attachments/20/view/login.html",
+    );
+  });
+
+  it("keeps it at allow-scripts where the deployment has none", async () => {
+    open("website", 21, file(21));
+    await screen.findByText(SENTENCE);
+    await waitFor(() => expect(frame()).not.toBeNull());
+    expect(frame()?.getAttribute("sandbox")).toBe("allow-scripts");
+  });
+
+  it("frames nothing before the deployment says", async () => {
+    const fetch = open("website", 22, {
+      ...file(22),
+      "/version": new Promise<never>(() => {}),
+    });
+    await screen.findByText(SENTENCE);
+    await waitFor(() =>
+      expect(
+        fetch.mock.calls.some(([input]) => String(input).endsWith("/version")),
+      ).toBe(true),
+    );
+    // The bar's other reads settle meanwhile; the frame still waits.
+    await within(bar()).findByRole("link", { name: /T-12 Checkout/ });
+    expect(frame()).toBeNull();
+  });
+
+  it("frames at allow-scripts when the deployment cannot be asked", async () => {
+    open("website", 23, { ...file(23), "/version": 500 });
+    await screen.findByText(SENTENCE);
+    await waitFor(() => expect(frame()).not.toBeNull());
+    expect(frame()?.getAttribute("sandbox")).toBe("allow-scripts");
+  });
+});
+
+/** A card's file as the list answers it. */
+const listed = (
+  id: number,
+  filename: string,
+  project = "website",
+): Attachment => {
+  const { issue_number: _, ...rest } = detail({
+    id,
+    filename,
+    url: `/api/projects/${project}/attachments/${id}/download/${encodeURIComponent(filename)}`,
+  });
+  return rest;
+};
+
+describe("a card's file by name (T-873)", () => {
+  it("gives way to the file's shell page, leaving no entry behind", async () => {
+    openByName("website", 12, "login.html", {
+      "/projects/website/attachments": [
+        listed(40, "notes.txt"),
+        listed(41, "login.html"),
+      ],
+      "/projects/website/attachments/41": detail({
+        id: 41,
+        url: "/api/projects/website/attachments/41/download/login.html",
+      }),
+    });
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(
+        "/projects/website/issues/12/attachments/login.html",
+      ),
+    );
+    const entries = window.history.length;
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(
+        "/projects/website/attachments/41",
+      ),
+    );
+    expect(window.history.length).toBe(entries);
+    await screen.findByText(SENTENCE);
+  });
+
+  it("finds the name in another case", async () => {
+    openByName("website", 12, "LOGIN.HTML", {
+      "/projects/website/attachments": [listed(42, "login.html")],
+      "/projects/website/attachments/42": detail({ id: 42 }),
+    });
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(
+        "/projects/website/attachments/42",
+      ),
+    );
+  });
+
+  it("follows the address the list gives, wherever the file is now", async () => {
+    openByName("website", 12, "moved.html", {
+      // What `fetch` hands back after following the list's 301.
+      "/projects/website/attachments": [listed(43, "moved.html", "archive")],
+      "/projects/archive/attachments/43": detail({
+        id: 43,
+        url: "/api/projects/archive/attachments/43/download/moved.html",
+        issue_number: 4,
+      }),
+      "/projects/archive/issues/4": 404,
+    });
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(
+        "/projects/archive/attachments/43",
+      ),
+    );
+  });
+
+  it("follows a card that moved, then finds the name there", async () => {
+    // What `fetch` hands back after following the list's 301 to the card's
+    // new address, which the client turns into a MovedError.
+    const followed = Response.json([listed(45, "login.html", "archive")]);
+    Object.defineProperty(followed, "redirected", { value: true });
+    Object.defineProperty(followed, "url", {
+      value: "http://localhost/api/projects/archive/attachments?issue_number=4",
+    });
+    openByName("website", 15, "login.html", {
+      "/projects/website/attachments": followed,
+      "/projects/archive/attachments": [listed(45, "login.html", "archive")],
+      "/projects/archive/attachments/45": detail({
+        id: 45,
+        url: "/api/projects/archive/attachments/45/download/login.html",
+        issue_number: 4,
+      }),
+      "/projects/archive/issues/4": 404,
+    });
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(
+        "/projects/archive/attachments/45",
+      ),
+    );
+  });
+
+  it("says so when the card holds no such name", async () => {
+    openByName("website", 12, "nope.html", {
+      "/projects/website/attachments": [listed(44, "login.html")],
+    });
+    await screen.findByText(
+      "This file does not exist, or you do not have access to it.",
+    );
+    expect(router.state.location.pathname).toBe(
+      "/projects/website/issues/12/attachments/nope.html",
+    );
+  });
+
+  it("says so when the card is not there for this reader", async () => {
+    openByName("website", 13, "login.html", {
+      "/projects/website/attachments": 404,
+    });
+    await screen.findByText(
+      "This file does not exist, or you do not have access to it.",
+    );
+  });
+
+  it("offers a retry when the card's files could not be read", async () => {
+    openByName("website", 14, "login.html", {
+      "/projects/website/attachments": 500,
+    });
+    await screen.findByText("Couldn't load this file");
+    expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
   });
 });

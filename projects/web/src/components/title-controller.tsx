@@ -29,6 +29,8 @@ export type TitleParts = {
   userRef?: string;
   /** Null when the attachment could not be loaded. */
   filename?: string | null;
+  /** The file name an address names a card's file by (T-873). */
+  attachmentName?: string;
 };
 
 /**
@@ -102,6 +104,9 @@ export function titleFor(
       return ctx.filename === null
         ? FALLBACK
         : whole`${ctx.filename} · ${ctx.projectName}`;
+    // The shell page's title, which this address gives way to.
+    case "/authed/projects/$slug/issues/$number/attachments/$name":
+      return whole`${ctx.attachmentName} · ${ctx.projectName}`;
     case "/authed/inbox":
       return "Inbox · todou";
     case "/authed/inbox/muted":
@@ -155,12 +160,14 @@ export function TitleController() {
     login,
     ref,
     id,
+    name,
   } = (match?.params ?? {}) as {
     slug?: string;
     number?: string;
     login?: string;
     ref?: string;
     id?: string;
+    name?: string;
   };
   const issueNumber = numberParam ? Number(numberParam) : undefined;
 
@@ -215,6 +222,7 @@ export function TitleController() {
     filename: attachment.isPending
       ? undefined
       : (attachment.data?.filename ?? null),
+    attachmentName: name,
   });
 
   useEffect(() => {

@@ -1,5 +1,12 @@
 import type { MemberRole } from "@todou/shared";
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { users } from "../src/db/system-schema.ts";
+import { NotFoundError } from "../src/errors.ts";
+import {
+  type CardAttachmentAddress,
+  openCardAttachment,
+} from "../src/services/attachments.ts";
 import { GUEST_COVERED } from "./guest-covered.ts";
 import { addUserWithToken, makeTestApp, type TestApp } from "./helpers.ts";
 import { agent, openFeed } from "./watchers-helpers.ts";
@@ -310,6 +317,41 @@ describe("the guest role", () => {
           )
         ).status,
       ).toBe(200);
+    });
+
+    // T-873: a session on a card's subdomain reaches files through
+    // `openCardAttachment`, by name or by id, with the reader's own account.
+    cover("a card's own files on the user content site", async () => {
+      const guest = (
+        await t.ctx.router
+          .system()
+          .select()
+          .from(users)
+          .where(eq(users.id, oneId))
+      )[0];
+      if (guest === undefined) throw new Error("no guest row");
+      const projectId = (await json(await get(`/projects/${P}`, admin()))).id;
+      const openOn = (number: number, address: CardAttachmentAddress) =>
+        openCardAttachment(t.ctx, guest, { projectId, number }, address);
+      const byName = { kind: "name", name: "shot.txt" } as const;
+      for (const number of [A.number, H, NEVER]) {
+        await expect(openOn(number, byName), String(number)).rejects.toThrow(
+          NotFoundError,
+        );
+      }
+      await expect(
+        openOn(A.number, { kind: "id", projectRef: P, id: A.attachment }),
+      ).rejects.toThrow(NotFoundError);
+      expect((await openOn(G.number, byName)).id).toBe(G.attachment);
+      expect(
+        (
+          await openOn(G.number, {
+            kind: "id",
+            projectRef: P,
+            id: G.attachment,
+          })
+        ).id,
+      ).toBe(G.attachment);
     });
 
     cover("writes to the card", async () => {

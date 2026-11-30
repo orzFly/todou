@@ -263,6 +263,108 @@ describe("loadConfig", () => {
     }
   });
 
+  describe("http.usercontent_origin (T-873)", () => {
+    const load = (
+      usercontent: string | null,
+      publicOrigin: string | null = "https://todou.test",
+      env: Record<string, string> = {},
+    ) =>
+      loadConfig({
+        tomlSource: [
+          "[http]",
+          ...(publicOrigin === null
+            ? []
+            : [`public_origin = "${publicOrigin}"`]),
+          ...(usercontent === null
+            ? []
+            : [`usercontent_origin = "${usercontent}"`]),
+        ].join("\n"),
+        env,
+      });
+
+    it("is off unless configured", () => {
+      expect(load(null).http.usercontent_origin).toBeUndefined();
+    });
+
+    it("takes a bare https origin on another site, without the slash", () => {
+      expect(load("https://uc.test/").http.usercontent_origin).toBe(
+        "https://uc.test",
+      );
+    });
+
+    it("takes plain http on localhost alone", () => {
+      const todou = "http://todou.localhost:8637";
+      expect(
+        load("http://uc.localhost:8637", todou).http.usercontent_origin,
+      ).toBe("http://uc.localhost:8637");
+      expect(load("http://localhost:9000", todou).http.usercontent_origin).toBe(
+        "http://localhost:9000",
+      );
+    });
+
+    it.each([
+      [
+        "no public_origin",
+        "https://uc.test",
+        null,
+        "http.usercontent_origin requires http.public_origin",
+      ],
+      [
+        "plain http off localhost",
+        "http://uc.test",
+        "https://todou.test",
+        "http.usercontent_origin must be https (http only on localhost)",
+      ],
+      [
+        "todou's own host",
+        "https://todou.test",
+        "https://todou.test",
+        "http.usercontent_origin must be a different site from http.public_origin",
+      ],
+      [
+        "a subdomain of todou",
+        "https://uc.todou.test",
+        "https://todou.test",
+        "http.usercontent_origin must be a different site from http.public_origin",
+      ],
+      [
+        "a parent of todou",
+        "https://uc.test",
+        "https://a.uc.test",
+        "http.usercontent_origin must be a different site from http.public_origin",
+      ],
+      [
+        "a path",
+        "https://uc.test/x",
+        "https://todou.test",
+        "http.usercontent_origin must be a bare http(s) origin (no path, query, or credentials)",
+      ],
+      [
+        "credentials",
+        "https://user@uc.test",
+        "https://todou.test",
+        "http.usercontent_origin must be a bare http(s) origin (no path, query, or credentials)",
+      ],
+    ])("refuses %s", (_, usercontent, publicOrigin, message) => {
+      expect(() => load(usercontent, publicOrigin)).toThrow(
+        new ConfigError(message),
+      );
+    });
+
+    it("reads TODOU_HTTP_USERCONTENT_ORIGIN, over the TOML", () => {
+      expect(
+        load(null, "https://todou.test", {
+          TODOU_HTTP_USERCONTENT_ORIGIN: "https://env.test",
+        }).http.usercontent_origin,
+      ).toBe("https://env.test");
+      expect(
+        load("https://uc.test", "https://todou.test", {
+          TODOU_HTTP_USERCONTENT_ORIGIN: "https://env.test",
+        }).http.usercontent_origin,
+      ).toBe("https://env.test");
+    });
+  });
+
   it("leaves the oidc internal address overrides unset by default", () => {
     const config = loadConfig({ tomlSource: "", env: {} });
     expect(config.auth.oidc.internal_origin).toBeUndefined();

@@ -601,6 +601,82 @@ configuration at all — a URL whose origin the server declares as its own
 addresses this deployment, so it needs no entry — and `instead_of` remains
 the answer for a server that declares nothing and for a second alias.
 
+## User content domain
+
+By default an HTML, XML or SVG attachment runs in a sandbox on an opaque
+origin: its scripts run, but it has no cookies or storage and cannot load the
+other files on its card. With a user content domain, todou frames these files
+from a separate site instead, on one subdomain per card. There a page keeps
+its own cookies and storage and loads the files on its card by relative
+address, by name, or by their todou attachment URLs. Files on other cards
+stay out of its reach.
+
+```toml
+[http]
+public_origin = "https://todou.example"                   # required with it
+usercontent_origin = "https://todou-usercontent.example"  # or TODOU_HTTP_USERCONTENT_ORIGIN
+```
+
+The server refuses to start when:
+
+- `public_origin` is not set;
+- the user content origin uses `http` on a host other than `localhost` or
+  `*.localhost` (its cookie is `Secure`);
+- its host is todou's host, a subdomain of it, or a parent of it.
+
+**The two must be different sites**, that is, different registrable domains
+as the Public Suffix List counts them. `todou.example` with
+`todou-usercontent.example` is right. Pages on todou's own site could write
+cookies onto todou's domain, so the server refuses every request that the
+browser marks as coming from the same site. The startup check cannot see
+every case: `todou.corp.example` with `uc.corp.example` starts, and then no
+framed file opens.
+
+Each card gets a subdomain such as
+`parasol-873-2d27dafdsgdxzv.todou-usercontent.example`, so the site needs a
+wildcard DNS record (`*.todou-usercontent.example`) and a wildcard
+certificate.
+
+The reverse proxy forwards the wildcard to the same port as todou; the server
+tells the two apart by host. It must pass the `Host` header through, or set
+`X-Forwarded-Host` from a trusted proxy, and pass `Sec-Fetch-Site` and
+`Sec-Fetch-Dest` through: the site decides from them which requests to
+answer. With `forward` auth, do not put the proxy's sign-in in front of the
+user content domain. The site authenticates with a cookie of its own and
+never reads the identity headers, so a sign-in redirect there breaks every
+framed file.
+
+Users must open todou at `public_origin`. Only that origin may frame the
+site's pages (`frame-ancestors`), so on any other address the browser blocks
+every framed file.
+
+The site's cookie is partitioned (`Partitioned`). Chrome, Edge, Firefox,
+Safari 18.4 and Safari 26.2 and later accept it. Safari 18.5 to 26.1 do not,
+and show "Couldn't open this file." in the frame.
+
+A page's own cookies are set from a frame on another site than the tab's.
+Chromium keeps only the ones the page writes with
+`SameSite=None; Secure; Partitioned`; a plain `document.cookie = "a=1"` is
+dropped there, while Firefox keeps it.
+
+What the site does not protect against:
+
+- **A page can set cookies on the whole user content domain, and pages of
+  other cards can read them.** Browsers let a subdomain write cookies onto its
+  parent domain; only listing the domain in the Public Suffix List stops
+  that. The server is not affected: it reads only its own `__Host-` cookie,
+  which no other card can write or overwrite. A page can also write enough
+  large cookies that this browser's requests to other cards exceed the
+  request header limit; those cards' pages then fail to open in that browser
+  until its cookies are cleared.
+- **Storage stays in the browser.** A card's localStorage and IndexedDB
+  remain after the attachment is deleted, until the browser clears them.
+- **Dialogs block the whole todou tab.** A page can use `prompt` to ask the
+  reader for a password, and the dialog names only the card's subdomain.
+- **A page can start a download after a click**, of content it generated
+  itself.
+- **A page can send requests anywhere**, as it can without this setting.
+
 ## Auth modes
 
 `auth.mode` picks how HUMANS sign in — exactly one per deployment. Bearer

@@ -1,3 +1,9 @@
+/**
+ * happy-dom would otherwise load each frame's address off a server that is
+ * not there, and log the refused connection.
+ *
+ * @vitest-environment-options {"settings":{"disableIframePageLoading":true}}
+ */
 import { useAttachmentViewer } from "@orz/ui-content/attachment";
 import {
   act,
@@ -6,8 +12,10 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { USERCONTENT_SANDBOX, type VersionInfo } from "@todou/shared";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { attachmentsQuery } from "../src/api/attachments.ts";
+import { versionQuery } from "../src/api/queries.ts";
 import { CardAttachmentViewer } from "../src/components/issue/attachment-markdown.tsx";
 import { renderWithClient, testQueryClient } from "./render.tsx";
 
@@ -86,6 +94,97 @@ async function openLookMenu() {
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  vi.unstubAllGlobals();
+});
+
+const PAGE = {
+  ...PNG,
+  id: 9,
+  filename: "page.html",
+  content_type: "text/html",
+  url: "/api/projects/b/attachments/9/download/page.html",
+};
+
+function PageOpener() {
+  const viewer = useAttachmentViewer();
+  return (
+    <button
+      type="button"
+      onClick={() =>
+        viewer?.show({
+          kind: "file",
+          key: PAGE.id,
+          name: PAGE.filename,
+          mime: PAGE.content_type,
+          size: PAGE.size,
+          url: PAGE.url,
+        })
+      }
+    >
+      open page
+    </button>
+  );
+}
+
+/** The viewer over a card's HTML file; `version` unset leaves it asking. */
+async function openPage(version?: VersionInfo) {
+  const client = testQueryClient();
+  client.setQueryData(attachmentsQuery("b", 7).queryKey, [PAGE]);
+  if (version !== undefined) {
+    client.setQueryData(versionQuery.queryKey, version);
+  }
+  renderWithClient(
+    <CardAttachmentViewer slug="b" issueNumber={7}>
+      <PageOpener />
+    </CardAttachmentViewer>,
+    client,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "open page" }));
+  return screen.findByRole("dialog");
+}
+
+describe("CardAttachmentViewer's HTML frame (T-873)", () => {
+  it("widens the sandbox where the deployment has a user content site", async () => {
+    const dialog = await openPage({
+      version: "test",
+      usercontent_origin: "https://uc.test",
+    });
+    const frame = await waitFor(() => {
+      const found = dialog.querySelector("iframe");
+      expect(found).not.toBeNull();
+      return found as HTMLIFrameElement;
+    });
+    expect(frame.getAttribute("sandbox")).toBe(USERCONTENT_SANDBOX.join(" "));
+    expect(frame.getAttribute("src")).toBe(
+      "/api/projects/b/attachments/9/view/page.html",
+    );
+  });
+
+  it("keeps allow-scripts where it has none", async () => {
+    const dialog = await openPage({ version: "test" });
+    const frame = await waitFor(() => {
+      const found = dialog.querySelector("iframe");
+      expect(found).not.toBeNull();
+      return found as HTMLIFrameElement;
+    });
+    expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
+  });
+
+  it("frames nothing while the deployment has not said", async () => {
+    const fetch = vi.fn(
+      (_input: RequestInfo | URL) => new Promise<never>(() => {}),
+    );
+    vi.stubGlobal("fetch", fetch);
+    const dialog = await openPage();
+    // The renderer's component is what asks, so once it has asked, it is
+    // drawn — and drawing no frame.
+    await waitFor(() =>
+      expect(
+        fetch.mock.calls.some(([input]) => String(input).endsWith("/version")),
+      ).toBe(true),
+    );
+    expect(dialog.querySelector("iframe")).toBeNull();
+  });
 });
 
 describe("CardAttachmentViewer's image look", () => {
