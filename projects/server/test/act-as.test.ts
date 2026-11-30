@@ -341,7 +341,7 @@ describe("x-todou-act-as", () => {
       );
       const target: CliAuthTarget = { kind: "me" };
       const res = await post(
-        `/api/auth/cli/requests/${created.id}/approve`,
+        `/api/auth/cli/requests/by-code/${created.code}/approve`,
         as(existing, "bot-one"),
         { target },
       );

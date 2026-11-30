@@ -49,6 +49,7 @@ describe("bodies the handlers cannot use", () => {
       commentId: String(comment.id),
       id: String(agent.id),
       cliId: String(cli.id),
+      code: String(cli.code),
     });
   });
 

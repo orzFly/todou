@@ -179,20 +179,33 @@ export async function pollCliAuthRequest(
   return { status: "approved", token: minted.token };
 }
 
-export async function readCliAuthRequestByCode(
-  db: Db,
-  rawCode: string,
-): Promise<CliAuthRequestInfo> {
+/**
+ * The browser half finds a request only by its code: the code is the one
+ * thing the page and the terminal share, so it is what proves the approver
+ * is looking at this terminal. The sequential id would let anyone signed in
+ * walk every pending request (T-655).
+ */
+async function loadLiveByCode(db: Db, rawCode: string): Promise<RequestRow> {
   const rows = await db
     .select()
     .from(cliAuthRequests)
     .where(eq(cliAuthRequests.code, normalizeCliAuthCode(rawCode)));
   const row = rows[0];
-  if (row?.status !== "pending" || row.expiresAt <= new Date()) {
+  if (!row || row.expiresAt <= new Date()) {
+    throw new NotFoundError("cli auth request not found");
+  }
+  return row;
+}
+
+export async function readCliAuthRequestByCode(
+  db: Db,
+  rawCode: string,
+): Promise<CliAuthRequestInfo> {
+  const row = await loadLiveByCode(db, rawCode);
+  if (row.status !== "pending") {
     throw new NotFoundError("cli auth request not found");
   }
   return {
-    id: row.id,
     name: row.name,
     code: row.code,
     requester_ip: row.requesterIp,
@@ -202,8 +215,8 @@ export async function readCliAuthRequestByCode(
   };
 }
 
-async function loadPending(db: Db, id: number): Promise<RequestRow> {
-  const row = await loadLive(db, id);
+async function loadPending(db: Db, rawCode: string): Promise<RequestRow> {
+  const row = await loadLiveByCode(db, rawCode);
   if (row.status !== "pending") {
     throw new ConflictError("cli auth request is no longer pending");
   }
@@ -218,11 +231,11 @@ async function loadPending(db: Db, id: number): Promise<RequestRow> {
 export async function approveCliAuthRequest(
   ctx: AppContext,
   actor: UserRow,
-  id: number,
+  code: string,
   target: CliAuthTarget,
 ): Promise<CliAuthApproveResult> {
   const db = ctx.router.system();
-  await loadPending(db, id);
+  const { id } = await loadPending(db, code);
 
   let userId: number;
   let agentId: number | null;
@@ -262,8 +275,8 @@ export async function approveCliAuthRequest(
   return { agent_id: agentId };
 }
 
-export async function denyCliAuthRequest(db: Db, id: number): Promise<void> {
-  await loadPending(db, id);
+export async function denyCliAuthRequest(db: Db, code: string): Promise<void> {
+  const { id } = await loadPending(db, code);
   const updated = await db
     .update(cliAuthRequests)
     .set({ status: "denied" })

@@ -287,8 +287,8 @@ export function CliAuthCodeCard({
   me,
   agents,
   lastAgentId = null,
-  approve = (id, target) => api.approveCliAuthRequest(id, { target }),
-  refuse = (id) => api.denyCliAuthRequest(id),
+  approve = (code, target) => api.approveCliAuthRequest(code, { target }),
+  refuse = (code) => api.denyCliAuthRequest(code),
   refreshFailures,
   now = Date.now,
 }: {
@@ -300,21 +300,21 @@ export function CliAuthCodeCard({
   refreshFailures?: React.ReactNode;
   now?: () => number;
   approve?: (
-    id: number,
+    code: string,
     target: AuthTarget,
   ) => Promise<{ agent_id: number | null }>;
-  refuse?: (id: number) => Promise<void>;
+  refuse?: (code: string) => Promise<void>;
 }) {
   const picker = useTargetSelection(agents, lastAgentId);
 
   const authorize = useMutation({
-    mutationFn: (target: AuthTarget) => approve(request.id, target),
+    mutationFn: (target: AuthTarget) => approve(request.code, target),
     onSuccess: (result, target) => {
       const agentId = target.kind === "agent" ? target.id : result.agent_id;
       if (agentId !== null && agentId !== undefined) rememberLastAgent(agentId);
     },
   });
-  const deny = useMutation({ mutationFn: () => refuse(request.id) });
+  const deny = useMutation({ mutationFn: () => refuse(request.code) });
 
   if (authorize.isSuccess) {
     return (

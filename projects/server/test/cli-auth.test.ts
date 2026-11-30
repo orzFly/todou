@@ -7,7 +7,7 @@ import {
   CLI_AUTH_CREATE_LIMIT,
   CLI_AUTH_CREATE_WINDOW_MS,
 } from "../src/routes/cli-auth.ts";
-import { makeTestApp, type TestApp } from "./helpers.ts";
+import { addUserWithToken, makeTestApp, type TestApp } from "./helpers.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: test-side response poking
 const json = (res: Response): Promise<any> => res.json() as Promise<any>;
@@ -55,16 +55,16 @@ function poll(id: number, secret: string) {
   });
 }
 
-function approve(id: number, target: CliAuthTarget, cookie?: string) {
-  return t.app.request(`/api/auth/cli/requests/${id}/approve`, {
+function approve(code: string, target: CliAuthTarget, cookie?: string) {
+  return t.app.request(`/api/auth/cli/requests/by-code/${code}/approve`, {
     method: "POST",
     headers: cookie ? { ...jsonHeaders, cookie } : jsonHeaders,
     body: JSON.stringify({ target }),
   });
 }
 
-function deny(id: number, cookie?: string) {
-  return t.app.request(`/api/auth/cli/requests/${id}/deny`, {
+function deny(code: string, cookie?: string) {
+  return t.app.request(`/api/auth/cli/requests/by-code/${code}/deny`, {
     method: "POST",
     headers: cookie ? { cookie } : undefined,
   });
@@ -74,6 +74,13 @@ function byCode(code: string, cookie?: string) {
   return t.app.request(`/api/auth/cli/requests/by-code/${code}`, {
     headers: cookie ? { cookie } : undefined,
   });
+}
+
+/** Well-formed, and not `code`: the same alphabet, first character moved on. */
+function otherCode(code: string) {
+  const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+  const next = alphabet[(alphabet.indexOf(code.charAt(0)) + 1) % 32];
+  return `${next}${code.slice(1)}`;
 }
 
 /** Reach past the API to age a request out, as 15 minutes of waiting would. */
@@ -108,9 +115,11 @@ describe("cli device authorization", () => {
     });
 
     const info = await json(await byCode(created.code, cookie));
-    expect(info).toMatchObject({ id: created.id, name: "cli @ bot-one" });
+    expect(info).toMatchObject({ code: created.code, name: "cli @ bot-one" });
+    // The page works from the code alone; the poll handle stays the CLI's.
+    expect(info).not.toHaveProperty("id");
 
-    const approved = await approve(created.id, { kind: "me" }, cookie);
+    const approved = await approve(created.code, { kind: "me" }, cookie);
     expect(approved.status).toBe(200);
     expect(await json(approved)).toEqual({ agent_id: null });
 
@@ -131,7 +140,7 @@ describe("cli device authorization", () => {
   it("reports a denial once, then forgets the request", async () => {
     const cookie = await t.login();
     const created = await createRequest();
-    expect((await deny(created.id, cookie)).status).toBe(204);
+    expect((await deny(created.code, cookie)).status).toBe(204);
 
     expect(await json(await poll(created.id, created.poll_secret))).toEqual({
       status: "denied",
@@ -158,28 +167,34 @@ describe("cli device authorization", () => {
 
     expect((await poll(created.id, created.poll_secret)).status).toBe(404);
     expect((await byCode(created.code, cookie)).status).toBe(404);
-    expect((await approve(created.id, { kind: "me" }, cookie)).status).toBe(
+    expect((await approve(created.code, { kind: "me" }, cookie)).status).toBe(
       404,
     );
-    expect((await deny(created.id, cookie)).status).toBe(404);
+    expect((await deny(created.code, cookie)).status).toBe(404);
   });
 
   it("409s a second verdict on the same request", async () => {
     const cookie = await t.login();
     const first = await createRequest();
-    expect((await approve(first.id, { kind: "me" }, cookie)).status).toBe(200);
-    expect((await approve(first.id, { kind: "me" }, cookie)).status).toBe(409);
-    expect((await deny(first.id, cookie)).status).toBe(409);
+    expect((await approve(first.code, { kind: "me" }, cookie)).status).toBe(
+      200,
+    );
+    expect((await approve(first.code, { kind: "me" }, cookie)).status).toBe(
+      409,
+    );
+    expect((await deny(first.code, cookie)).status).toBe(409);
 
     const second = await createRequest();
-    expect((await deny(second.id, cookie)).status).toBe(204);
-    expect((await approve(second.id, { kind: "me" }, cookie)).status).toBe(409);
+    expect((await deny(second.code, cookie)).status).toBe(204);
+    expect((await approve(second.code, { kind: "me" }, cookie)).status).toBe(
+      409,
+    );
   });
 
   it("hides a request once it is no longer pending", async () => {
     const cookie = await t.login();
     const created = await createRequest();
-    expect((await deny(created.id, cookie)).status).toBe(204);
+    expect((await deny(created.code, cookie)).status).toBe(204);
     expect((await byCode(created.code, cookie)).status).toBe(404);
   });
 
@@ -190,13 +205,55 @@ describe("cli device authorization", () => {
     const res = await byCode(dashed.toLowerCase(), cookie);
     expect(res.status).toBe(200);
     expect((await json(res)).code).toBe(created.code);
+    expect(
+      (await approve(dashed.toLowerCase(), { kind: "me" }, cookie)).status,
+    ).toBe(200);
+  });
+
+  it("takes no verdict from someone who knows only the request's number", async () => {
+    const cookie = await t.login();
+    const mallory = await addUserWithToken(t.ctx, "mallory");
+    const created = await createRequest();
+    const asMallory = { ...jsonHeaders, ...mallory.headers };
+    const me = JSON.stringify({ target: { kind: "me" } });
+
+    for (const verdict of ["approve", "deny"]) {
+      const res = await t.app.request(
+        `/api/auth/cli/requests/${created.id}/${verdict}`,
+        { method: "POST", headers: asMallory, body: me },
+      );
+      expect(res.status, verdict).toBe(404);
+    }
+    const wrong = otherCode(created.code);
+    const guessed = await t.app.request(
+      `/api/auth/cli/requests/by-code/${wrong}/approve`,
+      { method: "POST", headers: asMallory, body: me },
+    );
+    expect(guessed.status).toBe(404);
+    const refused = await t.app.request(
+      `/api/auth/cli/requests/by-code/${wrong}/deny`,
+      { method: "POST", headers: mallory.headers },
+    );
+    expect(refused.status).toBe(404);
+
+    expect(await json(await poll(created.id, created.poll_secret))).toEqual({
+      status: "pending",
+    });
+    expect((await approve(created.code, { kind: "me" }, cookie)).status).toBe(
+      200,
+    );
+    const collected = await json(await poll(created.id, created.poll_secret));
+    const whoami = await t.app.request("/api/me", {
+      headers: { authorization: `Bearer ${collected.token}` },
+    });
+    expect((await json(whoami)).login).toBe("user");
   });
 
   it("mints for a brand-new agent created at approval time", async () => {
     const cookie = await t.login();
     const created = await createRequest("cli @ newcomer");
     const approved = await approve(
-      created.id,
+      created.code,
       { kind: "new", login: "newcomer" },
       cookie,
     );
@@ -215,12 +272,12 @@ describe("cli device authorization", () => {
     const cookie = await t.login();
     const created = await createRequest();
     const res = await approve(
-      created.id,
+      created.code,
       { kind: "new", login: "123" },
       cookie,
     );
     expect(res.status).toBe(422);
-    expect((await approve(created.id, { kind: "me" }, cookie)).status).toBe(
+    expect((await approve(created.code, { kind: "me" }, cookie)).status).toBe(
       200,
     );
   });
@@ -230,7 +287,7 @@ describe("cli device authorization", () => {
     await createAgent(cookie, "taken-bot");
     const created = await createRequest();
     const clash = await approve(
-      created.id,
+      created.code,
       { kind: "new", login: "taken-bot" },
       cookie,
     );
@@ -238,7 +295,7 @@ describe("cli device authorization", () => {
     expect((await json(clash)).error.message).toContain("already taken");
 
     // A refused target must not have consumed the request.
-    expect((await approve(created.id, { kind: "me" }, cookie)).status).toBe(
+    expect((await approve(created.code, { kind: "me" }, cookie)).status).toBe(
       200,
     );
   });
@@ -257,7 +314,7 @@ describe("cli device authorization", () => {
 
     const created = await createRequest();
     const res = await approve(
-      created.id,
+      created.code,
       { kind: "agent", id: agent.id },
       cookie,
     );
@@ -270,7 +327,7 @@ describe("cli device authorization", () => {
     const agent = await createAgent(cookie, "paused-bot");
     const created = await createRequest();
     expect(
-      (await approve(created.id, { kind: "agent", id: agent.id }, cookie))
+      (await approve(created.code, { kind: "agent", id: agent.id }, cookie))
         .status,
     ).toBe(200);
     expect(
@@ -296,7 +353,7 @@ describe("cli device authorization", () => {
 
     // A fresh login after re-enabling is the way back, and it still works.
     const again = await createRequest();
-    await approve(again.id, { kind: "agent", id: agent.id }, cookie);
+    await approve(again.code, { kind: "agent", id: agent.id }, cookie);
     const collected = await json(await poll(again.id, again.poll_secret));
     const me = await t.app.request("/api/me", {
       headers: { authorization: `Bearer ${collected.token}` },
@@ -308,7 +365,7 @@ describe("cli device authorization", () => {
     const cookie = await t.login();
     const agent = await createAgent(cookie, "racing-bot");
     const created = await createRequest();
-    await approve(created.id, { kind: "agent", id: agent.id }, cookie);
+    await approve(created.code, { kind: "agent", id: agent.id }, cookie);
     // Disable without the route's request sweep, as a disable racing the
     // poll would leave things: the row still approved, the agent disabled.
     await t.ctx.router
@@ -333,7 +390,7 @@ describe("cli device authorization", () => {
     const agent = await createAgent(cookie, "worker-bot");
     const created = await createRequest();
     const approved = await approve(
-      created.id,
+      created.code,
       { kind: "agent", id: agent.id },
       cookie,
     );
@@ -350,8 +407,8 @@ describe("cli device authorization", () => {
     const created = await createRequest();
     expect((await poll(created.id, created.poll_secret)).status).toBe(200);
     expect((await byCode(created.code)).status).toBe(401);
-    expect((await approve(created.id, { kind: "me" })).status).toBe(401);
-    expect((await deny(created.id)).status).toBe(401);
+    expect((await approve(created.code, { kind: "me" })).status).toBe(401);
+    expect((await deny(created.code)).status).toBe(401);
   });
 
   it("sweeps expired requests out when the next one is created", async () => {
@@ -445,5 +502,13 @@ describe("cli device authorization", () => {
     const doc = await json(res);
     expect(doc.paths["/api/auth/cli/requests"]).toBeDefined();
     expect(doc.paths["/api/auth/cli/requests/{id}/poll"]).toBeDefined();
+    for (const verdict of ["approve", "deny"]) {
+      expect(
+        doc.paths[`/api/auth/cli/requests/by-code/{code}/${verdict}`],
+      ).toBeDefined();
+      expect(doc.paths[`/api/auth/cli/requests/{id}/${verdict}`]).toBe(
+        undefined,
+      );
+    }
   });
 });

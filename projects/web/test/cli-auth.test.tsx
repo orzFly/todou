@@ -442,7 +442,6 @@ describe("CliAuthCard", () => {
 
 describe("CliAuthCodeCard", () => {
   const request: CliAuthRequestInfo = {
-    id: 7,
     name: "cli @ bot-one",
     code: "AB3DEFGH",
     requester_ip: "203.0.113.7",
@@ -471,7 +470,7 @@ describe("CliAuthCodeCard", () => {
 
     fireEvent.click(getByRole("button", { name: "Authorize" }));
     await waitFor(() => expect(getByText(/Approved/)).toBeTruthy());
-    expect(approve).toHaveBeenCalledWith(7, { kind: "agent", id: 7 });
+    expect(approve).toHaveBeenCalledWith("AB3DEFGH", { kind: "agent", id: 7 });
     expect(readLastAgentId()).toBe(7);
   });
 
@@ -522,7 +521,7 @@ describe("CliAuthCodeCard", () => {
     });
     fireEvent.click(getByRole("button", { name: "Create & authorize" }));
     await waitFor(() => expect(getByText(/Approved/)).toBeTruthy());
-    expect(approve).toHaveBeenCalledWith(7, {
+    expect(approve).toHaveBeenCalledWith("AB3DEFGH", {
       kind: "new",
       login: "review-bot",
     });
@@ -543,7 +542,7 @@ describe("CliAuthCodeCard", () => {
     fireEvent.click(getByRole("radio", { name: "Orz (yourself)" }));
     fireEvent.click(getByRole("button", { name: "Authorize" }));
     await waitFor(() => expect(getByText(/Approved/)).toBeTruthy());
-    expect(approve).toHaveBeenCalledWith(7, { kind: "me" });
+    expect(approve).toHaveBeenCalledWith("AB3DEFGH", { kind: "me" });
     expect(readLastAgentId()).toBeNull();
   });
 
@@ -561,7 +560,7 @@ describe("CliAuthCodeCard", () => {
     );
     fireEvent.click(getByRole("button", { name: "Deny" }));
     await waitFor(() => expect(getByText(/Denied/)).toBeTruthy());
-    expect(refuse).toHaveBeenCalledWith(7);
+    expect(refuse).toHaveBeenCalledWith("AB3DEFGH");
     expect(approve).not.toHaveBeenCalled();
   });
 
@@ -603,7 +602,6 @@ describe("CliAuthCodeCard", () => {
 });
 
 const pageRequest: CliAuthRequestInfo = {
-  id: 7,
   name: "cli @ bot-one",
   code: "AB3DEFGH",
   requester_ip: null,
@@ -791,7 +789,6 @@ describe("CliAuthPage read failures", () => {
 
     page.requestRead.mockResolvedValue({
       ...pageRequest,
-      id: 8,
       name: "cli @ renewed",
     });
     const meCalls = page.meRead.mock.calls.length;

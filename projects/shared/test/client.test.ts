@@ -133,6 +133,29 @@ describe("TodouClient", () => {
     expect(calls[5]?.init.method).toBe("PATCH");
   });
 
+  it("addresses a CLI authorization's verdict by its code (T-655)", async () => {
+    const approved = mockFetch(200, { agent_id: null });
+    const input = { target: { kind: "me" as const } };
+    await new TodouClient({ fetch: approved.fetch }).approveCliAuthRequest(
+      "AB3DEFGH",
+      input,
+    );
+    expect(approved.calls[0]?.url).toBe(
+      "/api/auth/cli/requests/by-code/AB3DEFGH/approve",
+    );
+    expect(approved.calls[0]?.init.method).toBe("POST");
+    expect(JSON.parse(String(approved.calls[0]?.init.body))).toEqual(input);
+
+    const denied = mockFetch(204, undefined);
+    await new TodouClient({ fetch: denied.fetch }).denyCliAuthRequest(
+      "AB3DEFGH",
+    );
+    expect(denied.calls[0]?.url).toBe(
+      "/api/auth/cli/requests/by-code/AB3DEFGH/deny",
+    );
+    expect(denied.calls[0]?.init.method).toBe("POST");
+  });
+
   it("puts both stream subscriptions in the events URL (T-282)", async () => {
     const { fetch } = mockFetch(200, {});
     const client = new TodouClient({ fetch });

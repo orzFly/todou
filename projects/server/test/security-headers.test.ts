@@ -89,10 +89,13 @@ describe("security headers (T-633)", () => {
       expect(res.status, path).toBe(status);
       expectUnframeable(res);
     }
-    const refused = await t.app.request("/api/auth/cli/requests/1/deny", {
-      method: "POST",
-      headers: { cookie, "sec-fetch-site": "cross-site" },
-    });
+    const refused = await t.app.request(
+      "/api/auth/cli/requests/by-code/AB3DEFGH/deny",
+      {
+        method: "POST",
+        headers: { cookie, "sec-fetch-site": "cross-site" },
+      },
+    );
     expect(refused.status).toBe(403);
     expectUnframeable(refused);
   });

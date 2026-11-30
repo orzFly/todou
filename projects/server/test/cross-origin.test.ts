@@ -86,7 +86,7 @@ describe("cross-origin guard, cookie session (single mode)", () => {
   it("refuses a body-less cross-site POST", async () => {
     await expectRefused(await restore({ cookie, ...CROSS_SITE }));
     await expectRefused(
-      await t.app.request("/api/auth/cli/requests/999/deny", {
+      await t.app.request("/api/auth/cli/requests/by-code/AB3DEFGH/deny", {
         method: "POST",
         headers: { cookie, ...CROSS_SITE },
       }),

@@ -50,9 +50,12 @@ export const CliAuthPollResult = z.discriminatedUnion("status", [
 ]);
 export type CliAuthPollResult = z.infer<typeof CliAuthPollResult>;
 
-/** What the authorization page shows so the user can check it against their terminal. */
+/**
+ * What the authorization page shows so the user can check it against their
+ * terminal. No id: the page approves by code, and the id is the CLI's poll
+ * handle (T-655).
+ */
 export const CliAuthRequestInfo = z.object({
-  id: Id,
   name: z.string(),
   code: CliAuthCode,
   /** Null where the server could not tell, never a guess. */

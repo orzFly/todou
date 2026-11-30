@@ -77,13 +77,15 @@ const byCodeRoute = createRoute({
   },
 });
 
+// Addressed by code, never by id: the code is what the approver read off
+// the terminal, and the ids are sequential (T-655).
 const approveRoute = createRoute({
   method: "post",
-  path: "/cli/requests/{id}/approve",
+  path: "/cli/requests/by-code/{code}/approve",
   summary:
     "Authorize a pending CLI request as myself, an agent I own, or a new " +
     "agent created here",
-  request: { params: idParam, body: jsonBody(CliAuthApproveInput) },
+  request: { params: codeParam, body: jsonBody(CliAuthApproveInput) },
   responses: {
     200: { description: "Approved", ...jsonBody(CliAuthApproveResult) },
   },
@@ -91,11 +93,11 @@ const approveRoute = createRoute({
 
 const denyRoute = createRoute({
   method: "post",
-  path: "/cli/requests/{id}/deny",
+  path: "/cli/requests/by-code/{code}/deny",
   summary:
     "Refuse a pending CLI request, so the waiting terminal fails at once " +
     "instead of timing out",
-  request: { params: idParam },
+  request: { params: codeParam },
   responses: { 204: { description: "Denied" } },
 });
 
@@ -145,20 +147,20 @@ export function cliAuthSessionRoutes() {
   });
 
   app.openapi(approveRoute, async (c) => {
-    const { id } = c.req.valid("param");
+    const { code } = c.req.valid("param");
     const { target } = c.req.valid("json");
     const approved = await approveCliAuthRequest(
       c.get("appCtx"),
       c.get("user"),
-      id,
+      code,
       target,
     );
     return c.json(approved, 200);
   });
 
   app.openapi(denyRoute, async (c) => {
-    const { id } = c.req.valid("param");
-    await denyCliAuthRequest(c.get("appCtx").router.system(), id);
+    const { code } = c.req.valid("param");
+    await denyCliAuthRequest(c.get("appCtx").router.system(), code);
     return c.body(null, 204);
   });
 

@@ -672,14 +672,14 @@ export class TodouClient {
       "GET",
       `/auth/cli/requests/by-code/${code}`,
     );
-  approveCliAuthRequest = (id: number, input: CliAuthApproveInput) =>
+  approveCliAuthRequest = (code: string, input: CliAuthApproveInput) =>
     this.request<CliAuthApproveResult>(
       "POST",
-      `/auth/cli/requests/${id}/approve`,
+      `/auth/cli/requests/by-code/${code}/approve`,
       { json: input },
     );
-  denyCliAuthRequest = (id: number) =>
-    this.request<void>("POST", `/auth/cli/requests/${id}/deny`);
+  denyCliAuthRequest = (code: string) =>
+    this.request<void>("POST", `/auth/cli/requests/by-code/${code}/deny`);
   listMyTokens = (holder?: TokenListQuery["holder"]) =>
     this.request<TokenListItem[]>("GET", "/me/tokens", {
       query: holder ? { holder } : undefined,
