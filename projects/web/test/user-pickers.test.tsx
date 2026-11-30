@@ -1,5 +1,6 @@
 import { CompletionContext } from "@codemirror/autocomplete";
 import { EditorState } from "@codemirror/state";
+import { completionRowClass } from "@orz/ui-codemirror/extensions/completion";
 import { QueryClient } from "@tanstack/react-query";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import type { IssueCounts, Me, Member } from "@todou/shared";
@@ -228,7 +229,7 @@ describe("person rows in text completion (T-677)", () => {
     await act(async () => {});
     expect(host.querySelector("[data-slot=avatar]")).toBeTruthy();
     expect(host.querySelector('[aria-label="agent"]')).toBeTruthy();
-    expect(userOptionClass(person)).toBe("cm-completion-user");
+    expect(userOptionClass(person)).toBe(completionRowClass.drawn);
 
     const plain = { label: "#12" };
     expect(option.render(plain)).toBeNull();

@@ -38,23 +38,36 @@ function namedMembers(clause: string): string[] {
 
 const shared = readSource("../src/lib/ref-completion.ts");
 const adapter = readSource("../src/lib/editor/ref-completion.ts");
-const editorFiles = readdirSync(resolve(process.cwd(), "src/lib/editor"), {
+const sourceFiles = readdirSync(resolve(process.cwd(), "src"), {
   recursive: true,
   encoding: "utf8",
 })
   .filter((name) => /\.tsx?$/.test(name))
-  .map((name) => ({
-    name,
-    source: readSource(`../src/lib/editor/${name}`),
-  }));
+  .map((name) => ({ name, source: readSource(`../src/${name}`) }));
 
-function completionBody(): { parameter: string; body: string } {
+/**
+ * Where a file builds a completion panel of its own rather than through
+ * orz's `completionWith`: an `autocompletion` import or call.
+ */
+function ownPanels(files: Array<{ name: string; source: string }>): string[] {
+  return files.flatMap(({ name, source }) => {
+    const imported = declarations(source)
+      .filter((entry) => entry.module === "@codemirror/autocomplete")
+      .some((entry) =>
+        /\bautocompletion\b/.test(entry.clause.replace(/^type\s+/, "")),
+      );
+    const called = /\bautocompletion\s*\(/.test(source);
+    return imported || called ? [name] : [];
+  });
+}
+
+function editorCompletionBody(): { parameter: string; body: string } {
   const match =
-    /^export function completionWith\s*\(\s*(\w+)\s*:[^{]*\{([\s\S]*?)^\}/m.exec(
+    /^export function editorCompletion\s*\(\s*(\w+)\s*:[^{]*\{([\s\S]*?)^\}/m.exec(
       adapter,
     );
   if (!match?.[1] || !match[2]) {
-    throw new Error("completionWith must declare caller sources and a body");
+    throw new Error("editorCompletion must declare caller sources and a body");
   }
   return { parameter: match[1], body: match[2] };
 }
@@ -75,46 +88,38 @@ describe("editor completion boundaries", () => {
     expect(shared).not.toMatch(/\b(?:import|require)\s*\(/);
   });
 
-  it("keeps the direct autocompletion call solely in completionWith", () => {
-    const importers = editorFiles.flatMap(({ name, source }) =>
-      declarations(source)
-        .filter((entry) => entry.module === "@codemirror/autocomplete")
-        .flatMap((entry) =>
-          namedMembers(entry.clause)
-            .filter((member) => /\bautocompletion\b/.test(member))
-            .map((member) => {
-              expect(member).toBe("autocompletion");
-              return name;
-            }),
-        ),
-    );
-    expect(importers).toEqual(["ref-completion.ts"]);
-    const calls = /\bautocompletion\s*\(/g;
-    expect(
-      editorFiles.flatMap(({ source }) => Array.from(source.matchAll(calls))),
-    ).toHaveLength(1);
-    expect(Array.from(completionBody().body.matchAll(calls))).toHaveLength(1);
+  // A second `autocompletion()` on a surface is a second panel competing for
+  // the same keys, and one built here would draw its rows apart from orz's.
+  it("builds no completion panel of its own", () => {
+    expect(sourceFiles.length).toBeGreaterThan(0);
+    expect(ownPanels(sourceFiles)).toEqual([]);
   });
 
-  it("assembles tag completion and caller sources in the same override", () => {
-    const tagImport = declarations(adapter).find(
-      (entry) => entry.module === "@/lib/editor/tag-completion.ts",
+  it("would catch a panel built outside orz's completionWith", () => {
+    const planted = [
+      ...sourceFiles,
+      {
+        name: "lib/editor/planted.ts",
+        source:
+          'import { autocompletion } from "@codemirror/autocomplete";\n' +
+          "export const panel = autocompletion({ override: [] });\n",
+      },
+    ];
+    expect(ownPanels(planted)).toEqual(["lib/editor/planted.ts"]);
+  });
+
+  it("hands the caller's sources to orz's completionWith", () => {
+    const orz = declarations(adapter).find(
+      (entry) => entry.module === "@orz/ui-codemirror/extensions/completion",
     );
-    expect(namedMembers(tagImport?.clause ?? "")).toContain(
-      "tagCompletionSource",
-    );
-    const { parameter, body } = completionBody();
-    const override =
-      /\bautocompletion\s*\(\s*\{[^}]*?\boverride\s*:\s*\[([^\]]*)\]/.exec(
-        body,
-      );
-    expect(override).not.toBeNull();
-    const sources = (override?.[1] ?? "")
-      .split(",")
-      .map((source) => source.replace(/\s+/g, ""))
-      .filter(Boolean);
-    // Sorting unfiltered sources is order-sensitive in the locked CM version.
-    // Keep this structural assertion even if an upstream change masks it in UI.
-    expect(sources).toEqual(["tagCompletionSource", `...${parameter}`]);
+    expect(namedMembers(orz?.clause ?? "{}")).toContain("completionWith");
+    const { parameter, body } = editorCompletionBody();
+    expect(
+      Array.from(
+        body.matchAll(
+          new RegExp(`\\bcompletionWith\\s*\\(\\s*${parameter}\\b`, "g"),
+        ),
+      ),
+    ).toHaveLength(1);
   });
 });

@@ -494,14 +494,6 @@
       "guarded": true
     },
     {
-      "id": "projects/web/src/lib/editor/code-context.ts :: mapping LITERAL_NODES #1",
-      "guarded": false
-    },
-    {
-      "id": "projects/web/src/lib/editor/code-context.ts :: mapping RAW_HTML_NODES #1",
-      "guarded": false
-    },
-    {
       "id": "projects/web/src/lib/harness.ts :: mapping HARNESS_META #1",
       "guarded": true
     },
@@ -683,8 +675,6 @@
     "projects/web/src/components/timeline/group-events.ts :: read net[end.last] #1",
     "projects/web/src/components/timeline/group-events.ts :: read touched[side] #1",
     "projects/web/src/components/timeline/spec-version-card.tsx :: read CHANGE_BADGE[row.change] #1",
-    "projects/web/src/lib/editor/code-context.ts :: mapping LITERAL_NODES #1",
-    "projects/web/src/lib/editor/code-context.ts :: mapping RAW_HTML_NODES #1",
     "projects/web/src/lib/harness.ts :: read HARNESS_META[agent as HarnessId] #1",
     "projects/web/src/lib/insights-search.ts :: read { \"7d\": 7, \"30d\": 30, \"90d\": 90 }[preset] #1",
     "projects/web/src/lib/rehype-decorations.ts :: read ( { paragraph: \"p\", table: \"table\", tableRow: \"tr\", blockquote: \"blockquote\", image: \"img\", } as Record<string, string> )[ref.type] #1",

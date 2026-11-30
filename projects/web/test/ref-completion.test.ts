@@ -3,6 +3,7 @@ import {
   type CompletionResult,
 } from "@codemirror/autocomplete";
 import { EditorState } from "@codemirror/state";
+import { completionRowClass } from "@orz/ui-codemirror/extensions/completion";
 import { QueryClient } from "@tanstack/react-query";
 import { act } from "@testing-library/react";
 import type {
@@ -27,7 +28,6 @@ import {
   searchIssueRefQuery as issueRefQuery,
   type ResolvedIssueRef,
 } from "../src/api/search-refs.ts";
-import { inCodeContext } from "../src/lib/editor/code-context.ts";
 import {
   projectIconOption,
   projectOptionClass,
@@ -197,32 +197,6 @@ describe("projectTriggerAt (the bare word a project name grows out of)", () => {
   it("has nothing to offer once the word is finished", () => {
     expect(projectTriggerAt("see mir ")).toBeNull();
     expect(projectTriggerAt("写一句中文")).toBeNull();
-  });
-});
-
-describe("inCodeContext", () => {
-  const treeOf = (chain: string[]) => ({
-    resolveInner: () => {
-      let node: { name: string; parent: null | typeof node } = {
-        name: chain[0] as string,
-        parent: null,
-      };
-      for (const name of chain.slice(1)) node = { name, parent: node };
-      return node;
-    },
-  });
-
-  it("finds code anywhere up the ancestor chain", () => {
-    expect(
-      inCodeContext(treeOf(["Document", "FencedCode", "CodeText"]), 0),
-    ).toBe(true);
-    expect(
-      inCodeContext(treeOf(["Document", "Paragraph", "InlineCode"]), 0),
-    ).toBe(true);
-  });
-
-  it("lets ordinary prose through", () => {
-    expect(inCodeContext(treeOf(["Document", "Paragraph"]), 0)).toBe(false);
   });
 });
 
@@ -537,7 +511,7 @@ describe("refCompletionSource", () => {
       const project = (await completeAt(client, "todou", "see acc"))
         ?.options[0];
       if (project === undefined) throw new Error("expected a project row");
-      expect(projectOptionClass(project)).toBe("cm-completion-project");
+      expect(projectOptionClass(project)).toBe(completionRowClass.drawn);
       const host = icon.render(project) as HTMLElement;
       await act(async () => {});
       // No icon uploaded, so the fallback: the REF the row is spelling.

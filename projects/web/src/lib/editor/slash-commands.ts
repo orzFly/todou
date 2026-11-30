@@ -13,13 +13,13 @@ import {
   ViewPlugin,
   type ViewUpdate,
 } from "@codemirror/view";
+import { inCodeContext } from "@orz/ui-codemirror/extensions/code-context";
 import { displayNameOf } from "@/components/shared/user-chip.tsx";
 import {
   type CommandDef,
   type CommandRegistry,
   commandLinesOf,
 } from "@/lib/slash-commands.ts";
-import { inCodeContext } from "./code-context.ts";
 import { withLabel, withStatus } from "./face-completion.tsx";
 import { withUser } from "./user-completion.tsx";
 

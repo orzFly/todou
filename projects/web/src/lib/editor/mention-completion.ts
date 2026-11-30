@@ -5,18 +5,18 @@ import type {
   CompletionSource,
 } from "@codemirror/autocomplete";
 import { syntaxTree } from "@codemirror/language";
+import { inCodeContext } from "@orz/ui-codemirror/extensions/code-context";
+import { applyWithSpace } from "@orz/ui-codemirror/extensions/completion-space";
 import type { QueryClient } from "@tanstack/react-query";
 import { can, enumLookup } from "@todou/shared";
 import { membersQuery, projectQuery } from "@/api/queries.ts";
-import { inCodeContext } from "@/lib/editor/code-context.ts";
-import { applyWithSpace } from "@/lib/editor/completion-space.ts";
 import { withUser } from "@/lib/editor/user-completion.tsx";
 
 /**
  * Mention completion (@login) beside the reference completion, as a second
  * SOURCE on the same panel — never a second `autocompletion()`, which would
  * install a second panel competing for the same keys (the note on
- * `completionWith` in ref-completion.ts).
+ * `editorCompletion` in ref-completion.ts).
  *
  * It inserts `@login` and a pending separator space: the same text a
  * hand-typist produces, resolved by the same server pass. Completion only

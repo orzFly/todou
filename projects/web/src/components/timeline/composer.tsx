@@ -52,7 +52,7 @@ import {
 } from "@/lib/drafts.ts";
 import { mentionCompletionSource } from "@/lib/editor/mention-completion.ts";
 import {
-  completionWith,
+  editorCompletion,
   refCompletionSource,
 } from "@/lib/editor/ref-completion.ts";
 import {
@@ -597,7 +597,7 @@ export function Composer({
   registryRef.current = registry;
   const extensions = useMemo(
     () => [
-      completionWith(
+      editorCompletion(
         [
           refCompletionSource(slug, queryClient),
           mentionCompletionSource(slug, queryClient),

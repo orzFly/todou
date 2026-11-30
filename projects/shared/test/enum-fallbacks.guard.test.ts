@@ -174,10 +174,6 @@ const DECLARED: Readonly<Record<string, string>> = {
     "Closed client grouping state: AssigneeSide is locally assigned added/removed from recognized assigned/unassigned events; side and end.last index local sets/arrays.",
   "projects/web/src/components/timeline/spec-version-card.tsx :: read CHANGE_BADGE[row.change] #1":
     "Closed display rows: specVersionStatsQuery calls computeVersionStats, which constructs added/modified/removed/renamed literals from payload paths and snapshot comparisons. Before stats arrive, SpecVersionCardBody constructs added/modified/removed fallback rows from safeParsed SpecPushedPayload; neither path copies a wire change discriminator.",
-  "projects/web/src/lib/editor/code-context.ts :: mapping LITERAL_NODES #1":
-    "Membership-only registry: all consumers use Object.hasOwn(LITERAL_NODES/RAW_HTML_NODES, Lezer node name); absent/inherited node names return false.",
-  "projects/web/src/lib/editor/code-context.ts :: mapping RAW_HTML_NODES #1":
-    "Membership-only registry: all consumers use Object.hasOwn(LITERAL_NODES/RAW_HTML_NODES, Lezer node name); absent/inherited node names return false.",
   "projects/web/src/lib/harness.ts :: read HARNESS_META[agent as HarnessId] #1":
     "Matching own-key conditional: harnessMeta returns Object.hasOwn(HARNESS_META, agent) ? HARNESS_META[agent as HarnessId] : undefined. The casted key refers to the checked agent; unknown or inherited keys take the undefined branch.",
   'projects/web/src/lib/insights-search.ts :: read { "7d": 7, "30d": 30, "90d": 90 }[preset] #1':
@@ -361,11 +357,13 @@ describe("repository enum fallback source guard", () => {
     // reads ranks through roleRankOf. Four sites and one declaration fewer
     // because T-794 drew code and frontmatter with @orz/ui-code and
     // @orz/ui-markdown: pierre.tsx's fence-extension table and
-    // remark-frontmatter-table's separator table went with their files. The
+    // remark-frontmatter-table's separator table went with their files. Two
+    // of each fewer because T-805 took the editor's code-context from
+    // @orz/ui-codemirror, and its two node tables went with the file. The
     // revision stays at the commit the census was measured on.
     expect(baseline.revision).toBe("5db8c5c");
-    expect(baseline.sites).toHaveLength(155);
-    expect(baseline.declared).toHaveLength(75);
+    expect(baseline.sites).toHaveLength(153);
+    expect(baseline.declared).toHaveLength(73);
     const sites = new Map(scanSources(sources).map((site) => [site.id, site]));
     expect(
       baseline.sites.map(({ id }) => {

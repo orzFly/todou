@@ -62,7 +62,7 @@ import { UserChip } from "@/components/shared/user-chip.tsx";
 import { useCommandRegistry } from "@/components/timeline/composer.tsx";
 import { mentionCompletionSource } from "@/lib/editor/mention-completion.ts";
 import {
-  completionWith,
+  editorCompletion,
   refCompletionSource,
 } from "@/lib/editor/ref-completion.ts";
 import {
@@ -221,7 +221,7 @@ function NewIssueForm({
     () =>
       canTriage
         ? [
-            completionWith(
+            editorCompletion(
               [
                 refCompletionSource(slug, queryClient),
                 mentionCompletionSource(slug, queryClient),
@@ -235,7 +235,7 @@ function NewIssueForm({
           // fields, so without the capability none of them is installed and
           // a `/label` line stays the prose it looks like.
           [
-            completionWith(
+            editorCompletion(
               [
                 refCompletionSource(slug, queryClient),
                 mentionCompletionSource(slug, queryClient),

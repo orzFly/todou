@@ -1,7 +1,22 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
+import type { Completion } from "@codemirror/autocomplete";
+import { completionRowClass } from "@orz/ui-codemirror/extensions/completion";
 import { describe, expect, it } from "vitest";
 import { PICKER_ROW } from "../src/components/issue/picker-row.ts";
+import {
+  faceOptionClass,
+  withLabel,
+  withStatus,
+} from "../src/lib/editor/face-completion.tsx";
+import {
+  projectOptionClass,
+  withProject,
+} from "../src/lib/editor/project-completion.tsx";
+import {
+  userOptionClass,
+  withUser,
+} from "../src/lib/editor/user-completion.tsx";
 
 // Anchored on the package directory vitest runs from, not on
 // `import.meta.url`: under this setup that is not a `file:` URL.
@@ -607,24 +622,42 @@ describe("one status picker, one row height (T-739)", () => {
     ).toEqual([]);
   });
 
-  it("holds the editor's status, label, person and project rows to the same 30px", () => {
-    // CodeMirror's panel cannot take a class string, so its theme spells the
-    // row out; this pins the spelling to PICKER_ROW's height.
-    const theme = readFileSync(
-      join(SRC, "lib/editor/ref-completion.ts"),
-      "utf8",
+  it("draws the editor's status, label, person and project rows as orz's rows", () => {
+    // The completion panel's rows are @orz/ui-codemirror's (T-805): their
+    // height and the place of a drawn part come with its two row classes,
+    // which only a row tagged with one of them gets.
+    const person = withUser(
+      { label: "alice" },
+      {
+        id: 2,
+        login: "alice",
+        display_name: "Alice",
+        kind: "human",
+        avatar_url: null,
+      },
     );
-    for (const row of [
-      "cm-completion-face",
-      "cm-completion-user",
-      "cm-completion-project",
-    ]) {
-      // The rule may name several rows; its block is the first after them.
-      const block = theme.match(
-        new RegExp(`li\\.${row}\\b[^"]*":\\s*\\{([^}]*)\\}`),
-      )?.[1];
-      expect(block, row).toMatch(/minHeight: "1\.875rem"/);
-      expect(block, row).toMatch(/padding: "0\.25rem 0\.5rem"/);
-    }
+    const project = withProject(
+      { label: "mirror" },
+      { slug: "mirror", name: "Mirror", prefix: null, icon_url: null },
+    );
+    const status = withStatus(
+      { label: "Todo" },
+      { name: "Todo", color: "#6b7280" },
+    );
+    const label = withLabel(
+      { label: "bug" },
+      { id: 1, name: "bug", color: "red" },
+    );
+    const rowClass = (completion: Completion) =>
+      userOptionClass(completion) ||
+      projectOptionClass(completion) ||
+      faceOptionClass(completion);
+    expect([person, project, status, label].map(rowClass)).toEqual([
+      completionRowClass.drawn,
+      completionRowClass.drawn,
+      completionRowClass.face,
+      completionRowClass.face,
+    ]);
+    expect(rowClass({ label: "T-1" })).toBe("");
   });
 });

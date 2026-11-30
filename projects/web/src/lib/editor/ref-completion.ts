@@ -1,6 +1,4 @@
 import {
-  acceptCompletion,
-  autocompletion,
   type Completion,
   type CompletionContext,
   type CompletionResult,
@@ -8,8 +6,11 @@ import {
   startCompletion,
 } from "@codemirror/autocomplete";
 import { syntaxTree } from "@codemirror/language";
-import { type Extension, Prec } from "@codemirror/state";
-import { EditorView, keymap } from "@codemirror/view";
+import type { Extension } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
+import { inCodeContext } from "@orz/ui-codemirror/extensions/code-context";
+import { completionWith } from "@orz/ui-codemirror/extensions/completion";
+import { applyWithSpace } from "@orz/ui-codemirror/extensions/completion-space";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { enumLookup, type IssueListItem } from "@todou/shared";
 import { useMemo } from "react";
@@ -24,11 +25,6 @@ import {
 } from "@/api/references.ts";
 import { searchIssueRefQuery as issueRefQuery } from "@/api/search-refs.ts";
 import { issueTitleText } from "@/components/shared/issue-title.tsx";
-import { inCodeContext } from "@/lib/editor/code-context.ts";
-import {
-  applyWithSpace,
-  spaceAfterAccept,
-} from "@/lib/editor/completion-space.ts";
 import { faceOption, faceOptionClass } from "@/lib/editor/face-completion.tsx";
 import { mentionCompletionSource } from "@/lib/editor/mention-completion.ts";
 import {
@@ -36,10 +32,6 @@ import {
   projectOptionClass,
   withProject,
 } from "@/lib/editor/project-completion.tsx";
-import {
-  snippetFieldKeys,
-  tagCompletionSource,
-} from "@/lib/editor/tag-completion.ts";
 import {
   userAvatarOption,
   userOptionClass,
@@ -222,156 +214,12 @@ export function refCompletionSource(
 }
 
 /**
- * One `autocompletion()` for a surface. Several sources have to share one
- * instance: a second call would install a second panel that competes with
- * the first for the same keys.
- *
- * Tab lives here rather than in the editor's own keymap so that only a
- * surface with a panel claims the key. `acceptCompletion` returns false with
- * no panel open and no row selected, which leaves the event unhandled and
- * the browser free to move focus as it always has. Shift-Tab is left
- * unbound for the same reason, and Enter is left to `completionKeymap`,
- * where a project row and a card row are accepted by the same rule.
- *
- * Tag templates need no inputs, so every caller gets the source here.
- * The snippet facet lives beside the Tab binding whose priority it arbitrates.
+ * The icons of todou's own completion types. orz's `completionTheme` draws
+ * the panel, its rows and the icons of the types it knows (`command`,
+ * `tag`); every colour comes from a theme variable so both palettes — and
+ * `.dark` — follow without a rebuild.
  */
-export function completionWith(
-  sources: CompletionSource[],
-  /**
-   * Draws avatars on rows that name a person, and icons on rows that name a
-   * project; without it they go bare.
-   */
-  queryClient?: QueryClient,
-): Extension {
-  return [
-    Prec.high(keymap.of([{ key: "Tab", run: acceptCompletion }])),
-    snippetFieldKeys,
-    // With filter:false CodeMirror ignores boost and preserves source order.
-    // Put tags first so <det selects the template while retaining project rows.
-    autocompletion({
-      override: [tagCompletionSource, ...sources],
-      optionClass: (completion) =>
-        userOptionClass(completion) ||
-        projectOptionClass(completion) ||
-        faceOptionClass(completion),
-      addToOptions: [
-        faceOption(),
-        ...(queryClient === undefined
-          ? []
-          : [userAvatarOption(queryClient), projectIconOption(queryClient)]),
-      ],
-    }),
-    spaceAfterAccept,
-    completionTheme,
-  ];
-}
-
-/**
- * Reference completion for a markdown surface, memoized — the editor
- * reconfigures its extension compartment whenever this identity changes, and
- * a reconfigure mid-typing would close the open panel.
- */
-export function useRefCompletion(slug: string): Extension {
-  const queryClient = useQueryClient();
-  return useMemo(
-    () =>
-      completionWith(
-        [
-          refCompletionSource(slug, queryClient),
-          mentionCompletionSource(slug, queryClient),
-        ],
-        queryClient,
-      ),
-    [slug, queryClient],
-  );
-}
-
-/**
- * Panel styling. CodeMirror draws its icons through CSS `content`, and every
- * colour has to come from a theme variable so both palettes — and `.dark` —
- * follow without a rebuild.
- */
-export const completionTheme = EditorView.theme({
-  // A Popover's surface, in @orz/ui's tokens as @orz/ui-codemirror draws this
-  // panel: CodeMirror's unlayered theme would outrank a utility class.
-  ".cm-tooltip.cm-tooltip-autocomplete": {
-    border: "1px solid var(--border)",
-    borderRadius: "min(var(--radius-overlay), 0.5rem)",
-    backgroundColor: "var(--popover)",
-    color: "var(--popover-foreground)",
-    boxShadow: "var(--shadow-overlay)",
-    overflow: "hidden",
-    fontFamily: "var(--font-sans)",
-  },
-  ".cm-tooltip-autocomplete > ul": {
-    maxHeight: "16rem",
-    fontFamily: "inherit",
-  },
-  // The 16rem above loses to the base theme's `10em` on the longer selector,
-  // which at 14px is 140px: four 30px person rows and most of a fifth.
-  ".cm-tooltip.cm-tooltip-autocomplete > ul": { maxHeight: "16rem" },
-  ".cm-tooltip-autocomplete > ul > li": {
-    display: "flex",
-    alignItems: "baseline",
-    gap: "0.375rem",
-    padding: "0.25rem 0.5rem",
-  },
-  ".cm-tooltip-autocomplete > ul > li[aria-selected]": {
-    backgroundColor: "var(--accent)",
-    color: "var(--accent-foreground)",
-  },
-  ".cm-completionLabel": { flex: "0 0 auto", fontFamily: "var(--font-mono)" },
-  ".cm-completionDetail": {
-    flex: "1 1 auto",
-    fontStyle: "normal",
-    color: "var(--muted-foreground)",
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-  },
-  ".cm-completionMatchedText": { textDecoration: "none", fontWeight: "600" },
-  // A person's row is drawn like every user picker's (T-677), and a project's
-  // like every project chooser's (T-743): the avatar or the project's icon
-  // takes the icon's place, and the login or the spelling is set like a name,
-  // not like code. Named in full: CodeMirror's base theme sets the list's
-  // font and its rows' 1px padding through
-  // `.cm-tooltip.cm-tooltip-autocomplete > ul`, which outranks a shorter
-  // selector. The row is held to PICKER_ROW's 30px and padding: at the
-  // panel's own 22px, the 20px avatar touched both edges and its badge hung
-  // into the next row.
-  ".cm-tooltip.cm-tooltip-autocomplete > ul > li.cm-completion-user, .cm-tooltip.cm-tooltip-autocomplete > ul > li.cm-completion-project":
-    {
-      alignItems: "center",
-      gap: "0.5rem",
-      minHeight: "1.875rem",
-      padding: "0.25rem 0.5rem",
-      fontFamily: "var(--font-sans)",
-      fontSize: "0.875rem",
-    },
-  ".cm-completion-user .cm-completionIcon, .cm-completion-project .cm-completionIcon":
-    { display: "none" },
-  // A status or a label is drawn like every picker's row (T-739): the face
-  // shows the name, so neither the icon nor the label text is printed.
-  ".cm-tooltip.cm-tooltip-autocomplete > ul > li.cm-completion-face": {
-    alignItems: "center",
-    minHeight: "1.875rem",
-    padding: "0.25rem 0.5rem",
-    fontFamily: "var(--font-sans)",
-  },
-  ".cm-completion-face .cm-completionIcon, .cm-completion-face .cm-completionLabel":
-    { display: "none" },
-  ".cm-completionFace": { display: "inline-flex", minWidth: "0" },
-  ".cm-completion-user .cm-completionLabel, .cm-completion-project .cm-completionLabel":
-    { fontFamily: "inherit" },
-  // AVATAR_SLOT's width, room for the badge's overhang.
-  ".cm-completionAvatar": {
-    display: "inline-flex",
-    flex: "none",
-    width: "1.625rem",
-  },
-  ".cm-completionProjectIcon": { display: "inline-flex", flex: "none" },
-  ".cm-completionIcon": { width: "1em", paddingRight: "0", opacity: "1" },
+const todouIconTheme = EditorView.theme({
   ".cm-completionIcon-issue-open::after": {
     content: "'○'",
     color: "var(--primary)",
@@ -384,12 +232,55 @@ export const completionTheme = EditorView.theme({
     content: "'?'",
     color: "var(--muted-foreground)",
   },
-  ".cm-completionIcon-command::after": {
-    content: "'/'",
-    color: "var(--primary)",
-  },
-  ".cm-completionIcon-tag::after": {
-    content: "'<'",
-    color: "var(--primary)",
-  },
 });
+
+/**
+ * The completion panel of a todou editor: orz's `completionWith` over
+ * `sources`, with a person, a project, a status and a label drawn as the
+ * rest of the app draws them. One per surface: a second would install a
+ * second panel that competes with the first for the same keys.
+ */
+export function editorCompletion(
+  sources: CompletionSource[],
+  /**
+   * Draws avatars on rows that name a person, and icons on rows that name a
+   * project; without it they go bare.
+   */
+  queryClient?: QueryClient,
+): Extension {
+  return [
+    completionWith(sources, {
+      optionClass: (completion) =>
+        userOptionClass(completion) ||
+        projectOptionClass(completion) ||
+        faceOptionClass(completion),
+      addToOptions: [
+        faceOption(),
+        ...(queryClient === undefined
+          ? []
+          : [userAvatarOption(queryClient), projectIconOption(queryClient)]),
+      ],
+    }),
+    todouIconTheme,
+  ];
+}
+
+/**
+ * Reference completion for a markdown surface, memoized — the editor
+ * reconfigures its extension compartment whenever this identity changes, and
+ * a reconfigure mid-typing would close the open panel.
+ */
+export function useRefCompletion(slug: string): Extension {
+  const queryClient = useQueryClient();
+  return useMemo(
+    () =>
+      editorCompletion(
+        [
+          refCompletionSource(slug, queryClient),
+          mentionCompletionSource(slug, queryClient),
+        ],
+        queryClient,
+      ),
+    [slug, queryClient],
+  );
+}

@@ -21,7 +21,7 @@ import {
 import { MarkdownEditor } from "../src/components/shared/markdown-editor.tsx";
 import { ReviewSubmitDialog } from "../src/components/spec/review-submit.tsx";
 import {
-  completionWith,
+  editorCompletion,
   refCompletionSource,
 } from "../src/lib/editor/ref-completion.ts";
 import { commandCompletionSource } from "../src/lib/editor/slash-commands.ts";
@@ -122,7 +122,7 @@ const editor = () => {
   return render(
     <MarkdownEditor
       ariaLabel="Body"
-      extensions={completionWith([refCompletionSource("todou", client)])}
+      extensions={editorCompletion([refCompletionSource("todou", client)])}
     />,
   );
 };
@@ -275,7 +275,7 @@ const commandRegistry = buildCommandRegistry({
   surface: "comment",
 });
 
-const commandExtensions = completionWith([
+const commandExtensions = editorCompletion([
   commandCompletionSource(() => commandRegistry),
 ]);
 

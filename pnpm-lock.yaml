@@ -390,12 +390,6 @@ importers:
       '@lezer/highlight':
         specifier: ^1.2.3
         version: 1.2.3
-      '@lezer/json':
-        specifier: ^1.0.3
-        version: 1.0.3
-      '@lezer/markdown':
-        specifier: ^1.7.2
-        version: 1.7.2
       '@lobehub/icons-static-svg':
         specifier: ^1.94.0
         version: 1.94.0
@@ -450,21 +444,9 @@ importers:
       diff:
         specifier: ^9.0.0
         version: 9.0.0
-      hast-util-from-dom:
-        specifier: ^5.0.1
-        version: 5.0.1
-      hast-util-to-mdast:
-        specifier: ^10.1.2
-        version: 10.1.2
       lucide-react:
         specifier: ^1.31.0
         version: 1.31.0(react@19.2.8)
-      mdast-util-gfm:
-        specifier: ^3.1.0
-        version: 3.1.0
-      mdast-util-to-markdown:
-        specifier: ^2.1.2
-        version: 2.1.2
       overlayscrollbars:
         specifier: ^2.16.0
         version: 2.16.0
