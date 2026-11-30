@@ -738,6 +738,90 @@ export function ActivityCalendarSkeleton({
   );
 }
 
+const ISSUE_ROWS: SkeletonLine[] = [
+  { id: "r1", width: "w-3/5" },
+  { id: "r2", width: "w-4/5" },
+  { id: "r3", width: "w-2/5" },
+  { id: "r4", width: "w-3/4" },
+  { id: "r5", width: "w-1/2" },
+];
+
+/**
+ * Rows of cards while their first page is on the way, each as tall as a
+ * real row and of a different width, so the rows that land take the same
+ * room and the list does not read as an empty table.
+ */
+export function IssueRowsSkeleton() {
+  return (
+    <div aria-hidden data-testid="issue-rows-skeleton">
+      {ISSUE_ROWS.map((row) => (
+        <div
+          key={row.id}
+          className="flex h-11 items-center gap-2 border-b px-3.5 last:border-0"
+        >
+          <Skeleton className={cn("h-4", row.width)} />
+          <Skeleton className="ml-auto h-4 w-24 max-sm:hidden" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const USER_PROJECT_ROWS = ["p1", "p2", "p3"];
+
+/**
+ * The user page before the person is known, in the page's own two columns:
+ * who they are and their projects on the left, their activity and cards on
+ * the right, so nothing jumps when the page fills in.
+ */
+export function UserProfileSkeleton() {
+  return (
+    <div
+      className="grid gap-6 lg:grid-cols-[18rem_minmax(0,1fr)] lg:items-start"
+      data-testid="user-profile-skeleton"
+    >
+      <div className="min-w-0 space-y-6">
+        <div className="flex items-center gap-4 lg:block lg:space-y-4">
+          <Skeleton className="size-20 shrink-0 rounded-full lg:size-64" />
+          <div className="min-w-0 flex-1 space-y-2">
+            <Skeleton className="h-6 w-48 max-w-full" />
+            <Skeleton className="h-4 w-28 max-w-full" />
+          </div>
+        </div>
+        <Skeleton className="h-4 w-40 max-w-full" />
+        <Card aria-hidden data-testid="user-projects-skeleton">
+          <CardHeader>
+            <Skeleton className="h-4 w-24" />
+          </CardHeader>
+          <div>
+            {USER_PROJECT_ROWS.map((id) => (
+              <div
+                key={id}
+                className="flex h-11 items-center gap-2.5 px-3 not-first:border-t"
+              >
+                <Skeleton className="size-7 shrink-0" />
+                <Skeleton className="h-4 w-24" />
+              </div>
+            ))}
+          </div>
+        </Card>
+      </div>
+      <ModuleGrid className="p-0!">
+        <ActivityCalendarSkeleton column />
+        <Card aria-hidden data-testid="user-issues-skeleton">
+          <CardHeader className="touch:min-h-touch">
+            <Skeleton className="h-4 w-20" />
+            <CardAction>
+              <Skeleton className="h-control-xs w-80 max-w-full" />
+            </CardAction>
+          </CardHeader>
+          <IssueRowsSkeleton />
+        </Card>
+      </ModuleGrid>
+    </div>
+  );
+}
+
 const INSIGHTS_CHARTS = ["burn", "status-flow"];
 
 /**

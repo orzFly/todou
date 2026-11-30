@@ -183,14 +183,72 @@ describe("UserProfilePage (T-373)", () => {
     expect(await view.findByText("Alice Potato")).toBeTruthy();
     expect(view.getByText("@alice")).toBeTruthy();
     // The day alone, as orz writes a date someone joined (T-756).
-    expect(view.getByText(/joined/).querySelector("time")?.textContent).toBe(
+    expect(view.getByText(/Joined/).querySelector("time")?.textContent).toBe(
       formatTimestamp(alice.created_at, "date"),
     );
   });
 
   it("names the machine account and its owner", async () => {
     const view = renderAt("/users/bot-one", clientWith(bot));
-    expect(await view.findByText(/agent · belongs to @alice/)).toBeTruthy();
+    expect(await view.findByText(/Agent · belongs to @alice/)).toBeTruthy();
+  });
+
+  it("draws Activity, Their cards and Their projects as named cards", async () => {
+    const view = renderAt("/users/alice", clientWith(alice));
+    for (const name of ["Activity", "Their cards", "Their projects"]) {
+      const region = await view.findByRole("region", { name });
+      expect(region.dataset.slot).toBe("card");
+    }
+    // The name is content, not the page's name: 20px at every width.
+    expect(
+      view.getByRole("heading", { level: 1, name: "Alice Potato" }).className,
+    ).toBe("truncate text-xl font-semibold");
+    expect(view.getByText("@alice").className).toContain("text-ui");
+    // Their cards' choices sit in its header's toolbar, beside its name.
+    const cards = view.getByRole("region", { name: "Their cards" });
+    const bar = within(cards).getByRole("toolbar", { name: "Their cards" });
+    expect(bar.closest('[data-slot="card-header"]')).not.toBeNull();
+    expect(
+      within(bar).getByRole("heading", { name: "Their cards" }),
+    ).toBeTruthy();
+    expect(
+      within(bar).getByRole("group", { name: "Involvement" }),
+    ).toBeTruthy();
+    expect(within(bar).getByRole("group", { name: "State" })).toBeTruthy();
+    // The calendar and the cards stand in one column of modules.
+    expect(cards.parentElement?.dataset.slot).toBe("module-grid");
+  });
+
+  it("holds both columns' shape while the person loads", async () => {
+    const pending = new Promise<PublicUser>(() => {});
+    vi.spyOn(api, "getUser").mockReturnValue(pending);
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const view = renderAt("/users/alice", client);
+    const skeleton = await view.findByTestId("user-profile-skeleton");
+    expect(skeleton.className).toContain("lg:grid-cols-[18rem_minmax(0,1fr)]");
+    expect(skeleton.children).toHaveLength(2);
+    expect(
+      within(skeleton.children[0] as HTMLElement).getByTestId(
+        "user-projects-skeleton",
+      ),
+    ).toBeTruthy();
+    const right = within(skeleton.children[1] as HTMLElement);
+    expect(right.getByTestId("activity-calendar-skeleton")).toBeTruthy();
+    expect(
+      right.getByTestId("issue-rows-skeleton").querySelectorAll(":scope > div"),
+    ).toHaveLength(5);
+  });
+
+  it("shows five rows of cards while Their cards loads", async () => {
+    vi.spyOn(api, "listUserIssues").mockReturnValue(new Promise(() => {}));
+    const view = renderAt("/users/alice", clientWith(alice));
+    const cards = await view.findByRole("region", { name: "Their cards" });
+    const rows = within(cards).getByTestId("issue-rows-skeleton");
+    expect(rows.querySelectorAll(":scope > div")).toHaveLength(5);
+    for (const row of rows.querySelectorAll(":scope > div"))
+      expect(row.className).toContain("h-11");
   });
 
   // The heading beside it says who this is; left in the accessibility tree,

@@ -1,11 +1,20 @@
-import { cn } from "@orz/ui";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@orz/ui/components/card";
 import { LoadFailure, RefreshFailure } from "@orz/ui/components/load-failure";
 import { LoadMoreFooter } from "@orz/ui/components/load-more";
 import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@orz/ui/components/segmented-control";
-import { Skeleton } from "@orz/ui/components/skeleton";
+import {
+  Toolbar,
+  ToolbarItem,
+  ToolbarSpacer,
+} from "@orz/ui/components/toolbar";
 import { usePagedAppend } from "@orz/ui/hooks/use-paged-append";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
@@ -14,13 +23,14 @@ import type {
   UserIssuesPage,
 } from "@todou/shared";
 import { ListTodoIcon } from "lucide-react";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useId, useMemo, useRef } from "react";
 import { userIssuesPageQuery, userIssuesQuery } from "@/api/users.ts";
 import {
   IssueRow,
   IssueRowProjectTrailing,
   useIssueListGrid,
 } from "@/components/issue/issue-row.tsx";
+import { IssueRowsSkeleton } from "@/components/page-skeleton.tsx";
 import {
   useCancelReturnRestore,
   useRegisterReturnArea,
@@ -88,7 +98,8 @@ export function UserIssuesSection({
   const first = useQuery(query);
   const grid = useIssueListGrid();
   const queryClient = useQueryClient();
-  const rootRef = useRef<HTMLElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const headingId = useId();
   const cancelRestore = useCancelReturnRestore();
 
   // Pages appended under another login or filter must never appear with the
@@ -176,17 +187,29 @@ export function UserIssuesSection({
   useEffect(() => () => onReady?.(false), [onReady]);
 
   return (
-    <section ref={rootRef} className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold">Their cards</h2>
-        {/* The inbox's segmented control rather than `FilterBar`, which is
+    <Card ref={rootRef} role="region" aria-labelledby={headingId}>
+      <CardHeader>
+        {/* The inbox's segmented controls rather than `FilterBar`, which is
             built around one project's statuses, labels and members — none of
             which a list spanning projects has. */}
-        <div className="flex flex-wrap items-center gap-2">
+        <Toolbar
+          pane={false}
+          size="xs"
+          aria-label="Their cards"
+          className="min-w-0 flex-1"
+        >
+          <ToolbarItem>
+            <CardTitle>
+              <h2 id={headingId}>Their cards</h2>
+            </CardTitle>
+          </ToolbarItem>
+          <ToolbarSpacer />
           <SegmentedControl
             aria-label="Involvement"
             value={role}
             onValueChange={(next) => onFilters({ role: next as UserIssueRole })}
+            priority={1}
+            toolbarActive={role !== "any"}
           >
             {ROLES.map((option) => (
               <SegmentedControlItem key={option.key} value={option.key}>
@@ -200,6 +223,8 @@ export function UserIssuesSection({
             onValueChange={(next) =>
               onFilters({ state: next as UserIssueState })
             }
+            priority={2}
+            toolbarActive={state !== "open"}
           >
             {STATES.map((option) => (
               <SegmentedControlItem key={option.key} value={option.key}>
@@ -207,36 +232,42 @@ export function UserIssuesSection({
               </SegmentedControlItem>
             ))}
           </SegmentedControl>
-        </div>
-      </div>
+        </Toolbar>
+      </CardHeader>
 
       {notice && (
-        <RefreshFailure
-          what="these cards"
-          detail={notice}
-          onRetry={() => first.refetch()}
-          retrying={first.isFetching}
-        />
+        <CardContent>
+          <RefreshFailure
+            what="these cards"
+            detail={notice}
+            onRetry={() => first.refetch()}
+            retrying={first.isFetching}
+          />
+        </CardContent>
       )}
 
       {replace ? (
-        <LoadFailure
-          orientation="horizontal"
-          icon={ListTodoIcon}
-          message="Couldn't load these cards"
-          detail={replace}
-          onRetry={() => first.refetch()}
-          retrying={first.isFetching}
-        />
+        <CardContent>
+          <LoadFailure
+            orientation="horizontal"
+            icon={ListTodoIcon}
+            message="Couldn't load these cards"
+            detail={replace}
+            onRetry={() => first.refetch()}
+            retrying={first.isFetching}
+          />
+        </CardContent>
       ) : !hasContent ? (
-        <Skeleton className="h-32 w-full" />
+        <IssueRowsSkeleton />
       ) : items.length === 0 ? (
-        <div className="rounded-lg border border-dashed p-10 text-center text-muted-foreground">
-          No cards you can see 🥔
-        </div>
+        <CardContent>
+          <div className="rounded-lg border border-dashed p-10 text-center text-muted-foreground">
+            No cards you can see 🥔
+          </div>
+        </CardContent>
       ) : (
         <>
-          <ul className={cn("rounded-lg border", grid)}>
+          <ul className={grid}>
             {items.map((item) => (
               <IssueRow
                 key={`${item.project.id}/${item.id}`}
@@ -266,6 +297,6 @@ export function UserIssuesSection({
           )}
         </>
       )}
-    </section>
+    </Card>
   );
 }

@@ -42,10 +42,10 @@ const DECLARED: Array<{ file: string; className: string; reason: string }> = [
   },
   {
     file: "pages/user-profile.tsx",
-    className: "truncate text-xl font-semibold lg:text-2xl",
+    className: "truncate text-xl font-semibold",
     reason:
-      "a person's name beside their avatar, not the page's name; T-802 sizes " +
-      "it with the rest of that page",
+      "a person's name beside their avatar, not the page's name; the user " +
+      "chose 20px at every width (T-802, question 4)",
   },
 ];
 

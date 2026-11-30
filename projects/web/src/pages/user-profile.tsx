@@ -1,5 +1,5 @@
+import { ModuleGrid } from "@orz/ui/components/card";
 import { LoadFailure, RefreshFailure } from "@orz/ui/components/load-failure";
-import { Skeleton } from "@orz/ui/components/skeleton";
 import { Timestamp } from "@orz/ui/components/timestamp";
 import { useQuery } from "@tanstack/react-query";
 import { Navigate } from "@tanstack/react-router";
@@ -10,6 +10,10 @@ import { toast } from "sonner";
 import { meQuery } from "@/api/queries.ts";
 import { userQuery, userSearchParams } from "@/api/users.ts";
 import type { ActivityDayChangeOptions } from "@/components/activity-calendar/activity-calendar-section.tsx";
+import {
+  ActivityCalendarSkeleton,
+  UserProfileSkeleton,
+} from "@/components/page-skeleton.tsx";
 import { displayNameOf, UserAvatar } from "@/components/shared/user-chip.tsx";
 import { UserIssuesSection } from "@/components/user/user-issues-section.tsx";
 import { UserProjectsSection } from "@/components/user/user-projects-section.tsx";
@@ -129,18 +133,7 @@ export function UserProfilePage({
     ready: daySelected ? calendarReady : rowsReady && calendarReady,
   });
 
-  if (!replace && !hasContent) {
-    return (
-      <div className="grid gap-6 lg:grid-cols-[18rem_minmax(0,1fr)] lg:items-start">
-        <div className="space-y-4">
-          <Skeleton className="size-20 rounded-full lg:size-64" />
-          <Skeleton className="h-6 w-48 max-w-full" />
-          <Skeleton className="h-4 w-64 max-w-full" />
-        </div>
-        <Skeleton className="h-48 w-full" />
-      </div>
-    );
-  }
+  if (!replace && !hasContent) return <UserProfileSkeleton />;
 
   if (user.isError || replace) {
     const status = statusOf(user.error);
@@ -217,33 +210,31 @@ export function UserProfilePage({
               aria-hidden
             />
             <div className="min-w-0">
-              <h1 className="truncate text-xl font-semibold lg:text-2xl">
+              <h1 className="truncate text-xl font-semibold">
                 {displayNameOf(me)}
               </h1>
-              <p className="truncate text-muted-foreground lg:text-lg">
+              <p className="truncate text-ui text-muted-foreground">
                 @{me.login}
               </p>
             </div>
           </div>
 
-          <div className="space-y-2 text-sm">
+          <div className="space-y-2 text-ui text-muted-foreground">
             {me.kind === "machine" && (
-              <p className="text-muted-foreground">
-                agent{me.owner ? ` · belongs to @${me.owner.login}` : ""}
-              </p>
+              <p>Agent{me.owner ? ` · belongs to @${me.owner.login}` : ""}</p>
             )}
-            <p className="flex items-center gap-1.5 text-muted-foreground">
+            <p className="flex items-center gap-1.5">
               <CalendarIcon aria-hidden className="size-4" />
-              joined <Timestamp value={me.created_at} format="date" />
+              Joined <Timestamp value={me.created_at} format="date" />
             </p>
           </div>
 
           <UserProjectsSection login={me.login} />
         </aside>
 
-        <div className="min-w-0 space-y-6">
+        <ModuleGrid className="p-0!">
           {viewer.data && (
-            <Suspense fallback={<Skeleton className="h-48 w-full" />}>
+            <Suspense fallback={<ActivityCalendarSkeleton column />}>
               <ActivityCalendarSection
                 viewerId={viewer.data.id}
                 scope={{ kind: "user", subjectId: me.id }}
@@ -290,7 +281,7 @@ export function UserProfilePage({
               onReady={setRowsReady}
             />
           )}
-        </div>
+        </ModuleGrid>
       </div>
     </div>
   );

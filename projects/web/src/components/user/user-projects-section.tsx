@@ -1,9 +1,16 @@
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@orz/ui/components/card";
+import { List, ListItem } from "@orz/ui/components/list";
 import { LoadFailure, RefreshFailure } from "@orz/ui/components/load-failure";
 import { Skeleton } from "@orz/ui/components/skeleton";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { FolderIcon } from "lucide-react";
-import { useMemo } from "react";
+import { useId, useMemo } from "react";
 import { userProjectsQuery } from "@/api/users.ts";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
 import { useProjectRefs } from "@/lib/use-project-refs.ts";
@@ -37,71 +44,86 @@ export function UserProjectsSection({ login }: { login: string }) {
   // per render would rematch the whole directory on every one of them.
   const seats = useMemo(() => items?.map((item) => item.project), [items]);
   const refs = useProjectRefs(seats);
+  const headingId = useId();
 
   return (
-    <section className="space-y-3">
-      <h2 className="text-lg font-semibold">Their projects</h2>
+    <Card role="region" aria-labelledby={headingId}>
+      <CardHeader>
+        <CardTitle>
+          <h2 id={headingId}>Their projects</h2>
+        </CardTitle>
+      </CardHeader>
       {notice && (
-        <RefreshFailure
-          what="these projects"
-          detail={notice}
-          onRetry={() => projects.refetch()}
-          retrying={projects.isFetching}
-        />
+        <CardContent>
+          <RefreshFailure
+            what="these projects"
+            detail={notice}
+            onRetry={() => projects.refetch()}
+            retrying={projects.isFetching}
+          />
+        </CardContent>
       )}
 
       {replace ? (
-        <LoadFailure
-          orientation="horizontal"
-          icon={FolderIcon}
-          message="Couldn't load these projects"
-          detail={replace}
-          onRetry={() => projects.refetch()}
-          retrying={projects.isFetching}
-        />
+        <CardContent>
+          <LoadFailure
+            orientation="horizontal"
+            icon={FolderIcon}
+            message="Couldn't load these projects"
+            detail={replace}
+            onRetry={() => projects.refetch()}
+            retrying={projects.isFetching}
+          />
+        </CardContent>
       ) : !hasContent ? (
-        <div className="space-y-2">
+        <CardContent className="space-y-2">
           {SKELETONS.map((i) => (
             <Skeleton key={i} className="h-11" />
           ))}
-        </div>
+        </CardContent>
       ) : data.items.length === 0 ? (
-        <div className="rounded-lg border border-dashed p-6 text-center text-muted-foreground">
-          No projects you are both in 🥔
-        </div>
+        <CardContent>
+          <div className="rounded-lg border border-dashed p-6 text-center text-muted-foreground">
+            No projects you are both in 🥔
+          </div>
+        </CardContent>
       ) : (
-        <ul className="overflow-hidden rounded-lg border">
-          {data.items.map((item) => (
-            <li key={item.project.id} className="border-b last:border-0">
-              <Link
-                to="/projects/$slug"
-                params={{ slug: item.project.slug }}
-                className="flex items-center gap-2.5 px-3 py-2 transition-colors hover:bg-muted/50"
-              >
-                <ProjectIcon
-                  aria-hidden="true"
-                  project={{
-                    slug: item.project.slug,
-                    name: item.project.name,
-                    prefix: refs.get(item.project.slug)?.prefix ?? null,
-                    icon_url: item.project.icon_url,
-                  }}
-                  className="size-7 shrink-0"
-                />
-                <span className="min-w-0 flex-1 truncate font-medium">
-                  {item.project.name}
-                </span>
-                <span
-                  data-slot="role"
-                  className="shrink-0 text-sm text-muted-foreground"
-                >
-                  {item.role}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <List purpose="collection">
+          <ul>
+            {data.items.map((item) => (
+              <ListItem key={item.project.id} asChild>
+                <li>
+                  <Link
+                    to="/projects/$slug"
+                    params={{ slug: item.project.slug }}
+                    className="flex items-center gap-2.5 px-3 py-2 transition-colors hover:bg-accent/50"
+                  >
+                    <ProjectIcon
+                      aria-hidden="true"
+                      project={{
+                        slug: item.project.slug,
+                        name: item.project.name,
+                        prefix: refs.get(item.project.slug)?.prefix ?? null,
+                        icon_url: item.project.icon_url,
+                      }}
+                      className="size-7 shrink-0"
+                    />
+                    <span className="min-w-0 flex-1 truncate font-medium">
+                      {item.project.name}
+                    </span>
+                    <span
+                      data-slot="role"
+                      className="shrink-0 text-ui-sm text-muted-foreground"
+                    >
+                      {item.role}
+                    </span>
+                  </Link>
+                </li>
+              </ListItem>
+            ))}
+          </ul>
+        </List>
       )}
-    </section>
+    </Card>
   );
 }
