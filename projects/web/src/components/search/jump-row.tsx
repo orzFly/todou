@@ -19,9 +19,9 @@ type Elision = {
 type Layout = { segments: Elision[]; wrap: boolean };
 
 /**
- * Where the icon and the status pill sit on a row that has a byline under it:
- * one line tall and centred in it, which is what the row's own `items-center`
- * did for them when the first line was the whole row.
+ * Where the icon sits on a row that has a byline under it: one line tall and
+ * centred in it, which is what the row's own `items-center` did for it when
+ * the first line was the whole row.
  */
 const SLOT = "flex h-[1lh] shrink-0 items-center self-start";
 
@@ -262,24 +262,29 @@ export function JumpRowBody({
       </>
     );
   }
+  // The status shares the first line with the block, so the column below
+  // runs to the row's own edge and the byline under it does too: stopped
+  // short of the status, a 390px panel left the name of a hidden comment at
+  // `B…` (T-869). Both gaps are the row's, inherited through the column.
   return (
     <>
       <span data-jump-slot className={SLOT}>
         {icon}
       </span>
-      <span className="flex min-w-0 flex-1 flex-col gap-1">
-        {first}
+      <span className="flex min-w-0 flex-1 flex-col gap-x-[inherit] gap-y-1">
+        <span
+          data-jump-line
+          className="flex min-w-0 items-center gap-x-[inherit]"
+        >
+          {first}
+          {trailing}
+        </span>
         <StackedByline
           data-jump-byline
           byline={byline}
           hidden={byline.hidden}
         />
       </span>
-      {trailing !== undefined && (
-        <span data-jump-slot className={SLOT}>
-          {trailing}
-        </span>
-      )}
     </>
   );
 }

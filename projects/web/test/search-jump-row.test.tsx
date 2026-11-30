@@ -180,9 +180,15 @@ describe("a row that points at a comment (T-869)", () => {
     const slots = [
       ...row(container).querySelectorAll(":scope > [data-jump-slot]"),
     ];
-    expect(slots).toHaveLength(2);
+    expect(slots).toHaveLength(1);
     expect(slots[0].querySelector("[data-testid='icon']")).not.toBeNull();
-    expect(slots[1].querySelector("[data-testid='pill']")).not.toBeNull();
+    // The status shares the first line with the block, so the byline under
+    // that line runs beneath it to the row's edge.
+    const line = container.querySelector("[data-jump-line]") as HTMLElement;
+    expect([...line.children]).toEqual([
+      block(container),
+      container.querySelector("[data-testid='pill']"),
+    ]);
 
     // The first line is the ref and the title, and nothing else.
     expect(parts(container)).toHaveLength(2);
@@ -190,9 +196,9 @@ describe("a row that points at a comment (T-869)", () => {
 
     const signed = byline(container) as HTMLElement;
     expect(signed).not.toBeNull();
-    expect(signed.parentElement).toBe(block(container).parentElement);
-    expect(block(container).nextElementSibling).toBe(signed);
-    expect(block(container).contains(signed)).toBe(false);
+    expect(signed.parentElement).toBe(line.parentElement);
+    expect(line.nextElementSibling).toBe(signed);
+    expect(line.contains(signed)).toBe(false);
     expect(signed.textContent).toContain("Bot One");
     expect(signed.textContent).toContain("gpt-5.3-codex");
     expect(

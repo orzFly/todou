@@ -25,8 +25,10 @@
  * against numbers this code could compute for itself.
  *
  * A row that points at a comment signs it on a second line (T-869). Both probes
- * find that byline beside the row's block, and the first line of such a row is
- * still held to the replica: the second line is the only thing it adds.
+ * find that byline under the row's first line, and the first line of such a
+ * row is still held to the replica: the second line is the only thing it adds.
+ * `probeBadgeFold` narrows that byline a pixel at a time and grades what the
+ * agent badge shows at every width.
  */
 
 export async function probeRefRowWidth(options = {}, fault = {}) {
@@ -97,10 +99,12 @@ export async function probeRefRowWidth(options = {}, fault = {}) {
   if (blocks.some((block) => tokenOf(block) === null)) {
     return { ok: false, failures, coverageErrors: ["ref-token-missing"] };
   }
-  // The second line, where the row has one: a sibling of the block, never
-  // inside it, so nothing the allocator does can reach it.
+  // The second line, where the row has one: under the first line, never inside
+  // the block, so nothing the allocator does can reach it.
   const bylineOf = (block) =>
-    block.parentElement?.querySelector(":scope > [data-jump-byline]") ?? null;
+    block
+      .closest("[data-jump-line]")
+      ?.parentElement?.querySelector(":scope > [data-jump-byline]") ?? null;
   const signed =
     author === null
       ? null
@@ -304,11 +308,11 @@ export async function probeRefRowWidth(options = {}, fault = {}) {
  * against a status pill that stays put.
  *
  * A row with a byline is graded on its first line alone, against the replica
- * of that line: the icon and the pill come out of the slots that pin them to
- * it, and the row's height is not compared because the second line is meant
- * to add to it. `slotUnsized` is that case's red: a slot is one line tall so
- * that what it holds is centred on the first line, and without its height it
- * sits at the top of the row instead.
+ * of that line: the icon comes out of the slot that pins it there, the pill
+ * out of the first line it shares with the block, and the row's height is not
+ * compared because the second line is meant to add to it. `slotUnsized` is
+ * that case's red: the slot is one line tall so that the icon is centred on
+ * the first line, and without its height the icon sits at the top of the row.
  */
 export async function probeShortRowParity(options = {}, fault = {}) {
   // Its own copy; see the note in probeRefRowWidth.
@@ -361,8 +365,9 @@ export async function probeShortRowParity(options = {}, fault = {}) {
     return { ok: false, failures, coverageErrors: ["row-link-missing"] };
   }
   const pristine = row.className;
+  const line = block.closest("[data-jump-line]");
   const byline =
-    block.parentElement?.querySelector(":scope > [data-jump-byline]") ?? null;
+    line?.parentElement?.querySelector(":scope > [data-jump-byline]") ?? null;
   if ((author === null) !== (byline === null)) {
     return {
       ok: false,
@@ -388,7 +393,7 @@ export async function probeShortRowParity(options = {}, fault = {}) {
     };
   }
   const slots = [...row.querySelectorAll(":scope > [data-jump-slot]")];
-  if (byline !== null && slots.length !== 2) {
+  if (byline !== null && slots.length !== 1) {
     return {
       ok: false,
       failures,
@@ -403,12 +408,8 @@ export async function probeShortRowParity(options = {}, fault = {}) {
       : siblings[0] === block
         ? null
         : siblings[0];
-  const pill =
-    byline !== null
-      ? slots[1].firstElementChild
-      : siblings.at(-1) === block
-        ? null
-        : siblings.at(-1);
+  const lineEnd = byline !== null ? line.lastElementChild : siblings.at(-1);
+  const pill = lineEnd === block ? null : lineEnd;
   if (icon === null) {
     return {
       ok: false,
@@ -533,4 +534,134 @@ export async function probeShortRowParity(options = {}, fault = {}) {
       slot.className = slotClasses[index];
     }
   }
+}
+
+/**
+ * The agent badge under a comment row, narrowed a pixel at a time (T-869).
+ *
+ * An ellipsis never replaces a line's first character — the browser clips it
+ * instead — so a model squeezed below its first letter and the `…` used to
+ * read as a different, one-letter model: `✳ c`. At every width the badge's
+ * text has to be whole, cut with at least that much showing, or wrapped out of
+ * sight below the icon. Each of the three has to happen somewhere in the
+ * sweep, or the check proved nothing; `badgeUnfolded` takes the wrap away and
+ * is its red.
+ */
+export async function probeBadgeFold(options = {}, fault = {}) {
+  // `from` may be wider than the row: the badge's arrangement depends only on
+  // the byline's own width, and a 390px row starts with the model already cut.
+  const { spelled = null, author = null, from = null, floor = 120 } = options;
+  if (typeof spelled !== "string" || spelled === "") {
+    throw new Error("spelled must name the row to sweep");
+  }
+  if (typeof author !== "string" || author === "") {
+    throw new Error("author must name the row's writer");
+  }
+  if (fault && Object.keys(fault).some((key) => key !== "badgeUnfolded")) {
+    throw new Error("unknown badge fold fault");
+  }
+  await document.fonts.ready;
+  const failures = [];
+  const coverageErrors = [];
+  const round = (value) => Number(value.toFixed(2));
+
+  const panel = document.querySelector('[role="listbox"]');
+  const block = [...document.querySelectorAll("[data-jump-row]")].find(
+    (candidate) =>
+      (panel === null || !panel.contains(candidate)) &&
+      candidate
+        .querySelector("[data-jump-part][title]")
+        ?.getAttribute("title") === spelled,
+  );
+  if (block === undefined) {
+    return { ok: false, failures, coverageErrors: ["named-ref-row-missing"] };
+  }
+  const byline =
+    block
+      .closest("[data-jump-line]")
+      ?.parentElement?.querySelector(":scope > [data-jump-byline]") ?? null;
+  if (byline === null || !byline.textContent.includes(author)) {
+    return { ok: false, failures, coverageErrors: ["byline-missing"] };
+  }
+  const badge = byline.querySelector('[data-testid="agent-context-badge"]');
+  const text = badge?.querySelector(":scope > span") ?? null;
+  if (text === null) {
+    return { ok: false, failures, coverageErrors: ["badge-missing"] };
+  }
+
+  // What the first letter and its ellipsis need, in the text's own face.
+  const face = getComputedStyle(text);
+  const measure = document.createElement("span");
+  for (const property of [
+    "fontFamily",
+    "fontSize",
+    "fontWeight",
+    "fontStyle",
+    "fontStretch",
+    "letterSpacing",
+  ]) {
+    measure.style[property] = face[property];
+  }
+  measure.style.position = "absolute";
+  measure.style.visibility = "hidden";
+  measure.style.whiteSpace = "nowrap";
+  measure.textContent = `${Array.from(text.textContent)[0]}…`;
+  document.body.append(measure);
+  const need = measure.getBoundingClientRect().width;
+  measure.remove();
+
+  const pristine = { width: byline.style.width, wrap: badge.style.flexWrap };
+  const states = { whole: 0, cut: 0, folded: 0, empty: 0 };
+  const slivers = [];
+  try {
+    if (fault?.badgeUnfolded) {
+      badge.style.flexWrap = "nowrap";
+      if (getComputedStyle(badge).flexWrap !== "nowrap") {
+        coverageErrors.push("fault-not-applied");
+      }
+    }
+    const start = from ?? Math.floor(byline.getBoundingClientRect().width);
+    if (start <= floor) coverageErrors.push("sweep-empty");
+    for (let width = start; width >= floor; width--) {
+      byline.style.width = `${width}px`;
+      const box = badge.getBoundingClientRect();
+      const run = text.getBoundingClientRect();
+      // Wrapped onto the badge's second line, below its clipped edge.
+      if ((run.top + run.bottom) / 2 > box.bottom - 1) {
+        states.folded++;
+        continue;
+      }
+      const shown = Math.max(
+        0,
+        Math.min(text.clientWidth, box.right - run.left),
+      );
+      if (text.scrollWidth <= text.clientWidth) states.whole++;
+      else if (shown <= 0.5) states.empty++;
+      else if (shown + 0.5 < need) slivers.push({ width, shown: round(shown) });
+      else states.cut++;
+    }
+  } finally {
+    byline.style.width = pristine.width;
+    badge.style.flexWrap = pristine.wrap;
+  }
+  if (slivers.length > 0) failures.push("badge-text-sliver");
+  if (
+    !fault?.badgeUnfolded &&
+    (states.whole === 0 || states.cut === 0 || states.folded === 0)
+  ) {
+    coverageErrors.push("badge-fold-unexercised");
+  }
+
+  return {
+    ok: failures.length === 0 && coverageErrors.length === 0,
+    failures,
+    coverageErrors,
+    spelled,
+    fault: Boolean(fault?.badgeUnfolded),
+    viewportWidth: document.documentElement.clientWidth,
+    need: round(need),
+    states,
+    slivers: slivers.slice(0, 5),
+    sliverCount: slivers.length,
+  };
 }

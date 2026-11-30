@@ -31,6 +31,7 @@ import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import {
+  probeBadgeFold,
   probeRefRowWidth,
   probeShortRowParity,
 } from "./browser/search-wrap-probe.mjs";
@@ -56,14 +57,18 @@ has to go red, then green again once it is restored.
 
 The comment row's byline (T-869) is graded on both surfaces by its own
 scrollWidth and by its name surviving whole in the DOM; making its author and
-badge refuse to shrink is that check's required red.
+badge refuse to shrink is that check's required red. A second comment, by an
+agent with a short name, has its byline narrowed a pixel at a time on the
+search page: at every width the badge's model is whole, cut with its first
+letter and the ellipsis showing, or folded away to the icon; taking the
+badge's wrap away is that check's required red.
 
 Finally four short refs (plain, comment, slug-qualified, and one typed at a
 moved card's old address) are compared child by child against a replica of the
 pre-fix markup built in the same row box, which must be identical; taking the
 row's \`items-center\` away is that check's required red. The comment row is
 compared on its first line alone, and taking the one-line height off the
-slots that hold its icon and pill is its required red.
+slot that holds its icon is its required red.
 
 --keep  Retain isolated artifacts under .tmp/ after cleanup.
 CHROMIUM overrides /usr/bin/chromium. Uses en-US / UTC for reproducibility.
@@ -76,6 +81,12 @@ const LONG_PREFIX = "Z".repeat(20);
 const LONG_LOGIN = "b".repeat(64);
 /** `AgentContext.model`'s maximum, without a hyphen for the same reason. */
 const LONG_CONTEXT = { agent: "claude-code", model: "m".repeat(200) };
+/**
+ * An agent whose name leaves its badge room to give up: beside the long name
+ * above, the badge never gets a pixel and its folding is never exercised.
+ */
+const SHORT_AGENT = { login: "bot-one", display_name: "Bot One" };
+const SHORT_CONTEXT = { agent: "claude-code", model: "claude-opus-5-5" };
 const HOME = "home";
 const MIRROR = "mirror";
 
@@ -134,6 +145,15 @@ async function seed(stack) {
     role: "writer",
   });
 
+  const shortAgent = await call("POST", "/agents", SHORT_AGENT);
+  const shortIssued = await call("POST", `/agents/${shortAgent.id}/tokens`, {
+    name: "search-wrap-smoke",
+  });
+  await call("POST", `/projects/${HOME}/members`, {
+    login: SHORT_AGENT.login,
+    role: "writer",
+  });
+
   const issue = (slug, title) =>
     call("POST", `/projects/${slug}/issues`, { title, body: "seed" });
 
@@ -143,6 +163,16 @@ async function seed(stack) {
     `/projects/${HOME}/issues/${plain.number}/comments`,
     { body: "A note by the signed-in human, whose name is short." },
   );
+  const agentNote = await call(
+    "POST",
+    `/projects/${HOME}/issues/${plain.number}/comments`,
+    { body: "A note by an agent whose badge has room to give up." },
+    shortIssued.token,
+    SHORT_CONTEXT,
+  );
+  if (agentNote.agent_context?.model !== SHORT_CONTEXT.model) {
+    throw new Error("the agent's comment was written without its context");
+  }
   for (let n = 0; n < 2; n++) await issue(MIRROR, `Mirror card ${n + 1}`);
   const qualified = await issue(MIRROR, "The card a qualified ref names");
   const travelling = await issue(MIRROR, "The card that moved house");
@@ -171,6 +201,8 @@ async function seed(stack) {
     webUrl: stack.webUrl,
     longRef,
     longAuthor: LONG_LOGIN,
+    agentRef: `H-${plain.number}#comment-${agentNote.id}`,
+    agentAuthor: SHORT_AGENT.display_name,
     // Every one of these is a short ref: what the reverse check grades is that
     // a row with room to spare was not touched at all.
     short: [
@@ -507,6 +539,39 @@ async function main() {
         );
       } finally {
         await offers.close();
+      }
+
+      // The badge under a comment row, narrowed through every width it has.
+      const signed = await openBanner(
+        browser,
+        context,
+        fixture,
+        fixture.agentRef,
+      );
+      try {
+        // From wider than any 390px row, so the whole model is in the sweep.
+        const options = {
+          spelled: fixture.agentRef,
+          author: fixture.agentAuthor,
+          from: 400,
+        };
+        record(
+          "badge-fold-green",
+          await evaluate(signed, probeBadgeFold, options),
+        );
+        record(
+          "badge-unfolded-red",
+          await evaluate(signed, probeBadgeFold, options, {
+            badgeUnfolded: true,
+          }),
+          { expectRed: true, requiredRed: ["badge-text-sliver"] },
+        );
+        record(
+          "badge-fold-restored-green",
+          await evaluate(signed, probeBadgeFold, options),
+        );
+      } finally {
+        await signed.close();
       }
 
       // The other direction, once per spelling a short ref comes in.

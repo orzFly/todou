@@ -62,11 +62,21 @@ export function StackedByline({
         {/* Sized from nothing up to its own width, out of what the name
             leaves. A shrink factor, however large, still takes a fraction of
             a pixel from the name, and that is enough to ellipsise it while
-            the badge has text to spare. */}
+            the badge has text to spare.
+
+            The model either keeps its first character and the `…` or goes
+            altogether, leaving the harness icon (T-869). An ellipsis never
+            replaces a line's first character — the browser clips it instead —
+            so a model squeezed below that read as a different model: `✳ c`.
+            Under 2em, room for the widest first letter and the `…`, the text
+            wraps to a second line inside the badge, which its fixed height
+            and `overflow-hidden` keep out of sight. The icon's margins make
+            its line the chip's height (`--spacing-chip` less the 1px border
+            above and below), so it stays centred once it is alone. */}
         <AgentContextBadge
           context={byline.context}
           interactive={false}
-          className="max-w-max grow basis-0 self-center"
+          className="max-w-max grow basis-0 flex-wrap self-center [&>span]:grow [&>span]:basis-[2em] [&>svg]:my-[calc((var(--spacing-chip)-0.75rem)/2-1px)]"
         />
       </span>
       <span className="flex shrink-0 items-baseline gap-2">
