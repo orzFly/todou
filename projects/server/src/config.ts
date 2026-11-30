@@ -277,8 +277,8 @@ function bareOrigin(value: string, key: string): string {
 /**
  * The checks a user content origin has to pass (T-873). Whether the two
  * hosts share a registrable domain takes the Public Suffix List to answer,
- * so a sibling such as `uc.example` beside `todou.example` passes here, and
- * docs/deploy.md carries that rule instead.
+ * so siblings such as `uc.corp.example` and `todou.corp.example` pass here,
+ * and docs/deploy.md carries that rule instead.
  */
 function usercontentOrigin(
   value: string,
