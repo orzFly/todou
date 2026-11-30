@@ -52,6 +52,27 @@ export function servedAsPdf(renderer: ContentRenderer): ContentRenderer {
   );
 }
 
+const HTML_TYPES = new Set(["text/html", "application/xhtml+xml"]);
+
+/**
+ * An HTML page only when it is served as one, for the same reason as a PDF:
+ * `/view` answers with the stored type, and an `.html` stored as
+ * `application/octet-stream` (every file the CLI uploaded before T-27) never
+ * becomes a page in the frame. No `mime` at all is an address whose type
+ * todou cannot look up — a file on another card of the project — and is left
+ * to the renderer's own reading of the name, as the viewer always did; its
+ * source is still one switch away if the guess is wrong.
+ */
+export function servedAsHtml(renderer: ContentRenderer): ContentRenderer {
+  return narrowed(
+    renderer,
+    (source) =>
+      source.kind === "file" &&
+      (source.mime === undefined ||
+        HTML_TYPES.has(source.mime.split(";")[0].trim().toLowerCase())),
+  );
+}
+
 /**
  * Files only. The log and ANSI renderers also take fences tagged `log` and
  * `ansi`, which they cap at a scrolling box; a spec review keeps every line
@@ -76,12 +97,13 @@ function componentOf(
 }
 
 /**
- * HTML files in the viewer, under the sandbox this deployment allows them
- * (T-873): the user content site's where it has one, `allow-scripts` alone
- * otherwise. Two `htmlContent`s, so the sandbox option reads no state of the
- * app's, and this picks one by `/api/version`. Nothing is framed before the
- * answer: framed under `allow-scripts` and then sent to the site, the page
- * would run there on an opaque origin and be refused every file it loads.
+ * HTML files in the viewer and in a body's card, under the sandbox this
+ * deployment allows them (T-873): the user content site's where it has one,
+ * `allow-scripts` alone otherwise. Two `htmlContent`s, so the sandbox option
+ * reads no state of the app's, and this picks one by `/api/version`. Nothing
+ * is framed before the answer: framed under `allow-scripts` and then sent to
+ * the site, the page would run there on an opaque origin and be refused every
+ * file it loads.
  */
 export function deploymentHtmlContent(): ContentRenderer {
   const opaque = htmlContent({ src: htmlSrc });
@@ -118,7 +140,7 @@ export const CONTENT_RENDERERS: readonly ContentRenderer[] = [
   videoContent(),
   audioContent(),
   servedAsPdf(pdfContent()),
-  deploymentHtmlContent(),
+  servedAsHtml(deploymentHtmlContent()),
   emlContent,
   jsonContent,
   yamlContent,

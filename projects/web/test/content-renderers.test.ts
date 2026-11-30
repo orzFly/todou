@@ -10,7 +10,10 @@ import {
 } from "@orz/ui-content/attachment";
 import { renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { CONTENT_RENDERERS } from "../src/lib/content-renderers.ts";
+import {
+  CONTENT_RENDERERS,
+  deploymentHtmlContent,
+} from "../src/lib/content-renderers.ts";
 import { AppContent } from "./render.tsx";
 
 /**
@@ -125,7 +128,7 @@ describe("CONTENT_RENDERERS", () => {
     const page = file("page.html", "text/html");
     const plain = htmlContent();
     expect(drawnBy(page, "viewer")).toEqual([plain.name]);
-    const ours = CONTENT_RENDERERS.find((r) => r.name === plain.name);
+    const ours = deploymentHtmlContent();
     for (const [source, placement] of [
       [page, "viewer"],
       [page, "document"],
@@ -148,6 +151,42 @@ describe("CONTENT_RENDERERS", () => {
       ]);
     },
   );
+});
+
+describe("HTML served as a page (T-843)", () => {
+  it("frames a page served as HTML, in the viewer and in a body's card", () => {
+    const page = file("page.html", "text/html");
+    expect(drawnBy(page, "viewer")).toEqual(["html"]);
+    expect(drawnBy(page, "document")).toEqual(["attachment-card", "html"]);
+  });
+
+  it("reads the stored type without its parameters or case", () => {
+    expect(
+      drawnBy(file("page.html", "TEXT/HTML; charset=utf-8"), "document"),
+    ).toEqual(["attachment-card", "html"]);
+  });
+
+  it("frames XHTML served as such", () => {
+    expect(
+      drawnBy(file("page.xhtml", "application/xhtml+xml"), "viewer"),
+    ).toEqual(["html"]);
+  });
+
+  it("leaves a .html stored under a generic type to its source", () => {
+    const old = file("page.html", "application/octet-stream");
+    expect(drawnBy(old, "viewer")).not.toContain("html");
+    expect(drawnBy(old, "document")).toEqual(["attachment-card", "code"]);
+  });
+
+  it("frames a page whose type todou cannot look up, by its name", () => {
+    expect(drawnBy(file("page.html"), "viewer")).toEqual(["html"]);
+  });
+
+  it("frames an .eml file embedded in a body as a mail card", () => {
+    const mail = file("mail.eml", "message/rfc822");
+    expect(drawnBy(mail, "document")).toEqual(["attachment-card", "eml"]);
+    expect(drawnBy(mail, "viewer")).toEqual(["eml"]);
+  });
 });
 
 describe("what a click on a file opens", () => {
