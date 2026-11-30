@@ -1,7 +1,7 @@
 import { cn } from "@orz/ui";
 import { Card, CardContent, ModuleGrid } from "@orz/ui/components/card";
+import { Frame } from "@orz/ui/components/frame";
 import { List, ListItem } from "@orz/ui/components/list";
-import { Pane } from "@orz/ui/components/pane";
 import { Separator } from "@orz/ui/components/separator";
 import { Skeleton } from "@orz/ui/components/skeleton";
 import { useMatches } from "@tanstack/react-router";
@@ -304,19 +304,15 @@ const COMMENT_LINES = ["w-11/12", "w-4/5", "w-3/5"];
 
 /**
  * A comment as the timeline draws it — the description is drawn the same
- * way. The header is the real header's class list, the one `COMMENT_HEADER_ROW`
- * included, so the three can only change together; inside it the `h-6` is the
- * height of the header's action buttons, which are what make the real row 37px
- * with its border (measured 2026-11-30, 1280px).
+ * way: in orz's `Frame`, as both of them are. The header is the real header's
+ * class list, the one `COMMENT_HEADER_ROW` included, so the three can only
+ * change together; inside it the `h-6` is the height of the header's action
+ * buttons, which are what make the real row 37px with its border (measured
+ * 2026-11-30, 1280px).
  */
 export function CommentSkeleton({ lines = 2 }: { lines?: number }) {
   return (
-    <Pane
-      purpose="document"
-      frame="card"
-      aria-hidden
-      data-testid="comment-skeleton"
-    >
+    <Frame aria-hidden data-testid="comment-skeleton">
       <div
         className={cn(
           "flex flex-wrap items-baseline gap-2 border-b bg-muted/40 px-3 py-1.5 text-ui",
@@ -342,7 +338,7 @@ export function CommentSkeleton({ lines = 2 }: { lines?: number }) {
           </div>
         ))}
       </div>
-    </Pane>
+    </Frame>
   );
 }
 
