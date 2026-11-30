@@ -358,7 +358,7 @@ async function mountPage(options: FixtureOptions = {}) {
     storageKey: fixture.storageKey,
   });
   if (options.absent) {
-    await screen.findByText("This issue has no spec yet.");
+    await screen.findByText("This issue has no spec yet");
   } else {
     await screen.findByRole("button", { name: /finish review/i });
   }

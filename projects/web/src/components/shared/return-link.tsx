@@ -332,7 +332,7 @@ export function SpecEmptyReturnButton({
   const prefix = useRefPrefix(slug);
   const state = useReturnLinkState();
   return (
-    <Button asChild size="sm" variant="outline" className="mt-4">
+    <Button asChild size="sm" variant="outline">
       <Link
         to="/projects/$slug/issues/$number"
         params={{ slug, number: String(number) }}

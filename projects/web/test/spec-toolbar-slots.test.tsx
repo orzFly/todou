@@ -1172,11 +1172,14 @@ describe("the way back and the identity beside it (T-407)", () => {
       new TodouError(404, "not_found", "no spec"),
     );
     const view = renderSpecView("");
-    await view.findByText(/no spec yet/i);
+    const title = await view.findByText(/no spec yet/i);
+    const state = title.closest("[data-slot=empty-state]");
+    expect(state?.firstElementChild?.tagName.toLowerCase()).toBe("svg");
     // The one host that keeps its words (T-461): there is no title beside
     // this control to say where back goes, so a bare arrow under one sentence
     // would say nothing at all.
     const back = view.getByRole("link", { name: /^Back to [#T]/ });
+    expect(back.closest("[data-slot=empty-state-action]")).not.toBeNull();
     expect(back.getAttribute("href")).toBe("/projects/demo/issues/1");
     expect(back.textContent).toMatch(/^Back to [#T]/);
   });
