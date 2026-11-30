@@ -1,5 +1,18 @@
+import { cn } from "@orz/ui";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@orz/ui/components/card";
 import type { Bucket, BurnResponse, Measure } from "@todou/shared";
-import { type ReactNode, useId, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import type { InsightsRange } from "@/lib/insights-search.ts";
 import {
   type InsightsLink,
@@ -12,6 +25,7 @@ import {
   type InsightsTimeContext,
   timeTickLabel,
 } from "@/lib/insights-time.ts";
+import { canvasMeasurer } from "@/lib/ref-text-metrics.ts";
 
 export interface InsightsSelectionProps {
   selectedIndex: number;
@@ -52,6 +66,43 @@ export const PLOT_LEFT = 43;
 export const PLOT_RIGHT = 531;
 export const PLOT_TOP = 30;
 export const PLOT_BOTTOM = 295;
+
+/**
+ * A font size in viewBox units that renders at `pixelSize` once the chart is
+ * scaled to `svgWidth`. The svg scales its text with everything else, so a
+ * size written in CSS pixels came out at 9px on a desktop and on a phone alike.
+ * Before the width is known, and in happy-dom where it never is, 10 units.
+ */
+export function chartFontUnits(pixelSize: number, svgWidth: number): number {
+  return svgWidth > 0 ? (pixelSize * CHART_WIDTH) / svgWidth : 10;
+}
+
+/**
+ * How many of the time axis' five quarter points to label: all five, both
+ * ends and the middle, or both ends alone. `labelWidths` holds the five
+ * labels' widths and `gap` the room to keep between two, both in viewBox
+ * units. The ends hang inwards from the plot's edges and the rest are centred
+ * on their points, so that is where each one is measured from.
+ */
+export function timeTickCount(
+  labelWidths: readonly number[],
+  gap: number,
+): 5 | 3 | 2 {
+  const plot = PLOT_RIGHT - PLOT_LEFT;
+  for (const count of [5, 3] as const) {
+    const step = 4 / (count - 1);
+    let fits = true;
+    for (let tick = 0; tick < count - 1 && fits; tick++) {
+      const left = labelWidths[tick * step] ?? 0;
+      const right = labelWidths[(tick + 1) * step] ?? 0;
+      const leftEnd = tick === 0 ? left : left / 2;
+      const rightStart = tick + 1 === count - 1 ? right : right / 2;
+      fits = leftEnd + gap + rightStart <= plot / (count - 1);
+    }
+    if (fits) return count;
+  }
+  return 2;
+}
 
 export function selectedBucketIndex(length: number, index: number): number {
   if (length === 0) return -1;
@@ -151,10 +202,7 @@ export function ChartYAxis({
   top: number;
 }) {
   return (
-    <g
-      data-axis={label ?? "count"}
-      className="text-[16px] text-muted-foreground sm:text-[10px]"
-    >
+    <g data-axis={label ?? "count"} className="text-muted-foreground">
       {label !== undefined && (
         <text x={PLOT_LEFT} y={top - 14} fill="currentColor">
           {label}
@@ -273,6 +321,55 @@ export function ChartFrame({
     timeZone: data.timezone,
     now: data.as_of,
   };
+  const quarters = [0, 1, 2, 3, 4].map((tick) => {
+    const time = start + ((end - start) * tick) / 4;
+    return { tick, time, label: timeTickLabel(time, end - start, timeContext) };
+  });
+
+  const svgRef = useRef<SVGSVGElement>(null);
+  const legendRef = useRef<HTMLUListElement>(null);
+  const [type, setType] = useState({ svgWidth: 0, pixelSize: 12 });
+  useLayoutEffect(() => {
+    const svg = svgRef.current;
+    if (!svg || typeof ResizeObserver === "undefined") return;
+    const measure = () => {
+      const svgWidth = svg.getBoundingClientRect().width;
+      // The legend wears the size the chart's text should come out at, in
+      // whichever style the reader picked.
+      const pixelSize =
+        Number.parseFloat(
+          legendRef.current ? getComputedStyle(legendRef.current).fontSize : "",
+        ) || 12;
+      setType((current) =>
+        current.svgWidth === svgWidth && current.pixelSize === pixelSize
+          ? current
+          : { svgWidth, pixelSize },
+      );
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(svg);
+    return () => observer.disconnect();
+  }, []);
+  const fontUnits = chartFontUnits(type.pixelSize, type.svgWidth);
+
+  const [tickCount, setTickCount] = useState<5 | 3 | 2>(5);
+  const tickKey = quarters.map((quarter) => quarter.label).join("\n");
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the labels are read through `tickKey`, and the svg's font through `fontUnits`.
+  useLayoutEffect(() => {
+    const svg = svgRef.current;
+    const measure = svg ? canvasMeasurer(svg) : null;
+    if (!measure) return;
+    setTickCount(
+      timeTickCount(
+        quarters.map((quarter) => measure(quarter.label)),
+        chartFontUnits(16, type.svgWidth),
+      ),
+    );
+  }, [tickKey, fontUnits]);
+  const ticks = quarters.filter(
+    (quarter) => quarter.tick % (4 / (tickCount - 1)) === 0,
+  );
 
   function timeAt(clientX: number, element: HTMLElement): number | null {
     const svg = element.querySelector("svg");
@@ -333,245 +430,259 @@ export function ChartFrame({
       : null;
 
   return (
-    <figure
-      className={`min-w-0 rounded-xl border bg-card p-4 sm:p-5 [--insights-remaining:#cc7138] [--insights-completed:#248575] dark:[--insights-remaining:#edaa78] dark:[--insights-completed:#7acbb7] ${className ?? ""}`}
+    // orz's Card is a div with no `asChild`, so the role says what it is.
+    <Card
+      role="figure"
       aria-labelledby={`${id}-title`}
+      className={cn("min-w-0", className)}
     >
-      <h2 id={`${id}-title`} className="font-semibold">
-        {title}
-      </h2>
-      <ul
-        aria-label={`${title} legend`}
-        className="mt-3 mb-4 flex min-h-5 flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground"
-      >
-        {legend.map((entry) => (
-          <li key={entry.label} className="flex items-center gap-1.5">
-            <span
-              aria-hidden="true"
-              className={
-                entry.line
-                  ? "inline-block h-0.5 w-3"
-                  : "inline-block size-2 rounded-xs"
-              }
-              style={{ backgroundColor: entry.color, opacity: entry.opacity }}
-            />
-            {entry.label}
-          </li>
-        ))}
-      </ul>
-      <fieldset
-        aria-label={`${title} selection`}
-        aria-describedby={`${id}-instructions ${id}-read`}
-        tabIndex={data.buckets.length ? 0 : -1}
-        className="relative min-w-0 rounded outline-offset-4 focus-visible:outline-2 focus-visible:outline-ring"
-        style={{ touchAction: "pan-y" }}
-        onFocus={() => setInspecting(true)}
-        onBlur={() => setInspecting(false)}
-        onPointerLeave={() => {
-          setInspecting(false);
-          link?.onHover(null);
-        }}
-        onKeyDown={(event) => {
-          if (index < 0) return;
-          let next: number;
-          switch (event.key) {
-            case "ArrowLeft":
-            case "ArrowUp":
-              next = Math.max(0, index - 1);
-              break;
-            case "ArrowRight":
-            case "ArrowDown":
-              next = Math.min(data.buckets.length - 1, index + 1);
-              break;
-            case "Home":
-              next = 0;
-              break;
-            case "End":
-              next = data.buckets.length - 1;
-              break;
-            case "Escape":
-              setInspecting(false);
-              // The only way back to no selection: every other gesture sets one.
-              link?.onHover(null);
-              link?.onSelect(null);
-              return;
-            default:
-              return;
-          }
-          event.preventDefault();
-          setInspecting(true);
-          onSelect(next);
-          // The pointer's mark would otherwise stay pinned where it was left,
-          // and the inspector's own line stays suppressed behind it.
-          link?.onHover(null);
-        }}
-        onPointerDown={(event) => {
-          const at = selectAt(event.clientX, event.currentTarget);
-          if (at !== null) {
-            // Only the primary button drags. A right-click opens a context menu
-            // and its release may never reach us, which would leave an anchor
-            // armed and turn plain mouse movement into a selection.
-            if (event.button === 0)
-              dragFrom.current = { clientX: event.clientX, at };
-            link?.onHover({ at });
-          }
-          event.currentTarget.setPointerCapture?.(event.pointerId);
-        }}
-        onPointerMove={(event) => {
-          // A release swallowed by a context menu or a native drag never clears
-          // the anchor, so the held button is the authority, not our own record.
-          if (dragFrom.current && (event.buttons & 1) === 0)
-            dragFrom.current = null;
-          const at = selectAt(event.clientX, event.currentTarget);
-          if (at === null) return;
-          link?.onHover({ at });
-          const span = dragSpan(event.clientX, at);
-          if (span) link?.onSelect(span);
-        }}
-        onPointerUp={(event) => {
-          const dragging = dragFrom.current !== null;
-          if (event.currentTarget.hasPointerCapture?.(event.pointerId))
-            event.currentTarget.releasePointerCapture(event.pointerId);
-          const at = dragging
-            ? timeAt(event.clientX, event.currentTarget)
-            : null;
-          const span = at === null ? null : dragSpan(event.clientX, at);
-          dragFrom.current = null;
-          // Only a drag selects. A click keeps its existing meaning — inspect
-          // this bucket — so the first click cannot strand the reader with a
-          // band and no way back.
-          if (span) link?.onSelect(span);
-        }}
-        onPointerCancel={() => {
-          dragFrom.current = null;
-        }}
-        onClick={(event) => selectAt(event.clientX, event.currentTarget)}
-        onTouchStart={(event) => {
-          const touch = event.touches[0];
-          if (touch) selectAt(touch.clientX, event.currentTarget);
-        }}
-        onTouchMove={(event) => {
-          const touch = event.touches[0];
-          if (touch) selectAt(touch.clientX, event.currentTarget);
-        }}
-      >
-        <svg
-          viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}
-          role="img"
-          aria-label={title}
-          className="block w-full"
-          data-selected-bucket={index >= 0 ? index : undefined}
+      <CardHeader>
+        <CardTitle>
+          <h2 id={`${id}-title`}>{title}</h2>
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <ul
+          ref={legendRef}
+          aria-label={`${title} legend`}
+          className="mb-4 flex min-h-5 flex-wrap gap-x-4 gap-y-1 text-ui-sm text-muted-foreground"
         >
-          <title>{title}</title>
-          {selectionBand && (
-            <rect
-              data-mark="selection"
-              x={x(selectionBand.start)}
-              y={PLOT_TOP}
-              width={Math.max(0, x(selectionBand.end) - x(selectionBand.start))}
-              height={PLOT_BOTTOM - PLOT_TOP}
-              fill="currentColor"
-              opacity={0.12}
-              pointerEvents="none"
-            />
-          )}
-          {hoverBand && (
-            <rect
-              data-mark="hover"
-              data-hover="span"
-              x={x(hoverBand.start)}
-              y={PLOT_TOP}
-              width={Math.max(0, x(hoverBand.end) - x(hoverBand.start))}
-              height={PLOT_BOTTOM - PLOT_TOP}
-              fill="currentColor"
-              opacity={0.08}
-              pointerEvents="none"
-            />
-          )}
-          {hoverAt !== null && (
-            <line
-              data-mark="hover"
-              data-hover="instant"
-              x1={x(hoverAt)}
-              x2={x(hoverAt)}
-              y1={PLOT_TOP}
-              y2={PLOT_BOTTOM}
-              stroke="currentColor"
-              opacity={0.45}
-              pointerEvents="none"
-            />
-          )}
-          {children}
-          {/* The inspector reads the bucket's centre, the linked mark reads the
+          {legend.map((entry) => (
+            <li key={entry.label} className="flex items-center gap-1.5">
+              <span
+                aria-hidden="true"
+                className={
+                  entry.line
+                    ? "inline-block h-0.5 w-3"
+                    : "inline-block size-2 rounded-xs"
+                }
+                style={{ backgroundColor: entry.color, opacity: entry.opacity }}
+              />
+              {entry.label}
+            </li>
+          ))}
+        </ul>
+        <fieldset
+          aria-label={`${title} selection`}
+          aria-describedby={`${id}-instructions ${id}-read`}
+          tabIndex={data.buckets.length ? 0 : -1}
+          className="relative min-w-0 rounded outline-offset-4 focus-visible:outline-2 focus-visible:outline-ring"
+          style={{ touchAction: "pan-y" }}
+          onFocus={() => setInspecting(true)}
+          onBlur={() => setInspecting(false)}
+          onPointerLeave={() => {
+            setInspecting(false);
+            link?.onHover(null);
+          }}
+          onKeyDown={(event) => {
+            if (index < 0) return;
+            let next: number;
+            switch (event.key) {
+              case "ArrowLeft":
+              case "ArrowUp":
+                next = Math.max(0, index - 1);
+                break;
+              case "ArrowRight":
+              case "ArrowDown":
+                next = Math.min(data.buckets.length - 1, index + 1);
+                break;
+              case "Home":
+                next = 0;
+                break;
+              case "End":
+                next = data.buckets.length - 1;
+                break;
+              case "Escape":
+                setInspecting(false);
+                // The only way back to no selection: every other gesture sets one.
+                link?.onHover(null);
+                link?.onSelect(null);
+                return;
+              default:
+                return;
+            }
+            event.preventDefault();
+            setInspecting(true);
+            onSelect(next);
+            // The pointer's mark would otherwise stay pinned where it was left,
+            // and the inspector's own line stays suppressed behind it.
+            link?.onHover(null);
+          }}
+          onPointerDown={(event) => {
+            const at = selectAt(event.clientX, event.currentTarget);
+            if (at !== null) {
+              // Only the primary button drags. A right-click opens a context menu
+              // and its release may never reach us, which would leave an anchor
+              // armed and turn plain mouse movement into a selection.
+              if (event.button === 0)
+                dragFrom.current = { clientX: event.clientX, at };
+              link?.onHover({ at });
+            }
+            event.currentTarget.setPointerCapture?.(event.pointerId);
+          }}
+          onPointerMove={(event) => {
+            // A release swallowed by a context menu or a native drag never clears
+            // the anchor, so the held button is the authority, not our own record.
+            if (dragFrom.current && (event.buttons & 1) === 0)
+              dragFrom.current = null;
+            const at = selectAt(event.clientX, event.currentTarget);
+            if (at === null) return;
+            link?.onHover({ at });
+            const span = dragSpan(event.clientX, at);
+            if (span) link?.onSelect(span);
+          }}
+          onPointerUp={(event) => {
+            const dragging = dragFrom.current !== null;
+            if (event.currentTarget.hasPointerCapture?.(event.pointerId))
+              event.currentTarget.releasePointerCapture(event.pointerId);
+            const at = dragging
+              ? timeAt(event.clientX, event.currentTarget)
+              : null;
+            const span = at === null ? null : dragSpan(event.clientX, at);
+            dragFrom.current = null;
+            // Only a drag selects. A click keeps its existing meaning — inspect
+            // this bucket — so the first click cannot strand the reader with a
+            // band and no way back.
+            if (span) link?.onSelect(span);
+          }}
+          onPointerCancel={() => {
+            dragFrom.current = null;
+          }}
+          onClick={(event) => selectAt(event.clientX, event.currentTarget)}
+          onTouchStart={(event) => {
+            const touch = event.touches[0];
+            if (touch) selectAt(touch.clientX, event.currentTarget);
+          }}
+          onTouchMove={(event) => {
+            const touch = event.touches[0];
+            if (touch) selectAt(touch.clientX, event.currentTarget);
+          }}
+        >
+          <svg
+            ref={svgRef}
+            viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}
+            role="img"
+            aria-label={title}
+            // Visible overflow: a count axis' widest label hangs left of the
+            // viewBox on a phone, where 12px is about 20 units, and the card's
+            // padding has the room for it.
+            className="block w-full overflow-visible"
+            style={{ fontSize: `${fontUnits}px` }}
+            data-selected-bucket={index >= 0 ? index : undefined}
+          >
+            <title>{title}</title>
+            {selectionBand && (
+              <rect
+                data-mark="selection"
+                x={x(selectionBand.start)}
+                y={PLOT_TOP}
+                width={Math.max(
+                  0,
+                  x(selectionBand.end) - x(selectionBand.start),
+                )}
+                height={PLOT_BOTTOM - PLOT_TOP}
+                fill="currentColor"
+                opacity={0.12}
+                pointerEvents="none"
+              />
+            )}
+            {hoverBand && (
+              <rect
+                data-mark="hover"
+                data-hover="span"
+                x={x(hoverBand.start)}
+                y={PLOT_TOP}
+                width={Math.max(0, x(hoverBand.end) - x(hoverBand.start))}
+                height={PLOT_BOTTOM - PLOT_TOP}
+                fill="currentColor"
+                opacity={0.08}
+                pointerEvents="none"
+              />
+            )}
+            {hoverAt !== null && (
+              <line
+                data-mark="hover"
+                data-hover="instant"
+                x1={x(hoverAt)}
+                x2={x(hoverAt)}
+                y1={PLOT_TOP}
+                y2={PLOT_BOTTOM}
+                stroke="currentColor"
+                opacity={0.45}
+                pointerEvents="none"
+              />
+            )}
+            {children}
+            {/* The inspector reads the bucket's centre, the linked mark reads the
               pointer. Drawn together they are two full-height lines claiming
               two instants, so the shared one wins and the tooltip carries the
               inspected bucket on its own. Keyboard inspection raises no linked
               hover, and keeps this line. */}
-          {selected && inspecting && hoverAt === null && (
-            <line
-              x1={bucketX(selected, x)}
-              x2={bucketX(selected, x)}
-              y1={PLOT_TOP}
-              y2={PLOT_BOTTOM}
-              stroke="currentColor"
-              strokeDasharray="3 4"
-              opacity={0.4}
-              pointerEvents="none"
-            />
-          )}
-          {data.buckets.length > 0 && (
-            <g
-              data-axis="time"
-              fill="currentColor"
-              className="text-[16px] text-muted-foreground tabular-nums sm:text-[10px]"
-            >
-              {Array.from({ length: 5 }, (_, tick) => {
-                const time = start + ((end - start) * tick) / 4;
-                return (
+            {selected && inspecting && hoverAt === null && (
+              <line
+                x1={bucketX(selected, x)}
+                x2={bucketX(selected, x)}
+                y1={PLOT_TOP}
+                y2={PLOT_BOTTOM}
+                stroke="currentColor"
+                strokeDasharray="3 4"
+                opacity={0.4}
+                pointerEvents="none"
+              />
+            )}
+            {data.buckets.length > 0 && (
+              <g
+                data-axis="time"
+                fill="currentColor"
+                className="text-muted-foreground tabular-nums"
+              >
+                {ticks.map(({ tick, time, label }) => (
                   <text
-                    key={time}
+                    key={tick}
                     x={x(time)}
                     y={322}
                     textAnchor={
                       tick === 0 ? "start" : tick === 4 ? "end" : "middle"
                     }
                   >
-                    {timeTickLabel(time, end - start, timeContext)}
+                    {label}
                   </text>
-                );
-              })}
-            </g>
-          )}
-        </svg>
-        {selected && inspecting && (
-          <div
-            role="tooltip"
-            className="pointer-events-none absolute top-0 right-0 z-10 max-w-full rounded-md border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-md"
-          >
-            <div className="text-muted-foreground tabular-nums">
-              {bucketSpanLabel(selected, timeContext)}
+                ))}
+              </g>
+            )}
+          </svg>
+          {selected && inspecting && (
+            <div
+              role="tooltip"
+              className="pointer-events-none absolute top-0 right-0 z-10 max-w-full rounded-overlay border bg-popover px-3 py-2 text-ui-sm text-popover-foreground shadow-overlay"
+            >
+              <div className="text-muted-foreground tabular-nums">
+                {bucketSpanLabel(selected, timeContext)}
+              </div>
+              <div className="mt-1">{bucketRead(selected, index)}</div>
             </div>
-            <div className="mt-1">{bucketRead(selected, index)}</div>
-          </div>
+          )}
+        </fieldset>
+        <p id={`${id}-instructions`} className="sr-only">
+          Use arrow keys, Home or End to select a time interval. Inspect by
+          pointer or touch.
+        </p>
+        <p
+          id={`${id}-read`}
+          aria-live="polite"
+          aria-atomic="true"
+          className="sr-only"
+        >
+          {selected
+            ? `${bucketSpanLabel(selected, timeContext)}; ${bucketRead(selected, index)}`
+            : "No data"}
+        </p>
+        {data.buckets.length === 0 && (
+          <p className="text-sm text-muted-foreground">
+            No data in this range.
+          </p>
         )}
-      </fieldset>
-      <p id={`${id}-instructions`} className="sr-only">
-        Use arrow keys, Home or End to select a time interval. Inspect by
-        pointer or touch.
-      </p>
-      <p
-        id={`${id}-read`}
-        aria-live="polite"
-        aria-atomic="true"
-        className="sr-only"
-      >
-        {selected
-          ? `${bucketSpanLabel(selected, timeContext)}; ${bucketRead(selected, index)}`
-          : "No data"}
-      </p>
-      {data.buckets.length === 0 && (
-        <p className="text-sm text-muted-foreground">No data in this range.</p>
-      )}
-    </figure>
+      </CardContent>
+    </Card>
   );
 }

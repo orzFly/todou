@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import {
   formatTimestamp,
   formatTimestampRange,
@@ -19,6 +21,7 @@ import {
   bucketX,
   CHART_HEIGHT,
   CHART_WIDTH,
+  chartFontUnits,
   countScale,
   PLOT_BOTTOM,
   PLOT_LEFT,
@@ -26,6 +29,7 @@ import {
   PLOT_TOP,
   stepPath,
   timeScale,
+  timeTickCount,
 } from "../src/components/insights/chart-frame.tsx";
 import { StatusFlowChart } from "../src/components/insights/status-flow-chart.tsx";
 import type {
@@ -338,6 +342,142 @@ describe("insights charts", () => {
     expect(getByRole("tooltip").firstElementChild?.textContent).toBe(
       formatTimestampRange(bucket.start, bucket.end, "datetime", options),
     );
+  });
+
+  it("frames each chart as an orz card named by its title", () => {
+    const { getByRole } = render(
+      <BurnChart
+        range="30d"
+        data={response()}
+        selectedIndex={1}
+        onSelect={vi.fn()}
+      />,
+    );
+    const figure = getByRole("figure", { name: "Burn chart" });
+    expect(figure.dataset.slot).toBe("card");
+    expect(
+      within(figure).getByRole("heading", { level: 2, name: "Burn chart" })
+        .parentElement?.dataset.slot,
+    ).toBe("card-title");
+    expect(
+      getByRole("list", { name: "Burn chart legend" }).className,
+    ).toContain("text-ui-sm");
+  });
+
+  it("draws the burn chart's series in the theme's first two chart colours", () => {
+    const { container, getByRole } = render(
+      <BurnChart
+        range="30d"
+        data={response()}
+        selectedIndex={1}
+        onSelect={vi.fn()}
+      />,
+    );
+    expect(
+      container
+        .querySelector('[data-series="remaining"]')!
+        .getAttribute("fill"),
+    ).toBe("var(--chart-1)");
+    expect(
+      container
+        .querySelector('[data-series="completed"]')!
+        .getAttribute("stroke"),
+    ).toBe("var(--chart-2)");
+    const swatches = within(getByRole("list", { name: "Burn chart legend" }))
+      .getAllByRole("listitem")
+      .map((item) => item.querySelector("span")!.style.backgroundColor);
+    expect(swatches).toEqual([
+      "var(--muted-foreground)",
+      "var(--chart-2)",
+      "var(--chart-1)",
+    ]);
+  });
+
+  it("writes no colour of its own: no hex value and no dark: variant", () => {
+    for (const file of ["chart-frame.tsx", "burn-chart.tsx"]) {
+      const source = readFileSync(
+        resolve(process.cwd(), "src/components/insights", file),
+        "utf8",
+      );
+      expect(source).not.toMatch(/#[0-9a-fA-F]{6}\b/);
+      expect(source).not.toMatch(/\bdark:/);
+    }
+  });
+
+  it("draws each status band opaque, in its legend swatch's colour, a hairline apart", () => {
+    const data = response();
+    const { container, getByRole } = render(
+      <StatusFlowChart
+        range="30d"
+        data={data}
+        selectedIndex={0}
+        onSelect={vi.fn()}
+      />,
+    );
+    const bands = [...container.querySelectorAll('[data-series="open-stock"]')];
+    const swatches = within(
+      getByRole("list", { name: "Status flow chart legend" }),
+    )
+      .getAllByRole("listitem")
+      .map((item) => item.querySelector("span")!);
+    expect(bands).toHaveLength(2);
+    bands.forEach((band, index) => {
+      expect(band.hasAttribute("fill-opacity")).toBe(false);
+      expect(band.getAttribute("stroke")).toBe("var(--card)");
+      expect(band.getAttribute("vector-effect")).toBe("non-scaling-stroke");
+      expect(swatches[index]!.style.opacity).toBe("");
+      // happy-dom keeps a swatch's colour as written, so the two compare.
+      expect(swatches[index]!.style.backgroundColor).toBe(
+        band.getAttribute("fill"),
+      );
+    });
+    // The axis title is grey like the ticks, never a series' colour.
+    const title = container.querySelector('[data-axis="Open"] > text')!;
+    expect(title.textContent).toBe("Open");
+    expect(title.getAttribute("fill")).toBe("currentColor");
+    expect(
+      container.querySelector('[data-axis="Open"]')!.getAttribute("class"),
+    ).toBe("text-muted-foreground");
+  });
+
+  it("draws the readout on orz's overlay surface", () => {
+    const { getByRole } = render(
+      <BurnChart
+        range="30d"
+        data={response()}
+        selectedIndex={1}
+        onSelect={vi.fn()}
+      />,
+    );
+    fireEvent.focus(getByRole("group", { name: "Burn chart selection" }));
+    const readout = getByRole("tooltip");
+    for (const name of [
+      "bg-popover",
+      "rounded-overlay",
+      "shadow-overlay",
+      "text-ui-sm",
+    ])
+      expect(readout.classList.contains(name)).toBe(true);
+    expect(readout.className).not.toMatch(/\bshadow-(xs|sm|md|lg|xl|2xl)\b/);
+  });
+
+  it("sizes chart text in viewBox units that render at the legend's size", () => {
+    expect(chartFontUnits(12, 560)).toBe(12);
+    expect(chartFontUnits(12, 280)).toBe(24);
+    expect(chartFontUnits(12, 1120)).toBe(6);
+    // Before the svg has a width, as in happy-dom.
+    expect(chartFontUnits(12, 0)).toBe(10);
+  });
+
+  it("labels as many quarter points as fit, ends hanging inwards", () => {
+    const five = (width: number) => [width, width, width, width, width];
+    expect(timeTickCount(five(60), 16)).toBe(5);
+    expect(timeTickCount(five(150), 16)).toBe(3);
+    expect(timeTickCount(five(300), 16)).toBe(2);
+    // 122 units apart is room for two 100-wide labels centred on their
+    // points, but the first hangs right from its point and would run 28
+    // units into the second.
+    expect(timeTickCount(five(100), 16)).toBe(3);
   });
 
   it("draws the remaining swatch as translucent as the band", () => {
@@ -786,7 +926,7 @@ describe("insights charts", () => {
       />,
     );
     const group = container.querySelector("fieldset")!;
-    layOut(container.querySelector("svg")!);
+    layOut(container.querySelector('svg[role="img"]')!);
     const x = timeScale(data.buckets);
     const from =
       CLIENT_OFFSET + x(Date.parse(data.buckets[0]!.start) + 3_600_000);
@@ -1173,7 +1313,7 @@ describe("insights charts", () => {
           />
         </>,
       );
-      const svgs = container.querySelectorAll("svg");
+      const svgs = container.querySelectorAll('svg[role="img"]');
       expect(svgs).toHaveLength(2);
       for (const svg of svgs) {
         expect(svg.outerHTML).not.toMatch(/NaN|Infinity/);

@@ -14,8 +14,8 @@ import {
 } from "./chart-frame.tsx";
 
 const SCOPE = "var(--muted-foreground)";
-const COMPLETED = "var(--insights-completed)";
-const REMAINING = "var(--insights-remaining)";
+const COMPLETED = "var(--chart-2)";
+const REMAINING = "var(--chart-1)";
 const REMAINING_OPACITY = 0.35;
 
 const legend = [
