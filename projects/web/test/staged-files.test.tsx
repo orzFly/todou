@@ -525,12 +525,15 @@ describe("the tray opens what the viewer can show", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "view page.html" }));
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText("Download")).toBeTruthy();
+    expect(within(dialog).getByRole("link", { name: "Download" })).toBeTruthy();
 
     for (const name of ["page.html", "shot.png", "transform.xsl"]) {
       expect(within(dialog).getByRole("heading").textContent).toBe(name);
-      const href =
-        within(dialog).getByText("Open in new tab").closest("a")?.href ?? "";
+      const href = (
+        within(dialog).getByRole("link", {
+          name: "Open in new tab",
+        }) as HTMLAnchorElement
+      ).href;
       const file = urlOf(name);
       expect(href).not.toBe(file);
       const page = await made.get(href)?.text();

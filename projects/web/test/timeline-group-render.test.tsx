@@ -1143,7 +1143,7 @@ describe("EventGroup", () => {
       "lucide-image",
       "lucide-file-text",
       "lucide-file-archive",
-      "lucide-file-text",
+      "lucide-file-code-corner",
     ]);
   });
 

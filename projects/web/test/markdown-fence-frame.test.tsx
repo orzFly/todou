@@ -1,5 +1,5 @@
 import { FENCE_COLLAPSE_LINES } from "@orz/ui-code";
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { QUOTE_HOST } from "../src/components/issue/entry-actions-menu.tsx";
 import { MarkdownView } from "../src/components/shared/markdown-view.tsx";
@@ -51,7 +51,8 @@ describe("fence frames (T-706)", () => {
       return el as HTMLElement;
     });
     expect(
-      frame.querySelector('[data-slot="fence-tools"] span')?.textContent,
+      frame.querySelector('[data-slot="fence-tools"] [data-slot="fence-lang"]')
+        ?.textContent,
     ).toBe("ts");
     expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
   });
@@ -107,8 +108,15 @@ describe("fence frames (T-706)", () => {
       expect(el).not.toBeNull();
       return el as HTMLElement;
     });
-    expect(tools.querySelector("span:not([aria-live])")).toBeNull();
-    expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
+    // orz names an untagged block `text` where a tag would stand.
+    expect(tools.querySelector('[data-slot="fence-lang"]')?.textContent).toBe(
+      "text",
+    );
+    expect(
+      within(tools)
+        .getAllByRole("button")
+        .map((button) => button.getAttribute("aria-label")),
+    ).toEqual(["Copy"]);
   });
 
   it("keeps the wrapper's source-line stamp and content start", async () => {

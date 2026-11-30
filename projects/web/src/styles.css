@@ -12,6 +12,7 @@
 @import "@orz/ui-json/styles.css";
 @import "@orz/ui-ansi/styles.css";
 @import "@orz/ui-mail/styles.css";
+@import "@orz/ui-codemirror/styles.css";
 
 /* While a menu or dialog locks scrolling (Radix, through
    react-remove-scroll-bar, marks the body), the scrollbar gutter that

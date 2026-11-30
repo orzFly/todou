@@ -1,6 +1,7 @@
 import { cn } from "@orz/ui";
 import { AvatarGroup } from "@orz/ui/components/avatar";
 import { Button } from "@orz/ui/components/button";
+import { Frame } from "@orz/ui/components/frame";
 import { Input } from "@orz/ui/components/input";
 import { Pane } from "@orz/ui/components/pane";
 import { Skeleton } from "@orz/ui/components/skeleton";
@@ -559,9 +560,8 @@ function TrashBanner({ slug, issue }: { slug: string; issue: Issue }) {
     // A grid on a phone, so the icon and the sentence share the first line
     // and Restore takes the next one at the right, where a wrapping flex row
     // stood the icon alone on a line and put Restore on the fourth.
-    <Pane
-      purpose="panel"
-      frame="inset"
+    <Frame
+      inset
       className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 gap-y-2 border-destructive/30 bg-destructive/5 px-3 py-2 text-ui sm:flex"
     >
       <Trash2Icon className="size-4 shrink-0 text-destructive" />
@@ -585,7 +585,7 @@ function TrashBanner({ slug, issue }: { slug: string; issue: Issue }) {
       >
         Restore
       </Button>
-    </Pane>
+    </Frame>
   );
 }
 
@@ -786,7 +786,7 @@ export function BodyBlock({
   }
 
   return (
-    <Pane purpose="document" frame="card" asChild>
+    <Frame asChild>
       <article>
         {/* The comment header, to the class: this block is the first entry on
           the card and drifting from the ones under it made the description
@@ -936,7 +936,7 @@ export function BodyBlock({
           )}
         </div>
       </article>
-    </Pane>
+    </Frame>
   );
 }
 

@@ -2,7 +2,7 @@ import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
 import { ConfirmDialog } from "@orz/ui/components/confirm-dialog";
 import { DropdownMenuItem } from "@orz/ui/components/dropdown-menu";
-import { Pane } from "@orz/ui/components/pane";
+import { Frame } from "@orz/ui/components/frame";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { MemberRole, TimelineComment } from "@todou/shared";
 import { can, isAction, isHidden } from "@todou/shared";
@@ -281,9 +281,7 @@ function PlainCommentItem({
   }
 
   return (
-    <Pane
-      purpose="document"
-      frame="card"
+    <Frame
       asChild
       // Anchor target for #comment-<id> permalinks; pending comments have
       // no server id yet, so they never claim an anchor.
@@ -563,6 +561,6 @@ function PlainCommentItem({
           }
         />
       </article>
-    </Pane>
+    </Frame>
   );
 }

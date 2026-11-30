@@ -1,6 +1,6 @@
 import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
-import { Pane } from "@orz/ui/components/pane";
+import { Frame } from "@orz/ui/components/frame";
 import { useDirtySource } from "@orz/ui/lib/unsaved-guard";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
@@ -792,10 +792,9 @@ export function Composer({
       data-collapsed={expanded ? undefined : ""}
     >
       {failed.map((entry) => (
-        <Pane
+        <Frame
           key={entry.key}
-          purpose="panel"
-          frame="inset"
+          inset
           className="flex items-center justify-between gap-2 px-3 py-1.5 text-ui"
         >
           <span className="truncate text-destructive">
@@ -808,7 +807,7 @@ export function Composer({
           >
             Retry
           </Button>
-        </Pane>
+        </Frame>
       ))}
       <StagedFileTray
         staged={staging.staged}
@@ -817,21 +816,19 @@ export function Composer({
       />
       <CommandErrors broken={broken} />
       {action !== null && me.data !== undefined && (
-        <Pane
-          purpose="panel"
-          frame="inset"
+        <Frame
+          inset
           role="status"
           aria-label="action preview"
           className="flex flex-wrap items-baseline gap-x-2 px-3 py-1.5 text-ui"
         >
           <UserChip user={me.data} nameClassName="font-medium" link={false} />
           <span className="min-w-0 wrap-anywhere">{action}</span>
-        </Pane>
+        </Frame>
       )}
       {preview !== null && preview.selection.pick.length > 0 && (
-        <Pane
-          purpose="panel"
-          frame="inset"
+        <Frame
+          inset
           role="status"
           className="px-3 py-1.5 text-ui text-muted-foreground"
         >
@@ -842,7 +839,7 @@ export function Composer({
               {entry.reason}
             </p>
           ))}
-        </Pane>
+        </Frame>
       )}
       <ComposerWatchersLine
         slug={slug}
