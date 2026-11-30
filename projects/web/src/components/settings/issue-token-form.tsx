@@ -9,16 +9,14 @@ import {
   TOKEN_SCOPES,
   type TokenScope,
 } from "@todou/shared";
+import { ChevronDownIcon } from "lucide-react";
 import { useId, useState } from "react";
 import {
   expiresAtFrom,
   TokenExpirySelect,
 } from "@/components/shared/token-expiry-select.tsx";
 import { displayNameOf } from "@/components/shared/user-chip.tsx";
-import {
-  UserPicker,
-  UserSelectTrigger,
-} from "@/components/shared/user-picker.tsx";
+import { UserPicker } from "@/components/shared/user-picker.tsx";
 
 export type IssueTokenInput = {
   name: string;
@@ -117,7 +115,7 @@ export function IssueTokenForm({
         {holders && agents.length > 0 && (
           <div className="space-y-2 sm:col-span-2">
             <Label asChild>
-              <span>Issue for</span>
+              <span id={`${id}-for`}>Issue for</span>
             </Label>
             <UserPicker
               users={[holders.me, ...agents]}
@@ -129,12 +127,21 @@ export function IssueTokenForm({
                 if (user.id !== holders.me.id) setScopes([]);
               }}
               trigger={
-                <UserSelectTrigger
-                  user={agent ?? holders.me}
-                  placeholder="Issue for"
-                  className="w-full sm:w-64"
-                  aria-label={`Issue for ${displayNameOf(agent ?? holders.me)}`}
-                />
+                <Button
+                  variant="outline"
+                  aria-labelledby={`${id}-for ${id}-for-value`}
+                  className="w-full justify-between sm:w-64"
+                >
+                  {/* The name alone: the bot badge hangs below the avatar,
+                      onto the button's bottom border. */}
+                  <span id={`${id}-for-value`} className="min-w-0 truncate">
+                    {displayNameOf(agent ?? holders.me)}
+                  </span>
+                  <ChevronDownIcon
+                    data-icon="inline-end"
+                    className="text-muted-foreground"
+                  />
+                </Button>
               }
             />
           </div>

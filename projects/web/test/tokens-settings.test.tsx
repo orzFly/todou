@@ -352,6 +352,24 @@ describe("personal tokens by holder (T-560)", () => {
     expect(options).toEqual(["@user", "@bot-one"]);
   });
 
+  it("draws Issue for as orz's outline button, named by its label and the pick (T-751)", async () => {
+    mountAt("/settings/tokens");
+    const view = await page();
+    const trigger = await view.findByRole("button", {
+      name: "Issue for User",
+    });
+    // Its data-slot is the menu's, popover-trigger; the variant is Button's.
+    expect(trigger.dataset.variant).toBe("outline");
+    // Inside the form: as a submit button, opening it would issue the token.
+    expect(trigger.getAttribute("type")).toBe("button");
+
+    fireEvent.click(trigger);
+    fireEvent.click(await screen.findByRole("option", { name: /@bot-two/ }));
+    expect(
+      await view.findByRole("button", { name: "Issue for bot-two" }),
+    ).toBeTruthy();
+  });
+
   it("without agents there is nothing to filter or issue for", async () => {
     mountAt("/settings/tokens?holder=agents", [], [MINE]);
     const view = await page();

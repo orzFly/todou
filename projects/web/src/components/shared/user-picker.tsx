@@ -1,11 +1,9 @@
-import { cn } from "@orz/ui";
 import {
   FilterMenu,
   type FilterMenuBaseProps,
   type FilterMenuRow,
 } from "@orz/ui/components/filter-menu";
 import type { UserKind } from "@todou/shared";
-import { ChevronDownIcon } from "lucide-react";
 import { type ReactElement, type ReactNode, useState } from "react";
 import { usePickerOrder } from "@/components/issue/picker-row.ts";
 import { displayNameOf, UserAvatar } from "@/components/shared/user-chip.tsx";
@@ -86,43 +84,6 @@ export function matchesUser(user: PickerUser, query: string): boolean {
     q === "" ||
     user.login.toLowerCase().includes(q) ||
     displayNameOf(user).toLowerCase().includes(q)
-  );
-}
-
-/**
- * A trigger for a single-choice picker that reads like the Select it
- * replaced, showing who is picked.
- */
-export function UserSelectTrigger({
-  user,
-  placeholder,
-  size = "default",
-  className,
-  ...props
-}: {
-  user: PickerUser | undefined;
-  /** Shown when nobody is picked. */
-  placeholder: string;
-  size?: "sm" | "default";
-} & React.ComponentProps<"button">) {
-  return (
-    <button
-      type="button"
-      className={cn(
-        "flex items-center justify-between gap-1.5 rounded-lg border border-input bg-transparent pr-2 pl-2.5 text-sm whitespace-nowrap transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30 dark:hover:bg-input/50",
-        size === "sm" ? "h-7 rounded-[min(var(--radius-md),10px)]" : "h-8",
-        className,
-      )}
-      {...props}
-    >
-      {/* The name alone, as the Select it replaced showed. An avatar does not
-          fit: the bot badge hangs 4px below it, and in a 28px or 32px trigger
-          that lands on the bottom border. */}
-      <span className="min-w-0 truncate">
-        {user === undefined ? placeholder : displayNameOf(user)}
-      </span>
-      <ChevronDownIcon className="size-4 shrink-0 text-muted-foreground" />
-    </button>
   );
 }
 
