@@ -943,6 +943,32 @@ describe("Insights page", () => {
     view.client.clear();
   });
 
+  it("says there is no data for a range wholly before the project", async () => {
+    vi.spyOn(api, "getInsightsSettings").mockResolvedValue(settings);
+    vi.spyOn(api, "getInsightsBurn").mockResolvedValue({
+      ...data,
+      buckets: data.buckets.map((bucket) => ({
+        ...bucket,
+        quality: "not_applicable" as const,
+        stock: null,
+        flow: null,
+      })),
+    });
+    const view = renderPage();
+    const title = await screen.findByText("No data in this range");
+    const state = title.closest("[data-slot=empty-state]");
+    expect(state?.getAttribute("role")).toBe("status");
+    expect(state?.getAttribute("data-orientation")).toBe("vertical");
+    expect(state?.firstElementChild?.tagName.toLowerCase()).toBe("svg");
+    expect(screen.queryByRole("heading", { name: "Burn chart" })).toBeNull();
+    expect(
+      screen.queryByRole("heading", { name: "Status flow chart" }),
+    ).toBeNull();
+    await screen.findByRole("heading", { name: "Activity" });
+    view.unmount();
+    view.client.clear();
+  });
+
   it.each(["click", "Enter"] as const)(
     "drops legacy URL timezone on calendar %s while preserving graph filters",
     async (action) => {
@@ -1547,27 +1573,31 @@ describe("Insights page", () => {
         }}
       />,
     );
-    expect(screen.getByRole("status").textContent).toBe(
-      "No data in this range.",
-    );
+    const status = screen.getByRole("status");
+    expect(status.textContent).toBe("No data in this range");
+    expect(status.getAttribute("data-slot")).toBe("empty-state");
+    expect(status.firstElementChild?.tagName.toLowerCase()).toBe("svg");
+    expect(document.querySelector(".border-dashed")).toBeNull();
     expect(screen.queryByRole("heading", { name: "Burn chart" })).toBeNull();
     expect(screen.queryByRole("table")).toBeNull();
   });
 
-  it("keeps charts and a concise empty project state when there are no cards", () => {
+  it("stands one empty state in place of the charts when there are no cards", () => {
     render(
       <InsightsResults
         range="30d"
         data={{ ...data, cohort: { ...data.cohort, count: 0 } }}
       />,
     );
-    expect(screen.getByRole("status").textContent).toBe(
-      "No cards in this project.",
-    );
-    expect(screen.getByRole("heading", { name: "Burn chart" })).toBeTruthy();
+    const status = screen.getByRole("status");
+    expect(status.textContent).toBe("No cards in this project");
+    expect(status.getAttribute("data-slot")).toBe("empty-state");
+    expect(status.getAttribute("data-orientation")).toBe("vertical");
+    expect(status.firstElementChild?.tagName.toLowerCase()).toBe("svg");
+    expect(screen.queryByRole("heading", { name: "Burn chart" })).toBeNull();
     expect(
-      screen.getByRole("heading", { name: "Status flow chart" }),
-    ).toBeTruthy();
+      screen.queryByRole("heading", { name: "Status flow chart" }),
+    ).toBeNull();
   });
 });
 
