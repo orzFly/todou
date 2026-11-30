@@ -1,4 +1,3 @@
-import { Readable } from "node:stream";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import {
   Attachment,
@@ -13,7 +12,7 @@ import {
 import type { Context } from "hono";
 import type { AppEnv } from "../auth/middleware.ts";
 import { ValidationFailedError } from "../errors.ts";
-import { byteRangeOf } from "../http/byte-range.ts";
+import { streamBlob } from "../http/blob-stream.ts";
 import { contentDisposition } from "../http/content-disposition.ts";
 import { isFrameOnly, servedContentType } from "../http/content-type.ts";
 import { requestProto } from "../http/proxy.ts";
@@ -467,77 +466,33 @@ export function attachmentRoutes() {
     c: Context<AppEnv>,
     row: AttachmentRow,
     disposition: "attachment" | "inline",
-  ) => {
-    const ctx = c.get("appCtx");
-    // Ranges are defined for GET alone (RFC 9110 §14.2). An If-Range counts
-    // only when its validator matches, and these responses send none, so the
-    // request can never qualify and gets the whole file.
-    const range =
-      c.req.method === "GET" && c.req.header("if-range") === undefined
-        ? byteRangeOf(c.req.header("range"), row.size)
-        : ({ kind: "whole" } as const);
-    if (range.kind === "unsatisfiable") {
-      // Answered here rather than thrown: the error handler has no way to
-      // attach the Content-Range this status is required to carry.
-      c.header("content-range", `bytes */${row.size}`);
-      return c.json(
-        {
-          error: {
-            code: "range_not_satisfiable",
-            message: `the range selects no byte of this ${row.size}-byte file`,
-          },
-        },
-        416,
-      );
-    }
-    const { stream, size } = await ctx.storage.getStream(
-      row.storageKey,
-      range.kind === "part"
-        ? { start: range.start, end: range.end }
-        : undefined,
-    );
-
-    c.header(
-      "content-type",
-      servedContentType(
+  ) =>
+    streamBlob(c, row, {
+      "content-type": servedContentType(
         row.contentType,
         disposition === "inline" ? "view" : "download",
       ),
-    );
-    c.header("content-length", String(size));
-    c.header(
-      "content-disposition",
-      contentDisposition(disposition, row.filename),
-    );
-    // Attachments are user-supplied and share the API's origin. A cross-site
-    // subresource load carries no session cookie (SameSite=Lax) and so already
-    // ends in a 401; CORP turns "you get nothing useful" into "the load never
-    // happens", which is worth having the day an unauthenticated path exists.
-    c.header("cross-origin-resource-policy", "same-origin");
-    // On both branches, not just the view: a `script` or `style` destination
-    // ignores content-disposition, so the download route needs the type
-    // binding as much as the view route does.
-    c.header("x-content-type-options", "nosniff");
-    if (disposition === "inline") {
+      "content-disposition": contentDisposition(disposition, row.filename),
+      // Attachments are user-supplied and share the API's origin. A
+      // cross-site subresource load carries no session cookie (SameSite=Lax)
+      // and so already ends in a 401; CORP turns "you get nothing useful"
+      // into "the load never happens", which is worth having the day an
+      // unauthenticated path exists.
+      "cross-origin-resource-policy": "same-origin",
+      // On both branches, not just the view: a `script` or `style`
+      // destination ignores content-disposition, so the download route needs
+      // the type binding as much as the view route does.
+      "x-content-type-options": "nosniff",
       // The CSP sandbox (no allow-same-origin) gives the document an opaque
-      // origin even when this URL is opened as a top-level tab, so its scripts
-      // can run but cannot use the viewer's cookies against the API. The web
-      // client's <iframe sandbox> is the first fence; this one holds when
-      // the URL is visited directly. Only the view branch needs it — nothing
-      // renders from a download.
-      c.header("content-security-policy", "sandbox allow-scripts");
-    }
-    c.header("accept-ranges", "bytes");
-    const body = Readable.toWeb(stream) as ReadableStream;
-    if (range.kind === "part") {
-      c.header(
-        "content-range",
-        `bytes ${range.start}-${range.end}/${row.size}`,
-      );
-      return c.body(body, 206);
-    }
-    return c.body(body);
-  };
+      // origin even when this URL is opened as a top-level tab, so its
+      // scripts can run but cannot use the viewer's cookies against the API.
+      // The web client's <iframe sandbox> is the first fence; this one holds
+      // when the URL is visited directly. Only the view branch needs it —
+      // nothing renders from a download.
+      ...(disposition === "inline"
+        ? { "content-security-policy": "sandbox allow-scripts" }
+        : {}),
+    });
 
   // Downloads 302 to a presigned URL when the backend offers one; filename
   // and type semantics travel as response-* presign parameters. Views stay
