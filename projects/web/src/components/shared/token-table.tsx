@@ -13,6 +13,7 @@ import {
 } from "@orz/ui/components/table";
 import { Timestamp } from "@orz/ui/components/timestamp";
 import type { TokenListItem } from "@todou/shared";
+import { KeyRoundIcon } from "lucide-react";
 import { useState } from "react";
 import { UserChip } from "@/components/shared/user-chip.tsx";
 
@@ -148,7 +149,13 @@ export function TokenTable({
   const [pending, setPending] = useState(false);
 
   if (tokens.length === 0) {
-    return <EmptyState title="No active tokens" className="py-6" />;
+    return (
+      <EmptyState
+        icon={KeyRoundIcon}
+        title="No active tokens"
+        className="py-6"
+      />
+    );
   }
   return (
     <div className="@container">

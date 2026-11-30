@@ -17,6 +17,7 @@ import {
   ProjectRouteError,
 } from "../src/pages/project-layout.tsx";
 import { SpecViewPage } from "../src/pages/spec-view.tsx";
+import { hasEmptyStateIcon } from "./empty-state.ts";
 import { testQueryClient } from "./render.tsx";
 
 // The real diff renders into a shadow root happy-dom cannot lay out, and no
@@ -248,10 +249,12 @@ describe("an old spec deep link (T-245)", () => {
     const router = renderAt("/projects/a/issues/1/spec");
 
     expect(
-      await screen.findByText(
-        "This issue moved to a project you do not have access to.",
+      hasEmptyStateIcon(
+        await screen.findByText(
+          "This issue moved to a project you do not have access to.",
+        ),
       ),
-    ).toBeTruthy();
+    ).toBe(true);
     expect(router.state.location.pathname).toBe("/projects/a/issues/1/spec");
   });
 
@@ -265,7 +268,7 @@ describe("an old spec deep link (T-245)", () => {
     });
     const router = renderAt("/projects/a/issues/1/spec");
 
-    expect(await screen.findByText(SPEC_MISS)).toBeTruthy();
+    expect(hasEmptyStateIcon(await screen.findByText(SPEC_MISS))).toBe(true);
     expect(screen.queryByText(ABOVE)).toBeNull();
     expect(router.state.location.pathname).toBe("/projects/a/issues/1/spec");
   });

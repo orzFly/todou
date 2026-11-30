@@ -24,6 +24,7 @@ import {
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import type { Agent } from "@todou/shared";
 import {
+  BotIcon,
   ChevronRightIcon,
   PlusIcon,
   PowerIcon,
@@ -60,7 +61,7 @@ export function AgentsSettingsPage() {
         <CreateAgentDialog />
       </div>
       {agents.data.length === 0 ? (
-        <EmptyState title="No agents yet">
+        <EmptyState icon={BotIcon} title="No agents yet">
           Build one to help dig the potatoes 🤖🥔
         </EmptyState>
       ) : (
@@ -90,11 +91,11 @@ export function AgentsSettingsPage() {
           </SegmentedControl>
           {shown.length === 0 ? (
             segment === "deactivated" ? (
-              <EmptyState title="No deactivated agents">
+              <EmptyState icon={BotIcon} title="No deactivated agents">
                 Disabling an agent revokes its tokens and moves it here.
               </EmptyState>
             ) : (
-              <EmptyState title="No active agents" />
+              <EmptyState icon={BotIcon} title="No active agents" />
             )
           ) : (
             <>

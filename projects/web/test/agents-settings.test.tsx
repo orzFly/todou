@@ -14,6 +14,7 @@ import {
   AgentTokensSection,
 } from "../src/pages/agent-settings.tsx";
 import { AgentsSettingsPage } from "../src/pages/agents-settings.tsx";
+import { hasEmptyStateIcon } from "./empty-state.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 import { expectVisible } from "./visibility.ts";
 
@@ -149,14 +150,27 @@ describe("agents settings page (T-205)", () => {
 
     fireEvent.click(await view.findByText("Deactivated 0"));
 
-    expect(await view.findByText(/No deactivated agents/)).toBeTruthy();
+    expect(
+      hasEmptyStateIcon(await view.findByText(/No deactivated agents/)),
+    ).toBe(true);
     expect(view.queryByText("@probe-bot")).toBeNull();
+  });
+
+  it("says so when every agent is deactivated", async () => {
+    const view = renderAgents([RETIRED]);
+
+    expect(hasEmptyStateIcon(await view.findByText("No active agents"))).toBe(
+      true,
+    );
+    expect(view.queryByText("@retired-bot")).toBeNull();
   });
 
   it("keeps the whole-page empty state, with no segment to choose from", async () => {
     const view = renderAgents([]);
 
-    expect(await view.findByText(/No agents yet/)).toBeTruthy();
+    expect(hasEmptyStateIcon(await view.findByText("No agents yet"))).toBe(
+      true,
+    );
     expect(view.queryByText(/^Active /)).toBeNull();
     expect(view.queryByText(/^Deactivated /)).toBeNull();
   });
@@ -340,8 +354,10 @@ describe("one agent's page (T-704)", () => {
     const { view } = renderAgent([PROBE], "someone-else");
 
     expect(
-      await view.findByText("You have no agent called @someone-else"),
-    ).toBeTruthy();
+      hasEmptyStateIcon(
+        await view.findByText("You have no agent called @someone-else"),
+      ),
+    ).toBe(true);
   });
 
   it("follows a rename to the new address", async () => {
@@ -460,7 +476,9 @@ describe("agent tokens section · load failure (T-376)", () => {
     expect(failure.textContent).toContain("token store unreachable");
 
     fireEvent.click(within(failure).getByRole("button", { name: "Retry" }));
-    expect(await within(dialog).findByText("No active tokens")).toBeTruthy();
+    expect(
+      hasEmptyStateIcon(await within(dialog).findByText("No active tokens")),
+    ).toBe(true);
     expect(within(dialog).queryByRole("status")).toBeNull();
     expect(list.mock.calls).toEqual([[PROBE.id], [PROBE.id]]);
   });
