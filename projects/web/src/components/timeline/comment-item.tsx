@@ -45,6 +45,7 @@ import {
 import { QuestionsCard } from "@/components/timeline/questions-card.tsx";
 import { useQuoteTarget } from "@/components/timeline/quote-reply.tsx";
 import { SpecCommentAnchorCard } from "@/components/timeline/spec-comment-card.tsx";
+import { useDiscardGuard } from "@/components/timeline/use-discard-guard.tsx";
 import { useRefCompletion } from "@/lib/editor/ref-completion.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
 import { commentAnchor } from "@/lib/timeline-anchors.ts";
@@ -247,11 +248,25 @@ function PlainCommentItem({
     noun: "comment",
   });
 
+  const discard = useDiscardGuard({
+    editor,
+    original: comment.body,
+    staged: staging.staged.length,
+    close: () => {
+      staging.discard();
+      setEditing(false);
+    },
+  });
+
   function toggleEditor() {
+    if (editing) {
+      discard.requestClose();
+      return;
+    }
     // The editor mounts fresh off comment.body each time edit mode opens, so
     // an abandoned draft never survives into the next one.
     staging.discard();
-    setEditing(!editing);
+    setEditing(true);
   }
 
   /** The menu's Edit opens and never closes: it is not the pencil's toggle. */
@@ -458,10 +473,7 @@ function PlainCommentItem({
                 extensions={refCompletion}
                 staging={staging.editor}
                 onSubmit={() => void handleSave()}
-                onCancel={() => {
-                  staging.discard();
-                  setEditing(false);
-                }}
+                onCancel={discard.requestClose}
               />
               <StagedFileTray
                 staged={staging.staged}
@@ -478,10 +490,7 @@ function PlainCommentItem({
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={() => {
-                    staging.discard();
-                    setEditing(false);
-                  }}
+                  onClick={discard.requestClose}
                 >
                   Cancel
                 </Button>
@@ -560,6 +569,7 @@ function PlainCommentItem({
             )
           }
         />
+        {discard.dialog}
       </article>
     </Frame>
   );

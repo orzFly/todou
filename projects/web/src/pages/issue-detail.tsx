@@ -130,6 +130,7 @@ import { RevealedRunsProvider } from "@/components/timeline/revealed-runs.tsx";
 import { SelectionQuote } from "@/components/timeline/selection-quote.tsx";
 import { Timeline } from "@/components/timeline/timeline.tsx";
 import { TimelineDivider } from "@/components/timeline/timeline-divider.tsx";
+import { useDiscardGuard } from "@/components/timeline/use-discard-guard.tsx";
 import { LG_UP, SM_UP, XL_UP } from "@/lib/breakpoints.ts";
 import { useRefCompletion } from "@/lib/editor/ref-completion.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
@@ -750,11 +751,25 @@ export function BodyBlock({
     onError: (error) => toastFailure("Couldn't save the body", error),
   });
 
+  const discard = useDiscardGuard({
+    editor,
+    original: issue.body,
+    staged: staging.staged.length,
+    close: () => {
+      staging.discard();
+      setEditing(false);
+    },
+  });
+
   function toggleEditor() {
+    if (editing) {
+      discard.requestClose();
+      return;
+    }
     // The editor mounts fresh off issue.body, so entering edit mode always
     // starts from what is on screen.
     staging.discard();
-    setEditing(!editing);
+    setEditing(true);
   }
 
   /** The menu's Edit opens and never closes: it is not the pencil's toggle. */
@@ -880,12 +895,14 @@ export function BodyBlock({
             <div className="space-y-2">
               <MarkdownEditor
                 ref={editor}
+                autoFocus
                 initialValue={issue.body}
                 ariaLabel="Issue description"
                 className="min-h-44"
                 placeholder="Describe the issue… (paste or drop files)"
                 extensions={refCompletion}
                 onSubmit={() => void handleSave()}
+                onCancel={discard.requestClose}
                 staging={staging.editor}
               />
               <StagedFileTray
@@ -903,10 +920,7 @@ export function BodyBlock({
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={() => {
-                    staging.discard();
-                    setEditing(false);
-                  }}
+                  onClick={discard.requestClose}
                 >
                   Cancel
                 </Button>
@@ -935,6 +949,7 @@ export function BodyBlock({
             </div>
           )}
         </div>
+        {discard.dialog}
       </article>
     </Frame>
   );

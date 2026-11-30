@@ -17,6 +17,7 @@ import {
   cmSetValue,
   cmView,
 } from "./cm.ts";
+import { discardGuardCases } from "./discard-guard-cases.tsx";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
 const author = {
@@ -87,6 +88,23 @@ async function openEditor() {
   );
   return view;
 }
+
+describe("closing an edited body (T-805)", () => {
+  it("takes the focus as it opens, so Escape reaches it", async () => {
+    await openEditor();
+    await waitFor(() =>
+      expect(
+        document.activeElement?.closest('[data-slot="markdown-editor"]'),
+      ).not.toBeNull(),
+    );
+  });
+
+  discardGuardCases({
+    open: openEditor,
+    pencil: "edit body",
+    original: "the first draft",
+  });
+});
 
 describe("the issue body editor", () => {
   it("saves the body on Ctrl-Enter", async () => {

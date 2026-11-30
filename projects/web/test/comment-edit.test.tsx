@@ -7,6 +7,7 @@ import {
   canEditComment,
 } from "../src/components/timeline/comment-item.tsx";
 import { cmGetValue, cmSetValue } from "./cm.ts";
+import { discardGuardCases } from "./discard-guard-cases.tsx";
 import { renderWithProviders } from "./render.tsx";
 
 const author = {
@@ -76,5 +77,40 @@ describe("the comment editor", () => {
     const patchedBody = updateComment.mock.calls[0]?.[3];
     expect(patchedBody).toBe("  the second draft");
     expect(patchedBody).not.toMatch(/\s$/);
+  });
+
+  it("takes the focus as it opens", async () => {
+    const view = await openCommentEditor();
+    await waitFor(() =>
+      expect(
+        document.activeElement?.closest('[data-slot="markdown-editor"]'),
+      ).not.toBeNull(),
+    );
+    expect(view.getByText("Cancel")).toBeTruthy();
+  });
+});
+
+/** The comment with its editor open, the way the pencil opens it. */
+async function openCommentEditor() {
+  const view = renderWithProviders(
+    <CommentItem
+      slug="todou"
+      issueNumber={7}
+      comment={COMMENT}
+      viewer={{ id: author.id, isAdmin: false }}
+    />,
+  );
+  fireEvent.click(await view.findByLabelText("edit comment"));
+  await waitFor(() =>
+    expect(cmGetValue(view.container)).toBe("the first draft"),
+  );
+  return view;
+}
+
+describe("closing an edited comment (T-805)", () => {
+  discardGuardCases({
+    open: openCommentEditor,
+    pencil: "edit comment",
+    original: "the first draft",
   });
 });
