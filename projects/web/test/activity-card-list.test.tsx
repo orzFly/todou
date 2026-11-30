@@ -163,9 +163,10 @@ function skeletons(container: HTMLElement): HTMLElement[] {
 }
 
 // Fixed local wall-clock instants, formatted in the runner's locale. Expectations
-// below spell out the timezone conversion independently of the component.
+// below spell out the timezone conversion independently of the component. The
+// time alone, since every row sits under its day's heading (T-864).
 function wallTime(iso: string) {
-  return formatTimestamp(iso, "datetime", { timeZone: "UTC" });
+  return formatTimestamp(iso, "time", { timeZone: "UTC" });
 }
 
 describe("ActivityCalendar and ActivityCardList shared selection", () => {
@@ -277,6 +278,14 @@ describe("ActivityCardList cards", () => {
     expect(cards[1].textContent).toBe(
       `#42Publish the packageDoneBTBeta Tools${wallTime("2026-07-02T01:45:00Z")}`,
     );
+    // On a phone the time leaves with the project, so the title keeps the
+    // room "Their cards" gives it there (T-864).
+    for (const card of cards) {
+      expect(card.querySelector("time")?.classList).toContain("max-sm:hidden");
+      expect(
+        within(card).getByText(/Engine|Tools/).parentElement?.classList,
+      ).toContain("max-sm:hidden");
+    }
     for (const card of cards) {
       const row = within(card);
       expect(row.getAllByRole("link")).toHaveLength(1);
@@ -430,15 +439,6 @@ describe("ActivityCardList native navigation", () => {
 });
 
 describe("ActivityCardList timestamps", () => {
-  // Whether the year is written depends on the year "now" is in, read in the
-  // zone being shown. Pinned mid-year (Date only, so findBy still polls), a
-  // run on New Year's Eve cannot read 2027 in UTC and 2026 in Los Angeles.
-  beforeEach(() => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date("2026-06-15T12:00:00Z"));
-  });
-  afterEach(() => vi.useRealTimers());
-
   it.each([
     ["America/Los_Angeles", "2026-07-02T00:30:00Z", "2026-07-01T17:30:00Z"],
     ["America/Los_Angeles", "2026-01-02T00:30:00Z", "2026-01-01T16:30:00Z"],

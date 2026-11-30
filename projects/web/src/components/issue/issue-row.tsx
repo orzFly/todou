@@ -332,7 +332,9 @@ export function IssueRow({
  *
  * The status pill survives the phone; the project is hidden there instead of
  * shrunk, because what is left of a name at phone width is a letter and a
- * half.
+ * half. The time goes with it: beside the pill it left a day's titles about
+ * seven letters at 390px (T-864), and without it a day's rows on a phone are
+ * the same shape as "Their cards".
  *
  * The group does not shrink, and the project name is capped rather than left
  * to take whatever the name happens to be: the row's flexible space belongs
@@ -353,8 +355,10 @@ export function IssueRowProjectTrailing({
     icon_url?: string | null;
   };
   /**
-   * Last activity, for the list whose group is a date rather than a person.
-   * Written in the zone of the nearest `TimestampProvider`.
+   * Last activity, for the list whose group is a day rather than a person.
+   * Written as the time alone, since the group's heading already names the
+   * day: the instant has to fall on that day in the zone of the nearest
+   * `TimestampProvider`.
    */
   activeAt?: string;
 }) {
@@ -371,7 +375,13 @@ export function IssueRowProjectTrailing({
             resolves this flex item's `min-width: auto` to 0. */}
         <span className="truncate">{project.name}</span>
       </span>
-      {activeAt && <Timestamp value={activeAt} className="shrink-0" />}
+      {activeAt && (
+        <Timestamp
+          value={activeAt}
+          format="time"
+          className="shrink-0 max-sm:hidden"
+        />
+      )}
     </span>
   );
 }
