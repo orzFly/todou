@@ -129,6 +129,19 @@ const unhover = (el: Element, relatedTarget: EventTarget = document.body) =>
     bubbles: true,
     relatedTarget,
   });
+// Not unhover() then hover(): that pointerover has no relatedTarget, which
+// React reads as the pointer arriving from outside the window, so it enters
+// `to` a second time. Radix starts an open timer per enter without clearing
+// the last one, unmount clears only the newest, and the orphan can fire after
+// vitest has deleted `window` (T-855).
+const move = (from: Element, to: Element) => {
+  unhover(from, to);
+  fireEvent.pointerOver(to, {
+    pointerType: "mouse",
+    bubbles: true,
+    relatedTarget: from,
+  });
+};
 const pause = (ms = 600) =>
   act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)));
 const cards = () =>
@@ -381,8 +394,7 @@ describe("blocked badge preview (T-423)", () => {
     hover(trigger);
     const card = await opened();
     await resolved(card);
-    unhover(trigger, card);
-    hover(card);
+    move(trigger, card);
     await pause(250);
     expect(cards()).toHaveLength(1);
     const link = within(card).getAllByRole("link")[0];
