@@ -343,7 +343,12 @@ describe("useJumpRows", () => {
         number: 141,
         commentId: 1837,
         spelled: "T-141#comment-1837",
-        commentBy: "Alice",
+        commentBy: {
+          author,
+          context: null,
+          at: "2026-09-01T00:00:00Z",
+          hidden: false,
+        },
       },
     ]);
   });

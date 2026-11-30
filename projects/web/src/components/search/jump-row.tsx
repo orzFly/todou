@@ -1,5 +1,6 @@
 import { cn } from "@orz/ui";
 import { Fragment, useLayoutEffect, useRef, useState } from "react";
+import { type Byline, StackedByline } from "@/components/search/byline.tsx";
 import { ISSUE_REF_FACE } from "@/components/shared/issue-ref.tsx";
 import {
   allocateCommentRef,
@@ -17,12 +18,16 @@ type Elision = {
 
 type Layout = { segments: Elision[]; wrap: boolean };
 
-/** What stands between `· by` and the name, and never gives any width up. */
-const BY = "· by ";
+/**
+ * Where the icon and the status pill sit on a row that has a byline under it:
+ * one line tall and centred in it, which is what the row's own `items-center`
+ * did for them when the first line was the whole row.
+ */
+const SLOT = "flex h-[1lh] shrink-0 items-center self-start";
 
 /**
- * One elided run of a ref token or of an author's name: a fixed-width head
- * carrying the browser's own ellipsis, then the last character or three.
+ * One elided run of a ref token: a fixed-width head carrying the browser's own
+ * ellipsis, then the last character or three.
  *
  * Only ever rendered for a run the allocator actually clipped. A row with room
  * for its ref keeps one text node per element, exactly as it had before any of
@@ -67,10 +72,12 @@ function Segment({
  * then kept going: 925px of page off the side of the banner, and 972px of row
  * out of reach inside the panel, where the panel's own `overflow-y-auto` turns
  * the overflow horizontal and hides it instead (T-446). So the token elides in
- * the middle like the body's comment chip does, through the same allocator —
- * and the author beside it elides too, which the body forbids: at 390px the
- * name is the single largest claim on the line, and a row where it cannot
- * yield has no arrangement at all.
+ * the middle like the body's comment chip does, through the same allocator.
+ *
+ * A row that points at a comment says who wrote it on a line of its own, the
+ * byline a search hit has on a phone (T-869). The panel is about 340px wide at
+ * every viewport, and on the first line an avatar and an agent badge could
+ * only have been paid for out of the title or the name.
  *
  * The complete spelling stays in `title`. There is no copy affordance here on
  * purpose: a reader looking at one of these rows typed the ref into the box
@@ -87,7 +94,7 @@ export function JumpRowBody({
   lead,
   text,
   textClassName,
-  author = null,
+  byline = null,
   trailing,
 }: {
   /** The row's leading glyph, or the blank box a row uses in its place. */
@@ -106,14 +113,13 @@ export function JumpRowBody({
   /** The middle column: a card's title, a project's name, a link's host. */
   text: React.ReactNode;
   textClassName?: string;
-  /** Who wrote the comment, for the rows that name one. */
-  author?: string | null;
+  /** Who wrote the comment, for the rows that point at one. */
+  byline?: (Byline & { hidden: boolean }) | null;
   /** The status pill, where the row carries one. */
   trailing?: React.ReactNode;
 }) {
   const block = useRef<HTMLSpanElement>(null);
   const token = useRef<HTMLSpanElement>(null);
-  const credit = useRef<HTMLSpanElement>(null);
   const [layout, setLayout] = useState<Layout | null>(null);
   const parts = refTokenParts(spelled, identity);
   // Every call site builds its identity inline, so the parts are a new array
@@ -123,7 +129,7 @@ export function JumpRowBody({
   // The runs are measured against the elements they are rendered in, not read
   // back out of them: a run that is already elided has lost the characters the
   // next allocation has to weigh, so the widths come off the original strings.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the token and the author are the measurement inputs.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the token is the measurement input, and a byline moves the block it is measured in.
   useLayoutEffect(() => {
     const element = block.current;
     if (element === null) return;
@@ -143,22 +149,12 @@ export function JumpRowBody({
         0,
         element.clientWidth - gap * Math.max(0, children.length - 1) - reserved,
       );
-      const named = credit.current;
-      const metrics = [
-        ...parts
-          .filter((part) => part.kind !== "fixed")
-          .map((part) => segmentMetrics(styled, part.text)),
-        ...(named === null || author === null
-          ? []
-          : [segmentMetrics(named, author)]),
-      ];
-      const fixed =
-        parts
-          .filter((part) => part.kind === "fixed")
-          .reduce(
-            (sum, part) => sum + segmentMetrics(styled, part.text).full,
-            0,
-          ) + (named === null ? 0 : segmentMetrics(named, BY).full);
+      const metrics = parts
+        .filter((part) => part.kind !== "fixed")
+        .map((part) => segmentMetrics(styled, part.text));
+      const fixed = parts
+        .filter((part) => part.kind === "fixed")
+        .reduce((sum, part) => sum + segmentMetrics(styled, part.text).full, 0);
       // happy-dom has no text geometry. Leave its original DOM intact; only
       // real measurements (or deliberate test doubles) drive allocation.
       if (fixed === 0 && metrics.every(({ full }) => full === 0)) return;
@@ -195,83 +191,95 @@ export function JumpRowBody({
       window.removeEventListener("resize", measure);
       document.fonts?.removeEventListener("loadingdone", measure);
     };
-  }, [signature, author]);
+  }, [signature, byline === null]);
 
   const wrap = layout?.wrap ?? false;
-  const runs = parts.filter((part) => part.kind !== "fixed").length;
-  const elided =
-    layout?.segments.slice(0, runs).some(({ clipped }) => clipped) ?? false;
-  const credited = layout?.segments[runs];
+  const elided = layout?.segments.some(({ clipped }) => clipped) ?? false;
 
   let run = 0;
-  return (
-    <>
-      {icon}
-      {/* Wrapping is the last resort under the elision, and it is switched on
-          only once the allocator says the line cannot close — never left on.
-          Flex breaks lines by each item's *content* width before anything
-          shrinks, so a standing `flex-wrap` sends the title to a row of its
-          own the moment it is longer than the space left, instead of letting
-          it give that space up, which is the one thing every row here has
-          always done. `items-center` matches the row's own, so an unelided
-          row sits exactly where it always did. */}
+  // Wrapping is the last resort under the elision, and it is switched on only
+  // once the allocator says the line cannot close — never left on. Flex breaks
+  // lines by each item's *content* width before anything shrinks, so a
+  // standing `flex-wrap` sends the title to a row of its own the moment it is
+  // longer than the space left, instead of letting it give that space up,
+  // which is the one thing every row here has always done. `items-center`
+  // matches the row's own, so an unelided row sits exactly where it always did.
+  const first = (
+    <span
+      ref={block}
+      data-jump-row
+      className={cn(
+        "flex min-w-0 flex-1 items-center gap-x-2",
+        wrap && "flex-wrap",
+      )}
+    >
       <span
-        ref={block}
-        data-jump-row
+        ref={token}
+        data-jump-part
+        title={spelled}
         className={cn(
-          "flex min-w-0 flex-1 items-center gap-x-2",
-          wrap && "flex-wrap",
+          ISSUE_REF_FACE,
+          // What `shrink-0` used to buy, without refusing to shrink: a ref
+          // is full of hyphens and slashes, every one of them a break
+          // opportunity, so a token that may shrink breaks itself across two
+          // lines the moment the title stops covering for it. The allocated
+          // head widths are what this row narrows by; the text itself stays
+          // on one line until the allocator says no one line will do.
+          wrap ? "wrap-anywhere" : "whitespace-nowrap",
+          refClassName,
         )}
       >
-        <span
-          ref={token}
-          data-jump-part
-          title={spelled}
-          className={cn(
-            ISSUE_REF_FACE,
-            // What `shrink-0` used to buy, without refusing to shrink: a ref
-            // is full of hyphens and slashes, every one of them a break
-            // opportunity, so a token that may shrink breaks itself across two
-            // lines the moment the title stops covering for it. The allocated
-            // head widths are what this row narrows by; the text itself stays
-            // on one line until the allocator says no one line will do.
-            wrap ? "wrap-anywhere" : "whitespace-nowrap",
-            refClassName,
-          )}
-        >
-          {elided
-            ? parts.map((part, at) =>
-                part.kind === "fixed" ? (
+        {elided
+          ? parts.map((part, at) =>
+              part.kind === "fixed" ? (
+                // biome-ignore lint/suspicious/noArrayIndexKey: the token is rebuilt whole, so position is its identity.
+                <Fragment key={at}>{part.text}</Fragment>
+              ) : (
+                <Segment
                   // biome-ignore lint/suspicious/noArrayIndexKey: the token is rebuilt whole, so position is its identity.
-                  <Fragment key={at}>{part.text}</Fragment>
-                ) : (
-                  <Segment
-                    // biome-ignore lint/suspicious/noArrayIndexKey: the token is rebuilt whole, so position is its identity.
-                    key={at}
-                    text={part.text}
-                    allocation={layout?.segments[run++]}
-                    wrap={wrap}
-                  />
-                ),
-              )
-            : spelled}
-        </span>
-        {lead}
-        <span data-jump-part className={cn("truncate", textClassName)}>
-          {text}
-        </span>
-        {author !== null && (
-          <span
-            ref={credit}
-            data-jump-part
-            className="whitespace-nowrap text-muted-foreground"
-          >
-            {BY}
-            <Segment text={author} allocation={credited} wrap={wrap} />
-          </span>
-        )}
+                  key={at}
+                  text={part.text}
+                  allocation={layout?.segments[run++]}
+                  wrap={wrap}
+                />
+              ),
+            )
+          : spelled}
       </span>
-      {trailing}
+      {lead}
+      <span data-jump-part className={cn("truncate", textClassName)}>
+        {text}
+      </span>
+    </span>
+  );
+
+  if (byline === null) {
+    return (
+      <>
+        {icon}
+        {first}
+        {trailing}
+      </>
+    );
+  }
+  return (
+    <>
+      <span data-jump-slot className={SLOT}>
+        {icon}
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col gap-1">
+        {first}
+        <StackedByline
+          data-jump-byline
+          byline={byline}
+          hidden={byline.hidden}
+        />
+      </span>
+      {trailing !== undefined && (
+        <span data-jump-slot className={SLOT}>
+          {trailing}
+        </span>
+      )}
     </>
   );
 }

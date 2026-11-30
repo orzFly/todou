@@ -1,6 +1,8 @@
+import { QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { JumpRowBody } from "../src/components/search/jump-row.tsx";
+import { testQueryClient } from "./render.tsx";
 
 afterEach(() => {
   cleanup();
@@ -42,88 +44,91 @@ function installGeometry(width: number) {
 const SPELLED = "beta/B-29#comment-209";
 const IDENTITY = { slug: "beta", prefix: "B", number: 29, commentId: 209 };
 
-function renderRow(width: number | null) {
+const CODEX = {
+  agent: "codex",
+  model: "gpt-5.3-codex",
+  session_id: "5e1d9a70-3b2c-4f8e-a6d1-9c0b7e2f4a13",
+};
+const BY_AGENT = {
+  author: {
+    id: 3,
+    login: "bot-one",
+    display_name: "Bot One",
+    kind: "machine" as const,
+    avatar_url: null,
+    owner: { id: 1, login: "alice" },
+  },
+  context: CODEX,
+  at: "2026-09-02T03:04:05.000Z",
+  hidden: true,
+};
+const BY_HUMAN = {
+  author: {
+    id: 1,
+    login: "alice",
+    display_name: "Alice",
+    kind: "human" as const,
+    avatar_url: null,
+    owner: null,
+  },
+  context: null,
+  at: "2026-09-02T03:04:05.000Z",
+  hidden: false,
+};
+
+function renderRow(
+  width: number | null,
+  byline: typeof BY_AGENT | typeof BY_HUMAN | null = null,
+) {
   if (width !== null) installGeometry(width);
+  // The byline's avatar reads the viewer's fallback preference.
   return render(
-    <div>
-      <JumpRowBody
-        icon={<span data-testid="icon" />}
-        spelled={SPELLED}
-        identity={IDENTITY}
-        text="A card that was found"
-        author="Alice"
-        trailing={<span data-testid="pill" />}
-      />
-    </div>,
+    <QueryClientProvider client={testQueryClient()}>
+      <div data-testid="row">
+        <JumpRowBody
+          icon={<span data-testid="icon" />}
+          spelled={SPELLED}
+          identity={IDENTITY}
+          text="A card that was found"
+          byline={byline}
+          trailing={<span data-testid="pill" />}
+        />
+      </div>
+    </QueryClientProvider>,
   );
 }
 
+const row = (root: HTMLElement) =>
+  root.querySelector<HTMLElement>("[data-testid='row']") as HTMLElement;
 const block = (root: HTMLElement) =>
   root.querySelector<HTMLElement>("[data-jump-row]") as HTMLElement;
 const parts = (root: HTMLElement) => [
   ...root.querySelectorAll<HTMLElement>("[data-jump-part]"),
 ];
 const token = (root: HTMLElement) => parts(root)[0];
-const credit = (root: HTMLElement) => parts(root).at(-1) as HTMLElement;
+const byline = (root: HTMLElement) =>
+  root.querySelector<HTMLElement>("[data-jump-byline]");
 const heads = (scope: HTMLElement) =>
-  [...scope.querySelectorAll<HTMLElement>("[style]")].map((element) =>
+  [...scope.querySelectorAll<HTMLElement>("[style*='width']")].map((element) =>
     Number.parseFloat(element.style.width),
   );
 
 describe("a search row that leads with a ref token", () => {
   it("leaves a row it never had to elide exactly as it was written", () => {
-    // 21 characters of ref and 5 of author against a 400px box: nothing is
-    // under pressure, so nothing is rewritten and the token is one text node.
+    // 21 characters of ref against a 400px box: nothing is under pressure, so
+    // nothing is rewritten and the token is one text node.
     const { container } = renderRow(400);
     const ref = token(container);
     expect(ref.childNodes).toHaveLength(1);
     expect(ref.childNodes[0].nodeType).toBe(Node.TEXT_NODE);
     expect(ref.textContent).toBe(SPELLED);
     expect(heads(container)).toEqual([]);
-    expect(credit(container).textContent).toBe("· by Alice");
   });
 
   it("does nothing at all where there is no text geometry to read", () => {
     const { container } = renderRow(null);
     expect(token(container).childNodes).toHaveLength(1);
     expect(heads(container)).toEqual([]);
-  });
-
-  it("elides the slug and the author in the middle, losing no character", () => {
-    // 200px of box, 147px of which never shrinks — `/`, `-29`, `#comment-209`
-    // and `· by `. The 53px left over goes to `beta` (28 full, 21 at its
-    // narrowest) and `Alice` (35 full, 21) at a common 23px each.
-    const { container } = renderRow(200);
-    const ref = token(container);
-    expect(ref.textContent).toBe(SPELLED);
-    expect(ref.title).toBe(SPELLED);
-    expect(credit(container).textContent).toBe("· by Alice");
-    // The prefix is a single character and already at its minimum, so it is
-    // not one of the two that gave width up.
-    expect(heads(ref)).toHaveLength(1);
-    expect(heads(ref)[0]).toBeCloseTo(23 - CHAR, 6);
-    // The body contract forbids this one; a 390px search row cannot close
-    // without it, which is the single deliberate divergence (T-446).
-    expect(heads(credit(container))).toHaveLength(1);
-    expect(heads(credit(container))[0]).toBeCloseTo(23 - CHAR, 6);
-    expect(ref.className).not.toContain("wrap-anywhere");
-    // Flex breaks lines by content width before anything shrinks, so a
-    // standing `flex-wrap` would send the title to a row of its own the
-    // moment it outgrew the space left — measured in Chromium, and the reason
-    // wrapping is switched on by the allocator rather than left on.
-    expect(block(container).className).not.toContain("flex-wrap");
-  });
-
-  it("wraps only once every run is down to a character each side", () => {
-    // 147px immovable plus 49px of minima needs 196px; 150px cannot hold it.
-    const { container } = renderRow(150);
-    const ref = token(container);
-    expect(ref.className).toContain("wrap-anywhere");
-    expect(block(container).className).toContain("flex-wrap");
-    expect(ref.textContent).toBe(SPELLED);
-    expect(ref.title).toBe(SPELLED);
-    expect(heads(ref)[0]).toBeCloseTo(21 - CHAR, 6);
-    expect(heads(credit(container))[0]).toBeCloseTo(21 - CHAR, 6);
   });
 
   it("shrinks a token nobody can decompose, which is most of the rows", () => {
@@ -155,5 +160,93 @@ describe("a search row that leads with a ref token", () => {
   it("keeps the middle column as the one that yields first", () => {
     const { container } = renderRow(200);
     expect(parts(container)[1].className).toContain("truncate");
+  });
+});
+
+describe("a row that points at a comment (T-869)", () => {
+  it("stays one line of three elements when there is no byline", () => {
+    const { container } = renderRow(null);
+    const children = [...row(container).children];
+    expect(children).toHaveLength(3);
+    expect(children[0].getAttribute("data-testid")).toBe("icon");
+    expect(children[1]).toBe(block(container));
+    expect(children[2].getAttribute("data-testid")).toBe("pill");
+    expect(container.querySelector("[data-jump-slot]")).toBeNull();
+    expect(byline(container)).toBeNull();
+  });
+
+  it("signs an agent's comment on a line of its own under the first", () => {
+    const { container } = renderRow(null, BY_AGENT);
+    const slots = [
+      ...row(container).querySelectorAll(":scope > [data-jump-slot]"),
+    ];
+    expect(slots).toHaveLength(2);
+    expect(slots[0].querySelector("[data-testid='icon']")).not.toBeNull();
+    expect(slots[1].querySelector("[data-testid='pill']")).not.toBeNull();
+
+    // The first line is the ref and the title, and nothing else.
+    expect(parts(container)).toHaveLength(2);
+    expect(block(container).textContent).not.toMatch(/\bby\b/);
+
+    const signed = byline(container) as HTMLElement;
+    expect(signed).not.toBeNull();
+    expect(signed.parentElement).toBe(block(container).parentElement);
+    expect(block(container).nextElementSibling).toBe(signed);
+    expect(block(container).contains(signed)).toBe(false);
+    expect(signed.textContent).toContain("Bot One");
+    expect(signed.textContent).toContain("gpt-5.3-codex");
+    expect(
+      signed.querySelectorAll("[data-testid='agent-context-badge']"),
+    ).toHaveLength(1);
+    expect(signed.querySelector("time")?.dateTime).toBe(BY_AGENT.at);
+    expect(
+      signed.querySelector("[data-testid='hit-hidden-badge']"),
+    ).not.toBeNull();
+    // The whole row is one link; nothing inside it may be a control.
+    expect(container.querySelector("button, a")).toBeNull();
+  });
+
+  it("draws no badge and no `hidden` for a person's visible comment", () => {
+    const { container } = renderRow(null, BY_HUMAN);
+    const signed = byline(container) as HTMLElement;
+    expect(signed.textContent).toContain("Alice");
+    expect(
+      signed.querySelector("[data-testid='agent-context-badge']"),
+    ).toBeNull();
+    expect(signed.querySelector("[data-testid='hit-hidden-badge']")).toBeNull();
+    expect(signed.querySelector("time")?.dateTime).toBe(BY_HUMAN.at);
+  });
+
+  it("elides the slug in the middle and leaves the name to the byline", () => {
+    // 144px of box, 112px of which never shrinks — `/`, `-29` and
+    // `#comment-209`. The 32px left over goes to `beta` (28 full, 21 at its
+    // narrowest) and `B` (7, already its narrowest): `beta` gets 25px, an
+    // 18px head and its last character.
+    const { container } = renderRow(144, BY_AGENT);
+    const ref = token(container);
+    expect(ref.textContent).toBe(SPELLED);
+    expect(ref.title).toBe(SPELLED);
+    expect(heads(ref)).toHaveLength(1);
+    expect(heads(ref)[0]).toBeCloseTo(25 - CHAR, 6);
+    expect(ref.className).not.toContain("wrap-anywhere");
+    // Flex breaks lines by content width before anything shrinks, so a
+    // standing `flex-wrap` would send the title to a row of its own the
+    // moment it outgrew the space left — measured in Chromium, and the reason
+    // wrapping is switched on by the allocator rather than left on.
+    expect(block(container).className).not.toContain("flex-wrap");
+    expect(heads(byline(container) as HTMLElement)).toEqual([]);
+  });
+
+  it("wraps only once every run is down to a character each side", () => {
+    // 112px immovable plus 28px of minima needs 140px; 139px cannot hold it.
+    const { container } = renderRow(139, BY_AGENT);
+    const ref = token(container);
+    expect(ref.className).toContain("wrap-anywhere");
+    expect(block(container).className).toContain("flex-wrap");
+    expect(ref.textContent).toBe(SPELLED);
+    expect(ref.title).toBe(SPELLED);
+    expect(heads(ref)).toHaveLength(1);
+    expect(heads(ref)[0]).toBeCloseTo(21 - CHAR, 6);
+    expect(heads(byline(container) as HTMLElement)).toEqual([]);
   });
 });

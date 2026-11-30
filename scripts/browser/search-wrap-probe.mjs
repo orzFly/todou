@@ -23,6 +23,10 @@
  * render exactly as it did before any of this, judged against a replica built
  * from the pre-fix markup in the same box and the same fonts rather than
  * against numbers this code could compute for itself.
+ *
+ * A row that points at a comment signs it on a second line (T-869). Both probes
+ * find that byline beside the row's block, and the first line of such a row is
+ * still held to the replica: the second line is the only thing it adds.
  */
 
 export async function probeRefRowWidth(options = {}, fault = {}) {
@@ -33,12 +37,28 @@ export async function probeRefRowWidth(options = {}, fault = {}) {
   const WAS = {
     ref: "shrink-0 font-mono text-ui-sm text-muted-foreground",
   };
-  const { surface = null, spelled = null, minimumRows = 1 } = options;
+  const {
+    surface = null,
+    spelled = null,
+    minimumRows = 1,
+    author = null,
+  } = options;
   if (surface !== "banner" && surface !== "panel") {
     throw new Error('surface must be "banner" or "panel"');
   }
-  if (fault && Object.keys(fault).some((key) => key !== "rigidToken")) {
+  if (author !== null && spelled === null) {
+    throw new Error("author names the byline of the row `spelled` names");
+  }
+  if (
+    fault &&
+    Object.keys(fault).some(
+      (key) => key !== "rigidToken" && key !== "rigidByline",
+    )
+  ) {
     throw new Error("unknown search-wrap width fault");
+  }
+  if (fault?.rigidByline && author === null) {
+    throw new Error("rigidByline needs the author of the row it stiffens");
   }
   await document.fonts.ready;
   const failures = [];
@@ -77,6 +97,20 @@ export async function probeRefRowWidth(options = {}, fault = {}) {
   if (blocks.some((block) => tokenOf(block) === null)) {
     return { ok: false, failures, coverageErrors: ["ref-token-missing"] };
   }
+  // The second line, where the row has one: a sibling of the block, never
+  // inside it, so nothing the allocator does can reach it.
+  const bylineOf = (block) =>
+    block.parentElement?.querySelector(":scope > [data-jump-byline]") ?? null;
+  const signed =
+    author === null
+      ? null
+      : (blocks.find(
+          (block) => tokenOf(block).getAttribute("title") === spelled,
+        ) ?? null);
+  const byline = signed === null ? null : bylineOf(signed);
+  if (author !== null && byline === null) {
+    return { ok: false, failures, coverageErrors: ["byline-missing"] };
+  }
   // The title and the author are drawn in the app's own face; a run measured
   // before it arrives would allocate against fallback metrics.
   const titleStyle = getComputedStyle(blocks[0]);
@@ -103,6 +137,17 @@ export async function probeRefRowWidth(options = {}, fault = {}) {
         }
       }
       if (blocks.some((block) => tokenOf(block).className !== WAS.ref)) {
+        coverageErrors.push("fault-not-applied");
+      }
+    }
+    if (fault?.rigidByline) {
+      // The left half of the byline — who wrote it and the badge — refusing
+      // to give anything up: the arrangement the second line exists to avoid.
+      const who = byline.firstElementChild;
+      restore.push({ element: who, cssText: who.style.cssText });
+      who.style.flexShrink = "0";
+      who.style.minWidth = "max-content";
+      if (getComputedStyle(who).flexShrink !== "0") {
         coverageErrors.push("fault-not-applied");
       }
     }
@@ -199,16 +244,38 @@ export async function probeRefRowWidth(options = {}, fault = {}) {
     if (rows.some((row) => row.block.scrollWidth > row.block.clientWidth)) {
       failures.push("ref-row-overflow");
     }
+    // The byline's own two numbers, for the same reason as the block's: the
+    // surface may contain what the line could not, and still be wrong.
+    const signature =
+      byline === null
+        ? null
+        : {
+            scrollWidth: byline.scrollWidth,
+            clientWidth: byline.clientWidth,
+            row: rectOf(byline),
+            text: byline.textContent,
+          };
+    if (signature !== null) {
+      if (signature.scrollWidth > signature.clientWidth) {
+        failures.push("byline-overflow");
+      }
+      // Ellipsis is painting here too: a name that lost characters in the
+      // DOM would read out shortened as well.
+      if (!signature.text.includes(author)) {
+        failures.push("byline-name-truncated");
+      }
+    }
 
     return {
       ok: failures.length === 0 && coverageErrors.length === 0,
       failures,
       coverageErrors,
       surface,
-      fault: Boolean(fault?.rigidToken),
+      fault: Boolean(fault?.rigidToken || fault?.rigidByline),
       viewportWidth: document.documentElement.clientWidth,
       documentWidth,
       panelWidth,
+      byline: signature,
       // eslint-disable-next-line no-unused-vars -- the node stays out of the report
       overflowing: offenders.map(({ element, ...entry }) => entry),
       rows,
@@ -217,6 +284,8 @@ export async function probeRefRowWidth(options = {}, fault = {}) {
     for (const entry of restore.reverse()) {
       if (entry.className !== undefined)
         entry.element.className = entry.className;
+      else if (entry.cssText !== undefined)
+        entry.element.style.cssText = entry.cssText;
       else entry.element.style.width = entry.width;
     }
   }
@@ -233,19 +302,35 @@ export async function probeRefRowWidth(options = {}, fault = {}) {
  * under test. `itemsStart` is its red: the row's own `items-center` is what
  * keeps a single-line row where it was, and taking it away moves the text
  * against a status pill that stays put.
+ *
+ * A row with a byline is graded on its first line alone, against the replica
+ * of that line: the icon and the pill come out of the slots that pin them to
+ * it, and the row's height is not compared because the second line is meant
+ * to add to it. `slotUnsized` is that case's red: a slot is one line tall so
+ * that what it holds is centred on the first line, and without its height it
+ * sits at the top of the row instead.
  */
 export async function probeShortRowParity(options = {}, fault = {}) {
   // Its own copy; see the note in probeRefRowWidth.
   const WAS = {
     ref: "shrink-0 font-mono text-ui-sm text-muted-foreground",
-    author: "shrink-0 text-muted-foreground",
     pill: "ml-auto",
   };
-  const { spelled = null, titleClassName = "truncate" } = options;
+  const SLOT_HEIGHT = "h-[1lh]";
+  const {
+    spelled = null,
+    titleClassName = "truncate",
+    author = null,
+  } = options;
   if (typeof spelled !== "string" || spelled === "") {
     throw new Error("spelled must name the row to compare");
   }
-  if (fault && Object.keys(fault).some((key) => key !== "itemsStart")) {
+  if (
+    fault &&
+    Object.keys(fault).some(
+      (key) => key !== "itemsStart" && key !== "slotUnsized",
+    )
+  ) {
     throw new Error("unknown short-row parity fault");
   }
   await document.fonts.ready;
@@ -269,12 +354,32 @@ export async function probeShortRowParity(options = {}, fault = {}) {
   if (block.querySelectorAll("[style]").length > 0) {
     return { ok: false, failures, coverageErrors: ["short-ref-was-elided"] };
   }
-  const row = block.parentElement;
+  // The link, not the block's parent: on a row with a byline the block sits
+  // in a column with the second line under it.
+  const row = block.closest("a");
+  if (row === null) {
+    return { ok: false, failures, coverageErrors: ["row-link-missing"] };
+  }
   const pristine = row.className;
+  const byline =
+    block.parentElement?.querySelector(":scope > [data-jump-byline]") ?? null;
+  if ((author === null) !== (byline === null)) {
+    return {
+      ok: false,
+      failures,
+      coverageErrors: [
+        author === null ? "unexpected-byline" : "byline-missing",
+      ],
+    };
+  }
+  if (byline !== null && !byline.textContent.includes(author)) {
+    return { ok: false, failures, coverageErrors: ["byline-author-differs"] };
+  }
+  // Ref and title. The author used to be a third, beside them on this line.
   const parts = [...block.children].filter((child) =>
     child.hasAttribute("data-jump-part"),
   );
-  if (parts.length < 2 || parts.length > 3) {
+  if (parts.length !== 2) {
     return {
       ok: false,
       failures,
@@ -282,9 +387,28 @@ export async function probeShortRowParity(options = {}, fault = {}) {
       parts: parts.length,
     };
   }
+  const slots = [...row.querySelectorAll(":scope > [data-jump-slot]")];
+  if (byline !== null && slots.length !== 2) {
+    return {
+      ok: false,
+      failures,
+      coverageErrors: ["unexpected-row-structure"],
+      slots: slots.length,
+    };
+  }
   const siblings = [...row.children];
-  const icon = siblings[0] === block ? null : siblings[0];
-  const pill = siblings.at(-1) === block ? null : siblings.at(-1);
+  const icon =
+    byline !== null
+      ? slots[0].firstElementChild
+      : siblings[0] === block
+        ? null
+        : siblings[0];
+  const pill =
+    byline !== null
+      ? slots[1].firstElementChild
+      : siblings.at(-1) === block
+        ? null
+        : siblings.at(-1);
   if (icon === null) {
     return {
       ok: false,
@@ -301,7 +425,6 @@ export async function probeShortRowParity(options = {}, fault = {}) {
   const written = [
     [parts[0].textContent, WAS.ref],
     [parts[1].textContent, titleClassName],
-    ...(parts.length === 3 ? [[parts[2].textContent, WAS.author]] : []),
   ];
   for (const [text, className] of written) {
     const span = document.createElement("span");
@@ -315,11 +438,22 @@ export async function probeShortRowParity(options = {}, fault = {}) {
     replica.append(copy);
   }
 
+  const slotClasses = slots.map((slot) => slot.className);
   try {
     if (fault?.itemsStart) {
       row.className = pristine.replace("items-center", "items-start");
       if (getComputedStyle(row).alignItems !== "flex-start") {
         coverageErrors.push("fault-not-confirmed");
+      }
+    }
+    if (fault?.slotUnsized) {
+      if (slots.length === 0) coverageErrors.push("fault-not-applicable");
+      for (const slot of slots) {
+        const tall = slot.getBoundingClientRect().height;
+        slot.classList.remove(SLOT_HEIGHT);
+        if (slot.getBoundingClientRect().height === tall) {
+          coverageErrors.push("fault-not-confirmed");
+        }
       }
     }
     row.insertAdjacentElement("afterend", replica);
@@ -360,8 +494,15 @@ export async function probeShortRowParity(options = {}, fault = {}) {
         }
       }
     }
-    if (Math.abs(rowRect.height - replicaRect.height) > epsilon) {
-      failures.push("short-ref-height-changed");
+    if (byline === null) {
+      if (Math.abs(rowRect.height - replicaRect.height) > epsilon) {
+        failures.push("short-ref-height-changed");
+      }
+    } else if (
+      byline.getBoundingClientRect().top <
+      block.getBoundingClientRect().bottom - epsilon
+    ) {
+      failures.push("byline-overlaps-first-line");
     }
     if (Math.abs(rowRect.width - replicaRect.width) > epsilon) {
       coverageErrors.push("replica-box-differs");
@@ -372,7 +513,8 @@ export async function probeShortRowParity(options = {}, fault = {}) {
       failures,
       coverageErrors,
       spelled,
-      fault: Boolean(fault?.itemsStart),
+      byline: byline !== null,
+      fault: Boolean(fault?.itemsStart || fault?.slotUnsized),
       viewportWidth: document.documentElement.clientWidth,
       geometry: {
         row: { width: round(rowRect.width), height: round(rowRect.height) },
@@ -387,5 +529,8 @@ export async function probeShortRowParity(options = {}, fault = {}) {
   } finally {
     replica.remove();
     row.className = pristine;
+    for (const [index, slot] of slots.entries()) {
+      slot.className = slotClasses[index];
+    }
   }
 }

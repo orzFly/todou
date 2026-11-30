@@ -283,7 +283,8 @@ describe("search results", () => {
     expect(token?.classList).toContain("font-mono");
     expect(token?.classList).toContain("text-ui-sm");
     expect(token?.classList).not.toContain("text-[13px]");
-    expect(link?.textContent).not.toMatch(/#comment-|· by|comment by/);
+    expect(link?.textContent).not.toMatch(/#comment-|comment by/);
+    expect(link?.querySelector("[data-jump-byline]")).toBeNull();
   });
 
   it("offers nothing when there is no such card", async () => {
@@ -335,7 +336,8 @@ describe("search results", () => {
     expect(link?.querySelector("[data-jump-part][title]")?.textContent).toBe(
       "GH-76",
     );
-    expect(link?.textContent).not.toMatch(/#comment-|· by|comment by/);
+    expect(link?.textContent).not.toMatch(/#comment-|comment by/);
+    expect(link?.querySelector("[data-jump-byline]")).toBeNull();
   });
 
   it("offers the project's home when a shared link names one", async () => {
@@ -352,7 +354,8 @@ describe("search results", () => {
     expect(link?.querySelector("[data-jump-part][title]")?.textContent).toBe(
       "M-",
     );
-    expect(link?.textContent).not.toMatch(/#comment-|· by|comment by/);
+    expect(link?.textContent).not.toMatch(/#comment-|comment by/);
+    expect(link?.querySelector("[data-jump-byline]")).toBeNull();
   });
 
   it("says so when nothing matched", async () => {
@@ -793,7 +796,8 @@ describe("SearchBox", () => {
       }),
     );
     expect(router.state.location.hash).toBe("");
-    expect(container.textContent).not.toMatch(/#comment-|· by|comment by/);
+    expect(container.textContent).not.toMatch(/#comment-|comment by/);
+    expect(container.querySelector("[data-jump-byline]")).toBeNull();
   });
 
   it("does not navigate on an empty query", async () => {
@@ -847,7 +851,8 @@ describe("SearchBox · the jump offer", () => {
     expect(card?.querySelector("[data-jump-part][title]")?.textContent).toBe(
       "T-141",
     );
-    expect(card?.textContent).not.toMatch(/#comment-|· by|comment by/);
+    expect(card?.textContent).not.toMatch(/#comment-|comment by/);
+    expect(card?.querySelector("[data-jump-byline]")).toBeNull();
     expect(search?.textContent).toBe("Search for “T-141”");
     // Offered, not chosen: nothing is preselected (T-262), and Enter reaches
     // the card by resolving the reference rather than by following a
@@ -1121,7 +1126,8 @@ describe("SearchBox · the jump offer", () => {
     expect(
       external?.querySelector("[data-jump-part][title]")?.textContent,
     ).toBe("GH-76");
-    expect(external?.textContent).not.toMatch(/#comment-|· by|comment by/);
+    expect(external?.textContent).not.toMatch(/#comment-|comment by/);
+    expect(external?.querySelector("[data-jump-byline]")).toBeNull();
 
     submit(utils.container);
     await waitFor(() =>
@@ -1976,7 +1982,8 @@ describe("SearchBox · qualifier completion", () => {
     expect(home?.querySelector("[data-jump-part][title]")?.textContent).toBe(
       "M-",
     );
-    expect(home?.textContent).not.toMatch(/#comment-|· by|comment by/);
+    expect(home?.textContent).not.toMatch(/#comment-|comment by/);
+    expect(home?.querySelector("[data-jump-byline]")).toBeNull();
     expect(home?.querySelector("img")?.getAttribute("src")).toBe(
       "/api/projects/2/icon?v=search-jump",
     );
@@ -2004,7 +2011,8 @@ describe("SearchBox · qualifier completion", () => {
     expect(texts.at(-1)).toContain("Search for");
     const card = optionsOf(utils.container)[1] as Element;
     expect(card.getAttribute("href")).toBe("/projects/mirror/issues/1");
-    expect(card.textContent).not.toMatch(/#comment-|· by|comment by/);
+    expect(card.textContent).not.toMatch(/#comment-|comment by/);
+    expect(card.querySelector("[data-jump-byline]")).toBeNull();
   });
 
   it("spells those cards the way the box is being typed in", async () => {
@@ -2154,10 +2162,10 @@ function expectCommentOffer(row: HTMLElement) {
   expect(token.firstChild?.nodeType).toBe(Node.TEXT_NODE);
   expect(token.closest("[hidden], [aria-hidden='true']")).toBeNull();
   expect(row.textContent?.split(COMMENT_SPELLED)).toHaveLength(2);
-  const author = within(row).getByText("· by Alice", { exact: true });
-  expect(author).not.toBe(token);
-  expect(token.contains(author)).toBe(false);
-  expect(author.parentElement).toBe(token.parentElement);
+  const byline = row.querySelector("[data-jump-byline]");
+  expect(byline?.textContent).toContain("Alice");
+  expect(token.parentElement?.contains(byline ?? null)).toBe(false);
+  expect(row.textContent).not.toContain("· by");
   expect(row.textContent).not.toContain("comment by");
   expect(row.textContent).not.toContain("#comment-1837");
   expect(within(row).getByText(COMMENT_TITLE)).toBeTruthy();
@@ -2238,7 +2246,7 @@ describe("search consumers · migrated comments (T-434)", () => {
       expect(pending.tagName).toBe("DIV");
       expect(view.container.querySelector("a[href*='#comment-']")).toBeNull();
       expect(view.queryByText(COMMENT_TITLE)).toBeNull();
-      expect(view.queryByText("· by Alice")).toBeNull();
+      expect(view.container.querySelector("[data-jump-byline]")).toBeNull();
       // A form submit is the browser's Enter default action. With no selected
       // row it must execute jumpDestinationPromise, not the ready-row shortcut.
       submit(view.container);
@@ -2328,7 +2336,7 @@ describe("search consumers · migrated comments (T-434)", () => {
       for (const root of [view, page]) {
         expect(root.container.querySelector("a[href*='#comment-']")).toBeNull();
         expect(root.queryByText(COMMENT_TITLE)).toBeNull();
-        expect(root.queryByText("· by Alice")).toBeNull();
+        expect(root.container.querySelector("[data-jump-byline]")).toBeNull();
       }
       submit(view.container);
       await waitFor(() =>
@@ -2365,7 +2373,7 @@ describe("search consumers · migrated comments (T-434)", () => {
       for (const root of [view, page]) {
         expect(root.container.querySelector("a[href*='#comment-']")).toBeNull();
         expect(root.queryByText(COMMENT_TITLE)).toBeNull();
-        expect(root.queryByText("· by Alice")).toBeNull();
+        expect(root.container.querySelector("[data-jump-byline]")).toBeNull();
       }
     });
     expect(
@@ -2581,7 +2589,8 @@ describe("search hits · comment identity (T-434)", () => {
         row.querySelector("[data-testid='hit-hidden-badge']") !== null,
       ).toBe(hidden);
       if (!label.startsWith("#comment-")) {
-        expect(row.textContent).not.toMatch(/#comment-|· by|comment by/);
+        expect(row.textContent).not.toMatch(/#comment-|comment by/);
+        expect(row.querySelector("[data-jump-byline]")).toBeNull();
       }
     }
     expect(view.getAllByText("全文搜索", { exact: true })).toHaveLength(1);

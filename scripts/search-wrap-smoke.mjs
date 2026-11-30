@@ -21,6 +21,10 @@
  * short display name, because the header's own account chip overflows the page
  * under a long one (T-500) and would make every page-level number here green
  * or red for somebody else's reason.
+ *
+ * The comment carries an agent context whose model is as long as the schema
+ * allows (200 characters), so the byline under the row (T-869) is graded with
+ * its longest name and its longest badge together.
  */
 import { existsSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -50,10 +54,16 @@ Each surface is then re-measured with the pre-fix markup put back — \`shrink-0
 on the ref token and every allocated width removed, both halves at once — and
 has to go red, then green again once it is restored.
 
+The comment row's byline (T-869) is graded on both surfaces by its own
+scrollWidth and by its name surviving whole in the DOM; making its author and
+badge refuse to shrink is that check's required red.
+
 Finally four short refs (plain, comment, slug-qualified, and one typed at a
 moved card's old address) are compared child by child against a replica of the
 pre-fix markup built in the same row box, which must be identical; taking the
-row's \`items-center\` away is that check's required red.
+row's \`items-center\` away is that check's required red. The comment row is
+compared on its first line alone, and taking the one-line height off the
+slots that hold its icon and pill is its required red.
 
 --keep  Retain isolated artifacts under .tmp/ after cleanup.
 CHROMIUM overrides /usr/bin/chromium. Uses en-US / UTC for reproducibility.
@@ -64,12 +74,14 @@ Exit codes: 0 pass, 1 layout/fault assertion, 2 infrastructure/coverage error.
 const LONG_SLUG = "a".repeat(64);
 const LONG_PREFIX = "Z".repeat(20);
 const LONG_LOGIN = "b".repeat(64);
+/** `AgentContext.model`'s maximum, without a hyphen for the same reason. */
+const LONG_CONTEXT = { agent: "claude-code", model: "m".repeat(200) };
 const HOME = "home";
 const MIRROR = "mirror";
 
 async function seed(stack) {
   let cookie = "";
-  const call = async (method, path, body, token = null) => {
+  const call = async (method, path, body, token = null, context = null) => {
     const response = await fetch(`${stack.serverUrl}/api${path}`, {
       method,
       headers: {
@@ -79,6 +91,9 @@ async function seed(stack) {
             ? { cookie }
             : {}
           : { authorization: `Bearer ${token}` }),
+        ...(context === null
+          ? {}
+          : { "x-todou-agent-context": JSON.stringify(context) }),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(20_000),
@@ -144,13 +159,18 @@ async function seed(stack) {
     `/projects/${LONG_SLUG}/issues/${long.number}/comments`,
     { body: "A note by an author with a name at the schema's maximum." },
     issued.token,
+    LONG_CONTEXT,
   );
+  if (longNote.agent_context?.model !== LONG_CONTEXT.model) {
+    throw new Error("the long comment was written without its agent context");
+  }
 
   const longRef = `${LONG_SLUG}/${LONG_PREFIX}-${long.number}#comment-${longNote.id}`;
   return {
     cookie,
     webUrl: stack.webUrl,
     longRef,
+    longAuthor: LONG_LOGIN,
     // Every one of these is a short ref: what the reverse check grades is that
     // a row with room to spare was not touched at all.
     short: [
@@ -158,6 +178,7 @@ async function seed(stack) {
       {
         typed: `H-${plain.number}#comment-${note.id}`,
         spelled: `H-${plain.number}#comment-${note.id}`,
+        author: "Dev",
       },
       {
         typed: `M-${qualified.number}`,
@@ -367,7 +388,11 @@ async function main() {
         fixture.longRef,
       );
       try {
-        const options = { surface: "banner", spelled: fixture.longRef };
+        const options = {
+          surface: "banner",
+          spelled: fixture.longRef,
+          author: fixture.longAuthor,
+        };
         record(
           "banner-green",
           await evaluate(banner, probeRefRowWidth, options),
@@ -381,6 +406,17 @@ async function main() {
         );
         record(
           "banner-restored-green",
+          await evaluate(banner, probeRefRowWidth, options),
+        );
+        record(
+          "banner-rigid-byline-red",
+          await evaluate(banner, probeRefRowWidth, options, {
+            rigidByline: true,
+          }),
+          { expectRed: true, requiredRed: ["byline-overflow"] },
+        );
+        record(
+          "banner-byline-restored-green",
           await evaluate(banner, probeRefRowWidth, options),
         );
       } finally {
@@ -397,7 +433,11 @@ async function main() {
         [fixture.longRef],
       );
       try {
-        const options = { surface: "panel", spelled: fixture.longRef };
+        const options = {
+          surface: "panel",
+          spelled: fixture.longRef,
+          author: fixture.longAuthor,
+        };
         record(
           "panel-comment-green",
           await evaluate(comment, probeRefRowWidth, options),
@@ -415,6 +455,21 @@ async function main() {
         );
         record(
           "panel-comment-restored-green",
+          await evaluate(comment, probeRefRowWidth, options),
+        );
+        record(
+          "panel-comment-rigid-byline-red",
+          await evaluate(comment, probeRefRowWidth, options, {
+            rigidByline: true,
+          }),
+          {
+            expectRed: true,
+            requiredRed: ["byline-overflow"],
+            requiredGreen: ["document-scroll-overflow"],
+          },
+        );
+        record(
+          "panel-comment-byline-restored-green",
           await evaluate(comment, probeRefRowWidth, options),
         );
       } finally {
@@ -460,7 +515,10 @@ async function main() {
           short.spelled,
         ]);
         try {
-          const options = { spelled: short.spelled };
+          const options = {
+            spelled: short.spelled,
+            author: short.author ?? null,
+          };
           const label = `short-${index}-${short.spelled.replace(/\W+/g, "-")}`;
           record(
             `${label}-unchanged`,
@@ -478,6 +536,21 @@ async function main() {
             );
             record(
               `${label}-restored`,
+              await evaluate(page, probeShortRowParity, options),
+            );
+          }
+          // The two-line row's own red: the first line has to stay where the
+          // one-line row had it, and the slots are what keep it there.
+          if (short.author !== undefined) {
+            record(
+              `${label}-slot-unsized-red`,
+              await evaluate(page, probeShortRowParity, options, {
+                slotUnsized: true,
+              }),
+              { expectRed: true, requiredRed: ["short-ref-offset-changed"] },
+            );
+            record(
+              `${label}-slot-restored`,
               await evaluate(page, probeShortRowParity, options),
             );
           }

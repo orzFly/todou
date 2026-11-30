@@ -209,7 +209,7 @@ function expectNoReady(view: View) {
     rows(view).filter((row) => row.kind === "issue" && row.state === "ready"),
   ).toEqual([]);
   expect(view.container.textContent).not.toContain("Confirmed parent");
-  expect(view.container.textContent).not.toContain('"commentBy":"Alice"');
+  expect(view.container.textContent).not.toContain('"commentBy":{');
 }
 function expectPending(view: View) {
   expect(rows(view)).toMatchObject([{ kind: "issue", state: "pending" }]);
@@ -222,7 +222,9 @@ type Expected = {
   commentId: number;
   spelled: string;
   title?: string;
+  /** The comment author's login. */
   author?: string;
+  hidden?: boolean;
 };
 const local: Expected = {
   slug: "todou",
@@ -260,7 +262,12 @@ function expectReady(view: View, expected = local, pageSlug = "todou") {
       number: expected.number,
       title: expected.title ?? "Confirmed parent",
     },
-    commentBy: expected.author ?? "Alice",
+    commentBy: {
+      author: expect.objectContaining({ login: expected.author ?? "alice" }),
+      context: null,
+      at: date,
+      hidden: expected.hidden ?? false,
+    },
     crossProject: expected.slug !== pageSlug,
   });
   expect(view.container.textContent).not.toContain("Comment body");
@@ -529,7 +536,7 @@ describe.each(consumers)("comment jump confirmation through %s", (consumer) => {
         consumer,
         client,
         shape === "attached" ? "#12#comment-7" : "#comment-7",
-        { ...local, spelled: "#12#comment-7" },
+        { ...local, spelled: "#12#comment-7", hidden: true },
       );
     },
   );
@@ -664,6 +671,60 @@ describe.each(consumers)("comment jump confirmation through %s", (consumer) => {
   });
 });
 
+describe.each(shapes)("%s comment jump byline (T-869)", (shape) => {
+  it("carries the writer, the harness, the time and whether it is hidden", async () => {
+    const bot = {
+      id: 3,
+      login: "bot-one",
+      display_name: "Bot One",
+      kind: "machine" as const,
+      avatar_url: null,
+      owner: { id: 1, login: "alice" },
+    };
+    const codex = {
+      agent: "codex",
+      model: "gpt-5.3-codex",
+      session_id: "5e1d9a70-3b2c-4f8e-a6d1-9c0b7e2f4a13",
+    };
+    const written: TimelineComment = {
+      ...comment(7),
+      author: bot,
+      created_at: "2026-09-02T03:04:05Z",
+      hidden_at: "2026-09-03T00:00:00Z",
+      agent_context: codex,
+    };
+    const client = seeded();
+    client.setQueryData(issueRefQuery("todou", 12).queryKey, issue());
+    if (shape === "attached") {
+      client.setQueryData<ResolvedCommentRef | null>(
+        commentRefQuery("todou", 12, 7).queryKey,
+        () => ({
+          ...written,
+          at: { slug: "todou", number: 12, commentId: 7 },
+        }),
+      );
+    } else {
+      client.setQueryData<LocatedComment | null>(
+        commentLocationQuery("todou", 7).queryKey,
+        () => ({ ...location(), comment: written }),
+      );
+    }
+    const view = await mount(client, queryText(shape));
+    await waitFor(() =>
+      expect(rows(view)).toMatchObject([{ kind: "issue", state: "ready" }]),
+    );
+    const [row] = rows(view);
+    expect(
+      row.kind === "issue" && row.state === "ready" && row.commentBy,
+    ).toEqual({
+      author: bot,
+      context: codex,
+      at: "2026-09-02T03:04:05Z",
+      hidden: true,
+    });
+  });
+});
+
 describe.each(shapes)("%s active comment jump lifetime", (shape) => {
   it.each(["parent", "comment"] as const)(
     "withdraws at 60s while %s revalidates, stays withdrawn on rejection, then recovers",
@@ -731,7 +792,7 @@ describe.each(shapes)("%s active comment jump lifetime", (shape) => {
         await refresh;
       });
       await advance(1);
-      const recovered = { ...local, title: "Recovered parent", author: "Bob" };
+      const recovered = { ...local, title: "Recovered parent", author: "bob" };
       expectReady(view, recovered);
       expect(await enter(client, queryText(shape)).promise).toEqual(
         destination(recovered),
@@ -787,7 +848,7 @@ describe.each(shapes)("%s active comment jump lifetime", (shape) => {
     await act(async () => {
       await invalidateIssueRefQueries(client, { slug: "todou", commentId: 7 });
     });
-    await waitFor(() => expectReady(view, { ...local, author: "Bob" }));
+    await waitFor(() => expectReady(view, { ...local, author: "bob" }));
     expect(await enter(client, queryText(shape)).promise).toEqual(
       destination(local),
     );
@@ -868,7 +929,7 @@ describe.each(shapes)("%s active comment jump lifetime", (shape) => {
         expectReady(view, {
           ...local,
           title: held === "parent" ? "Updated parent" : "Confirmed parent",
-          author: held === "comment" ? "Bob" : "Alice",
+          author: held === "comment" ? "bob" : "alice",
         }),
       );
     },

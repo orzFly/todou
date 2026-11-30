@@ -2,6 +2,7 @@ import { type QueryClient, useQuery } from "@tanstack/react-query";
 import {
   formatRef,
   type IssueListItem,
+  isHidden,
   parseRefLocator,
   type ReferenceConfig,
   type ReferenceDirectory,
@@ -27,7 +28,7 @@ import {
   searchCommentRefQuery as commentRefQuery,
   searchIssueRefQuery as issueRefQuery,
 } from "@/api/search-refs.ts";
-import { displayNameOf } from "@/components/shared/user-chip.tsx";
+import type { Byline } from "@/components/search/byline.tsx";
 import { qualifiedRefSpelling } from "@/lib/issue-refs.ts";
 import { projectSpellings } from "@/lib/project-spellings.ts";
 import {
@@ -78,7 +79,11 @@ export type JumpRow =
        */
       prefix: string | null;
       item: IssueListItem;
-      commentBy: string | null;
+      /**
+       * Who wrote the comment a row points at, and whether it is hidden:
+       * hidden comments are still found by id, and the timeline folds them.
+       */
+      commentBy: (Byline & { hidden: boolean }) | null;
       crossProject: boolean;
     }
   /**
@@ -334,7 +339,12 @@ export function useJumpRows(home: string | null, q: string): JumpRow[] {
         item: issue.data,
         commentBy:
           commentTarget !== null && note.data
-            ? displayNameOf(note.data.author)
+            ? {
+                author: note.data.author,
+                context: note.data.agent_context ?? null,
+                at: note.data.created_at,
+                hidden: isHidden(note.data),
+              }
             : null,
         crossProject: shown.slug !== home,
       });

@@ -676,7 +676,7 @@ export function SearchBox({
             }}
             refClassName="text-muted-foreground"
             text={<IssueTitle item={row.item} />}
-            author={row.commentBy}
+            byline={row.commentBy}
             trailing={
               <span className={IN_ROW}>
                 <StatusPill status={row.item.status} />

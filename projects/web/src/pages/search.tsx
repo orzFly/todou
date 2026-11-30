@@ -5,7 +5,6 @@ import { LinkCard } from "@orz/ui/components/link-card";
 import { List, ListItem } from "@orz/ui/components/list";
 import { LoadFailure, RefreshFailure } from "@orz/ui/components/load-failure";
 import { Skeleton } from "@orz/ui/components/skeleton";
-import { Timestamp } from "@orz/ui/components/timestamp";
 import { Toggle } from "@orz/ui/components/toggle";
 import {
   Tooltip,
@@ -21,7 +20,6 @@ import {
   useSearch,
 } from "@tanstack/react-router";
 import {
-  type AgentContext,
   enumLookup,
   SEARCH_SCHEMA,
   type SearchDiagnostic,
@@ -49,6 +47,12 @@ import {
   withDomains,
 } from "@/api/search.ts";
 import { StatusPill } from "@/components/issue/status-pill.tsx";
+import {
+  type Byline,
+  BylineTime,
+  HiddenMark,
+  StackedByline,
+} from "@/components/search/byline.tsx";
 import { JumpRowBody } from "@/components/search/jump-row.tsx";
 import { SearchBox } from "@/components/search-box.tsx";
 import { SearchHighlight } from "@/components/search-highlight.tsx";
@@ -61,11 +65,7 @@ import {
   useRegisterReturnLane,
   useReturnLinkState,
 } from "@/components/shared/return-context.tsx";
-import {
-  displayNameOf,
-  UserAvatar,
-  UserChip,
-} from "@/components/shared/user-chip.tsx";
+import { displayNameOf, UserAvatar } from "@/components/shared/user-chip.tsx";
 import { SM_UP } from "@/lib/breakpoints.ts";
 import { WINDOW_REGION } from "@/lib/return-view.ts";
 import { useShellHeader } from "@/lib/shell-header.ts";
@@ -433,7 +433,11 @@ function IssueHits({
               ) : (
                 <>
                   <span className="flex items-baseline gap-x-2">{head}</span>
-                  <NarrowByline byline={byline} className="mt-1" />
+                  <StackedByline
+                    data-byline="narrow"
+                    byline={byline}
+                    className="mt-1 @3xl/hits:hidden"
+                  />
                 </>
               )}
             </Link>
@@ -692,7 +696,7 @@ function JumpBanner({ rows }: { rows: JumpRow[] }) {
                 refClassName="text-muted-foreground"
                 text={<IssueTitle item={row.item} />}
                 textClassName="font-medium"
-                author={row.commentBy}
+                byline={row.commentBy}
                 trailing={<StatusPill status={row.item.status} />}
               />
             </Link>
@@ -703,9 +707,6 @@ function JumpBanner({ rows }: { rows: JumpRow[] }) {
   );
 }
 
-/** Who wrote a hit and when, the way `harness:` reads it (T-815). */
-type Byline = { author: UserRef; context: AgentContext | null; at: string };
-
 /** Null on a server predating T-815, whose hits carry neither field. */
 function bylineOf(hit: SearchItem): Byline | null {
   if (!hit.author || !hit.created_at) return null;
@@ -714,30 +715,6 @@ function bylineOf(hit: SearchItem): Byline | null {
     context: hit.agent_context ?? null,
     at: hit.created_at,
   };
-}
-
-/**
- * Search sees across hidden comments while the timeline collapses them, so
- * the row says which kind of place the reader is about to land in (T-281).
- */
-function HiddenMark() {
-  return (
-    <span
-      className="shrink-0 text-xs text-muted-foreground"
-      data-testid="hit-hidden-badge"
-    >
-      hidden
-    </span>
-  );
-}
-
-function BylineTime({ at }: { at: string }) {
-  return (
-    <Timestamp
-      value={at}
-      className="shrink-0 text-ui-sm whitespace-nowrap text-muted-foreground"
-    />
-  );
 }
 
 /**
@@ -760,48 +737,6 @@ function BylineAvatar({ author }: { author: UserRef }) {
       </TooltipProvider>
       <span className="sr-only">{name}</span>
     </>
-  );
-}
-
-/**
- * The narrow layout's own line: who on the left, `hidden` and when on the
- * right. Short of room the badge gives way first and the name second, as in
- * a comment header (T-696); `hidden` and the time never do.
- */
-function NarrowByline({
-  byline,
-  hidden = false,
-  className,
-}: {
-  byline: Byline;
-  hidden?: boolean;
-  className?: string;
-}) {
-  return (
-    <span
-      data-byline="narrow"
-      className={cn(
-        "flex min-w-0 items-baseline justify-between gap-2 @3xl/hits:hidden",
-        className,
-      )}
-    >
-      <span className="flex min-w-0 items-baseline gap-2">
-        <UserChip user={byline.author} link={false} />
-        {/* Sized from nothing up to its own width, out of what the name
-            leaves. A shrink factor, however large, still takes a fraction of
-            a pixel from the name, and that is enough to ellipsise it while
-            the badge has text to spare. */}
-        <AgentContextBadge
-          context={byline.context}
-          interactive={false}
-          className="max-w-max grow basis-0 self-center"
-        />
-      </span>
-      <span className="flex shrink-0 items-baseline gap-2">
-        {hidden && <HiddenMark />}
-        <BylineTime at={byline.at} />
-      </span>
-    </span>
   );
 }
 
@@ -851,10 +786,11 @@ function HitRow({ slug, hit }: { slug: string; hit: SearchItem }) {
           />
           <BylineTime at={byline.at} />
         </span>
-        <NarrowByline
+        <StackedByline
+          data-byline="narrow"
           byline={byline}
           hidden={hit.hidden}
-          className="col-span-full"
+          className="col-span-full @3xl/hits:hidden"
         />
       </>
     );

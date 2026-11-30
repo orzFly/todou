@@ -513,9 +513,10 @@ describe("the header's search, a migrated comment (T-434)", () => {
     expect(token.childNodes).toHaveLength(1);
     expect(token.firstChild?.nodeType).toBe(Node.TEXT_NODE);
     expect(row.textContent?.split(COMMENT_SPELLED)).toHaveLength(2);
-    const author = within(row).getByText("· by Alice", { exact: true });
-    expect(author.parentElement).toBe(token.parentElement);
-    expect(token.contains(author)).toBe(false);
+    const byline = row.querySelector("[data-jump-byline]");
+    expect(byline?.textContent).toContain("Alice");
+    expect(token.parentElement?.contains(byline ?? null)).toBe(false);
+    expect(row.textContent).not.toContain("· by");
     expect(row.textContent).not.toMatch(/comment by|#comment-1837/);
     expect(within(row).getByText(COMMENT_TITLE)).toBeTruthy();
     expect(within(row).getByText("Next")).toBeTruthy();
@@ -728,7 +729,8 @@ describe("the search box's own history", () => {
     expect(link.tagName).toBe("A");
     expect(link.getAttribute("href")).toBe("/projects/todou/search?q=spec");
     expect(link.textContent).toBe("spec");
-    expect(link.textContent).not.toMatch(/#comment-|· by|comment by/);
+    expect(link.textContent).not.toMatch(/#comment-|comment by/);
+    expect(link.querySelector("[data-jump-byline]")).toBeNull();
     fireEvent.click(link);
 
     await waitFor(() =>
