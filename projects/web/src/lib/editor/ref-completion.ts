@@ -10,7 +10,7 @@ import {
 } from "@codemirror/autocomplete";
 import { syntaxTree } from "@codemirror/language";
 import { type Extension, Prec } from "@codemirror/state";
-import { EditorView, keymap } from "@codemirror/view";
+import { keymap } from "@codemirror/view";
 import { inCodeContext } from "@orz/ui-codemirror/extensions/code-context";
 import { completionWith } from "@orz/ui-codemirror/extensions/completion";
 import { applyWithSpace } from "@orz/ui-codemirror/extensions/completion-space";
@@ -29,6 +29,13 @@ import {
 import { searchIssueRefQuery as issueRefQuery } from "@/api/search-refs.ts";
 import { issueTitleText } from "@/components/shared/issue-title.tsx";
 import { faceOption, faceOptionClass } from "@/lib/editor/face-completion.tsx";
+import {
+  issueIconOption,
+  issueOptionClass,
+  issueRowTheme,
+  issueStatusOption,
+  withIssue,
+} from "@/lib/editor/issue-completion.tsx";
 import { mentionCompletionSource } from "@/lib/editor/mention-completion.ts";
 import {
   projectIconOption,
@@ -100,18 +107,21 @@ const MAX_OPTIONS = 20;
 
 function toOption(anchor: string, item: IssueListItem): Completion {
   const spelling = `${anchor}${item.number}`;
-  return {
-    label: spelling,
-    detail: issueTitleText(item),
-    type: enumLookup(
-      { closed: "issue-closed", open: "issue-open" },
-      item.status.category,
-      () => "issue-unknown",
-      "status category",
-    ),
-    // The chosen spelling survives, followed by a pending separator space.
-    apply: applyWithSpace(spelling),
-  };
+  return withIssue(
+    {
+      label: spelling,
+      detail: issueTitleText(item),
+      type: enumLookup(
+        { closed: "issue-closed", open: "issue-open" },
+        item.status.category,
+        () => "issue-unknown",
+        "status category",
+      ),
+      // The chosen spelling survives, followed by a pending separator space.
+      apply: applyWithSpace(spelling),
+    },
+    item,
+  );
 }
 
 /**
@@ -217,27 +227,6 @@ export function refCompletionSource(
 }
 
 /**
- * The icons of todou's own completion types. orz's `completionTheme` draws
- * the panel, its rows and the icons of the types it knows (`command`,
- * `tag`); every colour comes from a theme variable so both palettes — and
- * `.dark` — follow without a rebuild.
- */
-const todouIconTheme = EditorView.theme({
-  ".cm-completionIcon-issue-open::after": {
-    content: "'○'",
-    color: "var(--primary)",
-  },
-  ".cm-completionIcon-issue-closed::after": {
-    content: "'●'",
-    color: "var(--muted-foreground)",
-  },
-  ".cm-completionIcon-issue-unknown::after": {
-    content: "'?'",
-    color: "var(--muted-foreground)",
-  },
-});
-
-/**
  * The project panel opens on a bare word, so a sentence that ends in one
  * (`…and the mirror`) has a panel open when Enter comes: Enter there is the
  * end of the line, and only Tab or a click takes the project. Every other
@@ -266,8 +255,8 @@ const projectPanelEnter = Prec.highest(
 
 /**
  * The completion panel of a todou editor: orz's `completionWith` over
- * `sources`, with a person, a project, a status and a label drawn as the
- * rest of the app draws them. One per surface: a second would install a
+ * `sources`, with a person, a project, a card, a status and a label drawn as
+ * the rest of the app draws them. One per surface: a second would install a
  * second panel that competes with the first for the same keys.
  */
 export function editorCompletion(
@@ -284,15 +273,18 @@ export function editorCompletion(
       optionClass: (completion) =>
         userOptionClass(completion) ||
         projectOptionClass(completion) ||
-        faceOptionClass(completion),
+        faceOptionClass(completion) ||
+        issueOptionClass(completion),
       addToOptions: [
         faceOption(),
+        issueIconOption(),
+        issueStatusOption(),
         ...(queryClient === undefined
           ? []
           : [userAvatarOption(queryClient), projectIconOption(queryClient)]),
       ],
     }),
-    todouIconTheme,
+    issueRowTheme,
   ];
 }
 

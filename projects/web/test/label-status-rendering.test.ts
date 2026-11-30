@@ -10,6 +10,10 @@ import {
   withStatus,
 } from "../src/lib/editor/face-completion.tsx";
 import {
+  issueOptionClass,
+  withIssue,
+} from "../src/lib/editor/issue-completion.tsx";
+import {
   projectOptionClass,
   withProject,
 } from "../src/lib/editor/project-completion.tsx";
@@ -543,6 +547,29 @@ describe("the radio menu scan catches what it exists for (T-800)", () => {
   });
 });
 
+/**
+ * Every property name declared inside `issueRowTheme`'s rules, at any depth,
+ * comments dropped. A nested selector counts as a name too, which errs loud.
+ */
+function issueRowThemeProperties(source: string): string[] {
+  const start = source.indexOf(
+    "export const issueRowTheme = EditorView.theme({",
+  );
+  if (start === -1) throw new Error("issueRowTheme not found");
+  const text = source.slice(start).replace(/\/\/[^\n]*/g, "");
+  let depth = 0;
+  let inside = "";
+  for (const c of text.slice(text.indexOf("{"))) {
+    if (c === "{") depth++;
+    else if (c === "}") depth--;
+    if (depth === 0) break;
+    inside += depth >= 2 && c !== "{" ? c : " ";
+  }
+  return [...inside.matchAll(/([A-Za-z][\w-]*|"[^"]*")\s*:/g)].map((m) =>
+    (m[1] ?? "").replaceAll('"', ""),
+  );
+}
+
 describe("one status picker, one row height (T-739)", () => {
   const all = sources();
 
@@ -622,10 +649,10 @@ describe("one status picker, one row height (T-739)", () => {
     ).toEqual([]);
   });
 
-  it("draws the editor's status, label, person and project rows as orz's rows", () => {
+  it("draws the editor's status, label, person, project and card rows as orz's rows", () => {
     // The completion panel's rows are @orz/ui-codemirror's (T-805): their
-    // height and the place of a drawn part come with its two row classes,
-    // which only a row tagged with one of them gets.
+    // height and the place of a drawn part come with its row classes, which
+    // only a row tagged with one of them gets.
     const person = withUser(
       { label: "alice" },
       {
@@ -648,16 +675,55 @@ describe("one status picker, one row height (T-739)", () => {
       { label: "bug" },
       { id: 1, name: "bug", color: "red" },
     );
+    const card = withIssue(
+      { label: "T-1" },
+      {
+        title: "First",
+        body_preview: null,
+        status: {
+          id: 1,
+          name: "Todo",
+          category: "open",
+          color: "#6b7280",
+          position: 0,
+          is_default: true,
+        },
+      },
+    );
     const rowClass = (completion: Completion) =>
       userOptionClass(completion) ||
       projectOptionClass(completion) ||
-      faceOptionClass(completion);
+      faceOptionClass(completion) ||
+      issueOptionClass(completion);
     expect([person, project, status, label].map(rowClass)).toEqual([
       completionRowClass.drawn,
       completionRowClass.drawn,
       completionRowClass.face,
       completionRowClass.face,
     ]);
+    // A card's row carries classes of its own beside orz's, for its colours.
+    expect(rowClass(card).split(" ")).toContain(completionRowClass.icon);
     expect(rowClass({ label: "T-1" })).toBe("");
+  });
+
+  it("leaves a card row's height and parts to orz (T-747)", () => {
+    // Blind spot: only the `issueRowTheme` block is read. A height or a
+    // part's place given to a card's row anywhere else is not seen here;
+    // the browser measurements on T-747 cover that.
+    const source = readFileSync(
+      join(SRC, "lib/editor/issue-completion.tsx"),
+      "utf8",
+    );
+    expect(issueRowThemeProperties(source)).toEqual([
+      "color",
+      "color",
+      "color",
+    ]);
+    const grown = source.replace(
+      'color: "inherit",',
+      'color: "inherit",\n    minHeight: "2rem",',
+    );
+    expect(grown).not.toBe(source);
+    expect(issueRowThemeProperties(grown)).toContain("minHeight");
   });
 });

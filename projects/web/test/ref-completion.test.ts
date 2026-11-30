@@ -29,6 +29,11 @@ import {
   type ResolvedIssueRef,
 } from "../src/api/search-refs.ts";
 import {
+  issueIconOption,
+  issueOptionClass,
+  issueStatusOption,
+} from "../src/lib/editor/issue-completion.tsx";
+import {
   projectIconOption,
   projectOptionClass,
 } from "../src/lib/editor/project-completion.tsx";
@@ -371,6 +376,59 @@ describe("refCompletionSource", () => {
     ]);
   });
 
+  it("draws a card's row as the reference picker does (T-747)", async () => {
+    const shut = item(2, "Shut one", "closed");
+    shut.status = { ...shut.status, color: "#22c55e" };
+    const untitled = { ...item(3, ""), body_preview: "Only a body" };
+    const client = seededClient({
+      pages: { todou: [item(1, "Open one"), shut, untitled] },
+    });
+    const rows = (await completeAt(client, "todou", "#"))?.options ?? [];
+    expect(rows.map((row) => issueOptionClass(row).split(" "))).toEqual([
+      [completionRowClass.icon, "cm-completion-issue"],
+      [completionRowClass.icon, "cm-completion-issue"],
+      [
+        completionRowClass.icon,
+        "cm-completion-issue",
+        "cm-completion-untitled",
+      ],
+    ]);
+
+    const icon = issueIconOption();
+    const status = issueStatusOption();
+    const icons = rows.map((row) => icon.render(row) as HTMLElement);
+    const pills = rows.map((row) => status.render(row) as HTMLElement);
+    await act(async () => {});
+    // As the browser reads the colour back, whichever way it was written.
+    const colour = (hex: string) => {
+      const probe = document.createElement("span");
+      probe.style.color = hex;
+      return probe.style.color;
+    };
+    const drawn = icons.map((host) => {
+      const svg = host.querySelector("svg");
+      return {
+        icon: svg?.getAttribute("class")?.match(/lucide-circle-\w+/)?.[0],
+        colour: svg?.style.color,
+      };
+    });
+    expect(drawn.slice(0, 2)).toEqual([
+      { icon: "lucide-circle-dot", colour: colour("#000000") },
+      { icon: "lucide-circle-slash", colour: colour("#22c55e") },
+    ]);
+    expect(pills.map((host) => host.textContent)).toEqual([
+      "Todo",
+      "Done",
+      "Todo",
+    ]);
+
+    const project = (await completeAt(client, "todou", "see acc"))?.options[0];
+    if (project === undefined) throw new Error("expected a project row");
+    expect(issueOptionClass(project)).toBe("");
+    expect(icon.render(project)).toBeNull();
+    expect(status.render(project)).toBeNull();
+  });
+
   it.each(["future_category", "constructor", "__proto__"])(
     "keeps a candidate with unknown category %s neutral and insertable",
     async (category) => {
@@ -421,6 +479,11 @@ describe("refCompletionSource", () => {
     client.setQueryData(issueRefQuery("todou", 999).queryKey, item(999, "Old"));
     const result = await completeAt(client, "todou", "#999");
     expect(result?.options.map((o) => o.label)).toEqual(["#999"]);
+    const found = result?.options[0];
+    if (found === undefined) throw new Error("expected the card's row");
+    expect(issueIconOption().render(found)).not.toBeNull();
+    expect(issueStatusOption().render(found)).not.toBeNull();
+    await act(async () => {});
   });
 
   it("completes a moved card at the number that was typed", async () => {
