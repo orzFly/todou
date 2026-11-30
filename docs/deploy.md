@@ -654,6 +654,11 @@ The site's cookie is partitioned (`Partitioned`). Chrome, Edge, Firefox,
 Safari 18.4 and Safari 26.2 and later accept it. Safari 18.5 to 26.1 do not,
 and show "Couldn't open this file." in the frame.
 
+A page's own cookies are set from a frame on another site than the tab's.
+Chromium keeps only the ones the page writes with
+`SameSite=None; Secure; Partitioned`; a plain `document.cookie = "a=1"` is
+dropped there, while Firefox keeps it.
+
 What the site does not protect against:
 
 - **A page can set cookies on the whole user content domain, and pages of
