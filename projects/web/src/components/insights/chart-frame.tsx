@@ -100,6 +100,27 @@ export const PLOT_RIGHT = 531;
 export const PLOT_TOP = 30;
 export const PLOT_BOTTOM = 295;
 
+/**
+ * An interval's two ends, each kept whole when the line has to wrap. A
+ * reader's clock may put an ordinary space before AM or PM, and the box is
+ * narrower than most ranges, so the break would otherwise land wherever the
+ * width ran out -- "12:00" on one line and "PM" on the next.
+ */
+function SpanLine({ label }: { label: string }) {
+  const dash = label.indexOf("\u2013");
+  if (dash < 0) return label;
+  const head = label.slice(0, dash + 1);
+  const tail = label.slice(dash + 1);
+  const gap = tail.length - tail.trimStart().length;
+  return (
+    <>
+      <span className="inline-block">{head}</span>
+      {tail.slice(0, gap)}
+      <span className="inline-block">{tail.slice(gap)}</span>
+    </>
+  );
+}
+
 function ReadoutList({ readout }: { readout: ChartReadout }) {
   return (
     <ul className="mt-1 grid gap-0.5">
@@ -774,7 +795,7 @@ export function ChartFrame({
               className="pointer-events-none absolute z-10 w-max max-w-44 rounded-overlay border bg-popover px-3 py-2 text-ui-sm text-popover-foreground shadow-overlay"
             >
               <div className="text-muted-foreground tabular-nums">
-                {bucketSpanLabel(selected, timeContext)}
+                <SpanLine label={bucketSpanLabel(selected, timeContext)} />
               </div>
               <ReadoutList readout={readout(selected)} />
             </div>

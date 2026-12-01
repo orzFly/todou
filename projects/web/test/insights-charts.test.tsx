@@ -343,9 +343,24 @@ describe("insights charts", () => {
         onSelect={vi.fn()}
       />,
     );
-    expect(getByRole("tooltip").firstElementChild?.textContent).toBe(
-      formatTimestampRange(bucket.start, bucket.end, "datetime", options),
+    const range = formatTimestampRange(
+      bucket.start,
+      bucket.end,
+      "datetime",
+      options,
     );
+    expect(getByRole("tooltip").firstElementChild?.textContent).toBe(range);
+    // Each end wraps whole, so a time never parts from its AM or PM.
+    const dash = range.indexOf("–");
+    expect(dash).toBeGreaterThan(0);
+    expect(
+      [...(getByRole("tooltip").firstElementChild?.children ?? [])].map(
+        (end) => [end.className, end.textContent],
+      ),
+    ).toEqual([
+      ["inline-block", range.slice(0, dash + 1)],
+      ["inline-block", range.slice(dash + 1).trimStart()],
+    ]);
   });
 
   it("frames each chart as an orz card named by its title", () => {
