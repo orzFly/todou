@@ -114,6 +114,34 @@ describe("parseBulk", () => {
     });
   });
 
+  it("says which name is missing rather than quoting an empty one (T-865)", () => {
+    // Falsifies by: quoting the empty name, which leaves a bare `` that no
+    // code span can hold.
+    const result = parseBulk("= 1\n/k = 2\nci/ = 3");
+    expect(result).toEqual({
+      ok: false,
+      errors: [
+        { line: 1, message: "expected `namespace/key` on the left of `=`" },
+        { line: 2, message: "the namespace is empty" },
+        { line: 3, message: "the key is empty" },
+      ],
+    });
+  });
+
+  it("quotes a name holding a backtick so the quote still closes (T-865)", () => {
+    const result = parseBulk("a`b/c = 1\nx`y = 2");
+    expect(result).toEqual({
+      ok: false,
+      errors: [
+        { line: 1, message: "``a`b`` is not a valid namespace" },
+        {
+          line: 2,
+          message: "expected `namespace/key` on the left of `=`, got ``x`y``",
+        },
+      ],
+    });
+  });
+
   it("refuses a key set twice, citing both lines", () => {
     // Falsifies by: removing the duplicate check.
     const result = parseBulk("ci/x = 1\nci/y = 2\nci/x = 3");

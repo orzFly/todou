@@ -62,6 +62,19 @@ describe("parseJsonDoc", () => {
     });
   });
 
+  it("says which name is missing rather than quoting an empty one (T-865)", () => {
+    // Falsifies by: quoting the empty name, which leaves a bare `` that no
+    // code span can hold.
+    expect(parseJsonDoc('{"": {"k": "v"}}')).toEqual({
+      ok: false,
+      errors: [{ line: 1, message: "the namespace is empty" }],
+    });
+    expect(parseJsonDoc('{"ci": {"": "v"}}')).toEqual({
+      ok: false,
+      errors: [{ line: 1, message: "a key in `ci` is empty" }],
+    });
+  });
+
   it("reports invalid JSON with a line number", () => {
     const result = parseJsonDoc('{"ci": {\n  "broken": }');
     expect(result).toMatchObject({

@@ -1,6 +1,7 @@
 import type { Extension } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { Button } from "@orz/ui/components/button";
+import { InlineCode } from "@orz/ui/components/inline-code";
 import {
   CodeEditor,
   type CodeEditorHandle,
@@ -14,12 +15,25 @@ import {
   useWriteIssueMetadata,
 } from "@/api/metadata.ts";
 import { ActionFailure } from "@/components/shared/action-failure.tsx";
+import { codeSpans } from "@/lib/code-spans.ts";
 import {
   diffMetadata,
   METADATA_ENTRIES_PER_WRITE,
   type ParseError,
   precheck,
 } from "@/lib/metadata-diff.ts";
+
+/** A parse error's message, with the code it quotes set as code. */
+function ErrorMessage({ message }: { message: string }) {
+  return codeSpans(message).map((part, at) =>
+    part.code ? (
+      // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one fixed string
+      <InlineCode key={at}>{part.text}</InlineCode>
+    ) : (
+      part.text
+    ),
+  );
+}
 
 /** What a 409 hands up to the shell: the refused write and the server's report. */
 export type WriteConflict = {
@@ -153,7 +167,7 @@ export function MetadataEditorTab({
           {gate.errors.map((error) => (
             <p key={`${error.line}:${error.message}`}>
               {error.line > 0 ? `line ${error.line}: ` : ""}
-              {error.message}
+              <ErrorMessage message={error.message} />
             </p>
           ))}
         </div>
@@ -163,7 +177,7 @@ export function MetadataEditorTab({
           {errors.map((error) => (
             <p key={`${error.line}:${error.message}`}>
               {error.line > 0 ? `line ${error.line}: ` : ""}
-              {error.message}
+              <ErrorMessage message={error.message} />
             </p>
           ))}
         </div>

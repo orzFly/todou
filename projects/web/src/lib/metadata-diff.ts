@@ -9,6 +9,7 @@ import {
   METADATA_VALUE_MAX_BYTES,
 } from "@todou/shared";
 import type { MetadataConflict } from "@/api/metadata.ts";
+import { code } from "@/lib/code-spans.ts";
 import { splitEntryId } from "@/lib/metadata-bulk.ts";
 
 /** One parse-time problem, at the line it was noticed on (1-based); 0 means the document as a whole. */
@@ -31,7 +32,7 @@ export function precheck(next: Map<string, string>): ParseError[] {
     if (bytes > METADATA_VALUE_MAX_BYTES) {
       errors.push({
         line: 0,
-        message: `\`${id}\` is ${bytes} bytes — the limit is ${METADATA_VALUE_MAX_BYTES}`,
+        message: `${code(id)} is ${bytes} bytes — the limit is ${METADATA_VALUE_MAX_BYTES}`,
       });
     }
     const ns = id.slice(0, id.indexOf("/"));
