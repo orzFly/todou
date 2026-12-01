@@ -7,7 +7,6 @@ import {
   didYouMean,
   type ParsedDraft as OrzParsedDraft,
   slugifyCommandName,
-  summarizeCommands,
   type ValueOption,
   type ValueProviders,
 } from "@orz/query";
@@ -549,23 +548,20 @@ export function withoutRanges(
 
 /**
  * The new-issue page's submit label. A sibling of `submitLabel` rather than a
- * parameter of it: its "Run:" branch has no meaning here, because this button
- * always creates an issue.
+ * parameter of it: this button always creates an issue, so it has no "Run"
+ * case. It names none of the body's commands either — the sidebar already
+ * shows what they set (T-865), and a label that grew with them widened the
+ * page on a phone (T-880).
  */
 export function newIssueSubmitLabel(state: {
   submitting: boolean;
   broken: number;
-  summaries: string[];
 }): string {
   if (state.submitting) return "Creating…";
   if (state.broken > 0) {
     return `Fix ${state.broken === 1 ? "the command" : `${state.broken} commands`}`;
   }
-  if (state.summaries.length === 0) return "Create issue";
-  const summary = summarizeCommands(state.summaries);
-  return state.summaries.length === 1
-    ? `Create issue and ${summary}`
-    : `Create issue, ${summary}`;
+  return "Create issue";
 }
 
 export type HideAllDraft = Extract<DraftCommand, { type: "hide_all" }>;

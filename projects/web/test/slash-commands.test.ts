@@ -18,6 +18,7 @@ import {
   commandLinesSetting,
   lineDeletions,
   type MemberOption,
+  newIssueSubmitLabel,
   parseDraft,
   withoutRanges,
 } from "../src/lib/slash-commands.ts";
@@ -815,5 +816,28 @@ describe("the lines a new-issue sidebar pick replaces (T-865)", () => {
     // Valid as one CodeMirror transaction, which refuses overlapping ranges.
     const state = EditorState.create({ doc: "/x\na\n/y" });
     expect(state.update({ changes: ranges }).state.doc.toString()).toBe("a");
+  });
+});
+
+describe("newIssueSubmitLabel (T-880)", () => {
+  it("says it is creating while the submission is in flight, even over a broken command", () => {
+    expect(newIssueSubmitLabel({ submitting: true, broken: 1 })).toBe(
+      "Creating…",
+    );
+  });
+
+  it("asks for the broken commands to be fixed", () => {
+    expect(newIssueSubmitLabel({ submitting: false, broken: 1 })).toBe(
+      "Fix the command",
+    );
+    expect(newIssueSubmitLabel({ submitting: false, broken: 2 })).toBe(
+      "Fix 2 commands",
+    );
+  });
+
+  it("says Create issue otherwise", () => {
+    expect(newIssueSubmitLabel({ submitting: false, broken: 0 })).toBe(
+      "Create issue",
+    );
   });
 });

@@ -311,9 +311,12 @@ describe("the new-issue page's slash commands", () => {
     const { view, createIssue } = start("admin");
     await fillTitle();
     cmSetValue(view.container, "the potatoes sprouted\n/label bug");
-    await waitFor(() =>
-      expect(submitButton().textContent).toBe("Create issue and label bug"),
-    );
+    // The sidebar folding the line in is what proves it parsed; pressing
+    // before that sends `/label bug` as prose.
+    await waitFor(() => expect(sidebarText("Labels")).toContain("bug"));
+    // The sidebar is where the command shows; the button names none (T-880).
+    expect(submitButton().textContent).toBe("Create issue");
+    expect(screen.queryByText("Label bug")).toBeNull();
 
     submitButton().click();
     await waitFor(() => expect(createIssue).toHaveBeenCalled());
@@ -340,13 +343,19 @@ describe("the new-issue page's slash commands", () => {
       ).toBe("true"),
     );
     cmSetValue(view.container, "/label bug");
+    // The sidebar held `bug` before the line was typed, so only the editor
+    // can say the line parsed.
     await waitFor(() =>
-      expect(submitButton().textContent).toBe("Create issue and label bug"),
+      expect(view.container.querySelector(".cm-command-line")).not.toBeNull(),
     );
+    expect(submitButton().textContent).toBe("Create issue");
 
     submitButton().click();
     await waitFor(() => expect(createIssue).toHaveBeenCalled());
-    expect(createIssue.mock.calls[0]?.[1]?.label_ids).toEqual([7]);
+    expect(createIssue.mock.calls[0]?.[1]).toMatchObject({
+      body: "",
+      label_ids: [7],
+    });
   });
 
   it("offers no /hide-all here, so the line stays prose", async () => {

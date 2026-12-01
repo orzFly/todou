@@ -683,11 +683,7 @@ function NewIssueForm({
           form={FORM_ID}
           disabled={submitting || verdict.shown.length > 0}
         >
-          {newIssueSubmitLabel({
-            submitting,
-            broken: verdict.shown.length,
-            summaries: parsed?.summaries ?? [],
-          })}
+          {newIssueSubmitLabel({ submitting, broken: verdict.shown.length })}
         </Button>
       </div>
     </div>
