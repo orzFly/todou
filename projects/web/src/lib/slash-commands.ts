@@ -224,8 +224,12 @@ export function buildCommandRegistry({
     });
   }
 
-  // `me` is the CLI's spelling too, so muscle memory carries over. `free`
-  // rather than `named`, so `@alice` and `@me` work as they always have.
+  // `me` is the CLI's spelling too, so muscle memory carries over. It is
+  // accepted but not offered, not even as a value of the argument's spec,
+  // which `slotValues` would list as a row of its own: the panel already has
+  // the reader under their login, and a second row for the same person reads
+  // as two people (T-865). `free` rather than `named`, so `@alice` and `@me`
+  // work as they always have.
   const memberByLogin = (login: string): { id: number } | undefined => {
     const wanted = login.trim().toLowerCase();
     if (wanted === "me" || wanted === "@me") return me;
@@ -243,11 +247,7 @@ export function buildCommandRegistry({
       args: [
         {
           name: "member",
-          value: {
-            kind: "free",
-            source: "member",
-            ...(me === undefined ? {} : { special: ["me"] }),
-          },
+          value: { kind: "free", source: "member" },
           rest: true,
         },
       ],
@@ -314,17 +314,16 @@ export function buildCommandRegistry({
     commands.push(statusCommand(name, status, `move to ${status.name}`));
   }
 
-  const meMember = members.find((m) => m.user.id === me?.id)?.user;
+  // The reader first, since assigning oneself is the common case. A reader
+  // who is not a member is not listed: the server takes members only.
   const memberOptions: MemberOption[] = [
-    ...(meMember === undefined
-      ? []
-      : [{ value: "me", hint: displayNameOf(meMember), user: meMember }]),
-    ...members.map((m) => ({
-      value: m.user.login,
-      hint: displayNameOf(m.user),
-      user: m.user,
-    })),
-  ];
+    ...members.filter((m) => m.user.id === me?.id),
+    ...members.filter((m) => m.user.id !== me?.id),
+  ].map((m) => ({
+    value: m.user.login,
+    hint: displayNameOf(m.user),
+    user: m.user,
+  }));
   return {
     registry: createCommandRegistry(commands),
     providers: {

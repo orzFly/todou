@@ -236,7 +236,7 @@ describe("person rows in text completion (T-677)", () => {
     expect(userOptionClass(plain)).toBe("");
   });
 
-  it("attaches the member to each /assign candidate, `me` included", () => {
+  it("attaches the member to each /assign candidate, the reader once and first", () => {
     const registry = buildCommandRegistry({
       statuses: [],
       labels: [],
@@ -251,7 +251,6 @@ describe("person rows in text completion (T-677)", () => {
     if (result instanceof Promise) throw new Error("a synchronous panel");
     const rows = result?.options ?? [];
     expect(rows.map((o) => [o.label, userOf(o)?.id, o.detail])).toEqual([
-      ["me", 1, "User"],
       ["user", 1, "User"],
       ["alice", 2, "Alice Example"],
       ["bot-one", 3, "Bot One"],

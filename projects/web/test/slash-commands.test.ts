@@ -226,7 +226,7 @@ describe("the names a command's argument is checked against", () => {
     );
   });
 
-  it("puts `me` first when the reader is a member, as who they are", () => {
+  it("lists the reader once, under their login, and no `me` (T-865)", () => {
     expect(
       (options(set, "member") as MemberOption[]).map((o) => [
         o.value,
@@ -234,13 +234,34 @@ describe("the names a command's argument is checked against", () => {
         o.user.id,
       ]),
     ).toEqual([
-      ["me", "Alice A.", 100],
       ["alice", "Alice A.", 100],
       ["Bob", "Bob", 101],
     ]);
+    expect(set.registry.byName.get("assign")?.args[0]?.value).toEqual({
+      kind: "free",
+      source: "member",
+    });
   });
 
-  it("offers no `me` without a reader, and none to draw for a non-member", () => {
+  it("puts the reader first wherever the member list has them", () => {
+    const bob = buildCommandRegistry({
+      statuses: STATUSES,
+      labels: LABELS,
+      members: MEMBERS,
+      me: { id: 101, login: "Bob" },
+      surface: "comment",
+    });
+    expect(options(bob, "member").map((o) => o.value)).toEqual([
+      "Bob",
+      "alice",
+    ]);
+    expect(bob.registry.byName.get("unassign")?.args[0]?.value).toEqual({
+      kind: "free",
+      source: "member",
+    });
+  });
+
+  it("offers no `me` without a reader, nor to a reader who is not a member", () => {
     const anonymous = buildCommandRegistry({
       statuses: STATUSES,
       labels: LABELS,
@@ -268,6 +289,10 @@ describe("the names a command's argument is checked against", () => {
       "alice",
       "Bob",
     ]);
+    expect(outsider.registry.byName.get("assign")?.args[0]?.value).toEqual({
+      kind: "free",
+      source: "member",
+    });
     expect(recognize("/assign me", outsider)?.compiled).toEqual({
       type: "assign",
       user_id: 999,
@@ -528,11 +553,7 @@ describe("the / panel", () => {
       "bug",
       "area: web",
     ]);
-    expect(optionsAt("/assign ").map((o) => o.label)).toEqual([
-      "me",
-      "alice",
-      "Bob",
-    ]);
+    expect(optionsAt("/assign ").map((o) => o.label)).toEqual(["alice", "Bob"]);
     expect(optionsAt("/status ").map((o) => o.label)).toEqual([
       "Todo",
       "In Progress",
@@ -555,15 +576,11 @@ describe("the / panel", () => {
     expect(labels.map(faceOptionClass)).toEqual(
       labels.map(() => "cm-completion-face"),
     );
-    // A person's row is the person's, `me` included, and not a face.
+    // A person's row is the person's, and not a face.
     const people = optionsAt("/assign ");
-    expect(people.map(faceOptionClass)).toEqual(["", "", ""]);
-    expect(people.map((o) => userOf(o)?.id)).toEqual([100, 100, 101]);
-    expect(people.map((o) => o.detail)).toEqual([
-      "Alice A.",
-      "Alice A.",
-      "Bob",
-    ]);
+    expect(people.map(faceOptionClass)).toEqual(["", ""]);
+    expect(people.map((o) => userOf(o)?.id)).toEqual([100, 101]);
+    expect(people.map((o) => o.detail)).toEqual(["Alice A.", "Bob"]);
   });
 
   it("leads an optional-argument panel with a row that ends the command", () => {
