@@ -5,6 +5,7 @@ import {
   StatusFlowChart,
   statusFlowBucketRead,
 } from "../src/components/insights/status-flow-chart.tsx";
+import { readoutRows } from "./insights-readout.ts";
 
 const exact = (value: number): Measure => ({ value, known: value, unknown: 0 });
 
@@ -173,7 +174,7 @@ describe("StatusFlowChart category wire values", () => {
       fireEvent.focus(
         view.getByRole("group", { name: "Status flow chart selection" }),
       );
-      expect(view.getByRole("tooltip").lastElementChild?.textContent).toBe(
+      expect(readoutRows(view.getByRole("tooltip"))).toBe(
         "Review: 7 · Queued: 3 · Open: 10",
       );
     },
@@ -202,9 +203,7 @@ describe("StatusFlowChart category wire values", () => {
     fireEvent.focus(
       view.getByRole("group", { name: "Status flow chart selection" }),
     );
-    expect(view.getByRole("tooltip").lastElementChild?.textContent).toBe(
-      "Open: 0",
-    );
+    expect(readoutRows(view.getByRole("tooltip"))).toBe("Open: 0");
   });
 
   it.each(invalidCategories)(

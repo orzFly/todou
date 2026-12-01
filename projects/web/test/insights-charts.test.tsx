@@ -39,6 +39,7 @@ import type {
   InsightsLink,
   TimeSpan,
 } from "../src/lib/insights-selection.ts";
+import { readoutRows } from "./insights-readout.ts";
 
 // The burn chart has one axis, spanning the whole plot rectangle.
 const burnScale = (max: number) => countScale(max, PLOT_TOP, PLOT_BOTTOM);
@@ -291,7 +292,7 @@ describe("insights charts", () => {
       ["completed-point", "1", "8"],
     ]);
     fireEvent.focus(getByRole("group", { name: "Burn chart selection" }));
-    expect(getByRole("tooltip").lastElementChild?.textContent).toBe(
+    expect(readoutRows(getByRole("tooltip"))).toBe(
       "Scope: 30 · Completed: 8 · Remaining: 22",
     );
   });
@@ -598,7 +599,7 @@ describe("insights charts", () => {
     fireEvent.focus(
       getByRole("group", { name: "Status flow chart selection" }),
     );
-    expect(getByRole("tooltip").lastElementChild?.textContent).toBe(
+    expect(readoutRows(getByRole("tooltip"))).toBe(
       "Review: 7 · Archived open: 3 · Open: 10",
     );
     const scale = countScale(10, PLOT_TOP, PLOT_BOTTOM);
@@ -634,7 +635,7 @@ describe("insights charts", () => {
     expectSelection(0);
     fireEvent.keyDown(burn, { key: "ArrowRight" });
     expectSelection(1);
-    expect(within(burn).getByRole("tooltip").textContent).toContain(
+    expect(readoutRows(within(burn).getByRole("tooltip"))).toBe(
       "Scope: 30 · Completed: 8 · Remaining: 22",
     );
     fireEvent.keyDown(status, { key: "End" });
@@ -1013,7 +1014,7 @@ describe("insights charts", () => {
       container.querySelector('[data-series$="-point"][data-bucket-index="1"]'),
     ).toBeNull();
     fireEvent.focus(getByRole("group", { name: "Burn chart selection" }));
-    expect(getByRole("tooltip").lastElementChild?.textContent).toBe(
+    expect(readoutRows(getByRole("tooltip"))).toBe(
       "Scope: 30 · Completed: — · Remaining: —",
     );
   });
@@ -1063,7 +1064,7 @@ describe("insights charts", () => {
         getByRole("group", { name: "Status flow chart selection" }),
         { key: "ArrowRight" },
       );
-      expect(getByRole("tooltip").lastElementChild?.textContent).toBe(
+      expect(readoutRows(getByRole("tooltip"))).toBe(
         "Review: — · Archived open: — · Open: —",
       );
     },
@@ -1092,7 +1093,7 @@ describe("insights charts", () => {
     );
     expect(getByRole("img", { name: "Burn chart" }).outerHTML).toBe(before);
     fireEvent.focus(getByRole("group", { name: "Burn chart selection" }));
-    expect(getByRole("tooltip").lastElementChild?.textContent).toBe(
+    expect(readoutRows(getByRole("tooltip"))).toBe(
       "Scope: 30 · Completed: 8 · Remaining: 22",
     );
   });
@@ -1466,6 +1467,61 @@ describe("insights readout", () => {
   it("lifts a box taller than the plot until its bottom meets the plot's", () => {
     expect(place(100, 110, { height: 300 }).top).toBe(PLOT_BOTTOM - 300);
     expect(place(100, 110, { height: 300 }).top).toBeLessThan(0);
+  });
+
+  it("draws each row's swatch as its legend entry draws it", () => {
+    const { getByRole } = render(<SharedSelection data={response()} />);
+    const swatches = (element: HTMLElement) =>
+      within(element)
+        .getAllByRole("listitem")
+        .map((row) => row.querySelector('[aria-hidden="true"]')?.outerHTML);
+    for (const title of ["Burn chart", "Status flow chart"]) {
+      const group = getByRole("group", { name: `${title} selection` });
+      fireEvent.focus(group);
+      const legend = swatches(getByRole("list", { name: `${title} legend` }));
+      const rows = swatches(within(group).getByRole("tooltip"));
+      // The status flow chart's last row is its total, which has no swatch.
+      expect(rows).toEqual(
+        title === "Burn chart" ? legend : [...legend, undefined],
+      );
+      fireEvent.blur(group);
+    }
+    fireEvent.focus(getByRole("group", { name: "Burn chart selection" }));
+    expect(
+      within(getByRole("tooltip")).getAllByRole("listitem")[2]?.innerHTML,
+    ).toContain("opacity: 0.35");
+  });
+
+  it("puts the box where readoutPlacement says, beside the interval it reads", () => {
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(150);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(120);
+    const data = response();
+    const x = timeScale(data.buckets);
+    const edges = (bucket: Bucket) => ({
+      start: x(Date.parse(bucket.start)),
+      end: x(Date.parse(bucket.end)),
+    });
+    const { getByRole } = render(<SharedSelection data={data} />);
+    layOut(getByRole("img", { name: "Burn chart" }));
+    const group = getByRole("group", { name: "Burn chart selection" });
+    const box = () => within(group).getByRole("tooltip");
+    fireEvent.focus(group);
+    const first = readoutPlacement({
+      width: CHART_WIDTH,
+      height: CHART_HEIGHT,
+      boxWidth: 150,
+      boxHeight: 120,
+      ...edges(data.buckets[0]!),
+    });
+    // The style keeps six decimals.
+    expect(Number.parseFloat(box().style.left)).toBeCloseTo(first.left, 5);
+    expect(box().style.top).toBe(`${first.top}px`);
+    fireEvent.keyDown(group, { key: "End" });
+    const last = edges(data.buckets.at(-1)!);
+    expect(Number.parseFloat(box().style.left) + 150).toBeLessThanOrEqual(
+      last.start,
+    );
+    expect(box().style.top).toBe(`${PLOT_TOP}px`);
   });
 
   it("scales the interval and the plot to the chart's drawn size", () => {

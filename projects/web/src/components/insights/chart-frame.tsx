@@ -96,6 +96,28 @@ export const PLOT_RIGHT = 531;
 export const PLOT_TOP = 30;
 export const PLOT_BOTTOM = 295;
 
+function ReadoutList({ readout }: { readout: ChartReadout }) {
+  return (
+    <ul className="mt-1 grid gap-0.5">
+      {readout.entries.map((entry) => (
+        <li key={entry.label} className="flex items-center gap-1.5">
+          <LegendSwatch entry={entry} />
+          <span>{entry.label}</span>
+          <span className="ml-auto pl-3 tabular-nums">{entry.value}</span>
+        </li>
+      ))}
+      {readout.total && (
+        <li className="mt-0.5 flex items-center border-t pt-1 font-medium">
+          <span>{readout.total.label}</span>
+          <span className="ml-auto pl-3 tabular-nums">
+            {readout.total.value}
+          </span>
+        </li>
+      )}
+    </ul>
+  );
+}
+
 const READOUT_GAP = 8;
 
 /**
@@ -396,6 +418,26 @@ export function ChartFrame({
 
   const svgRef = useRef<SVGSVGElement>(null);
   const legendRef = useRef<HTMLUListElement>(null);
+  const readoutRef = useRef<HTMLDivElement>(null);
+  // Every render: the box's size follows its text and the chart's follows the
+  // card, so any render can move it. Set on the element before paint, so the
+  // box never shows where it last was; the markup's `style` leaves both alone.
+  useLayoutEffect(() => {
+    const box = readoutRef.current;
+    const svg = svgRef.current;
+    if (!box || !svg || !selected) return;
+    const bounds = svg.getBoundingClientRect();
+    const { left, top } = readoutPlacement({
+      width: bounds.width,
+      height: bounds.height,
+      boxWidth: box.offsetWidth,
+      boxHeight: box.offsetHeight,
+      start: x(Date.parse(selected.start)),
+      end: x(Date.parse(selected.end)),
+    });
+    box.style.left = `${left}px`;
+    box.style.top = `${top}px`;
+  });
   const [type, setType] = useState({ svgWidth: 0, pixelSize: 12 });
   useLayoutEffect(() => {
     const svg = svgRef.current;
@@ -713,13 +755,14 @@ export function ChartFrame({
           </svg>
           {selected && inspecting && (
             <div
+              ref={readoutRef}
               role="tooltip"
-              className="pointer-events-none absolute top-0 right-0 z-10 max-w-full rounded-overlay border bg-popover px-3 py-2 text-ui-sm text-popover-foreground shadow-overlay"
+              className="pointer-events-none absolute z-10 w-max max-w-44 rounded-overlay border bg-popover px-3 py-2 text-ui-sm text-popover-foreground shadow-overlay"
             >
               <div className="text-muted-foreground tabular-nums">
                 {bucketSpanLabel(selected, timeContext)}
               </div>
-              <div className="mt-1">{readoutText(readout(selected))}</div>
+              <ReadoutList readout={readout(selected)} />
             </div>
           )}
         </fieldset>
