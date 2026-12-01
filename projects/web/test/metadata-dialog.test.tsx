@@ -7,6 +7,7 @@ import { api, projectQuery } from "../src/api/queries.ts";
 import { MetadataDialog } from "../src/components/issue/metadata-dialog.tsx";
 import { MetadataSection } from "../src/components/issue/metadata-section.tsx";
 import { cmGetValue, cmSetValue } from "./cm.ts";
+import { hasEmptyStateIcon } from "./empty-state.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
 vi.mock("sonner", async (importOriginal) => ({
@@ -945,6 +946,25 @@ describe("the metadata dialog when /metadata fails (T-376)", () => {
     return get;
   }
 
+  it("says the card is empty once a read has answered so", async () => {
+    vi.spyOn(api, "getIssueMetadata").mockResolvedValue({ entries: [] });
+    const client = testQueryClient();
+    client.setQueryData(projectQuery(SLUG).queryKey, project("writer"));
+    renderWithProviders(
+      <MetadataDialog
+        slug={SLUG}
+        issueNumber={NUMBER}
+        open={true}
+        onOpenChange={() => {}}
+      />,
+      client,
+    );
+    const empty = await screen.findByText(
+      "Nothing has been written on this card",
+    );
+    expect(hasEmptyStateIcon(empty)).toBe(true);
+  });
+
   it("says nothing it cannot know: no counts, no empty-card sentence, Add stays", async () => {
     mountOpenDialogFailing();
     // A failed read produced no numbers and established no emptiness.
@@ -953,7 +973,7 @@ describe("the metadata dialog when /metadata fails (T-376)", () => {
       expect(screen.queryByTestId("metadata-counts")).toBeNull(),
     );
     expect(
-      screen.queryByText("Nothing has been written on this card."),
+      screen.queryByText("Nothing has been written on this card"),
     ).toBeNull();
     expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
     // Bulk/JSON stay writable: an empty editor is a draft, not a claim,

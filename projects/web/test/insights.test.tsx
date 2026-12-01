@@ -618,7 +618,7 @@ describe("Insights page", () => {
     const entry =
       "/projects/x/insights?range=custom&from=2026-09-17&to=2026-09-18&grain=6h&tz=America%2FNew_York";
     const view = renderPage(entry, { seedIdentities: false });
-    await screen.findByText("No available dates in this range.");
+    await screen.findByText("No available dates in this range");
     await screen.findByRole("heading", { name: "Burn chart" });
     expect(view.router.state.location.href).toBe(entry);
     expect(view.router.state.location.search).not.toHaveProperty(
@@ -842,7 +842,7 @@ describe("Insights page", () => {
         },
       );
       if (availability === "all unavailable") {
-        await screen.findByText("No available dates in this range.");
+        await screen.findByText("No available dates in this range");
       } else {
         // The rejected day is cleared rather than swapped for another, and
         // with nothing selected there is no card list to render at all.
@@ -932,13 +932,39 @@ describe("Insights page", () => {
     vi.spyOn(api, "getInsightsSettings").mockResolvedValue(settings);
     vi.spyOn(api, "getInsightsBurn").mockResolvedValue(data);
     const view = renderPage("/projects/x/insights?range=7d&grain=6h");
-    await screen.findByText("No available dates in this range.");
+    await screen.findByText("No available dates in this range");
     expect(view.router.state.location.search).toEqual({
       range: "7d",
       grain: "6h",
     });
     expect(sonner.toast).not.toHaveBeenCalled();
     expect(view.router.history.canGoBack()).toBe(false);
+    view.unmount();
+    view.client.clear();
+  });
+
+  it("says there is no data for a range wholly before the project", async () => {
+    vi.spyOn(api, "getInsightsSettings").mockResolvedValue(settings);
+    vi.spyOn(api, "getInsightsBurn").mockResolvedValue({
+      ...data,
+      buckets: data.buckets.map((bucket) => ({
+        ...bucket,
+        quality: "not_applicable" as const,
+        stock: null,
+        flow: null,
+      })),
+    });
+    const view = renderPage();
+    const title = await screen.findByText("No data in this range");
+    const state = title.closest("[data-slot=empty-state]");
+    expect(state?.getAttribute("role")).toBe("status");
+    expect(state?.getAttribute("data-orientation")).toBe("vertical");
+    expect(state?.firstElementChild?.tagName.toLowerCase()).toBe("svg");
+    expect(screen.queryByRole("heading", { name: "Burn chart" })).toBeNull();
+    expect(
+      screen.queryByRole("heading", { name: "Status flow chart" }),
+    ).toBeNull();
+    await screen.findByRole("heading", { name: "Activity" });
     view.unmount();
     view.client.clear();
   });
@@ -1097,7 +1123,7 @@ describe("Insights page", () => {
     const view = renderPage(
       "/projects/x/insights?range=custom&from=2026-09-15&to=2026-09-18&grain=6h&activity_day=2025-02-30",
     );
-    await screen.findByText("No available dates in this range.");
+    await screen.findByText("No available dates in this range");
     const normalized = {
       range: "custom",
       from: "2026-09-15",
@@ -1125,7 +1151,7 @@ describe("Insights page", () => {
     view.client.clear();
     vi.mocked(sonner.toast).mockClear();
     const reopened = renderPage(shared);
-    await screen.findByText("No available dates in this range.");
+    await screen.findByText("No available dates in this range");
     expect(reopened.router.state.location.search).toEqual({
       ...normalized,
       grain: "12h",
@@ -1308,7 +1334,7 @@ describe("Insights page", () => {
     });
     view.calendarRequest.mockImplementation(calendarSnapshot);
     fireEvent.click(within(activity).getByRole("button", { name: "Retry" }));
-    await screen.findByText("No available dates in this range.");
+    await screen.findByText("No available dates in this range");
     expect(within(activity).queryByRole("alert")).toBeNull();
     expect(burn).toHaveBeenCalledTimes(2);
     expect(screen.getByRole("heading", { name: "Burn chart" })).toBeTruthy();
@@ -1547,27 +1573,31 @@ describe("Insights page", () => {
         }}
       />,
     );
-    expect(screen.getByRole("status").textContent).toBe(
-      "No data in this range.",
-    );
+    const status = screen.getByRole("status");
+    expect(status.textContent).toBe("No data in this range");
+    expect(status.getAttribute("data-slot")).toBe("empty-state");
+    expect(status.firstElementChild?.tagName.toLowerCase()).toBe("svg");
+    expect(document.querySelector(".border-dashed")).toBeNull();
     expect(screen.queryByRole("heading", { name: "Burn chart" })).toBeNull();
     expect(screen.queryByRole("table")).toBeNull();
   });
 
-  it("keeps charts and a concise empty project state when there are no cards", () => {
+  it("stands one empty state in place of the charts when there are no cards", () => {
     render(
       <InsightsResults
         range="30d"
         data={{ ...data, cohort: { ...data.cohort, count: 0 } }}
       />,
     );
-    expect(screen.getByRole("status").textContent).toBe(
-      "No cards in this project.",
-    );
-    expect(screen.getByRole("heading", { name: "Burn chart" })).toBeTruthy();
+    const status = screen.getByRole("status");
+    expect(status.textContent).toBe("No cards in this project");
+    expect(status.getAttribute("data-slot")).toBe("empty-state");
+    expect(status.getAttribute("data-orientation")).toBe("vertical");
+    expect(status.firstElementChild?.tagName.toLowerCase()).toBe("svg");
+    expect(screen.queryByRole("heading", { name: "Burn chart" })).toBeNull();
     expect(
-      screen.getByRole("heading", { name: "Status flow chart" }),
-    ).toBeTruthy();
+      screen.queryByRole("heading", { name: "Status flow chart" }),
+    ).toBeNull();
   });
 });
 

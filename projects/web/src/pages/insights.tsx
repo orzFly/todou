@@ -1,5 +1,6 @@
 import { Button } from "@orz/ui/components/button";
 import { ModuleGrid } from "@orz/ui/components/card";
+import { EmptyState } from "@orz/ui/components/empty-state";
 import { FieldError } from "@orz/ui/components/field";
 import { Input } from "@orz/ui/components/input";
 import { Label } from "@orz/ui/components/label";
@@ -514,23 +515,34 @@ export function InsightsResults({
     link,
   };
   // Cells of the page's module grid: the two charts side by side where it
-  // has two columns, and what stands in for them across the whole row.
-  return data.buckets.length === 0 ? (
-    <div className="col-span-full">
-      <p
+  // has two columns, or one state standing in for both across the whole row.
+  // A range wholly before the project still has buckets, every one of them
+  // not_applicable, so it has as little to draw as a range with none.
+  if (
+    data.buckets.length === 0 ||
+    data.buckets.every((bucket) => bucket.quality === "not_applicable")
+  ) {
+    return (
+      <EmptyState
         role="status"
-        className="rounded-lg border border-dashed p-6 text-muted-foreground"
-      >
-        No data in this range.
-      </p>
-    </div>
-  ) : (
+        icon={ChartLineIcon}
+        title="No data in this range"
+        className="col-span-full py-16"
+      />
+    );
+  }
+  if (data.cohort.count === 0) {
+    return (
+      <EmptyState
+        role="status"
+        icon={ChartLineIcon}
+        title="No cards in this project"
+        className="col-span-full py-16"
+      />
+    );
+  }
+  return (
     <>
-      {data.cohort.count === 0 && (
-        <div className="col-span-full">
-          <p role="status">No cards in this project.</p>
-        </div>
-      )}
       <BurnChart {...props} />
       <StatusFlowChart {...props} />
     </>

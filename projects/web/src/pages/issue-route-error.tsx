@@ -10,7 +10,12 @@ import {
 } from "@tanstack/react-router";
 import { formatRef, GoneError, MovedError } from "@todou/shared";
 import { FileQuestionIcon, FileTextIcon } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import {
+  type ComponentProps,
+  type ReactNode,
+  useEffect,
+  useState,
+} from "react";
 import { api } from "@/api/queries.ts";
 import { useRefPrefix } from "@/api/references.ts";
 import { SpecReadError } from "@/api/spec.ts";
@@ -148,7 +153,10 @@ export function SpecRouteError({ error, reset }: ErrorComponentProps<Error>) {
     throw error;
   }
   return (
-    <Empty title="This spec does not exist, or you do not have access to it." />
+    <Empty
+      icon={FileQuestionIcon}
+      title="This spec does not exist, or you do not have access to it."
+    />
   );
 }
 
@@ -228,16 +236,27 @@ function MovedAwayPage({ error }: { error: GoneError }) {
   const sentence = "This issue moved to a project you do not have access to.";
   // The card's title first, where the server still names it.
   return error.body.title === undefined || error.body.title === "" ? (
-    <Empty title={sentence} />
+    <Empty icon={FileQuestionIcon} title={sentence} />
   ) : (
-    <Empty title={error.body.title}>{sentence}</Empty>
+    <Empty icon={FileQuestionIcon} title={error.body.title}>
+      {sentence}
+    </Empty>
   );
 }
 
-function Empty({ title, children }: { title: string; children?: ReactNode }) {
+function Empty({
+  icon,
+  title,
+  children,
+}: {
+  icon?: ComponentProps<typeof EmptyState>["icon"];
+  title: string;
+  children?: ReactNode;
+}) {
   return (
     <EmptyState
       orientation="vertical"
+      icon={icon}
       title={title}
       action={
         <Button asChild size="sm" variant="outline">

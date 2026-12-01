@@ -1,5 +1,6 @@
 import { Badge } from "@orz/ui/components/badge";
 import { Button } from "@orz/ui/components/button";
+import { EmptyState } from "@orz/ui/components/empty-state";
 import { FilterMenu } from "@orz/ui/components/filter-menu";
 import { GroupHeading } from "@orz/ui/components/group-heading";
 import { List, ListItem } from "@orz/ui/components/list";
@@ -250,9 +251,11 @@ function AgentProjectsBody({ agent }: { agent: Agent }) {
         />
       )}
       {mine.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          Not a member of any project yet.
-        </p>
+        <EmptyState
+          orientation="horizontal"
+          icon={FolderIcon}
+          title="Not a member of any project yet"
+        />
       ) : (
         <List purpose="collection" framed>
           <ul>

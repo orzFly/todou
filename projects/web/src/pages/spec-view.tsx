@@ -1,5 +1,6 @@
 import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
+import { EmptyState } from "@orz/ui/components/empty-state";
 import { GroupHeading } from "@orz/ui/components/group-heading";
 import { NavListFrame } from "@orz/ui/components/nav-list";
 import {
@@ -47,7 +48,12 @@ import {
   type SpecInfo,
 } from "@todou/shared";
 import { diffLines } from "diff";
-import { ArrowRightIcon, ChevronRightIcon } from "lucide-react";
+import {
+  ArrowRightIcon,
+  BookOpenTextIcon,
+  ChevronRightIcon,
+  GitCompareIcon,
+} from "lucide-react";
 import {
   type ComponentProps,
   type ReactNode,
@@ -259,16 +265,20 @@ export function SpecViewPage() {
 
   if (spec.data === null) {
     return (
-      <div className="mx-auto max-w-lg py-20 text-center text-muted-foreground">
-        <p>This issue has no spec yet.</p>
-        {/* The same destination the toolbar's back has, and it carries the
-            entry's origin on to the issue the same way, so a reader who
-            reached a spec-less spec from a search still gets the rest of the
-            way home (T-407). It keeps its words where the toolbar's dropped
-            them: there is no title beside this one to say where back goes
-            (T-461). */}
-        <SpecEmptyReturnButton slug={slug} number={issueNumber} />
-      </div>
+      <EmptyState
+        icon={BookOpenTextIcon}
+        title="This issue has no spec yet"
+        className="py-16"
+        action={
+          // The same destination the toolbar's back has, and it carries the
+          // entry's origin on to the issue the same way, so a reader who
+          // reached a spec-less spec from a search still gets the rest of
+          // the way home (T-407). It keeps its words where the toolbar's
+          // dropped them: there is no title beside this one to say where
+          // back goes (T-461).
+          <SpecEmptyReturnButton slug={slug} number={issueNumber} />
+        }
+      />
     );
   }
   return (
@@ -1812,9 +1822,11 @@ function SpecDiff({
   return (
     <div className="space-y-4">
       {differing.length === 0 ? (
-        <p className="text-center text-sm text-muted-foreground">
-          v{fromVersion} and v{toVersion} are identical.
-        </p>
+        <EmptyState
+          orientation="horizontal"
+          icon={GitCompareIcon}
+          title={`v${fromVersion} and v${toVersion} are identical`}
+        />
       ) : (
         <p className="text-xs text-muted-foreground">
           Drag across line numbers to comment on a range (old side anchors to v

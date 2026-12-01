@@ -7,13 +7,14 @@ import {
   CardHeader,
   CardTitle,
 } from "@orz/ui/components/card";
+import { EmptyState } from "@orz/ui/components/empty-state";
 import { LoadFailure } from "@orz/ui/components/load-failure";
 import {
   type ActivityDay,
   type ActivitySelection,
   enumLookup,
 } from "@todou/shared";
-import { XIcon } from "lucide-react";
+import { CalendarIcon, XIcon } from "lucide-react";
 import {
   type KeyboardEvent,
   useEffect,
@@ -771,9 +772,11 @@ export function ActivityCalendar({
               </fieldset>
             </div>
             {!loading && !error && recorded.length === 0 && (
-              <p className="text-sm text-muted-foreground">
-                No available dates in this range.
-              </p>
+              <EmptyState
+                orientation="horizontal"
+                icon={CalendarIcon}
+                title="No available dates in this range"
+              />
             )}
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
               <ul

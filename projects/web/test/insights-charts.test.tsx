@@ -1297,7 +1297,7 @@ describe("insights charts", () => {
         }
       }
       const onSelect = vi.fn();
-      const { container, getByRole, getAllByText } = render(
+      const { container, getByRole } = render(
         <>
           <BurnChart
             range="30d"
@@ -1353,7 +1353,6 @@ describe("insights charts", () => {
         }
       }
       if (scenario === "empty") {
-        expect(getAllByText("No data in this range.")).toHaveLength(2);
         for (const title of ["Burn chart", "Status flow chart"]) {
           const group = getByRole("group", { name: `${title} selection` });
           expect(group.getAttribute("tabindex")).toBe("-1");

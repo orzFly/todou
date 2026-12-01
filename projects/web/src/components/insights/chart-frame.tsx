@@ -677,11 +677,6 @@ export function ChartFrame({
             ? `${bucketSpanLabel(selected, timeContext)}; ${bucketRead(selected, index)}`
             : "No data"}
         </p>
-        {data.buckets.length === 0 && (
-          <p className="text-sm text-muted-foreground">
-            No data in this range.
-          </p>
-        )}
       </CardContent>
     </Card>
   );

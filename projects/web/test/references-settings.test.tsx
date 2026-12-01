@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { projectQuery } from "../src/api/queries.ts";
 import { referenceConfigQuery } from "../src/api/references.ts";
 import { ReferencesSection } from "../src/pages/project-settings.tsx";
+import { hasEmptyStateIcon } from "./empty-state.ts";
 
 vi.mock("sonner", async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -198,6 +199,12 @@ describe("ReferencesSection", () => {
 
   it("says so when there are no autolinks", () => {
     renderSection({ ...baseConfig, autolinks: [] });
-    expect(screen.getByText("No autolinks yet")).toBeTruthy();
+    const title = screen.getByText("No autolinks yet");
+    expect(hasEmptyStateIcon(title)).toBe(true);
+    expect(
+      title
+        .closest("[data-slot=empty-state]")
+        ?.getAttribute("data-orientation"),
+    ).toBe("horizontal");
   });
 });

@@ -268,7 +268,12 @@ describe("UserProfilePage (T-373)", () => {
       "/users/alice",
       new QueryClient({ defaultOptions: { queries: { retry: false } } }),
     );
-    expect(await view.findByText("No such user here")).toBeTruthy();
+    const title = await view.findByText("No such user here");
+    const state = title.closest("[data-slot=empty-state]");
+    expect(state?.firstElementChild?.tagName.toLowerCase()).toBe("svg");
+    expect(
+      state?.querySelector("[data-slot=empty-state-description]")?.textContent,
+    ).toBe("The link may be old, or the account may be private to you.");
     // 404 is an empty state, not a failure: there is nothing to retry into.
     // Green before this card too — a fence against "swap the whole isError
     // block for a LoadFailure", not evidence the card was fixed.
@@ -561,7 +566,7 @@ describe("the registered user route's activity dates", () => {
         `/users/${ref}${address}&activity_invalid=true`,
         clientWithId(alice, 7),
       );
-      await view.findByText("No active cards on Mar 4.");
+      await view.findByText("No active cards on Mar 4");
       // The real TanStack parser decodes unquoted true as a boolean.
       expect(
         view.router.options.parseSearch!("?activity_invalid=true"),
@@ -635,7 +640,7 @@ describe("the registered user route's activity dates", () => {
         `/users/${ref}?role=assignee&state=closed&activity_day=2026-02-30`,
         clientWithId(alice, 7),
       );
-      await view.findByText("No available dates in this range.");
+      await view.findByText("No available dates in this range");
       const normalized = {
         role: "assignee",
         state: "closed",
@@ -667,7 +672,7 @@ describe("the registered user route's activity dates", () => {
       view.unmount();
       vi.mocked(sonner.toast).mockClear();
       const reopened = renderAt(shared, clientWith(alice));
-      await reopened.findByText("No available dates in this range.");
+      await reopened.findByText("No available dates in this range");
       expect(reopened.router.state.location.search).toEqual({
         role: "author",
       });
@@ -678,7 +683,7 @@ describe("the registered user route's activity dates", () => {
   it("loads the numeric subject in the viewer's cache and ignores URL timezone", async () => {
     const client = clientWith(alice);
     const view = renderAt(`/users/alice${address}&tz=Pacific/Honolulu`, client);
-    await view.findByText("No active cards on Mar 4.");
+    await view.findByText("No active cards on Mar 4");
     expect(api.getUserActivityCalendar).toHaveBeenCalledWith(7, {
       from: "2025-09-22",
       to: "2026-09-20",
@@ -714,7 +719,7 @@ describe("the registered user route's activity dates", () => {
       tz: "Pacific/Honolulu",
     });
     fireEvent.click(view.getByRole("button", { name: /^Mar 5:/ }));
-    await view.findByText("No active cards on Mar 5.");
+    await view.findByText("No active cards on Mar 5");
     expect(view.router.state.location.search).toEqual({
       ...search,
       activity_day: "2026-03-05",
@@ -731,27 +736,27 @@ describe("the registered user route's activity dates", () => {
 
   it("keeps role and state across day selections and history", async () => {
     const view = renderAt(`/users/alice${address}`, clientWith(alice));
-    await view.findByText("No active cards on Mar 4.");
+    await view.findByText("No active cards on Mar 4");
     fireEvent.click(view.getByRole("button", { name: /^Mar 5:/ }));
-    await view.findByText("No active cards on Mar 5.");
+    await view.findByText("No active cards on Mar 5");
     expect(view.router.state.location.search).toEqual({
       ...search,
       activity_day: "2026-03-05",
     });
     fireEvent.click(view.getByRole("button", { name: /^Mar 6:/ }));
-    await view.findByText("No active cards on Mar 6.");
+    await view.findByText("No active cards on Mar 6");
     expect(view.router.history.canGoBack()).toBe(true);
     act(() => view.router.history.back());
-    await view.findByText("No active cards on Mar 5.");
+    await view.findByText("No active cards on Mar 5");
     expect(view.router.state.location.search).toEqual({
       ...search,
       activity_day: "2026-03-05",
     });
     act(() => view.router.history.back());
-    await view.findByText("No active cards on Mar 4.");
+    await view.findByText("No active cards on Mar 4");
     expect(view.router.state.location.search).toEqual(search);
     act(() => view.router.history.forward());
-    await view.findByText("No active cards on Mar 5.");
+    await view.findByText("No active cards on Mar 5");
     expect(view.router.state.location.search).toEqual({
       ...search,
       activity_day: "2026-03-05",
@@ -760,7 +765,7 @@ describe("the registered user route's activity dates", () => {
 
   it("puts the day's cards where the cards and their filters were, until the selection is cleared", async () => {
     const view = renderAt(`/users/alice${address}`, clientWith(alice));
-    await view.findByText("No active cards on Mar 4.");
+    await view.findByText("No active cards on Mar 4");
     // Filters with nothing on screen to filter: the list they govern is the
     // one the day replaced.
     expect(view.queryByRole("group", { name: "Involvement" })).toBeNull();
@@ -776,12 +781,12 @@ describe("the registered user route's activity dates", () => {
     expect(
       await view.findByRole("heading", { name: "Their cards" }),
     ).toBeTruthy();
-    expect(view.queryByText("No active cards on Mar 4.")).toBeNull();
+    expect(view.queryByText("No active cards on Mar 4")).toBeNull();
     // Back is what undoes the clearing: it was the reader's own selection,
     // not a default chosen for them.
     expect(view.router.history.canGoBack()).toBe(true);
     act(() => view.router.history.back());
-    await view.findByText("No active cards on Mar 4.");
+    await view.findByText("No active cards on Mar 4");
     expect(view.router.state.location.search).toEqual(search);
     expect(view.queryByRole("group", { name: "Involvement" })).toBeNull();
   });
@@ -825,7 +830,7 @@ describe("the registered user route's activity dates", () => {
 
   it("replaces a numeric address with the complete date and filter search", async () => {
     const view = renderAt(`/users/7${address}`, clientWithId(alice, 7));
-    await view.findByText("No active cards on Mar 4.");
+    await view.findByText("No active cards on Mar 4");
     expect(view.router.state.location.pathname).toBe("/users/alice");
     expect(view.router.state.location.search).toEqual(search);
     expect(view.router.history.canGoBack()).toBe(false);
@@ -867,7 +872,7 @@ describe("the registered user route's activity dates", () => {
       // Either way the rejected day is cleared rather than replaced, so no
       // card list is rendered and no day sits in the URL.
       if (availability === "all unavailable") {
-        await view.findByText("No available dates in this range.");
+        await view.findByText("No available dates in this range");
       }
       await waitFor(() => {
         expect(
@@ -913,7 +918,7 @@ describe("the registered user route's activity dates", () => {
       "/users/alice?role=assignee&state=closed",
       clientWith(alice),
     );
-    await view.findByText("No available dates in this range.");
+    await view.findByText("No available dates in this range");
     expect(view.router.state.location.search).toEqual({
       role: "assignee",
       state: "closed",
@@ -973,7 +978,7 @@ describe("the registered user route's activity dates", () => {
         expect(view.router.state.location.search).toEqual(search),
       );
       await act(async () => refresh.resolve(calendar));
-      await view.findByText("No active cards on Mar 4.");
+      await view.findByText("No active cards on Mar 4");
       await settle();
       expect(view.router.state.location.search).toEqual(search);
       expect(notify).toHaveBeenCalledExactlyOnceWith(

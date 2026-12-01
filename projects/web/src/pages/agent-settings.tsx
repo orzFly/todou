@@ -24,7 +24,7 @@ import {
 } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import type { Agent, AgentUpdateInput } from "@todou/shared";
-import { ArrowLeftIcon, KeyRoundIcon, PowerIcon } from "lucide-react";
+import { ArrowLeftIcon, BotIcon, KeyRoundIcon, PowerIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { agentsQuery, api, myTokensQuery } from "@/api/queries.ts";
@@ -65,7 +65,10 @@ export function AgentSettings({ login }: { login: string }) {
     return (
       <div className="space-y-4">
         <BackToAgents deactivated={false} />
-        <EmptyState title={`You have no agent called @${login}`} />
+        <EmptyState
+          icon={BotIcon}
+          title={`You have no agent called @${login}`}
+        />
       </div>
     );
   }

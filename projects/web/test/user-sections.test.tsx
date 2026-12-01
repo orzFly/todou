@@ -775,10 +775,17 @@ describe("User profile section failures (T-420)", () => {
     const memberships = within(
       view.getByRole("region", { name: "Their projects" }) as HTMLElement,
     );
-    expect(await cards.findByText("No cards you can see 🥔")).toBeTruthy();
-    expect(
-      await memberships.findByText("No projects you are both in 🥔"),
-    ).toBeTruthy();
+    for (const title of [
+      await cards.findByText("No cards you can see"),
+      await memberships.findByText("No projects you are both in"),
+    ]) {
+      const state = title.closest("[data-slot=empty-state]");
+      expect(state?.getAttribute("data-orientation")).toBe("horizontal");
+      expect(state?.firstElementChild?.tagName.toLowerCase()).toBe("svg");
+      expect(
+        title.closest("[role=region]")?.querySelector(".border-dashed"),
+      ).toBe(null);
+    }
     await waitFor(() => expect(client.isFetching()).toBe(0));
 
     const cardsKey = userIssuesQuery({
@@ -794,10 +801,8 @@ describe("User profile section failures (T-420)", () => {
       ]);
     });
 
-    expect(cards.getByText("No cards you can see 🥔")).toBeTruthy();
-    expect(
-      memberships.getByText("No projects you are both in 🥔"),
-    ).toBeTruthy();
+    expect(cards.getByText("No cards you can see")).toBeTruthy();
+    expect(memberships.getByText("No projects you are both in")).toBeTruthy();
     expect((await cards.findByText(/Couldn't refresh these cards/)).title).toBe(
       "empty cards 500",
     );

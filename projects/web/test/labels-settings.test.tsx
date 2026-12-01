@@ -8,6 +8,7 @@ import {
 } from "../src/api/queries.ts";
 import { labelColorFor } from "../src/lib/labels.ts";
 import { LabelsSection } from "../src/pages/project-settings.tsx";
+import { hasEmptyStateIcon } from "./empty-state.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
 const LABELS: Label[] = [
@@ -49,9 +50,12 @@ async function pickColor(trigger: string, color: string) {
   fireEvent.click(await screen.findByRole("button", { name: color }));
 }
 
-async function renderSection(viewerRole: Project["viewer_role"] = "writer") {
+async function renderSection(
+  viewerRole: Project["viewer_role"] = "writer",
+  labels = LABELS,
+) {
   const client = testQueryClient();
-  client.setQueryData(labelsQuery("todou").queryKey, LABELS);
+  client.setQueryData(labelsQuery("todou").queryKey, labels);
   client.setQueryData(labelUsageQuery("todou").queryKey, USAGE);
   client.setQueryData(projectQuery("todou").queryKey, {
     viewer_role: viewerRole,
@@ -66,6 +70,12 @@ afterEach(() => {
 });
 
 describe("Labels settings (T-713)", () => {
+  it("says so when the project has no labels", async () => {
+    stubFetch();
+    await renderSection("writer", []);
+    expect(hasEmptyStateIcon(screen.getByText("No labels yet"))).toBe(true);
+  });
+
   it("saves a rename and a recolour as one PATCH with the trimmed name", async () => {
     const calls = stubFetch();
     await renderSection();

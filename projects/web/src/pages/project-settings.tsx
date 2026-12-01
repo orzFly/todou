@@ -37,7 +37,13 @@ import {
   roleRankOf,
   type TodouError,
 } from "@todou/shared";
-import { ChevronDownIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import {
+  ChevronDownIcon,
+  HashIcon,
+  PlusIcon,
+  TagIcon,
+  Trash2Icon,
+} from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -604,7 +610,11 @@ export function ReferencesSection({ slug }: { slug: string }) {
       </Group>
       <Group title="Autolinks">
         {autolinks.length === 0 ? (
-          <EmptyState title="No autolinks yet" orientation="horizontal" />
+          <EmptyState
+            icon={HashIcon}
+            title="No autolinks yet"
+            orientation="horizontal"
+          />
         ) : (
           <List purpose="collection" framed className="max-w-2xl">
             <ul>
@@ -1430,7 +1440,7 @@ export function LabelsSection({ slug }: { slug: string }) {
         )}
       </div>
       {labels.data.length === 0 && open !== "new" ? (
-        <EmptyState title="No labels yet" />
+        <EmptyState icon={TagIcon} title="No labels yet" />
       ) : (
         <List purpose="collection" framed className="@container">
           <ul>

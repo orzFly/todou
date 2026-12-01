@@ -19,6 +19,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { agentMembershipsQuery, agentsQuery, api } from "../src/api/queries.ts";
 import { AgentProjectsSection } from "../src/components/shared/agent-projects.tsx";
 import { AgentsSettingsPage } from "../src/pages/agents-settings.tsx";
+import { hasEmptyStateIcon } from "./empty-state.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 import { expectVisible } from "./visibility.ts";
 
@@ -570,7 +571,7 @@ describe("agent projects column (T-227)", () => {
       expect(
         dialog.getByText(`membership access refused (${status})`),
       ).toBeTruthy();
-      expect(dialog.queryByText("Not a member of any project yet.")).toBeNull();
+      expect(dialog.queryByText("Not a member of any project yet")).toBeNull();
       expect(table.queryByRole("status")).toBeNull();
     },
   );
@@ -643,7 +644,13 @@ describe("agent projects column (T-227)", () => {
       expect(memberships.mock.calls.length).toBeGreaterThanOrEqual(3),
     );
     // Recovered: the dialog's own empty-membership state.
-    await dialog.findByText("Not a member of any project yet.");
+    const empty = await dialog.findByText("Not a member of any project yet");
+    expect(hasEmptyStateIcon(empty)).toBe(true);
+    expect(
+      empty
+        .closest("[data-slot=empty-state]")
+        ?.getAttribute("data-orientation"),
+    ).toBe("horizontal");
     expect(dialog.queryByText("upstream is down")).toBeNull();
   });
 

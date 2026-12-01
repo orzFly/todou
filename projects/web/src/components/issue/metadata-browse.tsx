@@ -1,6 +1,7 @@
 import { Badge } from "@orz/ui/components/badge";
 import { Button } from "@orz/ui/components/button";
 import { ConfirmDialog } from "@orz/ui/components/confirm-dialog";
+import { EmptyState } from "@orz/ui/components/empty-state";
 import { Timestamp } from "@orz/ui/components/timestamp";
 import { useMediaQuery } from "@orz/ui/hooks/use-media-query";
 import type { IssueMetadataEntry } from "@todou/shared";
@@ -153,9 +154,10 @@ export function MetadataBrowse({
 
       {groups.length === 0 &&
         (failure ?? (
-          <p className="text-sm text-muted-foreground">
-            Nothing has been written on this card.
-          </p>
+          <EmptyState
+            icon={PencilIcon}
+            title="Nothing has been written on this card"
+          />
         ))}
 
       {canWrite && (

@@ -1,9 +1,11 @@
 import { cn } from "@orz/ui";
+import { EmptyState } from "@orz/ui/components/empty-state";
 import { LoadFailure } from "@orz/ui/components/load-failure";
 import { LoadMoreFooter } from "@orz/ui/components/load-more";
 import { Skeleton } from "@orz/ui/components/skeleton";
 import { TimestampProvider } from "@orz/ui/components/timestamp";
 import type { ActivitySelection } from "@todou/shared";
+import { ListTodoIcon } from "lucide-react";
 import { useRef } from "react";
 import {
   IssueRow,
@@ -134,9 +136,12 @@ export function ActivityCardList({
           </GroupHeader>
           {selection.items.length === 0 ? (
             !busy && (
-              <p className="px-3.5 py-2.5 text-sm text-muted-foreground">
-                No active cards on {activityDateLabel(selection.date, today)}.
-              </p>
+              <EmptyState
+                orientation="horizontal"
+                icon={ListTodoIcon}
+                title={`No active cards on ${activityDateLabel(selection.date, today)}`}
+                className="px-3.5 py-2.5"
+              />
             )
           ) : (
             <TimestampProvider timeZone={timezone}>
