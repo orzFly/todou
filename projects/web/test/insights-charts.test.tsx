@@ -27,6 +27,8 @@ import {
   PLOT_LEFT,
   PLOT_RIGHT,
   PLOT_TOP,
+  readoutPlacement,
+  readoutText,
   stepPath,
   timeScale,
   timeTickCount,
@@ -37,6 +39,8 @@ import type {
   InsightsLink,
   TimeSpan,
 } from "../src/lib/insights-selection.ts";
+import { InsightsResults } from "../src/pages/insights.tsx";
+import { readoutRows } from "./insights-readout.ts";
 
 // The burn chart has one axis, spanning the whole plot rectangle.
 const burnScale = (max: number) => countScale(max, PLOT_TOP, PLOT_BOTTOM);
@@ -289,7 +293,7 @@ describe("insights charts", () => {
       ["completed-point", "1", "8"],
     ]);
     fireEvent.focus(getByRole("group", { name: "Burn chart selection" }));
-    expect(getByRole("tooltip").lastElementChild?.textContent).toBe(
+    expect(readoutRows(getByRole("tooltip"))).toBe(
       "Scope: 30 · Completed: 8 · Remaining: 22",
     );
   });
@@ -339,9 +343,24 @@ describe("insights charts", () => {
         onSelect={vi.fn()}
       />,
     );
-    expect(getByRole("tooltip").firstElementChild?.textContent).toBe(
-      formatTimestampRange(bucket.start, bucket.end, "datetime", options),
+    const range = formatTimestampRange(
+      bucket.start,
+      bucket.end,
+      "datetime",
+      options,
     );
+    expect(getByRole("tooltip").firstElementChild?.textContent).toBe(range);
+    // Each end wraps whole, so a time never parts from its AM or PM.
+    const dash = range.indexOf("–");
+    expect(dash).toBeGreaterThan(0);
+    expect(
+      [...(getByRole("tooltip").firstElementChild?.children ?? [])].map(
+        (end) => [end.className, end.textContent],
+      ),
+    ).toEqual([
+      ["inline-block", range.slice(0, dash + 1)],
+      ["inline-block", range.slice(dash + 1).trimStart()],
+    ]);
   });
 
   it("frames each chart as an orz card named by its title", () => {
@@ -596,8 +615,8 @@ describe("insights charts", () => {
     fireEvent.focus(
       getByRole("group", { name: "Status flow chart selection" }),
     );
-    expect(getByRole("tooltip").lastElementChild?.textContent).toBe(
-      "Review: 7 · Archived open: 3",
+    expect(readoutRows(getByRole("tooltip"))).toBe(
+      "Review: 7 · Archived open: 3 · Open: 10",
     );
     const scale = countScale(10, PLOT_TOP, PLOT_BOTTOM);
     const x = timeScale(data.buckets);
@@ -632,7 +651,7 @@ describe("insights charts", () => {
     expectSelection(0);
     fireEvent.keyDown(burn, { key: "ArrowRight" });
     expectSelection(1);
-    expect(within(burn).getByRole("tooltip").textContent).toContain(
+    expect(readoutRows(within(burn).getByRole("tooltip"))).toBe(
       "Scope: 30 · Completed: 8 · Remaining: 22",
     );
     fireEvent.keyDown(status, { key: "End" });
@@ -1011,7 +1030,7 @@ describe("insights charts", () => {
       container.querySelector('[data-series$="-point"][data-bucket-index="1"]'),
     ).toBeNull();
     fireEvent.focus(getByRole("group", { name: "Burn chart selection" }));
-    expect(getByRole("tooltip").lastElementChild?.textContent).toBe(
+    expect(readoutRows(getByRole("tooltip"))).toBe(
       "Scope: 30 · Completed: — · Remaining: —",
     );
   });
@@ -1061,8 +1080,8 @@ describe("insights charts", () => {
         getByRole("group", { name: "Status flow chart selection" }),
         { key: "ArrowRight" },
       );
-      expect(getByRole("tooltip").lastElementChild?.textContent).toBe(
-        "Review: — · Archived open: —",
+      expect(readoutRows(getByRole("tooltip"))).toBe(
+        "Review: — · Archived open: — · Open: —",
       );
     },
   );
@@ -1090,7 +1109,7 @@ describe("insights charts", () => {
     );
     expect(getByRole("img", { name: "Burn chart" }).outerHTML).toBe(before);
     fireEvent.focus(getByRole("group", { name: "Burn chart selection" }));
-    expect(getByRole("tooltip").lastElementChild?.textContent).toBe(
+    expect(readoutRows(getByRole("tooltip"))).toBe(
       "Scope: 30 · Completed: 8 · Remaining: 22",
     );
   });
@@ -1406,6 +1425,237 @@ describe("insights charts", () => {
       }
     },
   );
+});
+
+describe("insights readout", () => {
+  const entry = (label: string, value: string) => ({
+    label,
+    value,
+    color: "currentColor",
+  });
+
+  it("writes each entry and then the total, one separator between two", () => {
+    expect(
+      readoutText({
+        entries: [
+          entry("Scope", "30"),
+          entry("Completed", "8"),
+          entry("Remaining", "22"),
+        ],
+      }),
+    ).toBe("Scope: 30 · Completed: 8 · Remaining: 22");
+    expect(
+      readoutText({
+        entries: [entry("Backlog", "6"), entry("Doing", "4")],
+        total: { label: "Open", value: "10" },
+      }),
+    ).toBe("Backlog: 6 · Doing: 4 · Open: 10");
+    expect(
+      readoutText({ entries: [], total: { label: "Open", value: "0" } }),
+    ).toBe("Open: 0");
+  });
+
+  // At 560 by 340 a pixel is a viewBox unit, so the interval reads as given.
+  const place = (
+    start: number,
+    end: number,
+    box: { width?: number; height?: number } = {},
+    size = { width: CHART_WIDTH, height: CHART_HEIGHT },
+  ) =>
+    readoutPlacement({
+      ...size,
+      boxWidth: box.width ?? 150,
+      boxHeight: box.height ?? 120,
+      start,
+      end,
+    });
+
+  it("puts the box beside the interval, on the side with more room", () => {
+    expect(place(100, 110)).toEqual({ left: 118, top: PLOT_TOP });
+    expect(place(400, 410)).toEqual({ left: 242, top: PLOT_TOP });
+  });
+
+  it("keeps the box inside the card when neither side has the room", () => {
+    expect(place(100, 110, { width: 600 }).left).toBe(0);
+    expect(place(0, 10, { width: 560 }).left).toBe(0);
+  });
+
+  it("lifts a box taller than the plot until its bottom meets the plot's", () => {
+    expect(place(100, 110, { height: 300 }).top).toBe(PLOT_BOTTOM - 300);
+    expect(place(100, 110, { height: 300 }).top).toBeLessThan(0);
+  });
+
+  it("draws each row's swatch as its legend entry draws it", () => {
+    const { getByRole } = render(<SharedSelection data={response()} />);
+    const swatches = (element: HTMLElement) =>
+      within(element)
+        .getAllByRole("listitem")
+        .map((row) => row.querySelector('[aria-hidden="true"]')?.outerHTML);
+    for (const title of ["Burn chart", "Status flow chart"]) {
+      const group = getByRole("group", { name: `${title} selection` });
+      fireEvent.focus(group);
+      const legend = swatches(getByRole("list", { name: `${title} legend` }));
+      const rows = swatches(within(group).getByRole("tooltip"));
+      // The status flow chart's last row is its total, which has no swatch.
+      expect(rows).toEqual(
+        title === "Burn chart" ? legend : [...legend, undefined],
+      );
+      fireEvent.blur(group);
+    }
+    fireEvent.focus(getByRole("group", { name: "Burn chart selection" }));
+    expect(
+      within(getByRole("tooltip")).getAllByRole("listitem")[2]?.innerHTML,
+    ).toContain("opacity: 0.35");
+  });
+
+  it("puts the box where readoutPlacement says, beside the interval it reads", () => {
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(150);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(120);
+    const data = response();
+    const x = timeScale(data.buckets);
+    const edges = (bucket: Bucket) => ({
+      start: x(Date.parse(bucket.start)),
+      end: x(Date.parse(bucket.end)),
+    });
+    const { getByRole } = render(<SharedSelection data={data} />);
+    layOut(getByRole("img", { name: "Burn chart" }));
+    const group = getByRole("group", { name: "Burn chart selection" });
+    const box = () => within(group).getByRole("tooltip");
+    fireEvent.focus(group);
+    const first = readoutPlacement({
+      width: CHART_WIDTH,
+      height: CHART_HEIGHT,
+      boxWidth: 150,
+      boxHeight: 120,
+      ...edges(data.buckets[0]!),
+    });
+    // The style keeps six decimals.
+    expect(Number.parseFloat(box().style.left)).toBeCloseTo(first.left, 5);
+    expect(box().style.top).toBe(`${first.top}px`);
+    fireEvent.keyDown(group, { key: "End" });
+    const last = edges(data.buckets.at(-1)!);
+    expect(Number.parseFloat(box().style.left) + 150).toBeLessThanOrEqual(
+      last.start,
+    );
+    expect(box().style.top).toBe(`${PLOT_TOP}px`);
+  });
+
+  it("scales the interval and the plot to the chart's drawn size", () => {
+    expect(
+      place(100, 110, { height: 140 }, { width: 280, height: 170 }),
+    ).toEqual({ left: 63, top: PLOT_BOTTOM / 2 - 140 });
+  });
+});
+
+// Both charts as the page lays them out, sharing a live link the way the page
+// does, so a pointer or a key on one reaches the other.
+describe("insights charts read together", () => {
+  function ReadTogether({ data }: { data: BurnResponse }) {
+    const [hover, setHover] = useState<InsightsHover | null>(null);
+    const [selection, setSelection] = useState<TimeSpan | null>(null);
+    return (
+      <InsightsResults
+        data={data}
+        range="30d"
+        link={{ hover, selection, onHover: setHover, onSelect: setSelection }}
+      />
+    );
+  }
+
+  function setUp() {
+    const data = response();
+    const view = render(<ReadTogether data={data} />);
+    const group = (title: string) =>
+      view.getByRole("group", { name: `${title} selection` });
+    for (const name of ["Burn chart", "Status flow chart"])
+      layOut(view.getByRole("img", { name }));
+    return {
+      ...view,
+      data,
+      burn: group("Burn chart"),
+      status: group("Status flow chart"),
+      x: timeScale(data.buckets),
+    };
+  }
+  const readout = (group: HTMLElement) => within(group).queryByRole("tooltip");
+  const span = (group: HTMLElement) =>
+    readout(group)?.firstElementChild?.textContent;
+  const dashed = (group: HTMLElement) =>
+    group.querySelector("line[stroke-dasharray]");
+
+  it("shows the interval under the pointer in both charts", () => {
+    const { burn, status, data, x } = setUp();
+    fireEvent.pointerMove(status, {
+      clientX: CLIENT_OFFSET + x(Date.parse(data.buckets[1]!.start)) + 1,
+    });
+    expect(readout(status)).not.toBeNull();
+    expect(readoutRows(readout(burn)!)).toBe(
+      "Scope: 30 · Completed: 8 · Remaining: 22",
+    );
+    expect(span(burn)).toBe(span(status));
+    // The other chart marks the pointer's instant, not the interval's middle.
+    expect(burn.querySelector('[data-hover="instant"]')).not.toBeNull();
+    expect(dashed(burn)).toBeNull();
+    fireEvent.pointerLeave(status);
+    expect(readout(status)).toBeNull();
+    expect(readout(burn)).toBeNull();
+  });
+
+  it("follows the keyboard in both charts, and Escape clears both", () => {
+    const { burn, status } = setUp();
+    fireEvent.focus(burn);
+    expect(readout(status)).not.toBeNull();
+    expect(dashed(status)).not.toBeNull();
+    const before = span(status);
+    fireEvent.keyDown(burn, { key: "ArrowLeft" });
+    expect(span(status)).not.toBe(before);
+    expect(span(status)).toBe(span(burn));
+    fireEvent.keyDown(burn, { key: "Escape" });
+    expect(readout(burn)).toBeNull();
+    expect(readout(status)).toBeNull();
+  });
+
+  it("shows no readout for a day pointed at on the calendar", () => {
+    const data = response();
+    const day = {
+      start: Date.parse(data.buckets[1]!.start),
+      end: Date.parse(data.buckets[1]!.end),
+    };
+    const { queryAllByRole } = render(
+      <InsightsResults
+        data={data}
+        range="30d"
+        link={linkOf({ hover: { at: day.start, span: day } })}
+      />,
+    );
+    expect(queryAllByRole("tooltip")).toHaveLength(0);
+  });
+
+  it("shows no readout once the charts come back from a range with no data", () => {
+    const { burn, data, rerender, queryAllByRole } = setUp();
+    fireEvent.focus(burn);
+    expect(queryAllByRole("tooltip")).toHaveLength(2);
+    rerender(<ReadTogether data={{ ...data, buckets: [] }} />);
+    rerender(<ReadTogether data={data} />);
+    expect(queryAllByRole("tooltip")).toHaveLength(0);
+  });
+
+  it("reports that it is no longer read when it goes away while read", () => {
+    const onInspectingChange = vi.fn();
+    const { getByRole, unmount } = render(
+      <BurnChart
+        range="30d"
+        data={response()}
+        selectedIndex={0}
+        onSelect={vi.fn()}
+        onInspectingChange={onInspectingChange}
+      />,
+    );
+    fireEvent.focus(getByRole("group", { name: "Burn chart selection" }));
+    expect(onInspectingChange).toHaveBeenLastCalledWith(true);
+    unmount();
+    expect(onInspectingChange).toHaveBeenLastCalledWith(false);
+  });
 });
 
 // The unit tests above hand each surface a link by hand. These drive a real

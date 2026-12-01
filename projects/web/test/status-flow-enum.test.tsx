@@ -5,6 +5,7 @@ import {
   StatusFlowChart,
   statusFlowBucketRead,
 } from "../src/components/insights/status-flow-chart.tsx";
+import { readoutRows } from "./insights-readout.ts";
 
 const exact = (value: number): Measure => ({ value, known: value, unknown: 0 });
 
@@ -173,8 +174,8 @@ describe("StatusFlowChart category wire values", () => {
       fireEvent.focus(
         view.getByRole("group", { name: "Status flow chart selection" }),
       );
-      expect(view.getByRole("tooltip").lastElementChild?.textContent).toBe(
-        "Review: 7 · Queued: 3",
+      expect(readoutRows(view.getByRole("tooltip"))).toBe(
+        "Review: 7 · Queued: 3 · Open: 10",
       );
     },
   );
@@ -202,7 +203,7 @@ describe("StatusFlowChart category wire values", () => {
     fireEvent.focus(
       view.getByRole("group", { name: "Status flow chart selection" }),
     );
-    expect(view.getByRole("tooltip").lastElementChild?.textContent).toBe("");
+    expect(readoutRows(view.getByRole("tooltip"))).toBe("Open: 0");
   });
 
   it.each(invalidCategories)(
@@ -226,7 +227,7 @@ describe("statusFlowBucketRead category wire values", () => {
   it("reads known open counts regardless of burn role and excludes closed counts", () => {
     const data = response();
     expect(statusFlowBucketRead(data.buckets[0]!, data.statuses)).toBe(
-      "Review: 7 · Queued: 3",
+      "Review: 7 · Queued: 3 · Open: 10",
     );
   });
 
@@ -237,11 +238,11 @@ describe("statusFlowBucketRead category wire values", () => {
       addFutureStatus(data, category);
       // Pass the unfiltered response: chart filtering must not hide a reader regression.
       expect(statusFlowBucketRead(data.buckets[0]!, data.statuses)).toBe(
-        "Review: 7 · Queued: 3",
+        "Review: 7 · Queued: 3 · Open: 10",
       );
       expect(
         statusFlowBucketRead(data.buckets[0]!, data.statuses.slice(2)),
-      ).toBe("");
+      ).toBe("Open: 0");
     },
   );
 

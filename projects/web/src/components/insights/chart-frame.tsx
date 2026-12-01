@@ -30,6 +30,10 @@ import { canvasMeasurer } from "@/lib/ref-text-metrics.ts";
 export interface InsightsSelectionProps {
   selectedIndex: number;
   onSelect: (index: number) => void;
+  /** The chart beside this one is being read, so this one shows its readout too. */
+  peerInspecting?: boolean;
+  /** Must keep its identity across renders: a new one reports again. */
+  onInspectingChange?: (inspecting: boolean) => void;
 }
 
 export interface InsightsBucketProps extends InsightsSelectionProps {
@@ -51,10 +55,39 @@ export interface ChartLegendEntry {
   opacity?: number;
 }
 
+export interface ReadoutEntry extends ChartLegendEntry {
+  value: string;
+}
+
+/** One interval as a chart reads it out: its series in legend order. */
+export interface ChartReadout {
+  entries: readonly ReadoutEntry[];
+  total?: { label: string; value: string };
+}
+
+export function readoutText(readout: ChartReadout): string {
+  return [...readout.entries, ...(readout.total ? [readout.total] : [])]
+    .map((entry) => `${entry.label}: ${entry.value}`)
+    .join(" · ");
+}
+
+export function LegendSwatch({ entry }: { entry: ChartLegendEntry }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "inline-block shrink-0",
+        entry.line ? "h-0.5 w-3" : "size-2 rounded-xs",
+      )}
+      style={{ backgroundColor: entry.color, opacity: entry.opacity }}
+    />
+  );
+}
+
 export interface ChartFrameProps extends InsightsBucketProps {
   title: string;
   legend: readonly ChartLegendEntry[];
-  bucketRead: (bucket: Bucket, index: number) => string;
+  readout: (bucket: Bucket) => ChartReadout;
   children: ReactNode;
 }
 
@@ -66,6 +99,88 @@ export const PLOT_LEFT = 43;
 export const PLOT_RIGHT = 531;
 export const PLOT_TOP = 30;
 export const PLOT_BOTTOM = 295;
+
+/**
+ * An interval's two ends, each kept whole when the line has to wrap. A
+ * reader's clock may put an ordinary space before AM or PM, and the box is
+ * narrower than most ranges, so the break would otherwise land wherever the
+ * width ran out -- "12:00" on one line and "PM" on the next.
+ */
+function SpanLine({ label }: { label: string }) {
+  const dash = label.indexOf("\u2013");
+  if (dash < 0) return label;
+  const head = label.slice(0, dash + 1);
+  const tail = label.slice(dash + 1);
+  const gap = tail.length - tail.trimStart().length;
+  return (
+    <>
+      <span className="inline-block">{head}</span>
+      {tail.slice(0, gap)}
+      <span className="inline-block">{tail.slice(gap)}</span>
+    </>
+  );
+}
+
+function ReadoutList({ readout }: { readout: ChartReadout }) {
+  return (
+    <ul className="mt-1 grid gap-0.5">
+      {readout.entries.map((entry) => (
+        <li key={entry.label} className="flex items-center gap-1.5">
+          <LegendSwatch entry={entry} />
+          <span>{entry.label}</span>
+          <span className="ml-auto pl-3 tabular-nums">{entry.value}</span>
+        </li>
+      ))}
+      {readout.total && (
+        <li className="mt-0.5 flex items-center border-t pt-1 font-medium">
+          <span>{readout.total.label}</span>
+          <span className="ml-auto pl-3 tabular-nums">
+            {readout.total.value}
+          </span>
+        </li>
+      )}
+    </ul>
+  );
+}
+
+const READOUT_GAP = 8;
+
+/**
+ * Where the readout goes, in pixels from the chart's top left: beside the
+ * interval it reads, on whichever side has more room, and level with the
+ * plot's top. `start` and `end` are the interval's edges in viewBox units.
+ * Only a card too narrow for the box on either side lets it cover the
+ * interval; a box taller than the plot rises over the legend instead of
+ * hanging over the time axis.
+ */
+export function readoutPlacement({
+  width,
+  height,
+  boxWidth,
+  boxHeight,
+  start,
+  end,
+}: {
+  width: number;
+  height: number;
+  boxWidth: number;
+  boxHeight: number;
+  start: number;
+  end: number;
+}): { left: number; top: number } {
+  const across = width / CHART_WIDTH;
+  const down = height / CHART_HEIGHT;
+  const from = start * across;
+  const to = end * across;
+  const beside =
+    width - to >= from ? to + READOUT_GAP : from - READOUT_GAP - boxWidth;
+  const plotTop = PLOT_TOP * down;
+  const plotBottom = PLOT_BOTTOM * down;
+  return {
+    left: Math.max(0, Math.min(beside, width - boxWidth)),
+    top: plotTop + boxHeight > plotBottom ? plotBottom - boxHeight : plotTop,
+  };
+}
 
 /**
  * A font size in viewBox units that renders at `pixelSize` once the chart is
@@ -298,18 +413,28 @@ export function ChartFrame({
   range,
   selectedIndex,
   onSelect,
+  peerInspecting,
+  onInspectingChange,
   link,
   className,
   title,
   legend,
-  bucketRead,
+  readout,
   children,
 }: ChartFrameProps) {
   const id = useId();
   const [inspecting, setInspecting] = useState(false);
+  // A layout effect, so the chart beside this one draws its readout in the same
+  // frame. Without the cleanup, a chart that goes away while being read would
+  // leave the one beside it showing a readout nothing is reading.
+  useLayoutEffect(() => {
+    onInspectingChange?.(inspecting);
+    return () => onInspectingChange?.(false);
+  }, [inspecting, onInspectingChange]);
   const dragFrom = useRef<{ clientX: number; at: number } | null>(null);
   const index = selectedBucketIndex(data.buckets.length, selectedIndex);
   const selected = data.buckets[index];
+  const reading = inspecting || peerInspecting === true;
   const x = timeScale(data.buckets);
   const start = Date.parse(data.buckets[0]?.start ?? "");
   const end = Date.parse(data.buckets.at(-1)?.end ?? "");
@@ -328,6 +453,26 @@ export function ChartFrame({
 
   const svgRef = useRef<SVGSVGElement>(null);
   const legendRef = useRef<HTMLUListElement>(null);
+  const readoutRef = useRef<HTMLDivElement>(null);
+  // Every render: the box's size follows its text and the chart's follows the
+  // card, so any render can move it. Set on the element before paint, so the
+  // box never shows where it last was; the markup's `style` leaves both alone.
+  useLayoutEffect(() => {
+    const box = readoutRef.current;
+    const svg = svgRef.current;
+    if (!box || !svg || !selected) return;
+    const bounds = svg.getBoundingClientRect();
+    const { left, top } = readoutPlacement({
+      width: bounds.width,
+      height: bounds.height,
+      boxWidth: box.offsetWidth,
+      boxHeight: box.offsetHeight,
+      start: x(Date.parse(selected.start)),
+      end: x(Date.parse(selected.end)),
+    });
+    box.style.left = `${left}px`;
+    box.style.top = `${top}px`;
+  });
   const [type, setType] = useState({ svgWidth: 0, pixelSize: 12 });
   useLayoutEffect(() => {
     const svg = svgRef.current;
@@ -449,15 +594,7 @@ export function ChartFrame({
         >
           {legend.map((entry) => (
             <li key={entry.label} className="flex items-center gap-1.5">
-              <span
-                aria-hidden="true"
-                className={
-                  entry.line
-                    ? "inline-block h-0.5 w-3"
-                    : "inline-block size-2 rounded-xs"
-                }
-                style={{ backgroundColor: entry.color, opacity: entry.opacity }}
-              />
+              <LegendSwatch entry={entry} />
               {entry.label}
             </li>
           ))}
@@ -618,7 +755,7 @@ export function ChartFrame({
               two instants, so the shared one wins and the tooltip carries the
               inspected bucket on its own. Keyboard inspection raises no linked
               hover, and keeps this line. */}
-            {selected && inspecting && hoverAt === null && (
+            {selected && reading && hoverAt === null && (
               <line
                 x1={bucketX(selected, x)}
                 x2={bucketX(selected, x)}
@@ -651,15 +788,16 @@ export function ChartFrame({
               </g>
             )}
           </svg>
-          {selected && inspecting && (
+          {selected && reading && (
             <div
+              ref={readoutRef}
               role="tooltip"
-              className="pointer-events-none absolute top-0 right-0 z-10 max-w-full rounded-overlay border bg-popover px-3 py-2 text-ui-sm text-popover-foreground shadow-overlay"
+              className="pointer-events-none absolute z-10 w-max max-w-44 rounded-overlay border bg-popover px-3 py-2 text-ui-sm text-popover-foreground shadow-overlay"
             >
               <div className="text-muted-foreground tabular-nums">
-                {bucketSpanLabel(selected, timeContext)}
+                <SpanLine label={bucketSpanLabel(selected, timeContext)} />
               </div>
-              <div className="mt-1">{bucketRead(selected, index)}</div>
+              <ReadoutList readout={readout(selected)} />
             </div>
           )}
         </fieldset>
@@ -674,7 +812,7 @@ export function ChartFrame({
           className="sr-only"
         >
           {selected
-            ? `${bucketSpanLabel(selected, timeContext)}; ${bucketRead(selected, index)}`
+            ? `${bucketSpanLabel(selected, timeContext)}; ${readoutText(readout(selected))}`
             : "No data"}
         </p>
       </CardContent>
