@@ -29,6 +29,20 @@ export class SpecReadError extends Error {
   }
 }
 
+/**
+ * The card a spec address names is not there for this reader. `status` is
+ * set so the global retry rule, which gives up on 4xx, gives up on this too.
+ */
+export class MissingIssueError extends Error {
+  readonly status = 404;
+
+  constructor(cause: TodouError) {
+    super(cause.message);
+    this.name = "MissingIssueError";
+    this.cause = cause;
+  }
+}
+
 async function readSpecFiles(
   slug: string,
   issueNumber: number,
@@ -51,17 +65,35 @@ async function readSpecFiles(
   }
 }
 
-/** Spec overview; resolves null (not an error) when the issue has no spec. */
+/**
+ * Spec overview; resolves null (not an error) when the issue has no spec,
+ * and rejects with `MissingIssueError` when there is no issue.
+ */
 export const specQuery = (slug: string, issueNumber: number) =>
   queryOptions({
     queryKey: ["spec", slug, issueNumber],
-    queryFn: async () => {
+    queryFn: async ({ client }) => {
       try {
         return await api.getSpec(slug, issueNumber);
       } catch (error) {
-        if (error instanceof TodouError && error.status === 404) return null;
+        if (!(error instanceof TodouError && error.status === 404)) throw error;
+      }
+      // `/spec` answers the same 404 for a card with no spec and for no card
+      // at all (T-876), so the card itself is asked. Through the cache: the
+      // title controller reads this card on the spec route already. No retry
+      // of its own, because a failure here fails this query, which retries.
+      try {
+        await client.fetchQuery({
+          ...issueQuery(slug, issueNumber),
+          retry: false,
+        });
+      } catch (error) {
+        if (error instanceof TodouError && error.status === 404) {
+          throw new MissingIssueError(error);
+        }
         throw error;
       }
+      return null;
     },
   });
 

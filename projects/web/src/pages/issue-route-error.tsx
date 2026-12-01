@@ -18,7 +18,7 @@ import {
 } from "react";
 import { api } from "@/api/queries.ts";
 import { useRefPrefix } from "@/api/references.ts";
-import { SpecReadError } from "@/api/spec.ts";
+import { MissingIssueError, SpecReadError } from "@/api/spec.ts";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
 import { isQuestionLandingHash } from "@/lib/question-landing.ts";
 import { parseTimelineAnchor } from "@/lib/timeline-anchors.ts";
@@ -142,6 +142,7 @@ function FollowMove({ error }: { error: MovedError }) {
  * old spec deep link used to reach the router's generic crash screen.
  */
 export function SpecRouteError({ error, reset }: ErrorComponentProps<Error>) {
+  if (error instanceof MissingIssueError) return <MissingIssue />;
   if (error instanceof MovedError) return <FollowMoveToSpec error={error} />;
   if (error instanceof GoneError) return <MovedAwayPage error={error} />;
   if (error instanceof SpecReadError) {

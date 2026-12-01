@@ -64,7 +64,7 @@ const SPEC: SpecInfo = {
 };
 
 const FILES = { version: 1, files: [{ path: "design.md", body: "Alpha.\n" }] };
-const REF_CONFIG = { format: { prefix: "T-", history: [] }, autolinks: [] };
+const REF_CONFIG = { format: { prefix: "T", history: [] }, autolinks: [] };
 
 /** Marks the router boundary above the project layer. */
 const ABOVE = "handled above the project layer";
@@ -110,7 +110,7 @@ const specServed = (slug: string, number: number): Record<string, Reply> => ({
     200,
     { current_version: 1, items: [] },
   ],
-  [`/api/projects/${slug}/reference-config`]: [200, REF_CONFIG],
+  [`/api/projects/${slug}/references/config`]: [200, REF_CONFIG],
   [`/api/projects/${slug}/members`]: [200, []],
   "/api/me": [200, { id: 1, login: "bot-one", name: "Bot One" }],
 });
@@ -325,5 +325,62 @@ describe("an old spec deep link (T-245)", () => {
 
     expect(await screen.findByText(ABOVE)).toBeTruthy();
     expect(screen.queryByText("Couldn't load this spec")).toBeNull();
+  });
+});
+
+describe("a spec address for a card that is not there (T-876)", () => {
+  const NO_SPEC = "This issue has no spec yet";
+  // `/spec` answers 404 for this as well as for a card without a spec, and
+  // `specServed` serves card 1 only, so everything about 99 is a 404.
+  const MISSING = "T-99 does not exist, or you do not have access to it";
+
+  it("answers as the card's own page does", async () => {
+    stubFetch(specServed("a", 1));
+    const router = renderAt("/projects/a/issues/99/spec");
+
+    expect(hasEmptyStateIcon(await screen.findByText(MISSING))).toBe(true);
+    const links = screen
+      .getAllByRole("link")
+      .filter((a) => /^(Issues|All projects)$/.test(a.textContent ?? ""));
+    expect(links.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
+      ["Issues", "/projects/a"],
+      ["All projects", "/projects"],
+    ]);
+    expect(screen.queryByText(NO_SPEC)).toBeNull();
+    expect(screen.queryByText(ABOVE)).toBeNull();
+    expect(router.state.location.pathname).toBe("/projects/a/issues/99/spec");
+  });
+
+  it("keeps the empty state for a card that is there without a spec", async () => {
+    stubFetch({
+      ...specServed("a", 1),
+      "/api/projects/a/issues/1/spec": NOT_FOUND,
+    });
+    renderAt("/projects/a/issues/1/spec");
+
+    expect(hasEmptyStateIcon(await screen.findByText(NO_SPEC))).toBe(true);
+    // Found rather than got: the ref reads `#1` until the project's reference
+    // config lands.
+    const back = await screen.findByRole("link", { name: "Back to T-1" });
+    expect(back.getAttribute("href")).toBe("/projects/a/issues/1");
+    expect(screen.queryByText(/does not exist/)).toBeNull();
+  });
+
+  it("sends a failed read of the card up to the router's own boundary", async () => {
+    stubFetch({
+      ...specServed("a", 1),
+      "/api/projects/a/issues/1/spec": NOT_FOUND,
+      "/api/projects/a/issues/1": [
+        500,
+        { error: { code: "internal", message: "x" } },
+      ],
+    });
+    renderAt("/projects/a/issues/1/spec");
+
+    // Without the card the page cannot tell which of its two answers is true,
+    // and guessing "no spec yet" is the guess this card was filed against.
+    expect(await screen.findByText(ABOVE)).toBeTruthy();
+    expect(screen.queryByText(NO_SPEC)).toBeNull();
+    expect(screen.queryByText(/does not exist/)).toBeNull();
   });
 });
