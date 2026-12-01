@@ -734,7 +734,7 @@ export function BodyBlock({
   const bodyRef = useRef<HTMLDivElement>(null);
   const quoteRef = useQuoteTarget(issue.body, bodyRef);
   const opened = useOpenedEvent(slug, issue.number);
-  const refCompletion = useRefCompletion(slug);
+  const refCompletion = useRefCompletion(slug, issue.number);
   const [uploading, setUploading] = useState(false);
   const staging = useStagedFiles();
   const queryClient = useQueryClient();

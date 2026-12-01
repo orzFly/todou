@@ -524,6 +524,52 @@ describe("refCompletionSource", () => {
   const labelsAt = async (client: QueryClient, doc: string) =>
     (await completeAt(client, "todou", doc))?.options.map((o) => o.label);
 
+  describe("the card the editor sits on (T-865)", () => {
+    // Recency order, as the completion page arrives: the card being worked
+    // on is the one most recently updated.
+    const PAGE = [item(13, "This card"), item(12, "Twelve"), item(130, "Far")];
+    const onCard = async (client: QueryClient, doc: string, current = 13) =>
+      (
+        await refCompletionSource(
+          "todou",
+          client,
+          current,
+        )(new CompletionContext(EditorState.create({ doc }), doc.length, false))
+      )?.options.map((o) => o.label);
+
+    it("is left out of its project's list, the rest in order", async () => {
+      const prefixed = seededClient({ prefix: "T", pages: { todou: PAGE } });
+      expect(await onCard(prefixed, "see T-")).toEqual(["T-12", "T-130"]);
+      const hashed = seededClient({ pages: { todou: PAGE } });
+      expect(await onCard(hashed, "see #")).toEqual(["#12", "#130"]);
+    });
+
+    it("leads once its number is typed in full, and only then", async () => {
+      const client = seededClient({ prefix: "T", pages: { todou: PAGE } });
+      expect(await onCard(client, "see T-13")).toEqual(["T-13", "T-130"]);
+      expect(await onCard(client, "see T-1")).toEqual(["T-12", "T-130"]);
+    });
+
+    it("is left out however this project is spelled, and no other's is", async () => {
+      const client = seededClient({
+        pages: { todou: PAGE, mirror: [item(13, "Theirs"), item(4, "Four")] },
+      });
+      expect(await onCard(client, "see todou#")).toEqual([
+        "todou#12",
+        "todou#130",
+      ]);
+      expect(await onCard(client, "see mirror#")).toEqual([
+        "mirror#13",
+        "mirror#4",
+      ]);
+    });
+
+    it("is offered as any card is where the editor sits on none", async () => {
+      const client = seededClient({ pages: { todou: PAGE } });
+      expect(await labelsAt(client, "see #")).toEqual(["#13", "#12", "#130"]);
+    });
+  });
+
   describe("the project level", () => {
     it("offers a project against a word that names no shape yet", async () => {
       const client = seededClient();

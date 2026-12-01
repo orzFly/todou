@@ -28,6 +28,7 @@ export type ComposerStaging = {
  */
 export function SpecComposer({
   slug,
+  issueNumber,
   staging,
   initialBody,
   body: ownedBody,
@@ -38,6 +39,8 @@ export function SpecComposer({
   onStage,
 }: {
   slug: string;
+  /** The card the spec belongs to. */
+  issueNumber: number;
   staging: ComposerStaging;
   /** Body to open with — the draft being edited (T-159). Read at mount. */
   initialBody?: string;
@@ -53,7 +56,7 @@ export function SpecComposer({
 }) {
   const [localBody, setLocalBody] = useState(initialBody ?? "");
   const body = ownedBody ?? localBody;
-  const refCompletion = useRefCompletion(slug);
+  const refCompletion = useRefCompletion(slug, issueNumber);
   const fileLevel = staging.lineStart === null;
   const lines = fileLevel
     ? "file comment"

@@ -228,7 +228,7 @@ function PlainCommentItem({
   const editor = useRef<MarkdownEditorHandle>(null);
   const [uploading, setUploading] = useState(false);
   const staging = useStagedFiles();
-  const refCompletion = useRefCompletion(slug);
+  const refCompletion = useRefCompletion(slug, issueNumber);
   const target: Target = { slug, issueNumber, commentId: comment.id };
   const mayHide = canHideComment(viewer) && !isHidden(comment);
   const mayEdit = canEditComment(viewer, comment.author.id);

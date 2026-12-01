@@ -611,7 +611,7 @@ export function Composer({
     () => [
       editorCompletion(
         [
-          refCompletionSource(slug, queryClient),
+          refCompletionSource(slug, queryClient, issueNumber),
           mentionCompletionSource(slug, queryClient),
           commandCompletion(() => registryRef.current),
         ],
@@ -619,7 +619,7 @@ export function Composer({
       ),
       commandMarks(() => registryRef.current),
     ],
-    [slug, queryClient],
+    [slug, queryClient, issueNumber],
   );
 
   const parsed = useMemo(

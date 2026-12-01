@@ -87,6 +87,7 @@ describe("SpecComposer editing an existing draft", () => {
     const view = renderWithProviders(
       <SpecComposer
         slug="p"
+        issueNumber={1}
         staging={STAGING}
         initialBody={DRAFT.body}
         editing
@@ -112,6 +113,7 @@ describe("SpecComposer editing an existing draft", () => {
     const view = renderWithProviders(
       <SpecComposer
         slug="p"
+        issueNumber={1}
         staging={STAGING}
         onCancel={() => {}}
         onStage={() => {}}
