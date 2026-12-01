@@ -51,6 +51,35 @@ export interface ChartLegendEntry {
   opacity?: number;
 }
 
+export interface ReadoutEntry extends ChartLegendEntry {
+  value: string;
+}
+
+/** One interval as a chart reads it out: its series in legend order. */
+export interface ChartReadout {
+  entries: readonly ReadoutEntry[];
+  total?: { label: string; value: string };
+}
+
+export function readoutText(readout: ChartReadout): string {
+  return [...readout.entries, ...(readout.total ? [readout.total] : [])]
+    .map((entry) => `${entry.label}: ${entry.value}`)
+    .join(" · ");
+}
+
+export function LegendSwatch({ entry }: { entry: ChartLegendEntry }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "inline-block shrink-0",
+        entry.line ? "h-0.5 w-3" : "size-2 rounded-xs",
+      )}
+      style={{ backgroundColor: entry.color, opacity: entry.opacity }}
+    />
+  );
+}
+
 export interface ChartFrameProps extends InsightsBucketProps {
   title: string;
   legend: readonly ChartLegendEntry[];
@@ -66,6 +95,45 @@ export const PLOT_LEFT = 43;
 export const PLOT_RIGHT = 531;
 export const PLOT_TOP = 30;
 export const PLOT_BOTTOM = 295;
+
+const READOUT_GAP = 8;
+
+/**
+ * Where the readout goes, in pixels from the chart's top left: beside the
+ * interval it reads, on whichever side has more room, and level with the
+ * plot's top. `start` and `end` are the interval's edges in viewBox units.
+ * Only a card too narrow for the box on either side lets it cover the
+ * interval; a box taller than the plot rises over the legend instead of
+ * hanging over the time axis.
+ */
+export function readoutPlacement({
+  width,
+  height,
+  boxWidth,
+  boxHeight,
+  start,
+  end,
+}: {
+  width: number;
+  height: number;
+  boxWidth: number;
+  boxHeight: number;
+  start: number;
+  end: number;
+}): { left: number; top: number } {
+  const across = width / CHART_WIDTH;
+  const down = height / CHART_HEIGHT;
+  const from = start * across;
+  const to = end * across;
+  const beside =
+    width - to >= from ? to + READOUT_GAP : from - READOUT_GAP - boxWidth;
+  const plotTop = PLOT_TOP * down;
+  const plotBottom = PLOT_BOTTOM * down;
+  return {
+    left: Math.max(0, Math.min(beside, width - boxWidth)),
+    top: plotTop + boxHeight > plotBottom ? plotBottom - boxHeight : plotTop,
+  };
+}
 
 /**
  * A font size in viewBox units that renders at `pixelSize` once the chart is
@@ -449,15 +517,7 @@ export function ChartFrame({
         >
           {legend.map((entry) => (
             <li key={entry.label} className="flex items-center gap-1.5">
-              <span
-                aria-hidden="true"
-                className={
-                  entry.line
-                    ? "inline-block h-0.5 w-3"
-                    : "inline-block size-2 rounded-xs"
-                }
-                style={{ backgroundColor: entry.color, opacity: entry.opacity }}
-              />
+              <LegendSwatch entry={entry} />
               {entry.label}
             </li>
           ))}

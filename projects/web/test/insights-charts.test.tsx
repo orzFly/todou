@@ -27,6 +27,8 @@ import {
   PLOT_LEFT,
   PLOT_RIGHT,
   PLOT_TOP,
+  readoutPlacement,
+  readoutText,
   stepPath,
   timeScale,
   timeTickCount,
@@ -1406,6 +1408,71 @@ describe("insights charts", () => {
       }
     },
   );
+});
+
+describe("insights readout", () => {
+  const entry = (label: string, value: string) => ({
+    label,
+    value,
+    color: "currentColor",
+  });
+
+  it("writes each entry and then the total, one separator between two", () => {
+    expect(
+      readoutText({
+        entries: [
+          entry("Scope", "30"),
+          entry("Completed", "8"),
+          entry("Remaining", "22"),
+        ],
+      }),
+    ).toBe("Scope: 30 · Completed: 8 · Remaining: 22");
+    expect(
+      readoutText({
+        entries: [entry("Backlog", "6"), entry("Doing", "4")],
+        total: { label: "Open", value: "10" },
+      }),
+    ).toBe("Backlog: 6 · Doing: 4 · Open: 10");
+    expect(
+      readoutText({ entries: [], total: { label: "Open", value: "0" } }),
+    ).toBe("Open: 0");
+  });
+
+  // At 560 by 340 a pixel is a viewBox unit, so the interval reads as given.
+  const place = (
+    start: number,
+    end: number,
+    box: { width?: number; height?: number } = {},
+    size = { width: CHART_WIDTH, height: CHART_HEIGHT },
+  ) =>
+    readoutPlacement({
+      ...size,
+      boxWidth: box.width ?? 150,
+      boxHeight: box.height ?? 120,
+      start,
+      end,
+    });
+
+  it("puts the box beside the interval, on the side with more room", () => {
+    expect(place(100, 110)).toEqual({ left: 118, top: PLOT_TOP });
+    expect(place(400, 410)).toEqual({ left: 242, top: PLOT_TOP });
+  });
+
+  it("keeps the box inside the card when neither side has the room", () => {
+    expect(place(100, 110, { width: 600 }).left).toBe(0);
+    expect(place(0, 10, { width: 560 }).left).toBe(0);
+  });
+
+  it("lifts a box taller than the plot until its bottom meets the plot's", () => {
+    expect(place(100, 110, { height: 300 }).top).toBe(PLOT_BOTTOM - 300);
+    expect(place(100, 110, { height: 300 }).top).toBeLessThan(0);
+  });
+
+  it("scales the interval and the plot to the chart's drawn size", () => {
+    expect(
+      place(100, 110, { height: 140 }, { width: 280, height: 170 }),
+    ).toEqual({ left: 63, top: PLOT_BOTTOM / 2 - 140 });
+  });
 });
 
 // The unit tests above hand each surface a link by hand. These drive a real
