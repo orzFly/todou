@@ -599,7 +599,7 @@ describe("insights charts", () => {
       getByRole("group", { name: "Status flow chart selection" }),
     );
     expect(getByRole("tooltip").lastElementChild?.textContent).toBe(
-      "Review: 7 · Archived open: 3",
+      "Review: 7 · Archived open: 3 · Open: 10",
     );
     const scale = countScale(10, PLOT_TOP, PLOT_BOTTOM);
     const x = timeScale(data.buckets);
@@ -1064,7 +1064,7 @@ describe("insights charts", () => {
         { key: "ArrowRight" },
       );
       expect(getByRole("tooltip").lastElementChild?.textContent).toBe(
-        "Review: — · Archived open: —",
+        "Review: — · Archived open: — · Open: —",
       );
     },
   );

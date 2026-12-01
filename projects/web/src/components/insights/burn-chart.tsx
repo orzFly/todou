@@ -3,6 +3,7 @@ import {
   bandPath,
   bucketX,
   ChartFrame,
+  type ChartReadout,
   ChartYAxis,
   chartValue,
   countScale,
@@ -18,11 +19,14 @@ const COMPLETED = "var(--chart-2)";
 const REMAINING = "var(--chart-1)";
 const REMAINING_OPACITY = 0.35;
 
-const legend = [
-  { label: "Scope", color: SCOPE, line: true },
-  { label: "Completed", color: COMPLETED, line: true },
-  { label: "Remaining", color: REMAINING, opacity: REMAINING_OPACITY },
-];
+const SCOPE_ENTRY = { label: "Scope", color: SCOPE, line: true };
+const COMPLETED_ENTRY = { label: "Completed", color: COMPLETED, line: true };
+const REMAINING_ENTRY = {
+  label: "Remaining",
+  color: REMAINING,
+  opacity: REMAINING_OPACITY,
+};
+const legend = [SCOPE_ENTRY, COMPLETED_ENTRY, REMAINING_ENTRY];
 
 // The three are one snapshot: completed is what scope holds beyond remaining,
 // so without both there is nothing to place on the axis at all.
@@ -36,9 +40,18 @@ function burnValues(
     : { scope, completed: scope - remaining };
 }
 
-export function burnBucketRead(bucket: Bucket): string {
+function burnReadout(bucket: Bucket): ChartReadout {
   const values = burnValues(bucket);
-  return `Scope: ${chartValue(bucket.stock?.scope)} · Completed: ${values ? values.completed : "—"} · Remaining: ${chartValue(bucket.stock?.remaining)}`;
+  return {
+    entries: [
+      { ...SCOPE_ENTRY, value: chartValue(bucket.stock?.scope) },
+      {
+        ...COMPLETED_ENTRY,
+        value: values ? String(values.completed) : "—",
+      },
+      { ...REMAINING_ENTRY, value: chartValue(bucket.stock?.remaining) },
+    ],
+  };
 }
 
 export function BurnChart(props: InsightsBucketProps) {
@@ -62,7 +75,7 @@ export function BurnChart(props: InsightsBucketProps) {
       {...props}
       title="Burn chart"
       legend={legend}
-      bucketRead={burnBucketRead}
+      readout={burnReadout}
     >
       <ChartYAxis scale={scale} top={PLOT_TOP} />
       <path

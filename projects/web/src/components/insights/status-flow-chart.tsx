@@ -2,43 +2,68 @@ import { type Bucket, enumValue, type RoleEntry } from "@todou/shared";
 import {
   bandPath,
   ChartFrame,
+  type ChartLegendEntry,
+  type ChartReadout,
   ChartYAxis,
   countScale,
   type InsightsBucketProps,
   PLOT_BOTTOM,
   PLOT_TOP,
+  readoutText,
   timeScale,
 } from "./chart-frame.tsx";
+
+function isOpen(status: RoleEntry): boolean {
+  return enumValue(status.category, "status category") === "open";
+}
+
+function statusFlowLegend(open: readonly RoleEntry[]): ChartLegendEntry[] {
+  return open.map((status) => ({ label: status.name, color: status.color }));
+}
+
+// An unknown card could sit in any status, so one of them leaves every count,
+// and the total, unknown.
+function statusFlowReadout(
+  bucket: Bucket,
+  open: readonly RoleEntry[],
+): ChartReadout {
+  const stock =
+    !bucket.stock ||
+    bucket.stock.open_total.value === null ||
+    bucket.stock.unknown_cards > 0
+      ? null
+      : bucket.stock;
+  const counts = open.map(
+    (status) =>
+      stock?.by_status.find((entry) => entry.status_id === status.status_id)
+        ?.count ?? 0,
+  );
+  return {
+    entries: statusFlowLegend(open).map((entry, index) => ({
+      ...entry,
+      value: stock ? String(counts[index]) : "—",
+    })),
+    total: {
+      label: "Open",
+      value: stock
+        ? String(counts.reduce((sum, count) => sum + count, 0))
+        : "—",
+    },
+  };
+}
 
 export function statusFlowBucketRead(
   bucket: Bucket,
   statuses: readonly RoleEntry[],
 ): string {
-  return statuses
-    .filter(
-      (status) => enumValue(status.category, "status category") === "open",
-    )
-    .map((status) => {
-      const value =
-        !bucket.stock ||
-        bucket.stock.open_total.value === null ||
-        bucket.stock.unknown_cards > 0
-          ? "—"
-          : (bucket.stock.by_status.find(
-              (entry) => entry.status_id === status.status_id,
-            )?.count ?? 0);
-      return `${status.name}: ${value}`;
-    })
-    .join(" · ");
+  return readoutText(statusFlowReadout(bucket, statuses.filter(isOpen)));
 }
 
 export function StatusFlowChart(props: InsightsBucketProps) {
   const { buckets, statuses } = props.data;
   // Actual status category defines this chart independently of configured burn roles.
   const open = statuses
-    .filter(
-      (status) => enumValue(status.category, "status category") === "open",
-    )
+    .filter(isOpen)
     .sort((a, b) => a.position - b.position || a.status_id - b.status_id);
   const counts = buckets.map((bucket) => {
     if (
@@ -70,11 +95,8 @@ export function StatusFlowChart(props: InsightsBucketProps) {
     <ChartFrame
       {...props}
       title="Status flow chart"
-      legend={open.map((status) => ({
-        label: status.name,
-        color: status.color,
-      }))}
-      bucketRead={(bucket) => statusFlowBucketRead(bucket, open)}
+      legend={statusFlowLegend(open)}
+      readout={(bucket) => statusFlowReadout(bucket, open)}
     >
       <ChartYAxis scale={scale} label="Open" top={PLOT_TOP} />
       {open.map((status, statusIndex) => {

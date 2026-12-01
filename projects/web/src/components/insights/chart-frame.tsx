@@ -83,7 +83,7 @@ export function LegendSwatch({ entry }: { entry: ChartLegendEntry }) {
 export interface ChartFrameProps extends InsightsBucketProps {
   title: string;
   legend: readonly ChartLegendEntry[];
-  bucketRead: (bucket: Bucket, index: number) => string;
+  readout: (bucket: Bucket) => ChartReadout;
   children: ReactNode;
 }
 
@@ -370,7 +370,7 @@ export function ChartFrame({
   className,
   title,
   legend,
-  bucketRead,
+  readout,
   children,
 }: ChartFrameProps) {
   const id = useId();
@@ -719,7 +719,7 @@ export function ChartFrame({
               <div className="text-muted-foreground tabular-nums">
                 {bucketSpanLabel(selected, timeContext)}
               </div>
-              <div className="mt-1">{bucketRead(selected, index)}</div>
+              <div className="mt-1">{readoutText(readout(selected))}</div>
             </div>
           )}
         </fieldset>
@@ -734,7 +734,7 @@ export function ChartFrame({
           className="sr-only"
         >
           {selected
-            ? `${bucketSpanLabel(selected, timeContext)}; ${bucketRead(selected, index)}`
+            ? `${bucketSpanLabel(selected, timeContext)}; ${readoutText(readout(selected))}`
             : "No data"}
         </p>
       </CardContent>
