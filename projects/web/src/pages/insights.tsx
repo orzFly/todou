@@ -22,7 +22,7 @@ import {
   type Grain as GrainValue,
 } from "@todou/shared";
 import { ChartLineIcon } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { insightsBurnQuery, insightsSettingsQuery } from "@/api/insights.ts";
 import { meQuery, projectQuery } from "@/api/queries.ts";
@@ -507,6 +507,22 @@ export function InsightsResults({
   }
   const selectedIndex =
     selection.data === data ? selection.index : data.buckets.length - 1;
+  // Which chart is being read, so the other shows the same readout beside it.
+  const [inspecting, setInspecting] = useState({ burn: false, status: false });
+  const reportBurn = useCallback(
+    (burn: boolean) =>
+      setInspecting((current) =>
+        current.burn === burn ? current : { ...current, burn },
+      ),
+    [],
+  );
+  const reportStatus = useCallback(
+    (status: boolean) =>
+      setInspecting((current) =>
+        current.status === status ? current : { ...current, status },
+      ),
+    [],
+  );
   const props = {
     data,
     range,
@@ -543,8 +559,16 @@ export function InsightsResults({
   }
   return (
     <>
-      <BurnChart {...props} />
-      <StatusFlowChart {...props} />
+      <BurnChart
+        {...props}
+        peerInspecting={inspecting.status}
+        onInspectingChange={reportBurn}
+      />
+      <StatusFlowChart
+        {...props}
+        peerInspecting={inspecting.burn}
+        onInspectingChange={reportStatus}
+      />
     </>
   );
 }

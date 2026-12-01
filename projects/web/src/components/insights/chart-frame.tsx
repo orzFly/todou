@@ -30,6 +30,10 @@ import { canvasMeasurer } from "@/lib/ref-text-metrics.ts";
 export interface InsightsSelectionProps {
   selectedIndex: number;
   onSelect: (index: number) => void;
+  /** The chart beside this one is being read, so this one shows its readout too. */
+  peerInspecting?: boolean;
+  /** Must keep its identity across renders: a new one reports again. */
+  onInspectingChange?: (inspecting: boolean) => void;
 }
 
 export interface InsightsBucketProps extends InsightsSelectionProps {
@@ -388,6 +392,8 @@ export function ChartFrame({
   range,
   selectedIndex,
   onSelect,
+  peerInspecting,
+  onInspectingChange,
   link,
   className,
   title,
@@ -397,9 +403,17 @@ export function ChartFrame({
 }: ChartFrameProps) {
   const id = useId();
   const [inspecting, setInspecting] = useState(false);
+  // A layout effect, so the chart beside this one draws its readout in the same
+  // frame. Without the cleanup, a chart that goes away while being read would
+  // leave the one beside it showing a readout nothing is reading.
+  useLayoutEffect(() => {
+    onInspectingChange?.(inspecting);
+    return () => onInspectingChange?.(false);
+  }, [inspecting, onInspectingChange]);
   const dragFrom = useRef<{ clientX: number; at: number } | null>(null);
   const index = selectedBucketIndex(data.buckets.length, selectedIndex);
   const selected = data.buckets[index];
+  const reading = inspecting || peerInspecting === true;
   const x = timeScale(data.buckets);
   const start = Date.parse(data.buckets[0]?.start ?? "");
   const end = Date.parse(data.buckets.at(-1)?.end ?? "");
@@ -720,7 +734,7 @@ export function ChartFrame({
               two instants, so the shared one wins and the tooltip carries the
               inspected bucket on its own. Keyboard inspection raises no linked
               hover, and keeps this line. */}
-            {selected && inspecting && hoverAt === null && (
+            {selected && reading && hoverAt === null && (
               <line
                 x1={bucketX(selected, x)}
                 x2={bucketX(selected, x)}
@@ -753,7 +767,7 @@ export function ChartFrame({
               </g>
             )}
           </svg>
-          {selected && inspecting && (
+          {selected && reading && (
             <div
               ref={readoutRef}
               role="tooltip"
