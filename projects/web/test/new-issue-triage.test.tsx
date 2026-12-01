@@ -1,3 +1,4 @@
+import { undo } from "@codemirror/commands";
 import { QueryClientProvider } from "@tanstack/react-query";
 import {
   createMemoryHistory,
@@ -18,6 +19,7 @@ import {
 import type {
   Attachment,
   Issue,
+  IssueCreateInput,
   Label,
   Me,
   Member,
@@ -1657,5 +1659,106 @@ describe("the shortcut help under the plain text box (T-805)", () => {
     expect(
       await screen.findByRole("button", { name: "Keyboard shortcuts" }),
     ).toBeTruthy();
+  });
+});
+
+/**
+ * The sidebar shows what Create will send, the description's commands
+ * included, and a pick there takes the lines it overrides out of the
+ * description (T-865).
+ */
+describe("the new-issue sidebar beside the description's commands (T-865)", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    setPlainTextEditor(false);
+  });
+
+  const start = async () => {
+    const createIssue = vi
+      .spyOn(api, "createIssue")
+      .mockResolvedValue({ id: 1, number: 12, body: "" } as Issue);
+    const view = renderAs("admin");
+    fireEvent.change(await screen.findByLabelText("Title"), {
+      target: { value: "Dig up the potatoes" },
+    });
+    return { view, createIssue };
+  };
+
+  const create = async (createIssue: MockInstance) => {
+    fireEvent.click(screen.getByRole("button", { name: /^Create issue/ }));
+    await waitFor(() => expect(createIssue).toHaveBeenCalled());
+    return createIssue.mock.calls[0]?.[1] as IssueCreateInput;
+  };
+
+  it("shows a label the description adds", async () => {
+    const { view } = await start();
+    expect(sidebarText("Labels")).toContain("None");
+    cmSetValue(view.container, "the potatoes sprouted\n/label bug");
+    await waitFor(() => expect(sidebarText("Labels")).toContain("bug"));
+    expect(sidebarText("Labels")).not.toContain("None");
+  });
+
+  it("takes the line out when the label is unpicked, and sends none", async () => {
+    const { view, createIssue } = await start();
+    cmSetValue(view.container, "the potatoes sprouted\n/label bug");
+    await waitFor(() => expect(sidebarText("Labels")).toContain("bug"));
+    await toggleBug();
+    expect(cmGetValue(view.container)).toBe("the potatoes sprouted");
+    expect(sidebarText("Labels")).toContain("None");
+    const sent = await create(createIssue);
+    expect(sent.label_ids).toEqual([]);
+    expect(sent.body).toBe("the potatoes sprouted");
+  });
+
+  it("brings the line and the label back on the editor's undo", async () => {
+    const { view } = await start();
+    cmSetValue(view.container, "the potatoes sprouted\n/label bug");
+    await waitFor(() => expect(sidebarText("Labels")).toContain("bug"));
+    await toggleBug();
+    expect(cmGetValue(view.container)).toBe("the potatoes sprouted");
+    act(() => {
+      undo(cmView(view.container));
+    });
+    expect(cmGetValue(view.container)).toBe(
+      "the potatoes sprouted\n/label bug",
+    );
+    await waitFor(() => expect(sidebarText("Labels")).toContain("bug"));
+  });
+
+  it("takes every status line out when a status is picked", async () => {
+    const { view, createIssue } = await start();
+    cmSetValue(view.container, "/status Done\nthe potatoes sprouted\n/close");
+    await waitFor(() => expect(sidebarText("Status")).toContain("Done"));
+    await pickStatus("Todo");
+    expect(cmGetValue(view.container)).toBe("the potatoes sprouted");
+    const sent = await create(createIssue);
+    expect(sent.status_id).toBe(1);
+  });
+
+  it("takes /assign me out when the reader is unpicked", async () => {
+    const { view, createIssue } = await start();
+    cmSetValue(view.container, "/assign me\nthe potatoes sprouted");
+    await waitFor(() => expect(sidebarText("Assignees")).toContain("User"));
+    await toggleUser();
+    expect(cmGetValue(view.container)).toBe("the potatoes sprouted");
+    expect(sidebarText("Assignees")).toContain("None");
+    const sent = await create(createIssue);
+    expect(sent.assignee_ids).toEqual([]);
+  });
+
+  it("does the same over the plain text box", async () => {
+    setPlainTextEditor(true);
+    const { view, createIssue } = await start();
+    const box = view.container.querySelector("textarea");
+    if (box === null) throw new Error("expected the plain text box");
+    fireEvent.input(box, {
+      target: { value: "the potatoes sprouted\n/label bug" },
+    });
+    await waitFor(() => expect(sidebarText("Labels")).toContain("bug"));
+    await toggleBug();
+    expect(box.value).toBe("the potatoes sprouted");
+    expect(sidebarText("Labels")).toContain("None");
+    const sent = await create(createIssue);
+    expect(sent.label_ids).toEqual([]);
   });
 });

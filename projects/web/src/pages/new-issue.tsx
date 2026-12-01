@@ -1,3 +1,4 @@
+import { isolateHistory } from "@codemirror/commands";
 import type { EditorView } from "@codemirror/view";
 import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
@@ -80,8 +81,12 @@ import { plainTextEditor } from "@/lib/plain-text-editor.ts";
 import { quotedReference } from "@/lib/quote-markdown.ts";
 import {
   applyDraftCommands,
+  commandLinesSetting,
+  lineDeletions,
   newIssueSubmitLabel,
   parseDraft,
+  type SidebarValue,
+  withoutRanges,
 } from "@/lib/slash-commands.ts";
 import { commentAnchor } from "@/lib/timeline-anchors.ts";
 
@@ -207,9 +212,6 @@ function NewIssueForm({
   const defaultStatus =
     createdDefaultRef.current ?? pickDefaultStatus(statuses.data);
   const defaultStatusId = defaultStatus?.id;
-  // Before anybody picks, the pill shows the status the server will choose.
-  const shownStatus =
-    statuses.data.find((s) => String(s.id) === statusId) ?? defaultStatus;
 
   // The whole unfinished draft is protected, including sidebar-only work.
   // Keep this protection until replay completes; successful navigation opts
@@ -263,6 +265,58 @@ function NewIssueForm({
       registry === null || !canTriage ? null : parseDraft(draft, registry),
     [draft, registry, canTriage],
   );
+  // The sidebar shows what Create will send: the form with the description's
+  // commands on top, folded the way `submit` folds them (T-865).
+  const shown =
+    parsed === null
+      ? { statusId, labelIds, assigneeIds }
+      : applyDraftCommands(
+          { statusId, labelIds, assigneeIds },
+          parsed.commands,
+        );
+  // Before anybody picks, the pill shows the status the server will choose.
+  const shownStatus =
+    statuses.data.find((s) => String(s.id) === shown.statusId) ?? defaultStatus;
+  const shownLabels = labels.data.filter((label) =>
+    shown.labelIds.includes(label.id),
+  );
+
+  /**
+   * A pick in the sidebar overrides the description, so every line that set
+   * the same value goes with it; otherwise the line would win at submit and
+   * the pick would show nothing.
+   */
+  function dropLinesSetting(value: SidebarValue) {
+    const handle = editor.current;
+    if (registry === null || !canTriage || handle === null) return;
+    const cm = view.current;
+    const text = cm === null ? handle.getValue() : cm.state.doc.toString();
+    const ranges = lineDeletions(
+      text,
+      commandLinesSetting(text, registry, value),
+    );
+    if (ranges.length === 0) return;
+    if (cm === null) {
+      handle.setValue(withoutRanges(text, ranges));
+    } else {
+      // Its own undo step, so one undo restores exactly these lines: left to
+      // itself, CodeMirror joins it to the typing just before.
+      cm.dispatch({
+        changes: ranges,
+        userEvent: "delete",
+        annotations: isolateHistory.of("full"),
+      });
+    }
+  }
+
+  /** Flips `id` against what the sidebar shows, not against the form alone. */
+  const toggled = (form: number[], id: number, showing: boolean) =>
+    showing
+      ? form.filter((each) => each !== id)
+      : form.includes(id)
+        ? form
+        : [...form, id];
+
   const broken = parsed?.invalid ?? [];
   // What the error block and the button say lags the draft by a pause, so a
   // line on its way to being right is not called wrong (T-805).
@@ -428,7 +482,10 @@ function NewIssueForm({
               <StatusMenu
                 status={shownStatus}
                 statuses={statuses.data}
-                onStatus={(s) => setStatusId(String(s.id))}
+                onStatus={(s) => {
+                  dropLinesSetting({ field: "status" });
+                  setStatusId(String(s.id));
+                }}
                 trigger={
                   <FieldValue>
                     <StatusPill status={shownStatus} />
@@ -441,24 +498,16 @@ function NewIssueForm({
           <SidebarSection name="labels" title="Labels">
             <LabelPicker
               allLabels={labels.data}
-              selected={labels.data.filter((label) =>
-                labelIds.includes(label.id),
-              )}
-              onToggle={(label) =>
-                setLabelIds((prev) =>
-                  prev.includes(label.id)
-                    ? prev.filter((id) => id !== label.id)
-                    : [...prev, label.id],
-                )
-              }
+              selected={shownLabels}
+              onToggle={(label) => {
+                const showing = shown.labelIds.includes(label.id);
+                dropLinesSetting({ field: "label", id: label.id });
+                setLabelIds((prev) => toggled(prev, label.id, showing));
+              }}
               onCreate={canCreateLabels ? createLabel : undefined}
               trigger={
-                <FieldValue empty={labelIds.length === 0}>
-                  <LabelChips
-                    labels={labels.data.filter((label) =>
-                      labelIds.includes(label.id),
-                    )}
-                  />
+                <FieldValue empty={shownLabels.length === 0}>
+                  <LabelChips labels={shownLabels} />
                 </FieldValue>
               }
             />
@@ -467,19 +516,19 @@ function NewIssueForm({
           <SidebarSection name="assignees" title="Assignees">
             <AssigneePicker
               members={members.data}
-              selectedIds={assigneeIds}
-              onToggle={(userId) =>
-                setAssigneeIds((prev) =>
-                  prev.includes(userId)
-                    ? prev.filter((id) => id !== userId)
-                    : [...prev, userId],
-                )
-              }
+              selectedIds={shown.assigneeIds}
+              onToggle={(userId) => {
+                const showing = shown.assigneeIds.includes(userId);
+                dropLinesSetting({ field: "assignee", id: userId });
+                setAssigneeIds((prev) => toggled(prev, userId, showing));
+              }}
               trigger={
-                <FieldValue empty={assigneeIds.length === 0}>
+                <FieldValue empty={shown.assigneeIds.length === 0}>
                   <span className="flex flex-wrap gap-x-2 gap-y-1">
                     {members.data
-                      .filter((member) => assigneeIds.includes(member.user.id))
+                      .filter((member) =>
+                        shown.assigneeIds.includes(member.user.id),
+                      )
                       .map((member) => (
                         // Unlinked: a link inside the button that opens
                         // the picker would be a control in a control.

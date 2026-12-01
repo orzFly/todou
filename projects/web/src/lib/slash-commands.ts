@@ -450,6 +450,103 @@ export function applyDraftCommands(
   };
 }
 
+/** One value the new-issue sidebar holds, as a command line can set it. */
+export type SidebarValue =
+  | { field: "status" }
+  | { field: "label"; id: number }
+  | { field: "assignee"; id: number };
+
+function sets(command: DraftCommand, value: SidebarValue): boolean {
+  if (value.field === "status") return command.type === "status";
+  if (value.field === "label") {
+    return (
+      (command.type === "label_add" || command.type === "label_remove") &&
+      command.label_id === value.id
+    );
+  }
+  return (
+    (command.type === "assign" || command.type === "unassign") &&
+    command.user_id === value.id
+  );
+}
+
+/**
+ * The lines of `text` (0-based) whose command sets `value`, ascending. A
+ * line that does not compile is prose to the submit, so it sets nothing.
+ */
+export function commandLinesSetting(
+  text: string,
+  set: CommandSet,
+  value: SidebarValue,
+): number[] {
+  const found: number[] = [];
+  for (const [line, recognized] of commandLinesOf(
+    text,
+    set.registry,
+    set.providers,
+  )) {
+    const command = recognized.compiled;
+    if (command === null || command.type === "action") continue;
+    if (sets(command, value)) found.push(line);
+  }
+  return found.sort((a, b) => a - b);
+}
+
+/**
+ * Where to cut to take `lines` (0-based) out of `text` with their line
+ * breaks, as ascending ranges in `text`'s own offsets, so one CodeMirror
+ * transaction can take them all. A run of adjacent lines is one range; a
+ * run that ends the text takes the break before it instead of after.
+ */
+export function lineDeletions(
+  text: string,
+  lines: readonly number[],
+): Array<{ from: number; to: number }> {
+  const starts = [0];
+  for (
+    let at = text.indexOf("\n");
+    at !== -1;
+    at = text.indexOf("\n", at + 1)
+  ) {
+    starts.push(at + 1);
+  }
+  const last = starts.length - 1;
+  const wanted = [...new Set(lines)]
+    .filter((line) => line >= 0 && line <= last)
+    .sort((a, b) => a - b);
+  const ranges: Array<{ from: number; to: number }> = [];
+  for (let i = 0; i < wanted.length; ) {
+    const first = wanted[i] as number;
+    let end = first;
+    while (wanted[i + 1] === end + 1) {
+      end++;
+      i++;
+    }
+    i++;
+    const from = starts[first] as number;
+    if (end < last) {
+      ranges.push({ from, to: starts[end + 1] as number });
+    } else {
+      ranges.push({ from: first === 0 ? 0 : from - 1, to: text.length });
+    }
+  }
+  return ranges;
+}
+
+/** `text` with `ranges` (as `lineDeletions` gives them) cut out. */
+export function withoutRanges(
+  text: string,
+  ranges: ReadonlyArray<{ from: number; to: number }>,
+): string {
+  let kept = "";
+  let at = 0;
+  for (const range of ranges) {
+    kept += text.slice(at, range.from);
+    at = range.to;
+  }
+  return kept + text.slice(at);
+}
+
 /**
  * The new-issue page's submit label. A sibling of `submitLabel` rather than a
  * parameter of it: its "Run:" branch has no meaning here, because this button
