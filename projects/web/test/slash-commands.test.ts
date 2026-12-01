@@ -15,8 +15,11 @@ import { userOf } from "../src/lib/editor/user-completion.tsx";
 import {
   buildCommandRegistry,
   type CommandSet,
+  commandLinesSetting,
+  lineDeletions,
   type MemberOption,
   parseDraft,
+  withoutRanges,
 } from "../src/lib/slash-commands.ts";
 
 const status = (
@@ -226,7 +229,7 @@ describe("the names a command's argument is checked against", () => {
     );
   });
 
-  it("puts `me` first when the reader is a member, as who they are", () => {
+  it("lists the reader once, under their login, and no `me` (T-865)", () => {
     expect(
       (options(set, "member") as MemberOption[]).map((o) => [
         o.value,
@@ -234,13 +237,34 @@ describe("the names a command's argument is checked against", () => {
         o.user.id,
       ]),
     ).toEqual([
-      ["me", "Alice A.", 100],
       ["alice", "Alice A.", 100],
       ["Bob", "Bob", 101],
     ]);
+    expect(set.registry.byName.get("assign")?.args[0]?.value).toEqual({
+      kind: "free",
+      source: "member",
+    });
   });
 
-  it("offers no `me` without a reader, and none to draw for a non-member", () => {
+  it("puts the reader first wherever the member list has them", () => {
+    const bob = buildCommandRegistry({
+      statuses: STATUSES,
+      labels: LABELS,
+      members: MEMBERS,
+      me: { id: 101, login: "Bob" },
+      surface: "comment",
+    });
+    expect(options(bob, "member").map((o) => o.value)).toEqual([
+      "Bob",
+      "alice",
+    ]);
+    expect(bob.registry.byName.get("unassign")?.args[0]?.value).toEqual({
+      kind: "free",
+      source: "member",
+    });
+  });
+
+  it("offers no `me` without a reader, nor to a reader who is not a member", () => {
     const anonymous = buildCommandRegistry({
       statuses: STATUSES,
       labels: LABELS,
@@ -268,6 +292,10 @@ describe("the names a command's argument is checked against", () => {
       "alice",
       "Bob",
     ]);
+    expect(outsider.registry.byName.get("assign")?.args[0]?.value).toEqual({
+      kind: "free",
+      source: "member",
+    });
     expect(recognize("/assign me", outsider)?.compiled).toEqual({
       type: "assign",
       user_id: 999,
@@ -528,11 +556,7 @@ describe("the / panel", () => {
       "bug",
       "area: web",
     ]);
-    expect(optionsAt("/assign ").map((o) => o.label)).toEqual([
-      "me",
-      "alice",
-      "Bob",
-    ]);
+    expect(optionsAt("/assign ").map((o) => o.label)).toEqual(["alice", "Bob"]);
     expect(optionsAt("/status ").map((o) => o.label)).toEqual([
       "Todo",
       "In Progress",
@@ -555,15 +579,11 @@ describe("the / panel", () => {
     expect(labels.map(faceOptionClass)).toEqual(
       labels.map(() => "cm-completion-face"),
     );
-    // A person's row is the person's, `me` included, and not a face.
+    // A person's row is the person's, and not a face.
     const people = optionsAt("/assign ");
-    expect(people.map(faceOptionClass)).toEqual(["", "", ""]);
-    expect(people.map((o) => userOf(o)?.id)).toEqual([100, 100, 101]);
-    expect(people.map((o) => o.detail)).toEqual([
-      "Alice A.",
-      "Alice A.",
-      "Bob",
-    ]);
+    expect(people.map(faceOptionClass)).toEqual(["", ""]);
+    expect(people.map((o) => userOf(o)?.id)).toEqual([100, 101]);
+    expect(people.map((o) => o.detail)).toEqual(["Alice A.", "Bob"]);
   });
 
   it("leads an optional-argument panel with a row that ends the command", () => {
@@ -712,5 +732,88 @@ describe("/me (T-575)", () => {
     if (result instanceof Promise) throw new Error("a synchronous panel");
     expect(result?.options.map((o) => o.label)).toContain("/me");
     expect(at("/me ")).toBeNull();
+  });
+});
+
+describe("the lines a new-issue sidebar pick replaces (T-865)", () => {
+  const page = buildCommandRegistry({
+    statuses: STATUSES,
+    labels: LABELS,
+    members: MEMBERS,
+    me: ME,
+    surface: "new-issue",
+  });
+  const DRAFT = [
+    "/status Done", // 0
+    "/close", // 1
+    "/in-progress", // 2
+    "/label bug", // 3
+    "/unlabel bug", // 4
+    "/label area: web", // 5
+    "/assign me", // 6
+    "/unassign Bob", // 7
+    "/label nothing-here", // 8: names no label, so it is prose
+    "/status Nowhere", // 9: the same
+    "prose /label bug", // 10
+  ].join("\n");
+
+  it("finds every line that moves the status, whichever command it is", () => {
+    expect(commandLinesSetting(DRAFT, page, { field: "status" })).toEqual([
+      0, 1, 2,
+    ]);
+  });
+
+  it("finds a label's /label and /unlabel lines and no other label's", () => {
+    expect(
+      commandLinesSetting(DRAFT, page, { field: "label", id: 10 }),
+    ).toEqual([3, 4]);
+    expect(
+      commandLinesSetting(DRAFT, page, { field: "label", id: 11 }),
+    ).toEqual([5]);
+  });
+
+  it("counts /assign me as the reader", () => {
+    expect(
+      commandLinesSetting(DRAFT, page, { field: "assignee", id: 100 }),
+    ).toEqual([6]);
+    expect(
+      commandLinesSetting(DRAFT, page, { field: "assignee", id: 101 }),
+    ).toEqual([7]);
+  });
+
+  const cut = (text: string, lines: number[]) =>
+    withoutRanges(text, lineDeletions(text, lines));
+
+  it("takes a middle line out with the break after it", () => {
+    expect(lineDeletions("a\n/x\nb", [1])).toEqual([{ from: 2, to: 5 }]);
+    expect(cut("a\n/x\nb", [1])).toBe("a\nb");
+  });
+
+  it("takes adjacent lines out as one range", () => {
+    expect(lineDeletions("a\n/x\n/y\nb", [2, 1])).toEqual([{ from: 2, to: 8 }]);
+    expect(cut("a\n/x\n/y\nb", [1, 2])).toBe("a\nb");
+  });
+
+  it("takes the break before a run that ends the text", () => {
+    expect(lineDeletions("a\n/x", [1])).toEqual([{ from: 1, to: 4 }]);
+    expect(cut("a\n/x", [1])).toBe("a");
+    expect(cut("a\n/x\n", [1])).toBe("a\n");
+  });
+
+  it("empties a text that was only the lines taken", () => {
+    expect(lineDeletions("/x", [0])).toEqual([{ from: 0, to: 2 }]);
+    expect(cut("/x\n/y", [0, 1])).toBe("");
+  });
+
+  it("gives separate lines separate ranges that do not overlap", () => {
+    const ranges = lineDeletions("/x\na\n/y", [0, 2]);
+    expect(ranges).toEqual([
+      { from: 0, to: 3 },
+      { from: 4, to: 7 },
+    ]);
+    expect(cut("/x\na\n/y", [0, 2])).toBe("a");
+    // Valid as one CodeMirror transaction, which refuses overlapping ranges.
+    const state = EditorState.create({ doc: "/x\na\n/y" });
+    expect(state.update({ changes: ranges }).state.doc.toString()).toBe("a");
   });
 });

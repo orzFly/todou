@@ -118,7 +118,7 @@ export function ReviewSubmitDialog({
   );
   const editor = useRef<MarkdownEditorHandle>(null);
   const localSubmitting = useRef(false);
-  const refCompletion = useRefCompletion(slug);
+  const refCompletion = useRefCompletion(slug, issueNumber);
   const queryClient = useQueryClient();
   const beginCompletion = useReviewCompletion(slug, issueNumber);
   const isPusher = useIsVersionPusher(slug, issueNumber, currentVersion);

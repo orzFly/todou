@@ -1,4 +1,5 @@
 import { MetadataKey, MetadataNamespace } from "@todou/shared";
+import { code } from "@/lib/code-spans.ts";
 export type ParseError = { line: number; message: string };
 
 /**
@@ -97,7 +98,10 @@ function* walkBulk(
       yield {
         kind: "error",
         lineNo,
-        message: `expected \`namespace/key\` on the left of \`=\`, got \`${left}\``,
+        message:
+          left === ""
+            ? "expected `namespace/key` on the left of `=`"
+            : `expected \`namespace/key\` on the left of \`=\`, got ${code(left)}`,
       };
       continue;
     }
@@ -107,12 +111,20 @@ function* walkBulk(
       yield {
         kind: "error",
         lineNo,
-        message: `\`${ns}\` is not a valid namespace`,
+        message:
+          ns === ""
+            ? "the namespace is empty"
+            : `${code(ns)} is not a valid namespace`,
       };
       continue;
     }
     if (!MetadataKey.safeParse(key).success) {
-      yield { kind: "error", lineNo, message: `\`${key}\` is not a valid key` };
+      yield {
+        kind: "error",
+        lineNo,
+        message:
+          key === "" ? "the key is empty" : `${code(key)} is not a valid key`,
+      };
       continue;
     }
 
@@ -146,7 +158,7 @@ function* walkBulk(
         yield {
           kind: "unterminated",
           lineNo,
-          message: `heredoc opened here is never closed — waiting for a line reading exactly \`${mark}\``,
+          message: `heredoc opened here is never closed — waiting for a line reading exactly ${code(mark)}`,
         };
         return;
       }
@@ -163,7 +175,7 @@ function* walkBulk(
         yield {
           kind: "duplicate",
           lineNo,
-          message: `\`${id}\` is set again here; it was first set on line ${firstAt}`,
+          message: `${code(id)} is set again here; it was first set on line ${firstAt}`,
         };
         i = j;
         continue;
@@ -215,7 +227,7 @@ function* walkBulk(
       yield {
         kind: "duplicate",
         lineNo,
-        message: `\`${id}\` is set again here; it was first set on line ${firstAt}`,
+        message: `${code(id)} is set again here; it was first set on line ${firstAt}`,
       };
       continue;
     }

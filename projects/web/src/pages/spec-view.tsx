@@ -1508,6 +1508,7 @@ function SpecViewBody({
           key={`${staging.session}:${version}`}
           session={session}
           slug={slug}
+          issueNumber={issueNumber}
           staging={staging}
           hostRef={composerRef}
           editing={staging.draftId !== undefined}

@@ -129,10 +129,17 @@ function toOption(anchor: string, item: IssueListItem): Completion {
  * query cache so it can live in a plain extension rather than a component.
  * All three lookups carry a 60s staleTime, so after the first keystroke this
  * is a cache read.
+ *
+ * `current` is the card the editor sits on. It is the one being worked on,
+ * so the recency order puts it first, where it is the least likely target
+ * (T-865); it is left out unless its own number is typed in full, when it
+ * leads as any exact number does and Enter cannot swap it for a card whose
+ * number merely starts with it.
  */
 export function refCompletionSource(
   slug: string,
   queryClient: QueryClient,
+  current?: number,
 ): CompletionSource {
   return async (
     context: CompletionContext,
@@ -211,7 +218,13 @@ export function refCompletionSource(
         }
       }
     }
-    if (items.length === 0) return null;
+    const typedCurrent =
+      /^[0-9]+$/.test(found.query) && Number(found.query) === current;
+    const offered =
+      current !== undefined && found.slug === slug && !typedCurrent
+        ? items.filter((item) => item.number !== current)
+        : items;
+    if (offered.length === 0) return null;
 
     return {
       from: line.from + found.at,
@@ -219,7 +232,7 @@ export function refCompletionSource(
       // server search; CodeMirror's fuzzy filter would drop the search hits,
       // whose numbers look nothing like the words that found them.
       filter: false,
-      options: items
+      options: offered
         .slice(0, MAX_OPTIONS)
         .map((item) => toOption(found.anchor, item)),
     };
@@ -291,19 +304,20 @@ export function editorCompletion(
 /**
  * Reference completion for a markdown surface, memoized — the editor
  * reconfigures its extension compartment whenever this identity changes, and
- * a reconfigure mid-typing would close the open panel.
+ * a reconfigure mid-typing would close the open panel. `current` is the card
+ * the surface belongs to, as `refCompletionSource` takes it.
  */
-export function useRefCompletion(slug: string): Extension {
+export function useRefCompletion(slug: string, current?: number): Extension {
   const queryClient = useQueryClient();
   return useMemo(
     () =>
       editorCompletion(
         [
-          refCompletionSource(slug, queryClient),
+          refCompletionSource(slug, queryClient, current),
           mentionCompletionSource(slug, queryClient),
         ],
         queryClient,
       ),
-    [slug, queryClient],
+    [slug, queryClient, current],
   );
 }

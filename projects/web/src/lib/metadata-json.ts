@@ -1,4 +1,5 @@
 import { MetadataKey, MetadataNamespace } from "@todou/shared";
+import { code } from "@/lib/code-spans.ts";
 
 /** One parse-time problem, at the line it was noticed on (1-based). */
 export type ParseError = { line: number; message: string };
@@ -52,7 +53,10 @@ export function parseJsonDoc(text: string): JsonParse {
     if (!MetadataNamespace.safeParse(ns).success) {
       errors.push({
         line: lineOf(`"${ns}"`),
-        message: `\`${ns}\` is not a valid namespace`,
+        message:
+          ns === ""
+            ? "the namespace is empty"
+            : `${code(ns)} is not a valid namespace`,
       });
       continue;
     }
@@ -63,7 +67,7 @@ export function parseJsonDoc(text: string): JsonParse {
     ) {
       errors.push({
         line: lineOf(`"${ns}"`),
-        message: `\`${ns}\` must hold an object of keys, not ${jsonKindOf(members)}`,
+        message: `${code(ns)} must hold an object of keys, not ${jsonKindOf(members)}`,
       });
       continue;
     }
@@ -73,14 +77,17 @@ export function parseJsonDoc(text: string): JsonParse {
       if (!MetadataKey.safeParse(key).success) {
         errors.push({
           line: lineOf(`"${key}"`),
-          message: `\`${key}\` is not a valid key in \`${ns}\``,
+          message:
+            key === ""
+              ? `a key in ${code(ns)} is empty`
+              : `${code(key)} is not a valid key in ${code(ns)}`,
         });
         continue;
       }
       if (typeof value !== "string") {
         errors.push({
           line: lineOf(`"${key}"`),
-          message: `\`${ns}/${key}\` must be a string, not ${jsonKindOf(value)}`,
+          message: `${code(`${ns}/${key}`)} must be a string, not ${jsonKindOf(value)}`,
         });
         continue;
       }

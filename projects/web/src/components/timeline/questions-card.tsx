@@ -750,7 +750,7 @@ function QuestionForm({
   const legendId = `${id}-question`;
   const otherId = `${id}-other`;
   const other = useRef<MarkdownEditorHandle>(null);
-  const refCompletion = useRefCompletion(slug);
+  const refCompletion = useRefCompletion(slug, issueNumber);
 
   const rows = (
     <>
