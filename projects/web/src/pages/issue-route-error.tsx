@@ -55,7 +55,7 @@ function MissingIssue() {
     <EmptyState
       orientation="vertical"
       icon={FileQuestionIcon}
-      title={`${named} does not exist, or you do not have access to it.`}
+      title={`${named} does not exist, or you do not have access to it`}
       action={
         <div className="flex flex-wrap justify-center gap-2">
           {slug !== undefined && (
@@ -155,7 +155,7 @@ export function SpecRouteError({ error, reset }: ErrorComponentProps<Error>) {
   return (
     <Empty
       icon={FileQuestionIcon}
-      title="This spec does not exist, or you do not have access to it."
+      title="This spec does not exist, or you do not have access to it"
     />
   );
 }
@@ -233,13 +233,15 @@ function FollowMoveToSpec({ error }: { error: MovedError }) {
 
 /** No link and no destination: the reader may not know where it went. */
 function MovedAwayPage({ error }: { error: GoneError }) {
-  const sentence = "This issue moved to a project you do not have access to.";
-  // The card's title first, where the server still names it.
+  const moved = "This issue moved to a project you do not have access to";
+  // The card's title first, where the server still names it. Under a title
+  // the same words are a description, which ends with a full stop; as the
+  // title itself they end with nothing.
   return error.body.title === undefined || error.body.title === "" ? (
-    <Empty icon={FileQuestionIcon} title={sentence} />
+    <Empty icon={FileQuestionIcon} title={moved} />
   ) : (
     <Empty icon={FileQuestionIcon} title={error.body.title}>
-      {sentence}
+      {`${moved}.`}
     </Empty>
   );
 }

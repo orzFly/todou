@@ -293,7 +293,7 @@ function MissingFile() {
       <EmptyState
         orientation="vertical"
         icon={FileQuestionIcon}
-        title="This file does not exist, or you do not have access to it."
+        title="This file does not exist, or you do not have access to it"
         action={
           <Button asChild size="sm">
             <Link to="/projects">All projects</Link>

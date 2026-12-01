@@ -82,7 +82,7 @@ export function ProjectRouteError({ error }: { error: Error }) {
     <EmptyState
       orientation="vertical"
       icon={FolderXIcon}
-      title="This project does not exist, or you do not have access to it."
+      title="This project does not exist, or you do not have access to it"
       action={
         <Button asChild size="sm">
           <Link to="/projects">All projects</Link>

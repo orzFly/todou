@@ -11,7 +11,7 @@ describe("the page for a card that is not there (T-800)", () => {
   it("names the card by its ref and offers the project's issues first", async () => {
     const view = renderIssuePage(1280, { missing: true });
     const title = await view.findByText(
-      "T-7 does not exist, or you do not have access to it.",
+      "T-7 does not exist, or you do not have access to it",
     );
     expect(title).toBeTruthy();
     const links = view

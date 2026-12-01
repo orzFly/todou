@@ -50,7 +50,7 @@ const PROJECT_B: Project = {
 const ISSUE_B2 = { number: 2, title: "The card, at its new address" };
 
 const PROJECT_MISS_TEXT =
-  "This project does not exist, or you do not have access to it.";
+  "This project does not exist, or you do not have access to it";
 /** Marks the boundary the project layer rethrows to. */
 const ABOVE = "handled above the project layer";
 
@@ -217,10 +217,28 @@ describe("project gate", () => {
     });
     renderAt("/projects/a/issues/1");
 
-    expect(
-      await screen.findByText(
-        "This issue moved to a project you do not have access to.",
-      ),
-    ).toBeTruthy();
+    const sentence = await screen.findByText(
+      "This issue moved to a project you do not have access to.",
+    );
+    expect(sentence.dataset.slot).toBe("empty-state-description");
+    expect(screen.getByText("A card that went out of reach").dataset.slot).toBe(
+      "empty-state-title",
+    );
+  });
+
+  // A title ends with nothing, unlike the description the same words make
+  // under a card's own title (T-875).
+  it("titles the tombstone with the sentence when the card has no title", async () => {
+    stubFetch({
+      "/api/me": [200, ME],
+      "/api/projects/a": [200, PROJECT_A],
+      "/api/projects/a/issues/1": [410, { moved: true }],
+    });
+    renderAt("/projects/a/issues/1");
+
+    const title = await screen.findByText(
+      "This issue moved to a project you do not have access to",
+    );
+    expect(title.dataset.slot).toBe("empty-state-title");
   });
 });

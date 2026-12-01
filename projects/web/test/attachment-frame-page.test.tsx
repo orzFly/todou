@@ -278,7 +278,7 @@ describe("the attachment shell page (T-652)", () => {
   it("says so when the file is not there for this reader", async () => {
     open("website", 7, { "/projects/website/attachments/7": 404 });
     await screen.findByText(
-      "This file does not exist, or you do not have access to it.",
+      "This file does not exist, or you do not have access to it",
     );
     expect(
       screen.getByRole("link", { name: "All projects" }).getAttribute("href"),
@@ -504,7 +504,7 @@ describe("a card's file by name (T-873)", () => {
       "/projects/website/attachments": [listed(44, "login.html")],
     });
     await screen.findByText(
-      "This file does not exist, or you do not have access to it.",
+      "This file does not exist, or you do not have access to it",
     );
     expect(router.state.location.pathname).toBe(
       "/projects/website/issues/12/attachments/nope.html",
@@ -516,7 +516,7 @@ describe("a card's file by name (T-873)", () => {
       "/projects/website/attachments": 404,
     });
     await screen.findByText(
-      "This file does not exist, or you do not have access to it.",
+      "This file does not exist, or you do not have access to it",
     );
   });
 

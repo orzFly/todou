@@ -113,7 +113,9 @@ function page(body: string): string {
 /** Shown in place of a framed document that cannot be had. */
 function frameFailureText(status: number): string | null {
   if (status === 401) return "Couldn't open this file.";
-  // The shell page's `MissingFile`, word for word.
+  // The shell page's `MissingFile` title, word for word. The full stop is
+  // not a drift: that title ends with nothing, this one-line page is a
+  // sentence and ends with one.
   if (status === 404) {
     return "This file does not exist, or you do not have access to it.";
   }

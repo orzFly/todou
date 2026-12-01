@@ -68,7 +68,7 @@ const REF_CONFIG = { format: { prefix: "T-", history: [] }, autolinks: [] };
 
 /** Marks the router boundary above the project layer. */
 const ABOVE = "handled above the project layer";
-const SPEC_MISS = "This spec does not exist, or you do not have access to it.";
+const SPEC_MISS = "This spec does not exist, or you do not have access to it";
 
 type Reply = [status: number, body: unknown];
 
@@ -295,7 +295,7 @@ describe("an old spec deep link (T-245)", () => {
     );
     expect(
       screen.queryByText(
-        "This project does not exist, or you do not have access to it.",
+        "This project does not exist, or you do not have access to it",
       ),
     ).toBeNull();
   });
