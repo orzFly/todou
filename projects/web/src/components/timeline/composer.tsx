@@ -19,7 +19,14 @@ import type {
 } from "@todou/shared";
 import { COMMENT_HIDE_MAX_IDS } from "@todou/shared";
 import { MessageSquarePlusIcon, SendIcon } from "lucide-react";
-import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type RefObject,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { flushSync } from "react-dom";
 import { toast } from "sonner";
 import {
@@ -236,17 +243,21 @@ export function useCommentComposer(slug: string, issueNumber: number, me: Me) {
 }
 
 /**
- * What the submit button says. It names what is about to happen, so a draft
- * that is nothing but commands never looks like it will post a comment, and
- * a blocked one never advertises an action it cannot perform.
+ * What the submit button says: which kind of submission a press makes — a
+ * comment, a `/me` action, or only the commands — so a draft that is nothing
+ * but commands never looks like it will post a comment, and a blocked one
+ * never advertises an action it cannot perform. What the commands do is the
+ * line above the button (`commandSummary`), not part of this label: the
+ * button neither wraps nor shrinks, and a label that grew with the commands
+ * widened the page on a phone (T-880).
  */
 export function submitLabel(state: {
   uploading: boolean;
   running: boolean;
   /** Recognized command lines whose target does not exist. */
   broken: number;
-  /** Per-command summaries, in order. */
-  summaries: string[];
+  /** Command lines that will run. */
+  commands: number;
   /** Whether a comment will be created alongside the commands. */
   withComment: boolean;
   /** Whether that comment is a `/me` action (T-575). */
@@ -257,15 +268,24 @@ export function submitLabel(state: {
   if (state.broken > 0) {
     return `Fix ${state.broken === 1 ? "the command" : `${state.broken} commands`}`;
   }
-  const verb = state.action ? "Post action" : "Comment";
-  if (state.summaries.length === 0) return verb;
-  const summary = summarizeCommands(state.summaries);
-  if (!state.withComment && !state.action) return `Run: ${summary}`;
-  // A comma once the summary carries its own "and", so the label never
-  // reads "and … and …".
-  return state.summaries.length === 1
-    ? `${verb} and ${summary}`
-    : `${verb}, ${summary}`;
+  if (state.action) return "Post action";
+  if (state.commands > 0 && !state.withComment) {
+    return state.commands === 1
+      ? "Run the command"
+      : `Run ${state.commands} commands`;
+  }
+  return "Comment";
+}
+
+/**
+ * The line above the submit button, or null when the draft has no commands
+ * to describe. Every summary starts with its verb (`move to Done`, `close`),
+ * so capitalising the first letter only ever touches that verb.
+ */
+export function commandSummary(summaries: string[]): string | null {
+  if (summaries.length === 0) return null;
+  const text = summarizeCommands(summaries);
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 /** The registry behind the `/` panel, from the three lists it names. */
@@ -689,10 +709,14 @@ export function Composer({
     uploading,
     running,
     broken: verdict.shown.length,
-    summaries: parsed?.summaries ?? [],
+    commands: commands.length,
     withComment: (parsed?.body ?? "") !== "" || staging.staged.length > 0,
     action: action !== null,
   });
+  const summaryId = useId();
+  // Gone while a command is broken, as the button then asks for the fix.
+  const summary =
+    verdict.shown.length === 0 ? commandSummary(parsed?.summaries ?? []) : null;
 
   /**
    * Unfold, then focus, inside the button's own tap: iOS raises the keyboard
@@ -899,6 +923,16 @@ export function Composer({
             Write a comment first.
           </p>
         )}
+        {/* Above the button rather than in its label, where it widened the
+            page on a phone (T-880); a paragraph wraps within the box. */}
+        {expanded && summary !== null && (
+          <p
+            id={summaryId}
+            className="mt-2 text-right text-ui-sm text-muted-foreground wrap-anywhere"
+          >
+            {summary}
+          </p>
+        )}
         {/* A phone's way into a folded box it cannot see (T-532). A layer of
             its own over the page rather than a state of the box: the box is
             ordinary content at the end of the timeline, and the button fades
@@ -944,12 +978,10 @@ export function Composer({
             </Button>
           </div>
         )}
-        {/* The buttons get a row of their own (attach left, submit right —
+        {/* The buttons get a row of their own (attach left, submit right),
             the same layout as the issue-body, edit-comment and new-issue
-            editors) because `submitLabel` grows with the commands it parsed:
-            "Comment, move to In Progress and label bug" beside the editor
-            takes its width from the editor. Not rendered rather than hidden,
-            so an invisible button cannot sit in the tab order. */}
+            editors. Not rendered rather than hidden, so an invisible button
+            cannot sit in the tab order. */}
         {expanded && (
           <div className="composer-actions-in mt-2 flex h-7 items-start justify-between gap-2">
             <div className="flex items-center gap-1">
@@ -963,6 +995,7 @@ export function Composer({
               type="submit"
               size="sm"
               disabled={uploading || running || verdict.shown.length > 0}
+              aria-describedby={summary !== null ? summaryId : undefined}
             >
               <SendIcon /> {label}
             </Button>

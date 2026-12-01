@@ -42,6 +42,7 @@ const { toast } = await import("sonner");
 
 import {
   Composer,
+  commandSummary,
   submitLabel,
   type Target,
   useCommentComposer,
@@ -62,42 +63,62 @@ describe("submitLabel", () => {
     uploading: false,
     running: false,
     broken: 0,
-    summaries: [] as string[],
+    commands: 0,
     withComment: true,
   };
 
-  it("names the comment alone when there are no commands", () => {
+  it("says Comment for a comment, with or without commands beside it", () => {
     expect(submitLabel(base)).toBe("Comment");
+    expect(submitLabel({ ...base, commands: 2 })).toBe("Comment");
   });
 
-  it("joins one command with an and, several with a comma", () => {
-    expect(submitLabel({ ...base, summaries: ["close"] })).toBe(
-      "Comment and close",
+  it("counts the commands of a commands-only draft", () => {
+    expect(submitLabel({ ...base, commands: 1, withComment: false })).toBe(
+      "Run the command",
     );
-    expect(submitLabel({ ...base, summaries: ["label bug", "close"] })).toBe(
-      "Comment, label bug and close",
+    expect(submitLabel({ ...base, commands: 2, withComment: false })).toBe(
+      "Run 2 commands",
     );
   });
 
-  it("drops the comment wording for a commands-only draft", () => {
+  it("says Post action for a /me line, with or without commands", () => {
+    expect(submitLabel({ ...base, withComment: false, action: true })).toBe(
+      "Post action",
+    );
     expect(
-      submitLabel({ ...base, summaries: ["close"], withComment: false }),
-    ).toBe("Run: close");
+      submitLabel({ ...base, commands: 1, withComment: false, action: true }),
+    ).toBe("Post action");
   });
 
   it("asks for a fix instead of advertising a blocked action", () => {
-    expect(submitLabel({ ...base, broken: 1, summaries: ["close"] })).toBe(
+    expect(submitLabel({ ...base, broken: 1, commands: 1 })).toBe(
       "Fix the command",
     );
-    expect(submitLabel({ ...base, broken: 2 })).toBe("Fix 2 commands");
+    expect(
+      submitLabel({ ...base, broken: 2, commands: 1, withComment: false }),
+    ).toBe("Fix 2 commands");
   });
 
   it("reports work in flight ahead of everything else", () => {
     expect(submitLabel({ ...base, uploading: true, broken: 1 })).toBe(
       "Uploading…",
     );
-    expect(submitLabel({ ...base, running: true, summaries: ["close"] })).toBe(
-      "Running…",
+    expect(
+      submitLabel({ ...base, running: true, commands: 1, withComment: false }),
+    ).toBe("Running…");
+  });
+});
+
+describe("commandSummary (T-880)", () => {
+  it("is null when there is nothing to describe", () => {
+    expect(commandSummary([])).toBeNull();
+  });
+
+  it("joins the summaries into one sentence that starts with a capital", () => {
+    expect(commandSummary(["close"])).toBe("Close");
+    expect(commandSummary(["label bug", "close"])).toBe("Label bug and close");
+    expect(commandSummary(["hide every comment", "label bug", "close"])).toBe(
+      "Hide every comment, label bug and close",
     );
   });
 });
@@ -267,6 +288,22 @@ const submitButton = (view: { container: HTMLElement }) => {
   return button as HTMLButtonElement;
 };
 
+/** The submit button's own words, without the space its icon leaves. */
+const labelOf = (view: { container: HTMLElement }) =>
+  submitButton(view).textContent?.trim();
+
+/**
+ * The line above the submit button saying what the commands do (T-880),
+ * reached the way a screen reader reaches it: through the button's
+ * `aria-describedby`.
+ */
+const describedBy = (view: { container: HTMLElement }) => {
+  const id = submitButton(view).getAttribute("aria-describedby");
+  return id === null
+    ? null
+    : (document.getElementById(id)?.textContent ?? null);
+};
+
 /**
  * The card the composer was mounted on (T-321). Every submission carries it,
  * sealed in before the first `await`, so a send that outlives its composer
@@ -288,22 +325,44 @@ describe("Composer with slash commands", () => {
     await waitFor(() => expect(submitButton(view).disabled).toBe(false));
     expect(submitButton(view).textContent).toContain("Comment");
 
+    // The button names the kind of submission; the line above it says what
+    // the commands do (T-880).
     cmSetValue(view.container, "shipping this\n/close");
-    await waitFor(() =>
-      expect(submitButton(view).textContent).toContain("Comment and close"),
-    );
+    await waitFor(() => expect(describedBy(view)).toBe("Close"));
+    expect(labelOf(view)).toBe("Comment");
 
     cmSetValue(view.container, "/close");
-    await waitFor(() =>
-      expect(submitButton(view).textContent).toContain("Run: close"),
-    );
+    await waitFor(() => expect(labelOf(view)).toBe("Run the command"));
+    expect(describedBy(view)).toBe("Close");
 
     cmSetValue(view.container, "/in-progress\n/label bug");
+    await waitFor(() => expect(labelOf(view)).toBe("Run 2 commands"));
+    expect(describedBy(view)).toBe("Move to In Progress and label bug");
+  });
+
+  it("points the button at the line, and drops both with the commands (T-880)", async () => {
+    const view = mount();
+    cmSetValue(view.container, "shipping this\n/label bug\n/close");
+    const line = await view.findByText("Label bug and close");
+    expect(line.id).not.toBe("");
+    expect(submitButton(view).getAttribute("aria-describedby")).toBe(line.id);
+
+    cmSetValue(view.container, "just talking");
     await waitFor(() =>
-      expect(submitButton(view).textContent).toContain(
-        "Run: move to In Progress and label bug",
-      ),
+      expect(view.queryByText("Label bug and close")).toBeNull(),
     );
+    expect(labelOf(view)).toBe("Comment");
+    expect(submitButton(view).hasAttribute("aria-describedby")).toBe(false);
+  });
+
+  it("drops the line while a command is broken, as the button asks for the fix (T-880)", async () => {
+    const view = mount();
+    cmSetValue(view.container, "/close\n/label nope");
+    await waitFor(() => expect(labelOf(view)).toBe("Fix the command"), {
+      timeout: 3000,
+    });
+    expect(view.queryByText("Close")).toBeNull();
+    expect(submitButton(view).hasAttribute("aria-describedby")).toBe(false);
   });
 
   it("sends a plain comment down the optimistic path", async () => {
@@ -377,11 +436,8 @@ describe("Composer with slash commands", () => {
   it("posts a /me line and its commands in one submission", async () => {
     const view = mount();
     cmSetValue(view.container, "/me is reviewing.\n/in-progress");
-    await waitFor(() =>
-      expect(submitButton(view).textContent).toContain(
-        "Post action and move to In Progress",
-      ),
-    );
+    await waitFor(() => expect(describedBy(view)).toBe("Move to In Progress"));
+    expect(labelOf(view)).toBe("Post action");
     submitButton(view).click();
     await waitFor(() =>
       expect(view.onSendWithCommands).toHaveBeenCalledWith(
@@ -560,10 +616,11 @@ describe("Composer hiding every comment", () => {
   it("carries the prose and the other commands with it", async () => {
     const view = mount({ timeline: CARD });
     cmSetValue(view.container, "the conclusion\n/hide-all\n/close");
-    await waitFor(() => expect(submitButton(view).disabled).toBe(false));
-    expect(submitButton(view).textContent).toContain(
-      "Comment, hide every comment and close",
+    await waitFor(() =>
+      expect(describedBy(view)).toBe("Hide every comment and close"),
     );
+    expect(labelOf(view)).toBe("Comment");
+    expect(submitButton(view).disabled).toBe(false);
 
     submitButton(view).click();
     await waitFor(() =>
