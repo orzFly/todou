@@ -17,10 +17,13 @@ import { UNANSWERED_QUESTIONS_HASH } from "@/lib/question-landing.ts";
 const ATTENTION_PILL =
   "inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-xs border-warning/40 bg-warning/10 text-[color-mix(in_oklab,var(--warning),var(--foreground)_65%)]";
 
+const BLOCK_PILL =
+  "inline-flex items-center gap-1 rounded-full border border-border bg-muted px-1.5 py-0.5 text-xs text-muted-foreground";
+
 /**
- * The warning-tinted "somebody is waiting" pill worn by issue rows, board
- * cards and inbox rows alike: waiting on you (a question, a spec review), or
- * waiting on this card (`BlocksBadge`).
+ * The warning-tinted "somebody is waiting on you" pill worn by issue rows,
+ * board cards and inbox rows alike: a question, a spec review. Both are links
+ * to where the reader answers them.
  *
  * Keep the label at icon + one token, and put the detail in `title`. The inbox
  * used to spell its reasons out ("spec v1 awaiting review", "question
@@ -83,9 +86,9 @@ export function QuestionBadge({
  * the two above.
  *
  * Deliberately NOT warning: this file's warning tint means somebody is
- * waiting — on you, or on this card — and a blocked card is the opposite: it
- * is the one waiting, and nothing the reader does to it now helps. Same
- * shape, neutral colour, so the row still scans as one family of pills.
+ * waiting on you, and a blocked card is the opposite: it is the one waiting,
+ * and nothing the reader does to it now helps. Same shape, neutral colour, so
+ * the row still scans as one family of pills.
  *
  * The `title` doubles as the accessible name: a tooltip is not reliably read
  * out, and an icon with a bare number says nothing on its own.
@@ -108,10 +111,7 @@ export function BlockedBadge({
       <span
         role="img"
         aria-label={label}
-        className={cn(
-          "inline-flex items-center gap-1 rounded-full border border-border bg-muted px-1.5 py-0.5 text-xs text-muted-foreground",
-          className,
-        )}
+        className={cn(BLOCK_PILL, className)}
         title={label}
       >
         <CirclePauseIcon className="size-3.5" />
@@ -123,11 +123,9 @@ export function BlockedBadge({
 
 /**
  * "Other cards are waiting for this one" (T-886), always right after
- * `BlockedBadge`. Warning, unlike that one: a card holding others up is one
- * to do first, which puts it with the question and the review.
- *
- * Its own span rather than an `AttentionBadge`, which passes no props on:
- * the hover card's trigger puts its handlers on this element.
+ * `BlockedBadge` and drawn like it. Not warning: beside the question and the
+ * review that colour reads as a call to act, and this badge offers nothing to
+ * click, so the reader could only fret at it (T-905).
  */
 export function BlocksBadge({
   slug,
@@ -147,7 +145,7 @@ export function BlocksBadge({
       <span
         role="img"
         aria-label={label}
-        className={cn(ATTENTION_PILL, className)}
+        className={cn(BLOCK_PILL, className)}
         title={label}
       >
         <HandIcon className="size-3.5" />
@@ -192,9 +190,8 @@ export function SpecReviewBadge({
 
 /**
  * The @-mention marker (T-373). Primary, not warning: the warning family is
- * somebody waiting (a question, a review, a blocked card); a mention is news
- * about you, and its colour sits with the unread markers that say the same
- * thing.
+ * somebody waiting on you (a question, a review); a mention is news about
+ * you, and its colour sits with the unread markers that say the same thing.
  */
 export function MentionBadge({ className }: { className?: string }) {
   return (

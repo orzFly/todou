@@ -222,6 +222,20 @@ describe("blocks badge (T-886)", () => {
     },
   );
 
+  it.each(["row", "board"] as const)(
+    "W8 %s draws the blocks badge exactly like the paused badge, not in warning (T-905)",
+    async (surface) => {
+      const { client } = setup();
+      const both = { ...blocker, blocked_by: [block(40)] };
+      const view = renderWithProviders(surfaces(both)[surface], client);
+      const blocks = await badge(view.container);
+      const paused = view.container.querySelector(PAUSED) as HTMLElement;
+      expect(paused).not.toBeNull();
+      expect(blocks.className).toBe(paused.className);
+      expect(blocks.className).not.toContain("warning");
+    },
+  );
+
   it("W4 draws nothing when no edge holds, and nothing on a row that hides block badges", async () => {
     const { client } = setup();
     const view = renderWithProviders(
