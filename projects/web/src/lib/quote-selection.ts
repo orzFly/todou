@@ -27,7 +27,19 @@ export function selectedSourceRange(
   const selection = window.getSelection();
   if (selection === null || selection.rangeCount === 0) return null;
   if (selection.isCollapsed) return null;
-  const range = selection.getRangeAt(0);
+  return sourceRangeOf(container, selection.getRangeAt(0));
+}
+
+/**
+ * `selectedSourceRange` over a range already read, such as the one
+ * `SelectionAction` hands its children: a press on the action may have
+ * collapsed the live selection since.
+ */
+export function sourceRangeOf(
+  container: Element,
+  range: AbstractRange,
+): { start: number; end: number } | null {
+  if (range.collapsed) return null;
   if (
     !container.contains(range.startContainer) ||
     !container.contains(range.endContainer)

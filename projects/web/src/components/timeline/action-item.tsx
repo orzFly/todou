@@ -32,7 +32,7 @@ import {
   useCommentWrites,
 } from "@/components/timeline/comment-item.tsx";
 import { EVENT_ACTOR_NAME } from "@/components/timeline/event-head-row.tsx";
-import { useQuoteTarget } from "@/components/timeline/quote-reply.tsx";
+import { useQuoteRow } from "@/components/timeline/quote-reply.tsx";
 import { inlineActionSource } from "@/lib/action-text.ts";
 import { commentAnchor } from "@/lib/timeline-anchors.ts";
 import {
@@ -76,8 +76,7 @@ export function ActionItem({
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const menuTrigger = useRef<HTMLButtonElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
-  const rowRef = useRef<HTMLDivElement>(null);
-  const quoteRef = useQuoteTarget(comment.body, bodyRef, rowRef);
+  const quoteRow = useQuoteRow(comment.body, bodyRef);
   const editInput = useRef<HTMLTextAreaElement>(null);
   /** Set by Edit action, so closing the menu hands the focus to the input. */
   const openingEditor = useRef(false);
@@ -116,7 +115,7 @@ export function ActionItem({
   // inline modes; whitespace between grid or flex items is never rendered.
   return (
     <div
-      ref={rowRef}
+      ref={quoteRow}
       id={pending ? undefined : commentAnchor(comment.id)}
       data-comment-id={comment.id}
       data-comment-kind="action"
@@ -198,7 +197,7 @@ export function ActionItem({
           </form>
         ) : (
           <div
-            ref={quoteRef}
+            ref={bodyRef}
             // The prose line height a markdown body brings along would make
             // this line taller than an event's.
             className="inline min-w-0 flex-1 wrap-anywhere text-foreground [&_.markdown-body]:inline [&_.markdown-body]:leading-[inherit] [&_p]:inline"

@@ -7,6 +7,7 @@ import { QUOTE_HOST } from "../src/components/issue/entry-actions-menu.tsx";
 import { MarkdownView } from "../src/components/shared/markdown-view.tsx";
 import {
   QuoteReplyProvider,
+  useQuoteRow,
   useQuoteSink,
   useQuoteTarget,
 } from "../src/components/timeline/quote-reply.tsx";
@@ -29,6 +30,22 @@ function Entry({ id, body }: { id: string; body: string }) {
   );
 }
 
+/** An action's row: the author's name, then the sentence inline after it. */
+function ActionRow({ id, body }: { id: string; body: string }) {
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const quoteRow = useQuoteRow(body, bodyRef);
+  return (
+    <div data-testid={id} ref={quoteRow}>
+      <span>alice</span>{" "}
+      <div ref={bodyRef} className="inline">
+        <MarkdownView slug="p" issueNumber={1} host={QUOTE_HOST}>
+          {body}
+        </MarkdownView>
+      </div>
+    </div>
+  );
+}
+
 /** Stands in for the comment box. */
 function Sink({ onQuote }: { onQuote: (markdown: string) => void }) {
   useQuoteSink(onQuote);
@@ -42,6 +59,7 @@ function mount({ withBox = true } = {}) {
       <QuoteReplyProvider>
         <Entry id="first" body={"Alpha *beta* gamma.\n\nDelta epsilon."} />
         <Entry id="second" body="Zeta eta." />
+        <ActionRow id="action" body="thinks it ends mid-row" />
         {withBox && <Sink onQuote={onQuote} />}
         <SelectionQuote />
       </QuoteReplyProvider>
@@ -119,6 +137,37 @@ describe("floating Quote reply (T-723)", () => {
     select(textOf(first, "header"), 0, textOf(first, "p[data-loc]"), 4);
     await settle();
     expect(view.queryByRole("button", { name: "Quote reply" })).toBeNull();
+  });
+
+  it("quotes an action's sentence, registered by its whole row", async () => {
+    const { view, onQuote } = mount();
+    const row = await rendered(view, "action");
+    const sentence = textOf(row, "p[data-loc]");
+    select(sentence, 0, sentence, 6);
+    fireEvent.click(await view.findByRole("button", { name: "Quote reply" }));
+    expect(onQuote).toHaveBeenCalledWith("thinks it ends mid-row");
+  });
+
+  it("stays away when the selection reaches an action's author", async () => {
+    const { view } = mount();
+    const row = await rendered(view, "action");
+    select(textOf(row, "span"), 0, textOf(row, "p[data-loc]"), 6);
+    await settle();
+    expect(view.queryByRole("button", { name: "Quote reply" })).toBeNull();
+  });
+
+  it("brings up no touch bar for a selection it has nothing to quote", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query !== POINTER_FINE,
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    const { view } = mount();
+    const row = await rendered(view, "action");
+    select(textOf(row, "span"), 0, textOf(row, "p[data-loc]"), 6);
+    await settle();
+    expect(document.querySelector("[data-slot=selection-action]")).toBeNull();
   });
 
   it("offers nothing on a card with no comment box", async () => {

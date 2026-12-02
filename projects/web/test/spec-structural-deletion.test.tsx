@@ -360,7 +360,6 @@ describe("T-405 structural deletions in the rendered document", () => {
       anchorForSelection(container, buildSegmentIndex(current), {
         start: { node: text, offset: 0 },
         end: { node: text, offset: 7 },
-        collapsed: false,
       }),
     ).toBeNull();
   });

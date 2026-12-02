@@ -7,6 +7,11 @@ import {
   PopoverTrigger,
 } from "@orz/ui/components/popover";
 import {
+  SelectionAction,
+  SelectionActionProvider,
+  useSelectionRegion,
+} from "@orz/ui/components/selection-action";
+import {
   holdRevealed,
   revealBlock,
   useOwnHold,
@@ -36,7 +41,7 @@ import {
   MessageSquarePlusIcon,
   MessageSquareTextIcon,
 } from "lucide-react";
-import type { ComponentType, CSSProperties } from "react";
+import type { ComponentType } from "react";
 import {
   createContext,
   memo,
@@ -306,16 +311,6 @@ export type AnchorRange = {
   colEnd: number | null;
 };
 
-type PendingSelection = AnchorRange & { top: number };
-
-/**
- * How long a press on the entry keeps its anchor alive without a `click` to
- * close the window. Long enough for a touch's own click to arrive, short
- * enough that a press which slid off the entry does not strand a dead
- * anchor on screen.
- */
-const PRESS_WINDOW_MS = 300;
-
 /** The element a node is, or the one holding it. */
 function elementNear(node: Node): Element | null {
   return node instanceof Element ? node : node.parentElement;
@@ -523,93 +518,19 @@ export function anchorRangeForNode(
   return null;
 }
 
-/** `container.contains` that sees through open shadow roots. */
-function composedContains(container: Element, node: Node): boolean {
-  let current: Node | null = node;
-  while (current !== null) {
-    if (container.contains(current)) return true;
-    const root = current.getRootNode();
-    current = root instanceof ShadowRoot ? root.host : null;
-  }
-  return false;
-}
-
-/** Every open shadow root under `root`, nested ones included. */
-function openShadowRoots(root: Element | ShadowRoot): ShadowRoot[] {
-  const found: ShadowRoot[] = [];
-  for (const el of root.querySelectorAll("*")) {
-    if (el.shadowRoot === null) continue;
-    found.push(el.shadowRoot, ...openShadowRoots(el.shadowRoot));
-  }
-  return found;
-}
-
-export type SelectionEndpoints = {
+/**
+ * A selection's two ends as `SelectionAction` reads them, seen through
+ * pierre's shadow roots (T-164), and which of them a drag past the file or
+ * ⌘/Ctrl-A left outside it, clamped to its edge (T-384).
+ */
+export type SelectionEnds = {
   start: { node: Node; offset: number };
   end: { node: Node; offset: number };
-  collapsed: boolean;
+  clamped?: { start: boolean; end: boolean };
 };
-
-/**
- * Both ends of a selection, seen through open shadow roots (T-164). pierre
- * renders code inside one, and the legacy endpoints misreport anything that
- * lands in there: dragging from prose *into* a code line puts the focus on
- * the shadow host, which costs the anchor its line precision, and dragging
- * the other way collapses the whole selection to one empty div — while
- * `toString()` still returns the selected code. The collapse is why a
- * backwards drag out of a fence offered no comment button at all.
- *
- * `getComposedRanges` answers with the real endpoints. Where it does not
- * exist (jsdom, older browsers) the legacy ones stand exactly as before.
- */
-export function selectionEndpoints(
-  selection: Selection,
-  container: Element,
-): SelectionEndpoints | null {
-  if (typeof selection.getComposedRanges === "function") {
-    const composed = selection.getComposedRanges({
-      shadowRoots: openShadowRoots(container),
-    })[0];
-    if (composed !== undefined) {
-      return {
-        start: { node: composed.startContainer, offset: composed.startOffset },
-        end: { node: composed.endContainer, offset: composed.endOffset },
-        collapsed: composed.collapsed,
-      };
-    }
-  }
-  if (selection.rangeCount === 0) return null;
-  const range = selection.getRangeAt(0);
-  return {
-    start: {
-      node: selection.anchorNode ?? range.startContainer,
-      offset: selection.anchorOffset,
-    },
-    end: {
-      node: selection.focusNode ?? range.endContainer,
-      offset: selection.focusOffset,
-    },
-    collapsed: selection.isCollapsed,
-  };
-}
 
 /** Where an endpoint falls relative to the rendered file. */
 type Side = "inside" | "before" | "after";
-
-function sideOf(container: Element, node: Node, offset: number): Side | null {
-  // Containment is settled first: a node inside pierre's shadow root has no
-  // position relative to the container at all, and comparing it would answer
-  // about the host's siblings instead (T-164).
-  if (composedContains(container, node)) return "inside";
-  const span = document.createRange();
-  span.selectNode(container);
-  try {
-    const where = span.comparePoint(node, offset);
-    return where < 0 ? "before" : where > 0 ? "after" : "inside";
-  } catch {
-    return null;
-  }
-}
 
 /**
  * The endpoints as a forward range, or null when they cannot make one.
@@ -619,7 +540,7 @@ function sideOf(container: Element, node: Node, offset: number): Side | null {
  * complaining — so a collapsed result is the signal to try the other way
  * round. Ends in two different trees collapse both ways, which is the null.
  */
-function orderedRange(ends: SelectionEndpoints): Range | null {
+function orderedRange(ends: SelectionEnds): Range | null {
   const forward = document.createRange();
   forward.setStart(ends.start.node, ends.start.offset);
   forward.setEnd(ends.end.node, ends.end.offset);
@@ -645,11 +566,9 @@ function blockOfEndpoint(
 
 /**
  * The anchor a selection points at, or null when it points at nothing in
- * this file. Endpoints outside the container are clamped to its first or
- * last block instead of forfeiting the anchor: a drag that overshoots the
- * end of the prose, or ⌘/Ctrl-A, still means "this file, from here to
- * there". Only a selection lying wholly on one side of the container has
- * nothing to say about it.
+ * this file. A clamped endpoint anchors to the file's first or last block
+ * instead of forfeiting the anchor: a drag that overshoots the end of the
+ * prose, or ⌘/Ctrl-A, still means "this file, from here to there".
  *
  * Fed endpoints rather than a Selection so that the decision is a value
  * computation: no DOM events, no React, and tests can hand it a pair of
@@ -658,16 +577,14 @@ function blockOfEndpoint(
 export function anchorForSelection(
   container: Element,
   index: SegmentIndex,
-  ends: SelectionEndpoints,
+  ends: SelectionEnds,
 ): AnchorRange | null {
   // Old semantic blocks and explicit old list numbers have no line in the
   // current source; a line fallback would silently attach to nearby prose.
   if (isOldEndpoint(ends.start.node) || isOldEndpoint(ends.end.node))
     return null;
-  const startSide = sideOf(container, ends.start.node, ends.start.offset);
-  const endSide = sideOf(container, ends.end.node, ends.end.offset);
-  if (startSide === null || endSide === null) return null;
-  if (startSide === endSide && startSide !== "inside") return null;
+  const startSide: Side = ends.clamped?.start ? "before" : "inside";
+  const endSide: Side = ends.clamped?.end ? "after" : "inside";
   const blocks = [...container.querySelectorAll(`[${SOURCE_LINE_ATTR}]`)];
   const from = blockOfEndpoint(ends.start.node, startSide, blocks);
   const to = blockOfEndpoint(ends.end.node, endSide, blocks);
@@ -744,58 +661,7 @@ export function visibleAnchor(el: HTMLElement): HTMLElement {
   return anchor;
 }
 
-/**
- * Where the floating entry sits, in container coordinates.
- *
- * The legacy range is what has a rect — but when the browser clamped it
- * onto a shadow host it is an empty box there, and the endpoint's own
- * element is then what says where to sit (T-164).
- */
-function entryTop(
-  container: Element,
-  selection: Selection,
-  ends: SelectionEndpoints,
-): number {
-  const legacy = selection.rangeCount > 0 ? selection.getRangeAt(0) : null;
-  const rect =
-    (legacy === null || legacy.collapsed
-      ? elementNear(ends.end.node)?.getBoundingClientRect()
-      : null) ?? legacy?.getBoundingClientRect();
-  const containerRect = container.getBoundingClientRect();
-  const below = (rect?.bottom ?? 0) - containerRect.top + 6;
-  // A selection that reaches past the file — ⌘/Ctrl-A, or a drag on into
-  // the page below it — has a rect as tall as the page, and that bottom
-  // would put the button hundreds of pixels under the prose it points at,
-  // off screen. Clamping to the file's own box is what keeps "the entry
-  // appeared" and "the reader can reach it" the same statement.
-  return Math.min(Math.max(below, 0), containerRect.bottom - containerRect.top);
-}
-
-/**
- * Rendered markdown with the annotation layer of the spec review view:
- * selecting text floats a "comment" button (the anchor is derived from the
- * blocks' stamped source lines), staged drafts and submitted comments hang
- * as chips on their blocks, and each chip opens the thread in a popover.
- *
- * Memoised, and so is each chip: every chip is a whole Radix popover even
- * while closed, and the page around them re-renders for reasons that never
- * reach the document (T-601). The callbacks have to arrive stable for that.
- */
-export const AnnotatedMarkdown = memo(function AnnotatedMarkdown({
-  slug,
-  issueNumber,
-  body,
-  baselineBody,
-  annotations,
-  changedRanges = NO_RANGES,
-  foldUnchanged = false,
-  onStage,
-  onEditDraft,
-  onRemoveDraft,
-  onResolve,
-  resolving = false,
-  compareLabels,
-}: {
+type AnnotatedMarkdownProps = {
   slug: string;
   issueNumber: number;
   body: string;
@@ -827,17 +693,47 @@ export const AnnotatedMarkdown = memo(function AnnotatedMarkdown({
    * the viewed version. Pass a stable object; this component is memoized.
    */
   compareLabels?: { before: string; after: string };
-}) {
+};
+
+/**
+ * Rendered markdown with the annotation layer of the spec review view:
+ * selecting text floats a "comment" button (the anchor is derived from the
+ * blocks' stamped source lines), staged drafts and submitted comments hang
+ * as chips on their blocks, and each chip opens the thread in a popover.
+ *
+ * Memoised, and so is each chip: every chip is a whole Radix popover even
+ * while closed, and the page around them re-renders for reasons that never
+ * reach the document (T-601). The callbacks have to arrive stable for that.
+ */
+export const AnnotatedMarkdown = memo(function AnnotatedMarkdown(
+  props: AnnotatedMarkdownProps,
+) {
+  // The file is the one region its Comment acts on.
+  return (
+    <SelectionActionProvider>
+      <AnnotatedDocument {...props} />
+    </SelectionActionProvider>
+  );
+});
+
+function AnnotatedDocument({
+  slug,
+  issueNumber,
+  body,
+  baselineBody,
+  annotations,
+  changedRanges = NO_RANGES,
+  foldUnchanged = false,
+  onStage,
+  onEditDraft,
+  onRemoveDraft,
+  onResolve,
+  resolving = false,
+  compareLabels,
+}: AnnotatedMarkdownProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [chips, setChips] = useState<Chip[]>([]);
-  const [pending, setPending] = useState<PendingSelection | null>(null);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(NO_FOLDS);
-  /** A drag is in flight: its selection is not final until the pointer lifts. */
-  const draggingRef = useRef(false);
-  /** The entry is being pressed: the selection may vanish, the anchor stays. */
-  const pressingUiRef = useRef(false);
-  const pressTimerRef = useRef<number | null>(null);
-  const pendingRef = useRef<PendingSelection | null>(null);
   const pointerFine = useMediaQuery(POINTER_FINE);
   const refRemark = useRefRemarkPlugins(slug);
   // The baseline has to parse the way the document is drawn, references
@@ -955,53 +851,46 @@ export const AnnotatedMarkdown = memo(function AnnotatedMarkdown({
     [passes],
   );
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a different document, or folding switched, invalidates both which folds are open and where a pending selection sat
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a different document, or folding switched, invalidates which folds are open
   useEffect(() => {
     setExpanded(NO_FOLDS);
-    setPending(null);
   }, [body, baselineBody, foldUnchanged]);
 
-  /**
-   * Read the live selection and place the entry.
-   *
-   * `keepOnEmpty` is the window-resize path: a resize is not a reason to
-   * drop an entry, and the selection may well have survived it untouched.
-   */
-  const decide = useCallback(
-    (keepOnEmpty = false) => {
-      const container = containerRef.current;
-      if (!container) return;
-      const selection = window.getSelection();
-      // The cheap branch. `selectionchange` arrives every frame of a drag,
-      // while a full recompute walks every open shadow root under the
-      // container, so emptiness is settled before anything is measured —
-      // by `toString()` rather than `isCollapsed`, which lies about shadow
-      // selections (T-164) and would take a live selection's entry with it.
-      if (selection === null || selection.toString() === "") {
-        // A press on the entry itself collapses the selection before the
-        // click lands. The anchor is already stored in `pending`, and the
-        // click reads it from there, so the press window keeps it (T-60).
-        if (!keepOnEmpty && !pressingUiRef.current) setPending(null);
-        return;
-      }
-      // Mid-drag the entry would sit under the words still being selected,
-      // and every frame would pay for a recompute. `pointerup` schedules
-      // the one that counts.
-      if (draggingRef.current) return;
-      const ends = selectionEndpoints(selection, container);
-      if (ends === null || ends.collapsed) {
-        setPending(null);
-        return;
-      }
-      const anchor = anchorForSelection(container, index, ends);
-      if (anchor === null) {
-        setPending(null);
-        return;
-      }
-      setPending({ top: entryTop(container, selection, ends), ...anchor });
+  const region = useSelectionRegion(null, { overflow: "clamp" });
+  const setContainer = useCallback(
+    (el: HTMLDivElement | null) => {
+      containerRef.current = el;
+      region(el);
     },
-    [index],
+    [region],
   );
+
+  /**
+   * The anchor of the selection the entry is drawn for, worked out once per
+   * selection read: a scroll draws the entry again every frame. The document
+   * it was worked out against goes with it, because a different document,
+   * folding switched, or a fold opened leaves the selection where the old
+   * blocks sat, and the entry then goes rather than point at them.
+   */
+  const read = useRef<{
+    ends: SelectionEnds;
+    drawn: readonly unknown[];
+    anchor: AnchorRange | null;
+  } | null>(null);
+  const anchorOf = (ends: SelectionEnds): AnchorRange | null => {
+    const drawn = [body, baselineBody, foldUnchanged, expanded];
+    const last = read.current;
+    if (last?.ends.start === ends.start && last.ends.end === ends.end) {
+      return last.drawn.every((input, i) => input === drawn[i])
+        ? last.anchor
+        : null;
+    }
+    const container = containerRef.current;
+    const anchor =
+      container === null ? null : anchorForSelection(container, index, ends);
+    read.current = { ends, drawn, anchor };
+    return anchor;
+  };
 
   const layout = useCallback(() => {
     const container = containerRef.current;
@@ -1082,23 +971,11 @@ export const AnnotatedMarkdown = memo(function AnnotatedMarkdown({
     });
   }, [annotations, changedRanges]);
 
-  useEffect(() => {
-    pendingRef.current = pending;
-  }, [pending]);
-
   useLayoutEffect(() => {
     layout();
-    // A resize moves the chips and the entry alike, and the entry's `top`
-    // was measured against a selection rect that has since moved. Recompute
-    // it from the live selection, or leave it where it is when there is no
-    // selection left to measure.
-    const onResize = () => {
-      layout();
-      if (pendingRef.current !== null) decide(true);
-    };
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, [layout, decide]);
+    window.addEventListener("resize", layout);
+    return () => window.removeEventListener("resize", layout);
+  }, [layout]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: folding moves the blocks the chips are measured against
   useLayoutEffect(() => {
@@ -1135,86 +1012,6 @@ export const AnnotatedMarkdown = memo(function AnnotatedMarkdown({
     [keepHold],
   );
 
-  /**
-   * Every path that changes a selection, which is the point of T-384: the
-   * old container `mouseup` heard mouse drags that ended inside the prose
-   * and nothing else — not the keyboard, not a drag released outside, and
-   * on a touchscreen not the long-press gesture, for which no compatibility
-   * mouse event is ever synthesised.
-   */
-  useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
-    let frame: number | null = null;
-    const schedule = () => {
-      if (typeof requestAnimationFrame !== "function") {
-        decide();
-        return;
-      }
-      if (frame !== null) return;
-      frame = requestAnimationFrame(() => {
-        frame = null;
-        decide();
-      });
-    };
-    const clearPressWindow = () => {
-      pressingUiRef.current = false;
-      if (pressTimerRef.current !== null) {
-        window.clearTimeout(pressTimerRef.current);
-        pressTimerRef.current = null;
-      }
-    };
-    // Closing the press window re-reads the selection, because what the
-    // window held back is exactly the "the selection is gone" verdict: a
-    // press that ended on something other than the entry — a chip, or the
-    // prose beside it — has to leave the entry pointing at nothing.
-    const releaseUi = () => {
-      clearPressWindow();
-      schedule();
-    };
-    document.addEventListener("selectionchange", schedule, { signal });
-    document.addEventListener(
-      "pointerdown",
-      (event) => {
-        const onUi =
-          event.target instanceof Element &&
-          event.target.closest("[data-annotation-ui]") !== null;
-        if (!onUi) {
-          draggingRef.current = true;
-          return;
-        }
-        pressingUiRef.current = true;
-        // The window has to close by itself too: a press that slides off
-        // the entry fires neither `click` nor `pointercancel`, and leaving
-        // it open would keep a dead anchor on screen indefinitely.
-        pressTimerRef.current = window.setTimeout(releaseUi, PRESS_WINDOW_MS);
-      },
-      { capture: true, signal },
-    );
-    document.addEventListener(
-      "pointerup",
-      () => {
-        draggingRef.current = false;
-        schedule();
-      },
-      { signal },
-    );
-    document.addEventListener(
-      "pointercancel",
-      () => {
-        draggingRef.current = false;
-        releaseUi();
-      },
-      { signal },
-    );
-    document.addEventListener("click", releaseUi, { signal });
-    return () => {
-      controller.abort();
-      if (frame !== null) cancelAnimationFrame(frame);
-      clearPressWindow();
-    };
-  }, [decide]);
-
   /** The fold placeholders are markdown-side nodes, so React never sees them. */
   const onClick = useCallback((event: ReactMouseEvent) => {
     if (!(event.target instanceof Element)) return;
@@ -1223,26 +1020,13 @@ export const AnnotatedMarkdown = memo(function AnnotatedMarkdown({
       ?.getAttribute(FOLD_KEY_ATTR);
     if (key === null || key === undefined) return;
     setExpanded((prev) => new Set([...prev, key]));
-    setPending(null);
   }, []);
-
-  const stagePending = useCallback(() => {
-    if (pending === null) return;
-    onStage({
-      lineStart: pending.lineStart,
-      lineEnd: pending.lineEnd,
-      colStart: pending.colStart,
-      colEnd: pending.colEnd,
-    });
-    setPending(null);
-    window.getSelection()?.removeAllRanges();
-  }, [pending, onStage]);
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: click only delegates to the fold placeholders; blocks stay natively selectable
     // biome-ignore lint/a11y/useKeyWithClickEvents: what the click delegates to is a real <button>, which answers Enter and Space by firing this same click
     <div
-      ref={containerRef}
+      ref={setContainer}
       className="relative pr-10"
       onClick={onClick}
       data-testid="annotated-markdown"
@@ -1279,79 +1063,31 @@ export const AnnotatedMarkdown = memo(function AnnotatedMarkdown({
         />
       ))}
 
-      {pending !== null &&
-        (pointerFine ? (
-          <StageButton
-            size="sm"
-            className="absolute right-0 z-10 shadow-overlay"
-            style={{ top: pending.top }}
-            anchor={pending}
-            onStage={stagePending}
-          />
-        ) : (
-          // Touch selection comes with the platform's own bubble, floating
-          // against the selection, which we can neither move nor dismiss.
-          // Pinned to the bottom of the viewport is the one place the two
-          // cannot claim at once — and the one place a thumb always reaches.
-          // No `env(safe-area-inset-bottom)`: without `viewport-fit=cover`
-          // iOS has already inset the page, and a second one would show.
-          <div
-            className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/95 p-2 backdrop-blur"
-            data-annotation-ui=""
-            data-testid="annotation-action-bar"
-          >
-            <StageButton
-              size="lg"
-              className="w-full"
-              anchor={pending}
-              onStage={stagePending}
-            />
-          </div>
-        ))}
+      <SelectionAction<null>>
+        {(selection) => {
+          const anchor = anchorOf(selection);
+          if (anchor === null) return null;
+          return (
+            <Button
+              size={pointerFine ? "sm" : "lg"}
+              onClick={() => {
+                onStage(anchor);
+                selection.dismiss();
+              }}
+            >
+              <MessageSquarePlusIcon />
+              Comment{" "}
+              {formatAnchorRange({
+                line_start: anchor.lineStart,
+                line_end: anchor.lineEnd,
+                col_start: anchor.colStart,
+                col_end: anchor.colEnd,
+              })}
+            </Button>
+          );
+        }}
+      </SelectionAction>
     </div>
-  );
-});
-
-/** The entry itself, in both of the shapes it takes. */
-function StageButton({
-  anchor,
-  size,
-  className,
-  style,
-  onStage,
-}: {
-  anchor: AnchorRange;
-  size: "sm" | "lg";
-  className: string;
-  style?: CSSProperties;
-  onStage: () => void;
-}) {
-  return (
-    <Button
-      size={size}
-      className={className}
-      style={style}
-      data-annotation-ui=""
-      // A mouse press would collapse the selection under the button (and
-      // move focus) before click fires, and the selection has to outlive
-      // the press (T-60). A touch press is left alone: cancelling it has no
-      // agreed effect on whether `click` follows, and the press window
-      // holds the anchor either way.
-      onPointerDown={(e) => {
-        if (e.pointerType === "mouse") e.preventDefault();
-      }}
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={onStage}
-    >
-      <MessageSquarePlusIcon />
-      Comment{" "}
-      {formatAnchorRange({
-        line_start: anchor.lineStart,
-        line_end: anchor.lineEnd,
-        col_start: anchor.colStart,
-        col_end: anchor.colEnd,
-      })}
-    </Button>
   );
 }
 

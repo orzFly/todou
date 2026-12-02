@@ -1,4 +1,8 @@
 import {
+  SelectionActionProvider,
+  useSelectionRegion,
+} from "@orz/ui/components/selection-action";
+import {
   createContext,
   type ReactNode,
   type RefObject,
@@ -11,11 +15,11 @@ import {
 } from "react";
 
 /** What a rendered body hands the floating Quote reply. */
-export type QuoteTarget = {
-  /** The stored markdown, read when the reader's selection settles. */
-  body: () => string;
-  /** The box whose right edge the button lines up with. */
-  frame: () => Element;
+export type QuoteRegion = {
+  /** The stored markdown. */
+  body: string;
+  /** The rendered body, which a quoted selection has to lie wholly in. */
+  element: () => Element | null;
 };
 
 /**
@@ -31,15 +35,12 @@ type QuoteReply = {
   /** Whether there is a box to write into — a trashed card has none. */
   available: boolean;
   quote: (markdown: string) => void;
-  /** Rendered bodies a selection may be quoted from, by their element. */
-  targets: Map<Element, QuoteTarget>;
 };
 
 const NOT_PROVIDED: QuoteReply = {
   register: () => () => {},
   available: false,
   quote: () => {},
-  targets: new Map(),
 };
 
 const Ctx = createContext<QuoteReply>(NOT_PROVIDED);
@@ -47,7 +48,6 @@ const Ctx = createContext<QuoteReply>(NOT_PROVIDED);
 export function QuoteReplyProvider({ children }: { children: ReactNode }) {
   const sink = useRef<((markdown: string) => void) | null>(null);
   const [available, setAvailable] = useState(false);
-  const [targets] = useState(() => new Map<Element, QuoteTarget>());
 
   // Stable, deliberately: the box registers from an effect keyed on this
   // identity, and a `register` that changed with `available` would unregister
@@ -64,10 +64,14 @@ export function QuoteReplyProvider({ children }: { children: ReactNode }) {
   const quote = useCallback((markdown: string) => sink.current?.(markdown), []);
 
   const value = useMemo<QuoteReply>(
-    () => ({ register, available, quote, targets }),
-    [register, available, quote, targets],
+    () => ({ register, available, quote }),
+    [register, available, quote],
   );
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  return (
+    <Ctx.Provider value={value}>
+      <SelectionActionProvider>{children}</SelectionActionProvider>
+    </Ctx.Provider>
+  );
 }
 
 export function useQuoteReply(): QuoteReply {
@@ -84,33 +88,42 @@ export function useQuoteSink(sink: (markdown: string) => void): void {
 
 /**
  * A rendered body's side: selecting text inside the element this ref lands
- * on floats a Quote reply (T-723). A callback ref rather than an effect,
- * because the body element comes and goes with the editor while the entry
- * itself stays mounted.
- *
- * `frameRef` is for a body that is not a block of its own — an action's runs
- * inline in its sentence — and lines the button up with the row instead.
+ * on floats a Quote reply (T-723). Fills `bodyRef` as well, which the
+ * entry's menu reads the selection against.
  */
 export function useQuoteTarget(
   body: string,
   bodyRef: RefObject<HTMLElement | null>,
-  frameRef?: RefObject<HTMLElement | null>,
 ): (el: HTMLElement | null) => void {
-  const { targets } = useQuoteReply();
-  const latest = useRef(body);
-  latest.current = body;
-  const registered = useRef<HTMLElement | null>(null);
+  const region = useQuoteRegion(body, bodyRef);
   return useCallback(
     (el: HTMLElement | null) => {
       bodyRef.current = el;
-      if (registered.current !== null) targets.delete(registered.current);
-      registered.current = el;
-      if (el === null) return;
-      targets.set(el, {
-        body: () => latest.current,
-        frame: () => frameRef?.current ?? el,
-      });
+      region(el);
     },
-    [targets, bodyRef, frameRef],
+    [bodyRef, region],
   );
+}
+
+/**
+ * `useQuoteTarget` for a body that is not a block of its own: an action's
+ * sentence runs inline after its author's name. The ref goes on the row, so
+ * the button lines up with the row's edge rather than the sentence's end;
+ * `bodyRef` stays on the sentence, and only a selection inside it is quoted.
+ */
+export function useQuoteRow(
+  body: string,
+  bodyRef: RefObject<HTMLElement | null>,
+): (el: HTMLElement | null) => void {
+  return useQuoteRegion(body, bodyRef);
+}
+
+function useQuoteRegion(
+  body: string,
+  bodyRef: RefObject<HTMLElement | null>,
+): (el: Element | null) => void {
+  return useSelectionRegion<QuoteRegion>({
+    body,
+    element: () => bodyRef.current,
+  });
 }

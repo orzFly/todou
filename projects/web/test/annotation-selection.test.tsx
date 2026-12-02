@@ -16,7 +16,6 @@ import {
   AnnotatedMarkdown,
   anchorForSelection,
   anchorRangeForNode,
-  selectionEndpoints,
 } from "../src/components/spec/annotated-markdown.tsx";
 import { buildSegmentIndex } from "../src/lib/spec-source-index.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
@@ -545,188 +544,6 @@ describe("AnnotatedMarkdown reverse mapping by block kind", () => {
   });
 });
 
-// T-164: pierre renders code inside an open shadow root, and the legacy
-// Selection API clamps any endpoint landing in there onto the host.
-// Dragging backwards out of a code block is the loud case — the selection
-// reports itself collapsed while `toString()` still returns the code, so
-// the comment button never appeared at all.
-describe("selection endpoints across a shadow boundary (T-164)", () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  /** A container holding one paragraph and one open shadow root. */
-  function scene() {
-    const container = document.createElement("div");
-    const prose = document.createElement("p");
-    prose.textContent = "abc";
-    const host = document.createElement("div");
-    const shadow = host.attachShadow({ mode: "open" });
-    const row = document.createElement("span");
-    row.textContent = "$ hello";
-    shadow.append(row);
-    container.append(prose, host);
-    document.body.append(container);
-    return {
-      container,
-      host,
-      shadow,
-      prose: prose.firstChild as Node,
-      code: row.firstChild as Node,
-    };
-  }
-
-  type StaticRangeLike = {
-    startContainer: Node;
-    startOffset: number;
-    endContainer: Node;
-    endOffset: number;
-    collapsed: boolean;
-  };
-
-  /** A Selection whose legacy view is whatever the browser clamped it to. */
-  function stubSelection(over: {
-    anchorNode: Node;
-    anchorOffset?: number;
-    focusNode: Node;
-    focusOffset?: number;
-    isCollapsed: boolean;
-    composed?: StaticRangeLike[];
-    onComposed?: (options: { shadowRoots?: ShadowRoot[] }) => void;
-  }): Selection {
-    const range = document.createRange();
-    range.setStart(over.anchorNode, over.anchorOffset ?? 0);
-    range.setEnd(over.focusNode, over.focusOffset ?? 0);
-    const composed = over.composed;
-    return {
-      anchorNode: over.anchorNode,
-      anchorOffset: over.anchorOffset ?? 0,
-      focusNode: over.focusNode,
-      focusOffset: over.focusOffset ?? 0,
-      isCollapsed: over.isCollapsed,
-      rangeCount: 1,
-      getRangeAt: () => range,
-      // What the trigger reads to tell an empty selection from a live one,
-      // and the legacy collapse is exactly the lie it must not believe.
-      toString: () => "selected",
-      ...(composed === undefined
-        ? {}
-        : {
-            getComposedRanges: (
-              options: { shadowRoots?: ShadowRoot[] } = {},
-            ) => {
-              over.onComposed?.(options);
-              return composed;
-            },
-          }),
-    } as unknown as Selection;
-  }
-
-  it("falls back to the legacy endpoints where the API is missing", () => {
-    const { container, prose, host } = scene();
-    const endpoints = selectionEndpoints(
-      stubSelection({
-        anchorNode: prose,
-        anchorOffset: 1,
-        focusNode: host,
-        isCollapsed: false,
-      }),
-      container,
-    );
-    expect(endpoints?.start).toEqual({ node: prose, offset: 1 });
-    expect(endpoints?.end).toEqual({ node: host, offset: 0 });
-    expect(endpoints?.collapsed).toBe(false);
-  });
-
-  it("hands every open shadow root under the container to the API", () => {
-    const { container, prose, shadow } = scene();
-    let seen: ShadowRoot[] | undefined;
-    selectionEndpoints(
-      stubSelection({
-        anchorNode: prose,
-        focusNode: prose,
-        isCollapsed: false,
-        composed: [],
-        onComposed: (options) => {
-          seen = options.shadowRoots;
-        },
-      }),
-      container,
-    );
-    expect(seen).toEqual([shadow]);
-  });
-
-  it("believes the composed range over a legacy collapse that lies", () => {
-    const { container, host, prose, code } = scene();
-    const endpoints = selectionEndpoints(
-      stubSelection({
-        // What Chromium reports for a backwards drag out of a code block:
-        // both ends clamped onto the host, and isCollapsed true.
-        anchorNode: host,
-        focusNode: host,
-        isCollapsed: true,
-        composed: [
-          {
-            startContainer: prose,
-            startOffset: 1,
-            endContainer: code,
-            endOffset: 7,
-            collapsed: false,
-          },
-        ],
-      }),
-      container,
-    );
-    expect(endpoints?.collapsed).toBe(false);
-    expect(endpoints?.start.node).toBe(prose);
-    expect(endpoints?.end).toEqual({ node: code, offset: 7 });
-  });
-
-  it("still offers the comment button for a drag the browser collapsed", async () => {
-    const view = renderWithProviders(
-      <AnnotatedMarkdown
-        slug="p"
-        issueNumber={1}
-        body={"first paragraph.\n\nsecond paragraph.\n"}
-        annotations={[]}
-        onStage={() => {}}
-        onEditDraft={() => {}}
-        onRemoveDraft={() => {}}
-        onResolve={() => {}}
-      />,
-    );
-    const container = await waitFor(() => {
-      const el = view.getByTestId("annotated-markdown");
-      if (!el.querySelector("p[data-loc]")) throw new Error("not rendered");
-      return el;
-    });
-    const paragraphs = container.querySelectorAll("p[data-loc]");
-    const start = paragraphs[0]?.firstChild as Node;
-    const end = paragraphs[1]?.firstChild as Node;
-    vi.spyOn(window, "getSelection").mockReturnValue(
-      stubSelection({
-        anchorNode: container,
-        focusNode: container,
-        isCollapsed: true,
-        composed: [
-          {
-            startContainer: start,
-            startOffset: 0,
-            endContainer: end,
-            endOffset: 6,
-            collapsed: false,
-          },
-        ],
-      }),
-    );
-    fireEvent(document, new Event("selectionchange"));
-    // The composed endpoints are two ordinary text nodes, so the anchor
-    // narrows to the columns they cover — the legacy collapse that used to
-    // decide this had no columns to give.
-    expect(await view.findByText(/Comment L1:1–L3:6/)).not.toBeNull();
-  });
-});
-
 // T-384: the entry hung off one `mouseup` on the container, so it appeared
 // only for a mouse drag that both began and ended inside the prose. Every
 // case here is a path that event never saw — and the touchscreen half is
@@ -855,49 +672,6 @@ describe("AnnotatedMarkdown selection triggers (T-384)", () => {
     expect(view.queryByText(/Comment L3/)).toBeNull();
   });
 
-  it("recomputes nothing mid-drag, and exactly once when the pointer lifts", async () => {
-    const { view, container } = await mount();
-    const prose = textOf(container, 0);
-    const range = document.createRange();
-    range.setStart(prose, 0);
-    range.setEnd(prose, 5);
-    const composed = vi.fn(() => [
-      {
-        startContainer: prose,
-        startOffset: 0,
-        endContainer: prose,
-        endOffset: 5,
-        collapsed: false,
-      },
-    ]);
-    vi.spyOn(window, "getSelection").mockReturnValue({
-      anchorNode: prose,
-      anchorOffset: 0,
-      focusNode: prose,
-      focusOffset: 5,
-      isCollapsed: false,
-      rangeCount: 1,
-      getRangeAt: () => range,
-      toString: () => "alpha",
-      getComposedRanges: composed,
-    } as unknown as Selection);
-
-    fireEvent.pointerDown(prose.parentElement as Element);
-    for (let i = 0; i < 3; i++) {
-      fireEvent(document, new Event("selectionchange"));
-    }
-    await settle();
-    // Reading the endpoints walks every open shadow root under the
-    // container; a drag delivers `selectionchange` every frame.
-    expect(composed).not.toHaveBeenCalled();
-    expect(view.queryByText(/Comment L/)).toBeNull();
-
-    fireEvent.pointerUp(document.body);
-    await settle();
-    expect(composed).toHaveBeenCalledTimes(1);
-    expect(view.queryByText(/Comment L/)).not.toBeNull();
-  });
-
   it("clamps an endpoint past the end of the file to the last block", async () => {
     const { view, container } = await mount();
     // What a drag off the end of the prose lands in: the next section of
@@ -930,7 +704,9 @@ describe("AnnotatedMarkdown selection triggers (T-384)", () => {
     const desktop = await mount();
     select(textOf(desktop.container, 1), 0, textOf(desktop.container, 1), 4);
     const rail = await desktop.view.findByText(/Comment L3:1–4/);
-    expect(rail.closest('[data-testid="annotation-action-bar"]')).toBeNull();
+    expect(
+      rail.closest("[data-slot=selection-action]")?.className,
+    ).not.toContain("bottom-0");
     fireEvent.click(rail);
     cleanup();
 
@@ -938,7 +714,9 @@ describe("AnnotatedMarkdown selection triggers (T-384)", () => {
     const touch = await mount();
     select(textOf(touch.container, 1), 0, textOf(touch.container, 1), 4);
     const bar = await touch.view.findByText(/Comment L3:1–4/);
-    expect(bar.closest('[data-testid="annotation-action-bar"]')).not.toBeNull();
+    expect(bar.closest("[data-slot=selection-action]")?.className).toContain(
+      "bottom-0",
+    );
     fireEvent.click(bar);
 
     expect(touch.onStage.mock.calls).toEqual(desktop.onStage.mock.calls);
@@ -956,76 +734,17 @@ describe("AnnotatedMarkdown selection triggers (T-384)", () => {
     stubCoarsePointer();
     const { view, container } = await mount();
     select(textOf(container, 0), 0, textOf(container, 0), 5);
-    expect(await view.findByTestId("annotation-action-bar")).not.toBeNull();
+    await view.findByText(/Comment L1:1–5/);
+    expect(
+      document.querySelector("[data-slot=selection-action]")?.className,
+    ).toContain("bottom-0");
   });
 });
 
-// The two edges T-384's review found: an entry the reader cannot reach is
-// not an entry, and the anchor of a selection that crosses into pierre's
-// shadow root has to widen to whole lines rather than vanish.
-describe("AnnotatedMarkdown entry placement and shadow fallback (T-384)", () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  const rect = (top: number, bottom: number) =>
-    ({ top, bottom, height: bottom - top }) as DOMRect;
-
-  /** The entry's rendered offset, with both rects it is measured from stubbed. */
-  async function topWith(
-    containerRect: DOMRect,
-    selectionRect: DOMRect,
-  ): Promise<number> {
-    const view = renderWithProviders(
-      <AnnotatedMarkdown
-        slug="p"
-        issueNumber={1}
-        body={"alpha one\n\nbeta two\n\ngamma three\n"}
-        annotations={[]}
-        onStage={() => {}}
-        onEditDraft={() => {}}
-        onRemoveDraft={() => {}}
-        onResolve={() => {}}
-      />,
-    );
-    const container = await waitFor(() => {
-      const el = view.getByTestId("annotated-markdown");
-      if (!el.querySelector("p[data-loc]")) throw new Error("not rendered");
-      return el;
-    });
-    vi.spyOn(container, "getBoundingClientRect").mockReturnValue(containerRect);
-    vi.spyOn(Range.prototype, "getBoundingClientRect").mockReturnValue(
-      selectionRect,
-    );
-
-    const node = container.querySelector("p[data-loc]")?.firstChild;
-    if (!node) throw new Error("no paragraph");
-    const range = document.createRange();
-    range.setStart(node, 0);
-    range.setEnd(node, 5);
-    const selection = window.getSelection();
-    selection?.removeAllRanges();
-    selection?.addRange(range);
-
-    const button = await view.findByText(/Comment L/);
-    return Number.parseFloat(
-      (button as HTMLElement).style.top.replace("px", ""),
-    );
-  }
-
-  it("sits six pixels under the end of the selection", async () => {
-    // Pins the offset itself, not just a range it falls in: an `entryTop`
-    // that answered a constant would satisfy the clamp below and still put
-    // the button nowhere near the words it points at.
-    expect(await topWith(rect(0, 400), rect(0, 120))).toBe(126);
-  });
-
-  it("keeps the entry inside the file when the selection reaches past it", async () => {
-    // The shape ⌘/Ctrl-A produces on a real page: the selection's rect is as
-    // tall as the document, while the file it anchors to is a short box.
-    expect(await topWith(rect(0, 52), rect(0, 3150))).toBe(52);
-  });
-
+// One of the two edges T-384's review found: the anchor of a selection that
+// crosses into pierre's shadow root has to widen to whole lines rather than
+// vanish.
+describe("AnnotatedMarkdown shadow fallback (T-384)", () => {
   it("widens to whole lines when an endpoint sits in a shadow root", () => {
     const container = document.createElement("div");
     const prose = document.createElement("p");
@@ -1049,7 +768,6 @@ describe("AnnotatedMarkdown entry placement and shadow fallback (T-384)", () => 
         // lives in a different tree: no range spans the two, and the
         // columns that would need one are not provable.
         end: { node: row.firstChild as Node, offset: 3 },
-        collapsed: false,
       });
       expect(anchor).toEqual({
         lineStart: 1,
@@ -1083,7 +801,6 @@ describe("selection around restored old structure", () => {
       const ends = (start: Node, end: Node) => ({
         start: { node: start, offset: 0 },
         end: { node: end, offset: 4 },
-        collapsed: false,
       });
       expect(
         anchorForSelection(container, index, ends(oldText, oldText)),
@@ -1116,7 +833,6 @@ describe("selection around restored old structure", () => {
         anchorForSelection(container, index, {
           start: { node: number.firstChild as Node, offset: 0 },
           end: { node: prose, offset: 5 },
-          collapsed: false,
         }),
       ).toBeNull();
       // The explicit number does not shift offsets for live text in the item.
@@ -1124,7 +840,6 @@ describe("selection around restored old structure", () => {
         anchorForSelection(container, index, {
           start: { node: prose, offset: 0 },
           end: { node: prose, offset: 5 },
-          collapsed: false,
         }),
       ).toEqual({
         lineStart: 1,
@@ -1157,7 +872,6 @@ describe("selection around restored old structure", () => {
         anchorForSelection(container, buildSegmentIndex("Current\n"), {
           start: { node: current.firstChild as Node, offset: 0 },
           end: { node: row.firstChild as Node, offset: 4 },
-          collapsed: false,
         }),
       ).toBeNull();
     } finally {
@@ -1188,7 +902,6 @@ describe("selection around restored old structure", () => {
           {
             start: { node: after, offset: 0 },
             end: { node: after, offset: 5 },
-            collapsed: false,
           },
         ),
       ).toEqual({
@@ -1220,7 +933,6 @@ describe("existing deletion selection behavior", () => {
         anchorForSelection(container, buildSegmentIndex("present\n"), {
           start: { node: oldText, offset: 0 },
           end: { node: oldText, offset: 6 },
-          collapsed: false,
         }),
       ).toEqual({
         lineStart: 1,
