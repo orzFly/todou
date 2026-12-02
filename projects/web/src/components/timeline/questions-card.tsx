@@ -51,10 +51,7 @@ import { createPortal } from "react-dom";
 import { api } from "@/api/queries.ts";
 import { questionsQuery } from "@/api/questions.ts";
 import { ActionFailure } from "@/components/shared/action-failure.tsx";
-import {
-  MarkdownEditor,
-  type MarkdownEditorHandle,
-} from "@/components/shared/markdown-editor.tsx";
+import { MarkdownEditor } from "@/components/shared/markdown-editor.tsx";
 import { MarkdownView } from "@/components/shared/markdown-view.tsx";
 import { UserChip } from "@/components/shared/user-chip.tsx";
 import type { Target } from "@/components/timeline/comment-item.tsx";
@@ -749,8 +746,6 @@ function QuestionForm({
 
   const id = useId();
   const legendId = `${id}-question`;
-  const otherId = `${id}-other`;
-  const other = useRef<MarkdownEditorHandle>(null);
   const refCompletion = useRefCompletion(slug, issueNumber);
 
   const rows = (
@@ -889,36 +884,22 @@ function QuestionForm({
           {rows}
         </RadioGroup>
       )}
-      {/* Labelled where it can be seen, so the box does not pass for the
-          comment box under the timeline (critique, T-800). The label names
-          the group rather than the editor, which keeps its own longer name;
-          pressing it puts the caret in the box as a label's press would. */}
-      <fieldset aria-labelledby={otherId} className="space-y-1">
-        <Label
-          id={otherId}
-          className="font-normal text-muted-foreground"
-          onClick={() => other.current?.focus()}
-        >
-          Other
-        </Label>
-        <MarkdownEditor
-          ref={other}
-          initialValue={draft.other}
-          readOnly={disabled}
-          ariaLabel="Other / additional thoughts"
-          onChange={(text) => {
-            onChange((d) => ({ ...d, other: text }));
-          }}
-          placeholder={
-            draft.declined
-              ? "Why not? (optional, markdown)"
-              : "Other / additional thoughts… (optional, markdown; combines with selections)"
-          }
-          className="min-h-14"
-          extensions={refCompletion}
-          onSubmit={onSubmit}
-        />
-      </fieldset>
+      <MarkdownEditor
+        initialValue={draft.other}
+        readOnly={disabled}
+        ariaLabel="Other / additional thoughts"
+        onChange={(text) => {
+          onChange((d) => ({ ...d, other: text }));
+        }}
+        placeholder={
+          draft.declined
+            ? "Why not? (optional, markdown)"
+            : "Other / additional thoughts… (optional, markdown; combines with selections)"
+        }
+        className="min-h-14"
+        extensions={refCompletion}
+        onSubmit={onSubmit}
+      />
     </fieldset>
   );
 }

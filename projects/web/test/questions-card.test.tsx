@@ -782,21 +782,17 @@ describe("QuestionsCard controls (T-800)", () => {
     expect(decline.getAttribute("aria-checked")).toBe("false");
   });
 
-  it("labels the Other box where it can be seen", async () => {
+  it("draws no label over the Other box, whose placeholder already names it (T-900)", async () => {
     stubFetch();
     const view = renderCard();
     await view.findByText("awaiting answer");
 
-    const others = view.getAllByRole("group", { name: "Other" });
-    expect(others).toHaveLength(2);
-    for (const other of others) {
-      const label = other.querySelector("label");
-      expect(label?.textContent).toBe("Other");
-      // The box itself, inside the group the label names.
-      expect(
-        other.querySelector('[aria-label="Other / additional thoughts"]'),
-      ).not.toBeNull();
-    }
+    expect(
+      view.container.querySelectorAll(
+        '[aria-label="Other / additional thoughts"]',
+      ),
+    ).toHaveLength(2);
+    expect(view.queryAllByText("Other")).toHaveLength(0);
   });
 
   it("draws an answered card's unpicked options in the muted colour, unfaded", async () => {
