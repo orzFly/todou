@@ -3067,6 +3067,46 @@ describe("SearchBox · todou's own rows on QueryBox (T-796)", () => {
     expect(alice?.textContent).toContain("Alice");
   });
 
+  // The column centres what it holds and sizes an avatar with its badge
+  // together. A bot hung beside the avatar needed padding that pulled every
+  // avatar 3px off the column and still left the bot 3px from the login
+  // (T-893).
+  it("puts a member's avatar straight in the icon column, an agent's bot inside it", async () => {
+    const client = seedPools(seedBox());
+    client.setQueryData(membersQuery("todou").queryKey, [
+      ...(client.getQueryData(membersQuery("todou").queryKey) ?? []),
+      {
+        user: {
+          id: 2,
+          login: "bot-one",
+          display_name: "Bot One",
+          kind: "machine",
+          avatar_url: null,
+          owner: null,
+        },
+        role: "writer",
+        created_at: "2026-01-01T00:00:00.000Z",
+      },
+    ]);
+    const utils = renderBox(client);
+    const input = await typeInto(utils, "assignee:");
+    input.setSelectionRange(9, 9);
+    fireEvent.select(input);
+    const row = (login: string) =>
+      optionsOf(utils.container).find((o) => o.textContent?.includes(login));
+    await waitFor(() => expect(row("bot-one")).toBeDefined());
+
+    for (const login of ["alice", "bot-one"]) {
+      const avatar = row(login)?.querySelector('[data-slot="avatar"]');
+      expect(avatar?.parentElement?.dataset.slot).toBe("query-value-leading");
+    }
+    const bot = row("bot-one")?.querySelector('[data-slot="avatar-badge"]');
+    expect(bot?.parentElement?.dataset.slot).toBe("avatar");
+    expect(
+      row("alice")?.querySelector('[data-slot="avatar-badge"]'),
+    ).toBeNull();
+  });
+
   it("reads the history a reader kept before the box moved to QueryBox", async () => {
     localStorage.setItem(
       "todou:search-history:v1:1",
