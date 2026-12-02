@@ -28,6 +28,9 @@ export type StubIssuer = {
   failOnPublic: string[];
   /** Where the last token request carried its client credentials. */
   lastTokenAuth: "basic" | "post" | "both" | "none" | null;
+  /** The redirect_uri the last token request sent. Not checked against the
+   *  authorize request's, which a real IdP does. */
+  lastTokenRedirectUri: string | null;
   /** Methods the discovery document declares; `null` omits the key, which is
    *  both the existing cases' shape and the "nothing declared" input. */
   tokenAuthMethodsSupported: string[] | null;
@@ -51,6 +54,7 @@ export async function startStubIssuer(clientId: string): Promise<StubIssuer> {
     failTokenEndpoint: false,
     failOnPublic: [],
     lastTokenAuth: null,
+    lastTokenRedirectUri: null,
     tokenAuthMethodsSupported: null,
     subject: "stub-sub",
   };
@@ -104,6 +108,7 @@ export async function startStubIssuer(clientId: string): Promise<StubIssuer> {
           let raw = "";
           for await (const chunk of req) raw += String(chunk);
           const form = new URLSearchParams(raw);
+          stub.lastTokenRedirectUri = form.get("redirect_uri");
           // Both body keys count, not client_secret alone: the report's
           // fourth line is basic carrying a bare client_id in the body, and
           // reading only client_secret would record that as plain basic.

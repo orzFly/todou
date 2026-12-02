@@ -199,18 +199,6 @@ export function requestProto(c: RequestLike, config: Config): "http" | "https" {
 }
 
 /**
- * The origin the client is talking to, for building absolute URLs (the oidc
- * redirect_uri). Explicit http.public_origin wins; otherwise derived from
- * the request, believing X-Forwarded-Host only from a trusted peer.
- */
-export function requestOrigin(c: RequestLike, config: Config): string {
-  if (config.http.public_origin !== undefined) {
-    return config.http.public_origin;
-  }
-  return `${requestProto(c, config)}://${requestHost(c, config)}`;
-}
-
-/**
  * The host the request was addressed to, port included, as sent: a trusted
  * proxy's X-Forwarded-Host, else the Host header.
  */

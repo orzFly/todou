@@ -528,7 +528,7 @@ Forwarded headers are only believed when the TCP peer matches
 ```toml
 [http]
 trusted_proxies = ["127.0.0.1/32", "::1/128"]   # add your proxy's address/CIDR
-public_origin = "https://todou.example"          # optional; see oidc below
+public_origin = "https://todou.example"          # required with oidc; see below
 ```
 
 At startup the server prints what `trusted_proxies` actually compiled to,
@@ -709,6 +709,9 @@ Google, read [Who can sign in](#who-can-sign-in) first: unconfigured,
 every account there can sign in.
 
 ```toml
+[http]
+public_origin = "https://todou.example"   # required; or TODOU_HTTP_PUBLIC_ORIGIN
+
 [auth]
 mode = "oidc"
 
@@ -728,16 +731,21 @@ client_secret = "…"                  # or TODOU_AUTH_OIDC_CLIENT_SECRET
 # groups_claim = "groups"           # default
 ```
 
-Register the client with redirect URI `<origin>/api/auth/callback`. The
-origin comes from `http.public_origin` when set, otherwise it is derived
-per request from (trusted) forwarded headers — set it explicitly when the
-IdP is strict about redirect URIs and you want no surprises.
+The server refuses to start in this mode without `http.public_origin`. The
+redirect URI is always `<public_origin>/api/auth/callback`, never built
+from the request's `Host` or `X-Forwarded-Host`: those carry whatever the
+client sends, and an IdP that matches redirect URIs loosely would deliver
+the authorization code to a host an attacker named.
 
-Register that URI exactly. If your IdP only takes wildcard or regex
-patterns, scope them no wider than `<origin>/api/auth/` — never the whole
-origin: todou serves user-uploaded attachments on the same origin, and an
-origin-wide pattern lets an authorization code be redirected onto
-user-controlled content.
+Users sign in at `public_origin` only. A login started at any other
+address the server answers on fails with `state_mismatch` when the IdP
+sends the browser back.
+
+Register the client with that redirect URI, exactly. If your IdP only
+takes wildcard or regex patterns, scope them no wider than
+`<public_origin>/api/auth/` — never the whole origin: todou serves
+user-uploaded attachments on the same origin, and an origin-wide pattern
+lets an authorization code be redirected onto user-controlled content.
 
 Login maps the `login_claim` value to a todou login: lowercased, and a
 value that is not already letters, digits and dashes is folded into one —

@@ -474,6 +474,14 @@ export function loadConfig(options?: {
         );
       }
     }
+    // The redirect_uri is built from it. Derived from the request instead,
+    // it would name whatever host the client put in Host, and an IdP that
+    // matches redirect URIs loosely would deliver the code there (T-644).
+    if (!config.http.public_origin) {
+      throw new ConfigError(
+        'http.public_origin is required when auth.mode is "oidc"',
+      );
+    }
   }
   if (config.auth.mode === "forward" && !config.auth.forward.user_header) {
     throw new ConfigError(

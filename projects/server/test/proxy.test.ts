@@ -5,7 +5,7 @@ import {
   describeTrustedProxies,
   peerTrust,
   remoteAddrOf,
-  requestOrigin,
+  requestHost,
   requestProto,
   trustedProxyWarnings,
 } from "../src/http/proxy.ts";
@@ -286,29 +286,14 @@ describe("requestProto", () => {
   });
 });
 
-describe("requestOrigin", () => {
-  it("prefers a configured public_origin over everything", () => {
-    const config = configWith(
-      '[http]\npublic_origin = "https://todou.example"',
-    );
-    const c = fakeRequest({
-      remoteAddress: "127.0.0.1",
-      headers: { Host: "internal:8637", "X-Forwarded-Host": "evil.example" },
-    });
-    expect(requestOrigin(c, config)).toBe("https://todou.example");
-  });
-
-  it("derives from forwarded headers when the peer is trusted", () => {
+describe("requestHost", () => {
+  it("takes X-Forwarded-Host when the peer is trusted", () => {
     const config = configWith("");
     const c = fakeRequest({
       remoteAddress: "127.0.0.1",
-      headers: {
-        Host: "internal:8637",
-        "X-Forwarded-Host": "todou.example",
-        "X-Forwarded-Proto": "https",
-      },
+      headers: { Host: "internal:8637", "X-Forwarded-Host": "todou.example" },
     });
-    expect(requestOrigin(c, config)).toBe("https://todou.example");
+    expect(requestHost(c, config)).toBe("todou.example");
   });
 
   it("falls back to the Host header for direct or untrusted peers", () => {
@@ -317,13 +302,11 @@ describe("requestOrigin", () => {
       remoteAddress: "10.9.9.9",
       headers: { Host: "internal:8637", "X-Forwarded-Host": "evil.example" },
     });
-    expect(requestOrigin(untrusted, config)).toBe("http://internal:8637");
+    expect(requestHost(untrusted, config)).toBe("internal:8637");
   });
 
   it("falls back to the request URL host when no Host header exists", () => {
     const config = configWith("");
-    expect(requestOrigin(fakeRequest({}), config)).toBe(
-      "http://fallback.example",
-    );
+    expect(requestHost(fakeRequest({}), config)).toBe("fallback.example");
   });
 });

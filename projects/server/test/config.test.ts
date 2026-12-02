@@ -75,8 +75,10 @@ describe("loadConfig", () => {
     expect(config.http.cli_dist_dir).toBe("/app/cli-dist");
   });
 
-  it("requires issuer, client_id, and client_secret for oidc mode", () => {
+  it("requires issuer, client_id, client_secret and public_origin for oidc mode", () => {
     const base = [
+      "[http]",
+      'public_origin = "https://todou.example"',
       "[auth]",
       'mode = "oidc"',
       "[auth.oidc]",
@@ -87,12 +89,32 @@ describe("loadConfig", () => {
     expect(() =>
       loadConfig({ tomlSource: base.join("\n"), env: {} }),
     ).not.toThrow();
-    for (const missing of ["issuer", "client_id", "client_secret"]) {
+    for (const [missing, key] of [
+      ["issuer", "auth.oidc.issuer"],
+      ["client_id", "auth.oidc.client_id"],
+      ["client_secret", "auth.oidc.client_secret"],
+      ["public_origin", "http.public_origin"],
+    ] as const) {
       const lines = base.filter((l) => !l.startsWith(missing));
       expect(() =>
         loadConfig({ tomlSource: lines.join("\n"), env: {} }),
-      ).toThrow(new RegExp(`auth\\.oidc\\.${missing} is required`));
+      ).toThrow(`${key} is required when auth.mode is "oidc"`);
     }
+  });
+
+  it("accepts oidc's public_origin from the environment", () => {
+    const config = loadConfig({
+      tomlSource: [
+        "[auth]",
+        'mode = "oidc"',
+        "[auth.oidc]",
+        'issuer = "https://auth.example.com"',
+        'client_id = "todou"',
+        'client_secret = "s3cret"',
+      ].join("\n"),
+      env: { TODOU_HTTP_PUBLIC_ORIGIN: "https://todou.example" },
+    });
+    expect(config.http.public_origin).toBe("https://todou.example");
   });
 
   it("fills oidc defaults for scopes, login_claim, and auto_create", () => {

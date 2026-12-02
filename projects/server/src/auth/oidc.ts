@@ -5,7 +5,6 @@ import * as oidc from "openid-client";
 import type { AppContext } from "../bootstrap.ts";
 import { CLIENT_AUTH_METHODS, type Config } from "../config.ts";
 import { DomainError } from "../errors.ts";
-import { requestOrigin } from "../http/proxy.ts";
 import {
   admissionActive,
   admissionRefusal,
@@ -237,7 +236,7 @@ export async function oidcLoginRedirect(
   const redirect = safeRedirect(c.req.query("redirect"));
 
   const authUrl = oidc.buildAuthorizationUrl(idp, {
-    redirect_uri: callbackUri(c, ctx.config),
+    redirect_uri: callbackUri(ctx.config),
     scope: ctx.config.auth.oidc.scopes,
     state,
     code_challenge: challenge,
@@ -279,7 +278,7 @@ export async function oidcCallback(
 
   // The grant call verifies state/code against this URL's query; rebuild it
   // on the public origin so it matches the redirect_uri the flow started with.
-  const publicUrl = new URL(callbackUri(c, ctx.config));
+  const publicUrl = new URL(callbackUri(ctx.config));
   publicUrl.search = new URL(c.req.url).search;
 
   // Checked here rather than diagnosed out of the grant error: the
@@ -403,6 +402,8 @@ export function markReauthRequired(c: AnyContext, config: Config): void {
   });
 }
 
-function callbackUri(c: AnyContext, config: Config): string {
-  return `${requestOrigin(c, config)}/api/auth/callback`;
+/** Never read off the request: loadConfig refuses oidc mode without
+ *  http.public_origin (T-644). */
+function callbackUri(config: Config): string {
+  return `${config.http.public_origin as string}/api/auth/callback`;
 }

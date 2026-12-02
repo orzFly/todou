@@ -8,6 +8,7 @@ import { type StubIssuer, startStubIssuer } from "./stub-issuer.ts";
 const json = (res: Response): Promise<any> => res.json() as Promise<any>;
 
 const CLIENT_ID = "todou-test";
+const PUBLIC_ORIGIN = "https://todou.example";
 
 /** The callback answers with two Set-Cookie headers (transient deletion +
  * session); pick the session one. */
@@ -24,6 +25,7 @@ let t: TestApp;
 beforeAll(async () => {
   idp = await startStubIssuer(CLIENT_ID);
   t = await makeTestApp("shared", {
+    publicOrigin: PUBLIC_ORIGIN,
     extraToml: [
       "[auth]",
       'mode = "oidc"',
@@ -44,6 +46,7 @@ beforeEach(() => {
   idp.failTokenEndpoint = false;
   idp.failOnPublic = [];
   idp.lastTokenAuth = null;
+  idp.lastTokenRedirectUri = null;
   idp.tokenAuthMethodsSupported = null;
   idp.requireTokenAuth = undefined;
   idp.subject = "stub-sub";
@@ -93,8 +96,33 @@ describe("oidc login flow", () => {
     expect(location.searchParams.get("code_challenge_method")).toBe("S256");
     expect(location.searchParams.get("state")).toBeTruthy();
     expect(location.searchParams.get("redirect_uri")).toBe(
-      "http://localhost/api/auth/callback",
+      `${PUBLIC_ORIGIN}/api/auth/callback`,
     );
+  });
+
+  it("names public_origin as redirect_uri whatever host the request names", async () => {
+    // The T-644 replay: login and callback both sent by the attacker, with
+    // the host they want the code delivered to.
+    const headers = {
+      host: "evil.example",
+      "x-forwarded-host": "evil.example",
+      "x-forwarded-proto": "http",
+    };
+    const login = await t.app.request("/api/auth/login?redirect=/projects", {
+      headers,
+    });
+    const location = new URL(login.headers.get("location") ?? "");
+    expect(location.searchParams.get("redirect_uri")).toBe(
+      `${PUBLIC_ORIGIN}/api/auth/callback`,
+    );
+
+    const cookie = (login.headers.get("set-cookie") ?? "").split(";")[0];
+    const state = location.searchParams.get("state") ?? "";
+    await t.app.request(
+      `/api/auth/callback?code=stub-code&state=${encodeURIComponent(state)}`,
+      { headers: { ...headers, cookie: cookie ?? "" } },
+    );
+    expect(idp.lastTokenRedirectUri).toBe(`${PUBLIC_ORIGIN}/api/auth/callback`);
   });
 
   it("completes the code exchange, provisions, and resumes the redirect", async () => {
@@ -345,6 +373,7 @@ describe("oidc login after logout", () => {
 describe("oidc provisioning denials", () => {
   it("redirects with provision_denied when auto_create is off", async () => {
     const strict = await makeTestApp("shared", {
+      publicOrigin: PUBLIC_ORIGIN,
       extraToml: [
         "[auth]",
         'mode = "oidc"',
@@ -396,6 +425,7 @@ describe("oidc admission settings", () => {
 
   beforeAll(async () => {
     gated = await makeTestApp("shared", {
+      publicOrigin: PUBLIC_ORIGIN,
       extraToml: [
         "[auth]",
         'mode = "oidc"',
@@ -520,6 +550,7 @@ describe("oidc admission settings", () => {
 describe("oidc internal endpoint overrides", () => {
   function oidcApp(...extraOidc: string[]) {
     return makeTestApp("shared", {
+      publicOrigin: PUBLIC_ORIGIN,
       extraToml: [
         "[auth]",
         'mode = "oidc"',
@@ -636,6 +667,7 @@ describe("oidc internal endpoint overrides", () => {
 describe("oidc client authentication method", () => {
   function oidcApp(...extraOidc: string[]) {
     return makeTestApp("shared", {
+      publicOrigin: PUBLIC_ORIGIN,
       extraToml: [
         "[auth]",
         'mode = "oidc"',
