@@ -166,6 +166,12 @@ async function openPicker(options?: PickerFixture) {
   return { ...result, trigger, input };
 }
 
+const placeholderBars = (list: Element) => [
+  ...list.querySelectorAll(
+    "[data-slot=filter-menu-loading] [data-slot=skeleton]",
+  ),
+];
+
 describe("block reference picker", () => {
   it("defaults to recent open cards and excludes self and every existing edge", async () => {
     const queryClient = client();
@@ -418,7 +424,7 @@ describe("block reference picker", () => {
     expect(screen.queryByRole("option")).toBeNull();
   });
 
-  it("says Loading… while the first candidates are on their way (T-798)", async () => {
+  it("draws placeholder rows while the first candidates are on their way (T-878)", async () => {
     const queryClient = client();
     queryClient.removeQueries({
       queryKey: recentOpenIssuesQuery("p", 8).queryKey,
@@ -430,9 +436,49 @@ describe("block reference picker", () => {
       }),
     );
     await openPicker({ queryClient });
-    expect(await screen.findByText("Loading…")).toBeTruthy();
+    const list = await screen.findByRole("listbox");
+    await waitFor(() => expect(placeholderBars(list)).toHaveLength(3));
+    expect(list.getAttribute("aria-busy")).toBe("true");
+    expect(screen.queryByText("No matching issues")).toBeNull();
+
     finish(page([]));
     expect(await screen.findByText("No matching issues")).toBeTruthy();
+    expect(placeholderBars(list)).toHaveLength(0);
+    expect(list.getAttribute("aria-busy")).toBeNull();
+  });
+
+  it("keeps the last query's rows, placeholders after them, while the next is asked (T-878)", async () => {
+    const queryClient = client();
+    queryClient.setQueryData(
+      recentOpenIssuesQuery("p", 8).queryKey,
+      page([item(3, "Local third")]),
+    );
+    let finish: (value: IssueListPage) => void = () => {};
+    vi.spyOn(api, "listIssues").mockImplementation((slug) =>
+      slug === "mirror"
+        ? new Promise<IssueListPage>((resolve) => {
+            finish = resolve;
+          })
+        : Promise.resolve(page([])),
+    );
+    const { input } = await openPicker({ queryClient });
+    const list = await screen.findByRole("listbox");
+    await screen.findByRole("option", { name: /T-3.*Local third/ });
+    expect(placeholderBars(list)).toHaveLength(0);
+
+    fireEvent.change(input, { target: { value: "mirror/" } });
+    await waitFor(() => expect(placeholderBars(list)).toHaveLength(3));
+    const kept = screen.getByRole("option", { name: /T-3.*Local third/ });
+    const loading = list.querySelector("[data-slot=filter-menu-loading]");
+    expect(
+      loading !== null &&
+        kept.compareDocumentPosition(loading) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    finish(page([item(5, "Foreign fifth")]));
+    await screen.findByRole("option", { name: /mirror\/5.*Foreign fifth/ });
+    expect(placeholderBars(list)).toHaveLength(0);
   });
 
   it("keeps old project spellings while a foreign query is in flight", async () => {

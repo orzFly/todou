@@ -1,5 +1,6 @@
 import { cn } from "@orz/ui";
 import { FilterMenu, type FilterMenuRow } from "@orz/ui/components/filter-menu";
+import { DelayedSkeletonProvider } from "@orz/ui/components/skeleton";
 import { useQuery } from "@tanstack/react-query";
 import type { IssueListItem } from "@todou/shared";
 import { type ReactElement, type ReactNode, useRef, useState } from "react";
@@ -135,76 +136,80 @@ export function RefPicker({
   };
 
   return (
-    <FilterMenu<PickerRow>
-      open={open}
-      onOpenChange={setOpen}
-      query={value}
-      onQueryChange={setValue}
-      sections={sections}
-      onSelect={(row, event) => {
-        // Neither kind closes on the pick: a project only completes the query,
-        // and a card closes once the write behind it has landed.
-        event.preventDefault();
-        if (row.kind === "project") setValue(row.ref);
-        else void choose(row);
-      }}
-      renderRow={(row) =>
-        row.kind === "project" ? (
-          <ProjectRow
-            project={{
-              name: row.project.name,
-              slug: row.project.slug,
-              prefix: row.project.prefix,
-            }}
-            match={null}
-            icon={
-              <ProjectIcon
-                aria-hidden="true"
-                project={{
-                  slug: row.project.slug,
-                  name: row.project.name,
-                  prefix: row.project.prefix,
-                  icon_url: projects.data?.find(
-                    (p) => p.slug === row.project.slug,
-                  )?.icon_url,
-                }}
-                className="size-5"
-              />
-            }
-          />
-        ) : row.kind === "issue" ? (
-          <>
-            <span
-              className={cn(ISSUE_REF_FACE, "shrink-0 text-muted-foreground")}
-              style={{ minWidth: refColumn }}
-            >
-              {row.ref}
-            </span>
-            <span className="min-w-0 flex-1 truncate">
-              <IssueTitle item={row.item} />
-            </span>
-            <StatusPill status={row.item.status} />
-          </>
-        ) : (
-          <>
-            <span className="text-muted-foreground">+</span>
-            <span className={cn(ISSUE_REF_FACE, "min-w-0 flex-1 truncate")}>
-              {row.ref}
-            </span>
-            <span className="shrink-0 text-xs text-muted-foreground">
-              as typed
-            </span>
-          </>
-        )
-      }
-      placeholder="#12 or other-project#12"
-      inputLabel="Issue reference"
-      listLabel="Issue references"
-      empty={() => (candidates.loading ? "Loading…" : "No matching issues")}
-    >
-      {/* Every caller hands an element; the type is ReactNode only to match
+    // Not the page's wait: see the shell's provider (T-877).
+    <DelayedSkeletonProvider>
+      <FilterMenu<PickerRow>
+        open={open}
+        onOpenChange={setOpen}
+        query={value}
+        onQueryChange={setValue}
+        sections={sections}
+        onSelect={(row, event) => {
+          // Neither kind closes on the pick: a project only completes the
+          // query, and a card closes once the write behind it has landed.
+          event.preventDefault();
+          if (row.kind === "project") setValue(row.ref);
+          else void choose(row);
+        }}
+        renderRow={(row) =>
+          row.kind === "project" ? (
+            <ProjectRow
+              project={{
+                name: row.project.name,
+                slug: row.project.slug,
+                prefix: row.project.prefix,
+              }}
+              match={null}
+              icon={
+                <ProjectIcon
+                  aria-hidden="true"
+                  project={{
+                    slug: row.project.slug,
+                    name: row.project.name,
+                    prefix: row.project.prefix,
+                    icon_url: projects.data?.find(
+                      (p) => p.slug === row.project.slug,
+                    )?.icon_url,
+                  }}
+                  className="size-5"
+                />
+              }
+            />
+          ) : row.kind === "issue" ? (
+            <>
+              <span
+                className={cn(ISSUE_REF_FACE, "shrink-0 text-muted-foreground")}
+                style={{ minWidth: refColumn }}
+              >
+                {row.ref}
+              </span>
+              <span className="min-w-0 flex-1 truncate">
+                <IssueTitle item={row.item} />
+              </span>
+              <StatusPill status={row.item.status} />
+            </>
+          ) : (
+            <>
+              <span className="text-muted-foreground">+</span>
+              <span className={cn(ISSUE_REF_FACE, "min-w-0 flex-1 truncate")}>
+                {row.ref}
+              </span>
+              <span className="shrink-0 text-xs text-muted-foreground">
+                as typed
+              </span>
+            </>
+          )
+        }
+        placeholder="#12 or other-project#12"
+        inputLabel="Issue reference"
+        listLabel="Issue references"
+        empty={() => "No matching issues"}
+        loading={candidates.loading}
+      >
+        {/* Every caller hands an element; the type is ReactNode only to match
           the other pickers. */}
-      {trigger as ReactElement}
-    </FilterMenu>
+        {trigger as ReactElement}
+      </FilterMenu>
+    </DelayedSkeletonProvider>
   );
 }

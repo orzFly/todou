@@ -4,6 +4,7 @@ import type { Me } from "@todou/shared";
 import { Fragment, type ReactElement, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../src/api/queries.ts";
+import { RefPicker } from "../src/components/issue/ref-picker.tsx";
 import { IssueReferencesDialog } from "../src/components/issue/references-dialog.tsx";
 import {
   ActivityCalendarSkeleton,
@@ -234,5 +235,33 @@ describe("the shell's main (T-877)", () => {
     // The first starts the dialog's wait; the second joins it with nothing
     // gone by.
     expect(waits.map((wait) => wait.style.animationDelay)).toEqual(["", "0ms"]);
+  });
+
+  it("gives the reference picker a wait of its own while the page's goes on (T-878)", async () => {
+    const never = () => new Promise<never>(() => {});
+    vi.spyOn(api, "getReferenceConfig").mockImplementation(never);
+    vi.spyOn(api, "getReferenceDirectory").mockImplementation(never);
+    vi.spyOn(api, "listProjects").mockImplementation(never);
+    renderWithProviders(
+      <AppShell me={me}>
+        <PageSkeleton kind="detail" />
+        <RefPicker
+          slug="p"
+          exclude={[]}
+          pending={false}
+          onPick={async () => {}}
+          trigger={<button type="button">Add</button>}
+        />
+      </AppShell>,
+      testQueryClient(),
+    );
+    await screen.findByTestId("page-skeleton");
+    now = 3000;
+    await act(async () => screen.getByRole("button", { name: "Add" }).click());
+
+    const list = await screen.findByRole("listbox");
+    const waits = [...list.querySelectorAll<HTMLElement>(WAIT)];
+    expect(waits).toHaveLength(1);
+    expect(waits[0]?.style.animationDelay).toBe("");
   });
 });
