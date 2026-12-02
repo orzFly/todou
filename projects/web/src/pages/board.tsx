@@ -17,7 +17,7 @@ import { Checkbox } from "@orz/ui/components/checkbox";
 import { LoadFailure } from "@orz/ui/components/load-failure";
 import { LoadMoreFooter } from "@orz/ui/components/load-more";
 import { SelectionBar } from "@orz/ui/components/selection-bar";
-import { Skeleton } from "@orz/ui/components/skeleton";
+import { DelayedSkeleton, Skeleton } from "@orz/ui/components/skeleton";
 import { Toolbar, ToolbarSpacer } from "@orz/ui/components/toolbar";
 import { POINTER_FINE, useMediaQuery } from "@orz/ui/hooks/use-media-query";
 import { useOverlayScrollbars } from "@orz/ui/hooks/use-overlay-scrollbars";
@@ -675,10 +675,13 @@ const BoardColumn = memo(function BoardColumn({
           ref={viewport}
           className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2 [scrollbar-width:none]"
         >
-          {column.isPending &&
-            COLUMN_SKELETON.map((id) => (
-              <Skeleton key={id} className="h-20 w-full shrink-0" />
-            ))}
+          {column.isPending && (
+            <DelayedSkeleton className="flex shrink-0 flex-col gap-2">
+              {COLUMN_SKELETON.map((id) => (
+                <Skeleton key={id} className="h-20 w-full" />
+              ))}
+            </DelayedSkeleton>
+          )}
           {/* A Load more that failed answers at the foot, where it was
               asked; the same error is the query's too. */}
           {failureShown && (

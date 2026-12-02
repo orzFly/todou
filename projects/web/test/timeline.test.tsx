@@ -1680,9 +1680,11 @@ describe("first load fills in from the bottom (T-602)", () => {
     const callbacks = idle({ ...page(20), items });
     const { container, findByText } = mount();
     expect(await findByText("c19")).toBeTruthy();
+    // The first shape in each: a comment's card stands inside the box that
+    // waits to show it (T-877).
     const shapes = [...container.querySelectorAll("[data-unfilled]")].map(
       (placeholder) =>
-        placeholder.firstElementChild?.getAttribute("data-testid"),
+        placeholder.querySelector("[data-testid]")?.getAttribute("data-testid"),
     );
     expect(shapes).toEqual(
       Array.from({ length: 14 }, (_, i) =>

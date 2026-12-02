@@ -899,6 +899,8 @@ describe("the agent's projects while they load (T-762)", () => {
     const skeleton = await view.findByTestId("agent-projects-skeleton");
     expect(skeleton.getAttribute("aria-hidden")).toBe("true");
     expect(skeleton.getAttribute("data-slot")).toBe("list");
+    // Nothing for the first half second, frame included (T-877).
+    expect(skeleton.parentElement?.dataset.slot).toBe("delayed-skeleton");
     const rows = skeleton.querySelectorAll("li");
     expect(rows).toHaveLength(2);
     for (const row of rows) expect(row.className).toContain("min-h-12");

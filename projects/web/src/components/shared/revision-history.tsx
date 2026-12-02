@@ -12,7 +12,11 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@orz/ui/components/popover";
-import { Skeleton } from "@orz/ui/components/skeleton";
+import {
+  DelayedSkeleton,
+  DelayedSkeletonProvider,
+  Skeleton,
+} from "@orz/ui/components/skeleton";
 import { formatTimestamp, Timestamp } from "@orz/ui/components/timestamp";
 import { Toggle } from "@orz/ui/components/toggle";
 import {
@@ -110,7 +114,8 @@ function KeyedRevisionHistory({
   );
 
   return (
-    <>
+    <DelayedSkeletonProvider>
+      {/* Not the page's wait: see the shell's provider (T-877). */}
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger
           className="shrink-0 cursor-pointer text-ui-sm whitespace-nowrap text-muted-foreground hover:underline"
@@ -136,23 +141,25 @@ function KeyedRevisionHistory({
               </p>
               {/* Rows as tall as the real ones, name and time where theirs
                   sit: 28px (measured 2026-11-30). */}
-              <List
-                purpose="menu"
-                aria-hidden
-                data-testid="revision-history-skeleton"
-              >
-                <ul>
-                  {HISTORY_SKELETON_ROWS.map((row) => (
-                    <li
-                      key={row}
-                      className="flex min-h-row items-center gap-2 px-1.5 py-1"
-                    >
-                      <Skeleton className="h-5 w-28" />
-                      <Skeleton className="ms-auto h-4 w-20" />
-                    </li>
-                  ))}
-                </ul>
-              </List>
+              <DelayedSkeleton>
+                <List
+                  purpose="menu"
+                  aria-hidden
+                  data-testid="revision-history-skeleton"
+                >
+                  <ul>
+                    {HISTORY_SKELETON_ROWS.map((row) => (
+                      <li
+                        key={row}
+                        className="flex min-h-row items-center gap-2 px-1.5 py-1"
+                      >
+                        <Skeleton className="h-5 w-28" />
+                        <Skeleton className="ms-auto h-4 w-20" />
+                      </li>
+                    ))}
+                  </ul>
+                </List>
+              </DelayedSkeleton>
             </>
           ) : (
             <>
@@ -235,7 +242,7 @@ function KeyedRevisionHistory({
           )}
         </DialogContent>
       </Dialog>
-    </>
+    </DelayedSkeletonProvider>
   );
 }
 

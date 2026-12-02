@@ -15,7 +15,7 @@ import {
   type RowSource,
   type ValueRowContent,
 } from "@orz/ui/components/query-box";
-import { Skeleton } from "@orz/ui/components/skeleton";
+import { DelayedSkeleton, Skeleton } from "@orz/ui/components/skeleton";
 import { useQueryHistory } from "@orz/ui/hooks/use-query-history";
 import { useSlashShortcut } from "@orz/ui/hooks/use-slash-shortcut";
 import { isPlainClick } from "@orz/ui/lib/link";
@@ -634,7 +634,9 @@ export function SearchBox({
             aria-label="Looking up the card…"
           >
             <ArrowRightIcon className={ICON} aria-hidden />
-            <Skeleton className="h-4 w-40" />
+            <DelayedSkeleton>
+              <Skeleton className="h-4 w-40" />
+            </DelayedSkeleton>
           </div>
         );
       }

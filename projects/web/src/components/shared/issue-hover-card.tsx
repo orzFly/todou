@@ -4,7 +4,11 @@ import {
   HoverCardContent,
   HoverCardTrigger,
 } from "@orz/ui/components/hover-card";
-import { Skeleton } from "@orz/ui/components/skeleton";
+import {
+  DelayedSkeleton,
+  DelayedSkeletonProvider,
+  Skeleton,
+} from "@orz/ui/components/skeleton";
 import { Timestamp } from "@orz/ui/components/timestamp";
 import { useQuery } from "@tanstack/react-query";
 import type { IssueListItem } from "@todou/shared";
@@ -93,7 +97,10 @@ export function IssueHoverCard({
                 ))}
               </div>
             )}
-            <IssueBody slug={slug} number={number} />
+            {/* Not the page's wait: see the shell's provider (T-877). */}
+            <DelayedSkeletonProvider>
+              <IssueBody slug={slug} number={number} />
+            </DelayedSkeletonProvider>
           </HoverDepth.Provider>
         </HoverCardContent>
       )}
@@ -114,10 +121,10 @@ function IssueBody({ slug, number }: { slug: string; number: number }) {
   const issue = useQuery({ ...issueQuery(slug, number), staleTime: 60_000 });
   if (issue.isPending) {
     return (
-      <div className="space-y-1.5">
+      <DelayedSkeleton className="space-y-1.5">
         <Skeleton className="h-3 w-full" />
         <Skeleton className="h-3 w-4/5" />
-      </div>
+      </DelayedSkeleton>
     );
   }
   // A body that would not load leaves the block empty: the metadata above is

@@ -3,7 +3,7 @@ import { Card } from "@orz/ui/components/card";
 import { EmptyState } from "@orz/ui/components/empty-state";
 import { LoadFailure } from "@orz/ui/components/load-failure";
 import { LoadMoreFooter } from "@orz/ui/components/load-more";
-import { Skeleton } from "@orz/ui/components/skeleton";
+import { DelayedSkeleton, Skeleton } from "@orz/ui/components/skeleton";
 import { TimestampProvider } from "@orz/ui/components/timestamp";
 import type { ActivitySelection } from "@todou/shared";
 import { ListTodoIcon } from "lucide-react";
@@ -106,21 +106,23 @@ export function ActivityCardList({
           out from under a reader who is pointing at it. `aria-hidden` because
           the status line above already says what is happening. */}
       {busy && !selection && (
-        <Card aria-hidden="true" className="max-w-full gap-0 py-0">
-          <GroupHeader>
-            <Skeleton className="h-5 w-20" />
-            <Skeleton className="h-4 w-6" />
-          </GroupHeader>
-          {SKELETON_ROWS.map((row) => (
-            <div
-              key={row.id}
-              className="flex h-11 items-center gap-2 border-b px-3.5 last:border-0"
-            >
-              <Skeleton className={cn("h-4", row.width)} />
-              <Skeleton className="ml-auto h-4 w-24 max-sm:hidden" />
-            </div>
-          ))}
-        </Card>
+        <DelayedSkeleton>
+          <Card aria-hidden="true" className="max-w-full gap-0 py-0">
+            <GroupHeader>
+              <Skeleton className="h-5 w-20" />
+              <Skeleton className="h-4 w-6" />
+            </GroupHeader>
+            {SKELETON_ROWS.map((row) => (
+              <div
+                key={row.id}
+                className="flex h-11 items-center gap-2 border-b px-3.5 last:border-0"
+              >
+                <Skeleton className={cn("h-4", row.width)} />
+                <Skeleton className="ml-auto h-4 w-24 max-sm:hidden" />
+              </div>
+            ))}
+          </Card>
+        </DelayedSkeleton>
       )}
       {/* The group survives a failed refresh: its cards and total are the last
           good answer, and dropping them would punish the reader for the retry. */}

@@ -1,6 +1,6 @@
 import { Button } from "@orz/ui/components/button";
 import { LoadFailure } from "@orz/ui/components/load-failure";
-import { Skeleton } from "@orz/ui/components/skeleton";
+import { DelayedSkeleton, Skeleton } from "@orz/ui/components/skeleton";
 import { Timestamp } from "@orz/ui/components/timestamp";
 import { useQuery } from "@tanstack/react-query";
 import { PencilIcon } from "lucide-react";
@@ -79,7 +79,9 @@ export function MetadataSection({
       }
     >
       {loading ? (
-        <Skeleton className="h-4 w-16" data-testid="metadata-loading" />
+        <DelayedSkeleton>
+          <Skeleton className="h-4 w-16" data-testid="metadata-loading" />
+        </DelayedSkeleton>
       ) : failed ? (
         // The exit for a state that will not heal itself: refetch this one
         // query, and both ways into the dialog come back on their own.

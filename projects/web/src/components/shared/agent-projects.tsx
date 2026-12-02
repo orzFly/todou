@@ -5,7 +5,7 @@ import { FilterMenu } from "@orz/ui/components/filter-menu";
 import { GroupHeading } from "@orz/ui/components/group-heading";
 import { List, ListItem } from "@orz/ui/components/list";
 import { LoadFailure, RefreshFailure } from "@orz/ui/components/load-failure";
-import { Skeleton } from "@orz/ui/components/skeleton";
+import { DelayedSkeleton, Skeleton } from "@orz/ui/components/skeleton";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   type Agent,
@@ -79,7 +79,13 @@ export function AgentProjectsSummary({ agent }: { agent: Agent }) {
       </span>
     );
   }
-  if (memberships.data === undefined) return <Skeleton className="h-5 w-28" />;
+  if (memberships.data === undefined) {
+    return (
+      <DelayedSkeleton>
+        <Skeleton className="h-5 w-28" />
+      </DelayedSkeleton>
+    );
+  }
   if (mine.length === 0) {
     return (
       <span className="truncate text-sm text-muted-foreground">
@@ -210,24 +216,26 @@ function AgentProjectsBody({ agent }: { agent: Agent }) {
   }
   if (memberships.data === undefined) {
     return (
-      <List
-        purpose="collection"
-        framed
-        aria-hidden
-        data-testid="agent-projects-skeleton"
-      >
-        <ul>
-          {SKELETON_ROWS.map((row) => (
-            <ListItem key={row} asChild>
-              <li className={MEMBERSHIP_ROW}>
-                <Skeleton className="size-7 shrink-0" />
-                <Skeleton className="h-4 w-32 min-w-0" />
-                <Skeleton className="ms-auto h-7 w-24 shrink-0" />
-              </li>
-            </ListItem>
-          ))}
-        </ul>
-      </List>
+      <DelayedSkeleton>
+        <List
+          purpose="collection"
+          framed
+          aria-hidden
+          data-testid="agent-projects-skeleton"
+        >
+          <ul>
+            {SKELETON_ROWS.map((row) => (
+              <ListItem key={row} asChild>
+                <li className={MEMBERSHIP_ROW}>
+                  <Skeleton className="size-7 shrink-0" />
+                  <Skeleton className="h-4 w-32 min-w-0" />
+                  <Skeleton className="ms-auto h-7 w-24 shrink-0" />
+                </li>
+              </ListItem>
+            ))}
+          </ul>
+        </List>
+      </DelayedSkeleton>
     );
   }
 

@@ -7,7 +7,7 @@ import { GroupHeading } from "@orz/ui/components/group-heading";
 import { Label } from "@orz/ui/components/label";
 import { LoadFailure } from "@orz/ui/components/load-failure";
 import { RadioGroup, RadioGroupItem } from "@orz/ui/components/radio-group";
-import { Skeleton } from "@orz/ui/components/skeleton";
+import { DelayedSkeleton, Skeleton } from "@orz/ui/components/skeleton";
 import { Timestamp } from "@orz/ui/components/timestamp";
 import {
   ToolbarButton,
@@ -317,7 +317,9 @@ export function QuestionsCard({
           size="xs"
         />
       ) : (
-        <Skeleton className="h-4 w-40" />
+        <DelayedSkeleton>
+          <Skeleton className="h-4 w-40" />
+        </DelayedSkeleton>
       )}
     </Frame>
   );

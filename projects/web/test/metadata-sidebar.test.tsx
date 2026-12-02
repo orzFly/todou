@@ -104,7 +104,11 @@ describe("the metadata sidebar while /metadata is in flight (T-365)", () => {
     // A bare section means "this card has no metadata"; in flight that claim
     // is not established, so the skeleton holds the space instead.
     const section = await screen.findByTestId("metadata-sidebar");
-    expect(within(section).getByTestId("metadata-loading")).toBeTruthy();
+    expect(
+      within(section)
+        .getByTestId("metadata-loading")
+        .closest("[data-slot=delayed-skeleton]"),
+    ).not.toBeNull();
 
     await act(async () => metadata.resolve({ entries: [] }));
     await waitFor(() =>

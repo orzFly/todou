@@ -1059,8 +1059,10 @@ describe("RevisionHistory · wrap lifecycle (T-425)", () => {
     expect(loading.textContent).toBe("Loading history…");
     expect(loading.className).toContain("sr-only");
     expect(
-      within(popover).getByTestId("revision-history-skeleton"),
-    ).toBeTruthy();
+      within(popover)
+        .getByTestId("revision-history-skeleton")
+        .closest("[data-slot=delayed-skeleton]"),
+    ).not.toBeNull();
     expect(screen.queryByTestId("revision-diff")).toBeNull();
     await act(async () => {
       resolveHistory({ items: [revision] });

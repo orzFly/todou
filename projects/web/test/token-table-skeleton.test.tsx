@@ -48,6 +48,7 @@ describe("TokenTableSkeleton (T-762)", () => {
       const table = await screen.findByTestId("token-table-skeleton");
       expect(heads(skeleton.container)).toEqual(realHeads);
       expect(table.getAttribute("aria-hidden")).toBe("true");
+      expect(table.dataset.slot).toBe("delayed-skeleton");
       // A cell per head in each of its rows, so the columns line up with them.
       for (const row of table.querySelectorAll("tbody tr")) {
         expect(row.children).toHaveLength(realHeads.length);

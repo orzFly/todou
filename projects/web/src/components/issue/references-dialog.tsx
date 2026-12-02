@@ -6,7 +6,11 @@ import {
 } from "@orz/ui/components/dialog";
 import { GroupHeading } from "@orz/ui/components/group-heading";
 import { LoadFailure } from "@orz/ui/components/load-failure";
-import { Skeleton } from "@orz/ui/components/skeleton";
+import {
+  DelayedSkeleton,
+  DelayedSkeletonProvider,
+  Skeleton,
+} from "@orz/ui/components/skeleton";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { IssueReferenceEntry } from "@todou/shared";
@@ -61,57 +65,60 @@ export function IssueReferencesDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        className="max-h-[85vh] overflow-y-auto sm:max-w-3xl"
-        aria-describedby={undefined}
-        onClickCapture={closeOnFollow}
-      >
-        <DialogHeader>
-          <DialogTitle>All references</DialogTitle>
-        </DialogHeader>
-        {references.isError ? (
-          <LoadFailure
-            message="Couldn't load references."
-            detail={references.error.message}
-            onRetry={() => references.refetch()}
-            retrying={references.isFetching}
-          />
-        ) : (
-          <div className="space-y-4">
-            <Section
-              title="Linked from"
-              entries={data?.linked_from}
-              render={(entry) => (
-                <Row
-                  entry={entry}
-                  slug={slugById.get(entry.project_id)}
-                  pageSlug={slug}
-                  both={both.has(keyOf(entry))}
-                  commentOn={{
-                    slug: slugById.get(entry.project_id),
-                    number: entry.number,
-                  }}
-                />
-              )}
+    <DelayedSkeletonProvider>
+      {/* Not the page's wait: see the shell's provider (T-877). */}
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent
+          className="max-h-[85vh] overflow-y-auto sm:max-w-3xl"
+          aria-describedby={undefined}
+          onClickCapture={closeOnFollow}
+        >
+          <DialogHeader>
+            <DialogTitle>All references</DialogTitle>
+          </DialogHeader>
+          {references.isError ? (
+            <LoadFailure
+              message="Couldn't load references."
+              detail={references.error.message}
+              onRetry={() => references.refetch()}
+              retrying={references.isFetching}
             />
-            <Section
-              title="Links to"
-              entries={data?.links_to}
-              render={(entry) => (
-                <Row
-                  entry={entry}
-                  slug={slugById.get(entry.project_id)}
-                  pageSlug={slug}
-                  both={both.has(keyOf(entry))}
-                  commentOn={{ slug, number: issueNumber }}
-                />
-              )}
-            />
-          </div>
-        )}
-      </DialogContent>
-    </Dialog>
+          ) : (
+            <div className="space-y-4">
+              <Section
+                title="Linked from"
+                entries={data?.linked_from}
+                render={(entry) => (
+                  <Row
+                    entry={entry}
+                    slug={slugById.get(entry.project_id)}
+                    pageSlug={slug}
+                    both={both.has(keyOf(entry))}
+                    commentOn={{
+                      slug: slugById.get(entry.project_id),
+                      number: entry.number,
+                    }}
+                  />
+                )}
+              />
+              <Section
+                title="Links to"
+                entries={data?.links_to}
+                render={(entry) => (
+                  <Row
+                    entry={entry}
+                    slug={slugById.get(entry.project_id)}
+                    pageSlug={slug}
+                    both={both.has(keyOf(entry))}
+                    commentOn={{ slug, number: issueNumber }}
+                  />
+                )}
+              />
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+    </DelayedSkeletonProvider>
   );
 }
 
@@ -140,10 +147,10 @@ function Section({
         </h3>
       </GroupHeading>
       {entries === undefined ? (
-        <div className="space-y-1.5">
+        <DelayedSkeleton className="space-y-1.5">
           <Skeleton className="h-5 w-2/3" />
           <Skeleton className="h-5 w-1/2" />
-        </div>
+        </DelayedSkeleton>
       ) : entries.length === 0 ? (
         <p className="text-muted-foreground">None</p>
       ) : (

@@ -9,7 +9,11 @@ import {
   DropdownMenuTrigger,
 } from "@orz/ui/components/dropdown-menu";
 import { Pane } from "@orz/ui/components/pane";
-import { Skeleton } from "@orz/ui/components/skeleton";
+import {
+  DelayedSkeleton,
+  DelayedSkeletonProvider,
+  Skeleton,
+} from "@orz/ui/components/skeleton";
 import { ThemeMenu } from "@orz/ui/components/theme-menu";
 import { TooltipProvider } from "@orz/ui/components/tooltip";
 import { useMediaQuery } from "@orz/ui/hooks/use-media-query";
@@ -184,7 +188,10 @@ export function AppShell({
                 {/* Kept: with no header to ride in, it is still the one
                 thing saying why the page stopped. */}
                 {notice}
-                <Suspense fallback={<PagePending />}>{children}</Suspense>
+                {/* As around `<main>` below. */}
+                <DelayedSkeletonProvider>
+                  <Suspense fallback={<PagePending />}>{children}</Suspense>
+                </DelayedSkeletonProvider>
               </div>
             ) : (
               <div
@@ -340,7 +347,15 @@ export function AppShell({
                       : "mx-auto max-w-6xl pb-6",
                   )}
                 >
-                  <Suspense fallback={<PagePending />}>{children}</Suspense>
+                  {/* One wait for the whole page (T-877): the route's skeleton
+                  gives way to the page's own and that to its sections', each
+                  carrying on the wait rather than fading in from nothing
+                  again. An overlay the page opens takes a provider of its
+                  own: under this one, its skeleton would skip the wait
+                  whenever the page still showed one of its own. */}
+                  <DelayedSkeletonProvider>
+                    <Suspense fallback={<PagePending />}>{children}</Suspense>
+                  </DelayedSkeletonProvider>
                 </main>
                 {!fillsViewport && <VersionFooter />}
               </div>
@@ -425,10 +440,10 @@ function AccountMenu({
       /* The account button's own footprint (`size="sm"` is h-7 px-2.5), so
       the row does not reshuffle when /api/me lands. No menu hangs off it:
       there is no account to act on yet. */
-      <div className="flex h-7 items-center gap-1 px-2.5">
+      <DelayedSkeleton className="flex h-7 items-center gap-1 px-2.5">
         <Skeleton className="size-5 rounded-full" />
         <Skeleton className="h-4 w-16" />
-      </div>
+      </DelayedSkeleton>
     );
   }
   return (

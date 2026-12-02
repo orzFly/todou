@@ -1,7 +1,11 @@
 import { Button } from "@orz/ui/components/button";
 import { ConfirmDialog } from "@orz/ui/components/confirm-dialog";
 import { LoadFailure } from "@orz/ui/components/load-failure";
-import { Skeleton } from "@orz/ui/components/skeleton";
+import {
+  DelayedSkeleton,
+  DelayedSkeletonProvider,
+  Skeleton,
+} from "@orz/ui/components/skeleton";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
@@ -95,12 +99,15 @@ export function AttachmentDeleteButton({
         pending={remove.isPending}
         onConfirm={() => remove.mutate()}
       >
+        {/* Not the page's wait: see the shell's provider (T-877). */}
         {open && (
-          <ReferenceList
-            slug={slug}
-            attachmentId={attachment.id}
-            issueNumber={issueNumber}
-          />
+          <DelayedSkeletonProvider>
+            <ReferenceList
+              slug={slug}
+              attachmentId={attachment.id}
+              issueNumber={issueNumber}
+            />
+          </DelayedSkeletonProvider>
         )}
       </ConfirmDialog>
     </>
@@ -117,7 +124,13 @@ function ReferenceList({
   issueNumber: number;
 }) {
   const references = useQuery(attachmentReferencesQuery(slug, attachmentId));
-  if (references.isPending) return <Skeleton className="h-4 w-40" />;
+  if (references.isPending) {
+    return (
+      <DelayedSkeleton>
+        <Skeleton className="h-4 w-40" />
+      </DelayedSkeleton>
+    );
+  }
   if (references.isError) {
     return (
       <LoadFailure

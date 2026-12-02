@@ -4,7 +4,7 @@ import { Button } from "@orz/ui/components/button";
 import { Card, CardContent, CardHeader } from "@orz/ui/components/card";
 import { Input } from "@orz/ui/components/input";
 import { Pane } from "@orz/ui/components/pane";
-import { Skeleton } from "@orz/ui/components/skeleton";
+import { DelayedSkeleton, Skeleton } from "@orz/ui/components/skeleton";
 import { Timestamp } from "@orz/ui/components/timestamp";
 import { useScrollInsets } from "@orz/ui/hooks/scroll-insets";
 import { useMediaQuery } from "@orz/ui/hooks/use-media-query";
@@ -832,10 +832,12 @@ export function BodyBlock({
               ) : (
                 opened.pending &&
                 issue.author.kind === "machine" && (
-                  <Skeleton
+                  <DelayedSkeleton
                     aria-hidden="true"
-                    className="h-4 w-24 shrink-0 self-center rounded-md"
-                  />
+                    className="shrink-0 self-center"
+                  >
+                    <Skeleton className="h-4 w-24 rounded-md" />
+                  </DelayedSkeleton>
                 )
               )}
               {issue.body_edited_at && (

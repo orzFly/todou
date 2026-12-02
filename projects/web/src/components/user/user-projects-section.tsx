@@ -7,7 +7,7 @@ import {
 import { EmptyState } from "@orz/ui/components/empty-state";
 import { List, ListItem } from "@orz/ui/components/list";
 import { LoadFailure, RefreshFailure } from "@orz/ui/components/load-failure";
-import { Skeleton } from "@orz/ui/components/skeleton";
+import { DelayedSkeleton, Skeleton } from "@orz/ui/components/skeleton";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { FolderIcon } from "lucide-react";
@@ -77,10 +77,12 @@ export function UserProjectsSection({ login }: { login: string }) {
           />
         </CardContent>
       ) : !hasContent ? (
-        <CardContent className="space-y-2">
-          {SKELETONS.map((i) => (
-            <Skeleton key={i} className="h-11" />
-          ))}
+        <CardContent>
+          <DelayedSkeleton className="space-y-2">
+            {SKELETONS.map((i) => (
+              <Skeleton key={i} className="h-11" />
+            ))}
+          </DelayedSkeleton>
         </CardContent>
       ) : data.items.length === 0 ? (
         <CardContent>

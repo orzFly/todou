@@ -8,9 +8,14 @@ import {
 } from "@orz/ui/components/card";
 import { List, ListItem } from "@orz/ui/components/list";
 import { Separator } from "@orz/ui/components/separator";
-import { Skeleton } from "@orz/ui/components/skeleton";
+import { DelayedSkeleton, Skeleton } from "@orz/ui/components/skeleton";
 import { useMatches } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import {
+  createContext,
+  type ReactElement,
+  type ReactNode,
+  useContext,
+} from "react";
 import { ISSUE_ROWS_CARD } from "@/components/issue/issue-row.tsx";
 import {
   COMMENT_BODY,
@@ -53,6 +58,25 @@ export type PageSkeletonParams = {
  * like.
  */
 const DEFAULT_KIND: PageSkeletonKind = "sections";
+
+const Waiting = createContext(false);
+
+/**
+ * The root of every skeleton here, so that a load answered within half a
+ * second shows none of it (T-877). The shapes nest — a comment's inside the
+ * timeline's, the timeline's inside the issue page's — and only the outermost
+ * waits: a second fade inside the first would multiply into it. The child is
+ * the box, so it is a plain element: given an orz component, the box's
+ * `data-slot` would replace the component's own.
+ */
+function Waits({ children }: { children: ReactElement }) {
+  if (useContext(Waiting)) return children;
+  return (
+    <Waiting.Provider value={true}>
+      <DelayedSkeleton asChild>{children}</DelayedSkeleton>
+    </Waiting.Provider>
+  );
+}
 
 export function PageSkeleton({
   kind,
@@ -101,15 +125,17 @@ export function PageSkeleton({
  */
 function AttachmentFrameSkeleton() {
   return (
-    <div
-      className="flex min-h-9 items-center gap-2 border-b px-4"
-      data-testid="page-skeleton"
-      data-kind="attachment-frame"
-    >
-      <Skeleton className="h-4 w-16" />
-      <Skeleton className="h-4 w-24" />
-      <Skeleton className="h-4 w-40 min-w-0 shrink" />
-    </div>
+    <Waits>
+      <div
+        className="flex min-h-9 items-center gap-2 border-b px-4"
+        data-testid="page-skeleton"
+        data-kind="attachment-frame"
+      >
+        <Skeleton className="h-4 w-16" />
+        <Skeleton className="h-4 w-24" />
+        <Skeleton className="h-4 w-40 min-w-0 shrink" />
+      </div>
+    </Waits>
   );
 }
 
@@ -192,10 +218,12 @@ const TOOLBAR_CONTROLS: SkeletonLine[] = [
 
 function ListSkeleton() {
   return (
-    <div className="space-y-4" data-testid="page-skeleton" data-kind="list">
-      <ToolbarSkeleton />
-      <IssueListBodySkeleton />
-    </div>
+    <Waits>
+      <div className="space-y-4" data-testid="page-skeleton" data-kind="list">
+        <ToolbarSkeleton />
+        <IssueListBodySkeleton />
+      </div>
+    </Waits>
   );
 }
 
@@ -240,22 +268,24 @@ function ToolbarSkeleton({
  */
 export function IssueListBodySkeleton() {
   return (
-    <div className="space-y-4" data-testid="issue-list-body-skeleton">
-      {LIST_GROUPS.map((group) => (
-        <Card key={group.id} className={ISSUE_ROWS_CARD}>
-          <GroupHeader>
-            <Skeleton className="size-2.5 rounded-full" />
-            <Skeleton className="h-5 w-24" />
-            <Skeleton className="h-4 w-6" />
-          </GroupHeader>
-          <ul>
-            {group.rows.map((row) => (
-              <IssueListRowSkeleton key={row.id} width={row.width} />
-            ))}
-          </ul>
-        </Card>
-      ))}
-    </div>
+    <Waits>
+      <div className="space-y-4" data-testid="issue-list-body-skeleton">
+        {LIST_GROUPS.map((group) => (
+          <Card key={group.id} className={ISSUE_ROWS_CARD}>
+            <GroupHeader>
+              <Skeleton className="size-2.5 rounded-full" />
+              <Skeleton className="h-5 w-24" />
+              <Skeleton className="h-4 w-6" />
+            </GroupHeader>
+            <ul>
+              {group.rows.map((row) => (
+                <IssueListRowSkeleton key={row.id} width={row.width} />
+              ))}
+            </ul>
+          </Card>
+        ))}
+      </div>
+    </Waits>
   );
 }
 
@@ -273,20 +303,22 @@ export function IssueListRowSkeleton({
   className?: string;
 }) {
   return (
-    <li
-      aria-hidden
-      data-testid="issue-list-row-skeleton"
-      className={cn(
-        "grid grid-cols-[27px_1fr] items-center gap-x-2 border-b px-3.5 py-2.5 last:border-0",
-        className,
-      )}
-    >
-      <Skeleton className="size-3 justify-self-center rounded-full" />
-      <div className="space-y-2.5">
-        <Skeleton className={cn("h-6", width)} />
-        <Skeleton className="h-4 w-1/3" />
-      </div>
-    </li>
+    <Waits>
+      <li
+        aria-hidden
+        data-testid="issue-list-row-skeleton"
+        className={cn(
+          "grid grid-cols-[27px_1fr] items-center gap-x-2 border-b px-3.5 py-2.5 last:border-0",
+          className,
+        )}
+      >
+        <Skeleton className="size-3 justify-self-center rounded-full" />
+        <div className="space-y-2.5">
+          <Skeleton className={cn("h-6", width)} />
+          <Skeleton className="h-4 w-1/3" />
+        </div>
+      </li>
+    </Waits>
   );
 }
 
@@ -299,13 +331,15 @@ const TIMELINE_ENTRIES = ["e1", "e2"];
  */
 export function TimelineSkeleton() {
   return (
-    <div data-testid="timeline-skeleton">
-      {TIMELINE_ENTRIES.map((entry) => (
-        <div key={entry} className="pb-2">
-          <CommentSkeleton />
-        </div>
-      ))}
-    </div>
+    <Waits>
+      <div data-testid="timeline-skeleton">
+        {TIMELINE_ENTRIES.map((entry) => (
+          <div key={entry} className="pb-2">
+            <CommentSkeleton />
+          </div>
+        ))}
+      </div>
+    </Waits>
   );
 }
 
@@ -320,30 +354,34 @@ const COMMENT_LINES = ["w-11/12", "w-4/5", "w-3/5"];
  */
 export function CommentSkeleton({ lines = 2 }: { lines?: number }) {
   return (
-    <Card aria-hidden data-testid="comment-skeleton">
-      <CardHeader
-        className={COMMENT_CARD_HEADER}
-        data-testid="comment-skeleton-header"
-      >
-        <div className="flex h-6 min-w-0 grow items-center gap-2">
-          <Skeleton className="h-5 w-28 min-w-0 shrink" />
-          <Skeleton className="ms-auto h-4 w-20 shrink-0" />
-        </div>
-      </CardHeader>
-      {/* A markdown paragraph's line: 14px type on a 22.4px line (measured
-          2026-11-30). */}
-      <CardContent className={COMMENT_BODY}>
-        {COMMENT_LINES.slice(0, lines).map((width) => (
-          <div
-            key={width}
-            className="flex h-[22.4px] items-center"
-            data-testid="comment-skeleton-line"
+    <Waits>
+      <div>
+        <Card aria-hidden data-testid="comment-skeleton">
+          <CardHeader
+            className={COMMENT_CARD_HEADER}
+            data-testid="comment-skeleton-header"
           >
-            <Skeleton className={cn("h-3.5", width)} />
-          </div>
-        ))}
-      </CardContent>
-    </Card>
+            <div className="flex h-6 min-w-0 grow items-center gap-2">
+              <Skeleton className="h-5 w-28 min-w-0 shrink" />
+              <Skeleton className="ms-auto h-4 w-20 shrink-0" />
+            </div>
+          </CardHeader>
+          {/* A markdown paragraph's line: 14px type on a 22.4px line (measured
+          2026-11-30). */}
+          <CardContent className={COMMENT_BODY}>
+            {COMMENT_LINES.slice(0, lines).map((width) => (
+              <div
+                key={width}
+                className="flex h-[22.4px] items-center"
+                data-testid="comment-skeleton-line"
+              >
+                <Skeleton className={cn("h-3.5", width)} />
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      </div>
+    </Waits>
   );
 }
 
@@ -354,15 +392,17 @@ export function CommentSkeleton({ lines = 2 }: { lines?: number }) {
  */
 export function EventRowSkeleton() {
   return (
-    <div
-      aria-hidden
-      data-testid="event-row-skeleton"
-      className="flex h-8 items-center gap-2 pl-1"
-    >
-      <Skeleton className="size-3.5 shrink-0" />
-      <Skeleton className="h-4 w-1/2 min-w-0" />
-      <Skeleton className="ms-auto h-3.5 w-20 shrink-0" />
-    </div>
+    <Waits>
+      <div
+        aria-hidden
+        data-testid="event-row-skeleton"
+        className="flex h-8 items-center gap-2 pl-1"
+      >
+        <Skeleton className="size-3.5 shrink-0" />
+        <Skeleton className="h-4 w-1/2 min-w-0" />
+        <Skeleton className="ms-auto h-3.5 w-20 shrink-0" />
+      </div>
+    </Waits>
   );
 }
 
@@ -375,42 +415,44 @@ const SIDEBAR_FIELDS: SkeletonLine[] = [
 
 function DetailSkeleton() {
   return (
-    <div
-      className="grid gap-6 lg:grid-cols-[1fr_240px]"
-      data-testid="page-skeleton"
-      data-kind="detail"
-    >
-      <div className="min-w-0 space-y-4">
-        {/* The title's 28px row, and on a phone the 25px row under it —
+    <Waits>
+      <div
+        className="grid gap-6 lg:grid-cols-[1fr_240px]"
+        data-testid="page-skeleton"
+        data-kind="detail"
+      >
+        <div className="min-w-0 space-y-4">
+          {/* The title's 28px row, and on a phone the 25px row under it —
             status, assignees, and the Details button at the end — 8px below,
             as the real title block stacks them (measured 2026-11-30). The
             gap is the row's own margin, so above `lg`, where the row is
             gone, it takes the gap with it. */}
-        <div>
-          <Skeleton className="h-7 w-3/4" />
-          <div className="mt-2 flex h-[25px] items-center gap-1 lg:hidden">
-            <Skeleton className="h-[22px] w-16" />
-            <Skeleton className="size-5 rounded-full" />
-            <Skeleton className="ms-auto size-6" />
+          <div>
+            <Skeleton className="h-7 w-3/4" />
+            <div className="mt-2 flex h-[25px] items-center gap-1 lg:hidden">
+              <Skeleton className="h-[22px] w-16" />
+              <Skeleton className="size-5 rounded-full" />
+              <Skeleton className="ms-auto size-6" />
+            </div>
           </div>
-        </div>
-        {/* The description wears a comment's frame and header, and the line
+          {/* The description wears a comment's frame and header, and the line
             under it is the page's own, so the first entry lands where the
             real first entry does. */}
-        <CommentSkeleton lines={3} />
-        <Separator />
-        <TimelineSkeleton />
+          <CommentSkeleton lines={3} />
+          <Separator />
+          <TimelineSkeleton />
+        </div>
+        {/* Below `lg` the details are a sheet, not a column. */}
+        <div className="space-y-4 max-lg:hidden">
+          {SIDEBAR_FIELDS.map((field) => (
+            <div key={field.id} className="space-y-2">
+              <Skeleton className="h-3 w-16" />
+              <Skeleton className={cn("h-4", field.width)} />
+            </div>
+          ))}
+        </div>
       </div>
-      {/* Below `lg` the details are a sheet, not a column. */}
-      <div className="space-y-4 max-lg:hidden">
-        {SIDEBAR_FIELDS.map((field) => (
-          <div key={field.id} className="space-y-2">
-            <Skeleton className="h-3 w-16" />
-            <Skeleton className={cn("h-4", field.width)} />
-          </div>
-        ))}
-      </div>
-    </div>
+    </Waits>
   );
 }
 
@@ -569,24 +611,26 @@ export function FileTreeSkeleton({
   rowTestId?: string;
 }) {
   return (
-    <div aria-hidden data-testid="file-tree-skeleton">
-      {Array.from({ length: Math.max(1, rows) }, (_, i) => (
-        <div
-          // biome-ignore lint/suspicious/noArrayIndexKey: placeholders with no identity
-          key={i}
-          className="flex h-row items-center gap-2 pr-3 pl-7 touch:h-touch touch:pl-[calc(var(--spacing)*2+var(--spacing-touch))]"
-          data-testid={rowTestId}
-        >
-          <Skeleton className="size-4 shrink-0" />
-          <Skeleton
-            className={cn(
-              "h-3.5 min-w-0",
-              FILE_NAME_WIDTHS[i % FILE_NAME_WIDTHS.length],
-            )}
-          />
-        </div>
-      ))}
-    </div>
+    <Waits>
+      <div aria-hidden data-testid="file-tree-skeleton">
+        {Array.from({ length: Math.max(1, rows) }, (_, i) => (
+          <div
+            // biome-ignore lint/suspicious/noArrayIndexKey: placeholders with no identity
+            key={i}
+            className="flex h-row items-center gap-2 pr-3 pl-7 touch:h-touch touch:pl-[calc(var(--spacing)*2+var(--spacing-touch))]"
+            data-testid={rowTestId}
+          >
+            <Skeleton className="size-4 shrink-0" />
+            <Skeleton
+              className={cn(
+                "h-3.5 min-w-0",
+                FILE_NAME_WIDTHS[i % FILE_NAME_WIDTHS.length],
+              )}
+            />
+          </div>
+        ))}
+      </div>
+    </Waits>
   );
 }
 
@@ -603,49 +647,51 @@ const SPEC_DOC_LINES: SkeletonLine[] = [
 
 function SpecSkeleton() {
   return (
-    <div className="space-y-4" data-testid="page-skeleton" data-kind="spec">
-      {/* Not sticky, unlike the real bar: a fallback has nothing to scroll
+    <Waits>
+      <div className="space-y-4" data-testid="page-skeleton" data-kind="spec">
+        {/* Not sticky, unlike the real bar: a fallback has nothing to scroll
           behind it, a sticky element occupies its in-flow space either way, and
           the real bar's `top` is a measured header height that this display-only
           component would otherwise have to go and measure. */}
-      {/* From lg up the real bar is two 32px rows 4px apart in `py-1.5`,
+        {/* From lg up the real bar is two 32px rows 4px apart in `py-1.5`,
           81px with its border (measured 2026-11-30), and the rail and the
           document start under it. */}
-      <div
-        className="relative -mx-2 border-b px-2 py-2 lg:py-1.5"
-        data-testid="spec-skeleton-toolbar"
-      >
-        <div className="hidden space-y-1 *:min-h-8 lg:block">
-          <SpecToolbarRows rows={SPEC_TOOLBAR_ROWS} />
+        <div
+          className="relative -mx-2 border-b px-2 py-2 lg:py-1.5"
+          data-testid="spec-skeleton-toolbar"
+        >
+          <div className="hidden space-y-1 *:min-h-8 lg:block">
+            <SpecToolbarRows rows={SPEC_TOOLBAR_ROWS} />
+          </div>
+          <div className="lg:hidden">
+            <SpecToolbarRows rows={[SPEC_TOOLBAR_KEPT_ROW]} />
+            {/* The kept row's own bottom padding stands between it and these. */}
+            <div className="mt-2 space-y-1.5">
+              <SpecToolbarRows rows={SPEC_TOOLBAR_SCROLLED_ROWS} />
+            </div>
+          </div>
         </div>
-        <div className="lg:hidden">
-          <SpecToolbarRows rows={[SPEC_TOOLBAR_KEPT_ROW]} />
-          {/* The kept row's own bottom padding stands between it and these. */}
-          <div className="mt-2 space-y-1.5">
-            <SpecToolbarRows rows={SPEC_TOOLBAR_SCROLLED_ROWS} />
+        <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
+          <aside className="hidden lg:block">
+            <FileTreeSkeleton
+              rows={SPEC_RAIL_FILES}
+              rowTestId="spec-skeleton-rail-file"
+            />
+          </aside>
+          <div className="min-w-0 space-y-4">
+            <Card className="block px-5 py-4" data-testid="spec-skeleton-doc">
+              <Skeleton className="h-7 w-1/2" />
+              <div className="my-4 h-px bg-border" />
+              <div className="space-y-2">
+                {SPEC_DOC_LINES.map((line) => (
+                  <Skeleton key={line.id} className={cn("h-4", line.width)} />
+                ))}
+              </div>
+            </Card>
           </div>
         </div>
       </div>
-      <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
-        <aside className="hidden lg:block">
-          <FileTreeSkeleton
-            rows={SPEC_RAIL_FILES}
-            rowTestId="spec-skeleton-rail-file"
-          />
-        </aside>
-        <div className="min-w-0 space-y-4">
-          <Card className="block px-5 py-4" data-testid="spec-skeleton-doc">
-            <Skeleton className="h-7 w-1/2" />
-            <div className="my-4 h-px bg-border" />
-            <div className="space-y-2">
-              {SPEC_DOC_LINES.map((line) => (
-                <Skeleton key={line.id} className={cn("h-4", line.width)} />
-              ))}
-            </div>
-          </Card>
-        </div>
-      </div>
-    </div>
+    </Waits>
   );
 }
 
@@ -658,37 +704,39 @@ const BOARD_COLUMNS: { id: string; cards: string[] }[] = [
 
 function BoardSkeleton() {
   return (
-    <div
-      className="flex min-h-0 flex-1 flex-col gap-4"
-      data-testid="page-skeleton"
-      data-kind="board"
-    >
-      <div className="shrink-0">
-        <ToolbarSkeleton controls={[]} bleed={false} />
-      </div>
-      {/* The real board's floor, so a cramped window degrades the same way
+    <Waits>
+      <div
+        className="flex min-h-0 flex-1 flex-col gap-4"
+        data-testid="page-skeleton"
+        data-kind="board"
+      >
+        <div className="shrink-0">
+          <ToolbarSkeleton controls={[]} bleed={false} />
+        </div>
+        {/* The real board's floor, so a cramped window degrades the same way
           here: this row bursts the canvas rather than crushing the columns. */}
-      <div className="flex min-h-60 flex-1 gap-4 overflow-hidden">
-        {BOARD_COLUMNS.map((column) => (
-          <div
-            key={column.id}
-            className="flex w-72 shrink-0 flex-col rounded-frame bg-muted/40"
-            data-testid="board-skeleton-column"
-          >
-            <div className="flex shrink-0 items-center gap-2 px-3 py-2">
-              <Skeleton className="size-2.5 rounded-full" />
-              <Skeleton className="h-4 w-24" />
-              <Skeleton className="ml-auto h-4 w-6" />
+        <div className="flex min-h-60 flex-1 gap-4 overflow-hidden">
+          {BOARD_COLUMNS.map((column) => (
+            <div
+              key={column.id}
+              className="flex w-72 shrink-0 flex-col rounded-frame bg-muted/40"
+              data-testid="board-skeleton-column"
+            >
+              <div className="flex shrink-0 items-center gap-2 px-3 py-2">
+                <Skeleton className="size-2.5 rounded-full" />
+                <Skeleton className="h-4 w-24" />
+                <Skeleton className="ml-auto h-4 w-6" />
+              </div>
+              <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden p-2">
+                {column.cards.map((card) => (
+                  <Skeleton key={card} className="h-20 w-full" />
+                ))}
+              </div>
             </div>
-            <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden p-2">
-              {column.cards.map((card) => (
-                <Skeleton key={card} className="h-20 w-full" />
-              ))}
-            </div>
-          </div>
-        ))}
+          ))}
+        </div>
       </div>
-    </div>
+    </Waits>
   );
 }
 
@@ -711,26 +759,30 @@ export function ActivityCalendarSkeleton({
   className?: string;
 }) {
   return (
-    <Card
-      aria-hidden
-      data-testid="activity-calendar-skeleton"
-      className={cn("w-full", className)}
-    >
-      <CardHeader className="touch:min-h-touch">
-        <Skeleton className="h-4 w-16" />
-        <CardAction>
-          <Skeleton className="h-control-sm w-28" />
-        </CardAction>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        <Skeleton className={cn("w-full", column ? "h-34" : "h-41")} />
-        <div className="flex h-4.5 items-center gap-3">
-          {ACTIVITY_LEGEND.map((id) => (
-            <Skeleton key={id} className="h-3 w-8" />
-          ))}
-        </div>
-      </CardContent>
-    </Card>
+    <Waits>
+      <div>
+        <Card
+          aria-hidden
+          data-testid="activity-calendar-skeleton"
+          className={cn("w-full", className)}
+        >
+          <CardHeader className="touch:min-h-touch">
+            <Skeleton className="h-4 w-16" />
+            <CardAction>
+              <Skeleton className="h-control-sm w-28" />
+            </CardAction>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <Skeleton className={cn("w-full", column ? "h-34" : "h-41")} />
+            <div className="flex h-4.5 items-center gap-3">
+              {ACTIVITY_LEGEND.map((id) => (
+                <Skeleton key={id} className="h-3 w-8" />
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    </Waits>
   );
 }
 
@@ -749,17 +801,19 @@ const ISSUE_ROWS: SkeletonLine[] = [
  */
 export function IssueRowsSkeleton() {
   return (
-    <div aria-hidden data-testid="issue-rows-skeleton">
-      {ISSUE_ROWS.map((row) => (
-        <div
-          key={row.id}
-          className="flex h-11 items-center gap-2 border-b px-3.5 last:border-0"
-        >
-          <Skeleton className={cn("h-4", row.width)} />
-          <Skeleton className="ml-auto h-4 w-24 max-sm:hidden" />
-        </div>
-      ))}
-    </div>
+    <Waits>
+      <div aria-hidden data-testid="issue-rows-skeleton">
+        {ISSUE_ROWS.map((row) => (
+          <div
+            key={row.id}
+            className="flex h-11 items-center gap-2 border-b px-3.5 last:border-0"
+          >
+            <Skeleton className={cn("h-4", row.width)} />
+            <Skeleton className="ml-auto h-4 w-24 max-sm:hidden" />
+          </div>
+        ))}
+      </div>
+    </Waits>
   );
 }
 
@@ -772,49 +826,51 @@ const USER_PROJECT_ROWS = ["p1", "p2", "p3"];
  */
 export function UserProfileSkeleton() {
   return (
-    <div
-      className="grid gap-6 lg:grid-cols-[18rem_minmax(0,1fr)] lg:items-start"
-      data-testid="user-profile-skeleton"
-    >
-      <div className="min-w-0 space-y-6">
-        <div className="flex items-center gap-4 lg:block lg:space-y-4">
-          <Skeleton className="size-20 shrink-0 rounded-full lg:size-64" />
-          <div className="min-w-0 flex-1 space-y-2">
-            <Skeleton className="h-6 w-48 max-w-full" />
-            <Skeleton className="h-4 w-28 max-w-full" />
+    <Waits>
+      <div
+        className="grid gap-6 lg:grid-cols-[18rem_minmax(0,1fr)] lg:items-start"
+        data-testid="user-profile-skeleton"
+      >
+        <div className="min-w-0 space-y-6">
+          <div className="flex items-center gap-4 lg:block lg:space-y-4">
+            <Skeleton className="size-20 shrink-0 rounded-full lg:size-64" />
+            <div className="min-w-0 flex-1 space-y-2">
+              <Skeleton className="h-6 w-48 max-w-full" />
+              <Skeleton className="h-4 w-28 max-w-full" />
+            </div>
           </div>
+          <Skeleton className="h-4 w-40 max-w-full" />
+          <Card aria-hidden data-testid="user-projects-skeleton">
+            <CardHeader>
+              <Skeleton className="h-4 w-24" />
+            </CardHeader>
+            <div>
+              {USER_PROJECT_ROWS.map((id) => (
+                <div
+                  key={id}
+                  className="flex h-11 items-center gap-2.5 px-3 not-first:border-t"
+                >
+                  <Skeleton className="size-7 shrink-0" />
+                  <Skeleton className="h-4 w-24" />
+                </div>
+              ))}
+            </div>
+          </Card>
         </div>
-        <Skeleton className="h-4 w-40 max-w-full" />
-        <Card aria-hidden data-testid="user-projects-skeleton">
-          <CardHeader>
-            <Skeleton className="h-4 w-24" />
-          </CardHeader>
-          <div>
-            {USER_PROJECT_ROWS.map((id) => (
-              <div
-                key={id}
-                className="flex h-11 items-center gap-2.5 px-3 not-first:border-t"
-              >
-                <Skeleton className="size-7 shrink-0" />
-                <Skeleton className="h-4 w-24" />
-              </div>
-            ))}
-          </div>
-        </Card>
+        <ModuleGrid className="p-0!">
+          <ActivityCalendarSkeleton column />
+          <Card aria-hidden data-testid="user-issues-skeleton">
+            <CardHeader className="touch:min-h-touch">
+              <Skeleton className="h-4 w-20" />
+              <CardAction>
+                <Skeleton className="h-control-xs w-80 max-w-full" />
+              </CardAction>
+            </CardHeader>
+            <IssueRowsSkeleton />
+          </Card>
+        </ModuleGrid>
       </div>
-      <ModuleGrid className="p-0!">
-        <ActivityCalendarSkeleton column />
-        <Card aria-hidden data-testid="user-issues-skeleton">
-          <CardHeader className="touch:min-h-touch">
-            <Skeleton className="h-4 w-20" />
-            <CardAction>
-              <Skeleton className="h-control-xs w-80 max-w-full" />
-            </CardAction>
-          </CardHeader>
-          <IssueRowsSkeleton />
-        </Card>
-      </ModuleGrid>
-    </div>
+    </Waits>
   );
 }
 
@@ -827,49 +883,59 @@ const INSIGHTS_CHARTS = ["burn", "status-flow"];
  */
 function InsightsSkeleton() {
   return (
-    <div
-      className="min-w-0 space-y-4"
-      data-testid="page-skeleton"
-      data-kind="insights"
-    >
+    <Waits>
       <div
-        className="-mx-1 flex min-h-11 items-center gap-2 overflow-hidden px-1 py-1.5"
-        data-testid="insights-skeleton-controls"
+        className="min-w-0 space-y-4"
+        data-testid="page-skeleton"
+        data-kind="insights"
       >
-        <Skeleton className="me-2 h-5 w-20 shrink-0" />
-        <Skeleton className="h-control-sm w-56 min-w-0 shrink" />
-        <Skeleton className="h-control-sm w-60 min-w-0 shrink" />
-      </div>
-      <ModuleGrid className="p-0! xl:grid-cols-2">
-        <InsightsResultsSkeleton />
-        <div className="col-span-full" data-testid="insights-skeleton-activity">
-          <ActivityCalendarSkeleton />
+        <div
+          className="-mx-1 flex min-h-11 items-center gap-2 overflow-hidden px-1 py-1.5"
+          data-testid="insights-skeleton-controls"
+        >
+          <Skeleton className="me-2 h-5 w-20 shrink-0" />
+          <Skeleton className="h-control-sm w-56 min-w-0 shrink" />
+          <Skeleton className="h-control-sm w-60 min-w-0 shrink" />
         </div>
-      </ModuleGrid>
-    </div>
+        <ModuleGrid className="p-0! xl:grid-cols-2">
+          <InsightsResultsSkeleton />
+          <div
+            className="col-span-full"
+            data-testid="insights-skeleton-activity"
+          >
+            <ActivityCalendarSkeleton />
+          </div>
+        </ModuleGrid>
+      </div>
+    </Waits>
   );
 }
 
 /**
  * The two chart cards while their answer is on the way, as cells of the
- * page's module grid: `contents`, so each card is a cell of its own.
+ * page's module grid: `contents`, so each card is a cell of its own. A box
+ * drawn as `contents` has no opacity of its own to fade, so each cell waits.
  */
 export function InsightsResultsSkeleton() {
   return (
     <div className="contents" data-testid="insights-results-skeleton">
       {INSIGHTS_CHARTS.map((chart) => (
-        <Card key={chart} aria-hidden data-testid="insights-skeleton-chart">
-          <CardHeader>
-            <Skeleton className="h-4 w-24" />
-          </CardHeader>
-          <CardContent>
-            <div className="mb-4 flex min-h-5 flex-wrap items-center gap-x-4 gap-y-1">
-              <Skeleton className="h-4 w-16" />
-              <Skeleton className="h-4 w-16" />
-            </div>
-            <Skeleton className="aspect-[560/340] w-full" />
-          </CardContent>
-        </Card>
+        <Waits key={chart}>
+          <div>
+            <Card aria-hidden data-testid="insights-skeleton-chart">
+              <CardHeader>
+                <Skeleton className="h-4 w-24" />
+              </CardHeader>
+              <CardContent>
+                <div className="mb-4 flex min-h-5 flex-wrap items-center gap-x-4 gap-y-1">
+                  <Skeleton className="h-4 w-16" />
+                  <Skeleton className="h-4 w-16" />
+                </div>
+                <Skeleton className="aspect-[560/340] w-full" />
+              </CardContent>
+            </Card>
+          </div>
+        </Waits>
       ))}
     </div>
   );
@@ -887,51 +953,55 @@ const SECTIONS: SkeletonLine[] = [
  */
 function NewIssueSkeleton() {
   return (
-    <div
-      className="grid gap-x-6 gap-y-4 lg:grid-cols-[1fr_240px]"
-      data-testid="page-skeleton"
-      data-kind="new-issue"
-    >
-      <div className="min-w-0 space-y-4">
-        <Skeleton className="h-5.5 w-20" />
-        <div className="space-y-2">
-          <Skeleton className="h-4 w-12" />
-          <Skeleton className="h-9 w-full" />
-        </div>
-        <div className="space-y-2">
-          <Skeleton className="h-4 w-20" />
-          <Skeleton className="h-56 w-full" />
-        </div>
-      </div>
-      <div className="space-y-4 max-lg:hidden">
-        {SIDEBAR_FIELDS.map((field) => (
-          <div key={field.id} className="space-y-2">
-            <Skeleton className="h-3 w-16" />
-            <Skeleton className={cn("h-4", field.width)} />
+    <Waits>
+      <div
+        className="grid gap-x-6 gap-y-4 lg:grid-cols-[1fr_240px]"
+        data-testid="page-skeleton"
+        data-kind="new-issue"
+      >
+        <div className="min-w-0 space-y-4">
+          <Skeleton className="h-5.5 w-20" />
+          <div className="space-y-2">
+            <Skeleton className="h-4 w-12" />
+            <Skeleton className="h-9 w-full" />
           </div>
-        ))}
+          <div className="space-y-2">
+            <Skeleton className="h-4 w-20" />
+            <Skeleton className="h-56 w-full" />
+          </div>
+        </div>
+        <div className="space-y-4 max-lg:hidden">
+          {SIDEBAR_FIELDS.map((field) => (
+            <div key={field.id} className="space-y-2">
+              <Skeleton className="h-3 w-16" />
+              <Skeleton className={cn("h-4", field.width)} />
+            </div>
+          ))}
+        </div>
       </div>
-    </div>
+    </Waits>
   );
 }
 
 function SectionsSkeleton() {
   return (
-    <div
-      className="space-y-10"
-      data-testid="page-skeleton"
-      data-kind="sections"
-    >
-      {SECTIONS.map((section) => (
-        <section key={section.id} className="space-y-3">
-          <Skeleton className="h-6 w-32" />
-          <div className="space-y-2 rounded-lg border p-4">
-            <Skeleton className="h-4 w-full" />
-            <Skeleton className={cn("h-4", section.width)} />
-          </div>
-        </section>
-      ))}
-    </div>
+    <Waits>
+      <div
+        className="space-y-10"
+        data-testid="page-skeleton"
+        data-kind="sections"
+      >
+        {SECTIONS.map((section) => (
+          <section key={section.id} className="space-y-3">
+            <Skeleton className="h-6 w-32" />
+            <div className="space-y-2 rounded-lg border p-4">
+              <Skeleton className="h-4 w-full" />
+              <Skeleton className={cn("h-4", section.width)} />
+            </div>
+          </section>
+        ))}
+      </div>
+    </Waits>
   );
 }
 
@@ -943,30 +1013,36 @@ const PROJECT_CARDS = ["p1", "p2", "p3", "p4", "p5", "p6"];
  */
 function ProjectsSkeleton() {
   return (
-    <div className="space-y-6" data-testid="page-skeleton" data-kind="projects">
-      <div className="flex items-center justify-between">
-        <Skeleton className="h-7 w-28" />
-        <Skeleton className="h-7 w-28" />
-      </div>
-      <ModuleGrid className="auto-rows-fr p-0! sm:grid-cols-2 lg:grid-cols-3">
-        {PROJECT_CARDS.map((id) => (
-          <div
-            key={id}
-            data-testid="projects-skeleton-card"
-            className="space-y-3 rounded-surface border p-3"
-          >
-            <Skeleton className="h-4 w-2/5" />
-            <div className="flex gap-3">
-              <Skeleton className="size-10 shrink-0" />
-              <div className="flex-1 space-y-2">
-                <Skeleton className="h-4 w-full" />
-                <Skeleton className="h-4 w-3/5" />
+    <Waits>
+      <div
+        className="space-y-6"
+        data-testid="page-skeleton"
+        data-kind="projects"
+      >
+        <div className="flex items-center justify-between">
+          <Skeleton className="h-7 w-28" />
+          <Skeleton className="h-7 w-28" />
+        </div>
+        <ModuleGrid className="auto-rows-fr p-0! sm:grid-cols-2 lg:grid-cols-3">
+          {PROJECT_CARDS.map((id) => (
+            <div
+              key={id}
+              data-testid="projects-skeleton-card"
+              className="space-y-3 rounded-surface border p-3"
+            >
+              <Skeleton className="h-4 w-2/5" />
+              <div className="flex gap-3">
+                <Skeleton className="size-10 shrink-0" />
+                <div className="flex-1 space-y-2">
+                  <Skeleton className="h-4 w-full" />
+                  <Skeleton className="h-4 w-3/5" />
+                </div>
               </div>
             </div>
-          </div>
-        ))}
-      </ModuleGrid>
-    </div>
+          ))}
+        </ModuleGrid>
+      </div>
+    </Waits>
   );
 }
 
@@ -1003,29 +1079,31 @@ const INBOX_ROWS: SkeletonLine[] = [
  */
 function InboxSkeleton() {
   return (
-    <div className="space-y-4" data-testid="page-skeleton" data-kind="inbox">
-      <TitleRowSkeleton className="touch:h-touch">
-        <Skeleton className="h-control-sm w-80 min-w-0 max-w-[50%] shrink" />
-        <Skeleton className="ml-auto h-control-sm w-40 min-w-0 shrink" />
-      </TitleRowSkeleton>
-      <Card className="gap-0 py-0">
-        <GroupHeader>
-          <Skeleton className="size-5" />
-          <Skeleton className="h-5 w-28" />
-        </GroupHeader>
-        <ul>
-          {INBOX_ROWS.map((row) => (
-            <li
-              key={row.id}
-              className="grid grid-cols-[27px_1fr] items-center gap-x-2 border-b px-3.5 py-2.5 last:border-0"
-            >
-              <Skeleton className="size-3 justify-self-center rounded-full" />
-              <Skeleton className={cn("h-5", row.width)} />
-            </li>
-          ))}
-        </ul>
-      </Card>
-    </div>
+    <Waits>
+      <div className="space-y-4" data-testid="page-skeleton" data-kind="inbox">
+        <TitleRowSkeleton className="touch:h-touch">
+          <Skeleton className="h-control-sm w-80 min-w-0 max-w-[50%] shrink" />
+          <Skeleton className="ml-auto h-control-sm w-40 min-w-0 shrink" />
+        </TitleRowSkeleton>
+        <Card className="gap-0 py-0">
+          <GroupHeader>
+            <Skeleton className="size-5" />
+            <Skeleton className="h-5 w-28" />
+          </GroupHeader>
+          <ul>
+            {INBOX_ROWS.map((row) => (
+              <li
+                key={row.id}
+                className="grid grid-cols-[27px_1fr] items-center gap-x-2 border-b px-3.5 py-2.5 last:border-0"
+              >
+                <Skeleton className="size-3 justify-self-center rounded-full" />
+                <Skeleton className={cn("h-5", row.width)} />
+              </li>
+            ))}
+          </ul>
+        </Card>
+      </div>
+    </Waits>
   );
 }
 
@@ -1043,32 +1121,34 @@ const MUTED_SECTIONS: { id: string; rows: SkeletonLine[] }[] = [
 /** The muted page: its title, then its two cards of two-line rows. */
 function MutedSkeleton() {
   return (
-    <div className="space-y-4" data-testid="page-skeleton" data-kind="muted">
-      <TitleRowSkeleton>
-        <Skeleton className="ml-auto h-7 w-20" />
-      </TitleRowSkeleton>
-      {MUTED_SECTIONS.map((section) => (
-        <Card key={section.id} className="gap-0 py-0">
-          <CardHeader>
-            <Skeleton className="h-4 w-16" />
-          </CardHeader>
-          <ul>
-            {section.rows.map((row) => (
-              <li
-                key={row.id}
-                className="flex items-center gap-4 border-b px-3 py-2 last:border-0"
-              >
-                <div className="flex-1 space-y-1.5">
-                  <Skeleton className={cn("h-5", row.width)} />
-                  <Skeleton className="h-3.5 w-1/4" />
-                </div>
-                <Skeleton className="h-7 w-16" />
-              </li>
-            ))}
-          </ul>
-        </Card>
-      ))}
-    </div>
+    <Waits>
+      <div className="space-y-4" data-testid="page-skeleton" data-kind="muted">
+        <TitleRowSkeleton>
+          <Skeleton className="ml-auto h-7 w-20" />
+        </TitleRowSkeleton>
+        {MUTED_SECTIONS.map((section) => (
+          <Card key={section.id} className="gap-0 py-0">
+            <CardHeader>
+              <Skeleton className="h-4 w-16" />
+            </CardHeader>
+            <ul>
+              {section.rows.map((row) => (
+                <li
+                  key={row.id}
+                  className="flex items-center gap-4 border-b px-3 py-2 last:border-0"
+                >
+                  <div className="flex-1 space-y-1.5">
+                    <Skeleton className={cn("h-5", row.width)} />
+                    <Skeleton className="h-3.5 w-1/4" />
+                  </div>
+                  <Skeleton className="h-7 w-16" />
+                </li>
+              ))}
+            </ul>
+          </Card>
+        ))}
+      </div>
+    </Waits>
   );
 }
 
@@ -1081,25 +1161,27 @@ const TRASH_ROWS: SkeletonLine[] = [
 /** The trash: its title and way back, then one flat list, no toolbar. */
 function TrashSkeleton() {
   return (
-    <div className="space-y-4" data-testid="page-skeleton" data-kind="trash">
-      <TitleRowSkeleton>
-        <Skeleton className="ml-auto h-7 w-32" />
-      </TitleRowSkeleton>
-      <Card className={ISSUE_ROWS_CARD}>
-        <ul>
-          {TRASH_ROWS.map((row) => (
-            <li
-              key={row.id}
-              className="flex items-center gap-2 border-b px-3.5 py-2.5 last:border-0"
-            >
-              <Skeleton className="h-4 w-10" />
-              <Skeleton className={cn("h-5", row.width)} />
-              <Skeleton className="ml-auto h-6 w-16" />
-            </li>
-          ))}
-        </ul>
-      </Card>
-    </div>
+    <Waits>
+      <div className="space-y-4" data-testid="page-skeleton" data-kind="trash">
+        <TitleRowSkeleton>
+          <Skeleton className="ml-auto h-7 w-32" />
+        </TitleRowSkeleton>
+        <Card className={ISSUE_ROWS_CARD}>
+          <ul>
+            {TRASH_ROWS.map((row) => (
+              <li
+                key={row.id}
+                className="flex items-center gap-2 border-b px-3.5 py-2.5 last:border-0"
+              >
+                <Skeleton className="h-4 w-10" />
+                <Skeleton className={cn("h-5", row.width)} />
+                <Skeleton className="ml-auto h-6 w-16" />
+              </li>
+            ))}
+          </ul>
+        </Card>
+      </div>
+    </Waits>
   );
 }
 
@@ -1117,25 +1199,27 @@ const SEARCH_DOMAINS: SkeletonLine[] = [
  */
 function SearchSkeleton({ query }: { query: boolean }) {
   return (
-    <div className="space-y-4" data-testid="page-skeleton" data-kind="search">
-      <Skeleton className="h-5.5 w-20" />
-      <div className="-mx-4 px-4 py-1.5">
-        <Skeleton className="h-7 w-full" />
+    <Waits>
+      <div className="space-y-4" data-testid="page-skeleton" data-kind="search">
+        <Skeleton className="h-5.5 w-20" />
+        <div className="-mx-4 px-4 py-1.5">
+          <Skeleton className="h-7 w-full" />
+        </div>
+        {query && (
+          <>
+            <div className="flex h-5.5 gap-2">
+              {SEARCH_DOMAINS.map((domain) => (
+                <Skeleton
+                  key={domain.id}
+                  className={cn("h-full", domain.width)}
+                />
+              ))}
+            </div>
+            <SearchResultsSkeleton />
+          </>
+        )}
       </div>
-      {query && (
-        <>
-          <div className="flex h-5.5 gap-2">
-            {SEARCH_DOMAINS.map((domain) => (
-              <Skeleton
-                key={domain.id}
-                className={cn("h-full", domain.width)}
-              />
-            ))}
-          </div>
-          <SearchResultsSkeleton />
-        </>
-      )}
-    </div>
+    </Waits>
   );
 }
 
@@ -1160,43 +1244,45 @@ const SEARCH_GROUPS: { id: string; title: string; hits: SkeletonLine[] }[] = [
  */
 export function SearchResultsSkeleton() {
   return (
-    <ul
-      aria-hidden
-      className="@container/hits space-y-4"
-      data-testid="search-results-skeleton"
-    >
-      {SEARCH_GROUPS.map((group) => (
-        <li key={group.id}>
-          <Card className="gap-0 py-0">
-            <List purpose="collection">
-              <ul>
-                <ListItem asChild>
-                  <li>
-                    <div className="flex h-10 items-center gap-x-2 bg-muted/40 px-4">
-                      <Skeleton className="h-4 w-8 shrink-0" />
-                      <Skeleton className={cn("h-5 min-w-0", group.title)} />
-                      <Skeleton className="ms-auto h-4.5 w-12 shrink-0" />
-                    </div>
-                  </li>
-                </ListItem>
-                {group.hits.map((hit) => (
-                  <ListItem key={hit.id} asChild>
+    <Waits>
+      <ul
+        aria-hidden
+        className="@container/hits space-y-4"
+        data-testid="search-results-skeleton"
+      >
+        {SEARCH_GROUPS.map((group) => (
+          <li key={group.id}>
+            <Card className="gap-0 py-0">
+              <List purpose="collection">
+                <ul>
+                  <ListItem asChild>
                     <li>
-                      <div className="flex h-9 items-center gap-3 px-4">
-                        <Skeleton className="hidden size-5 shrink-0 rounded-full @3xl/hits:block" />
-                        <Skeleton className="h-3.5 w-20 shrink-0" />
-                        <Skeleton className={cn("h-4 min-w-0", hit.width)} />
-                        <Skeleton className="ms-auto hidden h-3.5 w-24 shrink-0 @3xl/hits:block" />
+                      <div className="flex h-10 items-center gap-x-2 bg-muted/40 px-4">
+                        <Skeleton className="h-4 w-8 shrink-0" />
+                        <Skeleton className={cn("h-5 min-w-0", group.title)} />
+                        <Skeleton className="ms-auto h-4.5 w-12 shrink-0" />
                       </div>
                     </li>
                   </ListItem>
-                ))}
-              </ul>
-            </List>
-          </Card>
-        </li>
-      ))}
-    </ul>
+                  {group.hits.map((hit) => (
+                    <ListItem key={hit.id} asChild>
+                      <li>
+                        <div className="flex h-9 items-center gap-3 px-4">
+                          <Skeleton className="hidden size-5 shrink-0 rounded-full @3xl/hits:block" />
+                          <Skeleton className="h-3.5 w-20 shrink-0" />
+                          <Skeleton className={cn("h-4 min-w-0", hit.width)} />
+                          <Skeleton className="ms-auto hidden h-3.5 w-24 shrink-0 @3xl/hits:block" />
+                        </div>
+                      </li>
+                    </ListItem>
+                  ))}
+                </ul>
+              </List>
+            </Card>
+          </li>
+        ))}
+      </ul>
+    </Waits>
   );
 }
 
@@ -1230,42 +1316,44 @@ const GRANT_TARGETS = ["t1", "t2"];
  */
 function GrantAccessSkeleton() {
   return (
-    <div
-      className="mx-auto max-w-2xl px-4 py-8 sm:py-16"
-      data-testid="page-skeleton"
-      data-kind="grant-access"
-    >
-      <Card>
-        <CardContent className="flex flex-col gap-5 pt-6">
-          <div className="flex flex-col gap-2">
-            <Skeleton className="h-5.5 w-40" />
-            {/* The sentence under the title takes two lines on a phone. */}
-            <TextLinesSkeleton lines={["w-4/5"]} phoneLines={["w-1/3"]} />
-          </div>
-          <List purpose="collection" framed>
-            <ul>
-              {GRANT_TARGETS.map((target) => (
-                <ListItem key={target} asChild>
-                  <li className="flex items-center gap-3 px-3 py-3">
-                    <Skeleton className="size-5 shrink-0" />
-                    <div className="grid h-9 min-w-0 flex-1 content-center gap-1.5">
-                      <Skeleton className="h-4 w-28 max-w-full" />
-                      <Skeleton className="h-3 w-16" />
-                    </div>
-                    <Skeleton className="h-7 w-24 shrink-0" />
-                  </li>
-                </ListItem>
-              ))}
-            </ul>
-          </List>
-          <AuthTargetSkeleton rows={["a1"]} />
-          <div className="flex items-center justify-between gap-2">
-            <Skeleton className="h-6 w-32" />
-            <Skeleton className="h-7 w-44" />
-          </div>
-        </CardContent>
-      </Card>
-    </div>
+    <Waits>
+      <div
+        className="mx-auto max-w-2xl px-4 py-8 sm:py-16"
+        data-testid="page-skeleton"
+        data-kind="grant-access"
+      >
+        <Card>
+          <CardContent className="flex flex-col gap-5 pt-6">
+            <div className="flex flex-col gap-2">
+              <Skeleton className="h-5.5 w-40" />
+              {/* The sentence under the title takes two lines on a phone. */}
+              <TextLinesSkeleton lines={["w-4/5"]} phoneLines={["w-1/3"]} />
+            </div>
+            <List purpose="collection" framed>
+              <ul>
+                {GRANT_TARGETS.map((target) => (
+                  <ListItem key={target} asChild>
+                    <li className="flex items-center gap-3 px-3 py-3">
+                      <Skeleton className="size-5 shrink-0" />
+                      <div className="grid h-9 min-w-0 flex-1 content-center gap-1.5">
+                        <Skeleton className="h-4 w-28 max-w-full" />
+                        <Skeleton className="h-3 w-16" />
+                      </div>
+                      <Skeleton className="h-7 w-24 shrink-0" />
+                    </li>
+                  </ListItem>
+                ))}
+              </ul>
+            </List>
+            <AuthTargetSkeleton rows={["a1"]} />
+            <div className="flex items-center justify-between gap-2">
+              <Skeleton className="h-6 w-32" />
+              <Skeleton className="h-7 w-44" />
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    </Waits>
   );
 }
 
@@ -1316,54 +1404,56 @@ function TextLinesSkeleton({
  */
 function CliAuthSkeleton({ code }: { code: boolean }) {
   return (
-    <div
-      className="mx-auto max-w-lg px-4 py-20"
-      data-testid="page-skeleton"
-      data-kind="cli-auth"
-      data-code={code || undefined}
-    >
-      <Card>
-        <CardContent className="flex flex-col gap-5 pt-6">
-          <div className="flex flex-col items-center gap-4">
-            <Skeleton className="h-10 w-11" />
-            <Skeleton className="h-5.5 w-40" />
-            {code ? (
-              <>
-                <div
-                  className="flex flex-col items-center gap-1"
-                  data-testid="cli-auth-skeleton-code"
-                >
-                  <Skeleton className="h-4.5 w-24" />
-                  <Skeleton className="h-9 w-48" />
-                </div>
+    <Waits>
+      <div
+        className="mx-auto max-w-lg px-4 py-20"
+        data-testid="page-skeleton"
+        data-kind="cli-auth"
+        data-code={code || undefined}
+      >
+        <Card>
+          <CardContent className="flex flex-col gap-5 pt-6">
+            <div className="flex flex-col items-center gap-4">
+              <Skeleton className="h-10 w-11" />
+              <Skeleton className="h-5.5 w-40" />
+              {code ? (
+                <>
+                  <div
+                    className="flex flex-col items-center gap-1"
+                    data-testid="cli-auth-skeleton-code"
+                  >
+                    <Skeleton className="h-4.5 w-24" />
+                    <Skeleton className="h-9 w-48" />
+                  </div>
+                  <TextLinesSkeleton
+                    lines={["w-2/3"]}
+                    phoneLines={["w-1/3"]}
+                    centred
+                  />
+                  {/* Where the request came from: one 16px line. */}
+                  <Skeleton className="h-4 w-1/2" />
+                  <TextLinesSkeleton
+                    lines={CLI_AUTH_WARNING}
+                    phoneLines={["w-1/3"]}
+                    centred
+                  />
+                </>
+              ) : (
                 <TextLinesSkeleton
-                  lines={["w-2/3"]}
+                  lines={["w-full", "w-2/3"]}
                   phoneLines={["w-1/3"]}
                   centred
                 />
-                {/* Where the request came from: one 16px line. */}
-                <Skeleton className="h-4 w-1/2" />
-                <TextLinesSkeleton
-                  lines={CLI_AUTH_WARNING}
-                  phoneLines={["w-1/3"]}
-                  centred
-                />
-              </>
-            ) : (
-              <TextLinesSkeleton
-                lines={["w-full", "w-2/3"]}
-                phoneLines={["w-1/3"]}
-                centred
-              />
-            )}
-          </div>
-          <AuthTargetSkeleton rows={["me", "a1"]} />
-          <div className="flex justify-center gap-2">
-            <Skeleton className="h-7 w-20" />
-            <Skeleton className="h-7 w-14" />
-          </div>
-        </CardContent>
-      </Card>
-    </div>
+              )}
+            </div>
+            <AuthTargetSkeleton rows={["me", "a1"]} />
+            <div className="flex justify-center gap-2">
+              <Skeleton className="h-7 w-20" />
+              <Skeleton className="h-7 w-14" />
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    </Waits>
   );
 }

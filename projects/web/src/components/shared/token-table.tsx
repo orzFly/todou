@@ -2,7 +2,7 @@ import { Badge } from "@orz/ui/components/badge";
 import { Button } from "@orz/ui/components/button";
 import { ConfirmDialog } from "@orz/ui/components/confirm-dialog";
 import { EmptyState } from "@orz/ui/components/empty-state";
-import { Skeleton } from "@orz/ui/components/skeleton";
+import { DelayedSkeleton, Skeleton } from "@orz/ui/components/skeleton";
 import {
   Table,
   TableBody,
@@ -71,7 +71,11 @@ export function TokenTableSkeleton({
   showScopes?: boolean;
 }) {
   return (
-    <div className="@container" aria-hidden data-testid="token-table-skeleton">
+    <DelayedSkeleton
+      className="@container"
+      aria-hidden
+      data-testid="token-table-skeleton"
+    >
       <Table className="@max-xl:block">
         <TokenTableHeader showHolder={showHolder} showScopes={showScopes} />
         <TableBody className="@max-xl:block">
@@ -122,7 +126,7 @@ export function TokenTableSkeleton({
           ))}
         </TableBody>
       </Table>
-    </div>
+    </DelayedSkeleton>
   );
 }
 
