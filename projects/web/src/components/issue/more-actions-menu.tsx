@@ -7,17 +7,27 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@orz/ui/components/dropdown-menu";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@orz/ui/components/tooltip";
 import { useNavigate } from "@tanstack/react-router";
 import { formatRef, type Issue } from "@todou/shared";
 import {
   EllipsisIcon,
   FolderInputIcon,
   LinkIcon,
+  PlusIcon,
   Trash2Icon,
 } from "lucide-react";
 import {
+  Children,
   createContext,
   type ReactNode,
+  type Ref,
+  type RefObject,
   useContext,
   useMemo,
   useRef,
@@ -27,7 +37,6 @@ import { useDeleteIssueMutation } from "@/api/issues.ts";
 import { useRefPrefix } from "@/api/references.ts";
 import { MoveIssueDialog } from "@/components/issue/move-issue-dialog.tsx";
 import { IssueReferencesDialog } from "@/components/issue/references-dialog.tsx";
-import { SidebarSection } from "@/components/issue/sidebar-section.tsx";
 import { IssueTitle } from "@/components/shared/issue-title.tsx";
 
 /**
@@ -147,20 +156,114 @@ export function IssueActionsHost({
   );
 }
 
+/** One "add" entry of the sidebar's ⋯ (T-891): a block the card has none of. */
+export type SidebarAdd = {
+  key: "blocked-by" | "blocks" | "metadata";
+  /** What the entry shows after its plus. */
+  text: string;
+  /** Its name, which says what is added and to what. */
+  label: string;
+  onSelect: () => void;
+};
+
+/**
+ * The ⋯ at the end of the sidebar's first row (T-891): first the blocks the
+ * card has none of yet, then what acts on the card as a whole. With nothing
+ * to offer there is no button.
+ */
+export function SidebarMoreMenu({
+  adds,
+  children,
+  triggerRef,
+}: {
+  adds: readonly SidebarAdd[];
+  /** The card's own actions, a separator under the adds when both are here. */
+  children?: ReactNode;
+  triggerRef?: Ref<HTMLButtonElement>;
+}) {
+  // What an add opens next — a picker, a dialog — takes the focus as it
+  // mounts, and the menu handing it back to ⋯ as it closes would take it away.
+  const added = useRef(false);
+  const hasActions = Children.toArray(children).length > 0;
+  if (adds.length === 0 && !hasActions) return null;
+  return (
+    // Its own provider, so a sidebar drawn without the shell (the new-issue
+    // page, a test, the browser baseline) still has one.
+    <TooltipProvider delayDuration={300}>
+      <DropdownMenu>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <DropdownMenuTrigger asChild>
+              <Button
+                ref={triggerRef}
+                variant="ghost"
+                size="icon-sm"
+                aria-label="More actions"
+              >
+                <EllipsisIcon />
+              </Button>
+            </DropdownMenuTrigger>
+          </TooltipTrigger>
+          <TooltipContent>More actions</TooltipContent>
+        </Tooltip>
+        {/* The entries need far more room than the trigger's width, which is
+            what the menu defaults to. */}
+        <DropdownMenuContent
+          className="w-auto"
+          align="end"
+          onCloseAutoFocus={(event) => {
+            if (!added.current) return;
+            added.current = false;
+            event.preventDefault();
+          }}
+        >
+          {adds.map((add) => (
+            <DropdownMenuItem
+              key={add.key}
+              aria-label={add.label}
+              onSelect={() => {
+                added.current = true;
+                add.onSelect();
+              }}
+            >
+              <PlusIcon />
+              {add.text}
+            </DropdownMenuItem>
+          ))}
+          {adds.length > 0 && hasActions && <DropdownMenuSeparator />}
+          {children}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </TooltipProvider>
+  );
+}
+
+/**
+ * The card page's ⋯: the adds the sidebar hands it, then the card's own
+ * actions when `cardActions` allows them.
+ */
 export function IssueMoreActions({
   slug,
   issue,
   canMove,
+  adds = [],
+  cardActions = true,
+  triggerRef,
   onBeforeDialog,
 }: {
   slug: string;
   issue: Issue;
   canMove: boolean;
-  /** Runs as an entry is picked, before its dialog opens. */
+  adds?: readonly SidebarAdd[];
+  /** All references, Move and Trash, which are whoever may delete the card's. */
+  cardActions?: boolean;
+  triggerRef?: RefObject<HTMLButtonElement | null>;
+  /** Runs as a card action is picked, before its dialog opens. */
   onBeforeDialog?: () => void;
 }) {
   const host = useContext(ActionsContext);
-  const trigger = useRef<HTMLButtonElement>(null);
+  const ownTrigger = useRef<HTMLButtonElement>(null);
+  const trigger = triggerRef ?? ownTrigger;
   if (host === null) {
     // Mounted on its own — a test, a page without a host — it hosts itself.
     return (
@@ -169,6 +272,9 @@ export function IssueMoreActions({
           slug={slug}
           issue={issue}
           canMove={canMove}
+          adds={adds}
+          cardActions={cardActions}
+          triggerRef={trigger}
           onBeforeDialog={onBeforeDialog}
         />
       </IssueActionsHost>
@@ -180,47 +286,31 @@ export function IssueMoreActions({
   };
 
   return (
-    <SidebarSection
-      name="more-actions"
-      title="More actions"
-      action={
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              ref={trigger}
-              variant="ghost"
-              size="icon-xs"
-              aria-label="More actions"
-            >
-              <EllipsisIcon />
-            </Button>
-          </DropdownMenuTrigger>
-          {/* The entries need far more room than the trigger's width, which is
-              what the menu defaults to and which here is a 24px square. */}
-          <DropdownMenuContent className="w-auto" align="end">
-            <DropdownMenuItem onSelect={() => pick("references")}>
-              <LinkIcon />
-              All references
+    <SidebarMoreMenu adds={adds} triggerRef={trigger}>
+      {cardActions && (
+        <>
+          <DropdownMenuItem onSelect={() => pick("references")}>
+            <LinkIcon />
+            All references
+          </DropdownMenuItem>
+          {host.canMove && (
+            <DropdownMenuItem onSelect={() => pick("move")}>
+              <FolderInputIcon />
+              Move to another project…
             </DropdownMenuItem>
-            {host.canMove && (
-              <DropdownMenuItem onSelect={() => pick("move")}>
-                <FolderInputIcon />
-                Move to another project…
-              </DropdownMenuItem>
-            )}
-            <DropdownMenuSeparator />
-            {/* What the retired "Danger zone" heading used to say: the rule
-                above and the red below are all that is left to say it. */}
-            <DropdownMenuItem
-              variant="destructive"
-              onSelect={() => pick("trash")}
-            >
-              <Trash2Icon />
-              Move to trash…
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      }
-    />
+          )}
+          <DropdownMenuSeparator />
+          {/* What the retired "Danger zone" heading used to say: the rule
+              above and the red below are all that is left to say it. */}
+          <DropdownMenuItem
+            variant="destructive"
+            onSelect={() => pick("trash")}
+          >
+            <Trash2Icon />
+            Move to trash…
+          </DropdownMenuItem>
+        </>
+      )}
+    </SidebarMoreMenu>
   );
 }

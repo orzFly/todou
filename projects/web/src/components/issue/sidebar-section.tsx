@@ -1,11 +1,11 @@
 import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
 import { GroupHeading } from "@orz/ui/components/group-heading";
+import { PlusIcon } from "lucide-react";
 import {
   type ComponentProps,
   createContext,
   type ReactNode,
-  type Ref,
   useContext,
   useId,
 } from "react";
@@ -27,50 +27,48 @@ const SectionHeading = createContext<string | undefined>(undefined);
  *
  * The heading is an `h2`: the issue title is the page's `h1`, and a section
  * of the sidebar is one level under it, not two.
+ *
+ * `titleHidden` keeps that heading for a screen reader alone (T-891): Status,
+ * Labels and Assignees are told apart by their values, and the heading is
+ * still what names each value's button.
  */
 export function SidebarSection({
   name,
   title,
+  titleHidden = false,
   action,
   testId,
-  focusRef,
+  className,
   children,
 }: {
   /** The `data-sidebar-section` value the order test reads. */
   name: string;
   title: ReactNode;
+  titleHidden?: boolean;
   action?: ReactNode;
   testId?: string;
-  /**
-   * Takes focus coming back from an overlay whose opener has unmounted while
-   * it was up, which is the section's last resort once nothing inside it
-   * survives (T-430). The `tabIndex` and the ring ride along rather than being
-   * props of their own: without the first `.focus()` does nothing, without the
-   * second a keyboard user is given no sign of where focus went, and the
-   * sections needing none of it keep an unfocusable `<section>`.
-   */
-  focusRef?: Ref<HTMLElement>;
+  className?: string;
   children?: ReactNode;
 }) {
   const headingId = useId();
   return (
     <section
-      ref={focusRef}
-      tabIndex={focusRef === undefined ? undefined : -1}
-      className={
-        focusRef === undefined
-          ? "space-y-1.5"
-          : "space-y-1.5 rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-      }
+      className={cn("space-y-1.5", className)}
       data-sidebar-section={name}
       data-testid={testId}
     >
-      <div className="flex min-h-6 items-center justify-between gap-2">
-        <GroupHeading asChild>
-          <h2 id={headingId}>{title}</h2>
-        </GroupHeading>
-        {action}
-      </div>
+      {titleHidden ? (
+        <h2 id={headingId} className="sr-only">
+          {title}
+        </h2>
+      ) : (
+        <div className="flex min-h-6 items-center justify-between gap-2">
+          <GroupHeading asChild>
+            <h2 id={headingId}>{title}</h2>
+          </GroupHeading>
+          {action}
+        </div>
+      )}
       <SectionHeading.Provider value={headingId}>
         {children}
       </SectionHeading.Provider>
@@ -90,6 +88,13 @@ const FIELD_VALUE =
   "-mx-2 flex h-auto min-h-control-sm w-[calc(100%+1rem)] flex-wrap items-center justify-start gap-1.5 border border-transparent px-[calc(--spacing(2)-1px)] py-1 text-left text-ui font-normal whitespace-normal";
 
 /**
+ * For a value with controls after it on its row, as Status has the bell and
+ * the ⋯: it stops at its own edge on the right rather than reaching under
+ * them as a full-width value does.
+ */
+export const FIELD_VALUE_BEFORE_CONTROLS = "w-[calc(100%+0.5rem)]";
+
+/**
  * A sidebar field's value, which is also what opens its picker or menu
  * (T-746): there is no pencil beside the heading to find first. Full width,
  * reaching out by its own padding so the value lines up with the heading
@@ -101,48 +106,64 @@ const FIELD_VALUE =
  *
  * `readOnly` draws the same box as plain text: in the trash, or without the
  * right to change it, the value is still shown and nothing offers to change
- * it. An empty value reads "None".
+ * it. A read-only field that holds nothing is the caller's to leave out.
+ *
+ * `empty` stands in for a value the field does not hold (T-891): a plus and
+ * the field's name, where the heading that would have said it is hidden.
+ * Empty or not it is one `Button` with other children, so the picker it
+ * opens survives the first pick instead of losing its trigger.
  */
 export function FieldValue({
   readOnly = false,
-  empty = false,
+  empty,
   className,
   children,
   ...props
-}: ComponentProps<typeof Button> & {
-  readOnly?: boolean;
-  empty?: boolean;
-}) {
+}: ComponentProps<typeof Button> &
+  ({ readOnly: true; empty?: never } | { readOnly?: false; empty?: string })) {
   const heading = useContext(SectionHeading);
   const ownId = useId();
-  const id = props.id ?? ownId;
-  const content = empty ? (
-    <span className="text-muted-foreground">None</span>
-  ) : (
-    children
-  );
   if (readOnly) {
     return (
       <div className={cn(FIELD_VALUE, className)} data-field-value="">
-        {content}
+        {children}
       </div>
     );
   }
+  const id = props.id ?? ownId;
+  const label =
+    props["aria-label"] ??
+    (empty === undefined ? undefined : `Add ${empty.toLowerCase()}`);
   return (
     <Button
       variant="ghost"
       size="sm"
       {...props}
       id={id}
+      aria-label={label}
       aria-labelledby={
-        props["aria-label"] !== undefined || heading === undefined
+        label !== undefined || heading === undefined
           ? undefined
           : `${heading} ${id}`
       }
-      className={cn(FIELD_VALUE, className)}
+      className={cn(
+        FIELD_VALUE,
+        empty !== undefined && "text-muted-foreground",
+        className,
+      )}
       data-field-value=""
     >
-      {content}
+      {empty === undefined ? (
+        children
+      ) : (
+        <>
+          {/* The 14px icon narrowed to the status dot's 8px, centred where
+              the dot is, so the word after it starts where a status name
+              does (T-891, measured in the browser). */}
+          <PlusIcon className="-mx-0.75" />
+          {empty}
+        </>
+      )}
     </Button>
   );
 }

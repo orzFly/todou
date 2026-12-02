@@ -4,8 +4,8 @@ import { fireEvent, waitFor, within } from "@testing-library/react";
 import type { BlockRef, IssueListItem, TimelineEvent } from "@todou/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { issueRefQuery } from "../src/api/issue-refs.ts";
-import { api, projectQuery } from "../src/api/queries.ts";
-import { BlocksSection } from "../src/components/issue/blocks-section.tsx";
+import { api, projectQuery, useCan } from "../src/api/queries.ts";
+import { BlockSection } from "../src/components/issue/blocks-section.tsx";
 import { IssueRow } from "../src/components/issue/issue-row.tsx";
 import { renderEvent } from "../src/components/timeline/event-row.tsx";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
@@ -80,6 +80,37 @@ function clientAs(role: "writer" | "reader") {
     viewer_role: role,
   });
   return client;
+}
+
+/** Both directions, as the sidebar lays them out. */
+function BlocksSection({
+  slug,
+  issue,
+  trashed,
+}: {
+  slug: string;
+  issue: { number: number; blocked_by: BlockRef[]; blocks: BlockRef[] };
+  trashed: boolean;
+}) {
+  const editable = useCan(slug, "issue.block") && !trashed;
+  return (
+    <>
+      <BlockSection
+        slug={slug}
+        issueNumber={issue.number}
+        direction="blocked_by"
+        refs={issue.blocked_by}
+        editable={editable}
+      />
+      <BlockSection
+        slug={slug}
+        issueNumber={issue.number}
+        direction="blocks"
+        refs={issue.blocks}
+        editable={editable}
+      />
+    </>
+  );
 }
 
 describe("BlocksSection (T-377)", () => {
@@ -362,14 +393,16 @@ describe("BlocksSection (T-377)", () => {
     );
 
     const trashed = renderWithProviders(
-      <BlocksSection slug="p" issue={issue({})} trashed={true} />,
+      <BlocksSection
+        slug="p"
+        issue={issue({ blocked_by: [blockRef()] })}
+        trashed={true}
+      />,
       clientAs("writer"),
     );
-    await waitFor(() =>
-      expect(
-        trashed.queryByRole("button", { name: /^Add a block/ }),
-      ).toBeNull(),
-    );
+    await trashed.findByTestId("blocks-blocked_by");
+    expect(trashed.queryByRole("button", { name: /^Add a block/ })).toBeNull();
+    expect(trashed.queryByRole("button", { name: /^Remove/ })).toBeNull();
   });
 
   it("sends the ref as typed", async () => {
@@ -377,7 +410,11 @@ describe("BlocksSection (T-377)", () => {
       .spyOn(api, "addIssueBlockedBy")
       .mockResolvedValue({ blocked_by: [] });
     const view = renderWithProviders(
-      <BlocksSection slug="p" issue={issue({})} trashed={false} />,
+      <BlocksSection
+        slug="p"
+        issue={issue({ blocked_by: [blockRef()] })}
+        trashed={false}
+      />,
       clientAs("writer"),
     );
     const opener = await view.findByRole("button", {
@@ -388,6 +425,105 @@ describe("BlocksSection (T-377)", () => {
     fireEvent.change(input, { target: { value: "other#31" } });
     fireEvent.keyDown(input, { key: "Enter" });
     await waitFor(() => expect(add).toHaveBeenCalledWith("p", 1, "other#31"));
+  });
+});
+
+describe("a block with nothing in it (T-891)", () => {
+  const PLACEHOLDER = "#12 or other-project#12";
+  const issue = (
+    over: Partial<{ blocked_by: BlockRef[]; blocks: BlockRef[] }>,
+  ) => ({
+    number: 1,
+    blocked_by: [],
+    blocks: [],
+    ...over,
+  });
+
+  function mountAdding(onPickerClose = vi.fn(), startAdding = true) {
+    const view = renderWithProviders(
+      <BlockSection
+        slug="p"
+        issueNumber={1}
+        direction="blocked_by"
+        refs={[]}
+        editable={true}
+        startAdding={startAdding}
+        onPickerClose={onPickerClose}
+      />,
+      clientAs("writer"),
+    );
+    return { view, onPickerClose };
+  }
+
+  it("is not drawn, for a writer as much as a reader", async () => {
+    const writer = renderWithProviders(
+      <BlocksSection
+        slug="p"
+        issue={issue({ blocks: [blockRef()] })}
+        trashed={false}
+      />,
+      clientAs("writer"),
+    );
+    // Blocks has an edge, so the sidebar has rendered; Blocked by has none.
+    await writer.findByTestId("blocks-blocks");
+    expect(writer.queryByTestId("blocks-blocked_by")).toBeNull();
+    expect(
+      writer.queryByRole("button", { name: "Add a blocked by entry" }),
+    ).toBeNull();
+  });
+
+  it("stands, heading and Add, with its picker open while being added to", async () => {
+    const { view } = mountAdding();
+    const section = await view.findByTestId("blocks-blocked_by");
+    expect(within(section).getByRole("heading", { level: 2 }).textContent).toBe(
+      "Blocked by",
+    );
+    const opener = within(section).getByRole("button", {
+      name: "Add a blocked by entry",
+    });
+    expect(opener.textContent).toBe("Add");
+    const input = await view.findByPlaceholderText(PLACEHOLDER);
+    await waitFor(() => expect(document.activeElement).toBe(input));
+  });
+
+  it("reports a pick once the write has landed and the picker closed", async () => {
+    vi.spyOn(api, "addIssueBlockedBy").mockResolvedValue({ blocked_by: [] });
+    const { view, onPickerClose } = mountAdding();
+    const input = await view.findByPlaceholderText(PLACEHOLDER);
+    fireEvent.change(input, { target: { value: "other#31" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(onPickerClose).toHaveBeenCalledTimes(1));
+    expect(onPickerClose).toHaveBeenCalledWith(true);
+    expect(view.queryByPlaceholderText(PLACEHOLDER)).toBeNull();
+  });
+
+  it("reports no pick when closed without one", async () => {
+    const add = vi.spyOn(api, "addIssueBlockedBy");
+    const { view, onPickerClose } = mountAdding();
+    const input = await view.findByPlaceholderText(PLACEHOLDER);
+    fireEvent.keyDown(input, { key: "Escape" });
+    await waitFor(() => expect(onPickerClose).toHaveBeenCalledTimes(1));
+    expect(onPickerClose).toHaveBeenCalledWith(false);
+    expect(add).not.toHaveBeenCalled();
+  });
+
+  it("reports no pick when the write failed before it was closed", async () => {
+    const add = vi
+      .spyOn(api, "addIssueBlockedBy")
+      .mockRejectedValue(new Error("not found"));
+    const { view, onPickerClose } = mountAdding();
+    const input = await view.findByPlaceholderText(PLACEHOLDER);
+    fireEvent.change(input, { target: { value: "other#31" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(add).toHaveBeenCalledTimes(1));
+    // The picker stays for another try after a failure, so nothing yet.
+    await waitFor(() => expect(view.getByPlaceholderText(PLACEHOLDER)));
+    expect(onPickerClose).not.toHaveBeenCalled();
+    fireEvent.keyDown(view.getByPlaceholderText(PLACEHOLDER), {
+      key: "Escape",
+    });
+    await waitFor(() => expect(onPickerClose).toHaveBeenCalledTimes(1));
+    expect(onPickerClose).toHaveBeenCalledWith(false);
   });
 });
 

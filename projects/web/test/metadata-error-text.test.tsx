@@ -3,8 +3,8 @@ import type { Project } from "@todou/shared";
 import { describe, expect, it } from "vitest";
 import { issueMetadataQuery } from "../src/api/metadata.ts";
 import { projectQuery } from "../src/api/queries.ts";
-import { MetadataSection } from "../src/components/issue/metadata-section.tsx";
 import { cmSetValue } from "./cm.ts";
+import { MetadataWithOpener } from "./metadata-opener.tsx";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
 const SLUG = "p";
@@ -22,7 +22,7 @@ function mount() {
     entries: [],
   });
   renderWithProviders(
-    <MetadataSection slug={SLUG} issueNumber={NUMBER} />,
+    <MetadataWithOpener slug={SLUG} issueNumber={NUMBER} />,
     client,
   );
 }
@@ -30,7 +30,7 @@ function mount() {
 const openBulk = async () => {
   const summary = screen.queryByTestId("metadata-open");
   fireEvent.click(
-    summary ?? (await screen.findByRole("button", { name: "Edit metadata" })),
+    summary ?? (await screen.findByRole("button", { name: "Open metadata" })),
   );
   await waitFor(() => expect(screen.getByRole("dialog")).toBeTruthy());
   // Radix tabs activate on mousedown, not click.

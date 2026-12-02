@@ -1,8 +1,11 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { Issue, ReferenceConfig } from "@todou/shared";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { referenceConfigQuery } from "../src/api/references.ts";
-import { IssueMoreActions } from "../src/components/issue/more-actions-menu.tsx";
+import {
+  IssueMoreActions,
+  type SidebarAdd,
+} from "../src/components/issue/more-actions-menu.tsx";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
 const SLUG = "p";
@@ -53,18 +56,41 @@ const issue = {
   moves: [],
 } satisfies Issue;
 
+type Options = {
+  canMove?: boolean;
+  adds?: SidebarAdd[];
+  cardActions?: boolean;
+  onBeforeDialog?: () => void;
+};
+
 /** The suite is offline by default, so both queries here degrade on a 404. */
-async function mount({ canMove = true } = {}) {
+function render({
+  canMove = true,
+  adds,
+  cardActions,
+  onBeforeDialog,
+}: Options = {}) {
   const client = testQueryClient();
   client.setQueryData(referenceConfigQuery(SLUG).queryKey, prefixedConfig);
-  renderWithProviders(
-    <IssueMoreActions slug={SLUG} issue={issue} canMove={canMove} />,
+  return renderWithProviders(
+    <IssueMoreActions
+      slug={SLUG}
+      issue={issue}
+      canMove={canMove}
+      adds={adds}
+      cardActions={cardActions}
+      onBeforeDialog={onBeforeDialog}
+    />,
     client,
   );
+}
+
+async function mount(options?: Options) {
+  render(options);
   return await screen.findByRole("button", { name: "More actions" });
 }
 
-async function openMenu(options?: { canMove?: boolean }) {
+async function openMenu(options?: Options) {
   const trigger = await mount(options);
   fireEvent.pointerDown(trigger, { button: 0, pointerType: "mouse" });
   await waitFor(() => expect(screen.getByRole("menu")).toBeTruthy());
@@ -72,6 +98,102 @@ async function openMenu(options?: { canMove?: boolean }) {
 }
 
 const entry = (name: RegExp) => screen.getByRole("menuitem", { name });
+
+/** The menu top to bottom, a separator as `---`. */
+const menuShape = () =>
+  [
+    ...screen
+      .getByRole("menu")
+      .querySelectorAll('[role="menuitem"], [role="separator"]'),
+  ].map((el) =>
+    el.getAttribute("role") === "separator"
+      ? "---"
+      : (el.getAttribute("aria-label") ?? el.textContent),
+  );
+
+const add = (
+  key: SidebarAdd["key"],
+  label: string,
+  onSelect = () => {},
+): SidebarAdd => ({ key, text: key, label, onSelect });
+
+describe("the sidebar's ⋯ (T-891)", () => {
+  it("holds only the adds, with no separator, when the card's actions are not the viewer's", async () => {
+    await openMenu({
+      cardActions: false,
+      adds: [
+        add("blocked-by", "Add a blocked by entry"),
+        add("metadata", "Add metadata"),
+      ],
+    });
+    expect(menuShape()).toEqual(["Add a blocked by entry", "Add metadata"]);
+    const first = entry(/^Add a blocked by entry$/);
+    expect(first.querySelector("svg.lucide-plus")).not.toBeNull();
+    expect(first.textContent).toBe("blocked-by");
+  });
+
+  it("parts the adds from the card's actions with one separator", async () => {
+    await openMenu({ adds: [add("blocks", "Add a blocks entry")] });
+    expect(menuShape()).toEqual([
+      "Add a blocks entry",
+      "---",
+      "All references",
+      "Move to another project…",
+      "---",
+      "Move to trash…",
+    ]);
+  });
+
+  it("draws no ⋯ at all with nothing to put in it", async () => {
+    const view = render({ cardActions: false, adds: [] });
+    // Something has to have rendered for the absence to mean anything.
+    await waitFor(() => expect(view.container).toBeTruthy());
+    expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("closes no sheet for an add, and does for a card action", async () => {
+    const onBeforeDialog = vi.fn();
+    const onAdd = vi.fn();
+    await openMenu({
+      onBeforeDialog,
+      adds: [add("metadata", "Add metadata", onAdd)],
+    });
+    fireEvent.click(entry(/^Add metadata$/));
+    expect(onAdd).toHaveBeenCalledTimes(1);
+    expect(onBeforeDialog).not.toHaveBeenCalled();
+
+    const trigger = screen.getByRole("button", { name: "More actions" });
+    fireEvent.pointerDown(trigger, { button: 0, pointerType: "mouse" });
+    await waitFor(() => expect(screen.getByRole("menu")).toBeTruthy());
+    fireEvent.click(entry(/Move to trash/));
+    expect(onBeforeDialog).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves the focus where an add put it, not on ⋯", async () => {
+    const outside = document.createElement("button");
+    document.body.append(outside);
+    try {
+      // Focused once the menu has gone, as a picker or dialog mounting after
+      // it does. Radix's own hand-back is a task queued as the menu unmounts,
+      // so it runs after this one and wins unless it is called off.
+      const trigger = await openMenu({
+        adds: [
+          add("metadata", "Add metadata", () => {
+            setTimeout(() => outside.focus(), 0);
+          }),
+        ],
+      });
+      fireEvent.click(entry(/^Add metadata$/));
+      await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(document.activeElement).toBe(outside);
+      expect(document.activeElement).not.toBe(trigger);
+    } finally {
+      outside.remove();
+    }
+  });
+});
 
 describe("IssueMoreActions", () => {
   it("keeps every entry behind the one trigger", async () => {
@@ -86,11 +208,12 @@ describe("IssueMoreActions", () => {
     expect(entry(/Move to trash/)).toBeTruthy();
   });
 
-  it("names the heading and the icon-only trigger apart", async () => {
+  it("names the icon-only trigger, under no heading of its own (T-891)", async () => {
     const trigger = await mount();
     // The trigger carries no visible text, so aria-label is its only name.
     expect(trigger.getAttribute("aria-label")).toBe("More actions");
-    expect(screen.getByRole("heading", { name: "More actions" })).toBeTruthy();
+    expect(trigger.textContent).toBe("");
+    expect(screen.queryByRole("heading", { name: "More actions" })).toBeNull();
   });
 
   it("orders the entries and marks the destructive one", async () => {
@@ -104,6 +227,13 @@ describe("IssueMoreActions", () => {
     expect(entries[0]?.dataset.variant).toBe("default");
     expect(entries[1]?.dataset.variant).toBe("default");
     expect(entries[2]?.dataset.variant).toBe("destructive");
+    // No adds, so nothing above the first entry.
+    expect(menuShape()).toEqual([
+      "All references",
+      "Move to another project…",
+      "---",
+      "Move to trash…",
+    ]);
   });
 
   // Moving is an admin's (T-626); an author who is only a writer still

@@ -17,7 +17,7 @@ import {
   referenceConfigQuery,
   referenceDirectoryQuery,
 } from "../src/api/references.ts";
-import { BlocksSection } from "../src/components/issue/blocks-section.tsx";
+import { BlockSection } from "../src/components/issue/blocks-section.tsx";
 import { MarkdownView } from "../src/components/shared/markdown-view.tsx";
 import { clippingAncestors } from "./clipping-ancestors.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
@@ -349,10 +349,12 @@ describe("issue hover preview (T-408)", () => {
       blocked_closed: false,
     };
     const view = renderWithProviders(
-      <BlocksSection
+      <BlockSection
         slug="todou"
-        issue={{ number: 1, blocked_by: [ref], blocks: [] }}
-        trashed={false}
+        issueNumber={1}
+        direction="blocked_by"
+        refs={[ref]}
+        editable={false}
       />,
       seeded(),
     );

@@ -30,7 +30,9 @@ export function IssueDetailsSheet({
         <SheetHeader>
           <SheetTitle>Details</SheetTitle>
         </SheetHeader>
-        <SheetBody>{children}</SheetBody>
+        {/* Room above the first row's focus ring, which the body's own
+            scrolling would clip; orz gives the sides theirs. */}
+        <SheetBody className="pt-1">{children}</SheetBody>
       </SheetContent>
     </Sheet>
   );

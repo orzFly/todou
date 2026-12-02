@@ -4,6 +4,7 @@ import { Button } from "@orz/ui/components/button";
 import { Card, CardContent, CardHeader } from "@orz/ui/components/card";
 import { Input } from "@orz/ui/components/input";
 import { Pane } from "@orz/ui/components/pane";
+import { Separator } from "@orz/ui/components/separator";
 import { DelayedSkeleton, Skeleton } from "@orz/ui/components/skeleton";
 import { Timestamp } from "@orz/ui/components/timestamp";
 import { useScrollInsets } from "@orz/ui/hooks/scroll-insets";
@@ -18,6 +19,7 @@ import {
 } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import {
+  type BlockRef,
   can,
   formatRef,
   type Issue,
@@ -31,7 +33,14 @@ import {
   Trash2Icon,
   XIcon,
 } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { attachmentsQuery } from "@/api/attachments.ts";
 import {
   issueQuery,
   useIssueStatusMutation,
@@ -46,8 +55,10 @@ import {
   projectQuery,
   projectWatchersQuery,
   statusesQuery,
+  useCan,
 } from "@/api/queries.ts";
 import { useRefPrefix } from "@/api/references.ts";
+import { useIssueSpec } from "@/api/spec.ts";
 import { useOpenedEvent } from "@/api/timeline.ts";
 import { AssigneePicker } from "@/components/issue/assignee-picker.tsx";
 import {
@@ -55,7 +66,11 @@ import {
   AttachmentSidebarSection,
 } from "@/components/issue/attachment-list.tsx";
 import { CardAttachmentViewer } from "@/components/issue/attachment-markdown.tsx";
-import { BlocksSection } from "@/components/issue/blocks-section.tsx";
+import {
+  type BlockDirection,
+  BlockSection,
+  blockSectionOf,
+} from "@/components/issue/blocks-section.tsx";
 import {
   EntryActionsMenu,
   QUOTE_HOST,
@@ -69,13 +84,18 @@ import {
   useCreateLabel,
 } from "@/components/issue/label-picker.tsx";
 import { MarkReadOnView } from "@/components/issue/mark-read-on-view.tsx";
-import { MetadataSection } from "@/components/issue/metadata-section.tsx";
+import {
+  MetadataSection,
+  useMetadataPresence,
+} from "@/components/issue/metadata-section.tsx";
 import {
   IssueActionsHost,
   IssueMoreActions,
+  type SidebarAdd,
 } from "@/components/issue/more-actions-menu.tsx";
 import { MuteMenu } from "@/components/issue/mute-menu.tsx";
 import {
+  FIELD_VALUE_BEFORE_CONTROLS,
   FieldValue,
   SidebarSection,
 } from "@/components/issue/sidebar-section.tsx";
@@ -455,11 +475,14 @@ function DetailsColumn({ children }: { children: ReactNode }) {
           DETAILS_COLUMN_ROOM,
         )}
         style={{
-          top: belowHeader(top),
+          // Raised by the room above its first row, so its text pins where
+          // it always has.
+          top: belowHeader(top - DETAILS_COLUMN_RISE),
           // The column ends where the grid does, `SHELL_FOOT` above the end
           // of the page; any taller and the sticky box is pushed back up
-          // under the header there.
-          maxHeight: `calc(100dvh - ${top}px - ${SHELL_FOOT})`,
+          // under the header there. The room above and below is outside
+          // that: the negative margins give it back.
+          maxHeight: `calc(100dvh - ${top}px - ${SHELL_FOOT} + ${2 * DETAILS_COLUMN_RISE}px)`,
         }}
       >
         {children}
@@ -956,6 +979,14 @@ export function BodyBlock({
   );
 }
 
+/** A block being added from the ⋯, and whether its picker has taken a card. */
+type Adding = {
+  direction: BlockDirection;
+  picked: boolean;
+  /** The card as it was when the pick landed; the next one carries the row. */
+  pickedOn: Issue | null;
+};
+
 export function Sidebar({
   slug,
   issue,
@@ -975,108 +1006,242 @@ export function Sidebar({
   canDelete: boolean;
   canMove: boolean;
   trashed: boolean;
-  /** Runs before More actions opens a dialog: the sheet closes first. */
+  /** Runs before ⋯ opens a card action's dialog: the sheet closes first. */
   onBeforeDialog?: () => void;
 }) {
   const statusMutation = useIssueStatusMutation();
   const canCreateLabels = useCanCreateLabels(slug);
   const createLabel = useCreateLabel(slug);
   const { toggleLabel, toggleAssignee } = useIssuePatch(slug, issue);
+  const canBlock = useCan(slug, "issue.block") && !trashed;
+  // The blocks' own queries, read again here to know which of them draw:
+  // one cache entry each, so this costs no request.
+  const { spec } = useIssueSpec(slug, issue.number);
+  const attachments = useQuery(attachmentsQuery(slug, issue.number));
+  const metadata = useMetadataPresence(slug, issue.number);
+  const root = useRef<HTMLDivElement>(null);
+  const more = useRef<HTMLButtonElement>(null);
+  const [metadataOpen, setMetadataOpen] = useState(false);
+  const [metadataOpener, setMetadataOpener] = useState<HTMLElement | null>(
+    null,
+  );
+
+  const refsOf = (direction: BlockDirection): BlockRef[] =>
+    (direction === "blocked_by" ? issue.blocked_by : issue.blocks) ?? [];
+  const [adding, setAdding] = useState<Adding | null>(null);
+  // Picked, and then the card has come back with the row in it, or come back
+  // at all: from here the block stands on its content (T-891). Adjusted
+  // during render, so no frame draws the block both ways.
+  if (
+    adding?.picked === true &&
+    (refsOf(adding.direction).length > 0 || adding.pickedOn !== issue)
+  ) {
+    setAdding(null);
+  }
+  const drawsBlock = (direction: BlockDirection) =>
+    refsOf(direction).length > 0 || adding?.direction === direction;
+
+  // A block that goes away takes the focus inside it along: the × that
+  // removed its last row, the picker closed without a pick. ⋯ is where
+  // its add has just come back to.
+  const drawn = {
+    blocked_by: drawsBlock("blocked_by"),
+    blocks: drawsBlock("blocks"),
+  };
+  const wasDrawn = useRef(drawn);
+  useLayoutEffect(() => {
+    const before = wasDrawn.current;
+    wasDrawn.current = drawn;
+    const gone =
+      (before.blocked_by && !drawn.blocked_by) ||
+      (before.blocks && !drawn.blocks);
+    const active = document.activeElement;
+    if (gone && (active === null || active === document.body)) {
+      (more.current ?? root.current)?.focus({ preventScroll: true });
+    }
+  });
+
+  const adds: SidebarAdd[] = [];
+  for (const direction of ["blocked_by", "blocks"] as const) {
+    if (!canBlock || drawsBlock(direction)) continue;
+    const { title } = blockSectionOf(direction);
+    adds.push({
+      key: direction === "blocked_by" ? "blocked-by" : "blocks",
+      text: title,
+      label: `Add a ${title.toLowerCase()} entry`,
+      onSelect: () => setAdding({ direction, picked: false, pickedOn: null }),
+    });
+  }
+  if (metadata.state === "empty" && metadata.canWrite && !trashed) {
+    adds.push({
+      key: "metadata",
+      text: "Metadata",
+      label: "Add metadata",
+      onSelect: () => {
+        setMetadataOpener(more.current);
+        setMetadataOpen(true);
+      },
+    });
+  }
+
+  const blockSection = (direction: BlockDirection) =>
+    drawsBlock(direction) && (
+      <BlockSection
+        key={direction}
+        slug={slug}
+        issueNumber={issue.number}
+        direction={direction}
+        refs={refsOf(direction)}
+        editable={canBlock}
+        startAdding={adding?.direction === direction}
+        onPickerClose={(picked) => {
+          if (adding?.direction !== direction) return;
+          setAdding(
+            picked ? { direction, picked: true, pickedOn: issue } : null,
+          );
+        }}
+      />
+    );
+  // In the order they stand, each only where it has something to show.
+  const blocks = [
+    blockSection("blocked_by"),
+    blockSection("blocks"),
+    spec.data != null && (
+      <SpecSidebarSection key="spec" slug={slug} issueNumber={issue.number} />
+    ),
+    (attachments.data?.length ?? 0) > 0 && (
+      <AttachmentSidebarSection
+        key="attachments"
+        slug={slug}
+        issueNumber={issue.number}
+      />
+    ),
+  ].filter((block) => block !== false);
+  const metadataDrawn =
+    metadata.state === "present" || metadata.state === "failed";
 
   return (
-    // The same sections in the same order wherever they are drawn: the
-    // column beside the timeline, or the sheet a phone opens them in.
-    <div className="min-w-0 space-y-3 text-ui" data-testid="issue-sidebar">
-      <SidebarSection name="status" title="Status">
-        {trashed ? (
-          <FieldValue readOnly>
-            <StatusPill status={issue.status} />
-          </FieldValue>
-        ) : (
-          <StatusMenu
-            status={issue.status}
-            statuses={statuses}
-            onStatus={(s) =>
-              statusMutation.mutate({
-                slug,
-                issueNumber: issue.number,
-                status: s,
-              })
-            }
-            trigger={
-              <FieldValue>
+    // The same rows and blocks in the same order wherever they are drawn:
+    // the column beside the timeline, or the sheet a phone opens them in.
+    // Focusable so the focus has somewhere to go when the last thing in it
+    // that could take the focus is gone.
+    <div
+      ref={root}
+      tabIndex={-1}
+      className="min-w-0 space-y-3 text-ui outline-none"
+      data-testid="issue-sidebar"
+    >
+      <div className="space-y-1">
+        <div className="flex items-center gap-1">
+          <SidebarSection
+            name="status"
+            title="Status"
+            titleHidden
+            className="min-w-0 flex-1"
+          >
+            {trashed ? (
+              <FieldValue readOnly className={FIELD_VALUE_BEFORE_CONTROLS}>
                 <StatusPill status={issue.status} />
               </FieldValue>
-            }
+            ) : (
+              <StatusMenu
+                status={issue.status}
+                statuses={statuses}
+                onStatus={(s) =>
+                  statusMutation.mutate({
+                    slug,
+                    issueNumber: issue.number,
+                    status: s,
+                  })
+                }
+                trigger={
+                  <FieldValue className={FIELD_VALUE_BEFORE_CONTROLS}>
+                    <StatusPill status={issue.status} />
+                  </FieldValue>
+                }
+              />
+            )}
+          </SidebarSection>
+          <MuteMenu slug={slug} issueNumber={issue.number} />
+          <IssueMoreActions
+            slug={slug}
+            issue={issue}
+            canMove={canMove}
+            adds={adds}
+            cardActions={canDelete && !trashed}
+            triggerRef={more}
+            onBeforeDialog={onBeforeDialog}
           />
+        </div>
+
+        {!(trashed && issue.labels.length === 0) && (
+          <SidebarSection name="labels" title="Labels" titleHidden>
+            {trashed ? (
+              <FieldValue readOnly>
+                <LabelChips labels={issue.labels} />
+              </FieldValue>
+            ) : (
+              <LabelPicker
+                allLabels={allLabels}
+                selected={issue.labels}
+                onToggle={(label) => toggleLabel(label.id)}
+                onCreate={canCreateLabels ? createLabel : undefined}
+                trigger={
+                  <FieldValue
+                    empty={issue.labels.length === 0 ? "Labels" : undefined}
+                  >
+                    <LabelChips labels={issue.labels} />
+                  </FieldValue>
+                }
+              />
+            )}
+          </SidebarSection>
         )}
-      </SidebarSection>
 
-      {!(trashed && issue.labels.length === 0) && (
-        <SidebarSection name="labels" title="Labels">
-          {trashed ? (
-            <FieldValue readOnly>
-              <LabelChips labels={issue.labels} />
-            </FieldValue>
-          ) : (
-            <LabelPicker
-              allLabels={allLabels}
-              selected={issue.labels}
-              onToggle={(label) => toggleLabel(label.id)}
-              onCreate={canCreateLabels ? createLabel : undefined}
-              trigger={
-                <FieldValue empty={issue.labels.length === 0}>
-                  <LabelChips labels={issue.labels} />
-                </FieldValue>
-              }
-            />
-          )}
-        </SidebarSection>
-      )}
+        {!(trashed && issue.assignees.length === 0) && (
+          <SidebarSection name="assignees" title="Assignees" titleHidden>
+            {trashed ? (
+              <FieldValue readOnly>
+                <AssigneeChips assignees={issue.assignees} />
+              </FieldValue>
+            ) : (
+              <AssigneePicker
+                members={members}
+                selectedIds={issue.assignees.map((a) => a.id)}
+                onToggle={toggleAssignee}
+                trigger={
+                  <FieldValue
+                    empty={
+                      issue.assignees.length === 0 ? "Assignees" : undefined
+                    }
+                  >
+                    <AssigneeChips assignees={issue.assignees} />
+                  </FieldValue>
+                }
+              />
+            )}
+          </SidebarSection>
+        )}
+      </div>
 
-      {!(trashed && issue.assignees.length === 0) && (
-        <SidebarSection name="assignees" title="Assignees">
-          {trashed ? (
-            <FieldValue readOnly>
-              <AssigneeChips assignees={issue.assignees} />
-            </FieldValue>
-          ) : (
-            <AssigneePicker
-              members={members}
-              selectedIds={issue.assignees.map((a) => a.id)}
-              onToggle={toggleAssignee}
-              trigger={
-                <FieldValue empty={issue.assignees.length === 0}>
-                  <AssigneeChips assignees={issue.assignees} />
-                </FieldValue>
-              }
-            />
-          )}
-        </SidebarSection>
-      )}
-
-      <BlocksSection slug={slug} issue={issue} trashed={trashed} />
-
-      <MuteMenu slug={slug} issueNumber={issue.number} />
-
-      <SpecSidebarSection slug={slug} issueNumber={issue.number} />
-
-      <AttachmentSidebarSection slug={slug} issueNumber={issue.number} />
-
+      {blocks.flatMap((block) => [
+        <Separator key={`rule-${block.key}`} purpose="group" />,
+        block,
+      ])}
+      {metadataDrawn && <Separator purpose="group" />}
+      {/* Always mounted, for its dialog: the ⋯ opens it on a card with no
+          entries, and deleting the last one must not close it. */}
       <MetadataSection
         slug={slug}
         issueNumber={issue.number}
         readOnly={trashed}
+        open={metadataOpen}
+        onOpenChange={setMetadataOpen}
+        // Kept past the close: it is read as the dialog hands focus back,
+        // after it has said it closed. A click in the block outranks it.
+        opener={metadataOpener}
+        fallbackFocus={() => more.current ?? root.current}
       />
-
-      {canDelete && !trashed && (
-        <IssueMoreActions
-          slug={slug}
-          issue={issue}
-          canMove={canMove}
-          onBeforeDialog={onBeforeDialog}
-        />
-      )}
     </div>
   );
 }
@@ -1092,13 +1257,17 @@ const SIDEBAR_GAP = 16;
 const SHELL_FOOT = "4rem";
 
 /**
- * Room at the column's sides for what its sections draw past their text: a
- * `FieldValue` reaches 8px out, and its focus ring 4px beyond that. The
- * column scrolls, which clips on both axes, so with no room the reach was a
- * sideways scrollbar and the ring was cut off (T-890). The negative margin
- * keeps the text on the grid's 240px.
+ * Room around the column for what its rows draw past their text: a
+ * `FieldValue` reaches 8px out at the sides, and its focus ring 4px beyond
+ * that, which the first row's ring also does above it (T-891). The column
+ * scrolls, which clips on both axes, so with no room the reach was a
+ * sideways scrollbar and the ring was cut off (T-890). The negative margins
+ * keep the text where it was, on the grid's 240px.
  */
-const DETAILS_COLUMN_ROOM = "-mx-3 px-3";
+const DETAILS_COLUMN_ROOM = "-mx-3 px-3 -my-1 py-1";
+
+/** The room above, in pixels: `-my-1`. */
+const DETAILS_COLUMN_RISE = 4;
 
 /**
  * The people on a card, inside the field that opens their picker: chips

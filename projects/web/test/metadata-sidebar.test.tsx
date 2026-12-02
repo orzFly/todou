@@ -6,6 +6,7 @@ import {
   within,
 } from "@testing-library/react";
 import type { IssueMetadataEntry, MemberRole, Project } from "@todou/shared";
+import { useRef, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { issueMetadataQuery } from "../src/api/metadata.ts";
 import { api, projectQuery } from "../src/api/queries.ts";
@@ -56,17 +57,86 @@ const project = (role: MemberRole) =>
     viewer_role: role,
   }) as unknown as Project;
 
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+/** Takes ⋯ away while the dialog it opened is up; set by `Sidebarish`. */
+let hideMore: () => void = () => {};
+
+/**
+ * What the sidebar puts around the block (T-891): a ⋯ that opens the dialog
+ * on a card with no entries, and a place for the focus to land once the
+ * block is gone.
+ */
+function Sidebarish({
+  slug,
+  issueNumber,
+}: {
+  slug: string;
+  issueNumber: number;
+}) {
+  const [open, setOpen] = useState(false);
+  const [opener, setOpener] = useState<HTMLElement | null>(null);
+  const [moreShown, setMoreShown] = useState(true);
+  hideMore = () => setMoreShown(false);
+  const fallback = useRef<HTMLButtonElement>(null);
+  return (
+    <>
+      <button type="button" ref={fallback} data-testid="fallback">
+        fallback
+      </button>
+      {moreShown && (
+        <button
+          type="button"
+          data-testid="more"
+          onClick={(event) => {
+            setOpener(event.currentTarget);
+            setOpen(true);
+          }}
+        >
+          More
+        </button>
+      )}
+      <MetadataSection
+        slug={slug}
+        issueNumber={issueNumber}
+        open={open}
+        onOpenChange={setOpen}
+        opener={opener}
+        fallbackFocus={() => fallback.current}
+      />
+    </>
+  );
+}
+
 /**
  * `entries` are handed to the cache rather than fetched, so what is under test
  * is the rendering and not the request. The role decides which affordances the
  * dialog offers.
  */
-function mount(entries: IssueMetadataEntry[], role: MemberRole = "writer") {
+function mount(
+  entries: IssueMetadataEntry[] | null,
+  role: MemberRole = "writer",
+  { inSidebar = false }: { inSidebar?: boolean } = {},
+) {
   const client = testQueryClient();
   client.setQueryData(projectQuery(SLUG).queryKey, project(role));
-  client.setQueryData(issueMetadataQuery(SLUG, NUMBER).queryKey, { entries });
+  if (entries !== null) {
+    client.setQueryData(issueMetadataQuery(SLUG, NUMBER).queryKey, { entries });
+    // The seed is stale at once, and the refetch it starts would fail on the
+    // suite's missing stub and turn an empty card into a failed one. A test
+    // that stubbed the read itself keeps its own.
+    if (!vi.isMockFunction(api.getIssueMetadata)) {
+      vi.spyOn(api, "getIssueMetadata").mockResolvedValue({ entries });
+    }
+  }
   renderWithProviders(
-    <MetadataSection slug={SLUG} issueNumber={NUMBER} />,
+    inSidebar ? (
+      <Sidebarish slug={SLUG} issueNumber={NUMBER} />
+    ) : (
+      <MetadataSection slug={SLUG} issueNumber={NUMBER} />
+    ),
     client,
   );
   return client;
@@ -87,79 +157,50 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-describe("the metadata sidebar while /metadata is in flight (T-365)", () => {
+describe("the metadata block while /metadata is in flight (T-365, T-891)", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
-  it("waits, rather than claiming the card is empty, until the query settles", async () => {
-    const metadata = deferred<{ entries: IssueMetadataEntry[] }>();
-    vi.spyOn(api, "getIssueMetadata").mockReturnValue(metadata.promise);
-    const client = testQueryClient();
-    client.setQueryData(projectQuery(SLUG).queryKey, project("reader"));
-    renderWithProviders(
-      <MetadataSection slug={SLUG} issueNumber={NUMBER} />,
-      client,
-    );
 
-    // A bare section means "this card has no metadata"; in flight that claim
-    // is not established, so the skeleton holds the space instead.
-    const section = await screen.findByTestId("metadata-sidebar");
-    expect(
-      within(section)
-        .getByTestId("metadata-loading")
-        .closest("[data-slot=delayed-skeleton]"),
-    ).not.toBeNull();
+  it("draws nothing, not even a skeleton, until the read says there is something", async () => {
+    const metadata = deferred<{ entries: IssueMetadataEntry[] }>();
+    const get = vi
+      .spyOn(api, "getIssueMetadata")
+      .mockReturnValue(metadata.promise);
+    mount(null, "reader", { inSidebar: true });
+    await screen.findByTestId("fallback");
+    await waitFor(() => expect(get).toHaveBeenCalled());
+
+    // Most cards have none: a placeholder would stand in the block's place
+    // only to vanish again.
+    expect(screen.queryByTestId("metadata-sidebar")).toBeNull();
+    expect(document.querySelector("[data-slot=skeleton]")).toBeNull();
 
     await act(async () => metadata.resolve({ entries: [] }));
-    await waitFor(() =>
-      expect(screen.queryByTestId("metadata-loading")).toBeNull(),
-    );
-    // Settled and empty: the heading, and nothing under it.
-    expect(screen.getByTestId("metadata-sidebar").textContent?.trim()).toBe(
-      "Metadata",
-    );
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(1));
+    expect(screen.queryByTestId("metadata-sidebar")).toBeNull();
+  });
 
-    // And with entries, the lines fill the section in.
-    vi.spyOn(api, "getIssueMetadata").mockResolvedValue({
-      entries: [entry("ci", "run", "green")],
-    });
-    client.invalidateQueries({
-      queryKey: issueMetadataQuery(SLUG, NUMBER).queryKey,
-    });
+  it("draws the block once a read lands with entries in it", async () => {
+    const metadata = deferred<{ entries: IssueMetadataEntry[] }>();
+    vi.spyOn(api, "getIssueMetadata").mockReturnValue(metadata.promise);
+    mount(null, "writer");
+    await act(async () => {});
+    // Writing past an unsettled read is as blind as writing past a failed
+    // one, so there is no way in yet, for a writer either.
+    expect(screen.queryByRole("button", { name: "Edit metadata" })).toBeNull();
+
+    await act(async () =>
+      metadata.resolve({ entries: [entry("ci", "run", "green")] }),
+    );
     await waitFor(() =>
       expect(screen.getByTestId("metadata-open").textContent).toContain("ci"),
     );
-  });
-
-  it("offers a writer no way in until the read has landed", async () => {
-    const metadata = deferred<{ entries: IssueMetadataEntry[] }>();
-    vi.spyOn(api, "getIssueMetadata").mockReturnValue(metadata.promise);
-    const client = testQueryClient();
-    client.setQueryData(projectQuery(SLUG).queryKey, project("writer"));
-    renderWithProviders(
-      <MetadataSection slug={SLUG} issueNumber={NUMBER} />,
-      client,
-    );
-
-    // Writing past an unsettled read is as blind as writing past a failed
-    // one. The role matters: a reader has no entry either way, so asserting
-    // this on one says nothing about the in-flight half of the gate.
-    const section = await screen.findByTestId("metadata-sidebar");
-    expect(within(section).getByTestId("metadata-loading")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Edit metadata" })).toBeNull();
-
-    // The same writer gets the button the moment the read lands, which is
-    // what proves the absence above was the read and not the role.
-    await act(async () => metadata.resolve({ entries: [] }));
-    await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: "Edit metadata" }),
-      ).toBeTruthy(),
-    );
+    expect(screen.getByRole("button", { name: "Edit metadata" })).toBeTruthy();
   });
 });
 
-describe("the metadata sidebar when /metadata fails (T-376)", () => {
+describe("the metadata block when /metadata fails (T-376)", () => {
   const mountFailed = (role: MemberRole) => {
     const get = vi
       .spyOn(api, "getIssueMetadata")
@@ -181,17 +222,21 @@ describe("the metadata sidebar when /metadata fails (T-376)", () => {
     mountFailed("writer");
     expect(await screen.findByText("Couldn't load metadata.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
+    // A failure is something to show, so the block stands, under its title.
+    const section = screen.getByTestId("metadata-sidebar");
+    expect(within(section).getByRole("heading", { level: 2 }).textContent).toBe(
+      "Metadata",
+    );
     // The entry rule does not come back on failure: opening the dialog
     // would assert nothing has been written, which a failed read has not
-    // established. This is the assertion the card body used to demand in
-    // reverse; proposal.md replaces it with the retry contract below.
+    // established.
     expect(screen.queryByTestId("metadata-open")).toBeNull();
     // Including the heading's own button (T-403), which is the second door
     // into the same dialog and has to be shut by the same rule.
     expect(screen.queryByRole("button", { name: "Edit metadata" })).toBeNull();
   });
 
-  it("recovers the section, and with it the write entry, when Retry succeeds", async () => {
+  it("turns into the summary, write entry and all, when Retry finds entries", async () => {
     const get = mountFailed("writer");
     await screen.findByText("Couldn't load metadata.");
     get.mockResolvedValue({
@@ -205,6 +250,18 @@ describe("the metadata sidebar when /metadata fails (T-376)", () => {
       expect(screen.getByTestId("metadata-open").textContent).toContain("ci"),
     );
     expect(screen.queryByText("Couldn't load metadata.")).toBeNull();
+    expect(screen.getByRole("button", { name: "Edit metadata" })).toBeTruthy();
+  });
+
+  it("goes away when Retry finds the card has none (T-891)", async () => {
+    const get = mountFailed("writer");
+    await screen.findByText("Couldn't load metadata.");
+    get.mockResolvedValue({ entries: [] });
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(screen.queryByTestId("metadata-sidebar")).toBeNull(),
+    );
   });
 
   it("shows a reader the same failure", async () => {
@@ -220,7 +277,7 @@ describe("the metadata sidebar when /metadata fails (T-376)", () => {
   });
 });
 
-describe("the metadata sidebar summary", () => {
+describe("the metadata block's summary", () => {
   it("gives each namespace its name, its size and its newest write", async () => {
     mount([
       entry("ci", "run", "green", dayAgo),
@@ -229,36 +286,30 @@ describe("the metadata sidebar summary", () => {
       entry("ci", "report", "red", hourAgo),
     ]);
     await openDialog();
-    const summary = screen
-      .getByTestId("metadata-sidebar")
-      .querySelector('[data-slot="sidebar-summary"]')?.textContent;
-    void summary;
     const line = screen.getByTestId("metadata-open").textContent ?? "";
     expect(line).toContain("ci");
     expect(line).toContain("2");
   });
 
-  it("leaves a reader the heading alone on a card nobody has written on", async () => {
-    mount([], "reader");
-    // The section stays, so "this card has none" and "there is no such
-    // feature" remain tellable apart — but with nothing drawn under it, and
-    // no way in for someone who could not write anyway.
-    const section = await screen.findByTestId("metadata-sidebar");
-    expect(section.textContent?.trim()).toBe("Metadata");
-    expect(screen.queryByTestId("metadata-open")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Edit metadata" })).toBeNull();
-  });
+  it.each(["reader", "writer"] as const)(
+    "draws no block for a %s on a card nobody has written on (T-891)",
+    async (role) => {
+      mount([], role, { inSidebar: true });
+      await screen.findByTestId("fallback");
+      await act(async () => {});
+      expect(screen.queryByTestId("metadata-sidebar")).toBeNull();
+      expect(screen.queryByTestId("metadata-open")).toBeNull();
+      expect(
+        screen.queryByRole("button", { name: "Edit metadata" }),
+      ).toBeNull();
+      expect(screen.queryByRole("dialog")).toBeNull();
+    },
+  );
 
-  it("lets a writer open an empty card, because writing lives in the dialog", async () => {
-    // Rewritten for the tabbed dialog (T-300): an empty card has no Add
-    // namespace form any more — the writer lands on Browse and switches to
-    // Bulk, whose placeholder names the line format.
-    mount([], "writer");
-    // An empty card draws no summary block (T-403), so the heading's button
-    // is the writer's only door in — which is the point of it being there.
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Edit metadata" }),
-    );
+  it("lets a writer write on an empty card through the dialog it is handed (T-891)", async () => {
+    mount([], "writer", { inSidebar: true });
+    // No block, so the sidebar's ⋯ is the door in.
+    fireEvent.click(await screen.findByTestId("more"));
     await waitFor(() => expect(screen.getByRole("dialog")).toBeTruthy());
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Bulk" }));
     await waitFor(() =>
@@ -272,6 +323,26 @@ describe("the metadata sidebar summary", () => {
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Add" })).toBeTruthy(),
     );
+  });
+
+  it("keeps the dialog open as the first save brings the block in (T-891)", async () => {
+    const get = vi
+      .spyOn(api, "getIssueMetadata")
+      .mockResolvedValue({ entries: [] });
+    const client = mount([], "writer", { inSidebar: true });
+    fireEvent.click(await screen.findByTestId("more"));
+    const dialog = await screen.findByRole("dialog");
+    get.mockResolvedValue({ entries: [entry("ci", "run", "green")] });
+    await act(async () => {
+      await client.invalidateQueries({
+        queryKey: issueMetadataQuery(SLUG, NUMBER).queryKey,
+      });
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId("metadata-sidebar")).toBeTruthy(),
+    );
+    // The same dialog, not one closed and opened again.
+    expect(screen.getByRole("dialog")).toBe(dialog);
   });
 
   it("opens the same full dialog from any line", async () => {
@@ -445,20 +516,38 @@ describe("the metadata dialog's focus restore (T-413)", () => {
   });
 
   it("falls back to the heading button when that summary block is gone", async () => {
-    vi.spyOn(api, "writeIssueMetadata").mockResolvedValue({ entries: [] });
     const get = vi
       .spyOn(api, "getIssueMetadata")
       .mockResolvedValue({ entries: [entry("orch", "phase", "plan")] });
-    mount([entry("orch", "phase", "plan")]);
+    const client = mount([entry("orch", "phase", "plan")]);
     const summary = await screen.findByTestId("metadata-open");
     summary.focus();
     fireEvent.click(summary);
     await waitFor(() => expect(screen.getByRole("dialog")).toBeTruthy());
 
-    get.mockResolvedValue({ entries: [] });
-    fireEvent.click(screen.getByRole("button", { name: "Delete orch/phase" }));
+    // A failed read takes the block's doors away, and the next good one
+    // draws new ones: the summary that was clicked is not among them.
+    get.mockRejectedValue(new Error("metadata unreachable"));
+    await act(async () => {
+      client.setQueryData(issueMetadataQuery(SLUG, NUMBER).queryKey, {
+        entries: [],
+      });
+      await client.invalidateQueries({
+        queryKey: issueMetadataQuery(SLUG, NUMBER).queryKey,
+      });
+    });
+    await waitFor(() => expect(summary.isConnected).toBe(false));
+    get.mockResolvedValue({ entries: [entry("orch", "phase", "plan")] });
+    await act(async () => {
+      await client.invalidateQueries({
+        queryKey: issueMetadataQuery(SLUG, NUMBER).queryKey,
+      });
+    });
+    const sidebar = screen.getByTestId("metadata-sidebar");
     await waitFor(() =>
-      expect(screen.queryByTestId("metadata-open")).toBeNull(),
+      expect(sidebar.querySelector('[data-testid="metadata-open"]')).not.toBe(
+        null,
+      ),
     );
 
     fireEvent.keyDown(document, { key: "Escape" });
@@ -467,6 +556,62 @@ describe("the metadata dialog's focus restore (T-413)", () => {
     // open, so getByRole can only find the heading button after it closes.
     const heading = screen.getByRole("button", { name: "Edit metadata" });
     await waitFor(() => expect(document.activeElement).toBe(heading));
+  });
+});
+
+describe("the metadata dialog's focus restore from the sidebar's ⋯ (T-891)", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("hands focus back to ⋯ when ⋯ opened it", async () => {
+    mount([entry("orch", "phase", "plan")], "writer", { inSidebar: true });
+    const more = await screen.findByTestId("more");
+    fireEvent.click(more);
+    await waitFor(() => expect(screen.getByRole("dialog")).toBeTruthy());
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(more));
+  });
+
+  it("hands it to the pencil when ⋯ has gone in the meantime", async () => {
+    mount([entry("orch", "phase", "plan")], "writer", { inSidebar: true });
+    fireEvent.click(await screen.findByTestId("more"));
+    await waitFor(() => expect(screen.getByRole("dialog")).toBeTruthy());
+    act(() => hideMore());
+    await waitFor(() => expect(screen.queryByTestId("more")).toBeNull());
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const pencil = screen.getByRole("button", { name: "Edit metadata" });
+    await waitFor(() => expect(document.activeElement).toBe(pencil));
+  });
+
+  it("hands it to the sidebar's fallback once the last entry has gone with the block", async () => {
+    vi.spyOn(api, "writeIssueMetadata").mockResolvedValue({ entries: [] });
+    const get = vi
+      .spyOn(api, "getIssueMetadata")
+      .mockResolvedValue({ entries: [entry("orch", "phase", "plan")] });
+    mount([entry("orch", "phase", "plan")], "writer", { inSidebar: true });
+    const summary = await screen.findByTestId("metadata-open");
+    summary.focus();
+    fireEvent.click(summary);
+    const dialog = await screen.findByRole("dialog");
+
+    get.mockResolvedValue({ entries: [] });
+    fireEvent.click(screen.getByRole("button", { name: "Delete orch/phase" }));
+    await waitFor(() =>
+      expect(screen.queryByTestId("metadata-sidebar")).toBeNull(),
+    );
+    // The block went; the dialog it opened did not.
+    expect(screen.getByRole("dialog")).toBe(dialog);
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByTestId("fallback")),
+    );
   });
 });
 
@@ -491,7 +636,9 @@ describe("the metadata dialog's focus restore with both doors gone (T-430)", () 
     const get = vi
       .spyOn(api, "getIssueMetadata")
       .mockResolvedValue({ entries: [entry("orch", "phase", "plan")] });
-    const client = mount([entry("orch", "phase", "plan")]);
+    const client = mount([entry("orch", "phase", "plan")], "writer", {
+      inSidebar: true,
+    });
     const summary = await screen.findByTestId("metadata-open");
     summary.focus();
     fireEvent.click(summary);
@@ -509,9 +656,9 @@ describe("the metadata dialog's focus restore with both doors gone (T-430)", () 
         queryKey: issueMetadataQuery(SLUG, NUMBER).queryKey,
       });
     });
-    // The open dialog carries a failure face of its own, so the section is
+    // The open dialog carries a failure face of its own, so the block is
     // the only place this can be read without matching two of everything.
-    const sidebar = screen.getByTestId("metadata-sidebar");
+    const sidebar = await screen.findByTestId("metadata-sidebar");
     await waitFor(() =>
       expect(doorsGone(sidebar)).toEqual({ summary: null, heading: null }),
     );
@@ -528,7 +675,9 @@ describe("the metadata dialog's focus restore with both doors gone (T-430)", () 
     const get = vi
       .spyOn(api, "getIssueMetadata")
       .mockResolvedValue({ entries: [entry("orch", "phase", "plan")] });
-    const client = mount([entry("orch", "phase", "plan")]);
+    const client = mount([entry("orch", "phase", "plan")], "writer", {
+      inSidebar: true,
+    });
     const summary = await screen.findByTestId("metadata-open");
     summary.focus();
     fireEvent.click(summary);
@@ -546,7 +695,7 @@ describe("the metadata dialog's focus restore with both doors gone (T-430)", () 
         queryKey: issueMetadataQuery(SLUG, NUMBER).queryKey,
       });
     });
-    const sidebar = screen.getByTestId("metadata-sidebar");
+    const sidebar = await screen.findByTestId("metadata-sidebar");
     await waitFor(() =>
       expect(doorsGone(sidebar)).toEqual({ summary: null, heading: null }),
     );
@@ -569,39 +718,39 @@ describe("the metadata dialog's focus restore with both doors gone (T-430)", () 
     // Still on screen, and still the wrong place to send focus: a disabled
     // button takes none, which would leave it on body.
     expect(retry?.isConnected).toBe(true);
-    await waitFor(() => expect(document.activeElement).toBe(sidebar));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByTestId("fallback")),
+    );
   });
 
-  it("lands on the section when a reader's last entry goes and leaves nothing", async () => {
+  it("lands on the sidebar's fallback when a reader's last entry goes and leaves nothing", async () => {
     const get = vi
       .spyOn(api, "getIssueMetadata")
       .mockResolvedValue({ entries: [entry("orch", "phase", "plan")] });
-    const client = mount([entry("orch", "phase", "plan")], "reader");
+    const client = mount([entry("orch", "phase", "plan")], "reader", {
+      inSidebar: true,
+    });
     const summary = await screen.findByTestId("metadata-open");
     summary.focus();
     fireEvent.click(summary);
     await waitFor(() => expect(screen.getByRole("dialog")).toBeTruthy());
 
-    // Someone else cleared the card. A reader's heading button is gated on
-    // there being entries, so this takes both doors and offers no Retry —
-    // the read succeeded.
+    // Someone else cleared the card. That takes the block with it, and
+    // offers no Retry — the read succeeded.
     get.mockResolvedValue({ entries: [] });
     await act(async () => {
       await client.invalidateQueries({
         queryKey: issueMetadataQuery(SLUG, NUMBER).queryKey,
       });
     });
-    const sidebar = screen.getByTestId("metadata-sidebar");
     await waitFor(() =>
-      expect(doorsGone(sidebar)).toEqual({ summary: null, heading: null }),
+      expect(screen.queryByTestId("metadata-sidebar")).toBeNull(),
     );
-    expect(sidebar.querySelector("button")).toBeNull();
-    // happy-dom focuses anything that is connected, so the attribute that
-    // makes this reachable in a browser has to be asserted separately.
-    expect(sidebar.getAttribute("tabindex")).toBe("-1");
 
     fireEvent.keyDown(document, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    await waitFor(() => expect(document.activeElement).toBe(sidebar));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByTestId("fallback")),
+    );
   });
 });

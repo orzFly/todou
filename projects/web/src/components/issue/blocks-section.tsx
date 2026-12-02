@@ -7,10 +7,9 @@ import {
   PlusIcon,
   XIcon,
 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { issueRefQuery } from "@/api/issue-refs.ts";
 import { useAddBlockMutation, useRemoveBlockMutation } from "@/api/issues.ts";
-import { useCan } from "@/api/queries.ts";
 import { RefPicker } from "@/components/issue/ref-picker.tsx";
 import {
   FieldValue,
@@ -21,87 +20,62 @@ import { IssueLink } from "@/components/shared/issue-link.tsx";
 import { TrashedBlocker } from "@/components/shared/trashed-blocker.tsx";
 import { holds } from "@/lib/blocks.ts";
 
-type Direction = "blocked_by" | "blocks";
+export type BlockDirection = "blocked_by" | "blocks";
 
-/**
- * The two block sections of the sidebar (T-377).
- *
- * The refs themselves say what these sections are, so there is no sentence
- * explaining them. The one line that earns its place is the trash note on a
- * blocker — the reader cannot see from the ref that this edge will never
- * clear itself.
- */
-export function BlocksSection({
-  slug,
-  issue,
-  trashed,
-}: {
-  slug: string;
-  issue: { number: number; blocked_by?: BlockRef[]; blocks?: BlockRef[] };
-  trashed: boolean;
-}) {
-  const canBlock = useCan(slug, "issue.block");
-  const blockedBy = issue.blocked_by ?? [];
-  const blocking = issue.blocks ?? [];
-  if (!canBlock && blockedBy.length === 0 && blocking.length === 0) return null;
-  return (
-    <>
-      <BlockList
-        slug={slug}
-        issueNumber={issue.number}
-        direction="blocked_by"
-        name="blocked-by"
-        title="Blocked by"
-        refs={blockedBy}
-        editable={canBlock && !trashed}
-      />
-      <BlockList
-        slug={slug}
-        issueNumber={issue.number}
-        direction="blocks"
-        name="blocks"
-        title="Blocks"
-        refs={blocking}
-        editable={canBlock && !trashed}
-      />
-    </>
-  );
-}
+/** The section name and title each direction has always had. */
+export const blockSectionOf = (direction: BlockDirection) =>
+  direction === "blocked_by"
+    ? { name: "blocked-by", title: "Blocked by" }
+    : { name: "blocks", title: "Blocks" };
 
 /** The collapsed row's words for the edges that no longer hold. */
-const clearedLine = (direction: Direction, n: number) =>
+const clearedLine = (direction: BlockDirection, n: number) =>
   direction === "blocked_by"
     ? `${n} no longer blocking`
     : `${n} no longer blocked by this`;
 
 /**
- * One direction's edges (T-701): the ones still holding, a row each, and
- * the rest — cleared, or blocking a card that is closed (T-886) — folded
- * behind a single line that opens them in place —
- * no strikethrough, which made a card past its clear line a column of
+ * One direction's block of the sidebar (T-377): the edges still holding, a
+ * row each, and the rest — cleared, or blocking a card that is closed
+ * (T-886) — folded behind a single line that opens them in place (T-701).
+ * No strikethrough, which made a card past its clear line a column of
  * crossed-out cards. Folded on every visit; the choice is not kept.
+ *
+ * The refs themselves say what the block is, so there is no sentence
+ * explaining it. The one line that earns its place is the trash note on a
+ * blocker — the reader cannot see from the ref that this edge will never
+ * clear itself.
+ *
+ * Only drawn with an edge in it, or while `startAdding` (T-891): the sidebar's
+ * ⋯ adds the first edge, and the block stands with its picker open until
+ * that picker closes, which `onPickerClose` reports with whether a card was
+ * taken in the meantime.
  */
-function BlockList({
+export function BlockSection({
   slug,
   issueNumber,
   direction,
-  name,
-  title,
   refs,
   editable,
+  startAdding = false,
+  onPickerClose,
 }: {
   slug: string;
   issueNumber: number;
-  direction: Direction;
-  name: string;
-  title: string;
+  direction: BlockDirection;
   refs: BlockRef[];
   editable: boolean;
+  startAdding?: boolean;
+  onPickerClose?: (picked: boolean) => void;
 }) {
   const add = useAddBlockMutation();
   const remove = useRemoveBlockMutation();
   const [showCleared, setShowCleared] = useState(false);
-  if (refs.length === 0 && !editable) return null;
+  // Set by a write that landed; read and cleared as the picker closes.
+  const picked = useRef(false);
+  if (refs.length === 0 && !startAdding) return null;
+
+  const { name, title } = blockSectionOf(direction);
 
   const holding = refs.filter(holds);
   const released = refs.filter((ref) => !holds(ref));
@@ -166,9 +140,19 @@ function BlockList({
             ),
           ]}
           pending={add.isPending}
-          onPick={(ref) =>
-            add.mutateAsync({ slug, issueNumber, direction, ref })
-          }
+          onPick={async (ref) => {
+            await add.mutateAsync({ slug, issueNumber, direction, ref });
+            picked.current = true;
+          }}
+          defaultOpen={startAdding}
+          onOpenChange={(open) => {
+            if (open) {
+              picked.current = false;
+              return;
+            }
+            onPickerClose?.(picked.current);
+            picked.current = false;
+          }}
           trigger={
             <FieldValue
               // Not plain "Add": both sections carry one, and a list of the
@@ -200,7 +184,7 @@ function BlockRow({
 }: {
   slug: string;
   blockRef: BlockRef;
-  direction: Direction;
+  direction: BlockDirection;
   remove: ReactNode;
 }) {
   const visible = !(ref.hidden || ref.project === null || ref.number === null);

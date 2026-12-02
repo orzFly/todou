@@ -29,7 +29,6 @@ import type {
 } from "@todou/shared";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, type MockInstance, vi } from "vitest";
-import { mutesQuery } from "../src/api/mutes.ts";
 import {
   api,
   labelsQuery,
@@ -128,9 +127,6 @@ function renderAs(
   client.setQueryData(labelsQuery(SLUG).queryKey, LABELS);
   client.setQueryData(membersQuery(SLUG).queryKey, MEMBERS);
   client.setQueryData(meQuery.queryKey, ME);
-  // The Notifications control reads it for the project-wide mute note; left
-  // unseeded it would go to a network this fixture does not have.
-  client.setQueryData(mutesQuery.queryKey, { issues: [], projects: [] });
   if (reference !== undefined) {
     client.setQueryData(referenceConfigQuery(SLUG).queryKey, {
       format: { prefix: reference, history: [] },
@@ -207,12 +203,16 @@ function renderAs(
   };
 }
 
+/** The field's value, which reads "Add labels" while it holds none (T-891). */
+const LABELS_VALUE = /^(Labels\b|Add labels$)/;
+const ASSIGNEES_VALUE = /^(Assignees\b|Add assignees$)/;
+
 const triageControls = () => ({
   status: screen.queryByRole("heading", { name: "Status" }),
   labels: screen.queryByRole("heading", { name: "Labels" }),
   assignees: screen.queryByRole("heading", { name: "Assignees" }),
-  editLabels: screen.queryByRole("button", { name: /^Labels\b/ }),
-  editAssignees: screen.queryByRole("button", { name: /^Assignees\b/ }),
+  editLabels: screen.queryByRole("button", { name: LABELS_VALUE }),
+  editAssignees: screen.queryByRole("button", { name: ASSIGNEES_VALUE }),
 });
 
 const sectionsOf = (container: HTMLElement) =>
@@ -235,7 +235,10 @@ describe("the new-issue sidebar", () => {
     // Notifications asks for no capability at all, and it still does not
     // appear: the sidebar it lives in is what a reporter does not get, and
     // that is the whole of what this role's page changed (T-458).
-    expect(screen.queryByRole("heading", { name: "Notifications" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /^Notifications:/ }),
+    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
     expect(sectionsOf(view.container)).toEqual([]);
   });
 
@@ -272,14 +275,84 @@ describe("the new-issue sidebar", () => {
     const view = renderAs("writer");
     await screen.findByLabelText("Title");
     await waitFor(() => expect(triageControls().status).not.toBeNull());
+    // Nothing staged: the first group alone (T-891).
     expect(sectionsOf(view.container)).toEqual([
       "status",
       "labels",
       "assignees",
-      "blocked-by",
-      "blocks",
-      "notifications",
     ]);
+    expect(view.container.querySelector('[data-slot="separator"]')).toBeNull();
+    expect(screen.getByRole("button", { name: "Add labels" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Add assignees" })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Notifications: Notifying" }),
+    ).toBeTruthy();
+
+    // The ⋯ holds the two adds and nothing else: no card to act on yet.
+    fireEvent.pointerDown(
+      screen.getByRole("button", { name: "More actions" }),
+      { button: 0, pointerType: "mouse" },
+    );
+    const menu = await screen.findByRole("menu");
+    expect(
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((item) => item.getAttribute("aria-label")),
+    ).toEqual(["Add a blocked by entry", "Add a blocks entry"]);
+    expect(within(menu).queryByRole("separator")).toBeNull();
+  });
+
+  it("stages a block from ⋯, after the first group and a rule", async () => {
+    const view = renderAs("writer");
+    await screen.findByLabelText("Title");
+    await stageEdge("blocks", "#405");
+    expect(sectionsOf(view.container)).toEqual([
+      "status",
+      "labels",
+      "assignees",
+      "blocks",
+    ]);
+    expect(
+      view.container.querySelectorAll('[data-slot="separator"]'),
+    ).toHaveLength(1);
+    // Its own Add from here on; the ⋯ offers only the other one.
+    expect(
+      screen.getByRole("button", { name: "Add a blocks entry" }),
+    ).toBeTruthy();
+    fireEvent.pointerDown(
+      screen.getByRole("button", { name: "More actions" }),
+      { button: 0, pointerType: "mouse" },
+    );
+    const menu = await screen.findByRole("menu");
+    expect(
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((item) => item.getAttribute("aria-label")),
+    ).toEqual(["Add a blocked by entry"]);
+  });
+
+  it("takes the block away again, focus on ⋯, when nothing was picked", async () => {
+    const view = renderAs("writer");
+    await screen.findByLabelText("Title");
+    fireEvent.pointerDown(
+      screen.getByRole("button", { name: "More actions" }),
+      { button: 0, pointerType: "mouse" },
+    );
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: "Add a blocked by entry" }),
+    );
+    const input = await screen.findByPlaceholderText("#12 or other-project#12");
+    expect(sectionsOf(view.container)).toContain("blocked-by");
+    await waitFor(() => expect(document.activeElement).toBe(input));
+    fireEvent.keyDown(input, { key: "Escape" });
+    await waitFor(() =>
+      expect(sectionsOf(view.container)).not.toContain("blocked-by"),
+    );
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: "More actions" }),
+      ),
+    );
   });
 });
 
@@ -331,7 +404,7 @@ describe("the new-issue page's slash commands", () => {
     const { view, createIssue } = start("admin");
     await fillTitle();
     // The sidebar's own pick, then the same label named in a command.
-    (await screen.findByRole("button", { name: /^Labels\b/ })).click();
+    (await screen.findByRole("button", { name: LABELS_VALUE })).click();
     (await screen.findByRole("option", { name: /bug/ })).click();
     // Proven picked, or the command below would be the only source and this
     // would assert nothing about the two agreeing.
@@ -521,9 +594,8 @@ describe("the new-issue sidebar's staged edges and mute", () => {
    * also the row whose ref reaches the server unresolved.
    */
   const stageBlockedBy = async (ref: string) => {
-    (
-      await screen.findByRole("button", { name: "Add a blocked by entry" })
-    ).click();
+    await screen.findByLabelText("Title");
+    await openEdgePicker("blocked by");
     const input = await screen.findByPlaceholderText("#12 or other-project#12");
     fireEvent.change(input, { target: { value: ref } });
     fireEvent.keyDown(input, { key: "Enter" });
@@ -621,13 +693,13 @@ describe("the new-issue sidebar's staged edges and mute", () => {
     await fillTitle();
 
     fireEvent.pointerDown(
-      await screen.findByRole("button", { name: "Notifications Notifying" }),
+      await screen.findByRole("button", { name: "Notifications: Notifying" }),
       { button: 0, pointerType: "mouse" },
     );
     fireEvent.click(await screen.findByRole("menuitemradio", { name: "Mute" }));
     await waitFor(() =>
       expect(
-        screen.queryByRole("button", { name: "Notifications Muted" }),
+        screen.queryByRole("button", { name: "Notifications: Muted" }),
       ).not.toBeNull(),
     );
 
@@ -658,7 +730,7 @@ describe("the new-issue sidebar's picked assignees (T-391)", () => {
     await screen.findByLabelText("Title");
 
     fireEvent.click(
-      await screen.findByRole("button", { name: /^Assignees\b/ }),
+      await screen.findByRole("button", { name: ASSIGNEES_VALUE }),
     );
     fireEvent.click(await screen.findByRole("option", { name: /User/ }));
     // The picker stays open on purpose (several people in a row); closed
@@ -701,7 +773,7 @@ async function pickStatus(name: "Todo" | "Done") {
 }
 
 async function toggleBug() {
-  fireEvent.click(screen.getByRole("button", { name: /^Labels\b/ }));
+  fireEvent.click(screen.getByRole("button", { name: LABELS_VALUE }));
   fireEvent.click(await screen.findByRole("option", { name: /bug/ }));
   fireEvent.keyDown(screen.getByRole("combobox", { name: "Filter labels" }), {
     key: "Escape",
@@ -714,7 +786,7 @@ async function toggleBug() {
 }
 
 async function toggleUser() {
-  fireEvent.click(screen.getByRole("button", { name: /^Assignees\b/ }));
+  fireEvent.click(screen.getByRole("button", { name: ASSIGNEES_VALUE }));
   fireEvent.click(await screen.findByRole("option", { name: /User/ }));
   fireEvent.keyDown(screen.getByRole("combobox", { name: "Filter people" }), {
     key: "Escape",
@@ -729,7 +801,7 @@ async function toggleUser() {
 async function pickNotifications(quiet: boolean) {
   fireEvent.pointerDown(
     screen.getByRole("button", {
-      name: quiet ? "Notifications Notifying" : "Notifications Muted",
+      name: quiet ? "Notifications: Notifying" : "Notifications: Muted",
     }),
     { button: 0, pointerType: "mouse" },
   );
@@ -741,10 +813,26 @@ async function pickNotifications(quiet: boolean) {
   await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
 }
 
+/**
+ * Open the picker for `direction`'s block: its own Add once it holds a row,
+ * the ⋯'s entry while it holds none (T-891).
+ */
+async function openEdgePicker(direction: "blocked by" | "blocks") {
+  const name = `Add a ${direction} entry`;
+  const own = screen.queryByRole("button", { name });
+  if (own !== null) {
+    fireEvent.click(own);
+    return;
+  }
+  fireEvent.pointerDown(screen.getByRole("button", { name: "More actions" }), {
+    button: 0,
+    pointerType: "mouse",
+  });
+  fireEvent.click(await screen.findByRole("menuitem", { name }));
+}
+
 async function stageEdge(direction: "blocked by" | "blocks", ref: string) {
-  fireEvent.click(
-    screen.getByRole("button", { name: `Add a ${direction} entry` }),
-  );
+  await openEdgePicker(direction);
   // As in the T-458 cases, no reference config is seeded: Enter chooses the
   // as-typed reference rather than fetching an issue candidate.
   const input = await screen.findByPlaceholderText("#12 or other-project#12");
@@ -753,9 +841,28 @@ async function stageEdge(direction: "blocked by" | "blocks", ref: string) {
   await waitFor(() => expect(screen.queryByText(ref)).not.toBeNull());
 }
 
+/** A section's text by its heading; the bell, which has none, by its name. */
 function sidebarText(name: string) {
+  if (name === "Notifications") {
+    return screen
+      .getByRole("button", { name: /^Notifications:/ })
+      .getAttribute("aria-label");
+  }
   return screen.getByRole("heading", { name }).closest("[data-sidebar-section]")
     ?.textContent;
+}
+
+/** The field holds nothing: its value is the "+ Labels" that adds some. */
+function expectEmpty(field: "Labels" | "Assignees") {
+  expect(
+    screen.getByRole("button", { name: `Add ${field.toLowerCase()}` }),
+  ).toBeTruthy();
+}
+
+function expectHolding(field: "Labels" | "Assignees") {
+  expect(
+    screen.queryByRole("button", { name: `Add ${field.toLowerCase()}` }),
+  ).toBeNull();
 }
 
 async function stageNotes(container: HTMLElement) {
@@ -1263,7 +1370,9 @@ describe("the new-issue page's sidebar-only navigation guard (T-478)", () => {
           screen.getByRole("button", { name: "Remove this blocked by entry" }),
         ),
       selected: () => expect(sidebarText("Blocked by")).toContain("#404"),
-      cleared: () => expect(sidebarText("Blocked by")).not.toContain("#404"),
+      // The last row taken, the block goes with it (T-891).
+      cleared: () =>
+        expect(screen.queryByTestId("staged-blocks-blocked_by")).toBeNull(),
     },
     {
       name: "Blocks",
@@ -1273,7 +1382,8 @@ describe("the new-issue page's sidebar-only navigation guard (T-478)", () => {
           screen.getByRole("button", { name: "Remove this blocks entry" }),
         ),
       selected: () => expect(sidebarText("Blocks")).toContain("#405"),
-      cleared: () => expect(sidebarText("Blocks")).not.toContain("#405"),
+      cleared: () =>
+        expect(screen.queryByTestId("staged-blocks-blocks")).toBeNull(),
     },
     {
       name: "Notifications",
@@ -1723,10 +1833,10 @@ describe("the new-issue sidebar beside the description's commands (T-865)", () =
 
   it("shows a label the description adds", async () => {
     const { view } = await start();
-    expect(sidebarText("Labels")).toContain("None");
+    expectEmpty("Labels");
     cmSetValue(view.container, "the potatoes sprouted\n/label bug");
     await waitFor(() => expect(sidebarText("Labels")).toContain("bug"));
-    expect(sidebarText("Labels")).not.toContain("None");
+    expectHolding("Labels");
   });
 
   it("takes the line out when the label is unpicked, and sends none", async () => {
@@ -1735,7 +1845,7 @@ describe("the new-issue sidebar beside the description's commands (T-865)", () =
     await waitFor(() => expect(sidebarText("Labels")).toContain("bug"));
     await toggleBug();
     expect(cmGetValue(view.container)).toBe("the potatoes sprouted");
-    expect(sidebarText("Labels")).toContain("None");
+    expectEmpty("Labels");
     const sent = await create(createIssue);
     expect(sent.label_ids).toEqual([]);
     expect(sent.body).toBe("the potatoes sprouted");
@@ -1772,7 +1882,7 @@ describe("the new-issue sidebar beside the description's commands (T-865)", () =
     await waitFor(() => expect(sidebarText("Assignees")).toContain("User"));
     await toggleUser();
     expect(cmGetValue(view.container)).toBe("the potatoes sprouted");
-    expect(sidebarText("Assignees")).toContain("None");
+    expectEmpty("Assignees");
     const sent = await create(createIssue);
     expect(sent.assignee_ids).toEqual([]);
   });
@@ -1788,7 +1898,7 @@ describe("the new-issue sidebar beside the description's commands (T-865)", () =
     await waitFor(() => expect(sidebarText("Labels")).toContain("bug"));
     await toggleBug();
     expect(box.value).toBe("the potatoes sprouted");
-    expect(sidebarText("Labels")).toContain("None");
+    expectEmpty("Labels");
     const sent = await create(createIssue);
     expect(sent.label_ids).toEqual([]);
   });

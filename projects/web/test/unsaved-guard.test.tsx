@@ -447,7 +447,7 @@ describe("the surfaces a form loses along with its text", () => {
     renderSidebar();
     expect(hasUnsavedWork()).toBe(false);
 
-    fireEvent.click(await screen.findByRole("button", { name: /^Labels\b/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add labels" }));
     fireEvent.click(await screen.findByRole("option", { name: /bug/ }));
 
     await waitFor(() => expect(hasUnsavedWork()).toBe(true));

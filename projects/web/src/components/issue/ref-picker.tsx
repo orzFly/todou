@@ -30,11 +30,17 @@ export function RefPicker({
   trigger,
   pending,
   onPick,
+  defaultOpen = false,
+  onOpenChange,
 }: {
   slug: string;
   exclude: ReadonlyArray<{ slug: string; number: number }>;
   trigger: ReactNode;
   pending: boolean;
+  /** Open as it mounts: the sidebar's ⋯ adds a block and its picker at once. */
+  defaultOpen?: boolean;
+  /** Told of every opening and closing, the picker's own included. */
+  onOpenChange?: (open: boolean) => void;
   /**
    * Resolve = clear and close; reject = keep the picker and original input.
    *
@@ -49,7 +55,11 @@ export function RefPicker({
     target: { slug: string; number: number } | null,
   ) => Promise<void>;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpenState] = useState(defaultOpen);
+  const setOpen = (next: boolean) => {
+    setOpenState(next);
+    onOpenChange?.(next);
+  };
   const [value, setValue] = useState("");
   // `pending` arrives a render after the pick; a second click in that render
   // would otherwise start a second write.

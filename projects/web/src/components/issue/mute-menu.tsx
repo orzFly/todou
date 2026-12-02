@@ -1,3 +1,4 @@
+import { Button } from "@orz/ui/components/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -5,10 +6,15 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@orz/ui/components/dropdown-menu";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@orz/ui/components/tooltip";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import type { IssueMuteMode } from "@todou/shared";
-import { BellOffIcon, BellRingIcon } from "lucide-react";
+import { BellMinusIcon, BellOffIcon, BellRingIcon } from "lucide-react";
 import {
   muteLabelOf,
   muteOf,
@@ -17,10 +23,6 @@ import {
   useUnmuteIssue,
 } from "@/api/mutes.ts";
 import { PICKER_MENU_WIDTH } from "@/components/issue/picker-row.ts";
-import {
-  FieldValue,
-  SidebarSection,
-} from "@/components/issue/sidebar-section.tsx";
 
 /**
  * The notification control itself (T-372): one dropdown, three settings —
@@ -35,21 +37,17 @@ import {
  * `mode` is `undefined` while the stored settings are still in flight and
  * `null` when the card carries no mute row — the control draws both as
  * notifying, and picking "notify" out of either is the same click.
+ *
+ * A bell beside the status rather than a field of its own (T-891): the icon
+ * is the state, and the name and the tooltip say it in words.
  */
 export function MuteControl({
-  slug,
   mode,
   onPick,
 }: {
-  slug: string;
   mode: IssueMuteMode | null | undefined;
   onPick: (mode: IssueMuteMode | null) => void;
 }) {
-  // Plain useQuery, not suspense: the control must render on a page whose
-  // mutes fetch has not landed yet, showing the neutral "not set" state.
-  const { data } = useQuery(mutesQuery);
-  const projectMuted = (data?.projects ?? []).some((p) => p.slug === slug);
-
   // Verbs, where the trigger shows the state they lead to. No prose under
   // them (T-573): what snoozing quiets shows the moment the card leaves the
   // inbox, and the snooze ending shows on this very control.
@@ -61,7 +59,7 @@ export function MuteControl({
     { key: null, icon: BellRingIcon, text: "Notify" },
     {
       key: "until_activity",
-      icon: BellOffIcon,
+      icon: BellMinusIcon,
       text: "Snooze until new activity",
     },
     { key: "forever", icon: BellOffIcon, text: "Mute" },
@@ -69,21 +67,29 @@ export function MuteControl({
   // A radio group's values are strings; "notify" stands for no mute row.
   const radioValue = (key: IssueMuteMode | null) => key ?? "notify";
   const notifying = mode === undefined || mode === null;
+  const label = `Notifications: ${notifying ? "Notifying" : muteLabelOf(mode)}`;
+  const Icon = notifying
+    ? BellRingIcon
+    : mode === "until_activity"
+      ? BellMinusIcon
+      : BellOffIcon;
 
   return (
-    <>
+    <TooltipProvider delayDuration={300}>
       <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          {/* The field's value, as Status's is: the bell and the state it is
-              in, where a full-width outlined button outweighed Status. */}
-          <FieldValue>
-            {notifying ? <BellRingIcon /> : <BellOffIcon />}
-            {notifying ? "Notifying" : muteLabelOf(mode)}
-          </FieldValue>
-        </DropdownMenuTrigger>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon-sm" aria-label={label}>
+                <Icon />
+              </Button>
+            </DropdownMenuTrigger>
+          </TooltipTrigger>
+          <TooltipContent>{label}</TooltipContent>
+        </Tooltip>
         <DropdownMenuContent
           className={PICKER_MENU_WIDTH}
-          align="start"
+          align="end"
           aria-label="Notifications"
         >
           <DropdownMenuRadioGroup
@@ -107,33 +113,20 @@ export function MuteControl({
           </DropdownMenuRadioGroup>
         </DropdownMenuContent>
       </DropdownMenu>
-      {projectMuted && (
-        <p className="text-ui-sm text-muted-foreground">
-          The whole project is muted —{" "}
-          <Link
-            to="/projects/$slug"
-            params={{ slug }}
-            className="underline-offset-2 hover:underline"
-          >
-            unmute it
-          </Link>{" "}
-          to hear from any of its cards.
-        </p>
-      )}
-    </>
+    </TooltipProvider>
   );
 }
 
 /**
- * The card's notification section.
+ * The card's bell, wired to the server.
  *
  * Reads its current value from the stored settings (mutesQuery), not from
  * `issue.muted`: only list responses compute that field, and it is today's
  * verdict — "project" for a card quiet only because its project is muted,
  * a reason this control cannot set or clear.
  *
- * Not part of IssueMoreActions: that section renders behind `canDelete`,
- * and muting is every reader's, not a maintainer's.
+ * Not part of IssueMoreActions: that menu is gone for a reader who can change
+ * nothing, and muting is every reader's, the trash's included.
  */
 export function MuteMenu({
   slug,
@@ -148,18 +141,15 @@ export function MuteMenu({
   const mode = muteOf(data ?? { issues: [], projects: [] }, slug, issueNumber);
 
   return (
-    <SidebarSection name="notifications" title="Notifications">
-      <MuteControl
-        slug={slug}
-        mode={mode}
-        onPick={(next) => {
-          if (next === null) {
-            unmuteIssue.mutate({ slug, number: issueNumber });
-            return;
-          }
-          muteIssue.mutate({ slug, number: issueNumber, mode: next });
-        }}
-      />
-    </SidebarSection>
+    <MuteControl
+      mode={mode}
+      onPick={(next) => {
+        if (next === null) {
+          unmuteIssue.mutate({ slug, number: issueNumber });
+          return;
+        }
+        muteIssue.mutate({ slug, number: issueNumber, mode: next });
+      }}
+    />
   );
 }

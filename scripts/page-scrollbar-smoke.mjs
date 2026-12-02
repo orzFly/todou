@@ -7,7 +7,9 @@
  * right-hand cluster stay put, and a dialog's scrim still reaches the
  * window's right edge. The page's own scrollers scroll only what does not
  * fit (T-890): the spec page's file rail, with every file on screen, scrolls
- * neither way, and the issue page's details column never sideways.
+ * neither way, and the issue page's details column never sideways. The
+ * focus ring of the details' first row, the status, is not clipped at the
+ * top of the column or of the phone's Details sheet (T-891).
  * Usage: node scripts/page-scrollbar-smoke.mjs [--keep] [--help]
  * Requires the same installed dependencies, Node 24+, flock and CHROMIUM
  * (default /usr/bin/chromium) as the other browser smokes. Unlike them it
@@ -37,9 +39,11 @@ within 0.5px; while a menu or dialog is open, a fixed full-window box and
 the dialog's scrim must reach the window's right edge, and the header must
 not move vertically. The spec file rail, holding both files, must not
 scroll either way, and the issue page's details column must not scroll
-sideways.
+sideways. With the status value focused, its focus ring must not reach past
+the top edge of anything that clips it: in the details column at 1280, and
+in the Details sheet opened at 390.
 
-Then five fault runs each take away one part of the fix and must turn the
+Then six fault runs each take away one part of the fix and must turn the
 checks that part answers for red, so a pass is evidence the checks can fail.
 
 --keep  Retain isolated artifacts under .tmp/ after cleanup.
@@ -47,14 +51,27 @@ Exit codes: 0 pass, 1 assertion, 2 coverage or infrastructure error.
 `;
 
 const VIEWPORT = { width: 1280, height: 800, deviceScaleFactor: 1 };
+/** Below `lg`, where the details are a sheet the Details button opens. */
+const PHONE = { width: 390, height: 844, deviceScaleFactor: 1 };
 const TOLERANCE = 0.5;
 const SCROLL_Y = 1500;
 const REFERENCE = "spec-long:idle";
 
+/**
+ * `ring` measures the status value's focus ring once the sample is in its
+ * state. `phone` samples are taken at PHONE and stand outside the shell's
+ * checks, which compare everything against the 1280 reference.
+ */
 const SAMPLES = {
   "spec-long:idle": { page: "spec-long", state: "idle" },
   "spec-short:idle": { page: "spec-short", state: "idle" },
-  "issue-long:idle": { page: "issue-long", state: "idle" },
+  "issue-long:idle": { page: "issue-long", state: "idle", ring: true },
+  "issue-long:sheet": {
+    page: "issue-long",
+    state: "sheet",
+    ring: true,
+    phone: true,
+  },
   "board:idle": { page: "board", state: "idle" },
   "spec-short:menu": { page: "spec-short", state: "menu" },
   "spec-long:menu": { page: "spec-long", state: "menu" },
@@ -100,6 +117,14 @@ const FAULTS = {
     css: 'aside[aria-label="Details"] { margin-inline: 0 !important; padding-inline: 0 !important; }',
     samples: [REFERENCE, "issue-long:idle"],
     red: ["details-no-sideways:issue-long:idle"],
+  },
+  "no-details-rise": {
+    css: 'aside[aria-label="Details"] { margin-block: 0 !important; padding-block: 0 !important; } [data-slot="sheet-body"] { padding-top: 0 !important; }',
+    samples: [REFERENCE, "issue-long:idle", "issue-long:sheet"],
+    red: [
+      "status-ring-unclipped:issue-long:idle",
+      "status-ring-unclipped:issue-long:sheet",
+    ],
   },
 };
 
@@ -230,6 +255,51 @@ function settled(text) {
   );
 }
 
+/**
+ * Run inside Chromium: with the status value focused as a keyboard leaves
+ * it, how far its focus ring stays inside the top edge of everything that
+ * clips it (negative: cut off by that much), and whether the details scroll
+ * sideways. Null where there is no status value to focus.
+ */
+function ringRoom() {
+  const value = document.querySelector(
+    '[data-sidebar-section="status"] [data-field-value]',
+  );
+  if (!value) return null;
+  value.focus({ preventScroll: true, focusVisible: true });
+  const style = getComputedStyle(value);
+  const reach =
+    style.outlineStyle === "none"
+      ? 0
+      : Number.parseFloat(style.outlineWidth) +
+        Number.parseFloat(style.outlineOffset);
+  const ringTop = value.getBoundingClientRect().top - reach;
+  // An ancestor clips at its padding box once it is not overflow: visible.
+  let clipTop = Number.NEGATIVE_INFINITY;
+  let clipper = null;
+  for (let el = value.parentElement; el && el !== document.body; ) {
+    const s = getComputedStyle(el);
+    if (s.overflowY !== "visible" || s.overflowX !== "visible") {
+      const top = el.getBoundingClientRect().top + el.clientTop;
+      if (top > clipTop) {
+        clipTop = top;
+        clipper = el.getAttribute("data-slot") ?? el.tagName.toLowerCase();
+      }
+    }
+    el = el.parentElement;
+  }
+  const details =
+    document.querySelector('aside[aria-label="Details"]') ??
+    document.querySelector('[data-slot="sheet-body"]');
+  return {
+    focused: document.activeElement === value,
+    reach,
+    room: Math.round((ringTop - clipTop) * 64) / 64,
+    clipper,
+    sideways: details ? details.scrollWidth - details.clientWidth : null,
+  };
+}
+
 /** Run inside Chromium: the centre of the control that opens `state`. */
 function opener(state) {
   const target =
@@ -237,9 +307,11 @@ function opener(state) {
       ? [...document.querySelectorAll("header button[aria-haspopup=menu]")].at(
           -1,
         )
-      : [...document.querySelectorAll("button")].find(
-          (b) => b.textContent.trim() === "Finish review",
-        );
+      : state === "sheet"
+        ? document.querySelector('button[aria-label="Details"]')
+        : [...document.querySelectorAll("button")].find(
+            (b) => b.textContent.trim() === "Finish review",
+          );
   if (!target) return null;
   const r = target.getBoundingClientRect();
   return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
@@ -250,7 +322,11 @@ function opened(state) {
   const surface =
     state === "menu"
       ? document.querySelector('[role="menu"]')
-      : document.querySelector('[data-slot="dialog-overlay"]');
+      : state === "sheet"
+        ? document.querySelector(
+            '[data-slot="sheet-content"] [data-sidebar-section="status"]',
+          )
+        : document.querySelector('[data-slot="dialog-overlay"]');
   return (
     surface !== null &&
     document.body.hasAttribute("data-scroll-locked") &&
@@ -262,6 +338,22 @@ function opened(state) {
           a.effect?.getTiming().iterations === Infinity,
       )
   );
+}
+
+/**
+ * The status value's ring as a keyboard user gets it. A key press first:
+ * Chromium draws no focus-visible ring for a programmatic focus that follows
+ * a click, and a click is what opened the Details sheet.
+ */
+async function measureRing(page) {
+  for (const type of ["keyDown", "keyUp"])
+    await page.send("Input.dispatchKeyEvent", {
+      type,
+      key: "Shift",
+      code: "ShiftLeft",
+      windowsVirtualKeyCode: 16,
+    });
+  return evaluate(page, ringRoom);
 }
 
 async function until(page, fn, arg, what) {
@@ -288,13 +380,13 @@ async function stableMeasure(page, what) {
 }
 
 async function sample(browser, fixture, name, fault) {
-  const { page: pageName, state } = SAMPLES[name];
+  const { page: pageName, state, ring, phone } = SAMPLES[name];
   const target = fixture.pages[pageName];
   const equals = fixture.cookie.indexOf("=");
   const context = await browser.newContext();
   try {
     const page = await context.newPage({
-      viewport: VIEWPORT,
+      viewport: phone ? PHONE : VIEWPORT,
       cookie: {
         name: fixture.cookie.slice(0, equals),
         value: fixture.cookie.slice(equals + 1),
@@ -316,7 +408,14 @@ async function sample(browser, fixture, name, fault) {
       await evaluate(page, (y) => window.scrollTo(0, y), SCROLL_Y);
     }
     const before = await stableMeasure(page, name);
-    if (state === "idle") return { name, before, after: before };
+    if (state === "idle") {
+      return {
+        name,
+        before,
+        after: before,
+        ring: ring ? await measureRing(page) : undefined,
+      };
+    }
     const at = await evaluate(page, opener, state);
     if (!at) throw new Error(`${name}: nothing opens the ${state}`);
     // Radix opens a menu on pointerdown, which an element.click() never sends.
@@ -329,7 +428,13 @@ async function sample(browser, fixture, name, fault) {
         clickCount: 1,
       });
     await until(page, opened, state, `${name} to open and lock scrolling`);
-    return { name, before, after: await stableMeasure(page, name) };
+    const after = await stableMeasure(page, name);
+    return {
+      name,
+      before,
+      after,
+      ring: ring ? await measureRing(page) : undefined,
+    };
   } finally {
     await context.close();
   }
@@ -342,6 +447,10 @@ async function sweep(browser, fixture, names, fault) {
     console.log(
       `  SAMPLE ${fault ?? "layout"} ${name} ${JSON.stringify(results[name].after)}`,
     );
+    if (results[name].ring !== undefined)
+      console.log(
+        `  RING ${fault ?? "layout"} ${name} ${JSON.stringify(results[name].ring)}`,
+      );
   }
   return results;
 }
@@ -370,6 +479,13 @@ function coverage(results) {
     if (results[name] && !results[name].after.locked)
       failures.push({ name: "lock-not-observed", detail: name });
   }
+  // A ring is only measured on a value that holds the focus and draws one.
+  for (const [name, result] of Object.entries(results)) {
+    if (!SAMPLES[name].ring) continue;
+    const ring = result.ring;
+    if (!ring?.focused || !(ring.reach > 0))
+      failures.push({ name: "ring-not-measured", detail: { name, ring } });
+  }
   for (const [name, part] of [
     ["spec-short:idle", "rail"],
     ["spec-long:idle", "rail"],
@@ -385,8 +501,23 @@ function checks(results) {
   const ref = results[REFERENCE].before;
   const near = (a, b) => Math.abs(a - b) <= TOLERANCE;
   const out = [];
-  for (const [name, { before, after }] of Object.entries(results)) {
-    const { page, state } = SAMPLES[name];
+  for (const [name, { before, after, ring }] of Object.entries(results)) {
+    const { page, state, phone } = SAMPLES[name];
+    if (ring)
+      out.push(
+        {
+          name: `status-ring-unclipped:${name}`,
+          ok: ring.room >= 0,
+          detail: ring,
+        },
+        {
+          name: `details-no-sideways-focused:${name}`,
+          ok: ring.sideways === 0,
+          detail: ring,
+        },
+      );
+    // The rest compares against the 1280 reference, which a phone is not.
+    if (phone) continue;
     if (page !== "board")
       out.push({
         name: `column-steady:${name}`,

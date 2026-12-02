@@ -97,7 +97,7 @@ describe("a picker menu's width (T-750)", () => {
     client.setQueryData(mutesQuery.queryKey, { issues: [], projects: [] });
     renderWithProviders(<MuteMenu slug="p" issueNumber={7} />, client);
     await screen.findByRole("button");
-    expectPickerWidth(await openMenu("Notifications Notifying"));
+    expectPickerWidth(await openMenu("Notifications: Notifying"));
   });
 
   it("is the list bar's Status, Labels and Sort menus'", async () => {

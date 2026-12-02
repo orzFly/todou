@@ -53,8 +53,8 @@ describe("MuteMenu (T-372)", () => {
   it("labels a future stored mode without checking a known option", async () => {
     const mode = "future_mute_mode" as IssueMuteMode;
     const trigger = await mount(list(mode));
-    expect(trigger.textContent).toContain(
-      'unknown mute mode ("future_mute_mode")',
+    expect(trigger.getAttribute("aria-label")).toBe(
+      'Notifications: unknown mute mode ("future_mute_mode")',
     );
     for (const item of screen.getAllByRole("menuitemradio")) {
       expect(item.getAttribute("aria-checked")).toBe("false");
@@ -74,16 +74,30 @@ describe("MuteMenu (T-372)", () => {
   });
 
   it.each([
-    [null, "Notifying"],
-    ["until_activity", "Snoozed"],
-    ["forever", "Muted"],
+    [null, "Notifying", "lucide-bell-ring"],
+    ["until_activity", "Snoozed", "lucide-bell-minus"],
+    ["forever", "Muted", "lucide-bell-off"],
   ] as const)(
-    "the trigger names the %s setting as a state (T-573)",
-    async (mode, face) => {
+    "the bell names the %s setting as a state and draws it (T-573, T-891)",
+    async (mode, face, icon) => {
       const trigger = await mount(list(mode));
-      expect(trigger.textContent).toBe(face);
+      expect(trigger.getAttribute("aria-label")).toBe(`Notifications: ${face}`);
+      // Only the icon: the state's word is the name and the tooltip's.
+      expect(trigger.textContent).toBe("");
+      const svgs = trigger.querySelectorAll("svg");
+      expect(svgs.length).toBe(1);
+      expect(svgs[0]?.classList.contains(icon)).toBe(true);
     },
   );
+
+  it.each([
+    [/^Notify$/, "lucide-bell-ring"],
+    [/^Snooze until new activity$/, "lucide-bell-minus"],
+    [/^Mute$/, "lucide-bell-off"],
+  ])("draws %s with the bell its state shows (T-891)", async (name, icon) => {
+    await mount(list(null));
+    expect(entry(name).querySelector(`svg.${icon}`)).not.toBeNull();
+  });
 
   it("checks notify when nothing is set", async () => {
     await mount(list(null));
@@ -114,8 +128,11 @@ describe("MuteMenu (T-372)", () => {
     await waitFor(() => expect(unmute).toHaveBeenCalledWith("p", 7));
   });
 
-  it("explains when the whole project is muted", async () => {
-    await mount(list("forever", true));
-    expect(await screen.findByText(/whole project is muted/)).toBeTruthy();
+  // The sentence it used to carry is gone (T-891), project mute or not.
+  it("says nothing more when the whole project is muted", async () => {
+    const trigger = await mount(list("forever", true));
+    expect(trigger.getAttribute("aria-label")).toBe("Notifications: Muted");
+    expect(screen.queryByText(/whole project is muted/)).toBeNull();
+    expect(screen.queryByRole("link")).toBeNull();
   });
 });

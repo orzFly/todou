@@ -5,9 +5,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { issueMetadataQuery } from "../src/api/metadata.ts";
 import { api, projectQuery } from "../src/api/queries.ts";
 import { MetadataDialog } from "../src/components/issue/metadata-dialog.tsx";
-import { MetadataSection } from "../src/components/issue/metadata-section.tsx";
 import { cmGetValue, cmSetValue } from "./cm.ts";
 import { hasEmptyStateIcon } from "./empty-state.ts";
+import { MetadataWithOpener } from "./metadata-opener.tsx";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
 vi.mock("sonner", async (importOriginal) => ({
@@ -54,19 +54,19 @@ function mount(entries: IssueMetadataEntry[], role: MemberRole = "writer") {
   client.setQueryData(projectQuery(SLUG).queryKey, project(role));
   client.setQueryData(issueMetadataQuery(SLUG, NUMBER).queryKey, { entries });
   const rendered = renderWithProviders(
-    <MetadataSection slug={SLUG} issueNumber={NUMBER} />,
+    <MetadataWithOpener slug={SLUG} issueNumber={NUMBER} />,
     client,
   );
   return { client, unmount: rendered.unmount };
 }
 
-/** Whichever door the section is offering: the summary block on a card with
- *  metadata, the heading's button on an empty one, which since T-403 draws no
- *  summary to click. These tests are about the dialog, not the way in. */
+/** Whichever door there is: the summary block on a card with metadata, the
+ *  harness's button on an empty one, which since T-891 draws no block at all.
+ *  These tests are about the dialog, not the way in. */
 const openDialog = async () => {
   const summary = screen.queryByTestId("metadata-open");
   fireEvent.click(
-    summary ?? (await screen.findByRole("button", { name: "Edit metadata" })),
+    summary ?? (await screen.findByRole("button", { name: "Open metadata" })),
   );
   await waitFor(() => expect(screen.getByRole("dialog")).toBeTruthy());
 };

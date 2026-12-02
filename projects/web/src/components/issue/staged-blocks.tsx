@@ -4,6 +4,10 @@ import { PlusIcon, XIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { invalidateAfterBlock } from "@/api/issues.ts";
 import { api } from "@/api/queries.ts";
+import {
+  type BlockDirection,
+  blockSectionOf,
+} from "@/components/issue/blocks-section.tsx";
 import { RefPicker } from "@/components/issue/ref-picker.tsx";
 import {
   FieldValue,
@@ -11,7 +15,7 @@ import {
 } from "@/components/issue/sidebar-section.tsx";
 import { IssueLink } from "@/components/shared/issue-link.tsx";
 
-type Direction = "blocked_by" | "blocks";
+type Direction = BlockDirection;
 
 export type StagedBlock = {
   key: number;
@@ -107,58 +111,33 @@ export function useStagedBlocks(): StagedBlocks {
 }
 
 /**
- * The two block sections of the new-issue sidebar, in the card page's own
- * order and shape. Not `BlocksSection`: that one renders `BlockRef`s, whose
+ * One direction's block of the new-issue sidebar, in the card page's own
+ * place and shape. Not `BlockSection`: that one renders `BlockRef`s, whose
  * `edge_id`, `cleared_at`, `blocker_deleted` and `hidden` all describe an
  * edge the server has already stored, and none of the four can exist here.
+ *
+ * Drawn as `BlockSection` is (T-891): with a staged edge in it, or while
+ * `startAdding` holds it up for the picker the ⋯ opened.
  */
-export function StagedBlockSections({
-  slug,
-  blocks,
-  disabled,
-}: {
-  slug: string;
-  blocks: StagedBlocks;
-  disabled: boolean;
-}) {
-  return (
-    <>
-      <StagedBlockList
-        slug={slug}
-        blocks={blocks}
-        direction="blocked_by"
-        name="blocked-by"
-        title="Blocked by"
-        disabled={disabled}
-      />
-      <StagedBlockList
-        slug={slug}
-        blocks={blocks}
-        direction="blocks"
-        name="blocks"
-        title="Blocks"
-        disabled={disabled}
-      />
-    </>
-  );
-}
-
-function StagedBlockList({
+export function StagedBlockSection({
   slug,
   blocks,
   direction,
-  name,
-  title,
   disabled,
+  startAdding = false,
+  onPickerClose,
 }: {
   slug: string;
   blocks: StagedBlocks;
-  direction: Direction;
-  name: string;
-  title: string;
+  direction: BlockDirection;
   disabled: boolean;
+  startAdding?: boolean;
+  onPickerClose?: (picked: boolean) => void;
 }) {
+  const picked = useRef(false);
   const rows = blocks.staged.filter((row) => row.direction === direction);
+  if (rows.length === 0 && !startAdding) return null;
+  const { name, title } = blockSectionOf(direction);
   return (
     <SidebarSection
       name={name}
@@ -206,6 +185,16 @@ function StagedBlockList({
         pending={disabled}
         onPick={async (ref, target) => {
           blocks.stage(direction, ref, target);
+          picked.current = true;
+        }}
+        defaultOpen={startAdding}
+        onOpenChange={(open) => {
+          if (open) {
+            picked.current = false;
+            return;
+          }
+          onPickerClose?.(picked.current);
+          picked.current = false;
         }}
         trigger={
           <FieldValue

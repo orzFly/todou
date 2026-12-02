@@ -98,11 +98,13 @@ const MIN_CHECKS = {
   // scrollTop 0: six distinct positions in all, and the rest of these
   // samples re-measure one of them after a fresh open of the sheet. What a
   // floor still catches is a trigger, or a viewport, that stops resolving.
-  status: 10, // 16 observed — under the sheet's title bar at 360×520's foot
+  status: 10, // 18 observed since T-891; 16 before it
   labels: 14, // 18
   assignees: 11, // 18
-  notifications: 9, // 14 — below the sheet's edge at 360×520's top
-  more: 4, // 13 — reached only at 360×520's foot
+  // The first row's, beside the status, since T-891: 14 and 13 when they
+  // were sections further down the sheet.
+  notifications: 14, // 18
+  more: 14, // 18
   comment: 3, // 18
   submenu: 3, // 18
   "submenu-rounded": 1, // Fixed left anchor at 360×640; independent of timeline wrapping.
@@ -324,11 +326,15 @@ function pageHelpers() {
       case "status":
       case "labels":
       case "assignees":
-      case "notifications":
         return field(name);
+      // The bell and the ⋯ stand beside the status, in no section (T-891).
+      case "notifications":
+        return document.querySelector(
+          '[data-testid="issue-sidebar"] button[aria-label^="Notifications:"]',
+        );
       case "more":
         return document.querySelector(
-          'section[data-sidebar-section="more-actions"] button[aria-label="More actions"]',
+          '[data-testid="issue-sidebar"] button[aria-label="More actions"]',
         );
       case "comment": {
         // Whichever comment menu is nearest the middle of the viewport: the

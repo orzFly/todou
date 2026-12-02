@@ -20,7 +20,8 @@ import {
   referenceDirectoryQuery,
 } from "../src/api/references.ts";
 import { searchIssueRefQuery as issueRefQuery } from "../src/api/search-refs.ts";
-import { BlocksSection } from "../src/components/issue/blocks-section.tsx";
+import { BlockSection } from "../src/components/issue/blocks-section.tsx";
+import { RefPicker } from "../src/components/issue/ref-picker.tsx";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
 afterEach(() => vi.restoreAllMocks());
@@ -143,11 +144,17 @@ type PickerFixture = {
 
 function renderPicker(options?: PickerFixture) {
   const queryClient = options?.queryClient ?? client();
+  const blockedBy = options?.blockedBy ?? [];
   const view = renderWithProviders(
-    <BlocksSection
+    <BlockSection
       slug="p"
-      issue={{ number: 1, blocked_by: options?.blockedBy ?? [], blocks: [] }}
-      trashed={false}
+      issueNumber={1}
+      direction="blocked_by"
+      refs={blockedBy}
+      editable={true}
+      // An empty block is only drawn while the ⋯ is adding to it (T-891),
+      // which opens its picker as it mounts.
+      startAdding={blockedBy.length === 0}
     />,
     queryClient,
   );
@@ -159,7 +166,9 @@ async function openPicker(options?: PickerFixture) {
   const trigger = await result.view.findByRole("button", {
     name: "Add a blocked by entry",
   });
-  fireEvent.click(trigger);
+  if (screen.queryByPlaceholderText("#12 or other-project#12") === null) {
+    fireEvent.click(trigger);
+  }
   const input = (await screen.findByPlaceholderText(
     "#12 or other-project#12",
   )) as HTMLInputElement;
@@ -171,6 +180,47 @@ const placeholderBars = (list: Element) => [
     "[data-slot=filter-menu-loading] [data-slot=skeleton]",
   ),
 ];
+
+describe("RefPicker's own open state (T-891)", () => {
+  function mount(props: {
+    defaultOpen?: boolean;
+    onOpenChange?: (open: boolean) => void;
+  }) {
+    return renderWithProviders(
+      <RefPicker
+        slug="p"
+        exclude={[]}
+        pending={false}
+        onPick={async () => {}}
+        trigger={<button type="button">Pick</button>}
+        {...props}
+      />,
+      client(),
+    );
+  }
+
+  it("opens as it mounts with defaultOpen, the focus in its box", async () => {
+    mount({ defaultOpen: true });
+    const input = await screen.findByPlaceholderText("#12 or other-project#12");
+    await waitFor(() => expect(document.activeElement).toBe(input));
+  });
+
+  it("stays closed without it", async () => {
+    mount({});
+    await screen.findByRole("button", { name: "Pick" });
+    expect(screen.queryByPlaceholderText("#12 or other-project#12")).toBeNull();
+  });
+
+  it("tells onOpenChange of its opening and its closing", async () => {
+    const onOpenChange = vi.fn();
+    mount({ onOpenChange });
+    fireEvent.click(await screen.findByRole("button", { name: "Pick" }));
+    const input = await screen.findByPlaceholderText("#12 or other-project#12");
+    expect(onOpenChange).toHaveBeenLastCalledWith(true);
+    fireEvent.keyDown(input, { key: "Escape" });
+    await waitFor(() => expect(onOpenChange).toHaveBeenLastCalledWith(false));
+  });
+});
 
 describe("block reference picker", () => {
   it("defaults to recent open cards and excludes self and every existing edge", async () => {

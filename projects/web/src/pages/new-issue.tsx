@@ -4,6 +4,7 @@ import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
 import { Input } from "@orz/ui/components/input";
 import { Label } from "@orz/ui/components/label";
+import { Separator } from "@orz/ui/components/separator";
 import { Toolbar } from "@orz/ui/components/toolbar";
 import { useDirtySource } from "@orz/ui/lib/unsaved-guard";
 import { EditorShortcutsHelp } from "@orz/ui-codemirror/components/editor-shortcuts-help";
@@ -21,7 +22,7 @@ import type {
   IssueUpdateInput,
   Status,
 } from "@todou/shared";
-import { useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { issueQuery } from "@/api/issues.ts";
 import { invalidateAfterMute } from "@/api/mutes.ts";
 import {
@@ -35,19 +36,28 @@ import {
 import { useRefSpelling } from "@/api/references.ts";
 import { searchCommentRefQuery as commentRefQuery } from "@/api/search-refs.ts";
 import { AssigneePicker } from "@/components/issue/assignee-picker.tsx";
+import {
+  type BlockDirection,
+  blockSectionOf,
+} from "@/components/issue/blocks-section.tsx";
 import { LabelChips } from "@/components/issue/label-chip.tsx";
 import {
   LabelPicker,
   useCanCreateLabels,
   useCreateLabel,
 } from "@/components/issue/label-picker.tsx";
+import {
+  type SidebarAdd,
+  SidebarMoreMenu,
+} from "@/components/issue/more-actions-menu.tsx";
 import { MuteControl } from "@/components/issue/mute-menu.tsx";
 import {
+  FIELD_VALUE_BEFORE_CONTROLS,
   FieldValue,
   SidebarSection,
 } from "@/components/issue/sidebar-section.tsx";
 import {
-  StagedBlockSections,
+  StagedBlockSection,
   useStagedBlocks,
 } from "@/components/issue/staged-blocks.tsx";
 import {
@@ -205,6 +215,27 @@ function NewIssueForm({
   const [submitting, setSubmitting] = useState(false);
   const staging = useStagedFiles();
   const blocks = useStagedBlocks();
+  // The block the ⋯ is adding to, drawn with its picker open until that
+  // picker closes; a pick stages a row, which keeps the block up from there.
+  const [adding, setAdding] = useState<BlockDirection | null>(null);
+  const more = useRef<HTMLButtonElement>(null);
+  // A block that goes away takes the focus inside it along: the × that
+  // removed its last row, the picker closed without a pick. ⋯ is where its
+  // add has just come back to.
+  const drawsBlock = (direction: BlockDirection) =>
+    adding === direction ||
+    blocks.staged.some((row) => row.direction === direction);
+  const drawnBlocks = (["blocked_by", "blocks"] as const).map(drawsBlock);
+  const wasDrawn = useRef(drawnBlocks);
+  useLayoutEffect(() => {
+    const before = wasDrawn.current;
+    wasDrawn.current = drawnBlocks;
+    const gone = before.some((drawn, i) => drawn && !drawnBlocks[i]);
+    const active = document.activeElement;
+    if (gone && (active === null || active === document.body)) {
+      more.current?.focus({ preventScroll: true });
+    }
+  });
   // Creation and each PATCH are checkpoints, not the end of the draft:
   // downstream failures leave every field editable on this same card.
   const createdRef = useRef<Issue | null>(null);
@@ -474,90 +505,135 @@ function NewIssueForm({
     }
   }
 
+  const blockSection = (direction: BlockDirection) =>
+    drawsBlock(direction) && (
+      <StagedBlockSection
+        key={direction}
+        slug={slug}
+        blocks={blocks}
+        direction={direction}
+        disabled={submitting}
+        startAdding={adding === direction}
+        onPickerClose={() => {
+          if (adding === direction) setAdding(null);
+        }}
+      />
+    );
+  const stagedBlocks = [blockSection("blocked_by"), blockSection("blocks")];
+  const adds: SidebarAdd[] = canBlock
+    ? (["blocked_by", "blocks"] as const)
+        .filter((direction) => !drawsBlock(direction))
+        .map((direction) => {
+          const { title } = blockSectionOf(direction);
+          return {
+            key: direction === "blocked_by" ? "blocked-by" : "blocks",
+            text: title,
+            label: `Add a ${title.toLowerCase()} entry`,
+            onSelect: () => setAdding(direction),
+          };
+        })
+    : [];
+
   const sidebar = (
     <>
-      {canTriage && (
-        <>
-          <SidebarSection name="status" title="Status">
-            {shownStatus && (
-              <StatusMenu
-                status={shownStatus}
-                statuses={statuses.data}
-                onStatus={(s) => {
-                  dropLinesSetting({ field: "status" });
-                  setStatusId(String(s.id));
+      <div className="space-y-1">
+        {/* The card page's first row: the bell and the ⋯ stand at its end
+            whether or not the status before them is the reader's to set. */}
+        <div className="flex items-center justify-end gap-1">
+          {canTriage && (
+            <SidebarSection
+              name="status"
+              title="Status"
+              titleHidden
+              className="min-w-0 flex-1"
+            >
+              {shownStatus && (
+                <StatusMenu
+                  status={shownStatus}
+                  statuses={statuses.data}
+                  onStatus={(s) => {
+                    dropLinesSetting({ field: "status" });
+                    setStatusId(String(s.id));
+                  }}
+                  trigger={
+                    <FieldValue className={FIELD_VALUE_BEFORE_CONTROLS}>
+                      <StatusPill status={shownStatus} />
+                    </FieldValue>
+                  }
+                />
+              )}
+            </SidebarSection>
+          )}
+          <MuteControl mode={mute} onPick={setMute} />
+          <SidebarMoreMenu adds={adds} triggerRef={more} />
+        </div>
+
+        {canTriage && (
+          <>
+            <SidebarSection name="labels" title="Labels" titleHidden>
+              <LabelPicker
+                allLabels={labels.data}
+                selected={shownLabels}
+                onToggle={(label) => {
+                  const showing = shown.labelIds.includes(label.id);
+                  dropLinesSetting({ field: "label", id: label.id });
+                  setLabelIds((prev) => toggled(prev, label.id, showing));
                 }}
+                onCreate={canCreateLabels ? createLabel : undefined}
                 trigger={
-                  <FieldValue>
-                    <StatusPill status={shownStatus} />
+                  <FieldValue
+                    empty={shownLabels.length === 0 ? "Labels" : undefined}
+                  >
+                    <LabelChips labels={shownLabels} />
                   </FieldValue>
                 }
               />
-            )}
-          </SidebarSection>
+            </SidebarSection>
 
-          <SidebarSection name="labels" title="Labels">
-            <LabelPicker
-              allLabels={labels.data}
-              selected={shownLabels}
-              onToggle={(label) => {
-                const showing = shown.labelIds.includes(label.id);
-                dropLinesSetting({ field: "label", id: label.id });
-                setLabelIds((prev) => toggled(prev, label.id, showing));
-              }}
-              onCreate={canCreateLabels ? createLabel : undefined}
-              trigger={
-                <FieldValue empty={shownLabels.length === 0}>
-                  <LabelChips labels={shownLabels} />
-                </FieldValue>
-              }
-            />
-          </SidebarSection>
+            <SidebarSection name="assignees" title="Assignees" titleHidden>
+              <AssigneePicker
+                members={members.data}
+                selectedIds={shown.assigneeIds}
+                onToggle={(userId) => {
+                  const showing = shown.assigneeIds.includes(userId);
+                  dropLinesSetting({ field: "assignee", id: userId });
+                  setAssigneeIds((prev) => toggled(prev, userId, showing));
+                }}
+                trigger={
+                  <FieldValue
+                    empty={
+                      shown.assigneeIds.length === 0 ? "Assignees" : undefined
+                    }
+                  >
+                    <span className="flex flex-wrap gap-x-2 gap-y-1">
+                      {members.data
+                        .filter((member) =>
+                          shown.assigneeIds.includes(member.user.id),
+                        )
+                        .map((member) => (
+                          // Unlinked: a link inside the button that opens
+                          // the picker would be a control in a control.
+                          <UserChip
+                            key={member.user.id}
+                            user={member.user}
+                            link={false}
+                          />
+                        ))}
+                    </span>
+                  </FieldValue>
+                }
+              />
+            </SidebarSection>
+          </>
+        )}
+      </div>
 
-          <SidebarSection name="assignees" title="Assignees">
-            <AssigneePicker
-              members={members.data}
-              selectedIds={shown.assigneeIds}
-              onToggle={(userId) => {
-                const showing = shown.assigneeIds.includes(userId);
-                dropLinesSetting({ field: "assignee", id: userId });
-                setAssigneeIds((prev) => toggled(prev, userId, showing));
-              }}
-              trigger={
-                <FieldValue empty={shown.assigneeIds.length === 0}>
-                  <span className="flex flex-wrap gap-x-2 gap-y-1">
-                    {members.data
-                      .filter((member) =>
-                        shown.assigneeIds.includes(member.user.id),
-                      )
-                      .map((member) => (
-                        // Unlinked: a link inside the button that opens
-                        // the picker would be a control in a control.
-                        <UserChip
-                          key={member.user.id}
-                          user={member.user}
-                          link={false}
-                        />
-                      ))}
-                  </span>
-                </FieldValue>
-              }
-            />
-          </SidebarSection>
-        </>
-      )}
-
-      {canBlock && (
-        <StagedBlockSections
-          slug={slug}
-          blocks={blocks}
-          disabled={submitting}
-        />
-      )}
-
-      <SidebarSection name="notifications" title="Notifications">
-        <MuteControl slug={slug} mode={mute} onPick={setMute} />
-      </SidebarSection>
+      {stagedBlocks
+        .filter((block) => block !== false)
+        .flatMap((block) => [
+          <Separator key={`rule-${block.key}`} purpose="group" />,
+          block,
+        ])}
     </>
   );
 
