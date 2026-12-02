@@ -238,6 +238,10 @@ function probeSource(fault) {
   const container = () => dialog()?.querySelector('diffs-container') ?? null;
   const shadow = () => gestureRoot ?? container()?.shadowRoot ?? null;
   const wrapButton = () => dialog()?.querySelector('button[aria-label="wrap long lines"]') ?? null;
+  // By its name, not its data-slot: in a DialogTitleBar orz wraps the X in a
+  // tooltip, and the trigger's slot overwrites "dialog-close" (T-897).
+  const closeButton = () => [...(dialog()?.querySelectorAll('button') ?? [])]
+    .find(b => (b.getAttribute('aria-label') ?? b.textContent.trim()) === 'Close') ?? null;
   const scrollBox = () => dialog()?.querySelector('.overflow-auto') ?? null;
   const boxState = () => {
     const box = scrollBox();
@@ -583,7 +587,7 @@ function probeSource(fault) {
       return { ok: false, reason: 'diff never rendered' };
     },
     closeDialog: async () => {
-      const close = dialog()?.querySelector('[data-slot="dialog-close"]');
+      const close = closeButton();
       if (!close) return { ok: false };
       close.click();
       for (let i = 0; i < 60; i += 1) {
@@ -863,7 +867,7 @@ function probeSource(fault) {
       if (!d) return { error: 'no dialog' };
       const title = d.querySelector('[data-slot="dialog-title"]');
       const button = wrapButton();
-      const close = d.querySelector('[data-slot="dialog-close"]');
+      const close = closeButton();
       const shadowHeader = shadow()?.querySelector('[data-diffs-header]') ?? null;
       const visible = e => {
         if (!e) return false;
