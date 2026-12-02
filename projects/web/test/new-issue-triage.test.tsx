@@ -1672,6 +1672,28 @@ describe("the shortcut help under the plain text box (T-805)", () => {
 });
 
 /**
+ * The description's tools stand in a toolbar, which fits them to the room
+ * Cancel and Create issue leave; a plain row pushed a 320px page to 333
+ * (T-882). happy-dom lays nothing out, so how they give way is measured in a
+ * real browser; this holds the structure that lets them.
+ */
+describe("the description's tools beside the buttons (T-882)", () => {
+  it("stand in a toolbar, Cancel and Create issue outside it", async () => {
+    renderAs("writer");
+    await screen.findByLabelText("Title");
+    const toolbar = screen.getByRole("toolbar", { name: "Description tools" });
+    for (const name of ["Attach files", "Keyboard shortcuts"]) {
+      expect(within(toolbar).getByRole("button", { name })).toBeTruthy();
+    }
+    for (const name of ["Cancel", /^Create issue/]) {
+      expect(toolbar.contains(screen.getByRole("button", { name }))).toBe(
+        false,
+      );
+    }
+  });
+});
+
+/**
  * The sidebar shows what Create will send, the description's commands
  * included, and a pick there takes the lines it overrides out of the
  * description (T-865).

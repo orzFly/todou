@@ -1,3 +1,4 @@
+import { Toolbar } from "@orz/ui/components/toolbar";
 import { fireEvent, render, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { StagedFileUploadButton } from "../src/components/issue/staged-files.tsx";
@@ -41,6 +42,35 @@ describe("StagedFileUploadButton", () => {
       within(labeled.container).getByRole("button", { name: "Attach files" })
         .textContent,
     ).toBe("Attach files");
+  });
+
+  // A toolbar hides the words only of a command whose words are its
+  // ToolbarLabel; bare text would hold the row at full width (T-882).
+  it("is a toolbar command, its words a label the bar may hide", () => {
+    const click = vi
+      .spyOn(HTMLInputElement.prototype, "click")
+      .mockImplementation(() => {});
+    try {
+      const { container } = render(
+        <Toolbar aria-label="Description tools">
+          <StagedFileUploadButton onFiles={() => {}} label="Attach files" />
+        </Toolbar>,
+      );
+      const toolbar = within(container).getByRole("toolbar", {
+        name: "Description tools",
+      });
+      const button = within(toolbar).getByRole("button", {
+        name: "Attach files",
+      });
+      expect(button.dataset.slot).toBe("toolbar-button");
+      expect(
+        button.querySelector('[data-slot="toolbar-label"]')?.textContent,
+      ).toBe("Attach files");
+      fireEvent.click(button);
+      expect(click).toHaveBeenCalledTimes(1);
+    } finally {
+      click.mockRestore();
+    }
   });
 
   it("disables the button while an upload is in flight", () => {

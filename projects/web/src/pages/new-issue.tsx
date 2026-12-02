@@ -4,6 +4,7 @@ import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
 import { Input } from "@orz/ui/components/input";
 import { Label } from "@orz/ui/components/label";
+import { Toolbar } from "@orz/ui/components/toolbar";
 import { useDirtySource } from "@orz/ui/lib/unsaved-guard";
 import { EditorShortcutsHelp } from "@orz/ui-codemirror/components/editor-shortcuts-help";
 import { revealBrokenCommands } from "@orz/ui-codemirror/extensions/slash-commands";
@@ -658,15 +659,22 @@ function NewIssueForm({
         </aside>
       )}
 
-      <div className="flex justify-end gap-2 self-start lg:col-start-1 lg:row-start-2">
-        <div className="mr-auto flex items-center gap-1">
+      <div className="flex gap-2 self-start lg:col-start-1 lg:row-start-2">
+        {/* A toolbar, so that short of room Attach files gives up its words,
+            then goes into the ⋯, rather than pushing the page wider (T-882). */}
+        <Toolbar
+          size="sm"
+          pane={false}
+          aria-label="Description tools"
+          className="flex-1 gap-1 p-0"
+        >
           <StagedFileUploadButton
             onFiles={staging.stage}
             disabled={submitting}
             label="Attach files"
           />
           {!plain && <EditorShortcutsHelp />}
-        </div>
+        </Toolbar>
         <Button
           type="button"
           variant="ghost"

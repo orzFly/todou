@@ -1,5 +1,10 @@
 import { Button } from "@orz/ui/components/button";
 import {
+  ToolbarButton,
+  ToolbarLabel,
+  useToolbar,
+} from "@orz/ui/components/toolbar";
+import {
   type StagedFile as OrzStagedFile,
   type StagedFiles as OrzStagedFiles,
   type StagedUpload,
@@ -153,11 +158,18 @@ export function StagedFileUploadButton({
 }: {
   onFiles: (files: FileList) => void;
   disabled?: boolean;
-  /** Visible text next to the paperclip; icon-only when omitted. */
+  /**
+   * Visible text next to the paperclip; icon-only when omitted. In a
+   * `Toolbar` the text hides when the bar runs short of room.
+   */
   label?: string;
   className?: string;
 }) {
   const fileInput = useRef<HTMLInputElement>(null);
+  const toolbar = useToolbar();
+  // The input stays on the bar while the button stands in a toolbar's ⋯,
+  // so the menu item reaches it too.
+  const pick = () => fileInput.current?.click();
   return (
     <>
       <input
@@ -171,19 +183,32 @@ export function StagedFileUploadButton({
           e.target.value = "";
         }}
       />
-      <Button
-        type="button"
-        variant="ghost"
-        size={label === undefined ? "icon-sm" : "sm"}
-        disabled={disabled}
-        aria-label="Attach files"
-        title={label === undefined ? "Attach files" : undefined}
-        className={className}
-        onClick={() => fileInput.current?.click()}
-      >
-        <PaperclipIcon />
-        {label}
-      </Button>
+      {toolbar === null ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size={label === undefined ? "icon-sm" : "sm"}
+          disabled={disabled}
+          aria-label="Attach files"
+          title={label === undefined ? "Attach files" : undefined}
+          className={className}
+          onClick={pick}
+        >
+          <PaperclipIcon />
+          {label}
+        </Button>
+      ) : (
+        <ToolbarButton
+          type="button"
+          disabled={disabled}
+          aria-label={label === undefined ? "Attach files" : undefined}
+          className={className}
+          onClick={pick}
+        >
+          <PaperclipIcon />
+          {label !== undefined && <ToolbarLabel>{label}</ToolbarLabel>}
+        </ToolbarButton>
+      )}
     </>
   );
 }
