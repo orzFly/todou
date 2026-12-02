@@ -228,7 +228,7 @@ describe("the comment box's draft, on the issue page", () => {
       expect(cmGetValue(composer)).toBe("half a thought and the rest"),
     );
     // A box holding a draft is open: its buttons are there unasked.
-    expect(composer.hasAttribute("data-collapsed")).toBe(false);
+    expect(box.closest("[data-collapsed]")).toBeNull();
   });
 
   it("is written while typing and gone once sent", async () => {

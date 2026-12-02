@@ -122,7 +122,6 @@ function fakeWatchers(path, number) {
 /** The composer and its popovers, read back from the rendered DOM. */
 function readState() {
   const editor = document.querySelector('[aria-label="Write a comment"]');
-  const root = editor.closest("form").parentElement;
   const open = [
     ...document.querySelectorAll('[data-slot="popover-content"]'),
   ].filter((node) => {
@@ -144,7 +143,9 @@ function readState() {
   return {
     onTop,
     open: open.length,
-    folded: root.hasAttribute("data-collapsed"),
+    // Asked of the editor's ancestors rather than of one fixed parent, which
+    // stopped being the composer's root when the box became a card (T-894).
+    folded: editor.closest("[data-collapsed]") !== null,
     help: open.some((node) => node.querySelector("table") !== null),
     watchers: open.some((node) => node.textContent.includes("Watching")),
     focusInEditor: editor.contains(active),
