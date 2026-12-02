@@ -1,3 +1,4 @@
+import { cn } from "@orz/ui";
 import { FileTree, FileTreeItem } from "@orz/ui/components/file-tree";
 import { TreeCount } from "@orz/ui/components/tree";
 import type { FileStatus } from "@orz/ui/lib/file-tree";
@@ -112,7 +113,11 @@ export function SpecFileTree({
   const folders = useMemo(() => foldersOf(paths), [paths]);
 
   return (
-    <nav aria-label="Files" className={className}>
+    // `pb-1`: orz draws each row's drop line 3px past the row even with no
+    // drag going, so the last row's reaches 3px under the tree, and the rail
+    // and the Files sheet, both scrollers, scrolled by that much with every
+    // file on screen (T-890). TODO: drop once orzui UI-432 keeps it inside.
+    <nav aria-label="Files" className={cn("pb-1", className)}>
       {loading ? (
         <FileTreeSkeleton rows={skeletonRows} />
       ) : (

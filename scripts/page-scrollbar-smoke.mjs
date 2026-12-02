@@ -5,7 +5,9 @@
  * whether the page scrolls or not, and whether a menu or a dialog has locked
  * scrolling or not: the centred column's left edge and the header's
  * right-hand cluster stay put, and a dialog's scrim still reaches the
- * window's right edge.
+ * window's right edge. The page's own scrollers scroll only what does not
+ * fit (T-890): the spec page's file rail, with every file on screen, scrolls
+ * neither way, and the issue page's details column never sideways.
  * Usage: node scripts/page-scrollbar-smoke.mjs [--keep] [--help]
  * Requires the same installed dependencies, Node 24+, flock and CHROMIUM
  * (default /usr/bin/chromium) as the other browser smokes. Unlike them it
@@ -33,9 +35,11 @@ dialog open (the long one scrolled down first). The main column's left edge
 and the header's right-hand cluster must match the long spec file at rest
 within 0.5px; while a menu or dialog is open, a fixed full-window box and
 the dialog's scrim must reach the window's right edge, and the header must
-not move vertically.
+not move vertically. The spec file rail, holding both files, must not
+scroll either way, and the issue page's details column must not scroll
+sideways.
 
-Then three fault runs each take away one part of the fix and must turn the
+Then five fault runs each take away one part of the fix and must turn the
 checks that part answers for red, so a pass is evidence the checks can fail.
 
 --keep  Retain isolated artifacts under .tmp/ after cleanup.
@@ -86,6 +90,16 @@ const FAULTS = {
     css: "html body[data-scroll-locked] { margin-right: 0 !important; }",
     samples: [REFERENCE, ...LOCKED],
     red: LOCKED.map((name) => `column-steady:${name}`),
+  },
+  "no-tree-room": {
+    css: 'nav[aria-label="Files"] { padding-bottom: 0 !important; }',
+    samples: [REFERENCE, "spec-short:idle"],
+    red: ["rail-fits:spec-long:idle", "rail-fits:spec-short:idle"],
+  },
+  "no-details-room": {
+    css: 'aside[aria-label="Details"] { margin-inline: 0 !important; padding-inline: 0 !important; }',
+    samples: [REFERENCE, "issue-long:idle"],
+    red: ["details-no-sideways:issue-long:idle"],
   },
 };
 
@@ -175,6 +189,15 @@ function measure() {
   probe.remove();
   const overlay = document.querySelector('[data-slot="dialog-overlay"]');
   const root = document.documentElement;
+  // How far a scroller scrolls each way, null where the page has none.
+  const spill = (el) =>
+    el && {
+      x: el.scrollWidth - el.clientWidth,
+      y: el.scrollHeight - el.clientHeight,
+    };
+  let rail = document.querySelector('nav[aria-label="Files"]');
+  while (rail && !["auto", "scroll"].includes(getComputedStyle(rail).overflowY))
+    rail = rail.parentElement;
   return {
     innerWidth,
     mainLeft: main.getBoundingClientRect().left,
@@ -185,6 +208,8 @@ function measure() {
     overlayRight: overlay ? overlay.getBoundingClientRect().right : null,
     scrolls: root.scrollHeight > innerHeight,
     scrollbar: innerWidth - root.clientWidth,
+    rail: spill(rail),
+    details: spill(document.querySelector('aside[aria-label="Details"]')),
   };
 }
 
@@ -345,6 +370,14 @@ function coverage(results) {
     if (results[name] && !results[name].after.locked)
       failures.push({ name: "lock-not-observed", detail: name });
   }
+  for (const [name, part] of [
+    ["spec-short:idle", "rail"],
+    ["spec-long:idle", "rail"],
+    ["issue-long:idle", "details"],
+  ]) {
+    if (at(name) && !at(name)[part])
+      failures.push({ name: `${part}-not-found`, detail: name });
+  }
   return failures;
 }
 
@@ -365,6 +398,18 @@ function checks(results) {
       ok: near(after.clusterRight, ref.clusterRight),
       detail: { clusterRight: after.clusterRight, expected: ref.clusterRight },
     });
+    if (state === "idle" && before.rail)
+      out.push({
+        name: `rail-fits:${name}`,
+        ok: before.rail.x <= 0 && before.rail.y <= 0,
+        detail: before.rail,
+      });
+    if (state === "idle" && before.details)
+      out.push({
+        name: `details-no-sideways:${name}`,
+        ok: before.details.x <= 0,
+        detail: before.details,
+      });
     if (state === "idle") continue;
     out.push({
       name: `scrim-full-width:${name}`,

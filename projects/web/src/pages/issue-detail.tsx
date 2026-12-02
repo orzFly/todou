@@ -450,7 +450,10 @@ function DetailsColumn({ children }: { children: ReactNode }) {
       <aside
         aria-label="Details"
         data-header-follow=""
-        className="sticky min-w-0 self-start overflow-y-auto"
+        className={cn(
+          "sticky min-w-0 self-start overflow-y-auto",
+          DETAILS_COLUMN_ROOM,
+        )}
         style={{
           top: belowHeader(top),
           // The column ends where the grid does, `SHELL_FOOT` above the end
@@ -1085,6 +1088,15 @@ const SIDEBAR_GAP = 16;
  * so it is that much shorter than the room under the header.
  */
 const SHELL_FOOT = "4rem";
+
+/**
+ * Room at the column's sides for what its sections draw past their text: a
+ * `FieldValue` reaches 8px out, and its focus ring 4px beyond that. The
+ * column scrolls, which clips on both axes, so with no room the reach was a
+ * sideways scrollbar and the ring was cut off (T-890). The negative margin
+ * keeps the text on the grid's 240px.
+ */
+const DETAILS_COLUMN_ROOM = "-mx-3 px-3";
 
 /**
  * The people on a card, inside the field that opens their picker: chips
