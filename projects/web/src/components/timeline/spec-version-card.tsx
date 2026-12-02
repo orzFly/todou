@@ -127,7 +127,11 @@ function SpecVersionCardBody({
   ];
 
   return (
-    <Card className="mt-1 mb-2 gap-0 py-0">
+    // The same orz Card a comment is, so the indent and the narrower width
+    // are what mark it as its push's attachment rather than another comment
+    // (T-887). The indent is where the event's actor starts: the row's pl-1
+    // and 14px icon, then gap-2 from sm up, and below sm a 13px space.
+    <Card className="mt-1 mb-2 ml-6.5 max-w-xl gap-0 py-0 max-sm:ml-5.5">
       <CardHeader
         className={cn(
           "flex-nowrap gap-2 py-1 pr-1.5 pl-2 text-ui",

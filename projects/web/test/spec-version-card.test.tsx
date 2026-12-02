@@ -251,6 +251,20 @@ describe("SpecVersionCard", () => {
     expect(pill.parentElement?.classList).toContain("flex-wrap");
   });
 
+  // Same stand-in: the card is a comment's orz Card, and only its indent and
+  // width keep it from reading as one more comment (T-887).
+  it("hangs indented under its event, narrower than a comment", async () => {
+    stubFetch();
+    const view = renderWithProviders(
+      <SpecVersionCard slug="p" issueNumber={1} payload={PAYLOAD} />,
+    );
+    const card = (await view.findByText("Spec v2")).closest(
+      "[data-slot='card']",
+    );
+    expect(card?.classList).toContain("ml-6.5");
+    expect(card?.classList).toContain("max-w-xl");
+  });
+
   it("collapses to the header line and back", async () => {
     stubFetch();
     const view = renderWithProviders(
