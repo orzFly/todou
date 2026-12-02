@@ -293,7 +293,9 @@ function SpecVersionCardBody({
       )}
 
       {expanded && anchoredHere.length > 0 && (
-        <div className="flex items-center gap-2 border-t bg-muted/30 px-2.5 py-1 text-ui-sm text-muted-foreground">
+        // On a phone the two do not fit side by side (T-885): the row breaks
+        // between them, because a pill broken across lines is an ellipse.
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t bg-muted/30 px-2.5 py-1 text-ui-sm text-muted-foreground">
           <Link
             to="/projects/$slug/issues/$number/spec"
             params={params}
@@ -305,7 +307,7 @@ function SpecVersionCardBody({
             {anchoredHere.length === 1 ? "" : "s"} anchored at v{version}
           </Link>
           {outdatedHere.length > 0 && (
-            <span className="rounded-full border px-1.5">
+            <span className="rounded-full border px-1.5 whitespace-nowrap">
               {outdatedHere.length} outdated by later pushes
             </span>
           )}

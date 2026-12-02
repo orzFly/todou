@@ -239,6 +239,18 @@ describe("SpecVersionCard", () => {
     expect(view.getByText(/1 outdated by later pushes/)).toBeTruthy();
   });
 
+  // happy-dom lays nothing out, so the classes stand in for the wrap itself:
+  // at 390px the two parts do not fit on one line (T-885).
+  it("breaks the annotation footer between its parts, never inside the pill", async () => {
+    stubFetch();
+    const view = renderWithProviders(
+      <SpecVersionCard slug="p" issueNumber={1} payload={PAYLOAD} />,
+    );
+    const pill = await view.findByText(/1 outdated by later pushes/);
+    expect(pill.classList).toContain("whitespace-nowrap");
+    expect(pill.parentElement?.classList).toContain("flex-wrap");
+  });
+
   it("collapses to the header line and back", async () => {
     stubFetch();
     const view = renderWithProviders(
