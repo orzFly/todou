@@ -1,6 +1,7 @@
 import { cn } from "@orz/ui";
 import { AvatarGroup } from "@orz/ui/components/avatar";
 import { Button } from "@orz/ui/components/button";
+import { Card, CardContent, CardHeader } from "@orz/ui/components/card";
 import { Frame } from "@orz/ui/components/frame";
 import { Input } from "@orz/ui/components/input";
 import { Pane } from "@orz/ui/components/pane";
@@ -94,8 +95,8 @@ import { useIssuePatch } from "@/components/issue/use-issue-patch.ts";
 import { AgentContextBadge } from "@/components/shared/agent-badge.tsx";
 import {
   COMMENT_BODY,
+  COMMENT_CARD_HEADER,
   COMMENT_HEADER_ACTION,
-  COMMENT_HEADER_ROW,
   CommentHeaderIdentity,
   CommentHeaderLine,
   CommentHeaderMeta,
@@ -801,19 +802,14 @@ export function BodyBlock({
   }
 
   return (
-    <Frame asChild>
-      <article>
+    <article>
+      <Card>
         {/* The comment header, to the class: this block is the first entry on
           the card and drifting from the ones under it made the description
           look like a different kind of thing. Everything that decides the
           shape comes from comment-header-meta.tsx, so the two can only move
           together. */}
-        <div
-          className={cn(
-            "flex flex-wrap items-baseline gap-2 border-b bg-muted/40 px-3 py-1.5 text-ui",
-            COMMENT_HEADER_ROW,
-          )}
-        >
+        <CardHeader className={COMMENT_CARD_HEADER}>
           <CommentHeaderLine>
             <CommentHeaderIdentity>
               <UserChip user={issue.author} />
@@ -889,8 +885,8 @@ export function BodyBlock({
               }
             />
           </div>
-        </div>
-        <div className={COMMENT_BODY}>
+        </CardHeader>
+        <CardContent className={COMMENT_BODY}>
           {editing ? (
             <div className="space-y-2">
               <MarkdownEditor
@@ -948,10 +944,10 @@ export function BodyBlock({
               </MarkdownView>
             </div>
           )}
-        </div>
+        </CardContent>
         {discard.dialog}
-      </article>
-    </Frame>
+      </Card>
+    </article>
   );
 }
 

@@ -6,13 +6,15 @@ import {
   CardHeader,
   ModuleGrid,
 } from "@orz/ui/components/card";
-import { Frame } from "@orz/ui/components/frame";
 import { List, ListItem } from "@orz/ui/components/list";
 import { Separator } from "@orz/ui/components/separator";
 import { Skeleton } from "@orz/ui/components/skeleton";
 import { useMatches } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { COMMENT_HEADER_ROW } from "@/components/shared/comment-header-meta.tsx";
+import {
+  COMMENT_BODY,
+  COMMENT_CARD_HEADER,
+} from "@/components/shared/comment-header-meta.tsx";
 import { GroupHeader } from "@/components/shared/group-header.tsx";
 
 /** Which shape the shell draws in `<main>` while a route's data is in flight. */
@@ -310,30 +312,26 @@ const COMMENT_LINES = ["w-11/12", "w-4/5", "w-3/5"];
 
 /**
  * A comment as the timeline draws it — the description is drawn the same
- * way: in orz's `Frame`, as both of them are. The header is the real header's
- * class list, the one `COMMENT_HEADER_ROW` included, so the three can only
- * change together; inside it the `h-6` is the height of the header's action
- * buttons, which are what make the real row 37px with its border (measured
- * 2026-11-30, 1280px).
+ * way: in orz's `Card`, as both of them are. The header is the real header's
+ * `CardHeader` and class list, so the three can only change together; inside
+ * it the `h-6` is the height of the header's action buttons, which are what
+ * make the real row 37px with its border (measured 2026-11-30, 1280px).
  */
 export function CommentSkeleton({ lines = 2 }: { lines?: number }) {
   return (
-    <Frame aria-hidden data-testid="comment-skeleton">
-      <div
-        className={cn(
-          "flex flex-wrap items-baseline gap-2 border-b bg-muted/40 px-3 py-1.5 text-ui",
-          COMMENT_HEADER_ROW,
-        )}
+    <Card aria-hidden data-testid="comment-skeleton">
+      <CardHeader
+        className={COMMENT_CARD_HEADER}
         data-testid="comment-skeleton-header"
       >
         <div className="flex h-6 min-w-0 grow items-center gap-2">
           <Skeleton className="h-5 w-28 min-w-0 shrink" />
           <Skeleton className="ms-auto h-4 w-20 shrink-0" />
         </div>
-      </div>
-      {/* The body's padding, and a markdown paragraph's line: 14px type on a
-          22.4px line (measured 2026-11-30). */}
-      <div className="px-3 py-2 max-md:px-2">
+      </CardHeader>
+      {/* A markdown paragraph's line: 14px type on a 22.4px line (measured
+          2026-11-30). */}
+      <CardContent className={COMMENT_BODY}>
         {COMMENT_LINES.slice(0, lines).map((width) => (
           <div
             key={width}
@@ -343,8 +341,8 @@ export function CommentSkeleton({ lines = 2 }: { lines?: number }) {
             <Skeleton className={cn("h-3.5", width)} />
           </div>
         ))}
-      </div>
-    </Frame>
+      </CardContent>
+    </Card>
   );
 }
 

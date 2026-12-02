@@ -1,8 +1,8 @@
 import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
+import { Card, CardContent, CardHeader } from "@orz/ui/components/card";
 import { ConfirmDialog } from "@orz/ui/components/confirm-dialog";
 import { DropdownMenuItem } from "@orz/ui/components/dropdown-menu";
-import { Frame } from "@orz/ui/components/frame";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { MemberRole, TimelineComment } from "@todou/shared";
 import { can, isAction, isHidden } from "@todou/shared";
@@ -23,8 +23,8 @@ import {
 import { AgentContextBadge } from "@/components/shared/agent-badge.tsx";
 import {
   COMMENT_BODY,
+  COMMENT_CARD_HEADER,
   COMMENT_HEADER_ACTION,
-  COMMENT_HEADER_ROW,
   COMMENT_SURFACE,
   CommentHeaderIdentity,
   CommentHeaderLine,
@@ -296,21 +296,15 @@ function PlainCommentItem({
   }
 
   return (
-    <Frame
-      asChild
+    <article
       // Anchor target for #comment-<id> permalinks; pending comments have
       // no server id yet, so they never claim an anchor.
       id={pending ? undefined : commentAnchor(comment.id)}
       className={cn(COMMENT_SURFACE, pending && "opacity-60")}
       data-comment-id={comment.id}
     >
-      <article>
-        <div
-          className={cn(
-            "flex flex-wrap items-baseline gap-2 border-b bg-muted/40 px-3 py-1.5 text-ui",
-            COMMENT_HEADER_ROW,
-          )}
-        >
+      <Card>
+        <CardHeader className={COMMENT_CARD_HEADER}>
           <CommentHeaderLine>
             <CommentHeaderIdentity>
               <UserChip user={comment.author} />
@@ -447,8 +441,8 @@ function PlainCommentItem({
               </EntryActionsMenu>
             </div>
           )}
-        </div>
-        <div className={COMMENT_BODY}>
+        </CardHeader>
+        <CardContent className={COMMENT_BODY}>
           {/* Spec anchors render ABOVE the body: they are the context the
             comment is about (GitHub review-comment layout, T-23). */}
           {!pending && comment.component?.type === "spec_comment" && (
@@ -524,7 +518,7 @@ function PlainCommentItem({
               component={comment.component}
             />
           )}
-        </div>
+        </CardContent>
         <ConfirmDialog
           open={confirmingDelete}
           onOpenChange={(next) => {
@@ -570,7 +564,7 @@ function PlainCommentItem({
           }
         />
         {discard.dialog}
-      </article>
-    </Frame>
+      </Card>
+    </article>
   );
 }
