@@ -32,6 +32,7 @@ import { faceOption, faceOptionClass } from "@/lib/editor/face-completion.tsx";
 import {
   issueIconOption,
   issueOptionClass,
+  issueRefColumn,
   issueRowTheme,
   issueStatusOption,
   withIssue,
@@ -298,6 +299,7 @@ export function editorCompletion(
       ],
     }),
     issueRowTheme,
+    issueRefColumn,
   ];
 }
 

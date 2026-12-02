@@ -1,4 +1,4 @@
-import { completionStatus } from "@codemirror/autocomplete";
+import { closeCompletion, completionStatus } from "@codemirror/autocomplete";
 import { QueryClient } from "@tanstack/react-query";
 import { act, render, waitFor } from "@testing-library/react";
 import type {
@@ -75,7 +75,9 @@ const item = (
 
 const UNTITLED = item(2, "", "Only a body");
 
-function seededClient(): QueryClient {
+function seededClient(
+  items: IssueListItem[] = [item(1, "First"), UNTITLED],
+): QueryClient {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -86,7 +88,7 @@ function seededClient(): QueryClient {
   const directory: ReferenceDirectory = { entries: [], contested: [] };
   client.setQueryData(referenceConfigQuery("todou").queryKey, config);
   client.setQueryData(issueCompletionQuery("todou").queryKey, {
-    items: [item(1, "First"), UNTITLED],
+    items,
     next_cursor: null,
   } satisfies IssueListPage);
   client.setQueryData(referenceDirectoryQuery.queryKey, directory);
@@ -102,8 +104,8 @@ function seededClient(): QueryClient {
   return client;
 }
 
-async function openPanel(): Promise<HTMLLIElement[]> {
-  const client = seededClient();
+async function openPanel(items?: IssueListItem[]): Promise<HTMLLIElement[]> {
+  const client = seededClient(items);
   const view = render(
     <MarkdownEditor
       ariaLabel="Body"
@@ -169,5 +171,23 @@ describe("a card's row in the editor's panel (T-747)", () => {
     expect(untitled?.querySelector(".cm-completionDetail")?.textContent).toBe(
       issueTitleText(UNTITLED),
     );
+  });
+
+  it("gives every card's ref the longest one's width while the panel is open (T-879)", async () => {
+    const rows = await openPanel([item(12, "Twelve"), item(9, "Nine")]);
+    expect(
+      rows.map((row) => row.querySelector(".cm-completionLabel")?.textContent),
+    ).toEqual(["#12", "#9"]);
+    // The rows inherit the column from the editor the panel sits inside.
+    const editor = rows[0]?.closest<HTMLElement>(".cm-editor");
+    const column = () =>
+      editor?.style.getPropertyValue("--completion-ref-column");
+    expect(column()).toBe("3ch");
+    const view = cmView(document.body);
+    act(() => {
+      closeCompletion(view);
+    });
+    expect(completionStatus(view.state)).toBeNull();
+    expect(column()).toBe("");
   });
 });

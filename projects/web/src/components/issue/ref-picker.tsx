@@ -6,7 +6,10 @@ import { type ReactElement, type ReactNode, useRef, useState } from "react";
 import { projectsQuery } from "@/api/queries.ts";
 import { useRefCandidates } from "@/api/ref-candidates.ts";
 import { StatusPill } from "@/components/issue/status-pill.tsx";
-import { ISSUE_REF_FACE } from "@/components/shared/issue-ref.tsx";
+import {
+  ISSUE_REF_FACE,
+  refColumnWidth,
+} from "@/components/shared/issue-ref.tsx";
 import { IssueTitle } from "@/components/shared/issue-title.tsx";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
 import { ProjectRow } from "@/components/shared/project-row.tsx";
@@ -106,6 +109,11 @@ export function RefPicker({
     { id: "open", rows: rest(candidates.open) },
     { id: "closed", label: "Closed", rows: rest(candidates.closed) },
   ];
+  const refColumn = refColumnWidth(
+    sections.flatMap((section) =>
+      section.rows.flatMap((row) => (row.kind === "issue" ? [row.ref] : [])),
+    ),
+  );
 
   const choose = async (row: PickerRow) => {
     if (pending || picking.current) return;
@@ -168,6 +176,7 @@ export function RefPicker({
           <>
             <span
               className={cn(ISSUE_REF_FACE, "shrink-0 text-muted-foreground")}
+              style={{ minWidth: refColumn }}
             >
               {row.ref}
             </span>

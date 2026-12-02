@@ -1,4 +1,4 @@
-import type { Completion } from "@codemirror/autocomplete";
+import { type Completion, currentCompletions } from "@codemirror/autocomplete";
 import { EditorView } from "@codemirror/view";
 import {
   completionRowClass,
@@ -7,6 +7,7 @@ import {
 import { displayTitle, type IssueListItem, type Status } from "@todou/shared";
 import { StatusPill } from "@/components/issue/status-pill.tsx";
 import { IssueStatusIcon } from "@/components/shared/issue-link.tsx";
+import { refColumnWidth } from "@/components/shared/issue-ref.tsx";
 
 type CompletedIssue = {
   status: Pick<Status, "name" | "color" | "category">;
@@ -67,13 +68,32 @@ export function issueStatusOption() {
   });
 }
 
+const REF_COLUMN = "--completion-ref-column";
+
 /**
- * Only colours. Height, padding and where the parts stand come from orz, and
- * `label-status-rendering.test.ts` fails on anything else declared here.
+ * The longest card ref the open panel lists, for every card row's ref to
+ * take (T-879). Set on the editor, which the panel is inside, because only
+ * the whole list knows its longest ref and CodeMirror gives a row a class,
+ * never a style.
+ */
+export const issueRefColumn = EditorView.editorAttributes.of((view) => {
+  const column = refColumnWidth(
+    currentCompletions(view.state).flatMap((completion) =>
+      issues.has(completion) ? [completion.label] : [],
+    ),
+  );
+  return column === undefined ? null : { style: `${REF_COLUMN}: ${column}` };
+});
+
+/**
+ * Colours, and the ref column. Height, padding and where the parts stand
+ * come from orz, and `label-status-rendering.test.ts` fails on anything else
+ * declared here.
  */
 export const issueRowTheme = EditorView.theme({
   ".cm-completion-issue .cm-completionLabel": {
     color: "var(--muted-foreground)",
+    minWidth: `var(${REF_COLUMN}, auto)`,
   },
   ".cm-completion-issue .cm-completionDetail": {
     color: "inherit",

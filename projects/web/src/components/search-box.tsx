@@ -45,6 +45,7 @@ import { hasQualifier, searchFacetsQuery } from "@/api/search.ts";
 import { LabelChip } from "@/components/issue/label-chip.tsx";
 import { StatusPill } from "@/components/issue/status-pill.tsx";
 import { JumpRowBody } from "@/components/search/jump-row.tsx";
+import { refColumnWidth } from "@/components/shared/issue-ref.tsx";
 import { IssueTitle } from "@/components/shared/issue-title.tsx";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
@@ -525,6 +526,10 @@ export function SearchBox({
     option.onClick();
   };
 
+  // The peeked cards are the only rows that list several cards at once: a
+  // query names one card at most, and a peek is shown only when it names none.
+  const peekColumn = refColumnWidth(peek.map((row) => row.spelled));
+
   const jumpSource: RowSource<BoxRow> = {
     id: "jump",
     matched: true,
@@ -589,6 +594,7 @@ export function SearchBox({
               // `accel/1` and `ACC-1` are both this row's token.
               identity={null}
               refClassName="text-muted-foreground"
+              refColumn={peekColumn}
               text={<IssueTitle item={row.item} />}
               trailing={
                 <span className={IN_ROW}>

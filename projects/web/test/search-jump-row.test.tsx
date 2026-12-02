@@ -161,6 +161,32 @@ describe("a search row that leads with a ref token", () => {
     const { container } = renderRow(200);
     expect(parts(container)[1].className).toContain("truncate");
   });
+
+  it("takes its list's ref column, never wider than the room it has (T-879)", () => {
+    const column = (width: number | null) => {
+      if (width !== null) installGeometry(width);
+      const { container, unmount } = render(
+        <div>
+          <JumpRowBody
+            icon={<span />}
+            spelled="mirror/9"
+            identity={null}
+            refColumn="9ch"
+            text="A peeked card"
+          />
+        </div>,
+      );
+      const found = token(container).style.minWidth;
+      unmount();
+      vi.restoreAllMocks();
+      return found;
+    };
+    // No geometry to read: the column as it was given.
+    expect(column(null)).toBe("9ch");
+    // The doubles give the token the whole 100px box, the title being the
+    // only other part and the gap unstyled here.
+    expect(column(100)).toBe("min(9ch, 100px)");
+  });
 });
 
 describe("a row that points at a comment (T-869)", () => {

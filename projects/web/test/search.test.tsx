@@ -2052,6 +2052,37 @@ describe("SearchBox · qualifier completion", () => {
     expect(optionsOf(utils.container).length).toBeLessThanOrEqual(11);
   });
 
+  it("gives every peeked card's ref the longest one's width (T-879)", async () => {
+    const client = seedPools(seedBox());
+    client.setQueryData(
+      recentOpenIssuesQuery("mirror", PROJECT_PEEK).queryKey,
+      {
+        items: [refItem(10, "卡 10"), refItem(9, "卡 9")],
+        next_cursor: null,
+      },
+    );
+    const utils = renderBox(client);
+    await typeInto(utils, "mirror/");
+    await waitFor(() =>
+      expect(rowTexts(utils.container).join("\n")).toContain("卡 9"),
+    );
+    const tokens = optionsOf(utils.container)
+      .slice(0, 3)
+      .map((row) => row.querySelector<HTMLElement>("[data-jump-part]"));
+    expect(tokens.map((token) => token?.textContent)).toEqual([
+      "mirror/",
+      "mirror/10",
+      "mirror/9",
+    ]);
+    // `mirror/10` is nine characters. The home row names a project, not a
+    // card, and keeps its own width.
+    expect(tokens.map((token) => token?.style.minWidth)).toEqual([
+      "",
+      "9ch",
+      "9ch",
+    ]);
+  });
+
   it("searches, rather than jumping, when the query is more than a name", async () => {
     const utils = renderBox(seedPeek(seedPools(seedBox())));
     await typeInto(utils, "M- 部署");

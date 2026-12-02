@@ -16,7 +16,7 @@ type Elision = {
   clipped: boolean;
 };
 
-type Layout = { segments: Elision[]; wrap: boolean };
+type Layout = { segments: Elision[]; wrap: boolean; available: number };
 
 /**
  * Where the icon sits on a row that has a byline under it: one line tall and
@@ -91,6 +91,7 @@ export function JumpRowBody({
   spelled,
   identity,
   refClassName,
+  refColumn,
   lead,
   text,
   textClassName,
@@ -104,6 +105,13 @@ export function JumpRowBody({
   /** The card it names, where one is known; `null` elides the token whole. */
   identity: RefIdentity | null;
   refClassName?: string;
+  /**
+   * The width every ref in this row's list takes, from `refColumnWidth`, so
+   * the titles line up (T-879). Never more than the room the token has: a
+   * column wider than that would push the row out of its panel, which is
+   * what the elision exists to prevent.
+   */
+  refColumn?: string;
   /**
    * One unshrinkable element between the token and the text — the project
    * icon. Its measured width comes off the budget, so it has to be a single
@@ -161,6 +169,7 @@ export function JumpRowBody({
       const allocation = allocateCommentRef(available, fixed, metrics);
       const next: Layout = {
         wrap: allocation.wrap,
+        available,
         segments: metrics.map((metric, index) => {
           const width = allocation.widths[index];
           const three = !allocation.wrap && metric.threeWidth <= width;
@@ -228,6 +237,16 @@ export function JumpRowBody({
           wrap ? "wrap-anywhere" : "whitespace-nowrap",
           refClassName,
         )}
+        style={
+          refColumn === undefined
+            ? undefined
+            : {
+                minWidth:
+                  layout === null
+                    ? refColumn
+                    : `min(${refColumn}, ${layout.available}px)`,
+              }
+        }
       >
         {elided
           ? parts.map((part, at) =>

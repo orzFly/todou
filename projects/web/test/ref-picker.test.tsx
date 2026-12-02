@@ -232,6 +232,32 @@ describe("block reference picker", () => {
     expect(within(list).getByRole("group", { name: "Closed" })).toBeTruthy();
   });
 
+  it("gives every card's ref the longest one's width, across both groups (T-879)", async () => {
+    const queryClient = client();
+    const found = page([
+      item(9, "Sidebar open"),
+      item(123, "Sidebar closed", "closed"),
+    ]);
+    queryClient.setQueryData(issueCompletionQuery("p").queryKey, found);
+    queryClient.setQueryData(
+      issueCompletionSearchQuery("p", "sidebar").queryKey,
+      found,
+    );
+    const { input } = await openPicker({ queryClient });
+    fireEvent.change(input, { target: { value: "sidebar" } });
+    const list = await screen.findByRole("listbox", {
+      name: "Issue references",
+    });
+    await waitFor(() =>
+      expect(within(list).getAllByRole("option")).toHaveLength(2),
+    );
+    const refs = within(list)
+      .getAllByRole("option")
+      .map((option) => option.querySelector<HTMLElement>(".font-mono"));
+    expect(refs.map((ref) => ref?.textContent)).toEqual(["T-9", "T-123"]);
+    expect(refs.map((ref) => ref?.style.minWidth)).toEqual(["5ch", "5ch"]);
+  });
+
   it("puts an exact numeric match before longer prefixes", async () => {
     const queryClient = client();
     queryClient.setQueryData(

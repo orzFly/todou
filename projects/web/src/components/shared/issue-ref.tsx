@@ -9,6 +9,18 @@ import { useRefPrefix } from "@/api/references.ts";
  */
 export const ISSUE_REF_FACE = "font-mono text-ui-sm";
 
+/**
+ * A `min-width` for each ref in a list of cards: the longest ref's, so every
+ * title starts on one line rather than a character further along for every
+ * extra digit (T-879). The face is monospaced, so the longest ref is the one
+ * with the most characters and `ch` measures it without reading layout.
+ */
+export function refColumnWidth(refs: Iterable<string>): string | undefined {
+  let widest = 0;
+  for (const ref of refs) widest = Math.max(widest, Array.from(ref).length);
+  return widest === 0 ? undefined : `${widest}ch`;
+}
+
 export function IssueRef({
   slug,
   number,

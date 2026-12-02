@@ -714,8 +714,11 @@ describe("one status picker, one row height (T-739)", () => {
       join(SRC, "lib/editor/issue-completion.tsx"),
       "utf8",
     );
+    // The one width is the ref column every card row shares (T-879): it
+    // moves where the title starts and nothing about the row's height.
     expect(issueRowThemeProperties(source)).toEqual([
       "color",
+      "minWidth",
       "color",
       "color",
     ]);
