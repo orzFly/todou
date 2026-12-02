@@ -66,9 +66,12 @@ describe("a picker menu's width (T-750)", () => {
       expect(el).not.toBeNull();
       return el as Element;
     });
-    const own = widthClasses(content).filter((c) => /^w-\d+$/.test(c));
+    // orz opens FilterMenu at its trigger's width when that is wider than
+    // the floor (UI-350); the floor is the part a picker copies.
+    const own = widthClasses(content).filter((c) => c.startsWith("w-"));
     expect(own).toHaveLength(1);
-    const steps = (own[0] as string).slice("w-".length);
+    const steps = /--spacing\((\d+)\)/.exec(own[0] as string)?.[1];
+    expect(steps).toBeDefined();
     expect(PICKER_MENU_WIDTH).toContain(`min-w-[min(--spacing(${steps}),`);
   });
 

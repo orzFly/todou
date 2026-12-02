@@ -676,7 +676,7 @@ const cases: ProjectCase[] = [
         target: { value: "regression" },
       });
       fireEvent.click(
-        view.getByRole("button", { name: "Color of regression" }),
+        view.getByRole("button", { name: "Color of regression: #ef4444" }),
       );
       fireEvent.click(await view.findByRole("button", { name: "#22c55e" }));
       fireEvent.click(view.getByRole("button", { name: "Save" }));

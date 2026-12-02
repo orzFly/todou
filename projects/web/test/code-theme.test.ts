@@ -60,7 +60,12 @@ describe("useSyntaxTheme under todou's theme store", () => {
 
   it("follows the store's pick, also when it changes", () => {
     const { store, result, rerender } = renderSyntax();
-    expect(result.current).toBe(PIERRE_THEME);
+    // The default theme's light side brings its own syntax theme; its dark
+    // side has none and keeps pierre's.
+    expect(result.current).toEqual({
+      light: "orz-default-light",
+      dark: PIERRE_THEME.dark,
+    });
     act(() => store.setPref({ ui: { theme: "nord", mode: "dark" } }));
     rerender();
     expect(result.current).toEqual({ light: "nord", dark: "nord" });
