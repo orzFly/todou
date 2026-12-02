@@ -185,10 +185,10 @@ export async function probeSplitHeader(options = {}) {
         ? "hover-card"
         : row.closest(".border-y.bg-background.px-3.py-2")
           ? "diff-annotation"
-          : row.closest(".space-y-2.rounded-lg.border.px-4.py-3")
-            ? "unplaced-comment"
-            : row.closest(".rounded-md.border.p-2")
-              ? "spec-annotation-bubble"
+          : row.closest("[data-slot='popover-content']")
+            ? "spec-annotation-bubble"
+            : row.closest("[data-slot='card-content']")
+              ? "unplaced-comment"
               : null);
     if (base === null) continue;
     const nth = (seen.get(base) ?? 0) + 1;

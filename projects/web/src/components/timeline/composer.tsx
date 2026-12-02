@@ -2,6 +2,7 @@ import type { EditorView } from "@codemirror/view";
 import { summarizeCommands } from "@orz/query";
 import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
+import { Card, CardContent, CardFooter } from "@orz/ui/components/card";
 import { Frame } from "@orz/ui/components/frame";
 import { useDirtySource } from "@orz/ui/lib/unsaved-guard";
 import { EditorShortcutsHelp } from "@orz/ui-codemirror/components/editor-shortcuts-help";
@@ -832,176 +833,192 @@ export function Composer({
   return (
     <div
       ref={root}
-      className="space-y-2"
       // The dock in `issue-detail.tsx` styles itself off this.
       data-collapsed={expanded ? undefined : ""}
     >
-      {failed.map((entry) => (
-        <Frame
-          key={entry.key}
-          inset
-          className="flex items-center justify-between gap-2 px-3 py-1.5 text-ui"
-        >
-          <span className="truncate text-destructive">
-            Couldn't send: {entry.comment.body}
-          </span>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => onRetry(entry.key)}
-          >
-            Retry
-          </Button>
-        </Frame>
-      ))}
-      <StagedFileTray
-        staged={staging.staged}
-        onRemove={staging.remove}
-        disabled={uploading}
-      />
-      <CommandErrors broken={verdict.shown} />
-      {action !== null && me.data !== undefined && (
-        <Frame
-          inset
-          role="status"
-          aria-label="action preview"
-          className="flex flex-wrap items-baseline gap-x-2 px-3 py-1.5 text-ui"
-        >
-          <UserChip user={me.data} nameClassName="font-medium" link={false} />
-          <span className="min-w-0 wrap-anywhere">{action}</span>
-        </Frame>
-      )}
-      {preview !== null && preview.selection.pick.length > 0 && (
-        <Frame
-          inset
-          role="status"
-          className="px-3 py-1.5 text-ui text-muted-foreground"
-        >
-          <p className="font-medium text-foreground">{preview.headline}</p>
-          {preview.kept.map((entry) => (
-            <p key={entry.id} className="mt-0.5">
-              <span className="font-mono">#comment-{entry.id}</span>{" "}
-              {entry.reason}
-            </p>
+      {/* A reply box on the page's ground is a card (orz's Surfaces, T-883).
+        What it reports about the draft sits inside it, over the editor, and
+        outside the form: their buttons take no `type`, and in a form they
+        would submit it. */}
+      <Card className="gap-0 py-0">
+        <CardContent className="space-y-2 p-2 pb-0 empty:hidden">
+          {failed.map((entry) => (
+            <Frame
+              key={entry.key}
+              inset
+              className="flex items-center justify-between gap-2 px-3 py-1.5 text-ui"
+            >
+              <span className="truncate text-destructive">
+                Couldn't send: {entry.comment.body}
+              </span>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => onRetry(entry.key)}
+              >
+                Retry
+              </Button>
+            </Frame>
           ))}
-        </Frame>
-      )}
-      <ComposerWatchersLine
-        slug={slug}
-        issueNumber={issueNumber}
-        watchers={watchers}
-      />
-      <form
-        className="flex flex-col"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void submit();
-        }}
-      >
-        <MarkdownEditor
-          ref={editor}
-          onView={(next) => {
-            view.current = next;
+          <StagedFileTray
+            staged={staging.staged}
+            onRemove={staging.remove}
+            disabled={uploading}
+          />
+          <CommandErrors broken={verdict.shown} />
+          {action !== null && me.data !== undefined && (
+            <Frame
+              inset
+              role="status"
+              aria-label="action preview"
+              className="flex flex-wrap items-baseline gap-x-2 px-3 py-1.5 text-ui"
+            >
+              <UserChip
+                user={me.data}
+                nameClassName="font-medium"
+                link={false}
+              />
+              <span className="min-w-0 wrap-anywhere">{action}</span>
+            </Frame>
+          )}
+          {preview !== null && preview.selection.pick.length > 0 && (
+            <Frame
+              inset
+              role="status"
+              className="px-3 py-1.5 text-ui text-muted-foreground"
+            >
+              <p className="font-medium text-foreground">{preview.headline}</p>
+              {preview.kept.map((entry) => (
+                <p key={entry.id} className="mt-0.5">
+                  <span className="font-mono">#comment-{entry.id}</span>{" "}
+                  {entry.reason}
+                </p>
+              ))}
+            </Frame>
+          )}
+          <ComposerWatchersLine
+            slug={slug}
+            issueNumber={issueNumber}
+            watchers={watchers}
+          />
+        </CardContent>
+        <form
+          className="flex flex-col"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void submit();
           }}
-          initialValue={saved.initial}
-          ariaLabel="Write a comment"
-          placeholder={
-            expanded && spelling !== null
-              ? `Write a comment… (${spelling} references other issues, / runs a command)`
-              : "Write a comment…"
-          }
-          // Sticky at the viewport bottom: an auto-growing draft must not
-          // swallow the page, especially on small/mobile viewports.
-          className={cn("max-h-[40dvh]", expanded && "min-h-16")}
-          extensions={extensions}
-          onChange={setDraft}
-          staging={staging.editor}
-          onSubmit={() => void submit()}
-        />
-        {emptyPressed && (
-          <p role="alert" className="mt-1.5 text-ui-sm text-destructive">
-            Write a comment first.
-          </p>
-        )}
-        {/* Above the button rather than in its label, where it widened the
+        >
+          <CardContent className="p-2">
+            <MarkdownEditor
+              ref={editor}
+              onView={(next) => {
+                view.current = next;
+              }}
+              initialValue={saved.initial}
+              ariaLabel="Write a comment"
+              placeholder={
+                expanded && spelling !== null
+                  ? `Write a comment… (${spelling} references other issues, / runs a command)`
+                  : "Write a comment…"
+              }
+              // Sticky at the viewport bottom: an auto-growing draft must not
+              // swallow the page, especially on small/mobile viewports.
+              className={cn("max-h-[40dvh]", expanded && "min-h-16")}
+              extensions={extensions}
+              onChange={setDraft}
+              staging={staging.editor}
+              onSubmit={() => void submit()}
+            />
+            {emptyPressed && (
+              <p role="alert" className="mt-1.5 text-ui-sm text-destructive">
+                Write a comment first.
+              </p>
+            )}
+            {/* Above the button rather than in its label, where it widened the
             page on a phone (T-880); a paragraph wraps within the box. */}
-        {expanded && summary !== null && (
-          <p
-            id={summaryId}
-            className="mt-2 text-right text-ui-sm text-muted-foreground wrap-anywhere"
-          >
-            {summary}
-          </p>
-        )}
-        {/* A phone's way into a folded box it cannot see (T-532). A layer of
+            {expanded && summary !== null && (
+              <p
+                id={summaryId}
+                className="mt-2 text-right text-ui-sm text-muted-foreground wrap-anywhere"
+              >
+                {summary}
+              </p>
+            )}
+            {/* A phone's way into a folded box it cannot see (T-532). A layer of
             its own over the page rather than a state of the box: the box is
             ordinary content at the end of the timeline, and the button fades
             out while that box is on screen instead of turning into it — two
             looks swapped in one spot flickered as the page scrolled past the
             spot (T-585). Centred, not in a corner: the bottom corners are
             where a phone's edge swipes start. */}
-        {!expanded && (
-          <div
-            inert={openerHidden}
-            data-state={openerHidden ? "hidden" : "shown"}
-            className={cn(
-              "pointer-events-none fixed inset-x-0 z-20 flex justify-center transition-opacity duration-150 sm:hidden",
-              openerHidden && "opacity-0",
-            )}
-            style={{ bottom: "calc(var(--vv-bottom, 0px) + 1rem)" }}
-          >
-            <Button
-              type="button"
-              data-composer-opener=""
-              className={cn(
-                "rounded-full shadow-lg",
-                !openerHidden && "pointer-events-auto",
-              )}
-              onClick={open}
-              aria-label={
-                watchers.length > 0 ? openerLabel(watchers) : undefined
-              }
-            >
-              <MessageSquarePlusIcon className="size-4" /> Comment
-              {/* Display only: the whole button still opens the editor, and
+            {!expanded && (
+              <div
+                inert={openerHidden}
+                data-state={openerHidden ? "hidden" : "shown"}
+                className={cn(
+                  "pointer-events-none fixed inset-x-0 z-20 flex justify-center transition-opacity duration-150 sm:hidden",
+                  openerHidden && "opacity-0",
+                )}
+                style={{ bottom: "calc(var(--vv-bottom, 0px) + 1rem)" }}
+              >
+                <Button
+                  type="button"
+                  data-composer-opener=""
+                  className={cn(
+                    "rounded-full shadow-lg",
+                    !openerHidden && "pointer-events-auto",
+                  )}
+                  onClick={open}
+                  aria-label={
+                    watchers.length > 0 ? openerLabel(watchers) : undefined
+                  }
+                >
+                  <MessageSquarePlusIcon className="size-4" /> Comment
+                  {/* Display only: the whole button still opens the editor, and
                   an interactive element inside a button is invalid. */}
-              {watchers.length > 0 && (
-                <>
-                  <span aria-hidden className="mx-1 h-4 w-px bg-current/30" />
-                  <WatcherStack
-                    watchers={watchers}
-                    aria-hidden
-                    ringClassName="ring-primary"
-                  />
-                </>
-              )}
-            </Button>
-          </div>
-        )}
-        {/* The buttons get a row of their own (attach left, submit right),
+                  {watchers.length > 0 && (
+                    <>
+                      <span
+                        aria-hidden
+                        className="mx-1 h-4 w-px bg-current/30"
+                      />
+                      <WatcherStack
+                        watchers={watchers}
+                        aria-hidden
+                        ringClassName="ring-primary"
+                      />
+                    </>
+                  )}
+                </Button>
+              </div>
+            )}
+            {/* The buttons get a row of their own (attach left, submit right),
             the same layout as the issue-body, edit-comment and new-issue
             editors. Not rendered rather than hidden, so an invisible button
             cannot sit in the tab order. */}
-        {expanded && (
-          <div className="composer-actions-in mt-2 flex h-7 items-start justify-between gap-2">
-            <div className="flex items-center gap-1">
-              <StagedFileUploadButton
-                onFiles={staging.stage}
-                disabled={uploading}
-              />
-              {!plain && <EditorShortcutsHelp />}
-            </div>
-            <Button
-              type="submit"
-              size="sm"
-              disabled={uploading || running || verdict.shown.length > 0}
-              aria-describedby={summary !== null ? summaryId : undefined}
-            >
-              <SendIcon /> {label}
-            </Button>
-          </div>
-        )}
-      </form>
+          </CardContent>
+          {expanded && (
+            <CardFooter className="composer-actions-in justify-between gap-2">
+              <div className="flex items-center gap-1">
+                <StagedFileUploadButton
+                  onFiles={staging.stage}
+                  disabled={uploading}
+                />
+                {!plain && <EditorShortcutsHelp />}
+              </div>
+              <Button
+                type="submit"
+                size="sm"
+                disabled={uploading || running || verdict.shown.length > 0}
+                aria-describedby={summary !== null ? summaryId : undefined}
+              >
+                <SendIcon /> {label}
+              </Button>
+            </CardFooter>
+          )}
+        </form>
+      </Card>
     </div>
   );
 }

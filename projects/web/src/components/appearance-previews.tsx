@@ -1,3 +1,4 @@
+import { Card } from "@orz/ui/components/card";
 import {
   QueryClient,
   QueryClientProvider,
@@ -18,7 +19,11 @@ import {
   referenceConfigQuery,
   referenceDirectoryQuery,
 } from "@/api/references.ts";
-import { IssueRow, useIssueListGrid } from "@/components/issue/issue-row.tsx";
+import {
+  ISSUE_ROWS_CARD,
+  IssueRow,
+  useIssueListGrid,
+} from "@/components/issue/issue-row.tsx";
 import { IssueLink } from "@/components/shared/issue-link.tsx";
 import { MarkdownView } from "@/components/shared/markdown-view.tsx";
 import { BoardCardContent } from "@/pages/board.tsx";
@@ -166,20 +171,23 @@ function PreviewSandbox({
 
 function ListSample() {
   const grid = useIssueListGrid({ readMarker: false });
+  // The list's own card, as a sample shows what it stands for (T-883).
   return (
-    <ul className={`${grid} rounded-md border bg-background`}>
-      {[SHORT, SIGN_IN].map((issue) => (
-        <IssueRow
-          key={issue.id}
-          slug={SLUG}
-          issue={issue}
-          readMarker={false}
-          badges={false}
-          blocked={false}
-          returnAnchor={false}
-        />
-      ))}
-    </ul>
+    <Card className={ISSUE_ROWS_CARD}>
+      <ul className={grid}>
+        {[SHORT, SIGN_IN].map((issue) => (
+          <IssueRow
+            key={issue.id}
+            slug={SLUG}
+            issue={issue}
+            readMarker={false}
+            badges={false}
+            blocked={false}
+            returnAnchor={false}
+          />
+        ))}
+      </ul>
+    </Card>
   );
 }
 

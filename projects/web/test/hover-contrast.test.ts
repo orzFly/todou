@@ -107,17 +107,20 @@ const AMBER = oklch(
 );
 
 // The unanswered card's own face, read off the classes that draw it rather
-// than restated. Since T-800 the card is orz's inset frame, so the tint is
-// the one `Frame inset` paints, read from the installed package.
-const OPEN_CARD = /<Frame\s+inset\s+ref=/.test(CARD);
+// than restated. Since T-883 the card is orz's raised frame, so the face is
+// the one `Frame` paints, read from the installed package.
+const OPEN_CARD = /<Frame\s+ref=/.test(CARD);
 const FRAME = readFileSync(
   createRequire(import.meta.url).resolve("@orz/ui/components/frame"),
   "utf8",
 );
 const FACE = (() => {
-  const m = /\binset:\s*"[^"]*\bbg-([a-z-]+)\/(\d+)\b/.exec(FRAME);
-  if (!m) throw new Error("orz's inset frame is not a token tint");
-  return { token: `--${m[1]}`, alpha: Number(m[2]) / 100 };
+  const m = /\braised:\s*"[^"]*\bbg-([a-z-]+)(?:\/(\d+))?[\s"]/.exec(FRAME);
+  if (!m) throw new Error("orz's raised frame is not a token fill");
+  return {
+    token: `--${m[1]}`,
+    alpha: m[2] === undefined ? 1 : Number(m[2]) / 100,
+  };
 })();
 
 type Paint = { token: string; alpha: number } | null;
@@ -218,7 +221,7 @@ describe("question row hover contrast", () => {
     // Nothing else in this file fails if the templates stop being found — the
     // per-theme loops would simply iterate over an empty set and pass.
     expect(ROWS).toHaveLength(2);
-    // Nor if the open card stopped being the inset frame the face is read
+    // Nor if the open card stopped being the raised frame the face is read
     // from: the rows would be measured against a surface nobody draws.
     expect(OPEN_CARD).toBe(true);
   });

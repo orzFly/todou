@@ -315,8 +315,9 @@ describe("source stack draws every file (T-203)", () => {
       },
     ]);
     const view = renderSpecView("?v=2&view=rendered&file=keep.md");
-    const section = (await view.findByText("File comments"))
-      .parentElement as HTMLElement;
+    const section = (await view.findByText("File comments")).closest(
+      "[data-slot=card]",
+    ) as HTMLElement;
 
     expect(
       [...section.querySelectorAll('a[href^="/users/"]')].map((a) =>

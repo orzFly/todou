@@ -30,6 +30,18 @@ export const COMMENT_HEADER_ROW =
   "max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:gap-x-2";
 
 /**
+ * A comment's and the description's `CardHeader` (T-883): both stand on the
+ * page's ground, where orz draws a comment as a `Card` (its Styles guideline,
+ * and its pull request demo). Over orz's header it keeps the row the names are
+ * measured on — baseline-aligned, the UI text size, `py-1.5` — because
+ * T-433/T-435/T-487 hold the author, the id and the time on that one baseline.
+ */
+export const COMMENT_CARD_HEADER = cn(
+  "items-baseline gap-2 py-1.5 text-ui",
+  COMMENT_HEADER_ROW,
+);
+
+/**
  * Whatever a header's reader may do here: the timeline's action group, a
  * spec annotation's `Resolve`.
  *
@@ -83,14 +95,14 @@ export const COMMENT_HEADER_ANCHOR =
   "max-sm:shrink-0 max-sm:max-w-[calc(100%-1.75rem)]";
 
 /**
- * The body region of a comment card and of the description card above them.
+ * The body region of a comment card and of the description card above them,
+ * on a `CardContent`, which pads it as the card's spacing does.
  *
  * Below `md` the inset narrows and a fence reaches back out to the card's
  * edges: at 390px the column left a code block 265px, and the frame around
  * it is what says where it ends, not the card's padding.
  */
-export const COMMENT_BODY =
-  "px-3 py-2 max-md:px-2 max-md:[&_.markdown-fence]:-mx-2";
+export const COMMENT_BODY = "max-md:px-2 max-md:[&_.markdown-fence]:-mx-2";
 
 export function CommentHeaderIdentity({ children }: { children: ReactNode }) {
   return <span className={COMMENT_HEADER_IDENTITY}>{children}</span>;

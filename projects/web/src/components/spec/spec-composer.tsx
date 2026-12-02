@@ -1,4 +1,5 @@
 import { Button } from "@orz/ui/components/button";
+import { Card, CardContent, CardHeader } from "@orz/ui/components/card";
 import { formatAnchorRange } from "@todou/shared";
 import { FileTextIcon, XIcon } from "lucide-react";
 import { type RefObject, useState } from "react";
@@ -78,8 +79,10 @@ export function SpecComposer({
       data-testid="spec-composer"
       className="sticky bottom-0 z-20 bg-background pt-2 pb-3"
     >
-      <div className="rounded-lg border shadow-lg">
-        <div className="flex items-center gap-2 border-b bg-muted/40 px-3 py-1.5 text-xs text-muted-foreground">
+      {/* A reply box on the page's ground is a card (orz's Surfaces, T-883);
+          the shadow is its own, as it floats over the stack scrolling by. */}
+      <Card className="gap-0 py-0 shadow-lg">
+        <CardHeader className="flex-nowrap gap-2 py-1.5 text-xs text-muted-foreground">
           <FileTextIcon className="size-3.5 shrink-0" />
           <span className="truncate font-mono">{staging.path}</span>
           <span className="shrink-0">
@@ -95,7 +98,7 @@ export function SpecComposer({
           >
             <XIcon />
           </Button>
-        </div>
+        </CardHeader>
         {shown.length > 0 && (
           <div className="border-b border-l-2 border-l-primary bg-muted/30 px-3 py-1.5 font-mono text-xs whitespace-pre-wrap text-muted-foreground">
             {shown.join("\n")}
@@ -106,7 +109,7 @@ export function SpecComposer({
             )}
           </div>
         )}
-        <div className="space-y-2 p-2">
+        <CardContent className="space-y-2 p-2">
           <MarkdownEditor
             autoFocus
             ariaLabel="Spec comment"
@@ -144,8 +147,8 @@ export function SpecComposer({
               {editing ? "Update draft" : "Stage comment"}
             </Button>
           </div>
-        </div>
-      </div>
+        </CardContent>
+      </Card>
     </div>
   );
 }

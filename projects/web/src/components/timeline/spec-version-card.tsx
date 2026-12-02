@@ -1,6 +1,6 @@
 import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
-import { Frame } from "@orz/ui/components/frame";
+import { Card, CardHeader } from "@orz/ui/components/card";
 import { List, ListItem } from "@orz/ui/components/list";
 import { Pane } from "@orz/ui/components/pane";
 import { Timestamp } from "@orz/ui/components/timestamp";
@@ -127,11 +127,11 @@ function SpecVersionCardBody({
   ];
 
   return (
-    <Frame className="mt-1 mb-2 overflow-hidden">
-      <div
+    <Card className="mt-1 mb-2 gap-0 py-0">
+      <CardHeader
         className={cn(
-          "flex items-center gap-2 py-1 pr-1.5 pl-2 text-ui",
-          expanded && "border-b bg-muted/40",
+          "flex-nowrap gap-2 py-1 pr-1.5 pl-2 text-ui",
+          !expanded && "border-b-0",
         )}
       >
         <Button
@@ -202,7 +202,7 @@ function SpecVersionCardBody({
             </Link>
           </Button>
         )}
-      </div>
+      </CardHeader>
 
       {expanded && (
         <List purpose="collection">
@@ -331,7 +331,7 @@ function SpecVersionCardBody({
       {awaitingReview && (
         <ReviewCallToAction params={params} version={version} />
       )}
-    </Frame>
+    </Card>
   );
 }
 

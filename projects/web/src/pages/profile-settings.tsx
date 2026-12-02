@@ -1,6 +1,7 @@
 import { Avatar } from "@orz/ui/components/avatar";
 import { Button } from "@orz/ui/components/button";
 import { FieldDescription } from "@orz/ui/components/field";
+import { Frame } from "@orz/ui/components/frame";
 import { GroupHeading } from "@orz/ui/components/group-heading";
 import { InfoPopover } from "@orz/ui/components/info-popover";
 import { Input } from "@orz/ui/components/input";
@@ -570,12 +571,15 @@ function TextEditorSection() {
 const PREVIEW_GRID =
   "grid items-start gap-x-8 gap-y-2 @2xl:grid-cols-[minmax(0,19rem)_minmax(0,1fr)]";
 
-/** The one frame every sample on this page sits in (T-729). */
+/**
+ * The one frame every sample on this page sits in (T-729): orz's frame for a
+ * sample shown on its own (T-883).
+ */
 function PreviewFrame({ children }: { children: ReactNode }) {
   return (
-    <div className="min-w-0 overflow-hidden rounded-lg border bg-muted/40 p-4">
+    <Frame inset className="min-w-0 p-4">
       {children}
-    </div>
+    </Frame>
   );
 }
 

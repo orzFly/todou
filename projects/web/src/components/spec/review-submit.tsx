@@ -5,6 +5,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@orz/ui/components/dialog";
+import { List, ListItem } from "@orz/ui/components/list";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   formatAnchorRange,
@@ -275,30 +276,36 @@ export function ReviewSubmitDialog({
           </p>
         )}
 
+        {/* Rows of one framed list, never a box apiece inside the dialog
+            (orz's Surfaces, T-883); the scroller goes inside the frame. */}
         {drafts.length > 0 && (
-          <ul className="min-w-0 max-h-48 space-y-1 overflow-y-auto text-xs [overflow-wrap:anywhere]">
-            {drafts.map((draft) => (
-              <li key={draft.id} className="rounded border px-2 py-1">
-                <span className="font-mono">
-                  {draft.anchor.path}
-                  {draft.anchor.line_start !== null &&
-                    ` ${formatAnchorRange(draft.anchor)}`}{" "}
-                  (v{draft.anchor.version}
-                  {draft.anchor.line_start === null && ", file"})
-                </span>{" "}
-                {outdatedDraftIds.has(draft.id) && (
-                  <>
-                    <span className="rounded-full border px-1.5 text-muted-foreground">
-                      outdated
+          <List purpose="collection" framed className="min-w-0 text-xs">
+            <ul className="max-h-48 overflow-y-auto [overflow-wrap:anywhere]">
+              {drafts.map((draft) => (
+                <ListItem asChild key={draft.id}>
+                  <li className="px-2 py-1">
+                    <span className="font-mono">
+                      {draft.anchor.path}
+                      {draft.anchor.line_start !== null &&
+                        ` ${formatAnchorRange(draft.anchor)}`}{" "}
+                      (v{draft.anchor.version}
+                      {draft.anchor.line_start === null && ", file"})
                     </span>{" "}
-                  </>
-                )}
-                <span className="text-muted-foreground">
-                  {draft.body.split("\n")[0]}
-                </span>
-              </li>
-            ))}
-          </ul>
+                    {outdatedDraftIds.has(draft.id) && (
+                      <>
+                        <span className="rounded-full border px-1.5 text-muted-foreground">
+                          outdated
+                        </span>{" "}
+                      </>
+                    )}
+                    <span className="text-muted-foreground">
+                      {draft.body.split("\n")[0]}
+                    </span>
+                  </li>
+                </ListItem>
+              ))}
+            </ul>
+          </List>
         )}
         <p className="text-xs text-muted-foreground">
           {drafts.length === 0

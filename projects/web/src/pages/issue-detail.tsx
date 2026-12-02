@@ -1,7 +1,7 @@
 import { cn } from "@orz/ui";
 import { AvatarGroup } from "@orz/ui/components/avatar";
 import { Button } from "@orz/ui/components/button";
-import { Frame } from "@orz/ui/components/frame";
+import { Card, CardContent, CardHeader } from "@orz/ui/components/card";
 import { Input } from "@orz/ui/components/input";
 import { Pane } from "@orz/ui/components/pane";
 import { Skeleton } from "@orz/ui/components/skeleton";
@@ -94,8 +94,8 @@ import { useIssuePatch } from "@/components/issue/use-issue-patch.ts";
 import { AgentContextBadge } from "@/components/shared/agent-badge.tsx";
 import {
   COMMENT_BODY,
+  COMMENT_CARD_HEADER,
   COMMENT_HEADER_ACTION,
-  COMMENT_HEADER_ROW,
   CommentHeaderIdentity,
   CommentHeaderLine,
   CommentHeaderMeta,
@@ -560,10 +560,11 @@ function TrashBanner({ slug, issue }: { slug: string; issue: Issue }) {
   return (
     // A grid on a phone, so the icon and the sentence share the first line
     // and Restore takes the next one at the right, where a wrapping flex row
-    // stood the icon alone on a line and put Restore on the fourth.
-    <Frame
-      inset
-      className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 gap-y-2 border-destructive/30 bg-destructive/5 px-3 py-2 text-ui sm:flex"
+    // stood the icon alone on a line and put Restore on the fourth. A card,
+    // as anything standing on the page's ground on its own is (T-883).
+    <Card
+      size="sm"
+      className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2 border-destructive/30 bg-destructive/5 px-3 py-2 sm:flex sm:flex-row"
     >
       <Trash2Icon className="size-4 shrink-0 text-destructive" />
       <span>
@@ -586,7 +587,7 @@ function TrashBanner({ slug, issue }: { slug: string; issue: Issue }) {
       >
         Restore
       </Button>
-    </Frame>
+    </Card>
   );
 }
 
@@ -801,19 +802,14 @@ export function BodyBlock({
   }
 
   return (
-    <Frame asChild>
-      <article>
+    <article>
+      <Card>
         {/* The comment header, to the class: this block is the first entry on
           the card and drifting from the ones under it made the description
           look like a different kind of thing. Everything that decides the
           shape comes from comment-header-meta.tsx, so the two can only move
           together. */}
-        <div
-          className={cn(
-            "flex flex-wrap items-baseline gap-2 border-b bg-muted/40 px-3 py-1.5 text-ui",
-            COMMENT_HEADER_ROW,
-          )}
-        >
+        <CardHeader className={COMMENT_CARD_HEADER}>
           <CommentHeaderLine>
             <CommentHeaderIdentity>
               <UserChip user={issue.author} />
@@ -889,8 +885,8 @@ export function BodyBlock({
               }
             />
           </div>
-        </div>
-        <div className={COMMENT_BODY}>
+        </CardHeader>
+        <CardContent className={COMMENT_BODY}>
           {editing ? (
             <div className="space-y-2">
               <MarkdownEditor
@@ -948,10 +944,10 @@ export function BodyBlock({
               </MarkdownView>
             </div>
           )}
-        </div>
+        </CardContent>
         {discard.dialog}
-      </article>
-    </Frame>
+      </Card>
+    </article>
   );
 }
 

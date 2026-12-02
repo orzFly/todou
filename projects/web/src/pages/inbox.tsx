@@ -1,5 +1,6 @@
 import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
+import { Card } from "@orz/ui/components/card";
 import { EmptyState } from "@orz/ui/components/empty-state";
 import { LoadFailure, RefreshFailure } from "@orz/ui/components/load-failure";
 import {
@@ -29,6 +30,7 @@ import {
 } from "@/api/queries.ts";
 import {
   AssigneesAndWatchers,
+  ISSUE_ROWS_CARD,
   ISSUE_ROWS_WRAP,
   IssueRow,
   useIssueListGrid,
@@ -311,10 +313,8 @@ function InboxGroupSection({
     [statusMutate, slug],
   );
   return (
-    <section
-      className={cn("overflow-hidden rounded-lg border", ISSUE_ROWS_WRAP)}
-    >
-      <GroupHeader as="header" className="justify-between border-b">
+    <Card className={cn(ISSUE_ROWS_CARD, ISSUE_ROWS_WRAP)}>
+      <GroupHeader className="justify-between">
         <div className="flex items-center gap-2">
           <Link
             to="/projects/$slug"
@@ -353,7 +353,7 @@ function InboxGroupSection({
           />
         ))}
       </ul>
-    </section>
+    </Card>
   );
 }
 

@@ -1,5 +1,6 @@
 import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
+import { Card } from "@orz/ui/components/card";
 import { EmptyState } from "@orz/ui/components/empty-state";
 import { LoadFailure, RefreshFailure } from "@orz/ui/components/load-failure";
 import { LoadMoreFooter } from "@orz/ui/components/load-more";
@@ -81,6 +82,7 @@ import {
 } from "@/components/issue/filter-bar.tsx";
 import {
   ISSUE_LIST_ROW,
+  ISSUE_ROWS_CARD,
   ISSUE_ROWS_WRAP,
   IssueRow,
   IssueRowMeta,
@@ -575,8 +577,8 @@ export function TrashView({
       ) : (
         // On a phone the date and Restore take a second line, as the inbox's
         // do, rather than leaving the title a word or two.
-        <div className={ISSUE_ROWS_WRAP}>
-          <ul className={cn("rounded-lg border", grid)}>
+        <Card className={cn(ISSUE_ROWS_CARD, ISSUE_ROWS_WRAP)}>
+          <ul className={grid}>
             {issues.data.items.map((issue) => (
               <IssueRow
                 key={issue.id}
@@ -604,7 +606,7 @@ export function TrashView({
               />
             ))}
           </ul>
-        </div>
+        </Card>
       )}
     </div>
   );
@@ -1058,94 +1060,105 @@ function IssueGroup({
 
   return (
     <section aria-labelledby={headingId}>
-      {/* Outside the header's rounded top corners sit two transparent notches;
+      {/* A card on the page's ground (orz's Surfaces, T-883). Not clipped:
+          the rows' boxes hang over its left edge (T-732). */}
+      <Card className={cn(ISSUE_ROWS_CARD, "overflow-visible")}>
+        {/* Outside the header's rounded top corners sit two transparent notches;
           rows passing behind a pinned header show their own border and
           background through them. The square-cornered shell carries the pin so
           those notches always fall back to the page colour, the same backdrop
           the gaps between groups have (T-167). */}
-      {/* It reaches 12px left of the list too, over the boxes that hang
+        {/* It reaches 12px left of the card too, over the boxes that hang
           off the rows' left edge, which would otherwise show beside a pinned
-          header as the rows scroll under it. */}
-      <div
-        data-header-follow=""
-        className="sticky z-20 -ml-3 bg-background pl-3"
-        style={{
-          top: "calc(var(--group-sticky-top, 56px) + var(--vv-top, 0px) - var(--header-hide, 0px))",
-        }}
-      >
-        <GroupHeader
-          className="rounded-t-lg border"
-          onPointerEnter={(e) => setHeadHover(e.pointerType !== "touch")}
-          onPointerLeave={() => setHeadHover(false)}
+          header as the rows scroll under it. A pixel further on three sides,
+          so the header's own edge lies on the card's: pinned, the card's edge
+          has scrolled away with its top and the header has to draw its own. */}
+        <div
+          data-header-follow=""
+          className="sticky z-20 -mt-px -mr-px -ml-[13px] bg-ground pl-3"
+          style={{
+            top: "calc(var(--group-sticky-top, 56px) + var(--vv-top, 0px) - var(--header-hide, 0px))",
+          }}
         >
-          {/* The dot doubles as the group's select-all, as a board column's
-              does (T-768). */}
-          <StatusHeading
-            status={status}
-            as="h2"
-            id={headingId}
-            select={
-              selection
-                ? {
-                    ...selectAllOf(selection, numbers, status.name),
-                    revealed: headHover,
-                  }
-                : undefined
-            }
-          />
-          <GroupCount count={total} />
-        </GroupHeader>
-      </div>
-      <ul className={cn("rounded-b-lg border border-t-0", grid)}>
-        {group.isPending && <IssueListRowSkeleton className={ISSUE_LIST_ROW} />}
-        {group.isError && (
-          <li className={cn(ISSUE_LIST_ROW, "p-3")}>
-            <LoadFailure
-              message="Couldn't load this group."
-              detail={group.error.message}
-              onRetry={() => group.refetch()}
-              retrying={group.isFetching}
-            />
-          </li>
-        )}
-        {narrowing && shown.length === 0 && (
-          <li
-            className={cn(ISSUE_LIST_ROW, "p-3 text-sm text-muted-foreground")}
+          <GroupHeader
+            className="rounded-t-surface border border-border bg-card"
+            onPointerEnter={(e) => setHeadHover(e.pointerType !== "touch")}
+            onPointerLeave={() => setHeadHover(false)}
           >
-            {SEARCHING_ROW}
-          </li>
-        )}
-        <ProjectIssueRows
-          slug={slug}
-          items={shown}
-          statuses={statuses}
-          allLabels={allLabels}
-          onCreateLabel={onCreateLabel}
-        />
-        {/* Hidden while the first stage holds the screen: this button pages
+            {/* The dot doubles as the group's select-all, as a board column's
+              does (T-768). */}
+            <StatusHeading
+              status={status}
+              as="h2"
+              id={headingId}
+              select={
+                selection
+                  ? {
+                      ...selectAllOf(selection, numbers, status.name),
+                      revealed: headHover,
+                    }
+                  : undefined
+              }
+            />
+            <GroupCount count={total} />
+          </GroupHeader>
+        </div>
+        <ul className={grid}>
+          {group.isPending && (
+            <IssueListRowSkeleton className={ISSUE_LIST_ROW} />
+          )}
+          {group.isError && (
+            <li className={cn(ISSUE_LIST_ROW, "p-3")}>
+              <LoadFailure
+                message="Couldn't load this group."
+                detail={group.error.message}
+                onRetry={() => group.refetch()}
+                retrying={group.isFetching}
+              />
+            </li>
+          )}
+          {narrowing && shown.length === 0 && (
+            <li
+              className={cn(
+                ISSUE_LIST_ROW,
+                "p-3 text-sm text-muted-foreground",
+              )}
+            >
+              {SEARCHING_ROW}
+            </li>
+          )}
+          <ProjectIssueRows
+            slug={slug}
+            items={shown}
+            statuses={statuses}
+            allLabels={allLabels}
+            onCreateLabel={onCreateLabel}
+          />
+          {/* Hidden while the first stage holds the screen: this button pages
             the query for the previous search word, and the count beside it is
             counting that word's matches. Both come back with the answer. */}
-        {!narrowing && lastCursor && remaining > 0 && (
-          <li
-            className={cn(
-              ISSUE_LIST_ROW,
-              "flex items-center justify-center gap-2 p-2",
-            )}
-          >
-            <LoadMoreFooter
-              pending={paged.pending}
-              error={paged.error}
-              onLoadMore={loadMore}
-              focusRequested={focusRequested}
-            />
-            {paged.error === null && (
-              <span className="text-ui-sm text-muted-foreground tabular-nums">
-                {remaining} more
-              </span>
-            )}
-          </li>
-        )}
-      </ul>
+          {!narrowing && lastCursor && remaining > 0 && (
+            <li
+              className={cn(
+                ISSUE_LIST_ROW,
+                "flex items-center justify-center gap-2 p-2",
+              )}
+            >
+              <LoadMoreFooter
+                pending={paged.pending}
+                error={paged.error}
+                onLoadMore={loadMore}
+                focusRequested={focusRequested}
+              />
+              {paged.error === null && (
+                <span className="text-ui-sm text-muted-foreground tabular-nums">
+                  {remaining} more
+                </span>
+              )}
+            </li>
+          )}
+        </ul>
+      </Card>
     </section>
   );
 }
@@ -1266,22 +1279,29 @@ export function IssueList({
 
   return (
     <div className="space-y-3">
-      <ul className={cn("rounded-lg border", grid)}>
-        {narrowing && shown.length === 0 && (
-          <li
-            className={cn(ISSUE_LIST_ROW, "p-3 text-sm text-muted-foreground")}
-          >
-            {SEARCHING_ROW}
-          </li>
-        )}
-        <ProjectIssueRows
-          slug={slug}
-          items={shown}
-          statuses={statuses}
-          allLabels={allLabels}
-          onCreateLabel={onCreateLabel}
-        />
-      </ul>
+      {/* Not clipped, as a status group's card is not: the rows' boxes hang
+          over its left edge (T-732). */}
+      <Card className={cn(ISSUE_ROWS_CARD, "overflow-visible")}>
+        <ul className={grid}>
+          {narrowing && shown.length === 0 && (
+            <li
+              className={cn(
+                ISSUE_LIST_ROW,
+                "p-3 text-sm text-muted-foreground",
+              )}
+            >
+              {SEARCHING_ROW}
+            </li>
+          )}
+          <ProjectIssueRows
+            slug={slug}
+            items={shown}
+            statuses={statuses}
+            allLabels={allLabels}
+            onCreateLabel={onCreateLabel}
+          />
+        </ul>
+      </Card>
       {!narrowing && lastCursor && (
         <LoadMoreFooter
           pending={paged.pending}

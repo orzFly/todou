@@ -270,13 +270,13 @@ const CASES = [
     "body-block",
     "author",
     "projects/web/src/pages/issue-detail.tsx",
-    /flex flex-wrap items-baseline gap-2 border-b/,
+    /<CardHeader className=\{COMMENT_CARD_HEADER\}>/,
   ),
   guard(
     "comment-item",
     "author",
     "projects/web/src/components/timeline/comment-item.tsx",
-    /flex flex-wrap items-baseline gap-2 border-b/,
+    /<CardHeader className=\{COMMENT_CARD_HEADER\}>/,
     ["author", "peer", "id"],
   ),
   guard(
@@ -1507,7 +1507,7 @@ async function specRouteRun(
             )
               return false;
             if (caseId === "unplaced-comment") {
-              return !!row.closest(".space-y-2.rounded-lg.border.px-4.py-3");
+              return !!row.closest("[data-slot='card-content']");
             }
             // Every other route case is a DiffAnnotation; which renderer put
             // it there is decided by the URL, not by the markup.
@@ -1761,7 +1761,7 @@ async function selectionRun(browser, base, seeded, viewport, fault = null) {
       page,
       (faultKind) => {
         const row = document.querySelector(
-          "#fixture-comment-item .border-b.bg-muted\\/40",
+          "#fixture-comment-item [data-slot=card-header]",
         );
         const token = row?.querySelector(
           '[data-testid="comment-header-meta"] .select-all',
@@ -1945,7 +1945,7 @@ async function scopeRun(
         for (const id of Object.keys(expected)) {
           const row = document
             .querySelector(`#fixture-${id}`)
-            ?.querySelector(".border-b.bg-muted\\/40");
+            ?.querySelector("[data-slot=card-header]");
           if (!row) {
             out.push({ id, status: "missing", reason: "no comment header" });
             continue;

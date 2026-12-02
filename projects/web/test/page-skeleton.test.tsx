@@ -257,13 +257,16 @@ describe("the shared skeletons (T-762)", () => {
     expect(row.getAttribute("aria-hidden")).toBe("true");
   });
 
-  it("draws a comment as the timeline frames one: header, then its lines", () => {
+  it("draws a comment as the timeline draws one: header, then its lines", () => {
     const two = render(<CommentSkeleton />);
     const comment = two.getByTestId("comment-skeleton");
     expect(comment.getAttribute("aria-hidden")).toBe("true");
+    expect(comment.getAttribute("data-slot")).toBe("card");
     const header = two.getByTestId("comment-skeleton-header");
-    // The real header's own classes, the narrow-screen grid included.
-    expect(header.className).toContain("bg-muted/40");
+    // The real header: orz's card header with the timeline's own classes,
+    // the narrow-screen grid included.
+    expect(header.getAttribute("data-slot")).toBe("card-header");
+    expect(header.className).toContain("items-baseline");
     expect(header.className).toContain("max-sm:grid");
     expect(two.getAllByTestId("comment-skeleton-line")).toHaveLength(2);
     two.unmount();

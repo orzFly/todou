@@ -161,7 +161,7 @@ function metaParts(row: Element | null) {
  * the line it landed on instead.
  */
 function markCommentHeader(selector: string, id: string, withBadge: boolean) {
-  const row = document.querySelector(`${selector} .border-b.bg-muted\\/40`);
+  const row = document.querySelector(`${selector} [data-slot=card-header]`);
   if (!row) return;
   const parts = metaParts(row);
   const badge = withBadge
@@ -233,7 +233,7 @@ function markRows(commentId?: number, annotationId?: number) {
     mark(summary, "assignee-row", assignee, summary);
   }
   const body = document.querySelector(
-    "#fixture-body-block .border-b.bg-muted\\/40",
+    "#fixture-body-block [data-slot=card-header]",
   );
   if (body) {
     // The description wears a comment header's shape, narrow-screen split
