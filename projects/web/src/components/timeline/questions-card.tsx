@@ -2,14 +2,18 @@ import { Badge } from "@orz/ui/components/badge";
 import { Button } from "@orz/ui/components/button";
 import { Checkbox } from "@orz/ui/components/checkbox";
 import { ConfirmDialog } from "@orz/ui/components/confirm-dialog";
-import { Frame } from "@orz/ui/components/frame";
+import { Frame, FrameBar } from "@orz/ui/components/frame";
 import { GroupHeading } from "@orz/ui/components/group-heading";
 import { Label } from "@orz/ui/components/label";
 import { LoadFailure } from "@orz/ui/components/load-failure";
-import { Pane } from "@orz/ui/components/pane";
 import { RadioGroup, RadioGroupItem } from "@orz/ui/components/radio-group";
 import { Skeleton } from "@orz/ui/components/skeleton";
 import { Timestamp } from "@orz/ui/components/timestamp";
+import {
+  ToolbarButton,
+  ToolbarItem,
+  ToolbarSpacer,
+} from "@orz/ui/components/toolbar";
 import {
   holdRevealed,
   revealBlock,
@@ -289,12 +293,12 @@ export function QuestionsCard({
       />
     );
   }
-  // Neutral: the verdict is not established. The answered card's grey frame
+  // Neutral: the verdict is not established. The answered card's frame
   // and its read-only rows say exactly that much and nothing more; the
   // footer slot — the one cell whose content the verdict decides — waits
   // as a skeleton, or names the failure when /questions failed.
   return (
-    <Frame inset className="mt-1 space-y-3 p-3">
+    <Frame className="mt-1 space-y-3 p-3">
       {component.questions.map((q) => (
         <AnsweredQuestion
           key={q.key}
@@ -320,7 +324,7 @@ export function QuestionsCard({
 }
 
 /**
- * An answered or withdrawn card: the same grey frame and read-only rows.
+ * An answered or withdrawn card: the same frame and read-only rows.
  * A withdrawn card's rows stay neutral (`known={false}`), since nobody
  * picked anything, and only the footer says what became of the questions.
  */
@@ -340,7 +344,7 @@ function SettledCard({
   const [showDescriptions, setShowDescriptions] = useState(false);
   const answer = settlement.kind === "answered" ? settlement.answer : null;
   return (
-    <Frame inset className="mt-1 space-y-3 p-3">
+    <Frame className="mt-1 space-y-3 p-3">
       {component.questions.map((q) => (
         <AnsweredQuestion
           key={q.key}
@@ -550,33 +554,28 @@ function AnswerForm({
 
   const form = (
     <Frame
-      inset
       ref={(element: HTMLDivElement | null) => {
         root.current = element;
         if (!pip.window) setOnPage(element);
       }}
-      // The edge says "this one waits on you"; the strip across the top
-      // names it, where a 5% tint of the same colour went unseen.
-      className="@container mt-1 border-warning/60"
+      // The edge says "this one waits on you"; the lid names it, where a 5%
+      // tint of the same colour went unseen.
+      className="@container mt-1 ring-warning/60"
     >
-      <Pane
-        purpose="toolbar"
-        edge="bottom"
-        className="flex min-h-9 items-center justify-between gap-2 border-warning/60 px-3 py-1"
-      >
-        <Badge variant="warning">awaiting answer</Badge>
+      <FrameBar aria-label="Questions" className="border-warning/60">
+        <ToolbarItem>
+          <Badge variant="warning">awaiting answer</Badge>
+        </ToolbarItem>
+        <ToolbarSpacer />
         {!pip.window && documentPip() && (
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            title="Answer in a floating window"
+          <ToolbarButton
             aria-label="Answer in a floating window"
             onClick={popOut}
           >
             <PictureInPicture2Icon />
-          </Button>
+          </ToolbarButton>
         )}
-      </Pane>
+      </FrameBar>
       <div className="space-y-4 p-3">
         {component.questions.map((q) => (
           <QuestionForm

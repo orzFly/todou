@@ -2,7 +2,6 @@ import { cn } from "@orz/ui";
 import { AvatarGroup } from "@orz/ui/components/avatar";
 import { Button } from "@orz/ui/components/button";
 import { Card, CardContent, CardHeader } from "@orz/ui/components/card";
-import { Frame } from "@orz/ui/components/frame";
 import { Input } from "@orz/ui/components/input";
 import { Pane } from "@orz/ui/components/pane";
 import { Skeleton } from "@orz/ui/components/skeleton";
@@ -561,10 +560,11 @@ function TrashBanner({ slug, issue }: { slug: string; issue: Issue }) {
   return (
     // A grid on a phone, so the icon and the sentence share the first line
     // and Restore takes the next one at the right, where a wrapping flex row
-    // stood the icon alone on a line and put Restore on the fourth.
-    <Frame
-      inset
-      className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 gap-y-2 border-destructive/30 bg-destructive/5 px-3 py-2 text-ui sm:flex"
+    // stood the icon alone on a line and put Restore on the fourth. A card,
+    // as anything standing on the page's ground on its own is (T-883).
+    <Card
+      size="sm"
+      className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2 border-destructive/30 bg-destructive/5 px-3 py-2 sm:flex sm:flex-row"
     >
       <Trash2Icon className="size-4 shrink-0 text-destructive" />
       <span>
@@ -587,7 +587,7 @@ function TrashBanner({ slug, issue }: { slug: string; issue: Issue }) {
       >
         Restore
       </Button>
-    </Frame>
+    </Card>
   );
 }
 

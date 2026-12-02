@@ -681,7 +681,7 @@ const attachButton = (view: { container: HTMLElement }) =>
 const maybeSubmit = (view: { container: HTMLElement }) =>
   view.container.querySelector('button[type="submit"]');
 const actionRow = (view: { container: HTMLElement }) =>
-  view.container.querySelector('form > div:not([data-slot="markdown-editor"])');
+  view.container.querySelector('form > [data-slot="card-footer"]');
 
 /** A DataTransfer stand-in complete enough for CodeMirror's own drop handler. */
 const carrying = (...files: File[]) =>

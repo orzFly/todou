@@ -1,4 +1,5 @@
 import { Badge } from "@orz/ui/components/badge";
+import { LinkCard, LinkCardTitle } from "@orz/ui/components/link-card";
 import { List, ListItem } from "@orz/ui/components/list";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -104,39 +105,46 @@ export function SpecEntryRow({
     { plus: 0, minus: 0 },
   );
 
+  // A link standing on the page's ground is a card (orz's Surfaces, T-883),
+  // in the app's UI text, its row laid out across rather than down.
   return (
-    <Link
-      to="/projects/$slug/issues/$number"
-      params={{ slug, number: String(issueNumber) }}
-      hash={latest.data ? eventAnchor(latest.data.eventId) : undefined}
-      hashScrollIntoView={false}
-      state={returnState}
-      className="flex items-center gap-2 rounded-lg border border-dashed px-3 py-1.5 text-sm text-muted-foreground hover:border-foreground/40 hover:bg-muted/40"
-      data-testid="spec-entry"
+    <LinkCard
+      asChild
+      size="sm"
+      className="flex-row items-center gap-2 text-muted-foreground"
     >
-      <BookOpenTextIcon className="size-4 shrink-0" />
-      <span className="font-medium text-foreground">
-        Spec v{spec.data.current_version}
-      </span>
-      <SpecStatusBadge status={spec.data.review_status} />
-      <span className="text-xs">
-        {spec.data.files.length} file{spec.data.files.length === 1 ? "" : "s"}
-      </span>
-      {stats.data && (totals.plus > 0 || totals.minus > 0) && (
-        <span className="space-x-1 font-mono text-xs">
-          {totals.plus > 0 && (
-            <span className="diff-addition-text">+{totals.plus}</span>
-          )}
-          {totals.minus > 0 && (
-            <span className="diff-deletion-text">−{totals.minus}</span>
-          )}
+      <Link
+        to="/projects/$slug/issues/$number"
+        params={{ slug, number: String(issueNumber) }}
+        hash={latest.data ? eventAnchor(latest.data.eventId) : undefined}
+        hashScrollIntoView={false}
+        state={returnState}
+        data-testid="spec-entry"
+      >
+        <BookOpenTextIcon className="size-4 shrink-0" />
+        <LinkCardTitle className="text-foreground">
+          Spec v{spec.data.current_version}
+        </LinkCardTitle>
+        <SpecStatusBadge status={spec.data.review_status} />
+        <span className="text-xs">
+          {spec.data.files.length} file{spec.data.files.length === 1 ? "" : "s"}
         </span>
-      )}
-      <span className="ml-auto inline-flex shrink-0 items-center gap-1 text-xs">
-        <ArrowDownIcon className="size-3.5" />
-        latest push
-      </span>
-    </Link>
+        {stats.data && (totals.plus > 0 || totals.minus > 0) && (
+          <span className="space-x-1 font-mono text-xs">
+            {totals.plus > 0 && (
+              <span className="diff-addition-text">+{totals.plus}</span>
+            )}
+            {totals.minus > 0 && (
+              <span className="diff-deletion-text">−{totals.minus}</span>
+            )}
+          </span>
+        )}
+        <span className="ml-auto inline-flex shrink-0 items-center gap-1 text-xs">
+          <ArrowDownIcon className="size-3.5" />
+          latest push
+        </span>
+      </Link>
+    </LinkCard>
   );
 }
 
