@@ -166,14 +166,16 @@ function reasonItems(): InboxItem[] {
 }
 
 function visibleGroups(container: HTMLElement) {
-  return [...container.querySelectorAll("section")].map((section) => [
-    within(section)
-      .getByRole("link", { name: /Project / })
-      .getAttribute("href"),
-    within(section)
-      .getAllByText(/^issue \d+$/)
-      .map((row) => row.textContent),
-  ]);
+  return [...container.querySelectorAll<HTMLElement>("[data-slot=card]")].map(
+    (section) => [
+      within(section)
+        .getByRole("link", { name: /Project / })
+        .getAttribute("href"),
+      within(section)
+        .getAllByText(/^issue \d+$/)
+        .map((row) => row.textContent),
+    ],
+  );
 }
 
 describe("InboxPage", () => {

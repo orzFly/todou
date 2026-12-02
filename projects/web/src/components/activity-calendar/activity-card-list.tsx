@@ -1,4 +1,5 @@
 import { cn } from "@orz/ui";
+import { Card } from "@orz/ui/components/card";
 import { EmptyState } from "@orz/ui/components/empty-state";
 import { LoadFailure } from "@orz/ui/components/load-failure";
 import { LoadMoreFooter } from "@orz/ui/components/load-more";
@@ -105,11 +106,8 @@ export function ActivityCardList({
           out from under a reader who is pointing at it. `aria-hidden` because
           the status line above already says what is happening. */}
       {busy && !selection && (
-        <div
-          aria-hidden="true"
-          className="min-w-0 max-w-full overflow-hidden rounded-lg border"
-        >
-          <GroupHeader className="border-b">
+        <Card aria-hidden="true" className="max-w-full gap-0 py-0">
+          <GroupHeader>
             <Skeleton className="h-5 w-20" />
             <Skeleton className="h-4 w-6" />
           </GroupHeader>
@@ -122,13 +120,13 @@ export function ActivityCardList({
               <Skeleton className="ml-auto h-4 w-24 max-sm:hidden" />
             </div>
           ))}
-        </div>
+        </Card>
       )}
       {/* The group survives a failed refresh: its cards and total are the last
           good answer, and dropping them would punish the reader for the retry. */}
       {selection && (
-        <section className="min-w-0 max-w-full overflow-hidden rounded-lg border">
-          <GroupHeader as="header" className="border-b">
+        <Card className="max-w-full gap-0 py-0">
+          <GroupHeader>
             <h3 className="min-w-0 font-medium">
               {activityDateLabel(selection.date, today)}
             </h3>
@@ -178,7 +176,7 @@ export function ActivityCardList({
               </ul>
             </TimestampProvider>
           )}
-        </section>
+        </Card>
       )}
       {selection?.has_more && !hasError && (
         <LoadMoreFooter

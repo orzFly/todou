@@ -109,6 +109,13 @@ export const ISSUE_LIST_ROW = "col-span-full -mx-3.5";
 export const ISSUE_ROWS_WRAP = "@container/issue-rows";
 
 /**
+ * The card a list page's group of rows stands in (T-883): the rows run edge to
+ * edge under its header, and keep the page's reading size, where a card would
+ * set them in its smaller UI text.
+ */
+export const ISSUE_ROWS_CARD = "gap-0 py-0 text-base";
+
+/**
  * One issue row, worn by the project list and the cross-project inbox alike
  * (T-118). The identity line — read marker, ref, title link, attention
  * badges — is the same on both pages; only what hangs off it differs, so the
