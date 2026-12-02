@@ -108,8 +108,10 @@ const FAULTS = {
     samples: [REFERENCE, ...LOCKED],
     red: LOCKED.map((name) => `column-steady:${name}`),
   },
-  "no-tree-room": {
-    css: 'nav[aria-label="Files"] { padding-bottom: 0 !important; }',
+  // The part of the fix that answers for the rail is orz's own (UI-432): this
+  // puts back its old drop line, drawn 3px past every row with no drag going.
+  "resting-drop-line": {
+    css: 'nav[aria-label="Files"] [data-slot="tree-row"]::after { content: "" !important; }',
     samples: [REFERENCE, "spec-short:idle"],
     red: ["rail-fits:spec-long:idle", "rail-fits:spec-short:idle"],
   },
