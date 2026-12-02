@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 /**
  * Real-browser geometry for the X that closes a title-bar dialog (T-562): in
- * the attachment viewer, the full-document view and the edit history, the
- * close button has to sit in the title bar's row — same vertical centre and
- * height as the controls beside it, and its right edge on the content edge.
+ * the attachment viewer, on an image or an embedded document, and in the edit
+ * history, the close button has to sit in the title bar's row — same vertical
+ * centre and height as the controls beside it, and its right edge on the
+ * content edge.
  * Usage: node scripts/dialog-close-align-smoke.mjs [--keep] [--help]
  * Requires the same installed dependencies, Node 24+, flock and CHROMIUM
  * (default /usr/bin/chromium) as the other browser smokes.
@@ -22,10 +23,11 @@ const HELP = `dialog-close-align-smoke — the title-bar X lines up with its row
 
 Usage: node scripts/dialog-close-align-smoke.mjs [--keep] [--help]
 
-Opens the attachment viewer (fit and maximized), the full-document view and
-the edit history at desktop and phone widths, and compares the close button's
-box with the title bar's other control: vertical centre and height within
-0.5px, right edge on the dialog's content edge within 0.5px.
+Opens the attachment viewer on an image (fit and maximized) and on an
+embedded document, and the edit history, at desktop and phone widths, and
+compares the close button's box with the title bar's other control: vertical
+centre and height within 0.5px, right edge on the dialog's content edge within
+0.5px.
 
 Then a fault run nudges the close button by 1px and must turn every centre
 case red, so a pass is evidence the tolerance can fail.
@@ -39,8 +41,9 @@ const DESKTOP = { width: 1440, height: 1000, deviceScaleFactor: 1 };
 const PHONE = { width: 390, height: 844, deviceScaleFactor: 2, mobile: true };
 const FAULTS = {
   // Applied after load as a stylesheet; `translate` composes with the button's
-  // own classes, so whatever the layout puts there moves 1px down.
-  "close-nudged": `[data-slot="dialog-close"] { translate: 0 1px; }`,
+  // own classes, so whatever the layout puts there moves 1px down. It aims at
+  // the mark `measure` leaves, so it moves exactly the button measured.
+  "close-nudged": `[data-smoke-close] { translate: 0 1px; }`,
 };
 
 function png(width, height, pixel) {
@@ -145,12 +148,12 @@ const DIALOGS = {
       link?.click();
       return link !== null;
     },
-    neighbour: '[aria-label="maximize"]',
+    neighbour: '[aria-label="Maximize"][aria-pressed="false"]',
   },
   "viewer-maximized": {
     open: (image) => {
       const dialog = document.querySelector('[role="dialog"]');
-      const button = dialog?.querySelector('[aria-label="maximize"]');
+      const button = dialog?.querySelector('[aria-label="Maximize"]');
       if (button) {
         button.click();
         return true;
@@ -158,17 +161,18 @@ const DIALOGS = {
       if (!dialog) document.querySelector(`a[href$="/view/${image}"]`)?.click();
       return false;
     },
-    neighbour: '[aria-label="restore size"]',
+    // Maximized, the same button stays put and says so with `aria-pressed`.
+    neighbour: '[aria-label="Maximize"][aria-pressed="true"]',
   },
   document: {
     open: (_image, document_) => {
-      const button = document.querySelector(
-        `button[aria-label="expand ${document_}"]`,
+      const open = document.querySelector(
+        `[aria-label="Open in the viewer"][href$="/view/${document_}"]`,
       );
-      button?.click();
-      return button !== null;
+      open?.click();
+      return open !== null;
     },
-    neighbour: '[aria-label="maximize"]',
+    neighbour: '[aria-label="Maximize"][aria-pressed="false"]',
   },
   history: {
     open: () => {
@@ -192,9 +196,14 @@ const DIALOGS = {
 function measure(neighbourSelector) {
   const dialog = document.querySelector('[role="dialog"]');
   if (!dialog) return null;
-  const close = dialog.querySelector('[data-slot="dialog-close"]');
+  // By its name, not its data-slot: in a DialogTitleBar orz wraps the X in a
+  // tooltip, and the trigger's slot overwrites "dialog-close" (UI-438).
+  const close = [...dialog.querySelectorAll("button")].find(
+    (b) => (b.getAttribute("aria-label") ?? b.textContent.trim()) === "Close",
+  );
   const neighbour = dialog.querySelector(neighbourSelector);
   if (!close || !neighbour) return null;
+  close.setAttribute("data-smoke-close", "");
   // The open animation scales from 95%, and the button transitions every
   // property; a box read mid-way through either is not the layout.
   if (
