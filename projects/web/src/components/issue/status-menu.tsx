@@ -8,7 +8,6 @@ import {
 } from "@orz/ui/components/dropdown-menu";
 import type { Status } from "@todou/shared";
 import type { ReactElement } from "react";
-import { PICKER_MENU_WIDTH } from "@/components/issue/picker-row.ts";
 import { StatusPill } from "@/components/issue/status-pill.tsx";
 
 /**
@@ -49,11 +48,7 @@ export function StatusMenu({
       </DropdownMenuTrigger>
       {/* Named: on a phone the menu rises as a sheet titled by its name,
           and the trigger shows only the current value. */}
-      <DropdownMenuContent
-        align="start"
-        className={PICKER_MENU_WIDTH}
-        aria-label="Status"
-      >
+      <DropdownMenuContent align="start" aria-label="Status">
         <DropdownMenuRadioGroup
           value={String(status.id)}
           onValueChange={(id) => {

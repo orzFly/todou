@@ -296,7 +296,7 @@ const setStatus = () => screen.queryByRole("button", { name: "Set status" });
 async function chooseStatus(name: string) {
   const trigger = setStatus() as HTMLElement;
   fireEvent.pointerDown(trigger, { button: 0, pointerType: "mouse" });
-  const option = await screen.findByRole("menuitem", { name });
+  const option = await screen.findByRole("menuitemradio", { name });
   fireEvent.click(option);
 }
 

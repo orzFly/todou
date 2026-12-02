@@ -1,4 +1,7 @@
-import { DropdownMenuItem } from "@orz/ui/components/dropdown-menu";
+import {
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+} from "@orz/ui/components/dropdown-menu";
 import { ToolbarMenu } from "@orz/ui/components/toolbar";
 import { useQueryClient } from "@tanstack/react-query";
 import type { Status } from "@todou/shared";
@@ -7,7 +10,6 @@ import { useCallback } from "react";
 import { toast } from "sonner";
 import { useBulkIssueMutation } from "@/api/issues.ts";
 import { statusesQuery } from "@/api/queries.ts";
-import { PICKER_MENU_WIDTH } from "@/components/issue/picker-row.ts";
 import { StatusPill } from "@/components/issue/status-pill.tsx";
 import { useSelectedRows } from "@/lib/use-selected-rows.ts";
 
@@ -37,13 +39,21 @@ export function BulkStatusMenu({
       icon={<CircleDotIcon />}
       label="Set status"
       disabled={issueNumbers.length === 0}
-      contentClassName={PICKER_MENU_WIDTH}
     >
-      {statuses.map((s) => (
-        <DropdownMenuItem key={s.id} onSelect={() => move(s)}>
-          <StatusPill status={s} />
-        </DropdownMenuItem>
-      ))}
+      {/* Radio items, so orz opens it at a picker's width beside the bar's
+          FilterMenus rather than an action menu's (UI-350, T-750). None is
+          checked: a selection has no status of its own to mark. */}
+      <DropdownMenuRadioGroup value="">
+        {statuses.map((s) => (
+          <DropdownMenuRadioItem
+            key={s.id}
+            value={String(s.id)}
+            onSelect={() => move(s)}
+          >
+            <StatusPill status={s} />
+          </DropdownMenuRadioItem>
+        ))}
+      </DropdownMenuRadioGroup>
     </ToolbarMenu>
   );
 }

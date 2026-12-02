@@ -373,7 +373,7 @@ describe("selecting cards on the board (T-708)", () => {
     fireEvent.click(box(52));
     const trigger = screen.getByRole("button", { name: "Set status" });
     fireEvent.pointerDown(trigger, { button: 0, pointerType: "mouse" });
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Done" }));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "Done" }));
 
     await waitFor(() =>
       expect(cardIn("Done")).toEqual(["card 21", "card 52", "card 61"]),
@@ -586,7 +586,7 @@ describe("a board column's own states (T-797)", () => {
     fireEvent.click(columnBox("Next"));
     const trigger = screen.getByRole("button", { name: "Set status" });
     fireEvent.pointerDown(trigger, { button: 0, pointerType: "mouse" });
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Done" }));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "Done" }));
     await waitFor(() => expect(cardIn("Next")).toEqual([]));
     const empty = column("Next");
     const heading = screen.getByRole("heading", { name: "Next" });

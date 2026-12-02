@@ -15,20 +15,6 @@ import { useState } from "react";
 export const PICKER_ROW = "min-h-7.5 gap-2 px-2 py-1 text-sm";
 
 /**
- * Every picker that is an orz `DropdownMenu` opens at `FilterMenu`'s 288px,
- * so fields side by side open menus of one width. orz's own default is the
- * trigger's width, which cuts chips short under a toolbar button; `w-auto`
- * lets a long status name, which never truncates, widen the menu instead.
- *
- * The floor gives way to the room Radix reports: a min-width outranks the
- * max-width orz caps a ⋯ submenu with, and would push it off a narrow window.
- *
- * TODO: drop once orzui UI-350 gives the two menus one width.
- */
-export const PICKER_MENU_WIDTH =
-  "w-auto min-w-[min(--spacing(72),var(--radix-dropdown-menu-content-available-width,100dvw))]";
-
-/**
  * Sample selection at each open/query/candidate refresh, never on a toggle.
  * Candidate IDs (not array identity) distinguish new/deleted rows from a
  * parent render or a refetch returning the same list. Each partition retains

@@ -22,7 +22,6 @@ import {
   useMuteIssue,
   useUnmuteIssue,
 } from "@/api/mutes.ts";
-import { PICKER_MENU_WIDTH } from "@/components/issue/picker-row.ts";
 
 /**
  * The notification control itself (T-372): one dropdown, three settings —
@@ -87,11 +86,7 @@ export function MuteControl({
           </TooltipTrigger>
           <TooltipContent>{label}</TooltipContent>
         </Tooltip>
-        <DropdownMenuContent
-          className={PICKER_MENU_WIDTH}
-          align="end"
-          aria-label="Notifications"
-        >
+        <DropdownMenuContent align="end" aria-label="Notifications">
           <DropdownMenuRadioGroup
             value={radioValue(mode ?? null)}
             onValueChange={(value) => {
