@@ -8,6 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@orz/ui/components/dialog";
+import { Frame } from "@orz/ui/components/frame";
 import type { TokenCreated } from "@todou/shared";
 
 export type CreatedToken = {
@@ -51,12 +52,13 @@ export function TokenCreatedDialog({
               </DialogTitle>
             </DialogHeader>
             <div className="min-w-0 space-y-3">
-              <div
-                className="rounded-md border bg-muted/40 p-3 font-mono text-ui-sm break-all"
+              <Frame
+                inset
+                className="p-3 font-mono text-ui-sm break-all"
                 data-testid="token-plaintext"
               >
                 {created.token.token}
-              </div>
+              </Frame>
               <CopyButton
                 text={created.token.token}
                 size="sm"

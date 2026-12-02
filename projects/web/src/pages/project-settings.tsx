@@ -5,6 +5,7 @@ import { ColorPickerPopover } from "@orz/ui/components/color-picker";
 import { ConfirmDialog } from "@orz/ui/components/confirm-dialog";
 import { EmptyState } from "@orz/ui/components/empty-state";
 import { FieldDescription, FieldError } from "@orz/ui/components/field";
+import { Frame } from "@orz/ui/components/frame";
 import { GroupHeading } from "@orz/ui/components/group-heading";
 import { InlineCode } from "@orz/ui/components/inline-code";
 import { Input } from "@orz/ui/components/input";
@@ -1227,50 +1228,59 @@ function AddPersonForm({
   );
 
   return (
-    <form
-      className="grid max-w-xl gap-2 rounded-frame border p-3"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (login.trim()) onAdd(login.trim(), role);
-      }}
-    >
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-muted-foreground">@</span>
-        <Input
-          {...loginInput}
-          {...VERBATIM_FIELD}
-          autoCapitalize="none"
-          placeholder="their exact login"
-          aria-label="login to add"
-          aria-invalid={error !== null}
-          aria-describedby={error !== null ? "add-person-error" : undefined}
-          className="w-56"
-          autoFocus
-        />
-        <RolePicker
-          value={role}
-          onValueChange={setRole}
-          aria-label="Role to add as"
-        />
-        <Button type="submit" size="sm" disabled={busy || login.trim() === ""}>
-          {busy ? "Adding…" : "Add"}
-        </Button>
-        <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
-          Cancel
-        </Button>
-      </div>
-      {current && found.data !== undefined && (
-        <div
-          aria-live="polite"
-          // A picker row's height without its inset: the avatar starts on the
-          // form's own left edge, under the `@`, not 8px in from it.
-          className="flex min-h-7.5 w-fit max-w-full items-center gap-2 py-1 text-ui"
-        >
-          <UserOption user={found.data} />
+    // A box set in the settings pane's flow is orz's frame (T-883).
+    <Frame inset asChild>
+      <form
+        className="grid max-w-xl gap-2 p-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (login.trim()) onAdd(login.trim(), role);
+        }}
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-muted-foreground">@</span>
+          <Input
+            {...loginInput}
+            {...VERBATIM_FIELD}
+            autoCapitalize="none"
+            placeholder="their exact login"
+            aria-label="login to add"
+            aria-invalid={error !== null}
+            aria-describedby={error !== null ? "add-person-error" : undefined}
+            className="w-56"
+            autoFocus
+          />
+          <RolePicker
+            value={role}
+            onValueChange={setRole}
+            aria-label="Role to add as"
+          />
+          <Button
+            type="submit"
+            size="sm"
+            disabled={busy || login.trim() === ""}
+          >
+            {busy ? "Adding…" : "Add"}
+          </Button>
+          <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
+            Cancel
+          </Button>
         </div>
-      )}
-      {error !== null && <FieldError id="add-person-error">{error}</FieldError>}
-    </form>
+        {current && found.data !== undefined && (
+          <div
+            aria-live="polite"
+            // A picker row's height without its inset: the avatar starts on the
+            // form's own left edge, under the `@`, not 8px in from it.
+            className="flex min-h-7.5 w-fit max-w-full items-center gap-2 py-1 text-ui"
+          >
+            <UserOption user={found.data} />
+          </div>
+        )}
+        {error !== null && (
+          <FieldError id="add-person-error">{error}</FieldError>
+        )}
+      </form>
+    </Frame>
   );
 }
 

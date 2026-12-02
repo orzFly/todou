@@ -1,6 +1,7 @@
 import { Button } from "@orz/ui/components/button";
 import { Card, CardContent } from "@orz/ui/components/card";
 import { Checkbox } from "@orz/ui/components/checkbox";
+import { Frame } from "@orz/ui/components/frame";
 import { GroupHeading } from "@orz/ui/components/group-heading";
 import { List, ListItem } from "@orz/ui/components/list";
 import { LoadFailure, RefreshFailure } from "@orz/ui/components/load-failure";
@@ -354,11 +355,11 @@ export function GrantAccessCard({
       </div>
 
       {reason === null ? null : (
-        <div className="space-y-1 rounded-lg border bg-muted/40 p-3">
+        <Frame inset className="space-y-1 p-3">
           <GroupHeading>Reason given by the CLI · not verified</GroupHeading>
           {/* Plain text on purpose — see REASON_MAX. */}
           <p className="text-sm whitespace-pre-wrap break-words">{reason}</p>
-        </div>
+        </Frame>
       )}
 
       <List purpose="collection" framed asChild>

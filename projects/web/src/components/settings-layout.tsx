@@ -5,6 +5,7 @@ import {
   NavListItem,
   NavListLink,
 } from "@orz/ui/components/nav-list";
+import { Pane } from "@orz/ui/components/pane";
 import {
   Sheet,
   SheetContent,
@@ -47,19 +48,28 @@ export function SettingsLayout({
   const current = useNavCurrent();
   const marks = categories.map((category) => current(category));
 
+  // orz's app frame, as its Settings demo has it (T-883): from `md` up the
+  // categories stand on the page's ground and the chosen one is a pane drawn
+  // as a card; below it the whole is one sheet, run out to the screen's
+  // edges through the page's gutter as orz's own apps are.
   return (
-    <div className="flex flex-col gap-6 md:flex-row md:gap-8">
+    <Pane
+      purpose="app"
+      className="flex flex-col gap-6 max-md:-mx-4 max-md:p-4 md:flex-row"
+    >
       {wide ? (
-        <nav aria-label={label} className="w-52 shrink-0 self-start">
-          <CategoryLists categories={categories} marks={marks} />
-        </nav>
+        <Pane purpose="sidebar" asChild>
+          <nav aria-label={label} className="w-52 shrink-0 self-start">
+            <CategoryLists categories={categories} marks={marks} />
+          </nav>
+        </Pane>
       ) : (
         <CategorySheet label={label} categories={categories} marks={marks} />
       )}
-      <div className="min-w-0 flex-1">
+      <Pane purpose="panel" className="min-w-0 flex-1 md:p-6">
         <Suspense fallback={<PagePending />}>{children}</Suspense>
-      </div>
-    </div>
+      </Pane>
+    </Pane>
   );
 }
 

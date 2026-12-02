@@ -1,3 +1,4 @@
+import { Frame } from "@orz/ui/components/frame";
 import { GroupHeading } from "@orz/ui/components/group-heading";
 import {
   SegmentedControl,
@@ -125,14 +126,14 @@ export function TokensSettingsPage() {
           </SegmentedControl>
         )}
 
-        <div className="rounded-lg border">
+        <Frame>
           <TokenTable
             tokens={byFilter[filter] ?? byFilter.user}
             showHolder={filter !== "user"}
             showScopes
             onRevoke={(token) => revoke.mutateAsync(token)}
           />
-        </div>
+        </Frame>
       </section>
 
       <section className="space-y-4" aria-labelledby="new-token-heading">
