@@ -207,6 +207,14 @@ describe("personal tokens by holder (T-560)", () => {
       "true",
       "false",
     ]);
+    // Drawn by orz's count part, not typed into the words (T-755).
+    expect(
+      pressed.map((b) =>
+        b
+          .querySelector("[data-slot=segmented-control-count]")
+          ?.textContent?.trim(),
+      ),
+    ).toEqual(["1", "2", "3"]);
   });
 
   it("writes ?holder= in place, leaving no history entry per flip", async () => {

@@ -86,8 +86,17 @@ describe("agents settings page (T-205)", () => {
   it("shows only active agents by default, with both segment counts", async () => {
     const view = renderAgents([PROBE, HELPER, RETIRED]);
 
-    expect(await view.findByText("Active 2")).toBeTruthy();
-    expect(view.getByText("Deactivated 1")).toBeTruthy();
+    // Drawn by orz's count part, not typed into the words (T-755).
+    const count = (button: HTMLElement) =>
+      button
+        .querySelector("[data-slot=segmented-control-count]")
+        ?.textContent?.trim();
+    expect(count(await view.findByRole("button", { name: "Active 2" }))).toBe(
+      "2",
+    );
+    expect(count(view.getByRole("button", { name: "Deactivated 1" }))).toBe(
+      "1",
+    );
     expect(view.getByText("@probe-bot")).toBeTruthy();
     expect(view.getByText("@helper-bot")).toBeTruthy();
     expect(view.queryByText("@retired-bot")).toBeNull();
@@ -110,7 +119,7 @@ describe("agents settings page (T-205)", () => {
   it("switches to the deactivated agents", async () => {
     const view = renderAgents([PROBE, RETIRED]);
 
-    fireEvent.click(await view.findByText("Deactivated 1"));
+    fireEvent.click(await view.findByRole("button", { name: "Deactivated 1" }));
 
     await waitFor(() => expect(view.queryByText("@probe-bot")).toBeNull());
     expect(view.getByText("@retired-bot")).toBeTruthy();
@@ -148,7 +157,7 @@ describe("agents settings page (T-205)", () => {
   it("explains what an empty Deactivated segment means", async () => {
     const view = renderAgents([PROBE, HELPER]);
 
-    fireEvent.click(await view.findByText("Deactivated 0"));
+    fireEvent.click(await view.findByRole("button", { name: "Deactivated 0" }));
 
     expect(
       hasEmptyStateIcon(await view.findByText(/No deactivated agents/)),

@@ -14,6 +14,7 @@ import {
 } from "@orz/ui/components/popover";
 import {
   SegmentedControl,
+  SegmentedControlCount,
   SegmentedControlItem,
 } from "@orz/ui/components/segmented-control";
 import {
@@ -149,11 +150,11 @@ export function FilterBarParts({
       >
         <SegmentedControlItem value="open">
           <CircleDotIcon />
-          Open <span className="tabular-nums">{counts.open}</span>
+          Open<SegmentedControlCount>{counts.open}</SegmentedControlCount>
         </SegmentedControlItem>
         <SegmentedControlItem value="closed">
           <CheckCircle2Icon />
-          Closed <span className="tabular-nums">{counts.closed}</span>
+          Closed<SegmentedControlCount>{counts.closed}</SegmentedControlCount>
         </SegmentedControlItem>
         <SegmentedControlItem value="all">All</SegmentedControlItem>
       </SegmentedControl>

@@ -14,6 +14,7 @@ import { Label } from "@orz/ui/components/label";
 import { List, ListItem } from "@orz/ui/components/list";
 import {
   SegmentedControl,
+  SegmentedControlCount,
   SegmentedControlItem,
 } from "@orz/ui/components/segmented-control";
 import {
@@ -82,11 +83,15 @@ export function AgentsSettingsPage() {
           >
             <SegmentedControlItem value="active">
               <PowerIcon />
-              Active {active.length}
+              Active
+              <SegmentedControlCount>{active.length}</SegmentedControlCount>
             </SegmentedControlItem>
             <SegmentedControlItem value="deactivated">
               <PowerOffIcon />
-              Deactivated {deactivated.length}
+              Deactivated
+              <SegmentedControlCount>
+                {deactivated.length}
+              </SegmentedControlCount>
             </SegmentedControlItem>
           </SegmentedControl>
           {shown.length === 0 ? (

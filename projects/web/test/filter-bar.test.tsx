@@ -84,8 +84,15 @@ describe("the category control (T-88, T-754)", () => {
 
   it("shows both counts", () => {
     renderBar({});
-    expect(screen.getByRole("button", { name: "Open 5" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Closed 3" })).toBeTruthy();
+    // orz's count part, which greys the number on the segment not pressed
+    // and carries it into the collapsed dropdown and the ⋯ (T-755).
+    const count = (name: string) =>
+      screen
+        .getByRole("button", { name })
+        .querySelector("[data-slot=segmented-control-count]")
+        ?.textContent?.trim();
+    expect(count("Open 5")).toBe("5");
+    expect(count("Closed 3")).toBe("3");
   });
 
   it("drops the statuses the new category does not hold (T-797)", () => {

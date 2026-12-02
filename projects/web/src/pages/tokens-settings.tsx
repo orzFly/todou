@@ -2,6 +2,7 @@ import { Frame } from "@orz/ui/components/frame";
 import { GroupHeading } from "@orz/ui/components/group-heading";
 import {
   SegmentedControl,
+  SegmentedControlCount,
   SegmentedControlItem,
 } from "@orz/ui/components/segmented-control";
 import {
@@ -120,7 +121,10 @@ export function TokensSettingsPage() {
           >
             {SEGMENTS.map(([value, label]) => (
               <SegmentedControlItem key={value} value={value}>
-                {label} {(byFilter[value] ?? []).length}
+                {label}
+                <SegmentedControlCount>
+                  {(byFilter[value] ?? []).length}
+                </SegmentedControlCount>
               </SegmentedControlItem>
             ))}
           </SegmentedControl>
