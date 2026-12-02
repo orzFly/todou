@@ -82,7 +82,15 @@ export async function probeIssueHeaderWidth(options = {}, fault = {}) {
   const menu = menus[0];
   const actions = menu.parentElement;
   const header = actions?.parentElement;
-  const line = [...(header?.children ?? [])].find(
+  // orz's CardHeader (T-883) leads with a module marker, which an icon-less
+  // header keeps in the tree but does not render. Only that one is skipped: a
+  // marker a style draws is a box in the row the checks below never measure.
+  const headerChildren = [...(header?.children ?? [])].filter(
+    (child) =>
+      !child.matches('[data-slot="module-marker"]') ||
+      getComputedStyle(child).display !== "none",
+  );
+  const line = headerChildren.find(
     (child) => child !== actions && child.querySelector('a[href^="/users/"]'),
   );
   const lineChildren = [...(line?.children ?? [])];
@@ -108,7 +116,7 @@ export async function probeIssueHeaderWidth(options = {}, fault = {}) {
   // the menu (T-696), and its absence would mean a read-only header instead.
   const edit = actions?.querySelector('[aria-label="edit body"]');
   if (
-    header?.children.length !== 2 ||
+    headerChildren.length !== 2 ||
     lineChildren.length !== 2 ||
     !meta ||
     !group ||
