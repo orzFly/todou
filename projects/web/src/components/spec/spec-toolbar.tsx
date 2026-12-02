@@ -1,3 +1,4 @@
+import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
 import { Pane } from "@orz/ui/components/pane";
 import {
@@ -31,6 +32,7 @@ import {
   WrapTextIcon,
 } from "lucide-react";
 import { type ReactNode, type RefObject, useEffect, useState } from "react";
+import { STICKY_CAP } from "@/components/shared/sticky-cap.ts";
 import { ToolbarToggle } from "@/components/shared/toolbar-toggle.tsx";
 import {
   SpecBaselineMenu,
@@ -351,7 +353,10 @@ export function SpecToolbar({
           ref={barRef}
           data-header-follow=""
           style={{ top }}
-          className="sticky z-30 -mx-2 space-y-1 bg-background px-2 py-1.5"
+          className={cn(
+            "sticky z-30 -mx-2 space-y-1 bg-background px-2 py-1.5",
+            STICKY_CAP,
+          )}
         >
           {/* Who and what, then the actions. The title truncates rather than
               push the actions around: nothing right of the gap moves, in any
@@ -413,7 +418,7 @@ export function SpecToolbar({
         edge="bottom"
         data-header-follow=""
         style={{ top }}
-        className="sticky z-30 -mx-2 bg-background px-1"
+        className={cn("sticky z-30 -mx-2 bg-background px-1", STICKY_CAP)}
       >
         <ToolbarItem flex minWidth={TITLE_MIN_WIDTH} className="gap-2 px-1">
           {back}

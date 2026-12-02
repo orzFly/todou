@@ -569,6 +569,32 @@ describe("home's left column folded to a strip (T-904)", () => {
       expect(words?.className).toContain("sr-only");
     }
   });
+
+  it("keeps the unread count and the online dot off the icon, whose box a REF fills", async () => {
+    renderHome({
+      width: 1100,
+      projects: [project("alpha")],
+      inbox: page({ alpha: 3 }),
+      watchers: {
+        alpha: { project: [watcher(CLAUDE, { scope: "project" })], issues: {} },
+      },
+    });
+    await findHomeNav();
+    const link = await waitFor(() => {
+      const found = projectLink("alpha");
+      expect(found?.querySelector("[data-online-dot]")).not.toBeNull();
+      expect(found?.querySelector('[data-slot="badge"]')).not.toBeNull();
+      return found as HTMLAnchorElement;
+    });
+    // happy-dom lays nothing out, so this holds the structure the geometry
+    // rests on; the home dock smoke measures the boxes themselves.
+    const icon = link.querySelector('[data-slot="avatar"]') as HTMLElement;
+    const badge = link.querySelector('[data-slot="badge"]') as HTMLElement;
+    const dot = link.querySelector("[data-online-dot]") as HTMLElement;
+    expect(badge.closest("[data-strip-count]")).not.toBeNull();
+    expect(icon.parentElement?.contains(badge)).toBe(false);
+    expect(dot.className).toContain("right-full");
+  });
 });
 
 describe("home on a narrow window (T-904)", () => {

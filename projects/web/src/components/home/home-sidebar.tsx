@@ -183,13 +183,16 @@ function Place({
   /** The router's link to the place, given everything but its children. */
   link: ReactElement<{ children?: ReactNode }>;
 }) {
+  // In the strip both stay off the icon, whose box a project's REF fills
+  // edge to edge: the dot in the room to its left, the count on a line of its
+  // own under it, kept on every row so the icons stay evenly spaced.
   const dot = online && (
     <span
       aria-hidden
       data-online-dot=""
       className={cn(
         "size-2 shrink-0 rounded-full bg-success",
-        strip && "absolute -top-0.5 -left-0.5 ring-2 ring-background",
+        strip && "absolute top-1/2 right-full mr-1.5 -translate-y-1/2",
       )}
     />
   );
@@ -198,10 +201,7 @@ function Place({
     (badge ? (
       <UnreadBadge
         count={count}
-        className={cn(
-          "shrink-0",
-          strip ? "absolute -top-1.5 -right-3" : "ml-auto",
-        )}
+        className={cn("shrink-0", !strip && "ml-auto")}
       />
     ) : (
       !strip && <NavListCount>{count}</NavListCount>
@@ -212,10 +212,14 @@ function Place({
   );
   const body = strip ? (
     <>
-      <span className="relative flex">
-        {icon}
-        {dot}
-        {shownCount}
+      <span className="flex flex-col items-center gap-0.5">
+        <span data-strip-icon="" className="relative flex">
+          {icon}
+          {dot}
+        </span>
+        <span data-strip-count="" className="flex h-4 items-center">
+          {shownCount}
+        </span>
       </span>
       <span className="sr-only">
         {name}
@@ -238,10 +242,7 @@ function Place({
       asChild
       current={current}
       aria-label={strip ? name : undefined}
-      className={cn(
-        strip && "justify-center px-0 py-1.5",
-        muted && "opacity-60",
-      )}
+      className={cn(strip && "justify-center px-0 py-1", muted && "opacity-60")}
       onClick={onNavigate}
     >
       {cloneElement(link, undefined, body)}

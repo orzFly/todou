@@ -23,6 +23,7 @@ import type {
 import { MePrefs, TodouError } from "@todou/shared";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { api } from "../src/api/queries.ts";
+import { STICKY_CAP } from "../src/components/shared/sticky-cap.ts";
 import { ShellHeaderContext } from "../src/lib/shell-header.ts";
 import { parseSpecSearch } from "../src/lib/spec-search.ts";
 import { SpecViewPage } from "../src/pages/spec-view.tsx";
@@ -1000,6 +1001,19 @@ describe("the toolbar's two layouts (T-801)", () => {
     expect(
       view.queryByRole("button", { name: /toolbar controls$/ }),
     ).toBeNull();
+  });
+
+  it("paints the ground above the pinned bar in either layout, under the see-through header (T-904)", async () => {
+    for (const width of [390, 1024]) {
+      const view = await toolbarAt(width, "?v=2&file=design.md");
+      const bar = view.getByText(TITLE).closest<HTMLElement>(".sticky");
+      if (bar === null) throw new Error("no sticky bar");
+      expect(bar.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(STICKY_CAP.split(" ")),
+      );
+      view.unmount();
+      vi.restoreAllMocks();
+    }
   });
 
   it("draws Finish review as the one filled button in either layout", async () => {

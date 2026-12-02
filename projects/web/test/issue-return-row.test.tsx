@@ -24,6 +24,7 @@ import { searchPageSchema } from "../src/api/search.ts";
 import { userSearchSchema } from "../src/api/users.ts";
 import { IssueReturnRow } from "../src/components/issue/issue-return-row.tsx";
 import { ReturnViewProvider } from "../src/components/shared/return-context.tsx";
+import { STICKY_CAP } from "../src/components/shared/sticky-cap.ts";
 import {
   RETURN_VIEW_VERSION,
   type ReturnTarget,
@@ -228,6 +229,14 @@ describe("IssueReturnRow (T-154)", () => {
           ?.style.getPropertyValue("--row-top"),
       ).toBe("96px");
     });
+  });
+
+  it("paints the ground above itself, under the see-through header (T-904)", async () => {
+    const { bar } = await renderBar();
+    const pinned = bar.closest<HTMLElement>(".sticky");
+    expect(pinned?.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(STICKY_CAP.split(" ")),
+    );
   });
 
   it("stands on the 56px fallback until there is a header to measure", async () => {

@@ -13,6 +13,7 @@ import {
   CompactIssueIdentity,
   IssueReturnLink,
 } from "@/components/shared/return-link.tsx";
+import { STICKY_CAP } from "@/components/shared/sticky-cap.ts";
 import { SM_UP, XL_UP } from "@/lib/breakpoints.ts";
 import { useDockContext } from "@/lib/content-width.tsx";
 import { useHeaderHeight } from "@/lib/use-header-height.ts";
@@ -89,7 +90,10 @@ export function IssueReturnRow({
     // viewport's top and, on a phone, slides away on scroll (T-585).
     <div
       data-header-follow=""
-      className="sticky top-[calc(var(--row-top)+var(--vv-top,0px)-var(--header-hide,0px))] z-30 -mx-2 h-0"
+      className={cn(
+        "sticky top-[calc(var(--row-top)+var(--vv-top,0px)-var(--header-hide,0px))] z-30 -mx-2 h-0",
+        STICKY_CAP,
+      )}
       style={{ "--row-top": `${headerHeight}px` } as CSSProperties}
     >
       <div

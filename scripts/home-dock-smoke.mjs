@@ -24,25 +24,32 @@ const HELP = `home-dock-smoke — home's dock beside a card, in real Chromium
 Usage: node scripts/home-dock-smoke.mjs [--self-test] [--keep] [--help]
 
 Seeds 19 projects (some with uploaded icons), an agent that mentions the
-reader, asks questions and pushes a spec, then checks:
+reader, asks questions, pushes a spec and watches a card, then checks:
 
   widths      At 1024, 1280, 1600 and 1920: the left column (15rem, or a
               strip of icons below 1280), the inbox (26rem) and <main>
               filling the rest to the window's edge, with no sideways scroll.
+              In the strip no unread count or online dot overlaps its icon.
   open-card   At 1600: scrolled halfway down the inbox, a row clicked opens
               its card beside the same inbox element, still scrolled where
               it was, the row marked current. The card's details are a
               button at 1280 and a column at 1920.
   spec-review From a card beside the dock, its spec opens beside it too, and
               a Comment review submitted there reaches the server.
+  pinned      At 1280, a card and then its spec beside the dock, scrolled
+              300px: from the window's top down to the layer pinned in
+              <main>, under the see-through header too, every point is that
+              layer, none the text scrolled beneath it.
   narrow      At 390 there is no dock: a row opens the plain card page, and
               Back returns to the inbox where it was scrolled.
   reload      A card opened beside the dock has it again after a reload; the
               same address opened fresh has none.
 
---self-test  Also injects three faults, each of which must turn its check
+--self-test  Also injects five faults, each of which must turn its check
              red: <main> held to max-w-6xl, the page told it has 4000px of
-             room, and the inbox replaced by a new element before the click.
+             room, the inbox replaced by a new element before the click,
+             each strip count moved into its icon's corner, and the pinned
+             layers drawn without the ground above them.
 --keep       Retain the isolated stack under .tmp/ after cleanup.
 CHROMIUM overrides /usr/bin/chromium. Uses en-US / UTC for reproducibility.
 Exit codes: 0 pass, 1 a check failed, 2 infrastructure or an uncaught fault.
@@ -126,11 +133,12 @@ const TITLES = [
 
 async function seed(stack) {
   let cookie = "";
-  const call = async (method, path, body, { token, form } = {}) => {
+  const call = async (method, path, body, { token, form, context } = {}) => {
     const headers = {};
     if (!form) headers["content-type"] = "application/json";
     if (token) headers.authorization = `Bearer ${token}`;
     else if (cookie) headers.cookie = cookie;
+    if (context) headers["x-todou-agent-context"] = JSON.stringify(context);
     const response = await fetch(`${stack.serverUrl}/api${path}`, {
       method,
       headers,
@@ -243,10 +251,24 @@ async function seed(stack) {
           path: "proposal.md",
           body: `# Proposal\n\n${"A line of the proposal.\n\n".repeat(30)}`,
         },
-        { path: "design.md", body: "# Design\n\nA line of the design.\n" },
+        {
+          path: "design.md",
+          body: `# Design\n\n${"A line of the design.\n\n".repeat(30)}`,
+        },
       ],
     },
     { token },
+  );
+  // An agent watching a card puts a dot on its project in the left column.
+  const watched = cards[0];
+  await call(
+    "PUT",
+    `/projects/${watched.slug}/issues/${watched.number}/watch`,
+    { ttl_seconds: 3600 },
+    {
+      token,
+      context: { agent: "claude-code", session_id: "home-dock-smoke" },
+    },
   );
   if (!cookie.includes("=")) throw new Error("seed received no auth cookie");
   return {
@@ -395,6 +417,27 @@ function measureWidths() {
     // page (T-821), which `clientWidth` counts as page and the box does not.
     edge: document.documentElement.getBoundingClientRect().right,
     scrollWidth: document.documentElement.scrollWidth,
+    // A strip row's unread count and online dot, against the icon they
+    // belong to: a REF fills its box, so anything over the box covers it.
+    marks: links.flatMap((link) => {
+      const icon = link.querySelector("[data-strip-icon]");
+      if (icon === null) return [];
+      const box = icon.getBoundingClientRect();
+      return [
+        ...link.querySelectorAll('[data-slot="badge"], [data-online-dot]'),
+      ].map((mark) => {
+        const m = mark.getBoundingClientRect();
+        return {
+          link: link.getAttribute("aria-label"),
+          kind: mark.dataset.slot === "badge" ? "count" : "dot",
+          over:
+            m.left < box.right &&
+            m.right > box.left &&
+            m.top < box.bottom &&
+            m.bottom > box.top,
+        };
+      });
+    }),
     // A strip names each link and keeps its words for a screen reader.
     strip:
       links.length > 0 &&
@@ -421,6 +464,11 @@ function judgeWidths(width, m) {
   }
   if (strip !== m.strip)
     failures.push(strip ? "not-a-strip" : "strip-too-wide");
+  if (strip) {
+    for (const mark of m.marks) {
+      if (mark.over) failures.push(`${mark.kind}-over-icon:${mark.link}`);
+    }
+  }
   if (!near(m.middle.width, MIDDLE)) {
     failures.push(`middle-width-${Math.round(m.middle.width)}`);
   }
@@ -436,23 +484,61 @@ function judgeWidths(width, m) {
   return failures;
 }
 
-async function checkWidths(context, fixture, { fault = false } = {}) {
+/** The strip as it was drawn before: each count in its icon's corner. */
+function countOnIcon() {
+  for (const link of document.querySelectorAll('nav[aria-label="Home"] a')) {
+    const icon = link.querySelector("[data-strip-icon]");
+    const count = link.querySelector('[data-slot="badge"]');
+    if (icon === null || count === null) continue;
+    Object.assign(count.style, {
+      position: "absolute",
+      top: "-4px",
+      right: "-6px",
+    });
+    icon.append(count);
+  }
+}
+
+async function checkWidths(
+  context,
+  fixture,
+  { fault = null, widths = [1024, 1280, 1600, 1920] } = {},
+) {
   const failures = [];
   const measured = {};
-  for (const width of [1024, 1280, 1600, 1920]) {
+  for (const width of widths) {
     const page = await openPage(context, fixture, width, fixture.home);
     try {
       await homeReady(page);
-      if (fault) {
+      // The seeded watch mark's dot comes with the project's watchers, which
+      // the rows do not wait for.
+      if (width < 1280) {
+        await until(
+          page,
+          "the strip's online dot",
+          () =>
+            document.querySelector(
+              'nav[aria-label="Home"] [data-online-dot]',
+            ) !== null,
+        );
+      }
+      if (fault === "main-max-w-6xl") {
         await evaluate(page, () => {
           document.querySelector("main").classList.add("max-w-6xl");
         });
+        await sleep(200);
+      }
+      if (fault === "count-on-icon") {
+        await evaluate(page, countOnIcon);
         await sleep(200);
       }
       const m = await evaluate(page, measureWidths);
       measured[width] = m;
       for (const failure of judgeWidths(width, m)) {
         failures.push(`${width}:${failure}`);
+      }
+      if (width < 1280 && !m.marks.some((mark) => mark.kind === "count")) {
+        return { failures: [`${width}:strip-without-a-count`], coverage: true };
       }
     } finally {
       await page.close();
@@ -692,6 +778,99 @@ async function checkSpecReview(context, fixture) {
   }
 }
 
+/**
+ * What shows above the layer pinned at the top of `<main>`, scrolled well
+ * past it: the header over it is see-through, so the band from the window's
+ * top to the pinned layer has to be that layer's ground, not the text
+ * scrolled beneath. Hit-testing follows paint order, so with the header and
+ * the ground let through to the pointer, every point in the band must land
+ * on the pinned layer.
+ */
+function abovePinned() {
+  const main = document.querySelector("main");
+  const pinned = [...main.querySelectorAll(".sticky")].filter((element) => {
+    const style = getComputedStyle(element);
+    return (
+      style.position === "sticky" &&
+      Math.abs(
+        element.getBoundingClientRect().top - Number.parseFloat(style.top),
+      ) < 1
+    );
+  });
+  if (pinned.length === 0) return { pinned: 0, band: 0, leaks: [] };
+  const top = Math.min(...pinned.map((e) => e.getBoundingClientRect().top));
+  const box = main.getBoundingClientRect();
+  const x = box.left + box.width / 2;
+  const probe = document.createElement("style");
+  probe.textContent =
+    "header { pointer-events: none !important; } main .sticky::after { pointer-events: auto !important; }";
+  document.head.append(probe);
+  const leaks = [];
+  for (let y = 1; y < top; y += 4) {
+    const hit = document.elementFromPoint(x, y);
+    if (!pinned.some((layer) => layer.contains(hit))) {
+      leaks.push({ y, hit: hit?.tagName ?? null });
+    }
+  }
+  probe.remove();
+  return { pinned: pinned.length, band: Math.round(top), leaks };
+}
+
+/** The pinned layers drawn without their ground. */
+const NO_GROUND = `(() => {
+  const style = document.createElement("style");
+  style.textContent = "main .sticky::after { display: none !important; }";
+  addEventListener("DOMContentLoaded", () => document.head.append(style));
+})();`;
+
+async function checkPinned(context, fixture, { scripts = [] } = {}) {
+  const { specCard } = fixture;
+  const page = await openPage(context, fixture, 1280, fixture.home, {
+    scripts,
+  });
+  const measured = {};
+  const failures = [];
+  const judge = async (where) => {
+    // The page grows as its text arrives after the toolbar does.
+    await until(page, `${where} scrolled 300px`, () => {
+      window.scrollTo(0, 300);
+      return window.scrollY >= 300;
+    });
+    await sleep(300);
+    const m = await evaluate(page, abovePinned);
+    measured[where] = m;
+    if (m.pinned === 0 || m.band < 8) return `${where}:nothing-pinned`;
+    if (m.leaks.length > 0) failures.push(`${where}:text-above-pinned`);
+    return null;
+  };
+  try {
+    await homeReady(page);
+    await clickSelector(
+      page,
+      `[data-dock-inbox] a[href="/projects/${specCard.slug}/issues/${specCard.number}"]`,
+    );
+    await cardReady(page);
+    const card = await judge("card");
+    if (card) return { failures: [card], coverage: true, measured };
+    await evaluate(page, () => window.scrollTo(0, 0));
+    await clickSelector(page, 'main a[href$="/spec?v=1"]');
+    await until(
+      page,
+      "the spec page",
+      () =>
+        /\/spec$/.test(location.pathname) &&
+        [...document.querySelectorAll("main button")].some((b) =>
+          b.textContent.includes("Finish review"),
+        ),
+    );
+    const spec = await judge("spec");
+    if (spec) return { failures: [spec], coverage: true, measured };
+    return { failures, measured };
+  } finally {
+    await page.close();
+  }
+}
+
 async function checkNarrow(context, fixture) {
   const page = await openPage(context, fixture, 390, fixture.home);
   try {
@@ -844,12 +1023,13 @@ async function main() {
       record("details-1280", await checkDetails(context, fixture, 1280));
       record("details-1920", await checkDetails(context, fixture, 1920));
       record("spec-review", await checkSpecReview(context, fixture));
+      record("pinned", await checkPinned(context, fixture));
       record("narrow", await checkNarrow(context, fixture));
       record("reload", await checkReload(browser, context, fixture));
       if (selfTest) {
         record(
           "fault-main-max-w-6xl",
-          await checkWidths(context, fixture, { fault: true }),
+          await checkWidths(context, fixture, { fault: "main-max-w-6xl" }),
           { fault: true },
         );
         record(
@@ -860,6 +1040,19 @@ async function main() {
         record(
           "fault-inbox-remounted",
           await checkOpenCard(context, fixture, { remount: true }),
+          { fault: true },
+        );
+        record(
+          "fault-count-on-icon",
+          await checkWidths(context, fixture, {
+            fault: "count-on-icon",
+            widths: [1024],
+          }),
+          { fault: true },
+        );
+        record(
+          "fault-pinned-without-ground",
+          await checkPinned(context, fixture, { scripts: [NO_GROUND] }),
           { fault: true },
         );
       }
