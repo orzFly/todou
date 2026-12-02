@@ -9,7 +9,10 @@
  * fit (T-890): the spec page's file rail, with every file on screen, scrolls
  * neither way, and the issue page's details column never sideways. The
  * focus ring of the details' first row, the status, is not clipped at the
- * top of the column or of the phone's Details sheet (T-891).
+ * top of the column or of the phone's Details sheet (T-891). The comment
+ * editor's completion panel, placed against the window, stays out of the
+ * empty gutter beside a page that does not scroll, where nothing fixed is
+ * drawn (T-896).
  * Usage: node scripts/page-scrollbar-smoke.mjs [--keep] [--help]
  * Requires the same installed dependencies, Node 24+, flock and CHROMIUM
  * (default /usr/bin/chromium) as the other browser smokes. Unlike them it
@@ -41,9 +44,12 @@ not move vertically. The spec file rail, holding both files, must not
 scroll either way, and the issue page's details column must not scroll
 sideways. With the status value focused, its focus ring must not reach past
 the top edge of anything that clips it: in the details column at 1280, and
-in the Details sheet opened at 390.
+in the Details sheet opened at 390. In a 390-wide desktop window, on an
+issue that fits it, the comment editor's # completion panel must lie
+within where a fixed full-window box reaches, and its right edge must be
+what a pointer there hits.
 
-Then six fault runs each take away one part of the fix and must turn the
+Then seven fault runs each take away one part of the fix and must turn the
 checks that part answers for red, so a pass is evidence the checks can fail.
 
 --keep  Retain isolated artifacts under .tmp/ after cleanup.
@@ -53,14 +59,20 @@ Exit codes: 0 pass, 1 assertion, 2 coverage or infrastructure error.
 const VIEWPORT = { width: 1280, height: 800, deviceScaleFactor: 1 };
 /** Below `lg`, where the details are a sheet the Details button opens. */
 const PHONE = { width: 390, height: 844, deviceScaleFactor: 1 };
+/**
+ * PHONE's size in a desktop window. `newPage` emulates a phone below 640,
+ * and a phone's scrollbar is an overlay that keeps no gutter.
+ */
+const NARROW = { ...PHONE, mobile: false };
 const TOLERANCE = 0.5;
 const SCROLL_Y = 1500;
 const REFERENCE = "spec-long:idle";
 
 /**
  * `ring` measures the status value's focus ring once the sample is in its
- * state. `phone` samples are taken at PHONE and stand outside the shell's
- * checks, which compare everything against the 1280 reference.
+ * state. `phone` and `narrow` samples are taken at PHONE and NARROW and
+ * stand outside the shell's checks, which compare everything against the
+ * 1280 reference.
  */
 const SAMPLES = {
   "spec-long:idle": { page: "spec-long", state: "idle" },
@@ -71,6 +83,11 @@ const SAMPLES = {
     state: "sheet",
     ring: true,
     phone: true,
+  },
+  "issue-short:complete": {
+    page: "issue-short",
+    state: "complete",
+    narrow: true,
   },
   "board:idle": { page: "board", state: "idle" },
   "spec-short:menu": { page: "spec-short", state: "menu" },
@@ -87,7 +104,8 @@ const LOCKED = [
 
 /**
  * Each fault restores one pre-fix shape, as a stylesheet added once the
- * document is parsed, and runs only the samples that can see it.
+ * document is parsed or a script run before the page's own, and runs only
+ * the samples that can see it.
  */
 const FAULTS = {
   "no-gutter": {
@@ -128,6 +146,26 @@ const FAULTS = {
       "status-ring-unclipped:issue-long:sheet",
     ],
   },
+  // The part of the fix that answers for the completion panel is orz's own
+  // (UI-436): it places the panel inside the root's box. Reporting that box
+  // as wide as `clientWidth`, which counts the empty gutter, hands it back
+  // the reading it placed the panel by before.
+  "no-root-box": {
+    script: `{
+      const read = Element.prototype.getBoundingClientRect;
+      Element.prototype.getBoundingClientRect = function () {
+        const box = read.call(this);
+        return this === document.documentElement
+          ? new DOMRect(box.x, box.y, this.clientWidth, box.height)
+          : box;
+      };
+    }`,
+    samples: [REFERENCE, "issue-short:complete"],
+    red: [
+      "completion-in-window:issue-short:complete",
+      "completion-edge-drawn:issue-short:complete",
+    ],
+  },
 };
 
 async function seed(stack) {
@@ -162,6 +200,18 @@ async function seed(stack) {
       (_, i) => `Paragraph ${i + 1} of a long body.`,
     ).join("\n\n"),
   });
+  const shortIssue = await call("POST", `/projects/${slug}/issues`, {
+    title: "Short issue",
+    body: "Short enough to fit the window.",
+  });
+  // A row in the short issue's # panel, which lists every issue but the one
+  // it is on: a title this long widens the panel to its cap, so at 390 the
+  // panel is pushed against the window's right edge rather than reaching it.
+  await call("POST", `/projects/${slug}/issues`, {
+    title:
+      "Write down which potatoes stick to the blade when wet, and which slide off",
+    body: "One line.",
+  });
   const longFile = [
     "# Design",
     "",
@@ -193,6 +243,10 @@ async function seed(stack) {
       "issue-long": {
         url: `${project}/issues/${longIssue.number}`,
         ready: "Paragraph 1 of a long body.",
+      },
+      "issue-short": {
+        url: `${project}/issues/${shortIssue.number}`,
+        ready: "Short enough to fit the window.",
       },
       board: { url: `${project}/board`, ready: "Long issue" },
     },
@@ -302,6 +356,41 @@ function ringRoom() {
   };
 }
 
+/**
+ * Run inside Chromium: where the comment editor's completion panel lies
+ * against where a fixed full-window box can be drawn, and whether a pointer
+ * on the panel's last column of pixels lands on the panel. Null while no
+ * panel is open.
+ */
+function completionRoom() {
+  const panel = document.querySelector(".cm-tooltip-autocomplete");
+  if (!panel) return null;
+  const probe = document.createElement("div");
+  probe.style.cssText =
+    "position:fixed;inset:0;visibility:hidden;pointer-events:none";
+  document.body.append(probe);
+  const drawable = probe.getBoundingClientRect();
+  probe.remove();
+  const box = panel.getBoundingClientRect();
+  // A whole pixel in: Chromium rounds the point, so 0.5px short of the
+  // root's right edge hits nothing even with the panel inside it.
+  const hit = document.elementFromPoint(
+    box.right - 1,
+    Math.min(box.top + box.height / 2, innerHeight - 1),
+  );
+  const root = document.documentElement;
+  return {
+    innerWidth,
+    scrolls: root.scrollHeight > root.clientHeight,
+    drawableLeft: drawable.left,
+    drawableRight: drawable.right,
+    left: box.left,
+    right: box.right,
+    rows: panel.querySelectorAll("li").length,
+    edgeDrawn: hit !== null && panel.contains(hit),
+  };
+}
+
 /** Run inside Chromium: the centre of the control that opens `state`. */
 function opener(state) {
   const target =
@@ -381,28 +470,59 @@ async function stableMeasure(page, what) {
   throw new Error(`${what}: the shell never stopped moving`);
 }
 
+/** CodeMirror places the panel on a later frame than the keystroke. */
+async function openCompletion(page, what) {
+  const editor = '.cm-content[aria-label="Write a comment"]';
+  await until(
+    page,
+    (selector) => document.querySelector(selector) !== null,
+    editor,
+    `${what}: the comment editor`,
+  );
+  await evaluate(
+    page,
+    (selector) => document.querySelector(selector).focus(),
+    editor,
+  );
+  await page.send("Input.insertText", { text: "see #" });
+  let last = null;
+  const deadline = Date.now() + 15_000;
+  while (Date.now() < deadline) {
+    const next = await evaluate(page, completionRoom);
+    if (next?.rows > 0 && JSON.stringify(next) === JSON.stringify(last))
+      return next;
+    last = next;
+    await sleep(300);
+  }
+  throw new Error(`${what}: no completion panel held still`);
+}
+
+function faultScript(fault) {
+  const { css, script } = FAULTS[fault];
+  return (
+    script ??
+    `document.addEventListener("DOMContentLoaded", () => {
+      const style = document.createElement("style");
+      style.textContent = ${JSON.stringify(css)};
+      document.head.append(style);
+    });`
+  );
+}
+
 async function sample(browser, fixture, name, fault) {
-  const { page: pageName, state, ring, phone } = SAMPLES[name];
+  const { page: pageName, state, ring, phone, narrow } = SAMPLES[name];
   const target = fixture.pages[pageName];
   const equals = fixture.cookie.indexOf("=");
   const context = await browser.newContext();
   try {
     const page = await context.newPage({
-      viewport: phone ? PHONE : VIEWPORT,
+      viewport: phone ? PHONE : narrow ? NARROW : VIEWPORT,
       cookie: {
         name: fixture.cookie.slice(0, equals),
         value: fixture.cookie.slice(equals + 1),
         url: target.url,
       },
-      scripts: fault
-        ? [
-            `document.addEventListener("DOMContentLoaded", () => {
-              const style = document.createElement("style");
-              style.textContent = ${JSON.stringify(FAULTS[fault].css)};
-              document.head.append(style);
-            });`,
-          ]
-        : [],
+      scripts: fault ? [faultScript(fault)] : [],
     });
     await page.navigate(target.url);
     await until(page, settled, target.ready, `${name} content`);
@@ -416,6 +536,14 @@ async function sample(browser, fixture, name, fault) {
         before,
         after: before,
         ring: ring ? await measureRing(page) : undefined,
+      };
+    }
+    if (state === "complete") {
+      return {
+        name,
+        before,
+        after: before,
+        completion: await openCompletion(page, name),
       };
     }
     const at = await evaluate(page, opener, state);
@@ -453,6 +581,10 @@ async function sweep(browser, fixture, names, fault) {
       console.log(
         `  RING ${fault ?? "layout"} ${name} ${JSON.stringify(results[name].ring)}`,
       );
+    if (results[name].completion !== undefined)
+      console.log(
+        `  COMPLETION ${fault ?? "layout"} ${name} ${JSON.stringify(results[name].completion)}`,
+      );
   }
   return results;
 }
@@ -488,6 +620,20 @@ function coverage(results) {
     if (!ring?.focused || !(ring.reach > 0))
       failures.push({ name: "ring-not-measured", detail: { name, ring } });
   }
+  // The panel can only stray into a gutter that is there and holds no
+  // scrollbar: a page that scrolls draws one there and leaves it out of
+  // `clientWidth` itself.
+  for (const [name, { completion }] of Object.entries(results)) {
+    if (!completion) continue;
+    if (
+      completion.scrolls ||
+      !(completion.drawableRight < completion.innerWidth - TOLERANCE)
+    )
+      failures.push({
+        name: "empty-gutter-not-observed",
+        detail: { name, completion },
+      });
+  }
   for (const [name, part] of [
     ["spec-short:idle", "rail"],
     ["spec-long:idle", "rail"],
@@ -503,8 +649,10 @@ function checks(results) {
   const ref = results[REFERENCE].before;
   const near = (a, b) => Math.abs(a - b) <= TOLERANCE;
   const out = [];
-  for (const [name, { before, after, ring }] of Object.entries(results)) {
-    const { page, state, phone } = SAMPLES[name];
+  for (const [name, { before, after, ring, completion }] of Object.entries(
+    results,
+  )) {
+    const { page, state, phone, narrow } = SAMPLES[name];
     if (ring)
       out.push(
         {
@@ -518,8 +666,24 @@ function checks(results) {
           detail: ring,
         },
       );
-    // The rest compares against the 1280 reference, which a phone is not.
-    if (phone) continue;
+    if (completion)
+      out.push(
+        {
+          name: `completion-in-window:${name}`,
+          ok:
+            completion.left >= completion.drawableLeft - TOLERANCE &&
+            completion.right <= completion.drawableRight + TOLERANCE,
+          detail: completion,
+        },
+        {
+          name: `completion-edge-drawn:${name}`,
+          ok: completion.edgeDrawn,
+          detail: completion,
+        },
+      );
+    // The rest compares against the 1280 reference, which a phone or a
+    // narrow window is not.
+    if (phone || narrow) continue;
     if (page !== "board")
       out.push({
         name: `column-steady:${name}`,
