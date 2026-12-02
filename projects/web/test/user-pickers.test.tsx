@@ -236,6 +236,39 @@ describe("person rows in text completion (T-677)", () => {
     expect(userOptionClass(plain)).toBe("");
   });
 
+  // The row sizes the `Avatar` and centres it on a column narrower than it
+  // is, so a bot hung beside the avatar kept its own size and landed on the
+  // login (T-881). Inside it, as its `AvatarBadge`, the row sizes the two
+  // together. Hiding the initials must not take the badge's label with them.
+  it("wears an agent's bot inside the avatar, its label still exposed", async () => {
+    const option = userAvatarOption(new QueryClient());
+    const agent = option.render(
+      withUser({ label: "bot-one" }, MEMBERS[2]!.user),
+    ) as HTMLElement;
+    const human = option.render(
+      withUser({ label: "user" }, MEMBERS[0]!.user),
+    ) as HTMLElement;
+    await act(async () => {});
+
+    const avatar = agent.querySelector("[data-slot=avatar]");
+    const badge = agent.querySelector("[data-slot=avatar-badge]");
+    expect(badge?.parentElement).toBe(avatar);
+    expect(badge?.querySelector('[aria-label="agent"]')).toBeTruthy();
+    expect(badge?.closest('[aria-hidden="true"]')).toBeNull();
+    expect(
+      agent
+        .querySelector("[data-slot=avatar-fallback]")
+        ?.getAttribute("aria-hidden"),
+    ).toBe("true");
+    expect(agent.querySelectorAll('[aria-label="agent"]')).toHaveLength(1);
+
+    expect(human.querySelector("[data-slot=avatar-badge]")).toBeNull();
+    expect(human.querySelector('[aria-label="agent"]')).toBeNull();
+    expect(
+      human.querySelector("[data-slot=avatar]")?.getAttribute("aria-hidden"),
+    ).toBe("true");
+  });
+
   it("attaches the member to each /assign candidate, the reader once and first", () => {
     const registry = buildCommandRegistry({
       statuses: [],

@@ -29,17 +29,20 @@ export function FallbackGlyph({
   generator,
   seed,
   className,
+  "aria-hidden": hidden,
 }: {
   text: string;
   generator: FallbackGenerator;
   seed: string;
   className?: string;
+  "aria-hidden"?: React.AriaAttributes["aria-hidden"];
 }) {
   const tint = generator === "colorful_text" ? projectTint(seed) : null;
   return (
     <AvatarFallback
       role="img"
       aria-label={text}
+      aria-hidden={hidden}
       data-generator={generator}
       className={cn(
         tint === null

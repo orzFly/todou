@@ -47,7 +47,7 @@ export function userAvatarOption(queryClient: QueryClient) {
     if (user === undefined) return null;
     return (
       <QueryClientProvider client={queryClient}>
-        <UserAvatar user={user} badge aria-hidden />
+        <UserAvatar user={user} badge="inset" aria-hidden />
       </QueryClientProvider>
     );
   });

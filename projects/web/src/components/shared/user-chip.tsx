@@ -1,5 +1,5 @@
 import { cn } from "@orz/ui";
-import { Avatar, AvatarImage } from "@orz/ui/components/avatar";
+import { Avatar, AvatarBadge, AvatarImage } from "@orz/ui/components/avatar";
 import {
   Tooltip,
   TooltipContent,
@@ -33,10 +33,17 @@ export function initialsOf(displayName: string): string {
     .toUpperCase();
 }
 
-function UserGlyph({ name }: { name: string }) {
+type AriaHidden = React.AriaAttributes["aria-hidden"];
+
+function UserGlyph({ name, hidden }: { name: string; hidden?: AriaHidden }) {
   const generator = useUserAvatarFallback();
   return (
-    <FallbackGlyph text={initialsOf(name)} generator={generator} seed={name} />
+    <FallbackGlyph
+      text={initialsOf(name)}
+      generator={generator}
+      seed={name}
+      aria-hidden={hidden}
+    />
   );
 }
 
@@ -45,8 +52,8 @@ function UserGlyph({ name }: { name: string }) {
  * `AvatarFallback`. Exported for the same reason as `projectIconFallback`:
  * `AvatarEditor` draws the same box without going through `UserAvatar`.
  */
-export function userAvatarFallback(displayName: string) {
-  return <UserGlyph name={displayName} />;
+export function userAvatarFallback(displayName: string, hidden?: AriaHidden) {
+  return <UserGlyph name={displayName} hidden={hidden} />;
 }
 
 /**
@@ -73,15 +80,17 @@ export function LiveDot({ className }: { className?: string }) {
  *
  * Beside a name, pass `aria-hidden`. The initials fallback is an image
  * labelled with its own text, so an avatar left in the accessibility tree is
- * read in front of the name: "AL Alice Liddell" (T-817). The attribute lands
- * on the `Avatar` alone; the badge is its sibling and keeps its "agent"
- * label, the one thing telling an agent from a person.
+ * read in front of the name: "AL Alice Liddell" (T-817). The attribute hides
+ * the face and never the badge, which keeps its "agent" label, the one thing
+ * telling an agent from a person: beside the `Avatar` it lands on the
+ * `Avatar`, and with the badge inside it, on the initials.
  */
 export function UserAvatar({
   user,
   className,
   badge = false,
   live = false,
+  "aria-hidden": hidden,
   ...props
 }: {
   user: {
@@ -93,22 +102,35 @@ export function UserAvatar({
   /**
    * Mark machine users with the bot badge. Off by default: a list that holds
    * nothing but agents gains no information from it (T-236).
+   *
+   * `"inset"` puts it inside the avatar as its `AvatarBadge`, for an orz part
+   * that sizes the avatar itself: a completion row does, and centres it on a
+   * column narrower than it is, so a badge hung beside it keeps its own size
+   * and lands on the name after it (T-881).
    */
-  badge?: boolean;
+  badge?: boolean | "inset";
   /** This account is watching what the avatar sits on (T-540). */
   live?: boolean;
 } & React.ComponentProps<typeof Avatar>) {
+  const machine = badge !== false && user.kind === "machine";
+  const inset = machine && badge === "inset";
   const avatar = (
     <Avatar
       className={cn("inline-flex size-5 align-middle", className)}
+      aria-hidden={inset ? undefined : hidden}
       {...props}
     >
       {user.avatar_url && <AvatarImage src={user.avatar_url} alt="" />}
-      {userAvatarFallback(displayNameOf(user))}
+      {userAvatarFallback(displayNameOf(user), inset ? hidden : undefined)}
+      {inset && (
+        <AvatarBadge>
+          <BotIcon aria-label="agent" />
+        </AvatarBadge>
+      )}
     </Avatar>
   );
 
-  if (!badge || user.kind !== "machine") {
+  if (!machine || inset) {
     if (!live) return avatar;
     return (
       <span className="relative inline-flex align-middle">
