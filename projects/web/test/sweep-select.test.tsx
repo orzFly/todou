@@ -41,13 +41,19 @@ let view: ReturnType<typeof render>;
 
 beforeEach(() => {
   view = render(<List />);
-  vi.spyOn(document, "elementFromPoint").mockImplementation((_x, y) => {
-    const key = KEYS[Math.floor(y / ROW)];
-    return key === undefined ? null : view.getByTestId(`title-${key}`);
+  // happy-dom has no elementsFromPoint to spy on, and orz reads a missing one
+  // as nothing under the pointer.
+  Object.defineProperty(document, "elementsFromPoint", {
+    configurable: true,
+    value: (_x: number, y: number) => {
+      const key = KEYS[Math.floor(y / ROW)];
+      return key === undefined ? [] : [view.getByTestId(`title-${key}`)];
+    },
   });
 });
 
 afterEach(() => {
+  Reflect.deleteProperty(document, "elementsFromPoint");
   vi.restoreAllMocks();
 });
 

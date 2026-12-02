@@ -83,7 +83,7 @@ describe("Labels settings (T-713)", () => {
     const name = screen.getByLabelText("Name") as HTMLInputElement;
     expect(name.value).toBe("area:web");
     fireEvent.change(name, { target: { value: "  area:frontend " } });
-    await pickColor("Color of area:frontend", "#22c55e");
+    await pickColor("Color of area:frontend: #3b82f6", "#22c55e");
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
@@ -101,7 +101,7 @@ describe("Labels settings (T-713)", () => {
     const calls = stubFetch();
     await renderSection();
     fireEvent.click(screen.getByLabelText("edit label kind:bug"));
-    await pickColor("Color of kind:bug", "#22c55e");
+    await pickColor("Color of kind:bug: #ef4444", "#22c55e");
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
     expect(JSON.parse(writes(calls)[0]?.body ?? "{}")).toEqual({
@@ -137,7 +137,7 @@ describe("Labels settings (T-713)", () => {
       target: { value: "area:frontend" },
     });
     fireEvent.click(
-      screen.getByRole("button", { name: "Color of area:frontend" }),
+      screen.getByRole("button", { name: "Color of area:frontend: #3b82f6" }),
     );
     const swatch = await screen.findByRole("button", { name: "#22c55e" });
     fireEvent.keyDown(swatch, { key: "Escape" });
@@ -204,7 +204,7 @@ describe("Labels settings (T-713)", () => {
     });
 
     fireEvent.click(screen.getByRole("button", { name: /New label/ }));
-    await pickColor("Color of new label", "#8b5cf6");
+    await pickColor(`Color of new label: ${labelColorFor("")}`, "#8b5cf6");
     fireEvent.change(screen.getByLabelText("Name"), {
       target: { value: "upstream" },
     });
