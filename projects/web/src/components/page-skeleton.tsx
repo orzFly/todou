@@ -11,6 +11,7 @@ import { Separator } from "@orz/ui/components/separator";
 import { Skeleton } from "@orz/ui/components/skeleton";
 import { useMatches } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { ISSUE_ROWS_CARD } from "@/components/issue/issue-row.tsx";
 import {
   COMMENT_BODY,
   COMMENT_CARD_HEADER,
@@ -241,18 +242,18 @@ export function IssueListBodySkeleton() {
   return (
     <div className="space-y-4" data-testid="issue-list-body-skeleton">
       {LIST_GROUPS.map((group) => (
-        <div key={group.id}>
-          <GroupHeader className="rounded-t-lg border">
+        <Card key={group.id} className={ISSUE_ROWS_CARD}>
+          <GroupHeader>
             <Skeleton className="size-2.5 rounded-full" />
             <Skeleton className="h-5 w-24" />
             <Skeleton className="h-4 w-6" />
           </GroupHeader>
-          <ul className="rounded-b-lg border border-t-0">
+          <ul>
             {group.rows.map((row) => (
               <IssueListRowSkeleton key={row.id} width={row.width} />
             ))}
           </ul>
-        </div>
+        </Card>
       ))}
     </div>
   );
@@ -633,10 +634,7 @@ function SpecSkeleton() {
           />
         </aside>
         <div className="min-w-0 space-y-4">
-          <div
-            className="rounded-lg border px-5 py-4"
-            data-testid="spec-skeleton-doc"
-          >
+          <Card className="block px-5 py-4" data-testid="spec-skeleton-doc">
             <Skeleton className="h-7 w-1/2" />
             <div className="my-4 h-px bg-border" />
             <div className="space-y-2">
@@ -644,7 +642,7 @@ function SpecSkeleton() {
                 <Skeleton key={line.id} className={cn("h-4", line.width)} />
               ))}
             </div>
-          </div>
+          </Card>
         </div>
       </div>
     </div>
@@ -1010,8 +1008,8 @@ function InboxSkeleton() {
         <Skeleton className="h-control-sm w-80 min-w-0 max-w-[50%] shrink" />
         <Skeleton className="ml-auto h-control-sm w-40 min-w-0 shrink" />
       </TitleRowSkeleton>
-      <div className="overflow-hidden rounded-lg border">
-        <GroupHeader className="border-b">
+      <Card className="gap-0 py-0">
+        <GroupHeader>
           <Skeleton className="size-5" />
           <Skeleton className="h-5 w-28" />
         </GroupHeader>
@@ -1026,7 +1024,7 @@ function InboxSkeleton() {
             </li>
           ))}
         </ul>
-      </div>
+      </Card>
     </div>
   );
 }
@@ -1085,18 +1083,20 @@ function TrashSkeleton() {
       <TitleRowSkeleton>
         <Skeleton className="ml-auto h-7 w-32" />
       </TitleRowSkeleton>
-      <ul className="rounded-lg border">
-        {TRASH_ROWS.map((row) => (
-          <li
-            key={row.id}
-            className="flex items-center gap-2 border-b px-3.5 py-2.5 last:border-0"
-          >
-            <Skeleton className="h-4 w-10" />
-            <Skeleton className={cn("h-5", row.width)} />
-            <Skeleton className="ml-auto h-6 w-16" />
-          </li>
-        ))}
-      </ul>
+      <Card className={ISSUE_ROWS_CARD}>
+        <ul>
+          {TRASH_ROWS.map((row) => (
+            <li
+              key={row.id}
+              className="flex items-center gap-2 border-b px-3.5 py-2.5 last:border-0"
+            >
+              <Skeleton className="h-4 w-10" />
+              <Skeleton className={cn("h-5", row.width)} />
+              <Skeleton className="ml-auto h-6 w-16" />
+            </li>
+          ))}
+        </ul>
+      </Card>
     </div>
   );
 }
