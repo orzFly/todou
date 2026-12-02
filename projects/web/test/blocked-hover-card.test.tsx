@@ -24,6 +24,7 @@ const block = (
   hidden: false,
   cleared_at: null,
   blocker_deleted: false,
+  blocked_closed: false,
   ...overrides,
 });
 

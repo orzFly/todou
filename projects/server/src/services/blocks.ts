@@ -13,6 +13,10 @@
  * `cleared_notified_at` are kept apart for exactly that reason: the verdict
  * cannot fail, the announcement can, and the pair makes "cleared, but nobody
  * was told" a state the repair sweep can find and fix.
+ *
+ * The edge stores one conclusion per end, each written by that end's own
+ * side: the blocker's writes decide `cleared_at` and `blocker_deleted_at`,
+ * the blocked card's writes decide `blocked_closed_at` (T-886).
  */
 
 import type { AgentContext, BlockRef, ChangeEvent } from "@todou/shared";
@@ -316,8 +320,15 @@ export async function addBlock(
   // `evaluateBlockerStatus` afterwards: an edge declared against a card that
   // is already past the line lands CLEARED, which is not the same event as
   // one clearing later, and nobody is owed a notification for it. Stamping
-  // `cleared_notified_at` alongside is what tells the repair sweep so.
-  const cleared = await clearedAtOf(ctx, ends.blocker);
+  // `cleared_notified_at` alongside is what tells the repair sweep so. The
+  // blocked card's flag is read the same way, so an edge declared against a
+  // card that is already closed lands not holding.
+  const cleared =
+    (await cardStateOf(ctx, ends.blocker))?.cleared === true
+      ? new Date()
+      : null;
+  const blockedClosed =
+    (await cardStateOf(ctx, ends.blocked))?.closed === true ? new Date() : null;
   const inserted = await system
     .insert(issueBlocks)
     .values({
@@ -328,6 +339,7 @@ export async function addBlock(
       createdBy: actor.id,
       clearedAt: cleared,
       clearedNotifiedAt: cleared,
+      blockedClosedAt: blockedClosed,
     })
     .onConflictDoNothing({
       target: [
@@ -386,12 +398,18 @@ function endIs(card: Address, direction: BlockDirection) {
 
 /**
  * Re-decide every edge these cards block, and hand back the ones that moved.
+ * Every edge these cards are blocked by gets its `blocked_closed_at` brought
+ * in line too, from the same read (T-886).
  *
  * The caller announces; this only writes the verdict, so a failed
  * announcement leaves a repairable state rather than a wrong one. Nothing is
  * read from the project database until an edge is known to exist, which is
- * what keeps an ordinary status change on an unblocking card at one extra
+ * what keeps an ordinary status change on a card with no edges at one extra
  * system query.
+ *
+ * Only the edges these cards block reach `applyVerdicts`. An edge they are
+ * blocked by has its verdict owned by a blocker this write never touched, and
+ * re-deciding it here would announce a clearing this write did not cause.
  */
 export async function evaluateBlockerStatus(
   ctx: AppContext,
@@ -405,17 +423,35 @@ export async function evaluateBlockerStatus(
     .select()
     .from(issueBlocks)
     .where(
-      and(
-        eq(issueBlocks.blockerProjectId, project.id),
-        inArray(issueBlocks.blockerNumber, numbers),
+      or(
+        and(
+          eq(issueBlocks.blockerProjectId, project.id),
+          inArray(issueBlocks.blockerNumber, numbers),
+        ),
+        and(
+          eq(issueBlocks.blockedProjectId, project.id),
+          inArray(issueBlocks.blockedNumber, numbers),
+        ),
       ),
     );
   if (edges.length === 0) return [];
 
+  const asked = new Set(numbers);
+  const blocking = edges.filter(
+    (e) => e.blockerProjectId === project.id && asked.has(e.blockerNumber),
+  );
+  const blocked = edges.filter(
+    (e) => e.blockedProjectId === project.id && asked.has(e.blockedNumber),
+  );
   const states = await cardStatesOf(db, project.id, [
-    ...new Set(edges.map((e) => e.blockerNumber)),
+    ...new Set([
+      ...blocking.map((e) => e.blockerNumber),
+      ...blocked.map((e) => e.blockedNumber),
+    ]),
   ]);
-  return applyVerdicts(system, edges, states);
+  const changes = await applyVerdicts(system, blocking, states);
+  await syncBlockedClosed(system, blocked, states);
+  return changes;
 }
 
 /**
@@ -476,32 +512,41 @@ async function applyVerdicts(
   return changes;
 }
 
-/** Whether one card is at or past its project's clear line, right now. */
-async function clearedAtOf(
+/** One card's `CardState`, right now, wherever its project lives. */
+async function cardStateOf(
   ctx: AppContext,
   card: Address,
-): Promise<Date | null> {
+): Promise<CardState | undefined> {
   const project = (await findProjectByRef(ctx, String(card.projectId)))
     ?.project;
-  if (project === undefined) return null;
+  if (project === undefined) return undefined;
   const db = await ctx.router.forProject(routeInfoOf(project));
   const states = await cardStatesOf(db, project.id, [card.number]);
-  return states.get(cardKey(project.id, card.number))?.cleared === true
-    ? new Date()
-    : null;
+  return states.get(cardKey(project.id, card.number));
 }
 
 /**
  * What a card is worth to an edge: whether it is past its project's clear
- * line, and whether it is in the trash.
+ * line and whether it is in the trash, which matter when it is the blocker;
+ * whether its status is in the closed category, which matters when it is the
+ * blocked card.
  *
- * The two are deliberately separate values rather than one boolean. A card
- * whose status row will not resolve yields NO verdict — `cleared` is
- * undefined — while its trash flag is still perfectly well defined, and
- * folding them together would silently stop the trash flag from syncing for
- * exactly those rows.
+ * These are deliberately separate values rather than one boolean. A card
+ * whose status row will not resolve yields NO verdict — `cleared` and
+ * `closed` are undefined — while its trash flag is still perfectly well
+ * defined, and folding them together would silently stop the trash flag from
+ * syncing for exactly those rows.
+ *
+ * `closed` is not `cleared` read from the other end. The clear line answers
+ * "is the blocker's work done"; `closed` answers "is the blocked card still
+ * wanted at all", and a project's line may sit well before its closed
+ * statuses.
  */
-type CardState = { cleared: boolean | undefined; deleted: boolean };
+type CardState = {
+  cleared: boolean | undefined;
+  closed: boolean | undefined;
+  deleted: boolean;
+};
 
 /**
  * `inArray` binds one parameter per value and PostgreSQL refuses a statement
@@ -532,8 +577,8 @@ const cardStatesOf = (
   cardStates(db, new Map([[projectId, numbers]]));
 
 /**
- * The clear line and the trash flag for every wanted card, read from the one
- * database all these projects live in.
+ * The clear line, the closed category and the trash flag for every wanted
+ * card, read from the one database all these projects live in.
  *
  * The line is applied in the project's own database: at or past the
  * configured status by position, or — with none configured — in the closed
@@ -619,6 +664,7 @@ async function cardStates(
             : line === undefined
               ? status.category === "closed"
               : status.position >= line.position,
+        closed: status === undefined ? undefined : status.category === "closed",
         deleted: row.deletedAt !== null,
       });
     }
@@ -627,29 +673,46 @@ async function cardStates(
 }
 
 /**
- * Every edge this project's cards block, re-decided. What a change to the
- * clear line or a status reorder costs: bounded by the project's EDGE count,
- * never by its card count.
+ * Every edge with an end in this project, re-decided: the verdict of the ones
+ * its cards block, the closed flag of the ones its cards are blocked by. What
+ * a change to the clear line, a status reorder or a category change costs:
+ * bounded by the project's EDGE count, never by its card count.
  */
 export async function reevaluateProjectBlocks(
   ctx: AppContext,
   project: ProjectRow,
   db: Db,
 ): Promise<BlockChange[]> {
-  const numbers = await blockerNumbersOf(ctx, project.id);
+  const numbers = await edgeNumbersOf(ctx, project.id);
   return evaluateBlockerStatus(ctx, project, db, numbers);
 }
 
-async function blockerNumbersOf(
+/** This project's cards that stand on either end of some edge. */
+async function edgeNumbersOf(
   ctx: AppContext,
   projectId: number,
 ): Promise<number[]> {
   const rows = await ctx.router
     .system()
-    .select({ number: issueBlocks.blockerNumber })
+    .select({
+      blockerProjectId: issueBlocks.blockerProjectId,
+      blockerNumber: issueBlocks.blockerNumber,
+      blockedProjectId: issueBlocks.blockedProjectId,
+      blockedNumber: issueBlocks.blockedNumber,
+    })
     .from(issueBlocks)
-    .where(eq(issueBlocks.blockerProjectId, projectId));
-  return [...new Set(rows.map((r) => r.number))];
+    .where(
+      or(
+        eq(issueBlocks.blockerProjectId, projectId),
+        eq(issueBlocks.blockedProjectId, projectId),
+      ),
+    );
+  const out = new Set<number>();
+  for (const row of rows) {
+    if (row.blockerProjectId === projectId) out.add(row.blockerNumber);
+    if (row.blockedProjectId === projectId) out.add(row.blockedNumber);
+  }
+  return [...out];
 }
 
 /**
@@ -988,13 +1051,17 @@ function toBlockRef(
     hidden,
     cleared_at: row.clearedAt?.toISOString() ?? null,
     blocker_deleted: row.blockerDeletedAt !== null,
+    blocked_closed: row.blockedClosedAt !== null,
   };
 }
 
-/** Still blocking first, then the hidden ones, then by project and number. */
+const holds = (ref: BlockRef): boolean =>
+  ref.cleared_at === null && !ref.blocked_closed;
+
+/** Still holding first, then the hidden ones, then by project and number. */
 function compareBlockRefs(a: BlockRef, b: BlockRef): number {
-  const cleared = Number(a.cleared_at !== null) - Number(b.cleared_at !== null);
-  if (cleared !== 0) return cleared;
+  const held = Number(!holds(a)) - Number(!holds(b));
+  if (held !== 0) return held;
   const hidden = Number(a.hidden) - Number(b.hidden);
   if (hidden !== 0) return hidden;
   const project = (a.project_id ?? 0) - (b.project_id ?? 0);
@@ -1004,8 +1071,8 @@ function compareBlockRefs(a: BlockRef, b: BlockRef): number {
 }
 
 /**
- * The numbers in this project still held by an unresolved edge — the list
- * filter's input.
+ * The numbers in this project still held by an unresolved edge, among the
+ * ones not themselves closed — the list filter's input.
  *
  * Two steps rather than a SQL join, because the edges are in another
  * database from the cards: the set is bounded by this project's edge count,
@@ -1023,6 +1090,7 @@ export async function blockedNumbersIn(
       and(
         eq(issueBlocks.blockedProjectId, projectId),
         isNull(issueBlocks.clearedAt),
+        isNull(issueBlocks.blockedClosedAt),
       ),
     );
   return [...new Set(rows.map((r) => r.number))];
@@ -1072,20 +1140,23 @@ export async function repairBlocks(
   const edges = await system.select().from(issueBlocks);
   let recomputed = 0;
   if (edges.length > 0) {
+    // Both ends: the blocker's state decides the verdict and the trash flag,
+    // the blocked card's decides `blocked_closed_at`.
     const wantedBy = new Map<number, Set<number>>();
+    const want = (projectId: number, number: number) => {
+      const numbers = wantedBy.get(projectId);
+      if (numbers === undefined) wantedBy.set(projectId, new Set([number]));
+      else numbers.add(number);
+    };
     for (const edge of edges) {
-      const numbers = wantedBy.get(edge.blockerProjectId);
-      if (numbers === undefined) {
-        wantedBy.set(edge.blockerProjectId, new Set([edge.blockerNumber]));
-      } else {
-        numbers.add(edge.blockerNumber);
-      }
+      want(edge.blockerProjectId, edge.blockerNumber);
+      want(edge.blockedProjectId, edge.blockedNumber);
     }
-    // `issue_blocks.blocker_project_id` has a foreign key onto `projects.id`,
-    // so this is the same set of rows the old per-edge `findProjectByRef`
-    // returned — that call took its id branch and one query. A project the
-    // registry cannot produce yields no card state, and its edges keep the
-    // verdict they already have.
+    // Both project columns of `issue_blocks` have a foreign key onto
+    // `projects.id`, so this is the same set of rows a per-edge
+    // `findProjectByRef` would return — that call takes its id branch and one
+    // query. A project the registry cannot produce yields no card state, and
+    // its edges keep the conclusions they already have.
     const projectRows: ProjectRow[] = [];
     for (const slice of chunks([...wantedBy.keys()])) {
       projectRows.push(
@@ -1116,6 +1187,7 @@ export async function repairBlocks(
     const changes = await applyVerdicts(system, edges, states);
     recomputed = changes.length;
     await syncBlockerTrash(system, edges, states);
+    await syncBlockedClosed(system, edges, states);
     // Announced through the same path as a live change, so a verdict the
     // sweep repaired is indistinguishable from one a write produced. It has
     // to happen before the pending scan below, or the clearings this half
@@ -1171,6 +1243,43 @@ async function syncBlockerTrash(
     await system
       .update(issueBlocks)
       .set({ blockerDeletedAt: null })
+      .where(inArray(issueBlocks.id, slice));
+  }
+}
+
+/**
+ * `blocked_closed_at`, brought back in line with the blocked cards' own rows.
+ *
+ * Only the edges that disagree are written, as in `syncBlockerTrash`. No
+ * timeline entry and no change event, as with `markBlockerDeleted`: the
+ * verdict did not move, one end's status did, and the flag travels with the
+ * next read of either card.
+ */
+async function syncBlockedClosed(
+  system: Db,
+  edges: BlockRow[],
+  states: Map<string, CardState>,
+): Promise<void> {
+  const closed: number[] = [];
+  const open: number[] = [];
+  for (const edge of edges) {
+    const state = states.get(
+      cardKey(edge.blockedProjectId, edge.blockedNumber),
+    );
+    if (state === undefined || state.closed === undefined) continue;
+    if (state.closed === (edge.blockedClosedAt !== null)) continue;
+    (state.closed ? closed : open).push(edge.id);
+  }
+  for (const slice of chunks(closed)) {
+    await system
+      .update(issueBlocks)
+      .set({ blockedClosedAt: new Date() })
+      .where(inArray(issueBlocks.id, slice));
+  }
+  for (const slice of chunks(open)) {
+    await system
+      .update(issueBlocks)
+      .set({ blockedClosedAt: null })
       .where(inArray(issueBlocks.id, slice));
   }
 }

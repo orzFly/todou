@@ -19,6 +19,7 @@ import {
 import { StatusPill } from "@/components/issue/status-pill.tsx";
 import { IssueLink } from "@/components/shared/issue-link.tsx";
 import { TrashedBlocker } from "@/components/shared/trashed-blocker.tsx";
+import { holds } from "@/lib/blocks.ts";
 
 type Direction = "blocked_by" | "blocks";
 
@@ -74,8 +75,9 @@ const clearedLine = (direction: Direction, n: number) =>
     : `${n} no longer blocked by this`;
 
 /**
- * One direction's edges (T-701): the ones still blocking, a row each, and
- * the cleared ones folded behind a single line that opens them in place —
+ * One direction's edges (T-701): the ones still holding, a row each, and
+ * the rest — cleared, or blocking a card that is closed (T-886) — folded
+ * behind a single line that opens them in place —
  * no strikethrough, which made a card past its clear line a column of
  * crossed-out cards. Folded on every visit; the choice is not kept.
  */
@@ -101,8 +103,8 @@ function BlockList({
   const [showCleared, setShowCleared] = useState(false);
   if (refs.length === 0 && !editable) return null;
 
-  const holding = refs.filter((ref) => ref.cleared_at === null);
-  const cleared = refs.filter((ref) => ref.cleared_at !== null);
+  const holding = refs.filter(holds);
+  const released = refs.filter((ref) => !holds(ref));
   const row = (ref: BlockRef) => (
     <BlockRow
       key={ref.edge_id}
@@ -136,7 +138,7 @@ function BlockList({
   return (
     <SidebarSection name={name} title={title} testId={`blocks-${direction}`}>
       {holding.length > 0 && <ul className="space-y-2">{holding.map(row)}</ul>}
-      {cleared.length > 0 && (
+      {released.length > 0 && (
         <>
           <Button
             variant="ghost"
@@ -147,9 +149,9 @@ function BlockList({
             data-testid={`blocks-${direction}-cleared`}
           >
             {showCleared ? <ChevronDownIcon /> : <ChevronRightIcon />}
-            {clearedLine(direction, cleared.length)}
+            {clearedLine(direction, released.length)}
           </Button>
-          {showCleared && <ul className="space-y-2">{cleared.map(row)}</ul>}
+          {showCleared && <ul className="space-y-2">{released.map(row)}</ul>}
         </>
       )}
       {editable && (
@@ -227,14 +229,12 @@ function BlockRow({
           ) : (
             <IssueLink slug={ref.project} number={ref.number} pageSlug={slug} />
           )}
-          {direction === "blocked_by" &&
-            ref.blocker_deleted &&
-            ref.cleared_at === null && (
-              <span className="text-ui-sm whitespace-nowrap text-muted-foreground">
-                {" "}
-                (in the trash)
-              </span>
-            )}
+          {direction === "blocked_by" && ref.blocker_deleted && holds(ref) && (
+            <span className="text-ui-sm whitespace-nowrap text-muted-foreground">
+              {" "}
+              (in the trash)
+            </span>
+          )}
         </span>
         {resolved != null && (
           <span className="block indent-0 text-muted-foreground">

@@ -5,16 +5,22 @@ import {
   AtSignIcon,
   BookOpenTextIcon,
   CirclePauseIcon,
+  HandIcon,
   MessageCircleQuestionIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { BlockedHoverCard } from "@/components/shared/blocked-hover-card.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
+import { holds } from "@/lib/blocks.ts";
 import { UNANSWERED_QUESTIONS_HASH } from "@/lib/question-landing.ts";
 
+const ATTENTION_PILL =
+  "inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-xs border-warning/40 bg-warning/10 text-[color-mix(in_oklab,var(--warning),var(--foreground)_65%)]";
+
 /**
- * The warning-tinted "waiting on you" pill worn by issue rows, board cards and inbox
- * rows alike.
+ * The warning-tinted "somebody is waiting" pill worn by issue rows, board
+ * cards and inbox rows alike: waiting on you (a question, a spec review), or
+ * waiting on this card (`BlocksBadge`).
  *
  * Keep the label at icon + one token, and put the detail in `title`. The inbox
  * used to spell its reasons out ("spec v1 awaiting review", "question
@@ -32,13 +38,7 @@ function AttentionBadge({
   children: ReactNode;
 }) {
   return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-xs border-warning/40 bg-warning/10 text-[color-mix(in_oklab,var(--warning),var(--foreground)_65%)]",
-        className,
-      )}
-      title={title}
-    >
+    <span className={cn(ATTENTION_PILL, className)} title={title}>
       {children}
     </span>
   );
@@ -82,10 +82,13 @@ export function QuestionBadge({
  * "Something else has to happen first" (T-377), worn in the same places as
  * the two above.
  *
- * Deliberately NOT warning: this file's warning tint means "waiting on you", and a
- * blocked card is the opposite — it is waiting on somebody else, and nothing
- * the reader does to it now helps. Same shape, neutral colour, so the row
- * still scans as one family of pills.
+ * Deliberately NOT warning: this file's warning tint means somebody is
+ * waiting — on you, or on this card — and a blocked card is the opposite: it
+ * is the one waiting, and nothing the reader does to it now helps. Same
+ * shape, neutral colour, so the row still scans as one family of pills.
+ *
+ * The `title` doubles as the accessible name: a tooltip is not reliably read
+ * out, and an icon with a bare number says nothing on its own.
  */
 export function BlockedBadge({
   slug,
@@ -96,19 +99,58 @@ export function BlockedBadge({
   blockedBy: BlockRef[] | undefined;
   className?: string;
 }) {
-  const refs = (blockedBy ?? []).filter((ref) => ref.cleared_at === null);
+  const refs = (blockedBy ?? []).filter(holds);
   const count = refs.length;
   if (count === 0) return null;
+  const label = `waiting for ${count} other issue(s)`;
   return (
     <BlockedHoverCard slug={slug} refs={refs}>
       <span
+        role="img"
+        aria-label={label}
         className={cn(
           "inline-flex items-center gap-1 rounded-full border border-border bg-muted px-1.5 py-0.5 text-xs text-muted-foreground",
           className,
         )}
-        title={`waiting for ${count} other issue(s)`}
+        title={label}
       >
         <CirclePauseIcon className="size-3.5" />
+        {count}
+      </span>
+    </BlockedHoverCard>
+  );
+}
+
+/**
+ * "Other cards are waiting for this one" (T-886), always right after
+ * `BlockedBadge`. Warning, unlike that one: a card holding others up is one
+ * to do first, which puts it with the question and the review.
+ *
+ * Its own span rather than an `AttentionBadge`, which passes no props on:
+ * the hover card's trigger puts its handlers on this element.
+ */
+export function BlocksBadge({
+  slug,
+  blocks,
+  className,
+}: {
+  slug: string;
+  blocks: BlockRef[] | undefined;
+  className?: string;
+}) {
+  const refs = (blocks ?? []).filter(holds);
+  const count = refs.length;
+  if (count === 0) return null;
+  const label = `blocking ${count} other issue(s)`;
+  return (
+    <BlockedHoverCard slug={slug} refs={refs} direction="blocks">
+      <span
+        role="img"
+        aria-label={label}
+        className={cn(ATTENTION_PILL, className)}
+        title={label}
+      >
+        <HandIcon className="size-3.5" />
         {count}
       </span>
     </BlockedHoverCard>
@@ -149,9 +191,10 @@ export function SpecReviewBadge({
 }
 
 /**
- * The @-mention marker (T-373). Primary, not warning: the warning family is "work
- * waiting on you" (a question, a review); a mention is news about you, and
- * its colour sits with the unread markers that say the same thing.
+ * The @-mention marker (T-373). Primary, not warning: the warning family is
+ * somebody waiting (a question, a review, a blocked card); a mention is news
+ * about you, and its colour sits with the unread markers that say the same
+ * thing.
  */
 export function MentionBadge({ className }: { className?: string }) {
   return (

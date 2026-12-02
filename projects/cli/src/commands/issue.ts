@@ -142,6 +142,9 @@ function issueRow(
  * in the way. The trash note rides only on `blocked by`, where it says the
  * thing the refs cannot — that this edge will not clear itself — while on
  * `blocks` it would only restate the state of the card already on screen.
+ * `(closed)` is the mirror image (T-886): it says the far card no longer
+ * waits, which only means something on `blocks`, since on `blocked by` the
+ * closed card is this one.
  */
 function blockLine(
   refs: BlockRef[],
@@ -152,10 +155,14 @@ function blockLine(
   const parts: string[] = [];
   let hiddenOpen = 0;
   let hiddenCleared = 0;
+  let hiddenClosed = 0;
   for (const ref of refs) {
+    const closed =
+      direction === "blocks" && ref.cleared_at === null && ref.blocked_closed;
     if (ref.hidden) {
-      if (ref.cleared_at === null) hiddenOpen += 1;
-      else hiddenCleared += 1;
+      if (ref.cleared_at !== null) hiddenCleared += 1;
+      else if (closed) hiddenClosed += 1;
+      else hiddenOpen += 1;
       continue;
     }
     // A `#N` from another project has to carry that project's name to mean
@@ -170,14 +177,17 @@ function blockLine(
     const note =
       ref.cleared_at !== null
         ? " (cleared)"
-        : direction === "blocked by" && ref.blocker_deleted
-          ? " (in the trash)"
-          : "";
+        : closed
+          ? " (closed)"
+          : direction === "blocked by" && ref.blocker_deleted
+            ? " (in the trash)"
+            : "";
     parts.push(`${spelled}${note}`);
   }
   const cards = (n: number) => `${n} card${n === 1 ? "" : "s"} you cannot see`;
   if (hiddenOpen > 0) parts.push(cards(hiddenOpen));
   if (hiddenCleared > 0) parts.push(`${cards(hiddenCleared)} (cleared)`);
+  if (hiddenClosed > 0) parts.push(`${cards(hiddenClosed)} (closed)`);
   return `${direction}: ${parts.join(", ")}`;
 }
 

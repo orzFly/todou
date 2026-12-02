@@ -83,6 +83,7 @@ import { useRefPrefix } from "@/api/references.ts";
 import { AssigneePicker } from "@/components/issue/assignee-picker.tsx";
 import {
   BlockedBadge,
+  BlocksBadge,
   QuestionBadge,
   SpecReviewBadge,
 } from "@/components/issue/attention-badge.tsx";
@@ -1166,6 +1167,7 @@ export const BoardCardContent = memo(function BoardCardContent({
     issue.open_questions > 0 ||
     issue.spec_review_status === "unreviewed" ||
     openBlockCount(issue.blocked_by) > 0 ||
+    openBlockCount(issue.blocks) > 0 ||
     issue.labels.length > 0 ||
     issue.assignees.length > 0 ||
     watchers.length > 0;
@@ -1250,6 +1252,7 @@ export const BoardCardContent = memo(function BoardCardContent({
             />
           )}
           <BlockedBadge slug={slug} blockedBy={issue.blocked_by} />
+          <BlocksBadge slug={slug} blocks={issue.blocks} />
           <LabelChips labels={issue.labels} />
           {editable && <CardLabelEdit issue={issue} edit={editable} />}
           {/* `pr-1.5` equals the distance the bot badge extends past its

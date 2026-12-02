@@ -17,6 +17,7 @@ import { useRefPrefix } from "@/api/references.ts";
 import { AssigneePicker } from "@/components/issue/assignee-picker.tsx";
 import {
   BlockedBadge,
+  BlocksBadge,
   MentionBadge,
   QuestionBadge,
   SpecReviewBadge,
@@ -146,6 +147,7 @@ export type IssueRowIssue = Pick<IssueListItem, "id" | "number" | "title"> &
       | "spec_version"
       | "spec_review_status"
       | "blocked_by"
+      | "blocks"
     >
   >;
 
@@ -181,7 +183,7 @@ export function IssueRow({
   readMarker?: boolean;
   /** Open questions, spec review and mention badges. */
   badges?: boolean;
-  /** The blocked-by badge. */
+  /** Both block badges: what this card waits for, and what waits for it. */
   blocked?: boolean;
   /**
    * Whether this row is a place a returning reader can be put back on. Only
@@ -298,11 +300,18 @@ export function IssueRow({
         )}
         {badges && mentionsYou && <MentionBadge className="shrink-0" />}
         {blocked && (
-          <BlockedBadge
-            slug={slug}
-            blockedBy={issue.blocked_by ?? []}
-            className="shrink-0"
-          />
+          <>
+            <BlockedBadge
+              slug={slug}
+              blockedBy={issue.blocked_by ?? []}
+              className="shrink-0"
+            />
+            <BlocksBadge
+              slug={slug}
+              blocks={issue.blocks ?? []}
+              className="shrink-0"
+            />
+          </>
         )}
         {trailing}
       </div>

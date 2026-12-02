@@ -346,6 +346,7 @@ describe("issue hover preview (T-408)", () => {
       hidden: false,
       cleared_at: null,
       blocker_deleted: false,
+      blocked_closed: false,
     };
     const view = renderWithProviders(
       <BlocksSection

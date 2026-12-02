@@ -312,6 +312,119 @@ describe("block edges across databases T-377", () => {
     ).toEqual([]);
   });
 
+  // ——— T-886: the blocked card's closed flag, across the boundary ——————————
+
+  it("marks the edge from both ends when the blocked card closes in another database (T-886)", async () => {
+    const blocked = await createIssue(PA, "closes in a");
+    const blocker = await createIssue(PB, "blocks across the boundary");
+    expect(
+      (await block(PA, blocked, "blocked-by", `${PB}#${blocker}`)).status,
+    ).toBe(200);
+    const flags = async () => ({
+      blocks: (await issue(PB, blocker)).blocks[0].blocked_closed,
+      blocked_by: (await issue(PA, blocked)).blocked_by[0].blocked_closed,
+    });
+    const blockEventCounts = async () =>
+      [await timelineTypes(PA, blocked), await timelineTypes(PB, blocker)].map(
+        (types) => types.filter((e) => e.startsWith("block_")).length,
+      );
+    const before = await blockEventCounts();
+
+    await setStatus(PA, blocked, "Done");
+    expect(await flags()).toEqual({ blocks: true, blocked_by: true });
+    await setStatus(PA, blocked, "Todo");
+    expect(await flags()).toEqual({ blocks: false, blocked_by: false });
+    expect(await blockEventCounts()).toEqual(before);
+  });
+
+  it("re-decides the closed flag against the destination's statuses on a move (T-886)", async () => {
+    // Same names, opposite categories: the move maps by name, so each card
+    // lands in a status whose category is the reverse of the one it left.
+    const status = async (slug: string, name: string, category: string) => {
+      const res = await t.app.request(`/api/projects/${slug}/statuses`, {
+        method: "POST",
+        headers: headers(),
+        body: JSON.stringify({ name, category }),
+      });
+      expect(res.status).toBe(201);
+    };
+    await status(PA, "Parked", "open");
+    await status(PB, "Parked", "closed");
+    await status(PA, "Shelved", "closed");
+    await status(PB, "Shelved", "open");
+
+    const blocker = await createIssue(PB, "blocks two travellers");
+    const parked = await createIssue(PA, "parked, then moved");
+    const shelved = await createIssue(PA, "shelved, then moved");
+    for (const n of [parked, shelved]) {
+      expect((await block(PB, blocker, "blocks", `${PA}#${n}`)).status).toBe(
+        200,
+      );
+    }
+    await setStatus(PA, parked, "Parked");
+    await setStatus(PA, shelved, "Shelved");
+    const flagOf = async (project: string, number: number) =>
+      (await issue(PB, blocker)).blocks.find(
+        (e: { project: string; number: number }) =>
+          e.project === project && e.number === number,
+      )?.blocked_closed;
+    expect(await flagOf(PA, parked)).toBe(false);
+    expect(await flagOf(PA, shelved)).toBe(true);
+
+    const move = async (number: number): Promise<number> => {
+      const res = await t.app.request(
+        `/api/projects/${PA}/issues/${number}/move`,
+        {
+          method: "POST",
+          headers: headers(),
+          body: JSON.stringify({ to_project: PB }),
+        },
+      );
+      expect(res.status).toBe(200);
+      return (await json(res)).moved_to.number as number;
+    };
+    const parkedThere = await move(parked);
+    const shelvedThere = await move(shelved);
+    expect(await flagOf(PB, parkedThere)).toBe(true);
+    expect(await flagOf(PB, shelvedThere)).toBe(false);
+    expect((await issue(PB, parkedThere)).blocked_by[0].blocked_closed).toBe(
+      true,
+    );
+  });
+
+  it("repairs a closed flag that drifted across the boundary (T-886)", async () => {
+    const closed = await createIssue(PA, "closed in a, flag lost");
+    const open = await createIssue(PA, "open in a, flag stuck");
+    const blocker = await createIssue(PB, "blocks both from b");
+    for (const n of [closed, open]) {
+      expect((await block(PB, blocker, "blocks", `${PA}#${n}`)).status).toBe(
+        200,
+      );
+    }
+    await setStatus(PA, closed, "Done");
+    const edges = (await issue(PB, blocker)).blocks as {
+      edge_id: number;
+      number: number;
+    }[];
+    const edgeOf = (number: number) =>
+      edges.find((e) => e.number === number)?.edge_id ?? -1;
+    const system = t.ctx.router.system();
+    await system
+      .update(issueBlocks)
+      .set({ blockedClosedAt: null })
+      .where(eq(issueBlocks.id, edgeOf(closed)));
+    await system
+      .update(issueBlocks)
+      .set({ blockedClosedAt: new Date() })
+      .where(eq(issueBlocks.id, edgeOf(open)));
+    expect((await issue(PA, closed)).blocked_by[0].blocked_closed).toBe(false);
+    expect((await issue(PA, open)).blocked_by[0].blocked_closed).toBe(true);
+
+    await repairBlocks(t.ctx);
+    expect((await issue(PA, closed)).blocked_by[0].blocked_closed).toBe(true);
+    expect((await issue(PA, open)).blocked_by[0].blocked_closed).toBe(false);
+  });
+
   it("names block events in all three feeds after removal and deletion", async () => {
     const oldSlug = "xblock-legacy";
     const newSlug = "xblock-renamed";

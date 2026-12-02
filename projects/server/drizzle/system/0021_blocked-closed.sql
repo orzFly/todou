@@ -1,0 +1,1 @@
+ALTER TABLE "issue_blocks" ADD COLUMN "blocked_closed_at" timestamp with time zone;

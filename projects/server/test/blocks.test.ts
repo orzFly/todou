@@ -1052,6 +1052,260 @@ describe("issue block edges T-377", () => {
     expect((await issue(PB, b)).blocked_by).toEqual([]);
   });
 
+  // ——— T-886: an edge stops holding while the blocked card is closed ————————
+
+  /** The one edge between two cards, as each end reads its closed flag. */
+  async function closedFlags(
+    blockerSlug: string,
+    blocker: number,
+    blockedSlug: string,
+    blocked: number,
+  ): Promise<{ blocks: boolean; blocked_by: boolean }> {
+    return {
+      blocks: (await issue(blockerSlug, blocker)).blocks[0].blocked_closed,
+      blocked_by: (await issue(blockedSlug, blocked)).blocked_by[0]
+        .blocked_closed,
+    };
+  }
+  const CLOSED = { blocks: true, blocked_by: true };
+  const OPEN = { blocks: false, blocked_by: false };
+
+  it("marks the edge from both ends while the blocked card is closed (T-886)", async () => {
+    const blocked = await createIssue(PB, "closed while waiting");
+    const blocker = await createIssue(PB, "blocks a card that closes");
+    await block(PB, blocked, "blocked-by", `#${blocker}`);
+    const eventCounts = async () => [
+      (await blockEvents(PB, blocked)).length,
+      (await blockEvents(PB, blocker)).length,
+    ];
+    const before = await eventCounts();
+    expect(await closedFlags(PB, blocker, PB, blocked)).toEqual(OPEN);
+
+    await setStatus(PB, blocked, "Done");
+    expect(await closedFlags(PB, blocker, PB, blocked)).toEqual(CLOSED);
+    await setStatus(PB, blocked, "Todo");
+    expect(await closedFlags(PB, blocker, PB, blocked)).toEqual(OPEN);
+
+    // One end's status moved; the edge's verdict did not. Nothing to tell.
+    expect(await eventCounts()).toEqual(before);
+  });
+
+  it("marks the edge through a slash command and a bulk move too (T-886)", async () => {
+    const blocked = await createIssue(PB, "closed by command");
+    const blocker = await createIssue(PB, "blocks a commanded card");
+    const bystander = await createIssue(PB, "moved alongside it");
+    await block(PB, blocked, "blocked-by", `#${blocker}`);
+
+    const command = async (name: string) => {
+      const res = await t.app.request(
+        `/api/projects/${PB}/issues/${blocked}/commands`,
+        {
+          method: "POST",
+          headers: headers(),
+          body: JSON.stringify({
+            body: `moving to ${name}`,
+            commands: [
+              { type: "status", status_id: await statusNamed(PB, name) },
+            ],
+          }),
+        },
+      );
+      expect(res.status).toBe(200);
+    };
+    await command("Done");
+    expect(await closedFlags(PB, blocker, PB, blocked)).toEqual(CLOSED);
+    await command("Todo");
+    expect(await closedFlags(PB, blocker, PB, blocked)).toEqual(OPEN);
+
+    const bulk = async (name: string) => {
+      const res = await t.app.request(`/api/projects/${PB}/issues/bulk`, {
+        method: "POST",
+        headers: headers(),
+        body: JSON.stringify({
+          numbers: [bystander, blocked],
+          commands: [
+            { type: "status", status_id: await statusNamed(PB, name) },
+          ],
+        }),
+      });
+      expect(res.status).toBe(200);
+    };
+    await bulk("Invalid");
+    expect(await closedFlags(PB, blocker, PB, blocked)).toEqual(CLOSED);
+    await bulk("Todo");
+    expect(await closedFlags(PB, blocker, PB, blocked)).toEqual(OPEN);
+  });
+
+  it("marks the edge when the blocked card's status changes category (T-886)", async () => {
+    const slug = "block-closed-category";
+    expect(
+      (
+        await t.app.request("/api/projects", {
+          method: "POST",
+          headers: headers(),
+          body: JSON.stringify({ slug, name: "Closed category" }),
+        })
+      ).status,
+    ).toBe(201);
+    const blocked = await createIssue(slug, "parked in next");
+    const blocker = await createIssue(slug, "blocks a parked card");
+    await block(slug, blocked, "blocked-by", `#${blocker}`);
+    await setStatus(slug, blocked, "Next");
+    expect(await closedFlags(slug, blocker, slug, blocked)).toEqual(OPEN);
+
+    const next = await statusNamed(slug, "Next");
+    const category = async (value: "open" | "closed") => {
+      const res = await t.app.request(
+        `/api/projects/${slug}/statuses/${next}`,
+        {
+          method: "PATCH",
+          headers: headers(),
+          body: JSON.stringify({ category: value }),
+        },
+      );
+      expect(res.status).toBe(200);
+    };
+    await category("closed");
+    expect(await closedFlags(slug, blocker, slug, blocked)).toEqual(CLOSED);
+    await category("open");
+    expect(await closedFlags(slug, blocker, slug, blocked)).toEqual(OPEN);
+  });
+
+  it("lands an edge declared against a closed card already marked (T-886)", async () => {
+    const closed = await createIssue(PB, "closed before anyone blocked it");
+    await setStatus(PB, closed, "Done");
+
+    const fromBlocked = await block(
+      PB,
+      closed,
+      "blocked-by",
+      `#${await createIssue(PB, "named from the closed card")}`,
+    );
+    expect(fromBlocked.status).toBe(200);
+    expect((await json(fromBlocked)).blocked_by[0].blocked_closed).toBe(true);
+
+    const fromBlocker = await block(
+      PB,
+      await createIssue(PB, "names the closed card"),
+      "blocks",
+      `#${closed}`,
+    );
+    expect(fromBlocker.status).toBe(200);
+    expect((await json(fromBlocker)).blocks[0].blocked_closed).toBe(true);
+  });
+
+  it("repairs a drifted closed flag in both directions (T-886)", async () => {
+    const closed = await createIssue(PB, "closed, flag lost");
+    const open = await createIssue(PB, "open, flag stuck");
+    const blocker = await createIssue(PB, "blocks both drifted cards");
+    await block(PB, blocker, "blocks", `#${closed}`);
+    await block(PB, blocker, "blocks", `#${open}`);
+    await setStatus(PB, closed, "Done");
+    const flags = async () =>
+      Object.fromEntries(
+        (await issue(PB, blocker)).blocks.map(
+          (e: { number: number; blocked_closed: boolean }) => [
+            e.number,
+            e.blocked_closed,
+          ],
+        ),
+      );
+    const edgeOf = async (number: number): Promise<number> =>
+      (await issue(PB, blocker)).blocks.find(
+        (e: { number: number }) => e.number === number,
+      ).edge_id;
+    expect(await flags()).toEqual({ [closed]: true, [open]: false });
+
+    const system = t.ctx.router.system();
+    await system
+      .update(issueBlocks)
+      .set({ blockedClosedAt: null })
+      .where(eq(issueBlocks.id, await edgeOf(closed)));
+    await system
+      .update(issueBlocks)
+      .set({ blockedClosedAt: new Date() })
+      .where(eq(issueBlocks.id, await edgeOf(open)));
+    expect(await flags(), "nothing but the sweep may repair this").toEqual({
+      [closed]: false,
+      [open]: true,
+    });
+
+    await repairBlocks(t.ctx);
+    expect(await flags()).toEqual({ [closed]: true, [open]: false });
+  });
+
+  it("leaves a closed card out of the blocked filter (T-886)", async () => {
+    const slug = "block-closed-filter";
+    expect(
+      (
+        await t.app.request("/api/projects", {
+          method: "POST",
+          headers: headers(),
+          body: JSON.stringify({ slug, name: "Closed filter" }),
+        })
+      ).status,
+    ).toBe(201);
+    const blocker = await createIssue(slug, "never finishes");
+    const waiting = await createIssue(slug, "still waiting");
+    const gaveUp = await createIssue(slug, "gave up waiting");
+    for (const n of [waiting, gaveUp]) {
+      expect((await block(slug, n, "blocked-by", `#${blocker}`)).status).toBe(
+        200,
+      );
+    }
+    await setStatus(slug, gaveUp, "Done");
+
+    const numbers = async (qs: string): Promise<number[]> => {
+      const res = await t.app.request(
+        `/api/projects/${slug}/issues?limit=100&${qs}`,
+        { headers: { cookie } },
+      );
+      expect(res.status).toBe(200);
+      return (await json(res)).items.map((i: { number: number }) => i.number);
+    };
+    expect(await numbers("blocked=1")).toEqual([waiting]);
+    expect((await numbers("blocked=0")).sort((a, b) => a - b)).toEqual(
+      [blocker, gaveUp].sort((a, b) => a - b),
+    );
+  });
+
+  it("tells a reader who cannot see the blocked card that it is closed (T-886)", async () => {
+    const mine = await createIssue(PA, "blocks a secret");
+    const secret = await createIssue(PC, "the closed secret");
+    expect((await block(PA, mine, "blocks", `${PC}#${secret}`)).status).toBe(
+      200,
+    );
+    await setStatus(PC, secret, "Done");
+
+    const asBob = await issue(PA, mine, bob.headers);
+    expect(asBob.blocks).toHaveLength(1);
+    expect(asBob.blocks[0]).toMatchObject({
+      hidden: true,
+      number: null,
+      blocked_closed: true,
+    });
+  });
+
+  it("sorts an edge whose blocked card is closed after the ones holding (T-886)", async () => {
+    const blocker = await createIssue(PB, "blocks two");
+    const first = await createIssue(PB, "closes first");
+    const second = await createIssue(PB, "stays open");
+    await block(PB, blocker, "blocks", `#${first}`);
+    await block(PB, blocker, "blocks", `#${second}`);
+    expect(
+      (await issue(PB, blocker)).blocks.map(
+        (r: { number: number }) => r.number,
+      ),
+    ).toEqual([first, second]);
+
+    await setStatus(PB, first, "Done");
+    expect(
+      (await issue(PB, blocker)).blocks.map(
+        (r: { number: number }) => r.number,
+      ),
+    ).toEqual([second, first]);
+  });
+
   // Last in the file on purpose: it switches PA's prefix, and the cases above
   // spell refs as `BK-<n>` and feed `BK-<n>` back in.
   it("regression watchdog: spells a ref with the prefix in force now, not the first one the project took", async () => {

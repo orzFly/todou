@@ -128,6 +128,74 @@ describe("todou issue view · block lines", () => {
     expect(res.stdout).toContain("blocked by: 2 cards you cannot see");
   });
 
+  it("marks a `blocks` edge whose blocked card is closed (T-886)", async () => {
+    const { fetchImpl } = fakeFetch(
+      viewRoutes({
+        blocked_by: [blockRef({ blocked_closed: true })],
+        blocks: [
+          blockRef({
+            edge_id: 20,
+            number: 751,
+            ref: "T-751",
+            blocked_closed: true,
+          }),
+          blockRef({ edge_id: 21, number: 740, ref: "T-740" }),
+          blockRef({
+            edge_id: 22,
+            number: 741,
+            ref: "T-741",
+            cleared_at: "2026-09-12T09:00:00Z",
+            blocked_closed: true,
+          }),
+        ],
+      }),
+    );
+    const res = await runCli(["issue", "view", "374", "--brief"], {
+      fetchImpl,
+      env,
+    });
+    expect(res.exitCode).toBe(0);
+    expect(res.stdout).toContain(
+      "blocks: T-751 (closed), T-740, T-741 (cleared)",
+    );
+    // On `blocked by` the closed card is this one, already on screen.
+    expect(res.stdout).toContain("blocked by: T-372\n");
+  });
+
+  it("counts hidden `blocks` edges in three groups (T-886)", async () => {
+    const hidden = (edge_id: number, over: Record<string, unknown> = {}) =>
+      blockRef({
+        edge_id,
+        project_id: null,
+        project: null,
+        number: null,
+        ref: null,
+        hidden: true,
+        ...over,
+      });
+    const { fetchImpl } = fakeFetch(
+      viewRoutes({
+        blocks: [
+          hidden(30, { blocked_closed: true }),
+          hidden(31),
+          hidden(32),
+          hidden(33, { cleared_at: "2026-09-12T09:00:00Z" }),
+          hidden(34, {
+            cleared_at: "2026-09-12T09:00:00Z",
+            blocked_closed: true,
+          }),
+        ],
+      }),
+    );
+    const res = await runCli(["issue", "view", "374", "--brief"], {
+      fetchImpl,
+      env,
+    });
+    expect(res.stdout).toContain(
+      "blocks: 2 cards you cannot see, 2 cards you cannot see (cleared), 1 card you cannot see (closed)",
+    );
+  });
+
   it("says nothing at all when the card has no blocks", async () => {
     const { fetchImpl } = fakeFetch(viewRoutes({}));
     const res = await runCli(["issue", "view", "374", "--brief"], {

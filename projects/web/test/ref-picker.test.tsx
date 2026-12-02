@@ -133,6 +133,7 @@ const edge = (number: number, cleared = false): BlockRef => ({
   hidden: false,
   cleared_at: cleared ? "2026-09-12T00:00:00.000Z" : null,
   blocker_deleted: false,
+  blocked_closed: false,
 });
 
 type PickerFixture = {

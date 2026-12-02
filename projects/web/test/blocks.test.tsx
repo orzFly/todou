@@ -30,6 +30,7 @@ const blockRef = (over: Partial<BlockRef> = {}): BlockRef => ({
   hidden: false,
   cleared_at: null,
   blocker_deleted: false,
+  blocked_closed: false,
   ...over,
 });
 
@@ -151,6 +152,43 @@ describe("BlocksSection (T-377)", () => {
     // The heading, and the one line: no rows, and no Add for a reader.
     expect(section.textContent).toBe("Blocks2 no longer blocked by this");
     expect(within(section).getAllByRole("button")).toHaveLength(1);
+  });
+
+  it("folds an edge whose blocked card is closed, in both directions (T-886)", async () => {
+    const client = clientAs("reader");
+    client.setQueryData(issueRefQuery("p", 380).queryKey, null);
+    const closed = (edge: number, number: number) =>
+      blockRef({
+        edge_id: edge,
+        number,
+        ref: `#${number}`,
+        blocked_closed: true,
+      });
+    const view = renderWithProviders(
+      <BlocksSection
+        slug="p"
+        issue={issue({
+          // On this side the closed card is this one, so every edge says so.
+          blocked_by: [closed(5, 372), closed(6, 373)],
+          blocks: [
+            closed(7, 381),
+            blockRef({ edge_id: 8, number: 380, ref: "#380" }),
+          ],
+        })}
+        trashed={false}
+      />,
+      client,
+    );
+    const blocks = await view.findByTestId("blocks-blocks");
+    expect(blocks.textContent).toBe("Blocks#3801 no longer blocked by this");
+    const fold = within(blocks).getByRole("button", {
+      name: "1 no longer blocked by this",
+    });
+    fireEvent.click(fold);
+    expect(blocks.textContent).toContain("#381");
+
+    const blockedBy = await view.findByTestId("blocks-blocked_by");
+    expect(blockedBy.textContent).toBe("Blocked by2 no longer blocking");
   });
 
   it("draws the row's status under its link, from the lookup the link made", async () => {

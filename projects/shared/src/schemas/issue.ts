@@ -39,6 +39,12 @@ export const BlockRef = z.object({
    * while it is in there, which is the part no other field on screen says.
    */
   blocker_deleted: z.boolean().default(false),
+  /**
+   * The blocked card is in a closed-category status right now. An edge holds
+   * only while `cleared_at` is null and this is false; written by the blocked
+   * card's own side, as `cleared_at` is by the blocker's.
+   */
+  blocked_closed: z.boolean().default(false),
 });
 export type BlockRef = z.infer<typeof BlockRef>;
 
@@ -144,8 +150,9 @@ export const Issue = z.object({
    * system-db query per page, whatever the page size — and both default to
    * `[]` so a response from a server predating them still parses.
    *
-   * Sorted: still blocking before cleared, then by project and number, with
-   * the hidden entries last. A client renders the array as it arrives.
+   * Sorted: still holding (`cleared_at` null and `blocked_closed` false)
+   * before the rest, then by project and number, with the hidden entries
+   * last. A client renders the array as it arrives.
    */
   blocked_by: z.array(BlockRef).default([]),
   blocks: z.array(BlockRef).default([]),
@@ -231,8 +238,8 @@ export const IssueListQuery = z.object({
    */
   metadata: MetadataNamespaceSelector.optional(),
   /**
-   * True keeps only cards still blocked by an unresolved edge, false only
-   * cards with none (T-377). Deliberately without a default, unlike
+   * True keeps only cards still blocked by an unresolved edge while they
+   * are themselves open, false only cards with none (T-377, T-886). Deliberately without a default, unlike
    * `deleted` above: omitting the key means "do not filter on this", and
    * only `.optional()` can say that.
    */

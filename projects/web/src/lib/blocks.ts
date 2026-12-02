@@ -1,14 +1,23 @@
 import type { BlockRef } from "@todou/shared";
 
 /**
- * How many cards are still holding this one up (T-377) — cleared edges are
- * history, not a reason to leave the card alone. Shared by every surface
- * that wears the blocked badge, so a list row and a board card can never
- * disagree about whether a card is blocked.
+ * Whether an edge still holds (T-377, T-886): its blocker has not crossed
+ * the clear line, and the card it blocks is not closed. The one test every
+ * block surface applies — both badges, both hover cards, both sidebar
+ * sections — so none of them can disagree about which edges are still in
+ * the way.
+ */
+export function holds(ref: BlockRef): boolean {
+  return ref.cleared_at === null && !ref.blocked_closed;
+}
+
+/**
+ * How many edges in one direction still hold, for either badge — the cards
+ * holding this one up, or the cards this one holds up.
  *
- * A hidden edge counts: the reader may not see what is in the way, but
- * something is.
+ * A hidden edge counts: the reader may not see the card at the other end,
+ * but it is there.
  */
 export function openBlockCount(refs: BlockRef[] | undefined): number {
-  return (refs ?? []).filter((ref) => ref.cleared_at === null).length;
+  return (refs ?? []).filter(holds).length;
 }

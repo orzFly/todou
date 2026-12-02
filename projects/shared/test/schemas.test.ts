@@ -5,6 +5,7 @@ import {
   AutolinkPrefix,
   BlockClearedPayload,
   BlockEdgePayload,
+  BlockRef,
   ChangeEvent,
   ISSUE_BULK_MAX_NUMBERS,
   IssueBulkInput,
@@ -261,6 +262,29 @@ describe("block timeline payloads (T-419)", () => {
       agent_context: null,
     });
     expect(event.payload.other_project).toBe("Acme");
+  });
+});
+
+describe("BlockRef.blocked_closed (T-886)", () => {
+  const ref = {
+    edge_id: 9,
+    project_id: 1,
+    project: "acme",
+    number: 751,
+    ref: "T-751",
+    hidden: false,
+    cleared_at: null,
+    blocker_deleted: false,
+  };
+
+  it("reads a response from a server predating the field as open", () => {
+    expect(BlockRef.parse(ref).blocked_closed).toBe(false);
+  });
+
+  it("keeps the value a current server sends", () => {
+    expect(
+      BlockRef.parse({ ...ref, blocked_closed: true }).blocked_closed,
+    ).toBe(true);
   });
 });
 

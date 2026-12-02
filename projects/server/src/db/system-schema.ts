@@ -220,6 +220,10 @@ export const issueBlocks = pgTable(
     // The blocker went to the trash: still blocking, and written here by the
     // blocker's own side so a reader never has to go and look.
     blockerDeletedAt: timestamp("blocker_deleted_at", { withTimezone: true }),
+    // The blocked card sits in a closed-category status right now; NULL = it
+    // does not. Written by the blocked card's own side, as `cleared_at` is by
+    // the blocker's, and for the same reason: no read opens the other end.
+    blockedClosedAt: timestamp("blocked_closed_at", { withTimezone: true }),
   },
   (t) => [
     uniqueIndex("issue_blocks_edge_idx").on(

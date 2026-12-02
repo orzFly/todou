@@ -14,14 +14,20 @@ import {
 import { IssueLink } from "@/components/shared/issue-link.tsx";
 import { TrashedBlocker } from "@/components/shared/trashed-blocker.tsx";
 
-/** The badge and this list receive the same unresolved edges (T-423). */
+/**
+ * The badge and this list receive the same edges, the ones still holding
+ * (T-423). `direction` says which end of them this card stands on (T-886):
+ * the list names the card at the other end either way.
+ */
 export function BlockedHoverCard({
   slug,
   refs,
+  direction = "blocked_by",
   children,
 }: {
   slug: string;
   refs: BlockRef[];
+  direction?: "blocked_by" | "blocks";
   children: ReactNode;
 }) {
   const canHover = useCanHoverPreview();
@@ -37,40 +43,45 @@ export function BlockedHoverCard({
       >
         <HoverDepth.Provider value={1}>
           <p className="mb-2 text-xs font-medium text-muted-foreground">
-            Blocked by
+            {direction === "blocked_by" ? "Blocked by" : "Blocks"}
           </p>
           {/* Mount links only on open: their existing batcher/cache supplies
               titles without a request behind every badge on the page. */}
           <ul className="max-h-64 space-y-1 overflow-y-auto overscroll-contain text-sm wrap-anywhere">
-            {refs.map((ref) => (
-              // Hang wrapped titles past the status glyph, as the sidebar does.
-              <li key={ref.edge_id} className="pl-4 -indent-4">
-                {ref.hidden || ref.project === null || ref.number === null ? (
-                  <span className="text-muted-foreground italic">
-                    a card you cannot see
-                  </span>
-                ) : ref.blocker_deleted ? (
-                  <TrashedBlocker
-                    slug={ref.project}
-                    number={ref.number}
-                    spelling={ref.ref}
-                    pageSlug={slug}
-                  />
-                ) : (
-                  <IssueLink
-                    slug={ref.project}
-                    number={ref.number}
-                    pageSlug={slug}
-                  />
-                )}
-                {ref.blocker_deleted && (
-                  <span className="text-xs text-muted-foreground">
-                    {" "}
-                    (in the trash)
-                  </span>
-                )}
-              </li>
-            ))}
+            {refs.map((ref) => {
+              // `blocker_deleted` is about the blocker, which on `blocks` is
+              // this card: its own trash state is not news about the far end.
+              const trashed = direction === "blocked_by" && ref.blocker_deleted;
+              return (
+                // Hang wrapped titles past the status glyph, as the sidebar does.
+                <li key={ref.edge_id} className="pl-4 -indent-4">
+                  {ref.hidden || ref.project === null || ref.number === null ? (
+                    <span className="text-muted-foreground italic">
+                      a card you cannot see
+                    </span>
+                  ) : trashed ? (
+                    <TrashedBlocker
+                      slug={ref.project}
+                      number={ref.number}
+                      spelling={ref.ref}
+                      pageSlug={slug}
+                    />
+                  ) : (
+                    <IssueLink
+                      slug={ref.project}
+                      number={ref.number}
+                      pageSlug={slug}
+                    />
+                  )}
+                  {trashed && (
+                    <span className="text-xs text-muted-foreground">
+                      {" "}
+                      (in the trash)
+                    </span>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </HoverDepth.Provider>
       </HoverCardContent>
