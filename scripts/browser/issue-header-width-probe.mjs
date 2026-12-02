@@ -257,12 +257,33 @@ export async function probeIssueHeaderWidth(options = {}, fault = {}) {
   });
   const measurementRange = document.createRange();
   const measuredWidths = new Map();
+  // Each block of candidates is laid out once, one line per string, and read
+  // back from that single layout: writing and reading one string at a time
+  // forced a layout per string, and the ~18k strings of a search took 9s of
+  // the 10s a CDP request is allowed (T-902). The lines take the copied text
+  // styles by inheritance; every property that shapes text inherits.
+  const measure = (texts) => {
+    const pending = [...new Set(texts)].filter(
+      (text) => !measuredWidths.has(text),
+    );
+    const lines = pending.map((text) => {
+      const line = document.createElement("span");
+      line.style.display = "block";
+      line.textContent = text;
+      return line;
+    });
+    measurement.replaceChildren(...lines);
+    lines.forEach((line, index) => {
+      measurementRange.selectNodeContents(line);
+      measuredWidths.set(
+        pending[index],
+        measurementRange.getBoundingClientRect().width,
+      );
+    });
+    measurement.replaceChildren();
+  };
   const widthOf = (text) => {
-    if (!measuredWidths.has(text)) {
-      measurement.textContent = text;
-      measurementRange.selectNodeContents(measurement);
-      measuredWidths.set(text, measurementRange.getBoundingClientRect().width);
-    }
+    measure([text]);
     return measuredWidths.get(text);
   };
   const partsOf = (date) =>
@@ -322,17 +343,22 @@ export async function probeIssueHeaderWidth(options = {}, fault = {}) {
       dateTime: stressDate.toISOString(),
       width: bestWidth,
     };
-    const consider = (fields) => {
-      const candidate = dateAt(...fields);
-      if (!candidate) return;
+    const scan = (block) => {
+      const candidates = block
+        .map((fields) => dateAt(...fields))
+        .filter((candidate) => candidate !== null);
       // Every candidate is scored as the real, complete display string;
       // literals and shaping across field boundaries participate in the score.
-      const width = widthOf(formatter.format(candidate));
-      if (width > bestWidth) {
-        stressDate = candidate;
-        bestWidth = width;
-        search.improvements++;
-      }
+      const texts = candidates.map((candidate) => formatter.format(candidate));
+      measure(texts);
+      candidates.forEach((candidate, index) => {
+        const width = measuredWidths.get(texts[index]);
+        if (width > bestWidth) {
+          stressDate = candidate;
+          bestWidth = width;
+          search.improvements++;
+        }
+      });
     };
     // Each block holds the other fields fixed. Revisit all blocks after any
     // improvement, since changing a neighbour can change kerning. Ties retain
@@ -344,24 +370,32 @@ export async function probeIssueHeaderWidth(options = {}, fault = {}) {
       previousWidth = bestWidth;
       search.passes++;
       let fields = fieldsOf(stressDate);
+      const years = [];
       for (let year = 1000; year <= 9999; year++) {
-        consider([year, ...fields.slice(1)]);
+        years.push([year, ...fields.slice(1)]);
       }
+      scan(years);
       fields = fieldsOf(stressDate);
+      const days = [];
       for (let month = 1; month <= 12; month++) {
         for (let day = 1; day <= 31; day++) {
-          consider([fields[0], month, day, ...fields.slice(3)]);
+          days.push([fields[0], month, day, ...fields.slice(3)]);
         }
       }
+      scan(days);
       fields = fieldsOf(stressDate);
+      const hours = [];
       // All 24 local hours search hour and dayPeriod together.
       for (let hour = 0; hour <= 23; hour++) {
-        consider([...fields.slice(0, 3), hour, fields[4]]);
+        hours.push([...fields.slice(0, 3), hour, fields[4]]);
       }
+      scan(hours);
       fields = fieldsOf(stressDate);
+      const minutes = [];
       for (let minute = 0; minute <= 59; minute++) {
-        consider([...fields.slice(0, 4), minute]);
+        minutes.push([...fields.slice(0, 4), minute]);
       }
+      scan(minutes);
     } while (bestWidth > previousWidth);
     search.converged = true;
     search.selectedWidth = bestWidth;
