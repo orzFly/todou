@@ -16,8 +16,12 @@ export async function installRoles(page, config, base) {
       const all = (selector, root = document) => [
         ...root.querySelectorAll(selector),
       ];
+      // Innermost only: a badge stands in an uncoloured slot whose text is
+      // the same glyph.
       const exact = (root, text, tag = "span") =>
-        all(tag, root).filter((e) => e.textContent.trim() === text);
+        all(tag, root).filter(
+          (e) => !e.firstElementChild && e.textContent.trim() === text,
+        );
       const roles = [];
       const add = (id, elements, properties, contrast = false) =>
         roles.push({

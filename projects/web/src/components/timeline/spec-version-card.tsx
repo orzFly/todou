@@ -43,6 +43,13 @@ const CHANGE_BADGE: Record<
   },
 };
 
+// The badge's slot is the header chevron's footprint: its icon-sm width, and
+// on touch the room orz sets beside that button, so the badge centres under it.
+const BADGE_SLOT = "inline-flex w-6 shrink-0 justify-center touch:mx-hit-sm";
+// As wide as DiffstatBar (five 6px cells 1.5px apart): ↔ stands in it so the
+// header's total ends where each row's numbers do.
+const BAR_SLOT = "flex w-9 shrink-0 justify-end";
+
 /**
  * Version card under a spec_pushed event (T-59): the pushed version's file
  * list with git-stats-style changes. Click contract — file name opens that
@@ -134,7 +141,7 @@ function SpecVersionCardBody({
     <Card className="mt-1 mb-2 ml-6.5 max-w-xl gap-0 py-0 max-sm:ml-5.5">
       <CardHeader
         className={cn(
-          "flex-nowrap gap-2 py-1 pr-1.5 pl-2 text-ui",
+          "flex-nowrap gap-2 px-2 py-1 text-ui",
           !expanded && "border-b-0",
         )}
       >
@@ -188,23 +195,25 @@ function SpecVersionCardBody({
           )}
         </span>
         {version > 1 && (
-          <Button
-            asChild
-            size="icon-sm"
-            variant="ghost"
-            className="size-6 text-muted-foreground"
-          >
-            <Link
-              to="/projects/$slug/issues/$number/spec"
-              params={params}
-              search={{ v: version, compare: version - 1 }}
-              state={returnState}
-              aria-label={`diff v${version - 1} to v${version}`}
-              title={`diff v${version - 1}…v${version}`}
+          <span className={BAR_SLOT}>
+            <Button
+              asChild
+              size="icon-sm"
+              variant="ghost"
+              className="size-6 text-muted-foreground"
             >
-              <UnfoldHorizontalIcon />
-            </Link>
-          </Button>
+              <Link
+                to="/projects/$slug/issues/$number/spec"
+                params={params}
+                search={{ v: version, compare: version - 1 }}
+                state={returnState}
+                aria-label={`diff v${version - 1} to v${version}`}
+                title={`diff v${version - 1}…v${version}`}
+              >
+                <UnfoldHorizontalIcon />
+              </Link>
+            </Button>
+          </span>
         )}
       </CardHeader>
 
@@ -226,14 +235,16 @@ function SpecVersionCardBody({
                 : { file: row.path, v: version };
               return (
                 <ListItem asChild key={row.path}>
-                  <li className="flex items-center gap-2 px-2.5 py-1 text-ui-sm hover:bg-muted/40">
-                    <span
-                      className={cn(
-                        "inline-flex size-4 shrink-0 items-center justify-center rounded font-bold text-ui-xs",
-                        badge.className,
-                      )}
-                    >
-                      {badge.glyph}
+                  <li className="flex items-center gap-2 px-2 py-1 text-ui-sm hover:bg-muted/40">
+                    <span className={BADGE_SLOT}>
+                      <span
+                        className={cn(
+                          "inline-flex size-4 items-center justify-center rounded font-bold text-ui-xs",
+                          badge.className,
+                        )}
+                      >
+                        {badge.glyph}
+                      </span>
                     </span>
                     {row.from !== undefined && (
                       <>
@@ -276,11 +287,13 @@ function SpecVersionCardBody({
                             params={params}
                             search={diffSearch}
                             state={returnState}
-                            className="group inline-flex items-center gap-1.5"
+                            className="group inline-flex items-center gap-2"
                             title={`diff v${version - 1}…v${version} · ${row.path}`}
                           >
                             <StatNumbers stat={stat} />
-                            <DiffstatBar stat={stat} />
+                            <span className={BAR_SLOT}>
+                              <DiffstatBar stat={stat} />
+                            </span>
                           </Link>
                         ) : (
                           <span className="inline-flex items-center gap-1.5">

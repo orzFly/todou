@@ -265,6 +265,41 @@ describe("SpecVersionCard", () => {
     expect(card?.classList).toContain("max-w-xl");
   });
 
+  // Same stand-in, for two columns the header and the rows share: a badge
+  // centred under the chevron, the numbers ending where the total does.
+  it("lines the badges up under the chevron and the numbers under the total", async () => {
+    stubFetch();
+    const view = renderWithProviders(
+      <SpecVersionCard slug="p" issueNumber={1} payload={PAYLOAD} />,
+    );
+    await waitFor(() => expect(view.getByText("+2")).toBeTruthy());
+    const header = view
+      .getByText("Spec v2")
+      .closest<HTMLElement>("[data-slot='card-header']");
+    const row = view.getByText("design.md").closest("li");
+    if (!header || !row) throw new Error("card header or row missing");
+    const padding = (el: Element) =>
+      [...el.classList].filter((c) => /^p[xlr]-/.test(c)).sort();
+    expect(padding(row)).toEqual(padding(header));
+
+    const chevron = view.getByRole("button", { name: "collapse file list" });
+    const badgeSlot = row.firstElementChild;
+    expect(chevron.classList).toContain("size-6");
+    expect(badgeSlot?.classList).toContain("w-6");
+    expect(badgeSlot?.classList).toContain("touch:mx-hit-sm");
+    expect(badgeSlot?.textContent).toBe("M");
+
+    const diffSlot = view.getByRole("link", {
+      name: "diff v1 to v2",
+    }).parentElement;
+    const barSlot =
+      row.querySelector("[aria-hidden] > i")?.parentElement?.parentElement;
+    expect(diffSlot?.className).toBe(barSlot?.className);
+    expect(diffSlot?.classList).toContain("w-9");
+    expect(header.classList).toContain("gap-2");
+    expect(barSlot?.parentElement?.classList).toContain("gap-2");
+  });
+
   it("collapses to the header line and back", async () => {
     stubFetch();
     const view = renderWithProviders(
