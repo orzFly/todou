@@ -3,6 +3,7 @@ import { beforeEach, vi } from "vitest";
 import { installBoardViewport } from "./board-layout.ts";
 import { stopLeftoverCases } from "./leftover-cases.ts";
 import { offlineFetch } from "./offline-fetch.ts";
+import { dropSonnerStylesheet, skipPageInFailedChecks } from "./query-cost.ts";
 
 // Not testing-library's 1 s: the issue list's first render takes 640 ms of it
 // on an idle machine, and with a full run's 31 workers on 8 CPUs the slowest
@@ -10,6 +11,8 @@ import { offlineFetch } from "./offline-fetch.ts";
 const WAIT_MS = 10_000;
 configure({ asyncUtilTimeout: WAIT_MS });
 stopLeftoverCases();
+skipPageInFailedChecks();
+dropSonnerStylesheet();
 
 // vi.waitFor keeps a 1 s default of its own, with no setting to change it.
 const { waitFor } = vi;
