@@ -1040,7 +1040,7 @@ const MUTED_SECTIONS: { id: string; rows: SkeletonLine[] }[] = [
   },
 ];
 
-/** The muted page: its title, then its two lists of two-line rows. */
+/** The muted page: its title, then its two cards of two-line rows. */
 function MutedSkeleton() {
   return (
     <div className="space-y-4" data-testid="page-skeleton" data-kind="muted">
@@ -1048,9 +1048,11 @@ function MutedSkeleton() {
         <Skeleton className="ml-auto h-7 w-20" />
       </TitleRowSkeleton>
       {MUTED_SECTIONS.map((section) => (
-        <div key={section.id} className="space-y-2">
-          <Skeleton className="h-4 w-16" />
-          <ul className="rounded-frame border">
+        <Card key={section.id} className="gap-0 py-0">
+          <CardHeader>
+            <Skeleton className="h-4 w-16" />
+          </CardHeader>
+          <ul>
             {section.rows.map((row) => (
               <li
                 key={row.id}
@@ -1064,7 +1066,7 @@ function MutedSkeleton() {
               </li>
             ))}
           </ul>
-        </div>
+        </Card>
       ))}
     </div>
   );
@@ -1150,11 +1152,11 @@ const SEARCH_GROUPS: { id: string; title: string; hits: SkeletonLine[] }[] = [
 ];
 
 /**
- * Two cards' worth of hits, each card in the real one's framed list: its
- * head row (ref, title, status), 40px on the muted fill, then 36px rows of
- * where-label and snippet (measured 2026-11-30, 1280px). The avatar and the
- * time sit in the row only where the results are wide enough to hold them,
- * as the real byline does.
+ * Two cards' worth of hits, each in the real group's card: its head row
+ * (ref, title, status), 40px on the muted fill, then 36px rows of where-label
+ * and snippet (measured 2026-11-30, 1280px). The avatar and the time sit in
+ * the row only where the results are wide enough to hold them, as the real
+ * byline does.
  */
 export function SearchResultsSkeleton() {
   return (
@@ -1165,31 +1167,33 @@ export function SearchResultsSkeleton() {
     >
       {SEARCH_GROUPS.map((group) => (
         <li key={group.id}>
-          <List purpose="collection" framed>
-            <ul>
-              <ListItem asChild>
-                <li>
-                  <div className="flex h-10 items-center gap-x-2 bg-muted/40 px-4">
-                    <Skeleton className="h-4 w-8 shrink-0" />
-                    <Skeleton className={cn("h-5 min-w-0", group.title)} />
-                    <Skeleton className="ms-auto h-4.5 w-12 shrink-0" />
-                  </div>
-                </li>
-              </ListItem>
-              {group.hits.map((hit) => (
-                <ListItem key={hit.id} asChild>
+          <Card className="gap-0 py-0">
+            <List purpose="collection">
+              <ul>
+                <ListItem asChild>
                   <li>
-                    <div className="flex h-9 items-center gap-3 px-4">
-                      <Skeleton className="hidden size-5 shrink-0 rounded-full @3xl/hits:block" />
-                      <Skeleton className="h-3.5 w-20 shrink-0" />
-                      <Skeleton className={cn("h-4 min-w-0", hit.width)} />
-                      <Skeleton className="ms-auto hidden h-3.5 w-24 shrink-0 @3xl/hits:block" />
+                    <div className="flex h-10 items-center gap-x-2 bg-muted/40 px-4">
+                      <Skeleton className="h-4 w-8 shrink-0" />
+                      <Skeleton className={cn("h-5 min-w-0", group.title)} />
+                      <Skeleton className="ms-auto h-4.5 w-12 shrink-0" />
                     </div>
                   </li>
                 </ListItem>
-              ))}
-            </ul>
-          </List>
+                {group.hits.map((hit) => (
+                  <ListItem key={hit.id} asChild>
+                    <li>
+                      <div className="flex h-9 items-center gap-3 px-4">
+                        <Skeleton className="hidden size-5 shrink-0 rounded-full @3xl/hits:block" />
+                        <Skeleton className="h-3.5 w-20 shrink-0" />
+                        <Skeleton className={cn("h-4 min-w-0", hit.width)} />
+                        <Skeleton className="ms-auto hidden h-3.5 w-24 shrink-0 @3xl/hits:block" />
+                      </div>
+                    </li>
+                  </ListItem>
+                ))}
+              </ul>
+            </List>
+          </Card>
         </li>
       ))}
     </ul>

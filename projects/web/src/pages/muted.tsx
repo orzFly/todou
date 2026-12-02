@@ -1,4 +1,5 @@
 import { Button } from "@orz/ui/components/button";
+import { Card, CardHeader, CardTitle } from "@orz/ui/components/card";
 import { EmptyState } from "@orz/ui/components/empty-state";
 import { List, ListItem } from "@orz/ui/components/list";
 import { LoadFailure } from "@orz/ui/components/load-failure";
@@ -91,6 +92,11 @@ export function MutedPage() {
   );
 }
 
+/**
+ * A section of the page's rows, standing on its ground as an orz `Card` under
+ * its title: a framed `List` is a frame, which never stands there alone
+ * (orz's Surfaces, T-884).
+ */
 function MutedSection({
   title,
   children,
@@ -99,12 +105,16 @@ function MutedSection({
   children: ReactNode;
 }) {
   return (
-    <section className="space-y-2">
-      <h2 className="text-ui-sm font-medium text-muted-foreground">{title}</h2>
-      <List purpose="collection" framed>
+    <Card className="gap-0 py-0">
+      <CardHeader>
+        <CardTitle>
+          <h2>{title}</h2>
+        </CardTitle>
+      </CardHeader>
+      <List purpose="collection">
         <ul>{children}</ul>
       </List>
-    </section>
+    </Card>
   );
 }
 

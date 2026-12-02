@@ -254,6 +254,16 @@ describe("muted page (T-380)", () => {
     });
     await screen.findByRole("heading", { name: "Projects" });
     expect(screen.getByRole("heading", { name: "Issues" })).toBeTruthy();
+    // Each section is a card on the ground, its title the card's header and
+    // its rows unframed: a framed list never stands there alone (T-884).
+    for (const name of ["Projects", "Issues"]) {
+      const heading = screen.getByRole("heading", { level: 2, name });
+      expect(heading.closest("[data-slot=card-header]")).not.toBeNull();
+      const list = heading
+        .closest("[data-slot=card]")
+        ?.querySelector("[data-slot=list]") as HTMLElement;
+      expect(list.className.split(" ")).not.toContain("border");
+    }
     const rowOf = (title: RegExp) =>
       screen.getByRole("link", { name: title }).closest("li") as HTMLElement;
     expect(within(rowOf(/noisy card/)).getByText("Muted")).toBeTruthy();

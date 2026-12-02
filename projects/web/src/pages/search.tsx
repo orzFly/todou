@@ -1,4 +1,5 @@
 import { cn } from "@orz/ui";
+import { Card } from "@orz/ui/components/card";
 import { EmptyState } from "@orz/ui/components/empty-state";
 import { FieldDescription, FieldError } from "@orz/ui/components/field";
 import { LinkCard } from "@orz/ui/components/link-card";
@@ -352,7 +353,9 @@ export function wholeTitle(hit: SearchItem): boolean {
 /**
  * One card and its hits. The first row is the card; a title hit that is the
  * whole title is drawn there, marked, rather than repeating the title on a
- * row of its own.
+ * row of its own. The group stands on the page's ground, so its rows go in an
+ * orz `Card`: a framed `List` is a frame, which never stands there alone
+ * (orz's Surfaces, T-884).
  */
 function IssueHits({
   slug,
@@ -403,62 +406,64 @@ function IssueHits({
   );
   const headClass = "bg-muted/40 px-4 py-2 hover:bg-accent";
   return (
-    <List purpose="collection" framed>
-      <ul>
-        <ListItem
-          asChild
-          // The id the title hit's own row had, so a position remembered
-          // against it still restores (T-407).
-          {...(titled === undefined
-            ? {}
-            : {
-                "data-return-id": `${group.issue.number}:${hitKey(titled)}`,
-              })}
-        >
-          <li>
-            <Link
-              to="/projects/$slug/issues/$number"
-              params={{ slug, number: String(group.issue.number) }}
-              state={linkState}
-              className={cn(
-                headClass,
-                byline === null ? "flex items-baseline gap-x-2" : "block",
-              )}
-            >
-              {byline === null ? (
-                head
-              ) : (
-                <>
-                  <span className="flex items-baseline gap-x-2">{head}</span>
-                  <StackedByline
-                    data-byline="narrow"
-                    byline={byline}
-                    className="mt-1 @3xl/hits:hidden"
-                  />
-                </>
-              )}
-            </Link>
-          </li>
-        </ListItem>
-        {rest.map((hit) => {
-          const key = hitKey(hit);
-          return (
-            // `hitKey` is unique only inside one card's group — a title hit
-            // spells the same key on every card — so the identity a snapshot
-            // remembers has to name the card too (T-407).
-            <ListItem
-              asChild
-              key={key}
-              data-return-id={`${group.issue.number}:${key}`}
-            >
-              <li>
-                <HitRow slug={slug} hit={hit} />
-              </li>
-            </ListItem>
-          );
-        })}
-      </ul>
-    </List>
+    <Card className="gap-0 py-0">
+      <List purpose="collection">
+        <ul>
+          <ListItem
+            asChild
+            // The id the title hit's own row had, so a position remembered
+            // against it still restores (T-407).
+            {...(titled === undefined
+              ? {}
+              : {
+                  "data-return-id": `${group.issue.number}:${hitKey(titled)}`,
+                })}
+          >
+            <li>
+              <Link
+                to="/projects/$slug/issues/$number"
+                params={{ slug, number: String(group.issue.number) }}
+                state={linkState}
+                className={cn(
+                  headClass,
+                  byline === null ? "flex items-baseline gap-x-2" : "block",
+                )}
+              >
+                {byline === null ? (
+                  head
+                ) : (
+                  <>
+                    <span className="flex items-baseline gap-x-2">{head}</span>
+                    <StackedByline
+                      data-byline="narrow"
+                      byline={byline}
+                      className="mt-1 @3xl/hits:hidden"
+                    />
+                  </>
+                )}
+              </Link>
+            </li>
+          </ListItem>
+          {rest.map((hit) => {
+            const key = hitKey(hit);
+            return (
+              // `hitKey` is unique only inside one card's group — a title hit
+              // spells the same key on every card — so the identity a snapshot
+              // remembers has to name the card too (T-407).
+              <ListItem
+                asChild
+                key={key}
+                data-return-id={`${group.issue.number}:${key}`}
+              >
+                <li>
+                  <HitRow slug={slug} hit={hit} />
+                </li>
+              </ListItem>
+            );
+          })}
+        </ul>
+      </List>
+    </Card>
   );
 }
 

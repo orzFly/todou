@@ -16,6 +16,7 @@ import {
   PagePending,
   PageSkeleton,
   type PageSkeletonKind,
+  SearchResultsSkeleton,
 } from "../src/components/page-skeleton.tsx";
 import { router } from "../src/router.tsx";
 import { renderWithProviders } from "./render.tsx";
@@ -281,6 +282,26 @@ describe("the shared skeletons (T-762)", () => {
     four.unmount();
     const none = render(<FileTreeSkeleton rows={0} />);
     expect(none.getAllByTestId("file-tree-skeleton-row")).toHaveLength(1);
+  });
+
+  it("stands the muted page's sections and the search page's groups as cards, as the pages do (T-884)", () => {
+    const muted = render(<PageSkeleton kind="muted" />);
+    const sections = muted.container.querySelectorAll("[data-slot=card]");
+    expect(sections).toHaveLength(2);
+    for (const section of sections) {
+      expect(section.firstElementChild?.getAttribute("data-slot")).toBe(
+        "card-header",
+      );
+    }
+    muted.unmount();
+
+    const search = render(<SearchResultsSkeleton />);
+    const groups = search.container.querySelectorAll("[data-slot=card]");
+    expect(groups).toHaveLength(2);
+    for (const group of groups) {
+      const list = group.querySelector("[data-slot=list]") as HTMLElement;
+      expect(list.className.split(" ")).not.toContain("border");
+    }
   });
 
   it("draws the issue page's description and timeline as comments, with no avatar column", () => {

@@ -249,6 +249,15 @@ describe("search results", () => {
     expect(hrefs).toContain("/projects/todou/issues/141#comment-88");
     expect(hrefs).toContain("/projects/todou/issues/99/spec?file=design.md");
     expect(hrefs.every((h) => h !== null)).toBe(true);
+
+    // Each group stands on the ground as a card, its rows unframed: a framed
+    // list is a frame, which never stands there alone (T-884).
+    const groups = container.querySelectorAll("[data-slot=card]");
+    expect(groups).toHaveLength(2);
+    for (const group of groups) {
+      const list = group.querySelector("[data-slot=list]") as HTMLElement;
+      expect(list.className.split(" ")).not.toContain("border");
+    }
   });
 
   it("marks the matched run inside the snippet", async () => {
