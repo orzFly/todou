@@ -12,10 +12,7 @@ export const boardViewport = { width: 288, height: 1_000_000 };
 
 /** The column's scrolling element: the virtualizer's, and T-407's region. */
 export function isBoardViewport(element: Element): boolean {
-  return (
-    element.classList.contains("overflow-y-auto") &&
-    element.closest('[data-testid^="column-"]') !== null
-  );
+  return element.getAttribute("data-slot") === "board-cards";
 }
 
 /**
@@ -41,7 +38,45 @@ export function installBoardViewport(): void {
   }
 }
 
-/** The column's `p-2`, which sits between the viewport and its list of cards. */
+/** How far apart `layOutColumns` stands the columns, and how wide each is. */
+export const COLUMN_STEP = 300;
+const COLUMN_WIDTH = 288;
+
+/**
+ * The board's columns side by side, which is all a drag reads to find the
+ * column under the pointer: column `i` at `i * COLUMN_STEP`, 800px tall, and
+ * the board as wide as all of them. Anything else measures as it did before,
+ * so it composes with `layOutCards`; undo it first.
+ */
+export function layOutColumns(): () => void {
+  const element = Element.prototype;
+  const measure = element.getBoundingClientRect;
+  const columnsOf = (board: Element | null) => [
+    ...(board?.querySelectorAll(":scope > [data-slot=board-column]") ?? []),
+  ];
+  element.getBoundingClientRect = function (this: Element) {
+    const slot = this.getAttribute("data-slot");
+    if (slot === "board") {
+      return new DOMRect(0, 0, columnsOf(this).length * COLUMN_STEP, 800);
+    }
+    if (slot === "board-column") {
+      const at = columnsOf(this.parentElement).indexOf(this);
+      return new DOMRect(at * COLUMN_STEP, 0, COLUMN_WIDTH, 800);
+    }
+    return measure.call(this);
+  };
+  return () => {
+    element.getBoundingClientRect = measure;
+  };
+}
+
+/** Where a pointer is over the middle of column `index`. */
+export const columnMiddle = (index: number, y = 400) => ({
+  clientX: index * COLUMN_STEP + COLUMN_WIDTH / 2,
+  clientY: y,
+});
+
+/** The list's `p-2`, which sits between the viewport's edge and its rows. */
 const PADDING = 8;
 
 function translateOf(element: Element): number {
@@ -53,28 +88,22 @@ function translateOf(element: Element): number {
 
 function viewportOf(element: Element): HTMLElement | null {
   const parent = element.parentElement;
-  if (parent === null) return null;
-  if (isBoardViewport(parent)) return parent;
-  const grandparent = parent.parentElement;
-  return grandparent !== null && isBoardViewport(grandparent)
-    ? grandparent
-    : null;
+  return parent !== null && isBoardViewport(parent) ? parent : null;
 }
 
 /**
  * A column laid out the way a browser would lay it out, so the virtualizer's
  * window can be watched moving (T-840): every viewport 600px tall with its top
- * at `top`, every card `cardHeight` tall, the list of cards inside the
- * viewport's padding, each card at the offset its `translateY` names. Writing
- * `scrollTop` clamps to what the content allows and fires `scroll` a task
- * later, which is what the virtualizer listens to and happy-dom never sends.
- * A `ResizeObserver` reports each card's height a task after it is observed:
- * the virtualizer skips measuring a card mounted mid-scroll and waits for the
- * observer, whose happy-dom stand-in never calls back. A card's computed
- * `transform` is the matrix a browser serializes its `translateY` to, with the
- * origin at its centre; happy-dom hands back the inline text, which dnd-kit
- * does not parse, so a drag measured there could never see the card's own
- * offset (T-874).
+ * at `top`, every card `cardHeight` tall and a drag's place as tall as its
+ * inline height, the row that holds the list's height inside the viewport's
+ * padding, and each row at the offset its `translateY` names. Writing
+ * `scrollTop`, or calling `scrollTo`, clamps to what the content allows and
+ * fires `scroll` a task later, which is what the virtualizer listens to and
+ * happy-dom never sends. A `ResizeObserver` reports each row's height a task
+ * after it is observed: the virtualizer skips measuring a row mounted
+ * mid-scroll and waits for the observer, whose happy-dom stand-in never calls
+ * back. The viewport's computed `padding-top` is the 8px a browser gives it;
+ * happy-dom loads no stylesheet.
  *
  * Returns the undo; nothing here is a spy, so call it yourself. Its `resize`
  * gives one drawn card another height and has the observer report it at once,
@@ -95,15 +124,22 @@ export function layOutCards({
   const scrollHeight = Object.getOwnPropertyDescriptor(element, "scrollHeight");
   const scrollTop = Object.getOwnPropertyDescriptor(element, "scrollTop");
   const measure = element.getBoundingClientRect;
+  const scrollTo = element.scrollTo;
   const computedStyle = window.getComputedStyle;
 
+  /** The row that holds the height of all the rows, which are placed over it. */
   const listOf = (viewport: HTMLElement) =>
-    viewport.querySelector<HTMLElement>(":scope > .relative");
+    viewport.querySelector<HTMLElement>(
+      ":scope > li[aria-hidden]:not([data-slot])",
+    );
   const contentOf = (viewport: HTMLElement) =>
     Number.parseFloat(listOf(viewport)?.style.height ?? "0") + 2 * PADDING;
   const heights = new WeakMap<Element, number>();
-  const heightOf = (card: Element) => heights.get(card) ?? cardHeight;
-  const observers = new WeakMap<Element, (card: Element) => void>();
+  const heightOf = (row: Element) => {
+    const inline = Number.parseFloat((row as HTMLElement).style?.height ?? "");
+    return heights.get(row) ?? (Number.isNaN(inline) ? cardHeight : inline);
+  };
+  const observers = new WeakMap<Element, (row: Element) => void>();
 
   Object.defineProperty(html, "offsetHeight", {
     configurable: true,
@@ -136,27 +172,43 @@ export function layOutCards({
       setTimeout(() => this.dispatchEvent(new Event("scroll")), 0);
     },
   });
+  element.scrollTo = function (
+    this: Element,
+    ...args: [ScrollToOptions?] | [number, number]
+  ) {
+    if (!isBoardViewport(this)) {
+      (scrollTo as (...rest: unknown[]) => void).apply(this, args);
+      return;
+    }
+    const [first, second] = args;
+    const to = typeof first === "number" ? second : first?.top;
+    if (to !== undefined) this.scrollTop = to;
+  } as Element["scrollTo"];
   element.getBoundingClientRect = function (this: Element) {
     if (isBoardViewport(this)) return new DOMRect(0, top, 288, 600);
     const viewport = viewportOf(this);
     if (viewport === null) return measure.call(this);
-    const listTop = top + PADDING - viewport.scrollTop;
     if (this === listOf(viewport)) {
-      return new DOMRect(0, listTop, 272, contentOf(viewport) - 2 * PADDING);
+      return new DOMRect(
+        PADDING,
+        top + PADDING - viewport.scrollTop,
+        272,
+        contentOf(viewport) - 2 * PADDING,
+      );
     }
-    return new DOMRect(0, listTop + translateOf(this), 272, heightOf(this));
+    return new DOMRect(
+      PADDING,
+      top - viewport.scrollTop + translateOf(this),
+      272,
+      heightOf(this),
+    );
   };
   window.getComputedStyle = (target, pseudo) => {
     const style = computedStyle.call(window, target, pseudo);
-    if (!target.hasAttribute("data-index") || viewportOf(target) === null) {
-      return style;
-    }
-    const transform = `matrix(1, 0, 0, 1, 0, ${translateOf(target)})`;
-    const transformOrigin = `136px ${heightOf(target) / 2}px`;
+    if (!isBoardViewport(target)) return style;
     return new Proxy(style, {
       get(declaration, name) {
-        if (name === "transform") return transform;
-        if (name === "transformOrigin") return transformOrigin;
+        if (name === "paddingTop") return `${PADDING}px`;
         const value = Reflect.get(declaration, name);
         return typeof value === "function" ? value.bind(declaration) : value;
       },
@@ -174,11 +226,11 @@ export function layOutCards({
       if (!target.hasAttribute("data-index") || viewportOf(target) === null) {
         return;
       }
-      const report = (card: Element) => {
-        if (!card.isConnected) return;
-        const size = { blockSize: heightOf(card), inlineSize: 272 };
+      const report = (row: Element) => {
+        if (!row.isConnected) return;
+        const size = { blockSize: heightOf(row), inlineSize: 272 };
         const entry = {
-          target: card,
+          target: row,
           borderBoxSize: [size],
           contentBoxSize: [size],
           devicePixelContentBoxSize: [size],
@@ -202,6 +254,7 @@ export function layOutCards({
     boardViewport.height = height;
     window.ResizeObserver = Observer;
     element.getBoundingClientRect = measure;
+    element.scrollTo = scrollTo;
     window.getComputedStyle = computedStyle;
     for (const [target, name, descriptor] of [
       [html, "offsetHeight", offsetHeight],

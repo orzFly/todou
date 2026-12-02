@@ -159,19 +159,15 @@ describe("the board columns' overlay scrollbars", () => {
     const { container } = boardTree();
     await screen.findByText("first");
 
-    const cards = container.querySelectorAll(
-      '[aria-roledescription="draggable"]',
-    );
+    const cards = container.querySelectorAll("[data-slot=board-card]");
     expect(cards).toHaveLength(2);
     for (const element of cards) {
-      // Not a hook added for this test: `useDraggable` puts the attribute on
-      // every card. Its parent is the virtualizer's list (T-840), and that
-      // list must stay a child of the scroll container — a library-inserted
-      // viewport in between would be what scrolls instead of the element the
-      // virtualizer listens to, and would take `gap-2` off the list and the
-      // Load more foot.
-      const list = element.parentElement as HTMLElement;
-      const scroller = list.parentElement as HTMLElement;
+      // Not a hook added for this test: `BoardCard` puts the attribute on
+      // every card. The virtualizer places the cards (T-840) straight in the
+      // scroll container — a library-inserted viewport in between would be
+      // what scrolls instead of the element the virtualizer listens to, and
+      // would take `gap-2` off the Load more foot.
+      const scroller = element.parentElement as HTMLElement;
       expect(scroller.className).toContain("overflow-y-auto");
       expect(scroller.className).toContain("gap-2");
     }

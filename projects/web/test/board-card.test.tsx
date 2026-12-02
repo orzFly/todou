@@ -22,13 +22,14 @@ import type {
   Status,
 } from "@todou/shared";
 import { Suspense } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { boardColumnQuery } from "../src/api/board.ts";
 import { prefsQuery } from "../src/api/prefs.ts";
 import { api, statusesQuery } from "../src/api/queries.ts";
 import { referenceConfigQuery } from "../src/api/references.ts";
 import { IssueRow } from "../src/components/issue/issue-row.tsx";
 import { BoardCardContent, BoardPage } from "../src/pages/board.tsx";
+import { columnMiddle, layOutColumns } from "./board-layout.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
 afterEach(() => vi.restoreAllMocks());
@@ -614,34 +615,66 @@ describe.each(["board", "list"] as const)(
   },
 );
 
-describe("BoardPage question links and drag overlay (T-436)", () => {
+describe("BoardPage question links and a dragged card's copy (T-436)", () => {
+  const todo = {
+    id: 1,
+    name: "Todo",
+    category: "open" as const,
+    color: "#000000",
+    position: 1,
+    is_default: true,
+  };
+  const next = { ...todo, id: 2, name: "Next", position: 2, is_default: false };
+
+  let undoColumns: () => void = () => undefined;
+  beforeEach(() => {
+    undoColumns = layOutColumns();
+  });
+  afterEach(() => undoColumns());
+
   function renderBoard() {
     const item = {
       ...issue(2, { spec_version: 3, spec_review_status: "unreviewed" }),
       number: 42,
       title: "Board question",
+      status: todo,
+    };
+    const other = {
+      ...issue(0),
+      id: 11,
+      number: 43,
+      title: "Waiting next",
+      status: next,
     };
     const client = testQueryClient();
     client.setDefaultOptions({
       queries: { retry: false, staleTime: Infinity },
       mutations: { retry: false },
     });
-    client.setQueryData(statusesQuery("greenhouse").queryKey, [item.status]);
-    client.setQueryData(
-      boardColumnQuery("greenhouse", item.status.id).queryKey,
-      { items: [item], next_cursor: null },
-    );
+    client.setQueryData(statusesQuery("greenhouse").queryKey, [todo, next]);
+    client.setQueryData(boardColumnQuery("greenhouse", todo.id).queryKey, {
+      items: [item],
+      next_cursor: null,
+    });
+    client.setQueryData(boardColumnQuery("greenhouse", next.id).queryKey, {
+      items: [other],
+      next_cursor: null,
+    });
     client.setQueryData(referenceConfigQuery("greenhouse").queryKey, {
       format: { prefix: "GH", history: [] },
       autolinks: [],
     } satisfies ReferenceConfig);
     vi.spyOn(api, "getMutes").mockResolvedValue({ issues: [], projects: [] });
+    vi.spyOn(api, "updateIssue").mockResolvedValue({
+      ...item,
+      status: next,
+      body: "",
+    } as never);
     const questions = vi
       .spyOn(api, "getIssueQuestions")
       .mockResolvedValue({ items: [], open: 0 });
 
-    // BoardPage's strict useParams and its real PointerSensor need the app's
-    // route ancestry. No DnD mock: activating the sensor mounts the real overlay.
+    // BoardPage's strict useParams needs the app's route ancestry.
     const rootRoute = createRootRoute();
     const authedRoute = createRoute({
       getParentRoute: () => rootRoute,
@@ -689,27 +722,30 @@ describe("BoardPage question links and drag overlay (T-436)", () => {
     };
   }
 
-  const pointer = {
+  const mouse = {
     pointerId: 1,
     pointerType: "mouse",
     isPrimary: true,
     button: 0,
     buttons: 1,
-    clientX: 10,
-    clientY: 10,
   };
+  const ghost = () =>
+    document.querySelector<HTMLElement>("[data-slot=board-ghost]");
 
   it("C14 navigates a question click below the real drag threshold", async () => {
     const view = renderBoard();
     const link = await view.findByRole("link", {
       name: "2 unanswered question(s)",
     });
-    fireEvent.pointerDown(link, pointer);
-    fireEvent.pointerMove(document, { ...pointer, clientX: 14 });
-    expect(
-      view.getAllByRole("link", { name: "2 unanswered question(s)" }),
-    ).toHaveLength(1);
-    fireEvent.pointerUp(document, { ...pointer, buttons: 0, clientX: 14 });
+    const at = { ...mouse, ...columnMiddle(0, 40) };
+    fireEvent.pointerDown(link, at);
+    fireEvent.pointerMove(document, { ...at, clientX: at.clientX + 4 });
+    expect(ghost()).toBeNull();
+    fireEvent.pointerUp(document, {
+      ...at,
+      buttons: 0,
+      clientX: at.clientX + 4,
+    });
     fireEvent.click(link);
     await waitFor(() => {
       expect(view.router.state.location.pathname).toBe(
@@ -720,70 +756,76 @@ describe("BoardPage question links and drag overlay (T-436)", () => {
     expect(view.questions).not.toHaveBeenCalled();
   });
 
-  it("C2 C14 gives the real overlay the same href and suppresses the post-drag click", async () => {
-    const view = renderBoard();
-    const original = await view.findByRole("link", {
-      name: "2 unanswered question(s)",
-    });
-    const href = "/projects/greenhouse/issues/42#unanswered-questions";
-    expect(original.getAttribute("href")).toBe(href);
-    fireEvent.pointerDown(original, pointer);
-    fireEvent.pointerMove(document, { ...pointer, clientX: 30 });
-    await waitFor(() => {
-      expect(
-        view.getAllByRole("link", { name: "2 unanswered question(s)" }),
-      ).toHaveLength(2);
-    });
+  it.each([
+    ["title", /Board question/],
+    ["question badge", "2 unanswered question(s)"],
+  ] as const)(
+    "C2 C14 gives the copy dragged from its %s the card's hrefs, and swallows the click its drop sends",
+    async (_from, name) => {
+      const view = renderBoard();
+      const original = await view.findByRole("link", { name });
+      const at = { ...mouse, ...columnMiddle(0, 40) };
+      fireEvent.pointerDown(original, at);
+      fireEvent.pointerMove(document, { ...at, ...columnMiddle(1, 40) });
+      const copy = await waitFor(() => ghost() as HTMLElement);
 
-    const questions = view.getAllByRole("link", {
-      name: "2 unanswered question(s)",
-    });
-    const titles = view.getAllByRole("link", { name: /Board question/ });
-    expect(titles).toHaveLength(2);
-    for (const link of questions) {
-      expect(link.getAttribute("href")).toBe(href);
-      expect(link.closest('[aria-hidden="true"]')).toBeNull();
-      expect(link.parentElement?.closest("a")).toBeNull();
-      for (const title of titles) expect(title.contains(link)).toBe(false);
-    }
-    for (const spec of view.getAllByRole("link", { name: "spec" })) {
-      expect(spec.getAttribute("href")).toBe(
+      const hrefs = (root: ParentNode) =>
+        [...root.querySelectorAll("a[href]")].map((a) =>
+          a.getAttribute("href"),
+        );
+      expect(hrefs(copy)).toEqual([
+        "/projects/greenhouse/issues/42",
+        "/projects/greenhouse/issues/42#unanswered-questions",
         "/projects/greenhouse/issues/42/spec",
-      );
-      expect(spec.parentElement?.closest("a")).toBeNull();
-    }
-    expect(view.container.querySelectorAll("a a")).toHaveLength(0);
-    expect(view.questions).not.toHaveBeenCalled();
+      ]);
+      expect(copy.querySelectorAll("a a")).toHaveLength(0);
+      expect(view.questions).not.toHaveBeenCalled();
 
-    vi.useFakeTimers();
-    try {
-      fireEvent.pointerUp(document, { ...pointer, buttons: 0, clientX: 30 });
+      // The release lands on Next, over its card: the click it sends goes
+      // there, and opens nothing.
+      fireEvent.pointerUp(document, {
+        ...at,
+        ...columnMiddle(1, 40),
+        buttons: 0,
+      });
+      const under = within(view.getByTestId("column-Next")).getByRole("link", {
+        name: /Waiting next/,
+      });
       const click = new MouseEvent("click", {
         bubbles: true,
         cancelable: true,
       });
-      fireEvent(original, click);
-      // dnd-kit stops propagation, but only BoardPage's window capture cancels
-      // the anchor's native default navigation. Router state alone misses that.
+      fireEvent(under, click);
       expect(click.defaultPrevented).toBe(true);
       expect(view.router.state.location.pathname).toBe(
         "/projects/greenhouse/board",
       );
       expect(view.router.state.location.hash).toBe("");
-    } finally {
-      // The real sensor retains its document click listener for 50ms after
-      // release. Drain that teardown so it cannot swallow the next test's click.
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(50);
+
+      await waitFor(() => expect(ghost()).toBeNull());
+      await waitFor(() =>
+        expect(
+          within(view.getByTestId("column-Next")).getByRole("link", {
+            name: /Board question/,
+          }),
+        ).toBeTruthy(),
+      );
+      // A click after the drop is a click again.
+      const later = new MouseEvent("click", {
+        bubbles: true,
+        cancelable: true,
       });
-      vi.useRealTimers();
-    }
-    await waitFor(() => {
-      expect(
-        view.getAllByRole("link", { name: "2 unanswered question(s)" }),
-      ).toHaveLength(1);
-    });
-  });
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+      fireEvent(under, later);
+      await waitFor(() =>
+        expect(view.router.state.location.pathname).toBe(
+          "/projects/greenhouse/issues/43",
+        ),
+      );
+    },
+  );
 });
 
 describe.each(["board", "list"] as const)(

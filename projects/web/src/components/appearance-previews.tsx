@@ -1,3 +1,9 @@
+import {
+  Board,
+  BoardCard,
+  BoardCards,
+  BoardColumn,
+} from "@orz/ui/components/board";
 import { Card } from "@orz/ui/components/card";
 import {
   QueryClient,
@@ -199,12 +205,33 @@ export function ListPreview() {
   );
 }
 
+const PREVIEW_CARD = String(SIGN_IN.number);
+const PREVIEW_COLUMNS = [{ id: "preview", items: [PREVIEW_CARD] }];
+const stayPut = () => undefined;
+
 export function BoardPreview() {
+  // A lane of the board with one card in it, drawn by the board itself, so
+  // the sample is the card as it stands there (T-888).
   return (
     <PreviewSandbox>
-      <div className="w-64 rounded-md border bg-background p-2.5 shadow-surface">
-        <BoardCardContent slug={SLUG} issue={SIGN_IN} />
-      </div>
+      <Board
+        aria-label="Board"
+        columns={PREVIEW_COLUMNS}
+        onMove={stayPut}
+        disabled
+        className="p-0"
+      >
+        <BoardColumn
+          id="preview"
+          className="w-72 md:w-72 md:flex-none md:basis-auto"
+        >
+          <BoardCards>
+            <BoardCard id={PREVIEW_CARD}>
+              <BoardCardContent slug={SLUG} issue={SIGN_IN} />
+            </BoardCard>
+          </BoardCards>
+        </BoardColumn>
+      </Board>
     </PreviewSandbox>
   );
 }

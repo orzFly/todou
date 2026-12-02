@@ -12,6 +12,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import type { IssueListItem, ReferenceConfig, Status } from "@todou/shared";
 import { Suspense } from "react";
@@ -20,8 +21,17 @@ import { boardColumnQuery } from "../src/api/board.ts";
 import { api, statusesQuery } from "../src/api/queries.ts";
 import { referenceConfigQuery } from "../src/api/references.ts";
 import { BoardPage } from "../src/pages/board.tsx";
-import { layOutCards } from "./board-layout.ts";
+import { columnMiddle, layOutCards, layOutColumns } from "./board-layout.ts";
 import { testQueryClient } from "./render.tsx";
+
+const TODO: Status = {
+  id: 1,
+  name: "Todo",
+  category: "open",
+  color: "#3b82f6",
+  position: 1,
+  is_default: true,
+};
 
 const DONE: Status = {
   id: 9,
@@ -32,12 +42,12 @@ const DONE: Status = {
   is_default: false,
 };
 
-const card = (n: number): IssueListItem => ({
+const card = (n: number, status: Status = DONE): IssueListItem => ({
   id: n,
   number: n,
   title: `card ${n}`,
   body_preview: null,
-  status: DONE,
+  status,
   author: {
     id: 1,
     login: "user",
@@ -65,21 +75,52 @@ const card = (n: number): IssueListItem => ({
   moves: [],
 });
 
-/** One column, Done, read to the end at `total` cards. */
-function mountBoard(total: number) {
+/**
+ * Todo, holding `todo`, beside Done, read to the end at `total` cards, on a
+ * server that remembers where a card was moved.
+ */
+function mountBoard(
+  total: number,
+  { todo = [] as IssueListItem[] }: { todo?: IssueListItem[] } = {},
+) {
   const cards = Array.from({ length: total }, (_, i) => card(i + 1));
-  vi.spyOn(api, "listIssues").mockResolvedValue({
-    items: cards,
-    next_cursor: null,
+  const columns = new Map<number, IssueListItem[]>([
+    [TODO.id, todo],
+    [DONE.id, cards],
+  ]);
+  vi.spyOn(api, "listIssues").mockImplementation(async (_slug, params) => {
+    const [statusId] = (params?.status ?? []) as number[];
+    return { items: columns.get(statusId ?? 0) ?? [], next_cursor: null };
   });
-  vi.spyOn(api, "getIssueCounts").mockResolvedValue({
-    open: 0,
-    closed: total,
-    by_status: { [String(DONE.id)]: total },
-  });
+  vi.spyOn(api, "getIssueCounts").mockImplementation(async () => ({
+    open: columns.get(TODO.id)?.length ?? 0,
+    closed: columns.get(DONE.id)?.length ?? 0,
+    by_status: Object.fromEntries(
+      [...columns].map(([id, items]) => [String(id), items.length]),
+    ),
+  }));
+  const updateIssue = vi
+    .spyOn(api, "updateIssue")
+    .mockImplementation(async (_slug, number, input) => {
+      const to = input.status_id === TODO.id ? TODO : DONE;
+      const moved = [...columns.values()]
+        .flat()
+        .find((issue) => issue.number === number) as IssueListItem;
+      for (const [id, items] of columns) {
+        columns.set(
+          id,
+          items.filter((issue) => issue.number !== number),
+        );
+      }
+      columns.set(to.id, [
+        { ...moved, status: to },
+        ...(columns.get(to.id) ?? []),
+      ]);
+      return { ...moved, status: to, body: "" } as never;
+    });
 
   const client = testQueryClient();
-  client.setQueryData(statusesQuery("p").queryKey, [DONE]);
+  client.setQueryData(statusesQuery("p").queryKey, [TODO, DONE]);
   client.setQueryData(referenceConfigQuery("p").queryKey, {
     format: { prefix: "T", history: [] },
     autolinks: [],
@@ -119,13 +160,16 @@ function mountBoard(total: number) {
   const column = () => view.getByTestId("column-Done");
   const viewport = () =>
     column().querySelector<HTMLElement>(".overflow-y-auto") as HTMLElement;
-  /** The issue numbers drawn in the column, in DOM order. */
+  /** The issue numbers of the cards drawn in the column, in DOM order. */
   const drawn = () =>
-    [...column().querySelectorAll<HTMLElement>("[data-index]")].map((el) =>
-      Number(el.dataset.returnId),
-    );
+    [
+      ...column().querySelectorAll<HTMLElement>("[data-index][data-return-id]"),
+    ].map((el) => Number(el.dataset.returnId));
   const cardOf = (n: number) =>
     column().querySelector<HTMLElement>(`[data-index][data-return-id="${n}"]`);
+  /** Card `n`'s title, the link that holds a card's focus. */
+  const linkOf = (n: number) =>
+    within(cardOf(n) as HTMLElement).getByRole("link", { name: `card ${n}` });
   /** Where card `n` sits below the viewport's top edge. */
   const offsetOf = (n: number) =>
     (cardOf(n)?.getBoundingClientRect().top ?? Number.NaN) -
@@ -138,7 +182,18 @@ function mountBoard(total: number) {
         next_cursor: null,
       });
     });
-  return { view, column, viewport, drawn, cardOf, offsetOf, setColumn, cards };
+  return {
+    view,
+    column,
+    viewport,
+    drawn,
+    cardOf,
+    linkOf,
+    offsetOf,
+    setColumn,
+    cards,
+    updateIssue,
+  };
 }
 
 /** A card's slot: 72px tall and the 8px gap under it. */
@@ -151,15 +206,23 @@ async function scrollTo(viewport: HTMLElement, top: number) {
   });
 }
 
-const pointer = {
+const mouse = {
   pointerId: 1,
   pointerType: "mouse",
   isPrimary: true,
   button: 0,
   buttons: 1,
-  clientX: 10,
-  clientY: 60,
 };
+
+const ghost = () =>
+  document.querySelector<HTMLElement>("[data-slot=board-ghost]");
+
+/** Lets go of a drag where it began: Escape, then the button comes up. */
+async function putBack() {
+  fireEvent.keyDown(document, { key: "Escape" });
+  fireEvent.pointerUp(document, { ...mouse, buttons: 0 });
+  await waitFor(() => expect(ghost()).toBeNull());
+}
 
 let undoLayout: () => void = () => undefined;
 beforeEach(() => {
@@ -197,37 +260,16 @@ describe("a board column draws only the cards near its viewport (T-840)", () => 
     const board = mountBoard(300);
     await screen.findByRole("link", { name: "card 1" });
 
-    act(() => board.cardOf(1)?.focus());
+    const link = board.linkOf(1);
+    act(() => link.focus());
     await scrollTo(board.viewport(), 200 * ROW);
     await waitFor(() => expect(board.drawn()).toContain(201));
     expect(board.drawn()).toContain(1);
-    expect(document.activeElement).toBe(board.cardOf(1));
+    expect(document.activeElement).toBe(link);
     // Still first in the DOM, so Shift+Tab from it walks back up the column.
     expect(board.drawn()[0]).toBe(1);
 
-    act(() => board.cardOf(1)?.blur());
-    await waitFor(() => expect(board.drawn()).not.toContain(1));
-  });
-
-  it("keeps the picked-up card drawn while the column scrolls away from it", async () => {
-    const board = mountBoard(300);
-    const title = await screen.findByRole("link", { name: "card 1" });
-
-    fireEvent.pointerDown(title, pointer);
-    fireEvent.pointerMove(document, { ...pointer, clientX: 30 });
-    // The overlay's copy beside the card itself.
-    await waitFor(() =>
-      expect(screen.getAllByRole("link", { name: "card 1" })).toHaveLength(2),
-    );
-    // A press through `fireEvent` focuses nothing, so the focus pin is not
-    // what holds it.
-    expect(document.activeElement).toBe(document.body);
-
-    await scrollTo(board.viewport(), 200 * ROW);
-    await waitFor(() => expect(board.drawn()).toContain(201));
-    expect(board.cardOf(1)).not.toBeNull();
-
-    fireEvent.pointerUp(document, { ...pointer, clientX: 30 });
+    act(() => link.blur());
     await waitFor(() => expect(board.drawn()).not.toContain(1));
   });
 
@@ -335,21 +377,84 @@ describe("a board column draws only the cards near its viewport (T-840)", () => 
   });
 });
 
-describe("a picked-up card's overlay starts where the card is drawn (T-874)", () => {
-  /** The overlay's positioned box around its copy of card `n`. */
-  function overlayOf(column: HTMLElement, n: number): HTMLElement {
-    const copy = screen
-      .getAllByRole("link", { name: `card ${n}` })
-      .find((link) => !column.contains(link));
-    let box = copy?.parentElement ?? null;
-    while (box !== null && box.style.position !== "fixed") {
-      box = box.parentElement;
-    }
-    if (box === null) throw new Error(`no overlay holds card ${n}`);
-    return box;
-  }
+describe("a dragged card leaves its column's rows (T-888)", () => {
+  let undoColumns: () => void = () => undefined;
+  beforeEach(() => {
+    undoColumns = layOutColumns();
+  });
+  afterEach(() => undoColumns());
 
-  it("lifts a card from a scrolled column on top of the card", async () => {
+  it("opens the place at the top of the column it is dragged over", async () => {
+    const board = mountBoard(300, {
+      todo: [card(401, TODO), card(402, TODO), card(403, TODO)],
+    });
+    const title = await screen.findByRole("link", { name: "card 1" });
+    const todo = screen.getByTestId("column-Todo");
+    const rowsOf = (column: HTMLElement) => [
+      ...column.querySelectorAll<HTMLElement>("[data-index]"),
+    ];
+
+    const from = { ...mouse, ...columnMiddle(1, 120) };
+    fireEvent.pointerDown(title, from);
+    fireEvent.pointerMove(document, { ...from, clientX: from.clientX + 20 });
+    await waitFor(() => expect(ghost()).not.toBeNull());
+    // Lifted, it is no row of its column: the copy follows the pointer.
+    await waitFor(() => expect(board.drawn()).not.toContain(1));
+    expect(board.drawn()[0]).toBe(2);
+
+    // Over the middle of Todo, below its cards: Todo keeps its own order,
+    // so the place opens at its top however low the pointer is.
+    fireEvent.pointerMove(document, { ...mouse, ...columnMiddle(0, 500) });
+    await waitFor(() => {
+      const [first] = rowsOf(todo);
+      expect(first?.getAttribute("data-slot")).toBe("board-placeholder");
+      expect(first?.getAttribute("data-index")).toBe("0");
+    });
+    expect(
+      rowsOf(todo)
+        .slice(1)
+        .map((row) => row.dataset.returnId),
+    ).toEqual(["401", "402", "403"]);
+
+    await putBack();
+    await waitFor(() => expect(board.drawn()[0]).toBe(1));
+    expect(board.updateIssue).not.toHaveBeenCalled();
+  });
+
+  it("holds the reader's place while the place opens above them, then scrolls to it once the drag rests", async () => {
+    const board = mountBoard(300, { todo: [card(401, TODO)] });
+    await screen.findByRole("link", { name: "card 1" });
+    await scrollTo(board.viewport(), 200 * ROW + 30);
+    await waitFor(() => expect(board.drawn()).toContain(205));
+    const watched = 203;
+    const before = board.offsetOf(watched);
+
+    const title = screen.getByRole("link", { name: "card 401" });
+    const from = { ...mouse, ...columnMiddle(0, 120) };
+    fireEvent.pointerDown(title, from);
+    fireEvent.pointerMove(document, { ...from, clientX: from.clientX + 20 });
+    await waitFor(() => expect(ghost()).not.toBeNull());
+    fireEvent.pointerMove(document, { ...mouse, ...columnMiddle(1) });
+    // The place opens at the top, far above the viewport: everything below
+    // it moves down a row, and the column scrolls with it.
+    await waitFor(() =>
+      expect(board.viewport().scrollTop).toBe(201 * ROW + 30),
+    );
+    expect(board.offsetOf(watched)).toBe(before);
+
+    // At rest over the column, the board brings the place into view.
+    await waitFor(() => expect(board.viewport().scrollTop).toBe(0));
+    expect(
+      board
+        .column()
+        .querySelector("[data-index='0']")
+        ?.getAttribute("data-slot"),
+    ).toBe("board-placeholder");
+
+    await putBack();
+  });
+
+  it("starts the copy of a card in a scrolled column where the card is drawn (T-874)", async () => {
     const board = mountBoard(300);
     await screen.findByRole("link", { name: "card 1" });
     // Both offsets at once: 202 rows down the list, 200 of them scrolled away.
@@ -358,14 +463,37 @@ describe("a picked-up card's overlay starts where the card is drawn (T-874)", ()
     const drawnAt = board.cardOf(203)?.getBoundingClientRect() as DOMRect;
     expect(drawnAt.top).toBe(100 + 8 + 2 * ROW);
 
-    const title = screen.getByRole("link", { name: "card 203" });
-    fireEvent.pointerDown(title, pointer);
-    fireEvent.pointerMove(document, { ...pointer, clientX: 30 });
-    const overlay = await waitFor(() => overlayOf(board.column(), 203));
+    const press = {
+      ...mouse,
+      clientX: drawnAt.left + 10,
+      clientY: drawnAt.top + 10,
+    };
+    fireEvent.pointerDown(board.linkOf(203), press);
+    fireEvent.pointerMove(document, { ...press, clientX: press.clientX + 20 });
+    await waitFor(() => expect(ghost()).not.toBeNull());
 
-    expect(overlay.style.top).toBe(`${drawnAt.top}px`);
-    expect(overlay.style.left).toBe(`${drawnAt.left}px`);
+    expect(ghost()?.style.transform).toBe(
+      `translate(${drawnAt.left + 20}px, ${drawnAt.top}px)`,
+    );
 
-    fireEvent.pointerUp(document, { ...pointer, clientX: 30 });
+    await putBack();
+  });
+
+  it("scrolls a column a card is moved into by key back to the top, and hands the card its focus", async () => {
+    const board = mountBoard(300, { todo: [card(401, TODO)] });
+    await screen.findByRole("link", { name: "card 1" });
+    await scrollTo(board.viewport(), 200 * ROW);
+    await waitFor(() => expect(board.drawn()).toContain(201));
+
+    const link = screen.getByRole("link", { name: "card 401" });
+    act(() => link.focus());
+    fireEvent.keyDown(link, { key: "ArrowRight", altKey: true });
+
+    await waitFor(() => expect(board.viewport().scrollTop).toBe(0));
+    await waitFor(() => expect(board.drawn()[0]).toBe(401));
+    await waitFor(() => expect(document.activeElement).toBe(board.linkOf(401)));
+    expect(board.updateIssue).toHaveBeenCalledWith("p", 401, {
+      status_id: DONE.id,
+    });
   });
 });

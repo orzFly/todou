@@ -240,7 +240,7 @@ function AnsweredQuestionSample({
  *
  * The issue list case measures exported row/meta descendants only: it does not
  * claim coverage of the list's private outer grid. The board case similarly
- * measures exported card content, not its private draggable wrapper.
+ * measures exported card content, not the `BoardCard` around it.
  */
 export function UntouchedBaselineSamples({
   data,
@@ -280,7 +280,11 @@ export function UntouchedBaselineSamples({
             />
           </UntouchedCase>
           <UntouchedCase caseKey="board-card-assignees">
-            <BoardCardContent slug={slug} issue={issueItem} />
+            {/* The title's hit area reaches out to the nearest positioned
+                box, which on the board is the card. */}
+            <div className="relative">
+              <BoardCardContent slug={slug} issue={issueItem} />
+            </div>
           </UntouchedCase>
         </>
       ) : (

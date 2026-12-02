@@ -15,6 +15,7 @@ import {
   within,
 } from "@testing-library/react";
 import type {
+  IssueCounts,
   IssueListItem,
   IssueListPage,
   MemberRole,
@@ -25,6 +26,7 @@ import type {
 import { Suspense } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BoardPage } from "../src/pages/board.tsx";
+import { columnMiddle, layOutColumns } from "./board-layout.ts";
 import { stubPointer } from "./pointer.ts";
 import { testQueryClient } from "./render.tsx";
 
@@ -96,10 +98,20 @@ const json = (body: unknown, status = 200) =>
   });
 
 /**
- * A project that remembers status moves, and records every PATCH and every
- * column read, so a test can tell what one drop cost.
+ * A project that remembers status moves, and records every PATCH, every bulk
+ * request and every column read, so a test can tell what one drop cost.
  */
-function statefulServer({ failing }: { failing?: number } = {}) {
+function statefulServer({
+  failing,
+  unread,
+}: {
+  failing?: number;
+  /**
+   * Answer the column headers' counts, which otherwise go unknown, with this
+   * many more cards per status than the columns ever read.
+   */
+  unread?: Record<number, number>;
+} = {}) {
   const cards = new Map<number, Status>([
     [21, todo],
     [22, todo],
@@ -108,6 +120,7 @@ function statefulServer({ failing }: { failing?: number } = {}) {
     [61, done],
   ]);
   const patches: { number: number; status_id: number }[] = [];
+  const bulks: number[][] = [];
   const columnReads: number[] = [];
   const fetchImpl = (async (
     input: RequestInfo | URL,
@@ -121,6 +134,7 @@ function statefulServer({ failing }: { failing?: number } = {}) {
         numbers: number[];
         commands: { status_id: number }[];
       };
+      bulks.push(body.numbers);
       const statusId = body.commands[0]?.status_id as number;
       const moved = statuses.find((s) => s.id === statusId) as Status;
       for (const number of body.numbers) {
@@ -137,6 +151,20 @@ function statefulServer({ failing }: { failing?: number } = {}) {
       const moved = statuses.find((s) => s.id === body.status_id) as Status;
       cards.set(number, moved);
       return json({ ...item(number, moved), body: "" });
+    }
+    if (unread && url.pathname.endsWith("/issues/counts")) {
+      const by_status: Record<string, number> = {};
+      for (const s of statuses) by_status[String(s.id)] = unread[s.id] ?? 0;
+      for (const s of cards.values()) {
+        by_status[String(s.id)] = (by_status[String(s.id)] ?? 0) + 1;
+      }
+      const counts: IssueCounts = {
+        open: [...cards.values()].filter((s) => s.category === "open").length,
+        closed: [...cards.values()].filter((s) => s.category === "closed")
+          .length,
+        by_status,
+      };
+      return json(counts);
     }
     if (url.pathname.endsWith("/issues")) {
       const statusId = Number(url.searchParams.get("status"));
@@ -158,6 +186,7 @@ function statefulServer({ failing }: { failing?: number } = {}) {
   return {
     fetch: fetchImpl,
     patches,
+    bulks,
     columnReads,
     heal: () => {
       failing = undefined;
@@ -233,7 +262,7 @@ const state = (box: Element) => box.getAttribute("aria-checked");
 const checked = () =>
   [
     ...document.querySelectorAll(
-      "[data-return-id] > [data-card-select] [role=checkbox]",
+      "[data-return-id] > [data-slot=board-card-select] [role=checkbox]",
     ),
   ]
     .filter((box) => state(box) === "true")
@@ -245,74 +274,73 @@ const column = (name: string) =>
 const cardIn = (name: string) =>
   [...column(name).querySelectorAll("a")].map((a) => a.textContent);
 
-const shellOf = (number: number) =>
-  box(number).closest("[data-return-id]") as HTMLElement;
-
-/**
- * happy-dom lays nothing out, so every droppable would sit at the origin and
- * dnd-kit could not tell one column from another. Columns get 300px-wide
- * slots left to right, and a card the top of its column.
- */
-function layOutColumns() {
-  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
-    function (this: Element) {
-      const testid =
-        this.closest("[data-testid^='column-']")?.getAttribute("data-testid") ??
-        "";
-      const index = statuses.findIndex((s) => `column-${s.name}` === testid);
-      const isColumn = this.getAttribute("data-testid") === testid;
-      const x = Math.max(index, 0) * 300;
-      const rect = isColumn
-        ? { x, y: 0, width: 288, height: 800 }
-        : { x, y: 50, width: 288, height: 60 };
-      return {
-        ...rect,
-        top: rect.y,
-        left: rect.x,
-        right: rect.x + rect.width,
-        bottom: rect.y + rect.height,
-        toJSON: () => rect,
-      } as DOMRect;
-    },
+/** Card `number` on the board, or null while a drag has lifted it. */
+const cardOf = (number: number) =>
+  document.querySelector<HTMLElement>(
+    `[data-slot=board-card][data-sweep-key="${number}"]`,
   );
-}
 
-const pointer = {
+const titleOf = (number: number) =>
+  within(cardOf(number) as HTMLElement).getByRole("link", {
+    name: `card ${number}`,
+  });
+
+const ghost = () =>
+  document.querySelector<HTMLElement>("[data-slot=board-ghost]");
+/** The count a copy carrying several cards wears on its corner. */
+const ghostCount = () =>
+  ghost()?.querySelector(":scope > span")?.textContent ?? null;
+
+const mouse = {
   pointerId: 1,
   pointerType: "mouse",
   isPrimary: true,
   button: 0,
   buttons: 1,
-  clientX: 10,
-  clientY: 60,
 };
 
+/** Where the pointer last was, so the next move or release starts there. */
+let at = { ...mouse, ...columnMiddle(0) };
+
 async function pickUp(number: number) {
-  const title = screen.getByRole("link", { name: `card ${number}` });
-  fireEvent.pointerDown(title, pointer);
-  fireEvent.pointerMove(document, { ...pointer, clientX: 30 });
-  await waitFor(() => {
-    expect(
-      screen.getAllByRole("link", { name: `card ${number}` }),
-    ).toHaveLength(2);
-  });
+  const title = titleOf(number);
+  const index = statuses.findIndex((s) =>
+    column(s.name).contains(title as Node),
+  );
+  at = { ...mouse, ...columnMiddle(index, 60) };
+  fireEvent.pointerDown(title, at);
+  at = { ...at, clientX: at.clientX + 20 };
+  fireEvent.pointerMove(document, at);
+  await waitFor(() => expect(ghost()).not.toBeNull());
 }
 
 /** From wherever the pick-up left the pointer into column `index`. */
 async function dropOn(index: number) {
-  fireEvent.pointerMove(document, { ...pointer, clientX: 10 + index * 300 });
+  at = { ...mouse, ...columnMiddle(index) };
+  fireEvent.pointerMove(document, at);
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
   });
-  fireEvent.pointerUp(document, { ...pointer, clientX: 10 + index * 300 });
+  fireEvent.pointerUp(document, { ...at, buttons: 0 });
+  await waitFor(() => expect(ghost()).toBeNull());
   await clicksLandAgain();
 }
 
+/** Alt and an arrow from card `number`'s title, as a keyboard moves it. */
+function press(
+  number: number,
+  key: "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown",
+) {
+  const title = titleOf(number);
+  act(() => title.focus());
+  fireEvent.keyDown(title, { key, altKey: true });
+}
+
 /**
- * dnd-kit stops every click's propagation at the document for a 50ms timer
- * after a drop, and that listener outlives the unmounted board. A click inside
- * that window still flips the native box but never reaches React, so the next
- * test's selection silently came out empty when it clicked early (T-738).
+ * The board swallows the click a drop sends, at the window, until a task after
+ * the release. A click inside that window still flips the native box but
+ * never reaches React, so the next test's selection silently came out empty
+ * when it clicked early (T-738).
  */
 async function clicksLandAgain() {
   const probe = document.body.appendChild(document.createElement("span"));
@@ -330,9 +358,13 @@ async function clicksLandAgain() {
   }
 }
 
-beforeEach(() => layOutColumns());
+let undoColumns: () => void = () => undefined;
+beforeEach(() => {
+  undoColumns = layOutColumns();
+});
 
 afterEach(() => {
+  undoColumns();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.mocked(toast).mockClear();
@@ -388,16 +420,16 @@ describe("selecting cards on the board (T-708)", () => {
   it("marks the board as selecting while anything is selected (T-732)", async () => {
     mountBoard(statefulServer());
     await screen.findByText("card 61");
-    const canvas = column("Todo").parentElement as HTMLElement;
-    expect(canvas.hasAttribute("data-selecting")).toBe(false);
+    const board = document.querySelector("[data-slot=board]") as HTMLElement;
+    expect(board.hasAttribute("data-selecting")).toBe(false);
 
     fireEvent.click(box(21));
-    expect(canvas.hasAttribute("data-selecting")).toBe(true);
+    expect(board.hasAttribute("data-selecting")).toBe(true);
     // The box sits on the card's corner, no longer on its meta row.
     expect(box(21).closest("[data-card-meta]")).toBeNull();
 
     fireEvent.click(screen.getByLabelText("Clear selection"));
-    expect(canvas.hasAttribute("data-selecting")).toBe(false);
+    expect(board.hasAttribute("data-selecting")).toBe(false);
   });
 
   it("gives the toolbar row to the selection while anything is selected (T-778)", async () => {
@@ -441,10 +473,18 @@ describe("selecting cards on the board (T-708)", () => {
     expect(screen.getByLabelText("Mark this project as read")).toBeTruthy();
   });
 
+  it("offers a finger no box on a card, nor on a column (T-732)", async () => {
+    mountBoard(statefulServer(), { pointer: "coarse" });
+    await screen.findByText("card 61");
+    expect(screen.queryByLabelText(/^select #/)).toBeNull();
+    expect(screen.queryByLabelText(/^select every issue in/)).toBeNull();
+  });
+
   it("offers no checkboxes to a reporter", async () => {
     mountBoard(statefulServer(), { role: "reporter" });
     await screen.findByText("card 61");
     expect(document.querySelector("input[type=checkbox]")).toBeNull();
+    expect(document.querySelector("[role=checkbox]")).toBeNull();
   });
 });
 
@@ -458,10 +498,10 @@ describe("dragging a selection (T-708)", () => {
     fireEvent.click(box(51));
     fireEvent.click(box(61));
     await pickUp(21);
-    expect(screen.getByTestId("drag-count").textContent).toBe("3");
-    // The cards riding along fade as the one picked up does.
-    expect(shellOf(51).className).toContain("opacity-30");
-    expect(shellOf(22).className).not.toContain("opacity-30");
+    expect(ghostCount()).toBe("3");
+    // The cards riding along leave their columns as the one picked up does.
+    expect(cardOf(51)).toBeNull();
+    expect(cardOf(22)).not.toBeNull();
 
     server.columnReads.length = 0;
     await dropOn(2);
@@ -473,6 +513,7 @@ describe("dragging a selection (T-708)", () => {
         { number: 51, status_id: done.id },
       ]),
     );
+    expect(server.bulks).toEqual([[21, 51]]);
     await waitFor(() =>
       expect(cardIn("Done")).toEqual(["card 21", "card 51", "card 61"]),
     );
@@ -481,6 +522,36 @@ describe("dragging a selection (T-708)", () => {
     expect(checked()).toEqual([]);
     // Only the column the cards landed in is read again (T-691).
     await waitFor(() => expect(server.columnReads).toEqual([done.id]));
+  });
+
+  it("carries every selected card with Alt+→, as one move", async () => {
+    const server = statefulServer();
+    mountBoard(server);
+    await screen.findByText("card 61");
+
+    fireEvent.click(box(21));
+    fireEvent.click(box(22));
+    fireEvent.click(box(51));
+    press(21, "ArrowRight");
+
+    // 51 already sits in Next, so it is not moved.
+    await waitFor(() =>
+      expect(server.patches).toEqual([
+        { number: 21, status_id: next.id },
+        { number: 22, status_id: next.id },
+      ]),
+    );
+    expect(server.bulks).toEqual([[21, 22]]);
+    await waitFor(() =>
+      expect(cardIn("Next")).toEqual([
+        "card 21",
+        "card 22",
+        "card 51",
+        "card 52",
+      ]),
+    );
+    expect(cardIn("Todo")).toEqual([]);
+    expect(checked()).toEqual([]);
   });
 
   it("says what a dragged selection did, and Undo puts each card back (T-797)", async () => {
@@ -518,6 +589,40 @@ describe("dragging a selection (T-708)", () => {
     expect(cardIn("Next")).toContain("card 51");
   });
 
+  it("says what a selection moved by key did, and Undo puts each card back (T-797)", async () => {
+    const server = statefulServer();
+    mountBoard(server);
+    await screen.findByText("card 61");
+
+    fireEvent.click(box(21));
+    fireEvent.click(box(51));
+    press(51, "ArrowRight");
+
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith(
+        "Moved 2 issues to Done",
+        expect.anything(),
+      ),
+    );
+    const options = vi.mocked(toast).mock.calls.at(-1)?.[1] as
+      | { action: { label: string; onClick: () => void } }
+      | undefined;
+    const action = options?.action as { label: string; onClick: () => void };
+    expect(action.label).toBe("Undo");
+    server.patches.length = 0;
+    await act(async () => action.onClick());
+    await waitFor(() =>
+      expect(server.patches).toEqual(
+        expect.arrayContaining([
+          { number: 21, status_id: todo.id },
+          { number: 51, status_id: next.id },
+        ]),
+      ),
+    );
+    await waitFor(() => expect(cardIn("Todo")).toContain("card 21"));
+    expect(cardIn("Next")).toContain("card 51");
+  });
+
   it("moves an unselected card alone and leaves the selection standing", async () => {
     const server = statefulServer();
     mountBoard(server);
@@ -529,13 +634,30 @@ describe("dragging a selection (T-708)", () => {
     // native box.
     expect(screen.getByText("2 selected")).toBeTruthy();
     await pickUp(22);
-    expect(screen.queryByTestId("drag-count")).toBeNull();
-    expect(shellOf(21).className).not.toContain("opacity-30");
+    expect(ghostCount()).toBeNull();
+    expect(cardOf(21)).not.toBeNull();
     await dropOn(2);
 
     await waitFor(() =>
       expect(server.patches).toEqual([{ number: 22, status_id: done.id }]),
     );
+    expect(checked()).toEqual(["select #21", "select #51"]);
+  });
+
+  it("moves an unselected card alone with Alt+→ and leaves the selection standing", async () => {
+    const server = statefulServer();
+    mountBoard(server);
+    await screen.findByText("card 61");
+
+    fireEvent.click(box(21));
+    fireEvent.click(box(51));
+    expect(screen.getByText("2 selected")).toBeTruthy();
+    press(22, "ArrowRight");
+
+    await waitFor(() =>
+      expect(server.patches).toEqual([{ number: 22, status_id: next.id }]),
+    );
+    expect(server.bulks).toEqual([]);
     expect(checked()).toEqual(["select #21", "select #51"]);
   });
 
@@ -546,14 +668,107 @@ describe("dragging a selection (T-708)", () => {
 
     fireEvent.click(box(21));
     await pickUp(21);
-    expect(screen.queryByTestId("drag-count")).toBeNull();
+    expect(ghostCount()).toBeNull();
     await dropOn(1);
 
     await waitFor(() =>
       expect(server.patches).toEqual([{ number: 21, status_id: next.id }]),
     );
+    expect(server.bulks).toEqual([]);
     // One card's move says nothing of its own (T-797).
     expect(toast).not.toHaveBeenCalled();
+  });
+
+  it("moves a selection of one with Alt+→ as a plain move", async () => {
+    const server = statefulServer();
+    mountBoard(server);
+    await screen.findByText("card 61");
+
+    fireEvent.click(box(21));
+    press(21, "ArrowRight");
+
+    await waitFor(() =>
+      expect(server.patches).toEqual([{ number: 21, status_id: next.id }]),
+    );
+    expect(server.bulks).toEqual([]);
+    expect(toast).not.toHaveBeenCalled();
+  });
+});
+
+describe("what moves nothing (T-888)", () => {
+  /** Long enough for a move to have been sent, were one coming. */
+  const settle = () =>
+    act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+
+  it("sends nothing for Alt+↓ or Alt+↑: a column keeps its own order", async () => {
+    const server = statefulServer();
+    mountBoard(server);
+    await screen.findByText("card 61");
+
+    press(21, "ArrowDown");
+    press(22, "ArrowUp");
+    await settle();
+    expect(server.patches).toEqual([]);
+    expect(cardIn("Todo")).toEqual(["card 21", "card 22"]);
+  });
+
+  it("sends nothing for a drag let go in its own column", async () => {
+    const server = statefulServer();
+    mountBoard(server);
+    await screen.findByText("card 61");
+
+    await pickUp(21);
+    await dropOn(0);
+    await settle();
+    expect(server.patches).toEqual([]);
+    expect(cardIn("Todo")).toEqual(["card 21", "card 22"]);
+  });
+
+  it("sends nothing for a selection let go in the column every card of it is in", async () => {
+    const server = statefulServer();
+    mountBoard(server);
+    await screen.findByText("card 61");
+
+    fireEvent.click(box(51));
+    fireEvent.click(box(52));
+    await pickUp(51);
+    // Over Done and back, so the drop is a choice and not where it began.
+    at = { ...mouse, ...columnMiddle(2) };
+    fireEvent.pointerMove(document, at);
+    await dropOn(1);
+    await settle();
+    expect(server.patches).toEqual([]);
+    expect(server.bulks).toEqual([]);
+    expect(cardIn("Next")).toEqual(["card 51", "card 52"]);
+  });
+});
+
+describe("what a move by key says (T-888)", () => {
+  it("names the card, the column and its place out of the column's count", async () => {
+    // Next holds 100 cards past the two the column reads: the count is the
+    // counts endpoint's, not the cards read so far.
+    const server = statefulServer({ unread: { [next.id]: 100 } });
+    mountBoard(server);
+    await screen.findByText("card 61");
+    await waitFor(() =>
+      expect(
+        within(column("Next")).getByRole("heading", { name: "Next" })
+          .parentElement?.textContent,
+      ).toBe("Next102"),
+    );
+
+    press(21, "ArrowRight");
+
+    const region = document.querySelector(
+      "[data-slot=board] + [role=status]",
+    ) as HTMLElement;
+    await waitFor(() =>
+      expect(region.textContent).toBe("#21 moved to Next, 1 of 103"),
+    );
+    await waitFor(() => expect(document.activeElement).toBe(titleOf(21)));
+    expect(column("Next").contains(document.activeElement)).toBe(true);
   });
 });
 

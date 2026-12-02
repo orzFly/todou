@@ -1,3 +1,9 @@
+import {
+  Board,
+  BoardCard,
+  BoardCards,
+  BoardColumn,
+} from "@orz/ui/components/board";
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import {
   act,
@@ -213,19 +219,41 @@ describe("board card edit icons (T-533)", () => {
     }
   });
 
-  it("keeps a press on an icon from reaching the card's drag sensor", async () => {
-    const onCardPointerDown = vi.fn();
+  it("lifts no card from a press on an icon", async () => {
+    const onMove = vi.fn();
     const view = renderWithProviders(
-      <div onPointerDown={onCardPointerDown}>
-        <BoardCardContent slug="p" issue={issue} edit={edit(true)} />
-      </div>,
+      <Board
+        aria-label="Board"
+        columns={[{ id: "todo", items: ["1"] }]}
+        onMove={onMove}
+      >
+        <BoardColumn id="todo">
+          <BoardCards>
+            <BoardCard id="1">
+              <BoardCardContent slug="p" issue={issue} edit={edit(true)} />
+            </BoardCard>
+          </BoardCards>
+        </BoardColumn>
+      </Board>,
     );
     const button = await view.findByRole("button", { name: "Edit assignees" });
-    fireEvent.pointerDown(button, { button: 0, pointerType: "mouse" });
-    expect(onCardPointerDown).not.toHaveBeenCalled();
+    const press = {
+      pointerId: 1,
+      pointerType: "mouse",
+      isPrimary: true,
+      button: 0,
+      buttons: 1,
+      clientX: 10,
+      clientY: 10,
+    };
+    fireEvent.pointerDown(button, press);
+    fireEvent.pointerMove(document, { ...press, clientX: 60 });
+    expect(document.querySelector("[data-slot=board-ghost]")).toBeNull();
+    fireEvent.pointerUp(document, { ...press, buttons: 0, clientX: 60 });
     // The picker still opens from that same press, on the click that ends it.
     fireEvent.click(button);
     await view.findByRole("option", { name: /newcomer/ });
+    expect(onMove).not.toHaveBeenCalled();
   });
 
   it("shows no icons to a viewer the server would refuse", async () => {
@@ -236,7 +264,7 @@ describe("board card edit icons (T-533)", () => {
     expect(view.queryByRole("button", { name: /^Edit/ })).toBeNull();
   });
 
-  it("leaves the drag overlay's copy without icons", async () => {
+  it("leaves a card shown without edit data without icons", async () => {
     const view = renderWithProviders(
       <BoardCardContent slug="p" issue={issue} />,
     );

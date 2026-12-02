@@ -4,14 +4,14 @@
  * dragging over other rows selects them (or deselects, starting on a checked
  * box), on the issue list, the board and the attachment list — with real
  * mouse input, against what only a real browser decides: hit testing, text
- * selection, the click a release sends, and dnd-kit's card drag.
+ * selection, the click a release sends, and the Board's card drag.
  * Usage: node scripts/sweep-select-smoke.mjs [--keep] [--shots DIR] [--help]
  * Requires the same installed dependencies, Node 24+, flock and CHROMIUM
  * (default /usr/bin/chromium) as the other browser smokes.
  * Exit: 0 every case as expected; 1 an assertion; 2 infrastructure failure.
  */
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { evaluate, startBrowser } from "./lib/browser-cdp.mjs";
@@ -123,7 +123,7 @@ function rows(scope) {
       checked: box?.getAttribute("aria-checked") === "true",
       box: box ? centre(box) : null,
       title: title ? centre(title) : null,
-      lifted: row.className.includes("opacity-30"),
+      lifted: row.hasAttribute("data-dragging"),
     };
   });
 }
@@ -132,7 +132,9 @@ function pageState() {
   return {
     selection: window.getSelection()?.toString() ?? "",
     path: location.pathname,
-    overlay: document.querySelector(".cursor-grabbing") !== null,
+    overlay: document.querySelector("[data-slot=board-ghost]") !== null,
+    dragging:
+      document.querySelector("[data-slot=board][data-dragging]") !== null,
   };
 }
 
@@ -174,6 +176,23 @@ class Mouse {
     await this.event("mouseReleased", at);
     await sleep(120);
   }
+}
+
+/**
+ * Chromium as the mouse this drives describes it to the page: headless, it
+ * reports no pointer and no hover, and the board offers its boxes to a fine
+ * pointer only (T-888). A launcher in the stack's own directory, which goes
+ * with it.
+ */
+function withMouse(dir, chromium) {
+  const launcher = join(dir, "chromium-with-mouse");
+  const quoted = `'${chromium.replaceAll("'", "'\\''")}'`;
+  writeFileSync(
+    launcher,
+    `#!/bin/sh\nexec ${quoted} --blink-settings=primaryPointerType=4,availablePointerTypes=4,primaryHoverType=2,availableHoverTypes=2 "$@"\n`,
+  );
+  chmodSync(launcher, 0o755);
+  return launcher;
 }
 
 async function openPage(context, fixture, url, fault, scope) {
@@ -243,7 +262,7 @@ async function main() {
     const fixture = await seed(stack);
     const browser = await startBrowser({
       dir: stack.dir,
-      chromium: stack.chromium,
+      chromium: withMouse(stack.dir, stack.chromium),
       registerChild: stack.registerChild,
     });
     stack.addCleanup(() => browser.close());
@@ -369,7 +388,9 @@ async function main() {
         });
         check(
           "board:no-card-lifted",
-          !midState.overlay && mid.every((x) => !x.lifted),
+          !midState.overlay &&
+            !midState.dragging &&
+            mid.every((x) => !x.lifted),
           midState,
         );
         check("board:no-text-selected", state.selection === "", state);

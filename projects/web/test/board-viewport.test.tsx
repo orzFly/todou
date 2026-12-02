@@ -32,10 +32,6 @@ function viewportSized(root: HTMLElement): string[] {
   const hits: string[] = [];
   for (const el of [root, ...root.querySelectorAll("*")]) {
     if (!(el instanceof HTMLElement)) continue;
-    // dnd-kit's screen-reader announcer and its drag overlay are both fixed
-    // boxes: out of flow, so neither can lengthen the page, and the announcer
-    // carries a constant `height: 1px` that would read as a measurement here.
-    if (el.style.position === "fixed") continue;
     if (VIEWPORT_UNIT.test(el.className)) hits.push(el.className);
     if (el.style.height !== "") hits.push(`style.height=${el.style.height}`);
   }
