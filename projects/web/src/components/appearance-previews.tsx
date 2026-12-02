@@ -202,7 +202,7 @@ export function ListPreview() {
 export function BoardPreview() {
   return (
     <PreviewSandbox>
-      <div className="w-64 rounded-md border bg-background p-2.5 shadow-xs">
+      <div className="w-64 rounded-md border bg-background p-2.5 shadow-surface">
         <BoardCardContent slug={SLUG} issue={SIGN_IN} />
       </div>
     </PreviewSandbox>

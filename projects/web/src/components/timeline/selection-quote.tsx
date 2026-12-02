@@ -191,7 +191,7 @@ export function SelectionQuote() {
     pointerFine ? (
       <QuoteButton
         size="sm"
-        className="absolute z-10 -translate-x-full shadow-md"
+        className="absolute z-10 -translate-x-full shadow-overlay"
         style={{ top: pending.top, left: pending.right }}
         onQuote={onQuote}
       />

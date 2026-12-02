@@ -81,7 +81,7 @@ export function SpecComposer({
     >
       {/* A reply box on the page's ground is a card (orz's Surfaces, T-883);
           the shadow is its own, as it floats over the stack scrolling by. */}
-      <Card className="gap-0 py-0 shadow-lg">
+      <Card className="gap-0 py-0 shadow-overlay">
         <CardHeader className="flex-nowrap gap-2 py-1.5 text-xs text-muted-foreground">
           <FileTextIcon className="size-3.5 shrink-0" />
           <span className="truncate font-mono">{staging.path}</span>

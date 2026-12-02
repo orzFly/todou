@@ -56,6 +56,10 @@ export function useNewerVersionToast({
       {
         id: own.id,
         duration: Number.POSITIVE_INFINITY,
+        // orz's Toaster gives every toast its edge, corners and shadow, but
+        // its fill only to the toasts sonner draws itself, which a custom
+        // one is not (T-856).
+        className: "bg-popover text-popover-foreground",
         onDismiss: () => {
           if (!own.byPage) latest.current.onReaderDismiss(current);
         },
@@ -79,7 +83,7 @@ export function NewerVersionCard({
   action: ReactNode;
 }) {
   return (
-    <div className="grid w-full gap-2 rounded-lg border bg-popover px-3.5 pt-3 pb-3.5 text-popover-foreground text-sm shadow-lg ring-1 ring-foreground/5">
+    <div className="grid w-full gap-2 px-3.5 pt-3 pb-3.5 text-sm">
       <div className="flex min-w-0 items-center gap-2">
         <p className="min-w-0 flex-1 truncate">
           <UserChip user={version.author} nameClassName="font-semibold" />

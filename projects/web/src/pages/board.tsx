@@ -503,9 +503,9 @@ export function BoardPage() {
             {/* The rest of the selection, as the edge of a stack under the
                 card that was picked up. */}
             {drag.count > 1 && (
-              <div className="absolute inset-0 translate-x-1.5 translate-y-1.5 rounded-md border bg-background shadow-lg" />
+              <div className="absolute inset-0 translate-x-1.5 translate-y-1.5 rounded-md border bg-background shadow-overlay" />
             )}
-            <div className="relative rounded-md border bg-background p-2.5 shadow-lg">
+            <div className="relative rounded-md border bg-background p-2.5 shadow-overlay">
               <BoardCardContent slug={slug} issue={drag.issue} />
             </div>
             {drag.count > 1 && (
@@ -1076,7 +1076,7 @@ function BoardCard({
       onFocus={() => onFocus(issue.id)}
       onBlur={() => onBlur(issue.id)}
       className={cn(
-        "group/card absolute inset-x-0 top-0 cursor-grab rounded-md border bg-background p-2.5 shadow-xs",
+        "group/card absolute inset-x-0 top-0 cursor-grab rounded-md border bg-background p-2.5 shadow-surface",
         selected && "border-primary bg-primary/10 ring-1 ring-primary/70",
         (isDragging || carried) && "opacity-30",
       )}

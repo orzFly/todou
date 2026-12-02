@@ -966,7 +966,7 @@ export function Composer({
                   type="button"
                   data-composer-opener=""
                   className={cn(
-                    "rounded-full shadow-lg",
+                    "rounded-full shadow-overlay",
                     !openerHidden && "pointer-events-auto",
                   )}
                   onClick={open}

@@ -634,7 +634,7 @@ export function Timeline({
           <div className="sticky bottom-36 z-10 flex h-0 items-end justify-center">
             <Button
               size="sm"
-              className="shadow-lg"
+              className="shadow-overlay"
               onClick={() => {
                 scrollToBottom();
                 setNewBelow(false);

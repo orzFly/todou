@@ -1283,7 +1283,7 @@ export const AnnotatedMarkdown = memo(function AnnotatedMarkdown({
         (pointerFine ? (
           <StageButton
             size="sm"
-            className="absolute right-0 z-10 shadow-md"
+            className="absolute right-0 z-10 shadow-overlay"
             style={{ top: pending.top }}
             anchor={pending}
             onStage={stagePending}
@@ -1395,7 +1395,7 @@ const AnnotationChip = memo(function AnnotationChip({
     <Popover>
       <PopoverTrigger
         data-annotation-ui=""
-        className={`absolute right-0 inline-flex cursor-pointer items-center gap-1 rounded-full border px-1.5 py-0.5 text-xs shadow-sm ${
+        className={`absolute right-0 inline-flex cursor-pointer items-center gap-1 rounded-full border px-1.5 py-0.5 text-xs shadow-raised ${
           draftCount > 0
             ? "border-primary/40 bg-primary/10 text-[color-mix(in_oklab,var(--primary),var(--foreground)_65%)]"
             : "border-warning/40 bg-warning/10 text-[color-mix(in_oklab,var(--warning),var(--foreground)_65%)]"

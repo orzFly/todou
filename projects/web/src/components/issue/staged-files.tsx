@@ -397,7 +397,7 @@ export function StagedFileTray({
               aria-label={`remove ${name}`}
               disabled={disabled}
               onClick={() => onRemove(item.key)}
-              className="absolute -top-1.5 -right-1.5 rounded-full border bg-background p-0.5 text-muted-foreground shadow-sm hover:text-foreground disabled:opacity-50"
+              className="absolute -top-1.5 -right-1.5 rounded-full border bg-background p-0.5 text-muted-foreground shadow-raised hover:text-foreground disabled:opacity-50"
             >
               <XIcon className="size-3" />
             </button>
