@@ -207,9 +207,14 @@ function readState() {
       stored: localStorage.getItem("todou:image-look:v1"),
     },
     zoomOutDisabled: button("Zoom out")?.disabled ?? null,
-    groupInTitleBar:
-      [button("Zoom out"), readout, button("Zoom in")].every(sameRow) &&
-      sameRow(button("Maximize") ?? button("Restore size")),
+    groupInTitleBar: [
+      button("Zoom out"),
+      readout,
+      button("Zoom in"),
+      button("Maximize"),
+    ].every(sameRow),
+    // One toggle both ways, pressed while maximized (@orz/ui-content).
+    maximized: button("Maximize")?.getAttribute("aria-pressed") === "true",
     scrollY: window.scrollY,
   };
 }
@@ -277,24 +282,36 @@ async function openViewer(context, fixture, screen, fault, name) {
 /** Click the attachment link until the viewer shows a measured image. */
 async function waitForViewer(page, name) {
   const deadline = Date.now() + 30_000;
+  let seen = null;
   while (Date.now() < deadline) {
     await sleep(200);
     // A reload in flight destroys the context mid-evaluate; that is a retry.
-    const state = await evaluate(
+    seen = await evaluate(
       page,
       (n) => {
         const link = document.querySelector(`a[href$="/view/${n}"]`);
-        if (!link) return false;
-        if (!document.querySelector("[role=dialog]")) link.click();
-        return true;
+        const dialog = document.querySelector("[role=dialog]");
+        if (link && !dialog) link.click();
+        return {
+          link: link !== null,
+          dialog: dialog?.querySelector("h2")?.textContent ?? null,
+          canvas: document.querySelector("[data-testid=image-canvas]") !== null,
+          url: location.pathname + location.search,
+        };
       },
       name,
-    )
-      .then((opened) => (opened ? evaluate(page, readState) : null))
-      .catch(() => null);
-    if (state?.view && state.fit > 0) return;
+    ).catch((error) => ({ error: String(error) }));
+    // readState throws on a half-drawn viewer; that is a retry too.
+    const state = seen.canvas
+      ? await evaluate(page, readState).catch(() => null)
+      : null;
+    if (state?.title === name && state.view && state.fit > 0) return;
   }
-  throw new Error("viewer never showed a measured image");
+  // What was open instead: a dialog the address reopened on another file
+  // (T-807) blocks the link, and is how this timed out in T-901.
+  throw new Error(
+    `viewer never showed a measured image of ${name}; last seen ${JSON.stringify(seen)}`,
+  );
 }
 
 /**
@@ -716,15 +733,22 @@ function input(page) {
       await tap(entry);
       await sleep(200);
     },
-    press: (label) =>
-      evaluate(
+    // A label the viewer no longer has must stop the run: pressing nothing
+    // let the later cases measure a state nobody asked for (T-901).
+    press: async (label) => {
+      const pressed = await evaluate(
         page,
-        (l) =>
-          document
-            .querySelector(`[role=dialog] button[aria-label="${l}"]`)
-            ?.click(),
+        (l) => {
+          const button = document.querySelector(
+            `[role=dialog] button[aria-label="${l}"]`,
+          );
+          button?.click();
+          return button !== null;
+        },
         label,
-      ),
+      );
+      if (!pressed) throw new Error(`no ${label} button in the viewer`);
+    },
     touch: (type, points) =>
       page.send("Input.dispatchTouchEvent", {
         type,
@@ -956,10 +980,11 @@ async function desktopCases(page, fixture) {
   const s9 = await io.state();
   check(
     "maximize-keeps-zoom",
-    near(s9.view.z, p2.view.z, 1e-4) &&
+    s9.maximized &&
+      near(s9.view.z, p2.view.z, 1e-4) &&
       s9.rect.w > p2.rect.w &&
       s9.groupInTitleBar,
-    { before: p2.view.z, after: s9.view.z },
+    { maximized: s9.maximized, before: p2.view.z, after: s9.view.z },
   );
 
   // The zoom menu hands the focus back to its trigger in the title bar, a
@@ -997,13 +1022,13 @@ async function desktopCases(page, fixture) {
   // Back to fit, so restoring below tests that fit stops upscaling.
   await io.key("0", "Digit0", 48);
 
-  await io.press("Restore size");
+  await io.press("Maximize");
   await sleep(300);
   const s11 = await io.state();
   check(
     "restored-small-image-not-upscaled",
-    s11.natural.w === 48 && s11.view.z === 1,
-    s11.view,
+    !s11.maximized && s11.natural.w === 48 && s11.view.z === 1,
+    { maximized: s11.maximized, ...s11.view },
   );
 
   await io.key("ArrowLeft", "ArrowLeft", 37);
@@ -1038,8 +1063,10 @@ async function desktopCases(page, fixture) {
     broken,
   );
 
-  // The choices outlive the page: a reload reads them back from storage.
-  await page.send("Page.reload");
+  // The choices outlive the page: a fresh load reads them back from storage.
+  // Not a reload: the address names broken.png by now, and would reopen the
+  // viewer on it (T-807).
+  await page.navigate(fixture.issueUrl);
   await waitForViewer(page, fixture.names[0]);
   await io.menu("100%");
   await io.press("Zoom in");
@@ -1227,17 +1254,24 @@ async function growCases(page, { reduced = false, widthLands = false } = {}) {
   const maximizing = await stopSampling(page);
   const { s: s5 } = await sample();
   await startSampling(page);
-  await io.press("Restore size");
+  await io.press("Maximize");
   await sleep(300);
   const restoring = await stopSampling(page);
   const { s: s6, d: d6 } = await sample();
   check(
     "restore-keeps-grown-height",
-    s4.rect.h > s0.rect.h + 50 &&
+    s5.maximized &&
+      !s6.maximized &&
+      s4.rect.h > s0.rect.h + 50 &&
       s5.rect.h > d6.cap &&
       near(s6.view.z, s4.view.z, 1e-4) &&
       near(s6.rect.h, s4.rect.h, 1),
-    { zoomed: s4.rect.h, maximized: s5.rect.h, restored: s6.rect.h },
+    {
+      pressed: [s5.maximized, s6.maximized],
+      zoomed: s4.rect.h,
+      maximized: s5.rect.h,
+      restored: s6.rect.h,
+    },
   );
   // Maximize and restore have never animated, and the tween keeps out of them.
   const toMax = tweenVerdict(maximizing, s4.rect.h, s5.rect.h, true, "canvas");
