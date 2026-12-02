@@ -1050,7 +1050,7 @@ function unplacedSection() {
   const heading = screen.queryByRole("heading", {
     name: /comments without a place/i,
   });
-  return heading?.parentElement ?? null;
+  return heading?.closest<HTMLElement>("[data-slot=card]") ?? null;
 }
 
 describe("staged comments on a newer version", () => {

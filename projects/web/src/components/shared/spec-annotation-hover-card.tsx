@@ -1,4 +1,5 @@
 import { cn } from "@orz/ui";
+import { Frame } from "@orz/ui/components/frame";
 import {
   HoverCard,
   HoverCardContent,
@@ -84,9 +85,11 @@ export function SpecAnnotationHoverCard({
             </span>
           </div>
           {anchor.quote !== "" && (
-            <pre className="mb-2 max-h-32 overflow-auto rounded-md border bg-background px-2 py-1 font-mono text-xs whitespace-pre-wrap text-muted-foreground">
-              {anchor.quote}
-            </pre>
+            <Frame inset asChild>
+              <pre className="mb-2 max-h-32 overflow-auto px-2 py-1 font-mono text-xs whitespace-pre-wrap text-muted-foreground">
+                {anchor.quote}
+              </pre>
+            </Frame>
           )}
           {isHidden(annotation) ? (
             <p className="text-sm text-muted-foreground">

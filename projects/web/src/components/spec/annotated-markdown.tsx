@@ -265,6 +265,9 @@ const PLAIN_PASSES: MarkdownPlugin = {
 // Stable empty defaults: a fresh `[]` on every render invalidates the memo
 // the plugin hangs on.
 const NO_RANGES: LineRange[] = [];
+
+/** One comment or draft in a block's popover. */
+const POPOVER_ROW = "py-2 text-sm first:pt-0 last:pb-0";
 const NO_FOLDS: ReadonlySet<string> = new Set();
 
 export type DisplayedAnnotation = {
@@ -1406,14 +1409,14 @@ const AnnotationChip = memo(function AnnotationChip({
       <PopoverContent
         side="left"
         align="start"
-        className="max-h-96 w-96 space-y-3 overflow-y-auto"
+        // Its comments are rows of the popover, ruled off from each other:
+        // a box inside an overlay draws a second edge inside the first
+        // (orz's Surfaces, T-883).
+        className="max-h-96 w-96 divide-y overflow-y-auto"
       >
         {chip.items.map((item) =>
           item.kind === "draft" ? (
-            <div
-              key={item.key}
-              className="rounded-md border border-primary/40 p-2 text-sm"
-            >
+            <div key={item.key} className={POPOVER_ROW}>
               <div className="mb-1 flex items-center gap-2 text-xs text-muted-foreground">
                 <span className="font-medium text-primary">draft</span>
                 {locate(item)}
@@ -1442,10 +1445,7 @@ const AnnotationChip = memo(function AnnotationChip({
               <p className="whitespace-pre-wrap">{item.draft.body}</p>
             </div>
           ) : (
-            <div
-              key={item.key}
-              className={cn("rounded-md border p-2 text-sm", COMMENT_SURFACE)}
-            >
+            <div key={item.key} className={cn(POPOVER_ROW, COMMENT_SURFACE)}>
               <div
                 className={cn(
                   "mb-1 flex flex-wrap items-baseline gap-2 text-xs text-muted-foreground",

@@ -248,8 +248,9 @@ describe("spec annotation headers carry the id and time (T-435)", () => {
   it("gives a file-level comment its id and creation time", async () => {
     mockSpec([FILE_LEVEL]);
     const view = await page("?v=2&view=rendered&file=design.md");
-    const strip = (await view.findByText("File comments"))
-      .parentElement as HTMLElement;
+    const strip = (await view.findByText("File comments")).closest(
+      "[data-slot=card]",
+    ) as HTMLElement;
     expectHeaderMeta(strip, href(401), 401, CREATED);
     // The strip is still the resolve affordance it was.
     expect(strip.querySelector("button")?.textContent).toContain("Resolve");
@@ -258,8 +259,9 @@ describe("spec annotation headers carry the id and time (T-435)", () => {
   it("gives a comment with no place left in this version the same pair", async () => {
     mockSpec([OUTDATED]);
     const view = await page("?v=2&view=rendered&file=design.md");
-    const strip = (await view.findByText(/Comments without a place in v2/))
-      .parentElement as HTMLElement;
+    const strip = (
+      await view.findByText(/Comments without a place in v2/)
+    ).closest("[data-slot=card]") as HTMLElement;
     expectHeaderMeta(strip, href(403), 403, CREATED);
     expect(strip.textContent).toContain("outdated");
   });
@@ -428,8 +430,9 @@ describe("spec annotation headers split in two below sm (T-445)", () => {
   it("splits the file-comments strip and keeps its spacer", async () => {
     mockSpec([FILE_LEVEL]);
     const view = await page("?v=2&view=rendered&file=design.md");
-    const strip = (await view.findByText("File comments"))
-      .parentElement as HTMLElement;
+    const strip = (await view.findByText("File comments")).closest(
+      "[data-slot=card]",
+    ) as HTMLElement;
     const row = headerRowOf(strip);
     expectSplitHeader(row, {
       identity: ["Alice", "v2"],
@@ -442,8 +445,9 @@ describe("spec annotation headers split in two below sm (T-445)", () => {
   it("splits it the same way once the annotation is resolved", async () => {
     mockSpec([RESOLVED]);
     const view = await page("?v=2&view=rendered&file=design.md");
-    const strip = (await view.findByText("File comments"))
-      .parentElement as HTMLElement;
+    const strip = (await view.findByText("File comments")).closest(
+      "[data-slot=card]",
+    ) as HTMLElement;
     const row = headerRowOf(strip);
     // No button left, and the `resolved` mark stays on the text line beside
     // the time rather than taking the button's column.
@@ -459,8 +463,9 @@ describe("spec annotation headers split in two below sm (T-445)", () => {
   it("splits the strip for comments with no place left in this version", async () => {
     mockSpec([OUTDATED]);
     const view = await page("?v=2&view=rendered&file=design.md");
-    const strip = (await view.findByText(/Comments without a place in v2/))
-      .parentElement as HTMLElement;
+    const strip = (
+      await view.findByText(/Comments without a place in v2/)
+    ).closest("[data-slot=card]") as HTMLElement;
     const row = headerRowOf(strip);
     expectSplitHeader(row, {
       identity: ["Alice", "v1"],

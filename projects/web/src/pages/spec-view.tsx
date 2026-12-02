@@ -1,7 +1,12 @@
 import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@orz/ui/components/card";
 import { EmptyState } from "@orz/ui/components/empty-state";
-import { GroupHeading } from "@orz/ui/components/group-heading";
 import { NavListFrame } from "@orz/ui/components/nav-list";
 import {
   holdRevealed,
@@ -156,6 +161,12 @@ const CHANGED_SELECTOR = ".spec-changed, .spec-ins-block";
 
 /** What ↑↓ stops on in source-diff mode: one per file pair (T-190). */
 const FILE_DIFF_SELECTOR = "[data-file-diff]";
+
+/**
+ * The comments a card of them holds, one row each and ruled off from the next
+ * (T-883): inside a card they are rows, never boxes of their own.
+ */
+const COMMENT_ROWS = "divide-y py-0";
 
 /**
  * The stops inside `root`, in document order and never one inside another.
@@ -1348,52 +1359,55 @@ function SpecViewBody({
           ) : (
             <>
               {(fileLevel.length > 0 || fileLevelDrafts.length > 0) && (
-                <div className="space-y-2 rounded-lg border px-4 py-3">
-                  <GroupHeading asChild>
-                    <h3>File comments</h3>
-                  </GroupHeading>
-                  {fileLevel.map((item) => (
-                    <UnplacedComment
-                      key={item.comment_id}
-                      slug={slug}
-                      issueNumber={issueNumber}
-                      item={item}
-                      onResolve={(id) =>
-                        resolve.mutate({ slug, issueNumber, commentId: id })
-                      }
-                      resolving={resolve.isPending}
-                    />
-                  ))}
-                  {fileLevelDrafts.map((draft) => (
-                    <div
-                      key={draft.id}
-                      className="rounded-md border border-primary/40 p-2 text-sm"
-                    >
-                      <div className="mb-1 flex items-center gap-2 text-xs text-muted-foreground">
-                        <span className="font-medium text-primary">draft</span>
-                        file comment
-                        <span className="ml-auto" />
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="h-6 px-2 text-xs"
-                          onClick={() => editDraft(draft)}
-                        >
-                          Edit
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="h-6 px-2 text-xs"
-                          onClick={() => drafts.remove(draft.id)}
-                        >
-                          Discard
-                        </Button>
+                <Card className="gap-0 py-0">
+                  <CardHeader>
+                    <CardTitle>
+                      <h3>File comments</h3>
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className={COMMENT_ROWS}>
+                    {fileLevel.map((item) => (
+                      <UnplacedComment
+                        key={item.comment_id}
+                        slug={slug}
+                        issueNumber={issueNumber}
+                        item={item}
+                        onResolve={(id) =>
+                          resolve.mutate({ slug, issueNumber, commentId: id })
+                        }
+                        resolving={resolve.isPending}
+                      />
+                    ))}
+                    {fileLevelDrafts.map((draft) => (
+                      <div key={draft.id} className="py-2 text-sm">
+                        <div className="mb-1 flex items-center gap-2 text-xs text-muted-foreground">
+                          <span className="font-medium text-primary">
+                            draft
+                          </span>
+                          file comment
+                          <span className="ml-auto" />
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="h-6 px-2 text-xs"
+                            onClick={() => editDraft(draft)}
+                          >
+                            Edit
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="h-6 px-2 text-xs"
+                            onClick={() => drafts.remove(draft.id)}
+                          >
+                            Discard
+                          </Button>
+                        </div>
+                        <p className="whitespace-pre-wrap">{draft.body}</p>
                       </div>
-                      <p className="whitespace-pre-wrap">{draft.body}</p>
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </CardContent>
+                </Card>
               )}
               {onlySourceChanged &&
                 selected !== undefined &&
@@ -1431,7 +1445,9 @@ function SpecViewBody({
                   stickyTop={stickyTop}
                 />
               ) : (
-                <div className="rounded-lg border px-5 py-4">
+                // The sheet the document is read on: a card on the page's
+                // ground (orz's Surfaces, T-883).
+                <Card className="block px-5 py-4">
                   {selected === undefined ? (
                     selectedPath !== undefined &&
                     baseline !== null &&
@@ -1469,34 +1485,38 @@ function SpecViewBody({
                       compareLabels={compareLabels}
                     />
                   )}
-                </div>
+                </Card>
               )}
               {(unplaced.length > 0 || unplacedDrafts.length > 0) && (
-                <div className="space-y-2 rounded-lg border px-4 py-3">
-                  <GroupHeading asChild>
-                    <h3>Comments without a place in v{version}</h3>
-                  </GroupHeading>
-                  {unplaced.map((item) => (
-                    <UnplacedComment
-                      key={item.comment_id}
-                      slug={slug}
-                      issueNumber={issueNumber}
-                      item={item}
-                      onResolve={(id) =>
-                        resolve.mutate({ slug, issueNumber, commentId: id })
-                      }
-                      resolving={resolve.isPending}
-                    />
-                  ))}
-                  {unplacedDrafts.map((draft) => (
-                    <UnplacedDraft
-                      key={draft.id}
-                      draft={draft}
-                      onEdit={() => editDraft(draft)}
-                      onDiscard={() => drafts.remove(draft.id)}
-                    />
-                  ))}
-                </div>
+                <Card className="gap-0 py-0">
+                  <CardHeader>
+                    <CardTitle>
+                      <h3>Comments without a place in v{version}</h3>
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className={COMMENT_ROWS}>
+                    {unplaced.map((item) => (
+                      <UnplacedComment
+                        key={item.comment_id}
+                        slug={slug}
+                        issueNumber={issueNumber}
+                        item={item}
+                        onResolve={(id) =>
+                          resolve.mutate({ slug, issueNumber, commentId: id })
+                        }
+                        resolving={resolve.isPending}
+                      />
+                    ))}
+                    {unplacedDrafts.map((draft) => (
+                      <UnplacedDraft
+                        key={draft.id}
+                        draft={draft}
+                        onEdit={() => editDraft(draft)}
+                        onDiscard={() => drafts.remove(draft.id)}
+                      />
+                    ))}
+                  </CardContent>
+                </Card>
               )}
             </>
           )}
@@ -1625,7 +1645,7 @@ function UnplacedDraft({
   onDiscard: () => void;
 }) {
   return (
-    <div className="rounded-md border border-primary/40 p-2 text-sm">
+    <div className="py-2 text-sm">
       <div className="mb-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         <span className="font-medium text-primary">draft</span>
         <span>
@@ -1683,7 +1703,7 @@ function UnplacedComment({
   return (
     <div
       className={cn(
-        "rounded-md border p-2 text-sm",
+        "py-2 text-sm",
         COMMENT_SURFACE,
         item.resolved !== null && "opacity-70",
       )}
@@ -1967,20 +1987,22 @@ function SpecStackFrame({
   stickyTop: number;
   children: ReactNode;
 }) {
+  // A file of the stack stands on the page's ground on its own, so it is a
+  // card, its path the card's head (orz's Surfaces, T-883).
   return (
-    <div className="overflow-clip rounded-lg border">
-      <div
+    <Card className="gap-0 py-0">
+      <CardHeader
         data-header-follow=""
         style={{ top: belowHeader(stickyTop) }}
-        className="sticky z-20 flex items-baseline gap-3 border-b bg-background/95 px-3 py-1.5 font-mono text-xs backdrop-blur"
+        className="sticky z-20 flex-nowrap items-baseline gap-3 bg-background/95 py-1.5 font-mono text-xs backdrop-blur"
       >
         <span className="min-w-0 break-words">{header}</span>
         {aside !== undefined && (
           <span className="ml-auto shrink-0">{aside}</span>
         )}
-      </div>
+      </CardHeader>
       {children}
-    </div>
+    </Card>
   );
 }
 
