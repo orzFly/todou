@@ -4,6 +4,8 @@ import { render, waitFor } from "@testing-library/react";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { queryClient } from "../src/api/queries.ts";
 import { router } from "../src/router.tsx";
+// For its EventSource stand-in: the signed-in shell opens the user stream.
+import "./render.tsx";
 
 const me = {
   id: 1,
@@ -54,16 +56,21 @@ afterAll(() => {
 describe("fresh visitor (no session)", () => {
   // Regression: the 401 → /login redirect once re-fired <Navigate> from live
   // router state, nesting ?redirect= forever and hanging the main thread.
-  it("settles on /projects through login without looping", async () => {
+  it("settles on home through login without looping", async () => {
     vi.stubGlobal("fetch", fakeServer());
     render(
       <QueryClientProvider client={queryClient}>
         <RouterProvider router={router} />
       </QueryClientProvider>,
     );
+    // Home's own bar, which only a signed-in shell draws: the address alone
+    // is `/` before the visit as well as after it (T-904).
     await waitFor(() =>
-      expect(router.state.location.pathname).toBe("/projects"),
+      expect(
+        document.querySelector('[role="toolbar"][aria-label="Inbox"]'),
+      ).not.toBeNull(),
     );
+    expect(router.state.location.pathname).toBe("/");
     expect(router.state.location.search).toEqual({});
   });
 });

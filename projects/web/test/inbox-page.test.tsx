@@ -23,9 +23,8 @@ import type {
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { inboxQuery } from "../src/api/inbox.ts";
-import { mutesQuery } from "../src/api/mutes.ts";
 import { api } from "../src/api/queries.ts";
-import { InboxPage } from "../src/pages/inbox.tsx";
+import { InboxPanel as InboxPage } from "../src/components/inbox/inbox-panel.tsx";
 import { render, renderWithProviders, testQueryClient } from "./render.tsx";
 import { BOT, CLAUDE, watcher } from "./watcher-fixtures.ts";
 
@@ -124,11 +123,11 @@ function mockInbox(fixture: InboxFixture): InboxPageData {
   return page;
 }
 
-// Exercise the page on both its production path and the shim's index path.
-function renderInbox(initialEntry = "/inbox") {
+// Home, where the inbox is the page on a narrow window (T-904).
+function renderInbox(initialEntry = "/") {
   const client = testQueryClient();
   const rootRoute = createRootRoute();
-  const routes = ["/", "/inbox"].map((path) =>
+  const routes = ["/"].map((path) =>
     createRoute({
       getParentRoute: () => rootRoute,
       path,
@@ -394,7 +393,7 @@ describe("InboxPage", () => {
     expect(view.queryByText("issue 1")).toBeTruthy();
   });
 
-  it.each(["/?tab=mentions", "/inbox?tab=mentions"])(
+  it.each(["/?tab=mentions"])(
     "selects Mentions from %s, the tabs one segmented control (T-754)",
     async (initialEntry) => {
       mockInbox({ items: reasonItems(), truncated: false });
@@ -438,7 +437,7 @@ describe("InboxPage", () => {
     for (const [name, href, groups] of [
       [
         "Mentions",
-        "/inbox?tab=mentions",
+        "/?tab=mentions",
         [
           ["/projects/b", ["issue 9", "issue 1"]],
           ["/projects/a", ["issue 2"]],
@@ -446,7 +445,7 @@ describe("InboxPage", () => {
       ],
       [
         "Comments",
-        "/inbox?tab=comments",
+        "/?tab=comments",
         [
           ["/projects/a", ["issue 8"]],
           ["/projects/b", ["issue 5"]],
@@ -454,7 +453,7 @@ describe("InboxPage", () => {
       ],
       [
         "Specs",
-        "/inbox?tab=specs",
+        "/?tab=specs",
         [
           ["/projects/b", ["issue 7"]],
           ["/projects/a", ["issue 4"]],
@@ -462,7 +461,7 @@ describe("InboxPage", () => {
       ],
       [
         "Questions",
-        "/inbox?tab=questions",
+        "/?tab=questions",
         [
           ["/projects/a", ["issue 6"]],
           ["/projects/b", ["issue 3"]],
@@ -470,7 +469,7 @@ describe("InboxPage", () => {
       ],
       [
         "All",
-        "/inbox",
+        "/",
         [
           [
             "/projects/b",
@@ -495,7 +494,7 @@ describe("InboxPage", () => {
     expect(view.router.state.location.search).not.toHaveProperty("tab");
   });
 
-  it.each(["/inbox?tab=bogus", "/inbox?tab=all"])(
+  it.each(["/?tab=bogus", "/?tab=all"])(
     "shows every row for %s without rewriting the original URL",
     async (initialEntry) => {
       mockInbox({ items: reasonItems(), truncated: false });
@@ -529,7 +528,7 @@ describe("InboxPage", () => {
     expect(view.queryByText("Inbox all dug out 🥔")).toBeNull();
     expect(view.queryByText("issue 1")).toBeNull();
     expect(view.getByText(/more unread than shown/)).toBeTruthy();
-    expect(view.router.state.location.href).toBe("/inbox?tab=mentions");
+    expect(view.router.state.location.href).toBe("/?tab=mentions");
     expect(api.getInbox).toHaveBeenCalledTimes(1);
     expect(view.client.getQueryData(inboxQuery.queryKey)).toEqual(original);
     expect(page).toEqual(original);
@@ -544,7 +543,7 @@ describe("InboxPage", () => {
       unread_counts: { a: 2 },
       truncated: false,
     });
-    const view = renderInbox("/inbox?tab=mentions");
+    const view = renderInbox("/?tab=mentions");
     await view.findByText("issue 1");
     expect(view.queryByText("issue 2")).toBeNull();
     expect(view.queryByText(/more unread than shown/)).toBeNull();
@@ -556,7 +555,7 @@ describe("InboxPage", () => {
     const mark = vi
       .spyOn(api, "markAllRead")
       .mockResolvedValue({ undo: "tok" });
-    const view = renderInbox("/inbox?tab=mentions");
+    const view = renderInbox("/?tab=mentions");
     await view.findByText("issue 1");
     vi.mocked(api.getInbox).mockResolvedValue(
       inboxFixture({
@@ -616,7 +615,7 @@ describe("InboxPage", () => {
 
   it("shows only the full empty state when opening Mentions on an empty inbox", async () => {
     mockInbox({ items: [], truncated: false });
-    const view = renderInbox("/inbox?tab=mentions");
+    const view = renderInbox("/?tab=mentions");
     await view.findByText("Inbox all dug out 🥔");
     expect(view.queryByText("No mentions")).toBeNull();
     expect(
@@ -629,7 +628,7 @@ describe("InboxPage", () => {
   it("removes a row from Mentions when the shared inbox cache clears its mention", async () => {
     const item = makeItem("a", 1, { mentions_you: true, unread_comments: 2 });
     mockInbox({ items: [item], truncated: false });
-    const view = renderInbox("/inbox?tab=mentions");
+    const view = renderInbox("/?tab=mentions");
     await view.findByText("issue 1");
     // Existing read/SSE refreshes replace the shared payload; another reason
     // can keep the issue in Inbox after its unread mention has been cleared.
@@ -644,7 +643,7 @@ describe("InboxPage", () => {
     await view.findByText("No mentions");
     expect(view.queryByText("issue 1")).toBeNull();
     expect(view.queryByText("Inbox all dug out 🥔")).toBeNull();
-    expect(view.router.state.location.href).toBe("/inbox?tab=mentions");
+    expect(view.router.state.location.href).toBe("/?tab=mentions");
     fireEvent.click(view.getByRole("button", { name: "All" }));
     await view.findByText("issue 1");
     expect(view.client.getQueryData(inboxQuery.queryKey)).toEqual(updated);
@@ -697,96 +696,16 @@ describe("InboxPage", () => {
     );
   });
 
-  it("keeps the Muted link outside the reason tabs when the list is empty", async () => {
+  it("leaves Muted to home's left column, its bar ending on the inbox-wide sweep (T-904)", async () => {
     mockInbox({ items: [], truncated: false });
     const view = renderWithProviders(<InboxPage />);
-    const link = await view.findByRole("link", { name: "Muted" });
-    expect(link.getAttribute("href")).toBe("/inbox/muted");
-    expect(link.closest('[role="tablist"]')).toBeNull();
-    expect(link.querySelector("span")).toBeNull();
-    expect(view.queryByRole("tab", { name: /Muted/ })).toBeNull();
-    // After the spacer, with the inbox-wide sweep: the bar's far end (T-797).
-    const bar = link.closest("[role=toolbar]") as HTMLElement;
-    const markAll = within(bar).getByRole("button", {
-      name: "Mark the inbox as read",
-    });
+    const bar = await view.findByRole("toolbar", { name: "Inbox" });
+    await view.findByText(/Inbox all dug out/);
+    expect(view.container.querySelector('a[href="/inbox/muted"]')).toBeNull();
     expect(
-      link.compareDocumentPosition(markAll) & Node.DOCUMENT_POSITION_FOLLOWING,
+      within(bar).getByRole("button", { name: "Mark the inbox as read" }),
     ).toBeTruthy();
   });
-
-  it("counts projects and issues with plain text, and updates with the shared cache", async () => {
-    mockInbox({ items: [], truncated: false });
-    const client = testQueryClient();
-    const issue = {
-      project: { slug: "p", name: "Project" },
-      number: 7,
-      title: "quiet",
-      body_preview: null,
-      mode: "forever" as const,
-      muted_at: "2026-01-01T00:00:00Z",
-    };
-    const mutes = {
-      issues: [issue, { ...issue, number: 8 }],
-      projects: [
-        { slug: "q", name: "Quiet", icon_url: null, muted_at: issue.muted_at },
-      ],
-    };
-    vi.mocked(api.getMutes).mockResolvedValue(mutes);
-    client.setQueryData(mutesQuery.queryKey, mutes);
-    const view = renderWithProviders(<InboxPage />, client);
-    const link = await view.findByRole("link", { name: "Muted 3" });
-    expect(link.getAttribute("href")).toBe("/inbox/muted");
-    expect(link.closest('[role="tablist"]')).toBeNull();
-    expect(view.queryByRole("tab", { name: /Muted/ })).toBeNull();
-    const count = link.querySelector("span");
-    expect(count?.className).toBe(
-      "text-ui-xs text-muted-foreground tabular-nums",
-    );
-    expect(count?.getAttribute("title")).toBeNull();
-    await act(async () => {
-      client.setQueryData(mutesQuery.queryKey, {
-        issues: [issue],
-        projects: [],
-      });
-    });
-    await view.findByRole("link", { name: "Muted 1" });
-    await act(async () => {
-      client.setQueryData(mutesQuery.queryKey, { issues: [], projects: [] });
-    });
-    expect(
-      (await view.findByRole("link", { name: "Muted" })).querySelector("span"),
-    ).toBeNull();
-  });
-
-  it.each(["pending", "failed"] as const)(
-    "keeps the Muted link without a count when mutes are %s",
-    async (state) => {
-      mockInbox({ items: [], truncated: false });
-      const get = vi.mocked(api.getMutes);
-      if (state === "pending") {
-        get.mockReturnValue(Promise.race([]));
-      } else {
-        get.mockRejectedValue(new Error("mutes unavailable"));
-      }
-      const client = testQueryClient();
-      const view = renderWithProviders(<InboxPage />, client);
-      const link = await view.findByRole("link", { name: "Muted" });
-      if (state === "failed") {
-        await waitFor(() =>
-          expect(client.getQueryState(mutesQuery.queryKey)?.status).toBe(
-            "error",
-          ),
-        );
-      }
-      expect(link.getAttribute("href")).toBe("/inbox/muted");
-      expect(link.closest('[role="tablist"]')).toBeNull();
-      expect(view.queryByRole("tab", { name: /Muted/ })).toBeNull();
-      expect(link.querySelector("span")).toBeNull();
-      expect(view.queryByRole("button", { name: "Retry" })).toBeNull();
-      expect(view.queryByText(/mutes unavailable/)).toBeNull();
-    },
-  );
 });
 
 describe("InboxPage · saved data (T-415)", () => {
@@ -1044,28 +963,28 @@ describe("InboxPage · a tab with nothing in it (T-797)", () => {
       ],
       truncated: false,
     });
-    const view = renderInbox(`/inbox?tab=${tab}`);
+    const view = renderInbox(`/?tab=${tab}`);
     expect(await view.findByText(title)).toBeTruthy();
     const all = view.getByRole("link", { name: "Show all" });
-    expect(all.getAttribute("href")).toBe("/inbox");
+    expect(all.getAttribute("href")).toBe("/");
     expect(view.queryByText("Inbox all dug out 🥔")).toBeNull();
   });
 
   it("writes the picked tab into the URL, and All as none", async () => {
     mockInbox({ items: reasonItems(), truncated: false });
-    const view = renderInbox("/inbox");
+    const view = renderInbox("/");
     await view.findByText("issue 9");
     fireEvent.click(view.getByRole("button", { name: "Questions" }));
     await waitFor(() =>
-      expect(view.router.state.location.href).toBe("/inbox?tab=questions"),
+      expect(view.router.state.location.href).toBe("/?tab=questions"),
     );
     fireEvent.click(view.getByRole("button", { name: "All" }));
-    await waitFor(() => expect(view.router.state.location.href).toBe("/inbox"));
+    await waitFor(() => expect(view.router.state.location.href).toBe("/"));
   });
 
   it("keeps only what the page cannot show of a cut-short inbox", async () => {
     mockInbox({ items: [makeItem("a", 1)], truncated: true });
-    const view = renderInbox("/inbox");
+    const view = renderInbox("/");
     expect(
       await view.findByText("Some projects have more unread than shown."),
     ).toBeTruthy();
@@ -1074,7 +993,7 @@ describe("InboxPage · a tab with nothing in it (T-797)", () => {
 
   it("stands a vertical failure in place of the list, with no dashed box", async () => {
     vi.spyOn(api, "getInbox").mockRejectedValue(new Error("inbox gone"));
-    const view = renderInbox("/inbox");
+    const view = renderInbox("/");
     const title = await view.findByText("Couldn't load the inbox");
     expect(
       title

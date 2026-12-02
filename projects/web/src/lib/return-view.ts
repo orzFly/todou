@@ -85,6 +85,8 @@ export type ReturnTarget = z.infer<typeof returnTargetSchema>;
 export const WINDOW_REGION = "window";
 /** The board's horizontal canvas. */
 export const BOARD_CANVAS_REGION = "board-canvas";
+/** The inbox's own scroll, where it stands in the home page's dock (T-904). */
+export const DOCK_INBOX_REGION = "dock-inbox";
 /** One board column's own vertical scroll, named by the status it shows. */
 export const boardColumnRegion = (statusId: number): string =>
   `status:${statusId}`;

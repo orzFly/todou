@@ -339,29 +339,27 @@ describe("ProjectSwitcher options are links (T-117)", () => {
     await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
   });
 
-  it("links the footer to the projects page and to a new project", async () => {
+  it("links the footer home and to a new project (T-904)", async () => {
     renderSwitcher(fewProjects, "/projects/alpha/board");
     await openSwitcher();
-    const all = screen.getByRole("link", { name: "All projects" });
-    expect(all.getAttribute("href")).toBe("/projects");
-    // A prefix of every project page, which is not the projects page.
-    expect(all.hasAttribute("aria-current")).toBe(false);
+    const home = screen.getByRole("link", { name: "Home" });
+    expect(home.getAttribute("href")).toBe("/");
+    // A prefix of every page, which is not home.
+    expect(home.hasAttribute("aria-current")).toBe(false);
     expect(
       screen.getByRole("link", { name: "New project" }).getAttribute("href"),
-    ).toBe("/projects?new=true");
+    ).toBe("/?new=true");
   });
 
   it("closes on a plain click in the footer, not on a modified one", async () => {
-    const router = renderSwitcher(fewProjects);
+    const router = renderSwitcher(fewProjects, "/projects/alpha");
     await openSwitcher();
-    fireEvent.click(screen.getByRole("link", { name: "All projects" }), {
+    fireEvent.click(screen.getByRole("link", { name: "Home" }), {
       ctrlKey: true,
     });
     expect(screen.queryByRole("listbox")).toBeTruthy();
-    fireEvent.click(screen.getByRole("link", { name: "All projects" }));
-    await waitFor(() =>
-      expect(router.state.location.pathname).toBe("/projects"),
-    );
+    fireEvent.click(screen.getByRole("link", { name: "Home" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/"));
     await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
   });
 });

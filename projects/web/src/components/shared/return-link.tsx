@@ -190,7 +190,7 @@ function CollectionLink({ view, ...back }: BackProps & { view: ReturnView }) {
       case "inbox":
         return (
           <Link
-            to="/inbox"
+            to="/"
             search={{ tab: view.tab === "all" ? undefined : view.tab }}
             state={state}
             aria-label={name}
@@ -359,11 +359,14 @@ export function ProjectReturnLink({
   );
 }
 
-/** Back out of the project, which is where the four project tabs go. */
+/**
+ * Back out of the project, which is where the four project tabs go: home,
+ * where every project is listed (T-904).
+ */
 export function ProjectsReturnLink({ ...back }: BackProps) {
   return (
     <BackButton {...back}>
-      <Link to="/projects" aria-label="Back to Projects">
+      <Link to="/" aria-label="Back to Home">
         <ArrowLeftIcon className={ARROW[back.scale]} />
       </Link>
     </BackButton>

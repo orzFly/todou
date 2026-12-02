@@ -344,7 +344,7 @@ describe("a spec address for a card that is not there (T-876)", () => {
       .filter((a) => /^(Issues|All projects)$/.test(a.textContent ?? ""));
     expect(links.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
       ["Issues", "/projects/a"],
-      ["All projects", "/projects"],
+      ["All projects", "/"],
     ]);
     expect(screen.queryByText(NO_SPEC)).toBeNull();
     expect(screen.queryByText(ABOVE)).toBeNull();

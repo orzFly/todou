@@ -18,6 +18,7 @@ import {
   type PageSkeletonKind,
   SearchResultsSkeleton,
 } from "../src/components/page-skeleton.tsx";
+import { ContentWidthContext, DockContext } from "../src/lib/content-width.tsx";
 import { router } from "../src/router.tsx";
 import { renderWithProviders } from "./render.tsx";
 
@@ -28,8 +29,7 @@ const KINDS: PageSkeletonKind[] = [
   "board",
   "insights",
   "sections",
-  "projects",
-  "inbox",
+  "home",
   "muted",
   "trash",
   "new-issue",
@@ -65,10 +65,33 @@ describe("PageSkeleton", () => {
   it("draws the spec page's own envelope: toolbar band, file rail, one document", () => {
     const view = render(<PageSkeleton kind="spec" />);
     expect(view.getByTestId("spec-skeleton-toolbar")).toBeTruthy();
-    // Two rows from lg up, three below it (T-593); CSS picks one set.
-    expect(view.getAllByTestId("spec-skeleton-toolbar-row")).toHaveLength(5);
+    // Two rows from lg up, three below it (T-593), picked by the width the
+    // page is laid out in, as the page's own rail is (T-904).
+    expect(view.getAllByTestId("spec-skeleton-toolbar-row")).toHaveLength(2);
     expect(view.getAllByTestId("spec-skeleton-rail-file")).toHaveLength(4);
     expect(view.getAllByTestId("spec-skeleton-doc")).toHaveLength(1);
+  });
+
+  it("draws nothing for home beside the dock, which draws its own wait (T-904)", () => {
+    const view = render(
+      <DockContext.Provider value={true}>
+        <PageSkeleton kind="home" />
+      </DockContext.Provider>,
+    );
+    const root = view.getByTestId("page-skeleton");
+    expect(root.getAttribute("data-kind")).toBe("home");
+    expect(root.childElementCount).toBe(0);
+    expect(root.textContent).toBe("");
+  });
+
+  it("draws the spec page's narrow envelope where the page is laid out narrow (T-904)", () => {
+    const view = render(
+      <ContentWidthContext.Provider value={560}>
+        <PageSkeleton kind="spec" />
+      </ContentWidthContext.Provider>,
+    );
+    expect(view.getAllByTestId("spec-skeleton-toolbar-row")).toHaveLength(3);
+    expect(view.queryAllByTestId("spec-skeleton-rail-file")).toHaveLength(0);
   });
 
   it("draws Insights controls, two charts and activity", () => {
@@ -115,10 +138,11 @@ describe("PageSkeleton", () => {
     // The real bars are toolbar panes of 24px controls: 44px under a mouse,
     // and the pane's touch height on a touch screen, where it outranks the
     // bars' own `min-h-11`. Measured in Chromium, 2026-11-29.
-    for (const kind of ["list", "board", "inbox"] as const) {
+    // Home on a narrow window is the inbox (T-904).
+    for (const kind of ["list", "board", "home"] as const) {
       const view = render(<PageSkeleton kind={kind} />);
       const bar = (
-        kind === "inbox"
+        kind === "home"
           ? view.getByTestId("page-skeleton").firstElementChild
           : view.getByTestId("toolbar-skeleton").firstElementChild
       ) as HTMLElement;
@@ -127,7 +151,7 @@ describe("PageSkeleton", () => {
       );
       // The inbox's first is its title, not a control.
       const controls = [...bar.querySelectorAll("[data-slot=skeleton]")].slice(
-        kind === "inbox" ? 1 : 0,
+        kind === "home" ? 1 : 0,
       );
       expect(controls.length).toBeGreaterThan(0);
       for (const control of controls) {
@@ -199,10 +223,10 @@ describe("insights route", () => {
   });
 });
 
-describe("the inbox's and the muted page's routes (T-797)", () => {
+describe("home's and the muted page's routes (T-797, T-904)", () => {
   it("declare their own shapes, so the shell's first frame is the page's", () => {
-    expect(router.routesById["/authed/inbox"].options.staticData).toEqual({
-      pageSkeleton: "inbox",
+    expect(router.routesById["/authed/"].options.staticData).toEqual({
+      pageSkeleton: "home",
     });
     expect(router.routesById["/authed/inbox/muted"].options.staticData).toEqual(
       { pageSkeleton: "muted" },

@@ -13,3 +13,11 @@ export const SM_UP = "(min-width: 640px)";
  * of a component's responsiveness is not.
  */
 export const XL_UP = "(min-width: 1440px)";
+
+/**
+ * Tailwind's own `xl`, which is not `XL_UP` above: that one asks whether the
+ * centred column leaves a gutter, this one whether the home page's left
+ * column has room for its words (T-904). Below it, down to `LG_UP`, the
+ * column folds to a strip of icons.
+ */
+export const TAILWIND_XL_UP = "(min-width: 1280px)";

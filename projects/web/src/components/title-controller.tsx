@@ -74,8 +74,9 @@ export function titleFor(
           ? `@${ctx.user.login}`
           : `${ctx.user.name} (@${ctx.user.login})`;
   switch (routeId) {
-    case "/authed/projects":
-      return "Projects · todou";
+    // Home is the inbox (T-904).
+    case "/authed/":
+      return "Inbox · todou";
     case "/authed/projects/$slug/":
       return whole`${ctx.projectName} · issues`;
     case "/authed/projects/$slug/board":
@@ -107,8 +108,6 @@ export function titleFor(
     // The shell page's title, which this address gives way to.
     case "/authed/projects/$slug/issues/$number/attachments/$name":
       return whole`${ctx.attachmentName} · ${ctx.projectName}`;
-    case "/authed/inbox":
-      return "Inbox · todou";
     case "/authed/inbox/muted":
       return "Muted · todou";
     case "/authed/settings/profile":

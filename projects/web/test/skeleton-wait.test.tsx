@@ -65,8 +65,7 @@ const KINDS: PageSkeletonKind[] = [
   "board",
   "insights",
   "sections",
-  "projects",
-  "inbox",
+  "home",
   "muted",
   "trash",
   "new-issue",
@@ -153,7 +152,7 @@ function Page() {
   show = setStage;
   return (
     <Fragment key={stage}>
-      {stage === "content" ? <p>content</p> : <PageSkeleton kind="inbox" />}
+      {stage === "content" ? <p>content</p> : <PageSkeleton kind="home" />}
     </Fragment>
   );
 }

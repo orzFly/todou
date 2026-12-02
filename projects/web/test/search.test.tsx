@@ -1734,7 +1734,7 @@ describe("the results page · saved data (T-415)", () => {
     await view.findByText("failure only for alpha");
 
     await act(async () => {
-      await router.navigate({ to: "/", search: { q: "beta" } });
+      await router.navigate({ href: "/?q=beta" });
     });
     await waitFor(() =>
       expect(

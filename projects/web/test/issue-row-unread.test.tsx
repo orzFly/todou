@@ -105,3 +105,23 @@ describe("IssueRow unread marker (T-46, T-77)", () => {
     expect(spy).toHaveBeenCalledWith("p", 1, {});
   });
 });
+
+describe("IssueRow current (T-904)", () => {
+  it("marks the title link as the page on screen and the row as the open item", async () => {
+    const view = renderWithProviders(
+      <ul>
+        <IssueRow slug="p" issue={issue(false)} current />
+      </ul>,
+    );
+    const link = await view.findByRole("link", { name: "issue 1" });
+    expect(link.getAttribute("aria-current")).toBe("page");
+    expect(link.closest("li")?.hasAttribute("data-current")).toBe(true);
+  });
+
+  it("marks nothing on a row that is not open", async () => {
+    const view = renderRow(false);
+    const link = await view.findByRole("link", { name: "issue 1" });
+    expect(link.hasAttribute("aria-current")).toBe(false);
+    expect(link.closest("li")?.hasAttribute("data-current")).toBe(false);
+  });
+});

@@ -1,7 +1,6 @@
 import { Button } from "@orz/ui/components/button";
 import { ToolbarFocusable, useToolbar } from "@orz/ui/components/toolbar";
 import { useQuery } from "@tanstack/react-query";
-import type { Watcher } from "@todou/shared";
 import { projectQuery, projectWatchersQuery } from "@/api/queries.ts";
 import { WatcherPopover } from "@/components/shared/watcher-detail.tsx";
 import {
@@ -9,39 +8,6 @@ import {
   WatcherStack,
   watchingLabel,
 } from "@/components/shared/watcher-stack.tsx";
-
-/** A project's project-level watchers as a stack that opens the session list. */
-export function ProjectWatchersButton({
-  projectName,
-  watchers,
-  live = false,
-  className,
-}: {
-  projectName: string;
-  watchers: readonly Watcher[];
-  /** A dot on each avatar instead of the toolbar's leading pulse (T-542). */
-  live?: boolean;
-  className?: string;
-}) {
-  if (watchers.length === 0) return null;
-  return (
-    <WatcherPopover
-      heading={`Watching ${projectName}`}
-      watchers={watchers}
-      label={watchingLabel(groupWatchers(watchers))}
-      className={className}
-    >
-      <WatcherStack
-        watchers={watchers}
-        pulse={!live}
-        live={live}
-        // On a card the dot's ring cuts it out of the card, not the page.
-        ringClassName={live ? "ring-card" : undefined}
-        aria-hidden
-      />
-    </WatcherPopover>
-  );
-}
 
 /**
  * The list and board toolbar's chip, one of the bar's commands: drawn at its

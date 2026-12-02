@@ -28,13 +28,13 @@ function renderLogin(client: QueryClient, url: string) {
     component: LoginPage,
     validateSearch: (s) => s,
   });
-  const projectsRoute = createRoute({
+  const homeRoute = createRoute({
     getParentRoute: () => rootRoute,
-    path: "/projects",
-    component: () => <div>projects-page</div>,
+    path: "/",
+    component: () => <div>home-page</div>,
   });
   const router = createRouter({
-    routeTree: rootRoute.addChildren([loginRoute, projectsRoute]),
+    routeTree: rootRoute.addChildren([loginRoute, homeRoute]),
     history: createMemoryHistory({ initialEntries: [url] }),
   });
   return render(
@@ -112,7 +112,7 @@ describe("LoginPage per auth mode", () => {
       created_at: "2026-01-01T00:00:00Z",
     });
     const view = renderLogin(clientWithMode("single"), "/login");
-    await view.findByText("projects-page");
+    await view.findByText("home-page");
     expect(login).toHaveBeenCalledTimes(1);
     login.mockRestore();
   });
@@ -146,7 +146,7 @@ describe("LoginPage per auth mode", () => {
       clientWithMode("single"),
       `/login?redirect=${encodeURIComponent("/\\evil.example/x")}`,
     );
-    await view.findByText("projects-page");
+    await view.findByText("home-page");
     expect(assign).not.toHaveBeenCalled();
     login.mockRestore();
   });
@@ -238,7 +238,7 @@ describe("LoginPage per auth mode", () => {
       clientWithMode("single"),
       "/login?logged_out=true",
     );
-    await view.findByText("projects-page");
+    await view.findByText("home-page");
     expect(login).toHaveBeenCalledTimes(1);
     login.mockRestore();
   });

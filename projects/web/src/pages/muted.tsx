@@ -42,7 +42,7 @@ export function MutedPage() {
         <Button variant="ghost" asChild>
           {/* Exact: the inbox's path is a prefix of this page's, and a way
               back is not where the reader already is. */}
-          <Link to="/inbox" activeOptions={{ exact: true }}>
+          <Link to="/" activeOptions={{ exact: true }}>
             <ArrowLeftIcon />
             Inbox
           </Link>

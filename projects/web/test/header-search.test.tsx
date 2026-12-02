@@ -223,7 +223,7 @@ describe("the header's search, wide", () => {
       row,
     );
     const name = row.querySelector('a[href="/projects/todou"]') as Element;
-    const inbox = row.querySelector('a[href="/inbox"]') as Element;
+    const inbox = row.querySelector('a[aria-label^="Inbox"]') as Element;
     const follows = (a: Element, b: Element) =>
       Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
     expect(follows(name, search)).toBe(true);

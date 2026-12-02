@@ -368,7 +368,7 @@ function renderWithOrigin(
   });
   const inboxRoute = createRoute({
     getParentRoute: () => rootRoute,
-    path: "/inbox",
+    path: "/",
   });
   const userRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -619,7 +619,7 @@ const ENTRIES: [
     "Back to Search",
     "/projects/todou/search?q=guard&in=comments%2Cspecs",
   ],
-  ["inbox", originOf({ kind: "inbox" }), "Inbox", "Back to Inbox", "/inbox"],
+  ["inbox", originOf({ kind: "inbox" }), "Inbox", "Back to Inbox", "/"],
   [
     "user page, across projects",
     originOf(

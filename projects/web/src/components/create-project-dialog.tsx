@@ -5,111 +5,18 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@orz/ui/components/dialog";
-import { EmptyState } from "@orz/ui/components/empty-state";
 import { FieldDescription, FieldError } from "@orz/ui/components/field";
 import { Input } from "@orz/ui/components/input";
 import { Label } from "@orz/ui/components/label";
 import { Textarea } from "@orz/ui/components/textarea";
-import {
-  useMutation,
-  useQuery,
-  useQueryClient,
-  useSuspenseQuery,
-} from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { formatRef, TodouError } from "@todou/shared";
-import { FolderIcon, PlusIcon } from "lucide-react";
-import { type ReactNode, useRef, useState } from "react";
-import { inboxQuery, unreadCounts } from "@/api/inbox.ts";
-import { api, projectsQuery, watchersQuery } from "@/api/queries.ts";
-import { useProjectOrder } from "@/api/useProjectOrder.ts";
+import { useRef, useState } from "react";
+import { api } from "@/api/queries.ts";
 import { ActionFailure } from "@/components/shared/action-failure.tsx";
-import {
-  ProjectCard,
-  ProjectCardGrid,
-} from "@/components/shared/project-card.tsx";
-import { ProjectWatchersButton } from "@/components/shared/project-watchers.tsx";
-import { UnreadBadge } from "@/components/unread-badge.tsx";
 import { useComposedInput } from "@/lib/composed-input.ts";
-import { useProjectRefs } from "@/lib/use-project-refs.ts";
-
-export function ProjectsPage() {
-  const projects = useSuspenseQuery(projectsQuery);
-  const inbox = useQuery(inboxQuery);
-  const watchers = useQuery(watchersQuery);
-  const counts = unreadCounts(inbox.data);
-  // Same frecency order as the navbar switcher (T-76).
-  const ordered = useProjectOrder(projects.data);
-  const refs = useProjectRefs(projects.data);
-  const empty = projects.data.length === 0;
-
-  // One button opens it: in the title row, or as the empty state's action
-  // when there is nothing else on the page.
-  const create = (
-    <DialogTrigger asChild>
-      <Button size="sm">
-        <PlusIcon /> New project
-      </Button>
-    </DialogTrigger>
-  );
-
-  return (
-    <CreateProjectDialog>
-      <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <h1 className="font-heading text-title font-semibold">Projects</h1>
-          {!empty && create}
-        </div>
-        {empty ? (
-          <EmptyState icon={FolderIcon} title="No projects yet" action={create}>
-            Plant your first potato 🥔
-          </EmptyState>
-        ) : (
-          <ProjectCardGrid>
-            {ordered.map(({ project, neverVisited }) => {
-              const count = counts[project.slug] ?? 0;
-              const watching = watchers.data?.projects[project.slug];
-              return (
-                <ProjectCard
-                  key={project.id}
-                  project={{
-                    slug: project.slug,
-                    name: project.name,
-                    prefix: refs.get(project.slug)?.prefix ?? null,
-                    icon_url: project.icon_url,
-                  }}
-                  muted={neverVisited}
-                  corner={
-                    watching?.length ? (
-                      <ProjectWatchersButton
-                        projectName={project.name}
-                        watchers={watching}
-                        live
-                      />
-                    ) : undefined
-                  }
-                  action={
-                    count > 0 ? (
-                      <>
-                        <UnreadBadge count={count} />
-                        <span className="sr-only">{count} unread</span>
-                      </>
-                    ) : undefined
-                  }
-                >
-                  {project.slug}
-                  {project.description ? ` — ${project.description}` : ""}
-                </ProjectCard>
-              );
-            })}
-          </ProjectCardGrid>
-        )}
-      </div>
-    </CreateProjectDialog>
-  );
-}
 
 const FIELDS = ["name", "slug", "description", "ref_prefix"] as const;
 type Field = (typeof FIELDS)[number];
@@ -150,11 +57,14 @@ const slugify = (value: string) =>
     .replaceAll(/[^a-z0-9]+/g, "-")
     .replaceAll(/^-|-$/g, "");
 
-function CreateProjectDialog({ children }: { children: ReactNode }) {
-  // The switcher footer lands here as /projects?new=1 → open on arrival,
-  // and drop the param on close so reload/back don't reopen it.
-  const openedViaSearch = useSearch({ from: "/authed/projects" }).new === true;
-  const [open, setOpen] = useState(openedViaSearch);
+/**
+ * Home's New project dialog, opened by its address, `/?new=1` (T-904): the
+ * left column and the project switcher both link there, so it opens on
+ * arrival and again on a second click with home already up. Closing drops
+ * the flag in place, so reload and Back don't open it again.
+ */
+export function CreateProjectDialog() {
+  const open = useSearch({ from: "/authed/" }).new === true;
   const [slug, setSlug] = useState("");
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -165,10 +75,12 @@ function CreateProjectDialog({ children }: { children: ReactNode }) {
   const controls = useRef<Partial<Record<Field, HTMLElement | null>>>({});
 
   const onOpenChange = (next: boolean) => {
-    setOpen(next);
-    if (!next && openedViaSearch) {
-      navigate({ to: "/projects", search: {}, replace: true });
-    }
+    if (next) return;
+    navigate({
+      to: "/",
+      search: ({ new: _closed, ...rest }) => rest,
+      replace: true,
+    });
   };
 
   const create = useMutation({
@@ -182,7 +94,6 @@ function CreateProjectDialog({ children }: { children: ReactNode }) {
     onMutate: () => setErrors({ fields: {} }),
     onSuccess: (project) => {
       queryClient.invalidateQueries({ queryKey: ["projects"] });
-      setOpen(false);
       navigate({ to: "/projects/$slug", params: { slug: project.slug } });
     },
     onError: (error) => {
@@ -235,7 +146,6 @@ function CreateProjectDialog({ children }: { children: ReactNode }) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      {children}
       <DialogContent>
         <DialogHeader>
           <DialogTitle>New project</DialogTitle>

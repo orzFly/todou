@@ -152,6 +152,7 @@ import { Timeline } from "@/components/timeline/timeline.tsx";
 import { TimelineDivider } from "@/components/timeline/timeline-divider.tsx";
 import { useDiscardGuard } from "@/components/timeline/use-discard-guard.tsx";
 import { LG_UP, SM_UP, XL_UP } from "@/lib/breakpoints.ts";
+import { useDockContext, useWidthQuery } from "@/lib/content-width.tsx";
 import { useRefCompletion } from "@/lib/editor/ref-completion.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
 import { useShellHeader } from "@/lib/shell-header.ts";
@@ -201,12 +202,17 @@ function IssueDetail() {
   const openQuestions = useOpenQuestionsOnScreen();
   // Which of the three homes the back control takes (T-461). The header's nav
   // keeps it below `sm`; from there it travels with the heading, inside the
-  // column until the viewport leaves a gutter to hang it in.
-  const headingCarriesBack = useMediaQuery(SM_UP);
+  // column until the viewport leaves a gutter to hang it in. Beside the dock
+  // it takes none: the inbox row this card was opened from is right there,
+  // and a gutter copy would hang over it (T-904).
+  const docked = useDockContext();
+  const headingCarriesBack = useMediaQuery(SM_UP) && !docked;
   const backFloats = useMediaQuery(XL_UP);
   // Where the details live (T-800): the column beside the timeline from
   // `lg` up, a sheet from the bottom edge under it. One `Sidebar` either way.
-  const wide = useMediaQuery(LG_UP);
+  // Asked of the box the page is in, which beside the dock is not the window
+  // (T-904).
+  const wide = useWidthQuery(LG_UP);
   const membership = members.data.find((m) => m.user.id === me.data.id);
   const isAdmin = membership?.role === "admin";
   const viewer = {
@@ -271,7 +277,9 @@ function IssueDetail() {
 
   return (
     <IssueActionsHost slug={slug} issue={issue.data} canMove={canMove}>
-      <div className="grid gap-6 lg:grid-cols-[1fr_240px]">
+      {/* The column is `wide`'s, not a breakpoint's: a class asking the window
+      would disagree with the details it is laid out for beside the dock. */}
+      <div className={cn("grid gap-6", wide && "grid-cols-[1fr_240px]")}>
         {/* Nothing in the trash is ever unread, so there is no position to
         advance while looking at one — the endpoint would 404. */}
         {!trashed && <MarkReadOnView slug={slug} number={issueNumber} />}

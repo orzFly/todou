@@ -205,7 +205,7 @@ describe("the attachment shell page (T-652)", () => {
     });
     const links = within(bar()).getAllByRole("link");
     expect(links.map((a) => a.getAttribute("href"))).toEqual([
-      "/projects",
+      "/",
       "/projects/website",
       "/projects/website/issues/12",
     ]);
@@ -268,7 +268,7 @@ describe("the attachment shell page (T-652)", () => {
     await screen.findByText(SENTENCE);
     const links = within(bar()).getAllByRole("link");
     expect(links.map((a) => a.getAttribute("href"))).toEqual([
-      "/projects",
+      "/",
       "/projects/website",
     ]);
     expect(within(bar()).getByText("draft.html")).toBeTruthy();
@@ -282,7 +282,7 @@ describe("the attachment shell page (T-652)", () => {
     );
     expect(
       screen.getByRole("link", { name: "All projects" }).getAttribute("href"),
-    ).toBe("/projects");
+    ).toBe("/");
     expect(frame()).toBeNull();
     expect(screen.queryByText(SENTENCE)).toBeNull();
   });

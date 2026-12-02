@@ -19,7 +19,7 @@ describe("the page for a card that is not there (T-800)", () => {
       .filter((a) => /^(Issues|All projects)$/.test(a.textContent ?? ""));
     expect(links.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
       ["Issues", "/projects/p"],
-      ["All projects", "/projects"],
+      ["All projects", "/"],
     ]);
   });
 });

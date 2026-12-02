@@ -206,13 +206,17 @@ describe("muted page (T-380)", () => {
         answer = resolve;
       }),
     );
-    renderWithProviders(<MutedPage />);
+    // At its own address: from home, the way back would be where it is.
+    renderWithProviders(<MutedPage />, testQueryClient(), {
+      initialEntry: "/inbox/muted",
+      mountAt: "/inbox/muted",
+    });
     const skeleton = await screen.findByTestId("page-skeleton");
     expect(skeleton.getAttribute("data-kind")).toBe("muted");
     expect(screen.queryByText(/Nothing is muted/)).toBeNull();
     await act(async () => answer(full));
     const back = await screen.findByRole("link", { name: "Inbox" });
-    expect(back.getAttribute("href")).toBe("/inbox");
+    expect(back.getAttribute("href")).toBe("/");
     // A way back is not where the reader already is (T-797).
     expect(back.getAttribute("aria-current")).toBeNull();
     expect(

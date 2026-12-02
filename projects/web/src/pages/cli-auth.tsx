@@ -597,9 +597,6 @@ export function CliAuthPage() {
   return parsed.kind === "code" ? (
     <CodeFlow code={parsed.code} />
   ) : (
-    <LoopbackFlow
-      request={parsed}
-      onCancel={() => navigate({ to: "/projects" })}
-    />
+    <LoopbackFlow request={parsed} onCancel={() => navigate({ to: "/" })} />
   );
 }

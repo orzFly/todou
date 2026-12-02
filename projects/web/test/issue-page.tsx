@@ -8,7 +8,7 @@ import {
 } from "@tanstack/react-router";
 import { render } from "@testing-library/react";
 import type { TimelineItem, UserRef } from "@todou/shared";
-import { Suspense } from "react";
+import { type ReactNode, Suspense } from "react";
 import { vi } from "vitest";
 import { IssueDetailPage } from "../src/pages/issue-detail.tsx";
 import { IssueRouteError } from "../src/pages/issue-route-error.tsx";
@@ -143,7 +143,16 @@ function stubPage(card: PageCard) {
   }) as unknown as typeof fetch);
 }
 
-export function renderIssuePage(width: number, card: PageCard = {}) {
+export function renderIssuePage(
+  width: number,
+  card: PageCard = {},
+  {
+    wrap = (page) => page,
+  }: {
+    /** Providers around the page, as the shell puts them around `<main>`. */
+    wrap?: (page: ReactNode) => ReactNode;
+  } = {},
+) {
   happyDom.happyDOM.setViewport({ width });
   stubPage(card);
   const client = testQueryClient();
@@ -174,7 +183,7 @@ export function renderIssuePage(width: number, card: PageCard = {}) {
   });
   return render(
     <QueryClientProvider client={client}>
-      <RouterProvider router={router} />
+      {wrap(<RouterProvider router={router} />)}
     </QueryClientProvider>,
   );
 }

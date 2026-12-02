@@ -54,6 +54,7 @@ import {
 } from "../src/api/references.ts";
 import { userQuery, userSearchSchema } from "../src/api/users.ts";
 import type * as CalendarSectionModule from "../src/components/activity-calendar/activity-calendar-section.tsx";
+import { InboxPanel as InboxPage } from "../src/components/inbox/inbox-panel.tsx";
 import * as returnContext from "../src/components/shared/return-context.tsx";
 import { ReturnViewProvider } from "../src/components/shared/return-context.tsx";
 import {
@@ -68,7 +69,6 @@ import {
 } from "../src/lib/return-view-history.ts";
 import { ShellHeaderContext } from "../src/lib/shell-header.ts";
 import { BoardPage } from "../src/pages/board.tsx";
-import { InboxPage } from "../src/pages/inbox.tsx";
 import { ProjectIssueListPage } from "../src/pages/issue-list.tsx";
 import { router as appRouter } from "../src/router.tsx";
 import { layOutCards } from "./board-layout.ts";
@@ -1988,7 +1988,7 @@ const INBOX: InboxPageData = {
 
 function mountInbox({
   pending,
-  path = "/inbox",
+  path = "/",
 }: {
   pending?: ReturnView;
   path?: string;
@@ -2003,7 +2003,7 @@ function mountInbox({
   const rootRoute = returnRoot(account(VIEWER));
   const inboxRoute = createRoute({
     getParentRoute: () => rootRoute,
-    path: "/inbox",
+    path: "/",
     component: InboxPage,
   });
   const issueRoute = createRoute({
@@ -2037,7 +2037,7 @@ describe("the inbox tab carried by its URL", () => {
   it("restores the position on the tab named by the return URL", async () => {
     const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
     const view = mountInbox({
-      path: "/inbox?tab=specs",
+      path: "/?tab=specs",
       pending: snapshot({
         target: { kind: "inbox" },
         tab: "specs",
@@ -2064,7 +2064,7 @@ describe("the inbox tab carried by its URL", () => {
   it("stays on the tab the reader picked when the rows refresh underneath", async () => {
     const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
     const view = mountInbox({
-      path: "/inbox?tab=specs",
+      path: "/?tab=specs",
       pending: snapshot({
         target: { kind: "inbox" },
         tab: "specs",
@@ -2108,7 +2108,7 @@ describe("the inbox tab carried by its URL", () => {
       tab: "specs",
       scroll: [region({ region: "window", y: 320 })],
     });
-    const view = mountInbox({ path: "/inbox?tab=specs", pending });
+    const view = mountInbox({ path: "/?tab=specs", pending });
     await view.findByText("a spec");
     await settle();
     expect(entryOf(view.router).pending).toEqual({
@@ -2129,7 +2129,7 @@ describe("the inbox tab carried by its URL", () => {
 
   it("keeps the URL authoritative when history state remembers another tab", async () => {
     const view = mountInbox({
-      path: "/inbox?tab=comments",
+      path: "/?tab=comments",
       pending: snapshot({ target: { kind: "inbox" }, tab: "specs" }),
     });
     await settle(200);
@@ -2142,7 +2142,7 @@ describe("the inbox tab carried by its URL", () => {
     // happy-dom incorrectly truncates forward entries on replaceState.
     // The memory history here preserves the browser contract while the real
     // ReturnViewProvider still samples and rewrites the entries.
-    const view = mountInbox({ path: "/inbox?tab=specs" });
+    const view = mountInbox({ path: "/?tab=specs" });
     await settle(200);
     expect(selectedTab(view)).toBe("Specs");
     fireEvent.click(view.getByRole("button", { name: "Comments" }));

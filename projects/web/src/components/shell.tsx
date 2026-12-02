@@ -32,7 +32,14 @@ import {
   useParams,
 } from "@tanstack/react-router";
 import { can, type Me, type Project } from "@todou/shared";
-import { Fragment, type ReactNode, Suspense, useMemo, useRef } from "react";
+import {
+  Fragment,
+  type ReactNode,
+  Suspense,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   api,
   authModeQuery,
@@ -41,6 +48,7 @@ import {
 } from "@/api/queries.ts";
 import { useUserEvents } from "@/api/useUserEvents.ts";
 import { VersionFooter } from "@/components/footer.tsx";
+import { Dock } from "@/components/home/dock.tsx";
 import { InboxButton } from "@/components/inbox-button.tsx";
 import { PagePending } from "@/components/page-skeleton.tsx";
 import { NewIssueButton, ProjectNav } from "@/components/project-nav.tsx";
@@ -58,6 +66,8 @@ import { UnsavedChangesGuard } from "@/components/shared/unsaved-guard.tsx";
 import { displayNameOf, UserChip } from "@/components/shared/user-chip.tsx";
 import { SpecReviewSessionProvider } from "@/components/spec/spec-review-session-provider.tsx";
 import { MD_UP, SM_UP } from "@/lib/breakpoints.ts";
+import { ContentWidthProvider, DockContext } from "@/lib/content-width.tsx";
+import { useDocked } from "@/lib/dock-history.ts";
 import { ShellHeaderContext } from "@/lib/shell-header.ts";
 import { useProjectRefs } from "@/lib/use-project-refs.ts";
 
@@ -106,6 +116,11 @@ export function AppShell({
   const chromeless = useMatches({
     select: (matches) => matches.some((m) => m.staticData.chromeless),
   });
+  // Home's dock (T-904): the places and the inbox beside `<main>`, on home
+  // and on the cards opened from it. Not while the server cannot even say
+  // who is asking: there would be nothing for it to show, ever.
+  const docked = useDocked() && !accountUnavailable;
+  const [main, setMain] = useState<HTMLElement | null>(null);
 
   // Which back control this route asks the nav for, from the deepest match
   // that names one (T-461). A primitive, so `select` can compare it and the
@@ -230,8 +245,8 @@ export function AppShell({
                     >
                       <div className="flex min-w-0 shrink-[1000] items-center gap-2 self-center overflow-x-clip">
                         <Link
-                          to="/projects"
-                          // Only the projects page itself: elsewhere this is the
+                          to="/"
+                          // Only home itself: elsewhere this is the
                           // first step of a breadcrumb, and the tabs say where
                           // the reader is.
                           activeOptions={{ exact: true, includeSearch: false }}
@@ -338,26 +353,59 @@ export function AppShell({
             page waiting on a cold `useSuspenseQuery` used to take the whole
             shell down with it (T-265). Pages draw further boundaries inside
             this one. Component identity across a card switch comes from keys
-            (`issue-detail.tsx`, T-324). */}
-                <main
+            (`issue-detail.tsx`, T-324).
+
+            Beside the dock the page is the column the dock leaves, full to
+            the window's edge rather than centred (T-904). The two wrappers
+            are boxes of their own only then: the page and everything around
+            it keep their place in the tree either way, so crossing the dock's
+            breakpoint lays the page out again without mounting it again. */}
+                <div
                   className={cn(
-                    "px-4 pt-6",
-                    fillsViewport
-                      ? "flex min-h-0 flex-1 flex-col pb-4"
-                      : "mx-auto max-w-6xl pb-6",
+                    docked ? "grid grid-cols-[auto_minmax(0,1fr)]" : "contents",
                   )}
                 >
-                  {/* One wait for the whole page (T-877): the route's skeleton
-                  gives way to the page's own and that to its sections', each
-                  carrying on the wait rather than fading in from nothing
-                  again. An overlay the page opens takes a provider of its
-                  own: under this one, its skeleton would skip the wait
-                  whenever the page still showed one of its own. */}
-                  <DelayedSkeletonProvider>
-                    <Suspense fallback={<PagePending />}>{children}</Suspense>
-                  </DelayedSkeletonProvider>
-                </main>
-                {!fillsViewport && <VersionFooter />}
+                  {/* Outside `<main>`'s boundary, so a page arriving beside it
+                  waits on its own skeleton and leaves the inbox standing. */}
+                  {docked ? <Dock ready={me !== undefined} /> : null}
+                  {/* As tall as the dock at least, so the footer stays at the
+                  window's foot under an empty home. */}
+                  <div
+                    className={cn(
+                      docked ? "flex min-w-0 flex-col" : "contents",
+                    )}
+                  >
+                    <main
+                      ref={setMain}
+                      className={cn(
+                        "px-4 pt-6",
+                        fillsViewport
+                          ? "flex min-h-0 flex-1 flex-col pb-4"
+                          : docked
+                            ? "flex-1 pb-6"
+                            : "mx-auto max-w-6xl pb-6",
+                      )}
+                    >
+                      <DockContext.Provider value={docked}>
+                        <ContentWidthProvider target={main} enabled={docked}>
+                          {/* One wait for the whole page (T-877): the route's
+                          skeleton gives way to the page's own and that to its
+                          sections', each carrying on the wait rather than
+                          fading in from nothing again. An overlay the page
+                          opens takes a provider of its own: under this one,
+                          its skeleton would skip the wait whenever the page
+                          still showed one of its own. */}
+                          <DelayedSkeletonProvider>
+                            <Suspense fallback={<PagePending />}>
+                              {children}
+                            </Suspense>
+                          </DelayedSkeletonProvider>
+                        </ContentWidthProvider>
+                      </DockContext.Provider>
+                    </main>
+                    {!fillsViewport && <VersionFooter />}
+                  </div>
+                </div>
               </div>
             )}
           </ReturnViewProvider>

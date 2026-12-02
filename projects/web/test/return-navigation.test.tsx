@@ -796,12 +796,25 @@ describe("the spec page's own moves", () => {
   });
 });
 
+/**
+ * Home on a window too narrow for its dock (T-904), where the inbox is the
+ * page and a card opened from it is the plain card page with its way back.
+ * Beside the dock there is no way back to take: the inbox is still there.
+ */
 describe("the inbox", () => {
   const TABS = ["All", "Mentions", "Comments", "Specs", "Questions"] as const;
+  const setWidth = (width: number) =>
+    (
+      window as unknown as {
+        happyDOM: { setViewport: (viewport: { width: number }) => void };
+      }
+    ).happyDOM.setViewport({ width });
+  beforeEach(() => setWidth(800));
+  afterEach(() => setWidth(1024));
 
   for (const tab of TABS) {
     it(`comes back to the ${tab} tab through its URL`, async () => {
-      await startAt("/inbox");
+      await startAt("/");
       mount();
 
       fireEvent.click(await screen.findByRole("button", { name: tab }));
@@ -811,10 +824,10 @@ describe("the inbox", () => {
 
       const back = await backLinkOn(DIG.title);
       expect(back.getAttribute("aria-label")).toBe("Back to Inbox");
-      expect(back.getAttribute("href")).toBe(`/inbox${search}`);
+      expect(back.getAttribute("href")).toBe(`/${search}`);
       fireEvent.click(back);
 
-      await landedOn("/inbox");
+      await landedOn("/");
       await waitFor(() =>
         expect(
           screen
@@ -830,7 +843,7 @@ describe("the inbox", () => {
   it.each(["mentions", "comments", "specs", "questions", "all", "bogus"])(
     "validates a direct tab=%s URL on the real route without rewriting it",
     async (tab) => {
-      await startAt(`/inbox?tab=${tab}`);
+      await startAt(`/?tab=${tab}`);
       mount();
       const selected =
         tab === "bogus" ? "All" : tab[0]?.toUpperCase() + tab.slice(1);
@@ -843,11 +856,12 @@ describe("the inbox", () => {
       );
       expect(window.location.search).toBe(`?tab=${tab}`);
       const match = router.state.matches.at(-1);
-      expect(match?.routeId).toBe("/authed/inbox");
+      expect(match?.routeId).toBe("/authed/");
       // TanStack retains raw search on matches; exercise the registered
       // validator itself as well as the page reached through that route.
-      const validate = router.routesById["/authed/inbox"].options
-        .validateSearch as (search: Record<string, unknown>) => unknown;
+      const validate = router.routesById["/authed/"].options.validateSearch as (
+        search: Record<string, unknown>,
+      ) => unknown;
       expect(validate({ tab })).toEqual(
         tab === "all" || tab === "bogus" ? {} : { tab },
       );
@@ -856,7 +870,7 @@ describe("the inbox", () => {
   );
 
   it("follows browser Back between reason tabs", async () => {
-    await startAt("/inbox?tab=mentions");
+    await startAt("/?tab=mentions");
     mount();
     fireEvent.click(await screen.findByRole("button", { name: "Comments" }));
     await waitFor(() => {
@@ -911,12 +925,12 @@ describe("a user page", () => {
 describe("a card opened with no origin at all", () => {
   /**
    * The entry behind this one is what tells a real fallback apart from a
-   * `history.back()`: stepping back would land on /projects. The index is
+   * `history.back()`: stepping back would land on the muted page. The index is
    * asserted too — going back cannot add an entry, and following the link
    * must.
    */
   it("offers the project's default list, with an unrelated entry behind it", async () => {
-    await startAt("/projects");
+    await startAt("/inbox/muted");
     mount();
     await pushTo("/projects/demo/issues/11");
 
@@ -975,7 +989,7 @@ describe("a chain of cards", () => {
   });
 
   it("gives card B its own project's list when card A had no origin", async () => {
-    await startAt("/projects");
+    await startAt("/inbox/muted");
     mount();
     await pushTo("/projects/demo/issues/11");
     await backLinkOn(DIG.title);

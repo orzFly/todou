@@ -5,9 +5,9 @@ import {
   inboxAttentionDiffers,
   inboxInvalidations,
 } from "../src/api/useUserEvents.ts";
+import { matchesTab } from "../src/components/inbox/inbox-panel.tsx";
 import { IssueRow } from "../src/components/issue/issue-row.tsx";
 import { BoardCardContent } from "../src/pages/board.tsx";
-import { matchesTab } from "../src/pages/inbox.tsx";
 import { renderWithProviders } from "./render.tsx";
 
 function item(reviewStatus: SpecReviewStatus): InboxItem {

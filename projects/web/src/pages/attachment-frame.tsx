@@ -209,7 +209,7 @@ function FramedFile({
           className="flex min-w-0 flex-1 items-center gap-2 max-sm:basis-full"
         >
           <Link
-            to="/projects"
+            to="/"
             activeOptions={NOT_CURRENT}
             className={cn(
               CRUMB,
@@ -296,7 +296,7 @@ function MissingFile() {
         title="This file does not exist, or you do not have access to it"
         action={
           <Button asChild size="sm">
-            <Link to="/projects">All projects</Link>
+            <Link to="/">All projects</Link>
           </Button>
         }
       />

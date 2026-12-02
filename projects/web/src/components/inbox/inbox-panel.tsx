@@ -19,10 +19,17 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import type { InboxItem, Status, Watcher } from "@todou/shared";
 import { CheckCheckIcon, InboxIcon } from "lucide-react";
-import { memo, useCallback, useMemo, useRef } from "react";
+import {
+  memo,
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { groupInboxItems, type InboxGroup, inboxQuery } from "@/api/inbox.ts";
 import { useIssueStatusMutation } from "@/api/issues.ts";
-import { mutesQuery } from "@/api/mutes.ts";
 import {
   projectWatchersQuery,
   statusesQuery,
@@ -40,7 +47,7 @@ import {
   useMarkAllRead,
 } from "@/components/issue/mark-all-read-button.tsx";
 import { StatusMenu } from "@/components/issue/status-menu.tsx";
-import { PageSkeleton } from "@/components/page-skeleton.tsx";
+import { InboxSkeleton } from "@/components/page-skeleton.tsx";
 import { GroupCount } from "@/components/shared/group-count.tsx";
 import { GroupHeader } from "@/components/shared/group-header.tsx";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
@@ -50,7 +57,12 @@ import {
   useRegisterReturnLane,
 } from "@/components/shared/return-context.tsx";
 import type { ProjectRefOption } from "@/lib/project-spellings.ts";
-import { INBOX_TABS, type InboxTab, WINDOW_REGION } from "@/lib/return-view.ts";
+import {
+  DOCK_INBOX_REGION,
+  INBOX_TABS,
+  type InboxTab,
+  WINDOW_REGION,
+} from "@/lib/return-view.ts";
 import { useShellHeader } from "@/lib/shell-header.ts";
 import { headerBottom } from "@/lib/use-header-height.ts";
 import { useProjectRefs } from "@/lib/use-project-refs.ts";
@@ -112,23 +124,134 @@ export function matchesTab(item: InboxItem, tab: InboxTab): boolean {
   }
 }
 
+/** The card open beside the inbox in the home page's dock (T-904). */
+export type DockCard = { slug: string; number: number };
+
+const isCard = (item: InboxItem, card: DockCard) =>
+  item.project.slug === card.slug && item.number === card.number;
+
+/** The row a card left behind once it was read: still there, read. */
+const asRead = (item: InboxItem): InboxItem => ({
+  ...item,
+  unread: false,
+  unread_comments: 0,
+  mentions_you: false,
+  unblocked: false,
+});
+
+type Held = {
+  item: InboxItem;
+  /** The row above it when it was last in the list; `null` at the top. */
+  after: number | null;
+  /** Where it stood, for when the row above it has gone too. */
+  index: number;
+  tab: InboxTab;
+};
+
+/**
+ * Keep the open card's row where it stood once reading it has taken it out
+ * of the inbox (T-904): the row goes when the server says it should, which
+ * is while the reader is looking at it, and every row under it would move
+ * up beneath their pointer. It stays, read, until another card is opened
+ * or the tab changes; going home leaves it, opening nothing in its place.
+ * A row that still has a reason to be here (a question, a spec) is in the
+ * list anyway and is drawn as the list has it.
+ */
+function useHeldRow(
+  items: InboxItem[] | undefined,
+  current: DockCard | null,
+  tab: InboxTab,
+): InboxItem[] | undefined {
+  const [held, setHeld] = useState<Held | null>(null);
+  let next = held;
+  if (
+    next !== null &&
+    (next.tab !== tab || (current !== null && !isCard(next.item, current)))
+  ) {
+    next = null;
+  }
+  if (items !== undefined && current !== null) {
+    const index = items.findIndex((item) => isCard(item, current));
+    const found = items[index];
+    if (found !== undefined) {
+      const after = index > 0 ? (items[index - 1]?.id ?? null) : null;
+      if (
+        next === null ||
+        next.item !== found ||
+        next.after !== after ||
+        next.index !== index
+      ) {
+        next = { item: found, after, index, tab };
+      }
+    }
+  }
+  // Adjusted during render, as the issue page resets its sheet for the next
+  // card: no frame shows the row anywhere but where it belongs.
+  if (next !== held) setHeld(next);
+  const kept = next?.item;
+  const read = useMemo(
+    () => (kept === undefined ? null : asRead(kept)),
+    [kept],
+  );
+  const after = next?.after ?? null;
+  const index = next?.index ?? 0;
+  const shown = useMemo(() => {
+    if (items === undefined || read === null) return items;
+    if (items.some((item) => item.id === read.id)) return items;
+    const above =
+      after === null ? -1 : items.findIndex((item) => item.id === after);
+    const at =
+      after === null
+        ? 0
+        : above === -1
+          ? Math.min(index, items.length)
+          : above + 1;
+    return [...items.slice(0, at), read, ...items.slice(at)];
+  }, [items, read, after, index]);
+  return shown;
+}
+
 /**
  * The cross-project inbox (T-97): everything that needs my attention,
  * grouped by project (design decision on the card), newest group first.
+ *
+ * On its own it is the home page on a narrow window, scrolled with the
+ * window. In the home page's dock (`dock`) it scrolls in its own column, and
+ * marks the row of the card open beside it (T-904).
  */
-export function InboxPage() {
+export function InboxPanel({
+  dock,
+  lead,
+}: {
+  dock?: {
+    /** The column the inbox scrolls in. */
+    scroller: RefObject<HTMLElement | null>;
+    current: DockCard | null;
+    /**
+     * Home's address says which tab is chosen, and beside a card, whose
+     * address says nothing about the inbox, the dock remembers it.
+     */
+    tab: InboxTab;
+  };
+  /** Ahead of the title on the bar: the narrow home's way to the places. */
+  lead?: ReactNode;
+} = {}) {
   const inbox = useQuery(inboxQuery);
-  const { data: mutes } = useQuery(mutesQuery);
-  const mutedCount =
-    (mutes?.issues.length ?? 0) + (mutes?.projects.length ?? 0);
   const items = inbox.data?.items;
   const projects = useMemo(() => items?.map((item) => item.project), [items]);
   const refs = useProjectRefs(projects);
   // The test harness mounts this page at its own route, so read non-strictly.
   const search = useSearch({ strict: false }) as Record<string, unknown>;
-  const tab = INBOX_TABS.find((key) => key === search.tab) ?? "all";
+  const tab =
+    dock?.tab ?? INBOX_TABS.find((key) => key === search.tab) ?? "all";
   const data = inbox.data;
   const hasContent = data !== undefined;
+  const current = dock?.current ?? null;
+  const filtered = useMemo(
+    () => data?.items.filter((item) => matchesTab(item, tab)),
+    [data, tab],
+  );
+  const shown = useHeldRow(filtered, current, tab);
   const { replace, notice } = useReadFailure(
     [inbox.isError ? inbox.error : null],
     hasContent,
@@ -144,17 +267,28 @@ export function InboxPage() {
   // cut by the server rather than paged.
   useRegisterReturnLane(null);
   const header = useShellHeader();
+  const scroller = dock?.scroller;
   // Opening a card from here is what takes its row out of the list — reading
   // it retires the unread reason — so the row a position was anchored to is
   // routinely gone by the time the reader returns. The candidates remembered
-  // after it are what carry the restore on this page (T-407).
-  useRegisterReturnArea({
-    region: WINDOW_REGION,
-    element: () => null,
-    rows: () => returnRows(rootRef.current),
-    inset: () => headerBottom(header.current),
-    axis: "y",
-  });
+  // after it are what carry the restore on this page (T-407). In the dock the
+  // inbox scrolls in a column of its own, and the window is the card's.
+  useRegisterReturnArea(
+    scroller === undefined
+      ? {
+          region: WINDOW_REGION,
+          element: () => null,
+          rows: () => returnRows(rootRef.current),
+          inset: () => headerBottom(header.current),
+          axis: "y",
+        }
+      : {
+          region: DOCK_INBOX_REGION,
+          element: () => scroller.current,
+          rows: () => returnRows(rootRef.current),
+          axis: "y",
+        },
+  );
   // The URL selects the tab. Keep it in the snapshot too so the detail page
   // can build its return link, including snapshots captured before T-397.
   // A failed read stays not ready so Retry can still restore the position.
@@ -169,6 +303,7 @@ export function InboxPage() {
   // and give way to a dropdown before the page can scroll sideways.
   const bar = (
     <Toolbar size="sm" aria-label="Inbox" className="-mx-1 min-h-11 py-1.5">
+      {lead}
       <ToolbarItem>
         <h1 className="me-2 font-heading text-title font-semibold">Inbox</h1>
       </ToolbarItem>
@@ -178,8 +313,11 @@ export function InboxPage() {
         onValueChange={(next) => {
           // Choosing a tab retires any pending position restore.
           cancelRestore();
+          // Home, where the tab is the address: beside a card it is the
+          // list that changes, and the card goes with it, as a mail
+          // client's reading pane empties for another folder (T-904).
           navigate({
-            to: ".",
+            to: "/",
             search: next === "all" ? {} : { tab: next as InboxTab },
           });
         }}
@@ -193,16 +331,6 @@ export function InboxPage() {
         ))}
       </SegmentedControl>
       <ToolbarSpacer />
-      <ToolbarButton asChild priority={1}>
-        <Link to="/inbox/muted">
-          Muted
-          {mutedCount > 0 && (
-            <span className="text-ui-xs text-muted-foreground tabular-nums">
-              {mutedCount}
-            </span>
-          )}
-        </Link>
-      </ToolbarButton>
       <ToolbarButton
         priority={1}
         labelCollapse="never"
@@ -232,10 +360,9 @@ export function InboxPage() {
       </div>
     );
   }
-  if (!hasContent) return <PageSkeleton kind="inbox" />;
+  if (!hasContent || shown === undefined) return <InboxSkeleton />;
 
-  const filtered = data.items.filter((item) => matchesTab(item, tab));
-  const groups = groupInboxItems(filtered);
+  const groups = groupInboxItems(shown);
   const emptyTab = EMPTY_TABS.find((each) => each.tab === tab);
 
   return (
@@ -265,7 +392,7 @@ export function InboxPage() {
             className="py-16"
             action={
               <Button variant="outline" size="sm" asChild>
-                <Link to="/inbox">Show all</Link>
+                <Link to="/">Show all</Link>
               </Button>
             }
           />
@@ -277,6 +404,7 @@ export function InboxPage() {
               key={group.project.slug}
               group={group}
               refs={refs}
+              current={current}
             />
           ))}
         </div>
@@ -294,9 +422,11 @@ export function InboxPage() {
 function InboxGroupSection({
   group,
   refs,
+  current,
 }: {
   group: InboxGroup;
   refs: Map<string, ProjectRefOption>;
+  current: DockCard | null;
 }) {
   const grid = useIssueListGrid();
   const slug = group.project.slug;
@@ -319,6 +449,9 @@ function InboxGroupSection({
           <Link
             to="/projects/$slug"
             params={{ slug: group.project.slug }}
+            // The project's own list only: beside the dock one of its cards
+            // is on screen, and it is the card's row that is current.
+            activeOptions={{ exact: true }}
             className="flex items-center gap-1.5 font-medium hover:underline"
           >
             <ProjectIcon
@@ -347,6 +480,7 @@ function InboxGroupSection({
           <InboxRow
             key={item.id}
             item={item}
+            current={current !== null && isCard(item, current)}
             statuses={statuses}
             watchers={watchers?.[String(item.number)]}
             onStatus={canTriage && statuses.length > 0 ? onStatus : undefined}
@@ -375,11 +509,13 @@ const NO_STATUSES: Status[] = [];
  */
 const InboxRow = memo(function InboxRow({
   item,
+  current,
   statuses,
   watchers,
   onStatus,
 }: {
   item: InboxItem;
+  current: boolean;
   statuses: readonly Status[];
   watchers?: readonly Watcher[];
   onStatus?: (issueNumber: number, status: Status) => void;
@@ -390,6 +526,7 @@ const InboxRow = memo(function InboxRow({
     <IssueRow
       slug={item.project.slug}
       issue={item}
+      current={current}
       specAwaitingReview={item.pending_spec_review}
       mentionsYou={item.mentions_you}
       unblocked={item.unblocked}

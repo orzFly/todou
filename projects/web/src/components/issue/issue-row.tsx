@@ -164,6 +164,7 @@ export function IssueRow({
   blocked = true,
   returnAnchor = true,
   select,
+  current = false,
 }: {
   slug: string;
   issue: IssueRowIssue;
@@ -197,6 +198,11 @@ export function IssueRow({
    * `extend` is a shift-click.
    */
   select?: { checked: boolean; onToggle: (extend: boolean) => void };
+  /**
+   * This card is the one open beside the list (T-904): the home page's inbox
+   * row whose card fills the column to its right.
+   */
+  current?: boolean;
 }) {
   const refPrefix = useRefPrefix(slug);
   const refLeads = useRefPlacement("list") === "before";
@@ -209,10 +215,13 @@ export function IssueRow({
       // remembered anchor would then name a different card — or none.
       data-return-id={returnAnchor ? String(issue.id) : undefined}
       data-sweep-key={select ? issue.number : undefined}
+      data-current={current ? "" : undefined}
       className={cn(
         ISSUE_LIST_ROW,
         "group/row relative grid grid-cols-subgrid items-center border-b @max-[30rem]/issue-rows:items-baseline px-3.5 py-2.5 transition-colors last:border-0 hover:bg-muted/50",
         select?.checked && "bg-primary/10 hover:bg-primary/10",
+        // The open item's look, as a table wears its current row.
+        current && "bg-accent text-accent-foreground state-cue hover:bg-accent",
       )}
     >
       {select && (
@@ -267,6 +276,7 @@ export function IssueRow({
           to="/projects/$slug/issues/$number"
           params={{ slug, number: String(issue.number) }}
           state={returnState}
+          aria-current={current ? "page" : undefined}
           className={cn(
             "min-w-0 truncate font-medium hover:underline @max-[30rem]/issue-rows:basis-full",
             untitledLine(issue),

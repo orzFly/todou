@@ -72,13 +72,20 @@ export function testQueryClient(): QueryClient {
 export function renderWithProviders(
   ui: ReactElement,
   client: QueryClient = testQueryClient(),
-  { initialEntry = "/" }: { initialEntry?: string } = {},
+  {
+    initialEntry = "/",
+    mountAt = "/",
+  }: {
+    initialEntry?: string;
+    /** Where `ui` is the page: home, or the muted page at its own address. */
+    mountAt?: "/" | "/inbox/muted";
+  } = {},
 ) {
   const rootRoute = createRootRoute();
   const indexRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/",
-    component: () => ui,
+    component: () => (mountAt === "/" ? ui : null),
   });
   const projectRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -99,6 +106,7 @@ export function renderWithProviders(
   const mutedRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/inbox/muted",
+    component: () => (mountAt === "/inbox/muted" ? ui : null),
   });
   const agentsSettingsRoute = createRoute({
     getParentRoute: () => rootRoute,

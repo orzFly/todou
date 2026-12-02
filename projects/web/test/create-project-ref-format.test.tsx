@@ -21,7 +21,7 @@ import {
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../src/api/queries.ts";
-import { ProjectsPage } from "../src/pages/projects.tsx";
+import { CreateProjectDialog } from "../src/components/create-project-dialog.tsx";
 import { testQueryClient } from "./render.tsx";
 
 const created: Project = {
@@ -32,7 +32,7 @@ const created: Project = {
   created_at: "2026-08-28T00:00:00.000Z",
 };
 
-/** Same shim as projects-order.test.tsx: ProjectsPage reads /authed/projects search. */
+/** Home on its own route id, which the dialog reads its `new` from (T-904). */
 function renderDialog() {
   const calls: ProjectCreateInput[] = [];
   const create = vi
@@ -50,10 +50,10 @@ function renderDialog() {
     getParentRoute: () => rootRoute,
     id: "authed",
   });
-  const projectsRoute = createRoute({
+  const homeRoute = createRoute({
     getParentRoute: () => authedRoute,
-    path: "/projects",
-    component: ProjectsPage,
+    path: "/",
+    component: CreateProjectDialog,
     validateSearch: (search): { new?: boolean } =>
       search.new === true || search.new === 1 || search.new === "1"
         ? { new: true }
@@ -65,9 +65,9 @@ function renderDialog() {
   });
   const router = createRouter({
     routeTree: rootRoute.addChildren([
-      authedRoute.addChildren([projectsRoute, projectRoute]),
+      authedRoute.addChildren([homeRoute, projectRoute]),
     ]),
-    history: createMemoryHistory({ initialEntries: ["/projects?new=1"] }),
+    history: createMemoryHistory({ initialEntries: ["/?new=1"] }),
   });
   const view = render(
     <QueryClientProvider client={client}>

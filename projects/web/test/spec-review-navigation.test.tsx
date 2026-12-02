@@ -899,7 +899,7 @@ const SOURCES = [
     url: "/projects/demo/search?q=review&in=issues,specs&status=1,2&label=10,11&assignee=9",
     back: "Back to Search",
   },
-  { name: "inbox", url: "/inbox?tab=specs", back: "Back to Inbox" },
+  { name: "inbox", url: "/?tab=specs", back: "Back to Inbox" },
   {
     name: "user",
     url: "/users/alice?role=author&state=all",

@@ -69,7 +69,7 @@ export function LoginPage() {
         // params like /cli-auth?port=…); a full navigation is fine here.
         window.location.assign(redirect);
       } else {
-        navigate({ to: "/projects" });
+        navigate({ to: "/" });
       }
     },
   });

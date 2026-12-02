@@ -1,7 +1,7 @@
 import type { InboxItem } from "@todou/shared";
 import { describe, expect, it } from "vitest";
 import { groupInboxItems } from "../src/api/inbox.ts";
-import { matchesTab } from "../src/pages/inbox.tsx";
+import { matchesTab } from "../src/components/inbox/inbox-panel.tsx";
 
 function makeItem(
   slug: string,

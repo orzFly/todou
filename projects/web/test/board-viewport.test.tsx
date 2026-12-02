@@ -140,7 +140,7 @@ const me: Me = {
  * the other.
  */
 describe("the shell's box follows the route", () => {
-  function renderShell(fillsViewport: boolean) {
+  function renderShell(fillsViewport: boolean, path = "/page") {
     const rootRoute = createRootRoute({ component: () => <Outlet /> });
     const authedRoute = createRoute({
       getParentRoute: () => rootRoute,
@@ -153,13 +153,14 @@ describe("the shell's box follows the route", () => {
     });
     const pageRoute = createRoute({
       getParentRoute: () => authedRoute,
-      path: "/",
+      // Not home, whose route is beside the dock (T-904).
+      path,
       staticData: fillsViewport ? { fillsViewport: true } : {},
       component: () => <div>page</div>,
     });
     const router = createRouter({
       routeTree: rootRoute.addChildren([authedRoute.addChildren([pageRoute])]),
-      history: createMemoryHistory({ initialEntries: ["/"] }),
+      history: createMemoryHistory({ initialEntries: [path] }),
     });
     return render(
       <QueryClientProvider client={testQueryClient()}>
@@ -181,5 +182,15 @@ describe("the shell's box follows the route", () => {
     await screen.findByText("page");
     const main = view.container.querySelector("main") as HTMLElement;
     expect(main.className).toContain("max-w-6xl");
+  });
+
+  it("runs home's column to the window's edge beside the dock (T-904)", async () => {
+    // Home's own route id: a pathless `authed` route and `/` under it.
+    const view = renderShell(false, "/");
+    await screen.findByText("page");
+    expect(view.container.querySelector("[data-dock]")).not.toBeNull();
+    const main = view.container.querySelector("main") as HTMLElement;
+    expect(main.className).not.toContain("max-w-6xl");
+    expect(main.className).not.toContain("mx-auto");
   });
 });

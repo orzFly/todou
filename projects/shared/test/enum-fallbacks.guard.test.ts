@@ -192,9 +192,9 @@ const DECLARED: Readonly<Record<string, string>> = {
     "Closed client result: selectHidable builds SkipReason/CrossedReason from local literals; timeline entries do not supply these reason strings.",
   "projects/web/src/pages/cli-auth.tsx :: switch target.kind #1":
     "Closed local AuthTarget: useTargetSelection constructs me/agent/new kind literals; server agent rows supply ids only, new login separately passes Login.safeParse.",
-  "projects/web/src/pages/inbox.tsx :: read TAB_LABELS[key] #1":
+  "projects/web/src/components/inbox/inbox-panel.tsx :: read TAB_LABELS[key] #1":
     "Closed local tabs: INBOX_TABS.find matches URL input or returns all; labels are indexed directly by INBOX_TABS.map, never by the raw search.tab.",
-  "projects/web/src/pages/inbox.tsx :: switch tab #1":
+  "projects/web/src/components/inbox/inbox-panel.tsx :: switch tab #1":
     "Closed local tabs: INBOX_TABS.find matches URL input or returns all; labels are indexed directly by INBOX_TABS.map, never by the raw search.tab.",
   'projects/web/src/pages/insights.tsx :: read { "1h": 1, "6h": 6, "12h": 12 }[grain] #1':
     "Parsed BurnQuery grain/local autoGrain: earlier grain===1d/1w branches handle calendar units; the remaining grain is locally resolved 1h/6h/12h.",
@@ -222,7 +222,7 @@ const DECLARED: Readonly<Record<string, string>> = {
     "Project-slug dictionary: projectSpellings builds refs keyed by slug and GrantAccessCard passes it to TargetRow. The actual consumers read refs[candidate]?.prefix ?? null and refs[slug]?.prefix ?? null for ProjectIcon; missing references fall back to null.",
   "projects/web/src/pages/grant-access.tsx :: mapping routerSearch #1":
     "Router query dictionary: parseGrantSearch reads fixed target/login/uid properties, normalizes targets and login, and retains only a positive integer uid. Targets are resolved separately by resolveGrantTarget; no enum label table is indexed by routerSearch.",
-  "projects/web/src/pages/inbox.tsx :: mapping search #1":
+  "projects/web/src/components/inbox/inbox-panel.tsx :: mapping search #1":
     "Router query dictionary: the fixed search.tab property is matched against local INBOX_TABS and falls back to all before tab dispatch or label selection. The search object itself is not an enum label mapping.",
   "projects/web/src/pages/login.tsx :: mapping search #1":
     "Router query dictionary: LoginPage reads fixed redirect/error/subject properties. safeRedirect accepts only same-site paths; error and subject are string-checked, and oidcErrorText has an explicit unknown-code default. The dictionary is not an enum label map.",
@@ -360,7 +360,9 @@ describe("repository enum fallback source guard", () => {
     // remark-frontmatter-table's separator table went with their files. Two
     // of each fewer because T-805 took the editor's code-context from
     // @orz/ui-codemirror, and its two node tables went with the file. The
-    // revision stays at the commit the census was measured on.
+    // inbox's three sites are counted where T-904 moved them, the inbox panel
+    // home and its dock both draw. The revision stays at the commit the census
+    // was measured on.
     expect(baseline.revision).toBe("5db8c5c");
     expect(baseline.sites).toHaveLength(153);
     expect(baseline.declared).toHaveLength(73);

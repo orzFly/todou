@@ -22,6 +22,8 @@ import {
   COMMENT_CARD_HEADER,
 } from "@/components/shared/comment-header-meta.tsx";
 import { GroupHeader } from "@/components/shared/group-header.tsx";
+import { LG_UP } from "@/lib/breakpoints.ts";
+import { useDockContext, useWidthQuery } from "@/lib/content-width.tsx";
 
 /** Which shape the shell draws in `<main>` while a route's data is in flight. */
 export type PageSkeletonKind =
@@ -31,8 +33,7 @@ export type PageSkeletonKind =
   | "board"
   | "insights"
   | "sections"
-  | "projects"
-  | "inbox"
+  | "home"
   | "muted"
   | "trash"
   | "new-issue"
@@ -98,10 +99,8 @@ export function PageSkeleton({
       return <InsightsSkeleton />;
     case "sections":
       return <SectionsSkeleton />;
-    case "projects":
-      return <ProjectsSkeleton />;
-    case "inbox":
-      return <InboxSkeleton />;
+    case "home":
+      return <HomeSkeleton />;
     case "muted":
       return <MutedSkeleton />;
     case "trash":
@@ -414,10 +413,13 @@ const SIDEBAR_FIELDS: SkeletonLine[] = [
 ];
 
 function DetailSkeleton() {
+  // The card page's own question, so the two put the details in the same
+  // place beside the dock as well as beside nothing (T-904).
+  const wide = useWidthQuery(LG_UP);
   return (
     <Waits>
       <div
-        className="grid gap-6 lg:grid-cols-[1fr_240px]"
+        className={cn("grid gap-6", wide && "grid-cols-[1fr_240px]")}
         data-testid="page-skeleton"
         data-kind="detail"
       >
@@ -429,11 +431,13 @@ function DetailSkeleton() {
             gone, it takes the gap with it. */}
           <div>
             <Skeleton className="h-7 w-3/4" />
-            <div className="mt-2 flex h-[25px] items-center gap-1 lg:hidden">
-              <Skeleton className="h-[22px] w-16" />
-              <Skeleton className="size-5 rounded-full" />
-              <Skeleton className="ms-auto size-6" />
-            </div>
+            {!wide && (
+              <div className="mt-2 flex h-[25px] items-center gap-1">
+                <Skeleton className="h-[22px] w-16" />
+                <Skeleton className="size-5 rounded-full" />
+                <Skeleton className="ms-auto size-6" />
+              </div>
+            )}
           </div>
           {/* The description wears a comment's frame and header, and the line
             under it is the page's own, so the first entry lands where the
@@ -443,14 +447,16 @@ function DetailSkeleton() {
           <TimelineSkeleton />
         </div>
         {/* Below `lg` the details are a sheet, not a column. */}
-        <div className="space-y-4 max-lg:hidden">
-          {SIDEBAR_FIELDS.map((field) => (
-            <div key={field.id} className="space-y-2">
-              <Skeleton className="h-3 w-16" />
-              <Skeleton className={cn("h-4", field.width)} />
-            </div>
-          ))}
-        </div>
+        {wide && (
+          <div className="space-y-4">
+            {SIDEBAR_FIELDS.map((field) => (
+              <div key={field.id} className="space-y-2">
+                <Skeleton className="h-3 w-16" />
+                <Skeleton className={cn("h-4", field.width)} />
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </Waits>
   );
@@ -646,6 +652,8 @@ const SPEC_DOC_LINES: SkeletonLine[] = [
 ];
 
 function SpecSkeleton() {
+  // The spec page's own question for its rail (T-904).
+  const rail = useWidthQuery(LG_UP);
   return (
     <Waits>
       <div className="space-y-4" data-testid="page-skeleton" data-kind="spec">
@@ -657,27 +665,35 @@ function SpecSkeleton() {
           81px with its border (measured 2026-11-30), and the rail and the
           document start under it. */}
         <div
-          className="relative -mx-2 border-b px-2 py-2 lg:py-1.5"
+          className={cn(
+            "relative -mx-2 border-b px-2",
+            rail ? "py-1.5" : "py-2",
+          )}
           data-testid="spec-skeleton-toolbar"
         >
-          <div className="hidden space-y-1 *:min-h-8 lg:block">
-            <SpecToolbarRows rows={SPEC_TOOLBAR_ROWS} />
-          </div>
-          <div className="lg:hidden">
-            <SpecToolbarRows rows={[SPEC_TOOLBAR_KEPT_ROW]} />
-            {/* The kept row's own bottom padding stands between it and these. */}
-            <div className="mt-2 space-y-1.5">
-              <SpecToolbarRows rows={SPEC_TOOLBAR_SCROLLED_ROWS} />
+          {rail ? (
+            <div className="space-y-1 *:min-h-8">
+              <SpecToolbarRows rows={SPEC_TOOLBAR_ROWS} />
             </div>
-          </div>
+          ) : (
+            <div>
+              <SpecToolbarRows rows={[SPEC_TOOLBAR_KEPT_ROW]} />
+              {/* The kept row's own bottom padding stands between it and these. */}
+              <div className="mt-2 space-y-1.5">
+                <SpecToolbarRows rows={SPEC_TOOLBAR_SCROLLED_ROWS} />
+              </div>
+            </div>
+          )}
         </div>
-        <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
-          <aside className="hidden lg:block">
-            <FileTreeSkeleton
-              rows={SPEC_RAIL_FILES}
-              rowTestId="spec-skeleton-rail-file"
-            />
-          </aside>
+        <div className={cn("grid gap-6", rail && "grid-cols-[260px_1fr]")}>
+          {rail && (
+            <aside>
+              <FileTreeSkeleton
+                rows={SPEC_RAIL_FILES}
+                rowTestId="spec-skeleton-rail-file"
+              />
+            </aside>
+          )}
           <div className="min-w-0 space-y-4">
             <Card className="block px-5 py-4" data-testid="spec-skeleton-doc">
               <Skeleton className="h-7 w-1/2" />
@@ -1005,47 +1021,6 @@ function SectionsSkeleton() {
   );
 }
 
-const PROJECT_CARDS = ["p1", "p2", "p3", "p4", "p5", "p6"];
-
-/**
- * The projects page: its title row over a grid of cards, in the grid's own
- * columns, so the cards land where the skeleton's did.
- */
-function ProjectsSkeleton() {
-  return (
-    <Waits>
-      <div
-        className="space-y-6"
-        data-testid="page-skeleton"
-        data-kind="projects"
-      >
-        <div className="flex items-center justify-between">
-          <Skeleton className="h-7 w-28" />
-          <Skeleton className="h-7 w-28" />
-        </div>
-        <ModuleGrid className="auto-rows-fr p-0! sm:grid-cols-2 lg:grid-cols-3">
-          {PROJECT_CARDS.map((id) => (
-            <div
-              key={id}
-              data-testid="projects-skeleton-card"
-              className="space-y-3 rounded-surface border p-3"
-            >
-              <Skeleton className="h-4 w-2/5" />
-              <div className="flex gap-3">
-                <Skeleton className="size-10 shrink-0" />
-                <div className="flex-1 space-y-2">
-                  <Skeleton className="h-4 w-full" />
-                  <Skeleton className="h-4 w-3/5" />
-                </div>
-              </div>
-            </div>
-          ))}
-        </ModuleGrid>
-      </div>
-    </Waits>
-  );
-}
-
 /**
  * A page title with its back link or its bar, as the inbox, the muted page
  * and the trash all start (T-797).
@@ -1073,14 +1048,37 @@ const INBOX_ROWS: SkeletonLine[] = [
 ];
 
 /**
+ * Home (T-904). Beside the dock the page is the empty column the dock leaves,
+ * and the dock draws its own wait; on a narrow window it is the inbox.
+ */
+function HomeSkeleton() {
+  const docked = useDockContext();
+  if (docked) {
+    return (
+      <Waits>
+        <div data-testid="page-skeleton" data-kind="home" />
+      </Waits>
+    );
+  }
+  return <InboxSkeleton page />;
+}
+
+/**
  * The inbox: its bar, then one project's group of one-line rows. The bar is
  * a toolbar pane like the list's, so on a touch screen it is the pane's touch
  * height too (`ToolbarSkeleton`).
+ *
+ * The inbox's own wait wherever it stands, and home's while the page itself
+ * is on its way (`page`).
  */
-function InboxSkeleton() {
+export function InboxSkeleton({ page = false }: { page?: boolean }) {
   return (
     <Waits>
-      <div className="space-y-4" data-testid="page-skeleton" data-kind="inbox">
+      <div
+        className="space-y-4"
+        data-testid={page ? "page-skeleton" : "inbox-skeleton"}
+        data-kind={page ? "home" : undefined}
+      >
         <TitleRowSkeleton className="touch:h-touch">
           <Skeleton className="h-control-sm w-80 min-w-0 max-w-[50%] shrink" />
           <Skeleton className="ml-auto h-control-sm w-40 min-w-0 shrink" />

@@ -582,15 +582,15 @@
       "guarded": false
     },
     {
-      "id": "projects/web/src/pages/inbox.tsx :: mapping TAB_LABELS #1",
+      "id": "projects/web/src/components/inbox/inbox-panel.tsx :: mapping TAB_LABELS #1",
       "guarded": true
     },
     {
-      "id": "projects/web/src/pages/inbox.tsx :: read TAB_LABELS[key] #1",
+      "id": "projects/web/src/components/inbox/inbox-panel.tsx :: read TAB_LABELS[key] #1",
       "guarded": false
     },
     {
-      "id": "projects/web/src/pages/inbox.tsx :: switch tab #1",
+      "id": "projects/web/src/components/inbox/inbox-panel.tsx :: switch tab #1",
       "guarded": false
     },
     {
@@ -684,8 +684,8 @@
     "projects/web/src/lib/slash-commands.ts :: read CROSSED_SUMMARY[reason] #1",
     "projects/web/src/lib/slash-commands.ts :: read SKIP_REASON_LABEL[entry.reason] #1",
     "projects/web/src/pages/cli-auth.tsx :: switch target.kind #1",
-    "projects/web/src/pages/inbox.tsx :: read TAB_LABELS[key] #1",
-    "projects/web/src/pages/inbox.tsx :: switch tab #1",
+    "projects/web/src/components/inbox/inbox-panel.tsx :: read TAB_LABELS[key] #1",
+    "projects/web/src/components/inbox/inbox-panel.tsx :: switch tab #1",
     "projects/web/src/pages/insights.tsx :: read { \"1h\": 1, \"6h\": 6, \"12h\": 12 }[grain] #1",
     "projects/web/src/pages/insights.tsx :: read GRAIN_LABELS[grain] #1"
   ]

@@ -85,7 +85,7 @@ export function ProjectRouteError({ error }: { error: Error }) {
       title="This project does not exist, or you do not have access to it"
       action={
         <Button asChild size="sm">
-          <Link to="/projects">All projects</Link>
+          <Link to="/">All projects</Link>
         </Button>
       }
     />

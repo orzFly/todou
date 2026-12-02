@@ -51,7 +51,7 @@ import {
 import { BoardPage } from "@/pages/board.tsx";
 import { CliAuthPage } from "@/pages/cli-auth.tsx";
 import { GrantAccessPage } from "@/pages/grant-access.tsx";
-import { InboxPage } from "@/pages/inbox.tsx";
+import { HomePage } from "@/pages/home.tsx";
 import { IssueDetailPage } from "@/pages/issue-detail.tsx";
 import { IssueListPage } from "@/pages/issue-list.tsx";
 import { IssueRouteError, SpecRouteError } from "@/pages/issue-route-error.tsx";
@@ -72,7 +72,6 @@ import {
   ProjectSettingsLayout,
   ProjectStatusesSettingsPage,
 } from "@/pages/project-settings.tsx";
-import { ProjectsPage } from "@/pages/projects.tsx";
 import { SearchPage } from "@/pages/search.tsx";
 import { TokensSettingsPage } from "@/pages/tokens-settings.tsx";
 import { UserProfilePage } from "@/pages/user-profile.tsx";
@@ -276,22 +275,40 @@ function AuthedLayout() {
   );
 }
 
+/** `?new=1`, from the switcher's and the left column's New project. */
+const newSearch = (search: Record<string, unknown>): { new?: boolean } =>
+  search.new === true || search.new === 1 || search.new === "1"
+    ? { new: true }
+    : {};
+
+/** The inbox's tab; All is the default and stays out of the address. */
+const tabSearch = (search: Record<string, unknown>): { tab?: InboxTab } => {
+  const tab = INBOX_TABS.find((key) => key === search.tab);
+  return tab && tab !== "all" ? { tab } : {};
+};
+
+// Home is the inbox beside the places and the projects, and a card opened
+// from it opens beside them (T-904).
 const indexRoute = createRoute({
   getParentRoute: () => authedRoute,
   path: "/",
-  component: () => <Navigate to="/projects" />,
+  component: HomePage,
+  validateSearch: (search): { tab?: InboxTab; new?: boolean } => ({
+    ...tabSearch(search),
+    ...newSearch(search),
+  }),
+  staticData: { pageSkeleton: "home" },
 });
 
+// The two pages home replaced. Their old links land on it, with what they
+// asked for, and Back does not return to an address that only redirects.
 const projectsRoute = createRoute({
   getParentRoute: () => authedRoute,
   path: "/projects",
-  component: ProjectsPage,
-  // ?new=1 (from the switcher footer) opens the create-project dialog.
-  validateSearch: (search): { new?: boolean } =>
-    search.new === true || search.new === 1 || search.new === "1"
-      ? { new: true }
-      : {},
-  staticData: { pageSkeleton: "projects" },
+  validateSearch: newSearch,
+  beforeLoad: ({ search }) => {
+    throw redirect({ to: "/", search, replace: true });
+  },
 });
 
 const projectRoute = createRoute({
@@ -497,11 +514,9 @@ const projectInsightsSettingsRoute = createRoute({
 const inboxRoute = createRoute({
   getParentRoute: () => authedRoute,
   path: "/inbox",
-  component: InboxPage,
-  staticData: { pageSkeleton: "inbox" },
-  validateSearch: (search): { tab?: InboxTab } => {
-    const tab = INBOX_TABS.find((key) => key === search.tab);
-    return tab && tab !== "all" ? { tab } : {};
+  validateSearch: tabSearch,
+  beforeLoad: ({ search }) => {
+    throw redirect({ to: "/", search, replace: true });
   },
 });
 

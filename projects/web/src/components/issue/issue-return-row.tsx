@@ -14,6 +14,7 @@ import {
   IssueReturnLink,
 } from "@/components/shared/return-link.tsx";
 import { SM_UP, XL_UP } from "@/lib/breakpoints.ts";
+import { useDockContext } from "@/lib/content-width.tsx";
 import { useHeaderHeight } from "@/lib/use-header-height.ts";
 
 /**
@@ -59,7 +60,10 @@ export function IssueReturnRow({
   controls?: ReactNode;
 }) {
   const headerHeight = useHeaderHeight();
-  const carriesBack = useMediaQuery(SM_UP);
+  // Beside the dock the heading carries no back control, so neither does its
+  // mirror (T-904).
+  const docked = useDockContext();
+  const carriesBack = useMediaQuery(SM_UP) && !docked;
   // The mirror follows the heading it stands in for, gutter and all (T-476):
   // the copy hanging inside the bar while the original hung outside it made
   // the arrow jump sideways at the moment the two swapped over.

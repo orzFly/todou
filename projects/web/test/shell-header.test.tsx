@@ -93,8 +93,8 @@ async function renderShellAt(
   });
   const router = createRouter({
     routeTree: rootRoute.addChildren([
-      leaf("/projects"),
-      leaf("/inbox"),
+      leaf("/"),
+      leaf("/inbox/muted"),
       leaf("/settings/profile"),
       project.addChildren(
         ["/", "board", "settings", "settings/members", "issues/new"].map(
@@ -119,12 +119,12 @@ const header = (view: { container: HTMLElement }) =>
   view.container.querySelector("header") as HTMLElement;
 
 const ROUTES = [
-  "/projects",
+  "/",
   "/projects/p",
   "/projects/p/board?x=1",
   "/projects/p/settings/members",
   "/projects/p/issues/new",
-  "/inbox",
+  "/inbox/muted",
   "/settings/profile",
 ];
 
@@ -148,8 +148,8 @@ describe("the header marks one place (T-795)", () => {
     }
   }
 
-  it("marks the brand link on the projects page, which has no tabs", async () => {
-    const view = await renderShellAt("/projects");
+  it("marks the brand link on home, which has no tabs (T-904)", async () => {
+    const view = await renderShellAt("/");
     const brand = await within(header(view)).findByRole("link", {
       name: "todou",
     });
@@ -174,12 +174,12 @@ describe("the header marks one place (T-795)", () => {
     const brand = await within(header(view)).findByRole("link", {
       name: "todou",
     });
-    expect(brand.getAttribute("href")).toBe("/projects");
+    expect(brand.getAttribute("href")).toBe("/");
   });
 });
 
 async function openAccountMenu(mode = "single") {
-  const view = await renderShellAt("/projects", { mode });
+  const view = await renderShellAt("/", { mode });
   const trigger = await within(header(view)).findByText("Some User");
   fireEvent.pointerDown(trigger.closest("button") ?? trigger, {
     button: 0,

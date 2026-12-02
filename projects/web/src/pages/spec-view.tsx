@@ -121,6 +121,7 @@ import {
 import type { Target } from "@/components/timeline/comment-item.tsx";
 import { StatNumbers } from "@/components/timeline/spec-version-card.tsx";
 import { LG_UP, MD_UP, SM_UP, XL_UP } from "@/lib/breakpoints.ts";
+import { useDockContext, useWidthQuery } from "@/lib/content-width.tsx";
 import { toastFailure } from "@/lib/failure-toast.ts";
 import { useShellHeader } from "@/lib/shell-header.ts";
 import {
@@ -402,13 +403,18 @@ function SpecViewBody({
   // Below `sm` the header's nav carries the way back and this toolbar carries
   // none; from there the arrow travels with the identity, and past 1440px it
   // hangs in the gutter the centred column leaves (T-461).
-  const toolbarCarriesBack = useMediaQuery(SM_UP);
+  // Beside the dock it carries none: the inbox row the card was opened from
+  // is right there (T-904).
+  const docked = useDockContext();
+  const toolbarCarriesBack = useMediaQuery(SM_UP) && !docked;
   const backFloats = useMediaQuery(XL_UP);
-  // Where the file rail joins the layout, and the Files sheet goes.
-  const rail = useMediaQuery(LG_UP);
+  // Where the file rail joins the layout, and the Files sheet goes. Both this
+  // and the next are asked of the box the page is in, which beside the dock
+  // is not the window (T-904).
+  const rail = useWidthQuery(LG_UP);
   // Where the toolbar can keep two rows pinned without costing a third of the
   // screen (T-593, T-801).
-  const twoRows = useMediaQuery(MD_UP);
+  const twoRows = useWidthQuery(MD_UP);
   // Back and the ref are the same destination here, so they are one button —
   // but only while the ref leads. Placed after the title the two are not
   // adjacent, and one button reaching across would put the whole title inside
@@ -1328,7 +1334,7 @@ function SpecViewBody({
 
       {/* One skeleton behind both presentations: the rail stays put across a
           rendered↔source switch, only its contents change (T-192). */}
-      <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
+      <div className={cn("grid gap-6", rail && "grid-cols-[260px_1fr]")}>
         {rail && (
           // self-start, or the grid would stretch the rail to the row's
           // height and leave sticky nothing to travel through.
