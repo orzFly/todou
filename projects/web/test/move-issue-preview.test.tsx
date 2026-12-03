@@ -93,11 +93,17 @@ describe("move dialog · one step (T-798)", () => {
   it("previews under the field and names the project on the field and the button", async () => {
     vi.spyOn(api, "moveIssue").mockResolvedValue(preview());
     mount();
+    // Drawn as a Select field (T-918), its prompt muted until a pick.
+    const field = await screen.findByRole("button", {
+      name: "Project Pick a project",
+    });
+    expect(field.dataset.slot).toBe("select-button");
+    expect(field.hasAttribute("data-placeholder")).toBe(true);
     await pick("Destination");
     expect(await screen.findByText(/Next.*Todo/)).toBeTruthy();
-    expect(
-      screen.getByRole("button", { name: "Project Destination" }),
-    ).toBeTruthy();
+    const picked = screen.getByRole("button", { name: "Project Destination" });
+    expect(picked.dataset.slot).toBe("select-button");
+    expect(picked.hasAttribute("data-placeholder")).toBe(false);
     const confirm = screen.getByRole("button", { name: "Move to Destination" });
     await waitFor(() =>
       expect((confirm as HTMLButtonElement).disabled).toBe(false),

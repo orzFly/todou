@@ -10,10 +10,10 @@ import {
 import { FilterMenu } from "@orz/ui/components/filter-menu";
 import { Label } from "@orz/ui/components/label";
 import { LoadFailure } from "@orz/ui/components/load-failure";
+import { SelectButton } from "@orz/ui/components/select";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { can, type MoveIssueResult, type Project } from "@todou/shared";
-import { ChevronDownIcon } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { movePreviewQuery, useMoveIssueMutation } from "@/api/issues.ts";
 import { labelsQuery, projectsQuery } from "@/api/queries.ts";
@@ -177,22 +177,21 @@ export function MoveIssueDialog({
             }
             align="start"
           >
-            <Button
-              variant="outline"
+            <SelectButton
               aria-labelledby={`${fieldId}-label ${fieldId}-value`}
-              className="w-full justify-between"
+              placeholder={<span id={`${fieldId}-value`}>Pick a project</span>}
+              className="w-full"
             >
-              <span
-                id={`${fieldId}-value`}
-                className="flex min-w-0 items-center gap-1.5"
-              >
-                {target !== null && icon(target, targetPrefix)}
-                <span className="truncate">
-                  {target === null ? "Pick a project" : target.name}
+              {target !== null && (
+                <span
+                  id={`${fieldId}-value`}
+                  className="flex min-w-0 items-center gap-1.5"
+                >
+                  {icon(target, targetPrefix)}
+                  <span className="truncate">{target.name}</span>
                 </span>
-              </span>
-              <ChevronDownIcon className="text-muted-foreground" />
-            </Button>
+              )}
+            </SelectButton>
           </FilterMenu>
         </div>
 

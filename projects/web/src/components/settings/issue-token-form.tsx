@@ -1,8 +1,8 @@
 import { Button } from "@orz/ui/components/button";
 import { Input } from "@orz/ui/components/input";
 import { Label } from "@orz/ui/components/label";
+import { SelectButton } from "@orz/ui/components/select";
 import type { Agent, Me, TokenScope } from "@todou/shared";
-import { ChevronDownIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { ScopeChecklist } from "@/components/settings/scope-checklist.tsx";
 import {
@@ -86,21 +86,16 @@ export function IssueTokenForm({
                 if (user.id !== holders.me.id) setScopes([]);
               }}
               trigger={
-                <Button
-                  variant="outline"
+                <SelectButton
                   aria-labelledby={`${id}-for ${id}-for-value`}
-                  className="w-full justify-between sm:w-64"
+                  className="w-full sm:w-64"
                 >
                   {/* The name alone: the bot badge hangs below the avatar,
                       onto the button's bottom border. */}
                   <span id={`${id}-for-value`} className="min-w-0 truncate">
                     {displayNameOf(agent ?? holders.me)}
                   </span>
-                  <ChevronDownIcon
-                    data-icon="inline-end"
-                    className="text-muted-foreground"
-                  />
-                </Button>
+                </SelectButton>
               }
             />
           </div>

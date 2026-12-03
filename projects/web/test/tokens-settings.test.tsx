@@ -369,14 +369,15 @@ describe("personal tokens by holder (T-560)", () => {
     expect(options).toEqual(["@user", "@bot-one"]);
   });
 
-  it("draws Issue for as orz's outline button, named by its label and the pick (T-751)", async () => {
+  it("draws Issue for as orz's SelectButton, named by its label and the pick (T-751, T-918)", async () => {
     mountAt("/settings/tokens");
     const view = await page();
     const trigger = await view.findByRole("button", {
       name: "Issue for User",
     });
-    // Its data-slot is the menu's, popover-trigger; the variant is Button's.
-    expect(trigger.dataset.variant).toBe("outline");
+    // Drawn as the Expiration select beside it, not as a Button.
+    expect(trigger.dataset.slot).toBe("select-button");
+    expect(trigger.dataset.variant).toBeUndefined();
     // Inside the form: as a submit button, opening it would issue the token.
     expect(trigger.getAttribute("type")).toBe("button");
 
