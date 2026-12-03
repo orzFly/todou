@@ -56,10 +56,29 @@ export async function resolveActAs(
     }
   }
   if (!canActAs(holder, agent)) throw notMine();
-  if (agent.disabledAt) {
+  if (agent.disabledAt || (await ownerDisabled(db, holder, agent))) {
     throw new UnauthorizedError(`agent "${login}" is disabled`);
   }
   return agent;
+}
+
+/**
+ * Whether the agent's owner is disabled (T-909), which stops the agent as
+ * surely as disabling it would. Only an instance admin acting as somebody
+ * else's agent gets this far with a disabled owner: an owner acting as their
+ * own was refused at authentication already.
+ */
+export async function ownerDisabled(
+  db: Db,
+  holder: UserRow,
+  agent: UserRow,
+): Promise<boolean> {
+  if (agent.ownerId === null || agent.ownerId === holder.id) return false;
+  const rows = await db
+    .select({ disabledAt: users.disabledAt })
+    .from(users)
+    .where(eq(users.id, agent.ownerId));
+  return rows[0]?.disabledAt != null;
 }
 
 async function findByLogin(db: Db, login: string): Promise<UserRow | null> {

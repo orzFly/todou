@@ -53,6 +53,7 @@ export type OidcErrorCode =
   | "claim_missing"
   | "admission_denied"
   | "provision_denied"
+  | "account_disabled"
   | "provider_unavailable"
   | "session_changed"
   | "identity_taken"
@@ -606,7 +607,11 @@ export async function oidcCallback(
     if (cause instanceof ProvisionError) {
       // The subject is exactly what an admin needs for `todou-server user
       // bind-subject` — hand it to the person standing at the closed door.
-      return fail(cause.reason, subject);
+      // A disabled account is already bound, so there it would only mislead.
+      return fail(
+        cause.reason,
+        cause.reason === "provision_denied" ? subject : undefined,
+      );
     }
     throw cause;
   }

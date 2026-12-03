@@ -568,6 +568,26 @@ async function forwardSubjectOf(t: TestApp, userId: number) {
 const forwardMe = (t: TestApp, headers: Record<string, string>) =>
   t.app.request("/api/me", { headers }, fromPeer("127.0.0.1"));
 
+describe("forward mode disabled accounts (T-909)", () => {
+  it("403s a disabled account with the plain message", async () => {
+    const t = await freshForward();
+    try {
+      await seedUser(t, {
+        login: "parted",
+        subject: "parted",
+        disabledAt: new Date(),
+      });
+      const res = await forwardMe(t, { "Remote-User": "parted" });
+      expect(res.status).toBe(403);
+      expect((await json(res)).error.message).toBe(
+        'account "parted" is disabled',
+      );
+    } finally {
+      await t.cleanup();
+    }
+  });
+});
+
 describe("forward mode all-digit usernames", () => {
   it("suffixes the login so /users/<login> cannot shadow /users/<id>", async () => {
     const t = await freshForward();

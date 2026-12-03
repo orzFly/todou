@@ -356,6 +356,55 @@ describe("SSE streams follow their credential (T-624)", () => {
         .where(eq(users.id, root.user.id));
       expect(await endsWithin(feed, 2000)).toBe("ended");
     });
+
+    it("closes an instance admin's stream acting as an agent whose owner is disabled (T-909)", async () => {
+      const root = await addUserWithToken(t.ctx, "root-three", {
+        instanceAdmin: true,
+        scopes: ["agents:act"],
+      });
+      const owner = await addUserWithToken(t.ctx, "nell");
+      const bot = await addUserWithToken(t.ctx, "nell-bot", {
+        kind: "machine",
+        ownerId: owner.user.id,
+      });
+      await addMember(owner.user.id);
+      await addMember(bot.user.id);
+      const feed = await open("/api/events", {
+        ...root.headers,
+        [ACT_AS_HEADER]: "nell-bot",
+      });
+      await t.ctx.router
+        .system()
+        .update(users)
+        .set({ disabledAt: new Date() })
+        .where(eq(users.id, owner.user.id));
+      t.ctx.bus.publishCredentials(owner.user.id);
+      t.ctx.bus.publishCredentials(bot.user.id);
+      await comment("SECRET-AFTER-OWNER-DISABLE-ACTING");
+
+      expect(await feed.next()).toBeNull();
+    });
+  });
+
+  it("closes an agent's own stream when its owner is disabled (T-909)", async () => {
+    const owner = await addUserWithToken(t.ctx, "mona");
+    const bot = await addUserWithToken(t.ctx, "mona-bot", {
+      kind: "machine",
+      ownerId: owner.user.id,
+    });
+    await addMember(owner.user.id);
+    await addMember(bot.user.id);
+    const feed = await open("/api/events", bot.headers);
+    await t.ctx.router
+      .system()
+      .update(users)
+      .set({ disabledAt: new Date() })
+      .where(eq(users.id, owner.user.id));
+    t.ctx.bus.publishCredentials(owner.user.id);
+    t.ctx.bus.publishCredentials(bot.user.id);
+    await comment("SECRET-AFTER-OWNER-DISABLE");
+
+    expect(await feed.next()).toBeNull();
   });
 
   it("keeps a valid stream open across heartbeats", async () => {
