@@ -481,9 +481,11 @@ describe.each(["board", "list"] as const)(
         "/projects/p/issues/1#unanswered-questions",
       );
       expect(link.closest('[aria-hidden="true"]')).toBeNull();
-      const pill = within(link).getByTitle("2 unanswered question(s)");
-      expect(pill.textContent).toBe("2");
-      expect(pill.querySelector("svg")?.getAttribute("aria-hidden")).toBe(
+      // The link is the badge itself, orz's Badge drawn as an anchor (T-910).
+      expect(link.getAttribute("title")).toBe("2 unanswered question(s)");
+      expect(link.getAttribute("data-slot")).toBe("badge");
+      expect(link.textContent).toBe("2");
+      expect(link.querySelector("svg")?.getAttribute("aria-hidden")).toBe(
         "true",
       );
       expect(link.querySelectorAll('[aria-hidden="true"]')).toHaveLength(1);
