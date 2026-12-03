@@ -595,10 +595,12 @@ function TrashBanner({ slug, issue }: { slug: string; issue: Issue }) {
     // A grid on a phone, so the icon and the sentence share the first line
     // and Restore takes the next one at the right, where a wrapping flex row
     // stood the icon alone on a line and put Restore on the fourth. A card,
-    // as anything standing on the page's ground on its own is (T-883).
+    // as anything standing on the page's ground on its own is (T-883), and a
+    // neutral one: someone chose to delete it, and orz keeps an intent for
+    // what waits on the reader, failed or finished; red is the icon's (T-910).
     <Card
       size="sm"
-      className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2 border-destructive/30 bg-destructive/5 px-3 py-2 sm:flex sm:flex-row"
+      className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2 px-3 py-2 sm:flex sm:flex-row"
     >
       <Trash2Icon className="size-4 shrink-0 text-destructive" />
       <span>
