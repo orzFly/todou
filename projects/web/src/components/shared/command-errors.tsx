@@ -1,3 +1,4 @@
+import { FieldError } from "@orz/ui/components/field";
 import { useEffect, useRef, useState } from "react";
 
 export type BrokenCommand = { line: string; reason: string };
@@ -12,13 +13,9 @@ export function CommandErrors({ broken }: { broken: BrokenCommand[] }) {
   return (
     <>
       {broken.map((entry) => (
-        <p
-          key={entry.line}
-          role="alert"
-          className="rounded-md border border-destructive/40 px-3 py-1.5 text-sm text-destructive"
-        >
+        <FieldError key={entry.line} role="alert">
           <span className="font-mono">{entry.line}</span> — {entry.reason}
-        </p>
+        </FieldError>
       ))}
     </>
   );

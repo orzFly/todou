@@ -1,4 +1,5 @@
 import { cn } from "@orz/ui";
+import { Badge } from "@orz/ui/components/badge";
 import { Button } from "@orz/ui/components/button";
 import { formatTimestamp } from "@orz/ui/components/timestamp";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -71,12 +72,13 @@ export function SpecCommentAnchorCard({
           {lines} · v{anchor.version}
         </span>
         {resolvedAt !== null && (
-          <span
-            className="shrink-0 rounded-full border px-1.5 border-success/40 bg-success/10 text-[color-mix(in_oklab,var(--success),var(--foreground)_65%)]"
+          <Badge
+            intent="success"
+            className="shrink-0"
             title={formatTimestamp(resolvedAt)}
           >
             resolved
-          </span>
+          </Badge>
         )}
         <span className="ml-auto" />
         {resolvedAt === null && canResolve && (

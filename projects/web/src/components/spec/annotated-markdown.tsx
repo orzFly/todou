@@ -1,4 +1,5 @@
 import { cn } from "@orz/ui";
+import { Badge } from "@orz/ui/components/badge";
 import { Button } from "@orz/ui/components/button";
 import {
   Popover,
@@ -1117,6 +1118,12 @@ const AnnotationChip = memo(function AnnotationChip({
   resolving: boolean;
 }) {
   const draftCount = chip.items.filter((i) => i.kind === "draft").length;
+  // Warning is what still wants the reader; a block whose comments are all
+  // resolved has nothing left to ask, and orz gives an answered thing no
+  // colour (T-910). The reader's own drafts take the accent.
+  const settled = chip.items.every(
+    (i) => i.kind === "comment" && i.item.resolved !== null,
+  );
   const locate = (item: DisplayedAnnotation) => (
     <button
       type="button"
@@ -1129,19 +1136,24 @@ const AnnotationChip = memo(function AnnotationChip({
   );
   return (
     <Popover>
-      <PopoverTrigger
-        data-annotation-ui=""
-        className={`absolute right-0 inline-flex cursor-pointer items-center gap-1 rounded-full border px-1.5 py-0.5 text-xs shadow-raised ${
-          draftCount > 0
-            ? "border-primary/40 bg-primary/10 text-[color-mix(in_oklab,var(--primary),var(--foreground)_65%)]"
-            : "border-warning/40 bg-warning/10 text-[color-mix(in_oklab,var(--warning),var(--foreground)_65%)]"
-        }`}
-        style={{ top: chip.top }}
-        aria-label={`${chip.items.length} comment(s) on this block`}
+      <Badge
+        asChild
+        {...(draftCount > 0
+          ? { variant: "marker" as const }
+          : settled
+            ? { variant: "outline" as const }
+            : { intent: "warning" as const })}
       >
-        <MessageSquareTextIcon className="size-3.5" />
-        {chip.items.length}
-      </PopoverTrigger>
+        <PopoverTrigger
+          data-annotation-ui=""
+          className="absolute right-0 cursor-pointer shadow-raised"
+          style={{ top: chip.top }}
+          aria-label={`${chip.items.length} comment(s) on this block`}
+        >
+          <MessageSquareTextIcon />
+          {chip.items.length}
+        </PopoverTrigger>
+      </Badge>
       <PopoverContent
         side="left"
         align="start"

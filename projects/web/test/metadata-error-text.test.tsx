@@ -76,5 +76,10 @@ describe("the metadata editor's errors (T-865)", () => {
       "line 1: expected namespace/key on the left of =, got nope",
       "line 2: a`b is not a valid namespace",
     ]);
+    // Each line is orz's field error, not a box painted by hand (T-910).
+    expect(errors.map((p) => p.getAttribute("data-slot"))).toEqual([
+      "field-error",
+      "field-error",
+    ]);
   });
 });

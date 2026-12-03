@@ -41,19 +41,22 @@ describe("server enum fallbacks", () => {
     },
   );
 
+  // A verdict or a pending review in its intent, a withdrawn spec quiet
+  // (T-910).
   it.each([
-    ["unreviewed", "awaiting review", "warning"],
-    ["approved", "approved", "success"],
-    ["changes_requested", "changes requested", "destructive"],
-    ["withdrawn", "withdrawn · reworking", "outline"],
+    ["unreviewed", "awaiting review", "default", "warning"],
+    ["approved", "approved", "default", "success"],
+    ["changes_requested", "changes requested", "default", "danger"],
+    ["withdrawn", "withdrawn · reworking", "outline", null],
   ] as const)(
     "draws known status %s as its own orz badge",
-    (status, label, variant) => {
+    (status, label, variant, intent) => {
       const view = render(<SpecStatusBadge status={status} />);
       const badge = view.container.firstElementChild;
       expect(view.container.textContent).toBe(label);
       expect(badge?.getAttribute("data-slot")).toBe("badge");
       expect(badge?.getAttribute("data-variant")).toBe(variant);
+      expect(badge?.getAttribute("data-intent")).toBe(intent);
     },
   );
 

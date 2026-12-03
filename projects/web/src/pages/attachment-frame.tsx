@@ -203,7 +203,7 @@ function FramedFile({
       {/* Below `sm` the path takes the first line whole and the sentence
       and Download wrap under it; nothing is hidden at any width, and only
       the card's title and the file name give up room. */}
-      <header className="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-0.5 border-[color-mix(in_oklab,var(--warning)_35%,var(--border))] border-b bg-warning/10 px-4 py-1.5 text-ui">
+      <header className="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-0.5 border-b bg-card px-4 py-1.5 text-ui">
         <nav
           aria-label="Breadcrumb"
           className="flex min-w-0 flex-1 items-center gap-2 max-sm:basis-full"
@@ -254,10 +254,13 @@ function FramedFile({
             {attachment.filename}
           </span>
         </nav>
-        {/* orz's warning-on-its-tint mix is 65% foreground; Catppuccin
-        Latte's pale yellow needs 75% to hold this sentence at 4.5:1. */}
-        <p className="flex items-center gap-2 whitespace-nowrap font-medium text-[color-mix(in_oklab,var(--warning),var(--foreground)_75%)]">
-          <TriangleAlertIcon aria-hidden className="size-4 shrink-0" />
+        {/* The bar is todou's own, which the page cannot cover; the status
+        colour goes on the icon alone, as orz paints it (T-910). */}
+        <p className="flex items-center gap-2 whitespace-nowrap font-medium">
+          <TriangleAlertIcon
+            aria-hidden
+            className="size-4 shrink-0 text-warning"
+          />
           The page below isn't part of todou.
         </p>
         <Button asChild variant="ghost" size="xs">

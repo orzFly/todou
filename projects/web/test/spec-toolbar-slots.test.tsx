@@ -1021,8 +1021,12 @@ describe("the toolbar's two layouts (T-801)", () => {
       const view = await toolbarAt(width, "?v=2&file=design.md");
       const bar = view.getByText(TITLE).closest<HTMLElement>(".sticky");
       if (bar === null) throw new Error("no sticky bar");
+      // A badge in an intent keeps the default variant but draws a tint of
+      // the status colour, not the primary's fill (T-910).
       const filled = [...bar.querySelectorAll("[data-variant]")].filter(
-        (el) => el.getAttribute("data-variant") === "default",
+        (el) =>
+          el.getAttribute("data-variant") === "default" &&
+          !el.hasAttribute("data-intent"),
       );
       expect(filled).toEqual([button(view, /^Finish review/)]);
       view.unmount();

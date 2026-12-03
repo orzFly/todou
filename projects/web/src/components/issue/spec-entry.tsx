@@ -1,4 +1,4 @@
-import { Badge } from "@orz/ui/components/badge";
+import { Badge, type BadgeIntent } from "@orz/ui/components/badge";
 import { LinkCard, LinkCardTitle } from "@orz/ui/components/link-card";
 import { List, ListItem } from "@orz/ui/components/list";
 import { useQuery } from "@tanstack/react-query";
@@ -14,17 +14,18 @@ import {
 } from "@/components/timeline/spec-version-card.tsx";
 import { eventAnchor } from "@/lib/timeline-anchors.ts";
 
-type BadgeVariant = "warning" | "success" | "destructive" | "outline";
+type BadgeLook = { intent: BadgeIntent } | { variant: "outline" };
 
 /**
- * Each review state as one of orz's tinted badges. The name is the one the
- * enum guard's census pins this mapping by (`enum-fallback-baseline.json`).
+ * Each review state as one of orz's badges: a verdict or a pending review in
+ * its intent, a withdrawn spec quiet. The name is the one the enum guard's
+ * census pins this mapping by (`enum-fallback-baseline.json`).
  */
-const STATUS_STYLE: Record<SpecReviewStatus, BadgeVariant> = {
-  unreviewed: "warning",
-  approved: "success",
-  changes_requested: "destructive",
-  withdrawn: "outline",
+const STATUS_STYLE: Record<SpecReviewStatus, BadgeLook> = {
+  unreviewed: { intent: "warning" },
+  approved: { intent: "success" },
+  changes_requested: { intent: "danger" },
+  withdrawn: { variant: "outline" },
 };
 
 const STATUS_LABEL: Record<SpecReviewStatus, string> = {
@@ -34,9 +35,9 @@ const STATUS_LABEL: Record<SpecReviewStatus, string> = {
   withdrawn: "withdrawn · reworking",
 };
 
-const UNKNOWN_STATUS_STYLE: BadgeVariant = "outline";
+const UNKNOWN_STATUS_STYLE: BadgeLook = { variant: "outline" };
 
-export function specStatusVariant(status: string): BadgeVariant {
+export function specStatusVariant(status: string): BadgeLook {
   return enumLookup(
     STATUS_STYLE,
     status,
@@ -62,7 +63,7 @@ export function SpecStatusBadge({
   className?: string;
 }) {
   return (
-    <Badge variant={specStatusVariant(status)} className={className}>
+    <Badge {...specStatusVariant(status)} className={className}>
       {specStatusLabel(status)}
     </Badge>
   );

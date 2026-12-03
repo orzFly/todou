@@ -1072,7 +1072,7 @@ function OwnerHeaderRow({ group }: { group: Group }) {
       who={
         <span className="flex flex-wrap items-center gap-2">
           <span className="font-medium">{login}</span>
-          <Badge variant="warning">not a member of this project</Badge>
+          <Badge intent="warning">not a member of this project</Badge>
         </span>
       }
       controls={

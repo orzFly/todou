@@ -647,6 +647,10 @@ describe("Composer hiding every comment", () => {
     await waitFor(() =>
       expect(view.container.querySelector('[role="alert"]')).not.toBeNull(),
     );
+    // orz's field error, not a box painted by hand (T-910).
+    expect(
+      view.container.querySelector('[role="alert"]')?.getAttribute("data-slot"),
+    ).toBe("field-error");
     expect(view.container.textContent).toContain("nothing to hide");
     expect(submitButton(view).disabled).toBe(true);
     submitButton(view).click();

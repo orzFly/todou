@@ -1,4 +1,4 @@
-import { cn } from "@orz/ui";
+import { Badge } from "@orz/ui/components/badge";
 import { Link } from "@tanstack/react-router";
 import type { BlockRef } from "@todou/shared";
 import {
@@ -8,44 +8,23 @@ import {
   HandIcon,
   MessageCircleQuestionIcon,
 } from "lucide-react";
-import type { ReactNode } from "react";
 import { BlockedHoverCard } from "@/components/shared/blocked-hover-card.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
 import { holds } from "@/lib/blocks.ts";
 import { UNANSWERED_QUESTIONS_HASH } from "@/lib/question-landing.ts";
 
-const ATTENTION_PILL =
-  "inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-xs border-warning/40 bg-warning/10 text-[color-mix(in_oklab,var(--warning),var(--foreground)_65%)]";
-
-const BLOCK_PILL =
-  "inline-flex items-center gap-1 rounded-full border border-border bg-muted px-1.5 py-0.5 text-xs text-muted-foreground";
-
-/**
- * The warning-tinted "somebody is waiting on you" pill worn by issue rows,
- * board cards and inbox rows alike: a question, a spec review. Both are links
- * to where the reader answers them.
+/*
+ * The badges issue rows, board cards and inbox rows wear after the title, all
+ * orz's Badge so the row reads them as one family (T-910). Warning is
+ * "somebody is waiting on you": a question, a spec review, each a link to
+ * where the reader answers it.
  *
  * Keep the label at icon + one token, and put the detail in `title`. The inbox
  * used to spell its reasons out ("spec v1 awaiting review", "question
- * waiting"); a row's trailing group never shrinks, so at 375px those two pills
- * squeezed the issue title to zero width and the row named no issue at all
- * (T-116).
+ * waiting"); a row's trailing group never shrinks, so at 375px those two
+ * badges squeezed the issue title to zero width and the row named no issue at
+ * all (T-116).
  */
-function AttentionBadge({
-  title,
-  className,
-  children,
-}: {
-  title: string;
-  className?: string;
-  children: ReactNode;
-}) {
-  return (
-    <span className={cn(ATTENTION_PILL, className)} title={title}>
-      {children}
-    </span>
-  );
-}
 
 export function QuestionBadge({
   slug,
@@ -61,34 +40,30 @@ export function QuestionBadge({
   const returnState = useReturnLinkState();
   const label = `${count} unanswered question(s)`;
   return (
-    <Link
-      to="/projects/$slug/issues/$number"
-      params={{ slug, number: String(issueNumber) }}
-      hash={UNANSWERED_QUESTIONS_HASH}
-      hashScrollIntoView={false}
-      state={returnState}
-      aria-label={label}
-      className={cn(
-        "inline-flex rounded-full hover:brightness-95 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
-        className,
-      )}
-    >
-      <AttentionBadge title={label}>
-        <MessageCircleQuestionIcon className="size-3.5" aria-hidden="true" />
+    <Badge intent="warning" asChild className={className}>
+      <Link
+        to="/projects/$slug/issues/$number"
+        params={{ slug, number: String(issueNumber) }}
+        hash={UNANSWERED_QUESTIONS_HASH}
+        hashScrollIntoView={false}
+        state={returnState}
+        aria-label={label}
+        title={label}
+      >
+        <MessageCircleQuestionIcon aria-hidden="true" />
         {count}
-      </AttentionBadge>
-    </Link>
+      </Link>
+    </Badge>
   );
 }
 
 /**
  * "Something else has to happen first" (T-377), worn in the same places as
- * the two above.
+ * the two warning badges.
  *
- * Deliberately NOT warning: this file's warning tint means somebody is
- * waiting on you, and a blocked card is the opposite: it is the one waiting,
- * and nothing the reader does to it now helps. Same shape, neutral colour, so
- * the row still scans as one family of pills.
+ * Deliberately NOT warning: warning here means somebody is waiting on you,
+ * and a blocked card is the opposite: it is the one waiting, and nothing the
+ * reader does to it now helps.
  *
  * The `title` doubles as the accessible name: a tooltip is not reliably read
  * out, and an icon with a bare number says nothing on its own.
@@ -108,15 +83,16 @@ export function BlockedBadge({
   const label = `waiting for ${count} other issue(s)`;
   return (
     <BlockedHoverCard slug={slug} refs={refs}>
-      <span
+      <Badge
+        variant="secondary"
         role="img"
         aria-label={label}
-        className={cn(BLOCK_PILL, className)}
+        className={className}
         title={label}
       >
-        <CirclePauseIcon className="size-3.5" />
+        <CirclePauseIcon />
         {count}
-      </span>
+      </Badge>
     </BlockedHoverCard>
   );
 }
@@ -142,15 +118,16 @@ export function BlocksBadge({
   const label = `blocking ${count} other issue(s)`;
   return (
     <BlockedHoverCard slug={slug} refs={refs} direction="blocks">
-      <span
+      <Badge
+        variant="secondary"
         role="img"
         aria-label={label}
-        className={cn(BLOCK_PILL, className)}
+        className={className}
         title={label}
       >
-        <HandIcon className="size-3.5" />
+        <HandIcon />
         {count}
-      </span>
+      </Badge>
     </BlockedHoverCard>
   );
 }
@@ -168,41 +145,37 @@ export function SpecReviewBadge({
 }) {
   const returnState = useReturnLinkState();
   return (
-    <Link
-      to="/projects/$slug/issues/$number/spec"
-      params={{ slug, number: String(issueNumber) }}
-      state={returnState}
-      className={cn("inline-flex rounded-full hover:brightness-95", className)}
-    >
-      <AttentionBadge
+    <Badge intent="warning" asChild className={className}>
+      <Link
+        to="/projects/$slug/issues/$number/spec"
+        params={{ slug, number: String(issueNumber) }}
+        state={returnState}
         title={
           version === null
             ? "a spec is awaiting review"
             : `spec v${version} is awaiting review`
         }
       >
-        <BookOpenTextIcon className="size-3.5" />
+        <BookOpenTextIcon />
         spec
-      </AttentionBadge>
-    </Link>
+      </Link>
+    </Badge>
   );
 }
 
 /**
- * The @-mention marker (T-373). Primary, not warning: the warning family is
+ * The @-mention marker (T-373). The accent, not warning: the warning family is
  * somebody waiting on you (a question, a review); a mention is news about
  * you, and its colour sits with the unread markers that say the same thing.
  */
 export function MentionBadge({ className }: { className?: string }) {
   return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1 rounded-full border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-xs text-[color-mix(in_oklab,var(--primary),var(--foreground)_65%)]",
-        className,
-      )}
+    <Badge
+      variant="marker"
+      className={className}
       title="someone @-mentioned you here"
     >
-      <AtSignIcon className="size-3.5" />
-    </span>
+      <AtSignIcon />
+    </Badge>
   );
 }

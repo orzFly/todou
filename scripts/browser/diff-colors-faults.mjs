@@ -7,9 +7,7 @@ const mix = (color, percentage, other = "transparent") =>
 const oldPalette = Object.freeze({
   red500: "oklch(63.7% 0.237 25.331)",
   red600: "oklch(57.7% 0.245 27.325)",
-  red700: "oklch(50.5% 0.213 27.518)",
   green600: "oklch(62.7% 0.194 149.214)",
-  green700: "oklch(52.7% 0.154 150.069)",
   emerald500: "oklch(69.6% 0.17 162.48)",
 });
 const oldRed = oldPalette.red500;
@@ -101,23 +99,6 @@ for (const { name, prefix, surface, width } of fileSurfaces) {
       { surface, width, planRow: 99 },
     );
   }
-}
-for (const glyph of ["A", "D"]) {
-  const oldBase = glyph === "A" ? oldPalette.green600 : oldPalette.red600;
-  fault(
-    `timeline-badge-${glyph}-old-foreground`,
-    `timeline-badge-${glyph}`,
-    "color",
-    glyph === "A" ? oldPalette.green700 : oldPalette.red700,
-    { surface: "issue", planRow: 99 },
-  );
-  fault(
-    `timeline-badge-${glyph}-old-background`,
-    `timeline-badge-${glyph}`,
-    "background-color",
-    mix(oldBase, 15),
-    { surface: "issue", planRow: 99 },
-  );
 }
 
 // The default theme's palettes in @orz/themes.

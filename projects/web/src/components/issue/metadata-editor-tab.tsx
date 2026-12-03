@@ -1,6 +1,7 @@
 import type { Extension } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { Button } from "@orz/ui/components/button";
+import { FieldError } from "@orz/ui/components/field";
 import { InlineCode } from "@orz/ui/components/inline-code";
 import {
   CodeEditor,
@@ -162,23 +163,23 @@ export function MetadataEditorTab({
   return (
     <div className="space-y-2" data-testid="metadata-editor-tab">
       {gate !== null && (
-        <div className="space-y-0.5 rounded-md bg-destructive/10 p-2 text-xs text-destructive">
-          <p>{gate.message}</p>
+        <div className="space-y-0.5">
+          <FieldError>{gate.message}</FieldError>
           {gate.errors.map((error) => (
-            <p key={`${error.line}:${error.message}`}>
+            <FieldError key={`${error.line}:${error.message}`}>
               {error.line > 0 ? `line ${error.line}: ` : ""}
               <ErrorMessage message={error.message} />
-            </p>
+            </FieldError>
           ))}
         </div>
       )}
       {errors.length > 0 && (
-        <div className="space-y-0.5 rounded-md bg-destructive/10 p-2 text-xs text-destructive">
+        <div className="space-y-0.5">
           {errors.map((error) => (
-            <p key={`${error.line}:${error.message}`}>
+            <FieldError key={`${error.line}:${error.message}`}>
               {error.line > 0 ? `line ${error.line}: ` : ""}
               <ErrorMessage message={error.message} />
-            </p>
+            </FieldError>
           ))}
         </div>
       )}

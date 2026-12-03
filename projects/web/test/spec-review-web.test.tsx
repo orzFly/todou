@@ -578,9 +578,13 @@ describe("SpecCommentAnchorCard", () => {
       />,
     );
     // Hovered, it says when as a time on screen does, not as ISO (T-756).
-    expect((await view.findByText("resolved")).getAttribute("title")).toBe(
+    const resolved = await view.findByText("resolved");
+    expect(resolved.getAttribute("title")).toBe(
       formatTimestamp("2026-08-12T07:00:00Z"),
     );
+    // orz's success badge, not a pill painted by hand (T-910).
+    expect(resolved.getAttribute("data-slot")).toBe("badge");
+    expect(resolved.getAttribute("data-intent")).toBe("success");
     expect(view.queryByText("Resolve")).toBeNull();
   });
 });
