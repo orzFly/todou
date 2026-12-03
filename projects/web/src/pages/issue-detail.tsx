@@ -386,6 +386,7 @@ function IssueDetail() {
                     slug={slug}
                     issueNumber={issueNumber}
                     pendingComments={composer.pending.filter((p) => !p.failed)}
+                    sent={composer.sent}
                     viewer={viewer}
                   />
                   {/* Out of flow, so it adds no gap, yet it sits where the dock's

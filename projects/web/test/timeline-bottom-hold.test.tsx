@@ -1,5 +1,6 @@
 import { act, fireEvent, waitFor } from "@testing-library/react";
 import type { TimelineComment, TimelinePage } from "@todou/shared";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Timeline } from "../src/components/timeline/timeline.tsx";
 import { FakeResizeObserver, resizePage } from "./fake-resize-observer.ts";
@@ -103,16 +104,42 @@ async function open({
     reveals.push(this.id);
   });
   const client = testQueryClient();
-  const view = renderWithProviders(
-    <Timeline
-      slug="p"
-      issueNumber={7}
-      pendingComments={[]}
-      viewer={{ id: 1, isAdmin: false, role: "writer" }}
-    />,
-    client,
-    { initialEntry: `/${hash}` },
-  );
+  // The page's half of a submission, which `useCommentComposer` owns there.
+  const composer: { submit?: (withComment: boolean) => void } = {};
+  function Page() {
+    const [own, setOwn] = useState<{
+      pending: Array<{ key: number; comment: TimelineComment }>;
+      sent: number;
+    }>({ pending: [], sent: 0 });
+    composer.submit = (withComment) =>
+      setOwn((prev) => ({
+        pending: withComment
+          ? [
+              ...prev.pending,
+              {
+                key: prev.sent,
+                comment: {
+                  ...comment(-1 - prev.sent),
+                  body: `mine ${prev.sent}`,
+                },
+              },
+            ]
+          : prev.pending,
+        sent: prev.sent + 1,
+      }));
+    return (
+      <Timeline
+        slug="p"
+        issueNumber={7}
+        pendingComments={own.pending}
+        sent={own.sent}
+        viewer={{ id: 1, isAdmin: false, role: "writer" }}
+      />
+    );
+  }
+  const view = renderWithProviders(<Page />, client, {
+    initialEntry: `/${hash}`,
+  });
   await view.findByText("body 103");
   const arrive = async (id: number) => {
     items.push(comment(id));
@@ -124,6 +151,14 @@ async function open({
   return {
     view,
     arrive,
+    /**
+     * A press of Send in the composer, typed first. `withComment` false is
+     * the slash-command path, which shows nothing until the server answers.
+     */
+    submit: async (withComment: boolean) => {
+      fireEvent.keyDown(window, { key: "Enter", ctrlKey: true });
+      await act(async () => composer.submit?.(withComment));
+    },
     reveals,
     bottoms: () => bottoms,
     /** Where a reveal put the viewport, which is no gesture of the reader's. */
@@ -273,5 +308,35 @@ describe("following asks whether the end of the timeline is on screen (T-917)", 
     expect(pill()).toBeTruthy();
     page.readerAt(HEIGHT - VIEWPORT);
     await waitFor(() => expect(pill()).toBeNull());
+  });
+});
+
+describe("what the reader sends lands at the end, wherever they were (T-917)", () => {
+  it("a comment of their own", async () => {
+    const page = await open();
+    await waitFor(() => expect(page.bottoms()).toBe(1));
+    page.readerAt(0);
+    await page.submit(true);
+    await page.view.findByText("mine 0");
+    await waitFor(() => expect(page.bottoms()).toBe(2));
+    expect(
+      page.view.queryByRole("button", { name: "New messages" }),
+    ).toBeNull();
+    // Held like every landing on the end, while the page goes on growing.
+    resizePage();
+    expect(page.bottoms()).toBe(3);
+  });
+
+  it("a slash-command submission, and what the server sends back follows", async () => {
+    const page = await open();
+    await waitFor(() => expect(page.bottoms()).toBe(1));
+    page.readerAt(0);
+    await page.submit(false);
+    await waitFor(() => expect(page.bottoms()).toBe(2));
+    await page.arrive(104);
+    await waitFor(() => expect(page.bottoms()).toBe(3));
+    expect(
+      page.view.queryByRole("button", { name: "New messages" }),
+    ).toBeNull();
   });
 });

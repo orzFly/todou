@@ -111,6 +111,10 @@ let pendingKey = 0;
  */
 export function useCommentComposer(slug: string, issueNumber: number, me: Me) {
   const [pending, setPending] = useState<PendingComment[]>([]);
+  // Submissions so far, each one a landing on the end of the timeline (T-917).
+  // A count rather than the pending list: the slash-command path adds nothing
+  // to that list.
+  const [sent, setSent] = useState(0);
   const queryClient = useQueryClient();
 
   // `/issues/7 → /issues/8` is one route with a changed param, so this hook
@@ -175,6 +179,7 @@ export function useCommentComposer(slug: string, issueNumber: number, me: Me) {
         },
       },
     ]);
+    setSent((n) => n + 1);
     mutation.mutate({ ...target, key, body, kind });
   }
 
@@ -184,6 +189,7 @@ export function useCommentComposer(slug: string, issueNumber: number, me: Me) {
     setPending((prev) =>
       prev.map((p) => (p.key === key ? { ...p, failed: false } : p)),
     );
+    setSent((n) => n + 1);
     // This hook's own card, because it is the only one a retry can be for:
     // `pendingFor` above clears the list on a card change, so no failed row
     // survives the jump to be retried (T-317).
@@ -232,6 +238,7 @@ export function useCommentComposer(slug: string, issueNumber: number, me: Me) {
 
   return {
     pending,
+    sent,
     send,
     retry,
     sendWithCommands: (
@@ -239,7 +246,10 @@ export function useCommentComposer(slug: string, issueNumber: number, me: Me) {
       input: CommandInput[],
       target: Target,
       kind: CommentKind = "comment",
-    ) => commands.mutateAsync({ ...target, body, commands: input, kind }),
+    ) => {
+      setSent((n) => n + 1);
+      return commands.mutateAsync({ ...target, body, commands: input, kind });
+    },
   };
 }
 

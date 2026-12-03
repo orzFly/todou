@@ -90,11 +90,14 @@ export function Timeline({
   slug,
   issueNumber,
   pendingComments,
+  sent = 0,
   viewer = null,
 }: {
   slug: string;
   issueNumber: number;
   pendingComments: Array<{ key: number; comment: TimelineComment }>;
+  /** The composer's submissions so far; each one lands on the end. */
+  sent?: number;
   viewer?: Viewer | null;
 }) {
   // The page hands over a fresh object every render; held by value here so
@@ -449,6 +452,22 @@ export function Timeline({
     }
     prevLastKey.current = lastKey;
   }, [lastKey, scrollToBottom, questionLanding.ownsScroll]);
+
+  // What the reader just sent lands at the end wherever they were (T-917).
+  // After the effect above: a comment arrives in the same commit as the
+  // count, and that effect, reading where the last scroll left the reader,
+  // may have raised New messages for it. Both updates render once, so the
+  // pill never shows. The flag is set by hand because the scroll event the
+  // landing causes is only dispatched next frame. Starts from the count at
+  // mount, so opening a card is not taken for a send.
+  const prevSent = useRef(sent);
+  useEffect(() => {
+    if (sent === prevSent.current) return;
+    prevSent.current = sent;
+    scrollToBottom();
+    atBottomRef.current = true;
+    setNewBelow(false);
+  }, [sent, scrollToBottom]);
 
   // The page itself scrolls, so follow-bottom hangs off the window scroll
   // position. (Scroll-to-top no longer loads anything: the head is present

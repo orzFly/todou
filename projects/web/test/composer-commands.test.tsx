@@ -1248,6 +1248,45 @@ describe("a failed comment across a card change", () => {
   });
 });
 
+/** What the timeline lands on the end for, wherever the reader was (T-917). */
+describe("the composer's count of submissions", () => {
+  it("counts a comment, its retry, and a slash-command submission", async () => {
+    vi.spyOn(api, "createComment").mockRejectedValue(new Error("offline"));
+    vi.spyOn(api, "submitCommands").mockResolvedValue({} as never);
+    const hook = renderHook(() => useCommentComposer("p", 7, ME), {
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={testQueryClient()}>
+          {children}
+        </QueryClientProvider>
+      ),
+    });
+    const target = { slug: "p", issueNumber: 7 };
+    expect(hook.result.current.sent).toBe(0);
+
+    act(() => hook.result.current.send("a comment", target));
+    expect(hook.result.current.sent).toBe(1);
+    await waitFor(() =>
+      expect(hook.result.current.pending[0]?.failed).toBe(true),
+    );
+
+    const key = hook.result.current.pending[0]?.key ?? -1;
+    act(() => hook.result.current.retry(key));
+    expect(hook.result.current.sent).toBe(2);
+    // A retry with nothing behind it sends nothing.
+    act(() => hook.result.current.retry(-1));
+    expect(hook.result.current.sent).toBe(2);
+
+    await act(() =>
+      hook.result.current.sendWithCommands(
+        "",
+        [{ type: "status", status_id: 3 }],
+        target,
+      ),
+    );
+    expect(hook.result.current.sent).toBe(3);
+  });
+});
+
 /** T-540: the line above the box, and the phone opener that carries it. */
 describe("Composer watchers", () => {
   const line = (view: { container: HTMLElement }) =>
