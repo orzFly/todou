@@ -711,7 +711,8 @@ describe("forward mode with subject_header", () => {
       login: "frank",
       provider: "forward",
       subject: "f-1",
-      force: true,
+      replace: true,
+      move: true,
     });
     const body = await json(
       await forwardMe(t, { "Remote-User": "frank", "X-Uid": "f-1" }),

@@ -542,7 +542,8 @@ class UserBindSubjectCommand extends UserAdminCommand {
         login: this.login,
         provider,
         subject: this.subject,
-        force: this.force,
+        replace: this.force,
+        move: this.force,
       });
       if (result.displaced) {
         this.context.stdout.write(
