@@ -23,6 +23,7 @@ import {
   ToolbarItem,
   ToolbarLabel,
   ToolbarMenu,
+  ToolbarMenuButton,
   ToolbarOverflow,
   ToolbarSpacer,
   useToolbar,
@@ -237,19 +238,15 @@ export function FilterBarParts({
         }
         toolbarValue={assigneeName ?? "Any assignee"}
         trigger={
-          <ToolbarButton>
-            <UserIcon />
-            <ToolbarLabel
-              className={
-                assigneeName === undefined ? undefined : "text-muted-foreground"
-              }
-            >
-              Assignee
-            </ToolbarLabel>
-            {assigneeName !== undefined && (
-              <span className="max-w-32 truncate">{assigneeName}</span>
-            )}
-          </ToolbarButton>
+          <ToolbarMenuButton
+            icon={<UserIcon />}
+            label="Assignee"
+            value={
+              assigneeName === undefined ? undefined : (
+                <span className="block max-w-32 truncate">{assigneeName}</span>
+              )
+            }
+          />
         }
       />
 

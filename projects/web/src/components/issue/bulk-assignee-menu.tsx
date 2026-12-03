@@ -1,4 +1,4 @@
-import { ToolbarButton, ToolbarLabel } from "@orz/ui/components/toolbar";
+import { ToolbarMenuButton } from "@orz/ui/components/toolbar";
 import { useQuery } from "@tanstack/react-query";
 import { UserPlusIcon } from "lucide-react";
 import { useBulkIssueMutation } from "@/api/issues.ts";
@@ -49,12 +49,7 @@ export function BulkAssigneeMenu({
           Assignees
         </span>
       }
-      trigger={
-        <ToolbarButton>
-          <UserPlusIcon />
-          <ToolbarLabel>Assignees</ToolbarLabel>
-        </ToolbarButton>
-      }
+      trigger={<ToolbarMenuButton icon={<UserPlusIcon />} label="Assignees" />}
     />
   );
 }

@@ -5,7 +5,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import type { IssueCounts, Label, Status } from "@todou/shared";
+import type { IssueCounts, Label, Member, Status } from "@todou/shared";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { IssueSearch } from "../src/api/issues.ts";
@@ -31,10 +31,22 @@ const next = status(2, "Next", "open");
 const done = status(3, "Done", "closed");
 const STATUSES = [todo, next, done];
 const bug: Label = { id: 7, name: "kind:bug", color: "#ef4444" };
+const alice: Member = {
+  user: {
+    id: 1,
+    login: "alice",
+    display_name: "Alice",
+    kind: "human",
+    avatar_url: null,
+    owner: null,
+  },
+  role: "writer",
+  created_at: "2026-01-01T00:00:00Z",
+};
 
 function renderBar(
   search: IssueSearch,
-  { typed = search.q ?? "", onTyped = vi.fn() } = {},
+  { typed = search.q ?? "", onTyped = vi.fn(), members = [] as Member[] } = {},
 ) {
   const onChange = vi.fn();
   const utils = renderWithClient(
@@ -45,7 +57,7 @@ function renderBar(
       counts={counts}
       statuses={STATUSES}
       labels={[bug]}
-      members={[]}
+      members={members}
       typed={typed}
       onTyped={onTyped}
       onChange={onChange}
@@ -167,6 +179,27 @@ describe("the Status and Labels filters (T-797)", () => {
       within(menu).getByRole("menuitemcheckbox", { name: "kind: bug" }),
     );
     expect(onChange).toHaveBeenCalledWith({ label: "7" });
+  });
+});
+
+describe("the Assignee filter (T-742)", () => {
+  const chevron = (button: HTMLElement) =>
+    button.querySelector("svg.lucide-chevron-down");
+
+  it("is drawn as the Status menu beside it, ▾ and all", () => {
+    renderBar({});
+    const status = screen.getByRole("button", { name: "Status" });
+    const assignee = screen.getByRole("button", { name: "Assignee" });
+    expect(chevron(status)).not.toBeNull();
+    expect(chevron(assignee)).not.toBeNull();
+    expect(assignee.dataset.slot).toBe(status.dataset.slot);
+    expect(assignee.dataset.size).toBe(status.dataset.size);
+  });
+
+  it("keeps the ▾ after the person picked", () => {
+    renderBar({ assignee: 1 }, { members: [alice] });
+    const assignee = screen.getByRole("button", { name: "Assignee Alice" });
+    expect(chevron(assignee)).not.toBeNull();
   });
 });
 

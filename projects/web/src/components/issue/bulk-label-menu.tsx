@@ -1,4 +1,4 @@
-import { ToolbarButton, ToolbarLabel } from "@orz/ui/components/toolbar";
+import { ToolbarMenuButton } from "@orz/ui/components/toolbar";
 import { useQuery } from "@tanstack/react-query";
 import type { IssueListItem, Label } from "@todou/shared";
 import { TagIcon } from "lucide-react";
@@ -80,12 +80,7 @@ export function BulkLabelMenu({
           Labels
         </span>
       }
-      trigger={
-        <ToolbarButton>
-          <TagIcon />
-          <ToolbarLabel>Labels</ToolbarLabel>
-        </ToolbarButton>
-      }
+      trigger={<ToolbarMenuButton icon={<TagIcon />} label="Labels" />}
     />
   );
 }

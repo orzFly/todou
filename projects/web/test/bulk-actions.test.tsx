@@ -237,6 +237,22 @@ describe("BulkActions assignees (T-775)", () => {
   });
 });
 
+describe("BulkActions pickers (T-742)", () => {
+  it("draws Labels and Assignees as Set status is drawn, ▾ and all", () => {
+    mount([item(1)]);
+    const chevron = (button: HTMLElement) =>
+      button.querySelector("svg.lucide-chevron-down");
+    const setStatus = screen.getByRole("button", { name: "Set status" });
+    expect(chevron(setStatus)).not.toBeNull();
+    for (const name of ["Labels", "Assignees"]) {
+      const button = screen.getByRole("button", { name });
+      expect(chevron(button), name).not.toBeNull();
+      expect(button.dataset.slot, name).toBe(setStatus.dataset.slot);
+      expect(button.dataset.size, name).toBe(setStatus.dataset.size);
+    }
+  });
+});
+
 describe("BulkActions mark read (T-775)", () => {
   it("is off when nothing selected is unread", () => {
     mount([item(1), item(2)]);
