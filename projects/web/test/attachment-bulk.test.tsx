@@ -148,6 +148,11 @@ describe("attachment multi-select (T-699)", () => {
     );
     const button = await screen.findByTestId("attachment-bulk-download");
     expect(button.textContent).toBe("Download all");
+    // Only a ToolbarLabel's words give way, so a narrow closed card can keep
+    // the files' names on its header line.
+    expect(
+      button.querySelector('[data-slot="toolbar-label"]')?.textContent,
+    ).toBe("Download all");
     fireEvent.click(button);
 
     await waitFor(() => expect(clicked).toHaveLength(1));

@@ -1,6 +1,6 @@
 import { ConfirmDialog } from "@orz/ui/components/confirm-dialog";
 import { LoadFailure } from "@orz/ui/components/load-failure";
-import { ToolbarButton } from "@orz/ui/components/toolbar";
+import { ToolbarButton, ToolbarLabel } from "@orz/ui/components/toolbar";
 import {
   useMutation,
   useQueries,
@@ -116,7 +116,9 @@ function percent(progress: { done: number; total: number }): string {
 
 /**
  * The list header's action while nothing is selected: every file, as one
- * archive. A toolbar part, so a narrow header can move it into its ⋯.
+ * archive. Its words are a `ToolbarLabel` because only those give way: a
+ * narrow closed card drops them for the files' names before it moves the
+ * button into its ⋯.
  */
 export function AttachmentDownloadAll({
   slug,
@@ -136,7 +138,9 @@ export function AttachmentDownloadAll({
       data-testid="attachment-bulk-download"
     >
       <DownloadIcon />
-      {progress !== null ? percent(progress) : "Download all"}
+      <ToolbarLabel>
+        {progress !== null ? percent(progress) : "Download all"}
+      </ToolbarLabel>
     </ToolbarButton>
   );
 }
