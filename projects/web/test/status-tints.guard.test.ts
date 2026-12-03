@@ -55,8 +55,13 @@ const EXEMPT: Array<{ file: string; match: string | null; why: string }> = [
   },
   {
     file: "components/timeline/questions-card.tsx",
-    match: null,
-    why: "redrawn by T-889",
+    match: "border-destructive/60",
+    why: "a declined option, a row rather than a box; hover-contrast.test.ts holds its contrast (T-889)",
+  },
+  {
+    file: "components/timeline/questions-card.tsx",
+    match: "bg-destructive/10",
+    why: "a declined option, a row rather than a box; hover-contrast.test.ts holds its contrast (T-889)",
   },
 ];
 
