@@ -71,7 +71,7 @@ export class ScopeRequiredError extends DomainError {
     super(
       403,
       "scope_required",
-      "this token lacks the auth scope, which managing tokens and approving CLI logins need",
+      "this token lacks the auth scope, which managing credentials needs: tokens, CLI logins, sign-ins and instance admin",
       { scope },
     );
   }
@@ -115,6 +115,22 @@ export class LastSignInError extends DomainError {
       409,
       "last_sign_in",
       "this is the account's last sign-in on a provider this server is configured for",
+    );
+  }
+}
+
+/**
+ * Binding a subject another account holds (T-909). Never moved over from the
+ * web: one click would take that account's way in, so the admin removes it
+ * there first and both steps stay visible.
+ */
+export class IdentityTakenError extends DomainError {
+  constructor(provider: string, subject: string, holder: string) {
+    super(
+      409,
+      "identity_taken",
+      `${provider} subject "${subject}" already belongs to "${holder}"; remove it there first`,
+      { holder },
     );
   }
 }

@@ -325,7 +325,8 @@ describe("x-todou-act-as", () => {
       });
     // Refused by the credential routes' guard (T-640), ahead of the services'
     // own refusal, which stays as a second line.
-    const refusal = "an agent cannot manage tokens or approve CLI logins";
+    const refusal =
+      "an agent cannot manage credentials: tokens, CLI logins, sign-ins or instance admin";
 
     it("never lets an agent issue itself a token", async () => {
       for (const headers of [botToken, as(existing, "bot-one")]) {

@@ -4,7 +4,8 @@ import type { AppEnv } from "./middleware.ts";
 import type { PresentedToken, UserRow } from "./pat.ts";
 
 /**
- * Whether this request may manage tokens or approve CLI logins (T-640): a
+ * Whether this request may manage tokens or approve CLI logins (T-640), or
+ * bind sign-ins and grant instance admin from Administration (T-909): a
  * human, through a session or forward identity, or through a token they gave
  * `auth`. An act-as request's user is already the agent, so no scope on the
  * human's token lends it this.
@@ -27,7 +28,7 @@ export const requireAuthScope = createMiddleware<AppEnv>(async (c, next) => {
   const user = c.get("user");
   if (user.kind !== "human") {
     throw new ForbiddenError(
-      "an agent cannot manage tokens or approve CLI logins",
+      "an agent cannot manage credentials: tokens, CLI logins, sign-ins or instance admin",
     );
   }
   if (!hasAuthCapability(user, c.get("token"))) {
