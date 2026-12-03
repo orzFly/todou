@@ -695,7 +695,12 @@ function ColumnCards({
       // take room, the cards would otherwise narrow and widen again.
       className="relative pt-2 [scrollbar-width:none]"
     >
-      {pending && (
+      {/* Not once the board has rows here. The page reads every column's
+          answer for them, and can render with this one's before the column
+          has been told it came: a skeleton left standing above the rows when
+          they are measured moves where they start, and its leaving does not
+          move them back (T-914). */}
+      {pending && rows.length === 0 && (
         <DelayedSkeleton asChild>
           <li className="flex shrink-0 flex-col gap-2">
             {COLUMN_SKELETON.map((id) => (

@@ -78,6 +78,8 @@ export const columnMiddle = (index: number, y = 400) => ({
 
 /** The list's `p-2`, which sits between the viewport's edge and its rows. */
 const PADDING = 8;
+/** The list's `gap-2`, between the rows it lays out in flow. */
+const GAP = 8;
 
 function translateOf(element: Element): number {
   const match = /translateY\((-?[\d.]+)px\)/.exec(
@@ -96,7 +98,8 @@ function viewportOf(element: Element): HTMLElement | null {
  * window can be watched moving (T-840): every viewport 600px tall with its top
  * at `top`, every card `cardHeight` tall and a drag's place as tall as its
  * inline height, the row that holds the list's height inside the viewport's
- * padding, and each row at the offset its `translateY` names. Writing
+ * padding and under whatever stands in flow above it, and each row at the
+ * offset its `translateY` names. Writing
  * `scrollTop`, or calling `scrollTo`, clamps to what the content allows and
  * fires `scroll` a task later, which is what the virtualizer listens to and
  * happy-dom never sends. A `ResizeObserver` reports each row's height a task
@@ -132,12 +135,36 @@ export function layOutCards({
     viewport.querySelector<HTMLElement>(
       ":scope > li[aria-hidden]:not([data-slot])",
     );
-  const contentOf = (viewport: HTMLElement) =>
-    Number.parseFloat(listOf(viewport)?.style.height ?? "0") + 2 * PADDING;
   const heights = new WeakMap<Element, number>();
   const heightOf = (row: Element) => {
     const inline = Number.parseFloat((row as HTMLElement).style?.height ?? "");
     return heights.get(row) ?? (Number.isNaN(inline) ? cardHeight : inline);
+  };
+  /**
+   * What stands in flow above the row holding the list's height — a loading
+   * skeleton, a failure's notice — each as tall as a card and a gap: the
+   * cards are placed by `translateY` over the list, so all of this pushes
+   * them down. Rows placed by transform carry `data-index` and take no room.
+   */
+  const flowAbove = (list: Element) => {
+    let room = 0;
+    for (
+      let row = list.previousElementSibling;
+      row !== null;
+      row = row.previousElementSibling
+    ) {
+      if (!row.hasAttribute("data-index")) room += heightOf(row) + GAP;
+    }
+    return room;
+  };
+  const contentOf = (viewport: HTMLElement) => {
+    const list = listOf(viewport);
+    if (list === null) return 2 * PADDING;
+    return (
+      Number.parseFloat(list.style.height || "0") +
+      flowAbove(list) +
+      2 * PADDING
+    );
   };
   const observers = new WeakMap<Element, (row: Element) => void>();
 
@@ -191,9 +218,9 @@ export function layOutCards({
     if (this === listOf(viewport)) {
       return new DOMRect(
         PADDING,
-        top + PADDING - viewport.scrollTop,
+        top + PADDING + flowAbove(this) - viewport.scrollTop,
         272,
-        contentOf(viewport) - 2 * PADDING,
+        Number.parseFloat((this as HTMLElement).style.height || "0"),
       );
     }
     return new DOMRect(

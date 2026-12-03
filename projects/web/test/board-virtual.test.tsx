@@ -81,7 +81,14 @@ const card = (n: number, status: Status = DONE): IssueListItem => ({
  */
 function mountBoard(
   total: number,
-  { todo = [] as IssueListItem[] }: { todo?: IssueListItem[] } = {},
+  {
+    todo = [] as IssueListItem[],
+    doneRead,
+  }: {
+    todo?: IssueListItem[];
+    /** Done's first read answers once this settles. */
+    doneRead?: Promise<void>;
+  } = {},
 ) {
   const cards = Array.from({ length: total }, (_, i) => card(i + 1));
   const columns = new Map<number, IssueListItem[]>([
@@ -90,6 +97,7 @@ function mountBoard(
   ]);
   vi.spyOn(api, "listIssues").mockImplementation(async (_slug, params) => {
     const [statusId] = (params?.status ?? []) as number[];
+    if (statusId === DONE.id && doneRead !== undefined) await doneRead;
     return { items: columns.get(statusId ?? 0) ?? [], next_cursor: null };
   });
   vi.spyOn(api, "getIssueCounts").mockImplementation(async () => ({
@@ -184,6 +192,7 @@ function mountBoard(
     });
   return {
     view,
+    client,
     column,
     viewport,
     drawn,
@@ -374,6 +383,65 @@ describe("a board column draws only the cards near its viewport (T-840)", () => 
     expect(board.viewport().scrollTop).toBe(0);
     expect(board.drawn()[0]).toBe(301);
     expect(board.offsetOf(301)).toBe(8);
+  });
+
+  it("starts a column's cards at its top when the board has them before the column has been told (T-914)", async () => {
+    // The page reads every column for the board's rows, and each column reads
+    // its own for whether it is still loading. Answers landing together reach
+    // the two at different times: in a browser the columns' reads come back in
+    // one batch, the page renders for the first, sees the rest already in the
+    // cache, and lays their rows out under the skeletons still standing there.
+    let answer: () => void = () => undefined;
+    const doneRead = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const board = mountBoard(30, { doneRead });
+    await waitFor(() =>
+      expect(
+        board.column().querySelector("[data-slot=skeleton]"),
+      ).not.toBeNull(),
+    );
+    // Everything else the page reads answered, so nothing but Todo below
+    // renders it again.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 40));
+    });
+
+    // Done's answer in the cache with its observers not yet told, and Todo's
+    // arriving meanwhile: the page renders for Todo and reads Done's too.
+    const done = board.client
+      .getQueryCache()
+      .find({ queryKey: boardColumnQuery("p", DONE.id).queryKey });
+    if (done === undefined) throw new Error("Done has no cache entry");
+    done.state = {
+      ...done.state,
+      data: { items: board.cards, next_cursor: null },
+      status: "success",
+      dataUpdatedAt: Date.now(),
+    };
+    await act(async () => {
+      board.client.setQueryData(boardColumnQuery("p", TODO.id).queryKey, {
+        items: [card(401, TODO)],
+        next_cursor: null,
+      });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    // The state this is about: Done's rows laid out, and none of its cards
+    // drawn, since the column itself still has nothing to draw them from.
+    expect(
+      board.column().querySelector(":scope li[aria-hidden]:not([data-slot])"),
+    ).not.toBeNull();
+    expect(board.drawn()).toEqual([]);
+
+    answer();
+    await screen.findByRole("link", { name: "card 1" });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 40));
+    });
+
+    expect(board.column().querySelector("[data-slot=skeleton]")).toBeNull();
+    expect(board.viewport().scrollTop).toBe(0);
+    expect(board.offsetOf(1)).toBe(8);
   });
 });
 
