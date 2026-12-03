@@ -20,6 +20,7 @@ const CREDENTIAL_ROUTES = [
   "DELETE /api/me/tokens/{id}",
   "GET /api/agents/{id}/tokens",
   "GET /api/me/tokens",
+  "PATCH /api/me/tokens/{id}",
   "POST /api/agents/{id}/tokens",
   "POST /api/auth/cli/requests/by-code/{code}/approve",
   "POST /api/me/tokens",

@@ -147,6 +147,41 @@ describe("user content tickets and sessions", () => {
       expect(await sessionUser(t.ctx, token, card)).toBeNull();
     });
 
+    it("ends acting as an agent once the token loses agents:act (T-640)", async () => {
+      const holder = await addUserWithToken(t.ctx, "uc-holder", {
+        scopes: ["agents:act", "auth"],
+      });
+      const agent = await addUserWithToken(t.ctx, "uc-holder-bot", {
+        kind: "machine",
+        ownerId: holder.user.id,
+      });
+      const pat = holder.headers.authorization.slice("Bearer ".length);
+      const hash = hashToken(pat);
+      const acting = await sessionOn(
+        { kind: "pat", hash, actingAs: true },
+        agent.user.id,
+      );
+      const own = await sessionOn(
+        { kind: "pat", hash, actingAs: false },
+        holder.user.id,
+      );
+      expect((await sessionUser(t.ctx, acting, card))?.id).toBe(agent.user.id);
+
+      const [row] = await t.ctx.router
+        .system()
+        .select({ id: tokens.id })
+        .from(tokens)
+        .where(eq(tokens.tokenHash, hash));
+      const res = await t.app.request(`/api/me/tokens/${row?.id}`, {
+        method: "PATCH",
+        headers: { ...holder.headers, "content-type": "application/json" },
+        body: JSON.stringify({ scopes: ["auth"] }),
+      });
+      expect(res.status).toBe(200);
+      expect(await sessionUser(t.ctx, acting, card)).toBeNull();
+      expect((await sessionUser(t.ctx, own, card))?.id).toBe(holder.user.id);
+    });
+
     it("ends with a disabled account, which is all forward mode has", async () => {
       const holder = await addUserWithToken(t.ctx, "uc-forward");
       const token = await sessionOn({ kind: "identity" }, holder.user.id);

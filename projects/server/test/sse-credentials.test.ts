@@ -143,6 +143,26 @@ describe("SSE streams follow their credential (T-624)", () => {
     kept.close();
   });
 
+  it("closes a stream opened with a secret the token rotated away from (T-640)", async () => {
+    const u = await addUserWithToken(t.ctx, "rotor");
+    await addMember(u.user.id);
+    const feed = await open("/api/events", u.headers);
+    const res = await t.app.request("/api/me/token/rotate", {
+      method: "POST",
+      headers: u.headers,
+    });
+    expect(res.status).toBe(200);
+    const { token } = (await res.json()) as { token: string };
+    const fresh = await open("/api/events", {
+      authorization: `Bearer ${token}`,
+    });
+    await comment("SECRET-AFTER-ROTATE");
+
+    expect(await feed.next()).toBeNull();
+    expect((await fresh.next())?.event).toBe("change");
+    fresh.close();
+  });
+
   it("closes an agent's stream when the agent is disabled", async () => {
     const bot = await addUserWithToken(t.ctx, "bot-one", {
       kind: "machine",
@@ -279,6 +299,23 @@ describe("SSE streams follow their credential (T-624)", () => {
       });
       expect(res.status).toBe(204);
       await comment("SECRET-AFTER-AGENT-DISABLE");
+
+      expect(await acting.next()).toBeNull();
+      expect((await own.next())?.event).toBe("change");
+      own.close();
+    });
+
+    it("closes when the token loses agents:act, not a stream that does not act (T-640)", async () => {
+      const h = await holderWithAgent("kai");
+      const acting = await open("/api/events", h.headers);
+      const own = await open("/api/events", h.holder.headers);
+      const res = await t.app.request(`/api/me/tokens/${h.tokenId}`, {
+        method: "PATCH",
+        headers: { ...h.holder.headers, "content-type": "application/json" },
+        body: JSON.stringify({ scopes: ["auth"] }),
+      });
+      expect(res.status).toBe(200);
+      await comment("SECRET-AFTER-SCOPE-DROP");
 
       expect(await acting.next()).toBeNull();
       expect((await own.next())?.event).toBe("change");

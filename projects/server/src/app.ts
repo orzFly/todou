@@ -184,7 +184,10 @@ export function createApp(ctx: AppContext) {
         "<agent login> to make the request as that agent — one they own, " +
         "or any agent for an instance admin. With agents:create as well, " +
         "an agent that does not exist yet is created on first use, owned " +
-        "by the token's holder.",
+        "by the token's holder. Listing, issuing, rescoping and revoking " +
+        "tokens, and approving CLI logins, need a browser session or a " +
+        "human's token holding the auth scope; any token can read, " +
+        "rotate and revoke itself through /me/token.",
     },
   }));
   // Calendar responses are private even when authentication or canonical

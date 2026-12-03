@@ -7,12 +7,13 @@ import {
   type TokenScope,
 } from "@todou/shared";
 import { and, asc, eq, isNull, or, type SQL } from "drizzle-orm";
-import { generatePat } from "../auth/pat.ts";
+import { generatePat, type PresentedToken } from "../auth/pat.ts";
 import type { Db } from "../db/driver.ts";
 import { tokens, users } from "../db/system-schema.ts";
 import {
   ForbiddenError,
   NotFoundError,
+  UnauthorizedError,
   ValidationFailedError,
 } from "../errors.ts";
 import { getUserRefs } from "./users.ts";
@@ -76,19 +77,19 @@ export async function issueToken(
 }
 
 /**
- * Active tokens whose holder matches `holderFilter`, oldest first, each with
- * its holder attached. The filter is the whole authorization: callers decide
- * whose tokens may be listed and express it as a predicate on `users`.
+ * Active tokens matching `filter`, oldest first, each with its holder
+ * attached. The filter is the whole authorization: callers decide which
+ * tokens may be listed and express it as a predicate on `users` or `tokens`.
  */
 async function listTokensWhere(
   db: Db,
-  holderFilter: SQL | undefined,
+  filter: SQL | undefined,
 ): Promise<TokenListItem[]> {
   const rows = await db
     .select({ token: tokens })
     .from(tokens)
     .innerJoin(users, eq(users.id, tokens.userId))
-    .where(and(holderFilter, isNull(tokens.revokedAt)))
+    .where(and(filter, isNull(tokens.revokedAt)))
     .orderBy(asc(tokens.id));
   const holders = await getUserRefs(
     db,
@@ -154,4 +155,73 @@ export async function revokeToken(
     )
     .returning({ id: tokens.id });
   if (updated.length === 0) throw new NotFoundError("token not found");
+}
+
+/** One active token with its holder, whoever holds it. */
+export async function getToken(
+  db: Db,
+  tokenId: number,
+): Promise<TokenListItem> {
+  const [token] = await listTokensWhere(db, eq(tokens.id, tokenId));
+  if (token === undefined) throw new NotFoundError("token not found");
+  return token;
+}
+
+/**
+ * Replaces the scopes of one of `userId`'s active tokens. Expired ones are
+ * included, as for revoking: the row is still theirs to tidy.
+ */
+export async function updateTokenScopes(
+  db: Db,
+  userId: number,
+  tokenId: number,
+  scopes: readonly TokenScope[],
+): Promise<TokenListItem> {
+  const updated = await db
+    .update(tokens)
+    .set({ scopes: normalizeScopes(scopes) })
+    .where(
+      and(
+        eq(tokens.id, tokenId),
+        eq(tokens.userId, userId),
+        isNull(tokens.revokedAt),
+      ),
+    )
+    .returning({ id: tokens.id });
+  if (updated.length === 0) throw new NotFoundError("token not found");
+  return getToken(db, tokenId);
+}
+
+/**
+ * A new secret for the presented token, in place: the id, name, scopes and
+ * expiry stay, so rotating can neither outlive the original expiry nor dodge
+ * a revocation of the row the holder already sees. Matching on the presented
+ * hash makes the second of two concurrent rotations miss, since the secret
+ * it presented no longer exists.
+ */
+export async function rotateToken(
+  db: Db,
+  presented: PresentedToken,
+): Promise<TokenCreated> {
+  const { token, hash, prefix } = generatePat();
+  const [row] = await db
+    .update(tokens)
+    .set({ tokenHash: hash, prefix })
+    .where(
+      and(
+        eq(tokens.id, presented.id),
+        eq(tokens.tokenHash, presented.hash),
+        isNull(tokens.revokedAt),
+      ),
+    )
+    .returning();
+  if (row === undefined) throw new UnauthorizedError("invalid token");
+  return {
+    id: row.id,
+    token,
+    prefix,
+    name: row.name,
+    expires_at: row.expiresAt?.toISOString() ?? null,
+    scopes: row.scopes,
+  };
 }

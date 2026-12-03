@@ -78,6 +78,8 @@ export async function recheckStreamCredential(
     user = row?.user;
     if (credential.actingAs) {
       if (user === undefined || user.disabledAt) return null;
+      // Scopes can be changed after issuance (T-640).
+      if (!row?.token.scopes.includes("agents:act")) return null;
       return actingAgent(db, user, userId);
     }
   } else if (credential.kind === "session") {

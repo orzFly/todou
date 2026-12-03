@@ -38,6 +38,17 @@ export class BadRequestError extends DomainError {
   }
 }
 
+/**
+ * A route about the token a request was sent with, reached by a request whose
+ * identity is not a token's — a session, a forward identity, or act-as, where
+ * the request is the agent's and the token is not (T-640).
+ */
+export class NoTokenError extends DomainError {
+  constructor(message: string) {
+    super(400, "no_token", message);
+  }
+}
+
 export class UnauthorizedError extends DomainError {
   constructor(message = "authentication required") {
     super(401, "unauthorized", message);

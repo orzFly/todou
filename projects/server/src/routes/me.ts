@@ -1,5 +1,6 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import {
+  ACT_AS_HEADER,
   AccessHint,
   AgentMemberships,
   BulkReadInput,
@@ -19,10 +20,17 @@ import {
   TokenCreateInput,
   TokenListItem,
   TokenListQuery,
+  TokenUpdateInput,
 } from "@todou/shared";
+import type { Context } from "hono";
 import { requireAuthScope } from "../auth/capability.ts";
 import type { AppEnv } from "../auth/middleware.ts";
-import { ForbiddenError, ValidationFailedError } from "../errors.ts";
+import type { PresentedToken } from "../auth/pat.ts";
+import {
+  ForbiddenError,
+  NoTokenError,
+  ValidationFailedError,
+} from "../errors.ts";
 import { accessHint } from "../services/access-denials.ts";
 import { listAgentMemberships } from "../services/agents.ts";
 import {
@@ -43,9 +51,12 @@ import { referenceDirectory } from "../services/reference-directory.ts";
 import { resolveRefLocator } from "../services/reference-resolve.ts";
 import {
   assertMayIssueOwnToken,
+  getToken,
   issueToken,
   listHeldTokens,
   revokeToken,
+  rotateToken,
+  updateTokenScopes,
 } from "../services/tokens.ts";
 import { ownerRefOf, toMe } from "../services/users.ts";
 
@@ -325,6 +336,77 @@ const revokeTokenRoute = createRoute({
   responses: { 204: { description: "Token revoked" } },
 });
 
+const updateTokenRoute = createRoute({
+  method: "patch",
+  path: "/me/tokens/{id}",
+  middleware: [requireAuthScope],
+  summary: "Replace the scopes of one of my tokens",
+  request: {
+    params: z.object({ id: z.coerce.number().int().positive() }),
+    body: { content: { "application/json": { schema: TokenUpdateInput } } },
+  },
+  responses: {
+    200: {
+      description: "The token with its new scopes",
+      content: { "application/json": { schema: TokenListItem } },
+    },
+  },
+});
+
+const currentTokenRoute = createRoute({
+  method: "get",
+  path: "/me/token",
+  summary:
+    "The token this request was sent with (a token only, without " +
+    "x-todou-act-as; no scope needed)",
+  responses: {
+    200: {
+      description: "The token",
+      content: { "application/json": { schema: TokenListItem } },
+    },
+  },
+});
+
+const rotateCurrentTokenRoute = createRoute({
+  method: "post",
+  path: "/me/token/rotate",
+  summary:
+    "Replace the secret of the token this request was sent with; its id, " +
+    "name, scopes and expiry stay, and the old secret stops working at once",
+  responses: {
+    200: {
+      description: "The new secret — plaintext returned exactly once",
+      content: { "application/json": { schema: TokenCreated } },
+    },
+  },
+});
+
+const revokeCurrentTokenRoute = createRoute({
+  method: "delete",
+  path: "/me/token",
+  summary: "Revoke the token this request was sent with",
+  responses: { 204: { description: "Token revoked" } },
+});
+
+/**
+ * The token behind a request to one of the /me/token routes. Act-as is
+ * refused rather than read as the holder's token: the request is the
+ * agent's, the token is the human's, and an agent never manages a human's
+ * credentials.
+ */
+function presentedToken(c: Context<AppEnv>): PresentedToken {
+  if (c.get("bearer") !== null) {
+    throw new NoTokenError(
+      `${ACT_AS_HEADER} makes this request the agent's, and the token is not; send it without the header`,
+    );
+  }
+  const token = c.get("token");
+  if (token === null) {
+    throw new NoTokenError("this request was not authenticated with a token");
+  }
+  return token;
+}
+
 export function meRoutes() {
   const app = new OpenAPIHono<AppEnv>();
 
@@ -478,6 +560,43 @@ export function meRoutes() {
   app.openapi(revokeTokenRoute, async (c) => {
     const ctx = c.get("appCtx");
     const { id } = c.req.valid("param");
+    await revokeToken(ctx.router.system(), c.get("user").id, id);
+    ctx.bus.publishCredentials(c.get("user").id);
+    return c.body(null, 204);
+  });
+
+  // A stream acting as an agent rechecks agents:act on this signal, so
+  // dropping it ends the stream instead of letting it outlive the grant.
+  app.openapi(updateTokenRoute, async (c) => {
+    const ctx = c.get("appCtx");
+    const user = c.get("user");
+    const { id } = c.req.valid("param");
+    const { scopes } = c.req.valid("json");
+    const updated = await updateTokenScopes(
+      ctx.router.system(),
+      user.id,
+      id,
+      scopes,
+    );
+    ctx.bus.publishCredentials(user.id);
+    return c.json(updated, 200);
+  });
+
+  app.openapi(currentTokenRoute, async (c) => {
+    const { id } = presentedToken(c);
+    return c.json(await getToken(c.get("appCtx").router.system(), id), 200);
+  });
+
+  app.openapi(rotateCurrentTokenRoute, async (c) => {
+    const ctx = c.get("appCtx");
+    const rotated = await rotateToken(ctx.router.system(), presentedToken(c));
+    ctx.bus.publishCredentials(c.get("user").id);
+    return c.json(rotated, 200);
+  });
+
+  app.openapi(revokeCurrentTokenRoute, async (c) => {
+    const ctx = c.get("appCtx");
+    const { id } = presentedToken(c);
     await revokeToken(ctx.router.system(), c.get("user").id, id);
     ctx.bus.publishCredentials(c.get("user").id);
     return c.body(null, 204);
