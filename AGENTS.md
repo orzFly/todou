@@ -160,6 +160,10 @@ The web client is built from `@orz/ui`: its components, hooks, theme store and s
   whose theme data the store does not recognise. Naming `@master` per package is not enough — just
   after a release one sibling's tag can still point at the previous version.
   `projects/web/test/orz-versions.test.ts` fails otherwise.
+
+  The CLI checks mermaid diagrams with the same `pele` that `@orz/ui-mermaid` draws them with,
+  pinned exactly in `projects/cli`. When an upgrade moves `@orz/ui-mermaid` to another `pele`,
+  `projects/web/test/cli-pele-version.test.ts` fails and prints the command that re-pins it.
 - A component `@orz/ui` lacks, or a bug in one, is a card on the orzui project (`-p orzui`, its
   cards read `UI-<n>`), linked from the todou card with blocked-by. Do not draw a local copy in the
   meantime.
