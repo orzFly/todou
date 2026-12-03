@@ -39,42 +39,67 @@ const emailDomains = stringList
   )
   .default([]);
 
+/** One OIDC client: `[auth.oidc]` itself, or a `[auth.oidc.providers.<id>]`.
+ *  Nothing is inherited between them — each provider's admission and
+ *  auto_create are its own. */
+const OidcClientSchema = z.object({
+  label: z.string().optional(),
+  issuer: z.string().optional(),
+  client_id: z.string().optional(),
+  client_secret: z.string().optional(),
+  scopes: z.string().default("openid profile email"),
+  login_claim: z.string().default("preferred_username"),
+  auto_create: flexibleBool.default(true),
+  // Admission, checked on every login before an account is looked up or
+  // created. Empty admits whoever the IdP authenticates.
+  require_email_verified: flexibleBool.default(false),
+  allowed_email_domains: emailDomains,
+  allowed_groups: stringList.default([]),
+  groups_claim: z.string().default("groups"),
+  // Only the endpoints this server dials itself may move to a
+  // cluster-internal address: the browser cannot reach one, and `issuer` is
+  // compared verbatim against the ID token's `iss`. Paths stay as discovery
+  // published them, so an IdP upgrade that moves them does not strand the
+  // setting.
+  internal_origin: z.string().optional(),
+  // Escape hatch for deployments whose internal paths differ from the
+  // published ones; each wins over internal_origin.
+  token_endpoint: z.string().optional(),
+  userinfo_endpoint: z.string().optional(),
+  jwks_uri: z.string().optional(),
+  // Overrides what the IdP's metadata declares, which can disagree with what
+  // it accepts in either direction.
+  token_endpoint_auth_method: z.enum(CLIENT_AUTH_METHODS).optional(),
+});
+
+export type OidcClientSettings = z.infer<typeof OidcClientSchema>;
+
+export type OidcProvider = {
+  id: string;
+  label: string;
+  /** "/api/auth/callback" (id oidc) or "/api/auth/callback/<id>". */
+  callbackPath: string;
+  settings: OidcClientSettings & {
+    issuer: string;
+    client_id: string;
+    client_secret: string;
+  };
+};
+
+/** Provider names the identity table uses for something other than a
+ *  configured OIDC client. */
+export const RESERVED_PROVIDER_IDS = ["single", "forward", "legacy"] as const;
+export const PROVIDER_ID_PATTERN = /^[a-z][a-z0-9-]{0,31}$/;
+
 const ConfigSchema = z.object({
   auth: z
     .object({
       mode: z.enum(["single", "oidc", "forward"]).default("single"),
       // Tri-state: absent = per request (https carries Secure, http does not).
       cookie_secure: flexibleBool.optional(),
-      oidc: z
-        .object({
-          issuer: z.string().optional(),
-          client_id: z.string().optional(),
-          client_secret: z.string().optional(),
-          scopes: z.string().default("openid profile email"),
-          login_claim: z.string().default("preferred_username"),
-          auto_create: flexibleBool.default(true),
-          // Admission, checked on every login before an account is looked
-          // up or created. Empty admits whoever the IdP authenticates.
-          require_email_verified: flexibleBool.default(false),
-          allowed_email_domains: emailDomains,
-          allowed_groups: stringList.default([]),
-          groups_claim: z.string().default("groups"),
-          // Only the endpoints this server dials itself may move to a
-          // cluster-internal address: the browser cannot reach one, and
-          // `issuer` is compared verbatim against the ID token's `iss`.
-          // Paths stay as discovery published them, so an IdP upgrade that
-          // moves them does not strand the setting.
-          internal_origin: z.string().optional(),
-          // Escape hatch for deployments whose internal paths differ from
-          // the published ones; each wins over internal_origin.
-          token_endpoint: z.string().optional(),
-          userinfo_endpoint: z.string().optional(),
-          jwks_uri: z.string().optional(),
-          // Overrides what the IdP's metadata declares, which can disagree
-          // with what it accepts in either direction.
-          token_endpoint_auth_method: z.enum(CLIENT_AUTH_METHODS).optional(),
-        })
-        .prefault({}),
+      oidc: OidcClientSchema.extend({
+        providers: z.record(z.string(), OidcClientSchema).default({}),
+      }).prefault({}),
       forward: z
         .object({
           user_header: z.string().optional(),
@@ -189,6 +214,12 @@ export type Config = z.infer<typeof ConfigSchema> & {
   isTrustedPeer: TrustedPeerCheck;
   /** Resolved at load; null unless storage.backend is "s3". */
   s3Credentials: S3Credentials | null;
+  /**
+   * The OIDC providers in order in oidc mode; empty in the other modes.
+   * Computed in loadConfig, and each object keeps its identity for the life
+   * of this Config: the discovery cache is keyed by it.
+   */
+  oidcProviders: readonly OidcProvider[];
 };
 
 export type S3Credentials = {
@@ -356,6 +387,7 @@ const ENV_MAP: Array<[string, string[]]> = [
   ["TODOU_HTTP_USERCONTENT_ORIGIN", ["http", "usercontent_origin"]],
   ["TODOU_HTTP_TRUSTED_PROXIES", ["http", "trusted_proxies"]],
   ["TODOU_AUTH_COOKIE_SECURE", ["auth", "cookie_secure"]],
+  ["TODOU_AUTH_OIDC_LABEL", ["auth", "oidc", "label"]],
   ["TODOU_AUTH_OIDC_ISSUER", ["auth", "oidc", "issuer"]],
   ["TODOU_AUTH_OIDC_CLIENT_ID", ["auth", "oidc", "client_id"]],
   ["TODOU_AUTH_OIDC_CLIENT_SECRET", ["auth", "oidc", "client_secret"]],
@@ -452,7 +484,7 @@ export function loadConfig(options?: {
     schema: ConfigSchema,
     document: options?.document,
     tomlSource: options?.tomlSource,
-    envMap: ENV_MAP,
+    envMap: (raw) => [...ENV_MAP, ...providerSecretEnv(raw)],
     env: options?.env,
   });
 
@@ -466,13 +498,49 @@ export function loadConfig(options?: {
     config.http.cli_dist_dir = resolve(config.http.cli_dist_dir);
   }
 
+  const { providers, ...topClient } = config.auth.oidc;
+  const topIsProvider = OIDC_REQUIRED_KEYS.some(
+    (key) => topClient[key] !== undefined && topClient[key] !== "",
+  );
+  for (const id of Object.keys(providers)) {
+    if (!PROVIDER_ID_PATTERN.test(id)) {
+      throw new ConfigError(
+        `auth.oidc.providers.${id}: a provider id is 1–32 lowercase letters, digits or "-", starting with a letter`,
+      );
+    }
+    if ((RESERVED_PROVIDER_IDS as readonly string[]).includes(id)) {
+      throw new ConfigError(`auth.oidc.providers.${id}: "${id}" is reserved`);
+    }
+  }
+  if (topIsProvider && providers.oidc !== undefined) {
+    throw new ConfigError(
+      'auth.oidc.providers.oidc clashes with [auth.oidc], which is already the provider "oidc"',
+    );
+  }
+
   if (config.auth.mode === "oidc") {
-    for (const key of ["issuer", "client_id", "client_secret"] as const) {
-      if (!config.auth.oidc[key]) {
-        throw new ConfigError(
-          `auth.oidc.${key} is required when auth.mode is "oidc"`,
-        );
+    if (topIsProvider) {
+      for (const key of OIDC_REQUIRED_KEYS) {
+        if (!topClient[key]) {
+          throw new ConfigError(
+            `auth.oidc.${key} is required when auth.mode is "oidc"`,
+          );
+        }
       }
+    }
+    for (const [id, client] of Object.entries(providers)) {
+      for (const key of OIDC_REQUIRED_KEYS) {
+        if (!client[key]) {
+          throw new ConfigError(
+            `auth.oidc.providers.${id}.${key} is required when auth.mode is "oidc"`,
+          );
+        }
+      }
+    }
+    if (!topIsProvider && Object.keys(providers).length === 0) {
+      throw new ConfigError(
+        'auth.oidc.issuer is required when auth.mode is "oidc"',
+      );
     }
     // The redirect_uri is built from it. Derived from the request instead,
     // it would name whatever host the client put in Host, and an IdP that
@@ -536,20 +604,9 @@ export function loadConfig(options?: {
   }
   // Unconditional, like public_origin: whether a value parses has nothing to
   // do with which auth mode happens to be running.
-  const oidc = config.auth.oidc;
-  if (oidc.internal_origin !== undefined) {
-    oidc.internal_origin = bareOrigin(
-      oidc.internal_origin,
-      "auth.oidc.internal_origin",
-    );
-  }
-  for (const key of [
-    "token_endpoint",
-    "userinfo_endpoint",
-    "jwks_uri",
-  ] as const) {
-    const value = oidc[key];
-    if (value !== undefined) absoluteHttpUrl(value, `auth.oidc.${key}`);
+  checkOidcAddresses(config.auth.oidc, "auth.oidc");
+  for (const [id, client] of Object.entries(providers)) {
+    checkOidcAddresses(client, `auth.oidc.providers.${id}`);
   }
   if (!isValidDbUrl(config.database.system)) {
     throw new ConfigError(
@@ -578,7 +635,86 @@ export function loadConfig(options?: {
     s3Credentials = resolveS3Settings(config, options?.env ?? process.env);
   }
 
-  return { ...config, projectUrlFor, isTrustedPeer, s3Credentials };
+  const oidcProviders: OidcProvider[] = [];
+  if (config.auth.mode === "oidc") {
+    // The very objects in config.auth.oidc, so anything that reads a
+    // provider's settings sees the same values the rest of the config does.
+    if (topIsProvider) {
+      oidcProviders.push(oidcProvider("oidc", config.auth.oidc));
+    }
+    for (const [id, client] of Object.entries(providers)) {
+      oidcProviders.push(oidcProvider(id, client));
+    }
+  }
+
+  return {
+    ...config,
+    projectUrlFor,
+    isTrustedPeer,
+    s3Credentials,
+    oidcProviders,
+  };
+}
+
+const OIDC_REQUIRED_KEYS = ["issuer", "client_id", "client_secret"] as const;
+
+/** Only called once loadConfig has checked the required keys. */
+function oidcProvider(id: string, client: OidcClientSettings): OidcProvider {
+  const settings = client as OidcProvider["settings"];
+  let host: string;
+  try {
+    host = new URL(settings.issuer).host;
+  } catch {
+    host = settings.issuer;
+  }
+  return {
+    id,
+    label: settings.label || host,
+    callbackPath:
+      id === "oidc" ? "/api/auth/callback" : `/api/auth/callback/${id}`,
+    settings,
+  };
+}
+
+function checkOidcAddresses(client: OidcClientSettings, prefix: string): void {
+  if (client.internal_origin !== undefined) {
+    client.internal_origin = bareOrigin(
+      client.internal_origin,
+      `${prefix}.internal_origin`,
+    );
+  }
+  for (const key of [
+    "token_endpoint",
+    "userinfo_endpoint",
+    "jwks_uri",
+  ] as const) {
+    const value = client[key];
+    if (value !== undefined) absoluteHttpUrl(value, `${prefix}.${key}`);
+  }
+}
+
+/**
+ * Only client_secret gets a variable per provider: it is the one key that
+ * has to stay out of todou.toml. The variable exists for the providers the
+ * file declares, since a variable alone cannot say where the issuer is.
+ */
+function providerSecretEnv(
+  raw: Record<string, unknown>,
+): Array<[string, string[]]> {
+  const auth = raw.auth;
+  const oidc =
+    typeof auth === "object" && auth !== null
+      ? (auth as Record<string, unknown>).oidc
+      : undefined;
+  const providers =
+    typeof oidc === "object" && oidc !== null
+      ? (oidc as Record<string, unknown>).providers
+      : undefined;
+  if (typeof providers !== "object" || providers === null) return [];
+  return Object.keys(providers).map((id) => [
+    `TODOU_AUTH_OIDC_PROVIDERS_${id.toUpperCase().replaceAll("-", "_")}_CLIENT_SECRET`,
+    ["auth", "oidc", "providers", id, "client_secret"],
+  ]);
 }
 
 /**

@@ -42,6 +42,7 @@ import type {
   CrossActivityPage,
   DeletedAttachment,
   DirectUploadTicket,
+  IdentityList,
   InboxPage,
   Issue,
   IssueBulkInput,
@@ -629,6 +630,12 @@ export class TodouClient {
   authMode = () => this.request<AuthMode>("GET", "/auth/mode");
   login = () => this.request<Me>("POST", "/auth/login");
   logout = () => this.request<void>("POST", "/auth/logout");
+  listMyIdentities = () => this.request<IdentityList>("GET", "/me/identities");
+  unlinkMyIdentity = (provider: string) =>
+    this.request<void>(
+      "DELETE",
+      `/me/identities/${encodeURIComponent(provider)}`,
+    );
   me = () => this.request<Me>("GET", "/me");
   updateMe = (input: MeUpdateInput) =>
     this.request<Me>("PATCH", "/me", { json: input });

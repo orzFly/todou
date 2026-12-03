@@ -1,8 +1,10 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { users } from "../src/db/system-schema.ts";
-import { adoptUser, bindSubject } from "../src/services/user-admin.ts";
-import { makeTestApp, type TestApp } from "./helpers.ts";
+import { BUILTIN_LOGIN, ensureBuiltinUser } from "../src/bootstrap.ts";
+import { userIdentities, users } from "../src/db/system-schema.ts";
+import { adoptUser, bindIdentity } from "../src/services/user-admin.ts";
+import { countStatements, makeTestApp, type TestApp } from "./helpers.ts";
+import { testTmpDir } from "./setup.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: test-side response poking
 const json = (res: Response): Promise<any> => res.json() as Promise<any>;
@@ -296,8 +298,8 @@ describe("forward mode admission settings", () => {
     t.ctx.router
       .system()
       .select()
-      .from(users)
-      .where(eq(users.oidcSubject, subject));
+      .from(userIdentities)
+      .where(eq(userIdentities.subject, subject));
 
   it("admits the first request that passes and makes it instance admin", async () => {
     const res = await me({
@@ -516,17 +518,27 @@ function freshForward(...extra: string[]): Promise<TestApp> {
 const SUBJECT_TOML = 'subject_header = "X-Uid"';
 const MIGRATE_TOML = "migrate_legacy_subjects = true";
 
+/** `subject` seeds a forward identity. */
 async function seedUser(
   t: TestApp,
-  values: Partial<typeof users.$inferInsert> & { login: string },
+  values: Partial<typeof users.$inferInsert> & {
+    login: string;
+    subject?: string;
+  },
 ) {
-  const rows = await t.ctx.router
-    .system()
+  const { subject, ...user } = values;
+  const db = t.ctx.router.system();
+  const rows = await db
     .insert(users)
-    .values({ kind: "human", displayName: values.login, ...values })
+    .values({ kind: "human", displayName: user.login, ...user })
     .returning();
   const row = rows[0];
   if (!row) throw new Error("insert returned no row");
+  if (subject !== undefined) {
+    await db
+      .insert(userIdentities)
+      .values({ provider: "forward", subject, userId: row.id });
+  }
   return row;
 }
 
@@ -537,6 +549,20 @@ async function userRow(t: TestApp, id: number) {
     .from(users)
     .where(eq(users.id, id));
   return rows[0];
+}
+
+async function forwardSubjectOf(t: TestApp, userId: number) {
+  const rows = await t.ctx.router
+    .system()
+    .select({ subject: userIdentities.subject })
+    .from(userIdentities)
+    .where(
+      and(
+        eq(userIdentities.userId, userId),
+        eq(userIdentities.provider, "forward"),
+      ),
+    );
+  return rows[0]?.subject ?? null;
 }
 
 const forwardMe = (t: TestApp, headers: Record<string, string>) =>
@@ -596,11 +622,11 @@ describe("forward mode without subject_header", () => {
   });
 
   it("finds an existing account by its lowercased username, as before", async () => {
-    const dave = await seedUser(t, { login: "dave", oidcSubject: "dave" });
+    const dave = await seedUser(t, { login: "dave", subject: "dave" });
     const body = await json(await forwardMe(t, { "Remote-User": "Dave" }));
     expect(body.id).toBe(dave.id);
     expect(body.login).toBe("dave");
-    expect((await userRow(t, dave.id))?.oidcSubject).toBe("dave");
+    expect(await forwardSubjectOf(t, dave.id)).toBe("dave");
 
     const extra = await json(
       await forwardMe(t, { "Remote-User": "dave", "X-Uid": "d-1" }),
@@ -609,7 +635,7 @@ describe("forward mode without subject_header", () => {
   });
 
   it("keeps an existing all-digit login as it is", async () => {
-    const old = await seedUser(t, { login: "12345", oidcSubject: "12345" });
+    const old = await seedUser(t, { login: "12345", subject: "12345" });
     const body = await json(await forwardMe(t, { "Remote-User": "12345" }));
     expect(body.id).toBe(old.id);
     expect(body.login).toBe("12345");
@@ -680,9 +706,10 @@ describe("forward mode with subject_header", () => {
   });
 
   it("matches an account bound with bind-subject", async () => {
-    const frank = await seedUser(t, { login: "frank", oidcSubject: "frank" });
-    await bindSubject(t.ctx.router.system(), {
+    const frank = await seedUser(t, { login: "frank", subject: "frank" });
+    await bindIdentity(t.ctx.router.system(), {
       login: "frank",
+      provider: "forward",
       subject: "f-1",
       force: true,
     });
@@ -726,9 +753,7 @@ describe("forward mode email-shaped usernames", () => {
     expect(first.status).toBe(200);
     const alice = await json(first);
     expect(alice.login).toBe("alice-smith");
-    expect((await userRow(t, alice.id))?.oidcSubject).toBe(
-      "alice.smith@example.com",
-    );
+    expect(await forwardSubjectOf(t, alice.id)).toBe("alice.smith@example.com");
 
     const again = await json(
       await forwardMe(t, { "Remote-User": "alice.smith@example.com" }),
@@ -737,7 +762,7 @@ describe("forward mode email-shaped usernames", () => {
   });
 
   it("never lets a folded name claim the account its login names", async () => {
-    const bob = await seedUser(t, { login: "bob-lee", oidcSubject: "bob-lee" });
+    const bob = await seedUser(t, { login: "bob-lee", subject: "bob-lee" });
     const body = await json(
       await forwardMe(t, { "Remote-User": "bob.lee@example.com" }),
     );
@@ -782,10 +807,10 @@ describe("forward mode legacy subject migration", () => {
   it("re-keys an account whose legacy subject is the username", async () => {
     const admin = await seedUser(t, {
       login: "boss",
-      oidcSubject: "boss",
+      subject: "boss",
       isInstanceAdmin: true,
     });
-    const plain = await seedUser(t, { login: "pleb", oidcSubject: "pleb" });
+    const plain = await seedUser(t, { login: "pleb", subject: "pleb" });
 
     const a = await migrate({ "Remote-User": "Boss", "X-Uid": "b-1" });
     expect(a.id).toBe(admin.id);
@@ -793,34 +818,153 @@ describe("forward mode legacy subject migration", () => {
     const p = await migrate({ "Remote-User": "pleb", "X-Uid": "p-1" });
     expect(p.id).toBe(plain.id);
     expect(p.is_instance_admin).toBe(false);
-    expect((await userRow(t, plain.id))?.oidcSubject).toBe("p-1");
+    expect(await forwardSubjectOf(t, plain.id)).toBe("p-1");
   });
 
   it("re-keys an account whose legacy subject is the lowercased subject", async () => {
-    const old = await seedUser(t, { login: "okta-user", oidcSubject: "ab-cd" });
+    const old = await seedUser(t, { login: "okta-user", subject: "ab-cd" });
     const body = await migrate({ "Remote-User": "someone", "X-Uid": "AB-CD" });
     expect(body.id).toBe(old.id);
-    expect((await userRow(t, old.id))?.oidcSubject).toBe("AB-CD");
+    expect(await forwardSubjectOf(t, old.id)).toBe("AB-CD");
   });
 
   it("re-keys an account keyed by an email-shaped username", async () => {
     const old = await seedUser(t, {
       login: "carol",
-      oidcSubject: "carol@example.com",
+      subject: "carol@example.com",
     });
     const body = await migrate({
       "Remote-User": "Carol@example.com",
       "X-Uid": "c-1",
     });
     expect(body.id).toBe(old.id);
-    expect((await userRow(t, old.id))?.oidcSubject).toBe("c-1");
+    expect(await forwardSubjectOf(t, old.id)).toBe("c-1");
   });
 
   it("re-keys an all-digit login without renaming it", async () => {
-    const old = await seedUser(t, { login: "777", oidcSubject: "777" });
+    const old = await seedUser(t, { login: "777", subject: "777" });
     const body = await migrate({ "Remote-User": "777", "X-Uid": "s-777" });
     expect(body.id).toBe(old.id);
     expect(body.login).toBe("777");
-    expect((await userRow(t, old.id))?.oidcSubject).toBe("s-777");
+    expect(await forwardSubjectOf(t, old.id)).toBe("s-777");
+  });
+});
+
+describe("the single-mode sentinel is nobody's identity (T-627)", () => {
+  let t: TestApp;
+  let builtin: typeof users.$inferSelect;
+
+  beforeAll(async () => {
+    t = await freshForward();
+    await ensureBuiltinUser(t.ctx.router.system());
+    const rows = await t.ctx.router
+      .system()
+      .select()
+      .from(users)
+      .where(eq(users.login, BUILTIN_LOGIN));
+    builtin = rows[0] as typeof users.$inferSelect;
+  });
+
+  afterAll(async () => {
+    await t.cleanup();
+  });
+
+  it.each(["builtin", "Builtin", " BUILTIN "])(
+    "a forward user named %j gets an account of its own",
+    async (name) => {
+      const res = await forwardMe(t, { "Remote-User": name });
+      expect(res.status).toBe(200);
+      const body = await json(res);
+      expect(body.id).not.toBe(builtin.id);
+      expect(body.is_instance_admin).toBe(false);
+      expect(await userRow(t, builtin.id)).toEqual(builtin);
+    },
+  );
+});
+
+describe("forward mode identity statements per request", () => {
+  it("reads the identity in one statement, and writes the name only when it changed", async () => {
+    const t = await freshForward();
+    try {
+      const identityStatements = async (name: string) => {
+        const log = await countStatements(t, async () => {
+          expect((await forwardMe(t, { "Remote-User": name })).status).toBe(
+            200,
+          );
+        });
+        return log.statements.filter(
+          (s) => !s.txControl && s.sql.includes("user_identities"),
+        ).length;
+      };
+      await forwardMe(t, { "Remote-User": "Quinn" });
+      expect(await identityStatements("Quinn")).toBe(1);
+      // Same subject (no subject_header: the lowercased name), new spelling.
+      expect(await identityStatements("quinn")).toBe(2);
+      expect(await identityStatements("quinn")).toBe(1);
+      const rows = await t.ctx.router
+        .system()
+        .select({ name: userIdentities.upstreamName })
+        .from(userIdentities)
+        .where(eq(userIdentities.subject, "quinn"));
+      expect(rows).toEqual([{ name: "quinn" }]);
+    } finally {
+      await t.cleanup();
+    }
+  });
+});
+
+describe("switching single → forward → single on one database", () => {
+  it("signs the adopted account back in, and seeds no second builtin", async () => {
+    const systemUrl = `pglite://${testTmpDir("todou-mode-switch-")}`;
+    const single = () => makeTestApp("shared", { systemUrl });
+
+    const first = await single();
+    let builtinId: number;
+    try {
+      const cookie = await first.login();
+      const me = await first.app.request("/api/me", { headers: { cookie } });
+      builtinId = (await json(me)).id;
+    } finally {
+      await first.cleanup();
+    }
+
+    const forward = await makeTestApp("shared", {
+      systemUrl,
+      extraToml: FORWARD_TOML,
+    });
+    try {
+      const shell = await json(
+        await forwardMe(forward, { "Remote-User": "builtin" }),
+      );
+      expect(shell.id).not.toBe(builtinId);
+      await adoptUser(forward.ctx.router.system(), {
+        into: BUILTIN_LOGIN,
+        from: shell.login,
+      });
+      const adopted = await json(
+        await forwardMe(forward, { "Remote-User": "builtin" }),
+      );
+      expect(adopted.id).toBe(builtinId);
+    } finally {
+      await forward.cleanup();
+    }
+
+    const back = await single();
+    try {
+      const cookie = await back.login();
+      const me = await json(
+        await back.app.request("/api/me", { headers: { cookie } }),
+      );
+      expect(me.id).toBe(builtinId);
+      expect(me.is_instance_admin).toBe(true);
+      const humans = await back.ctx.router
+        .system()
+        .select({ id: users.id })
+        .from(users)
+        .where(eq(users.kind, "human"));
+      expect(humans).toHaveLength(2);
+    } finally {
+      await back.cleanup();
+    }
   });
 });

@@ -31,7 +31,6 @@ export const users = pgTable(
     ownerId: bigint("owner_id", { mode: "number" }).references(
       (): AnyPgColumn => users.id,
     ),
-    oidcSubject: text("oidc_subject"),
     // Storage key of the uploaded avatar blob; null = initials fallback.
     // A fresh key per upload doubles as the cache-busting version.
     avatarKey: text("avatar_key"),
@@ -41,12 +40,34 @@ export const users = pgTable(
     disabledAt: timestamp("disabled_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
+  (t) => [uniqueIndex("users_login_idx").on(t.login)],
+);
+
+/**
+ * How a human signs in: one row per (provider, subject) the account answers
+ * to. Machine accounts have none — they authenticate with PATs only.
+ */
+export const userIdentities = pgTable(
+  "user_identities",
+  {
+    /** A configured oidc provider id, or single / forward / legacy. */
+    provider: text("provider").notNull(),
+    subject: text("subject").notNull(),
+    userId: bigint("user_id", { mode: "number" })
+      .notNull()
+      .references(() => users.id),
+    /** What upstream last called this identity; shown, never matched. */
+    upstreamName: text("upstream_name"),
+    createdAt: createdAt(),
+  },
   (t) => [
-    uniqueIndex("users_login_idx").on(t.login),
-    // The subject is the sole identity key for oidc/forward provisioning;
-    // uniqueness is what makes "insert, let the index arbitrate" races safe.
-    // Postgres treats NULLs as distinct, so PAT-only machine rows never clash.
-    uniqueIndex("users_oidc_subject_idx").on(t.oidcSubject),
+    // The identity key: concurrent JIT sign-ins of one identity arbitrate on
+    // it, so the loser can re-read the winner instead of making a twin.
+    primaryKey({
+      name: "user_identities_pk",
+      columns: [t.provider, t.subject],
+    }),
+    uniqueIndex("user_identities_user_provider_idx").on(t.userId, t.provider),
   ],
 );
 

@@ -3,21 +3,34 @@ import type { Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import * as oidc from "openid-client";
 import type { AppContext } from "../bootstrap.ts";
-import { CLIENT_AUTH_METHODS, type Config } from "../config.ts";
-import { DomainError } from "../errors.ts";
+import {
+  CLIENT_AUTH_METHODS,
+  type Config,
+  type OidcClientSettings,
+  type OidcProvider,
+} from "../config.ts";
+import {
+  CrossOriginRequestError,
+  DomainError,
+  SessionRequiredError,
+} from "../errors.ts";
+import { fetchSiteRefused } from "../middleware/cross-origin.ts";
+import { linkIdentity, listIdentities } from "../services/identities.ts";
 import {
   admissionActive,
   admissionRefusal,
   oidcAdmissionPolicy,
 } from "./admission.ts";
 import { cookieSecure } from "./cookies.ts";
+import { hashToken } from "./pat.ts";
+import { findOidcProvider } from "./providers.ts";
 import { deriveLogin, ProvisionError, provisionUser } from "./provision.ts";
-import { createSession, SESSION_COOKIE } from "./session.ts";
+import { createSession, SESSION_COOKIE, validateSession } from "./session.ts";
 
 /** state + PKCE verifier + resume path, alive only for the IdP round-trip. */
 const TRANSIENT_COOKIE = "todou_oidc";
 const TRANSIENT_MAX_AGE_S = 300;
-// Narrow path: the browser only replays it to /api/auth/login|callback.
+// Narrow path: the browser only replays it to /api/auth/login|link|callback.
 const TRANSIENT_PATH = "/api/auth";
 
 /**
@@ -32,19 +45,25 @@ const REAUTH_COOKIE = "todou_oidc_reauth";
 // The cap browsers put on a cookie's lifetime anyway.
 const REAUTH_MAX_AGE_S = 400 * 24 * 60 * 60;
 
+const SIGN_IN_SETTINGS = "/settings/sign-in";
+
 export type OidcErrorCode =
   | "state_mismatch"
   | "exchange_failed"
   | "claim_missing"
   | "admission_denied"
-  | "provision_denied";
+  | "provision_denied"
+  | "provider_unavailable"
+  | "session_changed"
+  | "identity_taken"
+  | "already_linked";
 
 /** Only same-site paths may be resumed after login (mirrors the web rule). */
 export function safeRedirect(value: unknown): string {
   return isSameSitePath(value) ? value : "/";
 }
 
-const discoveries = new WeakMap<Config, Promise<oidc.Configuration>>();
+const discoveries = new WeakMap<OidcProvider, Promise<oidc.Configuration>>();
 
 /** The endpoints this server dials itself — the ones a deployer may rebase
  *  onto an internal address. `authorization_endpoint` is the browser's, and
@@ -62,7 +81,7 @@ const INTERNAL_ENDPOINT_KEYS = [
  */
 export function applyInternalEndpoints(
   as: oidc.ServerMetadata,
-  cfg: Config["auth"]["oidc"],
+  cfg: OidcClientSettings,
 ): oidc.ServerMetadata {
   const overrides: Partial<
     Record<(typeof INTERNAL_ENDPOINT_KEYS)[number], string>
@@ -124,7 +143,7 @@ const CLIENT_AUTH_IMPLS: Record<
  * accepts, in both directions, and an IdP that declares only
  * `private_key_jwt` while accepting post logs in today.
  */
-export function clientAuthFor(cfg: Config["auth"]["oidc"]): oidc.ClientAuth {
+export function clientAuthFor(cfg: OidcClientSettings): oidc.ClientAuth {
   return (as, client, body, headers) => {
     const declared = as.token_endpoint_auth_methods_supported ?? [];
     const method =
@@ -138,26 +157,25 @@ export function clientAuthFor(cfg: Config["auth"]["oidc"]): oidc.ClientAuth {
 }
 
 /**
- * Discovery is lazy and cached per loaded config: doing it at boot would
- * chain todou's startup to the IdP being up, and self-hosted boxes
- * routinely start both together. A failure clears the cache so the next
- * login attempt retries.
+ * Discovery is lazy and cached per provider: doing it at boot would chain
+ * todou's startup to every IdP being up, and self-hosted boxes routinely
+ * start both together — and with two IdPs, one being down must not keep
+ * the other's users out. A failure clears the cache so the next attempt
+ * retries.
  */
-function getIdp(config: Config): Promise<oidc.Configuration> {
-  let discovered = discoveries.get(config);
+function getIdp(provider: OidcProvider): Promise<oidc.Configuration> {
+  let discovered = discoveries.get(provider);
   if (!discovered) {
-    const cfg = config.auth.oidc;
-    // Required keys are enforced by loadConfig in oidc mode.
-    const issuer = cfg.issuer as string;
+    const cfg = provider.settings;
     discovered = oidc
       .discovery(
-        new URL(issuer),
-        cfg.client_id as string,
+        new URL(cfg.issuer),
+        cfg.client_id,
         { client_secret: cfg.client_secret },
         clientAuthFor(cfg),
         // An http:// issuer is the deployer's explicit choice (intranet
         // IdPs, the test stub); openid-client refuses it by default.
-        issuer.startsWith("http://")
+        cfg.issuer.startsWith("http://")
           ? { execute: [oidc.allowInsecureRequests] }
           : undefined,
       )
@@ -174,7 +192,7 @@ function getIdp(config: Config): Promise<oidc.Configuration> {
         );
         const rebuilt = new oidc.Configuration(
           patched,
-          cfg.client_id as string,
+          cfg.client_id,
           { client_secret: cfg.client_secret },
           clientAuthFor(cfg),
         );
@@ -186,19 +204,27 @@ function getIdp(config: Config): Promise<oidc.Configuration> {
         return rebuilt;
       })
       .catch((cause) => {
-        discoveries.delete(config);
+        discoveries.delete(provider);
         throw new DomainError(
           503,
           "oidc_unavailable",
-          `oidc issuer discovery failed: ${String(cause)}`,
+          `oidc issuer discovery failed for provider "${provider.id}": ${String(cause)}`,
         );
       });
-    discoveries.set(config, discovered);
+    discoveries.set(provider, discovered);
   }
   return discovered;
 }
 
-type TransientPayload = { state: string; verifier: string; redirect: string };
+type TransientPayload = {
+  state: string;
+  verifier: string;
+  redirect: string;
+  provider: string;
+  intent: "login" | "link";
+  /** Link only: hashToken of the session cookie the link started from. */
+  session?: string;
+};
 
 function encodeTransient(payload: TransientPayload): string {
   return Buffer.from(JSON.stringify(payload)).toString("base64url");
@@ -212,7 +238,10 @@ function decodeTransient(value: string): TransientPayload | null {
     if (
       typeof parsed.state === "string" &&
       typeof parsed.verifier === "string" &&
-      typeof parsed.redirect === "string"
+      typeof parsed.redirect === "string" &&
+      typeof parsed.provider === "string" &&
+      (parsed.intent === "login" ||
+        (parsed.intent === "link" && typeof parsed.session === "string"))
     ) {
       return parsed as TransientPayload;
     }
@@ -225,31 +254,159 @@ function decodeTransient(value: string): TransientPayload | null {
 // biome-ignore lint/suspicious/noExplicitAny: works for every route env
 type AnyContext = Context<any>;
 
+/** `path?query` with the unset entries left out, and no "?" when none is
+ *  left. A resume path of "/" is the default and goes unsaid. */
+function pageUrl(
+  path: string,
+  params: Record<string, string | undefined>,
+): string {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined) continue;
+    if (key === "redirect" && value === "/") continue;
+    query.set(key, value);
+  }
+  const search = query.toString();
+  return search === "" ? path : `${path}?${search}`;
+}
+
+/** `GET /api/auth/login` with no provider: the one there is, or the page
+ *  that lets the person choose. */
+export function oidcLoginChoice(
+  c: AnyContext,
+  ctx: AppContext,
+): Promise<Response> | Response {
+  const [only, ...others] = ctx.config.oidcProviders;
+  if (only && others.length === 0) return oidcLoginRedirect(c, ctx, only.id);
+  return c.redirect(
+    pageUrl("/login", { redirect: safeRedirect(c.req.query("redirect")) }),
+    302,
+  );
+}
+
 export async function oidcLoginRedirect(
   c: AnyContext,
   ctx: AppContext,
+  providerId: string,
 ): Promise<Response> {
-  const idp = await getIdp(ctx.config);
+  const redirect = safeRedirect(c.req.query("redirect"));
+  const provider = findOidcProvider(ctx.config, providerId);
+  if (!provider) return c.redirect(pageUrl("/login", { redirect }), 302);
+  const idp = await discover(provider);
+  if (!idp) {
+    return c.redirect(
+      pageUrl("/login", {
+        error: "provider_unavailable" satisfies OidcErrorCode,
+        provider: provider.id,
+        redirect,
+      }),
+      302,
+    );
+  }
+  return startAuthorization(c, ctx, provider, idp, {
+    intent: "login",
+    redirect,
+    // Not select_account: the account that logged out must not be one click
+    // away. A login form still lets the next person pick any account.
+    promptLogin: getCookie(c, REAUTH_COOKIE) !== undefined,
+  });
+}
+
+/**
+ * Starts linking another provider's identity to the signed-in account.
+ * Only a browser session may: a leaked PAT that could link its holder's
+ * IdP identity would come out of it with a full web session.
+ */
+export async function oidcLinkRedirect(
+  c: AnyContext,
+  ctx: AppContext,
+  providerId: string,
+): Promise<Response> {
+  if (c.req.header("authorization") !== undefined) {
+    throw new SessionRequiredError();
+  }
+  // A GET, so the global guard lets it through; another site must still not
+  // be able to send somebody off to link an identity.
+  if (fetchSiteRefused(c.req.header("sec-fetch-site"))) {
+    throw new CrossOriginRequestError();
+  }
+  const db = ctx.router.system();
+  const cookie = getCookie(c, SESSION_COOKIE);
+  const user = cookie ? await validateSession(db, cookie) : null;
+  if (!cookie || !user) {
+    return c.redirect(pageUrl("/login", { redirect: SIGN_IN_SETTINGS }), 302);
+  }
+  const provider = findOidcProvider(ctx.config, providerId);
+  if (!provider) return c.redirect(SIGN_IN_SETTINGS, 302);
+  const linkFailure = (code: OidcErrorCode) =>
+    c.redirect(
+      pageUrl(SIGN_IN_SETTINGS, { error: code, provider: provider.id }),
+      302,
+    );
+  const held = await listIdentities(db, user.id);
+  if (held.some((identity) => identity.provider === provider.id)) {
+    return linkFailure("already_linked");
+  }
+  const idp = await discover(provider);
+  if (!idp) return linkFailure("provider_unavailable");
+  return startAuthorization(c, ctx, provider, idp, {
+    intent: "link",
+    redirect: SIGN_IN_SETTINGS,
+    session: hashToken(cookie),
+    // Credentials typed at that IdP now, not an IdP session of unknown
+    // provenance left in this browser.
+    promptLogin: true,
+  });
+}
+
+/** null when the IdP cannot be reached; the cause goes to the log. */
+async function discover(
+  provider: OidcProvider,
+): Promise<oidc.Configuration | null> {
+  try {
+    return await getIdp(provider);
+  } catch (cause) {
+    console.error(cause instanceof Error ? cause.message : String(cause));
+    return null;
+  }
+}
+
+async function startAuthorization(
+  c: AnyContext,
+  ctx: AppContext,
+  provider: OidcProvider,
+  idp: oidc.Configuration,
+  flow: {
+    intent: TransientPayload["intent"];
+    redirect: string;
+    session?: string;
+    promptLogin: boolean;
+  },
+): Promise<Response> {
   const verifier = oidc.randomPKCECodeVerifier();
   const challenge = await oidc.calculatePKCECodeChallenge(verifier);
   const state = oidc.randomState();
-  const redirect = safeRedirect(c.req.query("redirect"));
 
   const authUrl = oidc.buildAuthorizationUrl(idp, {
-    redirect_uri: callbackUri(ctx.config),
-    scope: ctx.config.auth.oidc.scopes,
+    redirect_uri: callbackUri(ctx.config, provider),
+    scope: provider.settings.scopes,
     state,
     code_challenge: challenge,
     code_challenge_method: "S256",
-    // Not select_account: the account that logged out must not be one click
-    // away. A login form still lets the next person pick any account.
-    ...(getCookie(c, REAUTH_COOKIE) ? { prompt: "login" } : {}),
+    ...(flow.promptLogin ? { prompt: "login" } : {}),
   });
 
   setCookie(
     c,
     TRANSIENT_COOKIE,
-    encodeTransient({ state, verifier, redirect }),
+    encodeTransient({
+      state,
+      verifier,
+      redirect: flow.redirect,
+      provider: provider.id,
+      intent: flow.intent,
+      ...(flow.session === undefined ? {} : { session: flow.session }),
+    }),
     {
       httpOnly: true,
       sameSite: "Lax",
@@ -261,24 +418,60 @@ export async function oidcLoginRedirect(
   return c.redirect(authUrl.toString(), 302);
 }
 
+/**
+ * The redirect URI of one provider. The path names the provider, so a code
+ * one IdP issued cannot be carried to another's token endpoint (the mix-up
+ * attack RFC 9700 answers with a redirect URI per IdP). `pathProviderId` is
+ * null for a path that is no provider's callback.
+ */
 export async function oidcCallback(
   c: AnyContext,
   ctx: AppContext,
+  pathProviderId: string | null,
 ): Promise<Response> {
-  const fail = (code: OidcErrorCode, params?: Record<string, string>) =>
-    c.redirect(
-      `/login?${new URLSearchParams({ error: code, ...params })}`,
-      302,
-    );
-
   const transientRaw = getCookie(c, TRANSIENT_COOKIE);
   deleteCookie(c, TRANSIENT_COOKIE, { path: TRANSIENT_PATH });
   const transient = transientRaw ? decodeTransient(transientRaw) : null;
-  if (!transient) return fail("state_mismatch");
+
+  const fail = (code: OidcErrorCode, subject?: string) => {
+    if (transient?.intent === "link") {
+      return c.redirect(
+        pageUrl(SIGN_IN_SETTINGS, {
+          error: code,
+          provider: transient.provider,
+        }),
+        302,
+      );
+    }
+    const named = transient
+      ? transient.provider
+      : pathProviderId !== null &&
+          findOidcProvider(ctx.config, pathProviderId) !== undefined
+        ? pathProviderId
+        : undefined;
+    return c.redirect(
+      pageUrl("/login", {
+        error: code,
+        provider: named,
+        subject,
+        // The cookie is unsigned, so what it carries is checked like any
+        // input.
+        redirect: transient ? safeRedirect(transient.redirect) : undefined,
+      }),
+      302,
+    );
+  };
+
+  if (!transient || transient.provider !== pathProviderId) {
+    return fail("state_mismatch");
+  }
+  // Gone from the config since the flow started.
+  const provider = findOidcProvider(ctx.config, transient.provider);
+  if (!provider) return fail("state_mismatch");
 
   // The grant call verifies state/code against this URL's query; rebuild it
   // on the public origin so it matches the redirect_uri the flow started with.
-  const publicUrl = new URL(callbackUri(ctx.config));
+  const publicUrl = new URL(callbackUri(ctx.config, provider));
   publicUrl.search = new URL(c.req.url).search;
 
   // Checked here rather than diagnosed out of the grant error: the
@@ -287,15 +480,34 @@ export async function oidcCallback(
     return fail("state_mismatch");
   }
 
+  // Before the code is spent: the account to link is the one whose session
+  // started the flow. The cookie carrying that hash is unsigned and a
+  // sibling subdomain could plant one, but the session value is httpOnly,
+  // so nobody else can compute the hash of this browser's session.
+  const db = ctx.router.system();
+  let linkTo: { id: number } | null = null;
+  if (transient.intent === "link") {
+    const session = getCookie(c, SESSION_COOKIE);
+    const user =
+      session && hashToken(session) === transient.session
+        ? await validateSession(db, session)
+        : null;
+    if (!user) return fail("session_changed");
+    linkTo = user;
+  }
+
   let tokens: oidc.TokenEndpointResponse & oidc.TokenEndpointResponseHelpers;
   try {
-    const idp = await getIdp(ctx.config);
+    const idp = await getIdp(provider);
     tokens = await oidc.authorizationCodeGrant(idp, publicUrl, {
       pkceCodeVerifier: transient.verifier,
       expectedState: transient.state,
     });
   } catch (cause) {
-    console.error("oidc code exchange failed:", String(cause));
+    console.error(
+      `oidc code exchange failed for provider "${provider.id}":`,
+      String(cause),
+    );
     return fail("exchange_failed");
   }
 
@@ -307,30 +519,34 @@ export async function oidcCallback(
   const subject = claims.sub;
   let userinfo: Promise<oidc.UserInfoResponse> | undefined;
   const fromUserinfo = () => {
-    userinfo ??= getIdp(ctx.config).then((idp) =>
+    userinfo ??= getIdp(provider).then((idp) =>
       oidc.fetchUserInfo(idp, tokens.access_token, subject),
     );
     return userinfo;
   };
 
-  const loginClaim = ctx.config.auth.oidc.login_claim;
+  const loginClaim = provider.settings.login_claim;
   let rawLogin = claims[loginClaim];
   if (typeof rawLogin !== "string" || rawLogin === "") {
     try {
       rawLogin = (await fromUserinfo())[loginClaim];
     } catch (cause) {
       console.error("oidc userinfo fetch failed:", String(cause));
-      return fail("claim_missing");
+      // A link keys on `sub` alone; the name is only shown.
+      if (linkTo === null) return fail("claim_missing");
+      rawLogin = undefined;
     }
   }
-  if (typeof rawLogin !== "string") return fail("claim_missing");
-  const login = deriveLogin(rawLogin);
-  if (login === null) return fail("claim_missing");
+  const upstreamName =
+    typeof rawLogin === "string" && rawLogin !== "" ? rawLogin : null;
+  const login = upstreamName === null ? null : deriveLogin(upstreamName);
+  if (linkTo === null && login === null) return fail("claim_missing");
 
   // Before provisioning, so a refused identity never gets an account, and
   // on every login, so an existing account that stops qualifying stops
-  // signing in.
-  const policy = oidcAdmissionPolicy(ctx.config);
+  // signing in. A link checks it too: an identity it refuses could be
+  // linked but never used.
+  const policy = oidcAdmissionPolicy(provider.settings);
   if (admissionActive(policy)) {
     // A claim nobody could produce reads as absent, which refuses.
     const claim = async (name: string, needed: boolean): Promise<unknown> => {
@@ -346,40 +562,56 @@ export async function oidcCallback(
       email: await claim("email", policy.allowedEmailDomains.length > 0),
       emailVerified: await claim("email_verified", policy.requireEmailVerified),
       groups: await claim(
-        ctx.config.auth.oidc.groups_claim,
+        provider.settings.groups_claim,
         policy.allowedGroups.length > 0,
       ),
     });
     if (refusal !== null) {
       console.error(
-        `oidc admission refused subject ${JSON.stringify(subject)}: ${refusal}`,
+        `oidc admission (provider "${provider.id}") refused subject ${JSON.stringify(subject)}: ${refusal}`,
       );
       return fail("admission_denied");
     }
   }
 
+  if (linkTo !== null) {
+    const outcome = await linkIdentity(db, {
+      userId: linkTo.id,
+      provider: provider.id,
+      subject,
+      upstreamName,
+    });
+    if (outcome !== "linked") return fail(outcome);
+    return c.redirect(SIGN_IN_SETTINGS, 302);
+  }
+
+  // Only narrows: a login without one has already failed above.
+  if (login === null) return fail("claim_missing");
+
   let user: Awaited<ReturnType<typeof provisionUser>>;
   try {
     user = await provisionUser(
-      ctx.router.system(),
+      db,
       {
-        subject: claims.sub,
+        provider: provider.id,
+        subject,
+        upstreamName,
         login,
         name: typeof claims.name === "string" ? claims.name : null,
         email: typeof claims.email === "string" ? claims.email : null,
       },
-      { autoCreate: ctx.config.auth.oidc.auto_create },
+      { autoCreate: provider.settings.auto_create },
     );
   } catch (cause) {
     if (cause instanceof ProvisionError) {
       // The subject is exactly what an admin needs for `todou-server user
       // bind-subject` — hand it to the person standing at the closed door.
-      return fail(cause.reason, { subject: claims.sub });
+      return fail(cause.reason, subject);
     }
     throw cause;
   }
 
-  const session = await createSession(ctx.router.system(), user.id);
+  const session = await createSession(db, user.id);
   setCookie(c, SESSION_COOKIE, session.value, {
     httpOnly: true,
     sameSite: "Lax",
@@ -388,7 +620,6 @@ export async function oidcCallback(
     expires: session.expiresAt,
   });
   deleteCookie(c, REAUTH_COOKIE, { path: TRANSIENT_PATH });
-  // The cookie is unsigned, so what it carries is checked like any input.
   return c.redirect(safeRedirect(transient.redirect), 302);
 }
 
@@ -404,6 +635,6 @@ export function markReauthRequired(c: AnyContext, config: Config): void {
 
 /** Never read off the request: loadConfig refuses oidc mode without
  *  http.public_origin (T-644). */
-function callbackUri(config: Config): string {
-  return `${config.http.public_origin as string}/api/auth/callback`;
+function callbackUri(config: Config, provider: OidcProvider): string {
+  return `${config.http.public_origin as string}${provider.callbackPath}`;
 }

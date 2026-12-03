@@ -1,21 +1,26 @@
-import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
+import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { AuthMode, Me } from "@todou/shared";
-import { eq } from "drizzle-orm";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { sessionCookieAttrs } from "../auth/cookies.ts";
 import type { AppEnv } from "../auth/middleware.ts";
 import {
   markReauthRequired,
   oidcCallback,
+  oidcLinkRedirect,
+  oidcLoginChoice,
   oidcLoginRedirect,
 } from "../auth/oidc.ts";
+import { findUserByIdentity } from "../auth/provision.ts";
 import {
   createSession,
   destroySession,
   SESSION_COOKIE,
 } from "../auth/session.ts";
-import { type AppContext, BUILTIN_SUBJECT } from "../bootstrap.ts";
-import { users } from "../db/system-schema.ts";
+import {
+  type AppContext,
+  BUILTIN_SUBJECT,
+  SINGLE_PROVIDER,
+} from "../bootstrap.ts";
 import { DomainError, UnauthorizedError } from "../errors.ts";
 import { ownerRefOf, toMe } from "../services/users.ts";
 
@@ -48,13 +53,30 @@ const loginRoute = createRoute({
   },
 });
 
+const providerParams = z.object({ provider: z.string() });
+
 const oidcLoginRoute = createRoute({
   method: "get",
   path: "/login",
   summary:
-    "Start the oidc authorization-code flow (302 to the IdP; oidc mode only)",
+    "Start an oidc sign-in (oidc mode only): with one provider, the same as " +
+    "GET /auth/login/{provider} for it; with several, 302 to the web login " +
+    "page, which lists them",
   responses: {
-    302: { description: "Redirect to the identity provider" },
+    302: { description: "Redirect to the identity provider or /login" },
+  },
+});
+
+const oidcProviderLoginRoute = createRoute({
+  method: "get",
+  path: "/login/{provider}",
+  summary:
+    "Start the oidc authorization-code flow with one configured provider " +
+    "(302 to its IdP). An unknown provider, or one whose IdP cannot be " +
+    "reached, redirects to /login instead",
+  request: { params: providerParams },
+  responses: {
+    302: { description: "Redirect to the identity provider or /login" },
   },
 });
 
@@ -62,10 +84,38 @@ const oidcCallbackRoute = createRoute({
   method: "get",
   path: "/callback",
   summary:
-    "oidc redirect URI: exchanges the code, creates the session, and " +
-    "returns to the interrupted page. Failures redirect to /login?error=…",
+    "Redirect URI of the provider oidc: exchanges the code, creates the " +
+    "session, and returns to the interrupted page. Failures redirect to " +
+    "/login?error=…",
   responses: {
     302: { description: "Redirect back into the web app" },
+  },
+});
+
+const oidcProviderCallbackRoute = createRoute({
+  method: "get",
+  path: "/callback/{provider}",
+  summary:
+    "Redirect URI of every other provider, for a sign-in or a link. " +
+    "Failures redirect to /login?error=… (sign-in) or " +
+    "/settings/sign-in?error=… (link)",
+  request: { params: providerParams },
+  responses: {
+    302: { description: "Redirect back into the web app" },
+  },
+});
+
+const oidcLinkRoute = createRoute({
+  method: "get",
+  path: "/link/{provider}",
+  summary:
+    "Link the signed-in account to an identity at another oidc provider: " +
+    "302 to that IdP, which asks for credentials, then back to " +
+    "/settings/sign-in. Needs a browser session; a token gets 403 " +
+    "session_required",
+  request: { params: providerParams },
+  responses: {
+    302: { description: "Redirect to the identity provider or the web app" },
   },
 });
 
@@ -92,16 +142,18 @@ export function authRoutes(ctx: AppContext) {
   const app = new OpenAPIHono<AppEnv>();
   const mode = ctx.config.auth.mode;
 
-  app.openapi(modeRoute, (c) => c.json({ mode }, 200));
+  const providers = ctx.config.oidcProviders.map(({ id, label }) => ({
+    id,
+    label,
+  }));
+  app.openapi(modeRoute, (c) =>
+    c.json(mode === "oidc" ? { mode, providers } : { mode }, 200),
+  );
 
   app.openapi(loginRoute, async (c) => {
     if (mode !== "single") throw wrongMode("single", mode);
     const db = ctx.router.system();
-    const rows = await db
-      .select()
-      .from(users)
-      .where(eq(users.oidcSubject, BUILTIN_SUBJECT));
-    const user = rows[0];
+    const user = await findUserByIdentity(db, SINGLE_PROVIDER, BUILTIN_SUBJECT);
     if (!user) throw new UnauthorizedError("built-in user missing");
 
     const session = await createSession(db, user.id);
@@ -114,12 +166,29 @@ export function authRoutes(ctx: AppContext) {
 
   app.openapi(oidcLoginRoute, async (c) => {
     if (mode !== "oidc") throw wrongMode("oidc", mode);
-    return oidcLoginRedirect(c, ctx);
+    return oidcLoginChoice(c, ctx);
+  });
+
+  app.openapi(oidcProviderLoginRoute, async (c) => {
+    if (mode !== "oidc") throw wrongMode("oidc", mode);
+    return oidcLoginRedirect(c, ctx, c.req.valid("param").provider);
   });
 
   app.openapi(oidcCallbackRoute, async (c) => {
     if (mode !== "oidc") throw wrongMode("oidc", mode);
-    return oidcCallback(c, ctx);
+    return oidcCallback(c, ctx, "oidc");
+  });
+
+  app.openapi(oidcProviderCallbackRoute, async (c) => {
+    if (mode !== "oidc") throw wrongMode("oidc", mode);
+    const id = c.req.valid("param").provider;
+    // The provider oidc answers on the bare path only.
+    return oidcCallback(c, ctx, id === "oidc" ? null : id);
+  });
+
+  app.openapi(oidcLinkRoute, async (c) => {
+    if (mode !== "oidc") throw wrongMode("oidc", mode);
+    return oidcLinkRedirect(c, ctx, c.req.valid("param").provider);
   });
 
   app.openapi(logoutRoute, async (c) => {

@@ -614,6 +614,174 @@ describe("loadConfig", () => {
   });
 });
 
+describe("oidc providers", () => {
+  const OIDC_HEAD = [
+    "[http]",
+    'public_origin = "https://todou.example"',
+    "[auth]",
+    'mode = "oidc"',
+  ];
+  const TOP = [
+    "[auth.oidc]",
+    'issuer = "https://auth.example.com"',
+    'client_id = "todou"',
+    'client_secret = "top-secret"',
+  ];
+  const provider = (id: string, ...extra: string[]) => [
+    `[auth.oidc.providers.${id}]`,
+    `issuer = "https://${id}.example.net/realms/x"`,
+    'client_id = "todou"',
+    `client_secret = "${id}-secret"`,
+    ...extra,
+  ];
+  const load = (lines: string[], env: Record<string, string> = {}) =>
+    loadConfig({ tomlSource: lines.join("\n"), env });
+
+  it("makes [auth.oidc] alone the provider oidc, behaving as before", () => {
+    const config = load([...OIDC_HEAD, ...TOP]);
+    expect(config.oidcProviders).toHaveLength(1);
+    const [only] = config.oidcProviders;
+    expect(only?.id).toBe("oidc");
+    expect(only?.callbackPath).toBe("/api/auth/callback");
+    expect(only?.label).toBe("auth.example.com");
+    expect(only?.settings).toBe(config.auth.oidc);
+    expect(config.auth.oidc.issuer).toBe("https://auth.example.com");
+    expect(config.auth.oidc.client_secret).toBe("top-secret");
+    expect(config.auth.oidc.providers).toEqual({});
+  });
+
+  it("orders [auth.oidc] first, then the providers in file order", () => {
+    const config = load([
+      ...OIDC_HEAD,
+      ...TOP,
+      ...provider("zeta", 'label = "Zeta SSO"', "auto_create = false"),
+      ...provider("alpha"),
+    ]);
+    expect(
+      config.oidcProviders.map((p) => [p.id, p.label, p.callbackPath]),
+    ).toEqual([
+      ["oidc", "auth.example.com", "/api/auth/callback"],
+      ["zeta", "Zeta SSO", "/api/auth/callback/zeta"],
+      ["alpha", "alpha.example.net", "/api/auth/callback/alpha"],
+    ]);
+    const zeta = config.oidcProviders[1];
+    expect(zeta?.settings.auto_create).toBe(false);
+    // Nothing is inherited from [auth.oidc].
+    expect(config.oidcProviders[2]?.settings.client_secret).toBe(
+      "alpha-secret",
+    );
+  });
+
+  it("takes providers alone, a provider may be called oidc then", () => {
+    const config = load([...OIDC_HEAD, ...provider("oidc"), ...provider("b")]);
+    expect(config.oidcProviders.map((p) => [p.id, p.callbackPath])).toEqual([
+      ["oidc", "/api/auth/callback"],
+      ["b", "/api/auth/callback/b"],
+    ]);
+  });
+
+  it("refuses an id outside the pattern, in every mode", () => {
+    for (const id of ["Cloud", "1cloud", "-x", "a".repeat(33), "c_d"]) {
+      for (const head of [OIDC_HEAD, []]) {
+        expect(() => load([...head, ...TOP, ...provider(id)])).toThrow(
+          `auth.oidc.providers.${id}: a provider id is 1–32 lowercase letters, digits or "-", starting with a letter`,
+        );
+      }
+    }
+    expect(() =>
+      load([...OIDC_HEAD, ...provider(`a${"-".repeat(31)}`)]),
+    ).not.toThrow();
+  });
+
+  it("refuses a reserved id, in every mode", () => {
+    for (const id of ["single", "forward", "legacy"]) {
+      for (const head of [OIDC_HEAD, []]) {
+        expect(() => load([...head, ...provider(id)])).toThrow(
+          `auth.oidc.providers.${id}: "${id}" is reserved`,
+        );
+      }
+    }
+  });
+
+  it("refuses providers.oidc beside an [auth.oidc] provider", () => {
+    for (const head of [OIDC_HEAD, []]) {
+      expect(() => load([...head, ...TOP, ...provider("oidc")])).toThrow(
+        'auth.oidc.providers.oidc clashes with [auth.oidc], which is already the provider "oidc"',
+      );
+    }
+  });
+
+  it("names the provider's missing key in oidc mode only", () => {
+    for (const key of ["issuer", "client_id", "client_secret"]) {
+      const lines = [
+        ...TOP,
+        ...provider("cloud").filter((l) => !l.startsWith(key)),
+      ];
+      expect(() => load([...OIDC_HEAD, ...lines])).toThrow(
+        `auth.oidc.providers.cloud.${key} is required when auth.mode is "oidc"`,
+      );
+      expect(() => load(lines)).not.toThrow();
+    }
+  });
+
+  it("asks for auth.oidc.issuer when there is no provider at all", () => {
+    expect(() => load(OIDC_HEAD)).toThrow(
+      'auth.oidc.issuer is required when auth.mode is "oidc"',
+    );
+  });
+
+  it("checks each provider's internal addresses in every mode", () => {
+    expect(() =>
+      load(provider("cloud", 'internal_origin = "http://idp.internal/x"')),
+    ).toThrow("auth.oidc.providers.cloud.internal_origin");
+    expect(() =>
+      load(provider("cloud", 'jwks_uri = "idp.internal/jwks"')),
+    ).toThrow("auth.oidc.providers.cloud.jwks_uri");
+    const config = load([
+      ...OIDC_HEAD,
+      ...provider("cloud", 'internal_origin = "http://idp.internal:8080/"'),
+    ]);
+    expect(config.oidcProviders[0]?.settings.internal_origin).toBe(
+      "http://idp.internal:8080",
+    );
+  });
+
+  it("reads a provider's client_secret from its own variable", () => {
+    const config = load(
+      [
+        ...OIDC_HEAD,
+        ...provider("cloud-sso").filter((l) => !l.startsWith("client_secret")),
+      ],
+      { TODOU_AUTH_OIDC_PROVIDERS_CLOUD_SSO_CLIENT_SECRET: "from-env" },
+    );
+    expect(config.oidcProviders[0]?.settings.client_secret).toBe("from-env");
+    const overridden = load([...OIDC_HEAD, ...provider("cloud-sso")], {
+      TODOU_AUTH_OIDC_PROVIDERS_CLOUD_SSO_CLIENT_SECRET: "from-env",
+    });
+    expect(overridden.oidcProviders[0]?.settings.client_secret).toBe(
+      "from-env",
+    );
+  });
+
+  it("labels by the issuer's host unless told otherwise", () => {
+    const config = load([...OIDC_HEAD, ...TOP], {
+      TODOU_AUTH_OIDC_LABEL: "Example SSO",
+    });
+    expect(config.oidcProviders[0]?.label).toBe("Example SSO");
+    const ported = load([
+      ...OIDC_HEAD,
+      ...provider("p").map((l) =>
+        l.startsWith("issuer") ? 'issuer = "https://idp.example:8443/x"' : l,
+      ),
+    ]);
+    expect(ported.oidcProviders[0]?.label).toBe("idp.example:8443");
+  });
+
+  it("lists no providers outside oidc mode", () => {
+    expect(load([...TOP, ...provider("cloud")]).oidcProviders).toEqual([]);
+  });
+});
+
 describe("compileUrlTemplate", () => {
   it("supports arbitrary logic inside ${}", () => {
     const resolve = compileUrlTemplate(

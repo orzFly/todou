@@ -56,8 +56,8 @@ import { ProjectSwitcher } from "@/components/project-switcher.tsx";
 import { SearchBox } from "@/components/search-box.tsx";
 import { SearchToggle } from "@/components/search-toggle.tsx";
 import {
-  ACCOUNT_SETTINGS,
   groupCategories,
+  useAccountSettings,
 } from "@/components/settings-categories.ts";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
 import { ReturnViewProvider } from "@/components/shared/return-context.tsx";
@@ -475,6 +475,7 @@ function AccountMenu({
   // "log out" would do nothing and come back signed in.
   const authMode = useQuery(authModeQuery);
   const canLogout = authMode.data?.mode !== "forward";
+  const settings = useAccountSettings();
 
   if (me === undefined) {
     return accountUnavailable ? (
@@ -508,7 +509,7 @@ function AccountMenu({
           <span className="text-foreground">{displayNameOf(me)}</span>
           <span className="text-muted-foreground font-normal">@{me.login}</span>
         </DropdownMenuLabel>
-        {groupCategories(ACCOUNT_SETTINGS).map((run) => (
+        {groupCategories(settings).map((run) => (
           <Fragment key={run.items[0]?.to}>
             <DropdownMenuSeparator />
             {run.group && <DropdownMenuLabel>{run.group}</DropdownMenuLabel>}

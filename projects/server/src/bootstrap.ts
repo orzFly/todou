@@ -1,18 +1,23 @@
 import { and, eq } from "drizzle-orm";
+import { findUserByIdentity } from "./auth/provision.ts";
 import { type CliDist, loadCliDist } from "./cli-dist.ts";
 import { type Config, ConfigError } from "./config.ts";
 import type { Db } from "./db/driver.ts";
 import { DbRouter, type DbTestHooks } from "./db/router.ts";
-import { users } from "./db/system-schema.ts";
+import { userIdentities, users } from "./db/system-schema.ts";
 import { EventBus } from "./events/bus.ts";
 import { WatcherRegistry } from "./events/watchers.ts";
+import { assignLegacyIdentities } from "./services/identities.ts";
 import { FsStorage } from "./storage/fs.ts";
 import { S3Storage } from "./storage/s3.ts";
 import type { StorageBackend } from "./storage/types.ts";
 
 export const BUILTIN_LOGIN = "user";
-// The built-in account is tracked by this oidc_subject sentinel, not by its
-// login — logins are user-editable and single-mode auth must survive a rename.
+// The built-in account is tracked by its (single, builtin) identity, not by
+// its login — logins are user-editable and single-mode auth must survive a
+// rename. Only single mode looks under this provider, so no forward header
+// or oidc `sub` can reach the account (T-627).
+export const SINGLE_PROVIDER = "single";
 export const BUILTIN_SUBJECT = "builtin";
 
 export type AppContext = {
@@ -78,6 +83,7 @@ export async function bootstrap(
   testHooks?: TestHooks,
 ): Promise<AppContext> {
   const router = await DbRouter.open(config, testHooks);
+  await assignLegacyIdentities(router.system(), config);
   if (config.auth.mode === "single") {
     await ensureBuiltinUser(router.system());
   }
@@ -127,11 +133,7 @@ export async function makeStorage(config: Config): Promise<StorageBackend> {
 
 /** Single-user mode signs everyone in as this seeded account. */
 export async function ensureBuiltinUser(db: Db): Promise<void> {
-  const bySubject = await db
-    .select({ id: users.id })
-    .from(users)
-    .where(eq(users.oidcSubject, BUILTIN_SUBJECT));
-  if (bySubject.length > 0) return;
+  if (await findUserByIdentity(db, SINGLE_PROVIDER, BUILTIN_SUBJECT)) return;
 
   // Databases seeded before profile editing carry no subject marker —
   // adopt the account by its original login instead of duplicating it.
@@ -141,18 +143,30 @@ export async function ensureBuiltinUser(db: Db): Promise<void> {
     .where(and(eq(users.login, BUILTIN_LOGIN), eq(users.kind, "human")));
   const existing = byLogin[0];
   if (existing) {
-    await db
-      .update(users)
-      .set({ oidcSubject: BUILTIN_SUBJECT })
-      .where(eq(users.id, existing.id));
+    await db.insert(userIdentities).values({
+      provider: SINGLE_PROVIDER,
+      subject: BUILTIN_SUBJECT,
+      userId: existing.id,
+    });
     return;
   }
 
-  await db.insert(users).values({
-    kind: "human",
-    login: BUILTIN_LOGIN,
-    displayName: "User",
-    oidcSubject: BUILTIN_SUBJECT,
-    isInstanceAdmin: true,
+  await db.transaction(async (tx) => {
+    const inserted = await tx
+      .insert(users)
+      .values({
+        kind: "human",
+        login: BUILTIN_LOGIN,
+        displayName: "User",
+        isInstanceAdmin: true,
+      })
+      .returning({ id: users.id });
+    const row = inserted[0];
+    if (!row) throw new Error("builtin user insert returned no row");
+    await tx.insert(userIdentities).values({
+      provider: SINGLE_PROVIDER,
+      subject: BUILTIN_SUBJECT,
+      userId: row.id,
+    });
   });
 }

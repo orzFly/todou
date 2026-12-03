@@ -1,9 +1,12 @@
+import { useQuery } from "@tanstack/react-query";
+import type { AuthMode } from "@todou/shared";
 import {
   BotIcon,
   CircleDotIcon,
   HashIcon,
   InboxIcon,
   KeyRoundIcon,
+  LogInIcon,
   type LucideIcon,
   PaletteIcon,
   SettingsIcon,
@@ -11,6 +14,12 @@ import {
   UserIcon,
   UsersIcon,
 } from "lucide-react";
+import { authModeQuery } from "@/api/queries.ts";
+
+/** What a category's visibility may depend on; grows a field per need. */
+export interface SettingsVisibilityContext {
+  authMode: AuthMode | undefined;
+}
 
 export interface SettingsCategory {
   to: string;
@@ -21,11 +30,14 @@ export interface SettingsCategory {
   group?: string;
   /** Current only on its own address: every other category lives under it. */
   exact: boolean;
+  /** Absent: always shown. */
+  visible?: (ctx: SettingsVisibilityContext) => boolean;
 }
 
 /**
  * The account's settings (T-557). The settings nav and the account menu both
- * read this, so the menu never offers fewer categories than the page has.
+ * read them through `useAccountSettings`, so the menu never offers fewer
+ * categories than the page has.
  */
 export const ACCOUNT_SETTINGS: readonly SettingsCategory[] = [
   { to: "/settings/profile", label: "Profile", icon: UserIcon, exact: false },
@@ -44,6 +56,16 @@ export const ACCOUNT_SETTINGS: readonly SettingsCategory[] = [
     exact: false,
   },
   {
+    to: "/settings/sign-in",
+    label: "Sign-in",
+    icon: LogInIcon,
+    group: "Access",
+    exact: false,
+    // With one provider there is nothing to link and nothing to unlink.
+    visible: ({ authMode }) =>
+      authMode?.mode === "oidc" && (authMode.providers?.length ?? 0) > 1,
+  },
+  {
     to: "/settings/agents",
     label: "Agents",
     icon: BotIcon,
@@ -58,6 +80,14 @@ export const ACCOUNT_SETTINGS: readonly SettingsCategory[] = [
     exact: false,
   },
 ];
+
+/** The account's settings this deployment offers. */
+export function useAccountSettings(): readonly SettingsCategory[] {
+  const authMode = useQuery(authModeQuery).data;
+  return ACCOUNT_SETTINGS.filter(
+    (category) => category.visible?.({ authMode }) ?? true,
+  );
+}
 
 export function projectSettings(slug: string): SettingsCategory[] {
   const params = { slug };

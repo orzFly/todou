@@ -78,6 +78,22 @@ describe("loadTomlConfig", () => {
     expect(config.http.port).toBe(9000);
   });
 
+  it("hands a function envMap the parsed document, and its entries win over TOML", () => {
+    let seen: Record<string, unknown> | undefined;
+    const config = loadTomlConfig({
+      schema: Schema,
+      tomlSource: 'name = "port-from-name"\n[http]\nport = 9000\n',
+      envMap: (raw) => {
+        // A copy: the loader goes on to write the env values into `raw`.
+        seen = structuredClone(raw);
+        return [[`APP_${String(raw.name).toUpperCase()}`, ["http", "port"]]];
+      },
+      env: { "APP_PORT-FROM-NAME": "4321" },
+    });
+    expect(seen).toEqual({ name: "port-from-name", http: { port: 9000 } });
+    expect(config.http.port).toBe(4321);
+  });
+
   it("missing optional path yields pure defaults", async () => {
     const config = loadTomlConfig({
       schema: Schema,

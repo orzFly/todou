@@ -29,6 +29,7 @@ import {
   cliAuthSessionRoutes,
 } from "./routes/cli-auth.ts";
 import { cliDistRoutes } from "./routes/cli-dist.ts";
+import { identityRoutes } from "./routes/identities.ts";
 import { inboxRoutes } from "./routes/inbox.ts";
 import { insightsRoutes } from "./routes/insights.ts";
 import { issueWatchRoutes } from "./routes/issue-watch.ts";
@@ -209,6 +210,7 @@ export function createApp(ctx: AppContext) {
   api.route("/auth", cliAuthSessionRoutes());
   api.route("/", activityRoutes());
   api.route("/", meRoutes());
+  api.route("/", identityRoutes());
   api.route("/", inboxRoutes());
   api.route("/", muteRoutes());
   api.route("/", userRoutes());

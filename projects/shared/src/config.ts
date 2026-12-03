@@ -135,8 +135,14 @@ export function loadTomlConfig<S extends z.ZodType>(options: {
   document?: Record<string, unknown>;
   /** Parse this string instead. */
   tomlSource?: string;
-  /** ENV names → config paths. ENV always wins over TOML. */
-  envMap?: Array<[string, string[]]>;
+  /**
+   * ENV names → config paths. ENV always wins over TOML. A function receives
+   * the TOML document first, for variables named after keys the file
+   * declares (one per configured table, say).
+   */
+  envMap?:
+    | Array<[string, string[]]>
+    | ((raw: Record<string, unknown>) => Array<[string, string[]]>);
   env?: Record<string, string | undefined>;
 }): z.infer<S> {
   const env = options.env ?? process.env;
@@ -146,7 +152,11 @@ export function loadTomlConfig<S extends z.ZodType>(options: {
       ? (parseToml(options.tomlSource) as Record<string, unknown>)
       : { ...options.document };
 
-  for (const [name, path] of options.envMap ?? []) {
+  const envMap =
+    typeof options.envMap === "function"
+      ? options.envMap(raw)
+      : (options.envMap ?? []);
+  for (const [name, path] of envMap) {
     const value = env[name];
     if (value !== undefined && value !== "") {
       setPath(raw, path, value);

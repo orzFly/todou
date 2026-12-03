@@ -73,6 +73,7 @@ import {
   ProjectStatusesSettingsPage,
 } from "@/pages/project-settings.tsx";
 import { SearchPage } from "@/pages/search.tsx";
+import { SignInSettingsPage } from "@/pages/sign-in-settings.tsx";
 import { TokensSettingsPage } from "@/pages/tokens-settings.tsx";
 import { UserProfilePage } from "@/pages/user-profile.tsx";
 import { UserSettingsLayout } from "@/pages/user-settings-layout.tsx";
@@ -620,6 +621,12 @@ const inboxSettingsRoute = createRoute({
   component: InboxSettingsPage,
 });
 
+const signInSettingsRoute = createRoute({
+  getParentRoute: () => userSettingsRoute,
+  path: "sign-in",
+  component: SignInSettingsPage,
+});
+
 const agentsSettingsRoute = createRoute({
   getParentRoute: () => userSettingsRoute,
   path: "agents",
@@ -694,6 +701,7 @@ const routeTree = rootRoute.addChildren([
       profileSettingsRoute,
       appearanceSettingsRoute,
       inboxSettingsRoute,
+      signInSettingsRoute,
       agentsSettingsRoute,
       agentSettingsRoute,
       tokensSettingsRoute,

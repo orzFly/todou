@@ -5,7 +5,7 @@ import {
   clientAuthFor,
   needsInsecureTransport,
 } from "../src/auth/oidc.ts";
-import type { Config } from "../src/config.ts";
+import type { OidcClientSettings } from "../src/config.ts";
 
 const INTERNAL = "http://keycloak.identity.svc.cluster.local:8080";
 
@@ -18,8 +18,8 @@ const PUBLISHED: oidc.ServerMetadata = {
 };
 
 function oidcConfig(
-  overrides: Partial<Config["auth"]["oidc"]> = {},
-): Config["auth"]["oidc"] {
+  overrides: Partial<OidcClientSettings> = {},
+): OidcClientSettings {
   return {
     scopes: "openid profile email",
     login_claim: "preferred_username",
@@ -129,7 +129,7 @@ describe("needsInsecureTransport", () => {
 
 describe("clientAuthFor", () => {
   function authenticate(
-    cfg: Partial<Config["auth"]["oidc"]>,
+    cfg: Partial<OidcClientSettings>,
     declared: string[] | undefined,
   ): { body: URLSearchParams; headers: Headers } {
     const body = new URLSearchParams();

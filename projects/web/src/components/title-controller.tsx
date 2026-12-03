@@ -116,6 +116,8 @@ export function titleFor(
       return "Appearance · todou";
     case "/authed/settings/inbox":
       return "Inbox settings · todou";
+    case "/authed/settings/sign-in":
+      return "Sign-in · todou";
     case "/authed/settings/agents":
       return "Agents · todou";
     case "/authed/settings/agents/$login":
