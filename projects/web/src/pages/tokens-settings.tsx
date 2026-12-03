@@ -11,7 +11,7 @@ import {
   useSuspenseQuery,
 } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import type { TokenListItem } from "@todou/shared";
+import type { TokenListItem, TokenScope } from "@todou/shared";
 import { useState } from "react";
 import { toast } from "sonner";
 import { agentsQuery, api, meQuery, myTokensQuery } from "@/api/queries.ts";
@@ -95,6 +95,21 @@ export function TokensSettingsPage() {
     onError: (error, token) =>
       toastFailure(`Couldn't revoke the token ${token.name}`, error),
   });
+  const rescope = useMutation({
+    mutationFn: ({
+      token,
+      scopes,
+    }: {
+      token: TokenListItem;
+      scopes: TokenScope[];
+    }) => api.updateMyToken(token.id, { scopes }),
+    onSuccess: (_data, { token }) => {
+      queryClient.invalidateQueries({ queryKey: myTokensQuery.queryKey });
+      toast(`Changed the scopes of ${token.name}`);
+    },
+    onError: (error, { token }) =>
+      toastFailure(`Couldn't change the scopes of ${token.name}`, error),
+  });
 
   return (
     <div className="space-y-10">
@@ -136,6 +151,10 @@ export function TokensSettingsPage() {
             showHolder={filter !== "user"}
             showScopes
             onRevoke={(token) => revoke.mutateAsync(token)}
+            onEditScopes={(token, scopes) =>
+              rescope.mutateAsync({ token, scopes })
+            }
+            canEditScopes={(token) => token.holder.id === me.id}
           />
         </Frame>
       </section>
