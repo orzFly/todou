@@ -570,10 +570,23 @@ describe("serialized extension session lifetime", () => {
     const finalStart = omp.run();
     await Promise.all([middle, after]);
     expect(await middleStart).toContain("session changed");
-    expect(await finalStart).toMatch(/^started/);
+    const started = await finalStart;
+    expect(started).toMatch(/^started/);
+    const pid = Number(started.match(/\(pid (\d+),/)?.[1]);
+    if (!pid) throw new Error(`no pid in: ${started}`);
+    // `started` means the child outlived the start grace, not that it has booted
+    // far enough to write its record; under load that takes longer than 150ms.
+    await vi.waitFor(
+      () => expect(children().map((child) => child.pid)).toContain(pid),
+      poll,
+    );
     witness("consecutive-transitions", channel("omp"));
     expect(channel("omp").session_id).toBe("after");
-    expect(children().filter(({ pid }) => alive(pid))).toHaveLength(1);
+    expect(
+      children()
+        .filter((child) => alive(child.pid))
+        .map((child) => child.pid),
+    ).toEqual([pid]);
     expect(omp.sent).toEqual([]);
   }, 15000);
 
