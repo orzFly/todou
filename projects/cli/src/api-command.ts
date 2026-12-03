@@ -211,6 +211,15 @@ export abstract class ApiCommand extends Command<CliContext> {
     return undefined;
   }
 
+  /**
+   * False for a command acting on the token itself (T-640): an act-as
+   * profile's token is the human's, and the server refuses to let a request
+   * made as the agent touch it.
+   */
+  protected sendsActAs(): boolean {
+    return true;
+  }
+
   /** Overridden by ProjectCommand; the base has no -p flag. */
   protected projectFlag(): string | undefined {
     return undefined;
@@ -295,7 +304,10 @@ export abstract class ApiCommand extends Command<CliContext> {
       this.client = new TodouClient({
         baseUrl: this.ctx.server,
         token: this.ctx.token,
-        headers: requestHeaders(this.agentContext, this.ctx.actAs),
+        headers: requestHeaders(
+          this.agentContext,
+          this.sendsActAs() ? this.ctx.actAs : undefined,
+        ),
         fetch:
           signal === undefined
             ? this.context.fetchImpl
