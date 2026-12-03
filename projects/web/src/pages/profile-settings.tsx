@@ -53,17 +53,11 @@ import {
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
 import { UserAvatar } from "@/components/shared/user-chip.tsx";
 import { toastFailure } from "@/lib/failure-toast.ts";
+import { LOGIN_PATTERN } from "@/lib/login-pattern.ts";
 import {
   setPlainTextEditor,
   usePlainTextEditor,
 } from "@/lib/plain-text-editor.ts";
-
-/**
- * The server's rule: an all-digit login would read as a user id. The `-` is
- * escaped because browsers compile a pattern with the `v` flag, which refuses
- * a bare one in a class and then ignores the whole pattern.
- */
-const LOGIN_PATTERN = "(?![0-9]+$)[a-z0-9][a-z0-9\\-]*";
 
 /** The signed-in user's own profile. Agents are edited via /settings/agents. */
 export function ProfileSettingsPage() {

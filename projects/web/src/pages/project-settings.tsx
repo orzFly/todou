@@ -68,6 +68,7 @@ import { projectSettings } from "@/components/settings-categories.ts";
 import { SettingsLayout } from "@/components/settings-layout.tsx";
 import { AddAgentPicker } from "@/components/shared/add-agent-picker.tsx";
 import { AvatarEditor } from "@/components/shared/avatar-editor.tsx";
+import { IndentElbow } from "@/components/shared/indent-elbow.tsx";
 import { projectIconFallback } from "@/components/shared/project-icon.tsx";
 import { RolePermissionsDialog } from "@/components/shared/role-permissions-table.tsx";
 import { displayNameOf, UserChip } from "@/components/shared/user-chip.tsx";
@@ -1040,12 +1041,7 @@ function MemberRowFrame({
         )}
       >
         <span className="flex min-h-7 min-w-0 flex-1 basis-full items-center gap-2 @md:basis-0">
-          {indented && (
-            <span
-              className="h-4 w-3 shrink-0 -translate-y-1 rounded-bl border-b border-l border-muted-foreground/40"
-              aria-hidden
-            />
-          )}
+          {indented && <IndentElbow />}
           {who}
         </span>
         <span
