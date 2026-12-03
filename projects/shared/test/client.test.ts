@@ -156,6 +156,51 @@ describe("TodouClient", () => {
     expect(denied.calls[0]?.init.method).toBe("POST");
   });
 
+  it.each([
+    {
+      name: "updateMyToken",
+      call: (c: TodouClient) => c.updateMyToken(12, { scopes: ["auth"] }),
+      method: "PATCH",
+      url: "/api/me/tokens/12",
+      body: { scopes: ["auth"] },
+    },
+    {
+      name: "currentToken",
+      call: (c: TodouClient) => c.currentToken(),
+      method: "GET",
+      url: "/api/me/token",
+      body: undefined,
+    },
+    {
+      name: "rotateCurrentToken",
+      call: (c: TodouClient) => c.rotateCurrentToken(),
+      method: "POST",
+      url: "/api/me/token/rotate",
+      body: undefined,
+    },
+    {
+      name: "revokeCurrentToken",
+      call: (c: TodouClient) => c.revokeCurrentToken(),
+      method: "DELETE",
+      url: "/api/me/token",
+      body: undefined,
+    },
+  ])(
+    "$name sends $method $url (T-640)",
+    async ({ call, method, url, body }) => {
+      const { fetch, calls } = mockFetch(200, {});
+      await call(new TodouClient({ fetch }));
+      expect(calls).toHaveLength(1);
+      expect(calls[0]?.url).toBe(url);
+      expect(calls[0]?.init.method).toBe(method);
+      expect(
+        calls[0]?.init.body === undefined
+          ? undefined
+          : JSON.parse(String(calls[0].init.body)),
+      ).toEqual(body);
+    },
+  );
+
   it("puts both stream subscriptions in the events URL (T-282)", async () => {
     const { fetch } = mockFetch(200, {});
     const client = new TodouClient({ fetch });
