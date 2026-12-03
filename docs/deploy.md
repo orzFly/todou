@@ -719,6 +719,7 @@ mode = "oidc"
 issuer = "https://auth.example.com"
 client_id = "todou"
 client_secret = "…"                  # or TODOU_AUTH_OIDC_CLIENT_SECRET
+# label = "Example SSO"              # the sign-in button's name; default: the issuer's host
 # scopes = "openid profile email"    # defaults
 # login_claim = "preferred_username"
 # auto_create = true
@@ -732,7 +733,8 @@ client_secret = "…"                  # or TODOU_AUTH_OIDC_CLIENT_SECRET
 ```
 
 The server refuses to start in this mode without `http.public_origin`. The
-redirect URI is always `<public_origin>/api/auth/callback`, never built
+redirect URI of `[auth.oidc]` is always `<public_origin>/api/auth/callback`
+([several providers](#several-providers) each have their own), never built
 from the request's `Host` or `X-Forwarded-Host`: those carry whatever the
 client sends, and an IdP that matches redirect URIs loosely would deliver
 the authorization code to a host an attacker named.
@@ -751,7 +753,7 @@ Login maps the `login_claim` value to a todou login: lowercased, and a
 value that is not already letters, digits and dashes is folded into one —
 `alice@example.com` becomes `alice`, `John.Doe` becomes `john-doe`,
 accents are dropped, and a name with nothing left (all CJK, say) becomes
-`user`. Accounts are matched by the IdP's
+`user`. Accounts are matched by the provider and the IdP's
 `sub` claim alone — an asserted username is a public, re-registrable
 name, never proof of owning an existing account, so it never matches
 one. Unknown subjects are auto-created when `auto_create` is on, with
@@ -765,6 +767,65 @@ next sign-in from that browser sends `prompt=login`, asking the IdP for
 credentials again rather than reusing its session. An IdP that ignores
 `prompt` signs the previous account straight back in, so on shared
 machines users must also sign out at the IdP.
+
+#### Several providers
+
+One deployment can take sign-ins from several IdPs at once — one in the
+house and one outside it, say, so that people still get in while either
+is down. `[auth.oidc]` stays as it is and is the provider `oidc`; each
+further one is a table of its own, named by an id you choose:
+
+```toml
+[auth.oidc]                          # the provider "oidc"
+issuer = "https://auth.example.com"
+client_id = "todou"
+client_secret = "…"
+label = "Example SSO"
+
+[auth.oidc.providers.cloud]          # the provider "cloud"
+label = "Cloud SSO"
+issuer = "https://sso.example.net"
+client_id = "todou"
+client_secret = "…"                  # or TODOU_AUTH_OIDC_PROVIDERS_CLOUD_CLIENT_SECRET
+auto_create = false
+```
+
+- A provider table takes every key `[auth.oidc]` does, and inherits
+  none of them: admission settings, `auto_create`, the internal
+  endpoints and `token_endpoint_auth_method` each apply to their own
+  provider only.
+- An id is 1–32 lowercase letters, digits or `-`, starting with a
+  letter; `single`, `forward` and `legacy` are reserved. With no
+  `issuer`, `client_id` or `client_secret` under `[auth.oidc]`, a
+  provider table may itself be called `oidc`.
+- Only `client_secret` has a variable per provider:
+  `TODOU_AUTH_OIDC_PROVIDERS_<ID>_CLIENT_SECRET`, the id upper-cased
+  with `-` turned into `_`. The other keys go in `todou.toml`.
+- Each provider has its own redirect URI:
+  `<public_origin>/api/auth/callback` for `oidc`,
+  `<public_origin>/api/auth/callback/<id>` for the others. Register each
+  with its own IdP. Separate addresses are what stop a code one IdP
+  issued from being redeemed at another (the mix-up attack).
+- Accounts are matched by the id together with the `sub`, so an IdP that
+  moves to another domain keeps its accounts as long as only `issuer`
+  changes. Renaming an id detaches every account from it — move them
+  with `todou-server user move-provider --from <old> --to <new>`. And a
+  different IdP needs a new id: under the old one, its `sub` values
+  would be matched against the old IdP's accounts.
+
+With more than one provider, the login page lists a "Sign in with
+<label>" button for each, in the order of the config, instead of going
+straight to an IdP. A provider that cannot be reached sends the person
+back there with the error, and the other buttons still work.
+
+People link the other providers to their account themselves, under
+Settings → Sign-in, which appears once two or more providers are
+configured. Link sends them through that IdP's sign-in, which is asked
+for credentials (`prompt=login`); Unlink removes one as long as another
+configured provider still signs the account in. An identity already
+linked to a different account is refused — joining two accounts is
+`todou-server user adopt`. Unlinking does not end the account's existing
+sessions or tokens.
 
 #### Who can sign in
 
@@ -925,6 +986,21 @@ distinguish the two causes, and retrying would leave a misconfigured
 deployment looking healthy while every failed login paid for two round
 trips.
 
+#### Switching to another IdP
+
+1. Add the new IdP as [a provider of its own](#several-providers), with
+   `auto_create = false`, and restart. Both sign people in now — the new
+   one only into accounts that have linked it.
+2. Everybody signs in with the old one and links the new one under
+   Settings → Sign-in.
+3. `todou-server user list` shows who has: the new id appears among
+   their `identities`.
+4. Bind anyone who could not link it themselves:
+   `todou-server user bind-subject <login> --provider <new id> --subject
+   <their sub at the new IdP>`.
+5. Remove the old provider and restart. Identities left under it no
+   longer sign anyone in, and no longer show under Settings → Sign-in.
+
 ### Migrating from `single` mode
 
 The builtin account holds your history, and nothing adopts it
@@ -935,16 +1011,20 @@ automatically. Hand it your IdP identity explicitly:
 2. Stop the server if it runs on PGlite (the data directory is
    single-process; postgres deployments can stay up).
 3. `todou-server user adopt --into user --from <your-idp-username>` —
-   the history account takes over the new account's subject *and*
-   login; the emptied shell is renamed `…-retired-<id>` and disabled.
-   Add `--keep-login` if the history account already has the login you
-   want (the shell then carries a suffixed variant of it).
+   the history account takes over every sign-in of the new account
+   *and* its login; the emptied shell is renamed `…-retired-<id>` and
+   disabled. Add `--keep-login` if the history account already has the
+   login you want (the shell then carries a suffixed variant of it).
 4. Start the server and sign in again: you are your history.
 
-`todou-server user list` shows every binding;
-`user bind-subject <login> --subject <value> [--force|--clear]` repairs
-a wrong one. Switching back to single mode seeds a fresh builtin
-account; it does not undo any of this.
+`todou-server user list` shows every account's sign-ins as
+`provider:subject`;
+`user bind-subject <login> --subject <value> [--provider <id>] [--force|--clear]`
+repairs a wrong one. `--provider` can be left out where there is only
+one: `forward` in forward mode, `single` in single mode, the oidc
+provider when exactly one is configured. The history account keeps its
+`single:builtin` sign-in through the adopt, so switching back to single
+mode signs in that same account.
 
 Deployments that ran forward mode before subject keying existed carry
 humans with no subject binding — those accounts will not be matched
@@ -1007,13 +1087,7 @@ proxy authenticates counts as one), and the login comes from
 `Tailscale-User-Login` signs in fine. Without `subject_header` the
 `user_header` value, lowercased but otherwise as sent, doubles as the
 stored subject, so
-renaming a login inside todou never detaches the identity. One caveat
-comes with that: an ex-single-mode builtin account
-is tracked by the sentinel subject `builtin`, which is also a valid
-username — an upstream user literally named `builtin` would match that
-account, history and admin bit included. The header namespace is the
-operator's responsibility; retire or rebind the builtin account when
-migrating (see the single-mode migration above).
+renaming a login inside todou never detaches the identity.
 
 **Admission works the same way as oidc's, and leaving it unset carries
 the same risk**: anyone the proxy authenticates gets an account, so the
@@ -1094,6 +1168,34 @@ Deployments that followed earlier versions of this guide and set
 `sub` (a UUID or a long number) as everybody's login. After switching to
 the configuration above, users can change their login in their profile
 settings.
+
+### Upgrading to provider-keyed sign-ins
+
+Sign-ins used to be one subject per account, matched against whichever
+mode was running. They are now kept per provider — `oidc` or an id from
+`[auth.oidc.providers]`, `forward`, and `single` for the builtin
+account — and the upgrade's migration cannot read the config to tell
+which provider an existing subject came from:
+
+- The first start after the upgrade hands them to the provider of the
+  running mode: `forward` in forward mode, `oidc` in oidc mode when
+  `[auth.oidc]` is configured. That is the provider they were matched
+  against before, so nothing changes for these deployments.
+- A deployment configured with `[auth.oidc.providers]` alone has no
+  provider to hand them to. The server logs a warning at every start
+  with how many are left; `todou-server user move-provider --from legacy
+  --to <id>` files them under the provider they belong to.
+- The builtin account's subject `builtin` becomes its `single` sign-in,
+  which no forward header or IdP `sub` can reach any more. Every account
+  bound to `builtin` is taken for the builtin one, so a forward or oidc
+  user whose upstream id really was `builtin` loses that sign-in; restore
+  it with `todou-server user bind-subject <login> --provider <forward or
+  the oidc id> --subject builtin`.
+- Forward and native oidc no longer share sign-ins. Switching a
+  deployment from one to the other against the same IdP, where the
+  forwarded subject is the IdP's `sub`, takes
+  `todou-server user move-provider --from forward --to oidc` (or the
+  other way round), or a `bind-subject` per person.
 
 ## S3 attachment storage
 
