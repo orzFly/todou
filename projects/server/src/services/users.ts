@@ -70,6 +70,22 @@ export async function ownerRefOf(db: Db, row: UserRow): Promise<OwnerRef> {
 
 /**
  * The account `{ref}` names, by id when all digits and by login otherwise
+ * (T-373), or 404. Says nothing about who may look: callers that answer to
+ * anyone but an instance admin go through `resolveVisibleUser`.
+ */
+export async function findUserByRef(db: Db, ref: string): Promise<UserRow> {
+  const numeric = /^\d{1,15}$/.test(ref);
+  const rows = await db
+    .select()
+    .from(users)
+    .where(numeric ? eq(users.id, Number(ref)) : eq(users.login, ref));
+  const row = rows[0];
+  if (row === undefined) throw new NotFoundError("user not found");
+  return row;
+}
+
+/**
+ * The account `{ref}` names, by id when all digits and by login otherwise
  * (T-373), or 404 — both for an account that does not exist and for one the
  * caller may not see, so the ref cannot be used to probe whether a login is
  * real.
@@ -86,13 +102,7 @@ export async function resolveVisibleUser(
   ref: string,
 ): Promise<UserRow> {
   const system = ctx.router.system();
-  const numeric = /^\d{1,15}$/.test(ref);
-  const rows = await system
-    .select()
-    .from(users)
-    .where(numeric ? eq(users.id, Number(ref)) : eq(users.login, ref));
-  const row = rows[0];
-  if (row === undefined) throw new NotFoundError("user not found");
+  const row = await findUserByRef(system, ref);
   // Widening to the owner exposes nothing: `GET /agents` already returns a
   // superset of this row's fields. The `kind` guard holds that true —
   // `owner_id` is bound to machine accounts by `createAgent`, not by schema.

@@ -119,6 +119,40 @@ export class LastSignInError extends DomainError {
   }
 }
 
+/**
+ * Only instance admins may create projects on this deployment (T-660). A code
+ * of its own: "forbidden" would send the reader to check a project's roles,
+ * when the rule is the deployment's.
+ */
+export class ProjectCreationRestrictedError extends DomainError {
+  constructor() {
+    super(
+      403,
+      "project_creation_restricted",
+      "only instance admins can create projects",
+    );
+  }
+}
+
+/**
+ * The account answering for this request already has as many projects as its
+ * limit allows (T-660). `owner` is set when an agent asked: the count is its
+ * owner's, and the message has to say whose.
+ */
+export class ProjectLimitReachedError extends DomainError {
+  constructor(limit: number, used: number, owner?: string) {
+    const projects = used === 1 ? "1 project" : `${used} projects`;
+    super(
+      403,
+      "project_limit_reached",
+      owner === undefined
+        ? `project limit reached: you have ${projects} and the limit is ${limit}`
+        : `project limit reached: ${owner} and their agents have ${projects} and the limit is ${limit}`,
+      { limit, used },
+    );
+  }
+}
+
 export class NotFoundError extends DomainError {
   constructor(message = "not found") {
     super(404, "not_found", message);

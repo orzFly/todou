@@ -173,10 +173,34 @@ export const projects = pgTable(
     // Same shape and the same fresh-key-per-upload rule as a user's avatar.
     iconKey: text("icon_key"),
     iconContentType: text("icon_content_type"),
+    // Whose project-creation limit this project counts against (T-660): the
+    // account that created it, until that account is removed from the
+    // project, and then the earliest-joined admin left (`writeMembership`).
+    // Null counts against nobody. An agent's project records the agent rather
+    // than its owner, though it is the owner's limit it uses up: the count
+    // follows `owner_id` at read time, and an admin's list of projects can
+    // then say which agent made each one.
+    createdBy: bigint("created_by", { mode: "number" }).references(
+      () => users.id,
+    ),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex("projects_slug_idx").on(t.slug)],
+  (t) => [
+    uniqueIndex("projects_slug_idx").on(t.slug),
+    index("projects_created_by_idx").on(t.createdBy),
+  ],
 );
+
+// One account's own project-creation limit (T-660), overriding the
+// deployment-wide one. Three states, which a nullable column on `users`
+// could not hold: no row follows the deployment, a number is this account's
+// limit, and a null `project_limit` means no limit at all.
+export const userProjectLimits = pgTable("user_project_limits", {
+  userId: bigint("user_id", { mode: "number" })
+    .primaryKey()
+    .references(() => users.id),
+  projectLimit: integer("project_limit"),
+});
 
 // A user's muted projects (T-372), by id rather than slug so a rename —
 // which leaves the old address routing through slug_history — does not

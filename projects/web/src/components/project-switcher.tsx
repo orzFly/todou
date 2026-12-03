@@ -12,7 +12,7 @@ import type { Project } from "@todou/shared";
 import { ChevronsUpDownIcon, PlusIcon } from "lucide-react";
 import { type MouseEvent, useMemo, useState } from "react";
 import { inboxQuery, unreadCounts } from "@/api/inbox.ts";
-import { projectsQuery } from "@/api/queries.ts";
+import { projectsQuery, useMayCreateProjects } from "@/api/queries.ts";
 import { useProjectOrder } from "@/api/useProjectOrder.ts";
 import { projectTabs } from "@/components/project-nav.tsx";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
@@ -43,6 +43,7 @@ export function ProjectSwitcher({ slug }: { slug: string }) {
   const current = useNavCurrent();
 
   const projects = useQuery(projectsQuery);
+  const mayCreate = useMayCreateProjects();
   const ordered = useProjectOrder(projects.data ?? []);
   const all = useMemo(() => ordered.map((item) => item.project), [ordered]);
   // Not `matchText`: a project is also found by its REF prefix.
@@ -163,17 +164,19 @@ export function ProjectSwitcher({ slug }: { slug: string }) {
                 Home
               </Link>
             </Button>
-            <Button variant="ghost" size="sm" asChild className="flex-1">
-              <Link
-                to="/"
-                search={{ new: true }}
-                activeOptions={{ exact: true }}
-                onClick={closeOnPlainClick}
-              >
-                <PlusIcon />
-                New project
-              </Link>
-            </Button>
+            {mayCreate && (
+              <Button variant="ghost" size="sm" asChild className="flex-1">
+                <Link
+                  to="/"
+                  search={{ new: true }}
+                  activeOptions={{ exact: true }}
+                  onClick={closeOnPlainClick}
+                >
+                  <PlusIcon />
+                  New project
+                </Link>
+              </Button>
+            )}
           </div>
         }
       >

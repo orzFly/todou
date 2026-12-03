@@ -831,10 +831,11 @@ sessions or tokens.
 
 **With the admission settings unset — the default — anyone the IdP will
 authenticate for this client can sign in, and with `auto_create` on,
-gets an account.** Every account can create projects, upload
-attachments and reach every endpoint that only asks for a signed-in
-user. Connecting an IdP is not access control by itself: the IdP's own
-rules are then the only boundary. On a public provider such as Google
+gets an account.** Every account can upload attachments and reach
+every endpoint that only asks for a signed-in user, and can create
+projects unless you restrict that ([Who can create
+projects](#who-can-create-projects)). Connecting an IdP is not access
+control by itself: the IdP's own rules are then the only boundary. On a public provider such as Google
 or GitLab.com, or an IdP with self-registration, that boundary is
 "anyone with an account there", which makes the deployment an open
 signup service.
@@ -874,6 +875,48 @@ any account is looked up or created. Two things it does not reach:
   only to the first sign-in that passes admission — so set the
   settings before the first sign-in, and make sure your own account
   passes them.
+
+#### Who can create projects
+
+Every account can create projects until an instance admin chooses
+otherwise under **Administration → Projects** in the account menu:
+
+| Rule | Who can create a project |
+|---|---|
+| Everyone (the default) | any account |
+| Everyone, up to N projects each | any account that has fewer than N, N from 1 to 1000 |
+| Instance admins only | instance admins |
+
+The server enforces it, so the web app, `todou api` and agents' tokens
+meet the same check; a refusal is a 403 with the code
+`project_creation_restricted` or `project_limit_reached`.
+
+- **Agents count against their owner.** A person's projects and those
+  of all their agents are counted together against the person's limit,
+  and an agent may create a project only when its owner may.
+- **Instance admins are never limited**, nor are their agents, under
+  any of the three rules.
+- **Existing projects stay.** Lowering the limit below what someone
+  already has deletes nothing; they cannot create another until they
+  are under it again. Deleting a project frees its place.
+- **A project stays with its creator** until the creator is removed
+  from it. It then counts against the admin who joined it earliest, or
+  against nobody if it has no admin left. Projects created before this
+  setting existed were assigned the same way when the server was
+  upgraded.
+
+One person can have a limit of their own, replacing the deployment's
+for them and their agents. The web app cannot set it yet; an instance
+admin sets it with `todou api`:
+
+```sh
+todou api PUT /admin/users/alice/project-limit --body '{"override":{"limit":20}}'
+todou api PUT /admin/users/alice/project-limit --body '{"override":{"limit":null}}'  # no limit
+todou api PUT /admin/users/alice/project-limit --body '{"override":null}'            # back to the deployment's
+```
+
+It has no effect under "Instance admins only". An agent with an owner
+has no limit of its own; set its owner's.
 
 #### The first sign-in becomes instance admin
 

@@ -14,7 +14,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { formatRef, TodouError } from "@todou/shared";
 import { useRef, useState } from "react";
-import { api } from "@/api/queries.ts";
+import { api, myProjectCreationQuery } from "@/api/queries.ts";
 import { ActionFailure } from "@/components/shared/action-failure.tsx";
 import { useComposedInput } from "@/lib/composed-input.ts";
 
@@ -94,6 +94,9 @@ export function CreateProjectDialog() {
     onMutate: () => setErrors({ fields: {} }),
     onSuccess: (project) => {
       queryClient.invalidateQueries({ queryKey: ["projects"] });
+      queryClient.invalidateQueries({
+        queryKey: myProjectCreationQuery.queryKey,
+      });
       navigate({ to: "/projects/$slug", params: { slug: project.slug } });
     },
     onError: (error) => {

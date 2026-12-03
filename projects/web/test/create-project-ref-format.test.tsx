@@ -231,6 +231,31 @@ describe("create-project refusals land under their fields (T-795)", () => {
     expect(toastError).not.toHaveBeenCalled();
   });
 
+  it("says a reached project limit at the foot, keeping what was filled in (T-660)", async () => {
+    const { toastError } = await refuse(
+      new TodouError(
+        403,
+        "project_limit_reached",
+        "project limit reached: you have 3 projects and the limit is 3",
+        { limit: 3, used: 3 },
+      ),
+    );
+    const message = await screen.findByText("Couldn't create the project.");
+    expect(
+      within(message.parentElement as HTMLElement).getByText(
+        "project limit reached: you have 3 projects and the limit is 3",
+      ),
+    ).toBeTruthy();
+    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe(
+      "Potato",
+    );
+    expect((screen.getByLabelText("Slug") as HTMLInputElement).value).toBe(
+      "potato",
+    );
+    expect(errorUnder("Slug")).toBeUndefined();
+    expect(toastError).not.toHaveBeenCalled();
+  });
+
   it("drops a field's refusal once that field is edited", async () => {
     await refuse(
       new TodouError(409, "conflict", 'slug "potato" is already taken'),

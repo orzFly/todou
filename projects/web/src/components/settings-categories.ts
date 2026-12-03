@@ -3,6 +3,7 @@ import type { AuthMode } from "@todou/shared";
 import {
   BotIcon,
   CircleDotIcon,
+  FolderIcon,
   HashIcon,
   InboxIcon,
   KeyRoundIcon,
@@ -88,6 +89,11 @@ export function useAccountSettings(): readonly SettingsCategory[] {
     (category) => category.visible?.({ authMode }) ?? true,
   );
 }
+
+/** The deployment's own settings, for instance admins (T-660). */
+export const ADMIN_SETTINGS: readonly SettingsCategory[] = [
+  { to: "/admin/projects", label: "Projects", icon: FolderIcon, exact: false },
+];
 
 export function projectSettings(slug: string): SettingsCategory[] {
   const params = { slug };

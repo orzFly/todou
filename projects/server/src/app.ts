@@ -19,6 +19,7 @@ import { jsonContentType } from "./middleware/json-content-type.ts";
 import { forwardedHeaderTrace } from "./middleware/proxy-trace.ts";
 import { securityHeaders } from "./middleware/security-headers.ts";
 import { activityRoutes } from "./routes/activity.ts";
+import { adminRoutes } from "./routes/admin.ts";
 import { agentRoutes } from "./routes/agents.ts";
 import { attachmentRoutes } from "./routes/attachments.ts";
 import { authRoutes } from "./routes/auth.ts";
@@ -215,6 +216,7 @@ export function createApp(ctx: AppContext) {
   api.route("/", muteRoutes());
   api.route("/", userRoutes());
   api.route("/agents", agentRoutes());
+  api.route("/admin", adminRoutes());
   api.route("/projects", projectRoutes());
   api.route("/projects", statusRoutes());
   api.route("/projects", referenceRoutes());

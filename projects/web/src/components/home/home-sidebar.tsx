@@ -32,7 +32,11 @@ import {
 } from "react";
 import { inboxQuery, unreadCounts, unreadTotal } from "@/api/inbox.ts";
 import { mutesQuery } from "@/api/mutes.ts";
-import { projectsQuery, projectWatchersQuery } from "@/api/queries.ts";
+import {
+  projectsQuery,
+  projectWatchersQuery,
+  useMayCreateProjects,
+} from "@/api/queries.ts";
 import { useProjectOrder } from "@/api/useProjectOrder.ts";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
 import { UnreadBadge } from "@/components/unread-badge.tsx";
@@ -77,6 +81,7 @@ export function HomeSidebar({
   // button: the column's job is to go somewhere, not to report the inbox.
   const unread = unreadTotal(inbox.data);
   const strip = variant === "strip";
+  const mayCreate = useMayCreateProjects();
 
   const places = (
     <NavList>
@@ -117,15 +122,21 @@ export function HomeSidebar({
         </NavListHeading>
         <Projects strip={strip} onNavigate={onNavigate} />
       </NavListItem>
-      <Place
-        strip={strip}
-        name="New project"
-        icon={<PlusIcon />}
-        onNavigate={onNavigate}
-        link={
-          <Link to="/" search={{ new: true }} activeOptions={{ exact: true }} />
-        }
-      />
+      {mayCreate && (
+        <Place
+          strip={strip}
+          name="New project"
+          icon={<PlusIcon />}
+          onNavigate={onNavigate}
+          link={
+            <Link
+              to="/"
+              search={{ new: true }}
+              activeOptions={{ exact: true }}
+            />
+          }
+        />
+      )}
     </NavList>
   );
   // A column of the app's frame stands in a frame of its own, round the

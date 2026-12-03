@@ -74,8 +74,10 @@ import type {
   MetadataNamespaceSelector,
   MeUpdateInput,
   MuteList,
+  MyProjectCreation,
   Project,
   ProjectCreateInput,
+  ProjectCreationSettings,
   ProjectUpdateInput,
   ProjectWatchers,
   PublicUser,
@@ -115,6 +117,7 @@ import type {
   TokenListQuery,
   TokenUpdateInput,
   UserIssuesPage,
+  UserProjectLimit,
   UserProjects,
   VersionInfo,
   WatchersOverview,
@@ -734,6 +737,25 @@ export class TodouClient {
   listProjects = () => this.request<Project[]>("GET", "/projects");
   createProject = (input: ProjectCreateInput) =>
     this.request<Project>("POST", "/projects", { json: input });
+  getMyProjectCreation = () =>
+    this.request<MyProjectCreation>("GET", "/me/project-creation");
+  getProjectCreationSettings = () =>
+    this.request<ProjectCreationSettings>("GET", "/admin/project-creation");
+  putProjectCreationSettings = (input: ProjectCreationSettings) =>
+    this.request<ProjectCreationSettings>("PUT", "/admin/project-creation", {
+      json: input,
+    });
+  getUserProjectLimit = (ref: string | number) =>
+    this.request<UserProjectLimit>(
+      "GET",
+      `/admin/users/${encodeURIComponent(String(ref))}/project-limit`,
+    );
+  putUserProjectLimit = (ref: string | number, input: UserProjectLimit) =>
+    this.request<UserProjectLimit>(
+      "PUT",
+      `/admin/users/${encodeURIComponent(String(ref))}/project-limit`,
+      { json: input },
+    );
   getProject = (slug: string) =>
     this.request<Project>("GET", `/projects/${slug}`);
   updateProject = (slug: string, input: ProjectUpdateInput) =>

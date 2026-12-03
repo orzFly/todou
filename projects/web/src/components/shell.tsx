@@ -32,6 +32,7 @@ import {
   useParams,
 } from "@tanstack/react-router";
 import { can, type Me, type Project } from "@todou/shared";
+import { ShieldIcon } from "lucide-react";
 import {
   Fragment,
   type ReactNode,
@@ -523,6 +524,17 @@ function AccountMenu({
             ))}
           </Fragment>
         ))}
+        {me.is_instance_admin && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem asChild>
+              <Link to="/admin">
+                <ShieldIcon />
+                Administration
+              </Link>
+            </DropdownMenuItem>
+          </>
+        )}
         {canLogout && (
           <>
             <DropdownMenuSeparator />
