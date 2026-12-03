@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
-import type { Me } from "@todou/shared";
+import type { AuthProvider, Me } from "@todou/shared";
 import { describe, expect, it, vi } from "vitest";
 import { api } from "../src/api/queries.ts";
 import { AppShell } from "../src/components/shell.tsx";
@@ -17,9 +17,15 @@ const me: Me = {
   created_at: "2026-01-01T00:00:00Z",
 };
 
-async function openUserMenu(mode: "single" | "oidc" | "forward") {
+async function openUserMenu(
+  mode: "single" | "oidc" | "forward",
+  providers?: AuthProvider[],
+) {
   const client = testQueryClient();
-  client.setQueryData(["auth-mode"], { mode });
+  client.setQueryData(["auth-mode"], {
+    mode,
+    ...(providers ? { providers } : {}),
+  });
   const view = renderWithProviders(<AppShell me={me}>x</AppShell>, client);
   // The UserChip in the trigger renders the display name; the menu's own
   // label is the login (T-149).
@@ -68,6 +74,34 @@ describe("AppShell logout visibility", () => {
     // rather than open onto an empty menu.
     expect(screen.queryByText("User")).toBeNull();
     expect(screen.queryByText("@user")).toBeNull();
+  });
+});
+
+describe("the account menu's Sign-in entry (T-675)", () => {
+  const HOME = { id: "oidc", label: "Home SSO" };
+  const CLOUD = { id: "cloud", label: "Cloud SSO" };
+
+  it("leads the Access group under oidc with two providers", async () => {
+    await openUserMenu("oidc", [HOME, CLOUD]);
+    const items = screen
+      .getAllByRole("menuitem")
+      .map((item) => item.textContent);
+    expect(
+      items.slice(items.indexOf("Sign-in"), items.indexOf("Sign-in") + 3),
+    ).toEqual(["Sign-in", "Agents", "Personal tokens"]);
+    expect(
+      screen.getByRole("menuitem", { name: "Sign-in" }).getAttribute("href"),
+    ).toBe("/settings/sign-in");
+  });
+
+  it.each([
+    ["one oidc provider", "oidc", [CLOUD]],
+    ["single mode", "single", undefined],
+    ["forward mode", "forward", undefined],
+  ] as const)("is absent with %s", async (_label, mode, providers) => {
+    await openUserMenu(mode, providers ? [...providers] : undefined);
+    expect(screen.getByRole("menuitem", { name: "Agents" })).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: "Sign-in" })).toBeNull();
   });
 });
 

@@ -14,8 +14,12 @@ export function safeRedirect(value: unknown): string | undefined {
 }
 
 /** Human-readable face of the oidc callback's ?error= codes. */
-export function oidcErrorText(code: string): string {
+export function oidcErrorText(code: string, label?: string): string {
   switch (code) {
+    case "provider_unavailable":
+      return label === undefined
+        ? "Couldn't sign in."
+        : `Couldn't reach ${label}.`;
     case "state_mismatch":
       return "The sign-in attempt expired or was tampered with. Try again.";
     case "exchange_failed":
@@ -31,8 +35,15 @@ export function oidcErrorText(code: string): string {
   }
 }
 
-export function oidcLoginUrl(redirect: string | undefined): string {
-  const url = new URL("/api/auth/login", window.location.origin);
+export function oidcLoginUrl(
+  redirect: string | undefined,
+  provider?: string,
+): string {
+  const path =
+    provider === undefined
+      ? "/api/auth/login"
+      : `/api/auth/login/${encodeURIComponent(provider)}`;
+  const url = new URL(path, window.location.origin);
   if (redirect) url.searchParams.set("redirect", redirect);
   return url.toString();
 }
@@ -41,9 +52,10 @@ export function oidcLoginUrl(redirect: string | undefined): string {
  * Login is always explicit, but never interactive: single mode exchanges
  * nothing for a session, oidc navigates to the IdP. The page only really
  * shows itself on errors — or in forward mode, where reaching it at all
- * means the proxy did not do its job. The exception is oidc right after a
+ * means the proxy did not do its job. The exceptions are oidc right after a
  * logout: going straight back to the IdP would sign the same account in
- * again, so the page waits for a click (T-636).
+ * again, so the page waits for a click (T-636); and oidc with several
+ * providers, where there is a choice to make (T-675).
  */
 export function LoginPage() {
   const navigate = useNavigate();
@@ -54,11 +66,23 @@ export function LoginPage() {
 
   const redirect = safeRedirect(search.redirect);
   const oidcError = typeof search.error === "string" ? search.error : null;
-  const oidcSubject =
+  const assertedSubject =
     typeof search.subject === "string" && search.subject !== ""
       ? search.subject
       : null;
   const loggedOut = search.logged_out === true;
+  const providers = mode.data?.providers ?? [];
+  // With a choice to make, the page waits for it: going straight to one
+  // provider would shut the door whenever that one is down.
+  const choosing = providers.length > 1;
+  const onlyProvider = choosing ? undefined : providers[0]?.id;
+  const failedProvider =
+    typeof search.provider === "string" ? search.provider : undefined;
+  const failedLabel =
+    failedProvider === undefined
+      ? undefined
+      : (providers.find((p) => p.id === failedProvider)?.label ??
+        failedProvider);
 
   const login = useMutation({
     mutationFn: () => api.login(),
@@ -80,10 +104,28 @@ export function LoginPage() {
     attempted.current = true;
     if (modeName === "single") {
       login.mutate();
-    } else if (modeName === "oidc" && !oidcError && !loggedOut) {
-      window.location.assign(oidcLoginUrl(redirect));
+    } else if (modeName === "oidc" && !oidcError && !loggedOut && !choosing) {
+      window.location.assign(oidcLoginUrl(redirect, onlyProvider));
     }
-  }, [modeName, oidcError, loggedOut, redirect, login.mutate]);
+  }, [
+    modeName,
+    oidcError,
+    loggedOut,
+    choosing,
+    onlyProvider,
+    redirect,
+    login.mutate,
+  ]);
+
+  const providerButtons = (
+    <div className="flex w-full flex-col gap-2">
+      {providers.map(({ id, label }) => (
+        <Button key={id} asChild variant="outline" className="w-full">
+          <a href={oidcLoginUrl(redirect, id)}>Sign in with {label}</a>
+        </Button>
+      ))}
+    </div>
+  );
 
   return (
     <div className="flex min-h-dvh items-center justify-center bg-background">
@@ -109,12 +151,12 @@ export function LoginPage() {
           ) : modeName === "oidc" && oidcError ? (
             <>
               <p className="text-center text-ui text-destructive">
-                {oidcErrorText(oidcError)}
+                {oidcErrorText(oidcError, failedLabel)}
               </p>
-              {oidcSubject ? (
+              {assertedSubject ? (
                 <div className="flex w-full flex-col items-center gap-1">
                   <code className="block w-full rounded-md bg-muted px-2 py-1 font-mono text-ui-sm break-all">
-                    {oidcSubject}
+                    {assertedSubject}
                   </code>
                   <p className="text-center text-ui-sm text-muted-foreground">
                     This is the subject your identity provider asserted. If you
@@ -124,11 +166,23 @@ export function LoginPage() {
                   </p>
                 </div>
               ) : null}
-              <Button
-                onClick={() => window.location.assign(oidcLoginUrl(redirect))}
-              >
-                Try again
-              </Button>
+              {oidcError === "provision_denied" && choosing ? (
+                <p className="text-center text-ui-sm text-muted-foreground">
+                  Already have an account? Sign in with another provider, then
+                  link this one under Settings → Sign-in.
+                </p>
+              ) : null}
+              {choosing ? (
+                providerButtons
+              ) : (
+                <Button
+                  onClick={() =>
+                    window.location.assign(oidcLoginUrl(redirect, onlyProvider))
+                  }
+                >
+                  Try again
+                </Button>
+              )}
             </>
           ) : modeName === "oidc" && loggedOut ? (
             <>
@@ -136,10 +190,16 @@ export function LoginPage() {
                 Your identity provider may still have you signed in. On a shared
                 computer, sign out there too.
               </p>
-              <Button asChild>
-                <a href={oidcLoginUrl(redirect)}>Sign in</a>
-              </Button>
+              {choosing ? (
+                providerButtons
+              ) : (
+                <Button asChild>
+                  <a href={oidcLoginUrl(redirect, onlyProvider)}>Sign in</a>
+                </Button>
+              )}
             </>
+          ) : modeName === "oidc" && choosing ? (
+            providerButtons
           ) : login.isError ? (
             <>
               <ActionFailure

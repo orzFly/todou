@@ -8,6 +8,7 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import { fireEvent, render, waitFor } from "@testing-library/react";
+import type { AuthProvider } from "@todou/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../src/api/queries.ts";
 import {
@@ -44,11 +45,20 @@ function renderLogin(client: QueryClient, url: string) {
   );
 }
 
-function clientWithMode(mode: "single" | "oidc" | "forward"): QueryClient {
+function clientWithMode(
+  mode: "single" | "oidc" | "forward",
+  providers?: AuthProvider[],
+): QueryClient {
   const client = testQueryClient();
-  client.setQueryData(["auth-mode"], { mode });
+  client.setQueryData(["auth-mode"], {
+    mode,
+    ...(providers ? { providers } : {}),
+  });
   return client;
 }
+
+const HOME: AuthProvider = { id: "oidc", label: "Home SSO" };
+const CLOUD: AuthProvider = { id: "cloud", label: "Cloud SSO" };
 
 // One stub for the whole file: happy-dom would otherwise try to navigate.
 const assign = vi.spyOn(window.location, "assign").mockImplementation(() => {});
@@ -84,6 +94,17 @@ describe("oidc helpers", () => {
     );
   });
 
+  it("names the provider in the path when given one (T-675)", () => {
+    expect(oidcLoginUrl("/cli-auth", "cloud")).toBe(
+      `${window.location.origin}/api/auth/login/cloud?redirect=${encodeURIComponent(
+        "/cli-auth",
+      )}`,
+    );
+    expect(oidcLoginUrl(undefined, "cloud")).toBe(
+      `${window.location.origin}/api/auth/login/cloud`,
+    );
+  });
+
   it("has a message for every callback error code and a fallback", () => {
     for (const code of [
       "state_mismatch",
@@ -91,10 +112,118 @@ describe("oidc helpers", () => {
       "claim_missing",
       "admission_denied",
       "provision_denied",
+      "provider_unavailable",
       "never-heard-of-it",
     ]) {
       expect(oidcErrorText(code)).toBeTruthy();
     }
+  });
+
+  it("names the provider it could not reach, and falls back without one", () => {
+    expect(oidcErrorText("provider_unavailable", "Cloud SSO")).toBe(
+      "Couldn't reach Cloud SSO.",
+    );
+    expect(oidcErrorText("provider_unavailable")).toBe(
+      oidcErrorText("never-heard-of-it"),
+    );
+  });
+});
+
+describe("LoginPage with several oidc providers (T-675)", () => {
+  const HINT =
+    "Already have an account? Sign in with another provider, then link this one under Settings → Sign-in.";
+
+  const hrefOf = (link: HTMLElement) =>
+    new URL((link as HTMLAnchorElement).href);
+
+  it("one provider: goes straight to that provider's login", async () => {
+    renderLogin(clientWithMode("oidc", [CLOUD]), "/login?redirect=/cli-auth");
+    await waitFor(() => expect(assign).toHaveBeenCalledTimes(1));
+    expect(assign).toHaveBeenCalledWith(oidcLoginUrl("/cli-auth", "cloud"));
+  });
+
+  it("two providers: waits for a choice, one link per provider carrying the return-to", async () => {
+    const view = renderLogin(
+      clientWithMode("oidc", [HOME, CLOUD]),
+      "/login?redirect=/cli-auth",
+    );
+    const home = await view.findByRole("link", {
+      name: "Sign in with Home SSO",
+    });
+    const cloud = view.getByRole("link", { name: "Sign in with Cloud SSO" });
+    expect(hrefOf(home).pathname).toBe("/api/auth/login/oidc");
+    expect(hrefOf(cloud).pathname).toBe("/api/auth/login/cloud");
+    for (const link of [home, cloud]) {
+      expect(hrefOf(link).searchParams.get("redirect")).toBe("/cli-auth");
+    }
+    expect(view.getAllByRole("link").map((link) => link.textContent)).toEqual([
+      "Sign in with Home SSO",
+      "Sign in with Cloud SSO",
+    ]);
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it("two providers: an error offers the choice instead of Try again", async () => {
+    const view = renderLogin(
+      clientWithMode("oidc", [HOME, CLOUD]),
+      "/login?error=claim_missing",
+    );
+    await view.findByText(oidcErrorText("claim_missing"));
+    expect(view.getAllByRole("link")).toHaveLength(2);
+    expect(view.queryByText("Try again")).toBeNull();
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it("two providers: after a logout, offers the choice instead of Sign in", async () => {
+    const view = renderLogin(
+      clientWithMode("oidc", [HOME, CLOUD]),
+      "/login?logged_out=true",
+    );
+    await view.findByRole("link", { name: "Sign in with Cloud SSO" });
+    expect(view.queryByRole("link", { name: "Sign in" })).toBeNull();
+    expect(view.getAllByRole("link")).toHaveLength(2);
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it("names the provider it could not reach, by its label or else its id", async () => {
+    const labelled = renderLogin(
+      clientWithMode("oidc", [HOME, CLOUD]),
+      "/login?error=provider_unavailable&provider=cloud",
+    );
+    await labelled.findByText("Couldn't reach Cloud SSO.");
+    labelled.unmount();
+
+    const unknown = renderLogin(
+      clientWithMode("oidc", [HOME, CLOUD]),
+      "/login?error=provider_unavailable&provider=gone",
+    );
+    await unknown.findByText("Couldn't reach gone.");
+  });
+
+  it("points a provision_denied at linking, only when there is another provider", async () => {
+    const two = renderLogin(
+      clientWithMode("oidc", [HOME, CLOUD]),
+      "/login?error=provision_denied&subject=idp-sub-42&provider=cloud",
+    );
+    await two.findByText("idp-sub-42");
+    expect(two.getByText(HINT)).toBeTruthy();
+    two.unmount();
+
+    const one = renderLogin(
+      clientWithMode("oidc", [CLOUD]),
+      "/login?error=provision_denied&subject=idp-sub-42&provider=cloud",
+    );
+    await one.findByText("idp-sub-42");
+    expect(one.queryByText(HINT)).toBeNull();
+    expect(one.getByText("Try again")).toBeTruthy();
+    one.unmount();
+
+    const other = renderLogin(
+      clientWithMode("oidc", [HOME, CLOUD]),
+      "/login?error=claim_missing&provider=cloud",
+    );
+    await other.findByText(oidcErrorText("claim_missing"));
+    expect(other.queryByText(HINT)).toBeNull();
   });
 });
 

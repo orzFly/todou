@@ -1,10 +1,10 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import { render, screen, waitFor } from "@testing-library/react";
-import type { Me, MePrefs } from "@todou/shared";
+import type { AuthMode, Me, MePrefs } from "@todou/shared";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { prefsQuery } from "../src/api/prefs.ts";
-import { meQuery, projectsQuery } from "../src/api/queries.ts";
+import { authModeQuery, meQuery, projectsQuery } from "../src/api/queries.ts";
 import { router } from "../src/router.tsx";
 import { restoreAppRouterPage, teardownAppRouter } from "./app-router.tsx";
 import { testQueryClient } from "./render.tsx";
@@ -36,8 +36,9 @@ const prefs: MePrefs = {
 };
 
 /** The app's own route tree, entered at `path`. */
-function mountAt(path: string) {
+function mountAt(path: string, authMode?: AuthMode) {
   const client = testQueryClient();
+  if (authMode) client.setQueryData(authModeQuery.queryKey, authMode);
   client.setQueryData(meQuery.queryKey, me);
   client.setQueryData(prefsQuery.queryKey, prefs);
   client.setQueryData(projectsQuery.queryKey, []);
@@ -78,6 +79,19 @@ describe("account settings routes (T-557)", () => {
       screen.getByRole("navigation", { name: "Account settings" }),
     ).toBeTruthy();
   });
+
+  it.each(["single", "forward"] as const)(
+    "sends Sign-in to Profile in %s mode, where there is nothing to link (T-675)",
+    async (mode) => {
+      mountAt("/settings/sign-in", { mode });
+      await waitFor(() =>
+        expect(router.state.location.pathname).toBe("/settings/profile"),
+      );
+      expect(
+        await screen.findByRole("heading", { level: 1, name: "Profile" }),
+      ).toBeTruthy();
+    },
+  );
 });
 
 describe("project settings routes (T-712)", () => {

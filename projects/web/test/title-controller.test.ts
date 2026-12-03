@@ -66,6 +66,10 @@ describe("document title", () => {
     );
   });
 
+  it("names the Sign-in settings page by its heading (T-675)", () => {
+    expect(titleFor("/authed/settings/sign-in", ctx)).toBe("Sign-in · todou");
+  });
+
   it("names the access request page by its heading (T-808)", () => {
     expect(titleFor("/authed/grant-access", ctx)).toBe(
       "Access request · todou",

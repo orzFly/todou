@@ -75,6 +75,11 @@ export const authModeQuery = queryOptions({
   staleTime: Number.POSITIVE_INFINITY,
 });
 
+export const myIdentitiesQuery = queryOptions({
+  queryKey: ["my-identities"],
+  queryFn: () => api.listMyIdentities(),
+});
+
 // The server's version only moves on deploy; the focus refetch (react-query's
 // default) is what lets the footer settle once both halves are restarted.
 export const versionQuery = queryOptions({
