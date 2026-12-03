@@ -682,6 +682,52 @@ describe.each(PLACEMENTS)("projects domain (%s placement)", (placement) => {
     ).toBe(404);
     expect(await stored()).toHaveLength(0);
   });
+
+  it("tells an instance admin which listed projects they joined (T-909)", async () => {
+    const mine = slug();
+    await createProject(mine);
+    const bob = await addUserWithToken(
+      t.ctx,
+      `vim-bob-${placement.replaceAll(/[^a-z]/g, "")}`,
+    );
+    const theirs = slug();
+    const made = await t.app.request("/api/projects", {
+      method: "POST",
+      headers: { "content-type": "application/json", ...bob.headers },
+      body: JSON.stringify({ slug: theirs, name: theirs }),
+    });
+    expect(made.status).toBe(201);
+
+    const listed = async (headers: Record<string, string>) =>
+      new Map(
+        (
+          (await json(await t.app.request("/api/projects", { headers }))) as {
+            slug: string;
+            viewer_is_member?: boolean;
+          }[]
+        ).map((p) => [p.slug, p.viewer_is_member]),
+      );
+    const asAdmin = await listed({ cookie });
+    expect(asAdmin.get(mine)).toBe(true);
+    expect(asAdmin.get(theirs)).toBe(false);
+
+    const adminId = (
+      await json(await t.app.request("/api/me", { headers: { cookie } }))
+    ).id;
+    const joined = await t.app.request(
+      `/api/projects/${theirs}/members/${adminId}`,
+      {
+        method: "PUT",
+        headers: { "content-type": "application/json", ...bob.headers },
+        body: JSON.stringify({ role: "reader" }),
+      },
+    );
+    expect(joined.status).toBe(204);
+    expect((await listed({ cookie })).get(theirs)).toBe(true);
+
+    const asBob = await listed(bob.headers);
+    expect([...asBob.values()]).toEqual([true]);
+  });
 });
 
 describe("provision failure compensation", () => {

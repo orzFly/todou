@@ -10,6 +10,7 @@ import {
 } from "./identities.ts";
 
 type UserRow = typeof users.$inferSelect;
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 /**
  * Offline account administration behind `todou-server user …` — the explicit
@@ -20,7 +21,38 @@ type UserRow = typeof users.$inferSelect;
  * functions is T-909's.
  */
 
-export class UserAdminError extends Error {}
+export type UserAdminErrorCode =
+  | "no_account"
+  | "same_account"
+  | "machine_account"
+  | "account_disabled"
+  | "identity_exists"
+  | "identity_held"
+  | "no_identity"
+  | "invalid_provider"
+  | "legacy_provider"
+  | "same_provider"
+  | "provider_collision";
+
+/**
+ * The message is written for the shell (it names flags); `code` is what an
+ * HTTP route maps to a status and a message of its own (T-909), so a change
+ * of wording here cannot silently change what a route answers.
+ */
+export class UserAdminError extends Error {
+  readonly code: UserAdminErrorCode;
+  readonly details: Record<string, string>;
+
+  constructor(
+    code: UserAdminErrorCode,
+    message: string,
+    details: Record<string, string> = {},
+  ) {
+    super(message);
+    this.code = code;
+    this.details = details;
+  }
+}
 
 export type UserWithIdentities = UserRow & {
   identities: { provider: string; subject: string }[];
@@ -58,6 +90,7 @@ export function assertProviderId(
   if (id === LEGACY_PROVIDER) {
     if (opts?.allowLegacy) return;
     throw new UserAdminError(
+      "legacy_provider",
       '"legacy" only holds sign-ins from before the upgrade; bind to a real provider',
     );
   }
@@ -65,6 +98,7 @@ export function assertProviderId(
     return;
   }
   throw new UserAdminError(
+    "invalid_provider",
     `"${id}" is not a provider id (lowercase letters, digits and "-", starting with a letter)`,
   );
 }
@@ -73,15 +107,20 @@ export type BindIdentityInput = {
   login: string;
   provider: string;
   subject: string;
-  /** Replace the account's existing identity under the provider, or move
-   *  the identity off the account holding it. */
-  force?: boolean;
+  /** Replace the account's existing identity under the provider; without
+   *  it, an account that already has one there is refused. */
+  replace?: boolean;
+  /** Move the identity off the account holding it; without it, a subject
+   *  another account holds is refused. Kept apart from `replace` because the
+   *  web binds after no lookup of its own, so it must never be able to take
+   *  an identity a first sign-in created a moment earlier. */
+  move?: boolean;
 };
 
 export type BindIdentityResult = {
   user: UserRow;
   identity: IdentityRow;
-  /** The account the identity was moved off, when --force displaced one. */
+  /** The account the identity was moved off, when `move` displaced one. */
   displaced?: UserRow;
 };
 
@@ -93,13 +132,15 @@ export async function bindIdentity(
   const target = await byLogin(db, input.login);
   if (target.kind !== "human") {
     throw new UserAdminError(
+      "machine_account",
       `"${input.login}" is a machine account — machines authenticate with PATs, a subject binding would never be used`,
     );
   }
   const own = await identityOf(db, target.id, input.provider);
   if (own?.subject === input.subject) return { user: target, identity: own };
-  if (own && !input.force) {
+  if (own && !input.replace) {
     throw new UserAdminError(
+      "identity_exists",
       `"${target.login}" already has a ${input.provider} sign-in ("${own.subject}") — rerun with --force to replace it`,
     );
   }
@@ -114,9 +155,11 @@ export async function bindIdentity(
       ),
     );
   const holder = held[0]?.user;
-  if (holder && !input.force) {
+  if (holder && !input.move) {
     throw new UserAdminError(
+      "identity_held",
       `${input.provider} subject "${input.subject}" is already bound to "${holder.login}" — rerun with --force to move it`,
+      { holder: holder.login },
     );
   }
 
@@ -216,16 +259,23 @@ export async function adoptUser(
   const into = await byLogin(db, input.into);
   const from = await byLogin(db, input.from);
   if (into.id === from.id) {
-    throw new UserAdminError("--into and --from name the same account");
+    throw new UserAdminError(
+      "same_account",
+      "--into and --from name the same account",
+    );
   }
   for (const row of [into, from]) {
     if (row.kind !== "human") {
-      throw new UserAdminError(`"${row.login}" is a machine account`);
+      throw new UserAdminError(
+        "machine_account",
+        `"${row.login}" is a machine account`,
+      );
     }
   }
   const incoming = await listIdentities(db, from.id);
   if (incoming.length === 0) {
     throw new UserAdminError(
+      "no_identity",
       `"${from.login}" has no sign-in to adopt — it never signed in through oidc/forward`,
     );
   }
@@ -236,6 +286,7 @@ export async function adoptUser(
   const clash = replaced[0];
   if (clash && !input.force) {
     throw new UserAdminError(
+      "identity_exists",
       `"${into.login}" already has a ${clash.provider} sign-in ("${clash.subject}") — rerun with --force to replace it`,
     );
   }
@@ -301,7 +352,10 @@ export async function moveProvider(
   assertProviderId(input.from, { allowLegacy: true });
   assertProviderId(input.to);
   if (input.from === input.to) {
-    throw new UserAdminError("--from and --to name the same provider");
+    throw new UserAdminError(
+      "same_provider",
+      "--from and --to name the same provider",
+    );
   }
   return db.transaction(async (tx) => {
     const there = alias(userIdentities, "there");
@@ -325,6 +379,7 @@ export async function moveProvider(
       const logins = collisions.slice(0, COLLISIONS_LISTED).map((c) => c.login);
       const more = collisions.length - logins.length;
       throw new UserAdminError(
+        "provider_collision",
         `moving ${input.from} to ${input.to} would collide for: ${logins.join(", ")}${more > 0 ? ` and ${more} more` : ""}\nnothing was moved`,
       );
     }
@@ -355,44 +410,61 @@ export async function setInstanceAdmin(
   admin: boolean,
 ): Promise<SetInstanceAdminResult> {
   const target = await byLogin(db, login);
+  return db.transaction((tx) => applyInstanceAdmin(tx, target, admin));
+}
+
+/**
+ * {@link setInstanceAdmin} inside a transaction the caller holds, for the
+ * HTTP route that has already locked `target`'s row and judges it as read
+ * under that lock (T-909).
+ */
+export async function applyInstanceAdmin(
+  tx: Tx,
+  target: UserRow,
+  admin: boolean,
+): Promise<SetInstanceAdminResult> {
   if (admin && target.kind !== "human") {
     // Instance admin is implicit admin of every project; a machine account
     // gets its reach from explicit memberships, which an owner can see.
     throw new UserAdminError(
-      `"${login}" is a machine account — grant it project memberships instead`,
+      "machine_account",
+      `"${target.login}" is a machine account — grant it project memberships instead`,
     );
   }
   if (admin && target.disabledAt) {
-    throw new UserAdminError(`"${login}" is disabled`);
+    throw new UserAdminError(
+      "account_disabled",
+      `"${target.login}" is disabled`,
+    );
   }
-  return db.transaction(async (tx) => {
-    let user = target;
-    if (target.isInstanceAdmin !== admin) {
-      const rows = await tx
-        .update(users)
-        .set({ isInstanceAdmin: admin })
-        .where(eq(users.id, target.id))
-        .returning();
-      const row = rows[0];
-      if (!row) throw new Error("admin update matched no row");
-      user = row;
-    }
-    const admins = await tx
-      .select({ id: users.id })
-      .from(users)
-      .where(eq(users.isInstanceAdmin, true));
-    return {
-      user,
-      changed: target.isInstanceAdmin !== admin,
-      admins: admins.length,
-    };
-  });
+  let user = target;
+  if (target.isInstanceAdmin !== admin) {
+    const rows = await tx
+      .update(users)
+      .set({ isInstanceAdmin: admin })
+      .where(eq(users.id, target.id))
+      .returning();
+    const row = rows[0];
+    if (!row) throw new Error("admin update matched no row");
+    user = row;
+  }
+  const admins = await tx
+    .select({ id: users.id })
+    .from(users)
+    .where(eq(users.isInstanceAdmin, true));
+  return {
+    user,
+    changed: target.isInstanceAdmin !== admin,
+    admins: admins.length,
+  };
 }
 
 async function byLogin(db: Db, login: string): Promise<UserRow> {
   const rows = await db.select().from(users).where(eq(users.login, login));
   const row = rows[0];
-  if (!row) throw new UserAdminError(`no account with login "${login}"`);
+  if (!row) {
+    throw new UserAdminError("no_account", `no account with login "${login}"`);
+  }
   return row;
 }
 

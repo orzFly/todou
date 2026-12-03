@@ -8,6 +8,7 @@ import {
   type CapabilityId,
   can,
   ORIGIN_HEADER,
+  type Project,
   ProjectWatchers,
   TodouClient,
   TodouError,
@@ -95,6 +96,19 @@ export const projectsQuery = queryOptions({
 });
 
 /**
+ * The projects the home sidebar and the project switcher list (T-909). An
+ * instance admin reaches every project without a membership row, and listing
+ * all of them buried the ones they work in; the rest of the app (completion,
+ * references, move targets, search) still reads every project. A server that
+ * predates `viewer_is_member` omits it, which keeps the project.
+ */
+export const listedProjectsQuery = queryOptions({
+  ...projectsQuery,
+  select: (projects: Project[]) =>
+    projects.filter((project) => project.viewer_is_member !== false),
+});
+
+/**
  * Whether the signed-in account may create a project now (T-660). Read only
  * to decide whether New project is drawn at all, so a failed read draws it:
  * the server refuses the create anyway.
@@ -119,6 +133,25 @@ export const projectCreationSettingsQuery = queryOptions({
   queryKey: ["admin", "project-creation"],
   queryFn: () => api.getProjectCreationSettings(),
 });
+
+/** Every account, people and agents (T-909): Administration → Users. */
+export const adminUsersQuery = queryOptions({
+  queryKey: ["admin", "users"],
+  queryFn: () => api.listAdminUsers(),
+});
+
+/** Every project, with its creator and member count (T-909). */
+export const adminProjectsQuery = queryOptions({
+  queryKey: ["admin", "projects"],
+  queryFn: () => api.listAdminProjects(),
+});
+
+/** One account's own project limit (T-660), on its admin page. */
+export const userProjectLimitQuery = (id: number) =>
+  queryOptions({
+    queryKey: ["admin", "users", id, "project-limit"],
+    queryFn: () => api.getUserProjectLimit(id),
+  });
 
 export const projectQuery = (slug: string) =>
   queryOptions({

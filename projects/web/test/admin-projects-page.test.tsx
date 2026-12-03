@@ -8,7 +8,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import type { Me, ProjectCreationSettings } from "@todou/shared";
+import type { AdminProject, Me, ProjectCreationSettings } from "@todou/shared";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { meQuery, queryClient } from "../src/api/queries.ts";
 import { AppShell } from "../src/components/shell.tsx";
@@ -37,17 +37,20 @@ const member: Me = {
 type Reply = { status: number; body?: unknown };
 
 /**
- * The server the page talks to: `/api/me` and the setting, with every other
- * path left to the suite's offline 404. Records each request it is asked.
+ * The server the page talks to: `/api/me`, the setting and every project
+ * (T-909), with every other path left to the suite's offline 404. Records
+ * each request it is asked.
  */
 function serve({
   me,
   stored = { who: "everyone", per_user_limit: null },
   put,
+  projects = [],
 }: {
   me: Me | Reply;
   stored?: ProjectCreationSettings;
   put?: (body: unknown) => Reply;
+  projects?: AdminProject[];
 }) {
   const requests: { method: string; path: string; body: unknown }[] = [];
   const reply = ({ status, body }: Reply) =>
@@ -76,6 +79,9 @@ function serve({
         return reply(put?.(body) ?? { status: 200, body });
       }
       return reply({ status: 200, body: stored });
+    }
+    if (url.pathname === "/api/admin/projects") {
+      return reply({ status: 200, body: projects });
     }
     return reply({
       status: 404,
@@ -291,5 +297,73 @@ describe("who can create projects (T-660)", () => {
     fireEvent.click(radio(/^Everyone, up to/));
     typeLimit("3");
     expect(radio("Everyone, up to 3 projects each")).toBeTruthy();
+  });
+});
+
+describe("all projects (T-909)", () => {
+  const carol = {
+    id: 3,
+    login: "carol",
+    display_name: "Carol",
+    kind: "human" as const,
+    avatar_url: null,
+    owner: null,
+  };
+  const project = (
+    id: number,
+    name: string,
+    over: Partial<AdminProject> = {},
+  ): AdminProject => ({
+    id,
+    slug: name.toLowerCase(),
+    name,
+    icon_url: null,
+    created_at: "2026-03-04T05:06:07Z",
+    created_by: carol,
+    member_count: 2,
+    ...over,
+  });
+
+  async function openAll(projects: AdminProject[]) {
+    serve({ me: admin, projects });
+    mountAt("/admin/projects", admin);
+    return screen.findByRole("region", { name: "All projects" });
+  }
+
+  it("lists every project by name, each row a link to the project", async () => {
+    const section = await openAll([
+      project(1, "Zebra"),
+      project(2, "apple"),
+      project(3, "Mango"),
+    ]);
+    const links = Array.from(section.querySelectorAll("li > a"));
+    expect(links.map((a) => a.getAttribute("href"))).toEqual([
+      "/projects/apple",
+      "/projects/mango",
+      "/projects/zebra",
+    ]);
+  });
+
+  it("says who created it, or — when nobody did, and counts the members", async () => {
+    const section = await openAll([
+      project(1, "Alpha", { member_count: 1 }),
+      project(2, "Beta", { created_by: null, member_count: 2 }),
+    ]);
+    const [alpha, beta] = Array.from(section.querySelectorAll("li"));
+    expect(alpha?.textContent).toContain("Carol");
+    expect(alpha?.textContent).toContain("1 member");
+    expect(alpha?.textContent).not.toContain("1 members");
+    expect(beta?.textContent).toContain("—");
+    expect(beta?.textContent).not.toContain("Carol");
+    expect(beta?.textContent).toContain("2 members");
+    expect(beta?.querySelector("time")?.getAttribute("datetime")).toBe(
+      "2026-03-04T05:06:07.000Z",
+    );
+  });
+
+  it("is only a title when there are no projects", async () => {
+    const section = await openAll([]);
+    expect(section.textContent).toContain("No projects yet");
+    expect(section.querySelector("li")).toBeNull();
   });
 });

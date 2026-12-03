@@ -18,6 +18,7 @@ import {
 import type { AuthMode } from "@todou/shared";
 import { afterEach, describe, expect, it } from "vitest";
 import { authModeQuery } from "../src/api/queries.ts";
+import { AdminLayout } from "../src/pages/admin-layout.tsx";
 import { ProjectSettingsLayout } from "../src/pages/project-settings.tsx";
 import { UserSettingsLayout } from "../src/pages/user-settings-layout.tsx";
 import { testQueryClient } from "./render.tsx";
@@ -42,8 +43,13 @@ const PROJECT = [
   ["References", "/projects/p/settings/references"],
 ] as const;
 
+const ADMIN = [
+  ["Projects", "/admin/projects"],
+  ["Users", "/admin/users"],
+] as const;
+
 /**
- * Both layouts at the real paths, with every category's page stubbed to
+ * The layouts at the real paths, with every category's page stubbed to
  * nothing: what is under test is the nav, which only reads the URL.
  * `/authed` mirrors the app's id prefix, which the project layout's
  * `useParams({ from })` names.
@@ -79,6 +85,11 @@ function renderAt(url: string, authMode: AuthMode = { mode: "single" }) {
     path: "settings",
     component: ProjectSettingsLayout,
   });
+  const admin = createRoute({
+    getParentRoute: () => authed,
+    path: "/admin",
+    component: AdminLayout,
+  });
   const router = createRouter({
     routeTree: rootRoute.addChildren([
       authed.addChildren([
@@ -105,6 +116,11 @@ function renderAt(url: string, authMode: AuthMode = { mode: "single" }) {
             ),
           ),
         ]),
+        admin.addChildren(
+          ["projects", "users", "users/$login"].map((path) =>
+            child(admin, path),
+          ),
+        ),
       ]),
     ]),
     history: createMemoryHistory({ initialEntries: [url] }),
@@ -131,6 +147,7 @@ describe("settings categories are links (T-557)", () => {
   for (const [label, items] of [
     ["Account settings", USER],
     ["Project settings", PROJECT],
+    ["Administration", ADMIN],
   ] as const) {
     describe(label, () => {
       it("gives every category its own address, in order", async () => {
@@ -169,6 +186,13 @@ describe("settings categories are links (T-557)", () => {
     renderAt("/settings/agents/bot-one");
     expect(marked(await navLinks("Account settings"))).toEqual([
       ["Agents", "location"],
+    ]);
+  });
+
+  it("marks Users as the location on one account's admin page beneath it (T-909)", async () => {
+    renderAt("/admin/users/bot-one");
+    expect(marked(await navLinks("Administration"))).toEqual([
+      ["Users", "location"],
     ]);
   });
 });

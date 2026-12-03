@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { TokenScope } from "@todou/shared";
 import { and, eq, isNull } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import type { Db } from "../db/driver.ts";
 import { tokens, users } from "../db/system-schema.ts";
 
@@ -38,6 +39,12 @@ export type PresentedToken = { id: number; hash: string; scopes: TokenScope[] };
  * Resolve a bearer token to its holder and what it may act as. Returns null
  * for unknown, revoked, or expired tokens — callers must reject with 401 and
  * never fall back to another identity.
+ *
+ * An agent's token also stops while its owner is disabled (T-909).
+ * Disabling a person leaves their agents' rows and tokens untouched, so that
+ * re-enabling them brings every agent back as it was; the owner's row is
+ * then the only place that says the agent may not run, so it is read here,
+ * in the same query.
  */
 export async function verifyPat(
   db: Db,
@@ -46,15 +53,17 @@ export async function verifyPat(
   if (!token.startsWith(PAT_PREFIX)) return null;
   const now = new Date();
   const hash = hashToken(token);
+  const owner = alias(users, "owner");
   const rows = await db
-    .select({ token: tokens, user: users })
+    .select({ token: tokens, user: users, ownerDisabledAt: owner.disabledAt })
     .from(tokens)
     .innerJoin(users, eq(tokens.userId, users.id))
+    .leftJoin(owner, eq(owner.id, users.ownerId))
     .where(and(eq(tokens.tokenHash, hash), isNull(tokens.revokedAt)));
   const row = rows[0];
   if (!row) return null;
   if (row.token.expiresAt && row.token.expiresAt <= now) return null;
-  if (row.user.disabledAt) return null;
+  if (row.user.disabledAt || row.ownerDisabledAt) return null;
 
   const lastUsed = row.token.lastUsedAt?.getTime() ?? 0;
   if (now.getTime() - lastUsed > LAST_USED_THROTTLE_MS) {

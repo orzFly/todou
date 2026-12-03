@@ -422,6 +422,43 @@ describe("oidc provisioning denials", () => {
     }
   });
 
+  it("redirects a disabled account with account_disabled and no subject (T-909)", async () => {
+    const login = async () => {
+      const start = await t.app.request("/api/auth/login");
+      const flow = new URL(start.headers.get("location") ?? "");
+      const cookie = (start.headers.get("set-cookie") ?? "").split(
+        ";",
+      )[0] as string;
+      return t.app.request(
+        `/api/auth/callback?code=c&state=${encodeURIComponent(
+          flow.searchParams.get("state") ?? "",
+        )}`,
+        { headers: { cookie } },
+      );
+    };
+    idp.subject = "disabled-sub";
+    idp.idTokenClaims = { preferred_username: "parted" };
+    const first = await login();
+    expect(first.headers.get("location")).toBe("/");
+    const [identity] = await t.ctx.router
+      .system()
+      .select()
+      .from(userIdentities)
+      .where(eq(userIdentities.subject, "disabled-sub"));
+    await t.ctx.router
+      .system()
+      .update(users)
+      .set({ disabledAt: new Date() })
+      .where(eq(users.id, identity?.userId ?? -1));
+
+    const again = await login();
+    // Already bound, so the subject would only send the reader to an admin
+    // for a binding that exists.
+    expect(again.headers.get("location")).toBe(
+      "/login?error=account_disabled&provider=oidc",
+    );
+  });
+
   it("404s oidc GET routes in single mode", async () => {
     const single = await makeTestApp();
     try {

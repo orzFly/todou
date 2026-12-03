@@ -11,11 +11,14 @@ const json = (res: Response): Promise<any> => res.json() as Promise<any>;
 /**
  * Every route that lists, issues, rescopes or revokes a token, or approves a
  * CLI login — the credential routes, which only a session, a forward
- * identity or a human's token holding `auth` may call (T-640). Adding a
- * route whose path has `/tokens` in it fails the first test below until it
- * is listed here, which is the point: its author has to decide.
+ * identity or a human's token holding `auth` may call (T-640) — and the
+ * Administration routes that bind or remove a sign-in or grant instance
+ * admin (T-909), each a new way in. Adding a route whose path has `/tokens`
+ * in it fails the first test below until it is listed here, which is the
+ * point: its author has to decide.
  */
 const CREDENTIAL_ROUTES = [
+  "DELETE /api/admin/users/{ref}/identities/{provider}",
   "DELETE /api/agents/{id}/tokens/{tokenId}",
   "DELETE /api/me/tokens/{id}",
   "GET /api/agents/{id}/tokens",
@@ -24,6 +27,15 @@ const CREDENTIAL_ROUTES = [
   "POST /api/agents/{id}/tokens",
   "POST /api/auth/cli/requests/by-code/{code}/approve",
   "POST /api/me/tokens",
+  "PUT /api/admin/users/{ref}/identities/{provider}",
+  "PUT /api/admin/users/{ref}/instance-admin",
+];
+
+/** Named by path, since nothing in these paths says "token". */
+const NAMED_ROUTES = [
+  "/api/auth/cli/requests/by-code/{code}/approve",
+  "/api/admin/users/{ref}/instance-admin",
+  "/api/admin/users/{ref}/identities/{provider}",
 ];
 
 /**
@@ -42,9 +54,10 @@ const MINTING_IDENTIFIERS =
   /\b(issueToken|revokeToken|rotateToken|updateTokenScopes|approveCliAuthRequest)\b/;
 
 // Blind spots, neither of which either test can see: a route that issues a
-// credential without `/tokens` in its path is invisible to the route list,
-// and a further call from a file already in MINTING_FILES is invisible to
-// the census.
+// credential without `/tokens` in its path is invisible to the route list
+// unless NAMED_ROUTES names it (the CLI approval and the three
+// Administration routes are in only because they are named), and a further
+// call from a file already in MINTING_FILES is invisible to the census.
 describe("credential routes need the auth capability (T-640)", () => {
   let t: TestApp;
   let routes: string[];
@@ -52,6 +65,9 @@ describe("credential routes need the auth capability (T-640)", () => {
   let scoped: Record<string, string>;
   let actingAs: Record<string, string>;
   let agent: Record<string, string>;
+  /** An instance admin's tokens: the admin routes refuse anyone else first. */
+  let adminPlain: Record<string, string>;
+  let adminScoped: Record<string, string>;
 
   beforeAll(async () => {
     t = await makeTestApp();
@@ -69,16 +85,22 @@ describe("credential routes need the auth capability (T-640)", () => {
     });
     agent = bot.headers;
     actingAs = { ...owner.headers, [ACT_AS_HEADER]: "bot-one" };
+    adminPlain = (
+      await addUserWithToken(t.ctx, "root", { instanceAdmin: true })
+    ).headers;
+    adminScoped = (
+      await addUserWithToken(t.ctx, "root-auth", {
+        instanceAdmin: true,
+        scopes: ["auth"],
+      })
+    ).headers;
 
     const doc = await json(await t.app.request("/api/openapi.json"));
     routes = [];
     for (const [path, ops] of Object.entries<Record<string, unknown>>(
       doc.paths,
     )) {
-      if (
-        !path.includes("/tokens") &&
-        !path.endsWith("/auth/cli/requests/by-code/{code}/approve")
-      ) {
+      if (!path.includes("/tokens") && !NAMED_ROUTES.includes(path)) {
         continue;
       }
       for (const method of Object.keys(ops)) {
@@ -91,6 +113,8 @@ describe("credential routes need the auth capability (T-640)", () => {
   afterAll(async () => {
     await t.cleanup();
   });
+
+  const isAdmin = (route: string) => route.includes(" /api/admin/");
 
   const send = (route: string, headers: Record<string, string>) => {
     const [method, path] = route.split(" ") as [string, string];
@@ -113,7 +137,7 @@ describe("credential routes need the auth capability (T-640)", () => {
 
   it("refuses a human's token without auth, before reading the request", async () => {
     for (const route of routes) {
-      const res = await send(route, plain);
+      const res = await send(route, isAdmin(route) ? adminPlain : plain);
       expect(res.status, route).toBe(403);
       const { error } = await json(res);
       expect(error.code, route).toBe("scope_required");
@@ -139,10 +163,18 @@ describe("credential routes need the auth capability (T-640)", () => {
 
   it("lets a human's token with auth through to the route itself", async () => {
     for (const route of routes) {
-      const res = await send(route, scoped);
+      const res = await send(route, isAdmin(route) ? adminScoped : scoped);
       const status = res.status;
+      // A single-mode server turns the sign-in routes away by mode, which it
+      // only does from inside the route.
+      const wrongMode =
+        status === 400 &&
+        (await json(res.clone())).error.code === "wrong_auth_mode";
       expect(
-        (status >= 200 && status < 300) || status === 404 || status === 422,
+        (status >= 200 && status < 300) ||
+          status === 404 ||
+          status === 422 ||
+          wrongMode,
         `${route} answered ${status}`,
       ).toBe(true);
     }

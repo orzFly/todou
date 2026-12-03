@@ -46,6 +46,8 @@ import { parseSpecSearch } from "@/lib/spec-search.ts";
 import { parseViewerSearch } from "@/lib/viewer-history.ts";
 import { AdminLayout } from "@/pages/admin-layout.tsx";
 import { AdminProjectsPage } from "@/pages/admin-projects.tsx";
+import { AdminUserPage } from "@/pages/admin-user.tsx";
+import { AdminUsersPage } from "@/pages/admin-users.tsx";
 import { AgentSettingsPage } from "@/pages/agent-settings.tsx";
 import { AgentsSettingsPage } from "@/pages/agents-settings.tsx";
 import {
@@ -697,6 +699,18 @@ const adminProjectsRoute = createRoute({
   component: AdminProjectsPage,
 });
 
+const adminUsersRoute = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "users",
+  component: AdminUsersPage,
+});
+
+const adminUserRoute = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "users/$login",
+  component: AdminUserPage,
+});
+
 const cliAuthRoute = createRoute({
   getParentRoute: () => authedRoute,
   path: "/cli-auth",
@@ -749,7 +763,12 @@ const routeTree = rootRoute.addChildren([
       agentSettingsRoute,
       tokensSettingsRoute,
     ]),
-    adminRoute.addChildren([adminIndexRoute, adminProjectsRoute]),
+    adminRoute.addChildren([
+      adminIndexRoute,
+      adminProjectsRoute,
+      adminUsersRoute,
+      adminUserRoute,
+    ]),
     cliAuthRoute,
     grantAccessRoute,
     userRoute,

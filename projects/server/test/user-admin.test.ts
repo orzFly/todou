@@ -152,7 +152,8 @@ describe("bindIdentity", () => {
         login: "bot",
         provider: "oidc",
         subject: "sub-1",
-        force: true,
+        replace: true,
+        move: true,
       }),
     ).rejects.toThrow(/machine account/);
   });
@@ -175,7 +176,8 @@ describe("bindIdentity", () => {
       login: "alice",
       provider: "oidc",
       subject: "sub-new",
-      force: true,
+      replace: true,
+      move: true,
     });
     expect(await identitiesOf(alice.id)).toEqual({ oidc: "sub-new" });
   });
@@ -196,11 +198,52 @@ describe("bindIdentity", () => {
       login: "alice",
       provider: "oidc",
       subject: "sub-1",
-      force: true,
+      replace: true,
+      move: true,
     });
     expect(moved.displaced?.id).toBe(holder.id);
     expect(await identitiesOf(alice.id)).toEqual({ oidc: "sub-1" });
     expect(await identitiesOf(holder.id)).toEqual({ cloud: "b-2" });
+  });
+
+  it("moves only with `move`: `replace` alone refuses another holder's subject, coded", async () => {
+    const holder = await insertUser({
+      login: "bob",
+      identities: { oidc: "sub-1" },
+    });
+    const alice = await insertUser({
+      login: "alice",
+      identities: { oidc: "sub-old" },
+    });
+    const error = await bindIdentity(db, {
+      login: "alice",
+      provider: "oidc",
+      subject: "sub-1",
+      replace: true,
+    }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(UserAdminError);
+    expect(error).toMatchObject({
+      code: "identity_held",
+      details: { holder: "bob" },
+    });
+    expect(await identitiesOf(alice.id)).toEqual({ oidc: "sub-old" });
+    expect(await identitiesOf(holder.id)).toEqual({ oidc: "sub-1" });
+  });
+
+  it("replaces only with `replace`: `move` alone refuses an account that has one there, coded", async () => {
+    const alice = await insertUser({
+      login: "alice",
+      identities: { oidc: "sub-old" },
+    });
+    const error = await bindIdentity(db, {
+      login: "alice",
+      provider: "oidc",
+      subject: "sub-new",
+      move: true,
+    }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(UserAdminError);
+    expect(error).toMatchObject({ code: "identity_exists" });
+    expect(await identitiesOf(alice.id)).toEqual({ oidc: "sub-old" });
   });
 
   it("refuses legacy and malformed providers", async () => {
@@ -498,6 +541,17 @@ describe("setInstanceAdmin", () => {
     await expect(setInstanceAdmin(db, "nobody", true)).rejects.toThrow(
       UserAdminError,
     );
+  });
+
+  it("codes its refusals of machines and disabled accounts", async () => {
+    await insertUser({ login: "bot", kind: "machine" });
+    await insertUser({ login: "gone", disabledAt: new Date() });
+    await expect(setInstanceAdmin(db, "bot", true)).rejects.toMatchObject({
+      code: "machine_account",
+    });
+    await expect(setInstanceAdmin(db, "gone", true)).rejects.toMatchObject({
+      code: "account_disabled",
+    });
   });
 
   it("lets a disabled account be demoted", async () => {

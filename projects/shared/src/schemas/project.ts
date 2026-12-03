@@ -112,6 +112,13 @@ export const Project = z.object({
    * omits the field, and a client reads that as "no icon".
    */
   icon_url: z.string().nullable().optional(),
+  /**
+   * Whether the requesting user holds a membership row here (T-909). False
+   * only for an instance admin, who reaches every project without one; the
+   * home sidebar and the project switcher list only the true ones. Optional:
+   * servers predating it omit it, and a reader treats that as true.
+   */
+  viewer_is_member: z.boolean().optional(),
 });
 export type Project = z.infer<typeof Project>;
 

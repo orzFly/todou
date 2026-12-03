@@ -9,6 +9,9 @@ import type {
   ActivityCalendarQueryInput,
   ActivityCalendarResponse,
   ActivityPage,
+  AdminProject,
+  AdminUser,
+  AdminUserUpdateInput,
   Agent,
   AgentCreateInput,
   AgentMemberships,
@@ -213,6 +216,8 @@ type Query = Record<
   string,
   string | number | boolean | Array<string | number> | undefined
 >;
+
+const enc = (part: string | number): string => encodeURIComponent(String(part));
 
 function queryString(query?: Query): string {
   if (!query) return "";
@@ -756,6 +761,45 @@ export class TodouClient {
       `/admin/users/${encodeURIComponent(String(ref))}/project-limit`,
       { json: input },
     );
+  listAdminUsers = () => this.request<AdminUser[]>("GET", "/admin/users");
+  updateAdminUser = (ref: string | number, input: AdminUserUpdateInput) =>
+    this.request<AdminUser>("PATCH", `/admin/users/${enc(ref)}`, {
+      json: input,
+    });
+  uploadAdminUserAvatar = (ref: string | number, file: File) => {
+    const form = new FormData();
+    form.set("file", file);
+    return this.request<AdminUser>("POST", `/admin/users/${enc(ref)}/avatar`, {
+      form,
+    });
+  };
+  deleteAdminUserAvatar = (ref: string | number) =>
+    this.request<AdminUser>("DELETE", `/admin/users/${enc(ref)}/avatar`);
+  setInstanceAdmin = (ref: string | number, instanceAdmin: boolean) =>
+    this.request<AdminUser>("PUT", `/admin/users/${enc(ref)}/instance-admin`, {
+      json: { instance_admin: instanceAdmin },
+    });
+  disableAdminUser = (ref: string | number) =>
+    this.request<AdminUser>("POST", `/admin/users/${enc(ref)}/disable`);
+  enableAdminUser = (ref: string | number) =>
+    this.request<AdminUser>("POST", `/admin/users/${enc(ref)}/enable`);
+  bindAdminUserIdentity = (
+    ref: string | number,
+    provider: string,
+    subject: string,
+  ) =>
+    this.request<AdminUser>(
+      "PUT",
+      `/admin/users/${enc(ref)}/identities/${enc(provider)}`,
+      { json: { subject } },
+    );
+  unbindAdminUserIdentity = (ref: string | number, provider: string) =>
+    this.request<AdminUser>(
+      "DELETE",
+      `/admin/users/${enc(ref)}/identities/${enc(provider)}`,
+    );
+  listAdminProjects = () =>
+    this.request<AdminProject[]>("GET", "/admin/projects");
   getProject = (slug: string) =>
     this.request<Project>("GET", `/projects/${slug}`);
   updateProject = (slug: string, input: ProjectUpdateInput) =>

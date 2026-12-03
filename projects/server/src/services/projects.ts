@@ -426,16 +426,20 @@ export async function listProjects(
   user: UserRow,
 ): Promise<Project[]> {
   const system = ctx.router.system();
-  // An instance admin is an admin everywhere without a membership row.
-  if (user.isInstanceAdmin) {
-    return (await system.select().from(projects)).map((row) =>
-      toProject(row, "admin"),
-    );
-  }
   const memberships = await system
     .select({ projectId: projectMembers.projectId, role: projectMembers.role })
     .from(projectMembers)
     .where(eq(projectMembers.userId, user.id));
+  // An instance admin is an admin everywhere without a membership row, so
+  // every project is theirs to list; `viewer_is_member` (T-909) tells the
+  // ones they joined apart, for the surfaces that list only those.
+  if (user.isInstanceAdmin) {
+    const joined = new Set(memberships.map((m) => m.projectId));
+    return (await system.select().from(projects)).map((row) => ({
+      ...toProject(row, "admin"),
+      viewer_is_member: joined.has(row.id),
+    }));
+  }
   const ids = memberships.map((m) => m.projectId);
   if (ids.length === 0) return [];
   const roleById = new Map(memberships.map((m) => [m.projectId, m.role]));
@@ -443,7 +447,10 @@ export async function listProjects(
     .select()
     .from(projects)
     .where(inArray(projects.id, ids));
-  return rows.map((row) => toProject(row, roleById.get(row.id)));
+  return rows.map((row) => ({
+    ...toProject(row, roleById.get(row.id)),
+    viewer_is_member: true,
+  }));
 }
 
 /**

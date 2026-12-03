@@ -11,14 +11,22 @@ import type { UserRow } from "./pat.ts";
 const FIRST_ADMIN_LOCK = 631_632;
 
 /**
+ * `provision_denied`: no account and auto-create is off. `account_disabled`:
+ * the account exists and is disabled (T-909) — told apart because the first
+ * asks the person to send an admin their subject, which is wrong advice for
+ * the second.
+ */
+export type ProvisionErrorReason = "provision_denied" | "account_disabled";
+
+/**
  * Kept as a class (not a bare 403) so the oidc callback can turn the reason
  * into a redirect code without parsing message strings; forward mode
  * rethrows it as a plain 403.
  */
 export class ProvisionError extends ForbiddenError {
-  readonly reason: "provision_denied";
+  readonly reason: ProvisionErrorReason;
 
-  constructor(reason: "provision_denied", message: string) {
+  constructor(reason: ProvisionErrorReason, message: string) {
     super(message);
     this.reason = reason;
   }
@@ -348,7 +356,7 @@ export async function findUserByIdentity(
 function liveOrThrow(row: UserRow): UserRow {
   if (row.disabledAt) {
     throw new ProvisionError(
-      "provision_denied",
+      "account_disabled",
       `account "${row.login}" is disabled`,
     );
   }

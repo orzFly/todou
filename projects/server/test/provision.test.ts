@@ -411,7 +411,7 @@ describe("provisionUser", () => {
         asIdentity({ subject: "sub-gone", login: "whatever" }),
         { autoCreate: true },
       ),
-    ).rejects.toMatchObject({ reason: "provision_denied" });
+    ).rejects.toMatchObject({ reason: "account_disabled" });
   });
 
   it("JIT-creates with claims applied and first-human-becomes-admin", async () => {

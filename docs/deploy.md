@@ -869,8 +869,11 @@ any account is looked up or created. Two things it does not reach:
   and slides on use; PATs, including those the CLI obtained through
   device authorization, do not expire by themselves, and neither do
   the agents the account owns. Removing someone from the IdP group
-  stops their next sign-in and nothing else; todou has no command yet
-  that ends a human account's existing sessions and tokens.
+  stops their next sign-in and nothing else. To end the rest, disable
+  the account under **Administration → Users**: its sessions end at
+  once, and its tokens and those of its agents stop working while it
+  stays disabled. Enabling it again brings the tokens and agents back
+  as they were; the person signs in again.
 - **The first instance admin.** The bootstrap below still applies, but
   only to the first sign-in that passes admission — so set the
   settings before the first sign-in, and make sure your own account
@@ -906,8 +909,8 @@ meet the same check; a refusal is a 403 with the code
   upgraded.
 
 One person can have a limit of their own, replacing the deployment's
-for them and their agents. The web app cannot set it yet; an instance
-admin sets it with `todou api`:
+for them and their agents. An instance admin sets it on the person's
+page under **Administration → Users**, or with `todou api`:
 
 ```sh
 todou api PUT /admin/users/alice/project-limit --body '{"override":{"limit":20}}'
@@ -937,12 +940,15 @@ So on a new deployment:
    account and nobody else.
 3. Only then open the IdP or the deployment up.
 
+An instance admin grants or revokes the bit on a person's page under
+**Administration → Users**, for anyone but themselves; through a token,
+that token needs the `auth` scope. On the server,
 `todou-server user promote <login>` grants the bit and
-`todou-server user demote <login>` revokes it, effective from that
-account's next request; stop the server first on PGlite. Demoting keeps
-the project memberships the account holds in its own right. A
-deployment migrated from `single` mode already has its admin (the
-builtin account), so no sign-in becomes one.
+`todou-server user demote <login>` revokes it; stop the server first on
+PGlite. Either way it takes effect from that account's next request.
+Demoting keeps the project memberships the account holds in its own
+right. A deployment migrated from `single` mode already has its admin
+(the builtin account), so no sign-in becomes one.
 
 Discovery publishes one set of addresses, but two different parties
 dial them. The browser is sent to `authorization_endpoint`, and
@@ -1038,9 +1044,11 @@ trips.
    Settings → Sign-in.
 3. `todou-server user list` shows who has: the new id appears among
    their `identities`.
-4. Bind anyone who could not link it themselves:
+4. Bind anyone who could not link it themselves: on their page under
+   **Administration → Users**, or with
    `todou-server user bind-subject <login> --provider <new id> --subject
-   <their sub at the new IdP>`.
+   <their sub at the new IdP>`. Signing in at the new IdP with no
+   account shows them the subject to send you.
 5. Remove the old provider and restart. Identities left under it no
    longer sign anyone in, and no longer show under Settings → Sign-in.
 

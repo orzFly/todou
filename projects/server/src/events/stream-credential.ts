@@ -1,7 +1,8 @@
 import { and, eq, isNull } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
-import { canActAs } from "../auth/act-as.ts";
+import { canActAs, ownerDisabled } from "../auth/act-as.ts";
 import type { AppEnv } from "../auth/middleware.ts";
 import { hashToken, type UserRow } from "../auth/pat.ts";
 import { SESSION_COOKIE } from "../auth/session.ts";
@@ -64,10 +65,13 @@ export async function recheckStreamCredential(
   const now = Date.now();
   let user: UserRow | undefined;
   if (credential.kind === "pat") {
+    // As verifyPat: an agent's token stops while its owner is disabled.
+    const owner = alias(users, "owner");
     const rows = await db
-      .select({ token: tokens, user: users })
+      .select({ token: tokens, user: users, ownerDisabledAt: owner.disabledAt })
       .from(tokens)
       .innerJoin(users, eq(tokens.userId, users.id))
+      .leftJoin(owner, eq(owner.id, users.ownerId))
       .where(
         and(eq(tokens.tokenHash, credential.hash), isNull(tokens.revokedAt)),
       );
@@ -75,6 +79,7 @@ export async function recheckStreamCredential(
     if (row?.token.expiresAt && row.token.expiresAt.getTime() <= now) {
       return null;
     }
+    if (row?.ownerDisabledAt) return null;
     user = row?.user;
     if (credential.actingAs) {
       if (user === undefined || user.disabledAt) return null;
@@ -112,5 +117,6 @@ async function actingAgent(
   if (agent === undefined || agent.disabledAt || !canActAs(holder, agent)) {
     return null;
   }
+  if (await ownerDisabled(db, holder, agent)) return null;
   return agent;
 }

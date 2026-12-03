@@ -1,23 +1,148 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
-import { ProjectCreationSettings, UserProjectLimit } from "@todou/shared";
+import {
+  AdminProject,
+  AdminUser,
+  AdminUserUpdateInput,
+  IdentityBindInput,
+  InstanceAdminInput,
+  ProjectCreationSettings,
+  UserProjectLimit,
+} from "@todou/shared";
+import type { Context } from "hono";
+import { requireAuthScope } from "../auth/capability.ts";
 import type { AppEnv } from "../auth/middleware.ts";
 import type { UserRow } from "../auth/pat.ts";
-import type { Db } from "../db/driver.ts";
+import type { AppContext } from "../bootstrap.ts";
 import { ValidationFailedError } from "../errors.ts";
 import { requireInstanceAdmin } from "../services/access.ts";
+import { listAdminProjects } from "../services/admin-projects.ts";
+import {
+  adminUserOf,
+  bindAccountIdentity,
+  disableAccount,
+  enableAccount,
+  listAdminUsers,
+  resolveAccount,
+  setAccountInstanceAdmin,
+  unbindAccountIdentity,
+} from "../services/admin-users.ts";
+import { deleteAvatar, setAvatar, updateProfile } from "../services/profile.ts";
 import {
   readProjectCreationSettings,
   readUserProjectLimit,
   writeProjectCreationSettings,
   writeUserProjectLimit,
 } from "../services/project-creation.ts";
-import { findUserByRef } from "../services/users.ts";
 
 const jsonBody = <T extends z.ZodType>(schema: T) => ({
   content: { "application/json": { schema } },
 });
 
 const userParams = z.object({ ref: z.string().min(1).max(64) });
+const identityParams = userParams.extend({ provider: z.string().min(1) });
+
+const adminUserResponse = {
+  200: { description: "The account, as changed", ...jsonBody(AdminUser) },
+};
+
+const avatarBody = {
+  content: {
+    "multipart/form-data": {
+      schema: z.object({
+        file: z
+          .custom<File>((v: unknown) => v instanceof File, "file required")
+          .openapi({ type: "string", format: "binary" }),
+      }),
+    },
+  },
+};
+
+const listProjectsRoute = createRoute({
+  method: "get",
+  path: "/projects",
+  summary: "Every project, with its creator and member count (instance admin)",
+  responses: {
+    200: { description: "By id", ...jsonBody(z.array(AdminProject)) },
+  },
+});
+
+const listUsersRoute = createRoute({
+  method: "get",
+  path: "/users",
+  summary: "Every account, people and agents, with sign-ins (instance admin)",
+  responses: {
+    200: { description: "By id", ...jsonBody(z.array(AdminUser)) },
+  },
+});
+
+const updateUserRoute = createRoute({
+  method: "patch",
+  path: "/users/{ref}",
+  summary: "Edit an account's login or display name (instance admin)",
+  request: { params: userParams, body: jsonBody(AdminUserUpdateInput) },
+  responses: adminUserResponse,
+});
+
+const uploadUserAvatarRoute = createRoute({
+  method: "post",
+  path: "/users/{ref}/avatar",
+  summary: "Upload an account's avatar (instance admin, multipart)",
+  request: { params: userParams, body: avatarBody },
+  responses: adminUserResponse,
+});
+
+const deleteUserAvatarRoute = createRoute({
+  method: "delete",
+  path: "/users/{ref}/avatar",
+  summary: "Remove an account's avatar (instance admin)",
+  request: { params: userParams },
+  responses: adminUserResponse,
+});
+
+const instanceAdminRoute = createRoute({
+  method: "put",
+  path: "/users/{ref}/instance-admin",
+  middleware: [requireAuthScope],
+  summary: "Grant or revoke instance admin (instance admin; not your own)",
+  request: { params: userParams, body: jsonBody(InstanceAdminInput) },
+  responses: adminUserResponse,
+});
+
+const disableUserRoute = createRoute({
+  method: "post",
+  path: "/users/{ref}/disable",
+  summary:
+    "Disable an account: a person is signed out and their agents stop; an agent's tokens are revoked (instance admin)",
+  request: { params: userParams },
+  responses: adminUserResponse,
+});
+
+const enableUserRoute = createRoute({
+  method: "post",
+  path: "/users/{ref}/enable",
+  summary: "Re-enable an account (instance admin)",
+  request: { params: userParams },
+  responses: adminUserResponse,
+});
+
+const bindIdentityRoute = createRoute({
+  method: "put",
+  path: "/users/{ref}/identities/{provider}",
+  middleware: [requireAuthScope],
+  summary:
+    "Bind or replace an account's sign-in on one provider (instance admin)",
+  request: { params: identityParams, body: jsonBody(IdentityBindInput) },
+  responses: adminUserResponse,
+});
+
+const unbindIdentityRoute = createRoute({
+  method: "delete",
+  path: "/users/{ref}/identities/{provider}",
+  middleware: [requireAuthScope],
+  summary: "Remove an account's sign-in on one provider (instance admin)",
+  request: { params: identityParams },
+  responses: adminUserResponse,
+});
 
 const getProjectCreationRoute = createRoute({
   method: "get",
@@ -69,10 +194,10 @@ const putUserProjectLimitRoute = createRoute({
  * account a creation is judged against, so a value stored on it would never
  * be read; refusing it says where the value belongs instead.
  */
-async function limitSubject(db: Db, ref: string): Promise<UserRow> {
-  const row = await findUserByRef(db, ref);
+async function limitSubject(ctx: AppContext, ref: string): Promise<UserRow> {
+  const row = await resolveAccount(ctx, ref);
   if (row.kind === "machine" && row.ownerId !== null) {
-    const owner = await findUserByRef(db, String(row.ownerId));
+    const owner = await resolveAccount(ctx, String(row.ownerId));
     throw new ValidationFailedError(
       `${row.login} is an agent and counts against its owner ${owner.login}; set the limit on the owner`,
     );
@@ -80,7 +205,12 @@ async function limitSubject(db: Db, ref: string): Promise<UserRow> {
   return row;
 }
 
-/** The deployment's own settings (T-660). */
+/** The account a `/users/{ref}…` route names. */
+function target(c: Context<AppEnv>, ref: string): Promise<UserRow> {
+  return resolveAccount(c.get("appCtx"), ref);
+}
+
+/** The deployment's own settings (T-660), and its accounts (T-909). */
 export function adminRoutes() {
   const app = new OpenAPIHono<AppEnv>();
 
@@ -107,16 +237,111 @@ export function adminRoutes() {
   });
 
   app.openapi(getUserProjectLimitRoute, async (c) => {
-    const db = c.get("appCtx").router.system();
-    const row = await limitSubject(db, c.req.valid("param").ref);
-    return c.json(await readUserProjectLimit(db, row.id), 200);
+    const ctx = c.get("appCtx");
+    const row = await limitSubject(ctx, c.req.valid("param").ref);
+    return c.json(await readUserProjectLimit(ctx.router.system(), row.id), 200);
   });
 
   app.openapi(putUserProjectLimitRoute, async (c) => {
-    const db = c.get("appCtx").router.system();
-    const row = await limitSubject(db, c.req.valid("param").ref);
+    const ctx = c.get("appCtx");
+    const row = await limitSubject(ctx, c.req.valid("param").ref);
     return c.json(
-      await writeUserProjectLimit(db, row.id, c.req.valid("json")),
+      await writeUserProjectLimit(
+        ctx.router.system(),
+        row.id,
+        c.req.valid("json"),
+      ),
+      200,
+    );
+  });
+
+  app.openapi(listProjectsRoute, async (c) => {
+    return c.json(await listAdminProjects(c.get("appCtx")), 200);
+  });
+
+  app.openapi(listUsersRoute, async (c) => {
+    return c.json(await listAdminUsers(c.get("appCtx")), 200);
+  });
+
+  app.openapi(updateUserRoute, async (c) => {
+    const ctx = c.get("appCtx");
+    const row = await target(c, c.req.valid("param").ref);
+    const updated = await updateProfile(ctx, row, c.req.valid("json"));
+    return c.json(await adminUserOf(ctx, updated), 200);
+  });
+
+  app.openapi(uploadUserAvatarRoute, async (c) => {
+    const ctx = c.get("appCtx");
+    const row = await target(c, c.req.valid("param").ref);
+    const form = c.req.valid("form");
+    if (!(form.file instanceof File)) {
+      throw new ValidationFailedError("file part is required");
+    }
+    return c.json(
+      await adminUserOf(ctx, await setAvatar(ctx, row, form.file)),
+      200,
+    );
+  });
+
+  app.openapi(deleteUserAvatarRoute, async (c) => {
+    const ctx = c.get("appCtx");
+    const row = await target(c, c.req.valid("param").ref);
+    return c.json(await adminUserOf(ctx, await deleteAvatar(ctx, row)), 200);
+  });
+
+  app.openapi(instanceAdminRoute, async (c) => {
+    const row = await target(c, c.req.valid("param").ref);
+    return c.json(
+      await setAccountInstanceAdmin(
+        c.get("appCtx"),
+        c.get("user"),
+        row,
+        c.req.valid("json").instance_admin,
+      ),
+      200,
+    );
+  });
+
+  app.openapi(disableUserRoute, async (c) => {
+    const row = await target(c, c.req.valid("param").ref);
+    return c.json(
+      await disableAccount(c.get("appCtx"), c.get("user"), row),
+      200,
+    );
+  });
+
+  app.openapi(enableUserRoute, async (c) => {
+    const row = await target(c, c.req.valid("param").ref);
+    return c.json(
+      await enableAccount(c.get("appCtx"), c.get("user"), row),
+      200,
+    );
+  });
+
+  app.openapi(bindIdentityRoute, async (c) => {
+    const { ref, provider } = c.req.valid("param");
+    const row = await target(c, ref);
+    return c.json(
+      await bindAccountIdentity(
+        c.get("appCtx"),
+        row,
+        provider,
+        c.req.valid("json").subject,
+      ),
+      200,
+    );
+  });
+
+  app.openapi(unbindIdentityRoute, async (c) => {
+    const { ref, provider } = c.req.valid("param");
+    const row = await target(c, ref);
+    return c.json(
+      await unbindAccountIdentity(
+        c.get("appCtx"),
+        c.get("user"),
+        row,
+        provider,
+      ),
       200,
     );
   });

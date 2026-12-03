@@ -60,6 +60,12 @@ export type TestHooks = DbTestHooks & {
   afterMovePlan?(): Promise<void>;
   beforeTrashWrite?(): Promise<void>;
   /**
+   * Between authenticating an instance admin and locking the rows a demotion
+   * or a disable writes (T-909): the gap in which another admin can demote
+   * or disable this one, which the write must notice under its lock.
+   */
+  beforeAdminAccountWrite?(): Promise<void>;
+  /**
    * The two points in the prefix-mirror protocol (T-511) where a test needs
    * to run something of its own *before* the next write: after the pending
    * mark has committed but before the authoritative history row does, and

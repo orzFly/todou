@@ -206,6 +206,21 @@ export async function loadAgentForToken(
   if (agent.disabledAt) {
     throw new ConflictError("agent is disabled");
   }
+  if (agent.ownerId !== null) {
+    // A token minted now would not authenticate until the owner is
+    // re-enabled (T-909); refusing says why instead of handing out one that
+    // fails later.
+    const owner = (
+      await ctx.router
+        .system()
+        .select({ login: users.login, disabledAt: users.disabledAt })
+        .from(users)
+        .where(eq(users.id, agent.ownerId))
+    )[0];
+    if (owner?.disabledAt) {
+      throw new ConflictError(`agent's owner "${owner.login}" is disabled`);
+    }
+  }
   return agent;
 }
 
