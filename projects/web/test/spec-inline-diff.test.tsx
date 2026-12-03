@@ -1379,16 +1379,25 @@ describe("an edited fence renders as pierre's diff (T-343)", () => {
       `.markdown-fence.${FENCE_DIFF_CLASS}`,
     );
     expect(fence?.getAttribute("data-loc")).toBe("1-4");
-    // A comparison, which shows the source diff until both versions are
-    // drawn: mermaid lays nothing out here.
-    expect(fence?.querySelector('[data-slot="media-compare"]')).not.toBeNull();
-    await waitFor(() =>
+    // pele draws here too, so the source diff shown until both versions are
+    // drawn lasts a few hundred milliseconds: waiting for it races the
+    // drawing (T-920).
+    await waitFor(() => {
+      const sides = [
+        ...(fence?.querySelectorAll(
+          "[data-slot='compare-sides'] > [data-side]",
+        ) ?? []),
+      ];
       expect(
-        fence
-          ?.querySelector("[data-testid='fence-diff']")
-          ?.getAttribute("data-old"),
-      ).toBe("flowchart LR\n  A[旧]\n"),
-    );
+        sides.map((side) => [
+          side.getAttribute("data-side"),
+          side.querySelector("svg[aria-roledescription]")?.textContent,
+        ]),
+      ).toEqual([
+        ["before", "旧"],
+        ["after", "新"],
+      ]);
+    });
   });
 });
 
