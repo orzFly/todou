@@ -1,3 +1,4 @@
+import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
 import { ModuleMarker } from "@orz/ui/components/card";
 import { Checkbox } from "@orz/ui/components/checkbox";
@@ -394,11 +395,26 @@ function SettledCard({
           )
         }
       >
-        <ToolbarItemText>
+        {/* The words truncate, so they clip, and a compact chip's bot badge
+            hangs 6px right and 4px below it (user-chip.tsx, T-361). The chip
+            sits in a box one line tall, so it cannot stretch the line and
+            lift these words off the baseline of the button label beside
+            them; it overhangs that box by 1px. `py-1.5` moves the clip out
+            past both, `-my-1.5` gives the 6px back so the lid keeps its
+            height, and `me-1.5` keeps the badge off the time. */}
+        <ToolbarItemText className="-my-1.5 py-1.5">
           <span className="font-medium">
             {settlement.kind === "answered" ? "Answered by" : "Withdrawn by"}
           </span>{" "}
-          <UserChip user={actor} compact /> <SettledAt at={created_at} />
+          <span
+            className={cn(
+              "inline-flex h-lh items-center align-top",
+              actor.kind === "machine" && "me-1.5",
+            )}
+          >
+            <UserChip user={actor} compact />
+          </span>{" "}
+          <SettledAt at={created_at} />
         </ToolbarItemText>
       </QuestionsLid>
       <div className="space-y-3 p-3">

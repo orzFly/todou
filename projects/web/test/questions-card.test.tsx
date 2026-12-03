@@ -1037,6 +1037,52 @@ describe("QuestionsCard (withdrawn)", () => {
       "Show option descriptions",
     );
   });
+
+  /*
+   * happy-dom can only pin the classes down. In a browser, before this the
+   * agent's bot badge was cut 4px at the bottom by the lid's truncating text
+   * and overlapped the time by 2.9px, and the chip's line put the words 0.8px
+   * above the label of the button beside them. Afterwards the badge showed
+   * whole, 1px inside the clip and 3.1px clear of the time, the words sat on
+   * the label's baseline, and the lid kept its 28px (T-889).
+   */
+  it("reserves room on the lid for an agent's bot badge", async () => {
+    const agent = {
+      id: 2,
+      login: "claude-agent",
+      display_name: "Claude Agent",
+      kind: "machine" as const,
+      avatar_url: null,
+      owner: { id: 1, login: "user" },
+    };
+    stubFetch(null, component, { ...withdrawal, actor: agent });
+    const view = renderCard();
+
+    const words = (await view.findByText("Withdrawn by")).closest(
+      '[data-slot="toolbar-item-text"]',
+    ) as HTMLElement;
+    const classes = words.className.split(/\s+/);
+    expect(classes).toContain("-my-1.5");
+    expect(classes).toContain("py-1.5");
+    const chip = words.querySelector('a[href="/users/claude-agent"]');
+    const room = chip?.parentElement?.className.split(/\s+/);
+    expect(room).toContain("h-lh");
+    expect(room).toContain("me-1.5");
+  });
+
+  it("leaves no gap after a person's chip, which has no badge", async () => {
+    stubFetch(null, component, withdrawal);
+    const view = renderCard();
+
+    const words = (await view.findByText("Withdrawn by")).closest(
+      '[data-slot="toolbar-item-text"]',
+    ) as HTMLElement;
+    const chip = words.querySelector('a[href="/users/user"]');
+    // Still a line tall, so the words keep the label's baseline.
+    const room = chip?.parentElement?.className.split(/\s+/);
+    expect(room).toContain("h-lh");
+    expect(room).not.toContain("me-1.5");
+  });
 });
 
 describe("QuestionsCard while the verdict is unknown (T-365)", () => {
