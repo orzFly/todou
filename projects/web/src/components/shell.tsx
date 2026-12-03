@@ -511,7 +511,9 @@ function AccountMenu({
           <UserChip user={me} link={false} />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
+      {/* A short name leaves the chip narrower than the rows: at the
+      trigger's width, the menu's default, they wrap. */}
+      <DropdownMenuContent className="w-auto" align="end">
         <DropdownMenuLabel className="flex flex-col">
           <span className="text-foreground">{displayNameOf(me)}</span>
           <span className="text-muted-foreground font-normal">@{me.login}</span>
