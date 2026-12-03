@@ -15,6 +15,7 @@ import type { UserRow } from "../auth/pat.ts";
 import type { AppContext } from "../bootstrap.ts";
 import { ValidationFailedError } from "../errors.ts";
 import { requireInstanceAdmin } from "../services/access.ts";
+import { listAdminProjects } from "../services/admin-projects.ts";
 import {
   adminUserOf,
   bindAccountIdentity,
@@ -32,7 +33,6 @@ import {
   writeProjectCreationSettings,
   writeUserProjectLimit,
 } from "../services/project-creation.ts";
-import { listAdminProjects } from "../services/projects.ts";
 
 const jsonBody = <T extends z.ZodType>(schema: T) => ({
   content: { "application/json": { schema } },
