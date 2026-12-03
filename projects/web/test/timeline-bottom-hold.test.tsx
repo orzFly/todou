@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Timeline } from "../src/components/timeline/timeline.tsx";
 import { FakeResizeObserver, resizePage } from "./fake-resize-observer.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
+import { stubTimelineEnd } from "./timeline-end.ts";
 
 /**
  * Every landing on the end of the timeline stays there while the card goes on
@@ -37,13 +38,23 @@ const comment = (id: number): TimelineComment => ({
 
 const HEIGHT = 10_000;
 const VIEWPORT = 800;
+/** The composer, between the end of the timeline and the end of the page. */
+const BELOW = 120;
 
 /**
  * The card's timeline, with a page geometry to scroll in. `bottoms` counts the
  * scrolls to the end of the document; `readerAt` is the reader's own scroll,
  * gesture first, the way a browser delivers it.
  */
-async function open(hash = "") {
+async function open({
+  hash = "",
+  height = HEIGHT,
+  viewport = VIEWPORT,
+}: {
+  hash?: string;
+  height?: number;
+  viewport?: number;
+} = {}) {
   const items = [comment(101), comment(102), comment(103)];
   vi.stubGlobal("fetch", (async (input: unknown) => {
     const url = String(input);
@@ -67,21 +78,22 @@ async function open(hash = "") {
   }) as typeof fetch);
   vi.stubGlobal("ResizeObserver", FakeResizeObserver);
   const state = { y: 0 };
-  vi.spyOn(window, "innerHeight", "get").mockReturnValue(VIEWPORT);
+  vi.spyOn(window, "innerHeight", "get").mockReturnValue(viewport);
   vi.spyOn(window, "scrollY", "get").mockImplementation(() => state.y);
   vi.spyOn(document.documentElement, "scrollHeight", "get").mockReturnValue(
-    HEIGHT,
+    height,
   );
   vi.spyOn(document.documentElement, "clientHeight", "get").mockReturnValue(
-    VIEWPORT,
+    viewport,
   );
+  stubTimelineEnd(() => height - BELOW - state.y);
   let bottoms = 0;
   vi.spyOn(window, "scrollTo").mockImplementation((...args: unknown[]) => {
     // The largest offset there is, never `scrollHeight` itself: iOS takes
     // the overshoot literally for a frame and shows a blank screen (T-585).
-    if (args[1] === HEIGHT - VIEWPORT) {
+    if (args[1] === height - viewport) {
       bottoms += 1;
-      state.y = HEIGHT - VIEWPORT;
+      state.y = height - viewport;
     }
   });
   const reveals: string[] = [];
@@ -201,13 +213,65 @@ describe("landings on the end of the timeline (T-527)", () => {
   });
 
   it("a held #comment- landing is not traded for the end when an item arrives", async () => {
-    const page = await open("#comment-102");
+    const page = await open({ hash: "#comment-102" });
     await waitFor(() => expect(page.reveals).toContain("comment-102"));
-    // The anchor sits within a screen of the end: follow-bottom's own test.
-    page.revealedAt(HEIGHT - VIEWPORT - 300);
+    // The anchor sits where the end of the timeline is on screen, behind the
+    // composer, so following on position alone would take the reader away.
+    page.revealedAt(HEIGHT - VIEWPORT - 100);
     await page.arrive(104);
     resizePage();
     expect(page.bottoms()).toBe(0);
     expect(page.reveals.at(-1)).toBe("comment-102");
+  });
+});
+
+describe("following asks whether the end of the timeline is on screen (T-917)", () => {
+  it("a reader at the top of a card under two screens is not pulled to the end", async () => {
+    // The card T-917 was measured on: 1469 tall in a 961 window.
+    const page = await open({ height: 1_469, viewport: 961 });
+    await waitFor(() => expect(page.bottoms()).toBe(1));
+    page.readerAt(0);
+    await page.arrive(104);
+    resizePage();
+    expect(page.bottoms()).toBe(1);
+    expect(
+      page.view.getByRole("button", { name: "New messages" }),
+    ).toBeTruthy();
+  });
+
+  it("a reader within a screen of the end, the end still below the window, stays put", async () => {
+    const page = await open();
+    await waitFor(() => expect(page.bottoms()).toBe(1));
+    page.readerAt(HEIGHT - VIEWPORT - 300);
+    await page.arrive(104);
+    expect(page.bottoms()).toBe(1);
+    expect(
+      page.view.getByRole("button", { name: "New messages" }),
+    ).toBeTruthy();
+  });
+
+  it("the end hidden behind the composer counts as at the end", async () => {
+    const page = await open();
+    await waitFor(() => expect(page.bottoms()).toBe(1));
+    page.readerAt(HEIGHT - VIEWPORT - 100);
+    await page.arrive(104);
+    await waitFor(() => expect(page.bottoms()).toBe(2));
+    expect(
+      page.view.queryByRole("button", { name: "New messages" }),
+    ).toBeNull();
+  });
+
+  it("New messages stays until the end of the timeline comes on screen", async () => {
+    const page = await open();
+    await waitFor(() => expect(page.bottoms()).toBe(1));
+    page.readerAt(0);
+    await page.arrive(104);
+    const pill = () =>
+      page.view.queryByRole("button", { name: "New messages" });
+    expect(pill()).toBeTruthy();
+    page.readerAt(HEIGHT - VIEWPORT - 300);
+    expect(pill()).toBeTruthy();
+    page.readerAt(HEIGHT - VIEWPORT);
+    await waitFor(() => expect(pill()).toBeNull());
   });
 });

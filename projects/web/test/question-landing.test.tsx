@@ -44,6 +44,7 @@ import {
 } from "../src/pages/project-layout.tsx";
 import { router as appRouter } from "../src/router.tsx";
 import { FakeResizeObserver, resizePage } from "./fake-resize-observer.ts";
+import { stubTimelineEnd } from "./timeline-end.ts";
 
 // These imports deliberately reach the production keyed Timeline through the
 // actual detail page, so `vitest related` follows the same graph as the app.
@@ -604,6 +605,8 @@ function scrolling(): Scrolling {
   vi.spyOn(document.documentElement, "scrollHeight", "get").mockImplementation(
     () => state.height,
   );
+  // Nothing modelled below the timeline: its end is the document's.
+  stubTimelineEnd(() => state.height - state.y);
   vi.spyOn(window, "scrollTo").mockImplementation((...args: unknown[]) => {
     const first = args[0];
     const top =

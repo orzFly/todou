@@ -69,6 +69,16 @@ const IDLE_BUDGET_MS = 50;
 const unitClass = (behind?: boolean) =>
   behind ? "invisible h-0 overflow-clip" : "pb-2";
 
+/** Null while the skeleton or a whole-timeline failure stands in for the list. */
+function endOnScreen(list: HTMLElement | null): boolean | null {
+  return list === null
+    ? null
+    : shouldFollowBottom(
+        list.getBoundingClientRect().bottom,
+        window.innerHeight,
+      );
+}
+
 /** The key a unit renders under, and its identity across fills. */
 function unitKey(unit: RenderUnit): string {
   if (unit.kind === "item") return `${unit.item.type}-${unit.item.id}`;
@@ -296,11 +306,7 @@ export function Timeline({
   const finishQuestionLanding = (error?: "unavailable" | "stalled") => {
     // revealBlock has already moved the viewport. Do not wait for a native
     // scroll event before restoring the ordinary follow-bottom policy.
-    atBottomRef.current = shouldFollowBottom(
-      window.scrollY,
-      document.documentElement.scrollHeight,
-      window.innerHeight,
-    );
+    atBottomRef.current = endOnScreen(listRef.current) ?? atBottomRef.current;
     questionLanding.finish(error);
   };
 
@@ -431,6 +437,8 @@ export function Timeline({
       lastKey !== prevLastKey.current &&
       prevLastKey.current !== null
     ) {
+      // Where the last scroll left the reader, never measured here: the item
+      // that just arrived has already pushed the end of the timeline down.
       if (atBottomRef.current) {
         // An anchor or a question still held is where the untouched reader
         // was sent, and following would yank them off it (T-520).
@@ -447,12 +455,10 @@ export function Timeline({
   // from the start, and the fold block is the only gap-filling affordance.)
   useEffect(() => {
     const onScroll = () => {
-      atBottomRef.current = shouldFollowBottom(
-        window.scrollY,
-        document.documentElement.scrollHeight,
-        window.innerHeight,
-      );
-      if (atBottomRef.current) setNewBelow(false);
+      const atEnd = endOnScreen(listRef.current);
+      if (atEnd === null) return;
+      atBottomRef.current = atEnd;
+      if (atEnd) setNewBelow(false);
     };
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);

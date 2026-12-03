@@ -257,11 +257,24 @@ export function remainingCount(
   return Math.max(0, totalCount - above.length - below.length);
 }
 
-/** Follow the bottom only when the user is within one viewport of it. */
+/**
+ * Follow new items at the end only while the end of the timeline is on
+ * screen, hidden behind the composer or not (T-917). `listBottom` is the
+ * timeline's own bottom edge in viewport coordinates.
+ *
+ * The timeline's end rather than the document's: the composer below it grows
+ * and shrinks on its own — folding, a longer draft, a failed send's row — and
+ * moves the document's end with no move from the reader. A distance from the
+ * document's end would also take in readers who have never seen the end: on a
+ * card under two screens, one within a screen of it is the reader at the top.
+ *
+ * The extra pixel is a scroll step: positions snap to a CSS pixel in Chromium
+ * and a device pixel in Firefox, so an end resting on the bottom edge can
+ * measure a fraction below it.
+ */
 export function shouldFollowBottom(
-  scrollTop: number,
-  scrollHeight: number,
-  clientHeight: number,
+  listBottom: number,
+  viewportHeight: number,
 ): boolean {
-  return scrollHeight - scrollTop - clientHeight < clientHeight;
+  return listBottom <= viewportHeight + 1;
 }

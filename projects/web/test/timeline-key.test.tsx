@@ -22,6 +22,7 @@ import {
 } from "../src/pages/project-layout.tsx";
 import { cmCount } from "./cm.ts";
 import { testQueryClient } from "./render.tsx";
+import { stubTimelineEnd } from "./timeline-end.ts";
 
 /**
  * The key on `Timeline` (T-324), asserted against the real issue page.
@@ -316,6 +317,7 @@ describe("the issue page's timeline, keyed by card", () => {
       10_000,
     );
     vi.spyOn(window, "innerHeight", "get").mockReturnValue(800);
+    stubTimelineEnd(() => 10_000);
     vi.spyOn(window, "scrollTo").mockImplementation(() => {});
     vi.spyOn(window, "scrollBy").mockImplementation(() => {});
     fireEvent.scroll(window);

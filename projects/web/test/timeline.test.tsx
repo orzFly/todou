@@ -426,11 +426,18 @@ describe("event entity resolution", () => {
 });
 
 describe("shouldFollowBottom", () => {
-  it("follows within one viewport of the bottom", () => {
-    expect(shouldFollowBottom(1800, 3000, 800)).toBe(true);
+  it("follows while the end of the timeline is on screen", () => {
+    expect(shouldFollowBottom(680, 800)).toBe(true);
   });
-  it("does not follow when scrolled far up", () => {
-    expect(shouldFollowBottom(100, 3000, 800)).toBe(false);
+  it("follows with the end exactly at the bottom edge, give or take a scroll step", () => {
+    expect(shouldFollowBottom(800, 800)).toBe(true);
+    expect(shouldFollowBottom(801, 800)).toBe(true);
+  });
+  it("does not follow once the end is below the window", () => {
+    expect(shouldFollowBottom(802, 800)).toBe(false);
+  });
+  it("does not follow a reader at the top of a card under two screens (T-917)", () => {
+    expect(shouldFollowBottom(1469, 961)).toBe(false);
   });
 });
 
