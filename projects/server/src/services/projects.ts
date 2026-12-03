@@ -1,5 +1,6 @@
 import { rm } from "node:fs/promises";
 import type {
+  AdminProject,
   MemberRole,
   Project,
   ProjectBrief,
@@ -7,7 +8,7 @@ import type {
   ProjectUpdateInput,
 } from "@todou/shared";
 import { CANONICAL_STATUSES, parseRefLocator } from "@todou/shared";
-import { and, asc, desc, eq, inArray, like, ne, or } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, like, ne, or } from "drizzle-orm";
 import type { UserRow } from "../auth/pat.ts";
 import { uniqueViolation } from "../auth/provision.ts";
 import type { AppContext } from "../bootstrap.ts";
@@ -33,7 +34,12 @@ import {
   specVersions,
   statuses,
 } from "../db/project-schema.ts";
-import { projectMembers, projects, slugHistory } from "../db/system-schema.ts";
+import {
+  projectMembers,
+  projects,
+  slugHistory,
+  users,
+} from "../db/system-schema.ts";
 import {
   ConflictError,
   SlugReservedError,
@@ -50,6 +56,7 @@ import {
   reapBlobs,
   UPLOAD_GC_MIN_AGE_HOURS,
 } from "./storage-admin.ts";
+import { toUserRef } from "./users.ts";
 
 /**
  * Every table holding a project's rows, in the order a deletion empties
@@ -426,16 +433,20 @@ export async function listProjects(
   user: UserRow,
 ): Promise<Project[]> {
   const system = ctx.router.system();
-  // An instance admin is an admin everywhere without a membership row.
-  if (user.isInstanceAdmin) {
-    return (await system.select().from(projects)).map((row) =>
-      toProject(row, "admin"),
-    );
-  }
   const memberships = await system
     .select({ projectId: projectMembers.projectId, role: projectMembers.role })
     .from(projectMembers)
     .where(eq(projectMembers.userId, user.id));
+  // An instance admin is an admin everywhere without a membership row, so
+  // every project is theirs to list; `viewer_is_member` (T-909) tells the
+  // ones they joined apart, for the surfaces that list only those.
+  if (user.isInstanceAdmin) {
+    const joined = new Set(memberships.map((m) => m.projectId));
+    return (await system.select().from(projects)).map((row) => ({
+      ...toProject(row, "admin"),
+      viewer_is_member: joined.has(row.id),
+    }));
+  }
   const ids = memberships.map((m) => m.projectId);
   if (ids.length === 0) return [];
   const roleById = new Map(memberships.map((m) => [m.projectId, m.role]));
@@ -443,7 +454,66 @@ export async function listProjects(
     .select()
     .from(projects)
     .where(inArray(projects.id, ids));
-  return rows.map((row) => toProject(row, roleById.get(row.id)));
+  return rows.map((row) => ({
+    ...toProject(row, roleById.get(row.id)),
+    viewer_is_member: true,
+  }));
+}
+
+/**
+ * Every project, for Administration → Projects (T-909): whom each counts
+ * against and how many members it has. Four queries whatever the number of
+ * projects — the projects, member counts, their creators, and the creators'
+ * owners.
+ */
+export async function listAdminProjects(
+  ctx: AppContext,
+): Promise<AdminProject[]> {
+  const system = ctx.router.system();
+  const rows = await system.select().from(projects).orderBy(asc(projects.id));
+  const counts = await system
+    .select({ projectId: projectMembers.projectId, n: count() })
+    .from(projectMembers)
+    .groupBy(projectMembers.projectId);
+  const countById = new Map(counts.map((c) => [c.projectId, Number(c.n)]));
+  const creatorIds = [
+    ...new Set(
+      rows.flatMap((row) => (row.createdBy === null ? [] : [row.createdBy])),
+    ),
+  ];
+  const creators =
+    creatorIds.length === 0
+      ? []
+      : await system.select().from(users).where(inArray(users.id, creatorIds));
+  const ownerIds = [
+    ...new Set(
+      creators.flatMap((c) => (c.ownerId === null ? [] : [c.ownerId])),
+    ),
+  ];
+  const owners =
+    ownerIds.length === 0
+      ? []
+      : await system
+          .select({ id: users.id, login: users.login })
+          .from(users)
+          .where(inArray(users.id, ownerIds));
+  const ownerById = new Map(owners.map((o) => [o.id, o]));
+  const creatorById = new Map(
+    creators.map((c) => [
+      c.id,
+      toUserRef(
+        c,
+        c.ownerId === null ? null : (ownerById.get(c.ownerId) ?? null),
+      ),
+    ]),
+  );
+  return rows.map((row) => ({
+    ...toProjectBrief(row),
+    created_at: row.createdAt.toISOString(),
+    created_by:
+      row.createdBy === null ? null : (creatorById.get(row.createdBy) ?? null),
+    member_count: countById.get(row.id) ?? 0,
+  }));
 }
 
 /**

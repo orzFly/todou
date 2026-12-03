@@ -37,14 +37,16 @@ function caller(t: TestApp) {
     headers: Headers,
     body?: unknown,
   ): Promise<Response> =>
-    t.app.request(`/api/admin/users${path}`, {
-      method,
-      headers:
-        body === undefined
-          ? headers
-          : { ...headers, "content-type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
+    Promise.resolve(
+      t.app.request(`/api/admin/users${path}`, {
+        method,
+        headers:
+          body === undefined
+            ? headers
+            : { ...headers, "content-type": "application/json" },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      }),
+    );
 }
 
 async function tokenFor(

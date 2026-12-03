@@ -1,5 +1,6 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import {
+  AdminProject,
   AdminUser,
   AdminUserUpdateInput,
   IdentityBindInput,
@@ -31,6 +32,7 @@ import {
   writeProjectCreationSettings,
   writeUserProjectLimit,
 } from "../services/project-creation.ts";
+import { listAdminProjects } from "../services/projects.ts";
 
 const jsonBody = <T extends z.ZodType>(schema: T) => ({
   content: { "application/json": { schema } },
@@ -54,6 +56,15 @@ const avatarBody = {
     },
   },
 };
+
+const listProjectsRoute = createRoute({
+  method: "get",
+  path: "/projects",
+  summary: "Every project, with its creator and member count (instance admin)",
+  responses: {
+    200: { description: "By id", ...jsonBody(z.array(AdminProject)) },
+  },
+});
 
 const listUsersRoute = createRoute({
   method: "get",
@@ -242,6 +253,10 @@ export function adminRoutes() {
       ),
       200,
     );
+  });
+
+  app.openapi(listProjectsRoute, async (c) => {
+    return c.json(await listAdminProjects(c.get("appCtx")), 200);
   });
 
   app.openapi(listUsersRoute, async (c) => {
