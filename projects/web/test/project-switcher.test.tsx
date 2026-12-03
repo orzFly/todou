@@ -8,12 +8,20 @@ import {
   RouterProvider,
   useParams,
 } from "@tanstack/react-router";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type {
-  InboxItem,
-  InboxPage,
-  Project,
-  ReferenceDirectory,
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import {
+  type InboxItem,
+  type InboxPage,
+  type MyProjectCreation,
+  type Project,
+  type ReferenceDirectory,
+  TodouError,
 } from "@todou/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../src/api/queries.ts";
@@ -539,5 +547,45 @@ describe("ProjectSwitcher and the REF prefix", () => {
     expect(tokenOf(rows.find((el) => el.textContent?.includes("alpha")))).toBe(
       "alpha",
     );
+  });
+});
+
+describe("ProjectSwitcher's New project (T-660)", () => {
+  const verdict = (reason: MyProjectCreation["reason"]): MyProjectCreation => ({
+    allowed: reason === null,
+    reason,
+    limit: reason === "limit_reached" ? 3 : null,
+    used: reason === "limit_reached" ? 3 : null,
+  });
+  const newProject = () => screen.queryByRole("link", { name: "New project" });
+
+  /** The switcher open, once its read of the answer has settled. */
+  async function openWith(answer: Promise<MyProjectCreation>) {
+    const read = vi.spyOn(api, "getMyProjectCreation").mockReturnValue(answer);
+    renderSwitcher(fewProjects, "/projects/alpha");
+    await openSwitcher();
+    await waitFor(() => expect(read).toHaveBeenCalled());
+    await act(async () => {
+      await answer.catch(() => undefined);
+    });
+  }
+
+  it("is gone when only instance admins may create projects", async () => {
+    await openWith(Promise.resolve(verdict("admins_only")));
+    await waitFor(() => expect(newProject()).toBeNull());
+    // The footer is there: an absence in an empty one would prove nothing.
+    expect(screen.getByRole("link", { name: "Home" })).toBeTruthy();
+  });
+
+  it("stays at a reached limit, where the dialog says why", async () => {
+    await openWith(Promise.resolve(verdict("limit_reached")));
+    expect(newProject()).not.toBeNull();
+  });
+
+  it("stays when the answer cannot be read", async () => {
+    await openWith(
+      Promise.reject(new TodouError(500, "internal", "internal server error")),
+    );
+    expect(newProject()).not.toBeNull();
   });
 });

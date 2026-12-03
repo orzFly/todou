@@ -94,6 +94,32 @@ export const projectsQuery = queryOptions({
   staleTime: METADATA_STALE_MS,
 });
 
+/**
+ * Whether the signed-in account may create a project now (T-660). Read only
+ * to decide whether New project is drawn at all, so a failed read draws it:
+ * the server refuses the create anyway.
+ */
+export const myProjectCreationQuery = queryOptions({
+  queryKey: ["me", "project-creation"],
+  queryFn: () => api.getMyProjectCreation(),
+  staleTime: METADATA_STALE_MS,
+});
+
+/**
+ * Whether New project is drawn. Only "instance admins only" takes it away: a
+ * limit reached is temporary, and the dialog then says why the create was
+ * refused. Loading and a failed read draw it.
+ */
+export function useMayCreateProjects(): boolean {
+  return useQuery(myProjectCreationQuery).data?.reason !== "admins_only";
+}
+
+/** Who may create projects, as stored: the instance admin's own page. */
+export const projectCreationSettingsQuery = queryOptions({
+  queryKey: ["admin", "project-creation"],
+  queryFn: () => api.getProjectCreationSettings(),
+});
+
 export const projectQuery = (slug: string) =>
   queryOptions({
     queryKey: ["project", slug],

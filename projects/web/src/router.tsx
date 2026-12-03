@@ -18,14 +18,16 @@ import {
   Link,
   lazyRouteComponent,
   Navigate,
+  notFound,
   Outlet,
   redirect,
+  rootRouteId,
   useNavigate,
 } from "@tanstack/react-router";
 import { ServerOffIcon } from "lucide-react";
 import { useState } from "react";
 import { issueSearchSchema, newIssueSearchSchema } from "@/api/issues.ts";
-import { meQuery } from "@/api/queries.ts";
+import { meQuery, queryClient } from "@/api/queries.ts";
 import { searchPageSchema } from "@/api/search.ts";
 import { userSearchParams, userSearchSchema } from "@/api/users.ts";
 import { ConnectionBanner } from "@/components/connection-banner.tsx";
@@ -42,6 +44,8 @@ import { parseInsightsSearch } from "@/lib/insights-search.ts";
 import { INBOX_TABS, type InboxTab } from "@/lib/return-view.ts";
 import { parseSpecSearch } from "@/lib/spec-search.ts";
 import { parseViewerSearch } from "@/lib/viewer-history.ts";
+import { AdminLayout } from "@/pages/admin-layout.tsx";
+import { AdminProjectsPage } from "@/pages/admin-projects.tsx";
 import { AgentSettingsPage } from "@/pages/agent-settings.tsx";
 import { AgentsSettingsPage } from "@/pages/agents-settings.tsx";
 import {
@@ -654,6 +658,45 @@ const tokensSettingsRoute = createRoute({
       : {},
 });
 
+const adminRoute = createRoute({
+  getParentRoute: () => authedRoute,
+  path: "/admin",
+  component: AdminLayout,
+  staticData: { pageSkeleton: "sections" },
+  // In `beforeLoad` rather than in the component: no route here has a
+  // `notFoundComponent`, so a `notFound()` thrown while rendering has no
+  // boundary to land on. Aimed at the root, because that is where an address
+  // the router does not know ends up; left to bubble, it would be drawn
+  // inside the shell, unlike any unknown address. An account that cannot be
+  // read is left to `AuthedLayout`, which already knows what a 401 or an
+  // outage means.
+  //
+  // The module's client is the one `main.tsx` provides, so this reads the
+  // cache the page renders from; a test that visits /admin mounts it too.
+  beforeLoad: async () => {
+    const me = await queryClient
+      .ensureQueryData(meQuery)
+      .catch(() => undefined);
+    if (me !== undefined && !me.is_instance_admin) {
+      throw notFound({ routeId: rootRouteId });
+    }
+  },
+});
+
+const adminIndexRoute = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "/",
+  beforeLoad: () => {
+    throw redirect({ to: "/admin/projects", replace: true });
+  },
+});
+
+const adminProjectsRoute = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "projects",
+  component: AdminProjectsPage,
+});
+
 const cliAuthRoute = createRoute({
   getParentRoute: () => authedRoute,
   path: "/cli-auth",
@@ -706,6 +749,7 @@ const routeTree = rootRoute.addChildren([
       agentSettingsRoute,
       tokensSettingsRoute,
     ]),
+    adminRoute.addChildren([adminIndexRoute, adminProjectsRoute]),
     cliAuthRoute,
     grantAccessRoute,
     userRoute,

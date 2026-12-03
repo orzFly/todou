@@ -15,11 +15,13 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import type {
-  InboxPage,
-  Project,
-  ProjectWatchers,
-  ReferenceDirectory,
+import {
+  type InboxPage,
+  type MyProjectCreation,
+  type Project,
+  type ProjectWatchers,
+  type ReferenceDirectory,
+  TodouError,
 } from "@todou/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mutesQuery } from "../src/api/mutes.ts";
@@ -475,6 +477,62 @@ describe("home beside the dock (T-904)", () => {
     for (const name of [/^Inbox/, /^Muted/, /^Settings/]) {
       expect(within(nav).getByRole("link", { name })).toBeTruthy();
     }
+  });
+});
+
+describe("the left column's New project (T-660)", () => {
+  const verdict = (reason: MyProjectCreation["reason"]): MyProjectCreation => ({
+    allowed: reason === null,
+    reason,
+    limit: reason === "limit_reached" ? 3 : null,
+    used: reason === "limit_reached" ? 3 : null,
+  });
+  const newProject = () =>
+    within(homeNav()).queryByRole("link", { name: "New project" });
+  /** Settled either way, so a link still there is the answer, not a wait. */
+  const settled = (client: ReturnType<typeof renderHome>["client"]) =>
+    waitFor(() =>
+      expect(client.getQueryState(["me", "project-creation"])?.status).not.toBe(
+        "pending",
+      ),
+    );
+
+  it("is gone when only instance admins may create projects", async () => {
+    vi.spyOn(api, "getMyProjectCreation").mockResolvedValue(
+      verdict("admins_only"),
+    );
+    const { client } = renderHome();
+    await findHomeNav();
+    await settled(client);
+    expect(newProject()).toBeNull();
+    // The column is there: an absence in an empty one would prove nothing.
+    expect(within(homeNav()).getByRole("link", { name: "Muted" })).toBeTruthy();
+  });
+
+  it("stays at a reached limit, where the dialog says why", async () => {
+    vi.spyOn(api, "getMyProjectCreation").mockResolvedValue(
+      verdict("limit_reached"),
+    );
+    const { client } = renderHome();
+    await findHomeNav();
+    await settled(client);
+    expect(client.getQueryData(["me", "project-creation"])).toEqual(
+      verdict("limit_reached"),
+    );
+    expect(newProject()).not.toBeNull();
+  });
+
+  it("stays when the answer cannot be read", async () => {
+    vi.spyOn(api, "getMyProjectCreation").mockRejectedValue(
+      new TodouError(500, "internal", "internal server error"),
+    );
+    const { client } = renderHome();
+    await findHomeNav();
+    await settled(client);
+    expect(client.getQueryState(["me", "project-creation"])?.status).toBe(
+      "error",
+    );
+    expect(newProject()).not.toBeNull();
   });
 });
 

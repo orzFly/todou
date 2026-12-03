@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useRouterState } from "@tanstack/react-router";
+import { isNotFound, useRouterState } from "@tanstack/react-router";
 import { formatRef } from "@todou/shared";
 import { useEffect } from "react";
 import { attachmentQuery } from "@/api/attachments.ts";
@@ -124,6 +124,8 @@ export function titleFor(
       return `${ctx.login ?? ""} · Agents · todou`;
     case "/authed/settings/tokens":
       return "Personal tokens · todou";
+    case "/authed/admin/projects":
+      return "Projects · Administration · todou";
     case "/authed/users/$ref":
       return whole`${userLabel} · todou`;
     case "/authed/cli-auth":
@@ -152,8 +154,14 @@ function settled<T>(query: { isLoading: boolean }, value: T): T | undefined {
  * changes once per page.
  */
 export function TitleController() {
+  // A route that answered "not found" (`/admin` to anyone but an instance
+  // admin, T-660) leaves the page it refused to show in the matches, and the
+  // tab would be named after it.
   const match = useRouterState({
-    select: (s) => s.matches[s.matches.length - 1],
+    select: (s) =>
+      s.matches.some((m) => isNotFound(m.error))
+        ? undefined
+        : s.matches[s.matches.length - 1],
   });
   const {
     slug,
