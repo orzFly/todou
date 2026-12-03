@@ -1,3 +1,4 @@
+import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
 import { EmptyState } from "@orz/ui/components/empty-state";
 import { useQuery } from "@tanstack/react-query";
@@ -77,9 +78,15 @@ export function ProjectLayout() {
  * explain, so it goes back up to the router's own error boundary.
  */
 export function ProjectRouteError({ error }: { error: Error }) {
+  // A page that fills the viewport takes `<main>` without the shell's padding
+  // (T-914). This stands in for the page, and is no surface to the edges.
+  const fills = useMatches({
+    select: (matches) => matches.some((m) => m.staticData.fillsViewport),
+  });
   if (statusOf(error) !== 404) throw error;
   return (
     <EmptyState
+      className={cn(fills && "px-4 pt-6")}
       orientation="vertical"
       icon={FolderXIcon}
       title="This project does not exist, or you do not have access to it"

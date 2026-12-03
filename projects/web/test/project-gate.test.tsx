@@ -133,10 +133,16 @@ function renderAt(url: string) {
     errorComponent: IssueRouteError,
     staticData: { resolvesProjectMiss: true },
   });
+  const boardRoute = createRoute({
+    getParentRoute: () => projectRoute,
+    path: "board",
+    component: () => <div>board</div>,
+    staticData: { fillsViewport: true },
+  });
   const router = createRouter({
     routeTree: rootRoute.addChildren([
       authedRoute.addChildren([
-        projectRoute.addChildren([projectIndexRoute, issuesRoute]),
+        projectRoute.addChildren([projectIndexRoute, issuesRoute, boardRoute]),
       ]),
     ]),
     history: createMemoryHistory({ initialEntries: [url] }),
@@ -190,8 +196,25 @@ describe("project gate", () => {
     });
     renderAt("/projects/a");
 
-    expect(await screen.findByText(PROJECT_MISS_TEXT)).toBeTruthy();
+    const title = await screen.findByText(PROJECT_MISS_TEXT);
     expect(calls.filter((url) => url.includes("/issues"))).toEqual([]);
+    // Inside the shell's padding already.
+    expect(
+      title.closest("[data-slot=empty-state]")?.className.split(" "),
+    ).not.toContain("pt-6");
+  });
+
+  it("brings its own padding to a page that fills the viewport (T-914)", async () => {
+    stubFetch({
+      "/api/me": [200, ME],
+      "/api/projects/a": NOT_FOUND,
+    });
+    renderAt("/projects/a/board");
+
+    const title = await screen.findByText(PROJECT_MISS_TEXT);
+    expect(
+      title.closest("[data-slot=empty-state]")?.className.split(" "),
+    ).toEqual(expect.arrayContaining(["px-4", "pt-6"]));
   });
 
   it("sends a project failure that is not a 404 to the boundary above", async () => {

@@ -53,11 +53,11 @@ describe("PageSkeleton", () => {
     expect(view.getAllByTestId("board-skeleton-column")).toHaveLength(4);
   });
 
-  it("draws the board's columns as the real ones are, tinted and unframed, under one bar (T-797)", () => {
+  it("draws the board's columns as the real ones are, sunk to the ground and unframed, under one bar (T-797, T-914)", () => {
     const view = render(<PageSkeleton kind="board" />);
     for (const column of view.getAllByTestId("board-skeleton-column")) {
       expect(column.className.split(" ")).not.toContain("border");
-      expect(column.className).toContain("bg-muted/40");
+      expect(column.className.split(" ")).toContain("bg-ground");
     }
     expect(view.getAllByTestId("toolbar-skeleton")).toHaveLength(1);
   });

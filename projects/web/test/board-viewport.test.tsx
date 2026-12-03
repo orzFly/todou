@@ -173,11 +173,23 @@ describe("the shell's box follows the route", () => {
     expect(main.className).not.toContain("max-w-6xl");
   });
 
+  it("hands a filling route one surface to the window's edges (T-914)", async () => {
+    const view = renderShell(true);
+    await screen.findByText("page");
+    const main = view.container.querySelector("main") as HTMLElement;
+    const classes = main.className.split(" ");
+    expect(classes).toContain("bg-card");
+    expect(classes.filter((c) => /^p[trblxy]?-/.test(c))).toEqual([]);
+    // What `styles.css` paints the scrollbar gutter beside it by.
+    expect(main.hasAttribute("data-fills-viewport")).toBe(true);
+  });
+
   it("keeps every other route in the centred column", async () => {
     const view = renderShell(false);
     await screen.findByText("page");
     const main = view.container.querySelector("main") as HTMLElement;
     expect(main.className).toContain("max-w-6xl");
+    expect(main.hasAttribute("data-fills-viewport")).toBe(false);
   });
 
   it("runs home's column to the window's edge beside the dock (T-904)", async () => {

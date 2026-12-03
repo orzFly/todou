@@ -722,20 +722,21 @@ function BoardSkeleton() {
   return (
     <Waits>
       <div
-        className="flex min-h-0 flex-1 flex-col gap-4"
+        className="flex min-h-0 flex-1 flex-col"
         data-testid="page-skeleton"
         data-kind="board"
       >
-        <div className="shrink-0">
+        <div className="shrink-0 px-3 pt-3">
           <ToolbarSkeleton controls={[]} bleed={false} />
         </div>
         {/* The real board's floor, so a cramped window degrades the same way
-          here: this row bursts the canvas rather than crushing the columns. */}
-        <div className="flex min-h-60 flex-1 gap-4 overflow-hidden">
+          here: this row bursts the canvas rather than crushing the columns.
+          Its padding and its lanes are the board's (T-914). */}
+        <div className="flex min-h-60 flex-1 gap-3 overflow-hidden p-3">
           {BOARD_COLUMNS.map((column) => (
             <div
               key={column.id}
-              className="flex w-72 shrink-0 flex-col rounded-frame bg-muted/40"
+              className="flex w-72 shrink-0 flex-col rounded-surface bg-ground"
               data-testid="board-skeleton-column"
             >
               <div className="flex shrink-0 items-center gap-2 px-3 py-2">

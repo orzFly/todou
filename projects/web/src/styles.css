@@ -39,6 +39,15 @@ html:has([data-chromeless]) {
     scrollbar-gutter: auto !important;
 }
 
+/* A page that fills the viewport is one surface to the window's edges
+   (T-914). The gutter stays, so the header does not move between it and a
+   page that scrolls; it shows the canvas, which takes the body's colour, and
+   the body's own would leave a strip of the page's ground beside the
+   surface. */
+body:has(main[data-fills-viewport]) {
+    background-color: var(--card);
+}
+
 /* An annotation is light DOM slot content, and slot content inherits from
    the slot it is assigned to, which sits under pierre's shadow <pre>. So a
    comment drawn there took the code font, pierre's monospace fallback chain,

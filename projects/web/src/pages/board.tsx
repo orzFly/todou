@@ -14,7 +14,6 @@ import {
   type BoardRow,
   useBoardRows,
 } from "@orz/ui/components/board";
-import { Card } from "@orz/ui/components/card";
 import { LoadFailure } from "@orz/ui/components/load-failure";
 import { LoadMoreFooter } from "@orz/ui/components/load-more";
 import { SelectionBar } from "@orz/ui/components/selection-bar";
@@ -379,12 +378,14 @@ export function BoardPage() {
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4">
+    // On the surface the shell gives a page that fills the viewport, to the
+    // window's edges (T-914): the lanes cut through it to the page's ground.
+    <div className="flex min-h-0 flex-1 flex-col">
       {/* One bar, the list's (T-797): the project's own actions while
           nothing is selected, and the selection's alone once anything is
           (T-778). Its select-all box is the one way into selecting that
           needs no hover, and it selects every card on the board. */}
-      <div className="shrink-0">
+      <div className="shrink-0 px-3 pt-3">
         {bulk ? (
           <SelectionBar
             size="sm"
@@ -418,33 +419,29 @@ export function BoardPage() {
           </Toolbar>
         )}
       </div>
-      {/* The lanes are sunk to the page's ground, so they need a surface to
-          cut through; the main area is that ground itself. 240px is the floor
-          a cramped window degrades against: the page scrolls instead of the
-          columns being crushed to nothing. */}
-      <Card className="min-h-60 flex-1 py-0">
-        <Board
-          ref={canvas}
-          aria-label="Board"
-          className="flex-1"
-          columns={columns}
-          selected={bulk ? selectedIds : NO_IDS}
-          onSelectedChange={bulk ? onSelectedChange : undefined}
-          onMove={onMove}
-          labels={BOARD_LABELS}
-        >
-          {statuses.data.map((status) => (
-            <StatusColumn
-              key={status.id}
-              slug={slug}
-              status={status}
-              edit={edit}
-              bulk={bulk}
-              select={columnSelect}
-            />
-          ))}
-        </Board>
-      </Card>
+      {/* 240px is the floor a cramped window degrades against: the page
+          scrolls instead of the columns being crushed to nothing. */}
+      <Board
+        ref={canvas}
+        aria-label="Board"
+        className="min-h-60 flex-1"
+        columns={columns}
+        selected={bulk ? selectedIds : NO_IDS}
+        onSelectedChange={bulk ? onSelectedChange : undefined}
+        onMove={onMove}
+        labels={BOARD_LABELS}
+      >
+        {statuses.data.map((status) => (
+          <StatusColumn
+            key={status.id}
+            slug={slug}
+            status={status}
+            edit={edit}
+            bulk={bulk}
+            select={columnSelect}
+          />
+        ))}
+      </Board>
     </div>
   );
 }
@@ -1276,8 +1273,7 @@ const NO_WATCHERS: readonly Watcher[] = [];
  * not a board of icons. Hidden by opacity rather than removed, so the card
  * does not change height under the pointer that arrives. A device that cannot
  * hover never gets the pointer there, so it always sees them; neither does a
- * keyboard, which gets them once focus is anywhere on the card. The group is
- * the board card's own: the `Card` the board stands in is `group/card`.
+ * keyboard, which gets them once focus is anywhere on the card.
  */
 const CARD_EDIT_VISIBILITY =
   "z-1 opacity-0 group-hover/board-card:opacity-100 group-focus-within/board-card:opacity-100 data-[state=open]:opacity-100 [@media(hover:none)]:opacity-100";

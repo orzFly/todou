@@ -376,15 +376,21 @@ export function AppShell({
                       docked ? "flex min-w-0 flex-col" : "contents",
                     )}
                   >
+                    {/* A filling page is one surface from the header to the
+                    window's edges and foot (T-914): the board's lanes are
+                    sunk to the page's ground, so they need a surface to cut
+                    through, and its scrollbar runs along the window's foot.
+                    `styles.css` gives the scrollbar gutter beside it the
+                    same colour. */}
                     <main
                       ref={setMain}
+                      data-fills-viewport={fillsViewport ? "" : undefined}
                       className={cn(
-                        "px-4 pt-6",
                         fillsViewport
-                          ? "flex min-h-0 flex-1 flex-col pb-4"
+                          ? "flex min-h-0 flex-1 flex-col bg-card text-card-foreground [--background:var(--card)]"
                           : docked
-                            ? "flex-1 pb-6"
-                            : "mx-auto max-w-6xl pb-6",
+                            ? "flex-1 px-4 pt-6 pb-6"
+                            : "mx-auto max-w-6xl px-4 pt-6 pb-6",
                       )}
                     >
                       <DockContext.Provider value={docked}>
