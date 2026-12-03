@@ -33,7 +33,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     # Highest version currently supported; 1 and 2 are slated for removal in
     # 26.11.
     fetcherVersion = 4;
-    hash = "sha256-pZlbs/ioDu/Ota+sm8oVHjfSZIyu+hZeaSV8qCbYJtk=";
+    hash = "sha256-0hSFZ72drj4XWcOgHouBztgR2ESfOcfiHXD+SLU7lNE=";
   };
 
   # nixpkgs' esbuild is 0.27.2 against the lock file's 0.28.2. The two bundles
