@@ -12,7 +12,7 @@ import type { Project } from "@todou/shared";
 import { ChevronsUpDownIcon, PlusIcon } from "lucide-react";
 import { type MouseEvent, useMemo, useState } from "react";
 import { inboxQuery, unreadCounts } from "@/api/inbox.ts";
-import { projectsQuery, useMayCreateProjects } from "@/api/queries.ts";
+import { listedProjectsQuery, useMayCreateProjects } from "@/api/queries.ts";
 import { useProjectOrder } from "@/api/useProjectOrder.ts";
 import { projectTabs } from "@/components/project-nav.tsx";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
@@ -42,7 +42,7 @@ export function ProjectSwitcher({ slug }: { slug: string }) {
   const [query, setQuery] = useState("");
   const current = useNavCurrent();
 
-  const projects = useQuery(projectsQuery);
+  const projects = useQuery(listedProjectsQuery);
   const mayCreate = useMayCreateProjects();
   const ordered = useProjectOrder(projects.data ?? []);
   const all = useMemo(() => ordered.map((item) => item.project), [ordered]);

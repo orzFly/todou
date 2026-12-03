@@ -30,6 +30,8 @@ export function oidcErrorText(code: string, label?: string): string {
       return "Signed in, but this deployment does not admit that account. Ask an administrator to check its admission settings.";
     case "provision_denied":
       return "Signed in, but no account exists here for that identity (and auto-creation is off).";
+    case "account_disabled":
+      return "This account is disabled.";
     default:
       return "Couldn't sign in.";
   }

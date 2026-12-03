@@ -33,7 +33,7 @@ import {
 import { inboxQuery, unreadCounts, unreadTotal } from "@/api/inbox.ts";
 import { mutesQuery } from "@/api/mutes.ts";
 import {
-  projectsQuery,
+  listedProjectsQuery,
   projectWatchersQuery,
   useMayCreateProjects,
 } from "@/api/queries.ts";
@@ -294,7 +294,7 @@ function Projects({
   strip: boolean;
   onNavigate?: (event: MouseEvent<HTMLAnchorElement>) => void;
 }) {
-  const projects = useQuery(projectsQuery);
+  const projects = useQuery(listedProjectsQuery);
   const inbox = useQuery(inboxQuery);
   const counts = unreadCounts(inbox.data);
   const list = projects.data ?? NO_PROJECTS;

@@ -237,6 +237,22 @@ describe("ProjectSwitcher", () => {
     ]);
   });
 
+  it("leaves out a project the viewer is not a member of, and keeps one whose server does not say (T-909)", async () => {
+    renderSwitcher([
+      { ...project("alpha", 300), viewer_is_member: true },
+      { ...project("reachable", 200), viewer_is_member: false },
+      project("unsaid", 100),
+    ]);
+    await openSwitcher();
+    const names = screen
+      .getAllByRole("option")
+      .map((el) => el.textContent ?? "");
+    expect(names).toHaveLength(2);
+    expect(names.some((name) => name.includes("alpha"))).toBe(true);
+    expect(names.some((name) => name.includes("unsaid"))).toBe(true);
+    expect(names.some((name) => name.includes("reachable"))).toBe(false);
+  });
+
   it("orders by frecency: a visit beats newer creation dates", async () => {
     recordVisit(1, "alpha", Date.now() - 1000);
     renderSwitcher(fewProjects);

@@ -112,6 +112,7 @@ describe("oidc helpers", () => {
       "claim_missing",
       "admission_denied",
       "provision_denied",
+      "account_disabled",
       "provider_unavailable",
       "never-heard-of-it",
     ]) {
@@ -317,6 +318,18 @@ describe("LoginPage per auth mode", () => {
     await view.findByText(oidcErrorText("provision_denied"));
     expect(view.getByText("idp-sub-42")).toBeTruthy();
     expect(view.getByText(/send it to your administrator/)).toBeTruthy();
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it("oidc: account_disabled says so, with nothing about a subject (T-909)", async () => {
+    const view = renderLogin(
+      clientWithMode("oidc"),
+      "/login?error=account_disabled",
+    );
+    await view.findByText("This account is disabled.");
+    expect(view.queryByText(/send it to your administrator/)).toBeNull();
+    expect(view.container.querySelector("code")).toBeNull();
+    expect(view.getByText("Try again")).toBeTruthy();
     expect(assign).not.toHaveBeenCalled();
   });
 

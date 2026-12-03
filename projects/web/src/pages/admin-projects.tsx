@@ -1,25 +1,34 @@
 import { Button } from "@orz/ui/components/button";
+import { EmptyState } from "@orz/ui/components/empty-state";
 import { GroupHeading } from "@orz/ui/components/group-heading";
 import { Label } from "@orz/ui/components/label";
+import { List, ListItem } from "@orz/ui/components/list";
 import { NumberInput } from "@orz/ui/components/number-input";
 import { RadioGroup, RadioGroupItem } from "@orz/ui/components/radio-group";
+import { Timestamp } from "@orz/ui/components/timestamp";
 import { useDirtySource } from "@orz/ui/lib/unsaved-guard";
 import {
   useMutation,
   useQueryClient,
   useSuspenseQuery,
 } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import {
+  type AdminProject,
   PROJECT_CREATION_LIMIT_MAX,
   type ProjectCreationSettings,
 } from "@todou/shared";
+import { ChevronRightIcon, FolderIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import {
+  adminProjectsQuery,
   api,
   myProjectCreationQuery,
   projectCreationSettingsQuery,
 } from "@/api/queries.ts";
+import { ProjectIcon } from "@/components/shared/project-icon.tsx";
+import { UserChip } from "@/components/shared/user-chip.tsx";
 import { toastFailure } from "@/lib/failure-toast.ts";
 
 /** The three choices the page offers; the setting stores them as two fields. */
@@ -47,8 +56,19 @@ function settingsOf(who: Who, limit: number): ProjectCreationSettings {
   return { who: "everyone", per_user_limit: who === "limited" ? limit : null };
 }
 
-/** Who may create projects on this deployment (T-660). */
+/** Who may create projects on this deployment (T-660), and every project
+ *  there is (T-909). */
 export function AdminProjectsPage() {
+  return (
+    <div className="max-w-3xl space-y-6">
+      <h1 className="font-heading text-title font-semibold">Projects</h1>
+      <ProjectCreationForm />
+      <AllProjectsSection />
+    </div>
+  );
+}
+
+function ProjectCreationForm() {
   const stored = useSuspenseQuery(projectCreationSettingsQuery).data;
   const queryClient = useQueryClient();
   const [who, setWho] = useState(() => draftOf(stored).who);
@@ -79,61 +99,130 @@ export function AdminProjectsPage() {
   });
 
   return (
-    <div className="max-w-lg space-y-6">
-      <h1 className="font-heading text-title font-semibold">Projects</h1>
-      <form
-        className="space-y-6"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (dirty && !save.isPending) save.mutate(draft);
-        }}
-      >
-        <section aria-labelledby="who-can-create" className="space-y-4">
-          <GroupHeading asChild>
-            <h2 id="who-can-create">Who can create projects</h2>
-          </GroupHeading>
-          <RadioGroup
-            aria-labelledby="who-can-create"
-            value={who}
-            onValueChange={(next) => {
-              const picked = WHO_VALUES.find((value) => value === next);
-              if (picked !== undefined) setWho(picked);
-            }}
-          >
-            <div className="flex items-center gap-2">
-              <RadioGroupItem id="who-everyone" value="everyone" />
-              <Label htmlFor="who-everyone">Everyone</Label>
-            </div>
-            <div className="flex items-center gap-2">
-              <RadioGroupItem
-                id="who-limited"
-                value="limited"
-                // The number sits inside the sentence, so the label alone
-                // would read "Everyone, up to" and stop.
-                aria-label={`Everyone, up to ${limit} projects each`}
-              />
-              <Label htmlFor="who-limited">Everyone, up to</Label>
-              <NumberInput
-                aria-label="Projects per person"
-                min={1}
-                max={PROJECT_CREATION_LIMIT_MAX}
-                value={limit}
-                onValueChange={setLimit}
-                disabled={who !== "limited"}
-                className="w-20"
-              />
-              <Label htmlFor="who-limited">projects each</Label>
-            </div>
-            <div className="flex items-center gap-2">
-              <RadioGroupItem id="who-admins" value="admins" />
-              <Label htmlFor="who-admins">Instance admins only</Label>
-            </div>
-          </RadioGroup>
-        </section>
-        <Button type="submit" size="sm" disabled={!dirty || save.isPending}>
-          Save
-        </Button>
-      </form>
-    </div>
+    <form
+      className="max-w-lg space-y-6"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (dirty && !save.isPending) save.mutate(draft);
+      }}
+    >
+      <section aria-labelledby="who-can-create" className="space-y-4">
+        <GroupHeading asChild>
+          <h2 id="who-can-create">Who can create projects</h2>
+        </GroupHeading>
+        <RadioGroup
+          aria-labelledby="who-can-create"
+          value={who}
+          onValueChange={(next) => {
+            const picked = WHO_VALUES.find((value) => value === next);
+            if (picked !== undefined) setWho(picked);
+          }}
+        >
+          <div className="flex items-center gap-2">
+            <RadioGroupItem id="who-everyone" value="everyone" />
+            <Label htmlFor="who-everyone">Everyone</Label>
+          </div>
+          <div className="flex items-center gap-2">
+            <RadioGroupItem
+              id="who-limited"
+              value="limited"
+              // The number sits inside the sentence, so the label alone
+              // would read "Everyone, up to" and stop.
+              aria-label={`Everyone, up to ${limit} projects each`}
+            />
+            <Label htmlFor="who-limited">Everyone, up to</Label>
+            <NumberInput
+              aria-label="Projects per person"
+              min={1}
+              max={PROJECT_CREATION_LIMIT_MAX}
+              value={limit}
+              onValueChange={setLimit}
+              disabled={who !== "limited"}
+              className="w-20"
+            />
+            <Label htmlFor="who-limited">projects each</Label>
+          </div>
+          <div className="flex items-center gap-2">
+            <RadioGroupItem id="who-admins" value="admins" />
+            <Label htmlFor="who-admins">Instance admins only</Label>
+          </div>
+        </RadioGroup>
+      </section>
+      <Button type="submit" size="sm" disabled={!dirty || save.isPending}>
+        Save
+      </Button>
+    </form>
+  );
+}
+
+function AllProjectsSection() {
+  const projects = useSuspenseQuery(adminProjectsQuery).data;
+  const sorted = [...projects].sort(
+    (a, b) => a.name.localeCompare(b.name) || a.id - b.id,
+  );
+  return (
+    <section aria-labelledby="all-projects" className="space-y-4">
+      <GroupHeading asChild>
+        <h2 id="all-projects">All projects</h2>
+      </GroupHeading>
+      {sorted.length === 0 ? (
+        <EmptyState icon={FolderIcon} title="No projects yet" />
+      ) : (
+        <List purpose="collection" framed className="@container">
+          <ul>
+            {sorted.map((project) => (
+              <AdminProjectRow key={project.id} project={project} />
+            ))}
+          </ul>
+        </List>
+      )}
+    </section>
+  );
+}
+
+/**
+ * The whole row links to the project itself: an instance admin reaches it
+ * without being a member, and nothing else on the screen leads there.
+ */
+function AdminProjectRow({ project }: { project: AdminProject }) {
+  return (
+    <ListItem asChild>
+      <li>
+        <Link
+          to="/projects/$slug"
+          params={{ slug: project.slug }}
+          className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 outline-none focus-visible:focus-ring-inset"
+        >
+          <span className="flex min-w-0 flex-1 basis-full items-center gap-2 @md:basis-0">
+            <ProjectIcon project={project} className="shrink-0" />
+            <span className="truncate">{project.name}</span>
+            <span className="shrink-0 text-muted-foreground text-ui-sm">
+              {project.slug}
+            </span>
+          </span>
+          <span className="flex min-w-0 items-center gap-3 pl-7 text-muted-foreground text-ui-sm @md:pl-0">
+            {project.created_by === null ? (
+              <span>—</span>
+            ) : (
+              <UserChip user={project.created_by} link={false} />
+            )}
+            <span className="shrink-0 tabular-nums">
+              {project.member_count === 1
+                ? "1 member"
+                : `${project.member_count} members`}
+            </span>
+            <Timestamp
+              value={project.created_at}
+              format="date"
+              className="shrink-0"
+            />
+          </span>
+          <ChevronRightIcon
+            aria-hidden
+            className="ml-auto size-4 shrink-0 text-muted-foreground"
+          />
+        </Link>
+      </li>
+    </ListItem>
   );
 }

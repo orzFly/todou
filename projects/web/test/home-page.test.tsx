@@ -318,6 +318,20 @@ describe("home beside the dock (T-904)", () => {
     );
   });
 
+  it("leaves out a project the viewer is not a member of, and keeps one whose server does not say (T-909)", async () => {
+    renderHome({
+      projects: [
+        { ...project("joined"), viewer_is_member: true },
+        { ...project("reachable"), viewer_is_member: false },
+        project("unsaid"),
+      ],
+    });
+    await findHomeNav();
+    await waitFor(() => expect(projectLink("joined")).not.toBeNull());
+    expect(projectOrder().sort()).toEqual(["joined", "unsaid"]);
+    expect(projectLink("reachable")).toBeNull();
+  });
+
   it("names a project's link by its name and then its REF, and only where it has one", async () => {
     renderHome({
       projects: [project("homelab"), project("plain")],
