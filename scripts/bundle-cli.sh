@@ -8,8 +8,7 @@
 #   bundle-cli.sh --tjs-flags <tree>
 #
 # `--runtime node`, the default, is todou.cjs. `--runtime tjs` is the ESM
-# bundle the single-file executables are compiled from (T-792); it needs the
-# build host's tjs in $TJS, which compiles the mermaid payload.
+# bundle the single-file executables are compiled from (T-792).
 # `--tjs-flags` prints the tjs flags one per line, for scripts that bundle a
 # different entry with the same configuration (scripts/tjs-conformance.mjs).
 #
@@ -25,10 +24,10 @@ set -euo pipefail
 # naming the import. `--platform=neutral` is what makes any other node module
 # fail to resolve at all, rather than being left for a runtime that has none.
 # The `tjs` condition selects the tjs side of the package.json `imports`
-# entries (#mermaid-loader, #git-describe). process and Buffer come from the
-# injected prelude. async_hooks is left external: clipanion requires it only
-# when a command's output is captured into another stream, which the CLI never
-# asks for, and esbuild would otherwise fail on it.
+# entries (#git-describe). process and Buffer come from the injected prelude.
+# async_hooks is left external: clipanion requires it only when a command's
+# output is captured into another stream, which the CLI never asks for, and
+# esbuild would otherwise fail on it.
 tjs_flags() { # <tree>
   local tjs="$1/projects/cli/tjs"
   # esbuild reads an alias target without a leading `./` or `/` as a package.
@@ -83,10 +82,6 @@ fi
 TREE="$1"
 VERSION="$2"
 OUT="$3"
-if [ "$RUNTIME" = tjs ] && [ -z "${TJS:-}" ]; then
-  echo "bundle-cli.sh: --runtime tjs needs the build host's tjs in \$TJS" >&2
-  exit 2
-fi
 
 echo "==> esbuild $(esbuild --version) from $(command -v esbuild) ($RUNTIME)"
 
@@ -95,38 +90,13 @@ echo "==> esbuild $(esbuild --version) from $(command -v esbuild) ($RUNTIME)"
 printf 'export const BUILD_VERSION: string | null = "%s";\n' "$VERSION" \
   > "$TREE/projects/shared/src/build-info.ts"
 
-# mermaid travels compressed inside the bundle and is only evaluated when a
-# body holds a diagram (T-769). Bundled plainly it would be 5 MB that V8
-# compiles on every start, doubling the CLI's startup time. Both runtimes
-# start from the same CommonJS sub-bundle: node's payload is its source,
-# brotli-compressed; tjs' is the QuickJS bytecode compiled from it, which
-# loads in a tenth of the time the source would. The payload files are
-# tracked placeholders overwritten the same way as build-info.ts above.
-MERMAID="$TREE/projects/cli/src/mermaid"
-# esbuild reads an alias target without a leading `./` or `/` as a package name.
-case "$MERMAID" in
-  /* | ./*) ;;
-  *) MERMAID="./$MERMAID" ;;
-esac
-MERMAID_SUB="$(dirname "$OUT")/.mermaid-sub.cjs"
-trap 'rm -f "$MERMAID_SUB"' EXIT
-MSYS_NO_PATHCONV=1 esbuild "$MERMAID/entry.ts" \
-  --bundle --platform=node --format=cjs --minify --log-level=warning \
-  --alias:dompurify="$MERMAID/dompurify-stub.ts" \
-  --outfile="$MERMAID_SUB"
-
 if [ "$RUNTIME" = tjs ]; then
-  "$TJS" run "$TREE/projects/cli/tjs/compile.js" --mermaid \
-    "$MERMAID_SUB" "$TREE/projects/cli/tjs/mermaid-payload.ts"
   tjs_flags "$TREE"
   MSYS_NO_PATHCONV=1 esbuild "$TREE/projects/cli/tjs/main.ts" \
     "${TJS_FLAGS[@]}" \
     --outfile="$OUT"
   exit 0
 fi
-
-node "$TREE/projects/cli/build/embed-mermaid.mjs" \
-  "$MERMAID_SUB" "$MERMAID/payload.ts"
 
 # `.cjs` rather than `.js` because the bundle is CommonJS: a bare `.js` is read
 # as ESM whenever the nearest package.json says `"type": "module"`, which breaks
@@ -136,12 +106,8 @@ node "$TREE/projects/cli/build/embed-mermaid.mjs" \
 # MSYS_NO_PATHCONV: Git Bash on Windows rewrites arguments that look like POSIX
 # paths before a native program sees them, which turned the banner into
 # `#!C:/…/usr/bin/env node` (T-572). Other shells ignore the variable.
-#
-# `--external:mermaid` makes a stray import of mermaid a failure at run time
-# rather than 5 MB of plain mermaid silently added to every start.
 MSYS_NO_PATHCONV=1 esbuild "$TREE/projects/cli/src/index.ts" \
   --bundle --platform=node --format=cjs \
-  --external:mermaid \
   --banner:js='#!/usr/bin/env node' \
   --outfile="$OUT"
 chmod +x "$OUT"

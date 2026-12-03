@@ -62,9 +62,9 @@ else
 fi
 (cd "$STAGE" && CI=true pnpm install --prod --frozen-lockfile --filter '@todou/cli...')
 
-# The stage, never the working tree: bundle-cli.sh overwrites tracked files to
-# inject the version and the mermaid payload, and a build must not dirty the
-# developer's checkout. The executables below are bundled from the same stage.
+# The stage, never the working tree: bundle-cli.sh overwrites a tracked file to
+# inject the version, and a build must not dirty the developer's checkout. The
+# executables below are bundled from the same stage.
 #
 # `pnpm exec` puts node_modules/.bin ahead of PATH, so the release artifacts are
 # bundled with the esbuild the lockfile pins.
