@@ -1,0 +1,161 @@
+import { Button } from "@orz/ui/components/button";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@orz/ui/components/dialog";
+import { FieldDescription } from "@orz/ui/components/field";
+import { Input } from "@orz/ui/components/input";
+import { Label } from "@orz/ui/components/label";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import type { AdminUser, AdminUserUpdateInput } from "@todou/shared";
+import { useState } from "react";
+import { toast } from "sonner";
+import { api } from "@/api/queries.ts";
+import { AvatarEditor } from "@/components/shared/avatar-editor.tsx";
+import { toastFailure } from "@/lib/failure-toast.ts";
+import { LOGIN_PATTERN } from "@/lib/login-pattern.ts";
+
+/** Avatar, login and display name of anyone's account, as an agent's own
+ *  page edits the agent's (T-909). */
+export function AccountEditDialog({
+  account,
+  onRenamed,
+}: {
+  account: AdminUser;
+  onRenamed: (login: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [login, setLogin] = useState(account.login);
+  const [displayName, setDisplayName] = useState(account.display_name);
+  const queryClient = useQueryClient();
+
+  // An account's identity is copied into issue, timeline and member
+  // payloads everywhere: drop the whole cache instead of chasing keys.
+  const applyUpdate = () => queryClient.invalidateQueries();
+
+  const save = useMutation({
+    mutationFn: () => {
+      const patch: AdminUserUpdateInput = {};
+      if (login !== account.login) patch.login = login;
+      if (displayName !== account.display_name) {
+        patch.display_name = displayName;
+      }
+      return api.updateAdminUser(account.id, patch);
+    },
+    onSuccess: (updated) => {
+      void applyUpdate();
+      setOpen(false);
+      toast.success("Profile updated");
+      if (updated.login !== account.login) onRenamed(updated.login);
+    },
+    onError: (error) => toastFailure("Couldn't update the profile", error),
+  });
+  const upload = useMutation({
+    mutationFn: (file: File) => api.uploadAdminUserAvatar(account.id, file),
+    onSuccess: () => {
+      void applyUpdate();
+      toast.success("Avatar updated");
+    },
+    onError: (error) => toastFailure("Couldn't upload the avatar", error),
+  });
+  const removeAvatar = useMutation({
+    mutationFn: () => api.deleteAdminUserAvatar(account.id),
+    onSuccess: () => {
+      void applyUpdate();
+      toast.success("Avatar removed");
+    },
+    onError: (error) => toastFailure("Couldn't remove the avatar", error),
+  });
+
+  const dirty = login !== account.login || displayName !== account.display_name;
+
+  function reset(next: boolean) {
+    setOpen(next);
+    if (next) {
+      setLogin(account.login);
+      setDisplayName(account.display_name);
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={reset}>
+      <DialogTrigger asChild>
+        <Button variant="outline" size="sm">
+          Edit…
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="grid-cols-1 max-h-[calc(100dvh-2rem)] overflow-y-auto">
+        <DialogHeader className="min-w-0">
+          <DialogTitle className="min-w-0 leading-normal [overflow-wrap:anywhere]">
+            Edit {account.login}
+          </DialogTitle>
+          <DialogDescription>
+            The old login stops working at once, and someone else can take it.
+            Scripts and CLI commands that spell it out need updating.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="min-w-0 space-y-4">
+          <AvatarEditor
+            subject={{
+              name: account.display_name,
+              imageUrl: account.avatar_url,
+            }}
+            onUpload={(file) => upload.mutate(file)}
+            onRemove={() => removeAvatar.mutateAsync()}
+            removeTitle={`Remove ${account.login}'s avatar?`}
+            pending={upload.isPending || removeAvatar.isPending}
+          />
+          <form
+            className="min-w-0 space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (dirty) save.mutate();
+            }}
+          >
+            <div className="space-y-2">
+              <Label htmlFor="admin-user-edit-login">Login</Label>
+              <Input
+                id="admin-user-edit-login"
+                value={login}
+                onChange={(e) => setLogin(e.target.value)}
+                pattern={LOGIN_PATTERN}
+                maxLength={64}
+                required
+                aria-describedby="admin-user-edit-login-rule"
+              />
+              <FieldDescription id="admin-user-edit-login-rule">
+                Lowercase letters, digits and dashes, not all digits.
+              </FieldDescription>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="admin-user-edit-display">Display name</Label>
+              <Input
+                id="admin-user-edit-display"
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+                maxLength={200}
+                required
+              />
+            </div>
+            <DialogFooter>
+              <DialogClose asChild>
+                <Button type="button" variant="outline">
+                  Cancel
+                </Button>
+              </DialogClose>
+              <Button type="submit" disabled={!dirty || save.isPending}>
+                Save changes
+              </Button>
+            </DialogFooter>
+          </form>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

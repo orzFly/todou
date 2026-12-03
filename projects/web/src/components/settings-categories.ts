@@ -93,6 +93,7 @@ export function useAccountSettings(): readonly SettingsCategory[] {
 /** The deployment's own settings, for instance admins (T-660). */
 export const ADMIN_SETTINGS: readonly SettingsCategory[] = [
   { to: "/admin/projects", label: "Projects", icon: FolderIcon, exact: false },
+  { to: "/admin/users", label: "Users", icon: UsersIcon, exact: false },
 ];
 
 export function projectSettings(slug: string): SettingsCategory[] {

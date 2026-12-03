@@ -126,6 +126,10 @@ export function titleFor(
       return "Personal tokens · todou";
     case "/authed/admin/projects":
       return "Projects · Administration · todou";
+    case "/authed/admin/users":
+      return "Users · Administration · todou";
+    case "/authed/admin/users/$login":
+      return `${ctx.login ?? ""} · Users · Administration · todou`;
     case "/authed/users/$ref":
       return whole`${userLabel} · todou`;
     case "/authed/cli-auth":
