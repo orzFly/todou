@@ -41,7 +41,7 @@ export function InstanceAdminSwitch({
     : account.is_instance_admin;
   const id = `admin-user-${account.id}-instance-admin`;
   return (
-    <div className="flex max-w-xl items-center justify-between gap-4">
+    <div className="flex items-center justify-between gap-4">
       <Label htmlFor={id}>Instance admin</Label>
       <Switch
         id={id}
