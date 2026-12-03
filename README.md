@@ -112,6 +112,11 @@ send `x-todou-act-as: <agent login>` with it and the request runs as that
 agent. With `agents:create` as well, it also creates an agent that does not
 exist yet, owned by you.
 
+Listing, issuing, rescoping and revoking tokens, and approving a CLI login,
+take a browser session or a token of yours that carries the `auth` scope; an
+agent's token never can. Any token can read, rotate and revoke itself through
+`/api/me/token`.
+
 ### CLI
 
 The `todou` CLI runs straight from the checkout (`node
@@ -126,6 +131,13 @@ todou login https://todou.example
 # On a machine with no browser of its own (SSH, container, headless VM):
 # prints a one-time code to authorize from a browser anywhere, and waits.
 todou login https://todou.example --no-browser
+
+# Replace the stored token's secret — same name, scopes and expiry, the old
+# secret dead at once — and write the new one back to config.toml.
+todou token rotate
+
+# Revoke the token in use and remove it from config.toml.
+todou logout
 
 # Reached through a reverse proxy, or mounted under a path? Tell the CLI
 # which other addresses are the same deployment, and links copied from the
