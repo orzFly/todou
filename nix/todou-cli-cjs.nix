@@ -33,7 +33,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     # Highest version currently supported; 1 and 2 are slated for removal in
     # 26.11.
     fetcherVersion = 4;
-    hash = "sha256-tmCVoFvJCwsK4in70dImgGcfU2dY3jZN0PytwxGyksU=";
+    hash = "sha256-bwBRra5UA3zTnrmHEI+0h6aSVx7lUuXjG2fYb5lG6Jo=";
   };
 
   # nixpkgs' esbuild is 0.27.2 against the lock file's 0.28.2. The two bundles
@@ -43,21 +43,14 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   # fetchPnpmDeps installs with --force and would pull esbuild's and biome's
   # binaries for every platform. Release artifacts are unaffected: build-cli.sh
   # still bundles with the lock file's esbuild.
-  #
-  # node runs projects/cli/build/embed-mermaid.mjs, which bundle-cli.sh calls to
-  # compress the mermaid sub-bundle into the CLI; tjs compiles the same
-  # sub-bundle to bytecode for the tjs bundle.
-  nativeBuildInputs = [ common.pnpm pnpmConfigHook common.esbuild common.nodejs ];
+  nativeBuildInputs = [ common.pnpm pnpmConfigHook common.esbuild ];
 
   # Invoked through bash rather than its shebang: the build sandbox has /bin/sh
   # but no /usr/bin/env.
-  # TJS_HOME: `tjs run` is the tjs CLI, which creates its home on start, and
-  # the build sandbox's HOME is not writable.
   buildPhase = ''
     runHook preBuild
     bash scripts/bundle-cli.sh . "${version}" todou.cjs
-    TJS=${common.txiki.host}/bin/tjs TJS_HOME="$TMPDIR/tjs-home" \
-      bash scripts/bundle-cli.sh --runtime tjs . "${version}" todou.tjs.mjs
+    bash scripts/bundle-cli.sh --runtime tjs . "${version}" todou.tjs.mjs
     runHook postBuild
   '';
 

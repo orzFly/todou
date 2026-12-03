@@ -49,8 +49,9 @@ export type FixHint =
  * The write has already happened and nothing here can undo or fail it:
  * a parser that cannot load costs one line, never the exit code.
  *
- * The check is best-effort. The CLI's mermaid may not be the web's version,
- * so a rare diagram is reported differently from how the web renders it.
+ * The verdict is the web's: the same pele call that decides whether the web
+ * draws a diagram or shows its source, at the version the web uses —
+ * projects/web/test/cli-pele-version.test.ts fails when the two part.
  */
 export async function reportDiagramProblems(args: {
   docs: Array<{ text: string; location: DocLocation }>;

@@ -29,8 +29,9 @@
         touch $out
       '';
 
-      # The embedded mermaid only works when four build steps line up, and
-      # only running the bundle shows that they do (T-769).
+      # pele reaches the bundle only behind a lazy import that nothing runs
+      # until a body holds a diagram, so no other check here would notice it
+      # missing or failing to load.
       mermaid-smoke = runCommand "todou-cli-cjs-test-mermaid" { } ''
         export HOME="$PWD/home" && mkdir -p "$HOME"
         ${common.nodejs}/bin/node ${../scripts/mermaid-bundle-smoke.mjs} ${bundle}
@@ -69,8 +70,8 @@
         touch $out
       '';
 
-      # The executable carries mermaid as bytecode, through a loader of its
-      # own; only running it shows that loader and the payload agree.
+      # The same diagram check under QuickJS rather than node: pele has to run
+      # there as well, and the source run and unit tests never reach it.
       mermaid-smoke = runCommand "todou-cli-test-mermaid" { } ''
         export HOME="$PWD/home" && mkdir -p "$HOME"
         ${common.nodejs}/bin/node ${../scripts/mermaid-bundle-smoke.mjs} ${todou}

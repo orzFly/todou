@@ -128,7 +128,7 @@ export type CliContext = BaseContext & {
   processTree?: Partial<ProcessTreeIo>;
   /** Test seam; production leaves it unset and inspects this very process. */
   upgrade?: UpgradeSeam;
-  /** Test seam; production leaves it unset and loads the bundled mermaid. */
+  /** Test seam; production leaves it unset and loads pele. */
   diagramParser?: () => Promise<DiagramParser>;
 };
 

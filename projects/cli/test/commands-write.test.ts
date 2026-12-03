@@ -1378,12 +1378,12 @@ describe("mermaid diagrams in what was written", () => {
       fetchImpl: fakeFetch(routes).fetchImpl,
       env: loggedInEnv("todou"),
       diagramParser: async () => {
-        throw new Error("no registerHooks here");
+        throw new Error("cannot load");
       },
     });
     expect(result.exitCode).toBe(0);
     expect(result.stderr).toBe(
-      "could not check mermaid diagrams: no registerHooks here\n",
+      "could not check mermaid diagrams: cannot load\n",
     );
   });
 });

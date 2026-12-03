@@ -1,68 +1,59 @@
-import { execFile } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
-import { beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
+import { loadDiagramParser } from "../src/mermaid/parser.ts";
 import type { DiagramResult } from "../src/mermaid/types.ts";
 
-const script = fileURLToPath(
-  new URL("./fixtures/parse-diagrams.ts", import.meta.url),
-);
+async function check(source: string): Promise<DiagramResult | undefined> {
+  const parse = await loadDiagramParser();
+  return (await parse([source]))[0];
+}
 
-// One child process for every case: loading mermaid takes about half a
-// second. A child rather than an import because vitest's own module loader
-// does not necessarily go through the `registerHooks` resolve hook, which is
-// the part this suite exists to prove.
-const sources = {
-  flowchart: "flowchart LR\n  A --> B",
-  pie: 'pie title Pets\n  "Dogs" : 3\n  "Cats" : 2',
-  edgeLabel:
-    "flowchart LR\n  A[Start] --> B\n  B -->|SettingsEvent::Saved(Config)| C",
-  brokenPie: 'pie title Pets\n  "Dogs" 3',
-  unknown: "not a diagram at all",
-};
-
-let results: Record<keyof typeof sources, DiagramResult>;
-
-beforeAll(async () => {
-  const keys = Object.keys(sources) as Array<keyof typeof sources>;
-  const { stdout } = await promisify(execFile)(process.execPath, [
-    script,
-    JSON.stringify(keys.map((key) => sources[key])),
-  ]);
-  const parsed = JSON.parse(stdout) as DiagramResult[];
-  results = Object.fromEntries(
-    keys.map((key, i) => [key, parsed[i]]),
-  ) as typeof results;
-}, 60_000);
-
-describe("the mermaid parser, loaded from source", () => {
-  // The pie and the edge-label cases are also the proof of the dompurify
-  // stub: without it, both fail with "DOMPurify.addHook is not a function".
-  it("accepts a valid flowchart", () => {
-    expect(results.flowchart).toEqual({ ok: true });
+describe("the diagram parser", () => {
+  it("accepts a valid flowchart and a valid pie", async () => {
+    const parse = await loadDiagramParser();
+    expect(
+      await parse([
+        "flowchart LR\n  A --> B",
+        'pie title Pets\n  "Dogs" : 3\n  "Cats" : 2',
+      ]),
+    ).toEqual([{ ok: true }, { ok: true }]);
   });
 
-  it("accepts a valid pie", () => {
-    expect(results.pie).toEqual({ ok: true });
-  });
-
-  it("reports a jison grammar's error with its line", () => {
-    expect(results.edgeLabel).toMatchObject({ ok: false, line: 3 });
-    expect(results.edgeLabel).toHaveProperty(
+  it("reports a syntax error with its line and the parser's own words", async () => {
+    const result = await check(
+      "flowchart LR\n  A[Start] --> B\n  B -->|SettingsEvent::Saved(Config)| C",
+    );
+    expect(result).toMatchObject({ ok: false, line: 3 });
+    expect(result).toHaveProperty(
       "message",
       expect.stringContaining("Parse error on line 3:"),
     );
   });
 
-  it("takes a langium grammar's line from its message", () => {
-    expect(results.brokenPie).toMatchObject({ ok: false, line: 2 });
+  it("reports a pie's error with its line", async () => {
+    expect(await check('pie title Pets\n  "Dogs" 3')).toMatchObject({
+      ok: false,
+      line: 2,
+    });
   });
 
-  it("has no line for an unrecognised diagram type", () => {
-    expect(results.unknown).toMatchObject({ ok: false, line: null });
-    expect(results.unknown).toHaveProperty(
+  it("has no line for an unrecognised diagram type", async () => {
+    const result = await check("not a diagram at all");
+    expect(result).toMatchObject({ ok: false, line: null });
+    expect(result).toHaveProperty(
       "message",
       expect.stringContaining("No diagram type detected"),
     );
+  });
+
+  // diagram-report.ts adds the line to the fence's first line, which is the
+  // frontmatter's opening `---` when there is one.
+  it("counts frontmatter lines", async () => {
+    expect(
+      await check("---\ntitle: x\n---\nflowchart LR\n  a -->"),
+    ).toMatchObject({ ok: false, line: 5 });
+  });
+
+  it("loads once per process", () => {
+    expect(loadDiagramParser()).toBe(loadDiagramParser());
   });
 });

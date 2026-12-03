@@ -1,19 +1,19 @@
 #!/usr/bin/env node
 // Usage: mermaid-bundle-smoke.mjs <todou.cjs | todou executable>
 //
-// Proves on the built artifact that the embedded mermaid works (T-769): the
-// sub-bundle, the compression, the payload injection and the main bundle's
-// external are four separate steps, and only running the result shows that
-// they connect. Run from source, the CLI takes a different loading path
-// entirely, so no unit test can stand in for this. A `.cjs` runs under this
-// node; anything else is a single-file executable and runs itself (T-792),
-// with its own loader for the same payload.
+// Proves on the built artifact that its mermaid check works: that pele is in
+// the bundle, loads behind its lazy import, and runs on the artifact's own
+// runtime, and that a broken diagram's report reaches stderr. The import is
+// only taken when a body holds a diagram, so nothing else that runs an
+// artifact would notice it failing, and the unit tests run the source under
+// node, never the bundle and never QuickJS. A `.cjs` runs under this node;
+// anything else is a single-file executable and runs itself (T-792).
 //
 // The CLI talks to a stub server on 127.0.0.1 that answers the one route a
 // `comment add` needs. Anything else is answered 500 and named on stderr, so
 // a missing route is easy to place.
 import { execFile } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -28,13 +28,6 @@ if (bundle === undefined) {
 const [command, prefix] = bundle.endsWith(".cjs")
   ? [process.execPath, [bundle]]
   : [bundle, []];
-
-// From mermaid's own source; the CLI's code never spells it, and inside the
-// compressed payload it cannot appear in clear.
-if (readFileSync(bundle, "utf8").includes("flowchart-v2")) {
-  console.error(`${bundle} carries mermaid uncompressed`);
-  process.exit(1);
-}
 
 const server = createServer((req, res) => {
   let raw = "";
@@ -110,7 +103,7 @@ try {
     "```mermaid\nflowchart LR\n  A[Start] --> B\n  B -->|SettingsEvent::Saved(Config)| C\n```\n";
 
   const mixed = await post(`# Diagrams\n\n${valid}\n${broken}`);
-  // The broken block's content starts on line 9; mermaid blames its line 3.
+  // The broken block's content starts on line 9; pele blames its line 3.
   const want = [
     "warning: 1 of 2 mermaid diagrams fails to parse",
     `${mixed.file}:11`,

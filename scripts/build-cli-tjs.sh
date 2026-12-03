@@ -7,9 +7,8 @@
 #   build-cli-tjs.sh <tree> <version> <runtimes-dir> <outdir>
 #
 # <tree> is a staged copy this may modify (bundle-cli.sh injects the version
-# and the mermaid payload into it); <runtimes-dir> is the output of
-# `nix build .#tjs-runtimes`. esbuild is taken from PATH, as bundle-cli.sh
-# explains.
+# into it); <runtimes-dir> is the output of `nix build .#tjs-runtimes`.
+# esbuild is taken from PATH, as bundle-cli.sh explains.
 set -euo pipefail
 
 if [ $# -ne 4 ]; then
@@ -49,7 +48,7 @@ trap 'rm -rf "$WORK"' EXIT
 export TJS_HOME="$WORK/tjs-home"
 
 BUNDLE="$WORK/todou.mjs"
-TJS="$TJS" bash "$SCRIPTS/bundle-cli.sh" --runtime tjs "$TREE" "$VERSION" "$BUNDLE"
+bash "$SCRIPTS/bundle-cli.sh" --runtime tjs "$TREE" "$VERSION" "$BUNDLE"
 
 echo "==> compiling to bytecode on $HOST"
 "$TJS" run "$TREE/projects/cli/tjs/compile.js" "$BUNDLE" \

@@ -8,12 +8,6 @@
   "bin": {
     "todou": "src/index.ts"
   },
-  "imports": {
-    "#mermaid-loader": {
-      "tjs": "./tjs/mermaid-loader.ts",
-      "default": "./src/mermaid/node-loader.ts"
-    }
-  },
   "scripts": {
     "start": "node src/index.ts",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tjs",
@@ -25,7 +19,7 @@
     "@todou/shared": "workspace:*",
     "buffer": "^6.0.3",
     "clipanion": "4.0.0-rc.4",
-    "mermaid": "^12.2.0",
+    "pele": "1.13.0",
     "smol-toml": "^1.7.1",
     "string-width": "^8.2.2",
     "unicode-segmenter": "^0.17.3",
