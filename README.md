@@ -238,10 +238,10 @@ repo):
 
 | File | Runtime needed | Size |
 | --- | --- | --- |
-| `todou-linux-amd64` / `todou-linux-arm64` | none (static, musl) | ~11 MB |
-| `todou-macos-arm64` / `todou-macos-amd64` | none | ~11 MB |
-| `todou-windows-amd64.exe` / `todou-windows-arm64.exe` | none | ~11 MB |
-| `todou.cjs` | Node ≥ 20.12 on `PATH` | ~3.2 MB |
+| `todou-linux-amd64` / `todou-linux-arm64` | none (static, musl) | ~8 MB |
+| `todou-macos-arm64` / `todou-macos-amd64` | none | ~8 MB |
+| `todou-windows-amd64.exe` / `todou-windows-arm64.exe` | none | ~8 MB |
+| `todou.cjs` | Node ≥ 20.12 on `PATH` | ~2.9 MB |
 
 Each executable is a [txiki.js](https://github.com/saghul/txiki.js) runtime
 with the CLI appended as QuickJS bytecode. All six are cross-compiled from a
