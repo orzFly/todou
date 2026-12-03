@@ -2,8 +2,14 @@ import { serve } from "@hono/node-server";
 import { resolveVersion } from "@todou/shared/version";
 import { Builtins, Cli, Command, Option } from "clipanion";
 import { createApp } from "./app.ts";
+import { configuredProviderIds } from "./auth/providers.ts";
 import { bootstrap, makeStorage } from "./bootstrap.ts";
-import { loadConfig, readConfigDocument, resolveS3Settings } from "./config.ts";
+import {
+  type Config,
+  loadConfig,
+  readConfigDocument,
+  resolveS3Settings,
+} from "./config.ts";
 import { DbRouter } from "./db/router.ts";
 import { projects } from "./db/system-schema.ts";
 import { describeTrustedProxies, trustedProxyWarnings } from "./http/proxy.ts";
@@ -12,6 +18,7 @@ import {
   runStartupChores,
   startHousekeeping,
 } from "./services/housekeeping.ts";
+import { assignLegacyIdentities } from "./services/identities.ts";
 import {
   copyMissing,
   deleteOrphanBlobs,
@@ -23,10 +30,13 @@ import {
 } from "./services/storage-admin.ts";
 import {
   adoptUser,
-  bindSubject,
+  assertProviderId,
+  bindIdentity,
   listUsers,
+  moveProvider,
   setInstanceAdmin,
   UserAdminError,
+  unbindIdentity,
 } from "./services/user-admin.ts";
 import { FsStorage } from "./storage/fs.ts";
 import { S3Storage } from "./storage/s3.ts";
@@ -409,18 +419,24 @@ class AttachmentsRelabelCommand extends ConfiguredCommand {
   }
 }
 
-// The `user` command group is deliberately shell-only (no HTTP surface):
-// moving history onto an IdP identity is an operator act, never something an
-// asserted username may trigger (T-86). On PGlite deployments stop the server
-// first — the data directory is single-process.
+// The `user` command group is shell-only: moving history onto an IdP identity
+// is an operator act, never something an asserted username may trigger
+// (T-86). On PGlite deployments stop the server first — the data directory is
+// single-process.
 abstract class UserAdminCommand extends ConfiguredCommand {
   async withSystemDb(
-    fn: (db: ReturnType<DbRouter["system"]>) => Promise<number | undefined>,
+    fn: (
+      db: ReturnType<DbRouter["system"]>,
+      config: Config,
+    ) => Promise<number | undefined>,
   ): Promise<number | undefined> {
     const config = await this.loadConfig();
     const router = await DbRouter.open(config);
     try {
-      return await fn(router.system());
+      // As at server start, so the commands see legacy sign-ins where the
+      // server will. Its log lines go to stderr, clear of the output.
+      await assignLegacyIdentities(router.system(), config);
+      return await fn(router.system(), config);
     } catch (error) {
       if (error instanceof UserAdminError) {
         this.context.stderr.write(`${error.message}\n`);
@@ -437,20 +453,20 @@ class UserListCommand extends UserAdminCommand {
   static paths = [["user", "list"]];
 
   static usage = Command.Usage({
-    description: "List accounts with their oidc subject bindings",
+    description: "List accounts with their sign-ins (provider:subject)",
   });
 
   async execute(): Promise<number | undefined> {
     return this.withSystemDb(async (db) => {
       const rows = await listUsers(db);
-      const header = ["id", "kind", "login", "subject", "admin", "disabled"];
+      const header = ["id", "kind", "login", "identities", "admin", "disabled"];
       const table = [
         header,
         ...rows.map((u) => [
           String(u.id),
           u.kind,
           u.login,
-          u.oidcSubject ?? "",
+          u.identities.map((i) => `${i.provider}:${i.subject}`).join(", "),
           u.isInstanceAdmin ? "yes" : "",
           u.disabledAt ? "yes" : "",
         ]),
@@ -473,12 +489,15 @@ class UserBindSubjectCommand extends UserAdminCommand {
   static paths = [["user", "bind-subject"]];
 
   static usage = Command.Usage({
-    description: "Bind (or clear) the oidc subject of an account",
+    description: "Bind (or clear) an account's subject under one provider",
     details:
-      "The low-level repair tool: provisioning matches accounts by subject " +
-      "alone, and this writes that binding directly. Refuses to overwrite " +
-      "an existing binding or displace another account's without --force. " +
-      "PGlite deployments must stop the server first.",
+      "The low-level repair tool: provisioning matches accounts by provider " +
+      "and subject alone, and this writes that binding directly. --provider " +
+      "defaults to the only one there is: forward in forward mode, single in " +
+      "single mode, the oidc provider when exactly one is configured. " +
+      "Refuses to replace the account's binding under that provider or " +
+      "displace another account's without --force. PGlite deployments must " +
+      "stop the server first.",
   });
 
   login = Option.String();
@@ -491,9 +510,12 @@ class UserBindSubjectCommand extends UserAdminCommand {
     description: "Remove the binding instead of setting one",
   });
 
+  provider = Option.String("--provider", {
+    description: "Provider id: an oidc provider's, forward, or single",
+  });
+
   force = Option.Boolean("--force", false, {
-    description:
-      "Overwrite an existing binding / move the value off its holder",
+    description: "Replace an existing binding / move the value off its holder",
   });
 
   async execute(): Promise<number | undefined> {
@@ -503,11 +525,23 @@ class UserBindSubjectCommand extends UserAdminCommand {
       );
       return 1;
     }
-    return this.withSystemDb(async (db) => {
-      const result = await bindSubject(db, {
+    return this.withSystemDb(async (db, config) => {
+      const provider = this.resolveProvider(config);
+      if (provider === null) return 1;
+      if (this.subject === undefined) {
+        const result = await unbindIdentity(db, {
+          login: this.login,
+          provider,
+        });
+        this.context.stdout.write(
+          `"${result.user.login}" ${provider} subject → (none)\n`,
+        );
+        return 0;
+      }
+      const result = await bindIdentity(db, {
         login: this.login,
+        provider,
         subject: this.subject,
-        clear: this.clear,
         force: this.force,
       });
       if (result.displaced) {
@@ -516,7 +550,75 @@ class UserBindSubjectCommand extends UserAdminCommand {
         );
       }
       this.context.stdout.write(
-        `"${result.user.login}" subject → ${result.user.oidcSubject ?? "(none)"}\n`,
+        `"${result.user.login}" ${provider} subject → ${result.identity.subject}\n`,
+      );
+      return 0;
+    });
+  }
+
+  /** null once it has told the operator what to pass instead. */
+  private resolveProvider(config: Config): string | null {
+    if (this.provider !== undefined) {
+      assertProviderId(this.provider);
+      noteUnconfigured(this.context.stderr, config, this.provider);
+      return this.provider;
+    }
+    const configured = configuredProviderIds(config);
+    const [only, ...others] = configured;
+    if (only !== undefined && others.length === 0) return only;
+    this.context.stderr.write(
+      `pass --provider: this server has ${configured.length} oidc providers (${configured.join(", ")})\n`,
+    );
+    return null;
+  }
+}
+
+/** Binding under a provider the config does not name is allowed — it may be
+ *  about to be added — but is worth a word in case it is a typo. */
+function noteUnconfigured(
+  stderr: NodeJS.WritableStream,
+  config: Config,
+  provider: string,
+): void {
+  if (!configuredProviderIds(config).includes(provider)) {
+    stderr.write(
+      `note: provider "${provider}" is not configured on this server\n`,
+    );
+  }
+}
+
+class UserMoveProviderCommand extends UserAdminCommand {
+  static paths = [["user", "move-provider"]];
+
+  static usage = Command.Usage({
+    description: "Re-file every sign-in under one provider as another",
+    details:
+      "For a provider id that changed in the config, sign-ins from before " +
+      "the upgrade to provider-keyed sign-ins that the server could not " +
+      "attribute (--from legacy), or a switch between forward and native " +
+      "oidc against one IdP. All or nothing: when any account would end up " +
+      "with two sign-ins under --to, or a subject is already there, nothing " +
+      "moves. PGlite deployments must stop the server first.",
+  });
+
+  from = Option.String("--from", {
+    required: true,
+    description: "Provider id the sign-ins are under now (legacy allowed)",
+  });
+
+  to = Option.String("--to", {
+    required: true,
+    description: "Provider id to file them under",
+  });
+
+  async execute(): Promise<number | undefined> {
+    return this.withSystemDb(async (db, config) => {
+      assertProviderId(this.from, { allowLegacy: true });
+      assertProviderId(this.to);
+      noteUnconfigured(this.context.stderr, config, this.to);
+      const result = await moveProvider(db, { from: this.from, to: this.to });
+      this.context.stdout.write(
+        `moved ${result.moved} sign-in(s) from ${this.from} to ${this.to}\n`,
       );
       return 0;
     });
@@ -528,12 +630,13 @@ class UserAdoptCommand extends UserAdminCommand {
 
   static usage = Command.Usage({
     description:
-      "Move a JIT-created account's identity onto an existing account",
+      "Move a JIT-created account's sign-ins onto an existing account",
     details:
       "The single → oidc/forward migration step: sign in once (provisioning " +
       "creates a fresh account for your IdP identity), then adopt it into " +
-      "the account that holds your history. --into receives --from's " +
-      "subject and login (--keep-login keeps its current login); --from is " +
+      "the account that holds your history. --into receives all of " +
+      "--from's sign-ins and its login (--keep-login keeps its current " +
+      "login) and keeps its own, the single-mode one included; --from is " +
       "renamed <login>-retired-<id> and disabled, never deleted. PGlite " +
       "deployments must stop the server first.",
   });
@@ -553,7 +656,7 @@ class UserAdoptCommand extends UserAdminCommand {
   });
 
   force = Option.Boolean("--force", false, {
-    description: "Overwrite an existing binding on --into",
+    description: "Replace --into's sign-ins under the providers --from brings",
   });
 
   async execute(): Promise<number | undefined> {
@@ -564,8 +667,11 @@ class UserAdoptCommand extends UserAdminCommand {
         keepLogin: this.keepLogin,
         force: this.force,
       });
+      const carried = result.into.identities
+        .map((i) => `${i.provider}:${i.subject}`)
+        .join(", ");
       this.context.stdout.write(
-        `"${result.into.login}" now carries subject "${result.into.oidcSubject}"\n` +
+        `"${result.into.login}" now carries ${carried}\n` +
           `"${result.retired.login}" retired and disabled\n`,
       );
       return 0;
@@ -642,6 +748,7 @@ cli.register(AttachmentsRelabelCommand);
 cli.register(UserListCommand);
 cli.register(UserBindSubjectCommand);
 cli.register(UserAdoptCommand);
+cli.register(UserMoveProviderCommand);
 cli.register(UserPromoteCommand);
 cli.register(UserDemoteCommand);
 cli.register(Builtins.HelpCommand);

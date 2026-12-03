@@ -2,13 +2,16 @@ import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "../src/db/driver.ts";
 import type { DbRouter } from "../src/db/router.ts";
-import { users } from "../src/db/system-schema.ts";
+import { userIdentities, users } from "../src/db/system-schema.ts";
 import {
   adoptUser,
-  bindSubject,
+  assertProviderId,
+  bindIdentity,
   listUsers,
+  moveProvider,
   setInstanceAdmin,
   UserAdminError,
+  unbindIdentity,
 } from "../src/services/user-admin.ts";
 import {
   addUserWithToken,
@@ -27,19 +30,29 @@ beforeEach(async () => {
 
 afterEach(() => router.close());
 
+/** `identities` maps provider → subject. */
 async function insertUser(
-  values: Partial<typeof users.$inferInsert> & { login: string },
+  values: Partial<typeof users.$inferInsert> & {
+    login: string;
+    identities?: Record<string, string>;
+  },
 ) {
+  const { identities = {}, ...user } = values;
   const rows = await db
     .insert(users)
     .values({
       kind: "human",
-      displayName: values.login,
-      ...values,
+      displayName: user.login,
+      ...user,
     })
     .returning();
   const row = rows[0];
   if (!row) throw new Error("user insert returned no row");
+  for (const [provider, subject] of Object.entries(identities)) {
+    await db
+      .insert(userIdentities)
+      .values({ provider, subject, userId: row.id });
+  }
   return row;
 }
 
@@ -50,158 +63,303 @@ async function rowById(id: number) {
   return row;
 }
 
+/** provider → subject, for one account. */
+async function identitiesOf(userId: number) {
+  const rows = await db
+    .select()
+    .from(userIdentities)
+    .where(eq(userIdentities.userId, userId));
+  return Object.fromEntries(rows.map((r) => [r.provider, r.subject]));
+}
+
 describe("listUsers", () => {
-  it("returns every account in id order", async () => {
-    await insertUser({ login: "alice" });
+  it("returns every account in id order, each with its identities by provider", async () => {
+    await insertUser({
+      login: "alice",
+      identities: { oidc: "a-1", cloud: "a-2", forward: "alice" },
+    });
     await insertUser({ login: "bot", kind: "machine" });
     const rows = await listUsers(db);
-    expect(rows.map((r) => r.login)).toEqual(["alice", "bot"]);
+    expect(rows.map((r) => [r.login, r.identities])).toEqual([
+      [
+        "alice",
+        [
+          { provider: "cloud", subject: "a-2" },
+          { provider: "forward", subject: "alice" },
+          { provider: "oidc", subject: "a-1" },
+        ],
+      ],
+      ["bot", []],
+    ]);
   });
 });
 
-describe("bindSubject", () => {
+describe("bindIdentity", () => {
   it("binds an unbound human", async () => {
     const alice = await insertUser({ login: "alice" });
-    const { user, displaced } = await bindSubject(db, {
+    const { user, identity, displaced } = await bindIdentity(db, {
       login: "alice",
+      provider: "oidc",
       subject: "sub-1",
     });
     expect(user.id).toBe(alice.id);
-    expect(user.oidcSubject).toBe("sub-1");
+    expect(identity).toMatchObject({
+      provider: "oidc",
+      subject: "sub-1",
+      userId: alice.id,
+    });
     expect(displaced).toBeUndefined();
+    expect(await identitiesOf(alice.id)).toEqual({ oidc: "sub-1" });
   });
 
   it("is a no-op when the binding already matches", async () => {
-    await insertUser({ login: "alice", oidcSubject: "sub-1" });
-    const { user } = await bindSubject(db, {
+    const alice = await insertUser({
       login: "alice",
+      identities: { oidc: "sub-1" },
+    });
+    const before = await db.select().from(userIdentities);
+    const { identity } = await bindIdentity(db, {
+      login: "alice",
+      provider: "oidc",
       subject: "sub-1",
     });
-    expect(user.oidcSubject).toBe("sub-1");
+    expect(identity.subject).toBe("sub-1");
+    expect(await db.select().from(userIdentities)).toEqual(before);
+    expect(await identitiesOf(alice.id)).toEqual({ oidc: "sub-1" });
+  });
+
+  it("binds beside the account's identities under other providers", async () => {
+    const alice = await insertUser({
+      login: "alice",
+      identities: { single: "builtin", oidc: "sub-1" },
+    });
+    await bindIdentity(db, {
+      login: "alice",
+      provider: "cloud",
+      subject: "c-1",
+    });
+    expect(await identitiesOf(alice.id)).toEqual({
+      single: "builtin",
+      oidc: "sub-1",
+      cloud: "c-1",
+    });
   });
 
   it("refuses machine accounts outright", async () => {
     await insertUser({ login: "bot", kind: "machine" });
     await expect(
-      bindSubject(db, { login: "bot", subject: "sub-1", force: true }),
-    ).rejects.toThrow(UserAdminError);
+      bindIdentity(db, {
+        login: "bot",
+        provider: "oidc",
+        subject: "sub-1",
+        force: true,
+      }),
+    ).rejects.toThrow(/machine account/);
   });
 
-  it("refuses to overwrite an existing binding without --force", async () => {
-    await insertUser({ login: "alice", oidcSubject: "sub-old" });
-    await expect(
-      bindSubject(db, { login: "alice", subject: "sub-new" }),
-    ).rejects.toThrow(/already bound/);
-    const forced = await bindSubject(db, {
+  it("refuses to replace the account's binding under that provider without --force", async () => {
+    const alice = await insertUser({
       login: "alice",
+      identities: { oidc: "sub-old" },
+    });
+    await expect(
+      bindIdentity(db, {
+        login: "alice",
+        provider: "oidc",
+        subject: "sub-new",
+      }),
+    ).rejects.toThrow(
+      '"alice" already has a oidc sign-in ("sub-old") — rerun with --force to replace it',
+    );
+    await bindIdentity(db, {
+      login: "alice",
+      provider: "oidc",
       subject: "sub-new",
       force: true,
     });
-    expect(forced.user.oidcSubject).toBe("sub-new");
-  });
-
-  it("treats the builtin sentinel as unbound (no --force needed)", async () => {
-    await insertUser({ login: "user", oidcSubject: "builtin" });
-    const { user } = await bindSubject(db, {
-      login: "user",
-      subject: "real-sub",
-    });
-    expect(user.oidcSubject).toBe("real-sub");
+    expect(await identitiesOf(alice.id)).toEqual({ oidc: "sub-new" });
   });
 
   it("refuses to displace another holder without --force, moves with it", async () => {
-    const holder = await insertUser({ login: "bob", oidcSubject: "sub-1" });
-    await insertUser({ login: "alice" });
+    const holder = await insertUser({
+      login: "bob",
+      identities: { oidc: "sub-1", cloud: "b-2" },
+    });
+    const alice = await insertUser({ login: "alice" });
     await expect(
-      bindSubject(db, { login: "alice", subject: "sub-1" }),
-    ).rejects.toThrow(/bound to "bob"/);
+      bindIdentity(db, { login: "alice", provider: "oidc", subject: "sub-1" }),
+    ).rejects.toThrow(
+      'oidc subject "sub-1" is already bound to "bob" — rerun with --force to move it',
+    );
 
-    const moved = await bindSubject(db, {
+    const moved = await bindIdentity(db, {
       login: "alice",
+      provider: "oidc",
       subject: "sub-1",
       force: true,
     });
-    expect(moved.user.oidcSubject).toBe("sub-1");
     expect(moved.displaced?.id).toBe(holder.id);
-    expect((await rowById(holder.id)).oidcSubject).toBeNull();
+    expect(await identitiesOf(alice.id)).toEqual({ oidc: "sub-1" });
+    expect(await identitiesOf(holder.id)).toEqual({ cloud: "b-2" });
   });
 
-  it("clears a binding", async () => {
-    await insertUser({ login: "alice", oidcSubject: "sub-1" });
-    const { user } = await bindSubject(db, { login: "alice", clear: true });
-    expect(user.oidcSubject).toBeNull();
-  });
-
-  it("errors on unknown logins and on missing --subject", async () => {
-    await expect(
-      bindSubject(db, { login: "ghost-login", subject: "s" }),
-    ).rejects.toThrow(/no account/);
+  it("refuses legacy and malformed providers", async () => {
     await insertUser({ login: "alice" });
-    await expect(bindSubject(db, { login: "alice" })).rejects.toThrow(
-      /nothing to do/,
+    await expect(
+      bindIdentity(db, { login: "alice", provider: "legacy", subject: "s" }),
+    ).rejects.toThrow(
+      '"legacy" only holds sign-ins from before the upgrade; bind to a real provider',
     );
+    await expect(
+      bindIdentity(db, { login: "alice", provider: "Cloud", subject: "s" }),
+    ).rejects.toThrow(
+      '"Cloud" is not a provider id (lowercase letters, digits and "-", starting with a letter)',
+    );
+  });
+
+  it("errors on unknown logins", async () => {
+    await expect(
+      bindIdentity(db, {
+        login: "ghost-login",
+        provider: "oidc",
+        subject: "s",
+      }),
+    ).rejects.toThrow('no account with login "ghost-login"');
+  });
+});
+
+describe("unbindIdentity", () => {
+  it("removes the account's identity under one provider only", async () => {
+    const alice = await insertUser({
+      login: "alice",
+      identities: { oidc: "sub-1", cloud: "c-1" },
+    });
+    const { removed } = await unbindIdentity(db, {
+      login: "alice",
+      provider: "oidc",
+    });
+    expect(removed?.subject).toBe("sub-1");
+    expect(await identitiesOf(alice.id)).toEqual({ cloud: "c-1" });
+  });
+
+  it("is a no-op without one, the last one included", async () => {
+    const alice = await insertUser({
+      login: "alice",
+      identities: { cloud: "c-1" },
+    });
+    expect(
+      (await unbindIdentity(db, { login: "alice", provider: "oidc" })).removed,
+    ).toBeNull();
+    // An operator may strand an account; only the self-service unlink
+    // refuses the last sign-in.
+    await unbindIdentity(db, { login: "alice", provider: "cloud" });
+    expect(await identitiesOf(alice.id)).toEqual({});
+  });
+});
+
+describe("assertProviderId", () => {
+  it("takes configured shapes, single and forward, and legacy only when allowed", () => {
+    for (const id of ["oidc", "cloud-sso", "single", "forward"]) {
+      expect(() => assertProviderId(id)).not.toThrow();
+    }
+    expect(() => assertProviderId("legacy")).toThrow(UserAdminError);
+    expect(() =>
+      assertProviderId("legacy", { allowLegacy: true }),
+    ).not.toThrow();
+    for (const id of ["", "1x", "a_b", "x".repeat(33)]) {
+      expect(() => assertProviderId(id)).toThrow(UserAdminError);
+    }
   });
 });
 
 describe("adoptUser", () => {
   // The single → oidc migration: "user" holds the history, "newcomer" is the
   // freshly JIT-created shell from the first oidc login.
-  it("moves subject + login onto the history account and retires the shell", async () => {
+  it("moves every identity and the login onto the history account and retires the shell", async () => {
     const history = await insertUser({
       login: "user",
-      oidcSubject: "builtin",
       isInstanceAdmin: true,
+      identities: { single: "builtin" },
     });
-    const shell = await insertUser({ login: "newcomer", oidcSubject: "sub-9" });
+    const shell = await insertUser({
+      login: "newcomer",
+      identities: { oidc: "sub-9", cloud: "c-9" },
+    });
 
-    // No --force needed: the builtin sentinel is a marker, not a binding.
+    // No --force needed: the single-mode sentinel competes with nothing.
     const result = await adoptUser(db, { into: "user", from: "newcomer" });
 
     expect(result.into.id).toBe(history.id);
     expect(result.into.login).toBe("newcomer");
-    expect(result.into.oidcSubject).toBe("sub-9");
     expect(result.into.isInstanceAdmin).toBe(true);
+    expect(result.into.identities).toEqual([
+      { provider: "cloud", subject: "c-9" },
+      { provider: "oidc", subject: "sub-9" },
+      { provider: "single", subject: "builtin" },
+    ]);
+    expect(result.moved.map((i) => i.provider).sort()).toEqual([
+      "cloud",
+      "oidc",
+    ]);
+    expect(await identitiesOf(history.id)).toEqual({
+      single: "builtin",
+      oidc: "sub-9",
+      cloud: "c-9",
+    });
 
     expect(result.retired.id).toBe(shell.id);
     expect(result.retired.login).toBe(`newcomer-retired-${shell.id}`);
-    expect(result.retired.oidcSubject).toBeNull();
     expect(result.retired.disabledAt).not.toBeNull();
+    expect(await identitiesOf(shell.id)).toEqual({});
   });
 
   it("keeps the current login with --keep-login", async () => {
     await insertUser({ login: "history" });
-    await insertUser({ login: "fresh", oidcSubject: "sub-9" });
+    await insertUser({ login: "fresh", identities: { oidc: "sub-9" } });
     const result = await adoptUser(db, {
       into: "history",
       from: "fresh",
       keepLogin: true,
     });
     expect(result.into.login).toBe("history");
-    expect(result.into.oidcSubject).toBe("sub-9");
+    expect(result.into.identities).toEqual([
+      { provider: "oidc", subject: "sub-9" },
+    ]);
     expect(result.retired.login).toMatch(/^fresh-retired-\d+$/);
   });
 
   it("truncates the retired login to the 64-char cap", async () => {
     const long = "b".repeat(64);
     await insertUser({ login: "history" });
-    const shell = await insertUser({ login: long, oidcSubject: "sub-9" });
+    const shell = await insertUser({
+      login: long,
+      identities: { oidc: "sub-9" },
+    });
     const result = await adoptUser(db, { into: "history", from: long });
     expect(result.retired.login.length).toBeLessThanOrEqual(64);
     expect(result.retired.login.endsWith(`-retired-${shell.id}`)).toBe(true);
   });
 
-  it("refuses: unbound donor, bound receiver without --force, machines, self", async () => {
+  it("refuses: donor without identities, competing receiver without --force, machines, self", async () => {
     await insertUser({ login: "nosub" });
     await insertUser({ login: "target" });
     await expect(
       adoptUser(db, { into: "target", from: "nosub" }),
-    ).rejects.toThrow(/no subject to adopt/);
+    ).rejects.toThrow(
+      '"nosub" has no sign-in to adopt — it never signed in through oidc/forward',
+    );
 
-    await insertUser({ login: "bound", oidcSubject: "sub-a" });
-    await insertUser({ login: "donor", oidcSubject: "sub-b" });
+    const bound = await insertUser({
+      login: "bound",
+      identities: { oidc: "sub-a" },
+    });
+    await insertUser({ login: "donor", identities: { oidc: "sub-b" } });
     await expect(
       adoptUser(db, { into: "bound", from: "donor" }),
-    ).rejects.toThrow(/--force/);
+    ).rejects.toThrow(
+      '"bound" already has a oidc sign-in ("sub-a") — rerun with --force to replace it',
+    );
+    expect(await identitiesOf(bound.id)).toEqual({ oidc: "sub-a" });
 
     await insertUser({ login: "bot", kind: "machine" });
     await expect(adoptUser(db, { into: "bot", from: "donor" })).rejects.toThrow(
@@ -213,16 +371,97 @@ describe("adoptUser", () => {
     ).rejects.toThrow(/same account/);
   });
 
-  it("overwrites the receiver's binding with --force", async () => {
-    await insertUser({ login: "bound", oidcSubject: "sub-old" });
-    await insertUser({ login: "donor", oidcSubject: "sub-new" });
+  it("replaces the receiver's competing identity with --force, keeping the rest", async () => {
+    const bound = await insertUser({
+      login: "bound",
+      identities: { oidc: "sub-old", forward: "bound" },
+    });
+    await insertUser({ login: "donor", identities: { oidc: "sub-new" } });
     const result = await adoptUser(db, {
       into: "bound",
       from: "donor",
       force: true,
     });
-    expect(result.into.oidcSubject).toBe("sub-new");
     expect(result.into.login).toBe("donor");
+    expect(await identitiesOf(bound.id)).toEqual({
+      oidc: "sub-new",
+      forward: "bound",
+    });
+  });
+});
+
+describe("moveProvider", () => {
+  it("re-files every identity under one provider as another", async () => {
+    const a = await insertUser({
+      login: "a",
+      identities: { legacy: "s-a", single: "builtin" },
+    });
+    const b = await insertUser({ login: "b", identities: { legacy: "s-b" } });
+    const c = await insertUser({ login: "c", identities: { cloud: "s-c" } });
+    expect(await moveProvider(db, { from: "legacy", to: "oidc" })).toEqual({
+      moved: 2,
+    });
+    expect(await identitiesOf(a.id)).toEqual({
+      oidc: "s-a",
+      single: "builtin",
+    });
+    expect(await identitiesOf(b.id)).toEqual({ oidc: "s-b" });
+    expect(await identitiesOf(c.id)).toEqual({ cloud: "s-c" });
+  });
+
+  it("moves nothing when one subject is already there", async () => {
+    await insertUser({ login: "a", identities: { legacy: "same" } });
+    await insertUser({ login: "b", identities: { legacy: "free" } });
+    await insertUser({ login: "holder", identities: { oidc: "same" } });
+    const before = await db.select().from(userIdentities);
+    await expect(
+      moveProvider(db, { from: "legacy", to: "oidc" }),
+    ).rejects.toThrow(
+      "moving legacy to oidc would collide for: a\nnothing was moved",
+    );
+    expect(await db.select().from(userIdentities)).toEqual(before);
+  });
+
+  it("moves nothing when an account already has an identity there", async () => {
+    await insertUser({
+      login: "both",
+      identities: { legacy: "old", oidc: "new" },
+    });
+    await insertUser({ login: "b", identities: { legacy: "free" } });
+    const before = await db.select().from(userIdentities);
+    await expect(
+      moveProvider(db, { from: "legacy", to: "oidc" }),
+    ).rejects.toThrow("would collide for: both\nnothing was moved");
+    expect(await db.select().from(userIdentities)).toEqual(before);
+  });
+
+  it("names at most 20 colliding accounts", async () => {
+    for (let i = 0; i < 23; i++) {
+      await insertUser({
+        login: `u${String(i).padStart(2, "0")}`,
+        identities: { legacy: `s${i}`, oidc: `o${i}` },
+      });
+    }
+    const error = await moveProvider(db, { from: "legacy", to: "oidc" }).catch(
+      (e: unknown) => e,
+    );
+    expect(error).toBeInstanceOf(UserAdminError);
+    const names = Array.from(
+      { length: 20 },
+      (_, i) => `u${String(i).padStart(2, "0")}`,
+    );
+    expect((error as Error).message).toBe(
+      `moving legacy to oidc would collide for: ${names.join(", ")} and 3 more\nnothing was moved`,
+    );
+  });
+
+  it("refuses the same provider twice and legacy as the target", async () => {
+    await expect(
+      moveProvider(db, { from: "oidc", to: "oidc" }),
+    ).rejects.toThrow("--from and --to name the same provider");
+    await expect(
+      moveProvider(db, { from: "oidc", to: "legacy" }),
+    ).rejects.toThrow(/"legacy" only holds/);
   });
 });
 

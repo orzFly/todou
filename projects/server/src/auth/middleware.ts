@@ -158,7 +158,9 @@ async function forwardUser(c: RequestLike, ctx: AppContext): Promise<UserRow> {
   return provisionUser(
     ctx.router.system(),
     {
+      provider: "forward",
       subject,
+      upstreamName: raw,
       login,
       name: forward.name_header ? c.req.header(forward.name_header) : null,
       email,

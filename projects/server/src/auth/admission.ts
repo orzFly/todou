@@ -1,4 +1,4 @@
-import type { Config } from "../config.ts";
+import type { Config, OidcClientSettings } from "../config.ts";
 
 /**
  * Who may sign in at all, decided from what the IdP or proxy asserts about
@@ -19,8 +19,8 @@ export type AdmissionFacts = {
   groups: unknown;
 };
 
-export function oidcAdmissionPolicy(config: Config): AdmissionPolicy {
-  const cfg = config.auth.oidc;
+/** Each provider's own: nothing is inherited from [auth.oidc]. */
+export function oidcAdmissionPolicy(cfg: OidcClientSettings): AdmissionPolicy {
   return {
     requireEmailVerified: cfg.require_email_verified,
     allowedEmailDomains: cfg.allowed_email_domains,

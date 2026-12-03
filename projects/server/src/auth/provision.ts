@@ -2,9 +2,8 @@ import { randomInt } from "node:crypto";
 import { Login, LoginInput } from "@todou/shared";
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
-import { BUILTIN_SUBJECT } from "../bootstrap.ts";
 import type { Db } from "../db/driver.ts";
-import { users } from "../db/system-schema.ts";
+import { userIdentities, users } from "../db/system-schema.ts";
 import { ForbiddenError } from "../errors.ts";
 import type { UserRow } from "./pat.ts";
 
@@ -66,11 +65,18 @@ export function deriveLogin(raw: string): string | null {
 }
 
 export type IdentityInput = {
+  /** A configured oidc provider id, or "forward". */
+  provider: string;
   /**
    * IdP `sub` claim; in forward mode the subject_header value, or the
    * upstreamName of the username when none is configured.
    */
   subject: string;
+  /**
+   * The upstream name as sent (oidc's login_claim, forward's user_header),
+   * kept on the identity for display. Written back only when it changed.
+   */
+  upstreamName: string | null;
   /**
    * From deriveLogin, which does not make it a login a new account may
    * take as is (taken, reserved, or all digits shadowing /users/<id>).
@@ -79,9 +85,10 @@ export type IdentityInput = {
   name?: string | null;
   email?: string | null;
   /**
-   * Subjects the account held before it was re-keyed onto `subject`. Tried
-   * in order only when `subject` matches nothing; a match is re-keyed to
-   * `subject`, so each one can claim an account at most once.
+   * Subjects the account held under the same provider before it was
+   * re-keyed onto `subject`. Tried in order only when `subject` matches
+   * nothing; a match is re-keyed to `subject`, so each one can claim an
+   * account at most once. Only forward's migrate_legacy_subjects passes any.
    */
   legacySubjects?: string[];
 };
@@ -141,19 +148,35 @@ export type ProvisionOptions = {
 
 /**
  * Resolve an upstream-authenticated identity to a user row, keyed by the
- * subject ALONE. The IdP/proxy is fully trusted for WHO the request is —
- * but an asserted username is a public, re-registrable name, never proof
- * of ownership of an existing account, so it must not match one (T-86).
- * Unknown subjects are JIT-created; a taken or all-digit login gets a
- * random suffix instead of adopting or refusing.
+ * provider and subject ALONE. The IdP/proxy is fully trusted for WHO the
+ * request is — but an asserted username is a public, re-registrable name,
+ * never proof of ownership of an existing account, so it must not match one
+ * (T-86). Unknown identities are JIT-created; a taken or all-digit login
+ * gets a random suffix instead of adopting or refusing.
  */
 export async function provisionUser(
   db: Db,
   input: IdentityInput,
   opts: ProvisionOptions,
 ): Promise<UserRow> {
-  const found = await findBySubject(db, input.subject);
-  if (found) return liveOrThrow(found);
+  const found = await findIdentity(db, input.provider, input.subject);
+  if (found) {
+    const user = liveOrThrow(found.user);
+    // Compared first so that, while the name stays the same, the lookup
+    // forward mode makes on every request is the only statement.
+    if (found.upstreamName !== input.upstreamName) {
+      await db
+        .update(userIdentities)
+        .set({ upstreamName: input.upstreamName })
+        .where(
+          and(
+            eq(userIdentities.provider, input.provider),
+            eq(userIdentities.subject, input.subject),
+          ),
+        );
+    }
+    return user;
+  }
 
   const rekeyed = await rekeyLegacy(db, input, opts);
   if (rekeyed) return rekeyed;
@@ -186,8 +209,8 @@ export async function provisionUser(
     try {
       // Create and the first-admin check in one transaction so two
       // concurrent first logins cannot both come out admin-less (or both
-      // admin). A unique violation aborts the whole transaction, so the
-      // retry loop wraps it.
+      // admin). A unique violation aborts the whole transaction, account row
+      // included, so the retry loop wraps it.
       return await db.transaction(async (tx) => {
         // The transaction alone is not enough: under READ COMMITTED two
         // first logins on different pool connections each count zero
@@ -209,20 +232,25 @@ export async function provisionUser(
             login,
             displayName: input.name?.trim() || input.login,
             email,
-            oidcSubject: input.subject,
             isInstanceAdmin: humans.length === 0,
           })
           .returning();
         const row = inserted[0];
         if (!row) throw new Error("user insert returned no row");
+        await tx.insert(userIdentities).values({
+          provider: input.provider,
+          subject: input.subject,
+          userId: row.id,
+          upstreamName: input.upstreamName,
+        });
         return row;
       });
     } catch (cause) {
       const constraint = uniqueViolation(cause);
-      if (constraint === "users_oidc_subject_idx") {
-        // Lost a same-subject race: the concurrent insert IS this identity.
-        const winner = await findBySubject(db, input.subject);
-        if (winner) return liveOrThrow(winner);
+      if (constraint === IDENTITY_PK) {
+        // Lost a same-identity race: the concurrent insert IS this identity.
+        const winner = await findIdentity(db, input.provider, input.subject);
+        if (winner) return liveOrThrow(winner.user);
         throw cause;
       }
       if (constraint === "users_login_idx") continue;
@@ -239,7 +267,8 @@ export async function provisionUser(
  * still keyed by a pre-subject_header value moves onto the stable subject
  * the first time its owner signs in. Until then the legacy value — often a
  * reissuable username — can still claim it, which is why the switch is
- * meant to be on only for the migration window.
+ * meant to be on only for the migration window. Only the same provider's
+ * identities are candidates.
  */
 async function rekeyLegacy(
   db: Db,
@@ -247,52 +276,73 @@ async function rekeyLegacy(
   opts: ProvisionOptions,
 ): Promise<UserRow | undefined> {
   for (const legacy of new Set(input.legacySubjects ?? [])) {
-    // The single-mode sentinel is a marker, not anybody's identity; an
-    // upstream username "builtin" must not walk off with the admin account
-    // (T-627 moves the marker out of this column and makes this redundant).
-    if (legacy === BUILTIN_SUBJECT || legacy === input.subject) continue;
-    const row = await findBySubject(db, legacy);
-    if (!row || row.kind !== "human") continue;
-    liveOrThrow(row);
+    if (legacy === input.subject) continue;
+    const found = await findIdentity(db, input.provider, legacy);
+    if (found?.user.kind !== "human") continue;
+    const row = liveOrThrow(found.user);
     await opts.beforeRekey?.();
-    let updated: UserRow[];
+    let updated: { userId: number }[];
     try {
       updated = await db
-        .update(users)
-        .set({ oidcSubject: input.subject })
-        .where(and(eq(users.id, row.id), eq(users.oidcSubject, legacy)))
-        .returning();
+        .update(userIdentities)
+        .set({ subject: input.subject, upstreamName: input.upstreamName })
+        .where(
+          and(
+            eq(userIdentities.provider, input.provider),
+            eq(userIdentities.subject, legacy),
+            eq(userIdentities.userId, row.id),
+          ),
+        )
+        .returning({ userId: userIdentities.userId });
     } catch (cause) {
-      if (uniqueViolation(cause) !== "users_oidc_subject_idx") throw cause;
+      if (uniqueViolation(cause) !== IDENTITY_PK) throw cause;
       // A concurrent request of this identity re-keyed or created first.
-      const winner = await findBySubject(db, input.subject);
-      if (winner) return liveOrThrow(winner);
+      const winner = await findIdentity(db, input.provider, input.subject);
+      if (winner) return liveOrThrow(winner.user);
       throw cause;
     }
-    const done = updated[0];
-    if (done) {
+    if (updated.length > 0) {
       console.log(
-        `provision: re-keyed account "${done.login}" (id ${done.id}) from its legacy subject`,
+        `provision: re-keyed account "${row.login}" (id ${row.id}) from its legacy subject`,
       );
-      return done;
+      return row;
     }
     // Zero rows: the legacy subject moved under us, most likely onto this
     // very identity by a concurrent login.
-    const winner = await findBySubject(db, input.subject);
-    if (winner) return liveOrThrow(winner);
+    const winner = await findIdentity(db, input.provider, input.subject);
+    if (winner) return liveOrThrow(winner.user);
   }
   return undefined;
 }
 
-async function findBySubject(
+/** The constraint concurrent writes of one identity arbitrate on. */
+export const IDENTITY_PK = "user_identities_pk";
+
+/** One statement: forward mode makes it on every request. */
+async function findIdentity(
   db: Db,
+  provider: string,
+  subject: string,
+): Promise<{ user: UserRow; upstreamName: string | null } | undefined> {
+  const rows = await db
+    .select({ user: users, upstreamName: userIdentities.upstreamName })
+    .from(userIdentities)
+    .innerJoin(users, eq(userIdentities.userId, users.id))
+    .where(
+      and(
+        eq(userIdentities.provider, provider),
+        eq(userIdentities.subject, subject),
+      ),
+    );
+  return rows[0];
+}
+
+export async function findUserByIdentity(
+  db: Db,
+  provider: string,
   subject: string,
 ): Promise<UserRow | undefined> {
-  const rows = await db
-    .select()
-    .from(users)
-    .where(eq(users.oidcSubject, subject));
-  return rows[0];
+  return (await findIdentity(db, provider, subject))?.user;
 }
 
 function liveOrThrow(row: UserRow): UserRow {

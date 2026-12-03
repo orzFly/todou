@@ -94,6 +94,31 @@ export class CrossOriginRequestError extends DomainError {
   }
 }
 
+/**
+ * Linking or unlinking a sign-in from a token: a leaked PAT that could link
+ * its holder's IdP identity would turn into a full browser session.
+ */
+export class SessionRequiredError extends DomainError {
+  constructor() {
+    super(
+      403,
+      "session_required",
+      "linking or unlinking a sign-in needs a browser session; a token cannot do it",
+    );
+  }
+}
+
+/** Unlinking would leave the account no way to sign in. */
+export class LastSignInError extends DomainError {
+  constructor() {
+    super(
+      409,
+      "last_sign_in",
+      "this is the account's last sign-in on a provider this server is configured for",
+    );
+  }
+}
+
 export class NotFoundError extends DomainError {
   constructor(message = "not found") {
     super(404, "not_found", message);

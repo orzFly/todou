@@ -32,9 +32,8 @@ export function crossOriginGuard(config: Config) {
 
     const site = c.req.header("sec-fetch-site");
     if (site !== undefined) {
-      // "none" is a user-initiated request with no initiating page at all.
-      if (site === "same-origin" || site === "none") return next();
-      throw new CrossOriginRequestError();
+      if (fetchSiteRefused(site)) throw new CrossOriginRequestError();
+      return next();
     }
     const origin = c.req.header("origin");
     if (origin === undefined) return next();
@@ -43,6 +42,15 @@ export function crossOriginGuard(config: Config) {
     }
     return next();
   });
+}
+
+/**
+ * The browser's own verdict that another site started this request. Absent
+ * says nothing either way; "none" is a user-initiated request with no
+ * initiating page at all.
+ */
+export function fetchSiteRefused(site: string | undefined): boolean {
+  return site !== undefined && site !== "same-origin" && site !== "none";
 }
 
 /** "" for an opaque origin ("null") or anything unparseable: never a match. */

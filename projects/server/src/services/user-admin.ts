@@ -1,104 +1,214 @@
-import { eq } from "drizzle-orm";
-import { BUILTIN_SUBJECT } from "../bootstrap.ts";
+import { and, asc, eq, inArray, or } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
+import { PROVIDER_ID_PATTERN } from "../config.ts";
 import type { Db } from "../db/driver.ts";
-import { users } from "../db/system-schema.ts";
+import { userIdentities, users } from "../db/system-schema.ts";
+import {
+  type IdentityRow,
+  LEGACY_PROVIDER,
+  listIdentities,
+} from "./identities.ts";
 
 type UserRow = typeof users.$inferSelect;
 
 /**
  * Offline account administration behind `todou-server user …` — the explicit
  * replacement for the login-adoption path provisioning no longer has (T-86).
- * Runs on the deployer's shell against the system database; there is no HTTP
- * surface, which is the point: migrating history onto an IdP identity is a
- * deliberate operator act, not something an asserted username can trigger.
+ * Runs on the deployer's shell against the system database. Moving history
+ * onto an IdP identity is a deliberate operator act, never something an
+ * asserted username can trigger; an admin-only HTTP surface over these same
+ * functions is T-909's.
  */
 
 export class UserAdminError extends Error {}
 
-export function listUsers(db: Db): Promise<UserRow[]> {
-  return db.select().from(users).orderBy(users.id);
+export type UserWithIdentities = UserRow & {
+  identities: { provider: string; subject: string }[];
+};
+
+/** By id; each account's identities by provider. */
+export async function listUsers(db: Db): Promise<UserWithIdentities[]> {
+  const rows = await db.select().from(users).orderBy(asc(users.id));
+  const identities = await db
+    .select({
+      userId: userIdentities.userId,
+      provider: userIdentities.provider,
+      subject: userIdentities.subject,
+    })
+    .from(userIdentities)
+    .orderBy(asc(userIdentities.provider));
+  const byUser = new Map<number, UserWithIdentities["identities"]>();
+  for (const { userId, provider, subject } of identities) {
+    const list = byUser.get(userId) ?? [];
+    list.push({ provider, subject });
+    byUser.set(userId, list);
+  }
+  return rows.map((row) => ({ ...row, identities: byUser.get(row.id) ?? [] }));
 }
 
-export type BindSubjectInput = {
+/**
+ * A provider an identity may be filed under: a configured id's shape, or
+ * single / forward. `legacy` only holds what the upgrade could not attribute,
+ * so binding into it is refused unless the caller is moving out of it.
+ */
+export function assertProviderId(
+  id: string,
+  opts?: { allowLegacy?: boolean },
+): void {
+  if (id === LEGACY_PROVIDER) {
+    if (opts?.allowLegacy) return;
+    throw new UserAdminError(
+      '"legacy" only holds sign-ins from before the upgrade; bind to a real provider',
+    );
+  }
+  if (id === "single" || id === "forward" || PROVIDER_ID_PATTERN.test(id)) {
+    return;
+  }
+  throw new UserAdminError(
+    `"${id}" is not a provider id (lowercase letters, digits and "-", starting with a letter)`,
+  );
+}
+
+export type BindIdentityInput = {
   login: string;
-  /** New subject value; mutually exclusive with `clear`. */
-  subject?: string;
-  clear?: boolean;
-  /** Overwrite an existing binding / move the value off its current holder. */
+  provider: string;
+  subject: string;
+  /** Replace the account's existing identity under the provider, or move
+   *  the identity off the account holding it. */
   force?: boolean;
 };
 
-export type BindSubjectResult = {
+export type BindIdentityResult = {
   user: UserRow;
-  /** The account the subject was moved off, when --force displaced one. */
+  identity: IdentityRow;
+  /** The account the identity was moved off, when --force displaced one. */
   displaced?: UserRow;
 };
 
-export async function bindSubject(
+export async function bindIdentity(
   db: Db,
-  input: BindSubjectInput,
-): Promise<BindSubjectResult> {
+  input: BindIdentityInput,
+): Promise<BindIdentityResult> {
+  assertProviderId(input.provider);
   const target = await byLogin(db, input.login);
   if (target.kind !== "human") {
     throw new UserAdminError(
       `"${input.login}" is a machine account — machines authenticate with PATs, a subject binding would never be used`,
     );
   }
-
-  if (input.clear) {
-    const user = await setSubject(db, target.id, null);
-    return { user };
-  }
-
-  const subject = input.subject;
-  if (!subject) {
+  const own = await identityOf(db, target.id, input.provider);
+  if (own?.subject === input.subject) return { user: target, identity: own };
+  if (own && !input.force) {
     throw new UserAdminError(
-      "nothing to do: pass --subject <value> or --clear",
+      `"${target.login}" already has a ${input.provider} sign-in ("${own.subject}") — rerun with --force to replace it`,
     );
   }
-  if (target.oidcSubject === subject) return { user: target };
-  if (isRealBinding(target.oidcSubject) && !input.force) {
+  const held = await db
+    .select({ identity: userIdentities, user: users })
+    .from(userIdentities)
+    .innerJoin(users, eq(userIdentities.userId, users.id))
+    .where(
+      and(
+        eq(userIdentities.provider, input.provider),
+        eq(userIdentities.subject, input.subject),
+      ),
+    );
+  const holder = held[0]?.user;
+  if (holder && !input.force) {
     throw new UserAdminError(
-      `"${input.login}" is already bound to subject "${target.oidcSubject}" — rerun with --force to overwrite`,
+      `${input.provider} subject "${input.subject}" is already bound to "${holder.login}" — rerun with --force to move it`,
     );
   }
 
-  const holderRows = await db
-    .select()
-    .from(users)
-    .where(eq(users.oidcSubject, subject));
-  const holder = holderRows[0];
-  if (holder && holder.id !== target.id) {
-    if (!input.force) {
-      throw new UserAdminError(
-        `subject "${subject}" is already bound to "${holder.login}" — rerun with --force to move it`,
-      );
+  return db.transaction(async (tx) => {
+    // Release before bind: both unique indexes are checked per statement.
+    if (own) {
+      await tx
+        .delete(userIdentities)
+        .where(
+          and(
+            eq(userIdentities.userId, target.id),
+            eq(userIdentities.provider, input.provider),
+          ),
+        );
     }
-    // Release before bind: the unique index is checked per statement.
-    return db.transaction(async (tx) => {
-      const displaced = await setSubject(tx, holder.id, null);
-      const user = await setSubject(tx, target.id, subject);
-      return { user, displaced };
-    });
-  }
+    let identity: IdentityRow | undefined;
+    if (holder) {
+      // Moved rather than re-created, so it keeps what upstream last called
+      // it.
+      [identity] = await tx
+        .update(userIdentities)
+        .set({ userId: target.id })
+        .where(
+          and(
+            eq(userIdentities.provider, input.provider),
+            eq(userIdentities.subject, input.subject),
+          ),
+        )
+        .returning();
+    } else {
+      [identity] = await tx
+        .insert(userIdentities)
+        .values({
+          provider: input.provider,
+          subject: input.subject,
+          userId: target.id,
+        })
+        .returning();
+    }
+    if (!identity) throw new Error("identity write returned no row");
+    return holder
+      ? { user: target, identity, displaced: holder }
+      : { user: target, identity };
+  });
+}
 
-  const user = await setSubject(db, target.id, subject);
-  return { user };
+export type UnbindIdentityResult = {
+  user: UserRow;
+  removed: IdentityRow | null;
+};
+
+/** Not limited to the last sign-in, unlike the self-service unlink: this is
+ *  the operator's repair tool. */
+export async function unbindIdentity(
+  db: Db,
+  input: { login: string; provider: string },
+): Promise<UnbindIdentityResult> {
+  const user = await byLogin(db, input.login);
+  const removed = await db
+    .delete(userIdentities)
+    .where(
+      and(
+        eq(userIdentities.userId, user.id),
+        eq(userIdentities.provider, input.provider),
+      ),
+    )
+    .returning();
+  return { user, removed: removed[0] ?? null };
 }
 
 export type AdoptInput = {
   /** The account that keeps the history (typically the ex-builtin). */
   into: string;
-  /** The freshly JIT-created shell whose subject (and login) move over. */
+  /** The freshly JIT-created shell whose identities (and login) move over. */
   from: string;
   /** Keep `into`'s current login instead of taking `from`'s. */
   keepLogin?: boolean;
-  /** Overwrite an existing binding on `into`. */
+  /** Replace `into`'s identities under the providers `from` brings. */
   force?: boolean;
 };
 
-export type AdoptResult = { into: UserRow; retired: UserRow };
+export type AdoptResult = {
+  into: UserWithIdentities;
+  retired: UserRow;
+  moved: IdentityRow[];
+};
 
+/**
+ * `into` keeps every identity of its own that `from` does not compete with —
+ * the single-mode sentinel included, so switching back to single mode signs
+ * in this account rather than seeding a new builtin one.
+ */
 export async function adoptUser(
   db: Db,
   input: AdoptInput,
@@ -113,40 +223,117 @@ export async function adoptUser(
       throw new UserAdminError(`"${row.login}" is a machine account`);
     }
   }
-  if (from.oidcSubject === null) {
+  const incoming = await listIdentities(db, from.id);
+  if (incoming.length === 0) {
     throw new UserAdminError(
-      `"${from.login}" has no subject to adopt — it never signed in through oidc/forward`,
+      `"${from.login}" has no sign-in to adopt — it never signed in through oidc/forward`,
     );
   }
-  if (isRealBinding(into.oidcSubject) && !input.force) {
+  const providers = incoming.map((identity) => identity.provider);
+  const replaced = (await listIdentities(db, into.id)).filter((identity) =>
+    providers.includes(identity.provider),
+  );
+  const clash = replaced[0];
+  if (clash && !input.force) {
     throw new UserAdminError(
-      `"${into.login}" is already bound to subject "${into.oidcSubject}" — rerun with --force to overwrite`,
+      `"${into.login}" already has a ${clash.provider} sign-in ("${clash.subject}") — rerun with --force to replace it`,
     );
   }
 
   const marker = `-retired-${from.id}`;
   const retiredLogin = from.login.slice(0, 64 - marker.length) + marker;
 
-  return db.transaction(async (tx) => {
-    // Release the donor's login and subject before the receiver takes them:
-    // both unique indexes are checked per statement.
+  const { retired, moved } = await db.transaction(async (tx) => {
+    // Release the donor's login before the receiver takes it, and the
+    // receiver's competing identities before the donor's arrive: the unique
+    // indexes are checked per statement.
     const retiredRows = await tx
       .update(users)
-      .set({ login: retiredLogin, oidcSubject: null, disabledAt: new Date() })
+      .set({ login: retiredLogin, disabledAt: new Date() })
       .where(eq(users.id, from.id))
       .returning();
-    const intoRows = await tx
-      .update(users)
-      .set({
-        oidcSubject: from.oidcSubject,
-        ...(input.keepLogin ? {} : { login: from.login }),
-      })
-      .where(eq(users.id, into.id))
+    if (replaced.length > 0) {
+      await tx
+        .delete(userIdentities)
+        .where(
+          and(
+            eq(userIdentities.userId, into.id),
+            inArray(userIdentities.provider, providers),
+          ),
+        );
+    }
+    const movedRows = await tx
+      .update(userIdentities)
+      .set({ userId: into.id })
+      .where(eq(userIdentities.userId, from.id))
       .returning();
-    const retired = retiredRows[0];
-    const updated = intoRows[0];
-    if (!retired || !updated) throw new Error("adopt updated no row");
-    return { into: updated, retired };
+    if (!input.keepLogin) {
+      await tx
+        .update(users)
+        .set({ login: from.login })
+        .where(eq(users.id, into.id));
+    }
+    const retiredRow = retiredRows[0];
+    if (!retiredRow) throw new Error("adopt updated no row");
+    return { retired: retiredRow, moved: movedRows };
+  });
+  const after = await byLogin(db, input.keepLogin ? into.login : from.login);
+  const identities = (await listIdentities(db, into.id)).map(
+    ({ provider, subject }) => ({ provider, subject }),
+  );
+  return { into: { ...after, identities }, retired, moved };
+}
+
+export type MoveProviderResult = { moved: number };
+
+/** How many colliding logins a refusal names before it summarises. */
+const COLLISIONS_LISTED = 20;
+
+/**
+ * Re-files every identity under `from` as `to`, all or nothing: a provider
+ * id that changed in the config, legacy sign-ins the upgrade could not
+ * attribute, or a switch between forward and native oidc on one IdP.
+ */
+export async function moveProvider(
+  db: Db,
+  input: { from: string; to: string },
+): Promise<MoveProviderResult> {
+  assertProviderId(input.from, { allowLegacy: true });
+  assertProviderId(input.to);
+  if (input.from === input.to) {
+    throw new UserAdminError("--from and --to name the same provider");
+  }
+  return db.transaction(async (tx) => {
+    const there = alias(userIdentities, "there");
+    const collisions = await tx
+      .selectDistinct({ id: users.id, login: users.login })
+      .from(userIdentities)
+      .innerJoin(users, eq(userIdentities.userId, users.id))
+      .innerJoin(
+        there,
+        and(
+          eq(there.provider, input.to),
+          or(
+            eq(there.subject, userIdentities.subject),
+            eq(there.userId, userIdentities.userId),
+          ),
+        ),
+      )
+      .where(eq(userIdentities.provider, input.from))
+      .orderBy(asc(users.id));
+    if (collisions.length > 0) {
+      const logins = collisions.slice(0, COLLISIONS_LISTED).map((c) => c.login);
+      const more = collisions.length - logins.length;
+      throw new UserAdminError(
+        `moving ${input.from} to ${input.to} would collide for: ${logins.join(", ")}${more > 0 ? ` and ${more} more` : ""}\nnothing was moved`,
+      );
+    }
+    const moved = await tx
+      .update(userIdentities)
+      .set({ provider: input.to })
+      .where(eq(userIdentities.provider, input.from))
+      .returning({ subject: userIdentities.subject });
+    return { moved: moved.length };
   });
 }
 
@@ -202,15 +389,6 @@ export async function setInstanceAdmin(
   });
 }
 
-/**
- * The single-mode sentinel is a marker, not an IdP binding — adopting into
- * the ex-builtin account is THE canonical migration and must not demand the
- * same --force that unlocks overwriting a real binding.
- */
-function isRealBinding(subject: string | null): boolean {
-  return subject !== null && subject !== BUILTIN_SUBJECT;
-}
-
 async function byLogin(db: Db, login: string): Promise<UserRow> {
   const rows = await db.select().from(users).where(eq(users.login, login));
   const row = rows[0];
@@ -218,17 +396,19 @@ async function byLogin(db: Db, login: string): Promise<UserRow> {
   return row;
 }
 
-async function setSubject(
+async function identityOf(
   db: Db,
-  id: number,
-  subject: string | null,
-): Promise<UserRow> {
+  userId: number,
+  provider: string,
+): Promise<IdentityRow | undefined> {
   const rows = await db
-    .update(users)
-    .set({ oidcSubject: subject })
-    .where(eq(users.id, id))
-    .returning();
-  const row = rows[0];
-  if (!row) throw new Error("subject update matched no row");
-  return row;
+    .select()
+    .from(userIdentities)
+    .where(
+      and(
+        eq(userIdentities.userId, userId),
+        eq(userIdentities.provider, provider),
+      ),
+    );
+  return rows[0];
 }

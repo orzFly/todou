@@ -2,11 +2,18 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { provisionUser } from "../src/auth/provision.ts";
+import { type IdentityInput, provisionUser } from "../src/auth/provision.ts";
 import type { Db } from "../src/db/driver.ts";
 import type { DbRouter } from "../src/db/router.ts";
-import { users } from "../src/db/system-schema.ts";
+import { userIdentities, users } from "../src/db/system-schema.ts";
 import { makeRouter } from "./helpers.ts";
+
+const oidcIdentity = (subject: string, login: string): IdentityInput => ({
+  provider: "oidc",
+  subject,
+  upstreamName: login,
+  login,
+});
 
 /**
  * The provisioning retry loop dispatches on the violated constraint's NAME,
@@ -34,15 +41,25 @@ describe.skipIf(!PG_URL)("subject-keyed provisioning on real postgres", () => {
     await router?.close();
   });
 
+  /** `subject` seeds an oidc identity. */
   async function insertUser(
-    values: Partial<typeof users.$inferInsert> & { login: string },
+    values: Partial<typeof users.$inferInsert> & {
+      login: string;
+      subject?: string;
+    },
   ) {
+    const { subject, ...user } = values;
     const rows = await db
       .insert(users)
-      .values({ kind: "human", displayName: values.login, ...values })
+      .values({ kind: "human", displayName: user.login, ...user })
       .returning();
     const row = rows[0];
     if (!row) throw new Error("user insert returned no row");
+    if (subject !== undefined) {
+      await db
+        .insert(userIdentities)
+        .values({ provider: "oidc", subject, userId: row.id });
+    }
     return row;
   }
 
@@ -50,7 +67,7 @@ describe.skipIf(!PG_URL)("subject-keyed provisioning on real postgres", () => {
     const victim = await insertUser({ login: `${tag}-alice` });
     const row = await provisionUser(
       db,
-      { subject: `${tag}-sub-a`, login: `${tag}-alice` },
+      oidcIdentity(`${tag}-sub-a`, `${tag}-alice`),
       { autoCreate: true },
     );
     expect(row.id).not.toBe(victim.id);
@@ -59,11 +76,11 @@ describe.skipIf(!PG_URL)("subject-keyed provisioning on real postgres", () => {
     expect(after[0]).toEqual(victim);
   });
 
-  it("returns the same-subject race winner (subject-index violation, pg driver)", async () => {
+  it("returns the same-subject race winner (identity-key violation, pg driver)", async () => {
     let raced = false;
     const row = await provisionUser(
       db,
-      { subject: `${tag}-race`, login: `${tag}-carol` },
+      oidcIdentity(`${tag}-race`, `${tag}-carol`),
       {
         autoCreate: true,
         beforeAttempt: async () => {
@@ -71,7 +88,7 @@ describe.skipIf(!PG_URL)("subject-keyed provisioning on real postgres", () => {
           raced = true;
           await insertUser({
             login: `${tag}-winner`,
-            oidcSubject: `${tag}-race`,
+            subject: `${tag}-race`,
           });
         },
       },
@@ -85,7 +102,7 @@ describe.skipIf(!PG_URL)("subject-keyed provisioning on real postgres", () => {
     const seq = ["aaaa", "bbbb"];
     const row = await provisionUser(
       db,
-      { subject: `${tag}-sub-b`, login: `${tag}-bob` },
+      oidcIdentity(`${tag}-sub-b`, `${tag}-bob`),
       { autoCreate: true, suffix: () => seq.shift() ?? "zzzz" },
     );
     expect(row.login).toBe(`${tag}-bob-bbbb`);
@@ -134,17 +151,13 @@ describe.skipIf(!PG_URL)("concurrent first logins on real postgres", () => {
     });
     const rows = await Promise.all(
       Array.from({ length: racers }, (_, i) =>
-        provisionUser(
-          db,
-          { subject: `first-${i}`, login: `first${i}` },
-          {
-            autoCreate: true,
-            beforeAttempt: async () => {
-              if (++arrived === racers) release();
-              await gate;
-            },
+        provisionUser(db, oidcIdentity(`first-${i}`, `first${i}`), {
+          autoCreate: true,
+          beforeAttempt: async () => {
+            if (++arrived === racers) release();
+            await gate;
           },
-        ),
+        }),
       ),
     );
     expect(rows.filter((row) => row.isInstanceAdmin)).toHaveLength(1);

@@ -1,7 +1,11 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { BUILTIN_SUBJECT, ensureBuiltinUser } from "../src/bootstrap.ts";
-import { users } from "../src/db/system-schema.ts";
+import {
+  BUILTIN_LOGIN,
+  BUILTIN_SUBJECT,
+  ensureBuiltinUser,
+} from "../src/bootstrap.ts";
+import { userIdentities, users } from "../src/db/system-schema.ts";
 import { addUserWithToken, makeTestApp, type TestApp } from "./helpers.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: test-side response poking
@@ -102,10 +106,16 @@ describe("profile editing", () => {
     await ensureBuiltinUser(t.ctx.router.system());
     const rows = await t.ctx.router
       .system()
+      .select({ userId: userIdentities.userId })
+      .from(userIdentities)
+      .where(eq(userIdentities.subject, BUILTIN_SUBJECT));
+    expect(rows.length).toBe(1);
+    const seeded = await t.ctx.router
+      .system()
       .select({ id: users.id })
       .from(users)
-      .where(eq(users.oidcSubject, BUILTIN_SUBJECT));
-    expect(rows.length).toBe(1);
+      .where(eq(users.login, BUILTIN_LOGIN));
+    expect(seeded).toEqual([]);
   });
 
   it("machine users may rename their display name but not their login", async () => {

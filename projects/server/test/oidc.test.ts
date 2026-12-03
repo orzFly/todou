@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { users } from "../src/db/system-schema.ts";
+import { BUILTIN_LOGIN, ensureBuiltinUser } from "../src/bootstrap.ts";
+import { userIdentities, users } from "../src/db/system-schema.ts";
 import { makeTestApp, type TestApp } from "./helpers.ts";
 import { type StubIssuer, startStubIssuer } from "./stub-issuer.ts";
 
@@ -173,18 +174,25 @@ describe("oidc login flow", () => {
   it("redirects to /login?error=state_mismatch on a tampered state", async () => {
     const res = await completeCallback({ state: "forged-state" });
     expect(res.status).toBe(302);
-    expect(res.headers.get("location")).toBe("/login?error=state_mismatch");
+    expect(res.headers.get("location")).toBe(
+      "/login?error=state_mismatch&provider=oidc&redirect=%2Fprojects",
+    );
   });
 
   it("redirects with state_mismatch when the transient cookie is gone", async () => {
     const res = await completeCallback({ cookie: "unrelated=1" });
-    expect(res.headers.get("location")).toBe("/login?error=state_mismatch");
+    // No cookie, so no resume path; the provider is the callback path's.
+    expect(res.headers.get("location")).toBe(
+      "/login?error=state_mismatch&provider=oidc",
+    );
   });
 
   it("redirects with exchange_failed when the token endpoint breaks", async () => {
     idp.failTokenEndpoint = true;
     const res = await completeCallback();
-    expect(res.headers.get("location")).toBe("/login?error=exchange_failed");
+    expect(res.headers.get("location")).toBe(
+      "/login?error=exchange_failed&provider=oidc&redirect=%2Fprojects",
+    );
   });
 
   it("redirects with claim_missing when no usable login claim exists", async () => {
@@ -192,14 +200,18 @@ describe("oidc login flow", () => {
     idp.idTokenClaims = {};
     idp.userinfoClaims = {};
     const res = await completeCallback();
-    expect(res.headers.get("location")).toBe("/login?error=claim_missing");
+    expect(res.headers.get("location")).toBe(
+      "/login?error=claim_missing&provider=oidc&redirect=%2Fprojects",
+    );
   });
 
   it("redirects with claim_missing for a blank login value", async () => {
     idp.subject = "blank-sub";
     idp.idTokenClaims = { preferred_username: "  " };
     const res = await completeCallback();
-    expect(res.headers.get("location")).toBe("/login?error=claim_missing");
+    expect(res.headers.get("location")).toBe(
+      "/login?error=claim_missing&provider=oidc&redirect=%2Fprojects",
+    );
   });
 
   it("sanitises the resume redirect to same-site paths", async () => {
@@ -365,7 +377,9 @@ describe("oidc login after logout", () => {
   it("keeps the marker through a login that fails at the callback", async () => {
     const { jar } = await logOut();
     const failed = await completeCallback({ jar, state: "tampered" });
-    expect(failed.headers.get("location")).toBe("/login?error=state_mismatch");
+    expect(failed.headers.get("location")).toBe(
+      "/login?error=state_mismatch&provider=oidc&redirect=%2Fprojects",
+    );
     expect(setCookieFor(failed, "todou_oidc_reauth")).toBeUndefined();
   });
 });
@@ -401,7 +415,7 @@ describe("oidc provisioning denials", () => {
       // The subject rides along: it is what an admin needs for
       // `todou-server user bind-subject`.
       expect(res.headers.get("location")).toBe(
-        "/login?error=provision_denied&subject=denied-sub",
+        "/login?error=provision_denied&provider=oidc&subject=denied-sub",
       );
     } finally {
       await strict.cleanup();
@@ -468,8 +482,8 @@ describe("oidc admission settings", () => {
     return gated.ctx.router
       .system()
       .select()
-      .from(users)
-      .where(eq(users.oidcSubject, subject));
+      .from(userIdentities)
+      .where(eq(userIdentities.subject, subject));
   }
 
   it("admits the first sign-in that passes and makes it instance admin", async () => {
@@ -501,7 +515,9 @@ describe("oidc admission settings", () => {
         ...override,
       };
       const res = await gatedCallback();
-      expect(res.headers.get("location")).toBe("/login?error=admission_denied");
+      expect(res.headers.get("location")).toBe(
+        "/login?error=admission_denied&provider=oidc",
+      );
       expect(sessionCookieOf(res)).toBe("");
       expect(await subjectRows("stranger-sub")).toHaveLength(0);
     },
@@ -530,7 +546,7 @@ describe("oidc admission settings", () => {
     idp.idTokenClaims = { ...idp.idTokenClaims, groups: ["alumni"] };
     const second = await gatedCallback();
     expect(second.headers.get("location")).toBe(
-      "/login?error=admission_denied",
+      "/login?error=admission_denied&provider=oidc",
     );
 
     // A login gate only: the session already issued lives on until the
@@ -584,7 +600,7 @@ describe("oidc internal endpoint overrides", () => {
     try {
       const { callback } = await loginThrough(t);
       expect(callback.headers.get("location")).toBe(
-        "/login?error=exchange_failed",
+        "/login?error=exchange_failed&provider=oidc&redirect=%2Fprojects",
       );
     } finally {
       await t.cleanup();
@@ -644,7 +660,7 @@ describe("oidc internal endpoint overrides", () => {
     try {
       const { callback } = await loginThrough(withoutOverride);
       expect(callback.headers.get("location")).toBe(
-        "/login?error=claim_missing",
+        "/login?error=claim_missing&provider=oidc&redirect=%2Fprojects",
       );
     } finally {
       await withoutOverride.cleanup();
@@ -718,7 +734,7 @@ describe("oidc client authentication method", () => {
     try {
       const { callback } = await loginThrough(t);
       expect(callback.headers.get("location")).toBe(
-        "/login?error=exchange_failed",
+        "/login?error=exchange_failed&provider=oidc&redirect=%2Fprojects",
       );
     } finally {
       await t.cleanup();
@@ -800,14 +816,17 @@ describe("oidc login mapping", () => {
     return json(me);
   }
 
-  async function seed(login: string, oidcSubject: string) {
-    const rows = await t.ctx.router
-      .system()
+  async function seed(login: string, subject: string) {
+    const db = t.ctx.router.system();
+    const rows = await db
       .insert(users)
-      .values({ kind: "human", login, displayName: login, oidcSubject })
+      .values({ kind: "human", login, displayName: login })
       .returning();
     const row = rows[0];
     if (!row) throw new Error("insert returned no row");
+    await db
+      .insert(userIdentities)
+      .values({ provider: "oidc", subject, userId: row.id });
     return row;
   }
 
@@ -830,5 +849,31 @@ describe("oidc login mapping", () => {
     const body = await loginAs("s-4242", { preferred_username: "4242" });
     expect(body.id).toBe(old.id);
     expect(body.login).toBe("4242");
+  });
+});
+
+describe("the single-mode sentinel is nobody's identity (T-627)", () => {
+  it("an IdP subject of builtin gets an account of its own", async () => {
+    const db = t.ctx.router.system();
+    await ensureBuiltinUser(db);
+    const rows = await db
+      .select()
+      .from(users)
+      .where(eq(users.login, BUILTIN_LOGIN));
+    const builtin = rows[0] as typeof users.$inferSelect;
+
+    idp.subject = "builtin";
+    idp.idTokenClaims = { preferred_username: "builtin" };
+    const res = await completeCallback();
+    expect(res.status).toBe(302);
+    const me = await t.app.request("/api/me", {
+      headers: { cookie: sessionCookieOf(res) },
+    });
+    expect(me.status).toBe(200);
+    const body = await json(me);
+    expect(body.id).not.toBe(builtin.id);
+    expect(body.is_instance_admin).toBe(false);
+    const after = await db.select().from(users).where(eq(users.id, builtin.id));
+    expect(after[0]).toEqual(builtin);
   });
 });
