@@ -61,7 +61,7 @@ import {
   idsToCsv,
   toggleId,
 } from "@/api/issues.ts";
-import { LabelChip } from "@/components/issue/label-chip.tsx";
+import { LabelPicker } from "@/components/issue/label-picker.tsx";
 import { ProjectCommands } from "@/components/issue/project-commands.tsx";
 import { StatusPill } from "@/components/issue/status-pill.tsx";
 import { ToolbarToggle } from "@/components/shared/toolbar-toggle.tsx";
@@ -137,6 +137,10 @@ export function FilterBarParts({
   const { sort, order } = effectiveSort(search);
   const sortKey = `${sort}-${order}`;
   const grouped = effectiveGroup(search) === "status";
+  const labelsValue = pickedValue(
+    selectedLabels,
+    (id) => labels.find((l) => l.id === id)?.name,
+  );
 
   return (
     <>
@@ -190,35 +194,35 @@ export function FilterBarParts({
         ))}
       </ToolbarMenu>
 
-      <ToolbarMenu
-        icon={<TagIcon />}
-        label="Labels"
-        value={pickedValue(
-          selectedLabels,
-          (id) => labels.find((l) => l.id === id)?.name,
-        )}
-        active={selectedLabels.length > 0}
+      {/* Not check items like Status: a project's labels grow with its cards,
+          and orz gives a set that grows a FilterMenu with a box to filter it
+          (Overlays, "Ticks and picks"). The same picker as Edit labels (T-744). */}
+      <LabelPicker
+        allLabels={labels}
+        selected={labels.filter((l) => selectedLabels.includes(l.id))}
+        onToggle={(l) =>
+          onChange({
+            ...search,
+            label: idsToCsv(toggleId(selectedLabels, l.id)),
+          })
+        }
         priority={3}
-      >
-        {labels.length === 0 && (
-          <DropdownMenuItem disabled>None defined</DropdownMenuItem>
-        )}
-        {labels.map((l) => (
-          <DropdownMenuCheckboxItem
-            key={l.id}
-            checked={selectedLabels.includes(l.id)}
-            onSelect={(event) => event.preventDefault()}
-            onCheckedChange={() =>
-              onChange({
-                ...search,
-                label: idsToCsv(toggleId(selectedLabels, l.id)),
-              })
-            }
-          >
-            <LabelChip label={l} />
-          </DropdownMenuCheckboxItem>
-        ))}
-      </ToolbarMenu>
+        toolbarActive={selectedLabels.length > 0}
+        toolbarLabel={
+          <span className="flex items-center gap-1.5">
+            <TagIcon />
+            Labels
+          </span>
+        }
+        toolbarValue={labelsValue}
+        trigger={
+          <ToolbarMenuButton
+            icon={<TagIcon />}
+            label="Labels"
+            value={labelsValue}
+          />
+        }
+      />
 
       <UserPicker
         users={members.map((m) => m.user)}

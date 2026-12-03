@@ -142,7 +142,8 @@ describe("a picker menu's width (T-750)", () => {
     expectPicker(await openMenu("Notifications: Notifying"), orz);
   });
 
-  it("is the list bar's Status, Labels and Sort menus'", async () => {
+  // Labels is a FilterMenu there (T-744), so it needs no check here.
+  it("is the list bar's Status and Sort menus'", async () => {
     const orz = orzPicker();
     renderWithClient(
       <FilterBar
@@ -158,7 +159,7 @@ describe("a picker menu's width (T-750)", () => {
         onChange={vi.fn()}
       />,
     );
-    for (const name of ["Status", "Labels", "Sort Recently updated"]) {
+    for (const name of ["Status", "Sort Recently updated"]) {
       const menu = await openMenu(name);
       expectPicker(menu, orz);
       fireEvent.keyDown(menu, { key: "Escape" });

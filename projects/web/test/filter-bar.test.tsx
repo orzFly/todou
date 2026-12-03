@@ -172,13 +172,28 @@ describe("the Status and Labels filters (T-797)", () => {
     expect(screen.getByRole("button", { name: "Status 2" })).toBeTruthy();
   });
 
-  it("filters by label", async () => {
+  it("filters by label from the picker Edit labels opens (T-744)", () => {
     const { onChange } = renderBar({});
-    const menu = await openMenu("Labels");
-    fireEvent.click(
-      within(menu).getByRole("menuitemcheckbox", { name: "kind: bug" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Labels" }));
+    // orz hands a project's labels to a multiple FilterMenu, with a box to
+    // filter them, not to a DropdownMenu of check items.
+    expect(
+      screen.getByRole("combobox", { name: "Filter labels" }),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("option", { name: "kind: bug" }));
     expect(onChange).toHaveBeenCalledWith({ label: "7" });
+    // Several are picked in a row, so a pick leaves it open.
+    expect(screen.getByRole("listbox")).toBeTruthy();
+  });
+
+  it("ticks the labels already filtered by", () => {
+    renderBar({ label: "7" });
+    fireEvent.click(screen.getByRole("button", { name: "Labels kind:bug" }));
+    expect(
+      screen
+        .getByRole("option", { name: "kind: bug" })
+        .getAttribute("aria-checked"),
+    ).toBe("true");
   });
 });
 
