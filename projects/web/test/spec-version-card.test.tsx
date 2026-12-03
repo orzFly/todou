@@ -265,9 +265,9 @@ describe("SpecVersionCard", () => {
     expect(card?.classList).toContain("max-w-xl");
   });
 
-  // Same stand-in, for two columns the header and the rows share: a badge
+  // Same stand-in, for two columns the header and the rows share: a mark
   // centred under the chevron, the numbers ending where the total does.
-  it("lines the badges up under the chevron and the numbers under the total", async () => {
+  it("lines the marks up under the chevron and the numbers under the total", async () => {
     stubFetch();
     const view = renderWithProviders(
       <SpecVersionCard slug="p" issueNumber={1} payload={PAYLOAD} />,
@@ -288,6 +288,12 @@ describe("SpecVersionCard", () => {
     expect(badgeSlot?.classList).toContain("w-6");
     expect(badgeSlot?.classList).toContain("touch:mx-hit-sm");
     expect(badgeSlot?.textContent).toBe("M");
+    // orz's mark, as the spec page's file tree draws it (T-910).
+    expect(
+      badgeSlot
+        ?.querySelector("[data-slot=file-status-mark]")
+        ?.getAttribute("data-status"),
+    ).toBe("modified");
 
     const diffSlot = view.getByRole("link", {
       name: "diff v1 to v2",
@@ -298,6 +304,27 @@ describe("SpecVersionCard", () => {
     expect(diffSlot?.classList).toContain("w-9");
     expect(header.classList).toContain("gap-2");
     expect(barSlot?.parentElement?.classList).toContain("gap-2");
+  });
+
+  // The mark is hidden from a screen reader; the row says the status in
+  // orz FileTree's words (T-910).
+  it("says each row's change in words", async () => {
+    stubFetch();
+    const view = renderWithProviders(
+      <SpecVersionCard slug="p" issueNumber={1} payload={PAYLOAD} />,
+    );
+    await waitFor(() => expect(view.getByText("+2")).toBeTruthy());
+    const said = (name: string) =>
+      view.getByText(name).closest("li")?.querySelector(".sr-only")
+        ?.textContent;
+    expect(said("new.md")).toBe(", Added");
+    expect(said("design.md")).toBe(", Modified");
+    expect(said("gone.md")).toBe(", Deleted");
+    for (const mark of view.container.querySelectorAll(
+      "[data-slot=file-status-mark]",
+    )) {
+      expect(mark.getAttribute("aria-hidden")).toBe("true");
+    }
   });
 
   it("collapses to the header line and back", async () => {
@@ -320,6 +347,11 @@ describe("SpecVersionCard", () => {
     );
     const cta = await view.findByTestId("spec-review-cta");
     expect(cta.textContent).toContain("Awaiting your review");
+    // orz's warning card tints the footer; nothing is painted by hand (T-910).
+    expect(cta.getAttribute("data-slot")).toBe("card-footer");
+    expect(cta.closest("[data-slot=card]")?.getAttribute("data-intent")).toBe(
+      "warning",
+    );
     // Title and button only — no subline (T-103).
     expect(cta.textContent).not.toContain("unresolved comment");
     expect(cta.textContent).not.toContain("latest version");
@@ -427,6 +459,13 @@ describe("SpecVersionCard", () => {
       // after the spec overview — once it lands, an absent CTA is absent.
       await waitFor(() => expect(view.getByText("+2")).toBeTruthy());
       expect(view.queryByTestId("spec-review-cta"), name).toBeNull();
+      expect(
+        view
+          .getByText("Spec v2")
+          .closest("[data-slot=card]")
+          ?.hasAttribute("data-intent"),
+        name,
+      ).toBe(false);
       view.unmount();
     }
   });
@@ -475,7 +514,10 @@ describe("SpecVersionCard", () => {
     const line = row.closest("li");
     expect(line?.textContent).toContain("old.md");
     expect(line?.textContent).toContain("docs/new.md");
-    expect(view.container.textContent).not.toContain("D");
+    const marks = [
+      ...view.container.querySelectorAll("[data-slot=file-status-mark]"),
+    ].map((mark) => mark.getAttribute("data-status"));
+    expect(marks).toEqual(["renamed"]);
     expect(
       view.getByRole("link", { name: "docs/new.md" }).getAttribute("href"),
     ).toBe("/projects/p/issues/1/spec?file=docs%2Fnew.md&v=2");

@@ -1,8 +1,8 @@
 import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
-import { Card, CardHeader } from "@orz/ui/components/card";
+import { Card, CardFooter, CardHeader } from "@orz/ui/components/card";
+import { FileStatusMark } from "@orz/ui/components/file-tree";
 import { List, ListItem } from "@orz/ui/components/list";
-import { Pane } from "@orz/ui/components/pane";
 import { Timestamp } from "@orz/ui/components/timestamp";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -25,26 +25,21 @@ import { useReturnLinkState } from "@/components/shared/return-context.tsx";
 import { UserChip } from "@/components/shared/user-chip.tsx";
 import { diffstatCells, type SpecFileStat } from "@/lib/spec-version-stats.ts";
 
-const CHANGE_BADGE: Record<
+// Each change as the spec page's file tree marks it (T-910). The mark is
+// hidden from a screen reader, so the row says the status in words, in orz
+// FileTree's own.
+const CHANGE_MARK: Record<
   SpecFileStat["change"],
-  { glyph: string; className: string }
+  { status: "added" | "modified" | "deleted" | "renamed"; label: string }
 > = {
-  added: { glyph: "A", className: "diff-addition-badge" },
-  modified: {
-    glyph: "M",
-    className:
-      "bg-warning/20 text-[color-mix(in_oklab,var(--warning),var(--foreground)_65%)]",
-  },
-  removed: { glyph: "D", className: "diff-deletion-badge" },
-  renamed: {
-    glyph: "R",
-    className:
-      "bg-primary/15 text-[color-mix(in_oklab,var(--primary),var(--foreground)_65%)]",
-  },
+  added: { status: "added", label: "Added" },
+  modified: { status: "modified", label: "Modified" },
+  removed: { status: "deleted", label: "Deleted" },
+  renamed: { status: "renamed", label: "Renamed" },
 };
 
-// The badge's slot is the header chevron's footprint: its icon-sm width, and
-// on touch the room orz sets beside that button, so the badge centres under it.
+// The mark's slot is the header chevron's footprint: its icon-sm width, and
+// on touch the room orz sets beside that button, so the mark centres under it.
 const BADGE_SLOT = "inline-flex w-6 shrink-0 justify-center touch:mx-hit-sm";
 // As wide as DiffstatBar (five 6px cells 1.5px apart): ↔ stands in it so the
 // header's total ends where each row's numbers do.
@@ -137,8 +132,12 @@ function SpecVersionCardBody({
     // The same orz Card a comment is, so the indent and the narrower width
     // are what mark it as its push's attachment rather than another comment
     // (T-887). The indent is where the event's actor starts: the row's pl-1
-    // and 14px icon, then gap-2 from sm up, and below sm a 13px space.
-    <Card className="mt-1 mb-2 ml-6.5 max-w-xl gap-0 py-0 max-sm:ml-5.5">
+    // and 14px icon, then gap-2 from sm up, and below sm a 13px space. A
+    // version waiting on the reader's review is orz's warning card (T-910).
+    <Card
+      intent={awaitingReview ? "warning" : undefined}
+      className="mt-1 mb-2 ml-6.5 max-w-xl gap-0 py-0 max-sm:ml-5.5"
+    >
       <CardHeader
         className={cn(
           "flex-nowrap gap-2 px-2 py-1 text-ui",
@@ -222,7 +221,7 @@ function SpecVersionCardBody({
           <ul>
             {rows.map((row) => {
               const stat = byPath.get(row.path);
-              const badge = CHANGE_BADGE[row.change];
+              const mark = CHANGE_MARK[row.change];
               const removed = row.change === "removed";
               // A deleted file has nothing to open at vN; both its name and
               // numbers lead to the diff. v1 has no diff side at all.
@@ -237,14 +236,7 @@ function SpecVersionCardBody({
                 <ListItem asChild key={row.path}>
                   <li className="flex items-center gap-2 px-2 py-1 text-ui-sm hover:bg-muted/40">
                     <span className={BADGE_SLOT}>
-                      <span
-                        className={cn(
-                          "inline-flex size-4 items-center justify-center rounded font-bold text-ui-xs",
-                          badge.className,
-                        )}
-                      >
-                        {badge.glyph}
-                      </span>
+                      <FileStatusMark status={mark.status} />
                     </span>
                     {row.from !== undefined && (
                       <>
@@ -279,6 +271,7 @@ function SpecVersionCardBody({
                         {row.path}
                       </span>
                     )}
+                    <span className="sr-only">, {mark.label}</span>
                     <span className="ml-auto shrink-0">
                       {stat &&
                         (diffSearch ? (
@@ -356,9 +349,10 @@ function SpecVersionCardBody({
 
 /**
  * The review prompt under the newest still-unreviewed version (T-103) —
- * modelled on GitHub's merge box: a tinted footer that outlives the file
- * list's collapse, because the ask is the point of the card. Older
- * versions and settled verdicts never grow one.
+ * modelled on GitHub's merge box: a footer that outlives the file list's
+ * collapse, because the ask is the point of the card. The card's warning
+ * intent tints it (T-910). Older versions and settled verdicts never grow
+ * one.
  */
 function ReviewCallToAction({
   params,
@@ -369,17 +363,11 @@ function ReviewCallToAction({
 }) {
   const returnState = useReturnLinkState();
   return (
-    <Pane
-      purpose="toolbar"
-      edge="top"
-      // Badge's warning tokens, so the ask reads as the same state the
-      // sidebar's "awaiting review" badge names.
-      className="flex flex-wrap items-center gap-x-3 gap-y-2 border-warning/35 bg-warning/10 px-2.5 py-2 dark:bg-warning/20"
+    <CardFooter
+      className="flex-wrap gap-x-3 gap-y-2 px-2.5 py-2"
       data-testid="spec-review-cta"
     >
-      <p className="min-w-0 flex-1 font-medium text-ui text-[color-mix(in_oklab,var(--warning),var(--foreground)_65%)]">
-        Awaiting your review
-      </p>
+      <p className="min-w-0 flex-1 font-medium text-ui">Awaiting your review</p>
       <Button asChild>
         <Link
           to="/projects/$slug/issues/$number/spec"
@@ -391,7 +379,7 @@ function ReviewCallToAction({
           Read &amp; review →
         </Link>
       </Button>
-    </Pane>
+    </CardFooter>
   );
 }
 

@@ -3,7 +3,7 @@ import { browserColorTools, colorsEqual } from "./diff-colors-color.mjs";
 
 // Fixed design recipes over the palette's own diff tokens (diff-colors-theme).
 // Only roles whose colour todou's styles.css still produces are measured: the
-// prose decorations of the spec review and the statistics' bars and badges.
+// prose decorations of the spec review and the statistics' bars.
 export async function installRoles(page, config, base) {
   if (!base?.addition || !base?.deletion)
     throw new Error(`fixture: no diff tokens for ${config.theme}`);
@@ -16,12 +16,6 @@ export async function installRoles(page, config, base) {
       const all = (selector, root = document) => [
         ...root.querySelectorAll(selector),
       ];
-      // Innermost only: a badge stands in an uncoloured slot whose text is
-      // the same glyph.
-      const exact = (root, text, tag = "span") =>
-        all(tag, root).filter(
-          (e) => !e.firstElementChild && e.textContent.trim() === text,
-        );
       const roles = [];
       const add = (id, elements, properties, contrast = false) =>
         roles.push({
@@ -34,7 +28,6 @@ export async function installRoles(page, config, base) {
       const D = base.deletion;
       const mix = (color, percentage, other = "transparent") =>
         `color-mix(in oklab, ${color} ${percentage}%, ${other})`;
-      const text = (color) => mix("var(--foreground)", 75, color);
       const bg = (color, percentage) => ({
         "background-color": mix(color, percentage),
       });
@@ -119,7 +112,7 @@ export async function installRoles(page, config, base) {
           "border-left-color": mix("var(--color-amber-500)", 60, A),
         });
       }
-      const statScope = (prefix, root, { badges = false } = {}) => {
+      const statScope = (prefix, root) => {
         const cells = { plus: [], minus: [] };
         for (const bar of root
           ? all("span[aria-hidden]", root).filter(
@@ -141,17 +134,6 @@ export async function installRoles(page, config, base) {
         }
         add(`${prefix}-cell-plus`, cells.plus, { "background-color": A });
         add(`${prefix}-cell-minus`, cells.minus, { "background-color": D });
-        if (badges)
-          for (const glyph of ["A", "D"])
-            add(
-              `${prefix}-badge-${glyph}`,
-              root ? exact(root, glyph) : [],
-              {
-                color: text(glyph === "A" ? A : D),
-                ...bg(glyph === "A" ? A : D, 15),
-              },
-              true,
-            );
       };
       if (surface === "issue") {
         statScope(
@@ -164,7 +146,7 @@ export async function installRoles(page, config, base) {
             !e.closest('[data-testid="spec-entry"]'),
         );
         const card = title?.parentElement?.parentElement;
-        statScope("timeline", card?.querySelector("ul"), { badges: true });
+        statScope("timeline", card?.querySelector("ul"));
       }
       window.__diffRoles = roles;
       return roles.map(({ id, elements, properties }) => ({

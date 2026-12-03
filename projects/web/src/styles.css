@@ -90,20 +90,8 @@ diffs-container > [slot^="annotation-"] {
 }
 
 @layer components {
-  /* Diff statistics share the code palette; foreground keeps small text legible.
-     Review verdicts, moved/modified badges and neutral cells are separate roles. */
-  .diff-addition-badge {
-    color: color-mix(in oklab, var(--foreground) 75%, var(--diff-addition));
-  }
-  .diff-deletion-badge {
-    color: color-mix(in oklab, var(--foreground) 75%, var(--diff-deletion));
-  }
-  .diff-addition-badge {
-    background-color: color-mix(in oklab, var(--diff-addition) 15%, transparent);
-  }
-  .diff-deletion-badge {
-    background-color: color-mix(in oklab, var(--diff-deletion) 15%, transparent);
-  }
+  /* Diff statistics share the code palette. Review verdicts and neutral cells
+     are separate roles. */
   .diff-addition-cell {
     background-color: var(--diff-addition);
   }

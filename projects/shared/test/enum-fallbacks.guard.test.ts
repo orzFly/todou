@@ -172,7 +172,7 @@ const DECLARED: Readonly<Record<string, string>> = {
     "Closed client grouping state: AssigneeSide is locally assigned added/removed from recognized assigned/unassigned events; side and end.last index local sets/arrays.",
   "projects/web/src/components/timeline/group-events.ts :: read touched[side] #1":
     "Closed client grouping state: AssigneeSide is locally assigned added/removed from recognized assigned/unassigned events; side and end.last index local sets/arrays.",
-  "projects/web/src/components/timeline/spec-version-card.tsx :: read CHANGE_BADGE[row.change] #1":
+  "projects/web/src/components/timeline/spec-version-card.tsx :: read CHANGE_MARK[row.change] #1":
     "Closed display rows: specVersionStatsQuery calls computeVersionStats, which constructs added/modified/removed/renamed literals from payload paths and snapshot comparisons. Before stats arrive, SpecVersionCardBody constructs added/modified/removed fallback rows from safeParsed SpecPushedPayload; neither path copies a wire change discriminator.",
   "projects/web/src/lib/harness.ts :: read HARNESS_META[agent as HarnessId] #1":
     "Matching own-key conditional: harnessMeta returns Object.hasOwn(HARNESS_META, agent) ? HARNESS_META[agent as HarnessId] : undefined. The casted key refers to the checked agent; unknown or inherited keys take the undefined branch.",
