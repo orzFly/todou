@@ -1,12 +1,23 @@
 import { cn } from "@orz/ui";
 import { Badge } from "@orz/ui/components/badge";
-import { Button } from "@orz/ui/components/button";
 import { formatTimestamp } from "@orz/ui/components/timestamp";
+import {
+  ToolbarButton,
+  ToolbarGroup,
+  ToolbarLabel,
+} from "@orz/ui/components/toolbar";
+import {
+  ContentCollapse,
+  ContentCollapseBody,
+  ContentFrame,
+  ContentHeader,
+  ContentName,
+} from "@orz/ui-content/attachment";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { useRouter } from "@tanstack/react-router";
 import { formatAnchorRange, type SpecCommentComponent } from "@todou/shared";
-import { CheckIcon, FileTextIcon } from "lucide-react";
-import { useState } from "react";
+import { CheckIcon, FileTextIcon, UnfoldVerticalIcon } from "lucide-react";
+import { useEffect, useState } from "react";
 import { api } from "@/api/queries.ts";
 import { specFilesQuery } from "@/api/spec.ts";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
@@ -37,9 +48,10 @@ export function SpecCommentAnchorCard({
   canResolve: boolean;
 }) {
   const anchor = component.anchor;
-  // Click-to-expand context (T-23): widen the quote by a few lines either
-  // side, anchored range highlighted.
+  // Context (T-23): widen the quote by a few lines either side, anchored
+  // range highlighted.
   const [expanded, setExpanded] = useState(false);
+  const [contextLines, setContextLines] = useState<number | null>(null);
   const target: Target = { slug, issueNumber, commentId };
   const queryClient = useQueryClient();
   const resolve = useMutation({
@@ -57,81 +69,110 @@ export function SpecCommentAnchorCard({
     },
     onError: (error) => toastFailure("Couldn't resolve the comment", error),
   });
+  const router = useRouter();
   const returnState = useReturnLinkState();
+  const doc = {
+    to: "/projects/$slug/issues/$number/spec",
+    params: { slug, number: String(issueNumber) },
+    search: { file: anchor.path, v: anchor.version },
+  } as const;
+  const docHref = router.buildLocation(doc).href;
 
   // Null lines = file-level comment (T-61): no quote and no line context.
-  const fileLevel = anchor.line_start === null || anchor.line_end === null;
-  const lines = formatAnchorRange(anchor);
+  const lineStart = anchor.line_start;
+  const lineEnd = anchor.line_end;
+  const hasLines = lineStart !== null && lineEnd !== null;
 
   return (
-    <div className="mb-2 overflow-hidden rounded-md border">
-      <div className="flex items-center gap-2 border-b bg-muted/40 px-2.5 py-1 text-xs text-muted-foreground">
-        <FileTextIcon className="size-3.5 shrink-0" />
-        <span className="truncate font-mono">{anchor.path}</span>
-        <span className="shrink-0">
-          {lines} · v{anchor.version}
-        </span>
-        {resolvedAt !== null && (
-          <Badge
-            intent="success"
-            className="shrink-0"
-            title={formatTimestamp(resolvedAt)}
-          >
-            resolved
-          </Badge>
-        )}
-        <span className="ml-auto" />
-        {resolvedAt === null && canResolve && (
-          <Button
-            size="sm"
-            variant="ghost"
-            className="h-5 px-1.5 text-xs"
-            disabled={resolve.isPending}
-            onClick={() => resolve.mutate(target)}
-          >
-            <CheckIcon className="size-3" />
-            Resolve
-          </Button>
-        )}
-        <Link
-          to="/projects/$slug/issues/$number/spec"
-          params={{ slug, number: String(issueNumber) }}
-          search={{ file: anchor.path, v: anchor.version }}
-          state={returnState}
-          className="shrink-0 hover:underline"
+    <ContentFrame className="mb-2">
+      <ContentCollapse
+        collapse="measure"
+        lines={
+          expanded && contextLines !== null
+            ? contextLines
+            : anchor.quote.split("\n").length
+        }
+      >
+        <ContentHeader
+          icon={<FileTextIcon />}
+          name={
+            <ContentName
+              href={docHref}
+              onOpen={() =>
+                void router.navigate({ ...doc, state: returnState })
+              }
+            >
+              {anchor.path}
+            </ContentName>
+          }
+          meta={
+            <>
+              {formatAnchorRange(anchor)} · v{anchor.version}
+              {resolvedAt !== null && (
+                <Badge
+                  intent="success"
+                  className="ms-1.5 align-middle"
+                  title={formatTimestamp(resolvedAt)}
+                >
+                  resolved
+                </Badge>
+              )}
+            </>
+          }
         >
-          view in doc →
-        </Link>
-      </div>
-      {!fileLevel && anchor.line_start !== null && anchor.line_end !== null && (
-        <button
-          type="button"
-          className="block w-full cursor-pointer text-left"
-          title={expanded ? "collapse context" : "expand surrounding context"}
-          onClick={() => setExpanded(!expanded)}
-        >
-          {expanded ? (
-            <ExpandedContext
-              slug={slug}
-              issueNumber={issueNumber}
-              version={anchor.version}
-              path={anchor.path}
-              lineStart={anchor.line_start}
-              lineEnd={anchor.line_end}
-              quote={anchor.quote}
-            />
-          ) : (
-            <AnchorQuote quote={anchor.quote} />
+          {hasLines && (
+            // A group of one so the toggle draws held down while the context
+            // shows: a lone aria-pressed button looks the same either way.
+            <ToolbarGroup
+              selection="multiple"
+              value={expanded ? ["context"] : []}
+              onValueChange={(value) => setExpanded(value.includes("context"))}
+              active={false}
+              priority={1}
+            >
+              <ToolbarButton value="context">
+                <UnfoldVerticalIcon />
+                <ToolbarLabel>Context</ToolbarLabel>
+              </ToolbarButton>
+            </ToolbarGroup>
           )}
-        </button>
-      )}
-    </div>
+          {resolvedAt === null && canResolve && (
+            <ToolbarButton
+              priority={2}
+              disabled={resolve.isPending}
+              onClick={() => resolve.mutate(target)}
+            >
+              <CheckIcon />
+              <ToolbarLabel>Resolve</ToolbarLabel>
+            </ToolbarButton>
+          )}
+        </ContentHeader>
+        {hasLines && (
+          <ContentCollapseBody>
+            {expanded ? (
+              <ExpandedContext
+                slug={slug}
+                issueNumber={issueNumber}
+                version={anchor.version}
+                path={anchor.path}
+                lineStart={lineStart}
+                lineEnd={lineEnd}
+                quote={anchor.quote}
+                onLines={setContextLines}
+              />
+            ) : (
+              <AnchorQuote quote={anchor.quote} />
+            )}
+          </ContentCollapseBody>
+        )}
+      </ContentCollapse>
+    </ContentFrame>
   );
 }
 
 function AnchorQuote({ quote }: { quote: string }) {
   return (
-    <pre className="max-h-40 overflow-auto bg-background px-3 py-2 font-mono text-xs whitespace-pre-wrap text-muted-foreground">
+    <pre className="bg-background px-3 py-2 font-mono text-xs whitespace-pre-wrap text-muted-foreground">
       {quote}
     </pre>
   );
@@ -150,6 +191,7 @@ function ExpandedContext({
   lineStart,
   lineEnd,
   quote,
+  onLines,
 }: {
   slug: string;
   issueNumber: number;
@@ -158,24 +200,21 @@ function ExpandedContext({
   lineStart: number;
   lineEnd: number;
   quote: string;
+  /** How many lines show once the file is in, or null while the quote does. */
+  onLines: (lines: number | null) => void;
 }) {
   const context = useQuery(specFilesQuery(slug, issueNumber, version));
-  if (!context.data) return <AnchorQuote quote={quote} />;
-  const fileBody = context.data.files.find((f) => f.path === path)?.body;
-  if (fileBody === undefined) {
-    // The file vanished from that version snapshot (should not happen —
-    // anchors are validated) — fall back to the stored quote.
-    return (
-      <pre className="bg-background px-3 py-2 font-mono text-xs whitespace-pre-wrap text-muted-foreground">
-        {quote}
-      </pre>
-    );
-  }
-  const lines = fileBody.split("\n");
+  // The file vanished from that version snapshot (should not happen —
+  // anchors are validated) — fall back to the stored quote.
+  const fileBody = context.data?.files.find((f) => f.path === path)?.body;
+  const lines = fileBody?.split("\n");
   const from = Math.max(1, lineStart - CONTEXT_LINES);
-  const to = Math.min(lines.length, lineEnd + CONTEXT_LINES);
+  const to = lines ? Math.min(lines.length, lineEnd + CONTEXT_LINES) : 0;
+  const shown = lines ? to - from + 1 : null;
+  useEffect(() => onLines(shown), [onLines, shown]);
+  if (!lines) return <AnchorQuote quote={quote} />;
   return (
-    <div className="max-h-96 overflow-auto bg-background px-3 py-2 font-mono text-xs">
+    <div className="bg-background px-3 py-2 font-mono text-xs">
       {lines.slice(from - 1, to).map((line, i) => {
         const number = from + i;
         const anchored = number >= lineStart && number <= lineEnd;

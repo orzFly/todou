@@ -560,10 +560,74 @@ describe("SpecCommentAnchorCard", () => {
         canResolve
       />,
     );
-    expect(await view.findByText("design.md")).toBeTruthy();
+    // The file's name is the link to it in the document, in orz's lid (T-912).
+    const name = (await view.findByText("design.md")).closest("a");
+    expect(name?.getAttribute("href")).toBe(
+      "/projects/p/issues/23/spec?file=design.md&v=2",
+    );
+    expect(name?.closest("[data-slot=content-header]")).not.toBeNull();
+    expect(view.queryByText(/view in doc/)).toBeNull();
     expect(view.getByText(/L3–4/)).toBeTruthy();
-    expect(view.getByText(/Anchors point at…/)).toBeTruthy();
+    // The quote is text to select, not a button that swallows the drag.
+    expect(view.getByText(/Anchors point at…/).closest("button")).toBeNull();
+    expect(
+      view
+        .getByRole("button", { name: "Context" })
+        .getAttribute("aria-pressed"),
+    ).toBe("false");
     expect(view.getByText("Resolve")).toBeTruthy();
+  });
+
+  it("opens the file in the document on a plain click, and lets a modified one through", async () => {
+    const view = renderWithProviders(
+      <SpecCommentAnchorCard
+        slug="p"
+        issueNumber={23}
+        commentId={412}
+        component={component}
+        resolvedAt={null}
+        canResolve
+      />,
+    );
+    const name = await view.findByRole("link", { name: "design.md" });
+    // Not taken over: the browser opens it in a new tab.
+    expect(fireEvent.click(name, { ctrlKey: true })).toBe(true);
+    expect(view.router.state.location.pathname).toBe("/");
+    fireEvent.click(name);
+    await waitFor(() =>
+      expect(view.router.state.location.pathname).toBe(
+        "/projects/p/issues/23/spec",
+      ),
+    );
+    expect(view.router.state.location.search).toEqual({
+      file: "design.md",
+      v: 2,
+    });
+  });
+
+  it("has no context or quote for a file-level comment", async () => {
+    const view = renderWithProviders(
+      <SpecCommentAnchorCard
+        slug="p"
+        issueNumber={23}
+        commentId={412}
+        component={{
+          ...component,
+          anchor: {
+            ...component.anchor,
+            line_start: null,
+            line_end: null,
+            quote: "",
+          },
+        }}
+        resolvedAt={null}
+        canResolve
+      />,
+    );
+    expect(await view.findByText("design.md")).toBeTruthy();
+    expect(view.getByText("Resolve")).toBeTruthy();
+    expect(view.queryByRole("button", { name: "Context" })).toBeNull();
+    expect(view.container.querySelector("pre")).toBeNull();
   });
 
   it("shows the resolved badge instead once resolved", async () => {
@@ -585,6 +649,8 @@ describe("SpecCommentAnchorCard", () => {
     // orz's success badge, not a pill painted by hand (T-910).
     expect(resolved.getAttribute("data-slot")).toBe("badge");
     expect(resolved.getAttribute("data-intent")).toBe("success");
+    // Beside the name, where it never goes into the lid's ⋯ (T-912).
+    expect(resolved.closest("[data-slot=content-header]")).not.toBeNull();
     expect(view.queryByText("Resolve")).toBeNull();
   });
 });

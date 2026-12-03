@@ -73,8 +73,14 @@ describe("SpecCommentAnchorCard renders", () => {
   it("still widens the quote to its surrounding lines once expanded", async () => {
     const { client, view } = mount();
     client.setQueryData(specFilesQuery("p", 23, 2).queryKey, FILES);
-    fireEvent.click(await view.findByTitle("expand surrounding context"));
+    const toggle = await view.findByRole("button", { name: "Context" });
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
     expect(await view.findByText("line one")).toBeTruthy();
     expect(view.getByText("line four")).toBeTruthy();
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    expect(view.queryByText("line one")).toBeNull();
+    expect(view.getByText("line three")).toBeTruthy();
   });
 });
