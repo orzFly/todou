@@ -16,6 +16,7 @@ import type {
   TokenListItem,
   TokenScope,
 } from "@todou/shared";
+import { toast } from "sonner";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { prefsQuery } from "../src/api/prefs.ts";
 import {
@@ -24,9 +25,17 @@ import {
   meQuery,
   projectsQuery,
 } from "../src/api/queries.ts";
+import { AgentTokensSection } from "../src/pages/agent-settings.tsx";
 import { router } from "../src/router.tsx";
 import { restoreAppRouterPage, teardownAppRouter } from "./app-router.tsx";
-import { testQueryClient } from "./render.tsx";
+import { renderWithProviders, testQueryClient } from "./render.tsx";
+
+// `toast(...)` itself is a call to watch, its methods (`toast.error`) stay
+// spy-able as they were.
+vi.mock("sonner", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("sonner")>();
+  return { ...actual, toast: Object.assign(vi.fn(), actual.toast) };
+});
 
 const me: Me = {
   id: 1,
@@ -531,5 +540,168 @@ describe("token scopes (T-693)", () => {
     expect(rows[1]).toContain("agents:act");
     expect(rows[1]).toContain("issues:read");
     expect(rows[2]).not.toContain("agents:");
+  });
+});
+
+describe("the auth scope and editing a token's scopes (T-640)", () => {
+  const AUTH_GRANTS =
+    "Manage your tokens and your agents' tokens, and approve CLI logins. Revoking this token does not revoke the ones it issued.";
+  const box = (scope: ReturnType<typeof within>, name: string) =>
+    scope.getByRole("checkbox", { name: new RegExp(`^${name}$`) });
+  const ticked = (element: Element) =>
+    element.getAttribute("aria-checked") === "true";
+  const pencils = (view: Awaited<ReturnType<typeof page>>) =>
+    view
+      .queryAllByRole("button", { name: /^Edit scopes of / })
+      .map((b) => b.getAttribute("aria-label"));
+
+  /** Opens the pencil on my `cli` row; resolves to the popover. */
+  async function openEditor(view: Awaited<ReturnType<typeof page>>) {
+    fireEvent.click(
+      await view.findByRole("button", { name: "Edit scopes of cli" }),
+    );
+    return within(await screen.findByRole("dialog"));
+  }
+
+  it("offers auth in the issue form, with what it grants, and sends it", async () => {
+    mountAt("/settings/tokens");
+    const createMine = vi.spyOn(api, "createMyToken").mockResolvedValue({
+      id: 98,
+      token: "todou_pat_fallback",
+      prefix: "td_98",
+      name: "manager",
+      expires_at: null,
+      scopes: ["auth"],
+    });
+    const view = await page();
+    const form = within(
+      (await view.findByRole("button", { name: "Issue token" })).closest(
+        "form",
+      ) as HTMLElement,
+    );
+    const auth = await waitFor(() => box(form, "auth"));
+    expect(ticked(auth)).toBe(false);
+    expect(
+      document.getElementById(auth.getAttribute("aria-describedby") ?? "")
+        ?.textContent,
+    ).toBe(AUTH_GRANTS);
+
+    fireEvent.click(auth);
+    fireEvent.change(view.getByRole("textbox", { name: "Name" }), {
+      target: { value: "manager" },
+    });
+    fireEvent.click(view.getByRole("button", { name: "Issue token" }));
+    await waitFor(() =>
+      expect(createMine).toHaveBeenCalledWith({
+        name: "manager",
+        expires_at: null,
+        scopes: ["auth"],
+      }),
+    );
+  });
+
+  it("puts the pencil on my own rows only, under User", async () => {
+    mountAt("/settings/tokens");
+    const view = await page();
+    await waitFor(() => expect(pencils(view)).toEqual(["Edit scopes of cli"]));
+  });
+
+  it("puts the pencil on my own rows only, under All", async () => {
+    mountAt("/settings/tokens?holder=all");
+    const view = await page();
+    await waitFor(() => expect(rowNames(view)).toHaveLength(3));
+    expect(pencils(view)).toEqual(["Edit scopes of cli"]);
+    // Beside my row's Revoke…, not on bot-one's token of the same name.
+    const row = view
+      .getByRole("button", { name: "Revoke cli of user…" })
+      .closest("tr") as HTMLElement;
+    expect(
+      within(row).getByRole("button", { name: "Edit scopes of cli" }),
+    ).toBeTruthy();
+  });
+
+  it("puts no pencil on an agent's own page", async () => {
+    vi.spyOn(api, "listAgentTokens").mockResolvedValue([BOTS]);
+    renderWithProviders(<AgentTokensSection agent={BOT} />);
+    const region = within(
+      await screen.findByRole("region", { name: `Tokens for ${BOT.login}` }),
+    );
+    expect(
+      await region.findByRole("button", { name: "Revoke cli…" }),
+    ).toBeTruthy();
+    expect(region.queryByRole("button", { name: /^Edit scopes/ })).toBeNull();
+  });
+
+  it("starts from the row's scopes and saves the normalized set", async () => {
+    vi.mocked(toast).mockClear();
+    const { listMyTokens } = mountAt(
+      "/settings/tokens",
+      [BOT, HELPER],
+      [{ ...MINE, scopes: ["agents:act"] }, BOTS, HELPERS],
+    );
+    const update = vi
+      .spyOn(api, "updateMyToken")
+      .mockResolvedValue({ ...MINE, scopes: ["agents:act", "auth"] });
+    const view = await page();
+    const popover = await openEditor(view);
+    expect(
+      ["agents:act", "agents:create", "auth"].map((s) =>
+        ticked(box(popover, s)),
+      ),
+    ).toEqual([true, false, false]);
+
+    fireEvent.click(box(popover, "auth"));
+    const loads = listMyTokens.mock.calls.length;
+    fireEvent.click(popover.getByRole("button", { name: "Save scopes" }));
+
+    await waitFor(() =>
+      expect(update).toHaveBeenCalledWith(11, {
+        scopes: ["agents:act", "auth"],
+      }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() =>
+      expect(listMyTokens.mock.calls.length).toBeGreaterThan(loads),
+    );
+    expect(toast).toHaveBeenCalledWith("Changed the scopes of cli");
+  });
+
+  it("keeps the popover and its ticks when the save fails", async () => {
+    vi.mocked(toast).mockClear();
+    const failure = vi.spyOn(toast, "error");
+    mountAt("/settings/tokens");
+    vi.spyOn(api, "updateMyToken").mockRejectedValue(new Error("nope"));
+    const view = await page();
+    const popover = await openEditor(view);
+    fireEvent.click(box(popover, "auth"));
+    const save = popover.getByRole("button", { name: "Save scopes" });
+    fireEvent.click(save);
+
+    await waitFor(() =>
+      expect(failure).toHaveBeenCalledWith(
+        "Couldn't change the scopes of cli",
+        { description: "nope" },
+      ),
+    );
+    await waitFor(() =>
+      expect((save as HTMLButtonElement).disabled).toBe(false),
+    );
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(ticked(box(popover, "auth"))).toBe(true);
+    expect(toast).not.toHaveBeenCalledWith("Changed the scopes of cli");
+  });
+
+  it("unticks agents:create with agents:act in the popover too", async () => {
+    mountAt(
+      "/settings/tokens",
+      [BOT, HELPER],
+      [{ ...MINE, scopes: ["agents:act", "agents:create"] }, BOTS, HELPERS],
+    );
+    const view = await page();
+    const popover = await openEditor(view);
+    expect(ticked(box(popover, "agents:create"))).toBe(true);
+    fireEvent.click(box(popover, "agents:act"));
+    expect(ticked(box(popover, "agents:act"))).toBe(false);
+    expect(ticked(box(popover, "agents:create"))).toBe(false);
   });
 });

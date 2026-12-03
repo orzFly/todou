@@ -195,7 +195,11 @@ const admin = {
     (
       await api(
         "/api/me/tokens",
-        { method: "POST", body: JSON.stringify({ name: "smoke" }) },
+        {
+          method: "POST",
+          // auth: it issues the agents' tokens below (T-640).
+          body: JSON.stringify({ name: "smoke", scopes: ["auth"] }),
+        },
         { cookie },
       )
     ).json.token

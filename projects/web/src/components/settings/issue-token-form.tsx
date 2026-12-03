@@ -1,16 +1,10 @@
 import { Button } from "@orz/ui/components/button";
-import { Checkbox } from "@orz/ui/components/checkbox";
 import { Input } from "@orz/ui/components/input";
 import { Label } from "@orz/ui/components/label";
-import { List, ListItem } from "@orz/ui/components/list";
-import {
-  type Agent,
-  type Me,
-  TOKEN_SCOPES,
-  type TokenScope,
-} from "@todou/shared";
+import type { Agent, Me, TokenScope } from "@todou/shared";
 import { ChevronDownIcon } from "lucide-react";
 import { useId, useState } from "react";
+import { ScopeChecklist } from "@/components/settings/scope-checklist.tsx";
 import {
   expiresAtFrom,
   TokenExpirySelect,
@@ -26,41 +20,6 @@ export type IssueTokenInput = {
   /** The agent picked under Issue for; null for one of my own. */
   agent: Agent | null;
 };
-
-/**
- * What each scope grants, the one thing its name does not say. Iterated in
- * `TOKEN_SCOPES` order, so a new scope only needs its line here.
- */
-function scopeDescription(scope: TokenScope): string {
-  switch (scope) {
-    case "agents:act":
-      return "Make requests as one of your agents by sending x-todou-act-as.";
-    case "agents:create":
-      return "Create the agent you name, owned by you, if no account has that login yet.";
-    default:
-      return "";
-  }
-}
-
-/**
- * Creating an agent is only reachable by acting as it, so the two move
- * together: one ticks the other on, the other takes it off.
- */
-function toggleScope(
-  current: TokenScope[],
-  scope: TokenScope,
-  on: boolean,
-): TokenScope[] {
-  const next = new Set(current);
-  if (on) {
-    next.add(scope);
-    if (scope === "agents:create") next.add("agents:act");
-  } else {
-    next.delete(scope);
-    if (scope === "agents:act") next.delete("agents:create");
-  }
-  return TOKEN_SCOPES.filter((s) => next.has(s));
-}
 
 /**
  * The issue form of Personal access tokens and of an agent's page. With
@@ -164,55 +123,7 @@ export function IssueTokenForm({
         </div>
       </div>
 
-      {scoped && (
-        <fieldset className="space-y-2">
-          <legend className="mb-2 font-medium text-ui">Scopes</legend>
-          <List purpose="collection" framed>
-            <ul>
-              {TOKEN_SCOPES.map((scope) => (
-                <ListItem key={scope} asChild>
-                  <li>
-                    <label
-                      htmlFor={`${id}-${scope}-box`}
-                      className="flex cursor-pointer items-start gap-3 px-3 py-2.5"
-                    >
-                      {/* The margin sits outside the box: on the input
-                          itself it would push the box off its own tick. */}
-                      <span className="mt-0.5 flex">
-                        <Checkbox
-                          id={`${id}-${scope}-box`}
-                          aria-labelledby={`${id}-${scope}`}
-                          aria-describedby={`${id}-${scope}-grants`}
-                          checked={scopes.includes(scope)}
-                          onCheckedChange={(checked) =>
-                            setScopes(
-                              toggleScope(scopes, scope, checked === true),
-                            )
-                          }
-                        />
-                      </span>
-                      <span className="min-w-0 space-y-0.5">
-                        <span
-                          id={`${id}-${scope}`}
-                          className="block font-mono text-ui-sm"
-                        >
-                          {scope}
-                        </span>
-                        <span
-                          id={`${id}-${scope}-grants`}
-                          className="block text-muted-foreground text-ui-sm"
-                        >
-                          {scopeDescription(scope)}
-                        </span>
-                      </span>
-                    </label>
-                  </li>
-                </ListItem>
-              ))}
-            </ul>
-          </List>
-        </fieldset>
-      )}
+      {scoped && <ScopeChecklist value={scopes} onChange={setScopes} />}
 
       <Button type="submit" disabled={pending}>
         Issue token

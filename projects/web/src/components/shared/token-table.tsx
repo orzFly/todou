@@ -2,6 +2,11 @@ import { Badge } from "@orz/ui/components/badge";
 import { Button } from "@orz/ui/components/button";
 import { ConfirmDialog } from "@orz/ui/components/confirm-dialog";
 import { EmptyState } from "@orz/ui/components/empty-state";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@orz/ui/components/popover";
 import { DelayedSkeleton, Skeleton } from "@orz/ui/components/skeleton";
 import {
   Table,
@@ -12,9 +17,16 @@ import {
   TableRow,
 } from "@orz/ui/components/table";
 import { Timestamp } from "@orz/ui/components/timestamp";
-import type { TokenListItem } from "@todou/shared";
-import { KeyRoundIcon } from "lucide-react";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@orz/ui/components/tooltip";
+import type { TokenListItem, TokenScope } from "@todou/shared";
+import { KeyRoundIcon, PencilIcon } from "lucide-react";
 import { useState } from "react";
+import { ScopeChecklist } from "@/components/settings/scope-checklist.tsx";
 import { UserChip } from "@/components/shared/user-chip.tsx";
 
 const when = (iso: string | null) => (iso ? <Timestamp value={iso} /> : "—");
@@ -131,6 +143,75 @@ export function TokenTableSkeleton({
 }
 
 /**
+ * The pencil that changes one token's scopes in place (T-640), a popover
+ * because it edits one value where its trigger is. The boxes start from the
+ * token's scopes each time it opens; a failed save keeps both open.
+ */
+function EditScopes({
+  token,
+  onSave,
+}: {
+  token: TokenListItem;
+  onSave: (scopes: TokenScope[]) => Promise<unknown>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState<TokenScope[]>(token.scopes);
+  const [pending, setPending] = useState(false);
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        if (next) setDraft(token.scopes);
+        setOpen(next);
+      }}
+    >
+      <TooltipProvider delayDuration={300}>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <PopoverTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={`Edit scopes of ${token.name}`}
+              >
+                <PencilIcon />
+              </Button>
+            </PopoverTrigger>
+          </TooltipTrigger>
+          <TooltipContent>Edit scopes</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
+      <PopoverContent align="end" className="w-96">
+        <form
+          className="grid gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setPending(true);
+            // A failure is the caller's to toast; the popover stays for a retry.
+            onSave(draft)
+              .then(
+                () => setOpen(false),
+                () => {},
+              )
+              .finally(() => setPending(false));
+          }}
+        >
+          <ScopeChecklist value={draft} onChange={setDraft} />
+          <Button
+            type="submit"
+            size="sm"
+            className="justify-self-end"
+            disabled={pending}
+          >
+            Save scopes
+          </Button>
+        </form>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/**
  * Active-token listing shared by the personal and agent token managers.
  * Revoking asks first: nothing brings a revoked token back.
  */
@@ -139,6 +220,8 @@ export function TokenTable({
   showHolder = false,
   showScopes = false,
   onRevoke,
+  onEditScopes,
+  canEditScopes,
 }: {
   tokens: TokenListItem[];
   showHolder?: boolean;
@@ -146,6 +229,13 @@ export function TokenTable({
   showScopes?: boolean;
   /** Settles once the revoke does; the dialog waits for it. */
   onRevoke: (token: TokenListItem) => Promise<unknown>;
+  /** Settles once the change does; the popover closes only on success. */
+  onEditScopes?: (
+    token: TokenListItem,
+    scopes: TokenScope[],
+  ) => Promise<unknown>;
+  /** Which rows get the pencil: only a human's own tokens carry scopes. */
+  canEditScopes?: (token: TokenListItem) => boolean;
 }) {
   const [confirming, setConfirming] = useState(false);
   // Apart from `confirming`, so the dialog keeps its title while it fades out.
@@ -214,22 +304,30 @@ export function TokenTable({
                 {when(token.expires_at)}
               </TableCell>
               <TableCell className="text-right @max-xl:col-start-2 @max-xl:row-start-1 @max-xl:p-0">
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  // Two holders may each have a token called "cli".
-                  aria-label={
-                    showHolder
-                      ? `Revoke ${token.name} of ${token.holder.login}…`
-                      : `Revoke ${token.name}…`
-                  }
-                  onClick={() => {
-                    setTarget(token);
-                    setConfirming(true);
-                  }}
-                >
-                  Revoke…
-                </Button>
+                <div className="flex items-center justify-end gap-1">
+                  {onEditScopes && canEditScopes?.(token) && (
+                    <EditScopes
+                      token={token}
+                      onSave={(scopes) => onEditScopes(token, scopes)}
+                    />
+                  )}
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    // Two holders may each have a token called "cli".
+                    aria-label={
+                      showHolder
+                        ? `Revoke ${token.name} of ${token.holder.login}…`
+                        : `Revoke ${token.name}…`
+                    }
+                    onClick={() => {
+                      setTarget(token);
+                      setConfirming(true);
+                    }}
+                  >
+                    Revoke…
+                  </Button>
+                </div>
               </TableCell>
             </TableRow>
           ))}

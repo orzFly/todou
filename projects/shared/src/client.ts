@@ -112,6 +112,7 @@ import type {
   TokenCreateInput,
   TokenListItem,
   TokenListQuery,
+  TokenUpdateInput,
   UserIssuesPage,
   UserProjects,
   VersionInfo,
@@ -686,6 +687,13 @@ export class TodouClient {
     });
   revokeMyToken = (id: number) =>
     this.request<void>("DELETE", `/me/tokens/${id}`);
+  updateMyToken = (id: number, input: TokenUpdateInput) =>
+    this.request<TokenListItem>("PATCH", `/me/tokens/${id}`, { json: input });
+  // The token this client authenticates with (T-640); a web session has none.
+  currentToken = () => this.request<TokenListItem>("GET", "/me/token");
+  rotateCurrentToken = () =>
+    this.request<TokenCreated>("POST", "/me/token/rotate");
+  revokeCurrentToken = () => this.request<void>("DELETE", "/me/token");
 
   // — agents —
   createAgent = (input: AgentCreateInput) =>

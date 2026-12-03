@@ -5,6 +5,8 @@ type Row = { id: number; name: string; holder: { id: number; login: string } };
 
 // T-560: GET /me/tokens?holder=me|agents|all. Every account here holds one
 // token from addUserWithToken, so a row's holder login names whose it is.
+// The humans' tokens carry auth, without which these routes refuse a token
+// outright (T-640).
 describe("token list by holder (T-560)", () => {
   let t: TestApp;
   type Account = Awaited<ReturnType<typeof addUserWithToken>>;
@@ -21,7 +23,7 @@ describe("token list by holder (T-560)", () => {
       login: string,
       opts?: Parameters<typeof addUserWithToken>[2],
     ) => addUserWithToken(t.ctx, login, opts);
-    alice = await add("alice");
+    alice = await add("alice", { scopes: ["auth"] });
     aliceBot = await add("alice-bot", {
       kind: "machine",
       ownerId: alice.user.id,
@@ -30,9 +32,9 @@ describe("token list by holder (T-560)", () => {
       kind: "machine",
       ownerId: alice.user.id,
     });
-    bob = await add("bob");
+    bob = await add("bob", { scopes: ["auth"] });
     bobBot = await add("bob-bot", { kind: "machine", ownerId: bob.user.id });
-    admin = await add("root", { instanceAdmin: true });
+    admin = await add("root", { instanceAdmin: true, scopes: ["auth"] });
     await add("root-bot", { kind: "machine", ownerId: admin.user.id });
   });
 
@@ -78,9 +80,14 @@ describe("token list by holder (T-560)", () => {
     ]);
   });
 
-  it("an agent has no agents of its own", async () => {
-    expect(await list(aliceBot, "?holder=agents")).toEqual([]);
-    expect(holders(await list(aliceBot, "?holder=all"))).toEqual(["alice-bot"]);
+  // It reads its own token through GET /me/token instead (T-640).
+  it("an agent's token lists no tokens at all", async () => {
+    for (const query of ["", "?holder=agents", "?holder=all"]) {
+      const res = await t.app.request(`/api/me/tokens${query}`, {
+        headers: aliceBot.headers,
+      });
+      expect(res.status, query).toBe(403);
+    }
   });
 
   it("rejects an unknown holder instead of falling back to me", async () => {

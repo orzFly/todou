@@ -56,6 +56,7 @@ import {
   LabelListCommand,
 } from "./label.ts";
 import { LoginCommand } from "./login.ts";
+import { LogoutCommand } from "./logout.ts";
 import {
   MetadataGetCommand,
   MetadataNamespacesCommand,
@@ -95,6 +96,7 @@ import {
   StatusInitCommand,
   StatusListCommand,
 } from "./status.ts";
+import { TokenRotateCommand } from "./token.ts";
 import { UpgradeCommand } from "./upgrade.ts";
 import { WatchCommand } from "./watch.ts";
 import { WhoamiCommand } from "./whoami.ts";
@@ -102,6 +104,8 @@ import { WhoamiCommand } from "./whoami.ts";
 /** Every registerable command; grows as command files land. */
 export const commands: Array<CommandClass<CliContext>> = [
   LoginCommand,
+  LogoutCommand,
+  TokenRotateCommand,
   WhoamiCommand,
   ConfigShowCommand,
   AgentHowToWatchCommand,
