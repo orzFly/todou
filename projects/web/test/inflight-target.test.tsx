@@ -791,7 +791,7 @@ describe("a question answer aimed at a card the row then left", () => {
         ]}
       />,
     );
-    await view.findByText("awaiting answer");
+    await view.findByText("Awaiting your answer");
 
     // The form starts working before the window opens: `ready` is the answer
     // query's `isSuccess`, and a client that is already offline never fires it
@@ -828,7 +828,7 @@ describe("a question answer aimed at a card the row then left", () => {
     const view = renderWithProviders(
       <QuestionsRow nextKeys={[["ship", "Yes"]]} />,
     );
-    await view.findByText("awaiting answer");
+    await view.findByText("Awaiting your answer");
 
     fireEvent.click(optionButton(view, "New entity"));
     fireEvent.click(optionButton(view, "dev"));

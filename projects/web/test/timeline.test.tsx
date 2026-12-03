@@ -1,5 +1,5 @@
 import { formatTimestamp } from "@orz/ui/components/timestamp";
-import { act, fireEvent, waitFor } from "@testing-library/react";
+import { act, fireEvent, waitFor, within } from "@testing-library/react";
 import type {
   Issue,
   Label,
@@ -869,11 +869,11 @@ describe("timeline answers reach the question card (T-365)", () => {
 
     // First paint already carries the verdict — the timeline event in the
     // loaded window is the whole proof, no /questions request needed.
-    await findByText("answered by");
+    await findByText("Answered by");
     expect(gets.filter((g) => g.includes("/questions"))).toEqual([]);
   });
 
-  it("renders a withdrawn footer without asking /questions", async () => {
+  it("renders a withdrawn lid without asking /questions", async () => {
     const comp: QuestionsComponent = {
       type: "questions",
       questions: [
@@ -928,9 +928,15 @@ describe("timeline answers reach the question card (T-365)", () => {
       testQueryClient(),
     );
 
-    const meta = await findByText("withdrawn by");
-    expect(meta.textContent).toContain("— answered by the code");
-    expect(queryByText("awaiting answer")).toBeNull();
+    const lid = (await findByText("Withdrawn by")).closest(
+      '[data-slot="frame-bar"]',
+    ) as HTMLElement;
+    // The reason is too long for the lid; it closes the box instead. Scoped
+    // to the box: the withdrawal's own row in the timeline quotes it too.
+    const box = lid.closest('[data-slot="frame"]') as HTMLElement;
+    const reason = within(box).getByText("— answered by the code");
+    expect(lid.contains(reason)).toBe(false);
+    expect(queryByText("Awaiting your answer")).toBeNull();
     expect(gets.filter((g) => g.includes("/questions"))).toEqual([]);
   });
 });

@@ -830,7 +830,7 @@ describe("what a hide settles, and the way back", () => {
     // The menu reads the settlement once /questions is in; before that it
     // has to assume the questions are open.
     await waitFor(() =>
-      expect(view.getByText(/(answered|withdrawn) by/)).toBeTruthy(),
+      expect(view.getByText(/^(Answered|Withdrawn) by$/)).toBeTruthy(),
     );
     await openMenu(view);
     fireEvent.click(menuItem("Hide comment"));
