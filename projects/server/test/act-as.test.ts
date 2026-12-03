@@ -34,6 +34,8 @@ describe("x-todou-act-as", () => {
   let botId: number;
   /** Alice's tokens: no scopes, agents:act, and agents:act + agents:create. */
   let off: Headers;
+  /** Alice's token with auth, for the issuance tests (T-640). */
+  let manage: Headers;
   let existing: Headers;
   let create: Headers;
   let botToken: Headers;
@@ -94,6 +96,7 @@ describe("x-todou-act-as", () => {
       });
       return { authorization: `Bearer ${token.token}` };
     };
+    manage = await issue("manage", ["auth"]);
     existing = await issue("existing", ["agents:act"]);
     create = await issue("create", ["agents:act", "agents:create"]);
     const bot = await addUserWithToken(t.ctx, "bot-one", {
@@ -320,7 +323,9 @@ describe("x-todou-act-as", () => {
         headers: { "content-type": "application/json", ...headers },
         body: JSON.stringify(body),
       });
-    const refusal = "agents cannot issue tokens; their owner issues them";
+    // Refused by the credential routes' guard (T-640), ahead of the services'
+    // own refusal, which stays as a second line.
+    const refusal = "an agent cannot manage tokens or approve CLI logins";
 
     it("never lets an agent issue itself a token", async () => {
       for (const headers of [botToken, as(existing, "bot-one")]) {
@@ -349,26 +354,28 @@ describe("x-todou-act-as", () => {
       expect((await json(res)).error.message).toBe(refusal);
     });
 
-    it("still lets an agent list and revoke its own tokens", async () => {
+    // An agent reads, rotates and revokes the token it holds through
+    // /me/token (T-640); /me/tokens is management, which it never has.
+    it("never lets an agent list or revoke tokens through /me/tokens", async () => {
       const own = await issueToken(t.ctx.router.system(), botId, {
         name: "to-revoke",
       });
-      const list = await t.app.request("/api/me/tokens", {
-        headers: as(existing, "bot-one"),
-      });
-      expect(list.status).toBe(200);
-      const names = (await json(list)).map((x: { name: string }) => x.name);
-      expect(names).toContain("to-revoke");
-      const del = await t.app.request(`/api/me/tokens/${own.id}`, {
-        method: "DELETE",
-        headers: as(existing, "bot-one"),
-      });
-      expect(del.status).toBe(204);
+      for (const headers of [botToken, as(existing, "bot-one")]) {
+        const list = await t.app.request("/api/me/tokens", { headers });
+        expect(list.status).toBe(403);
+        expect((await json(list)).error.message).toBe(refusal);
+        const del = await t.app.request(`/api/me/tokens/${own.id}`, {
+          method: "DELETE",
+          headers,
+        });
+        expect(del.status).toBe(403);
+        expect((await json(del)).error.message).toBe(refusal);
+      }
     });
 
     it("issues and lists scopes on a human's tokens", async () => {
       // Out of order and repeated: stored deduplicated, in TOKEN_SCOPES order.
-      const issued = await post("/api/me/tokens", off, {
+      const issued = await post("/api/me/tokens", manage, {
         name: "proxy",
         scopes: ["agents:create", "agents:act", "agents:create"],
       });
@@ -376,12 +383,12 @@ describe("x-todou-act-as", () => {
       const body = await json(issued);
       expect(body.scopes).toEqual(["agents:act", "agents:create"]);
       const defaulted = await json(
-        await post("/api/me/tokens", off, { name: "plain" }),
+        await post("/api/me/tokens", manage, { name: "plain" }),
       );
       expect(defaulted.scopes).toEqual([]);
 
       const list = await json(
-        await t.app.request("/api/me/tokens", { headers: off }),
+        await t.app.request("/api/me/tokens", { headers: manage }),
       );
       const byName = Object.fromEntries(
         list.map((x: { name: string; scopes: string[] }) => [x.name, x.scopes]),
@@ -399,7 +406,7 @@ describe("x-todou-act-as", () => {
     });
 
     it("refuses agents:create without agents:act", async () => {
-      const res = await post("/api/me/tokens", off, {
+      const res = await post("/api/me/tokens", manage, {
         name: "half",
         scopes: ["agents:create"],
       });
@@ -410,19 +417,19 @@ describe("x-todou-act-as", () => {
     });
 
     it("refuses scopes on an agent's token", async () => {
-      const refused = await post(`/api/agents/${botId}/tokens`, off, {
+      const refused = await post(`/api/agents/${botId}/tokens`, manage, {
         name: "agent",
         scopes: ["agents:act"],
       });
       expect(refused.status).toBe(422);
-      const issued = await post(`/api/agents/${botId}/tokens`, off, {
+      const issued = await post(`/api/agents/${botId}/tokens`, manage, {
         name: "agent",
         scopes: [],
       });
       expect(issued.status).toBe(201);
       expect((await json(issued)).scopes).toEqual([]);
       const list = await json(
-        await t.app.request(`/api/agents/${botId}/tokens`, { headers: off }),
+        await t.app.request(`/api/agents/${botId}/tokens`, { headers: manage }),
       );
       const byName = Object.fromEntries(
         list.map((x: { name: string; scopes: string[] }) => [x.name, x.scopes]),

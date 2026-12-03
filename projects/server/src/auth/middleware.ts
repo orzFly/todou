@@ -7,7 +7,7 @@ import { ForbiddenError, UnauthorizedError } from "../errors.ts";
 import { peerTrust, type RequestLike } from "../http/proxy.ts";
 import { resolveActAs } from "./act-as.ts";
 import { admissionRefusal, forwardAdmissionPolicy } from "./admission.ts";
-import { type UserRow, verifyPat } from "./pat.ts";
+import { type PresentedToken, type UserRow, verifyPat } from "./pat.ts";
 import { deriveLogin, provisionUser, upstreamName } from "./provision.ts";
 import { SESSION_COOKIE, validateSession } from "./session.ts";
 
@@ -21,6 +21,12 @@ export type AppEnv = {
      * the request alive (SSE) — everything else reads `user`.
      */
     bearer: UserRow | null;
+    /**
+     * The token that authenticated the request, act-as included; null for a
+     * session or a forward identity (T-640). Whether it may manage
+     * credentials is `requireAuthScope`'s question, never a handler's.
+     */
+    token: PresentedToken | null;
     /** Parsed x-todou-agent-context header; null when absent. */
     agentContext: AgentContext | null;
     /** Set by the upload-route body limiters; the API-wide one stands down. */
@@ -45,6 +51,11 @@ export function authMiddleware(ctx: AppContext) {
       const system = ctx.router.system();
       const verified = await verifyPat(system, token);
       if (!verified) throw new UnauthorizedError("invalid token");
+      c.set("token", {
+        id: verified.id,
+        hash: verified.hash,
+        scopes: verified.scopes,
+      });
       const actAs = c.req.header(ACT_AS_HEADER);
       if (actAs === undefined) {
         c.set("user", verified.user);
@@ -67,6 +78,7 @@ export function authMiddleware(ctx: AppContext) {
       );
     }
     c.set("bearer", null);
+    c.set("token", null);
 
     if (ctx.config.auth.mode === "forward") {
       c.set("user", await forwardUser(c, ctx));

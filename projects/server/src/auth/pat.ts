@@ -28,6 +28,13 @@ export function generatePat(): { token: string; hash: string; prefix: string } {
 export type UserRow = typeof users.$inferSelect;
 
 /**
+ * The token row that authenticated a request, as the routes that act on that
+ * token itself need it (T-640). `hash` is the secret the caller presented, so
+ * a rotation can refuse to apply to a secret already replaced.
+ */
+export type PresentedToken = { id: number; hash: string; scopes: TokenScope[] };
+
+/**
  * Resolve a bearer token to its holder and what it may act as. Returns null
  * for unknown, revoked, or expired tokens — callers must reject with 401 and
  * never fall back to another identity.
@@ -35,16 +42,15 @@ export type UserRow = typeof users.$inferSelect;
 export async function verifyPat(
   db: Db,
   token: string,
-): Promise<{ user: UserRow; scopes: TokenScope[] } | null> {
+): Promise<({ user: UserRow } & PresentedToken) | null> {
   if (!token.startsWith(PAT_PREFIX)) return null;
   const now = new Date();
+  const hash = hashToken(token);
   const rows = await db
     .select({ token: tokens, user: users })
     .from(tokens)
     .innerJoin(users, eq(tokens.userId, users.id))
-    .where(
-      and(eq(tokens.tokenHash, hashToken(token)), isNull(tokens.revokedAt)),
-    );
+    .where(and(eq(tokens.tokenHash, hash), isNull(tokens.revokedAt)));
   const row = rows[0];
   if (!row) return null;
   if (row.token.expiresAt && row.token.expiresAt <= now) return null;
@@ -57,5 +63,5 @@ export async function verifyPat(
       .set({ lastUsedAt: now })
       .where(eq(tokens.id, row.token.id));
   }
-  return { user: row.user, scopes: row.token.scopes };
+  return { user: row.user, id: row.token.id, hash, scopes: row.token.scopes };
 }

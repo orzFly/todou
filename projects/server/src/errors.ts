@@ -51,6 +51,22 @@ export class ForbiddenError extends DomainError {
 }
 
 /**
+ * The caller may do this, but the token they sent was not given the scope
+ * for it (T-640). A code of its own: "forbidden" would send the reader to
+ * check roles, when the fix is a scope on the token.
+ */
+export class ScopeRequiredError extends DomainError {
+  constructor(scope: "auth") {
+    super(
+      403,
+      "scope_required",
+      "this token lacks the auth scope, which managing tokens and approving CLI logins need",
+      { scope },
+    );
+  }
+}
+
+/**
  * A browser-borne state change that did not come from this deployment's own
  * pages (T-620). A code of its own: "forbidden" would send the reader to
  * check roles, which have nothing to do with it.

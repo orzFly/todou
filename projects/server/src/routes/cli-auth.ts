@@ -8,6 +8,7 @@ import {
   CliAuthRequestCreateInput,
   CliAuthRequestInfo,
 } from "@todou/shared";
+import { requireAuthScope } from "../auth/capability.ts";
 import type { AppEnv } from "../auth/middleware.ts";
 import type { AppContext } from "../bootstrap.ts";
 import { RateLimitedError } from "../errors.ts";
@@ -82,6 +83,7 @@ const byCodeRoute = createRoute({
 const approveRoute = createRoute({
   method: "post",
   path: "/cli/requests/by-code/{code}/approve",
+  middleware: [requireAuthScope],
   summary:
     "Authorize a pending CLI request as myself, an agent I own, or a new " +
     "agent created here",

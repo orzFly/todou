@@ -212,7 +212,9 @@ describe("cli device authorization", () => {
 
   it("takes no verdict from someone who knows only the request's number", async () => {
     const cookie = await t.login();
-    const mallory = await addUserWithToken(t.ctx, "mallory");
+    const mallory = await addUserWithToken(t.ctx, "mallory", {
+      scopes: ["auth"],
+    });
     const created = await createRequest();
     const asMallory = { ...jsonHeaders, ...mallory.headers };
     const me = JSON.stringify({ target: { kind: "me" } });

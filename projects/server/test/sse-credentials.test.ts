@@ -115,7 +115,8 @@ describe("SSE streams follow their credential (T-624)", () => {
   });
 
   it("closes a stream whose token is revoked, and only that token's", async () => {
-    const u = await addUserWithToken(t.ctx, "alice");
+    // auth: the token revokes itself through the management route (T-640).
+    const u = await addUserWithToken(t.ctx, "alice", { scopes: ["auth"] });
     await addMember(u.user.id);
     const second = await issueToken(t.ctx.router.system(), u.user.id, {
       name: "second",
@@ -230,10 +231,13 @@ describe("SSE streams follow their credential (T-624)", () => {
   });
 
   describe("acting as an agent (T-693)", () => {
-    /** A human with an act-as token, and an agent of theirs; both readers. */
+    /**
+     * A human with an act-as token, and an agent of theirs; both readers.
+     * The token also has auth, so the holder can revoke it with itself.
+     */
     const holderWithAgent = async (login: string) => {
       const holder = await addUserWithToken(t.ctx, login, {
-        scopes: ["agents:act"],
+        scopes: ["agents:act", "auth"],
       });
       const agent = await addUserWithToken(t.ctx, `${login}-bot`, {
         kind: "machine",

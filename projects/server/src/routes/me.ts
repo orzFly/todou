@@ -20,6 +20,7 @@ import {
   TokenListItem,
   TokenListQuery,
 } from "@todou/shared";
+import { requireAuthScope } from "../auth/capability.ts";
 import type { AppEnv } from "../auth/middleware.ts";
 import { ForbiddenError, ValidationFailedError } from "../errors.ts";
 import { accessHint } from "../services/access-denials.ts";
@@ -117,6 +118,7 @@ const deleteMyAvatarRoute = createRoute({
 const listTokensRoute = createRoute({
   method: "get",
   path: "/me/tokens",
+  middleware: [requireAuthScope],
   summary:
     "List active personal access tokens — mine, my agents', or both " +
     "(holder=me|agents|all, default me)",
@@ -132,6 +134,7 @@ const listTokensRoute = createRoute({
 const createTokenRoute = createRoute({
   method: "post",
   path: "/me/tokens",
+  middleware: [requireAuthScope],
   summary:
     "Issue a personal access token for myself (humans only; the " +
     "agents:act scope lets it carry x-todou-act-as)",
@@ -314,6 +317,7 @@ const agentMembershipsRoute = createRoute({
 const revokeTokenRoute = createRoute({
   method: "delete",
   path: "/me/tokens/{id}",
+  middleware: [requireAuthScope],
   summary: "Revoke one of my tokens",
   request: {
     params: z.object({ id: z.coerce.number().int().positive() }),

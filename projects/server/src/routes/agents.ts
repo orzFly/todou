@@ -8,6 +8,7 @@ import {
   TokenCreateInput,
   TokenListItem,
 } from "@todou/shared";
+import { requireAuthScope } from "../auth/capability.ts";
 import type { AppEnv } from "../auth/middleware.ts";
 import { ValidationFailedError } from "../errors.ts";
 import {
@@ -106,6 +107,7 @@ const enableAgentRoute = createRoute({
 const issueTokenRoute = createRoute({
   method: "post",
   path: "/{id}/tokens",
+  middleware: [requireAuthScope],
   summary: "Issue a PAT for an agent (owner or instance admin)",
   request: { params: idParam, body: jsonBody(TokenCreateInput) },
   responses: {
@@ -119,6 +121,7 @@ const issueTokenRoute = createRoute({
 const listTokensRoute = createRoute({
   method: "get",
   path: "/{id}/tokens",
+  middleware: [requireAuthScope],
   summary: "List an agent's active tokens (prefixes only)",
   request: { params: idParam },
   responses: {
@@ -129,6 +132,7 @@ const listTokensRoute = createRoute({
 const revokeTokenRoute = createRoute({
   method: "delete",
   path: "/{id}/tokens/{tokenId}",
+  middleware: [requireAuthScope],
   summary: "Revoke an agent's token",
   request: { params: tokenParams },
   responses: { 204: { description: "Revoked" } },
