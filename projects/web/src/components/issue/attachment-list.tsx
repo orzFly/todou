@@ -38,11 +38,14 @@ export function attachmentIcon(attachment: {
 }
 
 /**
- * The card's attachments, in orz's list: each row a real link with its own
- * download, a plain click on anything the viewer draws opening the page's
- * viewer across the whole list. Several files can be selected to download as
- * one archive or delete together; nothing selected, the header downloads
- * them all.
+ * The card's attachments, as orz's list drawn as a card of its own on the
+ * page's ground, closed to its header line on every visit: the line names the
+ * files, so the description and the timeline stay a glance apart. A link to
+ * `#attachments` (the sidebar's) opens it. Open, each row is a real link with
+ * its own download, a plain click on anything the viewer draws opening the
+ * page's viewer across the whole list. Several files can be selected to
+ * download as one archive or delete together; nothing selected, the header
+ * downloads them all.
  */
 export function AttachmentList({
   slug,
@@ -73,6 +76,7 @@ export function AttachmentList({
   return (
     <FileList
       id="attachments"
+      variant="card"
       items={items}
       // One file has its own download and delete on its row already: no
       // selection, and nothing for the header to do to all of them.
@@ -158,10 +162,9 @@ export function AttachmentSidebarSection({
           ))}
         </ul>
       </List>
-      {/* Only while this list is short of the full set — `hiddenBefore`, not
-          the body panel's own fold, which starts three files later: between
-          five and seven files the body stays unfolded while the sidebar has
-          already dropped some, and that is exactly when this row is needed.
+      {/* Only while this list is short of the full set. The jump also opens
+          the body's card, which starts closed: orz opens a card whose `id`
+          the address comes to name.
 
           A real anchor, so middle-click and ⌘-click behave. The landing is
           not swallowed by the floating title bar: `useScrollInsets` writes

@@ -10,6 +10,7 @@ import {
 } from "../src/components/issue/attachment-list.tsx";
 import { CardAttachmentViewer } from "../src/components/issue/attachment-markdown.tsx";
 import { MarkdownView } from "../src/components/shared/markdown-view.tsx";
+import { openAttachmentCard } from "./attachment-card.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
 /**
@@ -71,6 +72,7 @@ describe("attachment list rows", () => {
       <AttachmentList slug="demo" issueNumber={7} />,
       seeded(),
     );
+    await openAttachmentCard(view.container);
     const row = await waitFor(() => {
       const el = view.container.querySelector("li");
       expect(el).not.toBeNull();
@@ -87,6 +89,7 @@ describe("attachment list rows", () => {
       <AttachmentList slug="demo" issueNumber={7} />,
       seeded(),
     );
+    await openAttachmentCard(view.container);
     const row = await waitFor(() => {
       const rows = view.container.querySelectorAll("li");
       expect(rows).toHaveLength(2);

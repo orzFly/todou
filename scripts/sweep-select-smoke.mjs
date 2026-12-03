@@ -435,10 +435,11 @@ async function main() {
       // Attachments.
       context = await browser.newContext();
       try {
+        // The card stands closed on arrival; the address naming it opens it.
         const page = await openPage(
           context,
           fixture,
-          fixture.issueUrl,
+          `${fixture.issueUrl}#attachments`,
           fault,
           "#attachments",
         );

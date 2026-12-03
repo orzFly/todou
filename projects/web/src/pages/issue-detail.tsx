@@ -361,9 +361,9 @@ function IssueDetail() {
                   <SpecEntryRow slug={slug} issueNumber={issueNumber} />
                   {/* Keyed for the same reason as `Timeline` and `Composer`
                   below: `/issues/7 → /issues/8` is one route with a changed
-                  param, so this instance is reused and its fold — "I am
-                  reading the older files on card 7" — would greet the reader
-                  on card 8 (T-317). The prefix is what keeps the value off
+                  param, so this instance is reused and its open card — "I am
+                  reading the files on card 7" — would greet the reader on
+                  card 8 (T-317). The prefix is what keeps the value off
                   its sibling `Timeline`'s: one value cannot hold two places
                   in React's list, so keyed alike the outgoing section is
                   neither matched nor removed and its DOM node stays on the

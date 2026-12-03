@@ -14,6 +14,7 @@ import {
   AttachmentList,
 } from "../src/components/issue/attachment-list.tsx";
 import { MarkdownView } from "../src/components/shared/markdown-view.tsx";
+import { openAttachmentCard } from "./attachment-card.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 import { mountStaging } from "./staging.tsx";
 
@@ -93,6 +94,7 @@ describe("who sees a delete button (T-567)", () => {
         { id: 1, role: "reporter" },
       ),
     );
+    await openAttachmentCard(view.container);
     await waitFor(() => {
       expect(view.container.textContent).toContain("theirs.png");
     });
@@ -106,10 +108,11 @@ describe("who sees a delete button (T-567)", () => {
       { issue_number: 9, issue_ref: "#9", comment_id: null },
     ]);
     const remove = vi.spyOn(api, "deleteAttachment").mockResolvedValue();
-    renderWithProviders(
+    const view = renderWithProviders(
       <AttachmentList slug="b" issueNumber={7} />,
       seeded([file(3, "mine.png")], [], { id: 1, role: "reporter" }),
     );
+    await openAttachmentCard(view.container);
     fireEvent.click(await screen.findByLabelText("delete mine.png"));
 
     const list = await screen.findByTestId("attachment-references");

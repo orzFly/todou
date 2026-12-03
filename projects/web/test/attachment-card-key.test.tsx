@@ -6,22 +6,29 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { fireEvent, render, waitFor, within } from "@testing-library/react";
+import { render, waitFor, within } from "@testing-library/react";
 import type { Attachment, TimelinePage } from "@todou/shared";
 import { Suspense } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { attachmentsQuery } from "../src/api/attachments.ts";
 import { IssueDetailPage } from "../src/pages/issue-detail.tsx";
 import { IssueRouteError } from "../src/pages/issue-route-error.tsx";
 import {
   ProjectLayout,
   ProjectRouteError,
 } from "../src/pages/project-layout.tsx";
+import {
+  attachmentCardToggle,
+  openAttachmentCard,
+  shownAttachmentRows,
+} from "./attachment-card.ts";
 import { testQueryClient } from "./render.tsx";
 
 /**
  * The key on `AttachmentList` (T-369), asserted against the real issue page.
  *
- * The fold is component state, so only a remount clears it, and the remount
+ * Whether the card is open is component state, so only a remount closes it
+ * again, and the remount
  * is bought by one `key` in `issue-detail.tsx`. A case that mounts its own
  * `AttachmentList` would supply that key itself and keep passing with the
  * page's line deleted — the argument `timeline-key.test.tsx` and
@@ -44,7 +51,7 @@ const user = {
 /** The card the reader lands on with nothing of its own to show. */
 const cardWithoutFiles = 9;
 
-/** Eight files, which is where folding starts. */
+/** Eight files to a card. */
 const filesFor = (card: number): Attachment[] =>
   Array.from({ length: 8 }, (_, i) => ({
     id: card * 100 + i + 1,
@@ -175,7 +182,7 @@ function renderAt(url: string) {
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
-  return { ...view, router };
+  return { ...view, router, client };
 }
 
 afterEach(() => {
@@ -184,43 +191,49 @@ afterEach(() => {
 });
 
 describe("the issue page's attachment section, keyed by card", () => {
-  it("does not carry an expanded list across to the next card", async () => {
+  it("does not carry an open card across to the next card", async () => {
     stubPage();
     const view = renderAt("/projects/p/issues/7");
     // Named by card, because what this case reads is whose files the reader
-    // gets; how many sections the page carries is the case below.
-    const sectionFor = (card: number) =>
-      [...view.container.querySelectorAll("section#attachments")].find((el) =>
+    // gets; how many cards the page carries is the case below. Closed, the
+    // header still names them.
+    const cardFor = (card: number) =>
+      [...view.container.querySelectorAll("#attachments")].find((el) =>
         el.textContent?.includes(`card-${card}-file-`),
       ) as HTMLElement | undefined;
-    const rowsOn = (card: number) =>
-      sectionFor(card)?.querySelectorAll("li").length;
+    const rowsOn = (card: number) => {
+      const el = cardFor(card);
+      return el === undefined ? undefined : shownAttachmentRows(el).length;
+    };
 
-    await waitFor(() => expect(rowsOn(7)).toBe(5));
-    fireEvent.click(view.getByTestId("attachment-fold-toggle"));
-    await waitFor(() => expect(rowsOn(7)).toBe(8));
+    await waitFor(() => expect(cardFor(7)).toBeTruthy());
+    await openAttachmentCard(cardFor(7) as HTMLElement);
+    expect(rowsOn(7)).toBe(8);
+    // Card 8's files already cached, as after an earlier visit. Uncached, the
+    // list renders nothing while they load, which remounts it with or
+    // without the key.
+    view.client.setQueryData(attachmentsQuery("p", 8).queryKey, filesFor(8));
 
     await view.router.navigate({
       to: "/projects/$slug/issues/$number",
       params: { slug: "p", number: "8" },
     });
 
-    // Card 8 arrives folded. Unkeyed, one instance survives the param change
-    // with `expanded` still true and all eight of its rows show.
-    await waitFor(() => expect(sectionFor(8)).toBeTruthy());
-    expect(rowsOn(8)).toBe(5);
+    // Card 8 arrives closed. Unkeyed, one instance survives the param change
+    // still open and all eight of its rows show.
+    await waitFor(() => expect(cardFor(8)).toBeTruthy());
+    expect(rowsOn(8)).toBe(0);
     expect(
-      within(sectionFor(8) as HTMLElement).getByTestId("attachment-fold-toggle")
-        .textContent,
-    ).toContain("Show 3 more");
+      attachmentCardToggle(cardFor(8) as HTMLElement).getAttribute(
+        "aria-expanded",
+      ),
+    ).toBe("false");
   });
 
   it("leaves no section behind when the reader jumps on", async () => {
     stubPage();
     const view = renderAt("/projects/p/issues/7");
-    const panels = () => [
-      ...view.container.querySelectorAll("section#attachments"),
-    ];
+    const panels = () => [...view.container.querySelectorAll("#attachments")];
     const arriveAt = async (card: number) => {
       await view.router.navigate({
         to: "/projects/$slug/issues/$number",

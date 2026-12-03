@@ -1,13 +1,14 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { waitFor, within } from "@testing-library/react";
+import { act, waitFor, within } from "@testing-library/react";
 import type { Attachment } from "@todou/shared";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { attachmentsQuery } from "../src/api/attachments.ts";
 import {
   AttachmentList,
   AttachmentSidebarSection,
 } from "../src/components/issue/attachment-list.tsx";
 import { CardAttachmentViewer } from "../src/components/issue/attachment-markdown.tsx";
+import { shownAttachmentRows } from "./attachment-card.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
 /**
@@ -44,6 +45,10 @@ function seeded(count: number): QueryClient {
   return client;
 }
 
+afterEach(() => {
+  history.replaceState(null, "", location.pathname + location.search);
+});
+
 describe("the sidebar attachment section", () => {
   it("shows the newest four, in the list's own order", async () => {
     const view = renderWithProviders(
@@ -75,7 +80,15 @@ describe("the sidebar attachment section", () => {
     const target = view.container.querySelector("#attachments");
     expect(target).not.toBeNull();
     expect(target?.contains(section)).toBe(false);
-    expect(target?.querySelectorAll("li")).toHaveLength(5);
+    // Closed until the jump lands, then open on every file.
+    expect(shownAttachmentRows(view.container)).toHaveLength(0);
+    act(() => {
+      history.replaceState(null, "", "#attachments");
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+    await waitFor(() =>
+      expect(shownAttachmentRows(view.container)).toHaveLength(8),
+    );
   });
 
   // Both halves are needed: with only the first, deleting the row outright
@@ -91,8 +104,7 @@ describe("the sidebar attachment section", () => {
   });
 
   it("keeps the jump row while files are missing from it", async () => {
-    // Five is the case the body panel's own fold does not cover: it stays
-    // unfolded until eight, while the sidebar has already dropped one.
+    // Five: one more than the sidebar lists.
     const view = renderWithProviders(
       <AttachmentSidebarSection slug="demo" issueNumber={7} />,
       seeded(5),

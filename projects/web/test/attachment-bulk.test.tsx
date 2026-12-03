@@ -8,6 +8,7 @@ import {
 import { api, meQuery, projectQuery } from "../src/api/queries.ts";
 import { AttachmentList } from "../src/components/issue/attachment-list.tsx";
 import { CardAttachmentViewer } from "../src/components/issue/attachment-markdown.tsx";
+import { openAttachmentCard } from "./attachment-card.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
 afterEach(() => {
@@ -77,10 +78,11 @@ function stubFetch(bodies: Record<string, string>) {
 
 describe("attachment multi-select (T-699)", () => {
   it("offers no selection for a single file", async () => {
-    renderWithProviders(
+    const view = renderWithProviders(
       <AttachmentList slug="b" issueNumber={7} />,
       seeded([file(1, "only.txt")]),
     );
+    await openAttachmentCard(view.container);
     await screen.findByText("only.txt");
     expect(screen.queryByRole("checkbox")).toBeNull();
     expect(screen.queryByTestId("attachment-bulk-download")).toBeNull();
@@ -91,6 +93,7 @@ describe("attachment multi-select (T-699)", () => {
       <AttachmentList slug="b" issueNumber={7} />,
       seeded([file(1, "only.txt")]),
     );
+    await openAttachmentCard(view.container);
     await screen.findByText("only.txt");
     const row = view.container.querySelector("li") as HTMLElement;
     expect(row.querySelector("label")).toBeNull();
@@ -107,6 +110,7 @@ describe("attachment multi-select (T-699)", () => {
       </CardAttachmentViewer>,
       seeded([file(1, "a.txt"), file(2, "b.txt")]),
     );
+    await openAttachmentCard(view.container);
     const name = await screen.findByText("b.txt");
     const row = name.closest("li") as HTMLElement;
     const icon = row.querySelector(
@@ -162,10 +166,11 @@ describe("attachment multi-select (T-699)", () => {
   it("downloads one selected file as itself, not as an archive", async () => {
     const clicked = captureDownloads();
     const fetched = stubFetch({});
-    renderWithProviders(
+    const view = renderWithProviders(
       <AttachmentList slug="b" issueNumber={7} />,
       seeded([file(1, "a.txt"), file(2, "b.txt")]),
     );
+    await openAttachmentCard(view.container);
     fireEvent.click(await screen.findByLabelText("select b.txt"));
     const button = screen.getByTestId("attachment-bulk-download");
     expect(button.textContent).toBe("Download 1");
@@ -182,10 +187,11 @@ describe("attachment multi-select (T-699)", () => {
   it("deletes the selected files after one confirmation", async () => {
     vi.spyOn(api, "listAttachmentReferences").mockResolvedValue([]);
     const remove = vi.spyOn(api, "deleteAttachment").mockResolvedValue();
-    renderWithProviders(
+    const view = renderWithProviders(
       <AttachmentList slug="b" issueNumber={7} />,
       seeded([file(1, "a"), file(2, "b"), file(3, "c")]),
     );
+    await openAttachmentCard(view.container);
     fireEvent.click(await screen.findByLabelText("select a"));
     fireEvent.click(screen.getByLabelText("select c"));
     fireEvent.click(screen.getByTestId("attachment-bulk-delete"));
@@ -204,10 +210,11 @@ describe("attachment multi-select (T-699)", () => {
       async (_slug, id) =>
         id === 3 ? [] : [{ issue_number: 7, issue_ref: "#7", comment_id: 41 }],
     );
-    renderWithProviders(
+    const view = renderWithProviders(
       <AttachmentList slug="b" issueNumber={7} />,
       seeded([file(1, "a"), file(2, "b"), file(3, "c")]),
     );
+    await openAttachmentCard(view.container);
     fireEvent.click(
       await screen.findByRole("checkbox", { name: "Select all" }),
     );
@@ -219,7 +226,7 @@ describe("attachment multi-select (T-699)", () => {
   });
 
   it("will not delete a selection that holds someone else's file", async () => {
-    renderWithProviders(
+    const view = renderWithProviders(
       <AttachmentList slug="b" issueNumber={7} />,
       seeded(
         [
@@ -229,6 +236,7 @@ describe("attachment multi-select (T-699)", () => {
         "reporter",
       ),
     );
+    await openAttachmentCard(view.container);
     fireEvent.click(await screen.findByLabelText("select mine"));
     expect(
       (screen.getByTestId("attachment-bulk-delete") as HTMLButtonElement)
@@ -242,10 +250,11 @@ describe("attachment multi-select (T-699)", () => {
   });
 
   it("offers no delete to a reader", async () => {
-    renderWithProviders(
+    const view = renderWithProviders(
       <AttachmentList slug="b" issueNumber={7} />,
       seeded([file(1, "a"), file(2, "b")], "reader"),
     );
+    await openAttachmentCard(view.container);
     fireEvent.click(await screen.findByLabelText("select a"));
     expect(screen.queryByTestId("attachment-bulk-delete")).toBeNull();
     expect(screen.getByTestId("attachment-bulk-download")).not.toBeNull();

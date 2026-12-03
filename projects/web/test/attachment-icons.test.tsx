@@ -9,6 +9,7 @@ import {
   AttachmentSidebarSection,
 } from "../src/components/issue/attachment-list.tsx";
 import { MarkdownView } from "../src/components/shared/markdown-view.tsx";
+import { openAttachmentCard } from "./attachment-card.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
 /**
@@ -85,6 +86,7 @@ describe("the shared attachment icon table", () => {
       <AttachmentList slug="demo" issueNumber={7} />,
       seeded(),
     );
+    await openAttachmentCard(view.container);
     await waitFor(() => {
       const rows = view.container.querySelectorAll("li");
       expect(rows).toHaveLength(FILES.length);
