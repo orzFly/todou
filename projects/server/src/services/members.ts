@@ -5,7 +5,7 @@ import type {
   MemberRole,
 } from "@todou/shared";
 import { ROLE_RANK } from "@todou/shared";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import type { UserRow } from "../auth/pat.ts";
 import type { AppContext } from "../bootstrap.ts";
 import type { Db } from "../db/driver.ts";
@@ -500,8 +500,13 @@ async function userById(system: Db, id: number): Promise<UserRow | null> {
  * Deadlock-free by shape rather than by counting: this transaction takes
  * exactly one explicit lock, always the same row, always first, and afterwards
  * writes only `projectMembers` — which nothing else writes while holding a
- * lock. An argument from "no other lock site touches these tables" would not
- * survive the next one being added.
+ * lock — and the project row it already holds, when a removal takes the
+ * project's creator away (`reassignCreator`). That last write waits on no row
+ * but the new creator's in `users`, and only for the key-share lock its
+ * foreign key takes: no code takes `for update` on a `users` row, and the one
+ * lock creating a project takes there, `for no key update`, does not conflict
+ * with key-share. An argument from "no other lock site touches these tables"
+ * would not survive the next one being added.
  */
 async function writeMembership(
   ctx: AppContext,
@@ -569,6 +574,11 @@ async function writeMembership(
           set: { role: effect.role },
         });
     }
+    await reassignCreator(
+      tx,
+      project.id,
+      settled.filter((e) => e.role === null).map((e) => e.userId),
+    );
   });
   // One event per affected row rather than one for the target: a client that
   // consumes them row by row would otherwise never hear about the collateral.
@@ -579,6 +589,47 @@ async function writeMembership(
       action: effect.role === null ? "deleted" : "updated",
     });
   }
+}
+
+/**
+ * A project whose creator has just been removed from it stops counting
+ * against their project limit (T-660) and counts against its earliest-joined
+ * admin instead, ordered as the 0023 migration orders it; with no admin left
+ * it counts against nobody. A changed role leaves it where it was: the
+ * creator is still in the project.
+ *
+ * `removed` holds every account this batch took out, not only the one the
+ * request named, so a project an agent created moves on when its owner's
+ * removal takes the agent along.
+ */
+async function reassignCreator(
+  tx: Db,
+  projectId: number,
+  removed: number[],
+): Promise<void> {
+  if (removed.length === 0) return;
+  const earliestAdmin = tx
+    .select({ userId: projectMembers.userId })
+    .from(projectMembers)
+    .innerJoin(users, eq(users.id, projectMembers.userId))
+    .where(
+      and(
+        eq(projectMembers.projectId, projectId),
+        eq(projectMembers.role, "admin"),
+      ),
+    )
+    .orderBy(
+      asc(projectMembers.createdAt),
+      desc(sql`${users.kind} = 'machine'`),
+      asc(projectMembers.userId),
+    )
+    .limit(1);
+  await tx
+    .update(projects)
+    .set({ createdBy: sql`(${earliestAdmin})` })
+    .where(
+      and(eq(projects.id, projectId), inArray(projects.createdBy, removed)),
+    );
 }
 
 /**

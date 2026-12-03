@@ -42,6 +42,7 @@ import {
 import { type ProjectRow, requireCapability, routeInfoOf } from "./access.ts";
 import { announceBlockChanges, reevaluateProjectBlocks } from "./blocks.ts";
 import { markPendingMirror } from "./pending-mirror.ts";
+import { assertMayCreateProject } from "./project-creation.ts";
 import { mirrorRefFormat } from "./reference-directory.ts";
 import {
   type BlobReapEntry,
@@ -277,6 +278,7 @@ async function seedProject(
  */
 async function insertRegistryRow(
   system: Db,
+  actor: UserRow,
   input: ProjectCreateInput,
 ): Promise<ProjectRow> {
   const inserted = await system
@@ -285,6 +287,7 @@ async function insertRegistryRow(
       slug: input.slug,
       name: input.name,
       description: input.description,
+      createdBy: actor.id,
     })
     .returning()
     .catch((cause: unknown) => {
@@ -308,6 +311,7 @@ export async function createProject(
     // makes the same comparison and returns without a statement, and calling
     // it from inside the transaction would take a second handle.
     const created = await system.transaction(async (tx) => {
+      await assertMayCreateProject(tx, actor);
       await checkSlugAvailable(
         tx,
         actor,
@@ -315,7 +319,7 @@ export async function createProject(
         null,
         input.reclaim ?? false,
       );
-      const row = await insertRegistryRow(tx, input);
+      const row = await insertRegistryRow(tx, actor, input);
       // The transaction is only sound while both tiers are this one
       // database; a route that says otherwise means rolling the whole
       // create back beats writing project rows into the system tier.
@@ -335,18 +339,23 @@ export async function createProject(
     return toProject(created);
   }
 
-  await checkSlugAvailable(
-    system,
-    actor,
-    input.slug,
-    null,
-    input.reclaim ?? false,
-  );
-
-  // The check above races anyone creating the same slug concurrently; the
-  // unique index is what actually decides, so translate its verdict rather
-  // than letting a lost race surface as a 500.
-  const row = await insertRegistryRow(system, input);
+  // One short transaction, so the limit's lock is held from the count to the
+  // insert it vouches for and released before the database is provisioned,
+  // which takes seconds.
+  const row = await system.transaction(async (tx) => {
+    await assertMayCreateProject(tx, actor);
+    await checkSlugAvailable(
+      tx,
+      actor,
+      input.slug,
+      null,
+      input.reclaim ?? false,
+    );
+    // The check above races anyone creating the same slug concurrently; the
+    // unique index is what actually decides, so translate its verdict rather
+    // than letting a lost race surface as a 500.
+    return insertRegistryRow(tx, actor, input);
+  });
 
   try {
     const db = await ctx.router.provision(routeInfoOf(row));

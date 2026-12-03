@@ -12,6 +12,7 @@ import {
   MePrefs,
   MePrefsPatch,
   MeUpdateInput,
+  MyProjectCreation,
   ORIGIN_HEADER,
   ProjectRef,
   ReferenceDirectory,
@@ -41,6 +42,7 @@ import {
 } from "../services/me-events.ts";
 import { readPrefs, updatePrefs } from "../services/prefs.ts";
 import { deleteAvatar, setAvatar, updateProfile } from "../services/profile.ts";
+import { evaluateProjectCreation } from "../services/project-creation.ts";
 import {
   bulkMarkRead,
   markIssueRead,
@@ -68,6 +70,21 @@ const meRoute = createRoute({
     200: {
       description: "Current user",
       content: { "application/json": { schema: Me } },
+    },
+  },
+});
+
+const myProjectCreationRoute = createRoute({
+  method: "get",
+  path: "/me/project-creation",
+  summary: "Whether I may create a project now, and why not",
+  description:
+    "The judgement POST /projects makes, without creating anything. An " +
+    "agent is answered for its owner, whose limit it shares.",
+  responses: {
+    200: {
+      description: "The answer",
+      content: { "application/json": { schema: MyProjectCreation } },
     },
   },
 });
@@ -414,6 +431,14 @@ export function meRoutes() {
     const user = c.get("user");
     const db = c.get("appCtx").router.system();
     return c.json(toMe(user, await ownerRefOf(db, user)), 200);
+  });
+
+  app.openapi(myProjectCreationRoute, async (c) => {
+    const db = c.get("appCtx").router.system();
+    return c.json(
+      await evaluateProjectCreation(db, c.get("user"), { lock: false }),
+      200,
+    );
   });
 
   app.openapi(patchMeRoute, async (c) => {

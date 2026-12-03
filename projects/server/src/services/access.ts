@@ -207,6 +207,17 @@ export async function requireCapability(
 }
 
 /**
+ * The gate for the deployment's own settings (`/admin/*`, T-660). Judged on
+ * the request's user, so an instance admin acting as an agent is the agent
+ * here, as everywhere else.
+ */
+export function requireInstanceAdmin(user: UserRow): void {
+  if (!user.isInstanceAdmin) {
+    throw new ForbiddenError("instance admin required");
+  }
+}
+
+/**
  * The project a read is addressed to, and the caller's role there if they
  * have one. Unlike `requireProject` it does not turn a missing role away:
  * an address whose thing has since moved elsewhere belongs to whoever can

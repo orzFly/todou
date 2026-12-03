@@ -104,6 +104,13 @@ const createRouteDef = createRoute({
   method: "post",
   path: "/",
   summary: "Create a project (creator becomes admin)",
+  description:
+    "Refused with 403 before the slug is looked at when this deployment " +
+    "lets only instance admins create projects " +
+    "(`project_creation_restricted`), or when the caller — an agent's " +
+    "owner, for an agent — already has as many projects as their limit " +
+    "allows (`project_limit_reached`, details `{ limit, used }`). " +
+    "GET /me/project-creation answers the same question in advance.",
   request: { body: jsonBody(ProjectCreateInput) },
   responses: { 201: { description: "Created", ...jsonBody(Project) } },
 });
