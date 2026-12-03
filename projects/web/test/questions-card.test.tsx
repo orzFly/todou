@@ -275,11 +275,15 @@ const submitButton = (view: RenderResult) =>
     name: /^(Submit answers|Answer all to submit|Submitting…)$/,
   });
 
+/** The settled box's toggle, found by its name in either state. */
+const descriptionsToggle = (view: RenderResult) =>
+  view.getByRole("button", { name: /^(Show|Hide) option descriptions$/ });
+
 describe("QuestionsCard (unanswered)", () => {
   it("gates submit until every question is resolved", async () => {
     stubFetch();
     const view = renderCard();
-    await view.findByText("awaiting answer");
+    await view.findByText("Awaiting your answer");
 
     expect(submitButton(view).getAttribute("aria-disabled")).toBe("true");
 
@@ -296,7 +300,7 @@ describe("QuestionsCard (unanswered)", () => {
   it("keeps single-select single and decline exclusive", async () => {
     stubFetch();
     const view = renderCard();
-    await view.findByText("awaiting answer");
+    await view.findByText("Awaiting your answer");
 
     // Radio semantics: the second pick replaces the first.
     fireEvent.click(optionButton(view, "New entity"));
@@ -322,7 +326,7 @@ describe("QuestionsCard (unanswered)", () => {
   it("re-clicking a selected option clears it, back to unanswered", async () => {
     stubFetch();
     const view = renderCard();
-    await view.findByText("awaiting answer");
+    await view.findByText("Awaiting your answer");
 
     const submit = submitButton(view);
 
@@ -368,7 +372,7 @@ describe("QuestionsCard (unanswered)", () => {
   it("clears a single choice from wherever its row is pressed, Decline too", async () => {
     stubFetch();
     const view = renderCard();
-    await view.findByText("awaiting answer");
+    await view.findByText("Awaiting your answer");
 
     const checked = () =>
       within(
@@ -407,7 +411,7 @@ describe("QuestionsCard (unanswered)", () => {
   it("still moves a single choice with the arrow keys, never clearing it", async () => {
     stubFetch();
     const view = renderCard();
-    await view.findByText("awaiting answer");
+    await view.findByText("Awaiting your answer");
 
     // Radix checks the radio an arrow key lands on by clicking it, the same
     // click that clears the radio already checked.
@@ -431,7 +435,7 @@ describe("QuestionsCard (unanswered)", () => {
   it("submits everything at once, with other text and multi-select", async () => {
     const posts = stubFetch();
     const view = renderCard();
-    await view.findByText("awaiting answer");
+    await view.findByText("Awaiting your answer");
 
     fireEvent.click(optionButton(view, "Inline"));
     fireEvent.click(optionButton(view, "dev"));
@@ -463,7 +467,7 @@ describe("QuestionsCard (unanswered)", () => {
   it("lets the option rows be selected for copying", async () => {
     stubFetch();
     const view = renderCard();
-    await view.findByText("awaiting answer");
+    await view.findByText("Awaiting your answer");
 
     // orz's Label is `select-none`, and the option's text is what a reader
     // drags across to copy (T-235).
@@ -476,46 +480,49 @@ describe("QuestionsCard (unanswered)", () => {
   it("gives all four row states a hover, none of them while submitting", async () => {
     stubFetch();
     const view = renderCard();
-    await view.findByText("awaiting answer");
+    await view.findByText("Awaiting your answer");
 
     const unselected = optionRow(view, "New entity").className;
     expect(unselected).toContain(
       "not-data-disabled:hover:border-foreground/45",
     );
-    expect(unselected).toContain("not-data-disabled:hover:bg-foreground/6");
+    expect(unselected).toContain("not-data-disabled:hover:bg-foreground/4");
 
     fireEvent.click(optionButton(view, "New entity"));
     const selected = optionRow(view, "New entity").className;
-    expect(selected).toContain("not-data-disabled:hover:bg-primary/30");
-    // The border is what marks a row selected; hover deepens the fill instead,
-    // so that hovering never reads as a change of state.
-    expect(selected).not.toContain("hover:border-foreground");
+    expect(selected).toContain("border-tint-edge bg-tint");
+    // Hover steps the edge to the primary and leaves the fill alone, so the
+    // words on it read the same under the pointer as at rest (T-889).
+    expect(selected).toContain("not-data-disabled:hover:border-primary");
+    expect(selected).not.toContain("hover:bg-");
 
     const undeclared = declineRow(view).className;
     expect(undeclared).toContain(
       "not-data-disabled:hover:border-foreground/45",
     );
-    expect(undeclared).toContain("not-data-disabled:hover:bg-foreground/6");
+    expect(undeclared).toContain("not-data-disabled:hover:bg-foreground/4");
 
     // Exclusive with the selection above, which is why `selected` is read first.
     fireEvent.click(declineButton(view));
     const declared = declineRow(view).className;
-    expect(declared).toContain("not-data-disabled:hover:bg-destructive/20");
-    expect(declared).not.toContain("hover:border-destructive");
+    expect(declared).toContain("not-data-disabled:hover:border-destructive");
+    expect(declared).not.toContain("hover:bg-");
 
     // The row is no button, so nothing stops `:hover` while the answer is in
     // flight but the row's own `data-disabled`. The lookbehind is the whole
     // assertion: `not-data-disabled:hover:bg-` contains `hover:bg-`, so a
     // plain substring test here could never fail.
     for (const className of [unselected, selected, undeclared, declared]) {
-      expect(className).not.toMatch(/(?<!not-data-disabled:)hover:bg-/);
+      expect(className).not.toMatch(
+        /(?<!not-data-disabled:)hover:(bg|border)-/,
+      );
     }
   });
 
   it("does not toggle an option when the click ends a selection in the row", async () => {
     stubFetch();
     const view = renderCard();
-    await view.findByText("awaiting answer");
+    await view.findByText("Awaiting your answer");
 
     const textNode = view.getByText("New entity").firstChild as Node;
     window.getSelection()?.setBaseAndExtent(textNode, 0, textNode, 3);
@@ -530,7 +537,7 @@ describe("QuestionsCard (unanswered)", () => {
   it("still toggles on a plain click, and past a selection elsewhere", async () => {
     stubFetch();
     const view = renderCard();
-    await view.findByText("awaiting answer");
+    await view.findByText("Awaiting your answer");
 
     // A press anywhere on the row: its label, or the room around it.
     fireEvent.click(optionLabel(view, "dev"));
@@ -554,7 +561,7 @@ describe("QuestionsCard (unanswered)", () => {
   it("gives the option row's markdown the whole row width", async () => {
     stubFetch();
     const view = renderCard();
-    await view.findByText("awaiting answer");
+    await view.findByText("Awaiting your answer");
 
     // The flex item is the box around label and description, not the
     // InlineMarkdown wrapper inside it.
@@ -566,7 +573,7 @@ describe("QuestionsCard (unanswered)", () => {
   it("double-clicking a word toggles exactly once", async () => {
     stubFetch();
     const view = renderCard();
-    await view.findByText("awaiting answer");
+    await view.findByText("Awaiting your answer");
 
     // A double click dispatches two clicks: the first before the word is
     // selected, the second with it — so the net effect matches one click.
@@ -581,7 +588,7 @@ describe("QuestionsCard (unanswered)", () => {
   it("submits the whole form from a question's Other box on Ctrl-Enter", async () => {
     const posts = stubFetch();
     const view = renderCard();
-    await view.findByText("awaiting answer");
+    await view.findByText("Awaiting your answer");
 
     fireEvent.click(optionButton(view, "New entity"));
     fireEvent.click(optionButton(view, "dev"));
@@ -611,7 +618,7 @@ describe("QuestionsCard (unanswered)", () => {
   it("sends nothing on Ctrl-Enter while a question is still open", async () => {
     const posts = stubFetch();
     const view = renderCard();
-    await view.findByText("awaiting answer");
+    await view.findByText("Awaiting your answer");
 
     // Only q1, which leaves q2 genuinely unresolved — its "other" box counts
     // as an answer the moment it holds text (`resolved()`), so touching it
@@ -629,11 +636,58 @@ describe("QuestionsCard (unanswered)", () => {
   });
 });
 
+describe("QuestionsCard's warning frame (T-889)", () => {
+  it("draws the open box as orz's warning frame, its lid counting the questions", async () => {
+    stubFetch();
+    const view = renderCard();
+    const title = await view.findByText("Awaiting your answer");
+    const frame = title.closest('[data-slot="frame"]') as HTMLElement;
+    expect(frame.getAttribute("data-intent")).toBe("warning");
+    const lid = title.closest('[data-slot="frame-bar"]') as HTMLElement;
+    expect(lid.getAttribute("data-frame-bar")).toBe("top");
+    expect(lid.textContent).toContain("Awaiting your answer · 2 questions");
+  });
+
+  it("counts a lone question in the singular", async () => {
+    stubFetch(null, noDescriptions);
+    const view = renderCard(noDescriptions);
+    const title = await view.findByText("Awaiting your answer");
+    expect(title.closest('[data-slot="frame-bar"]')?.textContent).toContain(
+      "Awaiting your answer · 1 question",
+    );
+    expect(title.closest('[data-slot="frame-bar"]')?.textContent).not.toContain(
+      "questions",
+    );
+  });
+
+  it("sets Skip before the submit on the frame's foot, and Skip asks first", async () => {
+    stubFetch();
+    const view = renderCard();
+    await view.findByText("Awaiting your answer");
+
+    const foot = view.container.querySelector(
+      '[data-frame-bar="bottom"]',
+    ) as HTMLElement;
+    const skip = within(foot).getByRole("button", {
+      name: "Skip unanswered…",
+    });
+    const submit = within(foot).getByRole("button", {
+      name: "Answer all to submit",
+    });
+    expect(
+      skip.compareDocumentPosition(submit) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    fireEvent.click(skip);
+    expect(await view.findByRole("dialog")).toBeTruthy();
+  });
+});
+
 describe("QuestionsCard gated submit (T-517)", () => {
   it("reveals the first unanswered question when the gated submit is pressed", async () => {
     const posts = stubFetch();
     const view = renderCard();
-    await view.findByText("awaiting answer");
+    await view.findByText("Awaiting your answer");
 
     // q2 answered, q1 not: the jump must land on q1 — the first unanswered
     // question, not merely the first on the card.
@@ -662,7 +716,7 @@ describe("QuestionsCard gated submit (T-517)", () => {
     stubFetch();
     vi.stubGlobal("ResizeObserver", FakeResizeObserver);
     const view = renderCard();
-    await view.findByText("awaiting answer");
+    await view.findByText("Awaiting your answer");
     const reveals: string[] = [];
     vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (
       this: Element,
@@ -683,7 +737,7 @@ describe("QuestionsCard gated submit (T-517)", () => {
   it("force-submits through the confirm, declining only the unanswered", async () => {
     const posts = stubFetch();
     const view = renderCard();
-    await view.findByText("awaiting answer");
+    await view.findByText("Awaiting your answer");
 
     // q2 answered with a real pick, q1 left open.
     fireEvent.click(optionButton(view, "dev"));
@@ -708,7 +762,7 @@ describe("QuestionsCard gated submit (T-517)", () => {
   it("cancel of the force confirm submits nothing", async () => {
     const posts = stubFetch();
     const view = renderCard();
-    await view.findByText("awaiting answer");
+    await view.findByText("Awaiting your answer");
 
     fireEvent.click(view.getByRole("button", { name: "Skip unanswered…" }));
     fireEvent.click(view.getByRole("button", { name: "Keep answering" }));
@@ -725,7 +779,7 @@ describe("QuestionsCard controls (T-800)", () => {
   it("asks a single choice with radios and a multiple one with checkboxes", async () => {
     stubFetch();
     const view = renderCard();
-    await view.findByText("awaiting answer");
+    await view.findByText("Awaiting your answer");
 
     // Toggle buttons read as "toggle button" whichever kind of question
     // they answered; a radio group and checkboxes say how many may be picked.
@@ -760,7 +814,7 @@ describe("QuestionsCard controls (T-800)", () => {
   it("keeps Decline exclusive with the picks of a multiple choice", async () => {
     stubFetch();
     const view = renderCard();
-    await view.findByText("awaiting answer");
+    await view.findByText("Awaiting your answer");
 
     const scope = within(
       view.container.querySelector(
@@ -785,7 +839,7 @@ describe("QuestionsCard controls (T-800)", () => {
   it("draws no label over the Other box, whose placeholder already names it (T-900)", async () => {
     stubFetch();
     const view = renderCard();
-    await view.findByText("awaiting answer");
+    await view.findByText("Awaiting your answer");
 
     expect(
       view.container.querySelectorAll(
@@ -798,9 +852,9 @@ describe("QuestionsCard controls (T-800)", () => {
   it("draws an answered card's unpicked options in the muted colour, unfaded", async () => {
     stubFetch(answered);
     const view = renderCard();
-    await view.findByText("answered by");
+    await view.findByText("Answered by");
 
-    view.getByText("show option descriptions").closest("button")?.click();
+    fireEvent.click(descriptionsToggle(view));
     const unpicked = view.getByText("New entity").closest(".rounded-md");
     expect(unpicked?.className).toContain("text-muted-foreground");
     // Faded on top of the muted colour, these fell to about 3.5:1.
@@ -820,9 +874,9 @@ describe("QuestionsCard (answered)", () => {
     stubFetch(answered);
     const view = renderCard();
 
-    await view.findByText("answered by");
+    await view.findByText("Answered by");
     expect(view.queryByText("Submit answers")).toBeNull();
-    expect(view.queryByText("awaiting answer")).toBeNull();
+    expect(view.queryByText("Awaiting your answer")).toBeNull();
     expect(view.getByText("declined to answer")).toBeTruthy();
     expect(view.getByText("ship it")).toBeTruthy();
     // No interactive option buttons remain.
@@ -838,28 +892,31 @@ describe("QuestionsCard (answered)", () => {
     stubFetch(answered);
     const view = renderCard();
 
-    await view.findByText("answered by");
+    await view.findByText("Answered by");
     expect(
       view.queryByText("A clean row per record, plus a migration."),
     ).toBeNull();
-    const toggle = view
-      .getByText("show option descriptions")
-      .closest("button") as HTMLButtonElement;
+    const toggle = descriptionsToggle(view);
+    expect(toggle.textContent).toBe("Show option descriptions");
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    // A command of the lid's, beside who answered.
+    expect(toggle.closest('[data-slot="frame-bar"]')).toBe(
+      view.getByText("Answered by").closest('[data-slot="frame-bar"]'),
+    );
   });
 
   it("keeps the picked option marked while descriptions are expanded", async () => {
     stubFetch(answered);
     const view = renderCard();
 
-    await view.findByText("answered by");
+    await view.findByText("Answered by");
     const picked = () =>
       view.container.querySelector(".bg-primary\\/10") as HTMLElement;
     const checks = () =>
       view.container.querySelectorAll("svg.text-primary").length;
     const before = checks();
 
-    fireEvent.click(view.getByText("show option descriptions"));
+    fireEvent.click(descriptionsToggle(view));
     expect(
       view.getByText("No migration; queries can never filter on it."),
     ).toBeTruthy();
@@ -869,9 +926,8 @@ describe("QuestionsCard (answered)", () => {
     ).toBeTruthy();
     expect(checks()).toBe(before);
     expect(picked().textContent).toContain("Inline");
-    const toggle = view
-      .getByText("hide option descriptions")
-      .closest("button") as HTMLButtonElement;
+    const toggle = descriptionsToggle(view);
+    expect(toggle.textContent).toBe("Hide option descriptions");
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
 
     fireEvent.click(toggle);
@@ -884,7 +940,7 @@ describe("QuestionsCard (answered)", () => {
     stubFetch(answeredWithFence);
     const view = renderCard();
 
-    await view.findByText("answered by");
+    await view.findByText("Answered by");
     // `other:` row: the flex item is InlineMarkdown's own wrapper…
     expect([
       ...flexItem(markdownBodyOf(view, "prose, then a fence.")).classList,
@@ -899,38 +955,44 @@ describe("QuestionsCard (answered)", () => {
     stubFetch(answered, noDescriptions);
     const view = renderCard(noDescriptions);
 
-    await view.findByText("answered by");
-    expect(view.queryByText("show option descriptions")).toBeNull();
+    await view.findByText("Answered by");
+    expect(
+      view.queryByRole("button", { name: /option descriptions/ }),
+    ).toBeNull();
   });
 
-  it("lets the footer wrap, and pins what must not be split", async () => {
+  it("says who answered and when on the lid, in a neutral frame (T-889)", async () => {
     stubFetch(answered);
     const view = renderCard();
 
-    // happy-dom has no layout engine and measures every box at zero, so what
-    // is asserted here is the mechanism; the widths it produces are measured
-    // in a browser and recorded on T-362's spec.
-    const meta = await view.findByText("answered by");
-    const row = meta.parentElement as HTMLElement;
-    expect([...row.classList]).toContain("flex-wrap");
-    expect([...meta.classList]).toContain("flex-wrap");
-    expect([...(meta.lastElementChild as HTMLElement).classList]).toContain(
-      "whitespace-nowrap",
-    );
-    expect([...(meta.querySelector("svg") as SVGElement).classList]).toContain(
-      "shrink-0",
+    const lid = (await view.findByText("Answered by")).closest(
+      '[data-slot="frame-bar"]',
+    ) as HTMLElement;
+    expect(lid.getAttribute("data-frame-bar")).toBe("top");
+    // An answer given is history, not a status waiting on anyone.
+    expect(
+      lid.closest('[data-slot="frame"]')?.hasAttribute("data-intent"),
+    ).toBe(false);
+    // Short of room the words are cut, by orz's toolbar, rather than wrapped.
+    const words = lid.querySelector(
+      '[data-slot="toolbar-item-text"]',
+    ) as HTMLElement;
+    expect(words.querySelector('a[href="/users/user"]')).not.toBeNull();
+    expect(words.querySelector("time")?.textContent).toBe(
+      formatTimestamp(answered.created_at),
     );
   });
 
-  // Scoped to the "answered by" group, not the card: the answers below carry
-  // no chip today, but a card-wide query would stop being about this one the
-  // moment they did.
+  // Scoped to the lid, not the card: the answers below carry no chip today,
+  // but a card-wide query would stop being about this one the moment they did.
   it("links the answerer, with a name a screen reader can read (T-391)", async () => {
     stubFetch(answered);
     const view = renderCard();
 
-    const meta = await view.findByText("answered by");
-    const link = meta.querySelector('a[href^="/users/"]');
+    const lid = (await view.findByText("Answered by")).closest(
+      '[data-slot="frame-bar"]',
+    ) as HTMLElement;
+    const link = lid.querySelector('a[href^="/users/"]');
     expect(link?.getAttribute("href")).toBe("/users/user");
     // A compact chip is a bare avatar with an empty `alt`; without the label
     // its accessible name degrades to the fallback initials.
@@ -943,20 +1005,26 @@ describe("QuestionsCard (withdrawn)", () => {
     stubFetch(null, component, withdrawal);
     const view = renderCard();
 
-    const meta = await view.findByText("withdrawn by");
-    // The reason is literal: its ref, mention and emphasis stay text, in an
-    // element of its own beside the withdrawer's chip.
-    const reason = [...meta.children].find(
-      (child) => child.textContent === `— ${withdrawal.reason}`,
-    );
-    expect(reason).toBeDefined();
-    expect(reason?.children).toHaveLength(0);
-    expect(meta.querySelector("time")?.textContent).toBe(
+    const lid = (await view.findByText("Withdrawn by")).closest(
+      '[data-slot="frame-bar"]',
+    ) as HTMLElement;
+    expect(lid.querySelector("time")?.textContent).toBe(
       formatTimestamp(withdrawal.created_at),
+    );
+    expect(
+      lid.closest('[data-slot="frame"]')?.hasAttribute("data-intent"),
+    ).toBe(false);
+    // The reason is literal: its ref, mention and emphasis stay text. Too long
+    // for the lid, it closes the box's content instead.
+    const reason = view.getByText(`— ${withdrawal.reason}`);
+    expect(reason.children).toHaveLength(0);
+    expect(lid.contains(reason)).toBe(false);
+    expect(reason.closest('[data-slot="frame"]')).toBe(
+      lid.closest('[data-slot="frame"]'),
     );
     expect(view.getByText("Where does the payload live?")).toBeTruthy();
     expect(view.queryByText("declined to answer")).toBeNull();
-    expect(view.queryByText("awaiting answer")).toBeNull();
+    expect(view.queryByText("Awaiting your answer")).toBeNull();
     expect(
       view.queryByRole("button", {
         name: /^(Submit answers|Answer all to submit|Skip unanswered…)$/,
@@ -965,7 +1033,55 @@ describe("QuestionsCard (withdrawn)", () => {
     expect(view.getByText("Inline").closest("button")).toBeNull();
     // Nobody picked anything, so no option is marked picked.
     expect(view.container.querySelector(".bg-primary\\/10")).toBeNull();
-    expect(view.getByText("show option descriptions")).toBeTruthy();
+    expect(descriptionsToggle(view).textContent).toBe(
+      "Show option descriptions",
+    );
+  });
+
+  /*
+   * happy-dom can only pin the classes down. In a browser, before this the
+   * agent's bot badge was cut 4px at the bottom by the lid's truncating text
+   * and overlapped the time by 2.9px, and the chip's line put the words 0.8px
+   * above the label of the button beside them. Afterwards the badge showed
+   * whole, 1px inside the clip and 3.1px clear of the time, the words sat on
+   * the label's baseline, and the lid kept its 28px (T-889).
+   */
+  it("reserves room on the lid for an agent's bot badge", async () => {
+    const agent = {
+      id: 2,
+      login: "claude-agent",
+      display_name: "Claude Agent",
+      kind: "machine" as const,
+      avatar_url: null,
+      owner: { id: 1, login: "user" },
+    };
+    stubFetch(null, component, { ...withdrawal, actor: agent });
+    const view = renderCard();
+
+    const words = (await view.findByText("Withdrawn by")).closest(
+      '[data-slot="toolbar-item-text"]',
+    ) as HTMLElement;
+    const classes = words.className.split(/\s+/);
+    expect(classes).toContain("-my-1.5");
+    expect(classes).toContain("py-1.5");
+    const chip = words.querySelector('a[href="/users/claude-agent"]');
+    const room = chip?.parentElement?.className.split(/\s+/);
+    expect(room).toContain("h-lh");
+    expect(room).toContain("me-1.5");
+  });
+
+  it("leaves no gap after a person's chip, which has no badge", async () => {
+    stubFetch(null, component, withdrawal);
+    const view = renderCard();
+
+    const words = (await view.findByText("Withdrawn by")).closest(
+      '[data-slot="toolbar-item-text"]',
+    ) as HTMLElement;
+    const chip = words.querySelector('a[href="/users/user"]');
+    // Still a line tall, so the words keep the label's baseline.
+    const room = chip?.parentElement?.className.split(/\s+/);
+    expect(room).toContain("h-lh");
+    expect(room).not.toContain("me-1.5");
   });
 });
 
@@ -974,14 +1090,14 @@ describe("QuestionsCard while the verdict is unknown (T-365)", () => {
     const stub = deferredFetch();
     const view = renderCard();
 
-    // Neutral state: the questions are readable, but no "awaiting answer"
+    // Neutral state: the questions are readable, but no "Awaiting your answer"
     // invitation and no submit — the answer status is not established yet.
     await view.findByText("Where does the payload live?");
-    expect(view.queryByText("awaiting answer")).toBeNull();
+    expect(view.queryByText("Awaiting your answer")).toBeNull();
     expect(view.queryByText("Submit answers")).toBeNull();
 
     await act(async () => stub.resolveGet(answered));
-    await view.findByText("answered by");
+    await view.findByText("Answered by");
   });
 
   it("keeps a just-submitted answer while /questions catches up", async () => {
@@ -989,7 +1105,7 @@ describe("QuestionsCard while the verdict is unknown (T-365)", () => {
     const view = renderCard();
     await view.findByText("Where does the payload live?");
     await act(async () => stub.resolveGet(null));
-    await view.findByText("awaiting answer");
+    await view.findByText("Awaiting your answer");
 
     fireEvent.click(optionButton(view, "Inline"));
     fireEvent.click(optionButton(view, "dev"));
@@ -1016,7 +1132,7 @@ describe("QuestionsCard while the verdict is unknown (T-365)", () => {
     // resolves to the old unanswered state); the POST's own event must hold
     // the answered screen until it does.
     expect(view.queryByText("Submit answers")).toBeNull();
-    await view.findByText("answered by");
+    await view.findByText("Answered by");
   });
 });
 
@@ -1054,11 +1170,18 @@ describe("QuestionsCard when /questions fails (T-376)", () => {
       )?.className,
     ).toContain("text-ui-sm");
     expect(view.getByRole("button", { name: "Retry" })).toBeTruthy();
+    // Inside the box whose verdict it could not load, not in its place.
+    expect(
+      view
+        .getByText("Couldn't load answer status.")
+        .closest('[data-slot="frame"]')
+        ?.contains(view.getByText("Where does the payload live?")),
+    ).toBe(true);
     // The query is still enabled here (the verdict is unknown), so the
     // retry is a real refetch, not a disabled control.
     failed = false;
     fireEvent.click(view.getByRole("button", { name: "Retry" }));
-    await view.findByText("answered by");
+    await view.findByText("Answered by");
     expect(gets.length).toBeGreaterThanOrEqual(2);
   });
 });
@@ -1086,7 +1209,7 @@ describe("QuestionsCard (floating window)", () => {
   it("offers no pop-out where the browser has no Document PiP", async () => {
     stubFetch();
     const view = renderCard();
-    await view.findByText("awaiting answer");
+    await view.findByText("Awaiting your answer");
     expect(view.queryByRole("button", { name: POP_OUT })).toBeNull();
   });
 
@@ -1094,15 +1217,15 @@ describe("QuestionsCard (floating window)", () => {
     stubFetch();
     const pip = stubPip();
     const view = renderCard();
-    await view.findByText("awaiting answer");
+    await view.findByText("Awaiting your answer");
 
     fireEvent.click(optionButton(view, "Inline"));
     fireEvent.click(view.getByRole("button", { name: POP_OUT }));
     const inPip = within(pip.doc.body);
-    await inPip.findByText("awaiting answer");
+    await inPip.findByText("Awaiting your answer");
 
     // One form, and it is the window's: the page keeps only the placeholder.
-    expect(view.queryByText("awaiting answer")).toBeNull();
+    expect(view.queryByText("Awaiting your answer")).toBeNull();
     view.getByText("Answering in a floating window");
     expect(inPip.queryByRole("button", { name: POP_OUT })).toBeNull();
     expect(optionButton(inPip, "Inline").getAttribute("aria-checked")).toBe(
@@ -1114,7 +1237,7 @@ describe("QuestionsCard (floating window)", () => {
     act(() => {
       pip.win.dispatchEvent(new pip.win.Event("pagehide"));
     });
-    await view.findByText("awaiting answer");
+    await view.findByText("Awaiting your answer");
     expect(pip.doc.body.textContent).toBe("");
     expect(optionButton(view, "Inline").getAttribute("aria-checked")).toBe(
       "true",
@@ -1126,13 +1249,31 @@ describe("QuestionsCard (floating window)", () => {
     stubFetch();
     const pip = stubPip();
     const view = renderCard();
-    await view.findByText("awaiting answer");
+    await view.findByText("Awaiting your answer");
 
     fireEvent.click(view.getByRole("button", { name: POP_OUT }));
-    await within(pip.doc.body).findByText("awaiting answer");
+    await within(pip.doc.body).findByText("Awaiting your answer");
     fireEvent.click(view.getByRole("button", { name: "Bring back" }));
 
-    await view.findByText("awaiting answer");
+    await view.findByText("Awaiting your answer");
+    expect(pip.close).toHaveBeenCalled();
+  });
+
+  it("leaves a warning frame on the page, Bring back on its lid", async () => {
+    stubFetch();
+    const pip = stubPip();
+    const view = renderCard();
+    await view.findByText("Awaiting your answer");
+
+    fireEvent.click(view.getByRole("button", { name: POP_OUT }));
+    await within(pip.doc.body).findByText("Awaiting your answer");
+    const note = view.getByText("Answering in a floating window");
+    expect(
+      note.closest('[data-slot="frame"]')?.getAttribute("data-intent"),
+    ).toBe("warning");
+    const lid = note.closest('[data-slot="frame-bar"]') as HTMLElement;
+    fireEvent.click(within(lid).getByRole("button", { name: "Bring back" }));
+    await view.findByText("Awaiting your answer");
     expect(pip.close).toHaveBeenCalled();
   });
 
@@ -1140,7 +1281,7 @@ describe("QuestionsCard (floating window)", () => {
     stubFetch();
     const pip = stubPip();
     const view = renderCard();
-    await view.findByText("awaiting answer");
+    await view.findByText("Awaiting your answer");
 
     fireEvent.click(view.getByRole("button", { name: POP_OUT }));
     const inPip = within(pip.doc.body);
@@ -1157,11 +1298,11 @@ describe("QuestionsCard (floating window)", () => {
     const pip = stubPip();
     const view = renderCard();
     await act(async () => stub.resolveGet(null));
-    await view.findByText("awaiting answer");
+    await view.findByText("Awaiting your answer");
 
     fireEvent.click(view.getByRole("button", { name: POP_OUT }));
     const inPip = within(pip.doc.body);
-    await inPip.findByText("awaiting answer");
+    await inPip.findByText("Awaiting your answer");
     fireEvent.click(optionButton(inPip, "Inline"));
     fireEvent.click(optionButton(inPip, "prod"));
     fireEvent.click(inPip.getByRole("button", { name: "Submit answers" }));
@@ -1180,7 +1321,7 @@ describe("QuestionsCard (floating window)", () => {
         agent_context: null,
       }),
     );
-    await view.findByText("answered by");
+    await view.findByText("Answered by");
     expect(stub.posts).toHaveLength(1);
     expect(pip.close).toHaveBeenCalled();
     expect(view.queryByText("Answering in a floating window")).toBeNull();

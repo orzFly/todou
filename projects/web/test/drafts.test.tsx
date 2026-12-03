@@ -188,7 +188,7 @@ describe("a question card's unsubmitted answers", () => {
   it("are kept a moment after a pick, and picked again on the next visit", async () => {
     stubQuestions(null);
     const first = renderCard();
-    await first.findByText("awaiting answer");
+    await first.findByText("Awaiting your answer");
     fireEvent.click(checkbox(first, "prod"));
     await waitFor(() =>
       expect(readDraft(questionsDraftKey(42))).toEqual({
@@ -198,7 +198,7 @@ describe("a question card's unsubmitted answers", () => {
     first.unmount();
 
     const second = renderCard();
-    await second.findByText("awaiting answer");
+    await second.findByText("Awaiting your answer");
     expect(checkbox(second, "prod").getAttribute("aria-checked")).toBe("true");
     expect(checkbox(second, "dev").getAttribute("aria-checked")).toBe("false");
   });
@@ -209,7 +209,7 @@ describe("a question card's unsubmitted answers", () => {
     });
     stubQuestions(ANSWER);
     const view = renderCard();
-    await view.findByText("answered by");
+    await view.findByText("Answered by");
     await waitFor(() => expect(stored.has(questionsDraftKey(42))).toBe(false));
     expect(view.queryByText("my take")).toBeNull();
   });
@@ -248,8 +248,8 @@ describe("the comment box's draft, on the issue page", () => {
 
 describe("the floating Comment button over an unanswered question", () => {
   const openCard = async (view: ReturnType<typeof renderIssuePage>) => {
-    const badge = await view.findByText("awaiting answer");
-    return badge.closest('[data-slot="frame"]') as HTMLElement;
+    const title = await view.findByText("Awaiting your answer");
+    return title.closest('[data-slot="frame"]') as HTMLElement;
   };
   const opener = () =>
     document.querySelector("[data-composer-opener]")
@@ -280,7 +280,7 @@ describe("the floating Comment button over an unanswered question", () => {
       items: [questionComment],
       questions: { items: [questionsItem(ANSWER)], open: 0 },
     });
-    const answered = (await view.findByText("answered by")).closest(
+    const answered = (await view.findByText("Answered by")).closest(
       '[data-slot="frame"]',
     ) as HTMLElement;
     await waitFor(() => expect(opener()).toBeTruthy());

@@ -1,5 +1,6 @@
-import { Badge } from "@orz/ui/components/badge";
+import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
+import { ModuleMarker } from "@orz/ui/components/card";
 import { Checkbox } from "@orz/ui/components/checkbox";
 import { ConfirmDialog } from "@orz/ui/components/confirm-dialog";
 import { Frame, FrameBar } from "@orz/ui/components/frame";
@@ -10,8 +11,12 @@ import { RadioGroup, RadioGroupItem } from "@orz/ui/components/radio-group";
 import { DelayedSkeleton, Skeleton } from "@orz/ui/components/skeleton";
 import { Timestamp } from "@orz/ui/components/timestamp";
 import {
+  TITLE_KEEP_CHARS,
   ToolbarButton,
+  ToolbarFocusable,
   ToolbarItem,
+  ToolbarItemText,
+  ToolbarLabel,
   ToolbarSpacer,
 } from "@orz/ui/components/toolbar";
 import {
@@ -19,6 +24,7 @@ import {
   revealBlock,
   useOwnHold,
 } from "@orz/ui/hooks/scroll-insets";
+import { PortalContainerContext } from "@orz/ui/lib/portal-container";
 import { useDirtySource } from "@orz/ui/lib/unsaved-guard";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
@@ -35,8 +41,8 @@ import {
   CheckIcon,
   ChevronDownIcon,
   ChevronUpIcon,
-  CirclePauseIcon,
   CircleSlashIcon,
+  MessageCircleQuestionMarkIcon,
   PictureInPicture2Icon,
 } from "lucide-react";
 import {
@@ -292,40 +298,64 @@ export function QuestionsCard({
   }
   // Neutral: the verdict is not established. The answered card's frame
   // and its read-only rows say exactly that much and nothing more; the
-  // footer slot — the one cell whose content the verdict decides — waits
-  // as a skeleton, or names the failure when /questions failed.
+  // lid's words — the one cell whose content the verdict decides — wait as
+  // a skeleton, and the failure is named below when /questions failed.
   return (
-    <Frame className="mt-1 space-y-3 p-3">
-      {component.questions.map((q) => (
-        <AnsweredQuestion
-          key={q.key}
-          slug={slug}
-          issueNumber={issueNumber}
-          question={q}
-          known={false}
-        />
-      ))}
-      {status.isError ? (
-        <LoadFailure
-          message="Couldn't load answer status."
-          detail={status.error.message}
-          onRetry={() => status.refetch()}
-          retrying={status.isFetching}
-          size="xs"
-        />
-      ) : (
-        <DelayedSkeleton>
-          <Skeleton className="h-4 w-40" />
-        </DelayedSkeleton>
-      )}
+    <Frame className="mt-1">
+      <QuestionsLid>
+        {!status.isError && (
+          <DelayedSkeleton>
+            <Skeleton className="h-3 w-36" />
+          </DelayedSkeleton>
+        )}
+      </QuestionsLid>
+      <div className="space-y-3 p-3">
+        {component.questions.map((q) => (
+          <AnsweredQuestion
+            key={q.key}
+            slug={slug}
+            issueNumber={issueNumber}
+            question={q}
+            known={false}
+          />
+        ))}
+        {status.isError && (
+          <LoadFailure
+            message="Couldn't load answer status."
+            detail={status.error.message}
+            onRetry={() => status.refetch()}
+            retrying={status.isFetching}
+            size="xs"
+          />
+        )}
+      </div>
     </Frame>
+  );
+}
+
+/** The box's lid: the questions' marker, how they stand, then `action`. */
+function QuestionsLid({
+  children,
+  action,
+}: {
+  children: ReactNode;
+  action?: ReactNode;
+}) {
+  return (
+    <FrameBar aria-label="Questions">
+      <ToolbarItem flex keepChars={TITLE_KEEP_CHARS} className="gap-2">
+        <ModuleMarker icon={<MessageCircleQuestionMarkIcon />} />
+        {children}
+      </ToolbarItem>
+      {action}
+    </FrameBar>
   );
 }
 
 /**
  * An answered or withdrawn card: the same frame and read-only rows.
  * A withdrawn card's rows stay neutral (`known={false}`), since nobody
- * picked anything, and only the footer says what became of the questions.
+ * picked anything, and only the lid says what became of the questions.
  */
 function SettledCard({
   slug,
@@ -342,56 +372,68 @@ function SettledCard({
 }) {
   const [showDescriptions, setShowDescriptions] = useState(false);
   const answer = settlement.kind === "answered" ? settlement.answer : null;
+  const { actor, created_at } =
+    settlement.kind === "answered" ? settlement.answer : settlement.withdrawal;
+  const reason =
+    settlement.kind === "withdrawn" ? settlement.withdrawal.reason : null;
   return (
-    <Frame className="mt-1 space-y-3 p-3">
-      {component.questions.map((q) => (
-        <AnsweredQuestion
-          key={q.key}
-          slug={slug}
-          issueNumber={issueNumber}
-          question={q}
-          record={answer?.answers.find((a) => a.key === q.key)}
-          showDescriptions={showDescriptions}
-          known={answer !== null}
-        />
-      ))}
-      {/*
-        The toggle beside this group is a `Button` — `shrink-0 whitespace-nowrap`
-        in its base class. Unwrapped, a narrow viewport takes every missing pixel
-        out of this group alone, crushing it and still overflowing sideways (T-362).
-      */}
-      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-ui-sm text-muted-foreground">
-        {settlement.kind === "answered" ? (
-          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <CheckIcon className="size-3.5 shrink-0 text-success" />
-            answered by <UserChip user={settlement.answer.actor} compact />
-            <SettledAt at={settlement.answer.created_at} />
-          </span>
-        ) : (
-          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <CirclePauseIcon className="size-3.5 shrink-0" />
-            withdrawn by <UserChip user={settlement.withdrawal.actor} compact />
-            <SettledAt at={settlement.withdrawal.created_at} />
-            {/* Literal text, as the reason was written: no refs, no markdown. */}
-            {settlement.withdrawal.reason !== null && (
-              <span className="min-w-0 wrap-anywhere">
-                — {settlement.withdrawal.reason}
-              </span>
+    <Frame className="mt-1">
+      <QuestionsLid
+        action={
+          hasDescriptions && (
+            <ToolbarButton
+              aria-expanded={showDescriptions}
+              onClick={() => setShowDescriptions((v) => !v)}
+            >
+              {showDescriptions ? <ChevronUpIcon /> : <ChevronDownIcon />}
+              <ToolbarLabel>
+                {showDescriptions
+                  ? "Hide option descriptions"
+                  : "Show option descriptions"}
+              </ToolbarLabel>
+            </ToolbarButton>
+          )
+        }
+      >
+        {/* The words truncate, so they clip, and a compact chip's bot badge
+            hangs 6px right and 4px below it (user-chip.tsx, T-361). The chip
+            sits in a box one line tall, so it cannot stretch the line and
+            lift these words off the baseline of the button label beside
+            them; it overhangs that box by 1px. `py-1.5` moves the clip out
+            past both, `-my-1.5` gives the 6px back so the lid keeps its
+            height, and `me-1.5` keeps the badge off the time. */}
+        <ToolbarItemText className="-my-1.5 py-1.5">
+          <span className="font-medium">
+            {settlement.kind === "answered" ? "Answered by" : "Withdrawn by"}
+          </span>{" "}
+          <span
+            className={cn(
+              "inline-flex h-lh items-center align-top",
+              actor.kind === "machine" && "me-1.5",
             )}
-          </span>
-        )}
-        {hasDescriptions && (
-          <Button
-            variant="ghost"
-            size="xs"
-            aria-expanded={showDescriptions}
-            onClick={() => setShowDescriptions((v) => !v)}
           >
-            {showDescriptions ? <ChevronUpIcon /> : <ChevronDownIcon />}
-            {showDescriptions
-              ? "hide option descriptions"
-              : "show option descriptions"}
-          </Button>
+            <UserChip user={actor} compact />
+          </span>{" "}
+          <SettledAt at={created_at} />
+        </ToolbarItemText>
+      </QuestionsLid>
+      <div className="space-y-3 p-3">
+        {component.questions.map((q) => (
+          <AnsweredQuestion
+            key={q.key}
+            slug={slug}
+            issueNumber={issueNumber}
+            question={q}
+            record={answer?.answers.find((a) => a.key === q.key)}
+            showDescriptions={showDescriptions}
+            known={answer !== null}
+          />
+        ))}
+        {/* Literal text, as the reason was written: no refs, no markdown. */}
+        {reason !== null && (
+          <p className="text-ui-sm text-muted-foreground wrap-anywhere">
+            — {reason}
+          </p>
         )}
       </div>
     </Frame>
@@ -557,24 +599,27 @@ function AnswerForm({
         root.current = element;
         if (!pip.window) setOnPage(element);
       }}
-      // The edge says "this one waits on you"; the lid names it, where a 5%
-      // tint of the same colour went unseen.
-      className="@container mt-1 ring-warning/60"
+      intent="warning"
+      className="@container mt-1"
     >
-      <FrameBar aria-label="Questions" className="border-warning/60">
-        <ToolbarItem>
-          <Badge variant="warning">awaiting answer</Badge>
-        </ToolbarItem>
-        <ToolbarSpacer />
-        {!pip.window && documentPip() && (
-          <ToolbarButton
-            aria-label="Answer in a floating window"
-            onClick={popOut}
-          >
-            <PictureInPicture2Icon />
-          </ToolbarButton>
-        )}
-      </FrameBar>
+      <QuestionsLid
+        action={
+          !pip.window &&
+          documentPip() && (
+            <ToolbarButton
+              aria-label="Answer in a floating window"
+              onClick={popOut}
+            >
+              <PictureInPicture2Icon />
+            </ToolbarButton>
+          )
+        }
+      >
+        <ToolbarItemText>
+          <span className="font-medium">Awaiting your answer</span>
+          {` · ${component.questions.length} ${component.questions.length === 1 ? "question" : "questions"}`}
+        </ToolbarItemText>
+      </QuestionsLid>
       <div className="space-y-4 p-3">
         {component.questions.map((q) => (
           <QuestionForm
@@ -597,50 +642,6 @@ function AnswerForm({
             }}
           />
         ))}
-        {/*
-        The gated button must stay pressable to point at the first unanswered
-        question (T-517), so it carries aria-disabled rather than the native
-        attribute — a disabled control swallows the click before any handler
-        could run. The force button next to it declines those questions.
-
-        Below @sm the pair cannot share a row (T-521): both are nowrap and
-        shrink-0, so the row overflowed and pushed the force button off the
-        card's left edge. Narrow cards stack them full-width, primary on top,
-        in the order the confirm dialog's own footer uses.
-      */}
-        <div className="flex flex-col-reverse gap-1.5 @sm:flex-row @sm:justify-end @sm:gap-2">
-          {!complete && !submit.isPending && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-9 w-full @sm:h-7 @sm:w-auto"
-              onClick={() => setForcing(true)}
-            >
-              Skip unanswered…
-            </Button>
-          )}
-          <Button
-            size="sm"
-            aria-disabled={blocked}
-            className="h-9 w-full aria-disabled:opacity-50 @sm:h-7 @sm:w-auto"
-            onClick={() => {
-              if (blocked) {
-                firstOpen();
-                return;
-              }
-              submit.mutate({
-                ...target,
-                answers: answersOf(drafts, component),
-              });
-            }}
-          >
-            {submit.isPending
-              ? "Submitting…"
-              : complete
-                ? "Submit answers"
-                : "Answer all to submit"}
-          </Button>
-        </div>
         {/* The failure toast lands in the page, behind the floating window. */}
         {pip.window && submit.isError && (
           <ActionFailure
@@ -649,6 +650,45 @@ function AnswerForm({
           />
         )}
       </div>
+      <FrameBar side="bottom" aria-label="Answer">
+        {!complete && !submit.isPending && (
+          <ToolbarButton onClick={() => setForcing(true)}>
+            Skip unanswered…
+          </ToolbarButton>
+        )}
+        <ToolbarSpacer />
+        {/*
+          The gated button must stay pressable to point at the first unanswered
+          question (T-517), so it carries aria-disabled rather than the native
+          attribute — a disabled control swallows the click before any handler
+          could run. No `overflow`: it never leaves the bar for the ⋯ menu.
+        */}
+        <ToolbarItem>
+          <ToolbarFocusable>
+            <Button
+              size="sm"
+              aria-disabled={blocked}
+              className="aria-disabled:opacity-50"
+              onClick={() => {
+                if (blocked) {
+                  firstOpen();
+                  return;
+                }
+                submit.mutate({
+                  ...target,
+                  answers: answersOf(drafts, component),
+                });
+              }}
+            >
+              {submit.isPending
+                ? "Submitting…"
+                : complete
+                  ? "Submit answers"
+                  : "Answer all to submit"}
+            </Button>
+          </ToolbarFocusable>
+        </ToolbarItem>
+      </FrameBar>
       <ConfirmDialog
         container={pip.window?.document.body}
         open={forcing}
@@ -673,20 +713,25 @@ function AnswerForm({
   if (!pip.window) return form;
   return (
     <>
-      <div
-        ref={setOnPage}
-        className="mt-1 flex items-center justify-between gap-2 rounded-frame border border-dashed border-warning/60 px-3 py-1.5 text-ui text-muted-foreground"
-      >
-        <span className="flex items-center gap-2">
-          <PictureInPicture2Icon className="size-4 shrink-0" />
-          Answering in a floating window
-        </span>
-        <Button variant="ghost" size="xs" onClick={pip.close}>
-          Bring back
-        </Button>
-      </div>
+      <Frame ref={setOnPage} intent="warning" className="mt-1">
+        <FrameBar aria-label="Questions">
+          <ToolbarItem flex keepChars={TITLE_KEEP_CHARS} className="gap-2">
+            <ModuleMarker icon={<PictureInPicture2Icon />} />
+            <ToolbarItemText>
+              <span className="font-medium">
+                Answering in a floating window
+              </span>
+            </ToolbarItemText>
+          </ToolbarItem>
+          <ToolbarButton onClick={pip.close}>Bring back</ToolbarButton>
+        </FrameBar>
+      </Frame>
       {createPortal(
-        <div className="p-3">{form}</div>,
+        // orz's overlays open in the page's <body> unless told otherwise, out
+        // of sight behind this window: the ⋯ menu included.
+        <PortalContainerContext.Provider value={pip.window.document.body}>
+          <div className="p-3">{form}</div>
+        </PortalContainerContext.Provider>,
         pip.window.document.body,
       )}
     </>
@@ -761,8 +806,8 @@ function QuestionForm({
             onPress={() => toggleOption(index)}
             className={`flex w-full items-start gap-2 rounded-md border px-2 py-1.5 text-left text-ui transition-colors ${
               active
-                ? "border-primary bg-primary/10 not-data-disabled:hover:bg-primary/30"
-                : "border-transparent not-data-disabled:hover:border-foreground/45 not-data-disabled:hover:bg-foreground/6"
+                ? "border-tint-edge bg-tint not-data-disabled:hover:border-primary"
+                : "border-transparent not-data-disabled:hover:border-foreground/45 not-data-disabled:hover:bg-foreground/4"
             }`}
             control={
               question.multiple ? (
@@ -810,8 +855,8 @@ function QuestionForm({
         onPress={toggleDecline}
         className={`flex w-full items-start gap-2 rounded-md border px-2 py-1.5 text-left text-ui transition-colors ${
           draft.declined
-            ? "border-destructive/60 bg-destructive/10 not-data-disabled:hover:bg-destructive/20"
-            : "border-transparent not-data-disabled:hover:border-foreground/45 not-data-disabled:hover:bg-foreground/6"
+            ? "border-destructive/60 bg-destructive/10 not-data-disabled:hover:border-destructive"
+            : "border-transparent not-data-disabled:hover:border-foreground/45 not-data-disabled:hover:bg-foreground/4"
         }`}
         control={
           question.multiple ? (

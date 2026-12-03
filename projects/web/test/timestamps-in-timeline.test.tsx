@@ -174,7 +174,7 @@ describe("times on the issue page", () => {
         component={component}
       />,
     );
-    await view.findByText("answered by");
+    await view.findByText("Answered by");
     const times = await timesIn(view.container);
     expectFullTitles(times);
     for (const time of times) expect(time.textContent).not.toContain("2026");

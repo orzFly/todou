@@ -365,7 +365,7 @@ describe("the surfaces a form loses along with its text", () => {
 
   it("counts a picked option, with no Other text typed", async () => {
     mountQuestionsCard();
-    await screen.findByText("awaiting answer");
+    await screen.findByText("Awaiting your answer");
     expect(hasUnsavedWork()).toBe(false);
 
     fireEvent.click(optionButton("New entity"));
@@ -375,7 +375,7 @@ describe("the surfaces a form loses along with its text", () => {
 
   it("counts a decline on its own", async () => {
     mountQuestionsCard();
-    await screen.findByText("awaiting answer");
+    await screen.findByText("Awaiting your answer");
     expect(hasUnsavedWork()).toBe(false);
 
     fireEvent.click(optionButton("Decline to answer"));
