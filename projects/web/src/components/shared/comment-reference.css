@@ -31,6 +31,10 @@
 
 .comment-reference-body .comment-reference-identity {
   white-space: nowrap;
+  /* The code face's ascent and descent are not the UI face's: at the prose's
+     leading this box stood 1px past the line's and grew it (T-922). The
+     baseline does not move with it. */
+  line-height: 1;
 }
 
 .comment-reference-body .comment-reference-segment {

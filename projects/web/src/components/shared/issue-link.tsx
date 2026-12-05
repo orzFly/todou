@@ -241,11 +241,14 @@ export function IssueLink({
   const pieces: Array<{ key: string; node: ReactNode }> = [];
   if (inBody && !isComment) {
     // The one part a drag copies. It breaks like any word: a long
-    // cross-project spelling is wider than a phone's column.
+    // cross-project spelling is wider than a phone's column. `leading-none`
+    // because the code face's ascent and descent are not the UI face's: at
+    // the prose's leading its box stood 1px past the line's and grew it
+    // (T-922). The baseline does not move with it.
     const refToken = (
       <span
         data-ref-token
-        className="font-mono font-normal text-muted-foreground select-all"
+        className="font-mono font-normal leading-none text-muted-foreground select-all"
       >
         {spelled}
       </span>
