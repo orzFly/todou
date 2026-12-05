@@ -137,8 +137,8 @@ export async function probeIssueHeaderWidth(options = {}, fault = {}) {
   }
   const style = getComputedStyle(timestamp);
   if (
-    !style.fontFamily.includes("Noto Sans Variable") ||
-    !document.fonts.check(`${style.fontSize} "Noto Sans Variable"`)
+    !style.fontFamily.includes("Atkinson Hyperlegible Next UI") ||
+    !document.fonts.check(`${style.fontSize} "Atkinson Hyperlegible Next UI"`)
   ) {
     coverageErrors.push("timestamp-font-not-loaded");
   }

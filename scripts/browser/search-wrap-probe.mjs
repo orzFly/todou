@@ -119,8 +119,10 @@ export async function probeRefRowWidth(options = {}, fault = {}) {
   // before it arrives would allocate against fallback metrics.
   const titleStyle = getComputedStyle(blocks[0]);
   if (
-    !titleStyle.fontFamily.includes("Noto Sans Variable") ||
-    !document.fonts.check(`${titleStyle.fontSize} "Noto Sans Variable"`)
+    !titleStyle.fontFamily.includes("Atkinson Hyperlegible Next UI") ||
+    !document.fonts.check(
+      `${titleStyle.fontSize} "Atkinson Hyperlegible Next UI"`,
+    )
   ) {
     coverageErrors.push("row-font-not-loaded");
   }
