@@ -120,8 +120,11 @@ export async function probeSplitHeader(options = {}) {
     };
   });
   await document.fonts.ready;
-  if (!document.fonts.check('12px "Noto Sans Variable"')) {
-    return { status: "error", reason: "Noto Sans Variable did not load" };
+  if (!document.fonts.check('12px "Atkinson Hyperlegible Next UI"')) {
+    return {
+      status: "error",
+      reason: "Atkinson Hyperlegible Next UI did not load",
+    };
   }
 
   const visible = (element) => {

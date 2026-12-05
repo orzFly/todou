@@ -669,11 +669,12 @@ async function load(page, url) {
       const font = await evaluate(page, async () => {
         await document.fonts.ready;
         return {
-          loaded: document.fonts.check('12px "Noto Sans Variable"'),
+          loaded: document.fonts.check('12px "Atkinson Hyperlegible Next UI"'),
           family: getComputedStyle(document.body).fontFamily,
         };
       });
-      return font.loaded && font.family.includes("Noto Sans Variable")
+      return font.loaded &&
+        font.family.includes("Atkinson Hyperlegible Next UI")
         ? state.errors
         : [...state.errors, `production UI font unavailable (${font.family})`];
     }
@@ -1539,8 +1540,11 @@ async function specRouteRun(
           if (!author || !peer || !idPart || !timePart)
             return { ready: false, text: candidate.outerHTML.slice(0, 600) };
           await document.fonts.ready;
-          if (!document.fonts.check('12px "Noto Sans Variable"')) {
-            return { ready: true, error: "Noto Sans Variable did not load" };
+          if (!document.fonts.check('12px "Atkinson Hyperlegible Next UI"')) {
+            return {
+              ready: true,
+              error: "Atkinson Hyperlegible Next UI did not load",
+            };
           }
           // pierre draws an annotation as slot content inside its code view,
           // so a header can inherit the code font, which is whatever
@@ -1551,7 +1555,9 @@ async function specRouteRun(
           // marked and measured, so it is not reported as missing too.
           const offFont = [author, peer, idPart, timePart]
             .map((part) => getComputedStyle(part).fontFamily)
-            .find((family) => !family.includes("Noto Sans Variable"));
+            .find(
+              (family) => !family.includes("Atkinson Hyperlegible Next UI"),
+            );
           candidate.dataset.baselineCase = caseId;
           author.dataset.baselineParticipant = "author";
           peer.dataset.baselineParticipant = "peer";
@@ -1643,7 +1649,7 @@ async function specRouteRun(
             ready: true,
             ...(offFont
               ? {
-                  error: `${caseId} header renders in ${offFont}, not Noto Sans Variable`,
+                  error: `${caseId} header renders in ${offFont}, not Atkinson Hyperlegible Next UI`,
                 }
               : {}),
             overflow: {
@@ -2272,7 +2278,7 @@ try {
   const browserVersion = await browser.send("Browser.getVersion");
   console.log(
     `ENV source=${stack.versions.source} chromium=${browserVersion.product} userAgent=${browserVersion.userAgent} ` +
-      `dpr=1 font="Noto Sans Variable" epsilon=${EPSILON}`,
+      `dpr=1 font="Atkinson Hyperlegible Next UI" epsilon=${EPSILON}`,
   );
   const cleanRuns = [];
   for (const viewport of VIEWPORTS) {

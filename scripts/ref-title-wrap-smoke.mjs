@@ -19,7 +19,7 @@
  * - chip-overflows-line: a fragment of the chip past the paragraph's content
  *   edge (plus the gutter the flow guard reserved for its closing edge).
  * - title-off-baseline: the title's text and the ref's text on one line do
- *   not share a bottom edge — the same font, so the same baseline.
+ *   not share a baseline.
  *
  * And the run fails as coverage when no chip at a width actually broke
  * inside its title, because then "wraps mid-title" was never put to it.
@@ -296,6 +296,23 @@ async function readChips(titles) {
     const tokenStart = tokenNodes[0] ? charRect(tokenNodes[0], 0) : null;
     const firstNode = visibleNodes[0];
     const titleStart = firstNode ? charRect(firstNode, 0) : null;
+    // The ref is set in the code face and the title in the UI face, whose
+    // glyph boxes reach different depths below one baseline (T-922), so the
+    // baselines are read directly: an empty inline-block's bottom edge sits
+    // on the baseline of the text it is dropped into. It is zero-wide and
+    // removed at once, so nothing else here is measured with it in place.
+    const baselineBeside = (node, side) => {
+      const mark = document.createElement("span");
+      mark.style.cssText = "display: inline-block; width: 0; height: 0;";
+      node[side](mark);
+      const bottom = mark.getBoundingClientRect().bottom;
+      mark.remove();
+      return bottom;
+    };
+    const tokenBaseline = tokenLast ? baselineBeside(tokenLast, "after") : null;
+    const titleBaseline = firstNode
+      ? baselineBeside(firstNode, "before")
+      : null;
     // The first break opportunity in the title, which is what has to fit
     // after the ref for the title to have a reason to stay on its line.
     let firstWordWidth = null;
@@ -333,6 +350,8 @@ async function readChips(titles) {
         bottom: tokenEnd.bottom,
       },
       tokenStart: tokenStart && { bottom: tokenStart.bottom },
+      tokenBaseline,
+      titleBaseline,
       titleStart: titleStart && {
         top: titleStart.top,
         bottom: titleStart.bottom,
@@ -415,9 +434,9 @@ function checkChips(measured, { truncate, rows }) {
             `${at(index, chip)} ${room.toFixed(1)}px left after the ref, first word ${chip.firstWordWidth.toFixed(1)}px`,
           ),
         );
-      // 4. Same font, same line: same bottom edge.
+      // 4. Same line: same baseline.
       if (sameLine) {
-        const drift = Math.abs(chip.titleStart.bottom - chip.tokenEnd.bottom);
+        const drift = Math.abs(chip.titleBaseline - chip.tokenBaseline);
         if (drift > BASELINE_TOLERANCE)
           failures.push(
             failure(

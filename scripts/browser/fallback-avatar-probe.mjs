@@ -26,7 +26,7 @@ export async function probeFallbacks({
     new Promise((resolve) => requestAnimationFrame(() => resolve()));
 
   await document.fonts.ready;
-  if (!document.fonts.check('600 16px "Noto Sans Variable"')) {
+  if (!document.fonts.check('600 16px "Atkinson Hyperlegible Next UI"')) {
     coverageErrors.push("ui-font-not-loaded");
   }
 
