@@ -219,15 +219,14 @@ export function MoveIssueDialog({
           <Button variant="outline" onClick={() => close(false)}>
             Cancel
           </Button>
+          {/* The verb alone: the Project field above already names the
+              target, and a name in a button that never wraps pushed Cancel
+              out of the dialog (T-921). */}
           <Button
             onClick={confirm}
             disabled={target === null || move.isPending || preview.isPending}
           >
-            {move.isPending
-              ? "Moving…"
-              : target === null
-                ? "Move"
-                : `Move to ${target.name}`}
+            {move.isPending ? "Moving…" : "Move"}
           </Button>
         </DialogFooter>
       </DialogContent>

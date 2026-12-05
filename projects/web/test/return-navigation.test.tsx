@@ -1088,9 +1088,7 @@ describe("a card that moved", () => {
     // The confirm button exists — disabled — while the dry run is still out,
     // and a click on it then does nothing at all.
     await screen.findByText(/its previous number there/);
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Move to Other" }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Move" }));
 
     await landedOn("/projects/other/issues/3");
     const back = await backLinkOn(ELSEWHERE.title);

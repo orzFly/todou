@@ -90,7 +90,7 @@ describe("move dialog · one step (T-798)", () => {
     expect(screen.queryByText(/Number:/)).toBeNull();
   });
 
-  it("previews under the field and names the project on the field and the button", async () => {
+  it("previews under the field and names the project on the field only", async () => {
     vi.spyOn(api, "moveIssue").mockResolvedValue(preview());
     mount();
     // Drawn as a Select field (T-918), its prompt muted until a pick.
@@ -104,7 +104,10 @@ describe("move dialog · one step (T-798)", () => {
     const picked = screen.getByRole("button", { name: "Project Destination" });
     expect(picked.dataset.slot).toBe("select-button");
     expect(picked.hasAttribute("data-placeholder")).toBe(false);
-    const confirm = screen.getByRole("button", { name: "Move to Destination" });
+    // The verb alone (T-921): a picked name in a button that never wraps
+    // pushed Cancel out of the dialog.
+    const confirm = screen.getByRole("button", { name: "Move" });
+    expect(confirm.textContent).toBe("Move");
     await waitFor(() =>
       expect((confirm as HTMLButtonElement).disabled).toBe(false),
     );
