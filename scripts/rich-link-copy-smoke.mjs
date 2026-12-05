@@ -112,15 +112,16 @@ const FAULTS = {
   // T-434's own contract, kept under this card's eye.
   "comment-title-selectable":
     "[data-comment-title], [data-comment-decoration], [data-comment-author] { user-select: text !important; -webkit-user-select: text !important; }",
-  // The title is an inline-block, and its own leading decides whether the
-  // line it sits on is the same height as a chipless one.
+  // A chip leading taller than the body's grows the line the chip sits on.
   leading: "[data-ref-chip] { line-height: 2 !important; }",
-  // The leading this card took off the chips, put back. It is under the
-  // body's own, so it grows no line and the check above cannot see it — what
-  // it moves is the title, whose `overflow: hidden` baseline is its bottom
-  // edge and therefore follows the leading rather than the prose (T-460).
-  "title-leading":
-    "[data-ref-chip], .comment-link-body { line-height: 1.2 !important; }",
+  // The title off the prose's baseline and nothing else changed: a relative
+  // offset moves the drawn characters without touching layout, so no line
+  // grows and the title check is the only one that can see it. Lowered with
+  // `vertical-align` instead, the title also grows its line, and since the
+  // self-test counts any failure as caught, that would prove nothing about
+  // the title check (T-923).
+  "title-nudged":
+    "[data-ref-title], [data-comment-title] { position: relative !important; top: 2px !important; }",
   "paragraph-overflow":
     '.markdown-body p:has([data-ref-chip])::after { content: ""; display: inline-block; width: calc(100% + 10px); }',
 };
@@ -361,8 +362,9 @@ function probeSource(fault) {
 
   /**
    * Visual lines, from the paragraph's own line-height rather than from the
-   * count of client rects: an inline-block title has a different rect top
-   * from the text beside it, so rects count fragments, not lines.
+   * count of client rects: an inline-block, such as a comment ref's segment,
+   * has a different rect top from the text beside it, so rects count
+   * fragments, not lines.
    */
   const lineCount = element => {
     const strut = parseFloat(getComputedStyle(element).lineHeight);
@@ -600,21 +602,19 @@ function probeSource(fault) {
     const prose = token
       ? candidates.find(rect => rect.top < token.bottom && rect.bottom > token.top) || null
       : null;
-    // The title is the one part of a chip with a box of its own, and
-    // \`overflow: hidden\` degrades that box's baseline to its bottom edge, so
-    // it answers to the sheet's leading rather than to the prose (T-460
-    // measured 2.59px of sink at every width). The token cannot see this:
-    // it has no box and never left the baseline.
+    // The title is measured on its own: a rule that reaches only the title —
+    // its own \`vertical-align\`, an offset, a box of its own — moves it
+    // alone, and the token beside it never leaves the baseline.
     const titleBox = p.querySelector('[data-comment-title], [data-ref-title]');
     const titleNode = titleBox
       ? document.createTreeWalker(titleBox, NodeFilter.SHOW_TEXT).nextNode()
       : null;
     const title = titleNode ? charRect(titleNode, 0) : null;
-    // The opening guillemet, whatever line it ended up on: a narrow title
-    // takes a whole line to itself, so "whichever character shares its line"
-    // finds nothing at exactly the width the drift matters at. The caller
-    // takes the difference modulo the line height instead, which is what
-    // makes a run one line up a usable baseline.
+    // The opening guillemet, whatever line it ended up on: the title breaks
+    // with the prose, so its first character can sit on a line holding
+    // neither guillemet, and "whichever character shares its line" then finds
+    // nothing. The caller takes the difference modulo the line height
+    // instead, which is what makes a run one line up a usable baseline.
     return {
       prose,
       token,
