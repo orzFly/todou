@@ -148,7 +148,9 @@ export function MoveIssueDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="grid gap-2">
+        {/* grid-cols-1, not the implicit auto column: that one widens to the
+            picked name, which never wraps. */}
+        <div className="grid grid-cols-1 gap-2">
           <Label id={`${fieldId}-label`}>Project</Label>
           <FilterMenu<MoveRow>
             query={query}

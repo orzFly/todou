@@ -70,7 +70,9 @@ export function IssueTokenForm({
         );
       }}
     >
-      <div className="grid gap-4 sm:grid-cols-2">
+      {/* grid-cols-1, not the implicit auto column: that one widens to the
+          picked name, which never wraps. */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {holders && agents.length > 0 && (
           <div className="space-y-2 sm:col-span-2">
             <Label asChild>

@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 /**
- * Manual 390px regression for the surfaces a long display name pushes off
- * screen: the shell header's account button (T-500) and an event row's inline
- * author (T-501).
+ * Manual 390px regression for the surfaces a long name pushes off screen: the
+ * shell header's account button (T-500), an event row's inline author (T-501),
+ * and two form fields holding a picked name, Issue for on the New token form
+ * and Project in the move dialog (T-919).
  * Usage: node scripts/long-name-smoke.mjs [--keep] [--help]
  * Requires the same installed dependencies, Node 24+, flock and CHROMIUM
  * (default /usr/bin/chromium) as the other browser smokes.
- * Owns an isolated stack, an API-seeded project, issue and assignment event,
- * a browser context and its own cleanup.
+ * Owns an isolated stack, API-seeded projects, agent, issue and assignment
+ * event, a browser context and its own cleanup.
  * Exit: 0 every case as expected; 1 a layout/fault assertion; 2 coverage or
  * infrastructure failure.
  */
@@ -15,12 +16,13 @@ import { existsSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { probeLongNameField } from "./browser/long-name-field-probe.mjs";
 import { probeLongNameOverflow } from "./browser/long-name-probe.mjs";
 import { evaluate, startBrowser } from "./lib/browser-cdp.mjs";
 import { createBrowserStack } from "./lib/browser-stack.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
-const HELP = `long-name-smoke — the shell header and an event row at 390px
+const HELP = `long-name-smoke — long names at 390px: header, event row, two fields
 
 Usage: node scripts/long-name-smoke.mjs [--keep] [--help]
 
@@ -37,6 +39,13 @@ Each fix carries its own required red — the account cluster's pre-T-500
 flex-none, and the chip's pre-T-501 percentage cap — and each must leave the
 other surface green, so a pass names which of the two it is evidence for.
 
+Two fields that show a picked name (T-919): Issue for on /settings/tokens,
+which shows the renamed author by default once an agent exists, and Project in
+the move dialog with a second project of the longest legal name picked. Each
+trigger and its ▾ must end inside its box (the form; the dialog's content
+edge), and the document must not scroll sideways. Each has its own required
+red: the field's grid put back to the implicit auto column it had before.
+
 --keep  Retain isolated artifacts under .tmp/ after cleanup.
 CHROMIUM overrides /usr/bin/chromium. Uses en-US / UTC for reproducibility.
 Exit codes: 0 pass, 1 layout/fault assertion, 2 infrastructure/coverage error.
@@ -44,9 +53,10 @@ Exit codes: 0 pass, 1 layout/fault assertion, 2 infrastructure/coverage error.
 
 /**
  * The widest name the schema admits: `user.ts` caps display_name at 200
- * characters, and a capital W is the widest glyph the loaded face has to place
- * 200 of. The reported cases were 32 of them; the cap is the same shape with
- * no argument left about whether a longer one exists.
+ * characters, `project.ts` a project's name at the same, and a capital W is the
+ * widest glyph the loaded face has to place 200 of. The reported cases were 32
+ * of them; the cap is the same shape with no argument left about whether a
+ * longer one exists.
  */
 const LONGEST_LEGAL_NAME = "W".repeat(200);
 const VIEWPORT = {
@@ -90,6 +100,15 @@ async function seed(stack) {
   // An assignment is what puts an author chip inside a sentence, which is the
   // shape T-501 is about; without it the event row has no chip to measure.
   await call("PATCH", `${path}/${issue.number}`, { assignees: [me.login] });
+  // Issue for is drawn only once there is an agent to issue for; the field
+  // then shows the author, whose name is the long one.
+  await call("POST", "/agents", { login: "bot-one", display_name: "bot-one" });
+  // Somewhere for the move dialog to pick, named as long as a project may be.
+  await call("POST", "/projects", {
+    slug: "long-name-destination",
+    name: LONGEST_LEGAL_NAME,
+    description: "",
+  });
   await call("PATCH", "/me", { display_name: LONGEST_LEGAL_NAME });
   if (!cookie.includes("="))
     throw new Error("seed did not receive an auth cookie");
@@ -97,10 +116,15 @@ async function seed(stack) {
     cookie,
     issueUrl: `${stack.webUrl}/projects/${slug}/issues/${issue.number}`,
     listUrl: `${stack.webUrl}/projects/${slug}`,
+    tokensUrl: `${stack.webUrl}/settings/tokens`,
   };
 }
 
-async function openPage(context, fixture, url) {
+const EVENT_AUTHOR = '[id^="event-"] a[href^="/users/"]';
+const ISSUE_FOR = 'button[aria-labelledby$="-for-value"]';
+
+/** `needs`: what the case reads beyond the shell header's account chip. */
+async function openPage(context, fixture, url, needs = []) {
   const equals = fixture.cookie.indexOf("=");
   const page = await context.newPage({
     viewport: VIEWPORT,
@@ -114,16 +138,17 @@ async function openPage(context, fixture, url) {
     await page.send("Emulation.setLocaleOverride", { locale: "en-US" });
     await page.send("Emulation.setTimezoneOverride", { timezoneId: "UTC" });
     await page.navigate(url);
+    const selectors = [
+      "header button [data-slot='avatar']",
+      ...(url === fixture.issueUrl ? [EVENT_AUTHOR] : []),
+      ...needs,
+    ];
     const deadline = Date.now() + 30_000;
     while (Date.now() < deadline) {
       const ready = await evaluate(
         page,
-        (needsEventRow) =>
-          (!needsEventRow ||
-            document.querySelectorAll('[id^="event-"] a[href^="/users/"]')
-              .length > 0) &&
-          document.querySelector("header button [data-slot='avatar']") !== null,
-        url === fixture.issueUrl,
+        (all) => all.every((selector) => document.querySelector(selector)),
+        selectors,
       );
       if (ready) {
         // The account chip and the event row arrive from two queries; a frame
@@ -133,11 +158,128 @@ async function openPage(context, fixture, url) {
       }
       await sleep(150);
     }
-    throw new Error("shell header and event row did not both render");
+    throw new Error(`${url} did not render all of ${selectors.join(", ")}`);
   } catch (error) {
     await page.close();
     throw error;
   }
+}
+
+/** Polls `fn` in the page and returns its first truthy value. */
+async function waitFor(page, what, fn, ...args) {
+  const deadline = Date.now() + 30_000;
+  while (Date.now() < deadline) {
+    const value = await evaluate(page, fn, ...args);
+    if (value) return value;
+    await sleep(150);
+  }
+  throw new Error(`never saw ${what}`);
+}
+
+/**
+ * Clicks the first element matching `selector`, and holding `text` if given,
+ * once there is a point on it that hit-tests to it: a row holding a long name
+ * reaches past the viewport, so its centre is not somewhere a reader can click.
+ * The element must also have stopped moving: ⋯ clicked while the Details sheet
+ * is still sliding up opens All references, not the menu.
+ */
+async function clickOn(page, selector, text = null) {
+  const point = await waitFor(
+    page,
+    `something to click at ${selector}`,
+    async (selector, text) => {
+      const clamp = (value, low, high) => Math.max(low, Math.min(value, high));
+      const frames = () =>
+        new Promise((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(resolve)),
+        );
+      for (const element of document.querySelectorAll(selector)) {
+        if (text !== null && !element.textContent.includes(text)) continue;
+        const before = element.getBoundingClientRect();
+        if (before.width === 0 || before.height === 0) continue;
+        await frames();
+        const box = element.getBoundingClientRect();
+        if (box.left !== before.left || box.top !== before.top) continue;
+        const x = clamp(
+          box.left + box.width / 2,
+          Math.max(box.left, 0) + 1,
+          Math.min(box.right, innerWidth) - 1,
+        );
+        const y = clamp(
+          box.top + box.height / 2,
+          Math.max(box.top, 0) + 1,
+          Math.min(box.bottom, innerHeight) - 1,
+        );
+        const hit = document.elementFromPoint(x, y);
+        if (hit && element.contains(hit)) return { x, y };
+      }
+      return null;
+    },
+    selector,
+    text,
+  );
+  await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...point });
+  for (const type of ["mousePressed", "mouseReleased"]) {
+    await page.send("Input.dispatchMouseEvent", {
+      type,
+      ...point,
+      button: "left",
+      clickCount: 1,
+    });
+  }
+}
+
+/**
+ * From the issue page to the long project picked in the move dialog, the way a
+ * reader gets there: below the breakpoint the ⋯ lives in the Details sheet.
+ */
+async function pickLongProject(page) {
+  const shown = (selector) =>
+    [...document.querySelectorAll(selector)].some(
+      (button) => button.getBoundingClientRect().width > 0,
+    );
+  await waitFor(
+    page,
+    "More actions or Details",
+    shown,
+    'button[aria-label="More actions"], button[aria-label="Details"]',
+  );
+  if (!(await evaluate(page, shown, 'button[aria-label="More actions"]'))) {
+    await clickOn(page, 'button[aria-label="Details"]');
+  }
+  await clickOn(page, 'button[aria-label="More actions"]');
+  await clickOn(page, '[role="menuitem"]', "Move to another project");
+  // The Details sheet is a dialog with pickers of its own: the trigger is the
+  // one the Project label names.
+  await waitFor(page, "the move dialog's Project field", () => {
+    for (const dialog of document.querySelectorAll('[role="dialog"]')) {
+      const label = [...dialog.querySelectorAll("label")].find(
+        (candidate) => candidate.textContent === "Project",
+      );
+      if (!label?.id) continue;
+      const trigger = [...dialog.querySelectorAll("button")].find((button) =>
+        (button.getAttribute("aria-labelledby") ?? "")
+          .split(" ")
+          .includes(label.id),
+      );
+      trigger?.setAttribute("data-long-name-smoke", "project");
+      return trigger !== undefined;
+    }
+    return false;
+  });
+  await clickOn(page, '[data-long-name-smoke="project"]');
+  await clickOn(page, '[role="option"]', LONGEST_LEGAL_NAME);
+  await waitFor(
+    page,
+    "the long project on the Project trigger",
+    (name) =>
+      document
+        .querySelector('[data-long-name-smoke="project"]')
+        ?.textContent.includes(name) &&
+      !document.querySelector('[role="option"]'),
+    LONGEST_LEGAL_NAME,
+  );
+  await sleep(600);
 }
 
 async function main() {
@@ -258,6 +400,49 @@ async function main() {
         );
       } finally {
         await restored.close();
+      }
+
+      const openTokens = () =>
+        openPage(context, fixture, fixture.tokensUrl, [ISSUE_FOR]);
+      const openMove = async () => {
+        const page = await openPage(context, fixture, fixture.issueUrl);
+        try {
+          await pickLongProject(page);
+          return page;
+        } catch (error) {
+          await page.close();
+          throw error;
+        }
+      };
+      for (const [name, open, field, faults, requiredRed] of [
+        ["green-tokens", openTokens, "issue-for", {}, null],
+        ["green-move", openMove, "move-project", {}, null],
+        [
+          "tokens-grid-auto-red",
+          openTokens,
+          "issue-for",
+          { gridAuto: true },
+          ["issue-for-past-box", "document-scroll-overflow"],
+        ],
+        // The dialog clips what runs past it, so the page never widens here.
+        [
+          "move-grid-auto-red",
+          openMove,
+          "move-project",
+          { gridAuto: true },
+          ["move-project-past-box"],
+        ],
+      ]) {
+        const page = await open();
+        try {
+          record(
+            name,
+            await evaluate(page, probeLongNameField, { field, faults }),
+            { requiredRed },
+          );
+        } finally {
+          await page.close();
+        }
       }
     } finally {
       await context.close();
