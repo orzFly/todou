@@ -440,8 +440,8 @@ describe("attachments (fs backend)", () => {
       },
     );
 
-    // These responses carry no validator, so no If-Range can match one.
-    it("serves the whole file when an If-Range comes along", async () => {
+    // Only the file's own ETag lets a range through; see the T-933 block.
+    it("serves the whole file when If-Range names another tag", async () => {
       const res = await get(download, {
         range: "bytes=0-9",
         "if-range": '"some-etag"',
@@ -467,7 +467,7 @@ describe("attachments (fs backend)", () => {
       expect(await res.text()).toBe("");
     });
 
-    it("declares 206 and 416 on the four streaming addresses", async () => {
+    it("declares 206, 304 and 416 on the four streaming addresses", async () => {
       const doc = await json(await t.app.request("/api/openapi.json"));
       for (const tail of [
         "download",
@@ -477,9 +477,147 @@ describe("attachments (fs backend)", () => {
       ]) {
         const path = `/api/projects/{slug}/attachments/{id}/${tail}`;
         expect(Object.keys(doc.paths[path].get.responses), path).toEqual(
-          expect.arrayContaining(["206", "416"]),
+          expect.arrayContaining(["206", "304", "416"]),
         );
       }
+    });
+  });
+
+  describe("browser caching (T-933)", () => {
+    const ETAG = /^"[A-Za-z0-9_-]{43}"$/;
+    const KEEP = "private, max-age=28800";
+    let file = "";
+    let bare = "";
+    let etag = "";
+
+    const get = (url: string, extra: Record<string, string> = {}) =>
+      t.app.request(url, { headers: { cookie, ...extra } });
+
+    /** The ETag a plain GET of `url` answers with, the body discarded. */
+    const etagOf = async (url: string, extra: Record<string, string> = {}) => {
+      const res = await get(url, extra);
+      await res.body?.cancel();
+      return res.headers.get("etag") ?? "";
+    };
+
+    beforeAll(async () => {
+      file = (await json(await upload("cached.txt", "cache me"))).url;
+      bare = file.replace(/\/download\/.*$/, "");
+      etag = await etagOf(file);
+    });
+
+    it("lets a browser keep a download for eight hours, under a validator", async () => {
+      const res = await get(file);
+      expect(res.status).toBe(200);
+      expect(await res.text()).toBe("cache me");
+      expect(res.headers.get("cache-control")).toBe(KEEP);
+      expect(res.headers.get("etag")).toMatch(ETAG);
+      // The name segment is cosmetic: every spelling is the same response.
+      for (const url of [`${bare}/download`, `${bare}/download/other.bin`]) {
+        expect(await etagOf(url), url).toBe(etag);
+      }
+      const view = await get(`${bare}/view/cached.txt`);
+      await view.body?.cancel();
+      expect(view.headers.get("cache-control")).toBe(KEEP);
+      expect(view.headers.get("etag")).toMatch(ETAG);
+      expect(view.headers.get("etag")).not.toBe(etag);
+      const head = await t.app.request(file, {
+        method: "HEAD",
+        headers: { cookie },
+      });
+      expect(head.headers.get("etag")).toBe(etag);
+      expect(head.headers.get("cache-control")).toBe(KEEP);
+    });
+
+    it("answers a matching If-None-Match with 304 and leaves the file unread", async () => {
+      const read = vi.spyOn(t.ctx.storage, "getStream");
+      try {
+        for (const condition of [etag, `W/${etag}`, `"other", ${etag}`, "*"]) {
+          const res = await get(file, { "if-none-match": condition });
+          expect(res.status, condition).toBe(304);
+          expect(await res.text()).toBe("");
+          expect(res.headers.get("etag")).toBe(etag);
+          expect(res.headers.get("cache-control")).toBe(KEEP);
+        }
+        expect(read).not.toHaveBeenCalled();
+      } finally {
+        read.mockRestore();
+      }
+      const other = await get(file, { "if-none-match": '"other"' });
+      expect(other.status).toBe(200);
+      expect(await other.text()).toBe("cache me");
+    });
+
+    it("answers 304 on /view as well", async () => {
+      const view = `${bare}/view/cached.txt`;
+      const tag = await etagOf(view);
+      expect(tag).toMatch(ETAG);
+      const res = await get(view, { "if-none-match": tag });
+      expect(res.status).toBe(304);
+    });
+
+    it("answers 304 before looking at a Range", async () => {
+      const res = await get(file, {
+        "if-none-match": etag,
+        range: "bytes=0-4",
+      });
+      expect(res.status).toBe(304);
+    });
+
+    it("honours a Range when If-Range names the current ETag", async () => {
+      const res = await get(file, { range: "bytes=0-4", "if-range": etag });
+      expect(res.status).toBe(206);
+      expect(res.headers.get("content-range")).toBe("bytes 0-4/8");
+      expect(await res.text()).toBe("cache");
+    });
+
+    it.each<[string, () => string]>([
+      ["a weak tag", () => `W/${etag}`],
+      ["another tag", () => '"some-etag"'],
+      ["a date", () => new Date().toUTCString()],
+    ])("serves the whole file when If-Range is %s", async (_, condition) => {
+      const res = await get(file, {
+        range: "bytes=0-4",
+        "if-range": condition(),
+      });
+      expect(res.status).toBe(200);
+      expect(await res.text()).toBe("cache me");
+    });
+
+    it("checks access before it answers 304", async () => {
+      const outsider = await addUserWithToken(t.ctx, "cache-outsider");
+      const refused = await t.app.request(file, {
+        headers: { ...outsider.headers, "if-none-match": etag },
+      });
+      expect(refused.status).toBe(404);
+
+      const doomed = await json(await upload("doomed.txt", "soon gone"));
+      const tag = await etagOf(doomed.url);
+      expect(tag).toMatch(ETAG);
+      const deleted = await t.app.request(
+        `/api/projects/${slug}/attachments/${doomed.id}`,
+        { method: "DELETE", headers: { cookie } },
+      );
+      expect(deleted.status).toBe(204);
+      const gone = await get(doomed.url, { "if-none-match": tag });
+      expect(gone.status).toBe(404);
+    });
+
+    // 1030 bytes: past the compressor's 1024-byte floor, under this suite's
+    // 0.001 MB upload cap.
+    it("weakens a compressed copy's ETag and still matches it", async () => {
+      const big = (
+        await json(await upload("big.txt", "abcdefghij".repeat(103)))
+      ).url;
+      const strong = await etagOf(big);
+      expect(strong).toMatch(ETAG);
+      const gzip = { "accept-encoding": "gzip" };
+      const zipped = await get(big, gzip);
+      await zipped.body?.cancel();
+      expect(zipped.headers.get("content-encoding")).toBe("gzip");
+      expect(zipped.headers.get("etag")).toBe(`W/${strong}`);
+      const again = await get(big, { ...gzip, "if-none-match": `W/${strong}` });
+      expect(again.status).toBe(304);
     });
   });
 });
@@ -990,6 +1128,27 @@ describe("attachments (s3 backend)", () => {
     });
   });
 
+  it("lets a browser keep a streamed /view for the window (T-933)", async () => {
+    const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a]);
+    const attachment = await json(
+      await multipartUpload("kept.png", bytes, "image/png"),
+    );
+    const view = attachment.url.replace("/download/", "/view/");
+    const first = await t.app.request(view, { headers: { cookie } });
+    expect(first.status).toBe(200);
+    expect(new Uint8Array(await first.arrayBuffer())).toEqual(bytes);
+    expect(first.headers.get("cache-control")).toBe("private, max-age=28800");
+    const etag = first.headers.get("etag") ?? "";
+    expect(etag).toMatch(/^"[A-Za-z0-9_-]{43}"$/);
+
+    const asked = fake.requests.length;
+    const again = await t.app.request(view, {
+      headers: { cookie, "if-none-match": etag },
+    });
+    expect(again.status).toBe(304);
+    expect(fake.requests.length).toBe(asked);
+  });
+
   it("completes the direct-upload handshake end to end", async () => {
     const body = "direct upload payload";
     const res = await requestDirect({
@@ -1462,6 +1621,32 @@ describe("attachments (s3 backend, presign alignment off)", () => {
     expect(followed.headers.get("cache-control")).toBeNull();
     expect(await followed.text()).toBe("unaligned");
   });
+
+  // With no window to keep a file for, a streamed /view is stored but asked
+  // about every time: access is checked on each use, the bytes travel once.
+  it("has the browser ask before it reuses a streamed /view (T-933)", async () => {
+    const form = new FormData();
+    form.set("file", new File(["asked"], "asked.txt", { type: "text/plain" }));
+    form.set("issue_number", "1");
+    const attachment = await json(
+      await t.app.request(`/api/projects/${slug}/attachments`, {
+        method: "POST",
+        headers: { cookie },
+        body: form,
+      }),
+    );
+    const view = attachment.url.replace("/download/", "/view/");
+    const first = await t.app.request(view, { headers: { cookie } });
+    expect(first.status).toBe(200);
+    expect(await first.text()).toBe("asked");
+    expect(first.headers.get("cache-control")).toBe("private, no-cache");
+    const etag = first.headers.get("etag") ?? "";
+    expect(etag).toMatch(/^"[A-Za-z0-9_-]{43}"$/);
+    const again = await t.app.request(view, {
+      headers: { cookie, "if-none-match": etag },
+    });
+    expect(again.status).toBe(304);
+  });
 });
 
 /**
@@ -1546,6 +1731,8 @@ describe("frame-only types on /view (T-652)", () => {
   const expectGuarded = (res: Response) => {
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect(res.headers.get("vary") ?? "").toMatch(/(^|,)\s*Sec-Fetch-Dest/i);
+    // No validator either: nothing may be revalidated into a 304 (T-933).
+    expect(res.headers.get("etag")).toBeNull();
   };
 
   beforeAll(async () => {
@@ -1586,6 +1773,16 @@ describe("frame-only types on /view (T-652)", () => {
       }
     },
   );
+
+  it("never answers a frame's conditional request with 304 (T-933)", async () => {
+    const file = await upload(slug, HTML_NAME, HTML_TYPE, HTML_BODY);
+    const res = await view(`${viewOf(file.url)}/${HTML_NAME}`, "iframe", {
+      headers: { "if-none-match": "*" },
+    });
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe(HTML_BODY);
+    expectGuarded(res);
+  });
 
   it.each(FRAME_ONLY)(
     "sends a document asking for %s (%s) to the shell page",
@@ -1649,7 +1846,8 @@ describe("frame-only types on /view (T-652)", () => {
     const res = await view(viewOf(file.url), "document");
     expect(res.status).toBe(200);
     expect(await res.text()).toBe("bytes");
-    expect(res.headers.get("cache-control")).toBeNull();
+    // Kept like any streamed file (T-933), not held back like a frame's.
+    expect(res.headers.get("cache-control")).toBe("private, max-age=28800");
     expect(res.headers.get("vary") ?? "").not.toMatch(/Sec-Fetch-Dest/i);
   });
 

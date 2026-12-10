@@ -36,17 +36,30 @@ import { movedResponses } from "./moved-responses.ts";
 type AttachmentRow = Awaited<ReturnType<typeof openAttachment>>["row"];
 
 /**
+ * How long a browser keeps a file the fs backend streams (T-933), with no
+ * setting of its own: the default `presign_align_seconds`, so an fs
+ * deployment keeps images as long as an s3 one does out of the box.
+ */
+const FS_CACHE_SECONDS = 28_800;
+
+/**
  * Shared by the four blob routes. The 404 is declared because it is a
  * deliberate answer rather than the ambient one: on an address whose file
  * has moved, a reader who can read neither project gets it instead of the
  * 410, which would confirm the address existed. The 206 and 416 answer a
- * `Range` request on whichever of them streams the file itself (T-806).
+ * `Range` request on whichever of them streams the file itself (T-806), and
+ * the 304 a conditional one (T-933).
  */
 const blobResponses = {
   206: {
     description:
       "The requested byte range. One range only: several ranges, or an " +
-      "If-Range, get the whole file as 200",
+      "If-Range other than the current ETag, get the whole file as 200",
+  },
+  304: {
+    description:
+      "If-None-Match named the current ETag: the copy the client keeps is " +
+      "still the file",
   },
   416: {
     description:
@@ -473,33 +486,47 @@ export function attachmentRoutes() {
     c: Context<AppEnv>,
     row: AttachmentRow,
     disposition: "attachment" | "inline",
-  ) =>
-    streamBlob(c, row, {
-      "content-type": servedContentType(
-        row.contentType,
-        disposition === "inline" ? "view" : "download",
-      ),
-      "content-disposition": contentDisposition(disposition, row.filename),
-      // Attachments are user-supplied and share the API's origin. A
-      // cross-site subresource load carries no session cookie (SameSite=Lax)
-      // and so already ends in a 401; CORP turns "you get nothing useful"
-      // into "the load never happens", which is worth having the day an
-      // unauthenticated path exists.
-      "cross-origin-resource-policy": "same-origin",
-      // On both branches, not just the view: a `script` or `style`
-      // destination ignores content-disposition, so the download route needs
-      // the type binding as much as the view route does.
-      "x-content-type-options": "nosniff",
-      // The CSP sandbox (no allow-same-origin) gives the document an opaque
-      // origin even when this URL is opened as a top-level tab, so its
-      // scripts can run but cannot use the viewer's cookies against the API.
-      // The web client's <iframe sandbox> is the first fence; this one holds
-      // when the URL is visited directly. Only the view branch needs it —
-      // nothing renders from a download.
-      ...(disposition === "inline"
-        ? { "content-security-policy": "sandbox allow-scripts" }
-        : {}),
-    });
+    { cacheable }: { cacheable: boolean },
+  ) => {
+    const storage = c.get("appCtx").config.storage;
+    // On s3 only /view is streamed; it is kept exactly as long as that
+    // deployment's download redirects, and like them not at all at 0.
+    const maxAge =
+      storage.backend === "s3"
+        ? storage.s3.presign_align_seconds
+        : FS_CACHE_SECONDS;
+    return streamBlob(
+      c,
+      row,
+      {
+        "content-type": servedContentType(
+          row.contentType,
+          disposition === "inline" ? "view" : "download",
+        ),
+        "content-disposition": contentDisposition(disposition, row.filename),
+        // Attachments are user-supplied and share the API's origin. A
+        // cross-site subresource load carries no session cookie (SameSite=Lax)
+        // and so already ends in a 401; CORP turns "you get nothing useful"
+        // into "the load never happens", which is worth having the day an
+        // unauthenticated path exists.
+        "cross-origin-resource-policy": "same-origin",
+        // On both branches, not just the view: a `script` or `style`
+        // destination ignores content-disposition, so the download route needs
+        // the type binding as much as the view route does.
+        "x-content-type-options": "nosniff",
+        // The CSP sandbox (no allow-same-origin) gives the document an opaque
+        // origin even when this URL is opened as a top-level tab, so its
+        // scripts can run but cannot use the viewer's cookies against the API.
+        // The web client's <iframe sandbox> is the first fence; this one holds
+        // when the URL is visited directly. Only the view branch needs it —
+        // nothing renders from a download.
+        ...(disposition === "inline"
+          ? { "content-security-policy": "sandbox allow-scripts" }
+          : {}),
+      },
+      cacheable ? { maxAge } : undefined,
+    );
+  };
 
   // Downloads 302 to a presigned URL when the backend offers one; filename
   // and type semantics travel as response-* presign parameters. Views stay
@@ -539,7 +566,7 @@ export function attachmentRoutes() {
       }
       return c.redirect(direct.url, 302);
     }
-    return streamAttachment(c, row, "attachment");
+    return streamAttachment(c, row, "attachment", { cacheable: true });
   };
 
   const viewAttachment = async (
@@ -560,7 +587,7 @@ export function attachmentRoutes() {
       filename: name,
     });
     if (!isFrameOnly(servedContentType(row.contentType, "view"))) {
-      return streamAttachment(c, row, "inline");
+      return streamAttachment(c, row, "inline", { cacheable: true });
     }
     // One URL now answers two ways by a request header. Without these, the
     // bytes a frame loaded — or a prefetch did — could be replayed from the
@@ -594,7 +621,8 @@ export function attachmentRoutes() {
         302,
       );
     }
-    return streamAttachment(c, row, "inline");
+    // `no-store` above, so no ETag either: there is no kept copy to validate.
+    return streamAttachment(c, row, "inline", { cacheable: false });
   };
 
   app.openapi(downloadRoute, (c) => {

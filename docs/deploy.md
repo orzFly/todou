@@ -1248,6 +1248,34 @@ which provider an existing subject came from:
   `todou-server user move-provider --from forward --to oidc` (or the
   other way round), or a `bind-subject` per person.
 
+## Attachment caching
+
+On local disk (`backend = "fs"`, the default) todou streams every attachment
+itself, and on any backend it streams `/view`: an image or PDF opened in a
+tab, or an image a text links by its `/view` address. Those responses let
+the browser keep the file:
+
+- `Cache-Control: private, max-age=28800`: eight hours, fixed on fs. An S3
+  deployment's `/view` follows `presign_align_seconds` instead, and at `0`
+  answers `private, no-cache`, which has the browser store the file but ask
+  before each use.
+- An `ETag`. Asked again with `If-None-Match`, todou checks access as it
+  always does and answers `304 Not Modified` without reading the file.
+
+HTML, XML and SVG on `/view` are the exception: one address answers a frame
+and a tab differently, so they stay `no-store`, with no `ETag`. The [user
+content domain](#user-content-domain) is `no-store` throughout.
+
+What that costs: a browser uses a file it keeps for up to eight hours
+without asking, so in that browser moving the attachment to the trash,
+removing someone from the project or deleting the card takes effect within
+eight hours. The cache belongs to the browser profile, not the account:
+someone signing in to another account in the same profile sees the cached
+files too. An fs deployment has no setting to turn this off.
+
+S3 downloads are redirects to the store, cached as [Download links and
+caching](#download-links-and-caching) describes.
+
 ## S3 attachment storage
 
 Attachments and avatars default to local disk (`[storage] path`). Setting
@@ -1367,7 +1395,9 @@ server refuses to start; a deployment that pinned `presign_expiry_seconds`
 to 28800 or less has to lower `presign_align_seconds` below it as well. `0`
 turns alignment off: links are signed at the current second and the 302 is
 `no-store`, which with `presign_expiry_seconds = 300` is how earlier
-releases behaved.
+releases behaved. `presign_align_seconds` also sets how long a browser keeps
+`/view`, which todou streams itself; see [Attachment
+caching](#attachment-caching).
 
 ### Migrating existing attachments
 
