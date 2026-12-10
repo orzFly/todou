@@ -880,8 +880,11 @@ function QuestionForm({
           )
         }
         label={
+          // Not `inline-flex`: inline, the box would sit on the label's line
+          // by the icon's bottom edge, rise above that line and leave an empty
+          // band beneath itself, lifting the row off centre in its box (T-925).
           <span
-            className={`inline-flex items-center gap-1.5 ${draft.declined ? "" : "text-muted-foreground"}`}
+            className={`flex items-center gap-1.5 ${draft.declined ? "" : "text-muted-foreground"}`}
           >
             <CircleSlashIcon
               aria-hidden

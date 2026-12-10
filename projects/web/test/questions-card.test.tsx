@@ -477,6 +477,28 @@ describe("QuestionsCard (unanswered)", () => {
     );
   });
 
+  it("lays Decline's icon and words out as a block, not inline", async () => {
+    stubFetch();
+    const view = renderCard();
+    await view.findByText("Awaiting your answer");
+
+    // An inline-level flex box takes its first item's baseline, and an icon
+    // has none but its bottom edge. Sat on the label's line by that edge, the
+    // box rose above the line and left 3.75px empty beneath itself, lifting
+    // the row's contents off centre (T-925). The geometry is measured in a
+    // real browser; the numbers are on T-925's spec.
+    const rows = view
+      .getAllByText("Decline to answer")
+      .map((words) => words.closest("[data-option-row]"));
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      const classes = row?.querySelector("svg.lucide-circle-slash")
+        ?.parentElement?.classList;
+      expect(classes?.contains("flex")).toBe(true);
+      expect(classes?.contains("inline-flex")).toBe(false);
+    }
+  });
+
   it("gives all four row states a hover, none of them while submitting", async () => {
     stubFetch();
     const view = renderCard();
