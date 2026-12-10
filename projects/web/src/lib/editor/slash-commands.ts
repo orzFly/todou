@@ -1,5 +1,6 @@
-import type { Completion } from "@codemirror/autocomplete";
+import type { Completion, CompletionSource } from "@codemirror/autocomplete";
 import type { Extension } from "@codemirror/state";
+import { commandCompletionSlot } from "@orz/query";
 import {
   type CommandArgument,
   commandCompletionSource,
@@ -11,7 +12,7 @@ import type {
   MemberOption,
   StatusOption,
 } from "@/lib/slash-commands.ts";
-import { withLabel, withStatus } from "./face-completion.tsx";
+import { withLabel, withStatus, withStatusTarget } from "./face-completion.tsx";
 import { withUser } from "./user-completion.tsx";
 
 /**
@@ -45,13 +46,45 @@ export function commandArgumentOption(
   return completion;
 }
 
+/**
+ * A command row that moves the card draws its status (T-926). orz's
+ * `argumentOption` is never called for a command's name, so the rows are
+ * redrawn on their way out of its source instead.
+ */
+function commandOption(completion: Completion, set: CommandSet): Completion {
+  const target = set.targets.get(completion.label.slice(1));
+  if (target === undefined) return completion;
+  const { detail: _text, ...row } = completion;
+  return withStatusTarget(row, target);
+}
+
 /** The `/` panel's source, for `editorCompletion` beside the others. */
-export function commandCompletion(getSet: () => CommandSet | null) {
-  return commandCompletionSource(
+export function commandCompletion(
+  getSet: () => CommandSet | null,
+): CompletionSource {
+  const source = commandCompletionSource(
     () => getSet()?.registry ?? null,
     () => getSet()?.providers ?? null,
     { argumentOption: commandArgumentOption },
   );
+  return (context) => {
+    const result = source(context);
+    const set = getSet();
+    if (result === null || result instanceof Promise || set === null) {
+      return result;
+    }
+    // An argument's value can spell a command's name too (a label called
+    // `/done`), so only the panel that lists commands is redrawn.
+    const line = context.state.doc.lineAt(context.pos);
+    const before = line.text.slice(0, context.pos - line.from);
+    if (commandCompletionSlot(set.registry, before)?.kind !== "command") {
+      return result;
+    }
+    return {
+      ...result,
+      options: result.options.map((row) => commandOption(row, set)),
+    };
+  };
 }
 
 /** The marks on command lines, broken ones included. */

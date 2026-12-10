@@ -1,4 +1,4 @@
-import { CompletionContext } from "@codemirror/autocomplete";
+import { type Completion, CompletionContext } from "@codemirror/autocomplete";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import {
@@ -9,7 +9,10 @@ import {
 } from "@orz/query";
 import type { Label, Member, Status } from "@todou/shared";
 import { describe, expect, it } from "vitest";
-import { faceOptionClass } from "../src/lib/editor/face-completion.tsx";
+import {
+  faceOptionClass,
+  statusTargetOf,
+} from "../src/lib/editor/face-completion.tsx";
 import { commandCompletion } from "../src/lib/editor/slash-commands.ts";
 import { userOf } from "../src/lib/editor/user-completion.tsx";
 import {
@@ -546,10 +549,52 @@ describe("the / panel", () => {
 
   it("shows each command's target so the panel says where it lands", () => {
     const options = optionsAt("/");
-    expect(options.find((o) => o.label === "/close")?.detail).toBe("→ Done");
-    expect(options.find((o) => o.label === "/in-progress")?.detail).toBe(
-      "→ In Progress",
+    const row = (label: string) => options.find((o) => o.label === label);
+    // Drawn as a status (T-926) rather than as the detail's text, which
+    // would print the name a second time beside the pill.
+    expect(
+      ["/close", "/reopen", "/in-progress", "/wont-fix"].map((label) => [
+        row(label)?.detail,
+        statusTargetOf(row(label) as Completion)?.name,
+      ]),
+    ).toEqual([
+      [undefined, "Done"],
+      [undefined, "Todo"],
+      [undefined, "In Progress"],
+      [undefined, "Won't Fix"],
+    ]);
+    // The registry still says it in words, for anything that reads text.
+    expect(set.registry.byName.get("close")?.detail).toBe("→ Done");
+    // A command that does not move the card keeps its words.
+    expect(row("/status")?.detail).toBe("move to a status by name");
+    expect(statusTargetOf(row("/status") as Completion)).toBeUndefined();
+    expect(statusTargetOf(row("/label") as Completion)).toBeUndefined();
+  });
+
+  it("draws a target only on the panel that lists commands (T-926)", () => {
+    // A label spelled like a command is a label: its row is the chip's.
+    const sly = buildCommandRegistry({
+      statuses: STATUSES,
+      labels: [{ id: 12, name: "/done", color: "#0000ff" }],
+      members: MEMBERS,
+      me: ME,
+      surface: "comment",
+    });
+    const result = commandCompletion(() => sly)(
+      new CompletionContext(
+        EditorState.create({ doc: "/label /d" }),
+        "/label /d".length,
+        false,
+      ),
     );
+    if (result instanceof Promise) throw new Error("a synchronous panel");
+    const done = result?.options.find((o) => o.label === "/done");
+    expect(done).toBeDefined();
+    expect(statusTargetOf(done as Completion)).toBeUndefined();
+    expect(faceOptionClass(done as Completion)).toBe("cm-completion-face");
+    // Narrowed to one command, the row still draws its status.
+    const narrowed = optionsAt("/do").find((o) => o.label === "/done");
+    expect(statusTargetOf(narrowed as Completion)?.name).toBe("Done");
   });
 
   it("offers arguments once the command is typed", () => {

@@ -63,6 +63,12 @@ export type SlashCommand = DraftCommand | ActionDraft;
 export type CommandSet = {
   registry: CommandRegistry<SlashCommand>;
   providers: ValueProviders;
+  /**
+   * The status each argument-less status command moves the card to, by
+   * command name, so the panel can draw it as a status (T-926). A command's
+   * `detail` is text, which has no room for the colour.
+   */
+  targets: ReadonlyMap<string, Status>;
 };
 
 /**
@@ -152,6 +158,7 @@ export function buildCommandRegistry({
   surface: CommandSurface;
 }): CommandSet {
   const commands: CommandDef<SlashCommand>[] = [];
+  const targets = new Map<string, Status>();
 
   const statusByName = (name: string): Status | undefined =>
     statuses.find((s) => s.name.toLowerCase() === name.trim().toLowerCase());
@@ -159,13 +166,16 @@ export function buildCommandRegistry({
     name: string,
     target: Status,
     summary: string,
-  ): CommandDef<SlashCommand> => ({
-    name,
-    detail: `→ ${target.name}`,
-    args: [],
-    summarize: () => summary,
-    compile: () => ({ type: "status", status_id: target.id }),
-  });
+  ): CommandDef<SlashCommand> => {
+    targets.set(name, target);
+    return {
+      name,
+      detail: `→ ${target.name}`,
+      args: [],
+      summarize: () => summary,
+      compile: () => ({ type: "status", status_id: target.id }),
+    };
+  };
 
   const closed = firstClosedStatus(statuses);
   if (closed !== undefined) {
@@ -338,6 +348,7 @@ export function buildCommandRegistry({
       },
       member: { options: memberOptions },
     },
+    targets,
   };
 }
 

@@ -52,3 +52,52 @@ export function faceOption() {
     );
   });
 }
+
+/**
+ * A row that moves the card (`/close`, `/in-progress`) keeps its command as
+ * its label and names where it lands as a move reads in the timeline: an
+ * arrow, then the pill (T-926). The row carries no detail of its own, or
+ * the name would be printed twice.
+ */
+const targets = new WeakMap<Completion, Pick<Status, "name" | "color">>();
+
+export function withStatusTarget<C extends Completion>(
+  completion: C,
+  status: Pick<Status, "name" | "color">,
+): C {
+  targets.set(completion, status);
+  return completion;
+}
+
+export function statusTargetOf(
+  completion: Completion,
+): Pick<Status, "name" | "color"> | undefined {
+  return targets.get(completion);
+}
+
+/**
+ * The row's detail, drawn: at 80 and with the detail's class, so it starts,
+ * fills and is coloured as the words in every other row's detail are.
+ *
+ * The part centres what it holds, so the arrow and the pill share a box of
+ * their own that sets them on one baseline, where the pill's name meets the
+ * command's as a card row's does. In running text the pill's `align-middle`
+ * would drop it 0.6px below. The space is unbreakable because a flex item
+ * drops a trailing one.
+ */
+export function statusTargetOption() {
+  return reactOption(
+    80,
+    "cm-completionDetail cm-completionTarget",
+    (completion) => {
+      const status = targets.get(completion);
+      if (status === undefined) return null;
+      return (
+        <span className="flex items-baseline">
+          {"→\u00a0"}
+          <StatusPill status={status} />
+        </span>
+      );
+    },
+  );
+}

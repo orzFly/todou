@@ -28,7 +28,11 @@ import {
 } from "@/api/references.ts";
 import { searchIssueRefQuery as issueRefQuery } from "@/api/search-refs.ts";
 import { issueTitleText } from "@/components/shared/issue-title.tsx";
-import { faceOption, faceOptionClass } from "@/lib/editor/face-completion.tsx";
+import {
+  faceOption,
+  faceOptionClass,
+  statusTargetOption,
+} from "@/lib/editor/face-completion.tsx";
 import {
   issueIconOption,
   issueOptionClass,
@@ -291,6 +295,7 @@ export function editorCompletion(
         issueOptionClass(completion),
       addToOptions: [
         faceOption(),
+        statusTargetOption(),
         issueIconOption(),
         issueStatusOption(),
         ...(queryClient === undefined
