@@ -55,10 +55,9 @@ export function MarkReadButton({
   // 24px hit target, and the hover circle should still wrap it fully.
   //
   // Hover changes paint, never layout (T-928): the marker turns invisible
-  // but stays in flow, and the check lies over it. The marker is the box's
-  // first flex item, so it supplies the baseline a narrow list aligns its
-  // rows by; an icon has no baseline of its own, and swapping one in
-  // shifted the whole row as the pointer arrived.
+  // but stays in flow, and the check lies over it. Swapped for the icon, a
+  // 99+ badge left its button 4.5px narrower, moving it sideways, and the
+  // box lost the digit its baseline came from.
   return (
     <button
       type="button"

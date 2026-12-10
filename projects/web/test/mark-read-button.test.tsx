@@ -163,9 +163,8 @@ describe("MarkReadButton (T-81)", () => {
 
   it("keeps the marker in flow while the check shows (T-928)", async () => {
     // happy-dom lays nothing out, so this pins the mechanism instead of the
-    // geometry. The marker is the box's first flex item and so supplies the
-    // baseline a narrow inbox aligns its rows by; taking it out of flow on
-    // hover handed the baseline to the icon and shifted the row.
+    // geometry. Taken out of flow on hover, the marker left the button the
+    // icon's width and no baseline, and a 99+ button moved sideways.
     const view = renderButton(true, 3);
     const button = await view.findByRole("button", {
       name: "3 new comments — mark as read",

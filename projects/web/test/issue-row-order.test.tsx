@@ -152,6 +152,16 @@ describe("IssueRow ref placement (T-153, T-157)", () => {
     expect(ref.className).toContain("min-w-11");
   });
 
+  /* happy-dom lays nothing out, so this pins the mechanism; where the text
+     lands was measured in Chromium on the card. */
+  it("hangs the leading ref from the title's line once trailing wraps, not by baseline (T-929)", async () => {
+    const { ref } = await renderRow("before");
+    const row = ref.closest("li");
+    expect(row?.className).toContain("@max-[30rem]/issue-rows:items-start");
+    expect(row?.className).not.toContain("items-baseline");
+    expect(ref.className).toContain("@max-[30rem]/issue-rows:leading-6");
+  });
+
   it("drops the ref column from the list, rather than emptying it", async () => {
     expect(await renderGrid("before")).toContain(
       "grid-cols-[27px_max-content_minmax(0,1fr)]",

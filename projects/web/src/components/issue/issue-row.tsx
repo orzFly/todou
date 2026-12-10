@@ -216,9 +216,14 @@ export function IssueRow({
       data-return-id={returnAnchor ? String(issue.id) : undefined}
       data-sweep-key={select ? issue.number : undefined}
       data-current={current ? "" : undefined}
+      // Once `trailing` wraps under the title, centring would put the marker
+      // and the ref beside the middle of the whole stack, so they hang from
+      // its top instead. Not by baseline: the ref's text is smaller than the
+      // title's, and on a shared baseline it sat 2px lower than the one-line
+      // row puts it (T-929).
       className={cn(
         ISSUE_LIST_ROW,
-        "group/row relative grid grid-cols-subgrid items-center border-b @max-[30rem]/issue-rows:items-baseline px-3.5 py-2.5 transition-colors last:border-0 hover:bg-muted/50",
+        "group/row relative grid grid-cols-subgrid items-center border-b @max-[30rem]/issue-rows:items-start px-3.5 py-2.5 transition-colors last:border-0 hover:bg-muted/50",
         select?.checked && "bg-primary/10 hover:bg-primary/10",
         // The open item's look, as a table wears its current row.
         current && "bg-accent text-accent-foreground state-cue hover:bg-accent",
@@ -264,11 +269,14 @@ export function IssueRow({
       )}
       {refLeads && (
         /* The old fixed width survives as a floor, so a project whose refs fit
-           within it keeps the spacing it had. */
+           within it keeps the spacing it had. Hanging from the top, the ref
+           takes the title's 24px line (`text-base`, which every holder of
+           `ISSUE_ROWS_WRAP` sets) so its text is centred on that line, where
+           the one-line row's `items-center` puts it. */
         <IssueRef
           slug={slug}
           number={issue.number}
-          className="min-w-11 max-sm:min-w-0"
+          className="min-w-11 max-sm:min-w-0 @max-[30rem]/issue-rows:leading-6"
         />
       )}
       <div className="flex min-w-0 items-center gap-2 @max-[30rem]/issue-rows:flex-wrap @max-[30rem]/issue-rows:gap-y-1">
