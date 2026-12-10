@@ -15,9 +15,9 @@ import {
   ToolbarLabel,
   ToolbarSpacer,
 } from "@orz/ui/components/toolbar";
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import type { InboxItem, Status, Watcher } from "@todou/shared";
+import type { InboxItem, Issue, Status, Watcher } from "@todou/shared";
 import { CheckCheckIcon, InboxIcon } from "lucide-react";
 import {
   memo,
@@ -29,7 +29,7 @@ import {
   useState,
 } from "react";
 import { groupInboxItems, type InboxGroup, inboxQuery } from "@/api/inbox.ts";
-import { useIssueStatusMutation } from "@/api/issues.ts";
+import { issueQuery, useIssueStatusMutation } from "@/api/issues.ts";
 import {
   projectWatchersQuery,
   statusesQuery,
@@ -130,32 +130,89 @@ export type DockCard = { slug: string; number: number };
 const isCard = (item: InboxItem, card: DockCard) =>
   item.project.slug === card.slug && item.number === card.number;
 
-/** The row a card left behind once it was read: still there, read. */
-const asRead = (item: InboxItem): InboxItem => ({
-  ...item,
-  unread: false,
-  unread_comments: 0,
-  mentions_you: false,
-  unblocked: false,
+/**
+ * A row named by its card, never by its id: under dedicated placement every
+ * project database numbers its own ids, and two projects' rows share them.
+ */
+const cardOf = (item: InboxItem): DockCard => ({
+  slug: item.project.slug,
+  number: item.number,
 });
+
+/**
+ * The row a card left behind once it was read. Out of the inbox, nothing on
+ * it waits for the reader any more; the rest is the card as it now is, read
+ * from the card beside the inbox when that is loaded (T-930), and under its
+ * project as the inbox now names it.
+ */
+function asRead(
+  item: InboxItem,
+  card: Issue | undefined,
+  project: InboxItem["project"] | undefined,
+): InboxItem {
+  // A card cached from an earlier visit is drawn from until its page's own
+  // refetch lands, and it can be older than the row. `muted` is only worked
+  // out for a list, and the card's read says null.
+  const newer =
+    card !== undefined && card.updated_at >= item.updated_at ? card : {};
+  const {
+    body: _body,
+    metadata: _metadata,
+    muted: _muted,
+    ...fields
+  } = newer as Partial<Issue>;
+  return {
+    ...item,
+    ...fields,
+    project: project ?? item.project,
+    unread: false,
+    unread_comments: 0,
+    mentions_you: false,
+    unblocked: false,
+    pending_spec_review: false,
+  };
+}
+
+/**
+ * Where the inbox would put a row it no longer has: by its last activity,
+ * newest first, as the server sorts. Among rows of that same moment it goes
+ * back under the row it was last under, so taking it out moves nothing.
+ */
+function heldIndex(
+  items: readonly InboxItem[],
+  at: string,
+  after: InboxItem | null,
+): number {
+  const first = items.findIndex((item) => item.last_activity_at <= at);
+  if (first === -1) return items.length;
+  const above =
+    after === null
+      ? -1
+      : items.findIndex((item) => isCard(item, cardOf(after)));
+  return above >= first && items[above]?.last_activity_at === at
+    ? above + 1
+    : first;
+}
 
 type Held = {
   item: InboxItem;
   /** The row above it when it was last in the list; `null` at the top. */
-  after: number | null;
-  /** Where it stood, for when the row above it has gone too. */
-  index: number;
+  after: InboxItem | null;
   tab: InboxTab;
 };
 
 /**
- * Keep the open card's row where it stood once reading it has taken it out
- * of the inbox (T-904): the row goes when the server says it should, which
- * is while the reader is looking at it, and every row under it would move
- * up beneath their pointer. It stays, read, until another card is opened
- * or the tab changes; going home leaves it, opening nothing in its place.
- * A row that still has a reason to be here (a question, a spec) is in the
- * list anyway and is drawn as the list has it.
+ * Keep the open card's row once reading it has taken it out of the inbox
+ * (T-904): the row goes when the server says it should, which is while the
+ * reader is looking at it, and every row under it would move up beneath
+ * their pointer. It stays, read, until another card is opened or the tab
+ * changes; going home leaves it, opening nothing in its place. A row that
+ * still has a reason to be here (a question, a spec) is in the list anyway
+ * and is drawn as the list has it.
+ *
+ * Only the row is kept (T-930). It stands where the inbox would put it if it
+ * still had it, so the projects and rows around it go on moving as the inbox
+ * does, and it is drawn as the card now is.
  */
 function useHeldRow(
   items: InboxItem[] | undefined,
@@ -174,14 +231,9 @@ function useHeldRow(
     const index = items.findIndex((item) => isCard(item, current));
     const found = items[index];
     if (found !== undefined) {
-      const after = index > 0 ? (items[index - 1]?.id ?? null) : null;
-      if (
-        next === null ||
-        next.item !== found ||
-        next.after !== after ||
-        next.index !== index
-      ) {
-        next = { item: found, after, index, tab };
+      const after = items[index - 1] ?? null;
+      if (next === null || next.item !== found || next.after !== after) {
+        next = { item: found, after, tab };
       }
     }
   }
@@ -189,26 +241,30 @@ function useHeldRow(
   // card: no frame shows the row anywhere but where it belongs.
   if (next !== held) setHeld(next);
   const kept = next?.item;
+  // Read from the cache, never fetched from here: beside the inbox the card
+  // page keeps it current, and back on home it is the card as last seen.
+  const card = useQueries({
+    queries: (kept === undefined ? [] : [kept]).map((item) => ({
+      ...issueQuery(item.project.slug, item.number),
+      enabled: false,
+    })),
+  })[0]?.data;
+  const project = items?.find(
+    (item) => item.project.slug === kept?.project.slug,
+  )?.project;
+  // Its own memo, so that a refetch which leaves the card alone leaves its
+  // row's identity alone too, and the memoized row does not redraw (T-692).
   const read = useMemo(
-    () => (kept === undefined ? null : asRead(kept)),
-    [kept],
+    () => (kept === undefined ? null : asRead(kept, card, project)),
+    [kept, card, project],
   );
   const after = next?.after ?? null;
-  const index = next?.index ?? 0;
-  const shown = useMemo(() => {
+  return useMemo(() => {
     if (items === undefined || read === null) return items;
-    if (items.some((item) => item.id === read.id)) return items;
-    const above =
-      after === null ? -1 : items.findIndex((item) => item.id === after);
-    const at =
-      after === null
-        ? 0
-        : above === -1
-          ? Math.min(index, items.length)
-          : above + 1;
+    if (items.some((item) => isCard(item, cardOf(read)))) return items;
+    const at = heldIndex(items, read.last_activity_at, after);
     return [...items.slice(0, at), read, ...items.slice(at)];
-  }, [items, read, after, index]);
-  return shown;
+  }, [items, read, after]);
 }
 
 /**

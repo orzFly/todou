@@ -17,6 +17,7 @@ import {
 } from "@testing-library/react";
 import {
   type InboxPage,
+  type Issue,
   type MyProjectCreation,
   type Project,
   type ProjectWatchers,
@@ -860,6 +861,194 @@ describe("the inbox beside an open card (T-904)", () => {
     expect(
       within(row).getByRole("link", { name: /unanswered question/ }),
     ).toBeTruthy();
+  });
+});
+
+describe("the open card's kept row goes on updating with the inbox (T-930)", () => {
+  const day = (n: number) =>
+    `2026-01-${String(n).padStart(2, "0")}T00:00:00.000Z`;
+  /**
+   * The inbox as the server now has it, in the cache and on a refetch alike.
+   * Query observers hear of a write a macrotask later, so the act waits one.
+   */
+  const serve = (
+    { client, getInbox }: ReturnType<typeof renderHome>,
+    next: InboxPage,
+  ) =>
+    act(async () => {
+      getInbox.mockResolvedValue(next);
+      client.setQueryData(["inbox"], next);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+  it("lets another project's newer activity move past the row's project", async () => {
+    const alpha = inboxItem("alpha", 1, { last_activity_at: day(3) });
+    const beta = inboxItem("beta", 1, { last_activity_at: day(2) });
+    const home = renderHome({
+      projects: [project("alpha"), project("beta")],
+      inbox: page({ alpha: 1, beta: 1 }, [alpha, beta]),
+    });
+    await openRow(home.router, "alpha 1");
+    await serve(home, page({ beta: 1 }, [beta]));
+    // Reading it moves nothing.
+    expect(rowTitles()).toEqual(["alpha 1", "beta 1"]);
+    await serve(
+      home,
+      page({ beta: 1 }, [{ ...beta, last_activity_at: day(4) }]),
+    );
+    expect(rowTitles()).toEqual(["beta 1", "alpha 1"]);
+    expect(
+      screen
+        .getByRole("link", { name: "alpha 1" })
+        .getAttribute("aria-current"),
+    ).toBe("page");
+  });
+
+  it("keeps the row in its place among its own project's rows when another project moves", async () => {
+    const first = inboxItem("alpha", 1, { last_activity_at: day(5) });
+    const beta = inboxItem("beta", 1, { last_activity_at: day(4) });
+    const second = inboxItem("alpha", 2, { last_activity_at: day(3) });
+    const home = renderHome({
+      projects: [project("alpha"), project("beta")],
+      inbox: page({ alpha: 2, beta: 1 }, [first, beta, second]),
+    });
+    await openRow(home.router, "alpha 2");
+    await serve(home, page({ alpha: 1, beta: 1 }, [first, beta]));
+    expect(rowTitles()).toEqual(["alpha 1", "alpha 2", "beta 1"]);
+    await serve(
+      home,
+      page({ alpha: 1, beta: 1 }, [
+        { ...beta, last_activity_at: day(6) },
+        first,
+      ]),
+    );
+    expect(rowTitles()).toEqual(["beta 1", "alpha 1", "alpha 2"]);
+  });
+
+  it("keeps the row while another project's card has its database id", async () => {
+    // Under dedicated placement every project numbers its own ids.
+    const alpha = inboxItem("alpha", 1, { id: 7, last_activity_at: day(3) });
+    const gamma = inboxItem("gamma", 1, { id: 7, last_activity_at: day(2) });
+    const home = renderHome({
+      projects: [project("alpha"), project("gamma")],
+      inbox: page({ alpha: 1, gamma: 1 }, [alpha, gamma]),
+    });
+    await openRow(home.router, "alpha 1");
+    await serve(home, page({ gamma: 1 }, [gamma]));
+    expect(rowTitles()).toEqual(["alpha 1", "gamma 1"]);
+  });
+
+  it("heads the row's project as the inbox now names it", async () => {
+    const first = inboxItem("alpha", 1, { last_activity_at: day(3) });
+    const second = inboxItem("alpha", 2, { last_activity_at: day(2) });
+    const home = renderHome({
+      projects: [project("alpha")],
+      inbox: page({ alpha: 2 }, [first, second]),
+    });
+    await openRow(home.router, "alpha 1");
+    await serve(
+      home,
+      page({ alpha: 1 }, [
+        { ...second, project: { ...second.project, name: "Renamed" } },
+      ]),
+    );
+    expect(rowTitles()).toEqual(["alpha 1", "alpha 2"]);
+    const header = document.querySelector<HTMLAnchorElement>(
+      '[data-dock-inbox] a[href="/projects/alpha"]',
+    );
+    // After the icon, whose glyph is the name's first letter.
+    expect(header?.textContent).toMatch(/Renamed$/);
+  });
+
+  const SHIPPED = {
+    id: 2,
+    name: "Shipped",
+    category: "open",
+    color: "#00aa00",
+    position: 2,
+    is_default: false,
+  } as const;
+
+  /** The card page's read of an inbox row's card. */
+  function cardOf(item: InboxPage["items"][number]): Issue {
+    const {
+      project: _project,
+      last_activity_at: _at,
+      pending_spec_review: _pending,
+      mentions_you: _mentions,
+      unblocked: _unblocked,
+      ...fields
+    } = item;
+    return { ...fields, body: "" };
+  }
+
+  /** The middle column's row for a card, by its title. */
+  const rowOf = (title: string) =>
+    screen.getByRole("link", { name: title }).closest("li") as HTMLElement;
+
+  it("draws the row as the card beside it now is", async () => {
+    const asked = inboxItem("alpha", 2, {
+      open_questions: 1,
+      pending_spec_review: true,
+      spec_version: 1,
+      spec_review_status: "unreviewed",
+    });
+    const rows = [inboxItem("alpha", 1), asked, inboxItem("alpha", 3)];
+    let card = cardOf(asked);
+    vi.spyOn(api, "getIssue").mockImplementation(async () => card);
+    const home = renderHome({
+      projects: [project("alpha")],
+      inbox: page({ alpha: 3 }, rows),
+    });
+    await openRow(home.router, "alpha 2");
+    // On the card beside the inbox: the question answered, the spec approved
+    // and the status moved on, which takes the card out of the inbox.
+    card = {
+      ...card,
+      open_questions: 0,
+      spec_review_status: "approved",
+      status: SHIPPED,
+      updated_at: "2026-01-03T00:00:00Z",
+    };
+    home.client.setQueryData(["issue", "alpha", 2], card);
+    await serve(
+      home,
+      page({ alpha: 2 }, [rows[0], rows[2]] as InboxPage["items"]),
+    );
+    expect(rowTitles()).toEqual(["alpha 1", "alpha 2", "alpha 3"]);
+    const row = rowOf("alpha 2");
+    expect(row.hasAttribute("data-current")).toBe(true);
+    expect(within(row).queryByRole("link", { name: /question/ })).toBeNull();
+    expect(within(row).queryByRole("link", { name: /spec/ })).toBeNull();
+    expect(row.textContent).toContain("Shipped");
+    expect(row.textContent).not.toContain("Todo");
+  });
+
+  it("draws the row as the inbox had it while the card beside it is an older read", async () => {
+    const opened = inboxItem("alpha", 2, {
+      updated_at: "2026-01-02T00:00:00Z",
+    });
+    const rows = [inboxItem("alpha", 1), opened, inboxItem("alpha", 3)];
+    // The card page shows what it cached on an earlier visit, and its refetch
+    // has not landed.
+    vi.spyOn(api, "getIssue").mockReturnValue(new Promise(() => {}));
+    const home = renderHome({
+      projects: [project("alpha")],
+      inbox: page({ alpha: 3 }, rows),
+    });
+    home.client.setQueryData(["issue", "alpha", 2], {
+      ...cardOf(opened),
+      status: SHIPPED,
+      updated_at: "2026-01-01T00:00:00Z",
+    });
+    await openRow(home.router, "alpha 2");
+    await serve(
+      home,
+      page({ alpha: 2 }, [rows[0], rows[2]] as InboxPage["items"]),
+    );
+    expect(rowTitles()).toEqual(["alpha 1", "alpha 2", "alpha 3"]);
+    expect(rowOf("alpha 2").textContent).toContain("Todo");
+    expect(rowOf("alpha 2").textContent).not.toContain("Shipped");
   });
 });
 
