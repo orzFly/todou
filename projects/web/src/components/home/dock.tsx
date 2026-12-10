@@ -16,7 +16,7 @@ import { useReturnOrigin } from "@/components/shared/return-context.tsx";
 import { TAILWIND_XL_UP } from "@/lib/breakpoints.ts";
 import { HOME_ROUTE, useDockCard } from "@/lib/dock-history.ts";
 import { INBOX_TABS, type InboxTab } from "@/lib/return-view.ts";
-import { useHeaderHeight } from "@/lib/use-header-height.ts";
+import { BORDER_OVERLAP, useHeaderHeight } from "@/lib/use-header-height.ts";
 
 /** The two columns' widths, which the page beside them is laid out around. */
 const LEFT_FULL = "w-60";
@@ -46,9 +46,15 @@ export function Dock({ ready }: { ready: boolean }) {
       className="sticky flex self-start"
       style={{
         top: belowHeader(headerHeight),
-        // The header's full height: `useHeaderHeight` is a pixel short of it,
-        // so that a layer pinned under it tucks under its border.
-        height: `calc(100dvh - ${headerHeight + 1}px)`,
+        // Tucked under the header's border at rest as well as pinned. Resting
+        // on the header's edge, a pixel below where it pins, the whole dock
+        // rose that pixel as the page began to scroll (T-931).
+        marginTop: -BORDER_OVERLAP,
+        // A pixel short of the window's foot. The window's scroll range rounds
+        // the page's height to a whole pixel, so scrolled to its end a page
+        // can stop up to half a pixel short of the foot, and it would push a
+        // dock that reached the foot up by as much.
+        height: `calc(100dvh - ${headerHeight + BORDER_OVERLAP}px)`,
       }}
     >
       {/* A wait of its own: a page arriving beside it shows the page's. */}

@@ -40,16 +40,22 @@ reader, asks questions, pushes a spec and watches a card, then checks:
               300px: from the window's top down to the layer pinned in
               <main>, under the see-through header too, every point is that
               layer, none the text scrolled beneath it.
+  still       At 1280, a card beside the dock scrolled from its top, by one
+              pixel, past where its title mirror appears, and to an end
+              that stops short of the window's foot: the dock, its first
+              place and its inbox column never move.
   narrow      At 390 there is no dock: a row opens the plain card page, and
               Back returns to the inbox where it was scrolled.
   reload      A card opened beside the dock has it again after a reload; the
               same address opened fresh has none.
 
---self-test  Also injects five faults, each of which must turn its check
+--self-test  Also injects seven faults, each of which must turn its check
              red: <main> held to max-w-6xl, the page told it has 4000px of
              room, the inbox replaced by a new element before the click,
-             each strip count moved into its icon's corner, and the pinned
-             layers drawn without the ground above them.
+             each strip count moved into its icon's corner, the pinned
+             layers drawn without the ground above them, the dock resting
+             on the header's edge a pixel below where it pins, and the dock
+             reaching the window's foot.
 --keep       Retain the isolated stack under .tmp/ after cleanup.
 CHROMIUM overrides /usr/bin/chromium. Uses en-US / UTC for reproducibility.
 Exit codes: 0 pass, 1 a check failed, 2 infrastructure or an uncaught fault.
@@ -871,6 +877,143 @@ async function checkPinned(context, fixture, { scripts = [] } = {}) {
   }
 }
 
+/**
+ * Where the dock stands, and the first thing in each of its columns. Not an
+ * inbox row: opening a card marks it read, which can move the rows inside a
+ * column that has not moved.
+ */
+function dockPlace() {
+  const dock = document.querySelector("[data-dock]");
+  const top = (selector) =>
+    dock.querySelector(selector)?.getBoundingClientRect().top ?? null;
+  const box = dock.getBoundingClientRect();
+  return {
+    scrollY: window.scrollY,
+    top: box.top,
+    bottom: box.bottom,
+    place: top('nav[aria-label="Home"] a'),
+    inbox: top("[data-dock-inbox]"),
+    // The end of the grid the dock is pinned within, against the window's.
+    pageEnd: dock.parentElement.getBoundingClientRect().bottom,
+    foot: window.innerHeight,
+    mirror:
+      document.querySelector('[data-testid="floating-title-bar"]')?.dataset
+        .state ?? null,
+  };
+}
+
+/**
+ * The page made to end three quarters of the way through a pixel. The
+ * window's scroll range rounds that up, so scrolled to its end the page stops
+ * a quarter of a pixel short of the window's foot, and pushes a dock reaching
+ * the foot up by that much. Left to the seeded text, whether the check saw it
+ * would depend on where the card's lines happen to end.
+ */
+function endInAFraction() {
+  const grid = document.querySelector("[data-dock]").parentElement;
+  const end = grid.getBoundingClientRect().bottom + window.scrollY;
+  const spacer = document.createElement("div");
+  spacer.style.height = `${(((0.75 - (end % 1)) % 1) + 1) % 1}px`;
+  document.querySelector("main").append(spacer);
+}
+
+/**
+ * The dock holds still while the card beside it scrolls: at rest, at the
+ * first pixel of scroll, once the card's title mirror is up, and at the
+ * page's end. It used to rest a pixel below where it pins, and the whole dock
+ * rose that pixel as the page began to move (T-931).
+ */
+async function checkStill(context, fixture, { fault = null } = {}) {
+  const { specCard } = fixture;
+  const page = await openPage(context, fixture, 1280, fixture.home);
+  try {
+    await homeReady(page);
+    await clickSelector(
+      page,
+      `[data-dock-inbox] a[href="/projects/${specCard.slug}/issues/${specCard.number}"]`,
+    );
+    await cardReady(page);
+    // The timeline arrives after the heading, and fills in above its end a
+    // few entries at a time.
+    let height = null;
+    let steady = 0;
+    for (let i = 0; i < 80 && steady < 4; i++) {
+      await sleep(250);
+      const now = await evaluate(
+        page,
+        () => document.documentElement.scrollHeight,
+      );
+      steady = now === height ? steady + 1 : 0;
+      height = now;
+    }
+    if (steady < 4) return { failures: ["card-never-settled"], coverage: true };
+    // The card has landed at its end, and is held there until the reader's
+    // first input: scrolled by script alone, it would be put back at the end
+    // as the spacer below resizes it.
+    const center = await evaluate(page, () => {
+      const box = document.querySelector("main").getBoundingClientRect();
+      return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+    });
+    await page.send("Input.dispatchMouseEvent", {
+      type: "mouseWheel",
+      ...center,
+      deltaX: 0,
+      deltaY: -100,
+    });
+    await sleep(300);
+    await evaluate(page, endInAFraction);
+    if (fault === "on-the-edge") {
+      await evaluate(page, () => {
+        document.querySelector("[data-dock]").style.marginTop = "0px";
+      });
+    }
+    if (fault === "to-the-foot") {
+      await evaluate(page, () => {
+        const dock = document.querySelector("[data-dock]");
+        dock.style.height = `calc(100dvh - ${dock.getBoundingClientRect().top}px)`;
+      });
+    }
+    const places = [];
+    for (const y of [0, 1, 300, "end"]) {
+      await evaluate(
+        page,
+        (to) =>
+          window.scrollTo(
+            0,
+            to === "end" ? document.documentElement.scrollHeight : to,
+          ),
+        y,
+      );
+      await sleep(300);
+      places.push(await evaluate(page, dockPlace));
+    }
+    const [rest, first, mirrored, end] = places;
+    // What each place is there to cross: the first pixel of scroll, the
+    // title mirror coming up, and an end short of the window's foot.
+    const coverage = [];
+    if (rest.scrollY !== 0 || first.scrollY !== 1 || mirrored.scrollY !== 300)
+      coverage.push("scroll-not-placed");
+    if (end.scrollY <= mirrored.scrollY) coverage.push("card-too-short");
+    if (rest.mirror !== "hidden" || mirrored.mirror !== "shown")
+      coverage.push("title-mirror-not-crossed");
+    if (!(end.pageEnd < end.foot - 0.1)) coverage.push("page-ends-at-foot");
+    if (coverage.length > 0) {
+      return { failures: coverage, coverage: true, places };
+    }
+    const failures = [];
+    for (const at of [first, mirrored, end]) {
+      for (const key of ["top", "bottom", "place", "inbox"]) {
+        if (at[key] === null || Math.abs(at[key] - rest[key]) > 0.01) {
+          failures.push(`${at.scrollY}:${key}-${rest[key]}-to-${at[key]}`);
+        }
+      }
+    }
+    return { failures, places };
+  } finally {
+    await page.close();
+  }
+}
+
 async function checkNarrow(context, fixture) {
   const page = await openPage(context, fixture, 390, fixture.home);
   try {
@@ -996,8 +1139,9 @@ async function main() {
   const record = (name, result, { fault = false } = {}) => {
     const red = result.failures.length > 0;
     // A fault is caught when its check goes red; one that leaves it green is
-    // a check that cannot see what it claims to.
-    const pass = fault ? red : !red && !result.coverage;
+    // a check that cannot see what it claims to. Red because the check never
+    // reached what it looks at is not caught either.
+    const pass = !result.coverage && (fault ? red : !red);
     const entry = { name, status: pass ? "pass" : "fail", fault, ...result };
     cases.push(entry);
     console.log(`CASE ${JSON.stringify(entry)}`);
@@ -1024,6 +1168,7 @@ async function main() {
       record("details-1920", await checkDetails(context, fixture, 1920));
       record("spec-review", await checkSpecReview(context, fixture));
       record("pinned", await checkPinned(context, fixture));
+      record("still", await checkStill(context, fixture));
       record("narrow", await checkNarrow(context, fixture));
       record("reload", await checkReload(browser, context, fixture));
       if (selfTest) {
@@ -1053,6 +1198,16 @@ async function main() {
         record(
           "fault-pinned-without-ground",
           await checkPinned(context, fixture, { scripts: [NO_GROUND] }),
+          { fault: true },
+        );
+        record(
+          "fault-dock-on-the-edge",
+          await checkStill(context, fixture, { fault: "on-the-edge" }),
+          { fault: true },
+        );
+        record(
+          "fault-dock-to-the-foot",
+          await checkStill(context, fixture, { fault: "to-the-foot" }),
           { fault: true },
         );
       }

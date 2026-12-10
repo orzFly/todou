@@ -12,7 +12,7 @@ const FALLBACK_HEADER_HEIGHT = 56;
  * sees it (T-480, T-595). The header paints above every such layer, so the
  * overlap is hidden behind the border.
  */
-const BORDER_OVERLAP = 1;
+export const BORDER_OVERLAP = 1;
 
 /**
  * The live height of the shell header, less `BORDER_OVERLAP`, for anything
