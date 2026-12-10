@@ -1134,16 +1134,17 @@ export const BoardCardContent = memo(function BoardCardContent({
   // The board this card was opened from, carried as history state on the
   // navigation itself (T-407), so whatever opens the link carries it.
   const returnState = useReturnLinkState();
+  const showSignals =
+    issue.open_questions > 0 ||
+    issue.spec_review_status === "unreviewed" ||
+    openBlockCount(issue.blocked_by) > 0 ||
+    openBlockCount(issue.blocks) > 0;
   // Only `after` seats the ref on the meta row; under the other two a plain
   // card has nothing left to put there, and an empty flex row still spends
   // its top margin.
   const showMeta =
     editable !== undefined ||
     placement === "after" ||
-    issue.open_questions > 0 ||
-    issue.spec_review_status === "unreviewed" ||
-    openBlockCount(issue.blocked_by) > 0 ||
-    openBlockCount(issue.blocks) > 0 ||
     issue.labels.length > 0 ||
     issue.assignees.length > 0 ||
     watchers.length > 0;
@@ -1195,25 +1196,16 @@ export const BoardCardContent = memo(function BoardCardContent({
       {placement === "own_line" && (
         <IssueRef slug={slug} number={issue.number} className="mt-0.5 block" />
       )}
-      {/* Meta row hosts the question badge; the card's top-right corner
-          belongs to the unread marker above (T-46, T-77). */}
-      {showMeta && (
-        /* Clipped, not wrapped: everything on this row is a nowrap chip that
-           reads worse broken mid-token than cut at the card edge (T-303).
-           `overflow-hidden` clips at the padding box, so `pb-1` moves the
-           lower clip edge down by the distance UserAvatar's bot badge extends
-           below the avatar (`-bottom-1` there). `-mb-1` takes those 4px back
-           out of the parent's flow, so the card height is unchanged (T-361).
-           The top edge does the same for the live dot and its ring, which
-           reach 4px above a watching avatar (T-540): `pt-1` moves the clip
-           up and `mt-0.5` is the `mt-1.5` that was there, less those 4px. */
+      {/* A row of their own, above the ref and the labels: what waits on
+          somebody is read before what only names the card (T-915). The
+          question badge lives here rather than in the card's top-right
+          corner, which belongs to the unread marker above (T-46, T-77).
+          Spaced and clipped as the meta row below. */}
+      {showSignals && (
         <div
-          data-card-meta=""
+          data-card-signals=""
           className="mt-0.5 flex flex-wrap items-center gap-1.5 overflow-hidden pt-1 pb-1 -mb-1"
         >
-          {placement === "after" && (
-            <IssueRef slug={slug} number={issue.number} />
-          )}
           {issue.open_questions > 0 && (
             <QuestionBadge
               slug={slug}
@@ -1240,6 +1232,25 @@ export const BoardCardContent = memo(function BoardCardContent({
             blocks={issue.blocks}
             className={ABOVE_LINK}
           />
+        </div>
+      )}
+      {showMeta && (
+        /* Clipped, not wrapped: everything on this row is a nowrap chip that
+           reads worse broken mid-token than cut at the card edge (T-303).
+           `overflow-hidden` clips at the padding box, so `pb-1` moves the
+           lower clip edge down by the distance UserAvatar's bot badge extends
+           below the avatar (`-bottom-1` there). `-mb-1` takes those 4px back
+           out of the parent's flow, so the card height is unchanged (T-361).
+           The top edge does the same for the live dot and its ring, which
+           reach 4px above a watching avatar (T-540): `pt-1` moves the clip
+           up and `mt-0.5` is the `mt-1.5` that was there, less those 4px. */
+        <div
+          data-card-meta=""
+          className="mt-0.5 flex flex-wrap items-center gap-1.5 overflow-hidden pt-1 pb-1 -mb-1"
+        >
+          {placement === "after" && (
+            <IssueRef slug={slug} number={issue.number} />
+          )}
           <LabelChips labels={issue.labels} />
           {editable && <CardLabelEdit issue={issue} edit={editable} />}
           {/* `pr-1.5` equals the distance the bot badge extends past its

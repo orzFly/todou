@@ -12,6 +12,13 @@ export const BoardRefPlacement = z.enum(["before", "after", "own_line"]);
 export type BoardRefPlacement = z.infer<typeof BoardRefPlacement>;
 
 /**
+ * How far a board column's status colour reaches (T-915): over the whole
+ * column, or over its header alone.
+ */
+export const BoardColumnTint = z.enum(["column", "header"]);
+export type BoardColumnTint = z.infer<typeof BoardColumnTint>;
+
+/**
  * How a project without an uploaded icon draws its REF (T-555): on the
  * theme's muted square, or on a gradient hashed from its slug (T-544).
  */
@@ -55,9 +62,13 @@ export const MePrefs = z.strictObject({
    *
    * A stored value outside these enums cannot reach a parse — the server's
    * `toPrefs` drops it first, so the default below covers it.
+   *
+   * The board's default moved from `own_line` to `after` (T-915). A default
+   * only reaches accounts that never stored the key: one that picked
+   * `own_line` keeps it.
    */
   ref_placement_list: RefPlacement.default("before"),
-  ref_placement_board: BoardRefPlacement.default("own_line"),
+  ref_placement_board: BoardRefPlacement.default("after"),
   ref_placement_detail: RefPlacement.default("before"),
   ref_placement_reference: RefPlacement.default("before"),
   /*
@@ -84,6 +95,11 @@ export const MePrefs = z.strictObject({
    */
   project_icon_fallback: ProjectIconFallback.default("colorful_text"),
   user_avatar_fallback: UserAvatarFallback.default("monochrome_text"),
+  /*
+   * Board column colouring (T-915). Display-only; as with every default here,
+   * an account that stored a value keeps it.
+   */
+  board_column_tint: BoardColumnTint.default("header"),
 });
 export type MePrefs = z.infer<typeof MePrefs>;
 
@@ -104,5 +120,6 @@ export const MePrefsPatch = z.strictObject({
   open_external_links_in_new_tab: z.boolean().optional(),
   project_icon_fallback: ProjectIconFallback.optional(),
   user_avatar_fallback: UserAvatarFallback.optional(),
+  board_column_tint: BoardColumnTint.optional(),
 });
 export type MePrefsPatch = z.infer<typeof MePrefsPatch>;

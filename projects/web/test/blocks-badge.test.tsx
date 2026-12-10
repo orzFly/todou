@@ -118,6 +118,7 @@ function setup(placement: MePrefs["ref_placement_board"] = "own_line") {
     open_external_links_in_new_tab: false,
     project_icon_fallback: "colorful_text",
     user_avatar_fallback: "monochrome_text",
+    board_column_tint: "header",
   } satisfies MePrefs);
   for (const slug of ["todou", "other"]) {
     client.setQueryData(referenceConfigQuery(slug).queryKey, {
@@ -266,7 +267,7 @@ describe("blocks badge (T-886)", () => {
   });
 
   it.each(["before", "own_line", "after"] as const)(
-    "W5 board keeps the meta row for a lone blocks badge with %s placement",
+    "W5 board keeps the signals row for a lone blocks badge with %s placement",
     async (placement) => {
       const { client } = setup(placement);
       const view = renderWithProviders(
@@ -277,9 +278,10 @@ describe("blocks badge (T-886)", () => {
         client,
       );
       await view.findByText("Blocker");
-      const meta = view.container.querySelector("[data-card-meta]");
-      expect(meta).not.toBeNull();
-      expect(meta?.querySelector(BLOCKS)?.textContent).toBe("1");
+      // The badge's row moved from the meta row to its own (T-915).
+      const signals = view.container.querySelector("[data-card-signals]");
+      expect(signals).not.toBeNull();
+      expect(signals?.querySelector(BLOCKS)?.textContent).toBe("1");
     },
   );
 
