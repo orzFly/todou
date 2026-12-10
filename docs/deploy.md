@@ -1254,9 +1254,10 @@ Attachments and avatars default to local disk (`[storage] path`). Setting
 `backend = "s3"` moves the blobs to any S3-compatible store (MinIO, AWS
 S3, R2). Public URLs never change — the API still serves
 `/api/projects/<slug>/attachments/<id>/download/<name>` and friends — but
-downloads answer with a 302 to a short-lived presigned URL, and browsers
-upload straight to the store via a presigned PUT (the multipart API stays
-as the fallback and keeps old CLI binaries working).
+downloads answer with a 302 to a presigned URL (see *Download links and
+caching* below), and browsers upload straight to the store via a presigned
+PUT (the multipart API stays as the fallback and keeps old CLI binaries
+working).
 
 ```toml
 [storage]
@@ -1275,7 +1276,8 @@ bucket = "todou-attachments"
 # force_path_style = true              # default; AWS virtual-host: false
 access_key_id = ""                     # or TODOU_STORAGE_S3_ACCESS_KEY_ID,
 secret_access_key = ""                 # or AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY
-# presign_expiry_seconds = 300         # download redirects
+# presign_expiry_seconds = 86400       # download links, from the window start
+# presign_align_seconds = 28800        # one download link per window; 0 = off
 # upload_expiry_seconds = 3600         # direct-upload PUT window
 # request_timeout_ms = 30000
 # retries = 3
@@ -1317,8 +1319,9 @@ Three operational requirements:
 - **Set `X-Content-Type-Options: nosniff` as a default response header**
   on the bucket, or at the CDN in front of it. Attachment responses the
   server streams carry it itself, but a download here is a 302 to a
-  presigned URL and S3 replays only the `response-content-*` parameters —
-  nothing in the presign can add the header. Without it, a stored
+  presigned URL, and S3 replays only a fixed set of `response-*` overrides
+  that does not include this one — nothing in the presign can add the
+  header. Without it, a stored
   `text/javascript` served from the bucket's origin is executable in a
   `script` destination. The separate-origin requirement above is what
   keeps this from being urgent: a presigned URL on its own origin is a
@@ -1329,6 +1332,42 @@ Three operational requirements:
   deployment already following it can set this header on whatever
   schedule it likes, and one that is not has a reason to fix the origin
   first.
+
+### Download links and caching
+
+A download link is signed as of the start of the current
+`presign_align_seconds` window — with the default 28800, the windows begin
+at 00:00, 08:00 and 16:00 UTC — and expires `presign_expiry_seconds` after
+that start. Every request for an attachment within a window therefore gets
+the same link, valid for 16 to 24 hours from when it is handed out with the
+defaults. A browser caches by URL, so that is what lets it keep images:
+
+- The 302 carries `Cache-Control: private, max-age=<seconds left in the
+  window>`.
+- The link asks the store, through the signed `response-cache-control`
+  parameter, to answer with `Cache-Control: private,
+  max-age=<presign_align_seconds>, immutable`. AWS S3 and MinIO honour the
+  parameter; a store that ignores it still serves the file, only without
+  that header.
+
+A browser then fetches each image once per window. What that costs:
+
+- A link works without a session until it expires. Moving an attachment to
+  the trash or removing someone from the project does not revoke links
+  already handed out; erasing a project deletes its objects, and their links
+  then answer 404.
+- A browser keeps the redirect until the window ends, so in that browser a
+  trashed attachment or a revoked membership takes effect at the next window
+  boundary at the latest. The cache belongs to the browser profile, not the
+  account: someone signing in to another account in the same profile
+  follows the cached redirects too.
+
+`presign_align_seconds` must be less than `presign_expiry_seconds`, or the
+server refuses to start; a deployment that pinned `presign_expiry_seconds`
+to 28800 or less has to lower `presign_align_seconds` below it as well. `0`
+turns alignment off: links are signed at the current second and the 302 is
+`no-store`, which with `presign_expiry_seconds = 300` is how earlier
+releases behaved.
 
 ### Migrating existing attachments
 

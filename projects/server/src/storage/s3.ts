@@ -4,7 +4,12 @@ import { AwsClient, AwsV4Signer } from "aws4fetch";
 import { type Config, ConfigError, type S3Credentials } from "../config.ts";
 import { NotFoundError, UpstreamError } from "../errors.ts";
 import { contentDisposition } from "../http/content-disposition.ts";
-import type { ByteSpan, StorageBackend, StoredObject } from "./types.ts";
+import type {
+  ByteSpan,
+  DirectUrl,
+  StorageBackend,
+  StoredObject,
+} from "./types.ts";
 
 type S3Settings = Config["storage"]["s3"];
 
@@ -255,10 +260,16 @@ export class S3Storage implements StorageBackend {
     } while (token);
   }
 
+  /**
+   * With alignment on, the signature is dated at the start of the current
+   * window rather than now, so every request in the window gets the
+   * byte-identical URL: a browser caches by URL, and a URL dated at the
+   * current second would send every page view back to the store (T-932).
+   */
   async urlFor(
     key: string,
     opts?: { filename?: string; contentType?: string },
-  ): Promise<string | null> {
+  ): Promise<DirectUrl | null> {
     const url = this.#objectUrl(key, this.#settings.public_endpoint);
     url.searchParams.set(
       "X-Amz-Expires",
@@ -275,7 +286,30 @@ export class S3Storage implements StorageBackend {
     if (opts?.contentType) {
       url.searchParams.set("response-content-type", opts.contentType);
     }
-    return (await this.#presign(url, "GET")).toString();
+    const align = this.#settings.presign_align_seconds;
+    if (align === 0) {
+      const signed = await this.#presign(url, "GET");
+      return { url: signed.toString(), cacheableUntil: null };
+    }
+    const start = Math.floor(Date.now() / 1000 / align) * align;
+    // Signed into the URL, so it cannot count down to the window's end
+    // without changing the URL every second. A copy fetched late outlives the
+    // window, but nothing hands out its URL after that. private: the URL is a
+    // bearer credential. immutable: a storage key's bytes never change.
+    url.searchParams.set(
+      "response-cache-control",
+      `private, max-age=${align}, immutable`,
+    );
+    const signed = await this.#presign(
+      url,
+      "GET",
+      undefined,
+      new Date(start * 1000),
+    );
+    return {
+      url: signed.toString(),
+      cacheableUntil: new Date((start + align) * 1000),
+    };
   }
 
   /**
@@ -310,11 +344,14 @@ export class S3Storage implements StorageBackend {
     url: URL,
     method: string,
     headers?: Record<string, string>,
+    signedAt?: Date,
   ): Promise<URL> {
     const signer = new AwsV4Signer({
       url: url.toString(),
       method,
       headers,
+      // aws4fetch's own format, `YYYYMMDDTHHMMSSZ`; absent, it signs at now.
+      datetime: signedAt?.toISOString().replace(/[:-]|\.\d{3}/g, ""),
       accessKeyId: this.#credentials.accessKeyId,
       secretAccessKey: this.#credentials.secretAccessKey,
       sessionToken: this.#credentials.sessionToken,

@@ -134,6 +134,8 @@ export async function startFakeS3(bucket = "test-bucket"): Promise<FakeS3> {
             "response-content-disposition",
           );
           if (disposition) headers["content-disposition"] = disposition;
+          const cacheControl = url.searchParams.get("response-cache-control");
+          if (cacheControl) headers["cache-control"] = cacheControl;
           // Only the `bytes=S-E` shape S3Storage sends; S3 itself parses more.
           const span = /^bytes=(\d+)-(\d+)$/.exec(range ?? "");
           if (method === "GET" && span) {

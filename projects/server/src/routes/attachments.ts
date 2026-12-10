@@ -516,19 +516,28 @@ export function attachmentRoutes() {
       variant: "download",
       filename: name,
     });
-    const url = await ctx.storage.urlFor(row.storageKey, {
+    const direct = await ctx.storage.urlFor(row.storageKey, {
       filename: row.filename,
       contentType: servedContentType(row.contentType, "download"),
     });
-    if (url !== null) {
+    if (direct !== null) {
       // Carried on the 302 like every other blob response, though the store's
-      // own response is what the browser finally uses and it replays only the
-      // response-content-* parameters. The part that cannot be closed in code
-      // is the operational requirement in docs/deploy.md.
+      // own response is what the browser finally uses, and the store replays
+      // only a fixed set of response-* overrides that does not include this
+      // header. The part that cannot be closed in code is the operational
+      // requirement in docs/deploy.md.
       c.header("cross-origin-resource-policy", "same-origin");
-      // The redirect target expires; caching the 302 would outlive it.
-      c.header("cache-control", "no-store");
-      return c.redirect(url, 302);
+      if (direct.cacheableUntil === null) {
+        // A fresh target per request; a cached 302 would outlive it.
+        c.header("cache-control", "no-store");
+      } else {
+        // private: the answer follows this session's permission check.
+        const left = Math.floor(
+          (direct.cacheableUntil.getTime() - Date.now()) / 1000,
+        );
+        c.header("cache-control", `private, max-age=${Math.max(0, left)}`);
+      }
+      return c.redirect(direct.url, 302);
     }
     return streamAttachment(c, row, "attachment");
   };

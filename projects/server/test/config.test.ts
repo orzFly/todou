@@ -829,10 +829,48 @@ describe("storage.s3 config", () => {
     const config = loadConfig({ tomlSource: S3_BASE.join("\n"), env: {} });
     expect(config.storage.s3.region).toBe("us-east-1");
     expect(config.storage.s3.force_path_style).toBe(true);
-    expect(config.storage.s3.presign_expiry_seconds).toBe(300);
+    expect(config.storage.s3.presign_expiry_seconds).toBe(86_400);
+    expect(config.storage.s3.presign_align_seconds).toBe(28_800);
     expect(config.storage.s3.upload_expiry_seconds).toBe(3600);
     expect(config.storage.s3.request_timeout_ms).toBe(30_000);
     expect(config.storage.s3.retries).toBe(3);
+  });
+
+  it("reads presign_align_seconds from TODOU_STORAGE_S3_PRESIGN_ALIGN_SECONDS", () => {
+    const config = loadConfig({
+      tomlSource: S3_BASE.join("\n"),
+      env: { TODOU_STORAGE_S3_PRESIGN_ALIGN_SECONDS: "3600" },
+    });
+    expect(config.storage.s3.presign_align_seconds).toBe(3600);
+  });
+
+  // A link signed at the end of a window carries the window's start as its
+  // date, so a window as long as the expiry would hand out dead links.
+  it("rejects an alignment window not shorter than the expiry", () => {
+    for (const align of [300, 600]) {
+      const toml = [
+        ...S3_BASE,
+        "presign_expiry_seconds = 300",
+        `presign_align_seconds = ${align}`,
+      ].join("\n");
+      expect(() => loadConfig({ tomlSource: toml, env: {} })).toThrow(
+        new RegExp(
+          `storage\\.s3\\.presign_align_seconds \\(${align}\\) must be less ` +
+            "than presign_expiry_seconds \\(300\\)",
+        ),
+      );
+    }
+  });
+
+  it("loads a short expiry once alignment is turned off", () => {
+    const toml = [
+      ...S3_BASE,
+      "presign_expiry_seconds = 300",
+      "presign_align_seconds = 0",
+    ].join("\n");
+    const config = loadConfig({ tomlSource: toml, env: {} });
+    expect(config.storage.s3.presign_expiry_seconds).toBe(300);
+    expect(config.storage.s3.presign_align_seconds).toBe(0);
   });
 
   it("requires endpoint and bucket when backend is s3", () => {

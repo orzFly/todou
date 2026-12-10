@@ -2,7 +2,12 @@ import { createReadStream, type Dir } from "node:fs";
 import { mkdir, opendir, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, normalize, sep } from "node:path";
 import { NotFoundError } from "../errors.ts";
-import type { ByteSpan, StorageBackend, StoredObject } from "./types.ts";
+import type {
+  ByteSpan,
+  DirectUrl,
+  StorageBackend,
+  StoredObject,
+} from "./types.ts";
 
 export class FsStorage implements StorageBackend {
   #root: string;
@@ -56,7 +61,7 @@ export class FsStorage implements StorageBackend {
     }
   }
 
-  async urlFor(): Promise<string | null> {
+  async urlFor(): Promise<DirectUrl | null> {
     return null;
   }
 

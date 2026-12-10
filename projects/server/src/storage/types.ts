@@ -23,13 +23,23 @@ export type StorageBackend = {
   urlFor(
     key: string,
     opts?: { filename?: string; contentType?: string },
-  ): Promise<string | null>;
+  ): Promise<DirectUrl | null>;
   /**
    * Every stored object, a page at a time; keys as the database stores them,
    * without the deployment's prefix. Costs one request per page, so only
    * the operator's `storage orphans` calls it — never a periodic pass.
    */
   list(opts?: { pageSize?: number }): AsyncIterable<StoredObject>;
+};
+
+export type DirectUrl = {
+  url: string;
+  /**
+   * Until this moment the same request gets this same URL, and the URL is
+   * still valid — so a redirect to it may be cached until then. Null when
+   * every request gets a fresh URL.
+   */
+  cacheableUntil: Date | null;
 };
 
 export type StoredObject = { key: string; size: number; modifiedAt: Date };

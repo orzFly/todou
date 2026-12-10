@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { attachments, pendingUploads } from "../src/db/project-schema.ts";
 import { projects } from "../src/db/system-schema.ts";
 import { sanitizeFilename } from "../src/services/attachment-names.ts";
@@ -819,35 +819,52 @@ describe("attachments (s3 backend)", () => {
     const attachment = await json(
       await multipartUpload("redirected.txt", "presigned bytes"),
     );
-    for (const url of [
-      attachment.url,
-      attachment.url.replace(/\/download\/.*$/, "/download"),
-    ]) {
-      const res = await t.app.request(url, { headers: { cookie } });
-      expect(res.status).toBe(302);
-      expect(res.headers.get("cache-control")).toBe("no-store");
-      expect(res.headers.get("cross-origin-resource-policy")).toBe(
-        "same-origin",
-      );
-      const location = res.headers.get("location") as string;
-      const parsed = new URL(location);
-      expect(parsed.searchParams.get("X-Amz-Signature")).toBeTruthy();
-      expect(parsed.searchParams.get("response-content-disposition")).toContain(
-        "redirected.txt",
-      );
-      expect(parsed.searchParams.get("response-content-type")).toBe(
-        "text/plain; charset=utf-8",
-      );
-      // The fake verifies SigV4 for real — a 200 proves the redirect target.
-      const followed = await fetch(location);
-      expect(followed.status).toBe(200);
-      expect(await followed.text()).toBe("presigned bytes");
+    // 1000 s into the 8-hour window holding the real now, so the session
+    // minted above is still good.
+    const start = Math.floor(Date.now() / 1000 / 28_800) * 28_800;
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime((start + 1000) * 1000);
+    try {
+      for (const url of [
+        attachment.url,
+        attachment.url.replace(/\/download\/.*$/, "/download"),
+      ]) {
+        const res = await t.app.request(url, { headers: { cookie } });
+        expect(res.status).toBe(302);
+        expect(res.headers.get("cache-control")).toBe("private, max-age=27800");
+        expect(res.headers.get("cross-origin-resource-policy")).toBe(
+          "same-origin",
+        );
+        const location = res.headers.get("location") as string;
+        const parsed = new URL(location);
+        expect(parsed.searchParams.get("X-Amz-Signature")).toBeTruthy();
+        expect(
+          parsed.searchParams.get("response-content-disposition"),
+        ).toContain("redirected.txt");
+        expect(parsed.searchParams.get("response-content-type")).toBe(
+          "text/plain; charset=utf-8",
+        );
+        // A browser caches the redirect by its own URL and the bytes by the
+        // target's; asking again in the window must land on the same target.
+        const again = await t.app.request(url, { headers: { cookie } });
+        expect(again.headers.get("location")).toBe(location);
+        // The fake verifies SigV4 for real — a 200 proves the redirect target.
+        const followed = await fetch(location);
+        expect(followed.status).toBe(200);
+        expect(followed.headers.get("cache-control")).toBe(
+          "private, max-age=28800, immutable",
+        );
+        expect(await followed.text()).toBe("presigned bytes");
+      }
+    } finally {
+      vi.useRealTimers();
     }
   });
 
   // The presign is the only place the type policy can be enforced on this
-  // backend — S3 replays response-content-* and nothing else, so a script
-  // type here would come back from the store as one.
+  // backend — the store's own headers are the stored ones plus the few
+  // response-* overrides S3 replays, so a script type here would come back
+  // from the store as one.
   it("presigns a js attachment as text/plain, and the store replays it", async () => {
     const attachment = await json(
       await multipartUpload("evil.js", "alert(1)", "text/javascript"),
@@ -1388,6 +1405,62 @@ describe("attachments (s3 backend)", () => {
       size: 21 * 1024 * 1024,
     });
     expect(res.status).toBe(422);
+  });
+});
+
+describe("attachments (s3 backend, presign alignment off)", () => {
+  let fake: FakeS3;
+  let t: TestApp;
+  let cookie: string;
+  const slug = "attach-s3-unaligned";
+
+  beforeAll(async () => {
+    fake = await startFakeS3();
+    t = await makeTestApp("dedicated", {
+      s3: { endpoint: fake.url, presignAlignSeconds: 0 },
+    });
+    cookie = await t.login();
+    const headers = { "content-type": "application/json", cookie };
+    await t.app.request("/api/projects", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ slug, name: "Attach S3 unaligned" }),
+    });
+    await t.app.request(`/api/projects/${slug}/issues`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ title: "s3 files" }),
+    });
+  });
+
+  afterAll(async () => {
+    await t.cleanup();
+    await fake.close();
+  });
+
+  // Signed at the current second, the target changes every second: a cached
+  // redirect would only ever point at a link nobody hands out any more.
+  it("keeps the redirect out of every cache", async () => {
+    const form = new FormData();
+    form.set(
+      "file",
+      new File(["unaligned"], "now.txt", { type: "text/plain" }),
+    );
+    form.set("issue_number", "1");
+    const attachment = await json(
+      await t.app.request(`/api/projects/${slug}/attachments`, {
+        method: "POST",
+        headers: { cookie },
+        body: form,
+      }),
+    );
+    const res = await t.app.request(attachment.url, { headers: { cookie } });
+    expect(res.status).toBe(302);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    const followed = await fetch(res.headers.get("location") as string);
+    expect(followed.status).toBe(200);
+    expect(followed.headers.get("cache-control")).toBeNull();
+    expect(await followed.text()).toBe("unaligned");
   });
 });
 

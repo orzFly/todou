@@ -187,7 +187,11 @@ const ConfigSchema = z.object({
             .number()
             .int()
             .positive()
-            .default(300),
+            .default(86_400),
+          // Download presigns are dated at the start of a window this long,
+          // so one attachment keeps one URL — and a browser's cached copy —
+          // for the whole window (T-932). 0 signs at the current second.
+          presign_align_seconds: z.coerce.number().int().min(0).default(28_800),
           // PUT presigns get a longer window: expiry is checked when the
           // upload starts, and slow links need room before that.
           upload_expiry_seconds: z.coerce
@@ -450,6 +454,10 @@ const ENV_MAP: Array<[string, string[]]> = [
   [
     "TODOU_STORAGE_S3_PRESIGN_EXPIRY_SECONDS",
     ["storage", "s3", "presign_expiry_seconds"],
+  ],
+  [
+    "TODOU_STORAGE_S3_PRESIGN_ALIGN_SECONDS",
+    ["storage", "s3", "presign_align_seconds"],
   ],
   [
     "TODOU_STORAGE_S3_UPLOAD_EXPIRY_SECONDS",
@@ -744,6 +752,18 @@ export function resolveS3Settings(
   if (!s3.public_endpoint) s3.public_endpoint = s3.endpoint;
   if (s3.key_prefix !== "" && !s3.key_prefix.endsWith("/")) {
     s3.key_prefix += "/";
+  }
+  // A link signed late in a window still carries the window's start as its
+  // date, so a window as long as the expiry would hand out dead links.
+  if (
+    s3.presign_align_seconds > 0 &&
+    s3.presign_align_seconds >= s3.presign_expiry_seconds
+  ) {
+    throw new ConfigError(
+      `storage.s3.presign_align_seconds (${s3.presign_align_seconds}) must ` +
+        `be less than presign_expiry_seconds (${s3.presign_expiry_seconds}), ` +
+        "or 0 to sign at the current time",
+    );
   }
   return resolveS3Credentials(s3, env);
 }

@@ -39,7 +39,12 @@ export type ConfigOverrides = {
   /** Raw TOML prepended to the generated document (auth sections etc.). */
   extraToml?: string;
   /** Point storage at a fake S3 (see fake-s3.ts); backend flips to "s3". */
-  s3?: { endpoint: string; publicEndpoint?: string; keyPrefix?: string };
+  s3?: {
+    endpoint: string;
+    publicEndpoint?: string;
+    keyPrefix?: string;
+    presignAlignSeconds?: number;
+  };
   /**
    * Real database URL for the system tier instead of per-run pglite memory.
    * Postgres URLs also get auto_migrate switched on, which the production
@@ -117,6 +122,9 @@ export function testConfig(
     }
     if (overrides.s3.keyPrefix) {
       lines.push(`key_prefix = '${overrides.s3.keyPrefix}'`);
+    }
+    if (overrides.s3.presignAlignSeconds !== undefined) {
+      lines.push(`presign_align_seconds = ${overrides.s3.presignAlignSeconds}`);
     }
   }
   return loadConfig({ tomlSource: lines.join("\n"), env: {} });

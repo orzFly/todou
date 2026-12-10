@@ -1,7 +1,16 @@
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { type Config, ConfigError, loadConfig } from "../src/config.ts";
 import { NotFoundError, UpstreamError } from "../src/errors.ts";
 import { S3Storage } from "../src/storage/s3.ts";
@@ -115,12 +124,13 @@ describe("S3Storage against fake S3", () => {
 
   it("presigns download URLs carrying disposition and type", async () => {
     await storage.put("aa/bb/pretty", new TextEncoder().encode("body"));
-    const url = await storage.urlFor("aa/bb/pretty", {
+    const presigned = await storage.urlFor("aa/bb/pretty", {
       filename: 'na"me.txt',
       contentType: "text/plain",
     });
-    expect(url).not.toBeNull();
-    const parsed = new URL(url as string);
+    expect(presigned).not.toBeNull();
+    const url = presigned?.url as string;
+    const parsed = new URL(url);
     expect(parsed.searchParams.get("X-Amz-Signature")).toBeTruthy();
     expect(parsed.searchParams.get("response-content-disposition")).toBe(
       "attachment; filename=\"na_me.txt\"; filename*=UTF-8''na%22me.txt",
@@ -128,7 +138,7 @@ describe("S3Storage against fake S3", () => {
 
     // The fake verifies the signature for real, so a plain unauthenticated
     // fetch proves the presign is valid end to end.
-    const res = await fetch(url as string);
+    const res = await fetch(url);
     expect(res.status).toBe(200);
     expect(res.headers.get("content-disposition")).toBe(
       "attachment; filename=\"na_me.txt\"; filename*=UTF-8''na%22me.txt",
@@ -225,8 +235,94 @@ describe("S3Storage key prefix and public endpoint", () => {
       public_endpoint: "'https://files.example.com'",
     });
     await storage.put("aa/bb/pub", new TextEncoder().encode("v"));
-    const url = await storage.urlFor("aa/bb/pub");
-    expect(url).toMatch(/^https:\/\/files\.example\.com\//);
+    const presigned = await storage.urlFor("aa/bb/pub");
+    expect(presigned?.url).toMatch(/^https:\/\/files\.example\.com\//);
+  });
+});
+
+describe("S3Storage download presigns aligned to a window (T-932)", () => {
+  // 2026-01-01T00:00:00Z: a UTC midnight, so a multiple of 8 hours.
+  const S = 1_767_225_600;
+  const W = S + 28_800;
+  let fake: FakeS3;
+
+  beforeAll(async () => {
+    fake = await startFakeS3();
+  });
+
+  afterAll(async () => {
+    await fake.close();
+  });
+
+  beforeEach(() => {
+    // Date only: the fake store checks expiry against Date.now(), and real
+    // timers keep the requests' own timeouts working.
+    vi.useFakeTimers({ toFake: ["Date"] });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const at = (seconds: number) => vi.setSystemTime(seconds * 1000);
+
+  it("hands out one URL per window, dated at the window's start", async () => {
+    const storage = makeStorage(fake.url);
+    at(S);
+    await storage.put("aa/bb/same", new TextEncoder().encode("v"));
+    const opts = { filename: "shot.png", contentType: "image/png" };
+    const signed = [];
+    for (const second of [S, S + 1, W - 1]) {
+      at(second);
+      signed.push(await storage.urlFor("aa/bb/same", opts));
+    }
+    const [first] = signed;
+    for (const each of signed) expect(each?.url).toBe(first?.url);
+    expect(first?.cacheableUntil).toEqual(new Date(W * 1000));
+    const params = new URL(first?.url as string).searchParams;
+    expect(params.get("X-Amz-Date")).toBe("20260101T000000Z");
+    expect(params.get("X-Amz-Expires")).toBe("86400");
+    expect(params.get("response-cache-control")).toBe(
+      "private, max-age=28800, immutable",
+    );
+
+    at(W);
+    const next = await storage.urlFor("aa/bb/same", opts);
+    expect(next?.url).not.toBe(first?.url);
+    expect(new URL(next?.url as string).searchParams.get("X-Amz-Date")).toBe(
+      "20260101T080000Z",
+    );
+  });
+
+  it("keeps a link signed at the window's end valid until start + expiry", async () => {
+    const storage = makeStorage(fake.url);
+    at(S);
+    await storage.put("aa/bb/late", new TextEncoder().encode("late"));
+    at(W - 1);
+    const url = (await storage.urlFor("aa/bb/late"))?.url as string;
+
+    at(S + 86_400 - 1);
+    const live = await fetch(url);
+    expect(live.status).toBe(200);
+    expect(live.headers.get("cache-control")).toBe(
+      "private, max-age=28800, immutable",
+    );
+    expect(await live.text()).toBe("late");
+
+    at(S + 86_400 + 1);
+    const dead = await fetch(url);
+    expect(dead.status).toBe(403);
+    await dead.body?.cancel();
+  });
+
+  it("signs at the current second when alignment is off", async () => {
+    const storage = makeStorage(fake.url, { presign_align_seconds: "0" });
+    at(S + 1234);
+    const presigned = await storage.urlFor("aa/bb/now");
+    expect(presigned?.cacheableUntil).toBeNull();
+    const params = new URL(presigned?.url as string).searchParams;
+    expect(params.get("X-Amz-Date")).toBe("20260101T002034Z");
+    expect(params.has("response-cache-control")).toBe(false);
   });
 });
 
