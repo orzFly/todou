@@ -53,10 +53,16 @@ export function MarkReadButton({
       : "new activity — mark as read";
   // min-w, not a fixed width: the 99+ badge runs ~27px, wider than the
   // 24px hit target, and the hover circle should still wrap it fully.
+  //
+  // Hover changes paint, never layout (T-928): the marker turns invisible
+  // but stays in flow, and the check lies over it. The marker is the box's
+  // first flex item, so it supplies the baseline a narrow list aligns its
+  // rows by; an icon has no baseline of its own, and swapping one in
+  // shifted the whole row as the pointer arrived.
   return (
     <button
       type="button"
-      className="group inline-flex h-6 min-w-6 shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      className="group relative inline-flex h-6 min-w-6 shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
       title={label}
       aria-label={label}
       onClick={(event) => {
@@ -66,14 +72,14 @@ export function MarkReadButton({
         mutate({ slug, number }, { onError: () => setMarked(false) });
       }}
     >
-      <span className="inline-flex group-hover:hidden group-focus-visible:hidden">
+      <span className="inline-flex group-hover:invisible group-focus-visible:invisible">
         <UnreadMarker
           unread={unread}
           unreadComments={unreadComments}
           muted={muted}
         />
       </span>
-      <CheckIcon className="hidden size-3.5 group-hover:block group-focus-visible:block" />
+      <CheckIcon className="absolute inset-0 m-auto hidden size-3.5 group-hover:block group-focus-visible:block" />
     </button>
   );
 }

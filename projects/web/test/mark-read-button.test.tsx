@@ -160,6 +160,27 @@ describe("MarkReadButton (T-81)", () => {
     fireEvent.click(await view.findByRole("button", { name: /mark as read/i }));
     expect(outer).not.toHaveBeenCalled();
   });
+
+  it("keeps the marker in flow while the check shows (T-928)", async () => {
+    // happy-dom lays nothing out, so this pins the mechanism instead of the
+    // geometry. The marker is the box's first flex item and so supplies the
+    // baseline a narrow inbox aligns its rows by; taking it out of flow on
+    // hover handed the baseline to the icon and shifted the row.
+    const view = renderButton(true, 3);
+    const button = await view.findByRole("button", {
+      name: "3 new comments — mark as read",
+    });
+    const marker = button.firstElementChild as HTMLElement;
+    const check = button.querySelector("svg") as SVGElement;
+    expect(marker.textContent).toBe("3");
+    expect(marker.className).not.toMatch(/group-[\w-]+:hidden/);
+    expect(marker.classList).toContain("group-hover:invisible");
+    expect(marker.classList).toContain("group-focus-visible:invisible");
+    // Out of flow, and placed against the button rather than whatever
+    // positioned ancestor lies further up.
+    expect(check.classList).toContain("absolute");
+    expect(button.classList).toContain("relative");
+  });
 });
 
 describe("clearUnread", () => {
