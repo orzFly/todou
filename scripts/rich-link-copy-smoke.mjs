@@ -87,6 +87,7 @@ const COVERAGE_FAILURES = new Set([
   "clipboard-unavailable",
   "copy-did-not-happen",
   "fixture-missing-shapes",
+  "chip-unmeasured",
   "chip-title-unmeasured",
   "self-test-baseline-not-clean",
   "self-test-no-new-failure",
@@ -151,12 +152,12 @@ const FAULTS = {
     css: '.markdown-body p:has([data-ref-chip])::after { content: ""; display: inline-block; width: calc(100% + 10px); }',
     detects: ["paragraph-overflows-horizontally"],
   },
-  // The token off the baseline, by the same relative offset as the title.
-  // Three pixels, not two: the check compares glyph-box bottoms, and the code
-  // face's box already sits 1px above the prose's, so a 2px sink reads -1 and
-  // passes the 1px tolerance (T-938).
+  // The token off the baseline, moved the way the title is. One pixel, the
+  // smallest whole sink the half-pixel tolerance has to see: two would also
+  // be red under a tolerance of a whole pixel, and prove nothing about the
+  // tighter one (T-938).
   "token-sunk": {
-    css: "[data-ref-token], [data-mention-token], [data-ref-part] { position: relative !important; top: 3px !important; }",
+    css: "[data-ref-token], [data-mention-token], [data-ref-part] { position: relative !important; top: 1px !important; }",
     detects: ["chip-off-baseline"],
   },
 };
@@ -609,6 +610,29 @@ function probeSource(fault) {
     return { paragraphsOver: over };
   };
 
+  /**
+   * The baseline of the inline box a text node is drawn in. Glyph boxes are
+   * not baselines: a box reaches the face's descent below one, which is 4px
+   * for the ref's code face and 5px for the prose around it, so comparing
+   * boxes read a 1px drift that was not there (T-938). An empty inline-block's
+   * baseline is its bottom margin edge, so a zero-sized one dropped beside
+   * the node sits on that box's baseline and goes wherever an offset, a
+   * vertical-align or a clipped segment takes the box. It is an atomic inline,
+   * so it may land on another line than the node's first character; it is
+   * still in the same box, and the caller's line grid takes out whole lines.
+   * Removed at once, so nothing measured after it is measured with it.
+   */
+  const baselineBefore = node => {
+    if (!node || !node.parentNode) return null;
+    const mark = document.createElement('span');
+    mark.style.cssText =
+      'display:inline-block;width:0;height:0;margin:0;padding:0;border:0;vertical-align:baseline;';
+    node.parentNode.insertBefore(mark, node);
+    const bottom = mark.getBoundingClientRect().bottom;
+    mark.remove();
+    return bottom;
+  };
+
   /** Where the chip's own characters sit against the prose around them. */
   api.baselines = index => {
     const p = paragraphOf(index);
@@ -616,27 +640,18 @@ function probeSource(fault) {
     const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
     const texts = [];
     for (let n = walker.nextNode(); n; n = walker.nextNode()) texts.push(n);
+    // The opening guillemet, whatever line it ended up on: the ref and the
+    // title both break with the prose, so either can sit on a line holding
+    // neither guillemet. The caller takes the difference modulo the line
+    // height, which is what makes a baseline one line up a usable one.
     const open = texts.find(n => (n.textContent || '').includes('«'));
-    const close = [...texts].reverse().find(n => (n.textContent || '').includes('»'));
     // The first slot that actually carries a character: a comment ref splits
     // a one-character prefix into an empty head span and a one-character
-    // tail, and an empty text node has no rect to compare.
+    // tail, and the empty one draws nothing to be off the baseline.
     const slot = [
       ...p.querySelectorAll('[data-ref-token], [data-mention-token], [data-ref-part]'),
     ].find(node => (node.textContent || '').length > 0);
     const slotNode = slot ? document.createTreeWalker(slot, NodeFilter.SHOW_TEXT).nextNode() : null;
-    const token = slotNode ? charRect(slotNode, 0) : null;
-    // Whichever guillemet shares the token's line, by vertical overlap: on a
-    // narrow screen the paragraph wraps, and a character a line above is not
-    // a baseline. Overlap, not equal tops — a clipped inline-block sits on
-    // the same line with a top of its own.
-    const candidates = [
-      open ? charRect(open, (open.textContent || '').indexOf('«')) : null,
-      close ? charRect(close, (close.textContent || '').indexOf('»')) : null,
-    ].filter(Boolean);
-    const prose = token
-      ? candidates.find(rect => rect.top < token.bottom && rect.bottom > token.top) || null
-      : null;
     // The title is measured on its own: a rule that reaches only the title —
     // its own \`vertical-align\`, an offset, a box of its own — moves it
     // alone, and the token beside it never leaves the baseline.
@@ -644,20 +659,12 @@ function probeSource(fault) {
     const titleNode = titleBox
       ? document.createTreeWalker(titleBox, NodeFilter.SHOW_TEXT).nextNode()
       : null;
-    const title = titleNode ? charRect(titleNode, 0) : null;
-    // The opening guillemet, whatever line it ended up on: the title breaks
-    // with the prose, so its first character can sit on a line holding
-    // neither guillemet, and "whichever character shares its line" then finds
-    // nothing. The caller takes the difference modulo the line height
-    // instead, which is what makes a run one line up a usable baseline.
     return {
-      prose,
-      token,
-      title,
-      proseAnchor: candidates[0] ?? null,
+      prose: baselineBefore(open),
+      token: baselineBefore(slotNode),
+      title: baselineBefore(titleNode),
       hasTitle: titleBox !== null,
       slot: slot ? slot.getAttribute('data-ref-part') || slot.tagName : null,
-      candidates,
       lines: lineCount(p),
       lineHeight: p.getBoundingClientRect().height / lineCount(p),
     };
@@ -887,6 +894,8 @@ function checkCopy(result, probe, direction, viewport, placement) {
  * below asserts, so the two hold each other up. A sink of a whole line reads
  * as zero here, and that is the one shape this cannot see; it would have to
  * pass that check first, having moved 22px without changing any line's height.
+ * The ref is graded on it as well as the title: at 390px a ref after its
+ * title can land on a line holding neither guillemet.
  */
 function onTheLineGrid(distance, lineHeight) {
   if (!(lineHeight > 0)) return distance;
@@ -902,47 +911,52 @@ function checkLayout(overflow, baselines, chipless, probes, viewport) {
   for (const [index, measured] of baselines.entries()) {
     const key = probes[index]?.key ?? String(index);
     if (measured.error) continue;
-    const drift =
-      measured.prose && measured.token
-        ? measured.prose.bottom - measured.token.bottom
+    // Positive is below the prose.
+    const offTheGrid = (baseline) =>
+      measured.prose !== null && baseline !== null
+        ? onTheLineGrid(baseline - measured.prose, measured.lineHeight)
         : null;
-    const titleDrift =
-      measured.proseAnchor && measured.title
-        ? onTheLineGrid(
-            measured.title.bottom - measured.proseAnchor.bottom,
-            measured.lineHeight,
-          )
-        : null;
+    const drift = offTheGrid(measured.token);
+    const titleDrift = offTheGrid(measured.title);
     measurements.chips[key] = {
       drift,
       titleDrift,
       lines: measured.lines,
       lineHeight: measured.lineHeight,
-      // A skipped comparison is recorded, not silently counted as covered.
       ...(drift === null
         ? {
             unmeasured: {
               slot: measured.slot,
               token: measured.token,
-              candidates: measured.candidates,
+              prose: measured.prose,
             },
           }
         : {}),
       ...(titleDrift === null && measured.hasTitle
-        ? { titleUnmeasured: { title: measured.title } }
+        ? { titleUnmeasured: { title: measured.title, prose: measured.prose } }
         : {}),
     };
-    if (drift !== null && Math.abs(drift) > 1)
+    // Half a pixel for the ref and the title alike: every one of them reads
+    // 0.00 off the grid (T-938), so a pixel of slack would buy nothing but a
+    // 1px sink going unseen.
+    if (drift !== null && Math.abs(drift) > 0.5)
       failures.push(
         failure(
           "chip-off-baseline",
-          `${key}: token bottom ${measured.token.bottom} vs prose ${measured.prose.bottom}`,
+          `${key}: ref sits ${drift}px off the paragraph's baseline grid`,
           at,
         ),
       );
-    // Half a pixel, where the token gets one: this one is a measured 0.00 on
-    // a fix whose whole subject is the 2.59px it used to be, and a tolerance
-    // wider than the defect grades nothing.
+    // Every probe paragraph opens with « and holds a ref, so a ref with no
+    // reading is a page or a fixture that broke, not a chip that passed.
+    if (drift === null)
+      failures.push(
+        failure(
+          "chip-unmeasured",
+          `${key}: the ref's first character or the « had no baseline to read`,
+          at,
+        ),
+      );
     if (titleDrift !== null && Math.abs(titleDrift) > 0.5)
       failures.push(
         failure(
@@ -957,7 +971,7 @@ function checkLayout(overflow, baselines, chipless, probes, viewport) {
       failures.push(
         failure(
           "chip-title-unmeasured",
-          `${key}: a title is drawn but its box or the prose anchor had no rect`,
+          `${key}: a title is drawn but it or the « had no baseline to read`,
           at,
         ),
       );
