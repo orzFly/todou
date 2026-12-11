@@ -4,8 +4,9 @@ import type { Status } from "@todou/shared";
 /**
  * The only drawing of a status (T-715), in menus and completions as much as
  * on a card: no styling props, and `label-status-rendering.test.ts` fails on
- * any drawing that goes around it. StatusHeading below is the one sanctioned
- * exception.
+ * any drawing that goes around it. StatusHeading below is one sanctioned
+ * exception; the board column's colour, `statusColumnColor`, the second
+ * (T-915).
  *
  * No box: the dot and the name, so it reads apart from a label chip at a
  * glance (T-798). `shrink-0` because on a shared line the labels are what
@@ -95,4 +96,13 @@ export function StatusHeading({
       </Name>
     </>
   );
+}
+
+/**
+ * The colour a board column of this status wears (T-915), handed to orz's
+ * `BoardColumn`, which draws the band and the tint itself. Read here so a
+ * status's colour still has one owner.
+ */
+export function statusColumnColor(status: Pick<Status, "color">): string {
+  return status.color;
 }

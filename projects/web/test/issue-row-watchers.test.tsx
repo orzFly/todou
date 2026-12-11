@@ -1,8 +1,15 @@
-import type { IssueListItem, Status, UserRef, Watcher } from "@todou/shared";
+import {
+  type IssueListItem,
+  MePrefs,
+  type Status,
+  type UserRef,
+  type Watcher,
+} from "@todou/shared";
 import { describe, expect, it } from "vitest";
+import { prefsQuery } from "../src/api/prefs.ts";
 import { IssueRowMeta } from "../src/components/issue/issue-row.tsx";
 import { BoardCardContent } from "../src/pages/board.tsx";
-import { renderWithProviders } from "./render.tsx";
+import { renderWithProviders, testQueryClient } from "./render.tsx";
 import { BOT, CLAUDE, watcher } from "./watcher-fixtures.ts";
 
 const status: Status = {
@@ -125,9 +132,20 @@ describe("IssueRowMeta watchers (T-540)", () => {
 });
 
 describe("BoardCardContent watchers (T-540)", () => {
+  /** Off `after`, whose ref would hold the meta row open by itself. */
+  const ownLine = () => {
+    const client = testQueryClient();
+    client.setQueryData(prefsQuery.queryKey, {
+      ...MePrefs.parse({}),
+      ref_placement_board: "own_line",
+    });
+    return client;
+  };
+
   it("keeps a meta row for a card whose only content is a watcher, padded for the dot", async () => {
     const view = renderWithProviders(
       <BoardCardContent slug="p" issue={issue([])} watchers={[watcher(BOT)]} />,
+      ownLine(),
     );
     await view.findByLabelText("Bot One · watching");
     const meta = view.container.querySelector("[data-card-meta]");
@@ -140,6 +158,7 @@ describe("BoardCardContent watchers (T-540)", () => {
   it("drops the meta row again with no watchers", async () => {
     const view = renderWithProviders(
       <BoardCardContent slug="p" issue={issue([])} watchers={[]} />,
+      ownLine(),
     );
     await view.findByText("issue 4");
     expect(view.container.querySelector("[data-card-meta]")).toBeNull();

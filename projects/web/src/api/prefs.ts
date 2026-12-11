@@ -80,6 +80,16 @@ export function useUserAvatarFallback(): MePrefs["user_avatar_fallback"] {
 }
 
 /**
+ * How far a board column's status colour reaches (T-915). Handed to orz as
+ * is, never mapped through a table. A server that predates the key answers
+ * without it, hence the second fallback.
+ */
+export function useBoardColumnTint(): MePrefs["board_column_tint"] {
+  const prefs = useQuery(prefsQuery).data;
+  return prefs?.board_column_tint ?? PREF_DEFAULTS.board_column_tint;
+}
+
+/**
  * Optimistic preference patch (T-97): the toggle flips instantly, and the
  * inbox is invalidated alongside because the server filters weak-unread
  * rows from /me/inbox with this same preference.

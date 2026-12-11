@@ -292,7 +292,8 @@ describe("labels and statuses are drawn only by their components (T-715)", () =>
   it("gives the owner components no styling props", () => {
     const owners = all.filter(({ file }) => OWNERS.has(file));
     expect(owners.flatMap((s) => extraProps(s.file, s.source))).toEqual([]);
-    // The four entry points, so a fifth is a decision rather than a drift.
+    // The five entry points, so a sixth is a decision rather than a drift.
+    // The fifth, a board column's colour, was T-915's.
     const exported = owners.flatMap((s) =>
       [...s.source.matchAll(/export function (\w+)/g)].map((m) => m[1]),
     );
@@ -301,6 +302,7 @@ describe("labels and statuses are drawn only by their components (T-715)", () =>
       "LabelChips",
       "StatusHeading",
       "StatusPill",
+      "statusColumnColor",
     ]);
   });
 });

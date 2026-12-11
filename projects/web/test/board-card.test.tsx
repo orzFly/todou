@@ -77,6 +77,25 @@ const issue = (
   moves: [],
 });
 
+const BUG = { id: 3, name: "bug", color: "#ef4444" };
+
+/** A blocker edge that still holds; `cleared_at` set releases it. */
+const edge = (number: number, cleared_at: string | null = null) => ({
+  edge_id: number,
+  project_id: 2,
+  project: "other",
+  number,
+  ref: `OTHER-${number}`,
+  hidden: false,
+  cleared_at,
+  blocker_deleted: false,
+  blocked_closed: false,
+});
+
+/** True when `b` comes after `a` in document order. */
+const precedes = (a: Element, b: Element) =>
+  (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+
 /* RouterProvider mounts asynchronously — wait for the title first. */
 describe("BoardCardContent question badge", () => {
   it("shows the unanswered-question count when open_questions > 0", async () => {
@@ -94,6 +113,68 @@ describe("BoardCardContent question badge", () => {
     );
     await view.findByText("issue 1");
     expect(view.queryByTitle(/unanswered/)).toBeNull();
+  });
+});
+
+describe("BoardCardContent signals row (T-915)", () => {
+  const renderSignals = async (item: IssueListItem) => {
+    const view = renderWithProviders(
+      <BoardCardContent slug="p" issue={item} />,
+    );
+    await view.findByText("issue 1");
+    return {
+      view,
+      signals: view.container.querySelector("[data-card-signals]"),
+      meta: view.container.querySelector("[data-card-meta]"),
+    };
+  };
+
+  it("puts the question badge on the signals row, not the meta row", async () => {
+    const { view, signals, meta } = await renderSignals(issue(2));
+    const badge = view.getByTitle("2 unanswered question(s)");
+    expect(signals?.contains(badge)).toBe(true);
+    expect(meta?.contains(badge)).toBe(false);
+  });
+
+  it("gathers all four signals on that row, above the meta row", async () => {
+    const { view, signals, meta } = await renderSignals({
+      ...issue(2, { spec_version: 3, spec_review_status: "unreviewed" }),
+      blocked_by: [edge(7)],
+      blocks: [edge(8)],
+      labels: [BUG],
+    });
+    for (const badge of [
+      view.getByTitle("2 unanswered question(s)"),
+      view.getByTitle("spec v3 is awaiting review"),
+      view.getByTitle("waiting for 1 other issue(s)"),
+      view.getByTitle("blocking 1 other issue(s)"),
+    ]) {
+      expect(signals?.contains(badge)).toBe(true);
+    }
+    expect(signals?.contains(view.getByText("bug"))).toBe(false);
+    expect(precedes(signals as Element, meta as Element)).toBe(true);
+  });
+
+  it("renders no signals row for a card with none of the four", async () => {
+    const { signals } = await renderSignals({
+      ...issue(0, { spec_version: 3, spec_review_status: "approved" }),
+      labels: [BUG],
+    });
+    expect(signals).toBeNull();
+  });
+
+  it("does not raise the row for blockers that no longer hold", async () => {
+    const { signals } = await renderSignals({
+      ...issue(0),
+      blocked_by: [edge(7, "2026-08-12T00:00:00Z")],
+      blocks: [edge(8, "2026-08-12T00:00:00Z")],
+    });
+    expect(signals).toBeNull();
+  });
+
+  it("clips the signals row as it does the meta row", async () => {
+    const { signals } = await renderSignals(issue(2));
+    expect(signals?.className).toContain("overflow-hidden");
   });
 });
 
@@ -175,13 +256,21 @@ describe("BoardCardContent ref placement (T-153, T-157)", () => {
       open_external_links_in_new_tab: false,
       project_icon_fallback: "colorful_text",
       user_avatar_fallback: "monochrome_text",
+      board_column_tint: "header",
     } satisfies MePrefs);
     return c;
   };
 
-  const renderCard = async (board: BoardRefPlacement, openQuestions = 0) => {
+  const renderCard = async (
+    board: BoardRefPlacement,
+    openQuestions = 0,
+    extra: Partial<IssueListItem> = {},
+  ) => {
     const { container } = renderWithProviders(
-      <BoardCardContent slug="p" issue={issue(openQuestions)} />,
+      <BoardCardContent
+        slug="p"
+        issue={{ ...issue(openQuestions), ...extra }}
+      />,
       client(board),
     );
     const view = within(container);
@@ -189,11 +278,7 @@ describe("BoardCardContent ref placement (T-153, T-157)", () => {
     return { container, view, title, ref: view.getByText("T-1") };
   };
 
-  /** True when `b` comes after `a` in document order. */
-  const precedes = (a: Element, b: Element) =>
-    (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
-
-  it("gives the ref a line of its own by default", async () => {
+  it("gives the ref a line of its own when set to own_line", async () => {
     const { container, title, ref } = await renderCard("own_line");
     expect(title.contains(ref)).toBe(false);
     expect(ref.className).toContain("mt-0.5");
@@ -203,12 +288,17 @@ describe("BoardCardContent ref placement (T-153, T-157)", () => {
     expect(container.querySelector("[data-card-meta]")).toBeNull();
   });
 
-  it("keeps that line above the meta row", async () => {
-    const { container, title, ref } = await renderCard("own_line", 2);
+  it("keeps that line above the signals and the meta row", async () => {
+    const { container, title, ref } = await renderCard("own_line", 2, {
+      labels: [BUG],
+    });
+    const signals = container.querySelector("[data-card-signals]");
     const meta = container.querySelector("[data-card-meta]");
+    expect(signals).not.toBeNull();
     expect(meta).not.toBeNull();
     expect(precedes(title, ref)).toBe(true);
-    expect(precedes(ref, meta as Element)).toBe(true);
+    expect(precedes(ref, signals as Element)).toBe(true);
+    expect(precedes(signals as Element, meta as Element)).toBe(true);
   });
 
   it("carries the ref inside the title link when set to before", async () => {
@@ -225,13 +315,28 @@ describe("BoardCardContent ref placement (T-153, T-157)", () => {
     );
   });
 
+  it("leads the meta row with the ref, ahead of the labels (T-915)", async () => {
+    const { container, view, ref } = await renderCard("after", 2, {
+      labels: [BUG],
+    });
+    const meta = container.querySelector("[data-card-meta]") as Element;
+    expect(meta.firstElementChild?.contains(ref)).toBe(true);
+    expect(precedes(ref, view.getByText("bug"))).toBe(true);
+  });
+
   it("drops the emptied meta row rather than leaving its margin behind", async () => {
     const { container } = await renderCard("before");
     expect(container.querySelector("[data-card-meta]")).toBeNull();
   });
 
-  it("keeps the meta row for a card that still has badges", async () => {
+  it("drops the meta row when the card's only extras are signals (T-915)", async () => {
     const { container } = await renderCard("before", 2);
+    expect(container.querySelector("[data-card-signals]")).not.toBeNull();
+    expect(container.querySelector("[data-card-meta]")).toBeNull();
+  });
+
+  it("keeps the meta row for a card that still has a label", async () => {
+    const { container } = await renderCard("before", 0, { labels: [BUG] });
     expect(container.querySelector("[data-card-meta]")).not.toBeNull();
   });
 
@@ -272,7 +377,7 @@ describe("board contains long tokens (T-303)", () => {
 
   it("clips the meta row rather than letting a chip draw past the card", async () => {
     const view = renderWithProviders(
-      <BoardCardContent slug="p" issue={issue(2)} />,
+      <BoardCardContent slug="p" issue={{ ...issue(0), labels: [BUG] }} />,
     );
     await view.findByText("issue 1");
     const meta = view.container.querySelector("[data-card-meta]");
@@ -355,15 +460,17 @@ describe("board contains long tokens (T-303)", () => {
     // The column's heading (T-797).
     expect(name.tagName).toBe("H2");
     const header = name.parentElement as HTMLElement;
-    // The count arrives with the column's answer.
-    await waitFor(() => expect(header.children).toHaveLength(3));
-    const [dot, , count] = [...header.children] as HTMLElement[];
+    // The count arrives with the column's answer; orz's button to fold the
+    // column closes the row (T-915).
+    await waitFor(() => expect(header.children).toHaveLength(4));
+    const [dot, , count, fold] = [...header.children] as HTMLElement[];
+    expect(fold?.getAttribute("aria-label")).toBe(`Fold ${LONG_STATUS}`);
     expect(name.className).toContain("truncate");
     expect(name.className).toContain("min-w-0");
     // Truncating the name alone would hand the shortfall to its neighbours,
     // and the count is the one that visibly collapses.
-    for (const sibling of [dot, count]) {
-      expect(sibling.className).toContain("shrink-0");
+    for (const sibling of [dot, count, fold]) {
+      expect(sibling?.className).toContain("shrink-0");
     }
     // The category is the column's business, not its header's (T-797).
     expect(header.textContent).not.toMatch(/open|closed/);

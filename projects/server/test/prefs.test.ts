@@ -10,7 +10,7 @@ const json = (res: Response): Promise<any> => res.json() as Promise<any>;
 const DEFAULTS = {
   show_weak_unread: true,
   ref_placement_list: "before",
-  ref_placement_board: "own_line",
+  ref_placement_board: "after",
   ref_placement_detail: "before",
   ref_placement_reference: "before",
   boxed_ref_links: true,
@@ -19,6 +19,7 @@ const DEFAULTS = {
   open_external_links_in_new_tab: false,
   project_icon_fallback: "colorful_text",
   user_avatar_fallback: "monochrome_text",
+  board_column_tint: "header",
 };
 
 describe("user preferences", () => {
@@ -111,7 +112,7 @@ describe("user preferences", () => {
     });
 
     const back = await patchPrefs({
-      ref_placement_board: "own_line",
+      ref_placement_board: "after",
       ref_placement_list: "before",
     });
     expect(await json(back)).toEqual(DEFAULTS);
@@ -222,6 +223,37 @@ describe("user preferences", () => {
       user_avatar_fallback: "colorful_text",
     });
     expect(await json(await getPrefs())).toEqual(DEFAULTS);
+  });
+
+  it("round-trips the board column tint (T-915)", async () => {
+    await storeBlob({});
+
+    const res = await patchPrefs({ board_column_tint: "column" });
+    expect(res.status).toBe(200);
+    const expected = { ...DEFAULTS, board_column_tint: "column" };
+    expect(await json(res)).toEqual(expected);
+    expect(await json(await getPrefs())).toEqual(expected);
+  });
+
+  it("refuses a column tint the enum does not name, naming the key", async () => {
+    const res = await patchPrefs({ board_column_tint: "none" });
+    expect(res.status).toBe(422);
+    expect((await json(res)).error.message).toContain("board_column_tint");
+  });
+
+  it("reads a stored column tint it cannot parse as the default", async () => {
+    await storeBlob({ board_column_tint: "none" });
+
+    expect(await json(await getPrefs())).toEqual(DEFAULTS);
+  });
+
+  it("keeps an own_line board placement stored before the default moved (T-915)", async () => {
+    await storeBlob({ ref_placement_board: "own_line" });
+
+    expect(await json(await getPrefs())).toEqual({
+      ...DEFAULTS,
+      ref_placement_board: "own_line",
+    });
   });
 
   it("fills every key from an empty stored blob", async () => {

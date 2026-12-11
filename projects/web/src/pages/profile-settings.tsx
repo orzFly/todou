@@ -17,6 +17,7 @@ import {
   useSuspenseQuery,
 } from "@tanstack/react-query";
 import type {
+  BoardColumnTint,
   BoardRefPlacement,
   Me,
   MeUpdateInput,
@@ -28,6 +29,7 @@ import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import {
   prefsQuery,
+  useBoardColumnTint,
   useBoxedRefLinks,
   useOpenExternalLinksInNewTab,
   usePatchPrefs,
@@ -39,6 +41,7 @@ import {
 } from "@/api/prefs.ts";
 import { api, meQuery } from "@/api/queries.ts";
 import {
+  BoardColumnTintPreview,
   BoardPreview,
   BodyReferencesPreview,
   DetailPreview,
@@ -173,6 +176,7 @@ export function AppearanceSettingsPage() {
       <h1 className="font-heading text-title font-semibold">Appearance</h1>
       <ThemeRow />
       <DisplaySection />
+      <BoardSection />
       <BodyReferencesSection />
       <FallbackAvatarsSection />
       <TextEditorSection />
@@ -311,6 +315,36 @@ function DisplaySection() {
           options={FLAT_PLACEMENTS}
           disabled={pending}
           onChange={(value) => patch.mutate({ ref_placement_reference: value })}
+        />
+      </PreviewRow>
+    </SettingsGroup>
+  );
+}
+
+const BOARD_COLUMN_TINTS: ReadonlyArray<{
+  value: BoardColumnTint;
+  label: string;
+}> = [
+  { value: "column", label: "Whole column" },
+  { value: "header", label: "Header only" },
+];
+
+/** How far a board column's status colour reaches (T-915). */
+function BoardSection() {
+  const prefs = useQuery(prefsQuery);
+  const patch = usePatchPrefs();
+  const tint = useBoardColumnTint();
+
+  return (
+    <SettingsGroup id="board" title="Board">
+      <PreviewRow preview={<BoardColumnTintPreview />}>
+        <ChoiceRow
+          id="board-column-tint"
+          label="Column color"
+          value={tint}
+          options={BOARD_COLUMN_TINTS}
+          disabled={prefs.isPending}
+          onChange={(value) => patch.mutate({ board_column_tint: value })}
         />
       </PreviewRow>
     </SettingsGroup>
