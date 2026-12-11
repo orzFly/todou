@@ -7,8 +7,8 @@ import { meQuery, projectQuery, statusesQuery } from "../src/api/queries.ts";
 import { useBoardFolds } from "../src/api/useBoardFolds.ts";
 import {
   boardFoldsKey,
+  boardFoldsValue,
   parseBoardFolds,
-  toggleBoardFold,
 } from "../src/lib/board-folds.ts";
 import { testQueryClient } from "./render.tsx";
 
@@ -127,18 +127,13 @@ describe("board fold storage (T-915)", () => {
     expect(parseBoardFolds("[3,1]")).toEqual([3, 1]);
   });
 
-  it("folds a column and unfolds it back to the stored value without it", () => {
-    const folded = toggleBoardFold("[1]", 2);
-    expect(folded).toEqual([1, 2]);
-    expect(toggleBoardFold(JSON.stringify(folded), 2)).toEqual([1]);
+  it("stores the folds as a list that reads back the same", () => {
+    expect(parseBoardFolds(boardFoldsValue([1, 2]))).toEqual([1, 2]);
+    expect(boardFoldsValue([])).toBe("[]");
   });
 
   it("drops ids that match no current status on the way", () => {
-    expect(toggleBoardFold("[99,1]", 2, [1, 2, 3])).toEqual([1, 2]);
-  });
-
-  it("writes over a malformed value", () => {
-    expect(toggleBoardFold('[1,"x"]', 2, [1, 2, 3])).toEqual([2]);
+    expect(boardFoldsValue([99, 1, 2], [1, 2, 3])).toBe("[1,2]");
   });
 });
 
@@ -151,17 +146,17 @@ describe("useBoardFolds (T-915)", () => {
     expect(foldedIds(hook)).toEqual([2]);
   });
 
-  it("stores a toggle and reads it back on the next mount", () => {
+  it("stores the folds and reads them back on the next mount", () => {
     const client = seeded({ userId: 1, projectId: 20 });
     const first = renderFolds(client);
-    act(() => first.result.current.toggle(2));
+    act(() => first.result.current.setFolded([2]));
     expect(foldedIds(first)).toEqual([2]);
     expect(stored.get(boardFoldsKey(1, 20))).toBe("[2]");
     first.unmount();
 
     const again = renderFolds(client);
     expect(foldedIds(again)).toEqual([2]);
-    act(() => again.result.current.toggle(2));
+    act(() => again.result.current.setFolded([]));
     expect(foldedIds(again)).toEqual([]);
     expect(stored.get(boardFoldsKey(1, 20))).toBe("[]");
   });
@@ -171,15 +166,23 @@ describe("useBoardFolds (T-915)", () => {
     const hook = renderFolds(seeded({ userId: 1, projectId: 30 }));
     // Read as folded but matching no column, so nothing on the board shows it.
     expect(foldedIds(hook)).toEqual([99]);
-    act(() => hook.result.current.toggle(1));
+    act(() => hook.result.current.setFolded([99, 1]));
     expect(stored.get(boardFoldsKey(1, 30))).toBe("[1]");
+  });
+
+  it("writes over a malformed value", () => {
+    stored.set(boardFoldsKey(1, 35), '[1,"x"]');
+    const hook = renderFolds(seeded({ userId: 1, projectId: 35 }));
+    expect(foldedIds(hook)).toEqual([]);
+    act(() => hook.result.current.setFolded([2]));
+    expect(stored.get(boardFoldsKey(1, 35))).toBe("[2]");
   });
 
   it("tells the other readers in this tab about its own write", () => {
     const client = seeded({ userId: 1, projectId: 40 });
     const writer = renderFolds(client);
     const reader = renderFolds(client);
-    act(() => writer.result.current.toggle(3));
+    act(() => writer.result.current.setFolded([3]));
     expect(foldedIds(reader)).toEqual([3]);
   });
 
@@ -199,11 +202,11 @@ describe("useBoardFolds (T-915)", () => {
     broken = true;
     const hook = renderFolds(seeded({ userId: 1, projectId: 60 }));
     expect(foldedIds(hook)).toEqual([]);
-    act(() => hook.result.current.toggle(2));
+    act(() => hook.result.current.setFolded([2]));
     expect(foldedIds(hook)).toEqual([2]);
-    act(() => hook.result.current.toggle(1));
+    act(() => hook.result.current.setFolded([1, 2]));
     expect(foldedIds(hook)).toEqual([1, 2]);
-    act(() => hook.result.current.toggle(2));
+    act(() => hook.result.current.setFolded([1]));
     expect(foldedIds(hook)).toEqual([1]);
     expect(writes).toBe(0);
   });
@@ -213,7 +216,7 @@ describe("useBoardFolds (T-915)", () => {
     for (const ids of [{ userId: 1 }, { projectId: 70 }]) {
       const hook = renderFolds(seeded(ids));
       expect(foldedIds(hook)).toEqual([]);
-      act(() => hook.result.current.toggle(1));
+      act(() => hook.result.current.setFolded([1]));
       expect(foldedIds(hook)).toEqual([]);
       hook.unmount();
     }

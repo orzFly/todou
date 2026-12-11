@@ -27,19 +27,15 @@ export function parseBoardFolds(raw: string | null): number[] {
 }
 
 /**
- * The folds after toggling one column. Ids no longer among `known` — the
+ * The payload to store for these folds. Ids no longer among `known` — the
  * project's current statuses — are dropped on the way, so a deleted status
- * does not linger in storage; without `known`, every stored id is kept.
+ * does not linger in storage; without `known`, every id is kept.
  */
-export function toggleBoardFold(
-  raw: string | null,
-  statusId: number,
+export function boardFoldsValue(
+  folded: readonly number[],
   known?: readonly number[],
-): number[] {
-  const kept = parseBoardFolds(raw).filter(
-    (id) => known === undefined || known.includes(id),
+): string {
+  return JSON.stringify(
+    folded.filter((id) => known === undefined || known.includes(id)),
   );
-  return kept.includes(statusId)
-    ? kept.filter((id) => id !== statusId)
-    : [...kept, statusId];
 }

@@ -227,11 +227,12 @@ describe("preferences split into categories (T-557)", () => {
     const view = renderSettings();
     expect(await sectionsOf(view, "Appearance")).toEqual([
       "Issue number placement",
+      "Board",
       "References in text",
       "Icons without an image",
       "Text editor",
     ]);
-    expect(view.getAllByRole("radiogroup")).toHaveLength(6);
+    expect(view.getAllByRole("radiogroup")).toHaveLength(7);
     expect(view.queryByRole("combobox")).toBeNull();
     expect(
       view.queryByRole("switch", { name: "Weak unread hints" }),
@@ -350,6 +351,74 @@ describe("profile display preferences (T-157)", () => {
       (await view.findByRole("switch", { name: "Weak unread hints" })).dataset
         .state,
     ).toBe("checked");
+  });
+});
+
+describe("board column colour (T-915)", () => {
+  /** The lane drawn beside the choice. */
+  async function previewColumn(view: ReturnType<typeof renderSettings>) {
+    const control = await group(view, "Column color");
+    const column = control.parentElement?.parentElement?.querySelector(
+      "[data-appearance-preview] [data-slot=board-column]",
+    );
+    expect(column).not.toBeNull();
+    return column as HTMLElement;
+  }
+
+  it("holds Header only for an account that never chose", async () => {
+    const view = renderSettings();
+    expect(await chosen(view, "Column color")).toEqual(["Header only"]);
+  });
+
+  it("reads Header only from a server that sends no tint", async () => {
+    const view = renderSettings({ board_column_tint: undefined });
+    expect(await chosen(view, "Column color")).toEqual(["Header only"]);
+  });
+
+  it("offers the two tints, in a group of their own", async () => {
+    const view = renderSettings();
+    const options = within(await group(view, "Column color"))
+      .getAllByRole("radio")
+      .map((radio) => radio.getAttribute("id"))
+      .map((id) => document.querySelector(`label[for="${id}"]`)?.textContent);
+    expect(options).toEqual(["Whole column", "Header only"]);
+    const section = (await group(view, "Column color")).closest("section");
+    expect(
+      within(section as HTMLElement).getByRole("heading", { level: 2 })
+        .textContent,
+    ).toBe("Board");
+    // No (i): the sample beside it says what each one does.
+    expect(
+      within(section as HTMLElement).queryByRole("button", { name: /^About/ }),
+    ).toBeNull();
+  });
+
+  it("patches the tint alone when Whole column is picked", async () => {
+    const spy = vi.spyOn(api, "patchMyPrefs").mockResolvedValue({
+      ...DEFAULT_PREFS,
+      board_column_tint: "column",
+    });
+    const view = renderSettings();
+    await pick(view, "Column color", "Whole column");
+
+    await waitFor(() =>
+      expect(spy).toHaveBeenCalledWith({ board_column_tint: "column" }),
+    );
+    expect(spy.mock.calls).toHaveLength(1);
+  });
+
+  it("tints the sample column as the choice says, the moment it changes", async () => {
+    vi.spyOn(api, "patchMyPrefs").mockReturnValue(new Promise(() => {}));
+    const view = renderSettings();
+    const column = await previewColumn(view);
+    expect(column.getAttribute("data-color")).not.toBeNull();
+    expect(column.getAttribute("data-tint")).toBe("header");
+    expect(column.textContent).toContain("In Progress");
+
+    await pick(view, "Column color", "Whole column");
+    await waitFor(() =>
+      expect(column.getAttribute("data-tint")).toBe("column"),
+    );
   });
 });
 
@@ -771,7 +840,7 @@ describe("previews under issue number placement and references (T-710)", () => {
     const view = renderSettings();
     await bodyPreview(view);
     const previews = document.querySelectorAll("[data-appearance-preview]");
-    expect(previews).toHaveLength(5);
+    expect(previews).toHaveLength(6);
     for (const preview of previews) {
       expect(preview.getAttribute("aria-hidden")).toBe("true");
       expect(preview.hasAttribute("inert")).toBe(true);
@@ -784,7 +853,7 @@ describe("previews under issue number placement and references (T-710)", () => {
     const samples = document.querySelectorAll(
       "[data-appearance-preview], [data-fallback-preview]",
     );
-    expect(samples).toHaveLength(7);
+    expect(samples).toHaveLength(8);
     const frames = new Set(
       [...samples].map((sample) => sample.parentElement?.className),
     );

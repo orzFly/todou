@@ -3,6 +3,7 @@ import {
   BoardCard,
   BoardCards,
   BoardColumn,
+  BoardColumnHeader,
 } from "@orz/ui/components/board";
 import { Card } from "@orz/ui/components/card";
 import {
@@ -19,7 +20,7 @@ import type {
 } from "@todou/shared";
 import { type ReactNode, useState } from "react";
 import { issueRefQuery } from "@/api/issue-refs.ts";
-import { prefsQuery } from "@/api/prefs.ts";
+import { prefsQuery, useBoardColumnTint } from "@/api/prefs.ts";
 import { projectsQuery } from "@/api/queries.ts";
 import {
   referenceConfigQuery,
@@ -30,6 +31,10 @@ import {
   IssueRow,
   useIssueListGrid,
 } from "@/components/issue/issue-row.tsx";
+import {
+  StatusHeading,
+  statusColumnColor,
+} from "@/components/issue/status-pill.tsx";
 import { IssueLink } from "@/components/shared/issue-link.tsx";
 import { MarkdownView } from "@/components/shared/markdown-view.tsx";
 import { BoardCardContent } from "@/pages/board.tsx";
@@ -232,6 +237,48 @@ export function BoardPreview() {
           </BoardCards>
         </BoardColumn>
       </Board>
+    </PreviewSandbox>
+  );
+}
+
+const TINT_STATUS = { name: "In Progress", color: "#3b82f6" };
+
+/** Inside the sandbox, so it reads the value the sandbox was just handed. */
+function ColumnTintSample() {
+  const tint = useBoardColumnTint();
+  return (
+    <Board
+      aria-label="Board"
+      columns={PREVIEW_COLUMNS}
+      onMove={stayPut}
+      disabled
+      tint={tint}
+      className="p-0"
+    >
+      <BoardColumn
+        id="preview"
+        name={TINT_STATUS.name}
+        color={statusColumnColor(TINT_STATUS)}
+        exact
+        className="w-72 md:w-72 md:flex-none md:basis-auto"
+      >
+        <BoardColumnHeader>
+          <StatusHeading status={TINT_STATUS} />
+        </BoardColumnHeader>
+        <BoardCards>
+          <BoardCard id={PREVIEW_CARD}>
+            <BoardCardContent slug={SLUG} issue={SIGN_IN} />
+          </BoardCard>
+        </BoardCards>
+      </BoardColumn>
+    </Board>
+  );
+}
+
+export function BoardColumnTintPreview() {
+  return (
+    <PreviewSandbox>
+      <ColumnTintSample />
     </PreviewSandbox>
   );
 }

@@ -70,7 +70,7 @@ import {
   useIssueAssigneesMutation,
   useIssueLabelsMutation,
 } from "@/api/issues.ts";
-import { useRefPlacement } from "@/api/prefs.ts";
+import { useBoardColumnTint, useRefPlacement } from "@/api/prefs.ts";
 import {
   labelsQuery,
   membersQuery,
@@ -79,6 +79,7 @@ import {
   useCanIfLoaded,
 } from "@/api/queries.ts";
 import { useRefPrefix } from "@/api/references.ts";
+import { useBoardFolds } from "@/api/useBoardFolds.ts";
 import { AssigneePicker } from "@/components/issue/assignee-picker.tsx";
 import {
   BlockedBadge,
@@ -99,7 +100,10 @@ import {
 } from "@/components/issue/label-picker.tsx";
 import { MarkReadButton } from "@/components/issue/mark-read-button.tsx";
 import { ProjectCommands } from "@/components/issue/project-commands.tsx";
-import { StatusHeading } from "@/components/issue/status-pill.tsx";
+import {
+  StatusHeading,
+  statusColumnColor,
+} from "@/components/issue/status-pill.tsx";
 import { GroupCount } from "@/components/shared/group-count.tsx";
 import { IssueRef } from "@/components/shared/issue-ref.tsx";
 import { IssueTitle, untitledLine } from "@/components/shared/issue-title.tsx";
@@ -233,7 +237,11 @@ const NO_NUMBERS: readonly number[] = [];
 const NO_IDS: readonly string[] = [];
 const NO_ISSUES: readonly IssueListItem[] = [];
 
-const BOARD_LABELS = { select: (name: string) => `select ${name}` };
+const BOARD_LABELS = {
+  select: (name: string) => `select ${name}`,
+  fold: (status: string) => `Fold ${status}`,
+  unfold: (status: string) => `Unfold ${status}`,
+};
 
 export function BoardPage() {
   const { slug } = useParams({ from: "/authed/projects/$slug" });
@@ -345,6 +353,33 @@ export function BoardPage() {
     (ids: string[]) => setPicked(ids.map(Number)),
     [],
   );
+  const tint = useBoardColumnTint();
+  const { folded, setFolded } = useBoardFolds(slug);
+  // Only ids of columns on the board, so one left by a deleted status neither
+  // folds anything nor survives the next write.
+  const foldedIds = useMemo(
+    () =>
+      statuses.data
+        .filter((status) => folded.has(status.id))
+        .map((status) => String(status.id)),
+    [statuses.data, folded],
+  );
+  const onFoldedChange = useCallback(
+    (ids: string[]) => setFolded(ids.map(Number)),
+    [setFolded],
+  );
+  // `Board` drops a column's cards from the selection when its own button
+  // folds it; a fold made in another tab reaches this one only as storage.
+  useEffect(() => {
+    if (foldedIds.length === 0) return;
+    const hidden = new Set(foldedIds.map(Number));
+    setPicked((now) => {
+      const kept = now.filter(
+        (issueNumber) => !hidden.has(rows.statusOf.get(issueNumber) ?? -1),
+      );
+      return kept.length === now.length ? now : kept;
+    });
+  }, [foldedIds, rows.statusOf]);
   const move = useBoardMove();
   const bulkMove = useUndoableBulkStatus(slug);
 
@@ -430,6 +465,9 @@ export function BoardPage() {
         onSelectedChange={bulk ? onSelectedChange : undefined}
         onMove={onMove}
         labels={BOARD_LABELS}
+        tint={tint}
+        folded={foldedIds}
+        onFoldedChange={onFoldedChange}
       >
         {statuses.data.map((status) => (
           <StatusColumn
@@ -439,6 +477,7 @@ export function BoardPage() {
             edit={edit}
             bulk={bulk}
             select={columnSelect}
+            folded={folded.has(status.id)}
           />
         ))}
       </Board>
@@ -464,12 +503,18 @@ const StatusColumn = memo(function StatusColumn({
   edit,
   bulk,
   select,
+  folded,
 }: {
   slug: string;
   status: Status;
   edit: CardEdit;
   bulk: boolean;
   select: ColumnSelect | null;
+  /**
+   * Drawn as orz's strip, with no cards and no select-all. The column's query
+   * stays: a drop onto the strip and the return to the board both read it.
+   */
+  folded: boolean;
 }) {
   const column = useQuery(boardColumnQuery(slug, status.id));
   const statusKey = String(status.id);
@@ -522,7 +567,7 @@ const StatusColumn = memo(function StatusColumn({
   // One project-wide read that every column shares, not one per card.
   const watchers = useQuery(projectWatchersQuery(slug)).data?.issues;
   const { slot, viewport } = useOverlayScrollbars(
-    column.data !== undefined,
+    column.data !== undefined && !folded,
     COLUMN_SCROLLBARS,
   );
   const failure =
@@ -563,9 +608,10 @@ const StatusColumn = memo(function StatusColumn({
       // The id and not the name `data-testid` carries above: a renamed status
       // is still the column the canvas has to find again (T-407).
       data-return-id={statusKey}
-      // Eight statuses rarely fit a window, and orz's floor would narrow the
-      // cards by 64px against what they had.
-      className="md:min-w-72"
+      // As stored, not the theme's version of its hue: the band runs right
+      // above the status's own dot, which is drawn in the stored colour.
+      color={statusColumnColor(status)}
+      exact
     >
       <BoardColumnHeader
         onPointerEnter={(e) => setHeadHover(e.pointerType !== "touch")}
@@ -576,7 +622,7 @@ const StatusColumn = memo(function StatusColumn({
           as="h2"
           id={headingId}
           select={
-            select
+            select && !folded
               ? {
                   checked: columnState === "all",
                   indeterminate: columnState === "some",
@@ -593,21 +639,23 @@ const StatusColumn = memo(function StatusColumn({
       {/* The overlay scrollbars are absolutely positioned against this box, so
           it has to be `relative` and it has to hug the scroll container: given
           the whole column instead, the bar is drawn over the header row too. */}
-      <div ref={slot} className="relative flex min-h-0 flex-1 flex-col">
-        <ColumnCards
-          slug={slug}
-          statusId={status.id}
-          items={items}
-          pending={column.isPending}
-          failure={failure}
-          footer={footer}
-          viewport={viewport}
-          edit={edit}
-          bulk={bulk}
-          watchers={watchers}
-          refPrefix={refPrefix}
-        />
-      </div>
+      {!folded && (
+        <div ref={slot} className="relative flex min-h-0 flex-1 flex-col">
+          <ColumnCards
+            slug={slug}
+            statusId={status.id}
+            items={items}
+            pending={column.isPending}
+            failure={failure}
+            footer={footer}
+            viewport={viewport}
+            edit={edit}
+            bulk={bulk}
+            watchers={watchers}
+            refPrefix={refPrefix}
+          />
+        </div>
+      )}
     </BoardColumn>
   );
 });

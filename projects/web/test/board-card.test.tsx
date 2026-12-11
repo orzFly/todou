@@ -460,15 +460,17 @@ describe("board contains long tokens (T-303)", () => {
     // The column's heading (T-797).
     expect(name.tagName).toBe("H2");
     const header = name.parentElement as HTMLElement;
-    // The count arrives with the column's answer.
-    await waitFor(() => expect(header.children).toHaveLength(3));
-    const [dot, , count] = [...header.children] as HTMLElement[];
+    // The count arrives with the column's answer; orz's button to fold the
+    // column closes the row (T-915).
+    await waitFor(() => expect(header.children).toHaveLength(4));
+    const [dot, , count, fold] = [...header.children] as HTMLElement[];
+    expect(fold?.getAttribute("aria-label")).toBe(`Fold ${LONG_STATUS}`);
     expect(name.className).toContain("truncate");
     expect(name.className).toContain("min-w-0");
     // Truncating the name alone would hand the shortfall to its neighbours,
     // and the count is the one that visibly collapses.
-    for (const sibling of [dot, count]) {
-      expect(sibling.className).toContain("shrink-0");
+    for (const sibling of [dot, count, fold]) {
+      expect(sibling?.className).toContain("shrink-0");
     }
     // The category is the column's business, not its header's (T-797).
     expect(header.textContent).not.toMatch(/open|closed/);

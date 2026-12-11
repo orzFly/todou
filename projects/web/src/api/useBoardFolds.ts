@@ -3,8 +3,8 @@ import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { meQuery, projectQuery, statusesQuery } from "@/api/queries.ts";
 import {
   boardFoldsKey,
+  boardFoldsValue,
   parseBoardFolds,
-  toggleBoardFold,
 } from "@/lib/board-folds.ts";
 
 /**
@@ -38,7 +38,8 @@ function readFolds(key: string | null): string | null {
 
 export type BoardFolds = {
   folded: ReadonlySet<number>;
-  toggle: (statusId: number) => void;
+  /** Replaces the folds with these status ids, as orz's `Board` hands them. */
+  setFolded: (statusIds: readonly number[]) => void;
 };
 
 /**
@@ -51,7 +52,7 @@ export function useBoardFolds(slug: string): BoardFolds {
   const projectId = useQuery(projectQuery(slug)).data?.id;
   const statuses = useQuery(statusesQuery(slug)).data;
   // Until both ids arrive there is no key: nothing reads as folded, and a
-  // toggle has nowhere to go.
+  // fold has nowhere to go.
   const key =
     userId === undefined || projectId === undefined
       ? null
@@ -59,12 +60,10 @@ export function useBoardFolds(slug: string): BoardFolds {
   const raw = useSyncExternalStore(subscribe, () => readFolds(key));
   const folded = useMemo(() => new Set(parseBoardFolds(raw)), [raw]);
   const known = useMemo(() => statuses?.map((status) => status.id), [statuses]);
-  const toggle = useCallback(
-    (statusId: number) => {
+  const setFolded = useCallback(
+    (statusIds: readonly number[]) => {
       if (key === null) return;
-      const next = JSON.stringify(
-        toggleBoardFold(readFolds(key), statusId, known),
-      );
+      const next = boardFoldsValue(statusIds, known);
       try {
         localStorage.setItem(key, next);
         unsaved.delete(key);
@@ -75,5 +74,5 @@ export function useBoardFolds(slug: string): BoardFolds {
     },
     [key, known],
   );
-  return { folded, toggle };
+  return { folded, setFolded };
 }
