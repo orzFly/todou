@@ -224,8 +224,6 @@ export async function probeRichLinkWidth() {
       failures,
       coverageErrors: [],
       injectedOverflow: {
-        scrollWidth: document.documentElement.scrollWidth,
-        clientWidth: document.documentElement.clientWidth,
         paragraphsOver: [
           { index: 0, by: injected.scrollWidth - injected.clientWidth },
         ].filter(({ by }) => by > 0),

@@ -93,37 +93,72 @@ const COVERAGE_FAILURES = new Set([
   "self-test-fresh-restoration",
 ]);
 
-/** Each fault is a shape this card's design names and rejects. */
+/**
+ * Each fault is a shape this card's design names and rejects, and `detects`
+ * names the checks it is the proof for: the self-test wants every one of them
+ * red. Any other failure the fault raises is beside the point — a fault caught
+ * by a neighbour says nothing about whether its own check still works.
+ */
 const FAULTS = {
   // The reason the chip is not a flex container at all.
-  flex: "[data-ref-chip] { display: inline-flex !important; }",
+  flex: {
+    css: "[data-ref-chip] { display: inline-flex !important; }",
+    detects: ["copy-text-differs"],
+  },
   // `all` is what makes a short drag inside the ref copy the whole ref.
-  "token-text":
-    "[data-ref-token], [data-mention-token] { user-select: text !important; -webkit-user-select: text !important; }",
+  "token-text": {
+    css: "[data-ref-token], [data-mention-token] { user-select: text !important; -webkit-user-select: text !important; }",
+    detects: ["inner-drag-made-no-selection"],
+  },
   // The note names the page; it is not part of the card's identity.
-  "note-selectable":
-    "[data-ref-note] { user-select: text !important; -webkit-user-select: text !important; }",
+  "note-selectable": {
+    css: "[data-ref-note] { user-select: text !important; -webkit-user-select: text !important; }",
+    detects: ["decoration-in-clipboard", "decoration-in-html"],
+  },
   // The avatar's fallback is the reader's initials as real text. Every rule
   // that keeps it out at once, the Avatar primitive's own `select-none`
   // included: with any one of them standing the leak never happens, and the
   // check would read as green for a reason it had nothing to do with.
-  "avatar-selectable":
-    '.mention-chip-body, .mention-chip-body [data-mention-decoration], .mention-chip-body [data-slot="avatar"], .mention-chip-body [data-slot="avatar-fallback"] { user-select: text !important; -webkit-user-select: text !important; }',
-  // T-434's own contract, kept under this card's eye.
-  "comment-title-selectable":
-    "[data-comment-title], [data-comment-decoration], [data-comment-author] { user-select: text !important; -webkit-user-select: text !important; }",
+  "avatar-selectable": {
+    css: '.mention-chip-body, .mention-chip-body [data-mention-decoration], .mention-chip-body [data-slot="avatar"], .mention-chip-body [data-slot="avatar-fallback"] { user-select: text !important; -webkit-user-select: text !important; }',
+    detects: ["decoration-in-clipboard", "decoration-in-html"],
+  },
+  // T-434's own contract, kept under this card's eye. With the ref leading,
+  // a titled comment ref draws its identity in two halves with the title
+  // between them, so a selectable title also splits the identity text/html
+  // carries.
+  "comment-title-selectable": {
+    css: "[data-comment-title], [data-comment-decoration], [data-comment-author] { user-select: text !important; -webkit-user-select: text !important; }",
+    detects: [
+      "decoration-in-clipboard",
+      "decoration-in-html",
+      "html-text-differs",
+    ],
+  },
   // A chip leading taller than the body's grows the line the chip sits on.
-  leading: "[data-ref-chip] { line-height: 2 !important; }",
+  leading: {
+    css: "[data-ref-chip] { line-height: 2 !important; }",
+    detects: ["chip-grows-its-line"],
+  },
   // The title off the prose's baseline and nothing else changed: a relative
-  // offset moves the drawn characters without touching layout, so no line
-  // grows and the title check is the only one that can see it. Lowered with
-  // `vertical-align` instead, the title also grows its line, and since the
-  // self-test counts any failure as caught, that would prove nothing about
-  // the title check (T-923).
-  "title-nudged":
-    "[data-ref-title], [data-comment-title] { position: relative !important; top: 2px !important; }",
-  "paragraph-overflow":
-    '.markdown-body p:has([data-ref-chip])::after { content: ""; display: inline-block; width: calc(100% + 10px); }',
+  // offset moves the drawn characters without touching layout. Lowered with
+  // `vertical-align` instead, the title would also grow its line (T-923).
+  "title-nudged": {
+    css: "[data-ref-title], [data-comment-title] { position: relative !important; top: 2px !important; }",
+    detects: ["chip-title-off-baseline"],
+  },
+  "paragraph-overflow": {
+    css: '.markdown-body p:has([data-ref-chip])::after { content: ""; display: inline-block; width: calc(100% + 10px); }',
+    detects: ["paragraph-overflows-horizontally"],
+  },
+  // The token off the baseline, by the same relative offset as the title.
+  // Three pixels, not two: the check compares glyph-box bottoms, and the code
+  // face's box already sits 1px above the prose's, so a 2px sink reads -1 and
+  // passes the 1px tolerance (T-938).
+  "token-sunk": {
+    css: "[data-ref-token], [data-mention-token], [data-ref-part] { position: relative !important; top: 3px !important; }",
+    detects: ["chip-off-baseline"],
+  },
 };
 
 /**
@@ -320,7 +355,7 @@ async function seedFixture(serverPort) {
  * ever read what a real paste delivers.
  */
 function probeSource(fault) {
-  const css = fault ? FAULTS[fault] : "";
+  const css = fault ? FAULTS[fault].css : "";
   return `(() => {
   const sheet = ${JSON.stringify(css)};
   window.__t427 = { faultApplied: false };
@@ -562,16 +597,16 @@ function probeSource(fault) {
     };
   };
 
-  /** Page-level horizontal overflow, the narrow viewport's real question. */
+  /**
+   * Paragraphs, not the page: the description's card clips horizontally, so
+   * a chip too wide is cut at the card's edge and never scrolls the page
+   * sideways. Its own paragraph is where that still shows (T-924).
+   */
   api.overflow = () => {
     const over = bodyParagraphs()
       .map((p, index) => ({ index, by: p.scrollWidth - p.clientWidth }))
       .filter(entry => entry.by > 0);
-    return {
-      scrollWidth: document.documentElement.scrollWidth,
-      clientWidth: document.documentElement.clientWidth,
-      paragraphsOver: over,
-    };
+    return { paragraphsOver: over };
   };
 
   /** Where the chip's own characters sit against the prose around them. */
@@ -863,15 +898,6 @@ function checkLayout(overflow, baselines, chipless, probes, viewport) {
   const at = { viewport };
   const failures = [];
   const measurements = { overflow, chipless, chips: {} };
-  if (overflow.scrollWidth > overflow.clientWidth + 1)
-    failures.push(
-      failure(
-        "page-overflows-horizontally",
-        `scrollWidth ${overflow.scrollWidth} vs clientWidth ${overflow.clientWidth}, ` +
-          `paragraphs over: ${JSON.stringify(overflow.paragraphsOver)}`,
-        at,
-      ),
-    );
   failures.push(...checkParagraphOverflow(overflow, at));
   for (const [index, measured] of baselines.entries()) {
     const key = probes[index]?.key ?? String(index);
@@ -1732,17 +1758,22 @@ async function main() {
         });
         return 2;
       }
-      for (const fault of Object.keys(FAULTS)) {
+      for (const [fault, { detects }] of Object.entries(FAULTS)) {
         const injected = await runPass({ browser, stack, fixture, fault });
         report(`fault ${fault}`, injected);
-        const caught = injected.failures.filter(
-          (one) => !COVERAGE_FAILURES.has(one.name),
-        );
+        const raised = new Set(injected.failures.map((one) => one.name));
         if (injected.notes.faultApplied !== true) {
           console.log(`  fault ${fault} never reached the page`);
           exit = 2;
-        } else if (caught.length === 0) {
-          console.log(`  fault ${fault} went unnoticed`);
+          continue;
+        }
+        for (const check of detects) {
+          if (raised.has(check)) continue;
+          console.log(
+            `  fault ${fault} went unnoticed by ${check}; it raised: ${
+              raised.size === 0 ? "nothing" : [...raised].join(", ")
+            }`,
+          );
           exit = exit === 0 ? 2 : exit;
         }
       }
