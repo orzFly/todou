@@ -19,10 +19,18 @@ export type StorageBackend = {
   delete(key: string): Promise<void>;
   /** Size probe; null when the blob does not exist. */
   head(key: string): Promise<{ size: number } | null>;
-  /** Direct-access URL if the backend supports it (s3 presign); else null. */
+  /**
+   * Direct-access URL if the backend supports it (s3 presign); else null.
+   * `disposition` (default `attachment`) applies with a `filename` only:
+   * without one the URL names no disposition at all.
+   */
   urlFor(
     key: string,
-    opts?: { filename?: string; contentType?: string },
+    opts?: {
+      filename?: string;
+      contentType?: string;
+      disposition?: "attachment" | "inline";
+    },
   ): Promise<DirectUrl | null>;
   /**
    * Every stored object, a page at a time; keys as the database stores them,

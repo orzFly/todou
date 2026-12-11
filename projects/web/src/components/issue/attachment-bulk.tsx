@@ -17,23 +17,24 @@ import {
   canDeleteAttachment,
   referenceLabel,
 } from "@/components/issue/attachment-delete.tsx";
-import { viewHrefFromDownload } from "@/lib/attachment-refs.ts";
+import { rawHref } from "@/lib/attachment-refs.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
 import { pickSaveTarget, saveStream } from "@/lib/save-stream.ts";
 import { tarStream } from "@/lib/tar.ts";
 import { commentAnchor } from "@/lib/timeline-anchors.ts";
 
 /**
- * The bytes of one attachment, from the same origin whatever the storage.
- * `/download` answers with a 302 to a presigned bucket URL on S3, and a
- * script reading that cross-origin response needs a bucket CORS policy that
- * docs/deploy.md only recommends; `/view` is streamed by the server on every
- * backend, and its inline disposition means nothing to `fetch`.
+ * The bytes of one attachment, read through `/raw` (T-934). On S3,
+ * `/download` and `/view` answer with a 302 to the bucket, and a script
+ * reading that cross-origin response needs a bucket CORS policy that
+ * docs/deploy.md only recommends; `/raw` goes there only where the
+ * deployment says that policy is in place, and is streamed by the server
+ * everywhere else.
  */
 async function openAttachment(
   attachment: Attachment,
 ): Promise<ReadableStream<Uint8Array>> {
-  const res = await fetch(viewHrefFromDownload(attachment.url));
+  const res = await fetch(rawHref(attachment.url));
   if (!res.ok || res.body === null) {
     throw new Error(
       `${attachment.filename}: download failed (HTTP ${res.status})`,

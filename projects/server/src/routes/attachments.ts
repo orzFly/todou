@@ -29,6 +29,7 @@ import {
   requestDirectUpload,
   uploadAttachment,
 } from "../services/attachments.ts";
+import type { DirectUrl } from "../storage/types.ts";
 import { labelFor } from "../usercontent/label.ts";
 import { mintTicket } from "../usercontent/sessions.ts";
 import { movedResponses } from "./moved-responses.ts";
@@ -43,7 +44,7 @@ type AttachmentRow = Awaited<ReturnType<typeof openAttachment>>["row"];
 const FS_CACHE_SECONDS = 28_800;
 
 /**
- * Shared by the four blob routes. The 404 is declared because it is a
+ * Shared by the six blob routes. The 404 is declared because it is a
  * deliberate answer rather than the ambient one: on an address whose file
  * has moved, a reader who can read neither project gets it instead of the
  * 410, which would confirm the address existed. The 206 and 416 answer a
@@ -316,15 +317,17 @@ const viewShellRedirect = {
     "`/api/version`), a frame asking for such a file on a card is sent " +
     "there instead: `Location` is the card's own subdomain on that site, " +
     "with a one-time ticket. Responses for these types carry " +
-    "`Cache-Control: no-store` and `Vary: Sec-Fetch-Dest`.",
+    "`Cache-Control: no-store` and `Vary: Sec-Fetch-Dest`. On the s3 " +
+    "backend any other type is redirected to a presigned URL that serves " +
+    "it inline.",
 };
 
 const viewRoute = createRoute({
   method: "get",
   path: "/{slug}/attachments/{id}/view",
   summary:
-    "Render an attachment inline, CSP-sandboxed; HTML, XML and SVG only " +
-    "inside a frame (member)",
+    "Render an attachment inline; HTML, XML and SVG only inside a frame " +
+    "(member)",
   request: {
     params: z.object({
       slug: ProjectRef,
@@ -342,8 +345,8 @@ const viewNamedRoute = createRoute({
   method: "get",
   path: "/{slug}/attachments/{id}/view/{name}",
   summary:
-    "Render an attachment inline, CSP-sandboxed; HTML, XML and SVG only " +
-    "inside a frame; the name segment is ignored (member)",
+    "Render an attachment inline; HTML, XML and SVG only inside a frame; " +
+    "the name segment is ignored (member)",
   request: {
     params: z.object({
       slug: ProjectRef,
@@ -356,6 +359,53 @@ const viewNamedRoute = createRoute({
     302: viewShellRedirect,
     ...blobResponses,
   },
+});
+
+const rawDescription =
+  "Streamed by the server with the same headers as a streamed download. On " +
+  "the s3 backend with `browser_cors` on, a 302 to a presigned URL that " +
+  "carries no content-disposition: a URL no image, download or tab asks " +
+  "for, so a browser never answers this read from a copy it keeps without " +
+  "CORS headers.";
+
+const rawResponses = {
+  200: { description: "File stream" },
+  302: {
+    description:
+      "Redirect to a presigned URL (s3 backend with `browser_cors` on)",
+  },
+  ...blobResponses,
+};
+
+const rawRoute = createRoute({
+  method: "get",
+  path: "/{slug}/attachments/{id}/raw",
+  summary: "Read an attachment's bytes, for a page's script (member)",
+  description: rawDescription,
+  request: {
+    params: z.object({
+      slug: ProjectRef,
+      id: z.coerce.number().int().positive(),
+    }),
+  },
+  responses: rawResponses,
+});
+
+const rawNamedRoute = createRoute({
+  method: "get",
+  path: "/{slug}/attachments/{id}/raw/{name}",
+  summary:
+    "Read an attachment's bytes, for a page's script; the name segment is " +
+    "ignored (member)",
+  description: rawDescription,
+  request: {
+    params: z.object({
+      slug: ProjectRef,
+      id: z.coerce.number().int().positive(),
+      name: z.string(),
+    }),
+  },
+  responses: rawResponses,
 });
 
 /**
@@ -489,8 +539,9 @@ export function attachmentRoutes() {
     { cacheable }: { cacheable: boolean },
   ) => {
     const storage = c.get("appCtx").config.storage;
-    // On s3 only /view is streamed; it is kept exactly as long as that
-    // deployment's download redirects, and like them not at all at 0.
+    // On s3 only /raw and a frame's HTML, XML or SVG are streamed; the first
+    // is kept exactly as long as that deployment's redirects, and like them
+    // not at all at 0.
     const maxAge =
       storage.backend === "s3"
         ? storage.s3.presign_align_seconds
@@ -528,10 +579,33 @@ export function attachmentRoutes() {
     );
   };
 
-  // Downloads 302 to a presigned URL when the backend offers one; filename
-  // and type semantics travel as response-* presign parameters. Views stay
-  // server-streamed on every backend — the CSP sandbox header cannot follow
-  // a redirect.
+  // Where the backend offers presigned URLs, a download and a view (T-934)
+  // go to the store; filename and type semantics travel as response-*
+  // presign parameters. HTML, XML and SVG views never do: they need the CSP
+  // sandbox, a response header no redirect can carry. `/raw` is a script's
+  // read, which following a redirect to the store would make depend on the
+  // bucket's CORS policy, so it goes there only when the operator says that
+  // policy is in place.
+  const redirectToStore = (c: Context<AppEnv>, direct: DirectUrl) => {
+    // Carried on the 302 like every other blob response, though the store's
+    // own response is what the browser finally uses, and the store replays
+    // only a fixed set of response-* overrides that does not include this
+    // header. The part that cannot be closed in code is the operational
+    // requirement in docs/deploy.md.
+    c.header("cross-origin-resource-policy", "same-origin");
+    if (direct.cacheableUntil === null) {
+      // A fresh target per request; a cached 302 would outlive it.
+      c.header("cache-control", "no-store");
+    } else {
+      // private: the answer follows this session's permission check.
+      const left = Math.floor(
+        (direct.cacheableUntil.getTime() - Date.now()) / 1000,
+      );
+      c.header("cache-control", `private, max-age=${Math.max(0, left)}`);
+    }
+    return c.redirect(direct.url, 302);
+  };
+
   const downloadAttachment = async (
     c: Context<AppEnv>,
     slug: string,
@@ -547,24 +621,31 @@ export function attachmentRoutes() {
       filename: row.filename,
       contentType: servedContentType(row.contentType, "download"),
     });
-    if (direct !== null) {
-      // Carried on the 302 like every other blob response, though the store's
-      // own response is what the browser finally uses, and the store replays
-      // only a fixed set of response-* overrides that does not include this
-      // header. The part that cannot be closed in code is the operational
-      // requirement in docs/deploy.md.
-      c.header("cross-origin-resource-policy", "same-origin");
-      if (direct.cacheableUntil === null) {
-        // A fresh target per request; a cached 302 would outlive it.
-        c.header("cache-control", "no-store");
-      } else {
-        // private: the answer follows this session's permission check.
-        const left = Math.floor(
-          (direct.cacheableUntil.getTime() - Date.now()) / 1000,
-        );
-        c.header("cache-control", `private, max-age=${Math.max(0, left)}`);
-      }
-      return c.redirect(direct.url, 302);
+    if (direct !== null) return redirectToStore(c, direct);
+    return streamAttachment(c, row, "attachment", { cacheable: true });
+  };
+
+  const rawAttachment = async (
+    c: Context<AppEnv>,
+    slug: string,
+    id: number,
+    name: string | null = null,
+  ) => {
+    const ctx = c.get("appCtx");
+    const { row } = await openAttachment(ctx, c.get("user"), slug, id, {
+      variant: "raw",
+      filename: name,
+    });
+    if (ctx.config.storage.s3.browser_cors) {
+      // No filename, so no disposition: a URL of its own, which no <img>,
+      // download or tab ever fetches. A store that sends `Vary: Origin` only
+      // to requests carrying Origin would otherwise have the copy such a
+      // fetch left in the browser's cache, CORS headers missing, handed to
+      // this read.
+      const direct = await ctx.storage.urlFor(row.storageKey, {
+        contentType: servedContentType(row.contentType, "download"),
+      });
+      if (direct !== null) return redirectToStore(c, direct);
     }
     return streamAttachment(c, row, "attachment", { cacheable: true });
   };
@@ -586,7 +667,14 @@ export function attachmentRoutes() {
       variant: "view",
       filename: name,
     });
-    if (!isFrameOnly(servedContentType(row.contentType, "view"))) {
+    const served = servedContentType(row.contentType, "view");
+    if (!isFrameOnly(served)) {
+      const direct = await ctx.storage.urlFor(row.storageKey, {
+        filename: row.filename,
+        contentType: served,
+        disposition: "inline",
+      });
+      if (direct !== null) return redirectToStore(c, direct);
       return streamAttachment(c, row, "inline", { cacheable: true });
     }
     // One URL now answers two ways by a request header. Without these, the
@@ -643,6 +731,16 @@ export function attachmentRoutes() {
   app.openapi(viewNamedRoute, (c) => {
     const { slug, id, name } = c.req.valid("param");
     return viewAttachment(c, slug, id, name);
+  });
+
+  app.openapi(rawRoute, (c) => {
+    const { slug, id } = c.req.valid("param");
+    return rawAttachment(c, slug, id);
+  });
+
+  app.openapi(rawNamedRoute, (c) => {
+    const { slug, id, name } = c.req.valid("param");
+    return rawAttachment(c, slug, id, name);
   });
 
   return app;

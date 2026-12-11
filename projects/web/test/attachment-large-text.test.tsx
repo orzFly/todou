@@ -55,14 +55,15 @@ const file = (id: number, filename: string, type: string, size: number) =>
 const ASK = TEXT_PREVIEW_MAX_BYTES + 1;
 const REFUSE = TEXT_PREVIEW_HARD_MAX_BYTES + 1;
 
-/** Download GETs answer with text and a list refetch with `attachments`;
+/** Text reads (`/raw`, T-934) answer with text and a list refetch with
+ * `attachments`;
  * anything else is out of scope and 404s. Returns the downloads requested. */
 function stubText(attachments: Attachment[] = [], pad = 0) {
   const gets: string[] = [];
   vi.stubGlobal("fetch", async (input: unknown) => {
     const url = String(input);
     if (url.endsWith("/attachments")) return Response.json(attachments);
-    if (!url.includes("/download/")) return new Response(null, { status: 404 });
+    if (!url.includes("/raw/")) return new Response(null, { status: 404 });
     gets.push(url);
     return Response.json(`text of ${url.split("/").pop()}\n${"x".repeat(pad)}`);
   });

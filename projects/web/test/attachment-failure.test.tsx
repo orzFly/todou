@@ -115,7 +115,7 @@ describe("the embedded document when its text fails to load (T-376)", () => {
     await waitFor(() =>
       expect(view.container.textContent).toContain("hello from notes.txt"),
     );
-    expect(gets.filter((u) => u.includes("/download/")).length).toBe(2);
+    expect(gets.filter((u) => u.includes("/raw/")).length).toBe(2);
   });
 });
 
@@ -131,6 +131,6 @@ describe("the attachment viewer's text pane when loading fails (T-376)", () => {
     await waitFor(() =>
       expect(document.body.textContent).toContain("viewer text"),
     );
-    expect(gets.filter((u) => u.includes("/download/")).length).toBe(2);
+    expect(gets.filter((u) => u.includes("/raw/")).length).toBe(2);
   });
 });

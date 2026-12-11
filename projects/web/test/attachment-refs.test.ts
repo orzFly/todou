@@ -8,6 +8,7 @@ import {
   attachmentImageMarker,
   opensInBrowserTab,
   parseAttachmentHref,
+  rawHref,
   viewHrefFromDownload,
 } from "@/lib/attachment-refs.ts";
 
@@ -274,5 +275,23 @@ describe("viewHrefFromDownload (T-58)", () => {
         "/api/projects/p/attachments/7/download/download.html",
       ),
     ).toBe("/api/projects/p/attachments/7/view/download.html");
+  });
+});
+
+describe("rawHref (T-934)", () => {
+  it("maps download and view URLs onto the route scripts read", () => {
+    const base = "/api/projects/p/attachments/7";
+    expect(rawHref(`${base}/download/a.txt`)).toBe(`${base}/raw/a.txt`);
+    expect(rawHref(`${base}/download`)).toBe(`${base}/raw`);
+    expect(rawHref(`${base}/view/a.txt`)).toBe(`${base}/raw/a.txt`);
+    expect(rawHref(`${base}/view`)).toBe(`${base}/raw`);
+    // Only the path segment swaps, never a filename that contains the word.
+    expect(rawHref(`${base}/view/download.txt`)).toBe(
+      `${base}/raw/download.txt`,
+    );
+    // Nor a project whose slug is the word.
+    expect(rawHref("/api/projects/view/attachments/7/view")).toBe(
+      "/api/projects/view/attachments/7/raw",
+    );
   });
 });

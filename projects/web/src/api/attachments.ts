@@ -5,6 +5,7 @@ import {
   type AttachmentAddress,
   type AttachmentRef,
   attachmentAnswersTo,
+  rawHref,
 } from "@/lib/attachment-refs.ts";
 
 export const attachmentsQuery = (slug: string, issueNumber: number) =>
@@ -106,7 +107,7 @@ export const attachmentTextQuery = (url: string) =>
   queryOptions({
     queryKey: ["attachment-text", url],
     queryFn: async () => {
-      const res = await fetch(url);
+      const res = await fetch(rawHref(url));
       if (!res.ok) throw new Error(`download failed (HTTP ${res.status})`);
       return res.text();
     },

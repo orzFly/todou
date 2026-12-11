@@ -268,7 +268,11 @@ export class S3Storage implements StorageBackend {
    */
   async urlFor(
     key: string,
-    opts?: { filename?: string; contentType?: string },
+    opts?: {
+      filename?: string;
+      contentType?: string;
+      disposition?: "attachment" | "inline";
+    },
   ): Promise<DirectUrl | null> {
     const url = this.#objectUrl(key, this.#settings.public_endpoint);
     url.searchParams.set(
@@ -280,7 +284,7 @@ export class S3Storage implements StorageBackend {
       // verbatim, so it has to be header-legal here too (T-147).
       url.searchParams.set(
         "response-content-disposition",
-        contentDisposition("attachment", opts.filename),
+        contentDisposition(opts.disposition ?? "attachment", opts.filename),
       );
     }
     if (opts?.contentType) {

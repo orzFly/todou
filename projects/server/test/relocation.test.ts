@@ -514,6 +514,17 @@ describe.each(PLACEMENTS)("relocation reads (%s placement)", (placement) => {
       );
     });
 
+    it("keeps the raw route on the raw route (T-934)", async () => {
+      const res = await req(
+        `/projects/${A}/attachments/${oldId}/raw/note.txt`,
+        admin,
+      );
+      expect(res.status).toBe(301);
+      expect(res.headers.get("location")).toBe(
+        `/api/projects/${B}/attachments/${newId}/raw/note.txt`,
+      );
+    });
+
     it("410s a reader who cannot see where it went", async () => {
       const res = await req(
         `/projects/${A}/attachments/${oldId}/download`,

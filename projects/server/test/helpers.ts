@@ -44,6 +44,7 @@ export type ConfigOverrides = {
     publicEndpoint?: string;
     keyPrefix?: string;
     presignAlignSeconds?: number;
+    browserCors?: boolean;
   };
   /**
    * Real database URL for the system tier instead of per-run pglite memory.
@@ -125,6 +126,9 @@ export function testConfig(
     }
     if (overrides.s3.presignAlignSeconds !== undefined) {
       lines.push(`presign_align_seconds = ${overrides.s3.presignAlignSeconds}`);
+    }
+    if (overrides.s3.browserCors !== undefined) {
+      lines.push(`browser_cors = ${overrides.s3.browserCors}`);
     }
   }
   return loadConfig({ tomlSource: lines.join("\n"), env: {} });

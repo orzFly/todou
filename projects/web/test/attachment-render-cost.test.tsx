@@ -84,7 +84,7 @@ function open(attachment: Attachment, text: string) {
   // Markdown also asks for what resolves its references; left pending, it
   // renders without them.
   vi.stubGlobal("fetch", (input: unknown) =>
-    String(input).includes("/download/")
+    String(input).includes("/raw/")
       ? Promise.resolve(new Response(text))
       : new Promise(() => {}),
   );

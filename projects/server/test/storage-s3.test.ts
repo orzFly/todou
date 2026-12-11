@@ -147,6 +147,34 @@ describe("S3Storage against fake S3", () => {
     expect(await res.text()).toBe("body");
   });
 
+  it("presigns an inline disposition when asked to (T-934)", async () => {
+    await storage.put("aa/bb/inline", new TextEncoder().encode("shown"));
+    const presigned = await storage.urlFor("aa/bb/inline", {
+      filename: "shot.png",
+      contentType: "image/png",
+      disposition: "inline",
+    });
+    const url = presigned?.url as string;
+    expect(new URL(url).searchParams.get("response-content-disposition")).toBe(
+      'inline; filename="shot.png"',
+    );
+    const res = await fetch(url);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-disposition")).toBe(
+      'inline; filename="shot.png"',
+    );
+  });
+
+  it("presigns no disposition without a filename (T-934)", async () => {
+    await storage.put("aa/bb/bare", new TextEncoder().encode("bare"));
+    const presigned = await storage.urlFor("aa/bb/bare", {
+      contentType: "text/plain",
+    });
+    const url = new URL(presigned?.url as string);
+    expect(url.searchParams.has("response-content-disposition")).toBe(false);
+    expect(url.searchParams.get("response-content-type")).toBe("text/plain");
+  });
+
   it("enforces the signed content-length on presigned PUTs", async () => {
     const { url } = await storage.presignPut("aa/bb/sized", 9);
     const wrong = await fetch(url, {

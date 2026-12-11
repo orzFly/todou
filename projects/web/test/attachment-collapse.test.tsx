@@ -131,7 +131,7 @@ describe("the attachment card", () => {
     fireEvent.click(await screen.findByTestId("attachment-bulk-download"));
     await waitFor(() =>
       expect(fetched).toHaveBeenCalledWith(
-        "/api/projects/demo/attachments/1/view/shot-1.png",
+        "/api/projects/demo/attachments/1/raw/shot-1.png",
       ),
     );
     expect(

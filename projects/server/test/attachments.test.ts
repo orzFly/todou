@@ -10,6 +10,21 @@ import { addUserWithToken, makeTestApp, type TestApp } from "./helpers.ts";
 // biome-ignore lint/suspicious/noExplicitAny: test-side response poking
 const json = (res: Response): Promise<any> => res.json() as Promise<any>;
 
+/**
+ * Runs `body` 1000 s into the 8-hour window holding the real now, so a
+ * session minted beforehand is still good and a redirect's max-age is 27800.
+ */
+async function inAlignedWindow(body: () => Promise<void>): Promise<void> {
+  const start = Math.floor(Date.now() / 1000 / 28_800) * 28_800;
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime((start + 1000) * 1000);
+  try {
+    await body();
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
 describe("sanitizeFilename", () => {
   it("strips path separators, control chars, and traversal", () => {
     expect(sanitizeFilename("../..\\evil\nname.txt")).not.toMatch(
@@ -92,6 +107,33 @@ describe("attachments (fs backend)", () => {
       expect(download.headers.get("content-disposition")).toContain(
         "real-name.txt",
       );
+    }
+  });
+
+  it("streams /raw exactly as it streams the download (T-934)", async () => {
+    const attachment = await json(
+      await upload("script-read.txt", "bytes for a script"),
+    );
+    const download = await t.app.request(attachment.url, {
+      headers: { cookie },
+    });
+    expect(download.status).toBe(200);
+    await download.body?.cancel();
+    for (const url of [
+      attachment.url.replace("/download/", "/raw/"),
+      attachment.url.replace(/\/download\/.*$/, "/raw"),
+    ]) {
+      const raw = await t.app.request(url, { headers: { cookie } });
+      expect(raw.status, url).toBe(200);
+      expect(await raw.text()).toBe("bytes for a script");
+      for (const name of [
+        "content-type",
+        "content-disposition",
+        "etag",
+        "cache-control",
+      ]) {
+        expect(raw.headers.get(name), name).toBe(download.headers.get(name));
+      }
     }
   });
 
@@ -467,17 +509,25 @@ describe("attachments (fs backend)", () => {
       expect(await res.text()).toBe("");
     });
 
-    it("declares 206, 304 and 416 on the four streaming addresses", async () => {
+    it("declares 206, 304 and 416 on the six streaming addresses", async () => {
       const doc = await json(await t.app.request("/api/openapi.json"));
       for (const tail of [
         "download",
         "download/{name}",
         "view",
         "view/{name}",
+        "raw",
+        "raw/{name}",
       ]) {
         const path = `/api/projects/{slug}/attachments/{id}/${tail}`;
-        expect(Object.keys(doc.paths[path].get.responses), path).toEqual(
+        expect(Object.keys(doc.paths[path]?.get.responses ?? {}), path).toEqual(
           expect.arrayContaining(["206", "304", "416"]),
+        );
+      }
+      for (const tail of ["raw", "raw/{name}"]) {
+        const path = `/api/projects/{slug}/attachments/{id}/${tail}`;
+        expect(Object.keys(doc.paths[path]?.get.responses ?? {}), path).toEqual(
+          expect.arrayContaining(["200", "302"]),
         );
       }
     });
@@ -1094,9 +1144,10 @@ describe("attachments (s3 backend)", () => {
     expect(await followed.text()).toBe("presigned unicode");
   });
 
+  // HTML: any other type's /view goes to the store (T-934).
   it("keeps the view route server-streamed with the CSP sandbox", async () => {
     const attachment = await json(
-      await multipartUpload("page.html", "<b>inline</b>"),
+      await multipartUpload("page.html", "<b>inline</b>", "text/html"),
     );
     const view = await t.app.request(
       attachment.url.replace("/download/", "/view/"),
@@ -1110,8 +1161,10 @@ describe("attachments (s3 backend)", () => {
   });
 
   it("serves a range of the view route from a ranged GetObject (T-806)", async () => {
+    // HTML, which the server still streams: any other type's /view is a
+    // redirect, and the store answers the range itself (T-934).
     const attachment = await json(
-      await multipartUpload("ranged.html", "0123456789abcdef"),
+      await multipartUpload("ranged.html", "0123456789abcdef", "text/html"),
     );
     const view = await t.app.request(
       attachment.url.replace("/download/", "/view/"),
@@ -1128,13 +1181,15 @@ describe("attachments (s3 backend)", () => {
     });
   });
 
-  it("lets a browser keep a streamed /view for the window (T-933)", async () => {
+  // T-933 asked this of /view; since T-934 the server streams /raw here and
+  // sends /view to the store.
+  it("lets a browser keep a streamed /raw for the window (T-933)", async () => {
     const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a]);
     const attachment = await json(
       await multipartUpload("kept.png", bytes, "image/png"),
     );
-    const view = attachment.url.replace("/download/", "/view/");
-    const first = await t.app.request(view, { headers: { cookie } });
+    const raw = attachment.url.replace("/download/", "/raw/");
+    const first = await t.app.request(raw, { headers: { cookie } });
     expect(first.status).toBe(200);
     expect(new Uint8Array(await first.arrayBuffer())).toEqual(bytes);
     expect(first.headers.get("cache-control")).toBe("private, max-age=28800");
@@ -1142,11 +1197,183 @@ describe("attachments (s3 backend)", () => {
     expect(etag).toMatch(/^"[A-Za-z0-9_-]{43}"$/);
 
     const asked = fake.requests.length;
-    const again = await t.app.request(view, {
+    const again = await t.app.request(raw, {
       headers: { cookie, "if-none-match": etag },
     });
     expect(again.status).toBe(304);
     expect(fake.requests.length).toBe(asked);
+  });
+
+  describe("/view and /raw (T-934)", () => {
+    const named = (url: string, variant: string) =>
+      url.replace("/download/", `/${variant}/`);
+    const bare = (url: string, variant: string) =>
+      url.replace(/\/download\/.*$/, `/${variant}`);
+
+    it("302s an image's /view to a presigned URL that serves it inline", async () => {
+      const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a]);
+      const attachment = await json(
+        await multipartUpload("inline.png", bytes, "image/png"),
+      );
+      await inAlignedWindow(async () => {
+        const download = await t.app.request(attachment.url, {
+          headers: { cookie },
+        });
+        expect(download.status).toBe(302);
+        for (const url of [
+          named(attachment.url, "view"),
+          bare(attachment.url, "view"),
+        ]) {
+          const res = await t.app.request(url, { headers: { cookie } });
+          expect(res.status, url).toBe(302);
+          expect(res.headers.get("cache-control")).toBe(
+            "private, max-age=27800",
+          );
+          expect(res.headers.get("cross-origin-resource-policy")).toBe(
+            "same-origin",
+          );
+          const location = res.headers.get("location") as string;
+          const params = new URL(location).searchParams;
+          expect(params.get("X-Amz-Signature")).toBeTruthy();
+          expect(params.get("response-content-disposition")).toBe(
+            'inline; filename="inline.png"',
+          );
+          expect(params.get("response-content-type")).toBe("image/png");
+          expect(location).not.toBe(download.headers.get("location"));
+          const again = await t.app.request(url, { headers: { cookie } });
+          expect(again.headers.get("location")).toBe(location);
+
+          const followed = await fetch(location);
+          expect(followed.status).toBe(200);
+          expect(followed.headers.get("content-disposition")).toBe(
+            'inline; filename="inline.png"',
+          );
+          expect(followed.headers.get("cache-control")).toBe(
+            "private, max-age=28800, immutable",
+          );
+          expect(new Uint8Array(await followed.arrayBuffer())).toEqual(bytes);
+        }
+      });
+    });
+
+    it.each([
+      ["paper.pdf", "application/pdf", "application/pdf"],
+      ["notes.txt", "text/plain", "text/plain; charset=utf-8"],
+      ["data.json", "application/json", "application/json"],
+    ])(
+      "302s the /view of %s (%s) to a link typed %s",
+      async (name, type, served) => {
+        const attachment = await json(
+          await multipartUpload(name, "content", type),
+        );
+        const res = await t.app.request(named(attachment.url, "view"), {
+          headers: { cookie },
+        });
+        expect(res.status).toBe(302);
+        const location = new URL(res.headers.get("location") as string);
+        expect(location.searchParams.get("response-content-type")).toBe(served);
+      },
+    );
+
+    it("leaves a range of /view to the store", async () => {
+      const attachment = await json(
+        await multipartUpload(
+          "ranged.png",
+          new Uint8Array([1, 2, 3, 4, 5, 6]),
+          "image/png",
+        ),
+      );
+      const asked = fake.requests.length;
+      const res = await t.app.request(named(attachment.url, "view"), {
+        headers: { cookie, range: "bytes=0-3" },
+      });
+      expect(res.status).toBe(302);
+      expect(fake.requests.length).toBe(asked);
+    });
+
+    it("keeps HTML on /view to a frame or todou's shell page", async () => {
+      const attachment = await json(
+        await multipartUpload("framed.html", "<b>framed</b>", "text/html"),
+      );
+      const view = named(attachment.url, "view");
+      const framed = await t.app.request(view, {
+        headers: { cookie, "sec-fetch-dest": "iframe" },
+      });
+      expect(framed.status).toBe(200);
+      expect(framed.headers.get("location")).toBeNull();
+      expect(await framed.text()).toBe("<b>framed</b>");
+      expect(framed.headers.get("content-security-policy")).toBe(
+        "sandbox allow-scripts; frame-ancestors 'self'",
+      );
+      const opened = await t.app.request(view, {
+        headers: { cookie, "sec-fetch-dest": "document" },
+      });
+      expect(opened.status).toBe(302);
+      expect(opened.headers.get("location")).toBe(
+        `/projects/${slug}/attachments/${attachment.id}`,
+      );
+    });
+
+    it("answers a /view nobody may read with 404, never a redirect", async () => {
+      const attachment = await json(
+        await multipartUpload(
+          "private.png",
+          new Uint8Array([1, 2, 3]),
+          "image/png",
+        ),
+      );
+      const view = named(attachment.url, "view");
+      const outsider = await addUserWithToken(t.ctx, "outsider-934");
+      const denied = await t.app.request(view, { headers: outsider.headers });
+      expect(denied.status).toBe(404);
+      expect(denied.headers.get("location")).toBeNull();
+
+      const deleted = await t.app.request(
+        `/api/projects/${slug}/attachments/${attachment.id}`,
+        { method: "DELETE", headers: { cookie } },
+      );
+      expect(deleted.status).toBe(204);
+      const gone = await t.app.request(view, { headers: { cookie } });
+      expect(gone.status).toBe(404);
+      expect(gone.headers.get("location")).toBeNull();
+    });
+
+    it("streams /raw from the server under a download's headers", async () => {
+      const attachment = await json(
+        await multipartUpload("read.txt", "read by a script"),
+      );
+      for (const url of [
+        named(attachment.url, "raw"),
+        bare(attachment.url, "raw"),
+      ]) {
+        const gets = fake.requests.length;
+        const res = await t.app.request(url, { headers: { cookie } });
+        expect(res.status, url).toBe(200);
+        expect(await res.text()).toBe("read by a script");
+        expect(fake.requests.length).toBe(gets + 1);
+        expect(res.headers.get("content-type")).toBe(
+          "text/plain; charset=utf-8",
+        );
+        expect(res.headers.get("content-disposition")).toMatch(/^attachment;/);
+        expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+        expect(res.headers.get("cache-control")).toBe("private, max-age=28800");
+        const etag = res.headers.get("etag") ?? "";
+        expect(etag).toMatch(/^"[A-Za-z0-9_-]{43}"$/);
+
+        const asked = fake.requests.length;
+        const again = await t.app.request(url, {
+          headers: { cookie, "if-none-match": etag },
+        });
+        expect(again.status).toBe(304);
+        expect(fake.requests.length).toBe(asked);
+
+        const part = await t.app.request(url, {
+          headers: { cookie, range: "bytes=0-3" },
+        });
+        expect(part.status).toBe(206);
+        expect(await part.text()).toBe("read");
+      }
+    });
   });
 
   it("completes the direct-upload handshake end to end", async () => {
@@ -1622,9 +1849,32 @@ describe("attachments (s3 backend, presign alignment off)", () => {
     expect(await followed.text()).toBe("unaligned");
   });
 
-  // With no window to keep a file for, a streamed /view is stored but asked
+  it("keeps a /view redirect out of every cache too (T-934)", async () => {
+    const form = new FormData();
+    form.set(
+      "file",
+      new File([new Uint8Array([1, 2, 3])], "now.png", { type: "image/png" }),
+    );
+    form.set("issue_number", "1");
+    const attachment = await json(
+      await t.app.request(`/api/projects/${slug}/attachments`, {
+        method: "POST",
+        headers: { cookie },
+        body: form,
+      }),
+    );
+    const res = await t.app.request(
+      attachment.url.replace("/download/", "/view/"),
+      { headers: { cookie } },
+    );
+    expect(res.status).toBe(302);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+  });
+
+  // With no window to keep a file for, a streamed file is stored but asked
   // about every time: access is checked on each use, the bytes travel once.
-  it("has the browser ask before it reuses a streamed /view (T-933)", async () => {
+  // T-933 asked this of /view, which since T-934 goes to the store here.
+  it("has the browser ask before it reuses a streamed /raw (T-933)", async () => {
     const form = new FormData();
     form.set("file", new File(["asked"], "asked.txt", { type: "text/plain" }));
     form.set("issue_number", "1");
@@ -1635,17 +1885,100 @@ describe("attachments (s3 backend, presign alignment off)", () => {
         body: form,
       }),
     );
-    const view = attachment.url.replace("/download/", "/view/");
-    const first = await t.app.request(view, { headers: { cookie } });
+    const raw = attachment.url.replace("/download/", "/raw/");
+    const first = await t.app.request(raw, { headers: { cookie } });
     expect(first.status).toBe(200);
     expect(await first.text()).toBe("asked");
     expect(first.headers.get("cache-control")).toBe("private, no-cache");
     const etag = first.headers.get("etag") ?? "";
     expect(etag).toMatch(/^"[A-Za-z0-9_-]{43}"$/);
-    const again = await t.app.request(view, {
+    const again = await t.app.request(raw, {
       headers: { cookie, "if-none-match": etag },
     });
     expect(again.status).toBe(304);
+  });
+});
+
+describe("attachments (s3 backend, browser_cors on) (T-934)", () => {
+  let fake: FakeS3;
+  let t: TestApp;
+  let cookie: string;
+  const slug = "attach-s3-cors";
+
+  beforeAll(async () => {
+    fake = await startFakeS3();
+    t = await makeTestApp("dedicated", {
+      s3: { endpoint: fake.url, browserCors: true },
+    });
+    cookie = await t.login();
+    const headers = { "content-type": "application/json", cookie };
+    await t.app.request("/api/projects", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ slug, name: "Attach S3 CORS" }),
+    });
+    await t.app.request(`/api/projects/${slug}/issues`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ title: "s3 files" }),
+    });
+  });
+
+  afterAll(async () => {
+    await t.cleanup();
+    await fake.close();
+  });
+
+  // A link of its own: an <img> or a download keeps the store's answer to a
+  // request without Origin, and a store that sends no `Vary: Origin` would
+  // have that copy, CORS headers missing, handed to a script's read.
+  it("302s /raw to a link no image, download or tab asks for", async () => {
+    const form = new FormData();
+    form.set(
+      "file",
+      new File(["read from the store"], "cors.txt", { type: "text/plain" }),
+    );
+    form.set("issue_number", "1");
+    const attachment = await json(
+      await t.app.request(`/api/projects/${slug}/attachments`, {
+        method: "POST",
+        headers: { cookie },
+        body: form,
+      }),
+    );
+    await inAlignedWindow(async () => {
+      const raw = await t.app.request(
+        attachment.url.replace("/download/", "/raw/"),
+        { headers: { cookie } },
+      );
+      expect(raw.status).toBe(302);
+      expect(raw.headers.get("cache-control")).toBe("private, max-age=27800");
+      expect(raw.headers.get("cross-origin-resource-policy")).toBe(
+        "same-origin",
+      );
+      const location = raw.headers.get("location") as string;
+      const params = new URL(location).searchParams;
+      expect(params.get("response-content-disposition")).toBeNull();
+      expect(params.get("response-content-type")).toBe(
+        "text/plain; charset=utf-8",
+      );
+
+      const download = await t.app.request(attachment.url, {
+        headers: { cookie },
+      });
+      const view = await t.app.request(
+        attachment.url.replace("/download/", "/view/"),
+        { headers: { cookie } },
+      );
+      expect(download.status).toBe(302);
+      expect(view.status).toBe(302);
+      expect(download.headers.get("location")).not.toBe(location);
+      expect(view.headers.get("location")).not.toBe(location);
+
+      const followed = await fetch(location);
+      expect(followed.status).toBe(200);
+      expect(await followed.text()).toBe("read from the store");
+    });
   });
 });
 

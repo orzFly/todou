@@ -130,7 +130,7 @@ describe("attachment multi-select (T-699)", () => {
     expect(view.container.querySelectorAll("label")).toHaveLength(2);
   });
 
-  it("archives every file, fetched from /view, when nothing is selected", async () => {
+  it("archives every file, fetched from /raw, when nothing is selected", async () => {
     const blobs: Blob[] = [];
     vi.spyOn(URL, "createObjectURL").mockImplementation((blob) => {
       blobs.push(blob as Blob);
@@ -139,8 +139,8 @@ describe("attachment multi-select (T-699)", () => {
     vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
     const clicked = captureDownloads();
     const fetched = stubFetch({
-      "/api/projects/b/attachments/1/view/a.txt": "aa",
-      "/api/projects/b/attachments/2/view/b.txt": "bbb",
+      "/api/projects/b/attachments/1/raw/a.txt": "aa",
+      "/api/projects/b/attachments/2/raw/b.txt": "bbb",
     });
     renderWithProviders(
       <AttachmentList slug="b" issueNumber={7} />,
@@ -161,8 +161,8 @@ describe("attachment multi-select (T-699)", () => {
       download: "b-7-attachments.tar",
     });
     expect(fetched).toEqual([
-      "/api/projects/b/attachments/1/view/a.txt",
-      "/api/projects/b/attachments/2/view/b.txt",
+      "/api/projects/b/attachments/1/raw/a.txt",
+      "/api/projects/b/attachments/2/raw/b.txt",
     ]);
     // Two entries of one header and one padded block each, then the end.
     expect(blobs[0].size).toBe(2 * 1024 + 1024);

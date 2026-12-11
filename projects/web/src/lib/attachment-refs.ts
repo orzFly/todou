@@ -38,8 +38,7 @@ const VIEWABLE_APPLICATION_TYPES = new Set([
  * anchor points — a separate question from what an in-app click opens in the
  * viewer. No filename fallback here: /view answers `nosniff`,
  * so the stored content type is the only thing the browser will act on, and a
- * generic type (octet-stream, empty) downloads either way — via /view it
- * would just lose the S3 presign offload.
+ * generic type (octet-stream, empty) downloads either way.
  */
 export function opensInBrowserTab(target: { content_type?: string }): boolean {
   const type = target.content_type ?? "";
@@ -118,10 +117,24 @@ export function attachmentHref(
 
 /**
  * The inline-view twin of a download URL (T-58): same bytes served with an
- * inline disposition and a CSP sandbox, for HTML readers and open-in-tab.
+ * inline disposition and, where todou serves it itself, a CSP sandbox, for
+ * HTML readers and open-in-tab.
  */
 export function viewHrefFromDownload(url: string): string {
   return url.replace(/\/download(\/|$)/, "/view$1");
+}
+
+/**
+ * Where a script reads an attachment's bytes, from its download or view URL
+ * (T-934). On S3 those two send the browser to the bucket; `/raw` does only
+ * where the deployment says the bucket answers CORS, so a script's fetch of
+ * it works on every deployment.
+ */
+export function rawHref(url: string): string {
+  return url.replace(
+    /(\/attachments\/\d+\/)(?:download|view)(\/|$)/,
+    "$1raw$2",
+  );
 }
 
 /**

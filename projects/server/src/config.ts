@@ -192,6 +192,11 @@ const ConfigSchema = z.object({
           // so one attachment keeps one URL — and a browser's cached copy —
           // for the whole window (T-932). 0 signs at the current second.
           presign_align_seconds: z.coerce.number().int().min(0).default(28_800),
+          // Whether the bucket's CORS policy admits the web app's GETs. Only
+          // the operator knows, and a wrong `true` fails in the browser, out
+          // of the server's sight: so it is off until they say so, and then
+          // a script's `/raw` read goes to the store as well (T-934).
+          browser_cors: flexibleBool.default(false),
           // PUT presigns get a longer window: expiry is checked when the
           // upload starts, and slow links need room before that.
           upload_expiry_seconds: z.coerce
@@ -459,6 +464,7 @@ const ENV_MAP: Array<[string, string[]]> = [
     "TODOU_STORAGE_S3_PRESIGN_ALIGN_SECONDS",
     ["storage", "s3", "presign_align_seconds"],
   ],
+  ["TODOU_STORAGE_S3_BROWSER_CORS", ["storage", "s3", "browser_cors"]],
   [
     "TODOU_STORAGE_S3_UPLOAD_EXPIRY_SECONDS",
     ["storage", "s3", "upload_expiry_seconds"],

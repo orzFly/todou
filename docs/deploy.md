@@ -1251,14 +1251,16 @@ which provider an existing subject came from:
 ## Attachment caching
 
 On local disk (`backend = "fs"`, the default) todou streams every attachment
-itself, and on any backend it streams `/view`: an image or PDF opened in a
-tab, or an image a text links by its `/view` address. Those responses let
-the browser keep the file:
+itself. On S3 it streams two things only: the HTML, XML and SVG that `/view`
+hands to a frame, and, while `browser_cors` is off, `/raw`, the address the
+web app's scripts read a file's bytes from (text previews, downloading
+several files at once). The responses todou streams let the browser keep
+the file:
 
-- `Cache-Control: private, max-age=28800`: eight hours, fixed on fs. An S3
-  deployment's `/view` follows `presign_align_seconds` instead, and at `0`
-  answers `private, no-cache`, which has the browser store the file but ask
-  before each use.
+- `Cache-Control: private, max-age=28800`: eight hours, fixed on fs. On S3
+  `/raw` follows `presign_align_seconds` instead, and at `0` answers
+  `private, no-cache`, which has the browser store the file but ask before
+  each use.
 - An `ETag`. Asked again with `If-None-Match`, todou checks access as it
   always does and answers `304 Not Modified` without reading the file.
 
@@ -1273,8 +1275,8 @@ eight hours. The cache belongs to the browser profile, not the account:
 someone signing in to another account in the same profile sees the cached
 files too. An fs deployment has no setting to turn this off.
 
-S3 downloads are redirects to the store, cached as [Download links and
-caching](#download-links-and-caching) describes.
+On S3, downloads and every other `/view` are redirects to the store, cached
+as [Download links and caching](#download-links-and-caching) describes.
 
 ## S3 attachment storage
 
@@ -1282,10 +1284,11 @@ Attachments and avatars default to local disk (`[storage] path`). Setting
 `backend = "s3"` moves the blobs to any S3-compatible store (MinIO, AWS
 S3, R2). Public URLs never change — the API still serves
 `/api/projects/<slug>/attachments/<id>/download/<name>` and friends — but
-downloads answer with a 302 to a presigned URL (see *Download links and
-caching* below), and browsers upload straight to the store via a presigned
-PUT (the multipart API stays as the fallback and keeps old CLI binaries
-working).
+downloads, and `/view` for every type except HTML, XML and SVG, answer with a
+302 to a presigned URL (see *Download links and caching* below); so does
+`/raw`, the address the web app's scripts read, once `browser_cors` is on.
+Browsers upload straight to the store via a presigned PUT (the multipart API
+stays as the fallback and keeps old CLI binaries working).
 
 ```toml
 [storage]
@@ -1306,6 +1309,7 @@ access_key_id = ""                     # or TODOU_STORAGE_S3_ACCESS_KEY_ID,
 secret_access_key = ""                 # or AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY
 # presign_expiry_seconds = 86400       # download links, from the window start
 # presign_align_seconds = 28800        # one download link per window; 0 = off
+# browser_cors = false                 # true once the bucket's CORS admits GETs
 # upload_expiry_seconds = 3600         # direct-upload PUT window
 # request_timeout_ms = 30000
 # retries = 3
@@ -1318,10 +1322,14 @@ refuses to boot if the bucket is unreachable.
 
 Three operational requirements:
 
-- **Bucket CORS.** Direct uploads (PUT) and the web app's text previews
-  (GET after the 302) are cross-origin requests from the browser. MinIO's
-  default configuration already reflects any origin. On AWS, attach a
-  CORS policy to the bucket, e.g.:
+- **Bucket CORS.** Direct uploads (PUT) are cross-origin requests from the
+  browser. So are the web app's reads of a file's bytes (text previews,
+  downloading several files at once) once `browser_cors = true`; with it
+  off, the default, todou streams those reads itself, and the bucket needs
+  no GET rule. Turn it on only once the policy admits GET: todou cannot see
+  the policy, and a read the bucket refuses fails in the browser. MinIO's
+  default configuration already reflects any origin. On AWS, attach a CORS
+  policy to the bucket, e.g.:
 
   ```json
   [{ "AllowedMethods": ["GET", "PUT"],
@@ -1329,9 +1337,9 @@ Three operational requirements:
      "AllowedHeaders": ["*"], "ExposeHeaders": ["ETag"] }]
   ```
 
-  A missing CORS policy is not an outage: clients fall back to the
-  multipart upload API automatically, and plain link/image downloads
-  (top-level navigations) don't need CORS at all.
+  With `browser_cors` off, a missing CORS policy is not an outage: clients
+  fall back to the multipart upload API automatically, and plain
+  link/image downloads (top-level navigations) don't need CORS at all.
 
 - **Keep `public_endpoint` on its own origin**, not a path under the API
   host. HTML, XML and SVG attachments never come from the bucket in a form
@@ -1341,13 +1349,16 @@ Three operational requirements:
   saying it is not part of todou. That needs HTTPS: the server tells a
   frame from a tab by the browser's `Sec-Fetch-Dest` header, which browsers
   send only to secure origins (and `localhost`), so over plain HTTP the file
-  opens on its own, CSP-sandboxed as before. A separate origin still
-  removes the whole class of same-origin confusion.
+  opens on its own, CSP-sandboxed as before. Every other type opened through
+  `/view` — an image, a PDF, a text file — does come from the bucket, inline
+  and without todou's CSP sandbox, which is safe only on an origin of its
+  own. A separate origin also removes the whole class of same-origin
+  confusion.
 
 - **Set `X-Content-Type-Options: nosniff` as a default response header**
   on the bucket, or at the CDN in front of it. Attachment responses the
-  server streams carry it itself, but a download here is a 302 to a
-  presigned URL, and S3 replays only a fixed set of `response-*` overrides
+  server streams carry it itself, but a download or a view here is a 302 to
+  a presigned URL, and S3 replays only a fixed set of `response-*` overrides
   that does not include this one — nothing in the presign can add the
   header. Without it, a stored
   `text/javascript` served from the bucket's origin is executable in a
@@ -1368,7 +1379,10 @@ A download link is signed as of the start of the current
 at 00:00, 08:00 and 16:00 UTC — and expires `presign_expiry_seconds` after
 that start. Every request for an attachment within a window therefore gets
 the same link, valid for 16 to 24 hours from when it is handed out with the
-defaults. A browser caches by URL, so that is what lets it keep images:
+defaults. `/view` and `/raw` links are signed the same way, so an
+attachment has three links per window — a download, a view and a script's
+read — each kept under its own URL. A browser caches by URL, so that is
+what lets it keep images:
 
 - The 302 carries `Cache-Control: private, max-age=<seconds left in the
   window>`.
@@ -1396,7 +1410,7 @@ to 28800 or less has to lower `presign_align_seconds` below it as well. `0`
 turns alignment off: links are signed at the current second and the 302 is
 `no-store`, which with `presign_expiry_seconds = 300` is how earlier
 releases behaved. `presign_align_seconds` also sets how long a browser keeps
-`/view`, which todou streams itself; see [Attachment
+`/raw` while todou streams it itself; see [Attachment
 caching](#attachment-caching).
 
 ### Migrating existing attachments

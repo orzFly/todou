@@ -383,7 +383,7 @@ export class AttachmentMovedError extends Error {
    * Preserved so the redirect lands on the same route the reader used;
    * `detail` is the metadata route, whose address has no suffix.
    */
-  readonly variant: "download" | "view" | "detail";
+  readonly variant: "download" | "view" | "raw" | "detail";
   readonly filename: string | null;
   /** See `IssueMovedError.sourceReadable`. */
   readonly sourceReadable: boolean;
@@ -391,7 +391,7 @@ export class AttachmentMovedError extends Error {
   constructor(
     projectId: number,
     attachmentId: number,
-    variant: "download" | "view" | "detail",
+    variant: "download" | "view" | "raw" | "detail",
     filename: string | null,
     sourceReadable: boolean,
   ) {

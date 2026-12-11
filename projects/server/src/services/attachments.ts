@@ -625,7 +625,10 @@ export async function openAttachment(
   slug: string,
   attachmentId: number,
   /** Which route asked, so a redirect can point at the same one. */
-  via: { variant: "download" | "view" | "detail"; filename: string | null } = {
+  via: {
+    variant: "download" | "view" | "raw" | "detail";
+    filename: string | null;
+  } = {
     variant: "download",
     filename: null,
   },

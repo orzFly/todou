@@ -844,6 +844,22 @@ describe("storage.s3 config", () => {
     expect(config.storage.s3.presign_align_seconds).toBe(3600);
   });
 
+  // T-934: only the operator knows whether the bucket answers CORS.
+  it("reads browser_cors, off unless the operator turns it on", () => {
+    const off = loadConfig({ tomlSource: S3_BASE.join("\n"), env: {} });
+    expect(off.storage.s3.browser_cors).toBe(false);
+    const fromToml = loadConfig({
+      tomlSource: [...S3_BASE, "browser_cors = true"].join("\n"),
+      env: {},
+    });
+    expect(fromToml.storage.s3.browser_cors).toBe(true);
+    const fromEnv = loadConfig({
+      tomlSource: S3_BASE.join("\n"),
+      env: { TODOU_STORAGE_S3_BROWSER_CORS: "true" },
+    });
+    expect(fromEnv.storage.s3.browser_cors).toBe(true);
+  });
+
   // A link signed at the end of a window carries the window's start as its
   // date, so a window as long as the expiry would hand out dead links.
   it("rejects an alignment window not shorter than the expiry", () => {
