@@ -1,3 +1,4 @@
+import { waitFor } from "@testing-library/react";
 import type { BlockRef } from "@todou/shared";
 import { describe, expect, it } from "vitest";
 import {
@@ -6,6 +7,7 @@ import {
   MentionBadge,
   QuestionBadge,
   SpecReviewBadge,
+  UnblockedBadge,
 } from "../src/components/issue/attention-badge.tsx";
 import { renderWithProviders } from "./render.tsx";
 
@@ -72,10 +74,35 @@ describe("row badges", () => {
     expect(blocks.textContent).toBe("2");
   });
 
-  it("draws the mention marker in the accent", async () => {
+  it("draws the mention marker as warning (T-935)", async () => {
     const view = renderWithProviders(<MentionBadge />);
     const mention = await view.findByTitle("someone @-mentioned you here");
     expect(mention.getAttribute("data-slot")).toBe("badge");
-    expect(mention.getAttribute("data-variant")).toBe("marker");
+    expect(mention.getAttribute("data-intent")).toBe("warning");
+    expect(mention.getAttribute("data-variant")).not.toBe("marker");
+  });
+
+  it("draws the unblocked badge as warning with the play icon, secondary when muted (T-935)", async () => {
+    const view = renderWithProviders(
+      <>
+        <UnblockedBadge />
+        <UnblockedBadge muted />
+      </>,
+    );
+    await waitFor(() =>
+      expect(
+        view.baseElement.querySelectorAll('[data-slot="badge"]'),
+      ).toHaveLength(2),
+    );
+    const [plain, muted] = [
+      ...view.baseElement.querySelectorAll<HTMLElement>('[data-slot="badge"]'),
+    ];
+    expect(plain?.getAttribute("data-intent")).toBe("warning");
+    expect(plain?.querySelector("svg.lucide-circle-play")).not.toBeNull();
+    // No words of its own: the button it is drawn in names it.
+    expect(plain?.textContent).toBe("");
+    expect(muted?.getAttribute("data-variant")).toBe("secondary");
+    expect(muted?.hasAttribute("data-intent")).toBe(false);
+    expect(muted?.querySelector("svg.lucide-circle-play")).not.toBeNull();
   });
 });

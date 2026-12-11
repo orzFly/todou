@@ -1,4 +1,3 @@
-import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
 import { Card } from "@orz/ui/components/card";
 import { EmptyState } from "@orz/ui/components/empty-state";
@@ -38,9 +37,7 @@ import {
 import {
   AssigneesAndWatchers,
   ISSUE_ROWS_CARD,
-  ISSUE_ROWS_WRAP,
   IssueRow,
-  useIssueListGrid,
 } from "@/components/issue/issue-row.tsx";
 import {
   MarkAllReadButton,
@@ -50,6 +47,10 @@ import { StatusMenu } from "@/components/issue/status-menu.tsx";
 import { InboxSkeleton } from "@/components/page-skeleton.tsx";
 import { GroupCount } from "@/components/shared/group-count.tsx";
 import { GroupHeader } from "@/components/shared/group-header.tsx";
+import {
+  refWidthStyle,
+  useRefColumnWidth,
+} from "@/components/shared/issue-ref.tsx";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
 import {
   useCancelReturnRestore,
@@ -484,8 +485,10 @@ function InboxGroupSection({
   refs: Map<string, ProjectRefOption>;
   current: DockCard | null;
 }) {
-  const grid = useIssueListGrid();
   const slug = group.project.slug;
+  const refWidth = useRefColumnWidth(
+    group.items.map((item) => ({ slug, number: item.number })),
+  );
   const canTriage = useCanIfLoaded(slug, "issue.triage");
   const statuses =
     useQuery({ ...statusesQuery(slug), enabled: canTriage }).data ??
@@ -499,7 +502,7 @@ function InboxGroupSection({
     [statusMutate, slug],
   );
   return (
-    <Card className={cn(ISSUE_ROWS_CARD, ISSUE_ROWS_WRAP)}>
+    <Card className={ISSUE_ROWS_CARD}>
       <GroupHeader className="justify-between">
         <div className="flex items-center gap-2">
           <Link
@@ -531,7 +534,7 @@ function InboxGroupSection({
           className="-my-1"
         />
       </GroupHeader>
-      <ul className={grid}>
+      <ul style={refWidthStyle(refWidth)}>
         {group.items.map((item) => (
           <InboxRow
             key={item.id}
@@ -550,14 +553,10 @@ function InboxGroupSection({
 const NO_STATUSES: Status[] = [];
 
 /**
- * The shared issue row (T-118) on one line, the list's second line folded
- * into its trailing group (T-561): the inbox is scanned, and without labels
- * and edit icons what is left fits beside the title. Its project — the one
- * thing the list's row never has to name — is already the section it sits in.
- *
- * Below 480px of its group the status and the time take a second line, under
- * the title, which keeps the first to itself (T-797); the avatars are hidden
- * on a phone as they always were.
+ * The shared issue row (T-118, T-935) with a short byline (T-561): the inbox
+ * is scanned, so no labels and no edit icons, only who has the card, its
+ * status and when it last moved. Its project — the one thing the list's row
+ * never has to name — is already the section it sits in.
  *
  * Memoized, so that a refetch of the inbox re-renders the rows it changed and
  * not the whole page (T-692). The query keeps an unchanged row's identity,
@@ -582,14 +581,14 @@ const InboxRow = memo(function InboxRow({
     <IssueRow
       slug={item.project.slug}
       issue={item}
+      status={item.status}
       current={current}
       specAwaitingReview={item.pending_spec_review}
       mentionsYou={item.mentions_you}
-      unblocked={item.unblocked}
-      trailing={
-        <span className="ml-auto flex shrink-0 items-center gap-2 @max-[30rem]/issue-rows:ml-0">
+      byline={
+        <span className="ml-auto flex shrink-0 items-center gap-2">
           {hasAvatars && (
-            <span className="flex items-center gap-1 max-sm:hidden">
+            <span className="flex items-center gap-1">
               <AssigneesAndWatchers issue={item} watchers={watchers} />
             </span>
           )}
@@ -597,6 +596,7 @@ const InboxRow = memo(function InboxRow({
             status={item.status}
             statuses={statuses}
             onStatus={onStatus && ((status) => onStatus(item.number, status))}
+            dot={false}
           />
           <Timestamp
             value={item.last_activity_at}

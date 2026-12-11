@@ -71,6 +71,7 @@ const issue = (
   deleted_by: null,
   unread: false,
   unread_comments: 0,
+  unblocked: false,
   muted: null,
   blocked_by: [],
   blocks: [],
@@ -116,101 +117,142 @@ describe("BoardCardContent question badge", () => {
   });
 });
 
-describe("BoardCardContent signals row (T-915)", () => {
-  const renderSignals = async (item: IssueListItem) => {
+describe("BoardCardContent's cluster and meta row (T-935)", () => {
+  const renderCard = async (item: IssueListItem) => {
     const view = renderWithProviders(
       <BoardCardContent slug="p" issue={item} />,
     );
-    await view.findByText("issue 1");
+    const title = await view.findByText("issue 1");
+    const link = title.closest("a") as HTMLElement;
+    // The first band: the title's cell, then the cluster.
+    const band = link.parentElement?.parentElement as HTMLElement;
     return {
       view,
-      signals: view.container.querySelector("[data-card-signals]"),
-      meta: view.container.querySelector("[data-card-meta]"),
+      link,
+      cluster: band.lastElementChild as HTMLElement,
+      meta: view.container.querySelector("[data-card-meta]") as HTMLElement,
     };
   };
 
-  it("puts the question badge on the signals row, not the meta row", async () => {
-    const { view, signals, meta } = await renderSignals(issue(2));
-    const badge = view.getByTitle("2 unanswered question(s)");
-    expect(signals?.contains(badge)).toBe(true);
-    expect(meta?.contains(badge)).toBe(false);
+  it("has no signals row any more", async () => {
+    const { view } = await renderCard({
+      ...issue(2, { spec_version: 3, spec_review_status: "unreviewed" }),
+      blocked_by: [edge(7)],
+      blocks: [edge(8)],
+    });
+    expect(view.container.querySelector("[data-card-signals]")).toBeNull();
   });
 
-  it("gathers all four signals on that row, above the meta row", async () => {
-    const { view, signals, meta } = await renderSignals({
+  it("puts what waits on the reader, then the unread marker, in the cluster", async () => {
+    const { view, cluster, link } = await renderCard({
       ...issue(2, { spec_version: 3, spec_review_status: "unreviewed" }),
+      unread: true,
+      unread_comments: 4,
+    });
+    expect(cluster.contains(link)).toBe(false);
+    const parts = [...cluster.children];
+    expect(parts[0]).toBe(view.getByTitle("2 unanswered question(s)"));
+    expect(parts[1]).toBe(view.getByTitle("spec v3 is awaiting review"));
+    expect(
+      within(parts[2] as HTMLElement).getByRole("button", {
+        name: "4 new comments — mark as read",
+      }),
+    ).toBeTruthy();
+    // No mention on the board, and no blocks: those are the meta row's.
+    expect(within(cluster).queryByTitle(/mentioned/)).toBeNull();
+    expect(
+      within(cluster).queryByRole("img", { name: /waiting for|blocking/ }),
+    ).toBeNull();
+  });
+
+  it("draws no cluster for a read card with nothing waiting", async () => {
+    const { cluster } = await renderCard(issue(0));
+    expect(cluster.childElementCount).toBe(0);
+    expect(cluster.classList).toContain("empty:hidden");
+  });
+
+  it("opens the meta row with the status dot, the blocks after the ref", async () => {
+    const { view, meta } = await renderCard({
+      ...issue(0),
       blocked_by: [edge(7)],
       blocks: [edge(8)],
       labels: [BUG],
     });
-    for (const badge of [
-      view.getByTitle("2 unanswered question(s)"),
-      view.getByTitle("spec v3 is awaiting review"),
-      view.getByTitle("waiting for 1 other issue(s)"),
-      view.getByTitle("blocking 1 other issue(s)"),
-    ]) {
-      expect(signals?.contains(badge)).toBe(true);
-    }
-    expect(signals?.contains(view.getByText("bug"))).toBe(false);
-    expect(precedes(signals as Element, meta as Element)).toBe(true);
+    const parts = [...meta.children];
+    expect(parts[0]?.querySelector("span[style]")).not.toBeNull();
+    expect(parts[1]?.textContent).toBe("#1");
+    expect(parts[2]).toBe(
+      view.getByRole("img", { name: "waiting for 1 other issue(s)" }),
+    );
+    expect(parts[3]).toBe(
+      view.getByRole("img", { name: "blocking 1 other issue(s)" }),
+    );
+    expect(precedes(parts[3] as Element, view.getByText("bug"))).toBe(true);
   });
 
-  it("renders no signals row for a card with none of the four", async () => {
-    const { signals } = await renderSignals({
-      ...issue(0, { spec_version: 3, spec_review_status: "approved" }),
-      labels: [BUG],
-    });
-    expect(signals).toBeNull();
+  it("keeps a meta row on a bare card, for its dot", async () => {
+    const { meta } = await renderCard(issue(0));
+    expect(meta).not.toBeNull();
   });
 
-  it("does not raise the row for blockers that no longer hold", async () => {
-    const { signals } = await renderSignals({
+  it("does not draw blockers that no longer hold", async () => {
+    const { view } = await renderCard({
       ...issue(0),
       blocked_by: [edge(7, "2026-08-12T00:00:00Z")],
       blocks: [edge(8, "2026-08-12T00:00:00Z")],
     });
-    expect(signals).toBeNull();
+    expect(view.queryByRole("img", { name: /waiting for/ })).toBeNull();
+    expect(view.queryByRole("img", { name: /blocking/ })).toBeNull();
   });
 
-  it("clips the signals row as it does the meta row", async () => {
-    const { signals } = await renderSignals(issue(2));
-    expect(signals?.className).toContain("overflow-hidden");
+  it("draws the unblocked button for a card the server says is unblocked", async () => {
+    const { cluster } = await renderCard({
+      ...issue(0),
+      unread: true,
+      unblocked: true,
+    });
+    expect(
+      within(cluster).getByRole("button", { name: "unblocked — mark as read" }),
+    ).toBeTruthy();
+    expect(within(cluster).queryByTitle(/new activity/)).toBeNull();
   });
 });
 
 describe("BoardCardContent unread marker (T-46, T-77)", () => {
-  it("marks a card with event-only activity with the ring", async () => {
+  it("marks a card with event-only activity with the dot, in the cluster", async () => {
     const view = renderWithProviders(
       <BoardCardContent slug="p" issue={{ ...issue(0), unread: true }} />,
     );
     const title = await view.findByText("issue 1");
-    expect(view.getByTitle("new activity since you last viewed")).toBeTruthy();
-    expect(title.className).toContain("pr-4");
+    const dot = view.getByTitle("new activity since you last viewed");
+    expect(title.contains(dot)).toBe(false);
+    // Not floated over the card's corner any more (T-935).
+    expect(dot.closest(".absolute")).toBeNull();
+    expect(title.className).not.toMatch(/\bpr-\d/);
   });
 
   it("stays quiet when the card is read", async () => {
     const view = renderWithProviders(
       <BoardCardContent slug="p" issue={issue(0)} />,
     );
-    const title = await view.findByText("issue 1");
+    await view.findByText("issue 1");
     expect(view.queryByTitle("new activity since you last viewed")).toBeNull();
-    expect(title.className).not.toContain("pr-4");
   });
 
-  it("shows the comment-count badge and widens the title clearance", async () => {
+  it("shows the comment-count badge, capped", async () => {
     const view = renderWithProviders(
       <BoardCardContent
         slug="p"
         issue={{ ...issue(0), unread: true, unread_comments: 127 }}
       />,
     );
-    const title = await view.findByText("issue 1");
+    await view.findByText("issue 1");
     const badge = view.getByTitle("127 new comments since you last viewed");
     expect(badge.textContent).toBe("99+");
-    expect(title.className).toContain("pr-8");
+    expect(badge.getAttribute("data-slot")).toBe("badge");
   });
 
-  it("clears the corner marker in place from the mark-read button (T-81)", async () => {
+  it("clears the marker in place from the mark-read button (T-81)", async () => {
     const spy = vi.spyOn(api, "markIssueRead").mockResolvedValue(undefined);
     const view = renderWithProviders(
       <BoardCardContent
@@ -283,22 +325,19 @@ describe("BoardCardContent ref placement (T-153, T-157)", () => {
     expect(title.contains(ref)).toBe(false);
     expect(ref.className).toContain("mt-0.5");
     expect(precedes(title, ref)).toBe(true);
-    // A bare card is its title and that line — no meta row is spun up to
-    // hold the ref, and none spends its margin.
-    expect(container.querySelector("[data-card-meta]")).toBeNull();
+    expect(container.querySelector("[data-card-meta]")?.contains(ref)).toBe(
+      false,
+    );
   });
 
-  it("keeps that line above the signals and the meta row", async () => {
+  it("keeps that line above the meta row", async () => {
     const { container, title, ref } = await renderCard("own_line", 2, {
       labels: [BUG],
     });
-    const signals = container.querySelector("[data-card-signals]");
     const meta = container.querySelector("[data-card-meta]");
-    expect(signals).not.toBeNull();
     expect(meta).not.toBeNull();
     expect(precedes(title, ref)).toBe(true);
-    expect(precedes(ref, signals as Element)).toBe(true);
-    expect(precedes(signals as Element, meta as Element)).toBe(true);
+    expect(precedes(ref, meta as Element)).toBe(true);
   });
 
   it("carries the ref inside the title link when set to before", async () => {
@@ -315,29 +354,13 @@ describe("BoardCardContent ref placement (T-153, T-157)", () => {
     );
   });
 
-  it("leads the meta row with the ref, ahead of the labels (T-915)", async () => {
+  it("puts the ref right after the dot, ahead of the labels (T-915, T-935)", async () => {
     const { container, view, ref } = await renderCard("after", 2, {
       labels: [BUG],
     });
     const meta = container.querySelector("[data-card-meta]") as Element;
-    expect(meta.firstElementChild?.contains(ref)).toBe(true);
+    expect(meta.children[1]).toBe(ref);
     expect(precedes(ref, view.getByText("bug"))).toBe(true);
-  });
-
-  it("drops the emptied meta row rather than leaving its margin behind", async () => {
-    const { container } = await renderCard("before");
-    expect(container.querySelector("[data-card-meta]")).toBeNull();
-  });
-
-  it("drops the meta row when the card's only extras are signals (T-915)", async () => {
-    const { container } = await renderCard("before", 2);
-    expect(container.querySelector("[data-card-signals]")).not.toBeNull();
-    expect(container.querySelector("[data-card-meta]")).toBeNull();
-  });
-
-  it("keeps the meta row for a card that still has a label", async () => {
-    const { container } = await renderCard("before", 0, { labels: [BUG] });
-    expect(container.querySelector("[data-card-meta]")).not.toBeNull();
   });
 
   it("reads its own surface's key, not the list's (T-157)", async () => {
@@ -348,13 +371,14 @@ describe("BoardCardContent ref placement (T-153, T-157)", () => {
           <IssueRow slug="p" issue={issue(0)} />
         </ul>
       </>,
-      client("own_line", "after"),
+      client("own_line", "before"),
     );
     const view = within(container);
     await view.findAllByText("issue 1");
     const [card, row] = view.getAllByText("T-1");
-    expect(card.className).toContain("mt-0.5");
-    expect(row.className).toContain("shrink-0");
+    expect(card?.className).toContain("mt-0.5");
+    // The list's before: inside its title link.
+    expect(row?.closest("a")).not.toBeNull();
   });
 });
 

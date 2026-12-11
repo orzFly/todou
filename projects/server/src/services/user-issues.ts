@@ -35,7 +35,7 @@ import { decodeListCursor, encodeListCursor } from "./cursor.ts";
 import { bundleIssues, listCursorBounds, toIssue } from "./issues.ts";
 import { loadIssueMutes, loadMutedProjects } from "./mutes.ts";
 import { toProjectBrief } from "./projects.ts";
-import { unreadIssueState } from "./reads.ts";
+import { unblockedIssues, unreadIssueState } from "./reads.ts";
 import { microIso } from "./timeline.ts";
 import { live } from "./trash.ts";
 
@@ -274,6 +274,13 @@ export async function listUserIssues(
             mutes,
             new Map(rows.map((r) => [r.id, r.projectId])),
           );
+          const unblocked = await unblockedIssues(
+            db,
+            groupProjectIds,
+            viewer.id,
+            bundles,
+            unread,
+          );
           const items: [string, UserIssueItem][] = [];
           for (const bundle of bundles) {
             const project = projectById.get(bundle.row.projectId);
@@ -287,6 +294,7 @@ export async function listUserIssues(
                 ...listItem,
                 unread: unread.has(bundle.row.id),
                 unread_comments: counts.get(bundle.row.id) ?? 0,
+                unblocked: unblocked.has(bundle.row.id),
                 muted: silenced.get(bundle.row.id) ?? null,
                 project: toProjectBrief(project),
               },

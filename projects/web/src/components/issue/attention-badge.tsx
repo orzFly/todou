@@ -5,6 +5,7 @@ import {
   AtSignIcon,
   BookOpenTextIcon,
   CirclePauseIcon,
+  CirclePlayIcon,
   HandIcon,
   MessageCircleQuestionIcon,
 } from "lucide-react";
@@ -14,10 +15,11 @@ import { holds } from "@/lib/blocks.ts";
 import { UNANSWERED_QUESTIONS_HASH } from "@/lib/question-landing.ts";
 
 /*
- * The badges issue rows, board cards and inbox rows wear after the title, all
- * orz's Badge so the row reads them as one family (T-910). Warning is
+ * The badges issue rows, board cards and inbox rows wear beside the title,
+ * all orz's Badge so the row reads them as one family (T-910). Warning is
  * "somebody is waiting on you": a question, a spec review, each a link to
- * where the reader answers it.
+ * where the reader answers it, and a mention and a card just unblocked
+ * (T-935).
  *
  * Keep the label at icon + one token, and put the detail in `title`. The inbox
  * used to spell its reasons out ("spec v1 awaiting review", "question
@@ -164,18 +166,44 @@ export function SpecReviewBadge({
 }
 
 /**
- * The @-mention marker (T-373). The accent, not warning: the warning family is
- * somebody waiting on you (a question, a review); a mention is news about
- * you, and its colour sits with the unread markers that say the same thing.
+ * The @-mention marker (T-373). Warning since T-935: somebody named you and is
+ * waiting to hear back, the same call as a question. The accent it used to
+ * wear sat apart from the unread count once that took the Inbox button's
+ * primary.
  */
 export function MentionBadge({ className }: { className?: string }) {
   return (
     <Badge
-      variant="marker"
+      intent="warning"
       className={className}
       title="someone @-mentioned you here"
     >
       <AtSignIcon />
+    </Badge>
+  );
+}
+
+/**
+ * Every blocker of this card has cleared and one of the clearings is unread
+ * (T-935): the work may start, so warning, like a question — it is your turn.
+ * The play icon is `BlockedBadge`'s pause released.
+ *
+ * No text and no name of its own: it is drawn inside the mark-read button,
+ * which names it. A muted card's (T-372) is secondary, as its count is.
+ */
+export function UnblockedBadge({
+  muted = false,
+  className,
+}: {
+  muted?: boolean;
+  className?: string;
+}) {
+  return (
+    <Badge
+      {...(muted ? { variant: "secondary" as const } : { intent: "warning" })}
+      className={className}
+    >
+      <CirclePlayIcon aria-hidden="true" />
     </Badge>
   );
 }

@@ -70,4 +70,46 @@ describe("StatusMenu's trigger (T-798)", () => {
     expect(screen.queryByRole("button")).toBeNull();
     expect(container.textContent).toBe("Todo");
   });
+
+  it("drops the dot from the trigger alone with dot={false} (T-935)", async () => {
+    const painted = (root: ParentNode) =>
+      [...root.querySelectorAll<HTMLElement>("span")].filter(
+        (span) => span.style.backgroundColor !== "",
+      ).length;
+    render(
+      <StatusMenu
+        status={statuses[1] as Status}
+        statuses={statuses}
+        onStatus={vi.fn()}
+        dot={false}
+      />,
+    );
+    const trigger = screen.getByRole("button");
+    expect(trigger.textContent).toBe("In Progress");
+    expect(painted(trigger)).toBe(0);
+
+    fireEvent.pointerDown(trigger, { button: 0, pointerType: "mouse" });
+    await waitFor(() =>
+      expect(screen.getAllByRole("menuitemradio")).toHaveLength(2),
+    );
+    for (const item of screen.getAllByRole("menuitemradio")) {
+      expect(painted(item)).toBe(1);
+    }
+  });
+
+  it("drops the dot from the bare status too", () => {
+    const { container } = render(
+      <StatusMenu
+        status={statuses[0] as Status}
+        statuses={statuses}
+        dot={false}
+      />,
+    );
+    expect(container.textContent).toBe("Todo");
+    expect(
+      [...container.querySelectorAll<HTMLElement>("span")].filter(
+        (span) => span.style.backgroundColor !== "",
+      ),
+    ).toHaveLength(0);
+  });
 });

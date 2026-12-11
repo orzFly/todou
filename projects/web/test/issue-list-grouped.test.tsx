@@ -71,6 +71,7 @@ function item(id: number, title: string, status: Status): IssueListItem {
     deleted_by: null,
     unread: false,
     unread_comments: 0,
+    unblocked: false,
     muted: null,
     blocked_by: [],
     blocks: [],
@@ -302,7 +303,7 @@ describe("GroupedIssueList · a group still loading (T-762)", () => {
     vi.unstubAllGlobals();
   });
 
-  it("draws one list row in the real rows' shape, spanning the group's grid", async () => {
+  it("draws one list row in the real rows' two bands (T-935)", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL) => {
@@ -332,7 +333,11 @@ describe("GroupedIssueList · a group still loading (T-762)", () => {
     await view.findByText("todo one");
     const rows = view.getAllByTestId("issue-list-row-skeleton");
     expect(rows).toHaveLength(1);
-    expect(rows[0]?.className).toContain("col-span-full");
+    const [title, byline] = [...(rows[0]?.children ?? [])];
+    expect(title?.className).toContain("h-6");
+    expect(byline?.className).toContain("mt-1");
+    // The byline opens with the dot's 16px cell, as a real row's does.
+    expect(byline?.firstElementChild?.className).toContain("size-4");
     expect(rows[0]?.closest("ul")?.textContent).toBe("");
   });
 });

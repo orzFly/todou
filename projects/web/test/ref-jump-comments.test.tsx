@@ -77,6 +77,7 @@ const issue = (number = 12, title = "Confirmed parent"): IssueListItem => ({
   deleted_by: null,
   unread: false,
   unread_comments: 0,
+  unblocked: false,
   muted: null,
   blocked_by: [],
   blocks: [],

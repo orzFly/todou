@@ -262,8 +262,8 @@ function ToolbarSkeleton({
  * The list shape without its toolbar — what the list page shows while a
  * filter change re-reads the groups and the toolbar itself stays put. Shared
  * with `list` rather than copied so the two cannot drift apart. A group
- * header and a two-line row are as tall as the real ones (38px and 71px,
- * measured 2026-11-28), so the first rows land where these stood.
+ * header and a row are as tall as the real ones, so the first rows land where
+ * these stood.
  */
 export function IssueListBodySkeleton() {
   return (
@@ -289,10 +289,44 @@ export function IssueListBodySkeleton() {
 }
 
 /**
- * One two-line row of the list, as tall as the real one: what the body
- * skeleton draws under each group header, and what a single group shows
- * while its own page of rows is on the way. Inside the real group's grid it
- * is given `ISSUE_LIST_ROW` to span it, as the real rows are.
+ * An issue row's two bands as bars (T-935): the title's line, then the
+ * byline's, opening with the status dot's cell and the ref. Each band is as
+ * tall as the real one, so a row of these stands as tall as a row.
+ *
+ * Two sizes, as the lists have them: a list page's rows, in the page's
+ * reading size with a status menu on the byline, and `dense` for the user
+ * page's cards and a calendar day, in a card's UI size with the status's name
+ * alone.
+ */
+export function IssueRowBars({
+  width,
+  dense = false,
+}: {
+  width: string;
+  dense?: boolean;
+}) {
+  return (
+    <>
+      <Skeleton className={cn(dense ? "h-5" : "h-6", width)} />
+      <div
+        className={cn(
+          "mt-1 flex items-center gap-2",
+          dense ? "h-5" : "h-control-xs",
+        )}
+      >
+        <span className="inline-grid size-4 place-items-center">
+          <Skeleton className="size-2 rounded-full" />
+        </span>
+        <Skeleton className="h-4 w-12" />
+      </div>
+    </>
+  );
+}
+
+/**
+ * One row of the list, as tall as the real one: what the body skeleton draws
+ * under each group header, and what a single group shows while its own page
+ * of rows is on the way.
  */
 export function IssueListRowSkeleton({
   width = "w-3/5",
@@ -306,16 +340,9 @@ export function IssueListRowSkeleton({
       <li
         aria-hidden
         data-testid="issue-list-row-skeleton"
-        className={cn(
-          "grid grid-cols-[27px_1fr] items-center gap-x-2 border-b px-3.5 py-2.5 last:border-0",
-          className,
-        )}
+        className={cn("border-b px-3.5 py-2.5 last:border-0", className)}
       >
-        <Skeleton className="size-3 justify-self-center rounded-full" />
-        <div className="space-y-2.5">
-          <Skeleton className={cn("h-6", width)} />
-          <Skeleton className="h-4 w-1/3" />
-        </div>
+        <IssueRowBars width={width} />
       </li>
     </Waits>
   );
@@ -821,12 +848,8 @@ export function IssueRowsSkeleton() {
     <Waits>
       <div aria-hidden data-testid="issue-rows-skeleton">
         {ISSUE_ROWS.map((row) => (
-          <div
-            key={row.id}
-            className="flex h-11 items-center gap-2 border-b px-3.5 last:border-0"
-          >
-            <Skeleton className={cn("h-4", row.width)} />
-            <Skeleton className="ml-auto h-4 w-24 max-sm:hidden" />
+          <div key={row.id} className="border-b px-3.5 py-2.5 last:border-0">
+            <IssueRowBars width={row.width} dense />
           </div>
         ))}
       </div>
@@ -1091,12 +1114,8 @@ export function InboxSkeleton({ page = false }: { page?: boolean }) {
           </GroupHeader>
           <ul>
             {INBOX_ROWS.map((row) => (
-              <li
-                key={row.id}
-                className="grid grid-cols-[27px_1fr] items-center gap-x-2 border-b px-3.5 py-2.5 last:border-0"
-              >
-                <Skeleton className="size-3 justify-self-center rounded-full" />
-                <Skeleton className={cn("h-5", row.width)} />
+              <li key={row.id} className="border-b px-3.5 py-2.5 last:border-0">
+                <IssueRowBars width={row.width} />
               </li>
             ))}
           </ul>
@@ -1167,14 +1186,17 @@ function TrashSkeleton() {
         </TitleRowSkeleton>
         <Card className={ISSUE_ROWS_CARD}>
           <ul>
+            {/* A row's two bands (T-935), the byline as tall as Restore. */}
             {TRASH_ROWS.map((row) => (
-              <li
-                key={row.id}
-                className="flex items-center gap-2 border-b px-3.5 py-2.5 last:border-0"
-              >
-                <Skeleton className="h-4 w-10" />
-                <Skeleton className={cn("h-5", row.width)} />
-                <Skeleton className="ml-auto h-6 w-16" />
+              <li key={row.id} className="border-b px-3.5 py-2.5 last:border-0">
+                <Skeleton className={cn("h-6", row.width)} />
+                <div className="mt-1 flex h-control-sm items-center gap-2">
+                  <span className="inline-grid size-4 place-items-center">
+                    <Skeleton className="size-2 rounded-full" />
+                  </span>
+                  <Skeleton className="h-4 w-12" />
+                  <Skeleton className="ml-auto h-control-sm w-16" />
+                </div>
               </li>
             ))}
           </ul>

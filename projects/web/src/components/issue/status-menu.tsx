@@ -22,19 +22,24 @@ import { StatusPill } from "@/components/issue/status-pill.tsx";
  *
  * The statuses are one radio group: the menu marks the current one with its
  * own check, and every row is as tall as any other menu's (T-745).
+ *
+ * `dot` reaches the trigger's pill only: an issue row already opens with the
+ * status's dot (T-935). The options keep theirs.
  */
 export function StatusMenu({
   status,
   statuses,
   onStatus,
   trigger,
+  dot = true,
 }: {
   status: Status;
   statuses: readonly Status[];
   onStatus?: (status: Status) => void;
   trigger?: ReactElement;
+  dot?: boolean;
 }) {
-  if (!onStatus) return <StatusPill status={status} />;
+  if (!onStatus) return <StatusPill status={status} dot={dot} />;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -42,7 +47,7 @@ export function StatusMenu({
           // font-normal: the button's own weight would draw this status
           // bolder than every other StatusPill.
           <Button variant="ghost" size="xs" className="font-normal">
-            <StatusPill status={status} />
+            <StatusPill status={status} dot={dot} />
           </Button>
         )}
       </DropdownMenuTrigger>

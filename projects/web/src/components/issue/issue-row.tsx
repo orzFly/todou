@@ -1,5 +1,4 @@
 import { cn } from "@orz/ui";
-import { Checkbox } from "@orz/ui/components/checkbox";
 import { formatTimestamp, Timestamp } from "@orz/ui/components/timestamp";
 import { Link } from "@tanstack/react-router";
 import {
@@ -11,7 +10,7 @@ import {
   type Watcher,
 } from "@todou/shared";
 import { EyeIcon, TagIcon, UserPlusIcon } from "lucide-react";
-import type { ComponentProps, ReactNode } from "react";
+import { type ComponentProps, type ReactNode, useState } from "react";
 import { useRefPlacement } from "@/api/prefs.ts";
 import { useRefPrefix } from "@/api/references.ts";
 import { AssigneePicker } from "@/components/issue/assignee-picker.tsx";
@@ -26,88 +25,13 @@ import { LabelChips } from "@/components/issue/label-chip.tsx";
 import { LabelPicker } from "@/components/issue/label-picker.tsx";
 import { MarkReadButton } from "@/components/issue/mark-read-button.tsx";
 import { StatusMenu } from "@/components/issue/status-menu.tsx";
-import { StatusPill } from "@/components/issue/status-pill.tsx";
-import { IssueRef } from "@/components/shared/issue-ref.tsx";
+import { StatusDot, StatusPill } from "@/components/issue/status-pill.tsx";
+import { ISSUE_REF_WIDTH, IssueRef } from "@/components/shared/issue-ref.tsx";
 import { IssueTitle, untitledLine } from "@/components/shared/issue-title.tsx";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
 import { UserChip } from "@/components/shared/user-chip.tsx";
 import { groupWatchers } from "@/components/shared/watcher-stack.tsx";
-
-/**
- * The columns of a list of `IssueRow`s — read marker, ref, everything else —
- * carried by the `<ul>` so that the ref column is sized by the longest ref in
- * the whole list. A per-row slot cannot do that: inside the 44px one this
- * replaces, `CH-113` wrapped onto two lines and `REFRACT-` overflowed onto
- * the title (T-155). Rows opt into the columns with `grid-cols-subgrid`.
- *
- * The list also owns the rows' horizontal padding, because a subgrid's own
- * padding is subtracted from its first and last track — 14px of padding on
- * the row itself would leave the 27px marker column 13px wide. Rows take that
- * padding back through `ISSUE_LIST_ROW`.
- *
- * The flexible track is `minmax(0,1fr)`, not `1fr`: `1fr` means
- * `minmax(auto, 1fr)`, and that `auto` floor is the widest min-content in the
- * track. One unbreakable label chip is enough to push the track past the
- * container, and since nothing above the list clips, the whole page scrolls
- * sideways (T-306). The floor also decides whether the title's own `truncate`
- * ever fires: in an over-wide track it has room to spare and never ellipsises.
- */
-const ISSUE_LIST_GRID =
-  "grid grid-cols-[27px_max-content_minmax(0,1fr)] gap-x-2 px-3.5";
-
-/**
- * The same list with the ref trailing its title instead (T-153): no ref
- * column at all. Emptying the track is not the same thing — a collapsed
- * max-content track still leaves its two gaps behind, doubling the space
- * between the marker and the title.
- */
-const ISSUE_LIST_GRID_TRAILING_REF =
-  "grid grid-cols-[27px_minmax(0,1fr)] gap-x-2 px-3.5";
-
-/**
- * The same two layouts without the read marker's track. A list that only
- * reports has no read state to offer, and leaving the 27px column empty would
- * indent every title past a control that is not there.
- */
-const ISSUE_LIST_GRID_NO_MARKER =
-  "grid grid-cols-[max-content_minmax(0,1fr)] gap-x-2 px-3.5";
-const ISSUE_LIST_GRID_NO_MARKER_TRAILING_REF =
-  "grid grid-cols-[minmax(0,1fr)] gap-x-2 px-3.5";
-
-/**
- * The column layout a list of `IssueRow`s must wear, per the viewer's
- * preference. `readMarker: false` must match the rows' own prop: the track
- * and the control are one decision, made once by the list. Selecting takes
- * no track; the row's box hangs on the list's border (T-732).
- */
-export function useIssueListGrid({
-  readMarker = true,
-}: {
-  readMarker?: boolean;
-} = {}): string {
-  const leads = useRefPlacement("list") === "before";
-  if (!readMarker) {
-    return leads
-      ? ISSUE_LIST_GRID_NO_MARKER
-      : ISSUE_LIST_GRID_NO_MARKER_TRAILING_REF;
-  }
-  return leads ? ISSUE_LIST_GRID : ISSUE_LIST_GRID_TRAILING_REF;
-}
-
-/**
- * Every `<li>` of such a list, row or not: one full-width cell, bleeding back
- * over the list's padding so borders and hover still reach its edges.
- */
-export const ISSUE_LIST_ROW = "col-span-full -mx-3.5";
-
-/**
- * Put on what holds a list of one-line rows (the inbox's project groups) to
- * have each row's `trailing` take a line of its own under the title once
- * the holder is narrower than 480px, the title keeping the first line to
- * itself (T-797). Rows outside such a holder are untouched.
- */
-export const ISSUE_ROWS_WRAP = "@container/issue-rows";
 
 /**
  * The card a list page's group of rows stands in (T-883): the rows run edge to
@@ -116,20 +40,6 @@ export const ISSUE_ROWS_WRAP = "@container/issue-rows";
  */
 export const ISSUE_ROWS_CARD = "gap-0 py-0 text-base";
 
-/**
- * One issue row, worn by the project list and the cross-project inbox alike
- * (T-118). The identity line — read marker, ref, title link, attention
- * badges — is the same on both pages; only what hangs off it differs, so the
- * differences are slots rather than a variant flag:
- *
- * - `trailing` closes the identity line (inbox: avatars, status menu and
- *   last activity).
- * - `meta` is a second line indented under the title (list: the status menu,
- *   labels and assignees). Omitted → the row stays one line tall.
- *
- * `slug` comes per row, not from a page-level context: the inbox mixes
- * projects, and every link, ref prefix and mark-read call is project-scoped.
- */
 /**
  * What a row cannot do without. Everything behind an affordance is optional,
  * so a list that switches those affordances off can hand over the three facts
@@ -141,6 +51,7 @@ export type IssueRowIssue = Pick<IssueListItem, "id" | "number" | "title"> &
       IssueListItem,
       | "unread"
       | "unread_comments"
+      | "unblocked"
       | "muted"
       | "body_preview"
       | "open_questions"
@@ -151,14 +62,36 @@ export type IssueRowIssue = Pick<IssueListItem, "id" | "number" | "title"> &
     >
   >;
 
+/**
+ * One issue row, worn by every list of cards (T-118, T-935): the project
+ * list, the trash, the inbox, a user's page and a day of their calendar. Two
+ * bands and no column to the left of them, so every row starts its title at
+ * the same edge whatever it carries:
+ *
+ * - The title, up to two lines, and closing its first line the cluster: what
+ *   waits on the reader (a question, a spec review, a mention) and the unread
+ *   marker. Nothing there when nothing waits.
+ * - The byline: the status's dot, the ref, the block badges, then `byline`,
+ *   whose right-hand group the caller pushes to the far edge with `ml-auto`
+ *   so it wraps as one onto a line of its own.
+ *
+ * The dot is the row's checkbox where the list can select (T-732): the box
+ * replaces it while the pointer is on the row, the box has the focus, the
+ * row is checked, or anything in the list is.
+ *
+ * `slug` comes per row, not from a page-level context: the inbox mixes
+ * projects, and every link, ref prefix and mark-read call is project-scoped.
+ * The ref takes the list's width from `--issue-ref-width`, which the `<ul>`
+ * sets (`useRefColumnWidth`), so what follows it lines up down the list.
+ */
 export function IssueRow({
   slug,
   issue,
+  status,
   specAwaitingReview = issue.spec_review_status === "unreviewed",
   mentionsYou = false,
   unblocked = false,
-  trailing,
-  meta,
+  byline,
   readMarker = true,
   badges = true,
   blocked = true,
@@ -168,6 +101,8 @@ export function IssueRow({
 }: {
   slug: string;
   issue: IssueRowIssue;
+  /** The dot that opens the byline. Absent, the byline opens with the ref. */
+  status?: Pick<Status, "name" | "color">;
   /**
    * Whether a spec is waiting on the viewer. The inbox overrides the default
    * with the server's caller-aware flag, which also excludes versions the
@@ -176,11 +111,14 @@ export function IssueRow({
   specAwaitingReview?: boolean;
   /** The viewer was @-mentioned on this card (T-373). */
   mentionsYou?: boolean;
-  /** Inbox only: the server's flag that a blocker was cleared (T-604). */
+  /**
+   * Every blocker cleared and one clearing unread (T-935), for a row whose
+   * `issue` does not carry the server's own `unblocked`.
+   */
   unblocked?: boolean;
-  trailing?: ReactNode;
-  meta?: ReactNode;
-  /** The ● column. Off for a list with no read state; pair with the grid's own flag. */
+  /** What follows the block badges on the second band. */
+  byline?: ReactNode;
+  /** The unread marker. Off for a list with no read state. */
   readMarker?: boolean;
   /** Open questions, spec review and mention badges. */
   badges?: boolean;
@@ -193,11 +131,15 @@ export function IssueRow({
    */
   returnAnchor?: boolean;
   /**
-   * The row's checkbox (T-707). The list wraps its rows in `group/select`
-   * with `data-selecting` so every box shows once any is checked (T-732).
+   * The row's checkbox (T-707), in the status dot's cell. `selecting` is the
+   * list having anything checked, which shows every row's box (T-732).
    * `extend` is a shift-click.
    */
-  select?: { checked: boolean; onToggle: (extend: boolean) => void };
+  select?: {
+    checked: boolean;
+    onToggle: (extend: boolean) => void;
+    selecting: boolean;
+  };
   /**
    * This card is the one open beside the list (T-904): the home page's inbox
    * row whose card fills the column to its right.
@@ -208,6 +150,8 @@ export function IssueRow({
   const refLeads = useRefPlacement("list") === "before";
   const ref = formatRef(refPrefix, issue.number);
   const returnState = useReturnLinkState();
+  const [hovered, setHovered] = useState(false);
+  const selectId = `issue-select-${issue.id}`;
   return (
     <li
       // The anchor a returning reader is put back on (T-407). The database id
@@ -216,140 +160,112 @@ export function IssueRow({
       data-return-id={returnAnchor ? String(issue.id) : undefined}
       data-sweep-key={select ? issue.number : undefined}
       data-current={current ? "" : undefined}
-      // Once `trailing` wraps under the title, centring would put the marker
-      // and the ref beside the middle of the whole stack, so they hang from
-      // its top instead. Not by baseline: the ref's text is smaller than the
-      // title's, and on a shared baseline it sat 2px lower than the one-line
-      // row puts it (T-929).
+      // A finger on the row is no hover: touch gets no box (T-732).
+      onPointerEnter={
+        select ? (e) => setHovered(e.pointerType !== "touch") : undefined
+      }
+      onPointerLeave={select ? () => setHovered(false) : undefined}
       className={cn(
-        ISSUE_LIST_ROW,
-        "group/row relative grid grid-cols-subgrid items-center border-b @max-[30rem]/issue-rows:items-start px-3.5 py-2.5 transition-colors last:border-0 hover:bg-muted/50",
+        "group/row relative border-b px-3.5 py-2.5 transition-colors last:border-0 hover:bg-muted/50",
         select?.checked && "bg-primary/10 hover:bg-primary/10",
         // The open item's look, as a table wears its current row.
         current && "bg-accent text-accent-foreground state-cue hover:bg-accent",
       )}
     >
-      {select && (
-        // Hung on the list's left border, centred on it, so an idle list keeps
-        // no column for a box nobody is using (T-732). The row bleeds to the
-        // list's padding edge, so the 1px border is at x -1..0 and the box at
-        // -8.5..7.5. The label is the hit area, from the box's outer edge to
-        // the end of the row's padding, at full row height. Nothing above the
-        // list clips (T-306), and the 11.5px it reaches out with its focus
-        // ring fits inside the page's 16px gutter.
-        <label
-          htmlFor={`issue-select-${issue.id}`}
-          data-sweep-start=""
-          className="absolute inset-y-0 -left-3 flex w-[26px] cursor-pointer items-center pl-[3.5px] touch:hidden"
-        >
-          <Checkbox
-            id={`issue-select-${issue.id}`}
-            aria-label={`select ${ref}`}
-            checked={select.checked}
-            // onClick rather than onCheckedChange: only the click carries
-            // shiftKey, and it fires for Space as well.
-            onClick={(e) => select.onToggle(e.shiftKey)}
-            className="bg-background opacity-0 group-hover/row:opacity-100 group-data-[selecting]/select:opacity-100 data-[state=checked]:opacity-100 focus-visible:opacity-100"
-          />
-        </label>
-      )}
-      {/* Centering keeps the ring and the 99+ badge on one axis; the width of
-          the slot is the grid's first column (the CLI's ● column). */}
-      {readMarker && (
-        <span className="inline-flex justify-center">
-          <MarkReadButton
-            slug={slug}
-            number={issue.number}
-            unread={issue.unread ?? false}
-            unreadComments={issue.unread_comments ?? 0}
-            muted={issue.muted ?? null}
-            unblocked={unblocked}
-          />
-        </span>
-      )}
-      {refLeads && (
-        /* The old fixed width survives as a floor, so a project whose refs fit
-           within it keeps the spacing it had. Hanging from the top, the ref
-           takes the title's 24px line (`text-base`, which every holder of
-           `ISSUE_ROWS_WRAP` sets) so its text is centred on that line, where
-           the one-line row's `items-center` puts it. */
-        <IssueRef
-          slug={slug}
-          number={issue.number}
-          className="min-w-11 max-sm:min-w-0 @max-[30rem]/issue-rows:leading-6"
-        />
-      )}
-      <div className="flex min-w-0 items-center gap-2 @max-[30rem]/issue-rows:flex-wrap @max-[30rem]/issue-rows:gap-y-1">
+      <div className="flex items-start gap-2">
         <Link
           to="/projects/$slug/issues/$number"
           params={{ slug, number: String(issue.number) }}
           state={returnState}
           aria-current={current ? "page" : undefined}
           className={cn(
-            "min-w-0 truncate font-medium hover:underline @max-[30rem]/issue-rows:basis-full",
+            "line-clamp-2 min-w-0 flex-1 font-medium wrap-anywhere hover:underline",
             untitledLine(issue),
           )}
         >
+          {refLeads && (
+            <>
+              <IssueRef
+                slug={slug}
+                number={issue.number}
+                className={cn(ISSUE_REF_WIDTH, "inline-block font-normal")}
+              />{" "}
+            </>
+          )}
           <IssueTitle item={issue} />
         </Link>
+        {/* As tall as the title's line, whatever text size the list sets,
+            so the cluster centres on that line and a row with one is no
+            taller than a row without. Empty, it is not drawn at all, so the
+            title runs to the row's edge instead of stopping a gap short of
+            nothing. */}
+        <span className="flex h-lh shrink-0 items-center gap-1 empty:hidden">
+          {badges && (issue.open_questions ?? 0) > 0 && (
+            <QuestionBadge
+              slug={slug}
+              issueNumber={issue.number}
+              count={issue.open_questions ?? 0}
+            />
+          )}
+          {badges && specAwaitingReview && (
+            <SpecReviewBadge
+              slug={slug}
+              issueNumber={issue.number}
+              version={issue.spec_version ?? null}
+            />
+          )}
+          {badges && mentionsYou && <MentionBadge />}
+          {readMarker && (
+            <MarkReadButton
+              slug={slug}
+              number={issue.number}
+              unread={issue.unread ?? false}
+              unreadComments={issue.unread_comments ?? 0}
+              muted={issue.muted ?? null}
+              unblocked={issue.unblocked ?? unblocked}
+            />
+          )}
+        </span>
+      </div>
+      <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 empty:hidden">
+        {status &&
+          (select ? (
+            // The label is the hit area: 24px square around the 16px cell,
+            // reaching 4px to each side, short of the ref 8px along.
+            <label
+              htmlFor={selectId}
+              data-sweep-start=""
+              className="-m-1 flex cursor-pointer p-1 touch:pointer-events-none"
+            >
+              <StatusDot
+                status={status}
+                select={{
+                  id: selectId,
+                  checked: select.checked,
+                  revealed: hovered || select.selecting,
+                  label: `select ${ref}`,
+                  onClick: (e) => select.onToggle(e.shiftKey),
+                }}
+              />
+            </label>
+          ) : (
+            <StatusDot status={status} />
+          ))}
         {!refLeads && (
-          /* Trailing, the ref loses its own column, so it defends its width
-             here instead: a long title truncates, the ref never does. */
-          <IssueRef slug={slug} number={issue.number} className="shrink-0" />
-        )}
-        {/* Reasons hug the title, exactly as on a board card; only `trailing`
-            is pushed to the far edge, so a badge never ends up inside a group
-            the phone hides (T-116). */}
-        {badges && (issue.open_questions ?? 0) > 0 && (
-          <QuestionBadge
+          <IssueRef
             slug={slug}
-            issueNumber={issue.number}
-            count={issue.open_questions ?? 0}
-            className="shrink-0"
+            number={issue.number}
+            className={ISSUE_REF_WIDTH}
           />
         )}
-        {badges && specAwaitingReview && (
-          <SpecReviewBadge
-            slug={slug}
-            issueNumber={issue.number}
-            version={issue.spec_version ?? null}
-            className="shrink-0"
-          />
-        )}
-        {badges && mentionsYou && <MentionBadge className="shrink-0" />}
         {blocked && (
           <>
-            <BlockedBadge
-              slug={slug}
-              blockedBy={issue.blocked_by ?? []}
-              className="shrink-0"
-            />
-            <BlocksBadge
-              slug={slug}
-              blocks={issue.blocks ?? []}
-              className="shrink-0"
-            />
+            <BlockedBadge slug={slug} blockedBy={issue.blocked_by ?? []} />
+            <BlocksBadge slug={slug} blocks={issue.blocks ?? []} />
           </>
         )}
-        {trailing}
+        {byline}
       </div>
-      {meta && (
-        <div
-          className={cn(
-            "mt-1 flex flex-wrap items-center gap-1.5",
-            // One track earlier when the marker's column is not there.
-            readMarker
-              ? refLeads
-                ? "col-start-3"
-                : "col-start-2"
-              : refLeads
-                ? "col-start-2"
-                : "col-start-1",
-          )}
-        >
-          {meta}
-        </div>
-      )}
     </li>
   );
 }
@@ -364,7 +280,8 @@ export function IssueRow({
  * things would read as the rows themselves changing shape when a day is
  * picked.
  *
- * The status pill survives the phone; the project is hidden there instead of
+ * The status is its name alone: the row's byline opens with its dot (T-935).
+ * It survives the phone; the project is hidden there instead of
  * shrunk, because what is left of a name at phone width is a letter and a
  * half. The time goes with it: beside the pill it left a day's titles about
  * seven letters at 390px (T-864), and without it a day's rows on a phone are
@@ -398,7 +315,7 @@ export function IssueRowProjectTrailing({
 }) {
   return (
     <span className="ml-auto flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
-      <StatusPill status={status} />
+      <StatusPill status={status} dot={false} />
       <span className="flex max-w-40 items-center gap-2 max-sm:hidden">
         <ProjectIcon
           project={project}
@@ -438,9 +355,10 @@ const WIDEST_TIMES = ["2000-01-01T10:58:00Z", "2000-01-01T22:58:00Z"];
 const UTC = { timeZone: "UTC" };
 
 /**
- * The editable second line: status menu, labels, assignees. Split from the
- * row so pages that only report pay for none of the mutation machinery; the
- * inbox takes just the status menu and the avatars, on its one line (T-561).
+ * The project list's byline: labels, then at the far edge the assignees and
+ * the status menu, its name without the dot the byline opens with (T-935).
+ * Split from the row so pages that only report pay for none of the mutation
+ * machinery; the inbox takes just the avatars and the status menu (T-561).
  */
 export function IssueRowMeta({
   issue,
@@ -469,14 +387,6 @@ export function IssueRowMeta({
   const hasAvatars = issue.assignees.length > 0 || (watchers?.length ?? 0) > 0;
   return (
     <>
-      <StatusMenu
-        status={issue.status}
-        statuses={statuses}
-        onStatus={onStatus}
-      />
-      {/* The one thing on this line that can give ground: the status pill's
-          width comes from the project's status list, the tag icon is 14px,
-          and the title sits on the line above with its own truncate. */}
       <LabelChips labels={issue.labels} />
       <LabelPicker
         allLabels={allLabels}
@@ -490,10 +400,10 @@ export function IssueRowMeta({
           />
         }
       />
-      {/* The icon leads the avatars: the group is pushed to the right edge,
-          so anything after the last avatar moves every avatar left (T-536).
-          `ml-auto` rather than a spacer keeps the group on that edge when it
-          wraps to its own line on a phone, as on a board card. */}
+      {/* The icon leads the avatars (T-536), and the status closes the row,
+          as the inbox's does. `ml-auto` rather than a spacer keeps the group
+          on the right edge when it wraps to its own line, as on a board
+          card. */}
       <span className="ml-auto flex items-center gap-1">
         {onToggleAssignee && (
           <AssigneePicker
@@ -510,6 +420,12 @@ export function IssueRowMeta({
           />
         )}
         <AssigneesAndWatchers issue={issue} watchers={watchers} />
+        <StatusMenu
+          status={issue.status}
+          statuses={statuses}
+          onStatus={onStatus}
+          dot={false}
+        />
       </span>
     </>
   );

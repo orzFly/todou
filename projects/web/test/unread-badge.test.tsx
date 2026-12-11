@@ -36,4 +36,30 @@ describe("UnreadBadge", () => {
     );
     expect(badge?.getAttribute("aria-hidden")).toBe("true");
   });
+
+  it("comes back into it when named, carrying the caller's title and role (T-935)", () => {
+    const badge = render(
+      <UnreadBadge
+        count={3}
+        role="img"
+        aria-label="3 new comments"
+        title="3 new comments"
+      />,
+    ).container.querySelector("span");
+    expect(badge?.hasAttribute("aria-hidden")).toBe(false);
+    expect(badge?.getAttribute("role")).toBe("img");
+    expect(badge?.getAttribute("aria-label")).toBe("3 new comments");
+    expect(badge?.getAttribute("title")).toBe("3 new comments");
+  });
+
+  it("is secondary when muted, primary otherwise (T-935)", () => {
+    const muted = render(
+      <UnreadBadge count={3} muted />,
+    ).container.querySelector("span");
+    expect(muted?.getAttribute("data-variant")).toBe("secondary");
+    const plain = render(<UnreadBadge count={3} />).container.querySelector(
+      "span",
+    );
+    expect(plain?.getAttribute("data-variant")).not.toBe("secondary");
+  });
 });

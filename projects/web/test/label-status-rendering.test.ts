@@ -140,11 +140,15 @@ function prefixSplits(file: string, source: string): Hit[] {
 const ALLOWED_PROPS: Record<string, string[]> = {
   LabelChip: ["label"],
   LabelChips: ["labels"],
-  StatusPill: ["status"],
+  // `dot` splits the pill rather than restyling it: an issue row opens its
+  // byline with `StatusDot` and names the status without one (T-935).
+  StatusPill: ["status", "dot"],
   // The dot's cell doubles as a board column's or list group's select-all
   // box (T-732, T-768). `as` and `id` make the name its section's heading,
   // an element and its address with no look of their own (T-797).
   StatusHeading: ["status", "select", "as", "id"],
+  // The same cell for one row's box (T-935).
+  StatusDot: ["status", "select"],
 };
 
 function extraProps(file: string, source: string): Hit[] {
@@ -292,14 +296,16 @@ describe("labels and statuses are drawn only by their components (T-715)", () =>
   it("gives the owner components no styling props", () => {
     const owners = all.filter(({ file }) => OWNERS.has(file));
     expect(owners.flatMap((s) => extraProps(s.file, s.source))).toEqual([]);
-    // The five entry points, so a sixth is a decision rather than a drift.
-    // The fifth, a board column's colour, was T-915's.
+    // The six entry points, so a seventh is a decision rather than a drift.
+    // The fifth, a board column's colour, was T-915's; the sixth, a row's
+    // dot, T-935's.
     const exported = owners.flatMap((s) =>
       [...s.source.matchAll(/export function (\w+)/g)].map((m) => m[1]),
     );
     expect(exported.sort()).toEqual([
       "LabelChip",
       "LabelChips",
+      "StatusDot",
       "StatusHeading",
       "StatusPill",
       "statusColumnColor",

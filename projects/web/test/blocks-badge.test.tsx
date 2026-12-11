@@ -71,6 +71,7 @@ const item = (number: number, title: string): IssueListItem => ({
   deleted_by: null,
   unread: false,
   unread_comments: 0,
+  unblocked: false,
   muted: null,
   blocked_by: [],
   blocks: [],
@@ -267,7 +268,7 @@ describe("blocks badge (T-886)", () => {
   });
 
   it.each(["before", "own_line", "after"] as const)(
-    "W5 board keeps the signals row for a lone blocks badge with %s placement",
+    "W5 board keeps a lone blocks badge on the meta row with %s placement",
     async (placement) => {
       const { client } = setup(placement);
       const view = renderWithProviders(
@@ -278,10 +279,10 @@ describe("blocks badge (T-886)", () => {
         client,
       );
       await view.findByText("Blocker");
-      // The badge's row moved from the meta row to its own (T-915).
-      const signals = view.container.querySelector("[data-card-signals]");
-      expect(signals).not.toBeNull();
-      expect(signals?.querySelector(BLOCKS)?.textContent).toBe("1");
+      // Back on the meta row, after the dot and the ref (T-935).
+      const meta = view.container.querySelector("[data-card-meta]");
+      expect(meta).not.toBeNull();
+      expect(meta?.querySelector(BLOCKS)?.textContent).toBe("1");
     },
   );
 

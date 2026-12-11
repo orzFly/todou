@@ -81,12 +81,9 @@ import {
   type FilterBarProps,
 } from "@/components/issue/filter-bar.tsx";
 import {
-  ISSUE_LIST_ROW,
   ISSUE_ROWS_CARD,
-  ISSUE_ROWS_WRAP,
   IssueRow,
   IssueRowMeta,
-  useIssueListGrid,
 } from "@/components/issue/issue-row.tsx";
 import {
   useCanCreateLabels,
@@ -100,6 +97,10 @@ import {
 } from "@/components/page-skeleton.tsx";
 import { GroupCount } from "@/components/shared/group-count.tsx";
 import { GroupHeader } from "@/components/shared/group-header.tsx";
+import {
+  refWidthStyle,
+  useRefColumnWidth,
+} from "@/components/shared/issue-ref.tsx";
 import {
   useCancelReturnRestore,
   useRegisterReturnArea,
@@ -497,8 +498,9 @@ export function TrashView({
   const [restoring, setRestoring] = useState<ReadonlySet<number>>(
     () => new Set(),
   );
-  // No read state to offer in here (T-797): the marker's column goes too.
-  const grid = useIssueListGrid({ readMarker: false });
+  const refWidth = useRefColumnWidth(
+    (issues.data?.items ?? []).map((issue) => ({ slug, number: issue.number })),
+  );
   const rootRef = useRef<HTMLDivElement>(null);
 
   // Declared rather than left out, so that the trash having no Load more is a
@@ -575,17 +577,17 @@ export function TrashView({
           Squeaky clean 🧺
         </EmptyState>
       ) : (
-        // On a phone the date and Restore take a second line, as the inbox's
-        // do, rather than leaving the title a word or two.
-        <Card className={cn(ISSUE_ROWS_CARD, ISSUE_ROWS_WRAP)}>
-          <ul className={grid}>
+        <Card className={ISSUE_ROWS_CARD}>
+          <ul style={refWidthStyle(refWidth)}>
             {issues.data.items.map((issue) => (
               <IssueRow
                 key={issue.id}
                 slug={slug}
                 issue={issue}
+                status={issue.status}
+                // No read state to offer in here (T-797).
                 readMarker={false}
-                trailing={
+                byline={
                   <span className="ml-auto flex shrink-0 items-center gap-2">
                     {issue.deleted_at && (
                       <span className="text-xs whitespace-nowrap text-muted-foreground">
@@ -976,7 +978,9 @@ function IssueGroup({
   const selectable = useReportShown(`status:${status.id}`, shown);
   const selection = useContext(SelectionContext);
   const numbers = useMemo(() => shown.map((issue) => issue.number), [shown]);
-  const grid = useIssueListGrid();
+  const refWidth = useRefColumnWidth(
+    numbers.map((number) => ({ slug, number })),
+  );
   const lastCursor =
     paged.pages.length === 0
       ? (group.data?.next_cursor ?? null)
@@ -1061,21 +1065,19 @@ function IssueGroup({
   return (
     <section aria-labelledby={headingId}>
       {/* A card on the page's ground (orz's Surfaces, T-883). Not clipped:
-          the rows' boxes hang over its left edge (T-732). */}
+          the pinned header reaches a pixel past it. */}
       <Card className={cn(ISSUE_ROWS_CARD, "overflow-visible")}>
         {/* Outside the header's rounded top corners sit two transparent notches;
           rows passing behind a pinned header show their own border and
           background through them. The square-cornered shell carries the pin so
           those notches always fall back to the page colour, the same backdrop
           the gaps between groups have (T-167). */}
-        {/* It reaches 12px left of the card too, over the boxes that hang
-          off the rows' left edge, which would otherwise show beside a pinned
-          header as the rows scroll under it. A pixel further on three sides,
-          so the header's own edge lies on the card's: pinned, the card's edge
-          has scrolled away with its top and the header has to draw its own. */}
+        {/* A pixel past the card on three sides, so the header's own edge
+          lies on the card's: pinned, the card's edge has scrolled away with
+          its top and the header has to draw its own. */}
         <div
           data-header-follow=""
-          className="sticky z-20 -mt-px -mr-px -ml-[13px] bg-ground pl-3"
+          className="sticky z-20 -mx-px -mt-px bg-ground"
           style={{
             top: "calc(var(--group-sticky-top, 56px) + var(--vv-top, 0px) - var(--header-hide, 0px))",
           }}
@@ -1103,12 +1105,10 @@ function IssueGroup({
             <GroupCount count={total} />
           </GroupHeader>
         </div>
-        <ul className={grid}>
-          {group.isPending && (
-            <IssueListRowSkeleton className={ISSUE_LIST_ROW} />
-          )}
+        <ul style={refWidthStyle(refWidth)}>
+          {group.isPending && <IssueListRowSkeleton />}
           {group.isError && (
-            <li className={cn(ISSUE_LIST_ROW, "p-3")}>
+            <li className="p-3">
               <LoadFailure
                 message="Couldn't load this group."
                 detail={group.error.message}
@@ -1118,12 +1118,7 @@ function IssueGroup({
             </li>
           )}
           {narrowing && shown.length === 0 && (
-            <li
-              className={cn(
-                ISSUE_LIST_ROW,
-                "p-3 text-sm text-muted-foreground",
-              )}
-            >
+            <li className="p-3 text-sm text-muted-foreground">
               {SEARCHING_ROW}
             </li>
           )}
@@ -1138,12 +1133,7 @@ function IssueGroup({
             the query for the previous search word, and the count beside it is
             counting that word's matches. Both come back with the answer. */}
           {!narrowing && lastCursor && remaining > 0 && (
-            <li
-              className={cn(
-                ISSUE_LIST_ROW,
-                "flex items-center justify-center gap-2 p-2",
-              )}
-            >
+            <li className="flex items-center justify-center gap-2 p-2">
               <LoadMoreFooter
                 pending={paged.pending}
                 error={paged.error}
@@ -1218,7 +1208,9 @@ export function IssueList({
     [narrowing, items, typed],
   );
   const selectable = useReportShown("flat", shown);
-  const grid = useIssueListGrid();
+  const refWidth = useRefColumnWidth(
+    shown.map((issue) => ({ slug, number: issue.number })),
+  );
   // A null next_cursor on the newest loaded page means the end was reached;
   // `??` would resurrect page 1's cursor there and Load More would re-append
   // page 2 forever.
@@ -1279,17 +1271,10 @@ export function IssueList({
 
   return (
     <div className="space-y-3">
-      {/* Not clipped, as a status group's card is not: the rows' boxes hang
-          over its left edge (T-732). */}
-      <Card className={cn(ISSUE_ROWS_CARD, "overflow-visible")}>
-        <ul className={grid}>
+      <Card className={ISSUE_ROWS_CARD}>
+        <ul style={refWidthStyle(refWidth)}>
           {narrowing && shown.length === 0 && (
-            <li
-              className={cn(
-                ISSUE_LIST_ROW,
-                "p-3 text-sm text-muted-foreground",
-              )}
-            >
+            <li className="p-3 text-sm text-muted-foreground">
               {SEARCHING_ROW}
             </li>
           )}
@@ -1394,6 +1379,8 @@ export function ProjectIssueRows({
       selectionRef.current?.toggle(issue.number, { extend }),
     [],
   );
+  // Anything checked shows every row's box (T-732), across every group.
+  const selecting = (selection?.selected.length ?? 0) > 0;
   return items.map((issue) => (
     <ProjectIssueRow
       key={issue.id}
@@ -1408,6 +1395,7 @@ export function ProjectIssueRows({
       onCreateLabel={onCreateLabel}
       onToggleAssignee={canTriage ? onToggleAssignee : undefined}
       selected={selection?.isSelected(issue.number) ?? false}
+      selecting={selecting}
       onSelect={selection ? onSelect : undefined}
     />
   ));
@@ -1432,6 +1420,7 @@ const ProjectIssueRow = memo(function ProjectIssueRow({
   onToggleAssignee,
   watchers,
   selected,
+  selecting,
   onSelect,
 }: {
   slug: string;
@@ -1445,6 +1434,8 @@ const ProjectIssueRow = memo(function ProjectIssueRow({
   onCreateLabel?: (name: string) => Promise<Label>;
   onToggleAssignee?: (issue: IssueListItem, userId: number) => void;
   selected: boolean;
+  /** Anything in the list is checked. */
+  selecting: boolean;
   /** Absent where the list offers no selection; the row has no checkbox. */
   onSelect?: (issue: IssueListItem, extend: boolean) => void;
 }) {
@@ -1452,13 +1443,15 @@ const ProjectIssueRow = memo(function ProjectIssueRow({
     <IssueRow
       slug={slug}
       issue={issue}
+      status={issue.status}
       select={
         onSelect && {
           checked: selected,
           onToggle: (extend) => onSelect(issue, extend),
+          selecting,
         }
       }
-      meta={
+      byline={
         <IssueRowMeta
           issue={issue}
           statuses={statuses}

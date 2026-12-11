@@ -1,5 +1,6 @@
 import { SelectSlot } from "@orz/ui/components/checkbox";
 import type { Status } from "@todou/shared";
+import type { MouseEvent } from "react";
 
 /**
  * The only drawing of a status (T-715), in menus and completions as much as
@@ -14,21 +15,76 @@ import type { Status } from "@todou/shared";
  *
  * The prop is only the face of a status so that timeline events, whose
  * payloads are name-and-id snapshots, can render one too.
+ *
+ * `dot={false}` is the pill split in two, not a second look: an issue row
+ * opens its byline with the dot (`StatusDot`) and names the status at the far
+ * end, so the name there goes without it (T-935).
  */
 export function StatusPill({
   status,
+  dot = true,
 }: {
   status: Pick<Status, "name" | "color">;
+  dot?: boolean;
 }) {
   return (
     <span className="inline-flex shrink-0 items-center gap-1.5 align-middle text-ui-sm whitespace-nowrap">
-      <span
-        className="size-2 rounded-full"
-        style={{ backgroundColor: status.color }}
-        aria-hidden
-      />
+      {dot && <Dot status={status} />}
       {status.name}
     </span>
+  );
+}
+
+function Dot({ status }: { status: Pick<Status, "color"> }) {
+  return (
+    <span
+      className="size-2 shrink-0 rounded-full"
+      style={{ backgroundColor: status.color }}
+      aria-hidden
+    />
+  );
+}
+
+/**
+ * The pill's dot alone, in a 16px cell: what opens an issue row's byline and
+ * a board card's meta line (T-935). `select` makes the cell the row's
+ * checkbox, as `StatusHeading`'s does for a group: the dot stands for "not
+ * selected" and gives way to the box while `revealed`, checked or focused.
+ *
+ * `onClick` rather than `onCheckedChange`: only the click carries `shiftKey`,
+ * and it fires for Space as well.
+ */
+export function StatusDot({
+  status,
+  select,
+}: {
+  status: Pick<Status, "name" | "color">;
+  select?: {
+    id: string;
+    checked: boolean;
+    revealed: boolean;
+    label: string;
+    onClick: (event: MouseEvent<HTMLButtonElement>) => void;
+  };
+}) {
+  if (!select) {
+    return (
+      <span className="inline-grid size-4 shrink-0 place-items-center">
+        <Dot status={status} />
+      </span>
+    );
+  }
+  return (
+    <SelectSlot
+      id={select.id}
+      icon={<Dot status={status} />}
+      revealed={select.revealed}
+      aria-label={select.label}
+      checked={select.checked}
+      onClick={select.onClick}
+      // Touch gets no selection here, so no invisible box to tap.
+      className="touch:pointer-events-none"
+    />
   );
 }
 

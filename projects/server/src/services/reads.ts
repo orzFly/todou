@@ -1,4 +1,5 @@
 import {
+  type BlockRef,
   type BulkReadInput,
   type BulkReadUndoInput,
   type IssueReadInput,
@@ -39,6 +40,7 @@ import {
   requireCapability,
   routeInfoOf,
 } from "./access.ts";
+import { freeOfBlockers } from "./blocks.ts";
 import {
   crossRefVisibleCondition,
   type VisibleProjects,
@@ -139,6 +141,84 @@ export function frontierJoin(userId: number, projectId: PgColumn) {
     eq(readFrontiers.projectId, projectId),
     eq(readFrontiers.userId, userId),
   );
+}
+
+/**
+ * The event types the inbox's `inboxKeepCheck` treats as strong (T-377). One
+ * member, and the list is here rather than inline so every caller of the scan
+ * below and the test that pins the inbox's trimming all read the same set.
+ */
+export const STRONG_EVENT_TYPES = ["block_cleared"] as const;
+
+/**
+ * How many unread strong events each of these cards is carrying, on the same
+ * threshold every other scan in this file uses.
+ *
+ * The inbox always runs it, whatever `show_weak_unread` says: its trimming
+ * rests on every surviving reason being discoverable by one of the other
+ * scans, and this is a reason only the event table knows about.
+ * `ensureFrontiers` must have run for these projects, as for every scan
+ * joined to the frontier.
+ */
+export async function strongEventCounts(
+  db: Db,
+  projectIds: number[],
+  userId: number,
+  onlyIssues?: number[],
+): Promise<Map<number, number>> {
+  const rows = await db
+    .select({ issueId: issueEvents.issueId, n: sql<number>`count(*)` })
+    .from(issueEvents)
+    .leftJoin(
+      issueReads,
+      and(
+        eq(issueReads.issueId, issueEvents.issueId),
+        eq(issueReads.userId, userId),
+      ),
+    )
+    .leftJoin(readFrontiers, frontierJoin(userId, issueEvents.projectId))
+    .where(
+      and(
+        inArray(issueEvents.projectId, projectIds),
+        inArray(issueEvents.type, [...STRONG_EVENT_TYPES]),
+        ne(issueEvents.actorId, userId),
+        gt(issueEvents.createdAt, readFrontiers.frontierAt),
+        sql`${issueEvents.createdAt} > coalesce(${issueReads.lastSeenAt}, ${readFrontiers.frontierAt})`,
+        onlyIssues === undefined
+          ? undefined
+          : inArray(issueEvents.issueId, onlyIssues),
+      ),
+    )
+    .groupBy(issueEvents.issueId);
+  return new Map(rows.map((r) => [r.issueId, Number(r.n)]));
+}
+
+/**
+ * Which of these bundled cards are "unblocked" for this reader (T-935): free
+ * of every blocker (`freeOfBlockers`) and carrying an unread strong event —
+ * the inbox's rule, asked by the lists that draw the same badge.
+ *
+ * The bundles already hold the edges, so only a card that is unread and free
+ * costs anything: a page without one issues no query at all. `unread` is
+ * `unreadIssueState`'s set, whose call has already ensured the frontiers the
+ * event scan joins to.
+ */
+export async function unblockedIssues(
+  db: Db,
+  projectIds: number[],
+  userId: number,
+  bundles: readonly {
+    row: { id: number };
+    blocks: { blocked_by: readonly BlockRef[] };
+  }[],
+  unread: ReadonlySet<number>,
+): Promise<Set<number>> {
+  const candidates = bundles
+    .filter((b) => unread.has(b.row.id) && freeOfBlockers(b.blocks.blocked_by))
+    .map((b) => b.row.id);
+  if (candidates.length === 0) return new Set();
+  const counts = await strongEventCounts(db, projectIds, userId, candidates);
+  return new Set([...counts].filter(([, n]) => n > 0).map(([id]) => id));
 }
 
 /**

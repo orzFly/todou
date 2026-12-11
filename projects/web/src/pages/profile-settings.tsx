@@ -231,7 +231,7 @@ function SettingsGroup({
 
 /**
  * The weak-unread toggle (T-97). Server-side preference: the same value
- * drives the hollow-ring markers here and the weak-unread filter inside
+ * drives the dot markers here and the weak-unread filter inside
  * GET /me/inbox, so every browser agrees.
  */
 function UnreadIndicatorsSection() {
@@ -244,7 +244,7 @@ function UnreadIndicatorsSection() {
       <ToggleRow
         id="weak-unread-toggle"
         label="Weak unread hints"
-        info="Show a hollow ring on issues whose only news is events — no new comments — and list them in the Inbox."
+        info="Show a dot on issues whose only news is events — no new comments — and list them in the Inbox."
         checked={showWeak}
         disabled={prefs.isPending}
         onChange={(checked) => patch.mutate({ show_weak_unread: checked })}

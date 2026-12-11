@@ -1,4 +1,3 @@
-import { cn } from "@orz/ui";
 import { Card } from "@orz/ui/components/card";
 import { EmptyState } from "@orz/ui/components/empty-state";
 import { LoadFailure } from "@orz/ui/components/load-failure";
@@ -11,16 +10,20 @@ import { useRef } from "react";
 import {
   IssueRow,
   IssueRowProjectTrailing,
-  useIssueListGrid,
 } from "@/components/issue/issue-row.tsx";
+import { IssueRowBars } from "@/components/page-skeleton.tsx";
 import { GroupCount } from "@/components/shared/group-count.tsx";
 import { GroupHeader } from "@/components/shared/group-header.tsx";
+import {
+  refWidthStyle,
+  useRefColumnWidth,
+} from "@/components/shared/issue-ref.tsx";
 import { activityDateLabel } from "@/lib/activity-calendar-search.ts";
 
 /**
  * Placeholder rows for a day whose cards are still on the wire. Heights, not
  * guesses at a row's content: the header is the real one's band around a bar
- * of its line height, and `h-11` is what the real row measures, so the group
+ * of its line height, and each row is a real row's two bands, so the group
  * the reader is about to read does not move once it arrives. Widths vary
  * because a column of identical bars reads as a rendered table rather than as
  * something still loading.
@@ -64,11 +67,12 @@ export function ActivityCardList({
   onLoadMore,
   onRetry,
 }: ActivityCardListProps) {
-  // The same columns as the cards this list is swapped in for on the user
-  // page, marker track included. The DTO carries no read state, so that track
-  // stays empty here — which is exactly what an already-read card looks like
-  // in the other list, and is why picking a day does not shift every title.
-  const grid = useIssueListGrid();
+  const refWidth = useRefColumnWidth(
+    (selection?.items ?? []).map((card) => ({
+      slug: card.project.slug,
+      number: card.number,
+    })),
+  );
   // This list reports its own request failures above the group, so the shared
   // footer is only ever asked for the button half.
   const focusRequested = useRef(false);
@@ -115,10 +119,9 @@ export function ActivityCardList({
             {SKELETON_ROWS.map((row) => (
               <div
                 key={row.id}
-                className="flex h-11 items-center gap-2 border-b px-3.5 last:border-0"
+                className="border-b px-3.5 py-2.5 last:border-0"
               >
-                <Skeleton className={cn("h-4", row.width)} />
-                <Skeleton className="ml-auto h-4 w-24 max-sm:hidden" />
+                <IssueRowBars width={row.width} dense />
               </div>
             ))}
           </Card>
@@ -145,7 +148,7 @@ export function ActivityCardList({
             )
           ) : (
             <TimestampProvider timeZone={timezone}>
-              <ul className={grid}>
+              <ul style={refWidthStyle(refWidth)}>
                 {selection.items.map((card) => (
                   // The shared row, with every affordance it cannot back switched
                   // off: this list reports what happened on a day, and has no
@@ -159,10 +162,11 @@ export function ActivityCardList({
                       title: card.title,
                       body_preview: card.body_preview,
                     }}
+                    status={card.status}
                     badges={false}
                     blocked={false}
                     returnAnchor={false}
-                    trailing={
+                    byline={
                       <IssueRowProjectTrailing
                         status={card.status}
                         project={{

@@ -116,6 +116,7 @@ const ISSUE: IssueListItem = {
   spec_unresolved_comments: 0,
   unread: true,
   unread_comments: 1,
+  unblocked: false,
   muted: null,
   deleted_at: null,
   deleted_by: null,

@@ -1518,4 +1518,233 @@ describe("cross-project inbox T-97", () => {
       },
     );
   });
+
+  describe("unblocked waits for the last blocker to clear (T-935)", () => {
+    // Its own project, so the cards below follow no other test around. The
+    // owner blocks, ships and reopens; bob is the reader being judged.
+    const PU = "inbox-unblock";
+    let project: ProjectRow;
+    let ownerLogin: string;
+
+    async function blockBy(number: number, blocker: number): Promise<void> {
+      const res = await t.app.request(
+        `/api/projects/${PU}/issues/${number}/blocked-by`,
+        {
+          method: "POST",
+          headers: headers(),
+          body: JSON.stringify({ ref: `#${blocker}` }),
+        },
+      );
+      expect(res.status).toBe(200);
+      await settle();
+    }
+
+    /** As the owner, which lands the block events on bob's side. */
+    async function moveTo(number: number, category: Category): Promise<void> {
+      await setStatus(PU, number, category);
+      await settle();
+    }
+
+    async function readAsBob(number: number): Promise<void> {
+      await settle();
+      const res = await t.app.request(
+        `/api/projects/${PU}/issues/${number}/read`,
+        {
+          method: "PUT",
+          headers: { "content-type": "application/json", ...bob.headers },
+          body: "{}",
+        },
+      );
+      expect(res.status).toBe(204);
+      await settle();
+    }
+
+    async function setWeakUnread(on: boolean): Promise<void> {
+      const res = await t.app.request("/api/me/prefs", {
+        method: "PATCH",
+        headers: { "content-type": "application/json", ...bob.headers },
+        body: JSON.stringify({ show_weak_unread: on }),
+      });
+      expect(res.status).toBe(200);
+    }
+
+    type Listed = {
+      number: number;
+      unblocked: boolean;
+      project?: { slug: string };
+    };
+    const pageOf = async (url: string): Promise<Listed[]> => {
+      const res = await t.app.request(url, { headers: bob.headers });
+      expect(res.status).toBe(200);
+      return (await json(res)).items;
+    };
+    const flagIn = (rows: Listed[], number: number): boolean | undefined =>
+      rows.find((r) => r.number === number && (r.project?.slug ?? PU) === PU)
+        ?.unblocked;
+
+    /**
+     * Every path's `unblocked` for this card, as bob sees it now. The inbox
+     * and the single-card refresh answer `undefined` when the card holds no
+     * row there; the list, the board column and the user page always hold it.
+     */
+    async function views(number: number) {
+      const card = await json(
+        await t.app.request(`/api/projects/${PU}/issues/${number}`, {
+          headers: bob.headers,
+        }),
+      );
+      const single = await inboxRowState(
+        t.ctx.router.system(),
+        await t.ctx.router.forProject(routeInfoOf(project)),
+        project,
+        bob.user,
+        number,
+        await readPrefs(t.ctx.router.system(), bob.user.id),
+        await visibleProjects(t.ctx, bob.user),
+      );
+      return {
+        inbox: flagIn(await pageOf("/api/me/inbox"), number),
+        single: single?.unblocked,
+        list: flagIn(
+          await pageOf(`/api/projects/${PU}/issues?limit=100`),
+          number,
+        ),
+        board: flagIn(
+          await pageOf(
+            `/api/projects/${PU}/issues?limit=100&status=${card.status.id}`,
+          ),
+          number,
+        ),
+        user: flagIn(
+          await pageOf(`/api/users/${ownerLogin}/issues?limit=100`),
+          number,
+        ),
+      };
+    }
+
+    const everywhere = (unblocked: boolean) => ({
+      inbox: unblocked,
+      single: unblocked,
+      list: unblocked,
+      board: unblocked,
+      user: unblocked,
+    });
+    /** No inbox row, and the lists that still hold the card say false. */
+    const nowhere = {
+      inbox: undefined,
+      single: undefined,
+      list: false,
+      board: false,
+      user: false,
+    };
+
+    /** A card held by two blockers, read by bob, so only block news is left. */
+    async function heldByTwo(title: string) {
+      const card = await createIssue(PU, title);
+      const first = await createIssue(PU, `${title}: first blocker`);
+      const second = await createIssue(PU, `${title}: second blocker`);
+      await blockBy(card, first);
+      await blockBy(card, second);
+      await readAsBob(card);
+      return { card, first, second };
+    }
+
+    beforeAll(async () => {
+      const created = await t.app.request("/api/projects", {
+        method: "POST",
+        headers: headers(),
+        body: JSON.stringify({ slug: PU, name: "Inbox Unblock" }),
+      });
+      expect(created.status).toBe(201);
+      const member = await t.app.request(
+        `/api/projects/${PU}/members/${bob.user.id}`,
+        {
+          method: "PUT",
+          headers: headers(),
+          body: JSON.stringify({ role: "writer" }),
+        },
+      );
+      expect(member.status).toBe(204);
+      ownerLogin = (
+        await json(await t.app.request("/api/me", { headers: { cookie } }))
+      ).login;
+      // Bob's frontier, minted before any card below exists.
+      await items("", bob.headers);
+      await settle();
+      const row = (await accessibleProjectRows(t.ctx, bob.user)).find(
+        (r) => r.slug === PU,
+      );
+      if (!row) throw new Error(`bob cannot read ${PU}`);
+      project = row;
+    });
+
+    it("with weak unread off, keeps the card out until the second blocker clears", async () => {
+      await setWeakUnread(false);
+      try {
+        const { card, first, second } = await heldByTwo("off: two blockers");
+        expect(await views(card)).toEqual(nowhere);
+
+        await moveTo(first, "closed");
+        expect(await views(card)).toEqual(nowhere);
+
+        await moveTo(second, "closed");
+        expect(await views(card)).toEqual(everywhere(true));
+      } finally {
+        await setWeakUnread(true);
+      }
+    });
+
+    it("with weak unread on, keeps a half-cleared card as weak news, not unblocked", async () => {
+      const { card, first } = await heldByTwo("on: two blockers");
+      await moveTo(first, "closed");
+      expect(await views(card)).toEqual(everywhere(false));
+      expect(rowOf(await items("", bob.headers), PU, card)).toMatchObject({
+        unread: true,
+        unread_comments: 0,
+      });
+    });
+
+    it("goes false once the card is read", async () => {
+      const { card, first, second } = await heldByTwo("read: two blockers");
+      await moveTo(first, "closed");
+      await moveTo(second, "closed");
+      expect(await views(card)).toEqual(everywhere(true));
+      await readAsBob(card);
+      expect(await views(card)).toEqual(nowhere);
+    });
+
+    it("goes false when a cleared blocker re-blocks", async () => {
+      const { card, first, second } = await heldByTwo("reblock: two blockers");
+      await moveTo(first, "closed");
+      await moveTo(second, "closed");
+      expect(await views(card)).toEqual(everywhere(true));
+      await moveTo(second, "open");
+      // Still in the inbox on the weak news, never as unblocked.
+      expect(await views(card)).toEqual(everywhere(false));
+    });
+
+    it("keeps a muted card out of the inbox even when every blocker clears", async () => {
+      const { card, first, second } = await heldByTwo("muted: two blockers");
+      const muted = await t.app.request(
+        `/api/projects/${PU}/issues/${card}/mute`,
+        {
+          method: "PUT",
+          headers: { "content-type": "application/json", ...bob.headers },
+          body: JSON.stringify({ mode: "forever" }),
+        },
+      );
+      expect(muted.status).toBe(204);
+      await moveTo(first, "closed");
+      await moveTo(second, "closed");
+      const seen = await views(card);
+      expect(seen.inbox).toBeUndefined();
+      expect(seen.single).toBeUndefined();
+    });
+
+    it("says false on every path for a card nothing ever blocked", async () => {
+      const card = await createIssue(PU, "never blocked");
+      // Unread by bob: the card itself is his first unread comment (T-151).
+      expect(await views(card)).toEqual(everywhere(false));
+    });
+  });
 });

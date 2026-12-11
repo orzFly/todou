@@ -113,6 +113,16 @@ export const Issue = z.object({
    */
   unread_comments: z.number().int().nonnegative().default(0),
   /**
+   * Per-viewer: every blocked-by edge on this card has stopped holding — none
+   * has a null `cleared_at` with `blocked_closed` false — and at least one
+   * `block_cleared` by someone else is newer than the viewer's last-seen
+   * position (T-935). A card still held by another blocker reports false
+   * even when one of its blockers cleared. Computed only for list responses
+   * (project list, board columns, a user's page); every other path returns
+   * the default false. Defaults on parse so clients tolerate older servers.
+   */
+  unblocked: z.boolean().default(false),
+  /**
    * 此刻这张卡对该读者是否被静音，以及静音从哪来（T-372）。
    * `until_activity` 的卡一旦有了别人在 mute 之后的新动静就报 null，读完
    * 也不会回到静音——这次 snooze 已经结束（T-573）。与 `unread` 一样只有

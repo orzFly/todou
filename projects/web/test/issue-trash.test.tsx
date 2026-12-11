@@ -88,6 +88,7 @@ const item = (
   deleted_by: null,
   unread: false,
   unread_comments: 0,
+  unblocked: false,
   muted: null,
   blocked_by: [],
   blocks: [],
@@ -467,11 +468,33 @@ describe("the trash page (T-797)", () => {
     expect(view.getByRole("heading", { level: 1, name: "Trash" })).toBeTruthy();
     expect(view.queryByText(/numbers are never reused/)).toBeNull();
     expect(view.queryByRole("button", { name: /read/i })).toBeNull();
-    // No 27px track left empty for a marker that is not there.
-    expect(view.container.querySelector("ul")?.className).not.toContain("27px");
     const back = view.getByRole("link", { name: "Back to issues" });
     expect(back.getAttribute("aria-current")).toBeNull();
     expect(back.getAttribute("data-status")).toBeNull();
+  });
+
+  it("closes the byline with the date and Restore, the refs one width (T-935)", async () => {
+    trashServer([item(5, "five", deleted), item(123, "many", deleted)]);
+    const view = renderWithProviders(
+      <TrashView slug="todou" search={{ deleted: true }} />,
+      withProjects(testQueryClient()),
+    );
+    const row = (await view.findByText("five")).closest("li") as HTMLElement;
+    const byline = row.lastElementChild as HTMLElement;
+    // The status dot opens it, then the ref, then the far-edge group.
+    expect(byline.firstElementChild?.querySelector("span[style]")).not.toBe(
+      null,
+    );
+    const group = byline.lastElementChild as HTMLElement;
+    expect(group.classList).toContain("ml-auto");
+    expect(group.textContent).toMatch(/^deleted .+Restore$/);
+    await waitFor(() =>
+      expect(
+        view.container
+          .querySelector("ul")
+          ?.style.getPropertyValue("--issue-ref-width"),
+      ).toBe("4ch"),
+    );
   });
 
   it("disables only the row being restored", async () => {

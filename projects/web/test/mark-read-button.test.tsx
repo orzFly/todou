@@ -43,7 +43,7 @@ describe("MarkReadButton (T-81)", () => {
     ).toBeTruthy();
   });
 
-  it("wraps the ring for event-only activity", async () => {
+  it("wraps the dot for event-only activity", async () => {
     const view = renderButton(true);
     expect(
       await view.findByRole("button", {
@@ -112,7 +112,7 @@ describe("MarkReadButton (T-81)", () => {
     ).toBeTruthy();
   });
 
-  it("keeps the ring for a cleared blocker when the preference is off (T-604)", async () => {
+  it("keeps the unblocked badge when the preference is off (T-604, T-935)", async () => {
     const client = testQueryClient();
     client.setQueryData(["me-prefs"], { show_weak_unread: false });
     const view = renderWithProviders(
@@ -126,9 +126,75 @@ describe("MarkReadButton (T-81)", () => {
       client,
     );
     expect(
-      await view.findByRole("button", { name: "new activity — mark as read" }),
+      await view.findByRole("button", { name: "unblocked — mark as read" }),
     ).toBeTruthy();
+    expect(view.queryByRole("button", { name: /new activity/ })).toBeNull();
   });
+
+  it("draws the unblocked badge in place of the dot (T-935)", async () => {
+    const view = renderWithProviders(
+      <MarkReadButton
+        slug="p"
+        number={7}
+        unread
+        unreadComments={0}
+        unblocked
+      />,
+    );
+    const button = await view.findByRole("button", {
+      name: "unblocked — mark as read",
+    });
+    expect(button.getAttribute("title")).toBe("unblocked — mark as read");
+    expect(
+      button.querySelector('[data-slot="badge"]')?.getAttribute("data-intent"),
+    ).toBe("warning");
+    expect(view.getAllByRole("button")).toHaveLength(1);
+  });
+
+  it("draws the unblocked badge, then the count, when both are news (T-935)", async () => {
+    const view = renderWithProviders(
+      <MarkReadButton
+        slug="p"
+        number={7}
+        unread
+        unreadComments={2}
+        unblocked
+      />,
+    );
+    await view.findByRole("button", { name: "unblocked — mark as read" });
+    expect(
+      view.getAllByRole("button").map((b) => b.getAttribute("aria-label")),
+    ).toEqual(["unblocked — mark as read", "2 new comments — mark as read"]);
+  });
+
+  it.each(["unblocked — mark as read", "2 new comments — mark as read"])(
+    "marks read once from %s, and both go and come back together (T-935)",
+    async (name) => {
+      let fail: (error: Error) => void = () => {};
+      const spy = vi.spyOn(api, "markIssueRead").mockReturnValue(
+        new Promise((_resolve, reject) => {
+          fail = reject;
+        }),
+      );
+      const view = renderWithProviders(
+        <MarkReadButton
+          slug="p"
+          number={7}
+          unread
+          unreadComments={2}
+          unblocked
+        />,
+      );
+      fireEvent.click(await view.findByRole("button", { name }));
+      expect(view.queryAllByRole("button")).toHaveLength(0);
+      await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
+      fail(new Error("boom"));
+      await waitFor(() =>
+        expect(view.queryAllByRole("button")).toHaveLength(2),
+      );
+      expect(spy).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("refreshes the inbox badge, which no event ever would (T-112)", async () => {
     // Read positions are eventless: neither SSE nor the /activity poll can
@@ -180,6 +246,36 @@ describe("MarkReadButton (T-81)", () => {
     expect(check.classList).toContain("absolute");
     expect(button.classList).toContain("relative");
   });
+
+  it.each([
+    [0, "unblocked — mark as read"],
+    [2, "2 new comments — mark as read"],
+    [0, "new activity — mark as read"],
+  ])(
+    "keeps every marker in flow while its check shows (T-928, T-935): %s %s",
+    async (comments, name) => {
+      const view = renderWithProviders(
+        <MarkReadButton
+          slug="p"
+          number={7}
+          unread
+          unreadComments={comments}
+          unblocked={name.startsWith("unblocked")}
+        />,
+      );
+      const button = await view.findByRole("button", { name });
+      const marker = button.firstElementChild as HTMLElement;
+      expect(marker.className).not.toMatch(/group-[\w-]+:hidden/);
+      expect(marker.classList).toContain("group-hover:invisible");
+      expect(marker.classList).toContain("group-focus-visible:invisible");
+      const check = button.querySelector(":scope > svg") as SVGElement;
+      expect(check.classList).toContain("absolute");
+      expect(button.classList).toContain("relative");
+      // The same box hovered or not: the swap is paint only.
+      expect(button.classList).toContain("min-w-6");
+      expect(button.classList).toContain("h-6");
+    },
+  );
 });
 
 describe("clearUnread", () => {
@@ -217,25 +313,31 @@ describe("clearUnread", () => {
     deleted_by: null,
     unread: true,
     unread_comments: unreadComments,
+    unblocked: false,
     muted: null,
     blocked_by: [],
     blocks: [],
     moves: [],
   });
 
-  it("clears only the matching row", () => {
+  it("clears only the matching row, unblocked included (T-935)", () => {
     const page: IssueListPage = {
-      items: [item(1, 3), item(2, 5)],
+      items: [
+        { ...item(1, 3), unblocked: true },
+        { ...item(2, 5), unblocked: true },
+      ],
       next_cursor: null,
     };
     const patched = clearUnread(page, 1);
     expect(patched.items[0]).toMatchObject({
       unread: false,
       unread_comments: 0,
+      unblocked: false,
     });
     expect(patched.items[1]).toMatchObject({
       unread: true,
       unread_comments: 5,
+      unblocked: true,
     });
   });
 });

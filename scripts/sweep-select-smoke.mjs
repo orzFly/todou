@@ -103,12 +103,19 @@ async function seed(stack) {
   };
 }
 
-/** Rows of one surface, top to bottom: key, box centre, title centre. */
+/**
+ * Rows of one surface, top to bottom: key, box centre, title centre, and the
+ * centre of the ref when it stands outside the title link. A list row's box
+ * is its status dot's cell, at the head of the byline (T-935).
+ */
 function rows(scope) {
   const root = scope ? document.querySelector(scope) : document;
   return [...(root?.querySelectorAll("[data-sweep-key]") ?? [])].map((row) => {
     const box = row.querySelector('[role="checkbox"]');
     const title = row.querySelector('a[href*="/issues/"], a[href]');
+    const ref = [...row.querySelectorAll(".font-mono")].find(
+      (el) => !el.closest("a"),
+    );
     const centre = (el) => {
       const r = el.getBoundingClientRect();
       return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
@@ -118,11 +125,11 @@ function rows(scope) {
       // Inside the row, clear of every control on it: where a board card is
       // picked up by its body.
       body: { x: rect.right - 12, y: rect.bottom - 6 },
-      titleLeft: title ? title.getBoundingClientRect().left : null,
       key: row.getAttribute("data-sweep-key"),
       checked: box?.getAttribute("aria-checked") === "true",
       box: box ? centre(box) : null,
       title: title ? centre(title) : null,
+      ref: ref ? centre(ref) : null,
       lifted: row.hasAttribute("data-dragging"),
     };
   });
@@ -335,9 +342,9 @@ async function main() {
           check("list:click-still-toggles", r[7].checked, { on: on(r) });
 
           const before = on(r).join();
-          // Left of the link, on the ref: a press on the link itself would
+          // On the ref beside the box: a press on the link itself would
           // start the browser's link drag rather than a text selection.
-          await mouse.press({ x: r[0].titleLeft - 14, y: r[0].title.y });
+          await mouse.press(r[0].ref);
           await mouse.move({ x: r[1].title.x, y: r[1].title.y });
           await mouse.release();
           r = await evaluate(page, rows);

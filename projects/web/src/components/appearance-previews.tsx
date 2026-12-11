@@ -26,16 +26,16 @@ import {
   referenceConfigQuery,
   referenceDirectoryQuery,
 } from "@/api/references.ts";
-import {
-  ISSUE_ROWS_CARD,
-  IssueRow,
-  useIssueListGrid,
-} from "@/components/issue/issue-row.tsx";
+import { ISSUE_ROWS_CARD, IssueRow } from "@/components/issue/issue-row.tsx";
 import {
   StatusHeading,
   statusColumnColor,
 } from "@/components/issue/status-pill.tsx";
 import { IssueLink } from "@/components/shared/issue-link.tsx";
+import {
+  refWidthStyle,
+  useRefColumnWidth,
+} from "@/components/shared/issue-ref.tsx";
 import { MarkdownView } from "@/components/shared/markdown-view.tsx";
 import {
   BOARD_WIDTH_SAMPLE_CLASS,
@@ -84,6 +84,7 @@ function previewIssue(
     deleted_by: null,
     unread: false,
     unread_comments: 0,
+    unblocked: false,
     muted: null,
     blocked_by: [],
     blocks: [],
@@ -184,17 +185,22 @@ function PreviewSandbox({
   );
 }
 
+const LIST_SAMPLE = [SHORT, SIGN_IN];
+
 function ListSample() {
-  const grid = useIssueListGrid({ readMarker: false });
+  const refWidth = useRefColumnWidth(
+    LIST_SAMPLE.map((issue) => ({ slug: SLUG, number: issue.number })),
+  );
   // The list's own card, as a sample shows what it stands for (T-883).
   return (
     <Card className={ISSUE_ROWS_CARD}>
-      <ul className={grid}>
-        {[SHORT, SIGN_IN].map((issue) => (
+      <ul style={refWidthStyle(refWidth)}>
+        {LIST_SAMPLE.map((issue) => (
           <IssueRow
             key={issue.id}
             slug={SLUG}
             issue={issue}
+            status={issue.status}
             readMarker={false}
             badges={false}
             blocked={false}

@@ -246,12 +246,12 @@ describe("preferences split into categories (T-557)", () => {
     expect(await sectionsOf(view, "Inbox")).toEqual(["Unread indicators"]);
     expect(view.getAllByRole("switch")).toHaveLength(1);
     expect(view.queryByRole("radiogroup")).toBeNull();
-    expect(view.queryByText(/hollow ring/)).toBeNull();
+    expect(view.queryByText(/a dot on issues/)).toBeNull();
     fireEvent.click(
       view.getByRole("button", { name: "About weak unread hints" }),
     );
     expect((await screen.findByRole("dialog")).textContent).toBe(
-      "Show a hollow ring on issues whose only news is events — no new comments — and list them in the Inbox.",
+      "Show a dot on issues whose only news is events — no new comments — and list them in the Inbox.",
     );
   });
 });

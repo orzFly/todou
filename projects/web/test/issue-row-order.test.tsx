@@ -1,5 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { within } from "@testing-library/react";
+import { fireEvent, within } from "@testing-library/react";
 import type {
   IssueListItem,
   MePrefs,
@@ -7,13 +7,12 @@ import type {
   RefPlacement,
   Status,
 } from "@todou/shared";
-import { describe, expect, it } from "vitest";
+import type { ComponentProps } from "react";
+import { describe, expect, it, vi } from "vitest";
 import { prefsQuery } from "../src/api/prefs.ts";
 import { referenceConfigQuery } from "../src/api/references.ts";
-import {
-  IssueRow,
-  useIssueListGrid,
-} from "../src/components/issue/issue-row.tsx";
+import { IssueRow } from "../src/components/issue/issue-row.tsx";
+import { ISSUE_REF_WIDTH } from "../src/components/shared/issue-ref.tsx";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
 const SLUG = "p";
@@ -56,6 +55,7 @@ const issue: IssueListItem = {
   deleted_by: null,
   unread: false,
   unread_comments: 0,
+  unblocked: false,
   muted: null,
   blocked_by: [],
   blocks: [],
@@ -88,58 +88,124 @@ function seededClient(placement: RefPlacement): QueryClient {
   return client;
 }
 
-/** True when `b` comes after `a` in document order. */
-const precedes = (a: Element, b: Element) =>
-  (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+type RowProps = Partial<ComponentProps<typeof IssueRow>>;
 
 /**
  * Scoped to this render's own container: the order cases mount both
  * preferences side by side, and body-wide queries would see two rows.
  */
-async function renderRow(placement: RefPlacement) {
+async function renderRow(placement: RefPlacement, props: RowProps = {}) {
   const { container } = renderWithProviders(
     <ul>
-      <IssueRow slug={SLUG} issue={issue} meta={<span>the meta line</span>} />
+      <IssueRow
+        slug={SLUG}
+        issue={issue}
+        status={status}
+        byline={<span>the byline</span>}
+        {...props}
+      />
     </ul>,
     seededClient(placement),
   );
   const view = within(container);
   const title = await view.findByText(TITLE);
-  return { view, title, ref: view.getByText(REF) };
+  const row = title.closest("li") as HTMLElement;
+  const [titleBand, byline] = [...row.children] as HTMLElement[];
+  return {
+    view,
+    row,
+    title,
+    link: title.closest("a") as HTMLElement,
+    titleBand: titleBand as HTMLElement,
+    byline: byline as HTMLElement,
+    ref: view.getByText(REF),
+  };
 }
 
-function GridProbe() {
-  return <div data-testid="grid" className={useIssueListGrid()} />;
-}
+/** The byline's own children, the dot's cell first. */
+const bylineParts = (byline: HTMLElement) => [...byline.children];
 
-const renderGrid = async (placement: RefPlacement) => {
-  const { container } = renderWithProviders(
-    <GridProbe />,
-    seededClient(placement),
-  );
-  return (await within(container).findByTestId("grid")).className;
-};
-
-describe("IssueRow ref placement (T-153, T-157)", () => {
-  it("leads with the ref by default, in its own column", async () => {
-    const { title, ref } = await renderRow("before");
-    expect(precedes(ref, title)).toBe(true);
-    // Its own grid cell, not a passenger of the title's flex box — that is
-    // what lets the list size the column to its longest ref (T-155).
-    expect(ref.parentElement?.tagName).toBe("LI");
+describe("IssueRow's two bands (T-935)", () => {
+  it("puts the title link and the cluster on the first band", async () => {
+    const { titleBand, link } = await renderRow("after", {
+      issue: { ...issue, open_questions: 2, unread: true, unread_comments: 3 },
+    });
+    expect(titleBand.children).toHaveLength(2);
+    expect(titleBand.firstElementChild).toBe(link);
+    const cluster = titleBand.lastElementChild as HTMLElement;
+    expect(
+      within(cluster).getByRole("link", { name: "2 unanswered question(s)" }),
+    ).toBeTruthy();
+    expect(
+      within(cluster).getByRole("button", {
+        name: "3 new comments — mark as read",
+      }),
+    ).toBeTruthy();
   });
 
-  it("trails the title when the list is set to after", async () => {
-    const { title, ref } = await renderRow("after");
-    expect(precedes(title, ref)).toBe(true);
-    expect(ref.parentElement).toBe(title.parentElement);
+  it("runs the byline dot, ref, blocked, blocking, then the caller's part", async () => {
+    const holding = {
+      edge_id: 1,
+      project_id: 1,
+      project: SLUG,
+      number: 5,
+      ref: "T-5",
+      hidden: false,
+      cleared_at: null,
+      blocker_deleted: false,
+      blocked_closed: false,
+    };
+    const { byline, ref, view } = await renderRow("after", {
+      issue: { ...issue, blocked_by: [holding], blocks: [holding] },
+    });
+    const [dot, refPart, blocked, blocks, caller] = bylineParts(byline);
+    expect(dot?.querySelector("span[style]")).not.toBeNull();
+    expect(refPart).toBe(ref);
+    expect(blocked).toBe(
+      view.getByRole("img", { name: "waiting for 1 other issue(s)" }),
+    );
+    expect(blocks).toBe(
+      view.getByRole("img", { name: "blocking 1 other issue(s)" }),
+    );
+    expect(caller?.textContent).toBe("the byline");
   });
 
-  it("keeps the trailing ref off the truncation path", async () => {
-    const { title, ref } = await renderRow("after");
-    expect(title.className).toContain("truncate");
-    expect(ref.className).toContain("shrink-0");
-    expect(ref.className).toContain("whitespace-nowrap");
+  it("clamps the title to two lines instead of truncating it", async () => {
+    const { link } = await renderRow("after");
+    expect(link.classList).toContain("line-clamp-2");
+    expect(link.classList).toContain("wrap-anywhere");
+    expect(link.classList).not.toContain("truncate");
+  });
+
+  it("draws nothing in the cluster for a read row, and no cluster at all", async () => {
+    const { titleBand } = await renderRow("after");
+    const cluster = titleBand.lastElementChild as HTMLElement;
+    expect(cluster.children).toHaveLength(0);
+    expect(cluster.classList).toContain("empty:hidden");
+  });
+
+  it("opens the byline with the ref when no status is given", async () => {
+    const { byline, ref } = await renderRow("after", { status: undefined });
+    expect(byline.firstElementChild).toBe(ref);
+  });
+});
+
+describe("IssueRow ref placement (T-153, T-157, T-935)", () => {
+  it("puts the ref after the dot on the byline when the list is set to after", async () => {
+    const { byline, ref, link } = await renderRow("after");
+    expect(bylineParts(byline)[1]).toBe(ref);
+    expect(link.contains(ref)).toBe(false);
+    expect(ref.classList).toContain(ISSUE_REF_WIDTH);
+  });
+
+  it("puts the ref in the title link, before the title, when set to before", async () => {
+    const { byline, ref, link } = await renderRow("before");
+    expect(link.firstChild).toBe(ref);
+    expect(link.textContent).toBe(`${REF} ${TITLE}`);
+    expect(byline.contains(ref)).toBe(false);
+    expect(ref.classList).toContain(ISSUE_REF_WIDTH);
+    expect(ref.classList).toContain("inline-block");
+    expect(ref.classList).toContain("font-normal");
   });
 
   it("sets the ref in IssueRef's monospace face in both orders (T-797)", async () => {
@@ -148,48 +214,77 @@ describe("IssueRow ref placement (T-153, T-157)", () => {
       expect(ref.className).toContain("font-mono");
       expect(ref.className).toContain("text-ui-sm");
     }
-    // The leading column keeps its floor (T-155).
-    const { ref } = await renderRow("before");
-    expect(ref.className).toContain("min-w-11");
+  });
+});
+
+describe("IssueRow's checkbox in the dot's cell (T-732, T-935)", () => {
+  const select = (over: Partial<NonNullable<RowProps["select"]>> = {}) => ({
+    checked: false,
+    onToggle: vi.fn(),
+    selecting: false,
+    ...over,
+  });
+  const slotOf = (row: HTMLElement) =>
+    row.querySelector('[data-slot="select-slot"]') as HTMLElement | null;
+
+  it("has no checkbox without select", async () => {
+    const { row, view } = await renderRow("after");
+    expect(slotOf(row)).toBeNull();
+    expect(view.queryByRole("checkbox")).toBeNull();
   });
 
-  /* happy-dom lays nothing out, so this pins the mechanism; where the text
-     lands was measured in Chromium on the card. */
-  it("hangs the leading ref from the title's line once trailing wraps, not by baseline (T-929)", async () => {
-    const { ref } = await renderRow("before");
-    const row = ref.closest("li");
-    expect(row?.className).toContain("@max-[30rem]/issue-rows:items-start");
-    expect(row?.className).not.toContain("items-baseline");
-    expect(ref.className).toContain("@max-[30rem]/issue-rows:leading-6");
+  it("reveals the box while the pointer is on the row", async () => {
+    const { row } = await renderRow("after", { select: select() });
+    const slot = slotOf(row) as HTMLElement;
+    expect(slot.hasAttribute("data-revealed")).toBe(false);
+    fireEvent.pointerEnter(row, { pointerType: "mouse" });
+    expect(slot.hasAttribute("data-revealed")).toBe(true);
+    fireEvent.pointerLeave(row, { pointerType: "mouse" });
+    expect(slot.hasAttribute("data-revealed")).toBe(false);
   });
 
-  it("drops the ref column from the list, rather than emptying it", async () => {
-    expect(await renderGrid("before")).toContain(
-      "grid-cols-[27px_max-content_minmax(0,1fr)]",
-    );
-    expect(await renderGrid("after")).toContain(
-      "grid-cols-[27px_minmax(0,1fr)]",
-    );
+  it("reveals no box for a finger on the row", async () => {
+    const { row } = await renderRow("after", { select: select() });
+    fireEvent.pointerEnter(row, { pointerType: "touch" });
+    expect(slotOf(row)?.hasAttribute("data-revealed")).toBe(false);
   });
 
-  /* A bare `1fr` is `minmax(auto, 1fr)`, and that floor is the widest
-     min-content in the track: one unbreakable label chip then widens the row
-     past the viewport and the whole page scrolls sideways (T-306). */
-  it("floors the flexible track in both orders", async () => {
-    for (const placement of ["before", "after"] as const) {
-      expect(await renderGrid(placement)).not.toMatch(/[[_]1fr[\]_]/);
-    }
+  it("reveals every row's box while the list is selecting", async () => {
+    const { row } = await renderRow("after", {
+      select: select({ selecting: true }),
+    });
+    expect(slotOf(row)?.hasAttribute("data-revealed")).toBe(true);
   });
 
-  it("indents the meta line under the title in both orders", async () => {
-    const leading = await renderRow("before");
+  it("checks the box of a selected row", async () => {
+    const { view, row } = await renderRow("after", {
+      select: select({ checked: true }),
+    });
     expect(
-      leading.view.getByText("the meta line").parentElement?.className,
-    ).toContain("col-start-3");
+      view.getByRole("checkbox", { name: `select ${REF}` }).dataset.state,
+    ).toBe("checked");
+    expect(row.className).toContain("bg-primary/10");
+  });
 
-    const trailing = await renderRow("after");
-    expect(
-      trailing.view.getByText("the meta line").parentElement?.className,
-    ).toContain("col-start-2");
+  it("makes the label around the cell the sweep's start, the row its key", async () => {
+    const { row, view } = await renderRow("after", { select: select() });
+    const box = view.getByRole("checkbox", { name: `select ${REF}` });
+    const label = box.closest("label") as HTMLLabelElement;
+    expect(label.hasAttribute("data-sweep-start")).toBe(true);
+    expect(label.htmlFor).toBe(box.id);
+    expect(row.dataset.sweepKey).toBe(String(issue.number));
+    // The dot's cell, at the head of the byline.
+    expect(row.lastElementChild?.firstElementChild).toBe(label);
+  });
+
+  it("passes a shift-click on as extend", async () => {
+    const onToggle = vi.fn();
+    const { view } = await renderRow("after", {
+      select: select({ onToggle }),
+    });
+    const box = view.getByRole("checkbox", { name: `select ${REF}` });
+    fireEvent.click(box, { shiftKey: true });
+    fireEvent.click(box);
+    expect(onToggle.mock.calls).toEqual([[true], [false]]);
   });
 });

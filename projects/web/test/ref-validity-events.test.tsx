@@ -85,6 +85,7 @@ const issue = (number: number, title = OLD_TITLE): IssueListItem => ({
   deleted_by: null,
   unread: false,
   unread_comments: 0,
+  unblocked: false,
   muted: null,
   blocked_by: [],
   blocks: [],

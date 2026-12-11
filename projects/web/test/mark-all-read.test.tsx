@@ -61,6 +61,7 @@ const listItem = (
   deleted_by: null,
   unread: true,
   unread_comments: 2,
+  unblocked: false,
   muted: null,
   blocked_by: [],
   blocks: [],
@@ -278,13 +279,20 @@ describe("MarkAllReadButton (T-100)", () => {
 });
 
 describe("clearAllUnread", () => {
-  it("clears every row on the page", () => {
+  it("clears every row on the page, unblocked included (T-935)", () => {
     const page: IssueListPage = {
-      items: [listItem(1), listItem(2, { unread_comments: 0 })],
+      items: [
+        listItem(1, { unblocked: true }),
+        listItem(2, { unread_comments: 0 }),
+      ],
       next_cursor: null,
     };
     for (const item of clearAllUnread(page).items) {
-      expect(item).toMatchObject({ unread: false, unread_comments: 0 });
+      expect(item).toMatchObject({
+        unread: false,
+        unread_comments: 0,
+        unblocked: false,
+      });
     }
   });
 });

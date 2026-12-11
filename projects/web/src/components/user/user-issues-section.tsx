@@ -29,9 +29,12 @@ import { userIssuesPageQuery, userIssuesQuery } from "@/api/users.ts";
 import {
   IssueRow,
   IssueRowProjectTrailing,
-  useIssueListGrid,
 } from "@/components/issue/issue-row.tsx";
 import { IssueRowsSkeleton } from "@/components/page-skeleton.tsx";
+import {
+  refWidthStyle,
+  useRefColumnWidth,
+} from "@/components/shared/issue-ref.tsx";
 import {
   useCancelReturnRestore,
   useRegisterReturnArea,
@@ -97,7 +100,6 @@ export function UserIssuesSection({
   const filters = { ref: login, role, state };
   const query = userIssuesQuery(filters);
   const first = useQuery(query);
-  const grid = useIssueListGrid();
   const queryClient = useQueryClient();
   const rootRef = useRef<HTMLDivElement>(null);
   const headingId = useId();
@@ -123,6 +125,9 @@ export function UserIssuesSection({
   );
   const projects = useMemo(() => items.map((item) => item.project), [items]);
   const refs = useProjectRefs(projects);
+  const refWidth = useRefColumnWidth(
+    items.map((item) => ({ slug: item.project.slug, number: item.number })),
+  );
   // The newest loaded page decides. Falling back to page 1's cursor would
   // resurrect it at the end of the list and re-append that page forever.
   const lastPage = paged.pages.at(-1) ?? first.data;
@@ -272,13 +277,14 @@ export function UserIssuesSection({
         </CardContent>
       ) : (
         <>
-          <ul className={grid}>
+          <ul style={refWidthStyle(refWidth)}>
             {items.map((item) => (
               <IssueRow
                 key={`${item.project.id}/${item.id}`}
                 slug={item.project.slug}
                 issue={item}
-                trailing={
+                status={item.status}
+                byline={
                   <IssueRowProjectTrailing
                     status={item.status}
                     project={{

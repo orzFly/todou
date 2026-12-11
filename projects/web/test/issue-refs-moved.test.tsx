@@ -55,6 +55,7 @@ const issue = (
   spec_unresolved_comments: 0,
   unread: false,
   unread_comments: 0,
+  unblocked: false,
   muted: null,
   blocked_by: [],
   blocks: [],

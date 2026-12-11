@@ -42,7 +42,7 @@ export type UserAvatarFallback = z.infer<typeof UserAvatarFallback>;
  */
 export const MePrefs = z.strictObject({
   /**
-   * Show the hollow-ring marker (and inbox rows) for issues whose only
+   * Show the dot marker (and inbox rows) for issues whose only
    * news is events — no new comments (T-77's weak-unread state).
    *
    * A card someone else just opened is *not* one of those, despite `opened`
@@ -65,9 +65,10 @@ export const MePrefs = z.strictObject({
    *
    * The board's default moved from `own_line` to `after` (T-915). A default
    * only reaches accounts that never stored the key: one that picked
-   * `own_line` keeps it.
+   * `own_line` keeps it. The list's default moved from `before` to `after`
+   * (T-935), by the same mechanism.
    */
-  ref_placement_list: RefPlacement.default("before"),
+  ref_placement_list: RefPlacement.default("after"),
   ref_placement_board: BoardRefPlacement.default("after"),
   ref_placement_detail: RefPlacement.default("before"),
   ref_placement_reference: RefPlacement.default("before"),

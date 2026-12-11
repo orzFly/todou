@@ -247,8 +247,11 @@ describe("UserProfilePage (T-373)", () => {
     const cards = await view.findByRole("region", { name: "Their cards" });
     const rows = within(cards).getByTestId("issue-rows-skeleton");
     expect(rows.querySelectorAll(":scope > div")).toHaveLength(5);
-    for (const row of rows.querySelectorAll(":scope > div"))
-      expect(row.className).toContain("h-11");
+    // Each a real row's two bands (T-935): the title's line, the byline's.
+    for (const row of rows.querySelectorAll(":scope > div")) {
+      expect(row.children).toHaveLength(2);
+      expect(row.firstElementChild?.className).toContain("h-5");
+    }
   });
 
   // The heading beside it says who this is; left in the accessibility tree,

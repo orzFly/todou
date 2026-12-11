@@ -90,7 +90,7 @@ import {
 import { toLabel } from "./labels.ts";
 import { metadataEntriesByIssue, metadataRowsFor } from "./metadata.ts";
 import { loadMuteContext } from "./mutes.ts";
-import { unreadIssueState } from "./reads.ts";
+import { unblockedIssues, unreadIssueState } from "./reads.ts";
 import {
   recordCrossReferences,
   recordIssueMentions,
@@ -207,9 +207,11 @@ export function toIssue(bundle: IssueBundle): Issue {
     spec_version: bundle.row.specVersion,
     spec_review_status: bundle.row.specReviewStatus,
     spec_unresolved_comments: bundle.row.specUnresolvedComments,
-    // Per-viewer fields; only listIssues overrides them (T-46, T-77).
+    // Per-viewer fields; only the list reads override them (T-46, T-77,
+    // T-935).
     unread: false,
     unread_comments: 0,
+    unblocked: false,
     muted: null,
     deleted_at: bundle.row.deletedAt?.toISOString() ?? null,
     deleted_by: bundle.deletedBy,
@@ -962,11 +964,19 @@ export async function listIssues(
     // One project's page: every row maps to it.
     new Map(page.map((r) => [r.id, project.id])),
   );
+  const unblocked = await unblockedIssues(
+    db,
+    [project.id],
+    actor.id,
+    bundles,
+    unread,
+  );
   return {
     items: bundles.map((b) => ({
       ...toIssue(b),
       unread: unread.has(b.row.id),
       unread_comments: counts.get(b.row.id) ?? 0,
+      unblocked: unblocked.has(b.row.id),
       muted: silenced.get(b.row.id) ?? null,
     })),
     next_cursor,

@@ -1,6 +1,8 @@
 import { cn } from "@orz/ui";
+import { useQueries } from "@tanstack/react-query";
 import { formatRef } from "@todou/shared";
-import { useRefPrefix } from "@/api/references.ts";
+import type { CSSProperties } from "react";
+import { referenceConfigQuery, useRefPrefix } from "@/api/references.ts";
 
 /**
  * A ref set as its own piece of a row. orz Typography sets what a user
@@ -19,6 +21,52 @@ export function refColumnWidth(refs: Iterable<string>): string | undefined {
   let widest = 0;
   for (const ref of refs) widest = Math.max(widest, Array.from(ref).length);
   return widest === 0 ? undefined : `${widest}ch`;
+}
+
+/**
+ * `refColumnWidth` for a list of rows from any number of projects, read from
+ * the cache every row's `IssueRef` reads its prefix from, so no extra request
+ * goes out. `undefined` until every prefix is in: a width measured with a
+ * prefix missing would be too narrow, and no width just leaves the refs
+ * unaligned for a moment (T-935).
+ */
+export function useRefColumnWidth(
+  rows: readonly { slug: string; number: number }[],
+): string | undefined {
+  const slugs = [...new Set(rows.map((row) => row.slug))];
+  const prefixes = useQueries({
+    queries: slugs.map((slug) => referenceConfigQuery(slug)),
+    combine: (results) =>
+      results.some((result) => result.data === undefined)
+        ? undefined
+        : new Map(
+            results.map((result, i) => [
+              slugs[i],
+              result.data?.format.prefix ?? null,
+            ]),
+          ),
+  });
+  if (prefixes === undefined) return undefined;
+  return refColumnWidth(
+    rows.map((row) => formatRef(prefixes.get(row.slug) ?? null, row.number)),
+  );
+}
+
+/**
+ * What a row's `IssueRef` wears to take the list's ref width, which the `<ul>`
+ * sets as `--issue-ref-width`. A variable rather than a prop because the rows
+ * are memoised: a width that changed would redraw every one of them. Unset,
+ * `var()` is invalid and the ref is as wide as itself.
+ */
+export const ISSUE_REF_WIDTH = "min-w-(--issue-ref-width)";
+
+/** The `<ul>`'s half of `ISSUE_REF_WIDTH`: its `style`, from `useRefColumnWidth`. */
+export function refWidthStyle(
+  width: string | undefined,
+): CSSProperties | undefined {
+  return width === undefined
+    ? undefined
+    : ({ "--issue-ref-width": width } as CSSProperties);
 }
 
 export function IssueRef({

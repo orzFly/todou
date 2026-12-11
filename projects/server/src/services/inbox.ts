@@ -38,6 +38,7 @@ import {
   requireCapabilities,
   routeInfoOf,
 } from "./access.ts";
+import { cardKey, freeOfBlockers, freeOfBlockersKeys } from "./blocks.ts";
 import {
   crossRefVisibleCondition,
   type VisibleProjects,
@@ -47,7 +48,12 @@ import { bundleIssues, type IssueBundle, toIssue } from "./issues.ts";
 import { loadIssueMutes, loadMuteContext, loadMutedProjects } from "./mutes.ts";
 import { readPrefs } from "./prefs.ts";
 import { toProjectBrief } from "./projects.ts";
-import { ensureFrontiers, frontierJoin, unreadIssueState } from "./reads.ts";
+import {
+  ensureFrontiers,
+  frontierJoin,
+  strongEventCounts,
+  unreadIssueState,
+} from "./reads.ts";
 import { live } from "./trash.ts";
 
 type GroupSlice = { items: InboxItem[]; counts: Map<string, number> };
@@ -104,6 +110,10 @@ export function inboxKeepCheck(input: {
    * well. A muted card whose blocker clears stays quiet — the mute is the
    * reader saying they do not want this card's news, and a clearing is news
    * about the card; being named is news about them.
+   *
+   * Callers pass 0 while another blocker still holds the card (T-935): one
+   * clearing out of two says nothing can start yet, so it is weak news like
+   * any other event until the last one goes.
    */
   strongEvents: number;
 }): { keep: boolean; pendingSpecReview: boolean; openQuestions: number } {
@@ -150,55 +160,6 @@ export function inboxKeepCheck(input: {
     return { keep: false, ...result };
   }
   return { keep: true, ...result };
-}
-
-/**
- * The event types `inboxKeepCheck` treats as strong (T-377). One member, and
- * the list is here rather than inline so the two callers below and the test
- * that pins the trimming all read the same set.
- */
-export const STRONG_EVENT_TYPES = ["block_cleared"] as const;
-
-/**
- * How many unread strong events each of these cards is carrying, on the same
- * threshold every other scan in this file uses.
- *
- * Always run, whatever `show_weak_unread` says: the trimming below rests on
- * every surviving reason being discoverable by one of the other scans, and
- * this is a reason only the event table knows about. `ensureFrontiers` must
- * have run for these projects, as for every scan joined to the frontier.
- */
-async function strongEventCounts(
-  db: Db,
-  projectIds: number[],
-  userId: number,
-  onlyIssues?: number[],
-): Promise<Map<number, number>> {
-  const rows = await db
-    .select({ issueId: issueEvents.issueId, n: sql<number>`count(*)` })
-    .from(issueEvents)
-    .leftJoin(
-      issueReads,
-      and(
-        eq(issueReads.issueId, issueEvents.issueId),
-        eq(issueReads.userId, userId),
-      ),
-    )
-    .leftJoin(readFrontiers, frontierJoin(userId, issueEvents.projectId))
-    .where(
-      and(
-        inArray(issueEvents.projectId, projectIds),
-        inArray(issueEvents.type, [...STRONG_EVENT_TYPES]),
-        ne(issueEvents.actorId, userId),
-        gt(issueEvents.createdAt, readFrontiers.frontierAt),
-        sql`${issueEvents.createdAt} > coalesce(${issueReads.lastSeenAt}, ${readFrontiers.frontierAt})`,
-        onlyIssues === undefined
-          ? undefined
-          : inArray(issueEvents.issueId, onlyIssues),
-      ),
-    )
-    .groupBy(issueEvents.issueId);
-  return new Map(rows.map((r) => [r.issueId, Number(r.n)]));
 }
 
 /**
@@ -485,6 +446,10 @@ export async function groupInbox(
     const isUnread = unread.has(row.id);
     const specAuthor = specAuthors.get(row.id);
     const unreadComments = counts.get(row.id) ?? 0;
+    // A clearing only counts once nothing else holds the card (T-935).
+    const strongEvents = freeOfBlockers(bundle.blocks.blocked_by)
+      ? (strongCand.get(row.id) ?? 0)
+      : 0;
     const { keep, pendingSpecReview, openQuestions } = inboxKeepCheck({
       isClosed: bundle.status.category === "closed",
       isUnread,
@@ -495,7 +460,7 @@ export async function groupInbox(
       showWeakUnread,
       silenced: silenced.get(row.id) ?? null,
       mentionsYou: mentionsYou.has(row.id),
-      strongEvents: strongCand.get(row.id) ?? 0,
+      strongEvents,
     });
     if (!keep) continue;
     kept.push({
@@ -508,7 +473,7 @@ export async function groupInbox(
         specCreatedAt: specAuthor?.createdAt,
         mentionsYou: mentionsYou.has(row.id),
         mentionLatest: mentionLatest.get(row.id),
-        unblocked: (strongCand.get(row.id) ?? 0) > 0,
+        unblocked: strongEvents > 0,
       },
     });
   }
@@ -655,7 +620,21 @@ export async function inboxRowState(
     specAuthorId = versionRows[0]?.authorId ?? null;
   }
 
-  const strong = await strongEventCounts(db, [project.id], actor.id, [row.id]);
+  const counted =
+    (await strongEventCounts(db, [project.id], actor.id, [row.id])).get(
+      row.id,
+    ) ?? 0;
+  // The list reads the edges off its bundles; this path only pays for them
+  // when there is a clearing to judge (T-935).
+  const strong =
+    counted > 0 &&
+    (
+      await freeOfBlockersKeys(systemDb, [
+        { projectId: project.id, number: issueNumber },
+      ])
+    ).has(cardKey(project.id, issueNumber))
+      ? counted
+      : 0;
   const { keep, pendingSpecReview } = inboxKeepCheck({
     isClosed: row.category === "closed",
     isUnread: unread.has(row.id),
@@ -666,7 +645,7 @@ export async function inboxRowState(
     showWeakUnread: prefs.show_weak_unread,
     silenced: silenced.get(row.id) ?? null,
     mentionsYou: mentioned.has(row.id),
-    strongEvents: strong.get(row.id) ?? 0,
+    strongEvents: strong,
   });
   if (!keep) return null;
 
@@ -684,7 +663,7 @@ export async function inboxRowState(
     pending_spec_review: pendingSpecReview,
     open_questions: row.openQuestions,
     mentions_you: mentioned.has(row.id),
-    unblocked: (strong.get(row.id) ?? 0) > 0,
+    unblocked: strong > 0,
   };
 }
 

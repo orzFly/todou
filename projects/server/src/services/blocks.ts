@@ -1055,8 +1055,61 @@ function toBlockRef(
   };
 }
 
-const holds = (ref: BlockRef): boolean =>
+/** Whether this edge still holds its card — web's `lib/blocks.ts` asks the same. */
+export const holds = (ref: BlockRef): boolean =>
   ref.cleared_at === null && !ref.blocked_closed;
+
+/**
+ * The card is free of every blocker and at least one of them cleared (T-935)
+ * — the precondition for an unread `block_cleared` to count as "unblocked".
+ *
+ * The cleared edge is required, not just the absence of a holding one, so a
+ * card whose only edge was removed after it cleared reads the same on every
+ * path: the inbox can check that from its bundles, and the list's pre-filter
+ * has to, or every unread card with no edges at all would cost it a query.
+ */
+export const freeOfBlockers = (blockedBy: readonly BlockRef[]): boolean =>
+  blockedBy.some((ref) => ref.cleared_at !== null) && !blockedBy.some(holds);
+
+/**
+ * `freeOfBlockers` for cards nobody has bundled, keyed by `cardKey` — the
+ * inbox's one-card path, which reads the row and not its edges. One query,
+ * none for an empty list.
+ */
+export async function freeOfBlockersKeys(
+  system: Db,
+  cards: readonly { projectId: number; number: number }[],
+): Promise<Set<string>> {
+  const out = new Set<string>();
+  if (cards.length === 0) return out;
+  const rows = await system
+    .select({
+      projectId: issueBlocks.blockedProjectId,
+      number: issueBlocks.blockedNumber,
+      clearedAt: issueBlocks.clearedAt,
+      blockedClosedAt: issueBlocks.blockedClosedAt,
+    })
+    .from(issueBlocks)
+    .where(
+      or(
+        ...cards.map((card) =>
+          and(
+            eq(issueBlocks.blockedProjectId, card.projectId),
+            eq(issueBlocks.blockedNumber, card.number),
+          ),
+        ),
+      ),
+    );
+  const held = new Set<string>();
+  const cleared = new Set<string>();
+  for (const row of rows) {
+    const key = cardKey(row.projectId, row.number);
+    if (row.clearedAt === null && row.blockedClosedAt === null) held.add(key);
+    if (row.clearedAt !== null) cleared.add(key);
+  }
+  for (const key of cleared) if (!held.has(key)) out.add(key);
+  return out;
+}
 
 /** Still holding first, then the hidden ones, then by project and number. */
 function compareBlockRefs(a: BlockRef, b: BlockRef): number {

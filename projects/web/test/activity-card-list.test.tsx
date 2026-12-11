@@ -271,15 +271,23 @@ describe("ActivityCardList cards", () => {
     ).not.toBeNull();
     expect(dayTotal(view)).toBe("17");
 
-    // Status, then the project icon's glyphs beside its name, then the time:
-    // the trailing group the user page's own card list wears, so that picking
-    // a day swaps the rows' contents and not their shape. A project with no
-    // prefix falls back to its initials in the icon.
+    // The title, then the byline: the ref (after the status's dot, which
+    // has no text), the status, the project icon's glyphs beside its name,
+    // then the time — the byline the user page's own card list wears, so
+    // that picking a day swaps the rows' contents and not their shape
+    // (T-935). A project with no prefix falls back to its initials in the
+    // icon.
     expect(cards[0].textContent).toBe(
-      `AX-42Repair the schedulerIn reviewAXAlpha Engine${wallTime("2026-07-02T00:30:00Z")}`,
+      `Repair the schedulerAX-42In reviewAXAlpha Engine${wallTime("2026-07-02T00:30:00Z")}`,
     );
     expect(cards[1].textContent).toBe(
-      `#42Publish the packageDoneBTBeta Tools${wallTime("2026-07-02T01:45:00Z")}`,
+      `Publish the package#42DoneBTBeta Tools${wallTime("2026-07-02T01:45:00Z")}`,
+    );
+    // Both projects' refs measured together: AX-42 is the widest.
+    await waitFor(() =>
+      expect(
+        view.getByRole("list").style.getPropertyValue("--issue-ref-width"),
+      ).toBe("5ch"),
     );
     // On a phone the time leaves with the project, so the title keeps the
     // room "Their cards" gives it there; elsewhere every row's time is as
@@ -348,14 +356,16 @@ describe("ActivityCardList cards", () => {
     expect(within(second).getByText("Beta Tools")).not.toBeNull();
     expect(within(second).getByText("#42")).not.toBeNull();
     expect(within(second).queryByText("AX-42")).toBeNull();
-    const review = within(first).getByText("In review");
-    const done = within(second).getByText("Done");
-    expect(
-      review.querySelector<HTMLElement>("[aria-hidden]")?.style.backgroundColor,
-    ).toBe("#8844cc");
-    expect(
-      done.querySelector<HTMLElement>("[aria-hidden]")?.style.backgroundColor,
-    ).toBe("#228844");
+    // The status's colour is its dot's, which opens the byline; its name
+    // stands at the far end without one (T-935).
+    const dotOf = (row: HTMLElement) =>
+      row.querySelector<HTMLElement>("span[style]")?.style.backgroundColor;
+    expect(dotOf(first)).toBe("#8844cc");
+    expect(dotOf(second)).toBe("#228844");
+    expect(within(first).getByText("In review").querySelector("span")).toBe(
+      null,
+    );
+    expect(within(second).getByText("Done").querySelector("span")).toBe(null);
     expect(within(first).queryByText("Done")).toBeNull();
     expect(within(second).queryByText("In review")).toBeNull();
 
@@ -642,11 +652,14 @@ describe("ActivityCardList selection and request states", () => {
     expect(region.className).toContain("min-w-0");
     expect(region.className).toContain("max-w-full");
     // happy-dom has no layout engine; assert the CSS constraints themselves.
-    // The shared row defends the width with a floorless flexible track plus
-    // per-cell truncation, not with break-words on every cell.
-    expect(view.getByRole("list").className).toContain("minmax(0,1fr)");
+    // The shared row's title shrinks, clamps at two lines and breaks a word
+    // with no break point anywhere; the byline wraps (T-935).
     expect(link.className).toContain("min-w-0");
-    expect(link.className).toContain("truncate");
+    expect(link.className).toContain("line-clamp-2");
+    expect(link.className).toContain("wrap-anywhere");
+    expect(link.closest("li")?.lastElementChild?.className).toContain(
+      "flex-wrap",
+    );
     // The project is capped rather than shrunk. A trailing group that gave way
     // with the title divided the flexible track between them in proportion,
     // and on a long title that cut `Refract Engine` down to `F`. No `min-w-0`

@@ -109,7 +109,7 @@ function mockInbox(fixture: InboxFixture): InboxPageData {
   });
   vi.spyOn(api, "getMyPrefs").mockResolvedValue({
     show_weak_unread: true,
-    ref_placement_list: "before",
+    ref_placement_list: "after",
     ref_placement_board: "own_line",
     ref_placement_detail: "before",
     ref_placement_reference: "before",
@@ -672,8 +672,9 @@ describe("InboxPage", () => {
   });
 
   // With weak unread off, the server keeps an event-only row only for a
-  // cleared blocker (T-377); without its ring the row showed no reason.
-  it("rings the unblocked row when weak unread is off (T-604)", async () => {
+  // card whose blockers have all cleared (T-377, T-935); without its marker
+  // the row showed no reason.
+  it("marks the unblocked row when weak unread is off (T-604, T-935)", async () => {
     const eventOnly = { unread_comments: 0 };
     mockInbox({
       items: [
@@ -688,12 +689,15 @@ describe("InboxPage", () => {
       show_weak_unread: false,
     });
     const view = renderWithProviders(<InboxPage />);
-    const ring = await view.findByRole("button", {
-      name: "new activity — mark as read",
+    const unblocked = await view.findByRole("button", {
+      name: "unblocked — mark as read",
     });
-    expect(ring.closest("li")?.textContent).toContain("issue 1");
-    expect(view.getAllByRole("button", { name: /mark as read/ })).toHaveLength(
-      1,
+    expect(unblocked.closest("li")?.textContent).toContain("issue 1");
+    // Once the preference is in, the other row's dot goes.
+    await waitFor(() =>
+      expect(
+        view.getAllByRole("button", { name: /mark as read/ }),
+      ).toHaveLength(1),
     );
   });
 
@@ -935,8 +939,16 @@ describe("InboxPage · row controls (T-561)", () => {
       ).toBeTruthy(),
     );
     const assigned = within(row).getByRole("link", { name: "User" });
-    // On a phone the avatars give way; the status is the one that stays.
-    expect(assigned.closest(".max-sm\\:hidden")).not.toBeNull();
+    // The byline has a line of its own, so the avatars stay on a phone too
+    // (T-935).
+    expect(assigned.closest(".max-sm\\:hidden")).toBeNull();
+    // At the byline's far edge: the avatars, the status, the time.
+    const group = row.lastElementChild?.lastElementChild as HTMLElement;
+    expect(group.classList).toContain("ml-auto");
+    const [avatars, status, time] = [...group.children];
+    expect(avatars?.contains(assigned)).toBe(true);
+    expect(status?.textContent).toBe("Todo");
+    expect(time?.tagName).toBe("TIME");
     expect(
       within(row).getByText("Todo").closest(".max-sm\\:hidden"),
     ).toBeNull();

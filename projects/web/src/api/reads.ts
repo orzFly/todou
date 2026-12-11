@@ -60,6 +60,7 @@ export function clearAllUnread(page: IssueListPage): IssueListPage {
       ...item,
       unread: false,
       unread_comments: 0,
+      unblocked: false,
     })),
   };
 }
@@ -238,7 +239,7 @@ export function clearUnread(
     ...page,
     items: page.items.map((item) =>
       item.number === issueNumber
-        ? { ...item, unread: false, unread_comments: 0 }
+        ? { ...item, unread: false, unread_comments: 0, unblocked: false }
         : item,
     ),
   };

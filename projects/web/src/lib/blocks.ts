@@ -10,14 +10,3 @@ import type { BlockRef } from "@todou/shared";
 export function holds(ref: BlockRef): boolean {
   return ref.cleared_at === null && !ref.blocked_closed;
 }
-
-/**
- * How many edges in one direction still hold, for either badge — the cards
- * holding this one up, or the cards this one holds up.
- *
- * A hidden edge counts: the reader may not see the card at the other end,
- * but it is there.
- */
-export function openBlockCount(refs: BlockRef[] | undefined): number {
-  return (refs ?? []).filter(holds).length;
-}

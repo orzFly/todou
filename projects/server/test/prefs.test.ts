@@ -6,10 +6,13 @@ import { addUserWithToken, makeTestApp, type TestApp } from "./helpers.ts";
 // biome-ignore lint/suspicious/noExplicitAny: test-side response poking
 const json = (res: Response): Promise<any> => res.json() as Promise<any>;
 
-/** Every key at its schema default — the board's is the odd one out (T-157). */
+/**
+ * Every key at its schema default — the board's and the list's are the odd
+ * ones out (T-157, T-915, T-935).
+ */
 const DEFAULTS = {
   show_weak_unread: true,
-  ref_placement_list: "before",
+  ref_placement_list: "after",
   ref_placement_board: "after",
   ref_placement_detail: "before",
   ref_placement_reference: "before",
@@ -104,16 +107,16 @@ describe("user preferences", () => {
       ref_placement_board: "before",
     });
 
-    const second = await patchPrefs({ ref_placement_list: "after" });
+    const second = await patchPrefs({ ref_placement_list: "before" });
     expect(await json(second)).toEqual({
       ...DEFAULTS,
       ref_placement_board: "before",
-      ref_placement_list: "after",
+      ref_placement_list: "before",
     });
 
     const back = await patchPrefs({
       ref_placement_board: "after",
-      ref_placement_list: "before",
+      ref_placement_list: "after",
     });
     expect(await json(back)).toEqual(DEFAULTS);
   });

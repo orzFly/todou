@@ -46,6 +46,7 @@ const issue = (labelCount: number): IssueListItem => ({
   deleted_by: null,
   unread: false,
   unread_comments: 0,
+  unblocked: false,
   muted: null,
   blocked_by: [],
   blocks: [],
@@ -58,7 +59,7 @@ const renderRow = (labelCount: number) =>
       <IssueRow
         slug="p"
         issue={issue(labelCount)}
-        meta={
+        byline={
           <IssueRowMeta
             issue={issue(labelCount)}
             statuses={[status]}
@@ -140,7 +141,7 @@ describe("IssueRow assignees reach their own pages (T-391)", () => {
         <IssueRow
           slug="p"
           issue={item}
-          meta={
+          byline={
             <IssueRowMeta
               issue={item}
               statuses={[status]}

@@ -1,4 +1,4 @@
-import { fireEvent, waitFor } from "@testing-library/react";
+import { fireEvent, waitFor, within } from "@testing-library/react";
 import type { IssueListItem, Status } from "@todou/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../src/api/queries.ts";
@@ -43,6 +43,7 @@ const issue = (unread: boolean, unreadComments = 0): IssueListItem => ({
   deleted_by: null,
   unread,
   unread_comments: unreadComments,
+  unblocked: false,
   muted: null,
   blocked_by: [],
   blocks: [],
@@ -56,24 +57,62 @@ const renderRow = (unread: boolean, unreadComments = 0) =>
     </ul>,
   );
 
+/** The cluster closing the title's first line (T-935). */
+const clusterOf = (view: ReturnType<typeof renderRow>) =>
+  view.getByText("issue 1").closest("a")?.nextElementSibling as HTMLElement;
+
 describe("IssueRow unread marker (T-46, T-77)", () => {
-  it("shows the ring next to the number for event-only activity", async () => {
+  it("shows the dot in the cluster for event-only activity", async () => {
     const view = renderRow(true);
     await view.findByText("issue 1");
-    expect(view.getByTitle("new activity since you last viewed")).toBeTruthy();
+    const dot = view.getByTitle("new activity since you last viewed");
+    expect(clusterOf(view).contains(dot)).toBe(true);
+    // Filled, in the count's colour: no ring (T-935).
+    expect(dot.classList).toContain("bg-primary");
+    expect(dot.className).not.toMatch(/\bborder/);
   });
 
-  it("keeps the slot empty once read", async () => {
+  it("puts nothing in the cluster once read", async () => {
     const view = renderRow(false);
     await view.findByText("issue 1");
     expect(view.queryByTitle("new activity since you last viewed")).toBeNull();
+    expect(clusterOf(view).childElementCount).toBe(0);
   });
 
-  it("swaps the ring for a count badge when comments are waiting", async () => {
+  it("swaps the dot for the Inbox button's badge when comments are waiting", async () => {
     const view = renderRow(true, 12);
     await view.findByText("issue 1");
     const badge = view.getByTitle("12 new comments since you last viewed");
     expect(badge.textContent).toBe("12");
+    expect(badge.getAttribute("data-slot")).toBe("badge");
+    expect(view.queryByTitle("new activity since you last viewed")).toBeNull();
+  });
+
+  it("draws a muted card's count as a secondary badge (T-372, T-935)", async () => {
+    const view = renderWithProviders(
+      <ul>
+        <IssueRow slug="p" issue={{ ...issue(true, 4), muted: "forever" }} />
+      </ul>,
+    );
+    await view.findByText("issue 1");
+    const badge = view.getByTitle(
+      "4 new comments since you last viewed — this card is muted",
+    );
+    expect(badge.getAttribute("data-variant")).toBe("secondary");
+  });
+
+  it("draws the unblocked button from the issue's own flag, without the dot (T-935)", async () => {
+    const view = renderWithProviders(
+      <ul>
+        <IssueRow slug="p" issue={{ ...issue(true), unblocked: true }} />
+      </ul>,
+    );
+    await view.findByText("issue 1");
+    expect(
+      within(clusterOf(view)).getByRole("button", {
+        name: "unblocked — mark as read",
+      }),
+    ).toBeTruthy();
     expect(view.queryByTitle("new activity since you last viewed")).toBeNull();
   });
 

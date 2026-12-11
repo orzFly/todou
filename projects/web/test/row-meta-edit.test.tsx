@@ -81,6 +81,7 @@ const issue: IssueListItem = {
   deleted_by: null,
   unread: false,
   unread_comments: 0,
+  unblocked: false,
   muted: null,
   blocked_by: [],
   blocks: [],
@@ -280,7 +281,7 @@ describe("list row assignee picker (T-533)", () => {
         <IssueRow
           slug="p"
           issue={issue}
-          meta={
+          byline={
             <IssueRowMeta
               issue={issue}
               statuses={[status]}
@@ -367,7 +368,7 @@ describe("the assignee icon leads the avatars (T-536)", () => {
         <IssueRow
           slug="p"
           issue={assigned}
-          meta={
+          byline={
             <IssueRowMeta
               issue={assigned}
               statuses={[status]}
@@ -381,7 +382,20 @@ describe("the assignee icon leads the avatars (T-536)", () => {
         />
       </ul>,
     );
-    expectLeads(await view.findByRole("button", { name: "Edit assignees" }));
+    const button = await view.findByRole("button", { name: "Edit assignees" });
+    // The avatar, then the status menu, which closes the row (T-935).
+    const group = button.parentElement as HTMLElement;
+    expect(group.childElementCount).toBe(3);
+    expect(group.firstElementChild).toBe(button);
+    expect(group.classList).toContain("ml-auto");
+    const statusTrigger = group.lastElementChild as HTMLElement;
+    expect(statusTrigger.textContent).toBe(status.name);
+    // Its name alone: the byline opens with the dot.
+    expect(
+      [...statusTrigger.querySelectorAll<HTMLElement>("span")].filter(
+        (span) => span.style.backgroundColor !== "",
+      ),
+    ).toHaveLength(0);
   });
 
   it("on a board card", async () => {

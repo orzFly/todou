@@ -267,8 +267,9 @@ export function UntouchedBaselineSamples({
             <IssueRow
               slug={slug}
               issue={issueItem}
+              status={issueItem.status}
               specAwaitingReview={false}
-              meta={
+              byline={
                 <IssueRowMeta
                   issue={issueItem}
                   statuses={statuses}

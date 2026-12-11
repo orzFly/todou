@@ -976,7 +976,6 @@ describe("the open card's kept row goes on updating with the inbox (T-930)", () 
       last_activity_at: _at,
       pending_spec_review: _pending,
       mentions_you: _mentions,
-      unblocked: _unblocked,
       ...fields
     } = item;
     return { ...fields, body: "" };

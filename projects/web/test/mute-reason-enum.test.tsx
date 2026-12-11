@@ -22,16 +22,17 @@ describe("UnreadMarker mute reason compatibility", () => {
       expect(badge.title).toBe(label);
       expect(badge.getAttribute("aria-label")).toBe(label);
       expect(badge.title).not.toContain("this card is muted");
-      expect(badge.className).toContain("bg-muted-foreground");
+      // Dimmed as any muted card's count is (T-372): the secondary badge.
+      expect(badge.getAttribute("data-variant")).toBe("secondary");
 
       view.rerender(
         <UnreadMarker unread unreadComments={0} muted={value as MuteReason} />,
       );
-      const ring = view.container.querySelector("span");
-      expect(ring?.title).toBe(
+      const dot = view.container.querySelector("span");
+      expect(dot?.title).toBe(
         `new activity since you last viewed — mute reason: ${value}`,
       );
-      expect(ring?.className).toContain("border-muted-foreground");
+      expect(dot?.classList).toContain("bg-muted-foreground");
     },
   );
 
@@ -62,11 +63,11 @@ describe("UnreadMarker mute reason compatibility", () => {
       expect(badge.title).toBe("101 new comments since you last viewed");
       expect(badge.getAttribute("aria-label")).toBe(badge.title);
       expect(badge.textContent).toBe("99+");
-      expect(badge.className).toContain("bg-primary");
+      expect(badge.getAttribute("data-variant")).not.toBe("secondary");
       view.rerender(<UnreadMarker unread unreadComments={0} {...props} />);
-      const ring = view.container.querySelector("span");
-      expect(ring?.title).toBe("new activity since you last viewed");
-      expect(ring?.className).toContain("border-primary");
+      const dot = view.container.querySelector("span");
+      expect(dot?.title).toBe("new activity since you last viewed");
+      expect(dot?.classList).toContain("bg-primary");
       view.rerender(
         <UnreadMarker unread={false} unreadComments={0} {...props} />,
       );

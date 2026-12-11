@@ -3,7 +3,10 @@ import { render } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { api } from "../src/api/queries.ts";
 import { referenceConfigQuery } from "../src/api/references.ts";
-import { IssueRef } from "../src/components/shared/issue-ref.tsx";
+import {
+  IssueRef,
+  useRefColumnWidth,
+} from "../src/components/shared/issue-ref.tsx";
 import { testQueryClient } from "./render.tsx";
 
 function mount(prefix: string | null, className?: string) {
@@ -43,5 +46,61 @@ describe("IssueRef (T-757)", () => {
     const ref = mount("T", "shrink-0");
     expect(ref.classList).toContain("shrink-0");
     expect(ref.classList).toContain("font-mono");
+  });
+});
+
+describe("useRefColumnWidth (T-935)", () => {
+  function Probe({ rows }: { rows: { slug: string; number: number }[] }) {
+    return <output>{useRefColumnWidth(rows) ?? "unset"}</output>;
+  }
+
+  function widthOf(
+    rows: { slug: string; number: number }[],
+    prefixes: Record<string, string | null>,
+  ): string | null {
+    const client = testQueryClient();
+    for (const [slug, prefix] of Object.entries(prefixes)) {
+      client.setQueryData(referenceConfigQuery(slug).queryKey, {
+        format: { prefix, history: [] },
+        autolinks: [],
+      });
+    }
+    // Never settles: a prefix not seeded above stays missing.
+    vi.spyOn(api, "getReferenceConfig").mockReturnValue(Promise.race([]));
+    const { container } = render(
+      <QueryClientProvider client={client}>
+        <Probe rows={rows} />
+      </QueryClientProvider>,
+    );
+    return container.textContent;
+  }
+
+  it("takes the longest ref's characters across projects", () => {
+    expect(
+      widthOf(
+        [
+          { slug: "todou", number: 7 },
+          { slug: "refract", number: 41 },
+          { slug: "bare", number: 1234 },
+        ],
+        { todou: "T", refract: "REFRACT", bare: null },
+      ),
+    ).toBe("10ch");
+  });
+
+  it("leaves the width unset while a prefix has not arrived", () => {
+    expect(
+      widthOf(
+        [
+          { slug: "todou", number: 7 },
+          { slug: "refract", number: 41 },
+        ],
+        { todou: "T" },
+      ),
+    ).toBe("unset");
+  });
+
+  it("leaves the width unset for an empty list", () => {
+    expect(widthOf([], {})).toBe("unset");
   });
 });
