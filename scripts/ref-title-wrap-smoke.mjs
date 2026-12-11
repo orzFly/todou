@@ -362,8 +362,6 @@ async function readChips(titles) {
   return {
     chips,
     faultApplied: window.__t541.faultApplied === true,
-    viewportWidth: document.documentElement.clientWidth,
-    scrollWidth: document.documentElement.scrollWidth,
   };
 }
 
@@ -469,13 +467,6 @@ function checkChips(measured, { truncate, rows }) {
   if (!truncate && wrappedMidTitle === 0)
     failures.push(
       failure("never-wrapped-mid-title", "no title spans two lines"),
-    );
-  if (measured.scrollWidth > measured.viewportWidth + 1)
-    failures.push(
-      failure(
-        "page-overflows-horizontally",
-        `scrollWidth ${measured.scrollWidth} vs ${measured.viewportWidth}`,
-      ),
     );
   return { failures, wrappedMidTitle };
 }

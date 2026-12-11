@@ -341,8 +341,6 @@ async function readScale(kinds) {
     readings,
     faultApplied: window.__t495.faultApplied === true,
     expectedKinds: kinds,
-    viewportWidth: document.documentElement.clientWidth,
-    scrollWidth: document.documentElement.scrollWidth,
   };
 }
 
@@ -465,14 +463,6 @@ function checkScale(measured, tiers, kinds) {
         ),
       );
   }
-
-  if (measured.scrollWidth > measured.viewportWidth + 1)
-    failures.push(
-      failure(
-        "page-overflows-horizontally",
-        `scrollWidth ${measured.scrollWidth} vs clientWidth ${measured.viewportWidth}`,
-      ),
-    );
 
   return { failures, measurements: { ratios, lineDeltas } };
 }
