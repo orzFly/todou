@@ -40,8 +40,9 @@ import {
   useUserAvatarFallback,
 } from "@/api/prefs.ts";
 import { api, meQuery } from "@/api/queries.ts";
+import { useBoardWidth } from "@/api/useBoardWidth.ts";
 import {
-  BoardColumnTintPreview,
+  BoardColumnPreview,
   BoardPreview,
   BodyReferencesPreview,
   DetailPreview,
@@ -55,6 +56,7 @@ import {
 } from "@/components/shared/fallback-glyph.tsx";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
 import { UserAvatar } from "@/components/shared/user-chip.tsx";
+import { BOARD_WIDTH_NAME, BOARD_WIDTHS } from "@/lib/board-width.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
 import { LOGIN_PATTERN } from "@/lib/login-pattern.ts";
 import {
@@ -329,23 +331,44 @@ const BOARD_COLUMN_TINTS: ReadonlyArray<{
   { value: "header", label: "Header only" },
 ];
 
-/** How far a board column's status colour reaches (T-915). */
+const BOARD_WIDTH_OPTIONS = BOARD_WIDTHS.map((width) => ({
+  value: width,
+  label: BOARD_WIDTH_NAME[width],
+}));
+
+/**
+ * How far a board column's status colour reaches (T-915), and how wide the
+ * columns stand (T-941). The width is this browser's, the board's ⋯ holds
+ * the same one, and the one sample answers both.
+ */
 function BoardSection() {
   const prefs = useQuery(prefsQuery);
   const patch = usePatchPrefs();
   const tint = useBoardColumnTint();
+  const signedIn = useQuery(meQuery).data !== undefined;
+  const { width, setWidth } = useBoardWidth();
 
   return (
     <SettingsGroup id="board" title="Board">
-      <PreviewRow preview={<BoardColumnTintPreview />}>
-        <ChoiceRow
-          id="board-column-tint"
-          label="Column color"
-          value={tint}
-          options={BOARD_COLUMN_TINTS}
-          disabled={prefs.isPending}
-          onChange={(value) => patch.mutate({ board_column_tint: value })}
-        />
+      <PreviewRow preview={<BoardColumnPreview width={width} />}>
+        <div className="space-y-4">
+          <ChoiceRow
+            id="board-column-tint"
+            label="Column color"
+            value={tint}
+            options={BOARD_COLUMN_TINTS}
+            disabled={prefs.isPending}
+            onChange={(value) => patch.mutate({ board_column_tint: value })}
+          />
+          <ChoiceRow
+            id="board-column-width"
+            label="Column width"
+            value={width}
+            options={BOARD_WIDTH_OPTIONS}
+            disabled={!signedIn}
+            onChange={setWidth}
+          />
+        </div>
       </PreviewRow>
     </SettingsGroup>
   );

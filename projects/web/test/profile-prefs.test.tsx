@@ -1,6 +1,7 @@
 import { hasUnsavedWork } from "@orz/ui/lib/unsaved-guard";
 import { ThemeProvider, type ThemeStore } from "@orz/ui/theme";
 import {
+  act,
   cleanup,
   fireEvent,
   screen,
@@ -12,6 +13,7 @@ import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { prefsQuery } from "../src/api/prefs.ts";
 import { api, meQuery } from "../src/api/queries.ts";
+import { boardWidthKey } from "../src/lib/board-width.ts";
 import { createTodouThemeStore } from "../src/lib/theme-store.ts";
 import {
   AppearanceSettingsPage,
@@ -232,7 +234,7 @@ describe("preferences split into categories (T-557)", () => {
       "Icons without an image",
       "Text editor",
     ]);
-    expect(view.getAllByRole("radiogroup")).toHaveLength(7);
+    expect(view.getAllByRole("radiogroup")).toHaveLength(8);
     expect(view.queryByRole("combobox")).toBeNull();
     expect(
       view.queryByRole("switch", { name: "Weak unread hints" }),
@@ -354,17 +356,20 @@ describe("profile display preferences (T-157)", () => {
   });
 });
 
-describe("board column colour (T-915)", () => {
-  /** The lane drawn beside the choice. */
-  async function previewColumn(view: ReturnType<typeof renderSettings>) {
-    const control = await group(view, "Column color");
-    const column = control.parentElement?.parentElement?.querySelector(
-      "[data-appearance-preview] [data-slot=board-column]",
-    );
-    expect(column).not.toBeNull();
-    return column as HTMLElement;
-  }
+/** The lane drawn beside a Board choice: one sample answers both. */
+async function previewColumn(
+  view: ReturnType<typeof renderSettings>,
+  name = "Column color",
+) {
+  const control = await group(view, name);
+  const column = control
+    .closest("section")
+    ?.querySelector("[data-appearance-preview] [data-slot=board-column]");
+  expect(column).not.toBeNull();
+  return column as HTMLElement;
+}
 
+describe("board column colour (T-915)", () => {
   it("holds Header only for an account that never chose", async () => {
     const view = renderSettings();
     expect(await chosen(view, "Column color")).toEqual(["Header only"]);
@@ -418,6 +423,65 @@ describe("board column colour (T-915)", () => {
     await pick(view, "Column color", "Whole column");
     await waitFor(() =>
       expect(column.getAttribute("data-tint")).toBe("column"),
+    );
+  });
+});
+
+describe("board column width on Appearance (T-941)", () => {
+  const KEY = boardWidthKey(me.id);
+  afterEach(() => localStorage.clear());
+
+  const classes = (column: HTMLElement) => column.className.split(/\s+/);
+
+  it("holds Medium in a browser that never chose, under Column color", async () => {
+    const view = renderSettings();
+    expect(await chosen(view, "Column width")).toEqual(["Medium"]);
+    const options = within(await group(view, "Column width"))
+      .getAllByRole("radio")
+      .map((radio) => radio.getAttribute("id"))
+      .map((id) => document.querySelector(`label[for="${id}"]`)?.textContent);
+    expect(options).toEqual(["Narrow", "Medium", "Wide"]);
+    const section = (await group(view, "Column width")).closest("section");
+    expect(
+      within(section as HTMLElement)
+        .getAllByRole("radiogroup")
+        .map((each) => each.getAttribute("aria-labelledby")),
+    ).toEqual(["board-column-tint-label", "board-column-width-label"]);
+    expect(classes(await previewColumn(view, "Column width"))).toEqual(
+      expect.arrayContaining(["w-80", "md:w-80", "max-w-full"]),
+    );
+  });
+
+  it("keeps Wide in this browser, not on the account, and widens the sample", async () => {
+    const patch = vi.spyOn(api, "patchMyPrefs");
+    const view = renderSettings();
+    const column = await previewColumn(view, "Column width");
+
+    await pick(view, "Column width", "Wide");
+
+    await waitFor(() => expect(localStorage.getItem(KEY)).toBe("wide"));
+    expect(await chosen(view, "Column width")).toEqual(["Wide"]);
+    expect(classes(column)).toEqual(
+      expect.arrayContaining(["w-88", "md:w-88"]),
+    );
+    expect(classes(column)).not.toContain("w-80");
+    expect(patch).not.toHaveBeenCalled();
+  });
+
+  it("follows a width picked on a board in another tab", async () => {
+    const view = renderSettings();
+    expect(await chosen(view, "Column width")).toEqual(["Medium"]);
+
+    localStorage.setItem(KEY, "narrow");
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key: KEY }));
+    });
+
+    await waitFor(async () =>
+      expect(await chosen(view, "Column width")).toEqual(["Narrow"]),
+    );
+    expect(classes(await previewColumn(view, "Column width"))).toEqual(
+      expect.arrayContaining(["w-72", "md:w-72"]),
     );
   });
 });

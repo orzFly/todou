@@ -25,6 +25,7 @@ import { DelayedSkeleton, Skeleton } from "@orz/ui/components/skeleton";
 import {
   Toolbar,
   ToolbarMenu,
+  ToolbarOverflow,
   ToolbarSpacer,
 } from "@orz/ui/components/toolbar";
 import { POINTER_FINE, useMediaQuery } from "@orz/ui/hooks/use-media-query";
@@ -457,8 +458,8 @@ export function BoardPage() {
             idle={
               <>
                 <ToolbarSpacer />
-                {widthMenu}
                 <ProjectCommands slug={slug} />
+                {widthMenu}
               </>
             }
           >
@@ -476,8 +477,8 @@ export function BoardPage() {
             className="min-h-11 px-1.5 py-1.5"
           >
             <ToolbarSpacer />
-            {widthMenu}
             <ProjectCommands slug={slug} />
+            {widthMenu}
           </Toolbar>
         )}
       </div>
@@ -514,8 +515,9 @@ export function BoardPage() {
 }
 
 /**
- * A menu of the bar's own, so it follows into the ⋯ as a submenu. At the
- * default priority, under the project's commands: it is the first to go.
+ * Kept in the ⋯ whatever the bar's width (T-941): a `ToolbarMenu` there is
+ * orz's submenu row, its value and the mark of a width away from Medium
+ * included.
  */
 function BoardWidthMenu({
   width,
@@ -525,24 +527,25 @@ function BoardWidthMenu({
   onWidthChange: (width: BoardWidth) => void;
 }) {
   return (
-    <ToolbarMenu
-      icon={<MoveHorizontalIcon />}
-      label="Column width"
-      value={BOARD_WIDTH_NAME[width]}
-      active={width !== DEFAULT_BOARD_WIDTH}
-      align="end"
-    >
-      <DropdownMenuRadioGroup
-        value={width}
-        onValueChange={(next) => onWidthChange(parseBoardWidth(next))}
+    <ToolbarOverflow>
+      <ToolbarMenu
+        icon={<MoveHorizontalIcon />}
+        label="Column width"
+        value={BOARD_WIDTH_NAME[width]}
+        active={width !== DEFAULT_BOARD_WIDTH}
       >
-        {BOARD_WIDTHS.map((w) => (
-          <DropdownMenuRadioItem key={w} value={w}>
-            {BOARD_WIDTH_NAME[w]}
-          </DropdownMenuRadioItem>
-        ))}
-      </DropdownMenuRadioGroup>
-    </ToolbarMenu>
+        <DropdownMenuRadioGroup
+          value={width}
+          onValueChange={(next) => onWidthChange(parseBoardWidth(next))}
+        >
+          {BOARD_WIDTHS.map((w) => (
+            <DropdownMenuRadioItem key={w} value={w}>
+              {BOARD_WIDTH_NAME[w]}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </ToolbarMenu>
+    </ToolbarOverflow>
   );
 }
 

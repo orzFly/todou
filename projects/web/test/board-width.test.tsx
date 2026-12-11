@@ -223,16 +223,30 @@ function expectColumns(width: string) {
   }
 }
 
-const widthButton = () =>
-  screen.queryByRole("button", { name: /Column width/ });
+const moreButton = () =>
+  screen.queryByRole("button", { name: /^More actions/ });
 
-/** Radix opens on pointerdown, not on click. */
-async function openWidthMenu() {
-  fireEvent.pointerDown(widthButton() as HTMLElement, {
+/** The ⋯'s row for the width: its name, then the width in use. */
+const widthItem = () =>
+  screen
+    .queryAllByRole("menuitem")
+    .find((entry) => entry.textContent?.startsWith("Column width")) ?? null;
+
+/** Radix opens the ⋯ on pointerdown, not on click. */
+async function openMore() {
+  fireEvent.pointerDown(moreButton() as HTMLElement, {
     button: 0,
     pointerType: "mouse",
   });
-  await waitFor(() => expect(screen.getByRole("menu")).toBeTruthy());
+  await waitFor(() => expect(widthItem()).not.toBeNull());
+  return widthItem() as HTMLElement;
+}
+
+async function openWidthMenu() {
+  fireEvent.click(await openMore());
+  await waitFor(() =>
+    expect(screen.getAllByRole("menuitemradio")).toHaveLength(3),
+  );
 }
 
 const checkedWidth = () =>
@@ -255,9 +269,9 @@ describe("the board's column width (T-941)", () => {
     mountBoard();
     await screen.findByText("card 10");
     expectColumns("md:w-80");
-    // The selection bar's idle state carries the menu too.
+    // The selection bar's idle state carries the ⋯ too.
     expect(screen.getByRole("checkbox", { name: "Select all" })).toBeTruthy();
-    expect(widthButton()).not.toBeNull();
+    expect(moreButton()).not.toBeNull();
   });
 
   it("stands every column at the stored width", async () => {
@@ -288,11 +302,21 @@ describe("the board's column width (T-941)", () => {
   });
 });
 
-describe("the Column width menu (T-941)", () => {
-  it("shows the width in use, and checks it in the menu", async () => {
+describe("Column width in the ⋯ (T-941)", () => {
+  it("is in the ⋯ whatever the room, and never on the bar", async () => {
     mountBoard();
     await screen.findByText("card 10");
-    expect(widthButton()?.textContent).toContain("Medium");
+    expect(screen.queryByRole("button", { name: /Column width/ })).toBeNull();
+
+    const item = await openMore();
+
+    expect(item.textContent).toBe("Column widthMedium");
+    expect(item.querySelector("[data-slot=toolbar-active-mark]")).toBeNull();
+  });
+
+  it("checks the width in use in its submenu", async () => {
+    mountBoard();
+    await screen.findByText("card 10");
 
     await openWidthMenu();
 
@@ -311,7 +335,13 @@ describe("the Column width menu (T-941)", () => {
 
     await waitFor(() => expectColumns("md:w-88"));
     expect(stored.get(KEY)).toBe("wide");
-    await waitFor(() => expect(widthButton()?.textContent).toContain("Wide"));
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    const item = await openMore();
+    expect(item.textContent).toBe("Column widthWide");
+    // Marked as set away from Medium.
+    expect(
+      item.querySelector("[data-slot=toolbar-active-mark]"),
+    ).not.toBeNull();
   });
 
   it("follows a width picked in another tab", async () => {
@@ -324,20 +354,21 @@ describe("the Column width menu (T-941)", () => {
     });
 
     await waitFor(() => expectColumns("md:w-72"));
-    expect(widthButton()?.textContent).toContain("Narrow");
+    expect((await openMore()).textContent).toBe("Column widthNarrow");
   });
 
-  it("is on the bar of a reader who cannot select cards", async () => {
+  it("is in the ⋯ of a reader who cannot select cards", async () => {
     mountBoard({ role: "reader" });
     await screen.findByText("card 10");
     // The plain bar, not the selection bar's idle state.
     expect(screen.queryByRole("checkbox", { name: "Select all" })).toBeNull();
-    expect(widthButton()?.textContent).toContain("Medium");
+    expect((await openMore()).textContent).toBe("Column widthMedium");
   });
 
-  it("is not on the bar below md, where a column is a swipe page", async () => {
+  it("keeps no ⋯ of its own below md, where a column is a swipe page", async () => {
     mountBoard({ md: false });
     await screen.findByText("card 10");
-    expect(widthButton()).toBeNull();
+    expect(moreButton()).toBeNull();
+    expect(widthItem()).toBeNull();
   });
 });

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   BOARD_WIDTH_CLASS,
   BOARD_WIDTH_NAME,
+  BOARD_WIDTH_SAMPLE_CLASS,
   BOARD_WIDTHS,
   boardWidthKey,
   DEFAULT_BOARD_WIDTH,
@@ -56,6 +57,29 @@ describe("the board's column width (T-941)", () => {
     );
     for (const gone of ["md:w-auto", "md:flex-1", "md:basis-0"]) {
       expect(merged).not.toContain(gone);
+    }
+  });
+});
+
+describe("the Appearance sample's column (T-941)", () => {
+  it("stands at the board's width at any window width, inside its frame", () => {
+    const orz =
+      "w-[85%] md:w-auto md:flex-1 md:basis-0 md:min-w-56 md:max-w-[28rem] data-folded:w-10 data-folded:flex-none";
+    for (const [width, w] of [
+      ["narrow", "w-72"],
+      ["medium", "w-80"],
+      ["wide", "w-88"],
+    ] as const) {
+      const merged = cn(
+        orz,
+        `${BOARD_WIDTH_SAMPLE_CLASS[width]} max-w-full md:max-w-full md:flex-none md:basis-auto`,
+      ).split(" ");
+      expect(merged).toEqual(
+        expect.arrayContaining([w, `md:${w}`, "max-w-full", "md:max-w-full"]),
+      );
+      for (const gone of ["w-[85%]", "md:w-auto", "md:max-w-[28rem]"]) {
+        expect(merged).not.toContain(gone);
+      }
     }
   });
 });

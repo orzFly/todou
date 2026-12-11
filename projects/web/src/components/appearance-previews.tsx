@@ -37,6 +37,10 @@ import {
 } from "@/components/issue/status-pill.tsx";
 import { IssueLink } from "@/components/shared/issue-link.tsx";
 import { MarkdownView } from "@/components/shared/markdown-view.tsx";
+import {
+  BOARD_WIDTH_SAMPLE_CLASS,
+  type BoardWidth,
+} from "@/lib/board-width.ts";
 import { BoardCardContent } from "@/pages/board.tsx";
 import { TitleBlock } from "@/pages/issue-detail.tsx";
 
@@ -243,8 +247,12 @@ export function BoardPreview() {
 
 const TINT_STATUS = { name: "In Progress", color: "#3b82f6" };
 
-/** Inside the sandbox, so it reads the value the sandbox was just handed. */
-function ColumnTintSample() {
+/**
+ * Inside the sandbox, so it reads the tint the sandbox was just handed. The
+ * width comes in from outside: it is this browser's, not a pref, and the
+ * sandbox's cache holds no account to key it by.
+ */
+function ColumnTintSample({ width }: { width: BoardWidth }) {
   const tint = useBoardColumnTint();
   return (
     <Board
@@ -260,7 +268,9 @@ function ColumnTintSample() {
         name={TINT_STATUS.name}
         color={statusColumnColor(TINT_STATUS)}
         exact
-        className="w-72 md:w-72 md:flex-none md:basis-auto"
+        // At most the frame's width, which a narrow window makes narrower
+        // than Wide.
+        className={`${BOARD_WIDTH_SAMPLE_CLASS[width]} max-w-full md:max-w-full md:flex-none md:basis-auto`}
       >
         <BoardColumnHeader>
           <StatusHeading status={TINT_STATUS} />
@@ -275,10 +285,10 @@ function ColumnTintSample() {
   );
 }
 
-export function BoardColumnTintPreview() {
+export function BoardColumnPreview({ width }: { width: BoardWidth }) {
   return (
     <PreviewSandbox>
-      <ColumnTintSample />
+      <ColumnTintSample width={width} />
     </PreviewSandbox>
   );
 }

@@ -35,6 +35,17 @@ export const BOARD_WIDTH_CLASS: Record<BoardWidth, string> = {
   wide: "md:w-88 md:flex-none",
 };
 
+/**
+ * The Appearance sample's column at the width the board would draw. Both
+ * prefixes: the sample stands alone at any window width, so it replaces
+ * orz's `w-[85%]` as well as its `md:w-auto`.
+ */
+export const BOARD_WIDTH_SAMPLE_CLASS: Record<BoardWidth, string> = {
+  narrow: "w-72 md:w-72",
+  medium: "w-80 md:w-80",
+  wide: "w-88 md:w-88",
+};
+
 export const BOARD_WIDTH_NAME: Record<BoardWidth, string> = {
   narrow: "Narrow",
   medium: "Medium",
