@@ -276,6 +276,17 @@ describe("viewHrefFromDownload (T-58)", () => {
       ),
     ).toBe("/api/projects/p/attachments/7/view/download.html");
   });
+
+  it("leaves a project whose slug is the word alone (T-939)", () => {
+    const base = "/api/projects/download/attachments/7";
+    expect(viewHrefFromDownload(`${base}/download/a.png`)).toBe(
+      `${base}/view/a.png`,
+    );
+    expect(viewHrefFromDownload(`${base}/download`)).toBe(`${base}/view`);
+    expect(viewHrefFromDownload(`${base}/download/download.html`)).toBe(
+      `${base}/view/download.html`,
+    );
+  });
 });
 
 describe("rawHref (T-934)", () => {

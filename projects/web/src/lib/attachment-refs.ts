@@ -121,7 +121,7 @@ export function attachmentHref(
  * HTML readers and open-in-tab.
  */
 export function viewHrefFromDownload(url: string): string {
-  return url.replace(/\/download(\/|$)/, "/view$1");
+  return url.replace(/(\/attachments\/\d+\/)download(\/|$)/, "$1view$2");
 }
 
 /**
