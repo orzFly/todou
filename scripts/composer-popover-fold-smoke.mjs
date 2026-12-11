@@ -60,7 +60,7 @@ async function seed(stack) {
   await call("POST", "/projects", { slug, name: "Popover", description: "" });
   const issue = await call("POST", `/projects/${slug}/issues`, {
     title: "Short thread",
-    body: "A body to press on, outside the comment box.",
+    body: BODY.text,
   });
   await call("POST", `/projects/${slug}/issues/${issue.number}/comments`, {
     body: "One comment.",
@@ -155,8 +155,18 @@ function readState() {
   };
 }
 
-function centreOf(selector) {
-  const node = document.querySelector(selector);
+/**
+ * `target` is a selector, or `{ text }` for the paragraph that says exactly
+ * that. Spelled out again in `landsOn`: `evaluate` sends each function to the
+ * page on its own.
+ */
+function centreOf(target) {
+  const node =
+    typeof target === "string"
+      ? document.querySelector(target)
+      : ([...document.querySelectorAll("p")].find(
+          (p) => p.textContent === target.text,
+        ) ?? null);
   if (node === null) return null;
   const r = node.getBoundingClientRect();
   return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
@@ -220,6 +230,36 @@ const HELP_ROW = '[data-slot="popover-content"] tr';
 const WATCHERS_LINE = "[data-composer-watchers] button";
 // The comment's text, just above the composer: pressing it focuses nothing.
 const OUTSIDE = '[id^="comment-"] p';
+// The card's own text, at the top of the page: further from the box than any
+// popover it opens reaches. On a phone the help popover no longer fits under
+// its button once touch draws buttons a field's height (orzui UI-386), and it
+// opens over the comment above instead (T-915).
+const BODY = { text: "A body to press on, outside the comment box." };
+
+/**
+ * Whether a press at the target's centre lands on the target itself, with no
+ * open popover drawn over it there: a press that lands in the popover is not
+ * a press outside, and a popover that stays open under it is right to.
+ */
+function landsOn(target) {
+  const node =
+    typeof target === "string"
+      ? document.querySelector(target)
+      : ([...document.querySelectorAll("p")].find(
+          (p) => p.textContent === target.text,
+        ) ?? null);
+  if (node === null) return { clear: false, hit: null };
+  const r = node.getBoundingClientRect();
+  const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+  const inPopover = [
+    ...document.querySelectorAll('[data-slot="popover-content"]'),
+  ].some((popover) => popover.contains(hit));
+  return {
+    clear: node.contains(hit) && !inPopover,
+    hit: hit?.tagName ?? null,
+    inPopover,
+  };
+}
 
 async function openCard(context, fixture, viewport, reducedMotion) {
   const equals = fixture.cookie.indexOf("=");
@@ -353,7 +393,9 @@ async function phoneCases(page) {
   const s2 = await io.state();
   check("tap-in-help-keeps-both", !s2.folded && s2.help, s2);
 
-  await io.tap(OUTSIDE);
+  const aim = await evaluate(page, landsOn, BODY);
+  check("outside-point-uncovered", aim.clear, aim);
+  await io.tap(BODY);
   const s3 = await io.state();
   check("tap-outside-folds-and-closes", s3.folded && !s3.help, s3);
   return out;
