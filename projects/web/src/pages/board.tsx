@@ -14,11 +14,19 @@ import {
   type BoardRow,
   useBoardRows,
 } from "@orz/ui/components/board";
+import {
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+} from "@orz/ui/components/dropdown-menu";
 import { LoadFailure } from "@orz/ui/components/load-failure";
 import { LoadMoreFooter } from "@orz/ui/components/load-more";
 import { SelectionBar } from "@orz/ui/components/selection-bar";
 import { DelayedSkeleton, Skeleton } from "@orz/ui/components/skeleton";
-import { Toolbar, ToolbarSpacer } from "@orz/ui/components/toolbar";
+import {
+  Toolbar,
+  ToolbarMenu,
+  ToolbarSpacer,
+} from "@orz/ui/components/toolbar";
 import { POINTER_FINE, useMediaQuery } from "@orz/ui/hooks/use-media-query";
 import { useOverlayScrollbars } from "@orz/ui/hooks/use-overlay-scrollbars";
 import { type SelectionState, useSelection } from "@orz/ui/hooks/use-selection";
@@ -46,7 +54,7 @@ import {
   type Status,
   type Watcher,
 } from "@todou/shared";
-import { TagIcon, UserPlusIcon } from "lucide-react";
+import { MoveHorizontalIcon, TagIcon, UserPlusIcon } from "lucide-react";
 import {
   memo,
   type ReactNode,
@@ -80,6 +88,7 @@ import {
 } from "@/api/queries.ts";
 import { useRefPrefix } from "@/api/references.ts";
 import { useBoardFolds } from "@/api/useBoardFolds.ts";
+import { useBoardWidth } from "@/api/useBoardWidth.ts";
 import { AssigneePicker } from "@/components/issue/assignee-picker.tsx";
 import {
   BlockedBadge,
@@ -114,6 +123,15 @@ import {
   useReturnLinkState,
 } from "@/components/shared/return-context.tsx";
 import { openBlockCount } from "@/lib/blocks.ts";
+import {
+  BOARD_WIDTH_CLASS,
+  BOARD_WIDTH_NAME,
+  BOARD_WIDTHS,
+  type BoardWidth,
+  DEFAULT_BOARD_WIDTH,
+  parseBoardWidth,
+} from "@/lib/board-width.ts";
+import { MD_UP } from "@/lib/breakpoints.ts";
 import {
   BOARD_CANVAS_REGION,
   boardColumnRegion,
@@ -355,6 +373,13 @@ export function BoardPage() {
   );
   const tint = useBoardColumnTint();
   const { folded, setFolded } = useBoardFolds(slug);
+  const { width, setWidth } = useBoardWidth();
+  // Below `md` a column is orz's swipe page, as wide as the screen allows,
+  // so a width to pick would change nothing.
+  const fixedColumns = useMediaQuery(MD_UP);
+  const widthMenu = fixedColumns ? (
+    <BoardWidthMenu width={width} onWidthChange={setWidth} />
+  ) : null;
   // Only ids of columns on the board, so one left by a deleted status neither
   // folds anything nor survives the next write.
   const foldedIds = useMemo(
@@ -432,6 +457,7 @@ export function BoardPage() {
             idle={
               <>
                 <ToolbarSpacer />
+                {widthMenu}
                 <ProjectCommands slug={slug} />
               </>
             }
@@ -450,6 +476,7 @@ export function BoardPage() {
             className="min-h-11 px-1.5 py-1.5"
           >
             <ToolbarSpacer />
+            {widthMenu}
             <ProjectCommands slug={slug} />
           </Toolbar>
         )}
@@ -478,10 +505,44 @@ export function BoardPage() {
             bulk={bulk}
             select={columnSelect}
             folded={folded.has(status.id)}
+            widthClass={BOARD_WIDTH_CLASS[width]}
           />
         ))}
       </Board>
     </div>
+  );
+}
+
+/**
+ * A menu of the bar's own, so it follows into the ⋯ as a submenu. At the
+ * default priority, under the project's commands: it is the first to go.
+ */
+function BoardWidthMenu({
+  width,
+  onWidthChange,
+}: {
+  width: BoardWidth;
+  onWidthChange: (width: BoardWidth) => void;
+}) {
+  return (
+    <ToolbarMenu
+      icon={<MoveHorizontalIcon />}
+      label="Column width"
+      value={BOARD_WIDTH_NAME[width]}
+      active={width !== DEFAULT_BOARD_WIDTH}
+      align="end"
+    >
+      <DropdownMenuRadioGroup
+        value={width}
+        onValueChange={(next) => onWidthChange(parseBoardWidth(next))}
+      >
+        {BOARD_WIDTHS.map((w) => (
+          <DropdownMenuRadioItem key={w} value={w}>
+            {BOARD_WIDTH_NAME[w]}
+          </DropdownMenuRadioItem>
+        ))}
+      </DropdownMenuRadioGroup>
+    </ToolbarMenu>
   );
 }
 
@@ -504,6 +565,7 @@ const StatusColumn = memo(function StatusColumn({
   bulk,
   select,
   folded,
+  widthClass,
 }: {
   slug: string;
   status: Status;
@@ -515,6 +577,8 @@ const StatusColumn = memo(function StatusColumn({
    * stays: a drop onto the strip and the return to the board both read it.
    */
   folded: boolean;
+  /** The reader's column width, from `BOARD_WIDTH_CLASS`. */
+  widthClass: string;
 }) {
   const column = useQuery(boardColumnQuery(slug, status.id));
   const statusKey = String(status.id);
@@ -612,6 +676,7 @@ const StatusColumn = memo(function StatusColumn({
       // above the status's own dot, which is drawn in the stored colour.
       color={statusColumnColor(status)}
       exact
+      className={widthClass}
     >
       <BoardColumnHeader
         onPointerEnter={(e) => setHeadHover(e.pointerType !== "touch")}

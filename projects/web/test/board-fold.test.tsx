@@ -356,10 +356,4 @@ describe("a board column's status colour (T-915)", () => {
     await screen.findByText("card 21");
     expect(column("Next").getAttribute("data-tint")).toBe("column");
   });
-
-  it("leaves the column's floor to orz", async () => {
-    mountBoard(server());
-    await screen.findByText("card 21");
-    expect(column("Todo").className).not.toContain("min-w-72");
-  });
 });

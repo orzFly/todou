@@ -190,6 +190,12 @@ const DECLARED: Readonly<Record<string, string>> = {
     "Closed client result: selectHidable builds SkipReason/CrossedReason from local literals; timeline entries do not supply these reason strings.",
   "projects/web/src/lib/slash-commands.ts :: read SKIP_REASON_LABEL[entry.reason] #1":
     "Closed client result: selectHidable builds SkipReason/CrossedReason from local literals; timeline entries do not supply these reason strings.",
+  "projects/web/src/pages/board.tsx :: read BOARD_WIDTH_CLASS[width] #1":
+    "Closed local width: useBoardWidth returns parseBoardWidth(stored), which is BOARD_WIDTHS.find(...) of the localStorage string or the medium literal; the raw stored string never indexes the table.",
+  "projects/web/src/pages/board.tsx :: read BOARD_WIDTH_NAME[width] #1":
+    "Closed local width: useBoardWidth returns parseBoardWidth(stored), which is BOARD_WIDTHS.find(...) of the localStorage string or the medium literal; the raw stored string never indexes the table.",
+  "projects/web/src/pages/board.tsx :: read BOARD_WIDTH_NAME[w] #1":
+    "Closed options: BOARD_WIDTHS.map((w) => ...) supplies this key from the local literal list the Record is total over.",
   "projects/web/src/pages/cli-auth.tsx :: switch target.kind #1":
     "Closed local AuthTarget: useTargetSelection constructs me/agent/new kind literals; server agent rows supply ids only, new login separately passes Login.safeParse.",
   "projects/web/src/components/inbox/inbox-panel.tsx :: read TAB_LABELS[key] #1":
