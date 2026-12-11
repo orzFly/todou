@@ -104,6 +104,13 @@ const json = (body: unknown, status = 200) =>
 function statefulServer({
   failing,
   unread,
+  start = [
+    [21, todo],
+    [22, todo],
+    [51, next],
+    [52, next],
+    [61, done],
+  ],
 }: {
   failing?: number;
   /**
@@ -111,14 +118,10 @@ function statefulServer({
    * many more cards per status than the columns ever read.
    */
   unread?: Record<number, number>;
+  /** The cards, in the order each column reads them. */
+  start?: [number, Status][];
 } = {}) {
-  const cards = new Map<number, Status>([
-    [21, todo],
-    [22, todo],
-    [51, next],
-    [52, next],
-    [61, done],
-  ]);
+  const cards = new Map<number, Status>(start);
   const patches: { number: number; status_id: number }[] = [];
   const bulks: number[][] = [];
   const columnReads: number[] = [];
@@ -552,6 +555,56 @@ describe("dragging a selection (T-708)", () => {
     );
     expect(cardIn("Todo")).toEqual([]);
     expect(checked()).toEqual([]);
+  });
+
+  it("stands the moved cards as the server will while the move is on its way (T-941)", async () => {
+    // Todo reads 22 over 21. The move stamps both with one time, and a
+    // column breaks that tie by id, highest on top: 22 (id 220) over 21.
+    const server = statefulServer({
+      start: [
+        [22, todo],
+        [21, todo],
+        [51, next],
+        [52, next],
+        [61, done],
+      ],
+    });
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    mountBoard({
+      fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input).endsWith("/issues/bulk")) await held;
+        return server.fetch(input, init);
+      }) as typeof fetch,
+    });
+    await screen.findByText("card 61");
+    expect(cardIn("Todo")).toEqual(["card 22", "card 21"]);
+
+    fireEvent.click(box(22));
+    fireEvent.click(box(21));
+    press(22, "ArrowRight");
+
+    await waitFor(() =>
+      expect(cardIn("Next")).toEqual([
+        "card 22",
+        "card 21",
+        "card 51",
+        "card 52",
+      ]),
+    );
+    expect(server.bulks).toEqual([]);
+    server.columnReads.length = 0;
+    answer();
+    await waitFor(() => expect(server.bulks).toEqual([[22, 21]]));
+    await waitFor(() => expect(server.columnReads).toEqual([next.id]));
+    expect(cardIn("Next")).toEqual([
+      "card 22",
+      "card 21",
+      "card 51",
+      "card 52",
+    ]);
   });
 
   it("says what a dragged selection did, and Undo puts each card back (T-797)", async () => {

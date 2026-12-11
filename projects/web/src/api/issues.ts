@@ -529,7 +529,8 @@ export function useBulkIssueMutation() {
       const context = await snapshotStatusMove(queryClient, vars.slug);
       const { change } = vars;
       if (change.kind === "status") {
-        for (const issueNumber of vars.issueNumbers) {
+        const order = inServerOrder(queryClient, vars.slug, vars.issueNumbers);
+        for (const issueNumber of order) {
           applyStatusMove(queryClient, vars.slug, issueNumber, change.status);
         }
       } else {
@@ -570,6 +571,36 @@ export function useBulkIssueMutation() {
       queryClient.invalidateQueries({ queryKey: ["issues", vars.slug] });
     },
   });
+}
+
+/**
+ * The order to apply a bulk status move in, so the cards stand as the refetch
+ * will draw them (T-941): each one lands on top of the last, so the one the
+ * server puts lowest goes first. A request stamps every card it moves with one
+ * time and a column breaks that tie by id, highest on top; a later request's
+ * cards are newer, so they go after. Drawn the other way round, a board's
+ * dropped cards swapped places a frame or two after landing.
+ */
+function inServerOrder(
+  queryClient: QueryClient,
+  slug: string,
+  issueNumbers: readonly number[],
+): number[] {
+  const ids = new Map<number, number>();
+  for (const [, data] of queryClient.getQueriesData<
+    IssueListPage | IssueCounts
+  >({ queryKey: ["issues", slug] })) {
+    if (!data || !("items" in data)) continue;
+    for (const item of data.items) ids.set(item.number, item.id);
+  }
+  const order: number[] = [];
+  for (let i = 0; i < issueNumbers.length; i += ISSUE_BULK_MAX_NUMBERS) {
+    const request = issueNumbers.slice(i, i + ISSUE_BULK_MAX_NUMBERS);
+    order.push(
+      ...request.sort((a, b) => (ids.get(a) ?? 0) - (ids.get(b) ?? 0)),
+    );
+  }
+  return order;
 }
 
 async function snapshotStatusMove(queryClient: QueryClient, slug: string) {
