@@ -144,10 +144,10 @@ function workerMode(ancestor: Ancestor): string | undefined {
 
 /**
  * The broker's worker mode, one per omp generation: a build knows only its
- * own, and both are still installed. `__omp_worker_daemon_broker` from
- * v18.12.6 through v18.22.0; `__omp_worker_daemon` from v19 on (measured on
- * v19.0.1 and v19.1.1), where missing it put the second session's service
- * watch on the first session's channel (T-944).
+ * own, and both are still installed. `__omp_worker_daemon_broker` through
+ * v18.22.0 (measured on v18.8.9, v18.12.6 and v18.22.0); `__omp_worker_daemon`
+ * from v19 on (measured on v19.0.1 and v19.1.1), where missing it put the
+ * second session's service watch on the first session's channel (T-944).
  */
 const OMP_BROKERS: ReadonlySet<string> = new Set([
   "__omp_worker_daemon_broker",
@@ -159,12 +159,12 @@ const OMP_BROKERS: ReadonlySet<string> = new Set([
  * anywhere at all when there is no host: once the session that started the
  * broker exits, the chain ends at the broker (T-946).
  *
- * One broker serves every session open on a project — on v19, every session
- * the user has open, whatever its directory — and it is the child of
- * whichever session started it: below it, the process tree names that session
- * whoever asked for this service (T-566). The other workers stay out of this —
- * an eval runtime is its own session's child, and its curated environment
- * carries nothing to attribute it by instead.
+ * One broker serves the sessions open in one directory — on v19, in any
+ * directory (T-947) — and it is the child of whichever session started it:
+ * below it, the process tree names that session whoever asked for this
+ * service (T-566). The other workers stay out of this — an eval runtime is
+ * its own session's child, and its curated environment carries nothing to
+ * attribute it by instead.
  */
 export function behindOmpBroker(
   chain: readonly Ancestor[],

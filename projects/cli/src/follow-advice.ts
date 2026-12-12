@@ -41,10 +41,14 @@ export type FollowAdvice = {
  * trailing `&` or a `nohup`, which is precisely what omp steers it away from.
  *
  * omp's names `async` and not a named service (`name`), though both belong to
- * one job system: measured on omp v18.12.6, a service runs under a daemon
- * broker with PATH reset to the system default, so the `todou` it starts need
- * not be the one the agent's own shell resolves (T-564). `proc://` earns its
- * mention as where that job is read, not as the way to start it.
+ * one job system: on omp 18 (measured on v18.8.9, v18.12.6 and v18.22.0) a
+ * service runs under a daemon broker with PATH reset to the system default,
+ * so the `todou` it starts need not be the one the agent's own shell
+ * resolves (T-564). omp 19 hands a service the agent shell's PATH (v19.0.1,
+ * v19.1.1; T-947), but this answer cannot tell 18 from 19 — `toolMount`
+ * splits at 19.1 — and an `async` job is never handed the system default.
+ * `proc://` earns its mention as where that job is read, not as the way to
+ * start it.
  *
  * omp's entry carries two parameters where Claude Code's carries one, because
  * `async` on its own does not outlive omp's own deadline: measured at 300

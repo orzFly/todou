@@ -442,7 +442,8 @@ describe("harnessMessaging reads how omp mounts the tool (T-943)", () => {
 /**
  * A named bash service under omp's daemon broker, as each generation runs it.
  * Measured on omp v19.1.1 (T-944): the broker was renamed, and the service's
- * shell is a worker of its own; the environment it gets is unchanged.
+ * shell is a worker of its own; the markers in the environment it gets are
+ * unchanged, its PATH is not (T-947).
  */
 const BROKERED_SERVICES: {
   omp: string;

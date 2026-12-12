@@ -121,19 +121,24 @@ the next turn, and the agent starts it again from the `cursor:` it printed.
 `todou agent how-to-watch` says this in a session that has no channel.
 
 A named bash service (`bash` with `name`) runs under a broker process omp
-starts, with `PATH` reset to the system default. `--follow=uds` works from
-one, but the `todou` it finds on that `PATH` need not be the one the agent's
-own shell resolves; `async: true` keeps the agent's `PATH`.
+starts, not under the session that asked for it, and `--follow=uds` works
+from one. On omp 18 the service's `PATH` is reset to the system default, so
+the `todou` it finds need not be the one the agent's own shell resolves; an
+`async: true` job keeps the `PATH` omp was started with. On omp 19 a service
+gets the agent shell's `PATH` as it stands, including what earlier commands
+exported, and so does an `async: true` job.
 
-Every omp session open in one directory shares that broker, and it is the
-child of whichever session started a service first. todou therefore takes the
+Sessions share that broker when they run under one home directory and one
+omp agent directory: on omp 18, the sessions open in the same directory; on
+omp 19, all of them, whatever directory each was opened in. It is the child
+of whichever session started a service first. todou therefore takes the
 session from the service's environment rather than from the process tree,
-checking the state file it names against the `PI_SESSION_ID` omp sets for each
-command. omp older than 18.12.4 sets no `PI_SESSION_ID`, so there a service
-binds to the session that started the broker: pushes go to that session, and
-the watch skips that session's activity instead of its own. Run the watch as
-an `async: true` job, or through `todou_watch`, when several sessions share a
-directory on such an omp.
+checking the state file it names against the `PI_SESSION_ID` omp sets for
+each command. omp older than 18.12.4 sets no `PI_SESSION_ID`, so there a
+service binds to the session that started the broker: pushes go to that
+session, and the watch skips that session's activity instead of its own. Run
+the watch as an `async: true` job, or through `todou_watch`, when several
+sessions share a directory on such an omp.
 
 A pushed batch carries nothing but the activity. To add your own words before
 or after it, set `follow_header` or `follow_footer` on the server's entry in the
@@ -213,10 +218,11 @@ built from: which harness was detected and by which rule, the process tree
 with each ancestor's markers, the variables follow reads, which `todou` is
 running and which ones `PATH` finds, the account a bare command would use, the
 push channel and the published record, and each integration's installed
-version. Run it where the failing watch runs — a service's `PATH` and
-ancestors are not the agent shell's. No todou token appears in it — stored,
-exported or published — but each ancestor's command line is printed, cut at
-120 characters, and anything else a command line carried comes with it.
+version. Run it where the failing watch runs — a service's ancestors are not
+the agent shell's, and on omp 18 neither is its `PATH`. No todou token
+appears in it — stored, exported or published — but each ancestor's command
+line is printed, cut at 120 characters, and anything else a command line
+carried comes with it.
 
 Give a command that has to outlive a single tool call `timeout: 0` when it
 runs as a bash job — `spec push --wait`, `spec wait`, `question wait`. The

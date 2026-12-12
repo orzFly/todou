@@ -664,7 +664,8 @@ await check("batch", async () => {
 
 await check("service", async () => {
   const where = home("service", { extension: true });
-  // By absolute path: a service's PATH is the system default, not omp's.
+  // By absolute path: on omp 18 a service's PATH is the system default,
+  // not omp's.
   script = [
     bash(
       `${todou} issue watch ${issue} --profile alt --follow=uds --debounce 0`,
