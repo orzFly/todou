@@ -59,6 +59,8 @@ describe("resolveAttachmentHref", () => {
       kind: "file",
       name: "note.txt",
       url: href,
+      downloadUrl: href,
+      rawUrl: "/api/projects/b/attachments/3/raw/note.txt",
     });
   });
 
@@ -72,7 +74,10 @@ describe("resolveAttachmentHref", () => {
       "/api/projects/a/attachments/88/download/pic.png",
       "/api/projects/1/attachments/88/download/pic.png",
     ]) {
-      expect(resolveAttachmentHref(href, known)?.url).toBe(href);
+      // Embedded from /view by its name until the card's list types it (T-937).
+      expect(resolveAttachmentHref(href, known)?.url).toBe(
+        href.replace("/download/", "/view/"),
+      );
     }
   });
 
@@ -178,9 +183,11 @@ describe("useAttachmentResolver's useSource", () => {
         ],
       },
     );
+    // An image is embedded from /view, saved from /download (T-937).
     expect(looked).toMatchObject({
       key: 4,
-      url: "/api/projects/b/attachments/4/download/pic.png",
+      url: "/api/projects/b/attachments/4/view/pic.png",
+      downloadUrl: "/api/projects/b/attachments/4/download/pic.png",
     });
   });
 

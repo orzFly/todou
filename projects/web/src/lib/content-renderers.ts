@@ -24,7 +24,7 @@ import { mermaidContent } from "@orz/ui-mermaid";
 import { useQuery } from "@tanstack/react-query";
 import { type ComponentType, createElement } from "react";
 import { versionQuery } from "@/api/queries.ts";
-import { viewHrefFromDownload } from "@/lib/attachment-refs.ts";
+import { variantHref } from "@/lib/attachment-refs.ts";
 import { frameSandbox } from "@/lib/usercontent.ts";
 
 /** `renderer`, taking only what it takes and `also` agrees to. */
@@ -86,7 +86,7 @@ type HtmlFile = Parameters<NonNullable<HtmlContentOptions["src"]>>[0];
 
 // Without `src` a file uploaded under a generic type would frame its
 // `/download` address, which the browser saves instead of showing.
-const htmlSrc = (file: HtmlFile) => viewHrefFromDownload(file.url ?? "");
+const htmlSrc = (file: HtmlFile) => variantHref(file.url ?? "", "view");
 
 function componentOf(
   renderer: ContentRenderer,

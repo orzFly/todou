@@ -15,8 +15,20 @@
  * Parsing also accepts the /view twin: the attachment list links viewable
  * types there (T-201), so a URL copied out of the UI and pasted into a
  * comment has to render rich too. What we *write* stays /download.
+ *
+ * What a page loads is decided as it draws, never stored (T-937): from
+ * whichever address a body wrote, an embed takes /view where the browser
+ * draws the type itself, Download takes /download, a script reading the
+ * bytes takes /raw, and a link takes /view where a tab shows the file.
  */
 
+import {
+  isAudioFile,
+  isImageFile,
+  isPdfFile,
+  isTextFile,
+  isVideoFile,
+} from "@orz/ui-content";
 import {
   type Attachment,
   type LinkProject,
@@ -33,19 +45,62 @@ const VIEWABLE_APPLICATION_TYPES = new Set([
   "application/pdf",
 ]);
 
+/** A stored type as the server reads it: the part before `;`, lower-cased. */
+function baseType(type: string): string {
+  return (type.split(";")[0] ?? "").trim().toLowerCase();
+}
+
+const isMedia = (type: string) =>
+  type.startsWith("audio/") || type.startsWith("video/");
+
 /**
  * Whether /view would render this in a top-level tab, deciding where an
  * anchor points — a separate question from what an in-app click opens in the
- * viewer. No filename fallback here: /view answers `nosniff`,
- * so the stored content type is the only thing the browser will act on, and a
- * generic type (octet-stream, empty) downloads either way.
+ * viewer. A stored type is the only thing the browser acts on, since /view
+ * answers `nosniff`: a generic one (octet-stream, empty) downloads either
+ * way, so the name speaks only where no type is known at all. Audio and video
+ * play there because /view serves them without its CSP sandbox (T-937).
  */
-export function opensInBrowserTab(target: { content_type?: string }): boolean {
-  const type = target.content_type ?? "";
+export function opensInBrowserTab(target: {
+  content_type?: string;
+  name?: string;
+}): boolean {
+  if (target.content_type !== undefined) {
+    const type = baseType(target.content_type);
+    return (
+      type.startsWith("image/") ||
+      type.startsWith("text/") ||
+      isMedia(type) ||
+      VIEWABLE_APPLICATION_TYPES.has(type)
+    );
+  }
+  if (target.name === undefined || target.name === "") return false;
+  const file = { name: target.name };
   return (
-    type.startsWith("image/") ||
-    type.startsWith("text/") ||
-    VIEWABLE_APPLICATION_TYPES.has(type)
+    isImageFile(file) ||
+    isTextFile(file) ||
+    isPdfFile(file) ||
+    isAudioFile(file) ||
+    isVideoFile(file)
+  );
+}
+
+/**
+ * Whether `<img>`, `<video>` and `<audio>` load this from /view. Not SVG: an
+ * image's request for an SVG's /view is sent to the shell page (T-652).
+ */
+function embedsFromView(file: { name: string; mime?: string }): boolean {
+  if (file.mime !== undefined) {
+    const type = baseType(file.mime);
+    return (
+      (type.startsWith("image/") && type !== "image/svg+xml") || isMedia(type)
+    );
+  }
+  const named = { name: file.name };
+  return (
+    (isImageFile(named) && !/\.svg$/i.test(file.name)) ||
+    isAudioFile(named) ||
+    isVideoFile(named)
   );
 }
 
@@ -115,26 +170,54 @@ export function attachmentHref(
   return `/api/projects/${slug}/attachments/${id}/download/${encodeFilenameSegment(filename)}`;
 }
 
+/** An attachment address up to its use segment, and that segment. */
+const ADDRESS_USE =
+  /^(\/api\/projects\/[^/?#]+\/attachments\/\d+\/)(?:download|view|raw)(?=[/?#]|$)/;
+
 /**
- * The inline-view twin of a download URL (T-58): same bytes served with an
- * inline disposition and, where todou serves it itself, a CSP sandbox, for
- * HTML readers and open-in-tab.
+ * The same attachment address for another use. /download saves the file;
+ * /view serves it inline, under a CSP sandbox where todou serves it itself
+ * (T-58); /raw is what a script reads (T-934): on S3 the other two send the
+ * browser to the bucket, and /raw does only where the deployment says the
+ * bucket answers CORS, so a script's fetch of it works everywhere. Anything
+ * else comes back as it was.
  */
-export function viewHrefFromDownload(url: string): string {
-  return url.replace(/(\/attachments\/\d+\/)download(\/|$)/, "$1view$2");
+export function variantHref(
+  url: string,
+  variant: "download" | "view" | "raw",
+): string {
+  return url.replace(ADDRESS_USE, `$1${variant}`);
 }
 
 /**
- * Where a script reads an attachment's bytes, from its download or view URL
- * (T-934). On S3 those two send the browser to the bucket; `/raw` does only
- * where the deployment says the bucket answers CORS, so a script's fetch of
- * it works on every deployment.
+ * The three addresses a file is drawn from, all made from the one a body
+ * wrote or the card lists. No `mime` leaves the name to say what it is.
  */
-export function rawHref(url: string): string {
-  return url.replace(
-    /(\/attachments\/\d+\/)(?:download|view)(\/|$)/,
-    "$1raw$2",
-  );
+export function attachmentAddresses(
+  url: string,
+  file: { name: string; mime?: string },
+): { url: string; downloadUrl: string; rawUrl: string } {
+  return {
+    url: variantHref(url, embedsFromView(file) ? "view" : "download"),
+    downloadUrl: variantHref(url, "download"),
+    rawUrl: variantHref(url, "raw"),
+  };
+}
+
+/**
+ * Where an attachment address the page cannot look up points, embedded or
+ * as a link: the name in it is all there is to go by.
+ */
+export function plainAttachmentHref(
+  href: string,
+  use: "embed" | "link",
+): string {
+  const ref = parseAttachmentHref(href);
+  if (ref === null) return href;
+  const name = ref.name ?? "";
+  const view =
+    use === "embed" ? embedsFromView({ name }) : opensInBrowserTab({ name });
+  return variantHref(href, view ? "view" : "download");
 }
 
 /**
@@ -148,7 +231,7 @@ export function attachmentAnchorHref(target: {
   content_type?: string;
 }): string {
   return opensInBrowserTab(target)
-    ? viewHrefFromDownload(target.url)
+    ? variantHref(target.url, "view")
     : target.url;
 }
 

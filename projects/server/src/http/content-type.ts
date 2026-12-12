@@ -71,6 +71,11 @@ export function isFrameOnly(served: string): boolean {
   return FRAME_ONLY_TYPES.has(served.split(";")[0].trim().toLowerCase());
 }
 
+/** Whether `served`, a value `servedContentType` produced, is audio or video. */
+export function isMediaType(served: string): boolean {
+  return served.startsWith("audio/") || served.startsWith("video/");
+}
+
 /** Source-like `application/*` types; nothing wants them rendered as such. */
 const TEXT_LIKE_APPLICATION: Record<string, true> = {
   "application/javascript": true,

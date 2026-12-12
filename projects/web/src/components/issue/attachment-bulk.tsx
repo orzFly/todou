@@ -17,7 +17,7 @@ import {
   canDeleteAttachment,
   referenceLabel,
 } from "@/components/issue/attachment-delete.tsx";
-import { rawHref } from "@/lib/attachment-refs.ts";
+import { variantHref } from "@/lib/attachment-refs.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
 import { pickSaveTarget, saveStream } from "@/lib/save-stream.ts";
 import { tarStream } from "@/lib/tar.ts";
@@ -34,7 +34,7 @@ import { commentAnchor } from "@/lib/timeline-anchors.ts";
 async function openAttachment(
   attachment: Attachment,
 ): Promise<ReadableStream<Uint8Array>> {
-  const res = await fetch(rawHref(attachment.url));
+  const res = await fetch(variantHref(attachment.url, "raw"));
   if (!res.ok || res.body === null) {
     throw new Error(
       `${attachment.filename}: download failed (HTTP ${res.status})`,

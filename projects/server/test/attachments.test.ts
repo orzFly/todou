@@ -178,6 +178,57 @@ describe("attachments (fs backend)", () => {
     expect(download.headers.get("x-content-type-options")).toBe("nosniff");
   });
 
+  // A tab plays these in the browser's own media document, which the sandbox
+  // left with a player that never loads (T-937). What replaces it lets that
+  // document load its own media and nothing else.
+  it.each([
+    ["clip.webm", "video/webm"],
+    ["tone.wav", "audio/wav"],
+  ])(
+    "serves %s (%s) on the view route with no CSP sandbox",
+    async (name, type) => {
+      const attachment = await json(
+        await upload(name, "media bytes", undefined, type),
+      );
+      const view = await t.app.request(
+        attachment.url.replace("/download/", "/view/"),
+        { headers: { cookie } },
+      );
+      expect(view.status).toBe(200);
+      expect(view.headers.get("content-type")).toBe(type);
+      expect(view.headers.get("content-disposition")).toContain("inline");
+      expect(view.headers.get("content-security-policy")).toBe(
+        "default-src 'none'; media-src 'self'; frame-ancestors 'self'",
+      );
+      expect(view.headers.get("x-frame-options")).toBe("SAMEORIGIN");
+      expect(view.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(view.headers.get("cross-origin-resource-policy")).toBe(
+        "same-origin",
+      );
+    },
+  );
+
+  it.each([
+    ["a.png", "image/png"],
+    ["doc.pdf", "application/pdf"],
+    ["n.txt", "text/plain"],
+  ])(
+    "keeps the CSP sandbox on the view route for %s (%s)",
+    async (name, type) => {
+      const attachment = await json(
+        await upload(name, "bytes", undefined, type),
+      );
+      const view = await t.app.request(
+        attachment.url.replace("/download/", "/view/"),
+        { headers: { cookie } },
+      );
+      expect(view.status).toBe(200);
+      expect(view.headers.get("content-security-policy")).toBe(
+        "sandbox allow-scripts; frame-ancestors 'self'",
+      );
+    },
+  );
+
   // The card's headline requirement: /download must never serve a script or
   // stylesheet header, whichever type the uploader declared.
   it.each([

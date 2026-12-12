@@ -1481,6 +1481,8 @@ const IMG_C = "/api/projects/p/attachments/930/download/panel-v1.png";
 const IMG_D = "/api/projects/p/attachments/1402/download/panel-v2.png";
 const IMG_E = "/api/projects/p/attachments/932/download/sidebar-v1.png";
 const IMG_F = "/api/projects/p/attachments/1403/download/sidebar-v2.png";
+/** Where the page loads one of these from: an image's /view (T-937). */
+const shown = (url: string) => url.replace("/download/", "/view/");
 const imageCell = (url: string) =>
   `| 名 | 图 |\n| --- | --- |\n| a | ![](${url}) |\n`;
 
@@ -1666,10 +1668,10 @@ describe("how image edits render (T-223)", () => {
     );
     expect(
       compare?.querySelector('[data-side="before"] img')?.getAttribute("src"),
-    ).toBe(IMG_A);
+    ).toBe(shown(IMG_A));
     expect(
       compare?.querySelector('[data-side="after"] img')?.getAttribute("src"),
-    ).toBe(IMG_B);
+    ).toBe(shown(IMG_B));
     // Block content: the paragraph it sits in is a `<div>`, never a `<p>`.
     expect(compare?.parentElement?.tagName).toBe("DIV");
     expect(
@@ -1787,9 +1789,11 @@ describe("how image edits render (T-223)", () => {
     expect(removed.textContent).toBe("");
     expect(removed.children).toHaveLength(1);
     expect(removed.children[0]?.tagName).toBe("IMG");
-    expect(removed.children[0]?.getAttribute("src")).toBe(IMG_A);
+    expect(removed.children[0]?.getAttribute("src")).toBe(shown(IMG_A));
     // Its empty alt is UI-299's, below.
-    expect(container.querySelectorAll(`img[src="${IMG_A}"]`)).toHaveLength(1);
+    expect(
+      container.querySelectorAll(`img[src="${shown(IMG_A)}"]`),
+    ).toHaveLength(1);
     expect(removed.previousElementSibling).toBe(container.querySelector("h2"));
     expect(removed.nextElementSibling?.textContent).toBe("正文。");
     expect(removed.parentElement).toBe(
@@ -1811,8 +1815,8 @@ describe("how image edits render (T-223)", () => {
     const { container } = await renderDiff(imageCell(IMG_A), imageCell(IMG_B));
     const cell = container.querySelector("td:nth-child(2)");
     const old = cell?.querySelector("del.spec-img-del");
-    expect(old?.querySelector("img")?.getAttribute("src")).toBe(IMG_A);
-    expect(old?.nextElementSibling?.getAttribute("src")).toBe(IMG_B);
+    expect(old?.querySelector("img")?.getAttribute("src")).toBe(shown(IMG_A));
+    expect(old?.nextElementSibling?.getAttribute("src")).toBe(shown(IMG_B));
     // The marker never drifts past the table, which is what anchoring on the
     // `<img>` bought over putting the old image at a top-level seam.
     expect(container.querySelector("table del.spec-img-del")).not.toBeNull();
@@ -1829,8 +1833,12 @@ describe("how image edits render (T-223)", () => {
         node.nodeType === 1 ? (node as Element).tagName : node.textContent,
       ),
     ).toEqual(["看这张 ", "IMG", " 就懂了。"]);
-    expect(removed.querySelector("img")?.getAttribute("src")).toBe(IMG_A);
-    expect(container.querySelectorAll(`img[src="${IMG_A}"]`)).toHaveLength(1);
+    expect(removed.querySelector("img")?.getAttribute("src")).toBe(
+      shown(IMG_A),
+    );
+    expect(
+      container.querySelectorAll(`img[src="${shown(IMG_A)}"]`),
+    ).toHaveLength(1);
     expect(removed.previousElementSibling).toBe(container.querySelector("h2"));
     expect(removed.nextElementSibling?.textContent).toBe("正文。");
     expect(removed.parentElement).toBe(
@@ -1852,7 +1860,7 @@ describe("how image edits render (T-223)", () => {
     );
     expect(
       removed.nextElementSibling?.querySelector("img")?.getAttribute("src"),
-    ).toBe(IMG_B);
+    ).toBe(shown(IMG_B));
     expect(texts(container, "p")).toEqual(["这里本来是一段文字说明。", ""]);
   });
 });
@@ -2079,7 +2087,7 @@ describe("how a removed cell's image renders (T-229)", () => {
     const { container } = await renderDiff(T229_IMAGE_COLUMN, T229_COLUMN_GONE);
     expect(container.querySelector("del.spec-del-block")).toBeNull();
     const image = container.querySelector("td.spec-del-cell img");
-    expect(image?.getAttribute("src")).toBe(IMG_A);
+    expect(image?.getAttribute("src")).toBe(shown(IMG_A));
     expect(image?.classList.contains("spec-del-img")).toBe(true);
   });
 
@@ -2090,14 +2098,14 @@ describe("how a removed cell's image renders (T-229)", () => {
     );
     expect(container.querySelectorAll("td.spec-del-cell img")).toHaveLength(1);
     const live = container.querySelector("td:not(.spec-del-cell) img");
-    expect(live?.getAttribute("src")).toBe(IMG_B);
+    expect(live?.getAttribute("src")).toBe(shown(IMG_B));
     expect(live?.classList.contains("spec-del-img")).toBe(false);
   });
 
   it("shows the screenshot of a removed row too", async () => {
     const { container } = await renderDiff(T229_IMAGE_ROW, T229_ROW_GONE);
     const image = container.querySelector("tr.spec-del-row img");
-    expect(image?.getAttribute("src")).toBe(IMG_C);
+    expect(image?.getAttribute("src")).toBe(shown(IMG_C));
     expect(image?.classList.contains("spec-del-img")).toBe(true);
   });
 
@@ -2106,7 +2114,7 @@ describe("how a removed cell's image renders (T-229)", () => {
     expect(container.querySelector("del.spec-del-block")).toBeNull();
     const cell = container.querySelectorAll("tbody td")[1];
     expect(cell?.querySelector("img.spec-del-img")?.getAttribute("src")).toBe(
-      IMG_A,
+      shown(IMG_A),
     );
     // The words the cell kept are not struck through: they are still there.
     expect(cell?.querySelector("del.spec-del")).toBeNull();
@@ -2119,7 +2127,7 @@ describe("how a removed cell's image renders (T-229)", () => {
     );
     expect(container.querySelector("del.spec-del-block")).toBeNull();
     const image = container.querySelector("tr.spec-del-row img.spec-del-img");
-    expect(image?.getAttribute("src")).toBe(IMG_A);
+    expect(image?.getAttribute("src")).toBe(shown(IMG_A));
     // A stand-in row still has to square off against the header, or the table
     // it is spliced into loses its shape.
     expect(
@@ -2343,15 +2351,21 @@ describe("pictures pair by identity, inside their own table (T-239)", () => {
         [...(removed?.querySelectorAll("img") ?? [])].map((image) =>
           image.getAttribute("src"),
         ),
-      ).toEqual([IMG_A, IMG_B]);
-      expect(container.querySelectorAll(`img[src="${IMG_A}"]`)).toHaveLength(1);
-      expect(container.querySelectorAll(`img[src="${IMG_B}"]`)).toHaveLength(1);
-      expect(removed?.querySelector(`img[src="${IMG_C}"]`)).toBeNull();
+      ).toEqual([shown(IMG_A), shown(IMG_B)]);
+      expect(
+        container.querySelectorAll(`img[src="${shown(IMG_A)}"]`),
+      ).toHaveLength(1);
+      expect(
+        container.querySelectorAll(`img[src="${shown(IMG_B)}"]`),
+      ).toHaveLength(1);
+      expect(removed?.querySelector(`img[src="${shown(IMG_C)}"]`)).toBeNull();
       expect(removed?.previousElementSibling).toBeNull();
       const survivor = container.querySelectorAll("table")[1];
       expect(removed?.nextElementSibling).toBe(survivor);
       expect(removed?.parentElement).toBe(survivor?.parentElement);
-      expect(survivor?.querySelectorAll(`img[src="${IMG_C}"]`)).toHaveLength(1);
+      expect(
+        survivor?.querySelectorAll(`img[src="${shown(IMG_C)}"]`),
+      ).toHaveLength(1);
       expect(survivor?.classList.contains("spec-del-structure")).toBe(false);
       // A surviving cell's image swap may still use its dedicated image del;
       // neither table's source may be quoted as a whole-block marker.
@@ -2536,7 +2550,7 @@ describe("an author's image pair in the spec comparison (T-767)", () => {
     );
     const block = pairBlock(container);
     expect(block.classList.contains("spec-ins-block")).toBe(true);
-    expect(srcs(block)).toEqual([IMG_A, IMG_D]);
+    expect(srcs(block)).toEqual([shown(IMG_A), shown(IMG_D)]);
     expect(texts(container, '[data-slot="compare-label-name"]')).toEqual([
       "旧",
       "新",
@@ -2550,7 +2564,7 @@ describe("an author's image pair in the spec comparison (T-767)", () => {
     );
     const block = pairBlock(container);
     expect(block.classList.contains("spec-ins-block")).toBe(true);
-    expect(srcs(block)).toEqual([IMG_B, IMG_C]);
+    expect(srcs(block)).toEqual([shown(IMG_B), shown(IMG_C)]);
   });
 
   it("leaves an unchanged pair unmarked", async () => {
@@ -2571,6 +2585,6 @@ describe("an author's image pair in the spec comparison (T-767)", () => {
         .closest(".markdown-paragraph")
         ?.classList.contains("spec-ins-block"),
     ).toBe(true);
-    expect(srcs(block)).toEqual([IMG_A, IMG_C]);
+    expect(srcs(block)).toEqual([shown(IMG_A), shown(IMG_C)]);
   });
 });

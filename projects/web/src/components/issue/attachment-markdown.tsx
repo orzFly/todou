@@ -41,9 +41,11 @@ import {
 } from "@/api/attachments.ts";
 import { projectsQuery } from "@/api/queries.ts";
 import {
+  attachmentAddresses,
   opensInBrowserTab,
   parseAttachmentHref,
-  viewHrefFromDownload,
+  plainAttachmentHref,
+  variantHref,
 } from "@/lib/attachment-refs.ts";
 import {
   useViewerHistory,
@@ -53,9 +55,9 @@ import { namesAttachment } from "@/lib/viewer-history.ts";
 
 /**
  * One of this card's files as orz's components take it, its text read
- * through the same cache the rest of the page reads it through. `url` is
- * where the bytes are fetched from: the canonical address unless the page
- * drew the file from another one it answers on.
+ * through the same cache the rest of the page reads it through. `url` is the
+ * address its embed, Download and raw reads are made from (T-937): the
+ * canonical one unless the page drew the file from another it answers on.
  */
 export function attachmentItem(
   attachment: Attachment,
@@ -68,17 +70,23 @@ export function attachmentItem(
     name: attachment.filename,
     mime: attachment.content_type,
     size: attachment.size,
-    url,
+    ...attachmentAddresses(url, {
+      name: attachment.filename,
+      mime: attachment.content_type,
+    }),
     createdAt: attachment.created_at,
     load: () => queryClient.fetchQuery(attachmentTextQuery(url)),
   };
 }
 
-/** Where a tab shows the file: /view for what it renders inline (T-201). */
+/**
+ * Where a tab shows the file: /view for what it renders inline (T-201), by
+ * its name where the page knows no type for it (T-937).
+ */
 export function viewHrefOf(file: FileSource): string | undefined {
   if (file.url === undefined) return undefined;
-  return opensInBrowserTab({ content_type: file.mime })
-    ? viewHrefFromDownload(file.url)
+  return opensInBrowserTab({ content_type: file.mime, name: file.name })
+    ? variantHref(file.url, "view")
     : undefined;
 }
 
@@ -181,10 +189,11 @@ export function resolveAttachmentHref(
 ): FileSource | null {
   const ref = parseAttachmentHref(href);
   if (ref === null) return null;
+  const name = ref.name ?? "attachment";
   const file: FileSource = {
     kind: "file",
-    name: ref.name ?? "attachment",
-    url: href,
+    name,
+    ...attachmentAddresses(href, { name }),
   };
   const project = ref.project;
   const landed =
@@ -201,7 +210,7 @@ export function resolveAttachmentHref(
  * What the app knows of an address `resolveAttachmentHref` called a file: the
  * file as this card has it, undefined while that is still being looked up,
  * and `source` itself for a file of this project that is not on this card,
- * drawn as written: the address still works.
+ * drawn from the written address by its name: the address still works.
  */
 function useAttachmentSource(
   slug: string,
@@ -234,8 +243,9 @@ function useAttachmentSource(
   if (found !== null) {
     // An address written before a move, or by project id as the resolve pass
     // stores it (T-266), costs every reader a redirect; the canonical one
-    // saves the round trip. One already canonical keeps the exact address
-    // the author wrote, which may be the /view twin.
+    // saves the round trip. One already canonical is the address the file's
+    // embed, Download and raw reads are made from, whichever use the author
+    // wrote it for (T-937).
     const canonical =
       here && ref.project.kind === "slug" && ref.id === found.id;
     const url = canonical ? href : found.url;
@@ -344,7 +354,7 @@ function useSwapSide(
   const asWritten: FileSource = resolved ?? {
     kind: "file",
     name: image.alt || "image",
-    url: image.src,
+    url: plainAttachmentHref(image.src, "embed"),
   };
   const answer = useAttachmentSource(slug, issueNumber, image.src, asWritten);
   if (resolved === null) return { state: "drawn", file: asWritten };

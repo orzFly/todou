@@ -250,13 +250,17 @@ describe("stored id-anchored attachment references", () => {
     await waitFor(() => expect(view.container.textContent).toContain("a.txt"));
     const link = view.container.querySelector("a");
     expect(link).not.toBeNull();
+    // Plain, so only the name in the address picks its use (T-937).
     expect(link?.getAttribute("href")).toBe(
-      "/api/projects/9/attachments/1/download/a.txt",
+      "/api/projects/9/attachments/1/view/a.txt",
     );
     expect(link?.querySelector("svg")).toBeNull();
     const img = view.container.querySelector("img");
     expect(img).not.toBeNull();
     expect(img?.className).not.toContain("cursor-zoom-in");
+    expect(img?.getAttribute("src")).toBe(
+      "/api/projects/9/attachments/2/view/b.png",
+    );
   });
 
   it("resolves an id-anchored address the attachment kept from elsewhere", async () => {

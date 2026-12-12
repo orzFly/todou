@@ -99,8 +99,11 @@ describe("an author's image pair (T-767)", () => {
         view.container.querySelectorAll('[data-slot="media-compare"]'),
       ).toHaveLength(1);
     });
+    // Each loads from /view, as any image of the card does (T-937).
     const kept = [...view.container.querySelectorAll("img")].filter((img) =>
-      [FILES[2].url, FILES[3].url].includes(img.getAttribute("src") ?? ""),
+      [FILES[2].url, FILES[3].url]
+        .map((url) => url.replace("/download/", "/view/"))
+        .includes(img.getAttribute("src") ?? ""),
     );
     expect(kept).toHaveLength(2);
     expect(

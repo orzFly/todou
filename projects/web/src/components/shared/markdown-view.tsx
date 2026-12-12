@@ -3,6 +3,7 @@ import {
   attachmentLinks,
   type ElementProps,
   externalLinks,
+  type FileResolver,
   imagePairs,
   Markdown,
   type MarkdownPlugin,
@@ -26,7 +27,10 @@ import {
 } from "@/api/references.ts";
 import { useAttachmentResolver } from "@/components/issue/attachment-markdown.tsx";
 import { MarkdownLink } from "@/components/shared/issue-link.tsx";
-import { parseAttachmentHref } from "@/lib/attachment-refs.ts";
+import {
+  parseAttachmentHref,
+  plainAttachmentHref,
+} from "@/lib/attachment-refs.ts";
 import { remarkIssueRefs } from "@/lib/remark-issue-refs.ts";
 import {
   REF_REPEAT_ATTR,
@@ -193,8 +197,12 @@ function TextAttachmentAsLink({
   ...props
 }: ElementProps<"img"> & { Next: ComponentType<ElementProps<"img">> }) {
   const target = parseAttachmentHref(props.src);
-  if (target?.name != null && isTextEmbed({ name: target.name })) {
-    return <a href={props.src}>{target.name}</a>;
+  if (
+    props.src !== undefined &&
+    target?.name != null &&
+    isTextEmbed({ name: target.name })
+  ) {
+    return <a href={plainAttachmentHref(props.src, "link")}>{target.name}</a>;
   }
   return <Next node={node} {...props} />;
 }
@@ -203,6 +211,42 @@ const OFF_CARD_IMAGES: MarkdownPlugin = {
   name: "off-card-images",
   components: { img: TextAttachmentAsLink },
 };
+
+/**
+ * The attachment addresses that reach a plain `<a>` or `<img>`: another
+ * project's on a card, and every one off a card. The page knows no type for
+ * them, so the name in the address picks the use (T-937). Innermost, and
+ * blind to what `resolver` takes: an image the embeds plugin hands on inside
+ * a link already carries its file's address.
+ */
+function plainAttachments(resolver: FileResolver | null): MarkdownPlugin {
+  const own = (href: string) =>
+    resolver !== null && resolver.resolve(href) !== null;
+  function PlainAttachmentLink({
+    Next,
+    ...props
+  }: ElementProps<"a"> & { Next: ComponentType<ElementProps<"a">> }) {
+    const href =
+      props.href === undefined || own(props.href)
+        ? props.href
+        : plainAttachmentHref(props.href, "link");
+    return <Next {...props} href={href} />;
+  }
+  function PlainAttachmentImage({
+    Next,
+    ...props
+  }: ElementProps<"img"> & { Next: ComponentType<ElementProps<"img">> }) {
+    const src =
+      typeof props.src !== "string" || own(props.src)
+        ? props.src
+        : plainAttachmentHref(props.src, "embed");
+    return <Next {...props} src={src} />;
+  }
+  return {
+    name: "plain-attachments",
+    components: { a: PlainAttachmentLink, img: PlainAttachmentImage },
+  };
+}
 
 const EXTERNAL_LINKS = externalLinks();
 
@@ -253,6 +297,7 @@ export const MarkdownView = memo(function MarkdownView({
           ],
     [resolver, boxed],
   );
+  const plain = useMemo(() => plainAttachments(resolver), [resolver]);
   const plugins = useMemo(
     () =>
       [
@@ -261,8 +306,9 @@ export const MarkdownView = memo(function MarkdownView({
         refs,
         host?.passes,
         newTab ? EXTERNAL_LINKS : null,
+        plain,
       ].filter((plugin): plugin is MarkdownPlugin => plugin != null),
-    [host, files, refs, newTab],
+    [host, files, refs, newTab, plain],
   );
   const page = useMemo(
     () => (slug === undefined ? null : { slug, issueNumber }),

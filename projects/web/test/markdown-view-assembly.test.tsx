@@ -96,8 +96,10 @@ describe("a text attachment off a card", () => {
     const view = renderWithProviders(
       <MarkdownView slug="p">{`![notes.txt](${href})`}</MarkdownView>,
     );
+    // A tab shows a text file, so the link opens its /view (T-937).
+    const tab = href.replace("/download/", "/view/");
     const link = await waitFor(() => {
-      const el = view.container.querySelector(`a[href="${href}"]`);
+      const el = view.container.querySelector(`a[href="${tab}"]`);
       expect(el).not.toBeNull();
       return el as HTMLAnchorElement;
     });

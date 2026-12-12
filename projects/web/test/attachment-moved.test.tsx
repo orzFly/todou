@@ -104,9 +104,9 @@ describe("an address left behind by a move", () => {
       return el as HTMLImageElement;
     });
     // The alias address would 301; the canonical one saves every reader a
-    // round trip.
+    // round trip. An image loads from /view (T-937).
     expect(img.getAttribute("src")).toBe(
-      "/api/projects/b/attachments/4/download/pic.png",
+      "/api/projects/b/attachments/4/view/pic.png",
     );
   });
 
@@ -149,7 +149,7 @@ describe("an address left behind by a rename", () => {
 });
 
 describe("an address that answers to nothing here", () => {
-  it("stays the plain link the body wrote", async () => {
+  it("stays a plain link to the address the body wrote", async () => {
     const href = "/api/projects/c/attachments/99/download/other.txt";
     const view = body(`[elsewhere](${href})`, seeded());
     const anchor = await waitFor(() => {
@@ -157,9 +157,12 @@ describe("an address that answers to nothing here", () => {
       expect(el).not.toBeNull();
       return el as HTMLAnchorElement;
     });
-    // No icon, and the address is untouched: nothing was claimed about it.
+    // No icon: nothing was claimed about it. Only the name in the address
+    // picks its use, and a tab shows a text file (T-937).
     expect(anchor.querySelector("svg")).toBeNull();
-    expect(anchor.getAttribute("href")).toBe(href);
+    expect(anchor.getAttribute("href")).toBe(
+      "/api/projects/c/attachments/99/view/other.txt",
+    );
   });
 });
 

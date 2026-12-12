@@ -18,10 +18,7 @@ import { projectQuery, versionQuery } from "@/api/queries.ts";
 import { useRefPrefix } from "@/api/references.ts";
 import { PagePending } from "@/components/page-skeleton.tsx";
 import { IssueTitle } from "@/components/shared/issue-title.tsx";
-import {
-  parseAttachmentHref,
-  viewHrefFromDownload,
-} from "@/lib/attachment-refs.ts";
+import { parseAttachmentHref, variantHref } from "@/lib/attachment-refs.ts";
 import { statusOf } from "@/lib/http-status.ts";
 import { frameSandbox } from "@/lib/usercontent.ts";
 import { namesAttachment } from "@/lib/viewer-history.ts";
@@ -197,7 +194,7 @@ function FramedFile({
   });
   const prefix = useRefPrefix(slug);
   const version = useQuery(versionQuery);
-  const src = viewHrefFromDownload(attachment.url);
+  const src = variantHref(attachment.url, "view");
   return (
     <>
       {/* Below `sm` the path takes the first line whole and the sentence

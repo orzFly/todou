@@ -2,14 +2,15 @@ import type { Attachment } from "@todou/shared";
 import { describe, expect, it } from "vitest";
 import {
   type AttachmentAddress,
+  attachmentAddresses,
   attachmentAnchorHref,
   attachmentAnswersTo,
   attachmentHref,
   attachmentImageMarker,
   opensInBrowserTab,
   parseAttachmentHref,
-  rawHref,
-  viewHrefFromDownload,
+  plainAttachmentHref,
+  variantHref,
 } from "@/lib/attachment-refs.ts";
 
 const slugProject = (slug: string) => ({ kind: "slug", slug }) as const;
@@ -261,48 +262,194 @@ describe("opensInBrowserTab (T-201)", () => {
   });
 });
 
-describe("viewHrefFromDownload (T-58)", () => {
-  it("maps download URLs onto the inline-view route", () => {
-    expect(
-      viewHrefFromDownload("/api/projects/p/attachments/7/download/a.html"),
-    ).toBe("/api/projects/p/attachments/7/view/a.html");
-    expect(viewHrefFromDownload("/api/projects/p/attachments/7/download")).toBe(
-      "/api/projects/p/attachments/7/view",
-    );
-    // Only the path segment swaps, never a filename that contains the word.
-    expect(
-      viewHrefFromDownload(
-        "/api/projects/p/attachments/7/download/download.html",
-      ),
-    ).toBe("/api/projects/p/attachments/7/view/download.html");
+describe("opensInBrowserTab (T-937)", () => {
+  it("opens audio and video in a tab", () => {
+    expect(opensInBrowserTab({ content_type: "video/mp4" })).toBe(true);
+    expect(opensInBrowserTab({ content_type: "audio/mpeg" })).toBe(true);
   });
 
-  it("leaves a project whose slug is the word alone (T-939)", () => {
-    const base = "/api/projects/download/attachments/7";
-    expect(viewHrefFromDownload(`${base}/download/a.png`)).toBe(
-      `${base}/view/a.png`,
-    );
-    expect(viewHrefFromDownload(`${base}/download`)).toBe(`${base}/view`);
-    expect(viewHrefFromDownload(`${base}/download/download.html`)).toBe(
-      `${base}/view/download.html`,
-    );
+  it("reads the stored type as the server does: its base, in any case", () => {
+    expect(opensInBrowserTab({ content_type: "IMAGE/PNG" })).toBe(true);
+    expect(
+      opensInBrowserTab({ content_type: "application/json; charset=utf-8" }),
+    ).toBe(true);
+  });
+
+  it("goes by the name where the type is unknown", () => {
+    for (const name of [
+      "a.png",
+      "b.svg",
+      "c.txt",
+      "d.json",
+      "e.pdf",
+      "g.mp4",
+      "h.mp3",
+    ]) {
+      expect(opensInBrowserTab({ name }), name).toBe(true);
+    }
+    expect(opensInBrowserTab({ name: "f.zip" })).toBe(false);
+    expect(opensInBrowserTab({ name: "" })).toBe(false);
+  });
+
+  it("lets a stored type outrank the name", () => {
+    expect(
+      opensInBrowserTab({
+        content_type: "application/octet-stream",
+        name: "a.png",
+      }),
+    ).toBe(false);
   });
 });
 
-describe("rawHref (T-934)", () => {
-  it("maps download and view URLs onto the route scripts read", () => {
-    const base = "/api/projects/p/attachments/7";
-    expect(rawHref(`${base}/download/a.txt`)).toBe(`${base}/raw/a.txt`);
-    expect(rawHref(`${base}/download`)).toBe(`${base}/raw`);
-    expect(rawHref(`${base}/view/a.txt`)).toBe(`${base}/raw/a.txt`);
-    expect(rawHref(`${base}/view`)).toBe(`${base}/raw`);
-    // Only the path segment swaps, never a filename that contains the word.
-    expect(rawHref(`${base}/view/download.txt`)).toBe(
-      `${base}/raw/download.txt`,
+describe("variantHref (T-937)", () => {
+  const slug = "/api/projects/p/attachments/7";
+  const id = "/api/projects/12/attachments/7";
+
+  it("swaps the use segment, from and to each of the three", () => {
+    for (const base of [slug, id]) {
+      for (const from of ["download", "view", "raw"]) {
+        for (const to of ["download", "view", "raw"] as const) {
+          expect(variantHref(`${base}/${from}/a.png`, to)).toBe(
+            `${base}/${to}/a.png`,
+          );
+          expect(variantHref(`${base}/${from}`, to)).toBe(`${base}/${to}`);
+        }
+      }
+    }
+  });
+
+  it("swaps only the use segment, never a name or project that is the word", () => {
+    expect(variantHref(`${slug}/download/download.html`, "view")).toBe(
+      `${slug}/view/download.html`,
     );
-    // Nor a project whose slug is the word.
-    expect(rawHref("/api/projects/view/attachments/7/view")).toBe(
+    expect(variantHref(`${slug}/view/download.txt`, "raw")).toBe(
+      `${slug}/raw/download.txt`,
+    );
+    // T-939: a project whose slug is the word.
+    const named = "/api/projects/download/attachments/7";
+    expect(variantHref(`${named}/download/a.png`, "view")).toBe(
+      `${named}/view/a.png`,
+    );
+    expect(variantHref("/api/projects/view/attachments/7/view", "raw")).toBe(
       "/api/projects/view/attachments/7/raw",
     );
+  });
+
+  it("leaves anything that is not an attachment address alone", () => {
+    for (const href of [
+      "/projects/a/issues/3",
+      "https://example.com/a.png",
+      "https://example.com/api/projects/p/attachments/7/download/a.png",
+    ]) {
+      expect(variantHref(href, "view")).toBe(href);
+    }
+  });
+});
+
+describe("attachmentAddresses (T-937)", () => {
+  const at = (variant: string, name: string) =>
+    `/api/projects/p/attachments/7/${variant}/${name}`;
+
+  const embedOf = (name: string, mime?: string) =>
+    attachmentAddresses(at("download", name), { name, mime }).url;
+
+  it("embeds images other than SVG, and audio and video, from /view", () => {
+    for (const [name, mime] of [
+      ["a.png", "image/png"],
+      ["a.png", "IMAGE/PNG"],
+      ["clip.mp4", "video/mp4"],
+      ["take.mp3", "audio/mpeg"],
+      ["clip.webm", "video/webm; codecs=vp8"],
+    ]) {
+      expect(embedOf(name, mime), mime).toBe(at("view", name));
+    }
+  });
+
+  it("embeds everything else from /download", () => {
+    for (const [name, mime] of [
+      ["d.svg", "image/svg+xml"],
+      ["e.pdf", "application/pdf"],
+      ["n.txt", "text/plain"],
+      ["x.zip", "application/zip"],
+      ["a.png", "application/octet-stream"],
+      ["clip.mp4", "application/octet-stream"],
+    ]) {
+      expect(embedOf(name, mime), `${name} ${mime}`).toBe(at("download", name));
+    }
+  });
+
+  it("goes by the name where the type is unknown", () => {
+    for (const name of ["a.png", "clip.mp4", "take.mp3"]) {
+      expect(embedOf(name), name).toBe(at("view", name));
+    }
+    for (const name of ["a.svg", "a.txt"]) {
+      expect(embedOf(name), name).toBe(at("download", name));
+    }
+    expect(
+      attachmentAddresses("/api/projects/p/attachments/7/view", {
+        name: "attachment",
+      }).url,
+    ).toBe("/api/projects/p/attachments/7/download");
+  });
+
+  it("downloads from /download and reads from /raw, whatever the type", () => {
+    for (const [name, mime] of [
+      ["a.png", "image/png"],
+      ["d.svg", "image/svg+xml"],
+      ["clip.mp4", undefined],
+      ["x.zip", "application/zip"],
+      ["m.eml", "message/rfc822"],
+    ] as const) {
+      for (const written of ["download", "view"]) {
+        const addresses = attachmentAddresses(at(written, name), {
+          name,
+          mime,
+        });
+        expect(addresses.downloadUrl).toBe(at("download", name));
+        expect(addresses.rawUrl).toBe(at("raw", name));
+      }
+    }
+  });
+});
+
+describe("plainAttachmentHref (T-937)", () => {
+  const at = (variant: string, name: string) =>
+    `/api/projects/p/attachments/7/${variant}/${name}`;
+
+  it("embeds and links by the name in the address", () => {
+    expect(plainAttachmentHref(at("download", "a.png"), "embed")).toBe(
+      at("view", "a.png"),
+    );
+    expect(plainAttachmentHref(at("download", "a.png"), "link")).toBe(
+      at("view", "a.png"),
+    );
+    expect(plainAttachmentHref(at("view", "b.svg"), "embed")).toBe(
+      at("download", "b.svg"),
+    );
+    expect(plainAttachmentHref(at("view", "b.svg"), "link")).toBe(
+      at("view", "b.svg"),
+    );
+    expect(plainAttachmentHref(at("download", "clip.webm"), "embed")).toBe(
+      at("view", "clip.webm"),
+    );
+    expect(plainAttachmentHref(at("download", "clip.webm"), "link")).toBe(
+      at("view", "clip.webm"),
+    );
+    expect(plainAttachmentHref(at("view", "c.zip"), "embed")).toBe(
+      at("download", "c.zip"),
+    );
+    expect(plainAttachmentHref(at("view", "c.zip"), "link")).toBe(
+      at("download", "c.zip"),
+    );
+    expect(plainAttachmentHref(at("download", "n.txt"), "link")).toBe(
+      at("view", "n.txt"),
+    );
+  });
+
+  it("leaves anything that is not an attachment address alone", () => {
+    for (const href of ["/projects/a/issues/3", "https://example.com/a.png"]) {
+      expect(plainAttachmentHref(href, "embed")).toBe(href);
+      expect(plainAttachmentHref(href, "link")).toBe(href);
+    }
   });
 });

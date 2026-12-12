@@ -183,12 +183,17 @@ function mount({
   );
 }
 
-/** The mail renderer reads the message's bytes itself, off its address. */
+/**
+ * The mail renderer reads the message's bytes itself, off its /raw address
+ * (T-937); every use of a file answers with them here.
+ */
 function serveFiles() {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL) => {
-      const url = input instanceof Request ? input.url : String(input);
+      const url = (
+        input instanceof Request ? input.url : String(input)
+      ).replace(/\/(?:view|raw)\/([^/]*)$/, "/download/$1");
       const one = FILES.find((f) => url.endsWith(f.url));
       return one === undefined
         ? new Response("", { status: 404 })

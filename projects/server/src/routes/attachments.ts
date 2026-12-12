@@ -15,7 +15,11 @@ import { ValidationFailedError } from "../errors.ts";
 import { streamCredentialOf } from "../events/stream-credential.ts";
 import { streamBlob } from "../http/blob-stream.ts";
 import { contentDisposition } from "../http/content-disposition.ts";
-import { isFrameOnly, servedContentType } from "../http/content-type.ts";
+import {
+  isFrameOnly,
+  isMediaType,
+  servedContentType,
+} from "../http/content-type.ts";
 import { requestProto } from "../http/proxy.ts";
 import { encodeNameSegment } from "../services/attachment-names.ts";
 import {
@@ -546,14 +550,15 @@ export function attachmentRoutes() {
       storage.backend === "s3"
         ? storage.s3.presign_align_seconds
         : FS_CACHE_SECONDS;
+    const served = servedContentType(
+      row.contentType,
+      disposition === "inline" ? "view" : "download",
+    );
     return streamBlob(
       c,
       row,
       {
-        "content-type": servedContentType(
-          row.contentType,
-          disposition === "inline" ? "view" : "download",
-        ),
+        "content-type": served,
         "content-disposition": contentDisposition(disposition, row.filename),
         // Attachments are user-supplied and share the API's origin. A
         // cross-site subresource load carries no session cookie (SameSite=Lax)
@@ -571,8 +576,19 @@ export function attachmentRoutes() {
         // The web client's <iframe sandbox> is the first fence; this one holds
         // when the URL is visited directly. Only the view branch needs it —
         // nothing renders from a download.
+        //
+        // Audio and video get a policy of their own (T-937): under the
+        // sandbox, Chromium's player for a tab never loads. A tab plays them
+        // in the browser's own media document, which runs nothing of the
+        // file's; the policy lets the document load its own media and nothing
+        // else, so it still holds should some browser ever build a page out
+        // of these bytes instead.
         ...(disposition === "inline"
-          ? { "content-security-policy": "sandbox allow-scripts" }
+          ? {
+              "content-security-policy": isMediaType(served)
+                ? "default-src 'none'; media-src 'self'"
+                : "sandbox allow-scripts",
+            }
           : {}),
       },
       cacheable ? { maxAge } : undefined,
