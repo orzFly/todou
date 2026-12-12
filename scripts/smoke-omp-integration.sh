@@ -181,7 +181,9 @@ console.log(
 PROBE
 
 # The sender, which is the CLI's own — a hand-written frame would prove only
-# that the extension parses hand-written frames.
+# that the extension parses hand-written frames. Opened for an omp receiver,
+# as a watch running inside omp opens it: left unnamed, the receiver is
+# Claude Code, and every body goes out wrapped in an envelope no omp is sent.
 cat > "$WORK/push.mts" <<'PUSH'
 import { readFileSync } from "node:fs";
 import { openPeerPush } from "../../projects/cli/src/peer-push.ts";
@@ -209,7 +211,7 @@ function token(socket: string): string | undefined {
 const push = await openPeerPush<string>({
   target: target as string,
   token: token(target as string),
-  fromName: "todou-watch-smoke",
+  receiver: "omp",
   render: (items) => items.join("\n"),
 });
 await push.send([body as string], "c0", "c1");
@@ -472,6 +474,15 @@ if wanted 4; then
       wait $TURN
       if grep -rqF "$MARK" "$HOME_DIR/.omp/agent/sessions" 2>/dev/null; then
         ok "the pushed text is in omp's session log"
+        # Judged only once the text is known to have arrived, because a log
+        # nothing reached holds no envelope either. The two assertions around
+        # this one hold for an enveloped frame too, so without it a probe that
+        # sends one passes this check (T-957).
+        if grep -rqF "<cross-session-message" "$HOME_DIR/.omp/agent/sessions" 2>/dev/null; then
+          bad "the push arrived in Claude Code's envelope, which a watch never sends to omp"
+        else
+          ok "and it arrived bare, as a watch sends it to omp"
+        fi
       else
         bad "nothing carrying $MARK reached the session log"
       fi
