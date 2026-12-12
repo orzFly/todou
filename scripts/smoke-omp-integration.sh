@@ -151,21 +151,21 @@ try {
 // detector uses, so this reports the real input rather than a re-derivation
 // of it — and reports it separately, because "the scan agreed" cannot on its
 // own tell an exact answer from a lucky one.
-const ancestors = readAncestors();
+const ancestors = await readAncestors();
 const depth = hostIndex((env) => omp.matches(env), ancestors);
 const host = depth === undefined ? undefined : ancestors[depth];
-const openLogs = host ? openSessionLogs("/proc", host.pid) : undefined;
+const openLogs = host ? await openSessionLogs("/proc", host.pid) : undefined;
 
 console.log(
   JSON.stringify({
-    detected: detectAgentContext(process.env),
-    scanned: detectAgentContext(withoutRecord),
+    detected: await detectAgentContext(process.env),
+    scanned: await detectAgentContext(withoutRecord),
     // The variable withheld but the record still reachable by pid: what every
     // context except omp's own bash tool actually gets.
-    published: detectAgentContext(withoutState),
+    published: await detectAgentContext(withoutState),
     // And with every root todou can read moved away: the answer that is left
     // when no layer named here is the one giving it.
-    unsourced: detectAgentContext(unsourcedEnv),
+    unsourced: await detectAgentContext(unsourcedEnv),
     state_path: statePath ?? null,
     socket: process.env.TODOU_MESSAGING_SOCKET ?? null,
     record,
@@ -217,15 +217,41 @@ await push.send([body as string], "c0", "c1");
 // delivery; a refusal arrives well inside it.
 await new Promise((resolve) => setTimeout(resolve, 1500));
 console.log(JSON.stringify({ rejected: push.rejected }));
-push.close();
+await push.close();
 PUSH
 
 # omp resolves `~` from HOME, and the extension puts its files under
 # XDG_RUNTIME_DIR — both redirected so a run cannot reach the real ones.
+#
+# A scratch HOME is a first run, and on a terminal omp may open its setup
+# wizard before the session: v18.22.0 here opened a provider sign-in screen
+# that took every keystroke the pty checks type, `/exit` included, and waited
+# forever (T-955). v19.1.1 did not open it on the same machine, so whether it
+# opens depends on more than the version. `OMP_SKIP_SETUP` is omp's own switch
+# for it; every omp from v18.1.15 to v19.1.1 carries it, and on v18.22.0 it was
+# measured to keep the screen away.
 omp_env() {
-  env HOME="$HOME_DIR" XDG_RUNTIME_DIR="$RUNTIME" \
+  env HOME="$HOME_DIR" XDG_RUNTIME_DIR="$RUNTIME" OMP_SKIP_SETUP=1 \
     TODOU_SMOKE_EMPTY_RUNTIME="$EMPTY_RUNTIME" \
     TODOU_SMOKE_EMPTY_AGENT="$EMPTY_AGENT" "$@"
+}
+
+# The pty checks type into omp on fixed sleeps and end it with `/exit`, so
+# anything that takes those keystrokes instead — a screen like the one above,
+# or a `!` command still running when `/exit` arrives, which omp drops — leaves
+# omp waiting for input that never comes, and the run waiting on omp. Hence a
+# deadline on each pty session, longer than the longest driver here (check 3
+# sleeps 62 seconds), after which `script` is stopped and takes omp with it.
+PTY_DEADLINE=120
+omp_pty() { # <log> <omp command line>, typed into from stdin
+  omp_env timeout -k 5 "$PTY_DEADLINE" script -qc "$2" /dev/null > "$1" 2>&1
+}
+# Handed omp_pty's status out of PIPESTATUS rather than judging it inside the
+# pipeline, where `bad` would count its failure in a subshell and lose it.
+pty_ended() { # <omp_pty's status> <its log>
+  case "$1" in
+    124 | 137) bad "omp was still running after ${PTY_DEADLINE}s and was stopped; see $2" ;;
+  esac
 }
 
 # One print-mode turn whose whole job is to run one command. `--auto-approve`
@@ -390,8 +416,9 @@ if wanted 3; then
       sleep 12
       printf '/exit\r'
       sleep 3
-    } | omp_env script -qc "omp --cwd '$PROJECT' --model '$TODOU_SMOKE_OMP_MODEL' --no-title" /dev/null \
-      > "$WORK/switch.omp.log" 2>&1
+    } | omp_pty "$WORK/switch.omp.log" \
+      "omp --cwd '$PROJECT' --model '$TODOU_SMOKE_OMP_MODEL' --no-title"
+    pty_ended "${PIPESTATUS[1]}" "$WORK/switch.omp.log"
     kill "$SAMPLER" 2>/dev/null
     wait "$SAMPLER" 2>/dev/null
     # The ids in the order the record held them, runs collapsed: A B A is a
@@ -574,8 +601,8 @@ BLIND
       sleep 20
       printf '/exit\r'
       sleep 3
-    } | omp_env script -qc "omp --cwd '$PROJECT' --no-title $MODEL_FLAG" /dev/null \
-      > "$WORK/blind.omp.log" 2>&1
+    } | omp_pty "$WORK/blind.omp.log" "omp --cwd '$PROJECT' --no-title $MODEL_FLAG"
+    pty_ended "${PIPESTATUS[1]}" "$WORK/blind.omp.log"
 
     LOGSTATE=$(cat "$WORK/blind.logstate" 2>/dev/null)
     RECORD_ID=$(grep -o '"session_id":"[^"]*"' "$WORK/blind.record" 2>/dev/null |
@@ -586,10 +613,16 @@ BLIND
     # The precondition first. Without it a future omp that creates its log
     # eagerly would turn every assertion below into a test of the descriptor
     # path, passing while proving nothing about this card.
-    if [ -n "$RECORD_ID" ] && [ "$LOGSTATE" = "absent" ]; then
-      ok "the window is real: a record and no log for it yet ($RECORD_ID)"
+    #
+    # `blind.sh` writes the log state whatever it finds, so its absence means
+    # the `!` line was typed and never ran — the keystrokes went somewhere
+    # else, and the record omp may well have published is beside the point.
+    if [ -z "$LOGSTATE" ]; then
+      bad "omp never ran the \`!\` invoke; see $WORK/blind.omp.log"
     elif [ -z "$RECORD_ID" ]; then
       bad "no record was published; see $WORK/blind.omp.log"
+    elif [ "$LOGSTATE" = "absent" ]; then
+      ok "the window is real: a record and no log for it yet ($RECORD_ID)"
     else
       bad "omp had already written this session's log: the window has moved, and the checks below no longer test it"
     fi
@@ -598,6 +631,7 @@ BLIND
       DETECTED=$(json "$WORK/blind.json" detected.session_id)
       SCANNED=$(json "$WORK/blind.json" scanned.session_id)
       UNSOURCED=$(json "$WORK/blind.json" unsourced.session_id)
+      UNSOURCED_AGENT=$(json "$WORK/blind.json" unsourced.agent)
       HOSTPID=$(json "$WORK/blind.json" host.pid)
       OPENLOGS=$(json "$WORK/blind.json" host.open_logs)
       if [ -n "$RECORD_ID" ] && [ "$DETECTED" = "$RECORD_ID" ]; then
@@ -623,7 +657,14 @@ BLIND
       # A layer that answers from somewhere else — a cwd guess, a mtime guess —
       # fails here, which is the whole of what the assertion above would
       # otherwise let through.
-      if [ -z "$UNSOURCED" ]; then
+      #
+      # The agent is the half that can fail on a broken probe: an answer that
+      # never reached the detector has no session in it either. The probe
+      # stringified unawaited promises once, and this line stayed green beside
+      # the four assertions they failed (T-955).
+      if [ "$UNSOURCED_AGENT" != omp ]; then
+        bad "with every source withheld the detector answered agent '${UNSOURCED_AGENT:-none}', not omp"
+      elif [ -z "$UNSOURCED" ]; then
         ok "and with the agent directory out of reach too, nothing answers at all"
       else
         bad "something still answered $UNSOURCED with every source withheld"
@@ -726,8 +767,9 @@ if wanted 9; then
       sleep 3
       printf '/exit\r'
       sleep 3
-    } | omp_env script -qc "omp --cwd '$PROJECT' --no-title --no-session $MODEL_FLAG" /dev/null \
-      > "$WORK/command.omp.log" 2>&1
+    } | omp_pty "$WORK/command.omp.log" \
+      "omp --cwd '$PROJECT' --no-title --no-session $MODEL_FLAG"
+    pty_ended "${PIPESTATUS[1]}" "$WORK/command.omp.log"
 
     # Both assertions carry a positive half, and it is the half that matters:
     # an extension that failed to load registers no `/todou` at all, and then
