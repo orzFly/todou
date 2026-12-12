@@ -60,6 +60,10 @@ done
 command -v omp >/dev/null || { echo "omp is not on PATH" >&2; exit 2; }
 
 WORK="$ROOT/.tmp/smoke-omp-$$"
+# The probes are files under the CLI's tests rather than heredocs written
+# here, so that `pnpm typecheck` and `pnpm lint` reach them (T-956).
+DETECT="$ROOT/projects/cli/test/smoke-omp/detect.mts"
+PUSH="$ROOT/projects/cli/test/smoke-omp/push.mts"
 HOME_DIR="$WORK/home"
 PROJECT="$WORK/project"
 # Not under $WORK: an agent sandbox refuses to bind a unix socket inside the
@@ -96,131 +100,6 @@ bad() { printf '  \033[31mFAIL\033[0m %s\n' "$1"; FAILURES=$((FAILURES + 1)); }
 skip() { printf '  \033[33mskip\033[0m %s\n' "$1"; SKIPS=$((SKIPS + 1)); }
 step() { printf '\n==> %s\n' "$1"; }
 wanted() { [ -z "$ONLY" ] || [ "$ONLY" = "$1" ]; }
-
-# The detector, called the way a tool inside omp would reach it, plus the raw
-# record so a mismatch says which side is wrong rather than only that they
-# disagree. Three more answers stand beside the plain one, each withholding a
-# source the one before it still had: `published`, `scanned`, `unsourced`. A
-# check that means to pin one layer reads the pair that brackets it — what that
-# layer answers, and what is left to answer once it is gone too.
-cat > "$WORK/detect.mts" <<'PROBE'
-import { readFileSync } from "node:fs";
-import { detectAgentContext } from "../../projects/cli/src/harness/index.ts";
-import { omp } from "../../projects/cli/src/harness/omp.ts";
-import {
-  hostIndex,
-  openSessionLogs,
-  readAncestors,
-} from "../../projects/cli/src/harness/process-tree.ts";
-
-const statePath = process.env.TODOU_OMP_STATE;
-const { TODOU_OMP_STATE: _withheld, ...withoutState } = process.env;
-// Withholding the variable no longer withholds the record: it is found by
-// ancestor pid now, which is the whole of T-312. So the no-extension answer
-// has to withhold the directory it is found in as well, or `scanned` below
-// would go on reading the record and check 2 would assert nothing.
-//
-// What it then reaches is whichever layer is still standing, and that differs
-// by window. Checks 2 and 6 ask after a turn has run, so the session log is on
-// disk and the breadcrumb's own `existsSync` guard rules itself out: the scan
-// is what answers there. Check 7 asks before the first turn, where that log
-// not existing is the very condition the breadcrumb waits for, so the
-// breadcrumb answers instead (T-318). `unsourced` withholds that layer too.
-const withoutRecord = {
-  ...withoutState,
-  XDG_RUNTIME_DIR: process.env.TODOU_SMOKE_EMPTY_RUNTIME,
-};
-// One variable moves `sessions/` and `terminal-sessions/` together: an agent
-// directory named outright counts as relocated, and a relocated one takes its
-// data with it rather than leaving the XDG half behind. `HOME` cannot do the
-// same — the detector takes home as a parameter defaulting to `homedir()`, so
-// writing it into this object reaches nothing.
-const unsourcedEnv = {
-  ...withoutRecord,
-  PI_CODING_AGENT_DIR: process.env.TODOU_SMOKE_EMPTY_AGENT,
-};
-let record: unknown = null;
-try {
-  record = JSON.parse(readFileSync(statePath ?? "", "utf8"));
-} catch {
-  record = null;
-}
-
-// What the scan now stands on when no state file is there to believe: the log
-// omp is holding open (T-310). Resolved through the same two functions the
-// detector uses, so this reports the real input rather than a re-derivation
-// of it — and reports it separately, because "the scan agreed" cannot on its
-// own tell an exact answer from a lucky one.
-const ancestors = await readAncestors();
-const depth = hostIndex((env) => omp.matches(env), ancestors);
-const host = depth === undefined ? undefined : ancestors[depth];
-const openLogs = host ? await openSessionLogs("/proc", host.pid) : undefined;
-
-console.log(
-  JSON.stringify({
-    detected: await detectAgentContext(process.env),
-    scanned: await detectAgentContext(withoutRecord),
-    // The variable withheld but the record still reachable by pid: what every
-    // context except omp's own bash tool actually gets.
-    published: await detectAgentContext(withoutState),
-    // And with every root todou can read moved away: the answer that is left
-    // when no layer named here is the one giving it.
-    unsourced: await detectAgentContext(unsourcedEnv),
-    state_path: statePath ?? null,
-    socket: process.env.TODOU_MESSAGING_SOCKET ?? null,
-    record,
-    host: {
-      pid: host?.pid ?? null,
-      // null when the descriptor table could not be read at all, which is a
-      // different answer from an empty one.
-      open_logs: openLogs === undefined ? null : openLogs.length,
-      open_log: openLogs?.length === 1 ? openLogs[0] : null,
-    },
-  }),
-);
-PROBE
-
-# The sender, which is the CLI's own — a hand-written frame would prove only
-# that the extension parses hand-written frames. Opened for an omp receiver,
-# as a watch running inside omp opens it: left unnamed, the receiver is
-# Claude Code, and every body goes out wrapped in an envelope no omp is sent.
-cat > "$WORK/push.mts" <<'PUSH'
-import { readFileSync } from "node:fs";
-import { openPeerPush } from "../../projects/cli/src/peer-push.ts";
-
-const [target, body] = process.argv.slice(2);
-
-/**
- * The token the session published, out of the record beside the socket, which
- * is where a real watch reads it. omp refuses a `user` frame that opens with
- * no auth line, so a probe that sends none measures the refusal and never the
- * delivery. A socket with no record leaves it unset — the unreachable case.
- */
-function token(socket: string): string | undefined {
-  try {
-    const record: unknown = JSON.parse(
-      readFileSync(socket.replace(/\.sock$/, ".json"), "utf8"),
-    );
-    const value = (record as { token?: unknown }).token;
-    return typeof value === "string" ? value : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-const push = await openPeerPush<string>({
-  target: target as string,
-  token: token(target as string),
-  receiver: "omp",
-  render: (items) => items.join("\n"),
-});
-await push.send([body as string], "c0", "c1");
-// One receipt window is what the sender itself waits before calling silence a
-// delivery; a refusal arrives well inside it.
-await new Promise((resolve) => setTimeout(resolve, 1500));
-console.log(JSON.stringify({ rejected: push.rejected }));
-await push.close();
-PUSH
 
 # omp resolves `~` from HOME, and the extension puts its files under
 # XDG_RUNTIME_DIR — both redirected so a run cannot reach the real ones.
@@ -304,7 +183,7 @@ fi
 if wanted 1; then
   step "1. identification"
   if need_model; then
-    omp_run one "node $WORK/detect.mts > $WORK/one.json"
+    omp_run one "node $DETECT > $WORK/one.json"
     if [ -s "$WORK/one.json" ]; then
       DETECTED=$(json "$WORK/one.json" detected.session_id)
       RECORDED=$(json "$WORK/one.json" record.session_id)
@@ -331,9 +210,9 @@ fi
 if wanted 2; then
   step "2. two instances on one project"
   if need_model; then
-    omp_run two_a "node $WORK/detect.mts > $WORK/two-a.json" &
+    omp_run two_a "node $DETECT > $WORK/two-a.json" &
     A=$!
-    omp_run two_b "node $WORK/detect.mts > $WORK/two-b.json" &
+    omp_run two_b "node $DETECT > $WORK/two-b.json" &
     B=$!
     wait $A; wait $B
     if [ -s "$WORK/two-a.json" ] && [ -s "$WORK/two-b.json" ]; then
@@ -467,7 +346,7 @@ if wanted 4; then
       wait $TURN
     else
       sleep 3
-      node "$WORK/push.mts" "$SOCKET" "$MARK" > "$WORK/push.json" 2>&1
+      node "$PUSH" "$SOCKET" "$MARK" > "$WORK/push.json" 2>&1
       REJECTED=$(json "$WORK/push.json" rejected)
       [ -z "$REJECTED" ] && ok "the sender saw no refusal" \
         || bad "the sender was refused: $REJECTED"
@@ -505,7 +384,7 @@ fi
 #     the mode this whole channel is built to avoid.
 if wanted 5; then
   step "5. an unreachable session is reported, not assumed delivered"
-  node "$WORK/push.mts" "$RUNTIME/todou-omp/nobody.sock" "unreachable" \
+  node "$PUSH" "$RUNTIME/todou-omp/nobody.sock" "unreachable" \
     > "$WORK/push-fail.json" 2>&1
   STATUS=$(json "$WORK/push-fail.json" rejected.status)
   if [ "$STATUS" = unreachable ]; then
@@ -520,7 +399,7 @@ fi
 if wanted 6; then
   step "6. an omp without the extension still resolves a session"
   if need_model; then
-    omp_run bare "node $WORK/detect.mts > $WORK/bare.json" --no-extensions
+    omp_run bare "node $DETECT > $WORK/bare.json" --no-extensions
     if [ -s "$WORK/bare.json" ]; then
       AGENT=$(json "$WORK/bare.json" detected.agent)
       ID=$(json "$WORK/bare.json" detected.session_id)
@@ -601,7 +480,7 @@ else
   echo absent > "$WORK/blind.logstate"
 fi
 TODOU_SMOKE_EMPTY_RUNTIME="$EMPTY_RUNTIME" TODOU_SMOKE_EMPTY_AGENT="$EMPTY_AGENT" \
-  node "$WORK/detect.mts" > "$WORK/blind.json" 2>"$WORK/blind.err"
+  node "$DETECT" > "$WORK/blind.json" 2>"$WORK/blind.err"
 BLIND
     MODEL_FLAG=""
     [ -n "${TODOU_SMOKE_OMP_MODEL:-}" ] &&

@@ -17,7 +17,7 @@
  * follow — the sync test says so when the order slips.
  *
  * biome does not format the output (see the `*.generated.ts` override in
- * biome.json), so the shape below is the only one there is to match: a
+ * biome.jsonc), so the shape below is the only one there is to match: a
  * formatter that reflowed it would fight this script over every run.
  */
 import { readFileSync, writeFileSync } from "node:fs";

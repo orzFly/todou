@@ -27,6 +27,11 @@
       },
       "suspicious": {
         "noImportCycles": "error"
+      },
+      // Meant for the omp smoke's probes alone, and switched off for
+      // everything else by the last override below.
+      "nursery": {
+        "noFloatingPromises": "error"
       }
     }
   },
@@ -77,6 +82,21 @@
         "rules": {
           "suspicious": {
             "noTemplateCurlyInString": "off"
+          }
+        }
+      }
+    },
+    // On at the top and off everywhere but the probes, rather than off at the
+    // top and on for the probes: Biome 2.5.7 never runs a type-aware rule that
+    // only an override enables, nor one only a nested config enables, so the
+    // shorter way round reports nothing and fails nobody. The probes are
+    // where tsc cannot see a dropped `await` on a bare statement (T-956).
+    {
+      "includes": ["**", "!projects/cli/test/smoke-omp/**"],
+      "linter": {
+        "rules": {
+          "nursery": {
+            "noFloatingPromises": "off"
           }
         }
       }
