@@ -148,11 +148,12 @@ export function IssueReturnLink({
   collection?: Collection | null;
 }) {
   const origin = useReturnOrigin();
+  const arrow = <ArrowLeftIcon className={ARROW[back.scale]} />;
   if (collection !== null) {
     return (
       <BackButton {...back}>
         <CollectionAnchor collection={collection} restore>
-          <ArrowLeftIcon className={ARROW[back.scale]} />
+          {arrow}
         </CollectionAnchor>
       </BackButton>
     );
@@ -165,7 +166,7 @@ export function IssueReturnLink({
           params={{ slug }}
           aria-label="Back to Issues"
         >
-          <ArrowLeftIcon className={ARROW[back.scale]} />
+          {arrow}
         </Link>
       </BackButton>
     );

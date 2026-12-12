@@ -151,17 +151,17 @@ export function ProjectSwitcher({ slug }: { slug: string }) {
         empty={() => "No projects match"}
         className="w-75 max-w-[calc(100vw-2rem)]"
         footer={
-          // Exact, or every page would mark Home as the page the reader is
-          // on: `/` is a prefix of all of them. Home is where every project
-          // is listed, in the order this menu has them (T-904).
+          // Exact, or every project's page would mark All projects as the
+          // page the reader is on: `/projects` is a prefix of all of them. It
+          // lists every project in the order this menu has them (T-936).
           <div className="flex gap-1 border-t p-1">
             <Button variant="ghost" size="sm" asChild className="flex-1">
               <Link
-                to="/"
-                activeOptions={{ exact: true }}
+                to="/projects"
+                activeOptions={{ exact: true, includeSearch: false }}
                 onClick={closeOnPlainClick}
               >
-                Home
+                All projects
               </Link>
             </Button>
             {mayCreate && (

@@ -58,13 +58,14 @@ const slugify = (value: string) =>
     .replaceAll(/^-|-$/g, "");
 
 /**
- * Home's New project dialog, opened by its address, `/?new=1` (T-904): the
- * left column and the project switcher both link there, so it opens on
- * arrival and again on a second click with home already up. Closing drops
- * the flag in place, so reload and Back don't open it again.
+ * The New project dialog, opened by its page's address: `/?new=1` on home
+ * (T-904), `/projects?new=1` on All projects (T-936). The sidebar and the
+ * project switcher link there, so it opens on arrival and again on a second
+ * click with the page already up. Closing drops the flag in place, so reload
+ * and Back don't open it again.
  */
-export function CreateProjectDialog() {
-  const open = useSearch({ from: "/authed/" }).new === true;
+export function CreateProjectDialog({ at = "/" }: { at?: "/" | "/projects" }) {
+  const open = (useSearch({ strict: false }) as { new?: unknown }).new === true;
   const [slug, setSlug] = useState("");
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -77,7 +78,7 @@ export function CreateProjectDialog() {
   const onOpenChange = (next: boolean) => {
     if (next) return;
     navigate({
-      to: "/",
+      to: at,
       search: ({ new: _closed, ...rest }) => rest,
       replace: true,
     });

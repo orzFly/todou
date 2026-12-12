@@ -246,17 +246,29 @@ describe("home beside the pane (T-904, T-936)", () => {
     expect(router.state.location.pathname).toBe("/");
   });
 
-  it("lands old /projects?new=1 on home with the dialog open, in place", async () => {
+  it("opens New project over All projects at /projects?new=1, and closes it in place (T-936)", async () => {
     const { router } = renderHome({
       url: "/projects?new=1",
       projects: [project("alpha")],
     });
     const dialog = await screen.findByRole("dialog");
     expect(dialog.textContent).toContain("New project");
-    expect(router.state.location.pathname).toBe("/");
-    expect(router.state.location.search).toEqual({ new: true });
-    // Replaced, not pushed: Back does not land on the address that only
-    // redirects.
+    expect(router.state.location.pathname).toBe("/projects");
+    // The sidebar stands beside it, its Projects heading the place on
+    // screen; hidden from the reader only while the dialog is up.
+    const nav = await screen.findByRole("navigation", {
+      name: "Home",
+      hidden: true,
+    });
+    const heading = within(nav).getByRole("link", {
+      name: "Projects",
+      hidden: true,
+    });
+    expect(heading.getAttribute("aria-current")).toBe("page");
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(router.state.location.pathname).toBe("/projects");
+    expect(router.state.location.search).toEqual({});
     expect(router.history.length).toBe(1);
   });
 
@@ -704,6 +716,26 @@ describe("the inbox beside an open card (T-904)", () => {
     // The pane is still there beside it, and <main> is the card's.
     expect(homeNav()).toBeTruthy();
   });
+
+  it.each([
+    ["two columns, the sidebar moved off", 1600, true],
+    ["three columns, the sidebar still there", 1800, false],
+  ])(
+    "leads the inbox's bar with the places' button in %s: %s (T-936)",
+    async (_what, width, shown) => {
+      const { router } = renderHome({
+        width,
+        projects: [project("alpha")],
+        inbox: page({ alpha: 3 }, rows),
+      });
+      await openRow(router, "alpha 2");
+      const first = within(inboxBar()).getAllByRole("button")[0];
+      expect(first?.getAttribute("aria-label") === "Projects").toBe(shown);
+      expect(screen.queryByRole("navigation", { name: "Home" }) !== null).toBe(
+        !shown,
+      );
+    },
+  );
 
   it("keeps the row in its place, read, once the inbox no longer has it", async () => {
     const { router, client } = renderHome({

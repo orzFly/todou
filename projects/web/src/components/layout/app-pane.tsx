@@ -6,7 +6,16 @@ import {
   Skeleton,
 } from "@orz/ui/components/skeleton";
 import { belowHeader } from "@orz/ui/hooks/viewport-chrome";
-import { type ReactNode, Suspense, useMemo, useRef } from "react";
+import { useRouter } from "@tanstack/react-router";
+import {
+  type ReactNode,
+  type RefObject,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+} from "react";
 import { VersionFooter } from "@/components/footer.tsx";
 import { HomeSidebar } from "@/components/home/home-sidebar.tsx";
 import { PlacesSheet } from "@/components/home/places-sheet.tsx";
@@ -67,6 +76,7 @@ export function AppPane({
         {layout.sidebar ? (
           <Pane
             purpose="sidebar"
+            data-vt="sidebar"
             className="flex shrink-0 flex-col"
             style={{ width: SIDEBAR_W }}
           >
@@ -119,6 +129,7 @@ function CollectionColumn({
   const scroller = useRef<HTMLDivElement>(null);
   const current = useOpenCard();
   const beside = layout.card === "beside";
+  usePinnedRow(scroller, beside);
   const pane = useMemo<PaneHost>(
     () => ({ scroller, current, replace: beside }),
     [current, beside],
@@ -130,6 +141,7 @@ function CollectionColumn({
     <div
       ref={scroller}
       data-pane-collection={collection.kind}
+      data-vt="collection"
       // Under the card: nothing in it is reachable until the card closes.
       inert={layout.card === "over"}
       className={cn(
@@ -155,6 +167,68 @@ function CollectionColumn({
         <CollectionSkeleton collection={collection} />
       )}
     </div>
+  );
+}
+
+/**
+ * Keep the row a card opens from, or the row of the card closing, at the
+ * height it stood at while the collection changes width under it (T-936).
+ * Narrowed to a column the rows wrap again, and every row above the one the
+ * reader just clicked would push it down out of their sight.
+ *
+ * Measured as the router sets off, before anything has moved; put back in
+ * the commit that changes the width, which runs inside the view transition's
+ * update, so its new picture already has the row where it was.
+ */
+function usePinnedRow(
+  scroller: RefObject<HTMLElement | null>,
+  beside: boolean,
+) {
+  const router = useRouter();
+  const pinned = useRef<{ id: string; top: number } | null>(null);
+  useEffect(
+    () =>
+      router.subscribe("onBeforeNavigate", ({ toLocation }) => {
+        pinned.current = null;
+        const root = scroller.current;
+        if (root === null) return;
+        const row = rowOpening(root, toLocation.pathname) ?? rowOpen(root);
+        const id = row?.dataset.returnId;
+        if (row === null || id === undefined) return;
+        pinned.current = { id, top: row.getBoundingClientRect().top };
+      }),
+    [router, scroller],
+  );
+  // biome-ignore lint/correctness/useExhaustiveDependencies(beside): the change it answers, not an input; the row is found again by its id.
+  useLayoutEffect(() => {
+    const held = pinned.current;
+    pinned.current = null;
+    const root = scroller.current;
+    if (held === null || root === null) return;
+    const row = root.querySelector<HTMLElement>(
+      `[data-return-id="${CSS.escape(held.id)}"]`,
+    );
+    if (row === null) return;
+    root.scrollTop += row.getBoundingClientRect().top - held.top;
+  }, [beside, scroller]);
+}
+
+/** The row whose link the router is following. */
+function rowOpening(root: HTMLElement, pathname: string): HTMLElement | null {
+  for (const link of root.querySelectorAll<HTMLAnchorElement>("a[href]")) {
+    if (link.pathname === pathname) {
+      return link.closest<HTMLElement>("[data-return-id]");
+    }
+  }
+  return null;
+}
+
+/** The row of the card open beside the collection. */
+function rowOpen(root: HTMLElement): HTMLElement | null {
+  return (
+    root
+      .querySelector('a[aria-current="page"]')
+      ?.closest<HTMLElement>("[data-return-id]") ?? null
   );
 }
 

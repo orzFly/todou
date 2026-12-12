@@ -447,7 +447,7 @@ const SIDEBAR_FIELDS: SkeletonLine[] = [
 
 function DetailSkeleton() {
   // The card page's own question, so the two put the details in the same
-  // place beside the dock as well as beside nothing (T-904).
+  // place beside the pane as well as beside nothing (T-904, T-936).
   const wide = useWidthQuery(LG_UP);
   return (
     <Waits>

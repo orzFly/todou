@@ -69,7 +69,7 @@ import { SpecReviewSessionProvider } from "@/components/spec/spec-review-session
 import { MD_UP, SM_UP } from "@/lib/breakpoints.ts";
 import { CollectionMemoryProvider } from "@/lib/collection-view.ts";
 import { ContentWidthProvider, LayoutContext } from "@/lib/content-width.tsx";
-import { type Layout, useLayout } from "@/lib/layout.ts";
+import { type Layout, useCardCollection, useLayout } from "@/lib/layout.ts";
 import { SIDEBAR_W } from "@/lib/layout-width.ts";
 import { ShellHeaderContext } from "@/lib/shell-header.ts";
 import { useProjectRefs } from "@/lib/use-project-refs.ts";
@@ -114,6 +114,7 @@ export function AppShell({
   // goes beside them (T-904, T-936). Not while the server cannot even say who
   // is asking: there would be nothing for the pane to show, ever.
   const routed = useLayout();
+  const cardCollection = useCardCollection();
   const layout = accountUnavailable ? NO_PANE : routed;
   const paned = layout.sidebar || layout.collection !== null;
   // The collection is all there is: `<main>` holds nothing and takes no room.
@@ -235,6 +236,7 @@ export function AppShell({
                   <header
                     ref={headerRef}
                     data-header-follow=""
+                    data-vt="header"
                     className="sticky z-40"
                     style={{
                       top: "calc(var(--vv-top, 0px) - var(--header-hide, 0px))",
@@ -333,9 +335,7 @@ export function AppShell({
                               slug={slug}
                               number={number}
                               collection={
-                                layout.card === "alone"
-                                  ? layout.collection
-                                  : null
+                                layout.card === "alone" ? cardCollection : null
                               }
                             />
                             <span
@@ -411,6 +411,9 @@ export function AppShell({
                   the card covers all of it. */}
                     <div
                       data-card-layer={over ? "over" : undefined}
+                      // The card's group in a view transition (T-936), as
+                      // `<main>` is where there is no pane.
+                      data-vt={paned && !browsing ? "card" : undefined}
                       className={cn(
                         !paned
                           ? "contents"
@@ -429,6 +432,7 @@ export function AppShell({
                     same colour. */}
                       <main
                         ref={setMain}
+                        data-vt={paned ? undefined : "card"}
                         data-fills-viewport={fillsViewport ? "" : undefined}
                         className={cn(
                           fillsViewport

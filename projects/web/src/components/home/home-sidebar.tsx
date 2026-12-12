@@ -11,7 +11,7 @@ import {
 import { Skeleton } from "@orz/ui/components/skeleton";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { Link, useRouterState } from "@tanstack/react-router";
-import type { Project, ProjectWatchers } from "@todou/shared";
+import type { Project } from "@todou/shared";
 import {
   BellOffIcon,
   FolderIcon,
@@ -34,6 +34,7 @@ import {
 } from "@/api/queries.ts";
 import { useProjectOrder } from "@/api/useProjectOrder.ts";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
+import { projectWatched } from "@/components/shared/project-watchers.tsx";
 import { UnreadBadge } from "@/components/unread-badge.tsx";
 import { isCardRoute, parseCardFrom } from "@/lib/card-from.ts";
 import { HOME_ROUTE, MUTED_ROUTE } from "@/lib/layout.ts";
@@ -252,20 +253,6 @@ function Place({
   );
 }
 
-/**
- * Whether anyone is watching this project for an agent, at the project or at
- * one of its cards. A session watching every project (`--all-projects`) is
- * listed under each of them, and lit on every row it would say nothing about
- * where anybody is working.
- */
-function watched(watchers: ProjectWatchers | undefined): boolean {
-  if (watchers === undefined) return false;
-  return (
-    watchers.project.some((watcher) => watcher.scope !== "all_projects") ||
-    Object.values(watchers.issues).some((list) => list.length > 0)
-  );
-}
-
 function Projects({
   current,
   onNavigate,
@@ -337,7 +324,7 @@ function Projects({
             count={counts[project.slug] ?? 0}
             badge
             muted={neverVisited}
-            online={watched(watchers[index]?.data)}
+            online={projectWatched(watchers[index]?.data)}
             accessibleSuffix={prefix}
             onNavigate={onNavigate}
             link={

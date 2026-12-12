@@ -4,6 +4,7 @@ import {
   type Layout,
   layoutOf,
   type Tier,
+  transitionTypes,
 } from "../src/lib/layout.ts";
 
 /**
@@ -186,4 +187,79 @@ describe("a card and its spec", () => {
       card: "over",
     });
   });
+});
+
+describe("transitionTypes (T-936)", () => {
+  const HOME = "/authed/";
+  const LIST = "/authed/projects/$slug/";
+  const BOARD = "/authed/projects/$slug/board";
+  const MUTED = "/authed/inbox/muted";
+  const place = (routeId: string, slug = "alpha", from?: string) => ({
+    routeId,
+    params: { slug },
+    search: from === undefined ? {} : { from },
+  });
+  const TIERS: Tier[] = ["three", "two", "float", "narrow"];
+  const OPEN: Record<Tier, string> = {
+    three: "card-open-three",
+    two: "card-open-two",
+    float: "card-slide-in",
+    narrow: "card-slide-in",
+  };
+  const CLOSE: Record<Tier, string> = {
+    three: "card-close-three",
+    two: "card-close-two",
+    float: "card-slide-out",
+    narrow: "card-slide-out",
+  };
+
+  for (const tier of TIERS) {
+    it(`opens and closes a card beside the inbox and the list, ${tier}`, () => {
+      for (const [collection, from] of [
+        [HOME, "inbox"],
+        [LIST, "list"],
+      ] as const) {
+        for (const routeId of [CARD, SPEC]) {
+          const card = place(routeId, "alpha", from);
+          expect(transitionTypes(place(collection), card, tier)).toEqual([
+            OPEN[tier],
+          ]);
+          expect(transitionTypes(card, place(collection), tier)).toEqual([
+            CLOSE[tier],
+          ]);
+        }
+      }
+    });
+
+    it(`slides a card over the board, ${tier}`, () => {
+      const card = place(CARD, "alpha", "board");
+      expect(transitionTypes(place(BOARD), card, tier)).toEqual([
+        "card-slide-in",
+      ]);
+      expect(transitionTypes(card, place(BOARD), tier)).toEqual([
+        "card-slide-out",
+      ]);
+    });
+
+    it(`plays nothing for any other move, ${tier}`, () => {
+      const none: [ReturnType<typeof place>, ReturnType<typeof place>][] = [
+        // From one card to the next.
+        [place(CARD, "alpha", "list"), place(CARD, "alpha", "list")],
+        [place(CARD, "alpha", "inbox"), place(SPEC, "alpha", "inbox")],
+        // A card on its own.
+        [place(LIST), place(CARD)],
+        [place(CARD), place(LIST)],
+        // A card whose collection is not the page it came from or goes to.
+        [place(LIST, "beta"), place(CARD, "alpha", "list")],
+        [place(CARD, "alpha", "inbox"), place(LIST)],
+        [place(MUTED), place(CARD, "alpha", "inbox")],
+        [place(HOME), place(CARD, "alpha", "nonsense")],
+        // No card at all.
+        [place(HOME), place(LIST)],
+      ];
+      for (const [from, to] of none) {
+        expect(transitionTypes(from, to, tier)).toBe(false);
+      }
+    });
+  }
 });

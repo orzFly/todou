@@ -71,7 +71,7 @@ function MissingIssue() {
             </Button>
           )}
           <Button asChild size="sm" variant="outline">
-            <Link to="/">All projects</Link>
+            <Link to="/projects">All projects</Link>
           </Button>
         </div>
       }
@@ -276,7 +276,7 @@ function Empty({
       title={title}
       action={
         <Button asChild size="sm" variant="outline">
-          <Link to="/">All projects</Link>
+          <Link to="/projects">All projects</Link>
         </Button>
       }
     >

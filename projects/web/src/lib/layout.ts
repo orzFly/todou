@@ -138,11 +138,91 @@ function layoutIn(
             card: null,
             tier,
           };
+    default:
+      return routeId !== undefined && besideSidebar(routeId)
+        ? { sidebar: true, collection: null, card: null, tier }
+        : { ...NOTHING, tier };
   }
-  if (routeId !== undefined && besideSidebar(routeId)) {
-    return { sidebar: true, collection: null, card: null, tier };
+}
+
+/** Where the router is, as much of it as the layout reads. */
+export type Place = {
+  routeId: string | undefined;
+  params: { slug?: string };
+  search: { from?: unknown };
+};
+
+/**
+ * The collection a place is, whatever the window's width: home is the
+ * inbox, a project's list route and board route are its list and board.
+ */
+function collectionAt(place: Place): Collection | null {
+  const slug = place.params.slug;
+  switch (place.routeId) {
+    case HOME_ROUTE:
+      return { kind: "inbox" };
+    case LIST_ROUTE:
+      return slug === undefined ? null : { kind: "list", slug };
+    case BOARD_ROUTE:
+      return slug === undefined ? null : { kind: "board", slug };
+    default:
+      return null;
   }
-  return { ...NOTHING, tier };
+}
+
+/** The collection a card at this place was opened from, if it is one. */
+function openedFrom(place: Place): Collection | null {
+  if (!isCardRoute(place.routeId)) return null;
+  const from = parseCardFrom(place.search.from);
+  return from === undefined ? null : collectionOf(from, place.params.slug);
+}
+
+const sameCollection = (a: Collection | null, b: Collection | null) =>
+  a !== null &&
+  b !== null &&
+  a.kind === b.kind &&
+  (a.kind === "inbox" || a.slug === (b as { slug: string }).slug);
+
+/**
+ * The view transition types of one navigation (T-936): a card opening from
+ * the collection on screen, or closing back to it, drawn by how the card
+ * stands at this tier. Every other navigation has none, and plays nothing.
+ */
+export function transitionTypes(
+  previous: Place,
+  next: Place,
+  tier: Tier,
+): string[] | false {
+  const opened = openedFrom(next);
+  const closed = openedFrom(previous);
+  const opening =
+    opened !== null && sameCollection(collectionAt(previous), opened);
+  const closing = closed !== null && sameCollection(collectionAt(next), closed);
+  if (!opening && !closing) return false;
+  const card = layoutOf({
+    ...(opening ? next : previous),
+    width: widthOf(tier),
+  }).card;
+  if (card === "beside") {
+    return [`card-${opening ? "open" : "close"}-${tier}`];
+  }
+  // Over the collection, until it is drawn as a floating panel, and on a
+  // narrow window: the card slides over the collection from the right.
+  return [opening ? "card-slide-in" : "card-slide-out"];
+}
+
+/** A width inside `tier`, for asking `layoutOf` about it. */
+function widthOf(tier: Tier): number {
+  switch (tier) {
+    case "three":
+      return THREE_MIN_W;
+    case "two":
+      return TWO_MIN_W;
+    case "float":
+      return PANE_MIN_W;
+    case "narrow":
+      return 0;
+  }
 }
 
 const KEY_SEP = "\n";
@@ -188,6 +268,30 @@ export function useLayout(): Layout {
       tier,
     );
   }, [key, tier]);
+}
+
+/**
+ * The collection the card on screen was opened from, at any width: on a
+ * window too narrow for the pane it is where the card's way back goes.
+ */
+export function useCardCollection(): Collection | null {
+  const key = useRouterState({
+    select: (state) => {
+      const deepest = state.matches.at(-1);
+      if (deepest === undefined || !isCardRoute(deepest.routeId)) return "";
+      const from = parseCardFrom((deepest.search as { from?: unknown }).from);
+      const slug = (deepest.params as { slug?: string }).slug ?? "";
+      return from === undefined ? "" : [from, slug].join(KEY_SEP);
+    },
+  });
+  return useMemo(() => {
+    if (key === "") return null;
+    const [from = "", slug = ""] = key.split(KEY_SEP);
+    const parsed = parseCardFrom(from);
+    return parsed === undefined
+      ? null
+      : collectionOf(parsed, slug === "" ? undefined : slug);
+  }, [key]);
 }
 
 /**

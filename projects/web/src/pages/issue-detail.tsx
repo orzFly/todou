@@ -158,6 +158,7 @@ import { LG_UP, SM_UP, XL_UP } from "@/lib/breakpoints.ts";
 import { useLayoutContext, useWidthQuery } from "@/lib/content-width.tsx";
 import { useRefCompletion } from "@/lib/editor/ref-completion.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
+import { useCardCollection } from "@/lib/layout.ts";
 import { useShellHeader } from "@/lib/shell-header.ts";
 import { useHeaderHeight } from "@/lib/use-header-height.ts";
 
@@ -215,11 +216,12 @@ function IssueDetail() {
       : null;
   const headingCarriesBack = useMediaQuery(SM_UP) && withCollection === null;
   // On a window too narrow to show it, the collection is where back goes.
-  const backTo = layout.card === "alone" ? layout.collection : null;
+  const cardCollection = useCardCollection();
+  const backTo = layout.card === "alone" ? cardCollection : null;
   const backFloats = useMediaQuery(XL_UP);
   // Where the details live (T-800): the column beside the timeline from
   // `lg` up, a sheet from the bottom edge under it. One `Sidebar` either way.
-  // Asked of the box the page is in, which beside the dock is not the window
+  // Asked of the box the page is in, which beside the pane is not the window
   // (T-904).
   const wide = useWidthQuery(LG_UP);
   const membership = members.data.find((m) => m.user.id === me.data.id);
@@ -287,7 +289,7 @@ function IssueDetail() {
   return (
     <IssueActionsHost slug={slug} issue={issue.data} canMove={canMove}>
       {/* The column is `wide`'s, not a breakpoint's: a class asking the window
-      would disagree with the details it is laid out for beside the dock. */}
+      would disagree with the details it is laid out for beside the pane. */}
       <div className={cn("grid gap-6", wide && "grid-cols-[1fr_240px]")}>
         {/* Nothing in the trash is ever unread, so there is no position to
         advance while looking at one — the endpoint would 404. */}

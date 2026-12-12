@@ -414,7 +414,7 @@ function SpecViewBody({
   const toolbarCarriesBack = useMediaQuery(SM_UP) && withCollection === null;
   const backFloats = useMediaQuery(XL_UP);
   // Where the file rail joins the layout, and the Files sheet goes. Both this
-  // and the next are asked of the box the page is in, which beside the dock
+  // and the next are asked of the box the page is in, which beside the pane
   // is not the window (T-904).
   const rail = useWidthQuery(LG_UP);
   // Where the toolbar can keep two rows pinned without costing a third of the
