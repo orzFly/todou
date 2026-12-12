@@ -88,7 +88,15 @@ export type ExtensionHost = {
   registerCommand(name: string, command: RegisteredCommand): void;
   /** omp hangs arktype on the context; extensions cannot import it. */
   arktype?: (definition: unknown) => unknown;
+  /** omp's host package, as far as `ompToolMount` reads it. */
+  readonly pi?: { readonly VERSION?: unknown };
 };
+
+/**
+ * How omp hands a `discoverable` tool to the model, which decides how every
+ * call example the model reads has to be spelled.
+ */
+type ToolMount = "device" | "command";
 
 type PiContext = {
   sessionManager?: {
@@ -161,6 +169,8 @@ export type ExtensionProfile = {
   childEnv: Record<string, string | undefined>;
   attribution?: string;
   reclaimOnStart: boolean;
+  /** Whether the host mounts the tool by its version (`ompToolMount`). */
+  mountByVersion: boolean;
 };
 
 const OMP_PROFILE: ExtensionProfile = {
@@ -170,7 +180,34 @@ const OMP_PROFILE: ExtensionProfile = {
   childEnv: { OMPCODE: "1" },
   attribution: "user",
   reclaimOnStart: false,
+  mountByVersion: true,
 };
+
+/**
+ * How this omp mounts the tool: an `xd://` device before 19.1, a command in
+ * the bash tool from 19.1.0 on. Read from the version because nothing else
+ * an extension can reach says it — the settings that turn either mount off
+ * are not readable from here (`docs/omp.md`), and `getActiveTools` lists the
+ * tool the same way under both.
+ *
+ * Undefined when the version cannot be read: a mount guessed wrong sends the
+ * model to call something that is not there, while an unknown one leaves it
+ * to omp's own system prompt, which names the mount it chose.
+ */
+function ompToolMount(pi: ExtensionHost): ToolMount | undefined {
+  try {
+    const version = pi.pi?.VERSION;
+    if (typeof version !== "string") return undefined;
+    const parsed = /^(\d+)\.(\d+)/.exec(version);
+    if (parsed === null) return undefined;
+    const major = Number(parsed[1]);
+    const minor = Number(parsed[2]);
+    return major > 19 || (major === 19 && minor >= 1) ? "command" : "device";
+  } catch {
+    // A host package whose shape changed under us: same as not knowing.
+    return undefined;
+  }
+}
 
 /**
  * One arktype field with its `.describe` text, through the builder the host
@@ -192,6 +229,32 @@ export default function todou(
 ): void {
   // Only omp evaluates this builder; Pi supplies native JSON Schema.
   const arktype = pi.arktype as (definition: unknown) => unknown;
+  // Once, at load: the description is fixed at `registerTool`, and the text
+  // the tool returns later has to agree with it.
+  const mount = profile.mountByVersion ? ompToolMount(pi) : undefined;
+
+  /**
+   * One call as the model has to type it. Under a command mount `--help`
+   * prints the description verbatim, so a JSON example there would be copied
+   * into a shell command as a positional argument.
+   */
+  function callText(
+    action: "start" | "stop" | "list",
+    args: Record<string, string> = {},
+  ): string {
+    if (mount === "command") {
+      return [
+        TOOL_NAME,
+        action,
+        ...Object.entries(args).map(([key, value]) => `--${key} ${value}`),
+      ].join(" ");
+    }
+    const fields = Object.entries({ action, ...args }).map(
+      ([key, value]) => `${JSON.stringify(key)}: ${JSON.stringify(value)}`,
+    );
+    return `{${fields.join(", ")}}`;
+  }
+
   /**
    * Whether this instance is the one that publishes. `task` runs a sub-agent
    * through a second copy of this extension in the same process, with a
@@ -295,6 +358,9 @@ export default function todou(
         // optionality as the channel: an older reader ignores the field, and
         // a record without it is an older extension's.
         tools: [TOOL_NAME],
+        // How to call it, so advice spells the call the way this omp takes
+        // it. Absent when the mount is unknown, and in every older record.
+        ...(mount === undefined ? {} : { tool_mount: mount }),
         updated_at: new Date().toISOString(),
       })}\n`,
       { mode: 0o600 },
@@ -831,7 +897,7 @@ export default function todou(
   /** The tool's `list`: processes, with what became of them. */
   function listText(): string {
     if (watches.size === 0) {
-      return 'no watches in this session. `{"action": "start", "issue": "T-16"}` starts one.';
+      return `no watches in this session. \`${callText("start", { issue: "T-16" })}\` starts one.`;
     }
     const lines = [...watches.values()].map((watch) => {
       const pid = watch.exit === null ? `pid ${watch.child.pid}  ` : "";
@@ -998,7 +1064,7 @@ export default function todou(
     return [
       `started ${watch.id} — ${commandOf(watch)} (pid ${watch.child.pid}, in ${watch.cwd})`,
       "",
-      `Activity will arrive as a message. \`{"action": "stop", "id": "${watch.id}"}\` ends it; it also ends with this session.`,
+      `Activity will arrive as a message. \`${callText("stop", { id: watch.id })}\` ends it; it also ends with this session.`,
     ].join("\n");
   }
 
@@ -1170,9 +1236,17 @@ export default function todou(
     },
   });
 
-  // No `loadMode`: the default is `discoverable`, which mounts the tool as
-  // `xd://todou_watch` — absent from the tool list, present for `read` and
-  // `write` (design.md §1). Every string below is reviewed copy (§5).
+  // No `loadMode`: the default is `discoverable`, which keeps the tool out of
+  // the tool list and mounts it the way this omp's version does — the record
+  // says which, and `docs/omp.md` has both. Every string below is reviewed
+  // copy (T-357 design.md §5, T-943 design.md §5).
+  const examples: Array<[call: string, what: string]> = [
+    [callText("start", { issue: "T-16" }), "follow one card"],
+    [callText("start"), "follow every card of a project"],
+    [callText("list"), "what is running right now"],
+    [callText("stop", { id: "w1" }), "end one"],
+  ];
+  const exampleWidth = Math.max(...examples.map(([call]) => call.length)) + 3;
   pi.registerTool({
     name: TOOL_NAME,
     label: "todou watch",
@@ -1180,10 +1254,7 @@ export default function todou(
       `Follow a todou tracker card, or a whole project, from this ${profile.agent} session. Activity arrives as a message in your session as it happens, so you do not have to re-open a watch, or remember to.`,
       "",
       "```",
-      '{"action": "start", "issue": "T-16"}   follow one card',
-      '{"action": "start"}                    follow every card of a project',
-      '{"action": "list"}                     what is running right now',
-      '{"action": "stop", "id": "w1"}         end one',
+      ...examples.map(([call, what]) => `${call.padEnd(exampleWidth)}${what}`),
       "```",
       "",
       "`issue` takes any spelling todou accepts — `T-16`, `16`, `proj/16`, or a full URL. Left out, the watch covers the whole project.",
@@ -1262,7 +1333,7 @@ export default function todou(
               content: [
                 {
                   type: "text",
-                  text: 'stop needs an id — `{"action": "list"}` shows them.',
+                  text: `stop needs an id — \`${callText("list")}\` shows them.`,
                 },
               ],
             };
@@ -1273,7 +1344,7 @@ export default function todou(
               content: [
                 {
                   type: "text",
-                  text: `no watch called "${args.id}" in this session — \`{"action": "list"}\` shows them.`,
+                  text: `no watch called "${args.id}" in this session — \`${callText("list")}\` shows them.`,
                 },
               ],
             };

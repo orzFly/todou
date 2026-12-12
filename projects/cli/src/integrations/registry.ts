@@ -47,7 +47,7 @@ export const INTEGRATIONS: readonly Integration[] = [
   {
     id: "omp",
     label: "omp",
-    version: 6,
+    version: 7,
     async tracesOnThisMachine(env, home) {
       const { dir, configRoot } = ompAgentDir(env, home);
       // The config root counts too: a fresh omp that has been configured but

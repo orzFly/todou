@@ -142,18 +142,40 @@ CLI config; the README shows where.
 ## `todou_watch`: the tool the extension registers
 
 The extension also registers a `todou_watch` tool the model can call, which
-runs those watches as children of omp itself — no bash job to keep alive. It
-is mounted as a device rather than listed among the session's tools, because
-its `loadMode` is omp's default `discoverable`: the session reads its full
-documentation from `xd://todou_watch` and runs it by writing a call's JSON
-arguments to `xd://todou_watch`. In a session with `tools.xdev` turned off
-every tool is a top-level tool instead, and writing to `xd://` answers
-`xd:// is not mounted in this session.` — that sentence names the next step
-itself, so nothing here branches on it.
+runs those watches as children of omp itself — no bash job to keep alive. Its
+`loadMode` is omp's default `discoverable`, so it is not listed among the
+session's tools; omp mounts it instead, and how depends on omp's version:
 
-Three actions: `{"action": "start", "issue": "T-16"}` follows one card,
-`{"action": "start"}` follows every card of a project, `{"action": "list"}`
-reports what is running, and `{"action": "stop", "id": "w1"}` ends one.
+| omp | Mounted as | Its documentation | A call |
+|---|---|---|---|
+| before 19.1 | a device | `read xd://todou_watch` | write `{"action": "start", "issue": "T-16"}` to `xd://todou_watch` |
+| 19.1 on | a command in the bash tool | `todou_watch --help` | `todou_watch start --issue T-16` |
+
+The extension reads omp's version when it loads and publishes the mount that
+version implies in its state record, as `tool_mount` (`device` or
+`command`). `todou agent how-to-watch` gives the session that mount's
+spelling and no other, the tool's own documentation and replies spell their
+examples the same way, and `todou agent doctor` prints the mount beside the
+tool name. A record without `tool_mount` — written by an extension from
+before the field, or by one that could not read omp's version — gets an
+answer that names both mounts and leaves the call to omp's system prompt,
+which lists the tool under the mount omp chose. `todou integration status`
+reports an extension that old as due for `reinstall`.
+
+The mount follows the version and nothing else. Turning off `tools.xdev`
+(before 19.1) or `tools.commands` (19.1 on), or running 19.1 without the bash
+tool, makes every discoverable tool a top-level tool, and the extension cannot
+see that: omp gives extensions no stable way to read its settings. The record
+then names a mount the session does not have, and the call it advises fails
+in omp's own words — `xd:// is not mounted in this session.` before 19.1,
+`todou_watch: command not found` from the bash tool on 19.1 — while
+`todou_watch` sits in the session's tool list, where the model can call it
+directly with the same arguments as JSON.
+
+Three actions: `start` with an `issue` follows one card, and without one
+follows every card of a project; `list` reports what is running, and `stop`
+with an `id` ends one. As a command, the action comes first and each field is
+a flag of the same name (`--issue`, `--profile`).
 `project` and `server` are optional and resolved from the directory omp is
 running in when left out; a directory that settles neither fails the call
 rather than guessing. `profile` is the token profile to watch as: the watch

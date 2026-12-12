@@ -29,6 +29,11 @@ export type OmpState = {
    */
   tools?: readonly string[];
   /**
+   * How omp mounts those tools for the model, when the extension could tell:
+   * an `xd://` device, or a command in the bash tool (T-943).
+   */
+  toolMount?: ToolMount;
+  /**
    * Where the extension's push socket listens, and what it authenticates with.
    *
    * Both or neither, always: a socket without its token is a channel nothing
@@ -38,6 +43,9 @@ export type OmpState = {
   socket?: string;
   token?: string;
 };
+
+/** The two mounts `toolMount` names; see the extension's `ompToolMount`. */
+export type ToolMount = "device" | "command";
 
 /** The only record layout this reads; anything else is treated as absent. */
 const VERSION = 1;
@@ -108,6 +116,7 @@ export async function readOmpStateAt(
     session_id?: unknown;
     session_file?: unknown;
     tools?: unknown;
+    tool_mount?: unknown;
     socket?: unknown;
     token?: unknown;
   };
@@ -156,6 +165,11 @@ export async function readOmpStateAt(
     // one before this field existed — keeps its channel and its id, and
     // callers read "no tools" the way they already read "no channel".
     ...(tools === undefined ? {} : { tools }),
+    // Only the two values the extension writes. Anything else reads as an
+    // extension that could not tell, which advice already has words for.
+    ...(record.tool_mount === "device" || record.tool_mount === "command"
+      ? { toolMount: record.tool_mount }
+      : {}),
   };
 }
 

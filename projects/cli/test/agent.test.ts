@@ -116,7 +116,13 @@ describe("agent how-to-watch under omp with the tool", () => {
         optedOut: false,
       }),
     );
-    expect(stdout).toContain("xd://todou_watch");
+    // The variable carries no mount, so the answer names both and leaves the
+    // call to omp's system prompt (T-943).
+    expect(stdout).toContain(
+      "as a device under `xd://` before omp 19.1, as a command in your bash tool from 19.1 on",
+    );
+    expect(stdout).not.toContain("xd://todou_watch");
+    expect(stdout).not.toContain("todou_watch --help");
   });
 
   it("keeps the plain uds answer with the variable absent", async () => {

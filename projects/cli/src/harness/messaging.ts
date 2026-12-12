@@ -3,7 +3,7 @@ import { type CodexTarget, codexTarget } from "../codex-push.ts";
 import type { Env } from "../config.ts";
 import { detectHarnessId } from "./index.ts";
 import { behindOmpBroker, ompHostAncestor, ompStateAttempt } from "./omp.ts";
-import type { OmpState } from "./omp-state.ts";
+import type { OmpState, ToolMount } from "./omp-state.ts";
 import { piHostAncestor, piState } from "./pi.ts";
 import {
   type Ancestor,
@@ -31,6 +31,11 @@ export type HarnessMessaging = {
    * Advice reads them to know the watch tool is available (T-357).
    */
   tools?: readonly string[];
+  /**
+   * How omp mounts those tools, when its record said; advice spells the call
+   * by it (T-943). Never set from the environment, which has no such field.
+   */
+  toolMount?: ToolMount;
 };
 
 /**
@@ -185,6 +190,7 @@ async function nativeMessaging(
       token: state.token,
       peer,
       ...(state.tools === undefined ? {} : { tools: state.tools }),
+      ...(state.toolMount === undefined ? {} : { toolMount: state.toolMount }),
     };
   }
   // An identity-only legacy record can still accompany an env channel.

@@ -5,6 +5,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -539,11 +540,20 @@ describe("the todou_watch tool (T-357)", () => {
     ) => Array<{ value: string; label: string; description: string }>;
     /** The registered command object itself, for cases about its shape. */
     command: Record<string, unknown>;
+    /** The registered tool's description, as `--help` or `read` shows it. */
+    description: string;
+    /** The state record as last published. */
+    record: () => Record<string, unknown>;
   };
 
+  /**
+   * `host` is laid onto the fake as property descriptors, so a getter that
+   * throws stays a getter until the extension reads it.
+   */
   async function bootWatch(
     name: string,
     sessionCtx: unknown = {},
+    host: object = {},
   ): Promise<WatchBooted> {
     const runtime = mkdtempSync(join(socketTmpdir(), `todou-omp-${name}-`));
     dirs.push(runtime);
@@ -576,6 +586,7 @@ describe("the todou_watch tool (T-357)", () => {
       },
       arktype: (definition: unknown) => definition,
     };
+    Object.defineProperties(pi, Object.getOwnPropertyDescriptors(host));
     todou(pi as never);
     await handlers.session_start?.[0]?.(
       {},
@@ -627,7 +638,20 @@ describe("the todou_watch tool (T-357)", () => {
         await handlers.session_shutdown?.[0]?.({}, {});
       },
     });
-    return { sent, run, runCommand, completions, command };
+    const record = () => {
+      const path = process.env.TODOU_OMP_STATE;
+      if (path === undefined) throw new Error("no record was published");
+      return JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
+    };
+    return {
+      sent,
+      run,
+      runCommand,
+      completions,
+      command,
+      description: String(tool.description),
+      record,
+    };
   }
 
   /**
@@ -790,6 +814,106 @@ describe("the todou_watch tool (T-357)", () => {
     expect(text).toContain("stop needs an id");
     expect(text).toContain('"action": "list"');
   });
+
+  /**
+   * The five places the tool spells a call for the model (T-943 design.md
+   * §5), read off one session: the description's example block, `list` with
+   * nothing running, the last line of a `start`, and both `stop` refusals.
+   */
+  async function callTexts(name: string, host: object) {
+    const { bin } = fakeTodou(name, "exec sleep 30");
+    process.env.TODOU_BIN = bin;
+    const booted = await bootWatch(name, {}, host);
+    const empty = await booted.run({ action: "list" });
+    const started = await booted.run({ action: "start", issue: "T-16" });
+    const noId = await booted.run({ action: "stop" });
+    const unknown = await booted.run({ action: "stop", id: "w9" });
+    return {
+      record: booted.record(),
+      texts: {
+        block: /```\n([\s\S]*?)\n```/.exec(booted.description)?.[1],
+        empty,
+        started: started.split("\n").at(-1),
+        noId,
+        unknown,
+      },
+    };
+  }
+
+  /** What every omp before 19.1, and every unknown mount, is told. */
+  const JSON_CALLS = {
+    block: [
+      '{"action": "start", "issue": "T-16"}   follow one card',
+      '{"action": "start"}                    follow every card of a project',
+      '{"action": "list"}                     what is running right now',
+      '{"action": "stop", "id": "w1"}         end one',
+    ].join("\n"),
+    empty:
+      'no watches in this session. `{"action": "start", "issue": "T-16"}` starts one.',
+    started:
+      'Activity will arrive as a message. `{"action": "stop", "id": "w1"}` ends it; it also ends with this session.',
+    noId: 'stop needs an id — `{"action": "list"}` shows them.',
+    unknown:
+      'no watch called "w9" in this session — `{"action": "list"}` shows them.',
+  };
+
+  /** What omp 19.1 on, which runs the tool as a bash command, is told. */
+  const COMMAND_CALLS = {
+    block: [
+      "todou_watch start --issue T-16   follow one card",
+      "todou_watch start                follow every card of a project",
+      "todou_watch list                 what is running right now",
+      "todou_watch stop --id w1         end one",
+    ].join("\n"),
+    empty:
+      "no watches in this session. `todou_watch start --issue T-16` starts one.",
+    started:
+      "Activity will arrive as a message. `todou_watch stop --id w1` ends it; it also ends with this session.",
+    noId: "stop needs an id — `todou_watch list` shows them.",
+    unknown:
+      'no watch called "w9" in this session — `todou_watch list` shows them.',
+  };
+
+  it.each([
+    ["19.1.1", "command"],
+    ["20.0.0", "command"],
+    ["19.0.1", "device"],
+    ["18.1.21", "device"],
+  ])(
+    "reads omp %s as a %s mount and spells every call that way (T-943)",
+    async (VERSION, mount) => {
+      const { record, texts } = await callTexts(`mount-${VERSION}`, {
+        pi: { VERSION },
+      });
+      expect(record.tool_mount).toBe(mount);
+      expect(record.tools).toEqual(["todou_watch"]);
+      expect(texts).toEqual(mount === "command" ? COMMAND_CALLS : JSON_CALLS);
+    },
+  );
+
+  it.each([
+    ["no host package", () => ({})],
+    [
+      "a host package that throws",
+      () => ({
+        get pi(): never {
+          throw new Error("moved");
+        },
+      }),
+    ],
+    ["a version that is not one", () => ({ pi: { VERSION: "nightly" } })],
+  ])(
+    "publishes no mount from %s, and keeps the JSON calls (T-943)",
+    async (what, host) => {
+      const { record, texts } = await callTexts(
+        `nomount-${what.length}`,
+        host(),
+      );
+      expect(record).not.toHaveProperty("tool_mount");
+      expect(record.tools).toEqual(["todou_watch"]);
+      expect(texts).toEqual(JSON_CALLS);
+    },
+  );
 
   it("spawns the child as a todou under this omp", async () => {
     // What a wrong environment costs: without OMPCODE the child's harness

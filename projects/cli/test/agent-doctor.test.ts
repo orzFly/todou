@@ -30,7 +30,7 @@ const SECRETS = {
  * nor Claude Code's, with an older extension installed and a PATH that finds
  * two `todou`s.
  */
-async function ompService() {
+async function ompService(fields: Record<string, unknown> = {}) {
   const root = scratchDir("todou-doctor-");
   const home = join(root, "home");
   const runtime = join(root, "run");
@@ -51,6 +51,7 @@ async function ompService() {
       socket,
       token: SECRETS.recordToken,
       tools: ["todou_watch"],
+      ...fields,
     }),
   );
 
@@ -202,7 +203,7 @@ describe("agent doctor", () => {
       new RegExp(`^published +.*todou-omp: ${fx.ompPid} \\(alive\\)$`, "m"),
     );
     expect(out).toContain(
-      "  omp: installed v1, current is v6 — reinstall · ~/.omp/agent/extensions/todou-omp-session.ts\n",
+      "  omp: installed v1, current is v7 — reinstall · ~/.omp/agent/extensions/todou-omp-session.ts\n",
     );
     expect(out).toMatch(/^ {2}pi: not installed · /m);
 
@@ -236,6 +237,18 @@ describe("agent doctor", () => {
       /zsh -c echo <redacted> <redacted> <redacted> p+ <redacted>/,
     );
     expect(out).not.toContain(fx.home);
+  });
+
+  it("names how omp mounts the tool when the record says (T-943)", async () => {
+    const fx = await ompService({ tool_mount: "command" });
+    const out = await doctor({
+      env: fx.env,
+      home: fx.home,
+      processTree: fx.processTree,
+    });
+    expect(out).toContain(
+      `push         omp · socket ${fx.socket} (missing) · token present · tools todou_watch (command)\n`,
+    );
   });
 
   it("names the record when no marker reached this process", async () => {

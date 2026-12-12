@@ -17,6 +17,8 @@ const PI_PROFILE: ExtensionProfile = {
     TODOU_OMP_TOOLS: undefined,
   },
   reclaimOnStart: true,
+  // pi lists every tool as an ordinary one; there is no mount to report.
+  mountByVersion: false,
 };
 
 /** Pi's native validator accepts plain JSON Schema without a schema library. */

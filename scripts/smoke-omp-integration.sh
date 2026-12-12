@@ -17,8 +17,10 @@
 # here talks to a tracker: the detector is called directly and the push is sent
 # with the CLI's own `openPeerPush`, so no server and no token are involved.
 #
-# Check 8 reads `xd://todou_watch` inside the session, which needs an omp new
-# enough to mount extension tools as devices (v18.1.21 was measured).
+# Check 8 reads the extension's tool inside the session the way the omp on PATH
+# mounts it: `xd://todou_watch` before 19.1, which needs an omp new enough to
+# mount extension tools as devices (v18.1.21 was measured), and
+# `todou_watch --help` in the bash tool from 19.1 on (v19.1.1 was measured).
 #
 # Check 9 is the exception: `/todou` never reaches a model, so it spends no
 # tokens and never skips for want of one. It is not free of time, though —
@@ -643,23 +645,44 @@ BLIND
 fi
 
 # 8 — the watch tool the extension registers (T-357). The unit tests drive a
-#     fake `pi`; whether omp really mounts a `discoverable` extension tool
-#     under `xd://` is omp's half, and this is the only check that exercises
-#     it. The model has to read the device itself — telling it to run a
-#     shell command would reach the shell's `read` builtin instead, which is
-#     exactly what the first version of this check did.
+#     fake `pi`; whether omp really mounts a `discoverable` extension tool the
+#     way the extension's record says is omp's half, and this is the only
+#     check that exercises it. Before omp 19.1 the mount is a device under
+#     `xd://`, and the model has to read the device itself — telling it to run
+#     a shell command would reach the shell's `read` builtin instead, which is
+#     exactly what the first version of this check did. From 19.1 the mount is
+#     a command in the bash tool, so there the shell is the way in (T-943).
 if wanted 8; then
-  step "8. the todou_watch tool is mounted under xd://"
-  if need_model; then
-    omp_env omp -p --auto-approve --no-title --cwd "$PROJECT" \
-      --model "$TODOU_SMOKE_OMP_MODEL" \
-      "Do not run a shell command. Use your own read tool on the internal URL xd://todou_watch and paste everything it returns." \
-      > "$WORK/tool.omp.log" 2>&1
-    if grep -q "todou_watch" "$WORK/tool.omp.log" &&
-      grep -q "type Args" "$WORK/tool.omp.log"; then
-      ok "xd://todou_watch answers with the tool's documentation"
-    else
-      bad "the device did not answer; see $WORK/tool.omp.log"
+  OMP_VERSION=$(omp --version 2>/dev/null)
+  if [[ "$OMP_VERSION" =~ ([0-9]+)\.([0-9]+) ]] &&
+    { [ "${BASH_REMATCH[1]}" -gt 19 ] ||
+      { [ "${BASH_REMATCH[1]}" -eq 19 ] && [ "${BASH_REMATCH[2]}" -ge 1 ]; }; }; then
+    step "8. the todou_watch tool is a command in the bash tool ($OMP_VERSION)"
+    if need_model; then
+      omp_env omp -p --auto-approve --no-title --cwd "$PROJECT" \
+        --model "$TODOU_SMOKE_OMP_MODEL" \
+        "Run exactly this in your bash tool: todou_watch --help — then paste everything it printed." \
+        > "$WORK/tool.omp.log" 2>&1
+      if grep -q "todou_watch" "$WORK/tool.omp.log" &&
+        grep -q "Usage:" "$WORK/tool.omp.log"; then
+        ok "todou_watch --help answers with the tool's documentation"
+      else
+        bad "the command did not answer; see $WORK/tool.omp.log"
+      fi
+    fi
+  else
+    step "8. the todou_watch tool is mounted under xd:// ($OMP_VERSION)"
+    if need_model; then
+      omp_env omp -p --auto-approve --no-title --cwd "$PROJECT" \
+        --model "$TODOU_SMOKE_OMP_MODEL" \
+        "Do not run a shell command. Use your own read tool on the internal URL xd://todou_watch and paste everything it returns." \
+        > "$WORK/tool.omp.log" 2>&1
+      if grep -q "todou_watch" "$WORK/tool.omp.log" &&
+        grep -q "type Args" "$WORK/tool.omp.log"; then
+        ok "xd://todou_watch answers with the tool's documentation"
+      else
+        bad "the device did not answer; see $WORK/tool.omp.log"
+      fi
     fi
   fi
 fi

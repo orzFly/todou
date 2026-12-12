@@ -91,6 +91,7 @@ async function adviseHere(context: CliContext): Promise<{
     socket: messaging.socket,
     codex: messaging.codex,
     tools: messaging.tools ?? [],
+    toolMount: messaging.toolMount,
     optedOut: opted,
   });
   return { advice, messaging, optedOut: opted };

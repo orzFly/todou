@@ -328,10 +328,13 @@ async function pushLines(
       ),
     );
   } else if (m.socket) {
+    const tools = m.tools?.length
+      ? `${m.tools.join(", ")}${m.toolMount === undefined ? "" : ` (${m.toolMount})`}`
+      : "none";
     lines.push(
       row(
         "push",
-        `${m.peer ?? "unknown peer"} · socket ${m.socket} (${await socketState(m.socket)}) · token ${m.token ? "present" : "absent"} · tools ${m.tools?.join(", ") || "none"}`,
+        `${m.peer ?? "unknown peer"} · socket ${m.socket} (${await socketState(m.socket)}) · token ${m.token ? "present" : "absent"} · tools ${tools}`,
       ),
     );
   } else {

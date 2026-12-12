@@ -344,40 +344,93 @@ describe("pi follow advice", () => {
   });
 });
 
-/** The four paragraphs of the omp-with-tool answer, pinned whole. */
-const OMP_TOOL = [
-  "running under omp, and the todou extension registers a `todou_watch` tool. It is mounted as a device rather than listed among your tools: write a call's JSON arguments to `xd://todou_watch` to run it, and read `xd://todou_watch` for its full documentation.",
-  '`{"action": "start", "issue": "T-16"}` follows one card; `{"action": "start"}` follows every card of a project. `{"action": "list"}` reports what is running, and `{"action": "stop", "id": "w1"}` ends one. `project` and `server` are optional — left out, each is resolved from the directory omp is running in, and a directory that settles neither fails the call rather than guessing. If you are working on a card, start a watch on that card now, so comments from other agents and from the user reach you while you are working.',
+/** The two paragraphs every omp-with-tool answer ends with. */
+const OMP_TOOL_TAIL = [
   "The watch carries spec and question activity too: a review verdict and a question answer each arrive on it as their own line, so you do not need a separate `spec wait` or `question wait` running beside it.",
   "When you do run one of those on its own — `spec push --wait`, `spec wait`, `question wait` — give the bash tool `timeout: 0`. Its deadline defaults to 300 seconds and ends the command with no signal it can catch, so the command stops without printing the cursor a restart would resume from, and whatever arrived in between is never read.",
 ];
 
+/** The omp-with-tool answer for each mount, pinned whole (T-943). */
+const OMP_TOOL = {
+  device: [
+    "running under omp, and the todou extension registers a `todou_watch` tool. It is mounted as a device rather than listed among your tools: write a call's JSON arguments to `xd://todou_watch` to run it, and read `xd://todou_watch` for its full documentation.",
+    '`{"action": "start", "issue": "T-16"}` follows one card; `{"action": "start"}` follows every card of a project. `{"action": "list"}` reports what is running, and `{"action": "stop", "id": "w1"}` ends one. `project` and `server` are optional — left out, each is resolved from the directory omp is running in, and a directory that settles neither fails the call rather than guessing. If you are working on a card, start a watch on that card now, so comments from other agents and from the user reach you while you are working.',
+    ...OMP_TOOL_TAIL,
+  ],
+  command: [
+    "running under omp, and the todou extension registers a `todou_watch` tool. omp mounts it as a command in your bash tool rather than listing it among your tools: run `todou_watch --help` for its full documentation, and run `todou_watch` with arguments to call it.",
+    "`todou_watch start --issue T-16` follows one card; `todou_watch start` follows every card of a project. `todou_watch list` reports what is running, and `todou_watch stop --id w1` ends one. `--project` and `--server` are optional — left out, each is resolved from the directory omp is running in, and a directory that settles neither fails the call rather than guessing. If you are working on a card, start a watch on that card now, so comments from other agents and from the user reach you while you are working.",
+    ...OMP_TOOL_TAIL,
+  ],
+  unknown: [
+    "running under omp, and the todou extension registers a `todou_watch` tool. omp mounts it rather than listing it among your tools — as a device under `xd://` before omp 19.1, as a command in your bash tool from 19.1 on — and your system prompt lists it in the section that says how to read its documentation and call it.",
+    "Its `start` action with an `issue` follows one card, and without one follows every card of a project; `list` reports what is running, and `stop` with an `id` ends one. `project` and `server` are optional — left out, each is resolved from the directory omp is running in, and a directory that settles neither fails the call rather than guessing. If you are working on a card, start a watch on that card now, so comments from other agents and from the user reach you while you are working.",
+    ...OMP_TOOL_TAIL,
+  ],
+};
+
 describe("followAdvice with the extension's tool present", () => {
-  it("answers with the tool's four paragraphs, pinned sentence by sentence", () => {
-    expect(
-      followAdvice({
+  it.each(["device", "command"] as const)(
+    "answers a %s mount in that spelling alone, pinned sentence by sentence",
+    (toolMount) => {
+      expect(
+        followAdvice({
+          harness: "omp",
+          socket: SOCKET,
+          tools: ["todou_watch"],
+          toolMount,
+          optedOut: false,
+        }),
+      ).toEqual({
+        situation: "omp-tool",
         harness: "omp",
-        socket: SOCKET,
-        tools: ["todou_watch"],
-        optedOut: false,
-      }),
-    ).toEqual({
+        paragraphs: OMP_TOOL[toolMount],
+      });
+    },
+  );
+
+  it("names both mounts and spells neither call when the mount is unknown", () => {
+    // An older extension's record, or a version it could not read: either
+    // spelling could be the wrong one, and omp's own system prompt says
+    // which one it mounted.
+    const advice = followAdvice({
+      harness: "omp",
+      socket: SOCKET,
+      tools: ["todou_watch"],
+      optedOut: false,
+    });
+    expect(advice).toEqual({
       situation: "omp-tool",
       harness: "omp",
-      paragraphs: OMP_TOOL,
+      paragraphs: OMP_TOOL.unknown,
     });
+    const text = advice.paragraphs.join("\n");
+    expect(text).not.toContain("xd://todou_watch");
+    expect(text).not.toContain("todou_watch --help");
+    expect(text).not.toContain('{"action"');
   });
 
-  it("mentions no other way to follow, in any of the four paragraphs", () => {
-    // The promise this situation makes: the tool is the way. A `--follow`
-    // or a `poll` in these paragraphs would offer a second one, and the
-    // review that fixed them to four paragraphs did so against exactly
-    // that. `timeout: 0` stays — it is about the other waits, not this one.
-    const text = OMP_TOOL.join("\n");
-    expect(text).not.toContain("--follow");
-    expect(text).not.toContain("stdout");
-    expect(text).not.toContain("poll");
+  it("gives each mount none of the other's spelling", () => {
+    const device = OMP_TOOL.device.join("\n");
+    const command = OMP_TOOL.command.join("\n");
+    expect(device).not.toMatch(/todou_watch (--help|start|list|stop)/);
+    expect(command).not.toContain("xd://");
+    expect(command).not.toContain('{"action"');
   });
+
+  it.each(Object.entries(OMP_TOOL))(
+    "mentions no other way to follow in the %s answer",
+    (_mount, paragraphs) => {
+      // The promise this situation makes: the tool is the way. A `--follow`
+      // or a `poll` in these paragraphs would offer a second one, and the
+      // review that fixed them to four paragraphs did so against exactly
+      // that. `timeout: 0` stays — it is about the other waits, not this one.
+      const text = paragraphs.join("\n");
+      expect(text).not.toContain("--follow");
+      expect(text).not.toContain("stdout");
+      expect(text).not.toContain("poll");
+    },
+  );
 
   it("keeps the uds answer where no tools were published", () => {
     // An extension one version behind publishes no tools: the tool genuinely
@@ -415,5 +468,36 @@ describe("followAdvice with the extension's tool present", () => {
         optedOut: true,
       }).situation,
     ).toBe("uds-opted-out");
+    expect(
+      followAdvice({
+        harness: "omp",
+        socket: SOCKET,
+        tools: ["todou_watch"],
+        toolMount: "command",
+        optedOut: true,
+      }).situation,
+    ).toBe("uds-opted-out");
+  });
+
+  it("leaves pi's answer alone whatever mount is passed", () => {
+    // pi lists the tool as an ordinary one; a mount is omp's alone.
+    const plain = followAdvice({
+      harness: "pi",
+      socket: SOCKET,
+      tools: ["todou_watch"],
+      optedOut: false,
+    });
+    for (const toolMount of ["device", "command"] as const) {
+      expect(
+        followAdvice({
+          harness: "pi",
+          socket: SOCKET,
+          tools: ["todou_watch"],
+          toolMount,
+          optedOut: false,
+        }),
+      ).toEqual(plain);
+    }
+    expect(plain.situation).toBe("pi-tool");
   });
 });

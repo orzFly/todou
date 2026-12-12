@@ -1,6 +1,7 @@
 import type { HarnessId } from "@todou/shared";
 import type { CodexTarget } from "./codex-push.ts";
 import { HARNESS_LABELS } from "./harness/index.ts";
+import type { ToolMount } from "./harness/omp-state.ts";
 
 /**
  * The watch tool the omp extension registers. Spelled again inside
@@ -105,14 +106,36 @@ const TOOL_CARRIES =
 const TOOL_ALONE =
   "When you do run one of those on its own — `spec push --wait`, `spec wait`, `question wait` — give the bash tool `timeout: 0`. Its deadline defaults to 300 seconds and ends the command with no signal it can catch, so the command stops without printing the cursor a restart would resume from, and whatever arrived in between is never read.";
 
-/** The omp answer where the extension's tool is present (T-357). */
-function ompToolParagraphs(): string[] {
-  return [
-    `running under omp, and the todou extension registers a \`${OMP_WATCH_TOOL}\` tool. It is mounted as a device rather than listed among your tools: write a call's JSON arguments to \`xd://${OMP_WATCH_TOOL}\` to run it, and read \`xd://${OMP_WATCH_TOOL}\` for its full documentation.`,
-    '`{"action": "start", "issue": "T-16"}` follows one card; `{"action": "start"}` follows every card of a project. `{"action": "list"}` reports what is running, and `{"action": "stop", "id": "w1"}` ends one. `project` and `server` are optional — left out, each is resolved from the directory omp is running in, and a directory that settles neither fails the call rather than guessing. If you are working on a card, start a watch on that card now, so comments from other agents and from the user reach you while you are working.',
-    TOOL_CARRIES,
-    TOOL_ALONE,
-  ];
+/** Ends the second paragraph of every `omp-tool` answer. */
+const TOOL_OPTIONAL =
+  "are optional — left out, each is resolved from the directory omp is running in, and a directory that settles neither fails the call rather than guessing. If you are working on a card, start a watch on that card now, so comments from other agents and from the user reach you while you are working.";
+
+/**
+ * The omp answer where the extension's tool is present (T-357), in the one
+ * spelling the mount takes (T-943). An unknown mount is an extension that
+ * could not tell, or one too old to say: rather than pick, it names both and
+ * defers to omp's system prompt, which lists the tool under the mount omp
+ * actually chose.
+ */
+function ompToolParagraphs(toolMount: ToolMount | undefined): string[] {
+  const tool = `\`${OMP_WATCH_TOOL}\``;
+  const run = (args: string) => `\`${OMP_WATCH_TOOL} ${args}\``;
+  const [lead, calls] =
+    toolMount === "device"
+      ? [
+          `running under omp, and the todou extension registers a ${tool} tool. It is mounted as a device rather than listed among your tools: write a call's JSON arguments to \`xd://${OMP_WATCH_TOOL}\` to run it, and read \`xd://${OMP_WATCH_TOOL}\` for its full documentation.`,
+          `\`{"action": "start", "issue": "T-16"}\` follows one card; \`{"action": "start"}\` follows every card of a project. \`{"action": "list"}\` reports what is running, and \`{"action": "stop", "id": "w1"}\` ends one. \`project\` and \`server\` ${TOOL_OPTIONAL}`,
+        ]
+      : toolMount === "command"
+        ? [
+            `running under omp, and the todou extension registers a ${tool} tool. omp mounts it as a command in your bash tool rather than listing it among your tools: run ${run("--help")} for its full documentation, and run ${tool} with arguments to call it.`,
+            `${run("start --issue T-16")} follows one card; ${run("start")} follows every card of a project. ${run("list")} reports what is running, and ${run("stop --id w1")} ends one. \`--project\` and \`--server\` ${TOOL_OPTIONAL}`,
+          ]
+        : [
+            `running under omp, and the todou extension registers a ${tool} tool. omp mounts it rather than listing it among your tools — as a device under \`xd://\` before omp 19.1, as a command in your bash tool from 19.1 on — and your system prompt lists it in the section that says how to read its documentation and call it.`,
+            `Its \`start\` action with an \`issue\` follows one card, and without one follows every card of a project; \`list\` reports what is running, and \`stop\` with an \`id\` ends one. \`project\` and \`server\` ${TOOL_OPTIONAL}`,
+          ];
+  return [lead, calls, TOOL_CARRIES, TOOL_ALONE];
 }
 
 /** pi exposes ordinary tools and delivers steering after the current tool batch. */
@@ -196,6 +219,8 @@ export function followAdvice(input: {
    * advice follows it — the tool genuinely is not there in that session.
    */
   tools?: readonly string[];
+  /** How omp mounts those tools, when its extension said (T-943). */
+  toolMount?: ToolMount;
   optedOut: boolean;
 }): FollowAdvice {
   const { harness, socket, tools, optedOut } = input;
@@ -270,7 +295,7 @@ export function followAdvice(input: {
     // this session", and the tool pushes over the same channel — so it goes
     // with the channel rather than around it.
     if (tools?.includes(OMP_WATCH_TOOL)) {
-      return advice("omp-tool", ompToolParagraphs());
+      return advice("omp-tool", ompToolParagraphs(input.toolMount));
     }
     return advice("uds", udsParagraphs("omp"));
   }

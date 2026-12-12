@@ -128,7 +128,7 @@ afterEach(async () => {
   }
 });
 
-function host(factory = piExtension) {
+function host(factory = piExtension, extra: Partial<Host> = {}) {
   const handlers = new Map<string, Handler[]>();
   const tools: Tool[] = [];
   const commands = new Map<string, Command>();
@@ -146,6 +146,7 @@ function host(factory = piExtension) {
     registerTool: (tool) => tools.push(tool),
     registerCommand: (name, command) => commands.set(name, command),
     sendMessage: (...args) => sent.push(args),
+    ...extra,
   });
   expect(tools).toHaveLength(1);
   const tool = tools[0];
@@ -376,6 +377,20 @@ describe("native Pi extension", () => {
       frame("authenticated batch"),
     ]);
     expect(pi.sent).toEqual([delivery("authenticated batch")]);
+  });
+
+  it("publishes no mount and keeps JSON calls even on a host that carries omp's version (T-943)", async () => {
+    // pi lists the tool as an ordinary one; a version-keyed mount is omp's.
+    const pi = host(piExtension, { pi: { VERSION: "19.1.1" } });
+    await pi.start();
+    address(); // the record, pinned whole: no `tool_mount`
+    expect(pi.tool.description).toContain(
+      '{"action": "start", "issue": "T-16"}   follow one card',
+    );
+    expect(pi.tool.description).not.toContain("todou_watch start");
+    expect(await pi.run({ action: "list" })).toBe(
+      'no watches in this session. `{"action": "start", "issue": "T-16"}` starts one.',
+    );
   });
 
   it("/todou stop delivers one native notification for the entire stopped group", async () => {

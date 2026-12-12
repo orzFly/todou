@@ -371,6 +371,74 @@ describe("harnessMessaging reads the extension's tools (T-357)", () => {
   });
 });
 
+describe("harnessMessaging reads how omp mounts the tool (T-943)", () => {
+  /** A record an ancestor published, with `tool_mount` as given. */
+  const published = async (toolMount: unknown) => {
+    const runtime = scratchDir("todou-msg-mount-");
+    const dir = join(runtime, "todou-omp");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      join(dir, `${process.pid}.json`),
+      JSON.stringify({
+        v: 1,
+        pid: process.pid,
+        agent: "omp",
+        session_id: "01900000-0000-7000-8000-000000000001",
+        socket: "/run/user/1000/todou-omp/9.sock",
+        token: "t0ken",
+        tools: ["todou_watch"],
+        tool_mount: toolMount,
+        updated_at: "2026-12-12T02:49:21.732Z",
+      }),
+    );
+    return harnessMessaging(
+      { OMPCODE: "1", CLAUDECODE: "1", XDG_RUNTIME_DIR: runtime },
+      procTree([{ pid: process.pid, ppid: 1, argv: ["omp"] }]),
+    );
+  };
+
+  it.each(["device", "command"])(
+    "carries %s from the record",
+    async (mount) => {
+      expect(await published(mount)).toEqual({
+        socket: "/run/user/1000/todou-omp/9.sock",
+        token: "t0ken",
+        peer: "omp",
+        tools: ["todou_watch"],
+        toolMount: mount,
+      });
+    },
+  );
+
+  it.each([
+    ["a word it does not know", "tool"],
+    ["a number", 42],
+    ["no key at all", undefined],
+  ])(
+    "reads no mount from %s, keeping the tools and the channel",
+    async (_what, mount) => {
+      // Advice has words for an unknown mount; it has none for a third one.
+      expect(await published(mount)).toEqual({
+        socket: "/run/user/1000/todou-omp/9.sock",
+        token: "t0ken",
+        peer: "omp",
+        tools: ["todou_watch"],
+      });
+    },
+  );
+
+  it("reads no mount from the variable the bash tool carries", async () => {
+    const messaging = await read({
+      OMPCODE: "1",
+      CLAUDECODE: "1",
+      TODOU_MESSAGING_SOCKET: OMP,
+      TODOU_OMP_TOOLS: "todou_watch",
+    });
+    expect(messaging.tools).toEqual(["todou_watch"]);
+    expect(messaging).not.toHaveProperty("toolMount");
+  });
+});
+
 /**
  * A named bash service under omp's daemon broker, as each generation runs it.
  * Measured on omp v19.1.1 (T-944): the broker was renamed, and the service's

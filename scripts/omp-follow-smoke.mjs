@@ -13,7 +13,9 @@
  * comment; omp also hands a running job's output to a side model that draws
  * the job's status line, and that request does not count.
  *
- *   tool     — extension installed: how-to-watch names `xd://todou_watch`,
+ *   tool     — extension installed: how-to-watch names the tool the way this
+ *              omp mounts it — `xd://todou_watch` before 19.1, the bash
+ *              command `todou_watch` from 19.1 on — and not the other way,
  *              the tool's own documentation declares `profile`, and a watch
  *              started through it as the account the agent uses wakes it;
  *   batch    — no extension: how-to-watch prescribes a one-batch watch as an
@@ -557,29 +559,64 @@ async function check(name, body) {
   }
 }
 
+/**
+ * omp 19.1.0 moved discoverable tools from `xd://` devices to commands in the
+ * bash tool (T-943); the `tool` check calls it the way this omp mounts it.
+ */
+const commandMount = (() => {
+  const [, major, minor] = /(\d+)\.(\d+)/.exec(ompVersion) ?? [];
+  return Number(major) > 19 || (Number(major) === 19 && Number(minor) >= 1);
+})();
+
 await check("tool", async () => {
   const where = home("tool", { extension: true });
-  script = [
-    bash("todou agent how-to-watch"),
-    { tool: "read", args: { path: "xd://todou_watch" } },
-    {
-      tool: "write",
-      args: {
-        path: "xd://todou_watch",
-        content: JSON.stringify({
-          action: "start",
-          issue: String(issue),
-          profile: "alt",
-          debounce: "0",
-        }),
-      },
-    },
-  ];
+  script = commandMount
+    ? [
+        bash("todou agent how-to-watch"),
+        bash("todou_watch --help"),
+        bash(`todou_watch start --issue ${issue} --profile alt --debounce 0`),
+      ]
+    : [
+        bash("todou agent how-to-watch"),
+        { tool: "read", args: { path: "xd://todou_watch" } },
+        {
+          tool: "write",
+          args: {
+            path: "xd://todou_watch",
+            content: JSON.stringify({
+              action: "start",
+              issue: String(issue),
+              profile: "alt",
+              debounce: "0",
+            }),
+          },
+        },
+      ];
   const host = await session("tool", where);
   try {
-    assert.match(toolResult(0), /xd:\/\/todou_watch/, "how-to-watch");
-    assert.match(toolResult(1), /`profile`/, "the tool's documentation");
-    assert.match(toolResult(2), /^started w1/, "the tool's start");
+    if (commandMount) {
+      // The one spelling this omp takes, and none of the other's.
+      assert.match(toolResult(0), /`todou_watch --help`/, "how-to-watch");
+      assert.doesNotMatch(toolResult(0), /xd:\/\//, "how-to-watch");
+      // The option omp generates from the parameters, not the description's
+      // own mention of `--profile`.
+      assert.match(
+        toolResult(1),
+        /Usage:[\s\S]*\n\s+--profile </,
+        "the tool's documentation",
+      );
+      assert.match(toolResult(2), /^started w1/, "the tool's start");
+      assert.match(
+        toolResult(2),
+        /`todou_watch stop --id w1` ends it/,
+        "the tool's start",
+      );
+    } else {
+      assert.match(toolResult(0), /xd:\/\/todou_watch/, "how-to-watch");
+      assert.doesNotMatch(toolResult(0), /todou_watch --help/, "how-to-watch");
+      assert.match(toolResult(1), /`profile`/, "the tool's documentation");
+      assert.match(toolResult(2), /^started w1/, "the tool's start");
+    }
     await wakes("tool");
   } finally {
     await stop(host);
