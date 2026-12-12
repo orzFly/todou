@@ -19,7 +19,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { boardColumnQuery } from "../src/api/board.ts";
 import { api, statusesQuery } from "../src/api/queries.ts";
 import { referenceConfigQuery } from "../src/api/references.ts";
-import { BoardPage } from "../src/pages/board.tsx";
+import { BoardRoute } from "../src/pages/board.tsx";
 import { columnMiddle, layOutColumns } from "./board-layout.ts";
 import { testQueryClient } from "./render.tsx";
 
@@ -165,7 +165,7 @@ function renderBoard({ role }: { role?: MemberRole } = {}) {
     path: "board",
     component: () => (
       <Suspense fallback={<div>loading board</div>}>
-        <BoardPage />
+        <BoardRoute />
       </Suspense>
     ),
   });

@@ -8,10 +8,12 @@ import {
   useMemo,
   useRef,
 } from "react";
+import { BOARD_ROUTE, HOME_ROUTE, LIST_ROUTE } from "@/lib/layout.ts";
 import type { ReturnLane, ReturnView, ScrollArea } from "@/lib/return-view.ts";
 import {
   type ReturnLinkState,
   readCurrentReturnEntry,
+  readOpenedFrom,
 } from "@/lib/return-view-history.ts";
 
 /**
@@ -262,6 +264,15 @@ export function useReturnOrigin(): ReturnView | undefined {
 }
 
 /**
+ * The origin this entry arrived with, and never the collection on screen.
+ * Beside a card the collection in the shell's pane is registered too, and
+ * a question about how the card was reached must not get its answer.
+ */
+export function useInheritedOrigin(): ReturnView | undefined {
+  return useReturnContext()?.inherited;
+}
+
+/**
  * The `state` for a link into a detail page, or `undefined` outside the
  * provider. Where there is no origin to carry it hands over an empty entry,
  * which is what keeps a card opened from nowhere free of one.
@@ -284,14 +295,45 @@ export function useReturnOrigin(): ReturnView | undefined {
  */
 export function useReturnLinkState(): ReturnLinkState | undefined {
   const context = useReturnContext();
+  const router = useRouter();
   const held = useRef<ReturnContextValue | null>(context);
   held.current = context;
-  const updater = useRef<ReturnLinkState>((_previous: unknown) => {
+  const updater = useRef<ReturnLinkState>((previous: unknown) => {
     const value = held.current;
     const origin = value?.collection.current?.read() ?? value?.inherited;
-    return { todouReturn: origin === undefined ? {} : { origin } };
+    const openedFrom = openedFromOf(router.state.matches.at(-1), previous);
+    return {
+      todouReturn: {
+        ...(origin === undefined ? {} : { origin }),
+        ...(openedFrom === undefined ? {} : { openedFrom }),
+      },
+    };
   });
   return context === null ? undefined : updater.current;
+}
+
+const COLLECTION_ROUTES: ReadonlySet<string> = new Set([
+  HOME_ROUTE,
+  LIST_ROUTE,
+  BOARD_ROUTE,
+]);
+
+/**
+ * Which collection entry the entry a link makes was opened from (T-936). A
+ * card opened from a collection inherits its own: a row picked while a card
+ * stands beside the collection replaces the card's entry, and a reference
+ * followed inside the card adds one after it, and either way the collection
+ * entry is where it was. A collection's link names the collection's entry.
+ */
+function openedFromOf(
+  deepest: { routeId: string } | undefined,
+  previous: unknown,
+): number | undefined {
+  if (deepest !== undefined && COLLECTION_ROUTES.has(deepest.routeId)) {
+    const index = (previous as { __TSR_index?: unknown } | null)?.__TSR_index;
+    return Number.isSafeInteger(index) ? (index as number) : undefined;
+  }
+  return readOpenedFrom(previous);
 }
 
 /** The `state` that hands a collection page its own view back to restore. */

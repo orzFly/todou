@@ -40,12 +40,7 @@ import {
   useQueryClient,
   useSuspenseQuery,
 } from "@tanstack/react-query";
-import {
-  Link,
-  useNavigate,
-  useParams,
-  useSearch,
-} from "@tanstack/react-router";
+import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import {
   formatAnchorRange,
   type SpecCommentItem,
@@ -75,6 +70,11 @@ import { specCommentsQuery, specFilesQuery, specQuery } from "@/api/spec.ts";
 import { CardAttachmentViewer } from "@/components/issue/attachment-markdown.tsx";
 import { SpecStatusBadge } from "@/components/issue/spec-entry.tsx";
 import {
+  SPEC_ROUTE,
+  SpecLink,
+  useCardSearch,
+} from "@/components/shared/card-link.tsx";
+import {
   COMMENT_HEADER_ACTION,
   COMMENT_HEADER_ANCHOR,
   COMMENT_HEADER_ROW,
@@ -86,6 +86,7 @@ import {
 import { issueTitleText } from "@/components/shared/issue-title.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
 import {
+  CollectionCloseLink,
   CompactIssueIdentity,
   SpecEmptyReturnButton,
   SpecIssueReturnLink,
@@ -121,7 +122,7 @@ import {
 import type { Target } from "@/components/timeline/comment-item.tsx";
 import { StatNumbers } from "@/components/timeline/spec-version-card.tsx";
 import { LG_UP, MD_UP, SM_UP, XL_UP } from "@/lib/breakpoints.ts";
-import { useDockContext, useWidthQuery } from "@/lib/content-width.tsx";
+import { useLayoutContext, useWidthQuery } from "@/lib/content-width.tsx";
 import { toastFailure } from "@/lib/failure-toast.ts";
 import { useShellHeader } from "@/lib/shell-header.ts";
 import {
@@ -264,7 +265,7 @@ export function SpecViewPage() {
   useEffect(() => {
     if (unpinned === undefined) return;
     void navigate({
-      to: "/projects/$slug/issues/$number/spec",
+      to: SPEC_ROUTE,
       params: { slug, number: numberParam },
       search: { ...search, v: unpinned },
       replace: true,
@@ -403,13 +404,17 @@ function SpecViewBody({
   // Below `sm` the header's nav carries the way back and this toolbar carries
   // none; from there the arrow travels with the identity, and past 1440px it
   // hangs in the gutter the centred column leaves (T-461).
-  // Beside the dock it carries none: the inbox row the card was opened from
-  // is right there (T-904).
-  const docked = useDockContext();
-  const toolbarCarriesBack = useMediaQuery(SM_UP) && !docked;
+  // Beside or over the collection the card was opened from it carries none:
+  // the spec closes with a ✕ at the bar's end instead (T-936).
+  const layout = useLayoutContext();
+  const withCollection =
+    layout.card === "beside" || layout.card === "over"
+      ? layout.collection
+      : null;
+  const toolbarCarriesBack = useMediaQuery(SM_UP) && withCollection === null;
   const backFloats = useMediaQuery(XL_UP);
   // Where the file rail joins the layout, and the Files sheet goes. Both this
-  // and the next are asked of the box the page is in, which beside the dock
+  // and the next are asked of the box the page is in, which beside the pane
   // is not the window (T-904).
   const rail = useWidthQuery(LG_UP);
   // Where the toolbar can keep two rows pinned without costing a third of the
@@ -487,6 +492,7 @@ function SpecViewBody({
 
   const issue = useQuery(issueQuery(slug, issueNumber));
   const navigate = useNavigate();
+  const cardSearch = useCardSearch();
 
   /** Every anchor gesture — selection, line drag, "Comment file". */
   const stage = (next: ComposerStaging) => session.retarget(next);
@@ -532,17 +538,20 @@ function SpecViewBody({
       setOffView(view);
       setCompareOff(true);
       void navigate({
-        to: "/projects/$slug/issues/$number/spec",
+        to: SPEC_ROUTE,
         params,
         // A file only the baseline had has nowhere to land once the baseline
         // is gone; carrying it across would strand the reader on "File not
         // found" with no way back (T-203).
-        search: specSearchFor({
-          file: selected === undefined ? undefined : search.file,
-          version,
-          baseline: null,
-          view,
-        }),
+        search: {
+          ...specSearchFor({
+            file: selected === undefined ? undefined : search.file,
+            version,
+            baseline: null,
+            view,
+          }),
+          ...cardSearch(slug),
+        },
         state: returnState,
       });
       return;
@@ -551,9 +560,9 @@ function SpecViewBody({
     const next = last !== null && last < version ? last : version - 1;
     setCompareOff(false);
     void navigate({
-      to: "/projects/$slug/issues/$number/spec",
+      to: SPEC_ROUTE,
       params,
-      search: baselineSearch(next),
+      search: { ...baselineSearch(next), ...cardSearch(slug) },
       state: returnState,
     });
   };
@@ -748,9 +757,9 @@ function SpecViewBody({
     if (nextPath === undefined || nextPath === selectedPath) return;
     pendingJumpRef.current = direction;
     void navigate({
-      to: "/projects/$slug/issues/$number/spec",
+      to: SPEC_ROUTE,
       params,
-      search: fileSearch(nextPath),
+      search: { ...fileSearch(nextPath), ...cardSearch(slug) },
       state: returnState,
     });
   };
@@ -1198,15 +1207,15 @@ function SpecViewBody({
           onClose={close}
           action={
             <Button size="sm" asChild>
-              <Link
-                to="/projects/$slug/issues/$number/spec"
-                params={params}
+              <SpecLink
+                slug={params.slug}
+                number={params.number}
                 search={newerSearch}
                 state={returnState}
               >
                 Open <VersionNumber version={spec.current_version} />
                 <ArrowRightIcon data-icon="inline-end" aria-hidden />
-              </Link>
+              </SpecLink>
             </Button>
           }
         />
@@ -1215,16 +1224,16 @@ function SpecViewBody({
   });
   // The same destination, offered where a push lands on an open review.
   const newerVersionLink = isCurrent ? null : (
-    <Link
-      to="/projects/$slug/issues/$number/spec"
-      params={params}
+    <SpecLink
+      slug={params.slug}
+      number={params.number}
       search={newerSearch}
       state={returnState}
       className="font-medium text-foreground underline underline-offset-2"
     >
       Review v{spec.current_version}
       <span aria-hidden> →</span>
-    </Link>
+    </SpecLink>
   );
   const fileTree = (onNavigate?: () => void) => (
     <SpecFileTree
@@ -1251,9 +1260,9 @@ function SpecViewBody({
     // The page's own search params, which is where `navigate` stays right
     // (AGENTS.md, "Navigation is links").
     void navigate({
-      to: "/projects/$slug/issues/$number/spec",
+      to: SPEC_ROUTE,
       params,
-      search: viewSearch(next),
+      search: { ...viewSearch(next), ...cardSearch(slug) },
       state: returnState,
     });
   };
@@ -1271,6 +1280,11 @@ function SpecViewBody({
         barRef={toolbarRef}
         top={belowHeader(headerHeight)}
         back={backControl}
+        close={
+          withCollection === null ? undefined : (
+            <CollectionCloseLink collection={withCollection} slot="close" />
+          )
+        }
         identity={identity}
         reviewStatus={reviewStatus}
         fileTree={fileTree}
@@ -1421,9 +1435,9 @@ function SpecViewBody({
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted-foreground">
                     <p>Only the markdown source changed since v{baseline}.</p>
                     <Button asChild size="sm" variant="outline">
-                      <Link
-                        to="/projects/$slug/issues/$number/spec"
-                        params={params}
+                      <SpecLink
+                        slug={params.slug}
+                        number={params.number}
                         search={specSearchFor({
                           file: selected.path,
                           version,
@@ -1433,7 +1447,7 @@ function SpecViewBody({
                         state={returnState}
                       >
                         Open the source diff
-                      </Link>
+                      </SpecLink>
                     </Button>
                   </div>
                 )}
@@ -1627,14 +1641,14 @@ function RemovedFileNotice({
         <span className="font-mono">{path}</span> was removed in v{version}.
       </p>
       <Button asChild size="sm" variant="outline">
-        <Link
-          to="/projects/$slug/issues/$number/spec"
-          params={params}
+        <SpecLink
+          slug={params.slug}
+          number={params.number}
           search={search}
           state={returnState}
         >
           Open the source diff
-        </Link>
+        </SpecLink>
       </Button>
     </div>
   );

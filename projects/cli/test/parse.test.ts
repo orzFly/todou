@@ -117,6 +117,15 @@ describe("parseIssueRef", () => {
     });
   });
 
+  it("parses the address of a card opened from a collection (T-936)", () => {
+    expect(
+      parseIssueRef(
+        "https://todou.example/projects/todou/issues/108?from=inbox",
+        "issue number",
+      ),
+    ).toEqual({ project: "todou", number: 108 });
+  });
+
   it("rejects a URL that is not an issue URL", () => {
     expect(() =>
       parseIssueRef("https://todou.example/todou/16", "issue number"),

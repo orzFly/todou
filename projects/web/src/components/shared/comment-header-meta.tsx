@@ -1,7 +1,8 @@
 import { cn } from "@orz/ui";
 import { Timestamp } from "@orz/ui/components/timestamp";
-import { Link, useRouterState } from "@tanstack/react-router";
+import { useRouterState } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { CardLink } from "@/components/shared/card-link.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
 import { commentAnchor } from "@/lib/timeline-anchors.ts";
 
@@ -243,9 +244,9 @@ function LinkedMeta({
       s.location.pathname === `/projects/${slug}/issues/${issueNumber}`,
   });
   return (
-    <Link
-      to="/projects/$slug/issues/$number"
-      params={{ slug, number: String(issueNumber) }}
+    <CardLink
+      slug={slug}
+      number={issueNumber}
       hash={anchor}
       // The anchor is a destination, not a scroll: arriving at it is
       // useTimelineAnchor's job, and it has collapsed runs to open first.
@@ -274,6 +275,6 @@ function LinkedMeta({
       <span className="group-hover/meta:underline">
         <Timestamp value={createdAt} />
       </span>
-    </Link>
+    </CardLink>
   );
 }

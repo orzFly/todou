@@ -363,13 +363,13 @@ describe("ProjectSwitcher options are links (T-117)", () => {
     await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
   });
 
-  it("links the footer home and to a new project (T-904)", async () => {
+  it("links the footer to All projects and to a new project (T-904, T-936)", async () => {
     renderSwitcher(fewProjects, "/projects/alpha/board");
     await openSwitcher();
-    const home = screen.getByRole("link", { name: "Home" });
-    expect(home.getAttribute("href")).toBe("/");
-    // A prefix of every page, which is not home.
-    expect(home.hasAttribute("aria-current")).toBe(false);
+    const all = screen.getByRole("link", { name: "All projects" });
+    expect(all.getAttribute("href")).toBe("/projects");
+    // A prefix of every project's page, which is not All projects.
+    expect(all.hasAttribute("aria-current")).toBe(false);
     expect(
       screen.getByRole("link", { name: "New project" }).getAttribute("href"),
     ).toBe("/?new=true");
@@ -378,12 +378,14 @@ describe("ProjectSwitcher options are links (T-117)", () => {
   it("closes on a plain click in the footer, not on a modified one", async () => {
     const router = renderSwitcher(fewProjects, "/projects/alpha");
     await openSwitcher();
-    fireEvent.click(screen.getByRole("link", { name: "Home" }), {
+    fireEvent.click(screen.getByRole("link", { name: "All projects" }), {
       ctrlKey: true,
     });
     expect(screen.queryByRole("listbox")).toBeTruthy();
-    fireEvent.click(screen.getByRole("link", { name: "Home" }));
-    await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+    fireEvent.click(screen.getByRole("link", { name: "All projects" }));
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/projects"),
+    );
     await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
   });
 });
@@ -590,7 +592,7 @@ describe("ProjectSwitcher's New project (T-660)", () => {
     await openWith(Promise.resolve(verdict("admins_only")));
     await waitFor(() => expect(newProject()).toBeNull());
     // The footer is there: an absence in an empty one would prove nothing.
-    expect(screen.getByRole("link", { name: "Home" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "All projects" })).toBeTruthy();
   });
 
   it("stays at a reached limit, where the dialog says why", async () => {

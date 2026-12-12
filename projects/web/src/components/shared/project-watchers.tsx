@@ -1,6 +1,7 @@
 import { Button } from "@orz/ui/components/button";
 import { ToolbarFocusable, useToolbar } from "@orz/ui/components/toolbar";
 import { useQuery } from "@tanstack/react-query";
+import type { ProjectWatchers } from "@todou/shared";
 import { projectQuery, projectWatchersQuery } from "@/api/queries.ts";
 import { WatcherPopover } from "@/components/shared/watcher-detail.tsx";
 import {
@@ -8,6 +9,20 @@ import {
   WatcherStack,
   watchingLabel,
 } from "@/components/shared/watcher-stack.tsx";
+
+/**
+ * Whether anyone is watching this project for an agent, at the project or at
+ * one of its cards: the sidebar's and All projects' online dot. A session
+ * watching every project (`--all-projects`) is listed under each of them, and
+ * lit on every row it would say nothing about where anybody is working.
+ */
+export function projectWatched(watchers: ProjectWatchers | undefined): boolean {
+  if (watchers === undefined) return false;
+  return (
+    watchers.project.some((watcher) => watcher.scope !== "all_projects") ||
+    Object.values(watchers.issues).some((list) => list.length > 0)
+  );
+}
 
 /**
  * The list and board toolbar's chip, one of the bar's commands: drawn at its

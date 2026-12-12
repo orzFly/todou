@@ -45,7 +45,11 @@ import {
   teardownAppRouter,
 } from "./app-router.tsx";
 import { cmPasteFiles, cmSetValue } from "./cm.ts";
-import { renderWithProviders, testQueryClient } from "./render.tsx";
+import {
+  pageOnItsOwn,
+  renderWithProviders,
+  testQueryClient,
+} from "./render.tsx";
 import { mountStaging } from "./staging.tsx";
 
 const me: Me = {
@@ -162,6 +166,9 @@ describe("the unsaved-work registry", () => {
  * file.
  */
 function renderGuardTree({ editor }: { editor?: boolean } = {}) {
+  // The list route stands in the pane from 1024 up (T-936); this suite is
+  // about the guard, and draws its own page there.
+  pageOnItsOwn();
   const rootRoute = createRootRoute({ component: () => <Outlet /> });
   const authedRoute = createRoute({
     getParentRoute: () => rootRoute,

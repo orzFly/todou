@@ -10,6 +10,7 @@ import {
 } from "@tanstack/react-router";
 import { render } from "@testing-library/react";
 import type { ReactElement, ReactNode } from "react";
+import { onTestFinished } from "vitest";
 import { userSearchSchema } from "../src/api/users.ts";
 import { CONTENT_RENDERERS } from "../src/lib/content-renderers.ts";
 import { ShellHeaderContext } from "../src/lib/shell-header.ts";
@@ -166,6 +167,20 @@ export function renderWithProviders(
     // navigates apart from one whose href is right and whose click does nothing.
     router,
   };
+}
+
+/**
+ * A window too narrow for the shell's pane (T-936), where a list or a board
+ * is the page in `<main>` as it always was. happy-dom opens every window
+ * 1024px wide, which is the pane's own threshold, so a test of the page on
+ * its own says so. Put back to 1024 when the case ends.
+ */
+export function pageOnItsOwn(width = 900) {
+  const happy = window as unknown as {
+    happyDOM: { setViewport: (viewport: { width: number }) => void };
+  };
+  happy.happyDOM.setViewport({ width });
+  onTestFinished(() => happy.happyDOM.setViewport({ width: 1024 }));
 }
 
 // Leaves that need neither router nor query cache mount through the plain

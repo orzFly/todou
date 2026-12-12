@@ -18,7 +18,10 @@ import {
   type PageSkeletonKind,
   SearchResultsSkeleton,
 } from "../src/components/page-skeleton.tsx";
-import { ContentWidthContext, DockContext } from "../src/lib/content-width.tsx";
+import {
+  ContentWidthContext,
+  LayoutContext,
+} from "../src/lib/content-width.tsx";
 import { router } from "../src/router.tsx";
 import { renderWithProviders } from "./render.tsx";
 
@@ -72,16 +75,12 @@ describe("PageSkeleton", () => {
     expect(view.getAllByTestId("spec-skeleton-doc")).toHaveLength(1);
   });
 
-  it("draws nothing for home beside the dock, which draws its own wait (T-904)", () => {
-    const view = render(
-      <DockContext.Provider value={true}>
-        <PageSkeleton kind="home" />
-      </DockContext.Provider>,
-    );
+  it("draws the inbox for home on its own, where there is no pane (T-904)", () => {
+    const view = render(<PageSkeleton kind="home" />);
     const root = view.getByTestId("page-skeleton");
     expect(root.getAttribute("data-kind")).toBe("home");
-    expect(root.childElementCount).toBe(0);
     expect(root.textContent).toBe("");
+    expect(root.childElementCount).toBeGreaterThan(0);
   });
 
   it("draws the spec page's narrow envelope where the page is laid out narrow (T-904)", () => {
@@ -173,6 +172,26 @@ describe("PagePending", () => {
     renderWithProviders(<PagePending />);
     const root = await screen.findByTestId("page-skeleton");
     expect(root.getAttribute("data-kind")).toBe("sections");
+  });
+
+  it("draws nothing in `<main>` while the pane holds the collection, which draws its own wait (T-936)", async () => {
+    for (const collection of [
+      { kind: "inbox" as const },
+      { kind: "list" as const, slug: "alpha" },
+      { kind: "board" as const, slug: "alpha" },
+    ]) {
+      const view = renderWithProviders(
+        <LayoutContext.Provider
+          value={{ sidebar: true, collection, card: null, tier: "three" }}
+        >
+          <PagePending />
+        </LayoutContext.Provider>,
+      );
+      const root = await screen.findByTestId("page-skeleton");
+      expect(root.childElementCount).toBe(0);
+      expect(root.textContent).toBe("");
+      view.unmount();
+    }
   });
 
   it("uses the Insights staticData declaration over its parent's shape", async () => {

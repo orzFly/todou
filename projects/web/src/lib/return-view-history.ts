@@ -27,7 +27,22 @@ export type ReturnEntry = {
   pending?: PendingRestore;
   /** A detail entry's frozen origin, which no later scroll may rewrite. */
   origin?: ReturnView;
+  /**
+   * The `__TSR_index` of the collection entry a card was opened from in this
+   * tab (T-936). One less than the card's own index exactly while the entry
+   * before it is that collection, which is when closing the card is a step
+   * back rather than a new address.
+   */
+  openedFrom?: number;
 };
+
+/** An entry's `openedFrom`, or `undefined` for anything not a whole index. */
+export function readOpenedFrom(state: unknown): number | undefined {
+  const value = rawEntry(state)?.openedFrom;
+  return Number.isSafeInteger(value) && (value as number) >= 0
+    ? (value as number)
+    : undefined;
+}
 
 /**
  * What a link hands the router as its `state`.
@@ -103,6 +118,9 @@ export function readReturnEntry(
           | Record<string, unknown>
           | undefined));
   if (held === undefined) return {};
+  // Read for whoever is asking: it says which entry came before this one in
+  // this tab, which is no account's to keep from another.
+  const openedFrom = readOpenedFrom({ [NAMESPACE]: held });
   const view = parseReturnView(held.view, viewerId);
   const origin = parseReturnView(held.origin, viewerId);
   const pendingHeld = held.pending;
@@ -117,6 +135,7 @@ export function readReturnEntry(
     ...(view === null ? {} : { view }),
     ...(origin === null ? {} : { origin }),
     ...(pending === undefined ? {} : { pending }),
+    ...(openedFrom === undefined ? {} : { openedFrom }),
   };
 }
 

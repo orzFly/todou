@@ -36,6 +36,7 @@ import { ArrowLeftIcon, ListTodoIcon, Trash2Icon } from "lucide-react";
 import {
   createContext,
   memo,
+  type ReactNode,
   Suspense,
   useCallback,
   useContext,
@@ -106,7 +107,9 @@ import {
   useRegisterReturnArea,
   useRegisterReturnLane,
 } from "@/components/shared/return-context.tsx";
-import { WINDOW_REGION } from "@/lib/return-view.ts";
+import { useLayoutContext } from "@/lib/content-width.tsx";
+import type { OpenCard, PaneHost } from "@/lib/pane-host.ts";
+import { PANE_LIST_REGION, WINDOW_REGION } from "@/lib/return-view.ts";
 import { groupState } from "@/lib/selection-group.ts";
 import { useShellHeader } from "@/lib/shell-header.ts";
 import { headerBottom, useHeaderHeight } from "@/lib/use-header-height.ts";
@@ -122,6 +125,9 @@ import { useReturnView } from "@/lib/use-return-view.ts";
 export function IssueListPage() {
   const { slug } = useParams({ from: "/authed/projects/$slug" });
   const search = useSearch({ from: "/authed/projects/$slug/" });
+  // The shell's pane holds the list where it is on screen (T-936).
+  const inPane = useLayoutContext().collection?.kind === "list";
+  if (inPane) return null;
   return search.deleted ? (
     <TrashView slug={slug} search={search} />
   ) : (
@@ -148,13 +154,33 @@ function returnRows(
   });
 }
 
+/**
+ * How the rows link to their cards (T-936): every row says the list is where
+ * its card was opened from, and in the shell's pane the row of the card open
+ * beside or over it is current.
+ */
+type RowPlace = {
+  replace: boolean;
+  current: OpenCard | null;
+};
+const RowPlaceContext = createContext<RowPlace>({
+  replace: false,
+  current: null,
+});
+
 /** Exported for tests. */
 export function ProjectIssueListPage({
   slug,
   search,
+  pane,
+  lead,
 }: {
   slug: string;
   search: IssueSearch;
+  /** In the shell's pane: the list scrolls in its column (T-936). */
+  pane?: PaneHost;
+  /** Ahead of the toolbar's controls. */
+  lead?: ReactNode;
 }) {
   const navigate = useNavigate();
   const statuses = useSuspenseQuery(statusesQuery(slug));
@@ -223,7 +249,10 @@ export function ProjectIssueListPage({
   // the measured header height and the group headers take the sum. Summing is
   // exact because the toolbar now pins at the header's own bottom edge; T-167's
   // 1px strip of list came from pinning it at 56 while the header ended at 57.
-  const headerHeight = useHeaderHeight();
+  // In the pane the list scrolls in its own column, whose top is already
+  // below the header.
+  const windowHeader = useHeaderHeight();
+  const headerHeight = pane === undefined ? windowHeader : 0;
   const rootRef = useRef<HTMLDivElement>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
   // The page is its own skeleton until the counts land, with no toolbar to
@@ -265,18 +294,26 @@ export function ProjectIssueListPage({
   // read 0 for the first rows the reader scrolls past. An anchor captured
   // against 0 and restored against the real offset lands a whole toolbar out
   // (T-407).
+  const scroller = pane?.scroller;
   useRegisterReturnArea({
-    region: WINDOW_REGION,
-    element: () => null,
+    region: scroller === undefined ? WINDOW_REGION : PANE_LIST_REGION,
+    element: () => scroller?.current ?? null,
     rows: () => returnRows(rootRef.current),
     inset: () =>
       groupStickyTop(
-        headerBottom(header.current),
+        scroller === undefined ? headerBottom(header.current) : 0,
         toolbarRef.current?.getBoundingClientRect().height ?? 0,
         window.matchMedia("(min-width: 640px)").matches,
       ),
     axis: "y",
   });
+  const rowPlace = useMemo<RowPlace>(
+    () => ({
+      replace: pane?.replace ?? false,
+      current: pane?.current ?? null,
+    }),
+    [pane?.replace, pane?.current],
+  );
 
   // Whether the body has real rows up rather than a skeleton. A restore that
   // measured an empty body would find nothing to anchor to, retire itself and
@@ -389,6 +426,7 @@ export function ProjectIssueListPage({
     typed,
     onTyped: setTyped,
     onChange: setSearch,
+    lead,
   };
 
   return (
@@ -434,41 +472,43 @@ export function ProjectIssueListPage({
           failure T-381 was — the whole page painted out, the focus in the
           search box going with it. */}
       <Suspense fallback={<IssueListBodySkeleton />}>
-        <ReportShownContext.Provider value={canSelect ? reportShown : null}>
-          <SelectionContext.Provider value={canSelect ? selection : null}>
-            {/* Once anything is selected, every row shows its box (T-732). */}
-            <div
-              className="group/select"
-              data-selecting={selecting ? "" : undefined}
-              onPointerDownCapture={
-                canSelect ? sweep.onPointerDownCapture : undefined
-              }
-            >
-              {grouped ? (
-                <GroupedIssueList
-                  slug={slug}
-                  statuses={statuses.data}
-                  counts={counts.data}
-                  allLabels={labels.data}
-                  search={search}
-                  typed={typed}
-                  onCreateLabel={canCreateLabels ? createLabel : undefined}
-                  onReady={setBodyReady}
-                />
-              ) : (
-                <FlatIssueList
-                  slug={slug}
-                  statuses={statuses.data}
-                  allLabels={labels.data}
-                  search={search}
-                  typed={typed}
-                  onCreateLabel={canCreateLabels ? createLabel : undefined}
-                  onReady={setBodyReady}
-                />
-              )}
-            </div>
-          </SelectionContext.Provider>
-        </ReportShownContext.Provider>
+        <RowPlaceContext.Provider value={rowPlace}>
+          <ReportShownContext.Provider value={canSelect ? reportShown : null}>
+            <SelectionContext.Provider value={canSelect ? selection : null}>
+              {/* Once anything is selected, every row shows its box (T-732). */}
+              <div
+                className="group/select"
+                data-selecting={selecting ? "" : undefined}
+                onPointerDownCapture={
+                  canSelect ? sweep.onPointerDownCapture : undefined
+                }
+              >
+                {grouped ? (
+                  <GroupedIssueList
+                    slug={slug}
+                    statuses={statuses.data}
+                    counts={counts.data}
+                    allLabels={labels.data}
+                    search={search}
+                    typed={typed}
+                    onCreateLabel={canCreateLabels ? createLabel : undefined}
+                    onReady={setBodyReady}
+                  />
+                ) : (
+                  <FlatIssueList
+                    slug={slug}
+                    statuses={statuses.data}
+                    allLabels={labels.data}
+                    search={search}
+                    typed={typed}
+                    onCreateLabel={canCreateLabels ? createLabel : undefined}
+                    onReady={setBodyReady}
+                  />
+                )}
+              </div>
+            </SelectionContext.Provider>
+          </ReportShownContext.Provider>
+        </RowPlaceContext.Provider>
       </Suspense>
     </div>
   );
@@ -485,9 +525,12 @@ export function ProjectIssueListPage({
 export function TrashView({
   slug,
   search,
+  pane,
 }: {
   slug: string;
   search: IssueSearch;
+  /** In the shell's pane: the trash scrolls in its column (T-936). */
+  pane?: PaneHost;
 }) {
   // Not suspending: a failed read is this page's to say, with a Retry, rather
   // than the project route's error boundary's (T-797).
@@ -508,14 +551,26 @@ export function TrashView({
   useRegisterReturnLane(null);
   const header = useShellHeader();
   // Nothing floats over this list but the shell header — there is no filter
-  // toolbar here — so that is the whole inset (T-407).
-  useRegisterReturnArea({
-    region: WINDOW_REGION,
-    element: () => null,
-    rows: () => returnRows(rootRef.current),
-    inset: () => headerBottom(header.current),
-    axis: "y",
-  });
+  // toolbar here — so that is the whole inset (T-407). In the pane, not even
+  // that.
+  const scroller = pane?.scroller;
+  useRegisterReturnArea(
+    scroller === undefined
+      ? {
+          region: WINDOW_REGION,
+          element: () => null,
+          rows: () => returnRows(rootRef.current),
+          inset: () => headerBottom(header.current),
+          axis: "y",
+        }
+      : {
+          region: PANE_LIST_REGION,
+          element: () => scroller.current,
+          rows: () => returnRows(rootRef.current),
+          axis: "y",
+        },
+  );
+  const current = pane?.current ?? null;
   // Past its skeleton once the rows are in; a failed read stays not ready,
   // so a Retry can still put the reader back.
   useReturnView({
@@ -584,6 +639,11 @@ export function TrashView({
                 key={issue.id}
                 slug={slug}
                 issue={issue}
+                from="list"
+                replace={pane?.replace ?? false}
+                current={
+                  current?.slug === slug && current.number === issue.number
+                }
                 // No read state to offer in here (T-797).
                 readMarker={false}
                 byline={
@@ -1373,6 +1433,7 @@ export function ProjectIssueRows({
   // Through a ref, so the callback keeps its identity while the selection
   // changes under it: a click re-renders the rows it flips, not all of them.
   const selection = useContext(SelectionContext);
+  const place = useContext(RowPlaceContext);
   const selectionRef = useRef(selection);
   useEffect(() => {
     selectionRef.current = selection;
@@ -1397,6 +1458,10 @@ export function ProjectIssueRows({
       onToggleAssignee={canTriage ? onToggleAssignee : undefined}
       selected={selection?.isSelected(issue.number) ?? false}
       onSelect={selection ? onSelect : undefined}
+      replace={place.replace}
+      current={
+        place.current?.slug === slug && place.current.number === issue.number
+      }
     />
   ));
 }
@@ -1421,6 +1486,8 @@ const ProjectIssueRow = memo(function ProjectIssueRow({
   watchers,
   selected,
   onSelect,
+  replace,
+  current,
 }: {
   slug: string;
   issue: IssueListItem;
@@ -1435,11 +1502,16 @@ const ProjectIssueRow = memo(function ProjectIssueRow({
   selected: boolean;
   /** Absent where the list offers no selection; the row has no checkbox. */
   onSelect?: (issue: IssueListItem, extend: boolean) => void;
+  replace: boolean;
+  current: boolean;
 }) {
   return (
     <IssueRow
       slug={slug}
       issue={issue}
+      from="list"
+      replace={replace}
+      current={current}
       select={
         onSelect && {
           checked: selected,

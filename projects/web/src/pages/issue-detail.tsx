@@ -126,7 +126,10 @@ import {
   type MarkdownEditorHandle,
 } from "@/components/shared/markdown-editor.tsx";
 import { MarkdownView } from "@/components/shared/markdown-view.tsx";
-import { IssueReturnLink } from "@/components/shared/return-link.tsx";
+import {
+  CollectionCloseLink,
+  IssueReturnLink,
+} from "@/components/shared/return-link.tsx";
 import { RevisionHistory } from "@/components/shared/revision-history.tsx";
 import {
   displayNameOf,
@@ -152,9 +155,10 @@ import { Timeline } from "@/components/timeline/timeline.tsx";
 import { TimelineDivider } from "@/components/timeline/timeline-divider.tsx";
 import { useDiscardGuard } from "@/components/timeline/use-discard-guard.tsx";
 import { LG_UP, SM_UP, XL_UP } from "@/lib/breakpoints.ts";
-import { useDockContext, useWidthQuery } from "@/lib/content-width.tsx";
+import { useLayoutContext, useWidthQuery } from "@/lib/content-width.tsx";
 import { useRefCompletion } from "@/lib/editor/ref-completion.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
+import { useCardCollection } from "@/lib/layout.ts";
 import { useShellHeader } from "@/lib/shell-header.ts";
 import { useHeaderHeight } from "@/lib/use-header-height.ts";
 
@@ -202,15 +206,22 @@ function IssueDetail() {
   const openQuestions = useOpenQuestionsOnScreen();
   // Which of the three homes the back control takes (T-461). The header's nav
   // keeps it below `sm`; from there it travels with the heading, inside the
-  // column until the viewport leaves a gutter to hang it in. Beside the dock
-  // it takes none: the inbox row this card was opened from is right there,
-  // and a gutter copy would hang over it (T-904).
-  const docked = useDockContext();
-  const headingCarriesBack = useMediaQuery(SM_UP) && !docked;
+  // column until the viewport leaves a gutter to hang it in. Beside or over
+  // the collection it was opened from it takes none: the card closes with a
+  // ✕ at the title row's end instead (T-936).
+  const layout = useLayoutContext();
+  const withCollection =
+    layout.card === "beside" || layout.card === "over"
+      ? layout.collection
+      : null;
+  const headingCarriesBack = useMediaQuery(SM_UP) && withCollection === null;
+  // On a window too narrow to show it, the collection is where back goes.
+  const cardCollection = useCardCollection();
+  const backTo = layout.card === "alone" ? cardCollection : null;
   const backFloats = useMediaQuery(XL_UP);
   // Where the details live (T-800): the column beside the timeline from
   // `lg` up, a sheet from the bottom edge under it. One `Sidebar` either way.
-  // Asked of the box the page is in, which beside the dock is not the window
+  // Asked of the box the page is in, which beside the pane is not the window
   // (T-904).
   const wide = useWidthQuery(LG_UP);
   const membership = members.data.find((m) => m.user.id === me.data.id);
@@ -278,7 +289,7 @@ function IssueDetail() {
   return (
     <IssueActionsHost slug={slug} issue={issue.data} canMove={canMove}>
       {/* The column is `wide`'s, not a breakpoint's: a class asking the window
-      would disagree with the details it is laid out for beside the dock. */}
+      would disagree with the details it is laid out for beside the pane. */}
       <div className={cn("grid gap-6", wide && "grid-cols-[1fr_240px]")}>
         {/* Nothing in the trash is ever unread, so there is no position to
         advance while looking at one — the endpoint would 404. */}
@@ -299,6 +310,15 @@ function IssueDetail() {
                   issue={issue.data}
                   watchTarget={titleRef}
                   rowRef={rowRef}
+                  backTo={backTo}
+                  close={
+                    withCollection === null ? undefined : (
+                      <CollectionCloseLink
+                        collection={withCollection}
+                        mirrored
+                      />
+                    )
+                  }
                   mirror={<RevealAllEye />}
                   controls={
                     wide ? undefined : (
@@ -325,6 +345,7 @@ function IssueDetail() {
                     {headingCarriesBack && (
                       <IssueReturnLink
                         slug={slug}
+                        collection={backTo}
                         scale="heading"
                         floating={backFloats}
                       />
@@ -352,6 +373,12 @@ function IssueDetail() {
                         </div>
                       )}
                     </div>
+                    {withCollection !== null && (
+                      // On the heading's first line, as tall as it.
+                      <span className="flex h-lh shrink-0 items-center text-xl">
+                        <CollectionCloseLink collection={withCollection} />
+                      </span>
+                    )}
                   </div>
                   <BodyBlock
                     slug={slug}

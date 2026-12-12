@@ -27,7 +27,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { boardFoldsKey } from "../src/lib/board-folds.ts";
 import { boardWidthKey } from "../src/lib/board-width.ts";
 import { MD_UP } from "../src/lib/breakpoints.ts";
-import { BoardPage } from "../src/pages/board.tsx";
+import { BoardRoute } from "../src/pages/board.tsx";
 import { testQueryClient } from "./render.tsx";
 
 const ME = 7;
@@ -184,7 +184,7 @@ function mountBoard({
     path: "board",
     component: () => (
       <Suspense fallback={<div>loading board</div>}>
-        <BoardPage />
+        <BoardRoute />
       </Suspense>
     ),
   });

@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { meQuery } from "@/api/queries.ts";
 import { invalidateSpecState, specQuery } from "@/api/spec.ts";
 import { prepareSpecReviewTarget } from "@/api/spec-review-target.ts";
+import { CARD_ROUTE, useCardSearch } from "@/components/shared/card-link.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
 import { toastFailure } from "@/lib/failure-toast.ts";
 import type { ReturnLinkState } from "@/lib/return-view-history.ts";
@@ -42,6 +43,7 @@ export function useReviewCompletion(slug: string, issueNumber: number) {
   // always do; a committed review can still settle in an embed.
   const router = useRouter({ warn: false });
   const returnState = useReturnLinkState();
+  const cardSearch = useCardSearch();
   const owner = useMemo(
     () => ({ mounted: false, generation: 0, slug, issueNumber }),
     [slug, issueNumber],
@@ -138,9 +140,9 @@ export function useReviewCompletion(slug: string, issueNumber: number) {
             return;
           try {
             await router.navigate({
-              to: "/projects/$slug/issues/$number",
+              to: CARD_ROUTE,
               params: { slug, number: String(issueNumber) },
-              search: {},
+              search: cardSearch(slug),
               hash: eventAnchor(result.event_id),
               hashScrollIntoView: false,
               state,
@@ -151,6 +153,6 @@ export function useReviewCompletion(slug: string, issueNumber: number) {
         },
       };
     },
-    [issueNumber, owner, queryClient, returnState, router, slug],
+    [cardSearch, issueNumber, owner, queryClient, returnState, router, slug],
   );
 }

@@ -1,0 +1,286 @@
+import { cn } from "@orz/ui";
+import { Pane } from "@orz/ui/components/pane";
+import {
+  DelayedSkeleton,
+  DelayedSkeletonProvider,
+  Skeleton,
+} from "@orz/ui/components/skeleton";
+import { belowHeader } from "@orz/ui/hooks/viewport-chrome";
+import { useRouter } from "@tanstack/react-router";
+import {
+  type ReactNode,
+  type RefObject,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+} from "react";
+import { VersionFooter } from "@/components/footer.tsx";
+import { HomeSidebar } from "@/components/home/home-sidebar.tsx";
+import { PlacesSheet } from "@/components/home/places-sheet.tsx";
+import { InboxPanel } from "@/components/inbox/inbox-panel.tsx";
+import { InboxSkeleton, PageSkeleton } from "@/components/page-skeleton.tsx";
+import { useInboxTab, useListSearch } from "@/lib/collection-view.ts";
+import { type Collection, type Layout, useOpenCard } from "@/lib/layout.ts";
+import { COLUMN_W, SIDEBAR_W } from "@/lib/layout-width.ts";
+import type { PaneHost } from "@/lib/pane-host.ts";
+import { BORDER_OVERLAP, useHeaderHeight } from "@/lib/use-header-height.ts";
+import { BoardPage } from "@/pages/board.tsx";
+import { ProjectIssueListPage, TrashView } from "@/pages/issue-list.tsx";
+
+/**
+ * The shell's pane (T-904, T-936): the sidebar and a collection, beside or
+ * under whatever `<main>` shows. Named apart from orz's `Pane`, which draws
+ * each of its columns.
+ *
+ * It belongs to the shell rather than to a page, so opening a card from the
+ * collection, moving from one card to the next and closing the card again
+ * all leave the collection mounted, with its filters and where it was
+ * scrolled. The window scrolls the card, as it always has; the pane stays
+ * under the header and each of its columns scrolls on its own.
+ *
+ * `ready` is whether the account is known. Until it is, the pane holds its
+ * shape and asks for nothing, as the page beside it does (T-265).
+ */
+export function AppPane({
+  ready,
+  layout,
+  className,
+}: {
+  ready: boolean;
+  layout: Layout;
+  className?: string;
+}) {
+  const headerHeight = useHeaderHeight();
+  return (
+    <div
+      data-header-follow=""
+      data-pane=""
+      className={cn("sticky flex self-start", className)}
+      style={{
+        top: belowHeader(headerHeight),
+        // Tucked under the header's border at rest as well as pinned. Resting
+        // on the header's edge, a pixel below where it pins, the whole pane
+        // rose that pixel as the page began to scroll (T-931).
+        marginTop: -BORDER_OVERLAP,
+        // A pixel short of the window's foot. The window's scroll range rounds
+        // the page's height to a whole pixel, so scrolled to its end a page
+        // can stop up to half a pixel short of the foot, and it would push a
+        // pane that reached the foot up by as much.
+        height: `calc(100dvh - ${headerHeight + BORDER_OVERLAP}px)`,
+      }}
+    >
+      {/* A wait of its own: a page arriving beside it shows the page's. */}
+      <DelayedSkeletonProvider>
+        {layout.sidebar ? (
+          <Pane
+            purpose="sidebar"
+            data-vt="sidebar"
+            className="flex shrink-0 flex-col"
+            style={{ width: SIDEBAR_W }}
+          >
+            {ready ? (
+              <>
+                <HomeSidebar
+                  className="flex min-h-0 flex-1 flex-col"
+                  scrollerClassName="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pt-6 pb-4"
+                />
+                <VersionFooter className="shrink-0 px-2 pb-3" />
+              </>
+            ) : (
+              <SidebarSkeleton />
+            )}
+          </Pane>
+        ) : null}
+        {layout.collection === null ? null : (
+          <CollectionColumn
+            key={collectionKey(layout.collection)}
+            ready={ready}
+            collection={layout.collection}
+            layout={layout}
+          />
+        )}
+      </DelayedSkeletonProvider>
+    </div>
+  );
+}
+
+function collectionKey(collection: Collection): string {
+  return collection.kind === "inbox"
+    ? "inbox"
+    : `${collection.kind}:${collection.slug}`;
+}
+
+/**
+ * The collection's column: as wide as the pane leaves it while it is
+ * browsed or a card is over it, a column of its own once a card stands
+ * beside it. The board is always as wide as it can be.
+ */
+function CollectionColumn({
+  ready,
+  collection,
+  layout,
+}: {
+  ready: boolean;
+  collection: Collection;
+  layout: Layout;
+}) {
+  const scroller = useRef<HTMLDivElement>(null);
+  const current = useOpenCard();
+  const beside = layout.card === "beside";
+  usePinnedRow(scroller, beside);
+  const pane = useMemo<PaneHost>(
+    () => ({ scroller, current, replace: beside }),
+    [current, beside],
+  );
+  // The places are a sheet away where the card has taken their room.
+  const lead = layout.sidebar ? undefined : <PlacesSheet />;
+  const board = collection.kind === "board";
+  return (
+    <div
+      ref={scroller}
+      data-pane-collection={collection.kind}
+      data-vt="collection"
+      // Under the card: nothing in it is reachable until the card closes.
+      inert={layout.card === "over"}
+      className={cn(
+        "min-w-0 overscroll-contain",
+        board
+          ? "flex flex-col overflow-auto bg-card text-card-foreground [--background:var(--card)]"
+          : "overflow-y-auto px-4 pt-4 pb-6",
+        beside ? "shrink-0" : "flex-1",
+      )}
+      style={beside ? { width: COLUMN_W } : undefined}
+    >
+      {ready ? (
+        <Suspense fallback={<CollectionSkeleton collection={collection} />}>
+          {collection.kind === "inbox" ? (
+            <InboxCollection pane={pane} lead={lead} />
+          ) : collection.kind === "list" ? (
+            <ListCollection slug={collection.slug} pane={pane} lead={lead} />
+          ) : (
+            <BoardPage slug={collection.slug} pane={pane} />
+          )}
+        </Suspense>
+      ) : (
+        <CollectionSkeleton collection={collection} />
+      )}
+    </div>
+  );
+}
+
+/**
+ * Keep the row a card opens from, or the row of the card closing, at the
+ * height it stood at while the collection changes width under it (T-936).
+ * Narrowed to a column the rows wrap again, and every row above the one the
+ * reader just clicked would push it down out of their sight.
+ *
+ * Measured as the router sets off, before anything has moved; put back in
+ * the commit that changes the width, which runs inside the view transition's
+ * update, so its new picture already has the row where it was.
+ */
+function usePinnedRow(
+  scroller: RefObject<HTMLElement | null>,
+  beside: boolean,
+) {
+  const router = useRouter();
+  const pinned = useRef<{ id: string; top: number } | null>(null);
+  useEffect(
+    () =>
+      router.subscribe("onBeforeNavigate", ({ toLocation }) => {
+        pinned.current = null;
+        const root = scroller.current;
+        if (root === null) return;
+        const row = rowOpening(root, toLocation.pathname) ?? rowOpen(root);
+        const id = row?.dataset.returnId;
+        if (row === null || id === undefined) return;
+        pinned.current = { id, top: row.getBoundingClientRect().top };
+      }),
+    [router, scroller],
+  );
+  // biome-ignore lint/correctness/useExhaustiveDependencies(beside): the change it answers, not an input; the row is found again by its id.
+  useLayoutEffect(() => {
+    const held = pinned.current;
+    pinned.current = null;
+    const root = scroller.current;
+    if (held === null || root === null) return;
+    const row = root.querySelector<HTMLElement>(
+      `[data-return-id="${CSS.escape(held.id)}"]`,
+    );
+    if (row === null) return;
+    root.scrollTop += row.getBoundingClientRect().top - held.top;
+  }, [beside, scroller]);
+}
+
+/** The row whose link the router is following. */
+function rowOpening(root: HTMLElement, pathname: string): HTMLElement | null {
+  for (const link of root.querySelectorAll<HTMLAnchorElement>("a[href]")) {
+    if (link.pathname === pathname) {
+      return link.closest<HTMLElement>("[data-return-id]");
+    }
+  }
+  return null;
+}
+
+/** The row of the card open beside the collection. */
+function rowOpen(root: HTMLElement): HTMLElement | null {
+  return (
+    root
+      .querySelector('a[aria-current="page"]')
+      ?.closest<HTMLElement>("[data-return-id]") ?? null
+  );
+}
+
+function InboxCollection({ pane, lead }: { pane: PaneHost; lead: ReactNode }) {
+  const tab = useInboxTab();
+  return <InboxPanel pane={pane} tab={tab} lead={lead} />;
+}
+
+/**
+ * The list or its trash, which are one route (T-145); two components, as
+ * `IssueListPage` keeps them, so toggling the trash does not change the
+ * number of hooks either one calls.
+ */
+function ListCollection({
+  slug,
+  pane,
+  lead,
+}: {
+  slug: string;
+  pane: PaneHost;
+  lead: ReactNode;
+}) {
+  const search = useListSearch(slug);
+  return search.deleted ? (
+    <TrashView slug={slug} search={search} pane={pane} />
+  ) : (
+    <ProjectIssueListPage slug={slug} search={search} pane={pane} lead={lead} />
+  );
+}
+
+function CollectionSkeleton({ collection }: { collection: Collection }) {
+  switch (collection.kind) {
+    case "inbox":
+      return <InboxSkeleton />;
+    case "list":
+      return <PageSkeleton kind="list" />;
+    case "board":
+      return <PageSkeleton kind="board" />;
+  }
+}
+
+const SIDEBAR_ROWS = ["a", "b", "c", "d", "e", "f"];
+
+function SidebarSkeleton() {
+  return (
+    <DelayedSkeleton className="shrink-0 space-y-3 px-5 pt-6">
+      {SIDEBAR_ROWS.map((id) => (
+        <div key={id} className="flex h-5 items-center gap-2">
+          <Skeleton className="size-5 shrink-0" />
+          <Skeleton className="h-4 flex-1" />
+        </div>
+      ))}
+    </DelayedSkeleton>
+  );
+}

@@ -68,6 +68,7 @@ import {
 import { StatusMenu } from "@/components/issue/status-menu.tsx";
 import { StatusPill } from "@/components/issue/status-pill.tsx";
 import { PageSkeleton } from "@/components/page-skeleton.tsx";
+import { CARD_ROUTE, useCardSearch } from "@/components/shared/card-link.tsx";
 import {
   CommandErrors,
   useCommandVerdict,
@@ -167,6 +168,7 @@ function NewIssueForm({
   quoteMissing?: boolean;
 }) {
   const navigate = useNavigate();
+  const cardSearch = useCardSearch();
   const queryClient = useQueryClient();
   const statuses = useSuspenseQuery(statusesQuery(slug));
   const labels = useSuspenseQuery(labelsQuery(slug));
@@ -481,8 +483,9 @@ function NewIssueForm({
       staging.clear();
       blocks.clear();
       navigate({
-        to: "/projects/$slug/issues/$number",
+        to: CARD_ROUTE,
         params: { slug, number: String(issue.number) },
+        search: cardSearch(slug),
         // The work this navigation leaves behind is committed: the issue
         // exists, its attachments are uploaded, and `createdRef` reuses it.
         // The guard cannot know that — its predicates read the title and the

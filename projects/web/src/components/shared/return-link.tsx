@@ -1,18 +1,32 @@
 import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
-import { Link } from "@tanstack/react-router";
+import { isPlainClick } from "@orz/ui/lib/link";
+import { Link, useRouter } from "@tanstack/react-router";
 import { formatRef } from "@todou/shared";
-import { ArrowLeftIcon } from "lucide-react";
+import { ArrowLeftIcon, XIcon } from "lucide-react";
 import { Slot } from "radix-ui";
-import type { MouseEvent, ReactNode } from "react";
+import type { ComponentProps, MouseEvent, ReactNode } from "react";
+import type { IssueSearch } from "@/api/issues.ts";
 import { useRefPlacement } from "@/api/prefs.ts";
 import { useRefPrefix } from "@/api/references.ts";
+import { CardLink } from "@/components/shared/card-link.tsx";
 import {
   restoreLinkState,
+  useInheritedOrigin,
   useReturnLinkState,
   useReturnOrigin,
 } from "@/components/shared/return-context.tsx";
-import { type ReturnView, returnAccessibleName } from "@/lib/return-view.ts";
+import {
+  type InboxSearch,
+  useCollectionSearch,
+} from "@/lib/collection-view.ts";
+import type { Collection } from "@/lib/layout.ts";
+import {
+  type ReturnTarget,
+  type ReturnView,
+  returnAccessibleName,
+} from "@/lib/return-view.ts";
+import { readOpenedFrom } from "@/lib/return-view-history.ts";
 
 /**
  * The one back control, worn identically by the issue page and the spec page
@@ -121,12 +135,29 @@ type BackProps = {
  */
 export function IssueReturnLink({
   slug,
+  collection = null,
   ...back
 }: BackProps & {
   /** The project to fall back to, which is the card's own. */
   slug: string;
+  /**
+   * The collection the card's address says it was opened from, on a window
+   * too narrow to show it (T-936): back is to there, as the ✕ goes there on
+   * a wider one.
+   */
+  collection?: Collection | null;
 }) {
   const origin = useReturnOrigin();
+  const arrow = <ArrowLeftIcon className={ARROW[back.scale]} />;
+  if (collection !== null) {
+    return (
+      <BackButton {...back}>
+        <CollectionAnchor collection={collection} restore>
+          {arrow}
+        </CollectionAnchor>
+      </BackButton>
+    );
+  }
   if (origin === undefined) {
     return (
       <BackButton {...back}>
@@ -135,7 +166,7 @@ export function IssueReturnLink({
           params={{ slug }}
           aria-label="Back to Issues"
         >
-          <ArrowLeftIcon className={ARROW[back.scale]} />
+          {arrow}
         </Link>
       </BackButton>
     );
@@ -232,14 +263,14 @@ export function SpecReturnLink({
   const state = useReturnLinkState();
   return (
     <BackButton {...back}>
-      <Link
-        to="/projects/$slug/issues/$number"
-        params={{ slug, number: String(number) }}
+      <CardLink
+        slug={slug}
+        number={number}
         state={state}
         aria-label="Back to Issue"
       >
         <ArrowLeftIcon className={ARROW[back.scale]} />
-      </Link>
+      </CardLink>
     </BackButton>
   );
 }
@@ -280,9 +311,9 @@ export function SpecIssueReturnLink({
   const state = useReturnLinkState();
   const reference = formatRef(prefix, number);
   return (
-    <Link
-      to="/projects/$slug/issues/$number"
-      params={{ slug, number: String(number) }}
+    <CardLink
+      slug={slug}
+      number={number}
       state={state}
       // The visible label is the ref, so the accessible name has to carry it:
       // a name of "Back to Issue" over a control reading `T-1` leaves voice
@@ -310,7 +341,7 @@ export function SpecIssueReturnLink({
         <ArrowLeftIcon className="size-4" />
       </span>
       {reference}
-    </Link>
+    </CardLink>
   );
 }
 
@@ -333,14 +364,10 @@ export function SpecEmptyReturnButton({
   const state = useReturnLinkState();
   return (
     <Button asChild size="sm" variant="outline">
-      <Link
-        to="/projects/$slug/issues/$number"
-        params={{ slug, number: String(number) }}
-        state={state}
-      >
+      <CardLink slug={slug} number={number} state={state}>
         <ArrowLeftIcon />
         Back to <span className="font-mono">{formatRef(prefix, number)}</span>
-      </Link>
+      </CardLink>
     </Button>
   );
 }
@@ -373,21 +400,161 @@ export function ProjectsReturnLink({ ...back }: BackProps) {
   );
 }
 
+/** The collection as a T-407 target, which names it for a screen reader. */
+function targetOf(
+  collection: Collection,
+  search: InboxSearch | IssueSearch,
+): ReturnTarget {
+  switch (collection.kind) {
+    case "inbox":
+      return { kind: "inbox" };
+    case "list":
+      return {
+        kind: "list",
+        slug: collection.slug,
+        search: search as IssueSearch,
+      };
+    case "board":
+      return { kind: "board", slug: collection.slug };
+  }
+}
+
+/**
+ * The way from a card back to the collection it was opened from (T-936): a
+ * link to the collection's address, as it was last seen in this tab.
+ *
+ * A plain click steps back when the entry before this one is that
+ * collection, opened from it in this tab; the collection is then where the
+ * reader left it, and Forward opens the card again. Anywhere else (a new
+ * tab, a pasted address, a card reached through another) it replaces the
+ * card's entry with the collection's, so the next Back leaves rather than
+ * reopening the card. A click with a modifier is the browser's.
+ */
+function CollectionAnchor({
+  collection,
+  restore,
+  children,
+  onClick,
+  ...anchor
+}: Omit<ComponentProps<"a">, "href"> & {
+  collection: Collection;
+  /**
+   * The collection is drawn afresh, so it takes the view this entry's
+   * origin froze to put back. Not where it stands in the pane still.
+   */
+  restore: boolean;
+  children: ReactNode;
+  "data-toolbar-slot"?: string;
+}) {
+  const router = useRouter();
+  const search = useCollectionSearch(collection);
+  const origin = useInheritedOrigin();
+  const target = targetOf(collection, search);
+  const name = returnAccessibleName({ target });
+  const state =
+    restore &&
+    origin !== undefined &&
+    JSON.stringify(origin.target) === JSON.stringify(target)
+      ? restoreLinkState(origin)
+      : undefined;
+  const close = (event: MouseEvent<HTMLAnchorElement>) => {
+    onClick?.(event);
+    if (!isPlainClick(event)) return;
+    const { state: entry } = router.history.location;
+    const openedFrom = readOpenedFrom(entry);
+    if (openedFrom !== undefined && openedFrom + 1 === entry.__TSR_index) {
+      event.preventDefault();
+      router.history.back();
+    }
+  };
+  const common = {
+    ...anchor,
+    replace: true,
+    state,
+    "aria-label": name,
+    onClick: close,
+  };
+  switch (collection.kind) {
+    case "inbox":
+      return (
+        <Link to="/" search={search as InboxSearch} {...common}>
+          {children}
+        </Link>
+      );
+    case "list":
+      return (
+        <Link
+          to="/projects/$slug"
+          params={{ slug: collection.slug }}
+          search={search as IssueSearch}
+          {...common}
+        >
+          {children}
+        </Link>
+      );
+    case "board":
+      return (
+        <Link
+          to="/projects/$slug/board"
+          params={{ slug: collection.slug }}
+          {...common}
+        >
+          {children}
+        </Link>
+      );
+  }
+}
+
+/**
+ * The ✕ of a card beside or over the collection it was opened from
+ * (T-936), at the end of its title row and of the title's mirror.
+ */
+export function CollectionCloseLink({
+  collection,
+  mirrored = false,
+  slot,
+}: {
+  collection: Collection;
+  /** This copy rides inside the floating title bar's click target. */
+  mirrored?: boolean;
+  slot?: string;
+}) {
+  return (
+    <Button asChild variant="ghost" size="icon-sm" className="shrink-0">
+      <CollectionAnchor
+        collection={collection}
+        restore={false}
+        onClick={mirrored ? stopBubbling : undefined}
+        data-toolbar-slot={slot}
+      >
+        <XIcon />
+      </CollectionAnchor>
+    </Button>
+  );
+}
+
 /**
  * The back control the header wears on a phone, where no page has a gutter or
  * a heading to hang one beside (T-461). The route says which kind; where the
  * kind is a card's, the destination is still resolved by the control itself,
- * from the origin frozen into this history entry.
+ * from the origin frozen into this history entry, or from the collection the
+ * card's address says it was opened from (T-936).
  */
 export function NavBackControl({
   kind,
   slug,
   number,
+  collection = null,
 }: {
   kind: BackControlKind;
   slug: string;
   number?: string;
+  /** The collection the card on screen was opened from. */
+  collection?: Collection | null;
 }) {
+  if ((kind === "issue" || kind === "spec") && collection !== null) {
+    return <IssueReturnLink slug={slug} collection={collection} scale="nav" />;
+  }
   switch (kind) {
     case "issue":
       return <IssueReturnLink slug={slug} scale="nav" />;

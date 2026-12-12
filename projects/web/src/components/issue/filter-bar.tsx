@@ -51,7 +51,7 @@ import {
   UserIcon,
   XIcon,
 } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 import {
   csvToIds,
   effectiveCategory,
@@ -84,6 +84,8 @@ export type FilterBarProps = {
   typed: string;
   onTyped: (value: string) => void;
   onChange: (next: IssueSearch) => void;
+  /** Ahead of everything: the way to the places, where they are not on screen (T-936). */
+  lead?: ReactNode;
 };
 
 /**
@@ -119,6 +121,7 @@ export function FilterBarParts({
   typed,
   onTyped,
   onChange,
+  lead,
 }: FilterBarProps) {
   const category = effectiveCategory(search);
   const selectedStatuses = csvToIds(search.status) ?? [];
@@ -144,6 +147,7 @@ export function FilterBarParts({
 
   return (
     <>
+      {lead}
       <SegmentedControl
         aria-label="Category"
         value={category}

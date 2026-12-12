@@ -41,7 +41,7 @@ import { BOT, CLAUDE, watcher } from "./watcher-fixtures.ts";
  * Home (T-904): the left column of places and projects, the inbox beside it,
  * and the card opened from it filling the rest. Mounted on the app's own
  * route table, so the redirects from the two pages home replaced, the
- * shell's dock and the page in `<main>` are all the real ones; the server is
+ * shell's pane and the page in `<main>` are all the real ones; the server is
  * the API client, stubbed method by method.
  */
 
@@ -153,7 +153,8 @@ type Setup = {
 
 function renderHome({
   url = "/",
-  width = 1280,
+  // Room for the sidebar, the inbox and a card side by side (T-936).
+  width = 1800,
   projects = [],
   projectsFail = false,
   inbox = page({}),
@@ -223,7 +224,7 @@ const projectOrder = () =>
     ...homeNav().querySelectorAll<HTMLAnchorElement>('a[href^="/projects/"]'),
   ].map((link) => link.getAttribute("href")?.slice("/projects/".length));
 
-describe("home beside the dock (T-904)", () => {
+describe("home beside the pane (T-904, T-936)", () => {
   it("is the left column and the inbox, with nothing in <main>", async () => {
     const { router } = renderHome({
       projects: [project("alpha")],
@@ -245,17 +246,29 @@ describe("home beside the dock (T-904)", () => {
     expect(router.state.location.pathname).toBe("/");
   });
 
-  it("lands old /projects?new=1 on home with the dialog open, in place", async () => {
+  it("opens New project over All projects at /projects?new=1, and closes it in place (T-936)", async () => {
     const { router } = renderHome({
       url: "/projects?new=1",
       projects: [project("alpha")],
     });
     const dialog = await screen.findByRole("dialog");
     expect(dialog.textContent).toContain("New project");
-    expect(router.state.location.pathname).toBe("/");
-    expect(router.state.location.search).toEqual({ new: true });
-    // Replaced, not pushed: Back does not land on the address that only
-    // redirects.
+    expect(router.state.location.pathname).toBe("/projects");
+    // The sidebar stands beside it, its Projects heading the place on
+    // screen; hidden from the reader only while the dialog is up.
+    const nav = await screen.findByRole("navigation", {
+      name: "Home",
+      hidden: true,
+    });
+    const heading = within(nav).getByRole("link", {
+      name: "Projects",
+      hidden: true,
+    });
+    expect(heading.getAttribute("aria-current")).toBe("page");
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(router.state.location.pathname).toBe("/projects");
+    expect(router.state.location.search).toEqual({});
     expect(router.history.length).toBe(1);
   });
 
@@ -299,16 +312,26 @@ describe("home beside the dock (T-904)", () => {
     await waitFor(() => expect(projectLink("alpha")).not.toBeNull());
     const links = [...nav.querySelectorAll("a")];
     const hrefs = links.map((link) => link.getAttribute("href"));
-    expect(hrefs.slice(0, 3)).toEqual(["/", "/inbox/muted", "/settings"]);
+    expect(hrefs.slice(0, 4)).toEqual([
+      "/",
+      "/inbox/muted",
+      "/settings",
+      "/projects",
+    ]);
     expect(hrefs.at(-1)).toBe("/?new=true");
-    expect(hrefs.slice(3, -1).sort()).toEqual([
+    expect(hrefs.slice(4, -1).sort()).toEqual([
       "/projects/alpha",
       "/projects/beta",
     ]);
     // Nothing in it acts in place: every entry is somewhere to go.
     expect(nav.querySelectorAll("button")).toHaveLength(0);
-    // The heading the projects stand under.
-    expect(within(nav).getByRole("heading", { name: "Projects" })).toBeTruthy();
+    // The heading the projects stand under, a link to all of them (T-936).
+    const heading = within(nav).getByRole("heading", { name: "Projects" });
+    expect(
+      within(heading)
+        .getByRole("link", { name: "Projects" })
+        .getAttribute("href"),
+    ).toBe("/projects");
     // Inbox is the place on screen; the counts are the header's and the
     // muted page's.
     const inbox = within(nav).getByRole("link", { name: /^Inbox/ });
@@ -564,10 +587,7 @@ describe("the left column's Muted (T-904)", () => {
   function renderColumn(client = testQueryClient()) {
     vi.spyOn(api, "listProjects").mockResolvedValue([]);
     vi.spyOn(api, "getInbox").mockResolvedValue(page({}));
-    return renderWithProviders(
-      <HomeSidebar variant="full" inboxCurrent />,
-      client,
-    );
+    return renderWithProviders(<HomeSidebar />, client);
   }
 
   it("counts muted projects and cards together, and follows the shared cache", async () => {
@@ -618,58 +638,6 @@ describe("the left column's Muted (T-904)", () => {
   );
 });
 
-describe("home's left column folded to a strip (T-904)", () => {
-  it("names every link and keeps its words for a screen reader alone", async () => {
-    renderHome({
-      width: 1100,
-      projects: [project("alpha")],
-      inbox: page({ alpha: 1 }),
-    });
-    const nav = await findHomeNav();
-    await waitFor(() => expect(projectLink("alpha")).not.toBeNull());
-    const links = [...nav.querySelectorAll("a")];
-    expect(links.map((link) => link.getAttribute("aria-label"))).toEqual([
-      "Inbox",
-      "Muted",
-      "Settings",
-      "alpha",
-      "New project",
-    ]);
-    for (const link of links) {
-      const words = [...link.querySelectorAll("span")].find(
-        (span) => span.textContent === link.getAttribute("aria-label"),
-      );
-      expect(words?.className).toContain("sr-only");
-    }
-  });
-
-  it("keeps the unread count and the online dot off the icon, whose box a REF fills", async () => {
-    renderHome({
-      width: 1100,
-      projects: [project("alpha")],
-      inbox: page({ alpha: 3 }),
-      watchers: {
-        alpha: { project: [watcher(CLAUDE, { scope: "project" })], issues: {} },
-      },
-    });
-    await findHomeNav();
-    const link = await waitFor(() => {
-      const found = projectLink("alpha");
-      expect(found?.querySelector("[data-online-dot]")).not.toBeNull();
-      expect(found?.querySelector('[data-slot="badge"]')).not.toBeNull();
-      return found as HTMLAnchorElement;
-    });
-    // happy-dom lays nothing out, so this holds the structure the geometry
-    // rests on; the home dock smoke measures the boxes themselves.
-    const icon = link.querySelector('[data-slot="avatar"]') as HTMLElement;
-    const badge = link.querySelector('[data-slot="badge"]') as HTMLElement;
-    const dot = link.querySelector("[data-online-dot]") as HTMLElement;
-    expect(badge.closest("[data-strip-count]")).not.toBeNull();
-    expect(icon.parentElement?.contains(badge)).toBe(false);
-    expect(dot.className).toContain("right-full");
-  });
-});
-
 describe("home on a narrow window (T-904)", () => {
   it("is the inbox alone, with the places in a sheet behind Projects", async () => {
     renderHome({
@@ -690,6 +658,7 @@ describe("home on a narrow window (T-904)", () => {
       "/",
       "/inbox/muted",
       "/settings",
+      "/projects",
       "/projects/alpha",
       "/?new=true",
     ]);
@@ -711,7 +680,7 @@ describe("home on a narrow window (T-904)", () => {
 const rowTitles = () =>
   [
     ...document.querySelectorAll<HTMLElement>(
-      "[data-dock-inbox] [data-return-id] a[href*='/issues/']:not([href*='#']):not([href$='/spec'])",
+      "[data-pane-collection='inbox'] [data-return-id] a[href*='/issues/']:not([href*='#']):not([href*='/spec'])",
     ),
   ].map((link) => link.textContent);
 
@@ -744,9 +713,29 @@ describe("the inbox beside an open card (T-904)", () => {
       expect(link.closest("li")?.hasAttribute("data-current")).toBe(true),
     );
     expect(link.getAttribute("aria-current")).toBe("page");
-    // The dock is still there beside it, and <main> is the card's.
+    // The pane is still there beside it, and <main> is the card's.
     expect(homeNav()).toBeTruthy();
   });
+
+  it.each([
+    ["two columns, the sidebar moved off", 1600, true],
+    ["three columns, the sidebar still there", 1800, false],
+  ])(
+    "leads the inbox's bar with the places' button in %s: %s (T-936)",
+    async (_what, width, shown) => {
+      const { router } = renderHome({
+        width,
+        projects: [project("alpha")],
+        inbox: page({ alpha: 3 }, rows),
+      });
+      await openRow(router, "alpha 2");
+      const first = within(inboxBar()).getAllByRole("button")[0];
+      expect(first?.getAttribute("aria-label") === "Projects").toBe(shown);
+      expect(screen.queryByRole("navigation", { name: "Home" }) !== null).toBe(
+        !shown,
+      );
+    },
+  );
 
   it("keeps the row in its place, read, once the inbox no longer has it", async () => {
     const { router, client } = renderHome({
@@ -954,7 +943,7 @@ describe("the open card's kept row goes on updating with the inbox (T-930)", () 
     );
     expect(rowTitles()).toEqual(["alpha 1", "alpha 2"]);
     const header = document.querySelector<HTMLAnchorElement>(
-      '[data-dock-inbox] a[href="/projects/alpha"]',
+      '[data-pane-collection="inbox"] a[href="/projects/alpha"]',
     );
     // After the icon, whose glyph is the name's first letter.
     expect(header?.textContent).toMatch(/Renamed$/);
@@ -1101,7 +1090,7 @@ function renderBadges({
           <InboxButton />
           <ProjectSwitcher slug="alpha" />
         </nav>
-        <HomeSidebar variant="full" inboxCurrent />
+        <HomeSidebar />
         <InboxPanel />
       </TooltipProvider>
     ),

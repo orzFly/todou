@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { issueQuery } from "@/api/issues.ts";
 import { useRefPlacement } from "@/api/prefs.ts";
+import { CardLink } from "@/components/shared/card-link.tsx";
 import { IssueStatusIcon } from "@/components/shared/issue-link.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
 
@@ -30,9 +30,9 @@ export function TrashedBlocker({
   if (!issue.data) return <span className="font-mono">{spelled}</span>;
   const { title, status } = issue.data;
   return (
-    <Link
-      to="/projects/$slug/issues/$number"
-      params={{ slug, number: String(number) }}
+    <CardLink
+      slug={slug}
+      number={number}
       state={returnState}
       data-issue-link={number}
       data-issue-project={slug === pageSlug ? undefined : slug}
@@ -64,6 +64,6 @@ export function TrashedBlocker({
           </span>
         </>
       )}
-    </Link>
+    </CardLink>
   );
 }

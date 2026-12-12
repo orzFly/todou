@@ -234,7 +234,11 @@ describe("blocked badge preview (T-423)", () => {
       hover(trigger);
       const card = await opened();
       await resolved(card);
-      expect(spec.getAttribute("href")).toBe("/projects/todou/issues/1/spec");
+      expect(spec.getAttribute("href")).toBe(
+        surface === "board"
+          ? "/projects/todou/issues/1/spec?from=board"
+          : "/projects/todou/issues/1/spec",
+      );
       expect(trigger.closest("a")).toBeNull();
       expect(spec.contains(trigger)).toBe(false);
       expect(spec.contains(card)).toBe(false);

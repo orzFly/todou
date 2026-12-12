@@ -77,6 +77,8 @@ export function titleFor(
     // Home is the inbox (T-904).
     case "/authed/":
       return "Inbox · todou";
+    case "/authed/projects":
+      return "Projects · todou";
     case "/authed/projects/$slug/":
       return whole`${ctx.projectName} · issues`;
     case "/authed/projects/$slug/board":

@@ -9,14 +9,9 @@ import {
   NavListLink,
 } from "@orz/ui/components/nav-list";
 import { Skeleton } from "@orz/ui/components/skeleton";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@orz/ui/components/tooltip";
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
-import type { Project, ProjectWatchers } from "@todou/shared";
+import { Link, useRouterState } from "@tanstack/react-router";
+import type { Project } from "@todou/shared";
 import {
   BellOffIcon,
   FolderIcon,
@@ -39,36 +34,27 @@ import {
 } from "@/api/queries.ts";
 import { useProjectOrder } from "@/api/useProjectOrder.ts";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
+import { projectWatched } from "@/components/shared/project-watchers.tsx";
 import { UnreadBadge } from "@/components/unread-badge.tsx";
+import { isCardRoute, parseCardFrom } from "@/lib/card-from.ts";
+import { HOME_ROUTE, MUTED_ROUTE } from "@/lib/layout.ts";
 import { useProjectRefs } from "@/lib/use-project-refs.ts";
 
 /**
- * The home page's left column (T-904): the places outside every project,
- * then the projects, then a new one.
- *
- * `full` is the column with words; `strip` keeps each row's icon and moves
- * its words into the link's name and a tooltip, for a window with room for
- * the inbox and a card but not for the words as well. Both are the same
- * links over the same data, so a row never means one thing in one and
- * another in the other.
+ * The sidebar (T-904, T-936): the places outside every project, then the
+ * projects, then a new one. It stands beside the collections and the pages
+ * outside a card, and a sheet away where a card has taken its room.
  */
-export type HomeSidebarVariant = "full" | "strip";
-
 export function HomeSidebar({
-  variant,
-  inboxCurrent,
   onNavigate,
   className,
   scrollerClassName,
 }: {
-  variant: HomeSidebarVariant;
-  /** The inbox is what the screen shows: on home, and beside a card. */
-  inboxCurrent: boolean;
   /** Every link's click, for a host that closes around them (the sheet). */
   onNavigate?: (event: MouseEvent<HTMLAnchorElement>) => void;
   className?: string;
   /**
-   * The column scrolls on its own, in a box drawn with this: the dock's
+   * The column scrolls on its own, in a box drawn with this: the pane's
    * column. Absent in a sheet, which scrolls and frames it itself.
    */
   scrollerClassName?: string;
@@ -80,16 +66,15 @@ export function HomeSidebar({
   // A failed inbox read counts as nothing here, as it does on the header's
   // button: the column's job is to go somewhere, not to report the inbox.
   const unread = unreadTotal(inbox.data);
-  const strip = variant === "strip";
   const mayCreate = useMayCreateProjects();
+  const place = useCurrentPlace();
 
   const places = (
     <NavList>
       <Place
-        strip={strip}
         name="Inbox"
         icon={<InboxIcon />}
-        current={inboxCurrent}
+        current={place === "inbox"}
         count={unread}
         badge
         onNavigate={onNavigate}
@@ -102,29 +87,36 @@ export function HomeSidebar({
         }
       />
       <Place
-        strip={strip}
         name="Muted"
         icon={<BellOffIcon />}
+        current={place === "muted"}
         count={mutedCount}
         onNavigate={onNavigate}
         link={<Link to="/inbox/muted" />}
       />
       <Place
-        strip={strip}
         name="Settings"
         icon={<SettingsIcon />}
         onNavigate={onNavigate}
         link={<Link to="/settings" />}
       />
-      <NavListItem className={cn(strip && "mt-2 border-t pt-2")}>
-        <NavListHeading asChild className={cn(strip && "sr-only")}>
-          <h2>Projects</h2>
+      <NavListItem>
+        {/* The group's own page is every project at once (T-936). */}
+        <NavListHeading asChild>
+          <h2>
+            <Link
+              to="/projects"
+              activeOptions={{ exact: true, includeSearch: false }}
+              onClick={onNavigate}
+            >
+              Projects
+            </Link>
+          </h2>
         </NavListHeading>
-        <Projects strip={strip} onNavigate={onNavigate} />
+        <Projects current={place} onNavigate={onNavigate} />
       </NavListItem>
       {mayCreate && (
         <Place
-          strip={strip}
           name="New project"
           icon={<PlusIcon />}
           onNavigate={onNavigate}
@@ -160,12 +152,35 @@ export function HomeSidebar({
 }
 
 /**
- * One row. In the strip its words are the link's name, read by a screen
- * reader and shown by the tooltip, and its count rides the icon's corner;
- * in the column they are on the row, the count at its end.
+ * Which of the sidebar's places the screen is: the inbox beside a card
+ * opened from it as well as on home, and a project on every page of its
+ * own and beside a card opened from its list or its board.
  */
+function useCurrentPlace(): string {
+  return useRouterState({
+    select: (state) => {
+      const deepest = state.matches.at(-1);
+      if (deepest === undefined) return "";
+      const id = deepest.routeId;
+      if (id === HOME_ROUTE) return "inbox";
+      if (id === MUTED_ROUTE) return "muted";
+      const slug = (deepest.params as { slug?: string }).slug;
+      if (isCardRoute(id)) {
+        const from = parseCardFrom((deepest.search as { from?: unknown }).from);
+        if (from === "inbox") return "inbox";
+        return from === undefined || slug === undefined
+          ? ""
+          : projectPlace(slug);
+      }
+      return slug === undefined ? "" : projectPlace(slug);
+    },
+  });
+}
+
+const projectPlace = (slug: string) => `project:${slug}`;
+
+/** One row: its icon, its name, and its count at the end. */
 function Place({
-  strip,
   name,
   icon,
   current = false,
@@ -177,7 +192,6 @@ function Place({
   onNavigate,
   link,
 }: {
-  strip: boolean;
   name: string;
   icon: ReactNode;
   current?: boolean;
@@ -194,104 +208,57 @@ function Place({
   /** The router's link to the place, given everything but its children. */
   link: ReactElement<{ children?: ReactNode }>;
 }) {
-  // In the strip both stay off the icon, whose box a project's REF fills
-  // edge to edge: the dot in the room to its left, the count on a line of its
-  // own under it, kept on every row so the icons stay evenly spaced.
   const dot = online && (
     <span
       aria-hidden
       data-online-dot=""
-      className={cn(
-        "size-2 shrink-0 rounded-full bg-success",
-        strip && "absolute top-1/2 right-full mr-1.5 -translate-y-1/2",
-      )}
+      className="size-2 shrink-0 rounded-full bg-success"
     />
   );
   const shownCount =
     count > 0 &&
     (badge ? (
-      <UnreadBadge
-        count={count}
-        className={cn("shrink-0", !strip && "ml-auto")}
-      />
+      <UnreadBadge count={count} className="ml-auto shrink-0" />
     ) : (
-      !strip && <NavListCount>{count}</NavListCount>
+      <NavListCount>{count}</NavListCount>
     ));
   // The badge is hidden from a screen reader, which hears the count here.
   const spokenCount = badge && count > 0 && (
     <span className="sr-only"> {count} unread</span>
   );
-  const body = strip ? (
-    <>
-      <span className="flex flex-col items-center gap-0.5">
-        <span data-strip-icon="" className="relative flex">
-          {icon}
-          {dot}
-        </span>
-        <span data-strip-count="" className="flex h-4 items-center">
-          {shownCount}
-        </span>
-      </span>
-      <span className="sr-only">
-        {name}
-        {accessibleSuffix ? ` ${accessibleSuffix}` : ""}
-      </span>
-      {spokenCount}
-    </>
-  ) : (
-    <>
-      {icon}
-      <span className="min-w-0 flex-1 truncate">{name}</span>
-      {accessibleSuffix && <span className="sr-only"> {accessibleSuffix}</span>}
-      {dot}
-      {shownCount}
-      {spokenCount}
-    </>
-  );
-  const row = (
-    <NavListLink
-      asChild
-      current={current}
-      aria-label={strip ? name : undefined}
-      className={cn(strip && "justify-center px-0 py-1", muted && "opacity-60")}
-      onClick={onNavigate}
-    >
-      {cloneElement(link, undefined, body)}
-    </NavListLink>
-  );
   return (
     <NavListItem>
-      {strip ? (
-        <Tooltip>
-          <TooltipTrigger asChild>{row}</TooltipTrigger>
-          <TooltipContent side="right">{name}</TooltipContent>
-        </Tooltip>
-      ) : (
-        row
-      )}
+      <NavListLink
+        asChild
+        current={current}
+        className={cn(muted && "opacity-60")}
+        onClick={onNavigate}
+      >
+        {cloneElement(
+          link,
+          undefined,
+          <>
+            {icon}
+            <span className="min-w-0 flex-1 truncate">{name}</span>
+            {accessibleSuffix && (
+              <span className="sr-only"> {accessibleSuffix}</span>
+            )}
+            {dot}
+            {shownCount}
+            {spokenCount}
+          </>,
+        )}
+      </NavListLink>
     </NavListItem>
   );
 }
 
-/**
- * Whether anyone is watching this project for an agent, at the project or at
- * one of its cards. A session watching every project (`--all-projects`) is
- * listed under each of them, and lit on every row it would say nothing about
- * where anybody is working.
- */
-function watched(watchers: ProjectWatchers | undefined): boolean {
-  if (watchers === undefined) return false;
-  return (
-    watchers.project.some((watcher) => watcher.scope !== "all_projects") ||
-    Object.values(watchers.issues).some((list) => list.length > 0)
-  );
-}
-
 function Projects({
-  strip,
+  current,
   onNavigate,
 }: {
-  strip: boolean;
+  /** The current place, as `useCurrentPlace` spells it. */
+  current: string;
   onNavigate?: (event: MouseEvent<HTMLAnchorElement>) => void;
 }) {
   const projects = useQuery(listedProjectsQuery);
@@ -314,10 +281,10 @@ function Projects({
           size="xs"
           icon={FolderIcon}
           message="Couldn't load projects"
-          detail={strip ? undefined : projects.error.message}
+          detail={projects.error.message}
           onRetry={() => projects.refetch()}
           retrying={projects.isFetching}
-          className={cn("py-4", strip && "px-0")}
+          className="py-4"
         />
       );
     }
@@ -326,7 +293,7 @@ function Projects({
         {SKELETON_ROWS.map((id) => (
           <li key={id} className="flex h-5 items-center gap-2">
             <Skeleton className="size-5 shrink-0" />
-            {!strip && <Skeleton className="h-4 flex-1" />}
+            <Skeleton className="h-4 flex-1" />
           </li>
         ))}
       </ul>
@@ -340,7 +307,6 @@ function Projects({
         return (
           <Place
             key={project.id}
-            strip={strip}
             name={project.name}
             icon={
               <ProjectIcon
@@ -354,17 +320,18 @@ function Projects({
                 className="size-5 shrink-0"
               />
             }
+            current={current === projectPlace(project.slug)}
             count={counts[project.slug] ?? 0}
             badge
             muted={neverVisited}
-            online={watched(watchers[index]?.data)}
+            online={projectWatched(watchers[index]?.data)}
             accessibleSuffix={prefix}
             onNavigate={onNavigate}
             link={
               <Link
                 to="/projects/$slug"
                 params={{ slug: project.slug }}
-                // The project's own list only, not the card beside the dock.
+                // The project's own list only, not a card beside it.
                 activeOptions={{ exact: true }}
               />
             }

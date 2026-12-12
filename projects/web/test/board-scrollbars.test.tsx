@@ -19,7 +19,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { boardColumnQuery } from "../src/api/board.ts";
 import { api, statusesQuery } from "../src/api/queries.ts";
 import { referenceConfigQuery } from "../src/api/references.ts";
-import { BoardPage } from "../src/pages/board.tsx";
+import { BoardRoute } from "../src/pages/board.tsx";
 import { testQueryClient } from "./render.tsx";
 
 /**
@@ -103,7 +103,7 @@ function boardTree({ seedColumns = true } = {}): {
     autolinks: [],
   } satisfies ReferenceConfig);
 
-  // BoardPage reads its params strictly from "/authed/projects/$slug", so the
+  // BoardRoute reads its params strictly from "/authed/projects/$slug", so the
   // shim tree needs that same pathless "authed" id.
   const rootRoute = createRootRoute();
   const authedRoute = createRoute({
@@ -119,7 +119,7 @@ function boardTree({ seedColumns = true } = {}): {
     path: "board",
     component: () => (
       <Suspense fallback={<div>loading board</div>}>
-        <BoardPage />
+        <BoardRoute />
       </Suspense>
     ),
   });

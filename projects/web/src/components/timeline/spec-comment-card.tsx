@@ -20,6 +20,7 @@ import { CheckIcon, FileTextIcon, UnfoldVerticalIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "@/api/queries.ts";
 import { specFilesQuery } from "@/api/spec.ts";
+import { SPEC_ROUTE, useCardSearch } from "@/components/shared/card-link.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
 import type { Target } from "@/components/timeline/comment-item.tsx";
 import { toastFailure } from "@/lib/failure-toast.ts";
@@ -71,10 +72,11 @@ export function SpecCommentAnchorCard({
   });
   const router = useRouter();
   const returnState = useReturnLinkState();
+  const cardSearch = useCardSearch();
   const doc = {
-    to: "/projects/$slug/issues/$number/spec",
+    to: SPEC_ROUTE,
     params: { slug, number: String(issueNumber) },
-    search: { file: anchor.path, v: anchor.version },
+    search: { file: anchor.path, v: anchor.version, ...cardSearch(slug) },
   } as const;
   const docHref = router.buildLocation(doc).href;
 

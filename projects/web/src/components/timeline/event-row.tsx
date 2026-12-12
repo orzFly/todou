@@ -1,5 +1,4 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import {
   enumLookup,
   enumValue,
@@ -50,6 +49,7 @@ import { specCommentsQuery } from "@/api/spec.ts";
 import { AttachmentEventLink } from "@/components/issue/attachment-list.tsx";
 import { LabelChip } from "@/components/issue/label-chip.tsx";
 import { StatusPill } from "@/components/issue/status-pill.tsx";
+import { CardLink } from "@/components/shared/card-link.tsx";
 import { IssueLink } from "@/components/shared/issue-link.tsx";
 import { NO_TITLE } from "@/components/shared/issue-title.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
@@ -201,16 +201,16 @@ function annotationRow(
     return { id, hidden, node: text, text };
   }
   const link = (
-    <Link
-      to="/projects/$slug/issues/$number"
-      params={{ slug, number: String(issueNumber) }}
+    <CardLink
+      slug={slug}
+      number={issueNumber}
       hash={commentAnchor(id)}
       hashScrollIntoView={false}
       state={ctx.returnState}
       className="min-w-0 max-w-1/2 shrink-0 hover:underline"
     >
       <span className="block truncate">{where}</span>
-    </Link>
+    </CardLink>
   );
   return {
     id,
@@ -440,16 +440,16 @@ export function renderEvent(
         return plain(text);
       return {
         node: (
-          <Link
-            to="/projects/$slug/issues/$number"
-            params={{ slug: ctx.slug, number: String(ctx.issueNumber) }}
+          <CardLink
+            slug={ctx.slug}
+            number={ctx.issueNumber}
             hash={commentAnchor(commentId)}
             hashScrollIntoView={false}
             state={ctx.returnState}
             className="hover:underline"
           >
             {text}
-          </Link>
+          </CardLink>
         ),
         text,
       };
@@ -472,16 +472,16 @@ export function renderEvent(
       return {
         node: (
           <>
-            <Link
-              to="/projects/$slug/issues/$number"
-              params={{ slug: ctx.slug, number: String(ctx.issueNumber) }}
+            <CardLink
+              slug={ctx.slug}
+              number={ctx.issueNumber}
               hash={commentAnchor(commentId)}
               hashScrollIntoView={false}
               state={ctx.returnState}
               className="hover:underline"
             >
               {label}
-            </Link>
+            </CardLink>
             {reason}
           </>
         ),

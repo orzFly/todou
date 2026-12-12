@@ -85,8 +85,13 @@ export type ReturnTarget = z.infer<typeof returnTargetSchema>;
 export const WINDOW_REGION = "window";
 /** The board's horizontal canvas. */
 export const BOARD_CANVAS_REGION = "board-canvas";
-/** The inbox's own scroll, where it stands in the home page's dock (T-904). */
+/**
+ * The inbox's own scroll, where it stands in the shell's pane (T-904). The
+ * name is older than the pane: entries in readers' histories carry it.
+ */
 export const DOCK_INBOX_REGION = "dock-inbox";
+/** A project's list's own scroll, where it stands in the shell's pane (T-936). */
+export const PANE_LIST_REGION = "pane-list";
 /** One board column's own vertical scroll, named by the status it shows. */
 export const boardColumnRegion = (statusId: number): string =>
   `status:${statusId}`;

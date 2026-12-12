@@ -25,7 +25,7 @@ import {
 import { Suspense } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { boardFoldsKey } from "../src/lib/board-folds.ts";
-import { BoardPage } from "../src/pages/board.tsx";
+import { BoardRoute } from "../src/pages/board.tsx";
 import { layOutColumns } from "./board-layout.ts";
 import { stubPointer } from "./pointer.ts";
 import { testQueryClient } from "./render.tsx";
@@ -191,7 +191,7 @@ function mountBoard(
     path: "board",
     component: () => (
       <Suspense fallback={<div>loading board</div>}>
-        <BoardPage />
+        <BoardRoute />
       </Suspense>
     ),
   });

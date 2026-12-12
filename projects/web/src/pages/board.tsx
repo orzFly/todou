@@ -37,7 +37,7 @@ import {
   useQueryClient,
   useSuspenseQuery,
 } from "@tanstack/react-query";
-import { Link, useParams } from "@tanstack/react-router";
+import { useParams } from "@tanstack/react-router";
 import {
   defaultRangeExtractor,
   type Range,
@@ -57,10 +57,12 @@ import {
 } from "@todou/shared";
 import { MoveHorizontalIcon, TagIcon, UserPlusIcon } from "lucide-react";
 import {
+  createContext,
   memo,
   type ReactNode,
   type RefObject,
   useCallback,
+  useContext,
   useEffect,
   useId,
   useLayoutEffect,
@@ -114,6 +116,7 @@ import {
   StatusHeading,
   statusColumnColor,
 } from "@/components/issue/status-pill.tsx";
+import { CardLink } from "@/components/shared/card-link.tsx";
 import { GroupCount } from "@/components/shared/group-count.tsx";
 import { IssueRef, REF_IN_TITLE } from "@/components/shared/issue-ref.tsx";
 import { IssueTitle, untitledLine } from "@/components/shared/issue-title.tsx";
@@ -133,6 +136,8 @@ import {
   parseBoardWidth,
 } from "@/lib/board-width.ts";
 import { MD_UP } from "@/lib/breakpoints.ts";
+import { useLayoutContext } from "@/lib/content-width.tsx";
+import type { PaneHost } from "@/lib/pane-host.ts";
 import {
   BOARD_CANVAS_REGION,
   boardColumnRegion,
@@ -262,8 +267,30 @@ const BOARD_LABELS = {
   unfold: (status: string) => `Unfold ${status}`,
 };
 
-export function BoardPage() {
+/**
+ * The board's route. Where the shell's pane holds the board it draws nothing
+ * here, as home draws nothing for the inbox (T-936).
+ */
+export function BoardRoute() {
   const { slug } = useParams({ from: "/authed/projects/$slug" });
+  const inPane = useLayoutContext().collection?.kind === "board";
+  return inPane ? null : <BoardPage slug={slug} />;
+}
+
+/**
+ * The card open over the board, whose link is marked current (T-936); its
+ * look is the card's own (T-935).
+ */
+const OpenNumberContext = createContext<number | null>(null);
+
+export function BoardPage({
+  slug,
+  pane,
+}: {
+  slug: string;
+  /** In the shell's pane: the board's column scrolls in place of the window. */
+  pane?: PaneHost;
+}) {
   const statuses = useSuspenseQuery(statusesQuery(slug));
   const createLabel = useCreateLabel(slug);
   const canCreateLabels = useCanIfLoaded(slug, "label.create");
@@ -292,14 +319,19 @@ export function BoardPage() {
     rows: () => returnRowsIn(canvas.current, ":scope > [data-return-id]"),
     axis: "x",
   });
+  const scroller = pane?.scroller;
   useRegisterReturnArea({
+    // The name the window's scroll has always been kept under: in the pane
+    // it is the pane's column that scrolls when the board does not fit.
     region: WINDOW_REGION,
-    element: () => null,
+    element: () => scroller?.current ?? null,
     // The document scroll has nothing to anchor against: what overflows it is
     // the board as a single block, and the columns all start at the same
     // height, so a remembered pixel says as much as any row could.
     rows: () => [],
   });
+  const open = pane?.current;
+  const openNumber = open?.slug === slug ? open.number : null;
   const columnsAnswered = useQueries({
     queries: statuses.data.map((status) => boardColumnQuery(slug, status.id)),
     combine: everyColumnAnswered,
@@ -441,76 +473,78 @@ export function BoardPage() {
   return (
     // On the surface the shell gives a page that fills the viewport, to the
     // window's edges (T-914): the lanes cut through it to the page's ground.
-    <div className="flex min-h-0 flex-1 flex-col">
-      {/* One bar, the list's (T-797): the project's own actions while
+    <OpenNumberContext.Provider value={openNumber}>
+      <div className="flex min-h-0 flex-1 flex-col">
+        {/* One bar, the list's (T-797): the project's own actions while
           nothing is selected, and the selection's alone once anything is
           (T-778). Its select-all box is the one way into selecting that
           needs no hover, and it selects every card on the board. */}
-      <div className="shrink-0 px-3 pt-3">
-        {bulk ? (
-          <SelectionBar
-            size="sm"
-            aria-label="Board"
-            count={selection.selected.length}
-            total={rows.numbers.length}
-            onSelectAll={selection.toggleAll}
-            onClear={selection.clear}
-            idle={
-              <>
-                <ToolbarSpacer />
-                <ProjectCommands slug={slug} />
-                {widthMenu}
-              </>
-            }
-          >
-            <BulkActions
-              slug={slug}
-              statuses={statuses.data}
-              issueNumbers={selection.selected}
-              onMoved={selection.clear}
-            />
-          </SelectionBar>
-        ) : (
-          <Toolbar
-            size="sm"
-            aria-label="Board"
-            className="min-h-11 px-1.5 py-1.5"
-          >
-            <ToolbarSpacer />
-            <ProjectCommands slug={slug} />
-            {widthMenu}
-          </Toolbar>
-        )}
-      </div>
-      {/* 240px is the floor a cramped window degrades against: the page
+        <div className="shrink-0 px-3 pt-3">
+          {bulk ? (
+            <SelectionBar
+              size="sm"
+              aria-label="Board"
+              count={selection.selected.length}
+              total={rows.numbers.length}
+              onSelectAll={selection.toggleAll}
+              onClear={selection.clear}
+              idle={
+                <>
+                  <ToolbarSpacer />
+                  <ProjectCommands slug={slug} />
+                  {widthMenu}
+                </>
+              }
+            >
+              <BulkActions
+                slug={slug}
+                statuses={statuses.data}
+                issueNumbers={selection.selected}
+                onMoved={selection.clear}
+              />
+            </SelectionBar>
+          ) : (
+            <Toolbar
+              size="sm"
+              aria-label="Board"
+              className="min-h-11 px-1.5 py-1.5"
+            >
+              <ToolbarSpacer />
+              <ProjectCommands slug={slug} />
+              {widthMenu}
+            </Toolbar>
+          )}
+        </div>
+        {/* 240px is the floor a cramped window degrades against: the page
           scrolls instead of the columns being crushed to nothing. */}
-      <Board
-        ref={canvas}
-        aria-label="Board"
-        className="min-h-60 flex-1"
-        columns={columns}
-        selected={bulk ? selectedIds : NO_IDS}
-        onSelectedChange={bulk ? onSelectedChange : undefined}
-        onMove={onMove}
-        labels={BOARD_LABELS}
-        tint={tint}
-        folded={foldedIds}
-        onFoldedChange={onFoldedChange}
-      >
-        {statuses.data.map((status) => (
-          <StatusColumn
-            key={status.id}
-            slug={slug}
-            status={status}
-            edit={edit}
-            bulk={bulk}
-            select={columnSelect}
-            folded={folded.has(status.id)}
-            widthClass={BOARD_WIDTH_CLASS[width]}
-          />
-        ))}
-      </Board>
-    </div>
+        <Board
+          ref={canvas}
+          aria-label="Board"
+          className="min-h-60 flex-1"
+          columns={columns}
+          selected={bulk ? selectedIds : NO_IDS}
+          onSelectedChange={bulk ? onSelectedChange : undefined}
+          onMove={onMove}
+          labels={BOARD_LABELS}
+          tint={tint}
+          folded={foldedIds}
+          onFoldedChange={onFoldedChange}
+        >
+          {statuses.data.map((status) => (
+            <StatusColumn
+              key={status.id}
+              slug={slug}
+              status={status}
+              edit={edit}
+              bulk={bulk}
+              select={columnSelect}
+              folded={folded.has(status.id)}
+              widthClass={BOARD_WIDTH_CLASS[width]}
+            />
+          ))}
+        </Board>
+      </div>
+    </OpenNumberContext.Provider>
   );
 }
 
@@ -1247,6 +1281,7 @@ export const BoardCardContent = memo(function BoardCardContent({
 }) {
   const editable = edit?.canTriage ? edit : undefined;
   const placement = useRefPlacement("board");
+  const current = useContext(OpenNumberContext) === issue.number;
   // The board this card was opened from, carried as history state on the
   // navigation itself (T-407), so whatever opens the link carries it.
   const returnState = useReturnLinkState();
@@ -1284,6 +1319,7 @@ export const BoardCardContent = memo(function BoardCardContent({
               slug={slug}
               issueNumber={issue.number}
               count={issue.open_questions}
+              from="board"
             />
           )}
           {issue.spec_review_status === "unreviewed" && (
@@ -1291,6 +1327,7 @@ export const BoardCardContent = memo(function BoardCardContent({
               slug={slug}
               issueNumber={issue.number}
               version={issue.spec_version}
+              from="board"
             />
           )}
           {(issue.unread || issue.unblocked) && (
@@ -1305,10 +1342,12 @@ export const BoardCardContent = memo(function BoardCardContent({
           )}
         </span>
         <BoardCardLink asChild>
-          <Link
-            to="/projects/$slug/issues/$number"
-            params={{ slug, number: String(issue.number) }}
+          <CardLink
+            slug={slug}
+            number={issue.number}
+            from="board"
             state={returnState}
+            aria-current={current ? "page" : undefined}
             className={cn(
               // `anywhere` rather than `break-word`, which stops taking
               // effect in a shrink-to-fit box (T-303).
@@ -1326,7 +1365,7 @@ export const BoardCardContent = memo(function BoardCardContent({
               </>
             )}
             <IssueTitle item={issue} />
-          </Link>
+          </CardLink>
         </BoardCardLink>
       </div>
       {/* Its own line sits outside the link: the ref reads as a caption under

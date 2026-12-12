@@ -288,7 +288,7 @@ describe("the attachment shell page (T-652)", () => {
     );
     expect(
       screen.getByRole("link", { name: "All projects" }).getAttribute("href"),
-    ).toBe("/");
+    ).toBe("/projects");
     expect(frame()).toBeNull();
     expect(screen.queryByText(SENTENCE)).toBeNull();
   });

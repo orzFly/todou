@@ -18,7 +18,7 @@ import { Suspense } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { issueSearchSchema, statusScopeOf } from "../src/api/issues.ts";
 import { issueListDescriptorOf } from "../src/api/issues-cache.ts";
-import { BoardPage } from "../src/pages/board.tsx";
+import { BoardRoute } from "../src/pages/board.tsx";
 import { IssueListPage } from "../src/pages/issue-list.tsx";
 import { testQueryClient } from "./render.tsx";
 
@@ -183,7 +183,7 @@ function mountAt(url: string) {
     path: "board",
     component: () => (
       <Suspense fallback={<div>loading board</div>}>
-        <BoardPage />
+        <BoardRoute />
       </Suspense>
     ),
   });

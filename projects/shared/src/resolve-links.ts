@@ -246,6 +246,13 @@ const ATTACHMENT_PATH = new RegExp(
 );
 const COMMENT_HASH = /^#comment-(\d{1,9})$/;
 const SCHEME = /^[a-z][a-z0-9+.-]*:/i;
+/**
+ * The one query an address may carry and still name what its path names
+ * (T-936): the collection a card was opened from, which tells the web client
+ * how to lay the card out and nothing about which card it is. Copied out of
+ * the address bar into a comment, it is still a reference to that card.
+ */
+const FROM_QUERY = /^\?from=(?:inbox|list|board)$/;
 
 /**
  * `/users/<id|login>`. No project segment: the user's address is global to
@@ -270,6 +277,7 @@ export function parseInternalHref(
   origin?: string | undefined,
 ): LinkTarget | null {
   let path: string;
+  let query: string;
   let hash: string;
   if (SCHEME.test(href)) {
     if (origin === undefined) return null;
@@ -279,21 +287,25 @@ export function parseInternalHref(
     } catch {
       return null;
     }
-    // A query means the href asks for something other than the resource
-    // itself, and carrying it through a rewrite would change what is fetched.
-    if (url.origin !== origin || url.search !== "") return null;
+    if (url.origin !== origin) return null;
     path = url.pathname;
+    query = url.search;
     hash = url.hash;
   } else if (href.startsWith("/") && !href.startsWith("//")) {
-    if (href.includes("?")) return null;
     const at = href.indexOf("#");
-    path = at === -1 ? href : href.slice(0, at);
+    const beforeHash = at === -1 ? href : href.slice(0, at);
+    const ask = beforeHash.indexOf("?");
+    path = ask === -1 ? beforeHash : beforeHash.slice(0, ask);
+    query = ask === -1 ? "" : beforeHash.slice(ask);
     hash = at === -1 ? "" : href.slice(at);
   } else {
     return null;
   }
 
   const issue = ISSUE_PATH.exec(path);
+  // A query means the href asks for something other than the resource
+  // itself, and carrying it through a rewrite would change what is fetched.
+  if (query !== "" && (issue === null || !FROM_QUERY.test(query))) return null;
   if (issue !== null) {
     let commentId: number | undefined;
     if (hash !== "") {

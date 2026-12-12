@@ -20,6 +20,7 @@ import {
   Navigate,
   notFound,
   Outlet,
+  type ParsedLocation,
   redirect,
   rootRouteId,
   useNavigate,
@@ -41,6 +42,8 @@ import { TitleController } from "@/components/title-controller.tsx";
 import { activityDateSearchMiddleware } from "@/lib/activity-calendar-search.ts";
 import { statusOf } from "@/lib/http-status.ts";
 import { parseInsightsSearch } from "@/lib/insights-search.ts";
+import { type Place, tierOf, transitionTypes } from "@/lib/layout.ts";
+import { readLayoutWidth } from "@/lib/layout-width.ts";
 import { INBOX_TABS, type InboxTab } from "@/lib/return-view.ts";
 import { parseSpecSearch } from "@/lib/spec-search.ts";
 import { parseViewerSearch } from "@/lib/viewer-history.ts";
@@ -54,7 +57,7 @@ import {
   AttachmentByNamePage,
   AttachmentFramePage,
 } from "@/pages/attachment-frame.tsx";
-import { BoardPage } from "@/pages/board.tsx";
+import { BoardRoute } from "@/pages/board.tsx";
 import { CliAuthPage } from "@/pages/cli-auth.tsx";
 import { GrantAccessPage } from "@/pages/grant-access.tsx";
 import { HomePage } from "@/pages/home.tsx";
@@ -78,6 +81,7 @@ import {
   ProjectSettingsLayout,
   ProjectStatusesSettingsPage,
 } from "@/pages/project-settings.tsx";
+import { AllProjectsPage } from "@/pages/projects.tsx";
 import { SearchPage } from "@/pages/search.tsx";
 import { SignInSettingsPage } from "@/pages/sign-in-settings.tsx";
 import { TokensSettingsPage } from "@/pages/tokens-settings.tsx";
@@ -282,7 +286,7 @@ function AuthedLayout() {
   );
 }
 
-/** `?new=1`, from the switcher's and the left column's New project. */
+/** `?new=1`, from the switcher's, the sidebar's and All projects' New project. */
 const newSearch = (search: Record<string, unknown>): { new?: boolean } =>
   search.new === true || search.new === 1 || search.new === "1"
     ? { new: true }
@@ -307,15 +311,12 @@ const indexRoute = createRoute({
   staticData: { pageSkeleton: "home" },
 });
 
-// The two pages home replaced. Their old links land on it, with what they
-// asked for, and Back does not return to an address that only redirects.
+// Every project the sidebar lists, as a card each (T-936).
 const projectsRoute = createRoute({
   getParentRoute: () => authedRoute,
   path: "/projects",
+  component: AllProjectsPage,
   validateSearch: newSearch,
-  beforeLoad: ({ search }) => {
-    throw redirect({ to: "/", search, replace: true });
-  },
 });
 
 const projectRoute = createRoute({
@@ -371,7 +372,7 @@ declare module "@tanstack/react-router" {
 const projectBoardRoute = createRoute({
   getParentRoute: () => projectRoute,
   path: "board",
-  component: BoardPage,
+  component: BoardRoute,
   staticData: {
     fillsViewport: true,
     pageSkeleton: "board",
@@ -518,6 +519,8 @@ const projectInsightsSettingsRoute = createRoute({
   },
 });
 
+// The page home replaced (T-904). Its old links land on home, with the tab
+// they asked for, and Back does not return to an address that only redirects.
 const inboxRoute = createRoute({
   getParentRoute: () => authedRoute,
   path: "/inbox",
@@ -787,7 +790,81 @@ const routeTree = rootRoute.addChildren([
  * (T-265). The router's root-route one (`Match.js:144`) wraps the
  * `<Outlet/>` and outranks anything declared here.
  */
-export const router = createRouter({ routeTree });
+export const router = createRouter({
+  routeTree,
+  defaultViewTransition: cardTransitions(),
+});
+
+/**
+ * A card opening beside, over or in place of the collection it was opened
+ * from, and closing back to it, animate (T-936); nothing else does.
+ *
+ * Only where the browser takes view transition types. Without them the
+ * router would still start a view transition for every navigation, with the
+ * browser's own cross-fade of the whole page, so there it is left off.
+ */
+function cardTransitions(): { types: TypesOf } | undefined {
+  if (
+    typeof window === "undefined" ||
+    window.CSS?.supports?.("selector(:active-view-transition-type(a))") !== true
+  ) {
+    return undefined;
+  }
+  // A Back or Forward the browser has already animated, as a swipe does:
+  // a second animation on top of its own would play the move twice.
+  let animatedByBrowser = false;
+  window.addEventListener(
+    "popstate",
+    (event) => {
+      animatedByBrowser =
+        (event as PopStateEvent & { hasUAVisualTransition?: boolean })
+          .hasUAVisualTransition === true;
+    },
+    { capture: true },
+  );
+  // The move a transition is playing, until the router has resolved where it
+  // went. Landing on an entry can rewrite that entry's state (T-407's restore
+  // does, on Back), and each rewrite loads the same address again while the
+  // router still says it came from the card: a transition started for each
+  // would cut the one playing short and start it over.
+  let playing: string | null = null;
+  return {
+    types: ({ fromLocation, toLocation }) => {
+      const skip = animatedByBrowser;
+      animatedByBrowser = false;
+      if (skip || fromLocation === undefined) return false;
+      const move = `${fromLocation.href} ${toLocation.href}`;
+      if (move === playing) return false;
+      const types = transitionTypes(
+        placeAt(fromLocation),
+        placeAt(toLocation),
+        tierOf(readLayoutWidth()),
+      );
+      if (types !== false) {
+        playing = move;
+        const settled = router.subscribe("onResolved", () => {
+          playing = null;
+          settled();
+        });
+      }
+      return types;
+    },
+  };
+}
+
+type TypesOf = (change: {
+  fromLocation?: ParsedLocation;
+  toLocation: ParsedLocation;
+}) => string[] | false;
+
+function placeAt(location: ParsedLocation): Place {
+  const [, params, found] = router.getMatchedRoutes(location.pathname);
+  return {
+    routeId: found?.id,
+    params: params as { slug?: string },
+    search: location.search as { from?: unknown },
+  };
+}
 
 declare module "@tanstack/react-router" {
   interface Register {

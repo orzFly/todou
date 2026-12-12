@@ -297,10 +297,19 @@ function measure() {
 /**
  * Run inside Chromium: whether `text` has rendered and no finite animation is
  * still running (an endless one, a spinner, would otherwise never settle).
+ * A page's text is in `<main>`, or in the shell's pane for the collection it
+ * holds there: from 1024 up the board stands in the pane and `<main>` is
+ * empty (T-936).
  */
 function settled(text) {
+  const shown = [
+    document.querySelector("main"),
+    document.querySelector("[data-pane-collection]"),
+  ]
+    .map((place) => place?.textContent ?? "")
+    .join("\n");
   return (
-    (document.querySelector("main")?.textContent ?? "").includes(text) &&
+    shown.includes(text) &&
     document
       .getAnimations()
       .every(
@@ -602,6 +611,8 @@ function coverage(results) {
     ["spec-short:idle", false],
     ["spec-long:idle", true],
     ["issue-long:idle", true],
+    // The page that never scrolls (T-821), whichever box holds it.
+    ["board:idle", false],
   ]) {
     if (at(name) && at(name).scrolls !== scrolls)
       failures.push({

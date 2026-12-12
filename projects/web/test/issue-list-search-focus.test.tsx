@@ -31,7 +31,7 @@ import {
   narrowByTitle,
   ProjectIssueListPage,
 } from "../src/pages/issue-list.tsx";
-import { testQueryClient } from "./render.tsx";
+import { pageOnItsOwn, testQueryClient } from "./render.tsx";
 import { BOT, CLAUDE, watcher } from "./watcher-fixtures.ts";
 
 /**
@@ -252,6 +252,7 @@ function gatedServer(
  */
 function mountList(server: Server, initialEntry = "/projects/alpha") {
   vi.stubGlobal("fetch", server.fetch);
+  pageOnItsOwn();
   const client = testQueryClient();
   client.setQueryData(["auth-mode"], { mode: "single" });
   client.setQueryData(["me"], me);

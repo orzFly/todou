@@ -4,7 +4,6 @@ import { ConfirmDialog } from "@orz/ui/components/confirm-dialog";
 import { DropdownMenuItem } from "@orz/ui/components/dropdown-menu";
 import { Textarea } from "@orz/ui/components/textarea";
 import { Timestamp } from "@orz/ui/components/timestamp";
-import { Link } from "@tanstack/react-router";
 import { actionTextProblem, isHidden } from "@todou/shared";
 import {
   AsteriskIcon,
@@ -20,6 +19,7 @@ import {
   QUOTE_HOST,
 } from "@/components/issue/entry-actions-menu.tsx";
 import { AgentContextBadge } from "@/components/shared/agent-badge.tsx";
+import { CardLink } from "@/components/shared/card-link.tsx";
 import { MarkdownView } from "@/components/shared/markdown-view.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
 import { RevisionHistory } from "@/components/shared/revision-history.tsx";
@@ -238,9 +238,9 @@ export function ActionItem({
           </>
         ) : (
           <>
-            <Link
-              to="/projects/$slug/issues/$number"
-              params={{ slug, number: String(issueNumber) }}
+            <CardLink
+              slug={slug}
+              number={issueNumber}
               hash={commentAnchor(comment.id)}
               hashScrollIntoView={false}
               state={returnState}
@@ -251,7 +251,7 @@ export function ActionItem({
               )}
             >
               {time}
-            </Link>{" "}
+            </CardLink>{" "}
             <EntryActionsMenu
               slug={slug}
               issueNumber={issueNumber}

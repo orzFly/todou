@@ -23,7 +23,7 @@ import {
 } from "@/components/shared/comment-header-meta.tsx";
 import { GroupHeader } from "@/components/shared/group-header.tsx";
 import { LG_UP } from "@/lib/breakpoints.ts";
-import { useDockContext, useWidthQuery } from "@/lib/content-width.tsx";
+import { useLayoutContext, useWidthQuery } from "@/lib/content-width.tsx";
 
 /** Which shape the shell draws in `<main>` while a route's data is in flight. */
 export type PageSkeletonKind =
@@ -172,6 +172,16 @@ export function PagePending() {
   const code = useMatches({
     select: (matches) => present(searchOf(matches).code),
   });
+  // A collection the shell's pane holds leaves `<main>` empty, and the pane
+  // draws the collection's own wait (T-936).
+  const layout = useLayoutContext();
+  if (layout.collection !== null && layout.card === null) {
+    return (
+      <Waits>
+        <div data-testid="page-skeleton" data-kind={kind ?? DEFAULT_KIND} />
+      </Waits>
+    );
+  }
   return <PageSkeleton kind={kind ?? DEFAULT_KIND} params={{ query, code }} />;
 }
 
@@ -437,7 +447,7 @@ const SIDEBAR_FIELDS: SkeletonLine[] = [
 
 function DetailSkeleton() {
   // The card page's own question, so the two put the details in the same
-  // place beside the dock as well as beside nothing (T-904).
+  // place beside the pane as well as beside nothing (T-904, T-936).
   const wide = useWidthQuery(LG_UP);
   return (
     <Waits>
@@ -1067,19 +1077,8 @@ const INBOX_ROWS: SkeletonLine[] = [
   { id: "i4", width: "w-3/4" },
 ];
 
-/**
- * Home (T-904). Beside the dock the page is the empty column the dock leaves,
- * and the dock draws its own wait; on a narrow window it is the inbox.
- */
+/** Home on a narrow window, where it is the inbox (T-904). */
 function HomeSkeleton() {
-  const docked = useDockContext();
-  if (docked) {
-    return (
-      <Waits>
-        <div data-testid="page-skeleton" data-kind="home" />
-      </Waits>
-    );
-  }
   return <InboxSkeleton page />;
 }
 

@@ -18,6 +18,7 @@ import {
 import { useRefPlacement } from "@/api/prefs.ts";
 import { useRefPrefix } from "@/api/references.ts";
 import { PageSkeleton } from "@/components/page-skeleton.tsx";
+import { CardLink } from "@/components/shared/card-link.tsx";
 import { IssueRef } from "@/components/shared/issue-ref.tsx";
 import { IssueTitle } from "@/components/shared/issue-title.tsx";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
@@ -194,17 +195,14 @@ export function MutedIssueRow({ issue }: { issue: MutedIssue }) {
         <div className="min-w-0 space-y-1">
           <div className="flex min-w-0 items-baseline gap-2">
             {refLeads && ref}
-            <Link
-              to="/projects/$slug/issues/$number"
-              params={{
-                slug: issue.project.slug,
-                number: String(issue.number),
-              }}
+            <CardLink
+              slug={issue.project.slug}
+              number={issue.number}
               state={returnState}
               className="min-w-0 truncate text-sm underline-offset-2 hover:underline"
             >
               <IssueTitle item={issue} />
-            </Link>
+            </CardLink>
             {!refLeads && ref}
           </div>
           <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">

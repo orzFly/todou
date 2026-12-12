@@ -13,7 +13,7 @@ import type { Me } from "@todou/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppShell } from "../src/components/shell.tsx";
 import { router } from "../src/router.tsx";
-import { testQueryClient } from "./render.tsx";
+import { pageOnItsOwn, testQueryClient } from "./render.tsx";
 
 const me: Me = {
   id: 1,
@@ -56,6 +56,9 @@ describe("the shell during navigation", () => {
    * testing a route table the app does not have.
    */
   function renderTree(gate: Promise<string>) {
+    // As in the app below 1024: the list route here is a page of its own,
+    // not the pane's collection (T-936).
+    pageOnItsOwn();
     const rootRoute = createRootRoute({ component: () => <Outlet /> });
     const authedRoute = createRoute({
       getParentRoute: () => rootRoute,

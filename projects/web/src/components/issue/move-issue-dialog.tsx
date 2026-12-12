@@ -19,6 +19,7 @@ import { movePreviewQuery, useMoveIssueMutation } from "@/api/issues.ts";
 import { labelsQuery, projectsQuery } from "@/api/queries.ts";
 import { useProjectOrder } from "@/api/useProjectOrder.ts";
 import { LabelChips } from "@/components/issue/label-chip.tsx";
+import { CARD_ROUTE, useCardSearch } from "@/components/shared/card-link.tsx";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
 import { ProjectRow } from "@/components/shared/project-row.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
@@ -58,6 +59,7 @@ export function MoveIssueDialog({
   const fieldId = useId();
   const navigate = useNavigate();
   const returnState = useReturnLinkState();
+  const cardSearch = useCardSearch();
   const projects = useQuery(projectsQuery);
   const preview = useQuery(
     movePreviewQuery(slug, issueNumber, target?.slug ?? null),
@@ -108,11 +110,12 @@ export function MoveIssueDialog({
         onSuccess: (result) => {
           close(false);
           void navigate({
-            to: "/projects/$slug/issues/$number",
+            to: CARD_ROUTE,
             params: {
               slug: result.moved_to.slug,
               number: String(result.moved_to.number),
             },
+            search: cardSearch(result.moved_to.slug),
             replace: true,
             // A replace drops the entry the reader arrived on, origin and
             // all, so the card's way back has to be written again here or a

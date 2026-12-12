@@ -5,7 +5,6 @@ import { FileStatusMark } from "@orz/ui/components/file-tree";
 import { List, ListItem } from "@orz/ui/components/list";
 import { Timestamp } from "@orz/ui/components/timestamp";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { SpecPushedPayload } from "@todou/shared";
 import {
   BookOpenTextIcon,
@@ -21,6 +20,7 @@ import {
   specVersionStatsQuery,
   useIsVersionPusher,
 } from "@/api/spec.ts";
+import { SpecLink } from "@/components/shared/card-link.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
 import { UserChip } from "@/components/shared/user-chip.tsx";
 import { diffstatCells, type SpecFileStat } from "@/lib/spec-version-stats.ts";
@@ -154,15 +154,15 @@ function SpecVersionCardBody({
           {expanded ? <ChevronDownIcon /> : <ChevronRightIcon />}
         </Button>
         <BookOpenTextIcon className="size-4 shrink-0 text-muted-foreground" />
-        <Link
-          to="/projects/$slug/issues/$number/spec"
-          params={params}
+        <SpecLink
+          slug={params.slug}
+          number={params.number}
           search={{ v: version }}
           state={returnState}
           className="shrink-0 font-medium hover:underline"
         >
           Spec v{version}
-        </Link>
+        </SpecLink>
         {(currentlyWithdrawn || withdrawal) && (
           <span className="text-ui-sm text-muted-foreground">
             {currentlyWithdrawn
@@ -201,16 +201,16 @@ function SpecVersionCardBody({
               variant="ghost"
               className="size-6 text-muted-foreground"
             >
-              <Link
-                to="/projects/$slug/issues/$number/spec"
-                params={params}
+              <SpecLink
+                slug={params.slug}
+                number={params.number}
                 search={{ v: version, compare: version - 1 }}
                 state={returnState}
                 aria-label={`diff v${version - 1} to v${version}`}
                 title={`diff v${version - 1}…v${version}`}
               >
                 <UnfoldHorizontalIcon />
-              </Link>
+              </SpecLink>
             </Button>
           </span>
         )}
@@ -249,9 +249,9 @@ function SpecVersionCardBody({
                       </>
                     )}
                     {nameSearch ? (
-                      <Link
-                        to="/projects/$slug/issues/$number/spec"
-                        params={params}
+                      <SpecLink
+                        slug={params.slug}
+                        number={params.number}
                         search={nameSearch}
                         state={returnState}
                         className={cn(
@@ -260,7 +260,7 @@ function SpecVersionCardBody({
                         )}
                       >
                         {row.path}
-                      </Link>
+                      </SpecLink>
                     ) : (
                       <span
                         className={cn(
@@ -275,9 +275,9 @@ function SpecVersionCardBody({
                     <span className="ml-auto shrink-0">
                       {stat &&
                         (diffSearch ? (
-                          <Link
-                            to="/projects/$slug/issues/$number/spec"
-                            params={params}
+                          <SpecLink
+                            slug={params.slug}
+                            number={params.number}
                             search={diffSearch}
                             state={returnState}
                             className="group inline-flex items-center gap-2"
@@ -287,7 +287,7 @@ function SpecVersionCardBody({
                             <span className={BAR_SLOT}>
                               <DiffstatBar stat={stat} />
                             </span>
-                          </Link>
+                          </SpecLink>
                         ) : (
                           <span className="inline-flex items-center gap-1.5">
                             <StatNumbers stat={stat} />
@@ -306,16 +306,16 @@ function SpecVersionCardBody({
         // On a phone the two do not fit side by side (T-885): the row breaks
         // between them, because a pill broken across lines is an ellipse.
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t bg-muted/30 px-2.5 py-1 text-ui-sm text-muted-foreground">
-          <Link
-            to="/projects/$slug/issues/$number/spec"
-            params={params}
+          <SpecLink
+            slug={params.slug}
+            number={params.number}
             search={{ v: version }}
             state={returnState}
             className="hover:underline"
           >
             {anchoredHere.length} review comment
             {anchoredHere.length === 1 ? "" : "s"} anchored at v{version}
-          </Link>
+          </SpecLink>
           {outdatedHere.length > 0 && (
             <span className="rounded-full border px-1.5 whitespace-nowrap">
               {outdatedHere.length} outdated by later pushes
@@ -369,15 +369,15 @@ function ReviewCallToAction({
     >
       <p className="min-w-0 flex-1 font-medium text-ui">Awaiting your review</p>
       <Button asChild>
-        <Link
-          to="/projects/$slug/issues/$number/spec"
-          params={params}
+        <SpecLink
+          slug={params.slug}
+          number={params.number}
           search={{ v: version }}
           state={returnState}
         >
           <FileCheck2Icon />
           Read &amp; review →
-        </Link>
+        </SpecLink>
       </Button>
     </CardFooter>
   );

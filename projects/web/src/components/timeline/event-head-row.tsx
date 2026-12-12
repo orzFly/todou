@@ -1,9 +1,9 @@
 import { cn } from "@orz/ui";
 import { Timestamp } from "@orz/ui/components/timestamp";
-import { Link } from "@tanstack/react-router";
 import type { AgentContext, UserRef } from "@todou/shared";
 import type { ReactNode } from "react";
 import { AgentContextBadge } from "@/components/shared/agent-badge.tsx";
+import { CardLink } from "@/components/shared/card-link.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
 import { UserChip } from "@/components/shared/user-chip.tsx";
 import {
@@ -101,12 +101,9 @@ export function EventHeadRow({
       {time.link === undefined ? (
         <span className={timeClass}>{stamp}</span>
       ) : (
-        <Link
-          to="/projects/$slug/issues/$number"
-          params={{
-            slug: time.link.slug,
-            number: String(time.link.issueNumber),
-          }}
+        <CardLink
+          slug={time.link.slug}
+          number={time.link.issueNumber}
           hash={time.link.hash}
           // The anchor is a destination, not a scroll: arriving at it is
           // useTimelineAnchor's job, and a group may have to open first.
@@ -115,7 +112,7 @@ export function EventHeadRow({
           className={cn(timeClass, "hover:underline")}
         >
           {stamp}
-        </Link>
+        </CardLink>
       )}
     </div>
   );

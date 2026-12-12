@@ -1,7 +1,6 @@
 import { cn } from "@orz/ui";
 import { Checkbox } from "@orz/ui/components/checkbox";
 import { formatTimestamp, Timestamp } from "@orz/ui/components/timestamp";
-import { Link } from "@tanstack/react-router";
 import {
   formatRef,
   type IssueListItem,
@@ -27,6 +26,7 @@ import { LabelPicker } from "@/components/issue/label-picker.tsx";
 import { MarkReadButton } from "@/components/issue/mark-read-button.tsx";
 import { StatusMenu } from "@/components/issue/status-menu.tsx";
 import { StatusPill } from "@/components/issue/status-pill.tsx";
+import { CardLink } from "@/components/shared/card-link.tsx";
 import {
   ISSUE_REF_WIDTH,
   IssueRef,
@@ -37,6 +37,7 @@ import { ProjectIcon } from "@/components/shared/project-icon.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
 import { UserChip } from "@/components/shared/user-chip.tsx";
 import { groupWatchers } from "@/components/shared/watcher-stack.tsx";
+import type { CardFrom } from "@/lib/card-from.ts";
 
 /**
  * The card a list page's group of rows stands in (T-883): the rows run edge to
@@ -103,6 +104,8 @@ export function IssueRow({
   returnAnchor = true,
   select,
   current = false,
+  from,
+  replace = false,
 }: {
   slug: string;
   issue: IssueRowIssue;
@@ -140,10 +143,20 @@ export function IssueRow({
    */
   select?: { checked: boolean; onToggle: (extend: boolean) => void };
   /**
-   * This card is the one open beside the list (T-904): the home page's inbox
-   * row whose card fills the column to its right.
+   * This card is the one open beside or over the collection the row is in
+   * (T-904, T-936).
    */
   current?: boolean;
+  /**
+   * The collection this row is in, which every link in it to its card says
+   * (T-936). A row on any other page leaves it out.
+   */
+  from?: CardFrom;
+  /**
+   * A card is open beside the collection: opening this one takes its place
+   * in the history rather than adding an entry (T-936).
+   */
+  replace?: boolean;
 }) {
   const refPrefix = useRefPrefix(slug);
   const refLeads = useRefPlacement("list") === "before";
@@ -207,6 +220,8 @@ export function IssueRow({
                 slug={slug}
                 issueNumber={issue.number}
                 count={issue.open_questions ?? 0}
+                from={from}
+                replace={replace}
               />
             )}
             {badges && specAwaitingReview && (
@@ -214,6 +229,8 @@ export function IssueRow({
                 slug={slug}
                 issueNumber={issue.number}
                 version={issue.spec_version ?? null}
+                from={from}
+                replace={replace}
               />
             )}
             {badges && mentionsYou && <MentionBadge />}
@@ -232,9 +249,11 @@ export function IssueRow({
               takes the band's whole width; an untitled card's `truncate`
               makes it a formatting context of its own instead, and its one
               line stops short of the cluster. */}
-          <Link
-            to="/projects/$slug/issues/$number"
-            params={{ slug, number: String(issue.number) }}
+          <CardLink
+            slug={slug}
+            number={issue.number}
+            from={from}
+            replace={replace}
             state={returnState}
             aria-current={current ? "page" : undefined}
             className={cn(
@@ -256,7 +275,7 @@ export function IssueRow({
               </>
             )}
             <IssueTitle item={issue} />
-          </Link>
+          </CardLink>
         </div>
       </div>
       <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 empty:hidden">

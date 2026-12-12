@@ -7,7 +7,6 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import type { Attachment, AttachmentReference } from "@todou/shared";
 import { DownloadIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
@@ -17,6 +16,7 @@ import {
   canDeleteAttachment,
   referenceLabel,
 } from "@/components/issue/attachment-delete.tsx";
+import { CardLink } from "@/components/shared/card-link.tsx";
 import { variantHref } from "@/lib/attachment-refs.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
 import { pickSaveTarget, saveStream } from "@/lib/save-stream.ts";
@@ -308,9 +308,9 @@ function BulkReferenceList({
           <ul className="mt-1 space-y-0.5">
             {[...places].map(([key, { ref, names }]) => (
               <li key={key} className="[overflow-wrap:anywhere]">
-                <Link
-                  to="/projects/$slug/issues/$number"
-                  params={{ slug, number: String(ref.issue_number) }}
+                <CardLink
+                  slug={slug}
+                  number={ref.issue_number}
                   hash={
                     ref.comment_id === null
                       ? undefined
@@ -319,7 +319,7 @@ function BulkReferenceList({
                   className="font-medium hover:underline"
                 >
                   {referenceLabel(ref, issueNumber)}
-                </Link>{" "}
+                </CardLink>{" "}
                 <span className="text-muted-foreground">
                   {names.join(", ")}
                 </span>

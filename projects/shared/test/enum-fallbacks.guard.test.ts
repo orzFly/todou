@@ -140,10 +140,12 @@ const DECLARED: Readonly<Record<string, string>> = {
     "Closed client tabs: local Radix triggers emit browse/bulk/json; both parser lookups exclude browse before indexing the bulk/json parser table.",
   "projects/web/src/components/issue/metadata-dialog.tsx :: read PARSERS[tab] #1":
     "Closed client tabs: local Radix triggers emit browse/bulk/json; both parser lookups exclude browse before indexing the bulk/json parser table.",
+  "projects/web/src/components/layout/app-pane.tsx :: switch collection.kind #1":
+    "Closed client producer: a Collection is built only in lib/layout.ts — layoutIn and collectionAt from the router's own route ids, collectionOf from a `from` that parseCardFrom has already narrowed to its three literals; the address never supplies `kind` directly.",
   "projects/web/src/components/page-skeleton.tsx :: switch kind #1":
     "Closed router metadata: PagePending reads route staticData.pageSkeleton authored in this client, falling back to DEFAULT_KIND; it is not a server value.",
   "projects/web/src/components/shared/return-link.tsx :: read ARROW[back.scale] #1":
-    "Closed client prop: BackScale is a local union and ARROW is a total Record of it; every render site writes the scale as a literal — nav inside NavBackControl, heading at issue-detail.tsx, compact at issue-return-row.tsx and spec-view.tsx. IssueReturnLink hands its own prop through unchanged on the no-origin arrow.",
+    "Closed client prop: BackScale is a local union and ARROW is a total Record of it; every render site writes the scale as a literal — nav inside NavBackControl, heading at issue-detail.tsx, compact at issue-return-row.tsx and spec-view.tsx. IssueReturnLink hands its own prop through unchanged to the arrow it draws toward a collection (T-936) or, with no origin, toward the project's list.",
   "projects/web/src/components/shared/return-link.tsx :: read ARROW[back.scale] #2":
     "Closed client prop: BackScale is a local union and ARROW is a total Record of it; every render site writes the scale as a literal — nav inside NavBackControl, heading at issue-detail.tsx, compact at issue-return-row.tsx and spec-view.tsx. CollectionLink is reached only by spread from IssueReturnLink, carrying that same prop.",
   "projects/web/src/components/shared/return-link.tsx :: read ARROW[back.scale] #3":
@@ -156,6 +158,10 @@ const DECLARED: Readonly<Record<string, string>> = {
     "Closed client prop, narrowed: the same literal-written BackScale, minus nav — BackButton returns the tab-strip form before this line, leaving heading and compact, which BOX declares in full.",
   "projects/web/src/components/shared/return-link.tsx :: switch kind #1":
     "Closed router metadata: shell.tsx reads staticData.backControl, which router.tsx authors as one of the four BackControlKind literals; it is not a server value, and every member returns an element.",
+  "projects/web/src/components/shared/return-link.tsx :: switch collection.kind #1":
+    "Closed client producer: a Collection is built only in lib/layout.ts — layoutIn and collectionAt from the router's own route ids, collectionOf from a `from` that parseCardFrom has already narrowed to its three literals; the address never supplies `kind` directly.",
+  "projects/web/src/components/shared/return-link.tsx :: switch collection.kind #2":
+    "Closed client producer: a Collection is built only in lib/layout.ts — layoutIn and collectionAt from the router's own route ids, collectionOf from a `from` that parseCardFrom has already narrowed to its three literals; the address never supplies `kind` directly.",
   "projects/web/src/components/shared/return-link.tsx :: switch view.target.kind #1":
     "Parsed history state: readReturnEntry calls parseReturnView; returnTargetSchema validates the destination discriminatedUnion before view.target.kind reaches CollectionLink.",
   "projects/web/src/components/shared/role-permissions-table.tsx :: read ROLE_RANK[highest] #1":
@@ -174,12 +180,18 @@ const DECLARED: Readonly<Record<string, string>> = {
     "Closed client grouping state: AssigneeSide is locally assigned added/removed from recognized assigned/unassigned events; side and end.last index local sets/arrays.",
   "projects/web/src/components/timeline/spec-version-card.tsx :: read CHANGE_MARK[row.change] #1":
     "Closed display rows: specVersionStatsQuery calls computeVersionStats, which constructs added/modified/removed/renamed literals from payload paths and snapshot comparisons. Before stats arrive, SpecVersionCardBody constructs added/modified/removed fallback rows from safeParsed SpecPushedPayload; neither path copies a wire change discriminator.",
+  "projects/web/src/lib/card-from.ts :: switch current.from #1":
+    "Parsed router search: CardPlace.from is parseCardFrom's result — one of three local literals or undefined, each a case — read off the card route's own match; a hand-typed value parses to undefined.",
+  "projects/web/src/lib/collection-view.ts :: switch collection.kind #1":
+    "Closed client producer: a Collection is built only in lib/layout.ts — layoutIn and collectionAt from the router's own route ids, collectionOf from a `from` that parseCardFrom has already narrowed to its three literals; the address never supplies `kind` directly.",
   "projects/web/src/lib/harness.ts :: read HARNESS_META[agent as HarnessId] #1":
     "Matching own-key conditional: harnessMeta returns Object.hasOwn(HARNESS_META, agent) ? HARNESS_META[agent as HarnessId] : undefined. The casted key refers to the checked agent; unknown or inherited keys take the undefined branch.",
   'projects/web/src/lib/insights-search.ts :: read { "7d": 7, "30d": 30, "90d": 90 }[preset] #1':
     "Parsed URL preset: parseInsightsSearch selects a member of INSIGHTS_PRESETS; insightsPresetRequest handles 24h first, leaving only 7d/30d/90d for this table.",
   'projects/web/src/lib/rehype-decorations.ts :: read ( { paragraph: "p", table: "table", tableRow: "tr", blockquote: "blockquote", image: "img", } as Record<string, string> )[ref.type] #1':
     "Local structural block type from markdown parser; default switch branch compares an element tagName with this inline lookup. Missing map value yields no match, not rendered enum text.",
+  "projects/web/src/lib/layout.ts :: switch tier #1":
+    "Closed client producer: widthOf is called only by transitionTypes with tierOf's result, which returns one of the four Tier literals from a number.",
   "projects/web/src/lib/rehype-decorations.ts :: read CLASS_OF[kind] #1":
     "Closed local span kind: spec-decorations emits ins; spec-view builds annotation kind comment/draft; wrap receives only these literals.",
   "projects/web/src/lib/rehype-decorations.ts :: read TAG_OF[kind] #1":

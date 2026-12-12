@@ -11,7 +11,11 @@ import type { SpecComments, SpecFiles, SpecInfo } from "@todou/shared";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../src/api/queries.ts";
-import { ContentWidthContext, DockContext } from "../src/lib/content-width.tsx";
+import {
+  ContentWidthContext,
+  LayoutContext,
+} from "../src/lib/content-width.tsx";
+import type { Layout } from "../src/lib/layout.ts";
 import { parseSpecSearch } from "../src/lib/spec-search.ts";
 import { SpecViewPage } from "../src/pages/spec-view.tsx";
 import { happyDom, renderIssuePage } from "./issue-page.tsx";
@@ -37,16 +41,38 @@ afterEach(() => {
   happyDom.happyDOM.setViewport({ width: 1024 });
 });
 
-/** The providers the shell puts around `<main>` beside the dock. */
-function inBox(width: number | null, docked = false) {
+/** Where the page stands when it is on its own. */
+const ALONE: Layout = {
+  sidebar: false,
+  collection: null,
+  card: null,
+  tier: "narrow",
+};
+
+/** A card opened from the inbox, beside it (T-936). */
+const BESIDE_INBOX: Layout = {
+  sidebar: true,
+  collection: { kind: "inbox" },
+  card: "beside",
+  tier: "three",
+};
+
+/** The providers the shell puts around `<main>` beside the pane. */
+function inBox(width: number | null, layout: Layout = ALONE) {
   return (page: ReactNode) => (
-    <DockContext.Provider value={docked}>
+    <LayoutContext.Provider value={layout}>
       <ContentWidthContext.Provider value={width}>
         {page}
       </ContentWidthContext.Provider>
-    </DockContext.Provider>
+    </LayoutContext.Provider>
   );
 }
+
+/** The ✕ beside the collection: back to it, named for it, an `X` drawn. */
+const closesToInbox = (link: Element) =>
+  link.getAttribute("aria-label") === "Back to Inbox" &&
+  link.getAttribute("href") === "/" &&
+  link.querySelector("svg.lucide-x") !== null;
 
 const statusSections = () =>
   document.querySelectorAll('[data-sidebar-section="status"]');
@@ -86,11 +112,13 @@ describe("the card page in a box", () => {
     expect(backLinks()).toHaveLength(2);
   });
 
-  it("draws no back control beside the dock", async () => {
-    const view = renderIssuePage(1600, {}, { wrap: inBox(1200, true) });
+  it("closes with a ✕ instead of a back arrow beside the collection (T-936)", async () => {
+    const view = renderIssuePage(1600, {}, { wrap: inBox(1200, BESIDE_INBOX) });
     await view.findByRole("complementary", { name: "Details" });
     expect(view.getByTestId("issue-title-block")).toBeTruthy();
-    expect(backLinks()).toHaveLength(0);
+    // The heading's ✕ and its mirror's in the title bar.
+    expect(backLinks()).toHaveLength(2);
+    expect(backLinks().every(closesToInbox)).toBe(true);
   });
 });
 
@@ -201,10 +229,11 @@ describe("the spec page in a box", () => {
     expect(backLinks()).toHaveLength(1);
   });
 
-  it("draws no back control beside the dock, and keeps the card's ref", async () => {
-    const view = renderSpecPage(inBox(1200, true));
+  it("closes with a ✕ beside the collection, and keeps the card's ref (T-936)", async () => {
+    const view = renderSpecPage(inBox(1200, BESIDE_INBOX));
     await view.findByRole("button", { name: /finish review/i });
-    expect(backLinks()).toHaveLength(0);
+    expect(backLinks()).toHaveLength(1);
+    expect(backLinks().every(closesToInbox)).toBe(true);
     // Merged into the back control elsewhere, the ref stands on its own here.
     await waitFor(() => expect(view.getByText("T-1")).toBeTruthy());
   });
