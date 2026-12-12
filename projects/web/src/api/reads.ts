@@ -3,7 +3,7 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
-import type { InboxPage, IssueListPage } from "@todou/shared";
+import type { InboxItem, InboxPage, IssueListPage } from "@todou/shared";
 import { toast } from "sonner";
 import { api } from "@/api/queries.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
@@ -66,10 +66,18 @@ export function clearAllUnread(page: IssueListPage): IssueListPage {
 }
 
 /**
- * The inbox after a sweep, exported for tests. Mirrors the server's
- * keep-check: being read retires only the unread reason, so a row still
- * waiting on my spec review or carrying open questions stays — it just
- * loses its marker. Rows that had nothing else to say leave.
+ * The inbox once the rows `picked` chooses have been read. Mirrors the
+ * server's keep-check (`inboxKeepCheck`): being read retires only the unread
+ * reason, so a row still waiting on my spec review or carrying open questions
+ * stays — it just loses its marker. Rows that had nothing else to say leave.
+ * A row's `pending_spec_review` arrives already judged, but `open_questions`
+ * is the raw column, so the keep-check's "a closed card's questions wait on
+ * nobody" has to be applied here.
+ *
+ * The one part it cannot mirror is the mute: a muted card is here only
+ * because it named me, and once read the server drops it whatever else waits
+ * on it, but a row never says it is muted. Such a row stays, unmarked, until
+ * the refetch takes it out.
  *
  * `unread_counts` counts all attention rows, including those other reasons,
  * before the per-project limit. Subtract only rows we actually remove:
@@ -77,11 +85,17 @@ export function clearAllUnread(page: IssueListPage): IssueListPage {
  * the authoritative refetch. For a complete project this leaves its exact
  * survivor count; a trimmed project's optimistic count is an upper bound.
  */
-export function clearInboxUnread(page: InboxPage, slug?: string): InboxPage {
+function readInboxRows(
+  page: InboxPage,
+  picked: (item: InboxItem) => boolean,
+): InboxPage {
   const counts = { ...page.unread_counts };
   const items = page.items.flatMap((item) => {
-    if (slug !== undefined && item.project.slug !== slug) return [item];
-    if (!item.pending_spec_review && item.open_questions === 0) {
+    if (!picked(item)) return [item];
+    const waiting =
+      item.pending_spec_review ||
+      (item.status.category !== "closed" && item.open_questions > 0);
+    if (!waiting) {
       const project = item.project.slug;
       const count = counts[project];
       if (count !== undefined) {
@@ -103,13 +117,75 @@ export function clearInboxUnread(page: InboxPage, slug?: string): InboxPage {
   return { ...page, items, unread_counts: counts };
 }
 
+/** The inbox after a sweep of one project or all of them, exported for tests. */
+export function clearInboxUnread(page: InboxPage, slug?: string): InboxPage {
+  return readInboxRows(
+    page,
+    (item) => slug === undefined || item.project.slug === slug,
+  );
+}
+
+/**
+ * The inbox after some of one project's cards are read (T-953), exported for
+ * tests. A row is named by its project and number, never by its id: under
+ * dedicated placement every project database numbers its own ids, and two
+ * projects' rows share them.
+ */
+export function readInboxIssues(
+  page: InboxPage,
+  slug: string,
+  numbers: readonly number[],
+): InboxPage {
+  const read = new Set(numbers);
+  return readInboxRows(
+    page,
+    (item) => item.project.slug === slug && read.has(item.number),
+  );
+}
+
+/**
+ * The optimistic half of reading some of one project's cards: their markers
+ * across every cache under ["issues", slug] — list filter pages and board
+ * columns share that prefix — and their rows in the inbox, whose counts the
+ * navbar shows too. Returns what to put back if the server refuses.
+ *
+ * The inbox's own read in flight is cancelled with the rest: one sent before
+ * the click (a stream event's refetch, say) would otherwise land after it and
+ * bring the row back.
+ */
+async function markReadOptimistically(
+  queryClient: QueryClient,
+  slug: string,
+  numbers: readonly number[],
+) {
+  await queryClient.cancelQueries({ queryKey: ["issues", slug] });
+  await queryClient.cancelQueries({ queryKey: ["inbox"] });
+  const lists = queryClient.getQueriesData<IssueListPage>({
+    queryKey: ["issues", slug],
+  });
+  const inboxes = queryClient.getQueriesData<InboxPage>({
+    queryKey: ["inbox"],
+  });
+  for (const [key, data] of lists) {
+    // The prefix also matches the tab-counts cache (no `items`); leave
+    // anything that isn't a list page untouched.
+    if (!data || !("items" in data)) continue;
+    let page = data;
+    for (const number of numbers) page = clearUnread(page, number);
+    queryClient.setQueryData(key, page);
+  }
+  for (const [key, data] of inboxes) {
+    if (!data) continue;
+    queryClient.setQueryData(key, readInboxIssues(data, slug, numbers));
+  }
+  return [...lists, ...inboxes];
+}
+
 /**
  * Mark a whole project read, or every project when `slug` is omitted
  * (T-100) — one endpoint, two scopes. Patches the same caches the
- * single-issue action does, plus the inbox itself: without it the page
- * would keep rendering rows the sweep just emptied until the refetch
- * lands. Success toasts the scope with an Undo that puts the sweep back
- * (T-814).
+ * single-issue action does, across the whole scope. Success toasts the
+ * scope with an Undo that puts the sweep back (T-814).
  */
 export function useMarkAllReadAction() {
   const queryClient = useQueryClient();
@@ -199,19 +275,13 @@ export function useMarkIssuesReadAction() {
   return useMutation({
     mutationFn: (vars: { slug: string; numbers: readonly number[] }) =>
       api.markIssuesRead(vars.slug, { numbers: [...vars.numbers] }),
-    onMutate: async (vars) => {
-      await queryClient.cancelQueries({ queryKey: ["issues", vars.slug] });
-      const snapshot = queryClient.getQueriesData<IssueListPage>({
-        queryKey: ["issues", vars.slug],
-      });
-      for (const [key, data] of snapshot) {
-        if (!data || !("items" in data)) continue;
-        let page = data;
-        for (const number of vars.numbers) page = clearUnread(page, number);
-        queryClient.setQueryData(key, page);
-      }
-      return { snapshot };
-    },
+    onMutate: async (vars) => ({
+      snapshot: await markReadOptimistically(
+        queryClient,
+        vars.slug,
+        vars.numbers,
+      ),
+    }),
     onError: (error, vars, context) => {
       for (const [key, data] of context?.snapshot ?? []) {
         queryClient.setQueryData(key, data);
@@ -248,27 +318,22 @@ export function clearUnread(
 /**
  * Explicit mark-as-read (T-81), the loud sibling of useMarkIssueRead: the
  * passive on-view path may fail silently, a clicked button may not. Clears
- * the marker optimistically across every cache under ["issues", slug] —
- * list filter pages and board columns share that prefix.
+ * the marker optimistically, and takes the card's row out of the inbox unless
+ * something else still waits there (T-953).
  */
 export function useMarkReadAction() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (vars: ReadTarget) =>
       api.markIssueRead(vars.slug, vars.number, {}),
-    onMutate: async (vars: ReadTarget) => {
-      await queryClient.cancelQueries({ queryKey: ["issues", vars.slug] });
-      const snapshot = queryClient.getQueriesData<IssueListPage>({
-        queryKey: ["issues", vars.slug],
-      });
-      for (const [key, data] of snapshot) {
-        // The prefix also matches the tab-counts cache (no `items`); leave
-        // anything that isn't a list page untouched.
-        if (!data || !("items" in data)) continue;
-        queryClient.setQueryData(key, clearUnread(data, vars.number));
-      }
-      return { snapshot };
-    },
+    onMutate: async (vars: ReadTarget) => ({
+      snapshot: await markReadOptimistically(queryClient, vars.slug, [
+        vars.number,
+      ]),
+    }),
+    // Here rather than in a `mutate()` callback: in the inbox the button that
+    // read the card leaves with its row as soon as onMutate takes the row
+    // out, and TanStack calls those only while the caller is mounted.
     onError: (error, _vars, context) => {
       for (const [key, data] of context?.snapshot ?? []) {
         queryClient.setQueryData(key, data);

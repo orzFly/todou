@@ -1018,3 +1018,102 @@ describe("InboxPage · a tab with nothing in it (T-797)", () => {
     vi.restoreAllMocks();
   });
 });
+
+describe("InboxPage · marking a row read (T-953)", () => {
+  /** The read is held open, and every later inbox read returns this page. */
+  async function setup() {
+    const page = mockInbox({
+      items: [
+        makeItem("a", 3, { unread_comments: 1 }),
+        makeItem("a", 2, { unread_comments: 3, open_questions: 1 }),
+        makeItem("a", 1, { unread_comments: 2 }),
+      ],
+      truncated: false,
+      unread_counts: { a: 3 },
+    });
+    const write = deferred<void>();
+    const mark = vi.spyOn(api, "markIssueRead").mockReturnValue(write.promise);
+    const view = renderInbox();
+    await view.findByText("issue 3");
+    return { view, page, write, mark };
+  }
+
+  const rowOf = (view: ReturnType<typeof renderInbox>, number: number) =>
+    view.getByText(`issue ${number}`).closest("li") as HTMLElement;
+
+  it("takes the row out before the server answers", async () => {
+    const { view, mark } = await setup();
+    fireEvent.click(
+      view.getByRole("button", { name: "1 new comment — mark as read" }),
+    );
+    await waitFor(() => expect(view.queryByText("issue 3")).toBeNull());
+    await waitFor(() => expect(mark).toHaveBeenCalledTimes(1));
+    expect(mark).toHaveBeenCalledWith("a", 3, {});
+    expect(view.getByText("issue 2")).toBeTruthy();
+    expect(view.getByText("issue 1")).toBeTruthy();
+    expect(api.getInbox).toHaveBeenCalledTimes(1);
+    expect(
+      view.client.getQueryData<InboxPageData>(inboxQuery.queryKey)
+        ?.unread_counts,
+    ).toEqual({ a: 2 });
+  });
+
+  it("keeps a row with an open question, without its marker", async () => {
+    const { view, mark } = await setup();
+    fireEvent.click(
+      view.getByRole("button", { name: "3 new comments — mark as read" }),
+    );
+    await waitFor(() => expect(mark).toHaveBeenCalledWith("a", 2, {}));
+    const row = rowOf(view, 2);
+    expect(
+      within(row).queryByRole("button", { name: /mark as read/ }),
+    ).toBeNull();
+    expect(within(row).getByTitle("1 unanswered question(s)")).toBeTruthy();
+  });
+
+  it("puts the row back and says so when the server refuses", async () => {
+    const failure = vi.spyOn(toast, "error");
+    const { view, write } = await setup();
+    fireEvent.click(
+      view.getByRole("button", { name: "1 new comment — mark as read" }),
+    );
+    await waitFor(() => expect(view.queryByText("issue 3")).toBeNull());
+    // The refetch after the failure never answers, so only the rollback can
+    // put the row back.
+    vi.mocked(api.getInbox).mockReturnValue(new Promise(() => {}));
+    await act(async () => write.reject(new Error("boom")));
+    await view.findByText("issue 3");
+    expect(
+      within(rowOf(view, 3)).getByRole("button", {
+        name: "1 new comment — mark as read",
+      }),
+    ).toBeTruthy();
+    expect(failure).toHaveBeenCalledWith("Couldn't mark the issue as read", {
+      description: "boom",
+    });
+  });
+
+  it("keeps the row out when a refetch already on its way lands after the click", async () => {
+    const { view, page } = await setup();
+    const late = deferred<InboxPageData>();
+    vi.mocked(api.getInbox).mockReturnValueOnce(late.promise);
+    await act(async () => {
+      void view.client.invalidateQueries({ queryKey: inboxQuery.queryKey });
+    });
+    await waitFor(() => expect(api.getInbox).toHaveBeenCalledTimes(2));
+    fireEvent.click(
+      view.getByRole("button", { name: "1 new comment — mark as read" }),
+    );
+    await waitFor(() => expect(view.queryByText("issue 3")).toBeNull());
+    await act(async () => {
+      late.resolve(page);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(
+      view.client
+        .getQueryData<InboxPageData>(inboxQuery.queryKey)
+        ?.items.map((item) => item.number),
+    ).toEqual([2, 1]);
+    expect(view.queryByText("issue 3")).toBeNull();
+  });
+});

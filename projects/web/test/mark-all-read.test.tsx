@@ -8,7 +8,11 @@ import type {
 import type { Action } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../src/api/queries.ts";
-import { clearAllUnread, clearInboxUnread } from "../src/api/reads.ts";
+import {
+  clearAllUnread,
+  clearInboxUnread,
+  readInboxIssues,
+} from "../src/api/reads.ts";
 import { MarkAllReadButton } from "../src/components/issue/mark-all-read-button.tsx";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
@@ -82,6 +86,23 @@ const inboxItem = (
   unblocked: false,
   ...overrides,
 });
+
+const closedItem = (
+  slug: string,
+  number: number,
+  overrides: Partial<InboxItem> = {},
+): InboxItem =>
+  inboxItem(slug, number, {
+    status: {
+      id: 2,
+      name: "Done",
+      category: "closed",
+      color: "#22c55e",
+      position: 2,
+      is_default: false,
+    },
+    ...overrides,
+  });
 
 describe("MarkAllReadButton (T-100)", () => {
   it("sweeps one project when given a slug", async () => {
@@ -397,5 +418,87 @@ describe("clearInboxUnread", () => {
     const patched = clearInboxUnread({ ...page(), unread_counts: {} });
     expect(patched.items.map((item) => item.number)).toEqual([2, 3]);
     expect(patched.unread_counts).toEqual({});
+  });
+
+  it("takes out a closed card's row even with questions open (T-953)", () => {
+    const patched = clearInboxUnread({
+      items: [closedItem("greenhouse", 5, { open_questions: 1 })],
+      truncated: false,
+      unread_counts: { greenhouse: 1 },
+    });
+    expect(patched.items).toEqual([]);
+    expect(patched.unread_counts).toEqual({});
+  });
+});
+
+describe("readInboxIssues (T-953)", () => {
+  const page = (): InboxPage => ({
+    items: [
+      inboxItem("greenhouse", 1),
+      inboxItem("greenhouse", 2, { open_questions: 2, mentions_you: true }),
+      inboxItem("greenhouse", 3, { pending_spec_review: true }),
+      closedItem("greenhouse", 4, { open_questions: 1 }),
+      // Same number as greenhouse's first row, in another project.
+      inboxItem("orchard", 1),
+    ],
+    truncated: false,
+    unread_counts: { greenhouse: 4, orchard: 1 },
+  });
+  const cards = (patched: InboxPage) =>
+    patched.items.map((item) => `${item.project.slug}#${item.number}`);
+
+  it("takes out a read row with nothing else waiting", () => {
+    const patched = readInboxIssues(page(), "greenhouse", [1]);
+    expect(cards(patched)).toEqual([
+      "greenhouse#2",
+      "greenhouse#3",
+      "greenhouse#4",
+      "orchard#1",
+    ]);
+    expect(patched.items.at(-1)).toMatchObject({
+      unread: true,
+      unread_comments: 2,
+    });
+    expect(patched.unread_counts).toEqual({ greenhouse: 3, orchard: 1 });
+  });
+
+  it("keeps a row waiting on a question or a spec, its markers cleared", () => {
+    const original = page();
+    const patched = readInboxIssues(
+      {
+        ...original,
+        items: original.items.map((item) =>
+          item.number === 3 ? { ...item, unblocked: true } : item,
+        ),
+      },
+      "greenhouse",
+      [2, 3],
+    );
+    expect(cards(patched)).toEqual(cards(original));
+    const cleared = {
+      unread: false,
+      unread_comments: 0,
+      mentions_you: false,
+      unblocked: false,
+    };
+    expect(patched.items[1]).toMatchObject({ ...cleared, open_questions: 2 });
+    expect(patched.items[2]).toMatchObject({
+      ...cleared,
+      pending_spec_review: true,
+    });
+    expect(patched.unread_counts).toEqual(original.unread_counts);
+  });
+
+  it("takes out a closed card's row even with questions open", () => {
+    const patched = readInboxIssues(page(), "greenhouse", [4]);
+    expect(cards(patched)).not.toContain("greenhouse#4");
+    expect(patched.unread_counts).toEqual({ greenhouse: 3, orchard: 1 });
+  });
+
+  it("leaves the page it was given untouched", () => {
+    const original = page();
+    const snapshot = structuredClone(original);
+    readInboxIssues(original, "greenhouse", [1, 2, 3, 4]);
+    expect(original).toEqual(snapshot);
   });
 });

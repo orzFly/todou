@@ -1,6 +1,8 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type {
+  InboxItem,
+  InboxPage,
   IssueListItem,
   IssueListPage,
   Label,
@@ -278,5 +280,49 @@ describe("BulkActions mark read (T-775)", () => {
     );
     const page = client.getQueryData<IssueListPage>(pageKey);
     expect(page?.items[0]?.unread).toBe(false);
+  });
+
+  it("takes the selection out of the inbox at once (T-953)", async () => {
+    const { client } = mount([
+      item(1, { unread: true, unread_comments: 1 }),
+      item(2, { unread: true, unread_comments: 1, open_questions: 1 }),
+    ]);
+    const inboxRow = (
+      slug: string,
+      number: number,
+      extra: Partial<InboxItem> = {},
+    ): InboxItem => ({
+      ...item(number, { unread: true, unread_comments: 1 }),
+      project: { id: slug.length, slug, name: slug },
+      last_activity_at: "2026-08-12T00:00:00Z",
+      pending_spec_review: false,
+      mentions_you: false,
+      ...extra,
+    });
+    client.setQueryData<InboxPage>(["inbox"], {
+      items: [
+        inboxRow("alpha", 1),
+        inboxRow("alpha", 2, { open_questions: 1 }),
+        inboxRow("beta", 1),
+      ],
+      truncated: false,
+      unread_counts: { alpha: 2, beta: 1 },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Mark read" }));
+    await waitFor(() =>
+      expect(
+        client
+          .getQueryData<InboxPage>(["inbox"])
+          ?.items.map((row) => `${row.project.slug}#${row.number}`),
+      ).toEqual(["alpha#2", "beta#1"]),
+    );
+    const inbox = client.getQueryData<InboxPage>(["inbox"]);
+    expect(inbox?.items[0]).toMatchObject({
+      unread: false,
+      unread_comments: 0,
+      open_questions: 1,
+    });
+    expect(inbox?.items[1]).toMatchObject({ unread: true, unread_comments: 1 });
+    expect(inbox?.unread_counts).toEqual({ alpha: 1, beta: 1 });
   });
 });
