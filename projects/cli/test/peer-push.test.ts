@@ -244,7 +244,7 @@ describe("openPeerPush wire format (T-252)", () => {
         "entry one\nsince: c0\ncursor: c1\n</cross-session-message>",
     );
 
-    push.close();
+    await push.close();
     await peer.close();
   });
 
@@ -283,7 +283,7 @@ describe.each(["omp", "pi"] as const)(
       // property of the envelope.
       expect(frame.from).toMatch(/^uds:\/.*\.sock$/);
 
-      push.close();
+      await push.close();
       await peer.close();
     });
 
@@ -311,7 +311,7 @@ describe.each(["omp", "pi"] as const)(
 
       expect(asked).toBe(0);
 
-      push.close();
+      await push.close();
       await peer.close();
     });
   },
@@ -350,7 +350,7 @@ describe("openPeerPush auth line (T-255)", () => {
       { type: "auth", token: "abc" },
     ]);
 
-    push.close();
+    await push.close();
     await peer.close();
   });
 
@@ -377,7 +377,7 @@ describe("openPeerPush auth line (T-255)", () => {
         "entry one\nsince: c0\ncursor: c1\n</cross-session-message>",
     );
 
-    push.close();
+    await push.close();
     await peer.close();
   });
 
@@ -412,7 +412,7 @@ describe("openPeerPush auth line (T-255)", () => {
     expect(notes).toHaveLength(1);
     expect(notes[0]).toContain("native Windows");
 
-    push.close();
+    await push.close();
     await peer.close();
   });
 
@@ -431,7 +431,7 @@ describe("openPeerPush auth line (T-255)", () => {
 
     expect(notes).toEqual([]);
 
-    push.close();
+    await push.close();
     await peer.close();
   });
 
@@ -461,7 +461,7 @@ describe("openPeerPush auth line (T-255)", () => {
       secret,
     );
 
-    push.close();
+    await push.close();
   });
 });
 
@@ -495,7 +495,7 @@ describe("openPeerPush payload limit (T-255)", () => {
     expect(content).toContain("since: c0");
     expect(content.split("\n").at(-2)).toBe("cursor: c1");
 
-    push.close();
+    await push.close();
     await peer.close();
   });
 
@@ -514,7 +514,7 @@ describe("openPeerPush payload limit (T-255)", () => {
       "batch of 1 entry was too large to push",
     );
 
-    push.close();
+    await push.close();
     await peer.close();
   });
 });
@@ -545,7 +545,7 @@ describe("openPeerPush attested mode (T-292)", () => {
       'from-mode="prompting"',
     );
 
-    push.close();
+    await push.close();
     await peer.close();
   });
 
@@ -569,7 +569,7 @@ describe("openPeerPush attested mode (T-292)", () => {
 
     expect(asked).toBe(1);
 
-    push.close();
+    await push.close();
     await peer.close();
   });
 });
@@ -601,7 +601,7 @@ describe("openPeerPush receipts (T-252)", () => {
         cursor: "c1",
       });
 
-      push.close();
+      await push.close();
       await peer.close();
     });
   }
@@ -627,7 +627,7 @@ describe("openPeerPush receipts (T-252)", () => {
 
     expect(push.rejected).toBeNull();
 
-    push.close();
+    await push.close();
     await peer.close();
   });
 
@@ -655,7 +655,7 @@ describe("openPeerPush receipts (T-252)", () => {
     });
     expect(push.rejected).toBeNull();
 
-    push.close();
+    await push.close();
     await peer.close();
   });
 });
@@ -680,7 +680,7 @@ describe("openPeerPush receipt correlation (T-255)", () => {
 
     expect(push.rejected?.status).toBe("refused");
 
-    push.close();
+    await push.close();
     await peer.close();
   });
 
@@ -708,7 +708,7 @@ describe("openPeerPush receipt correlation (T-255)", () => {
 
     expect(push.rejected).toEqual({ status: "dropped", reason: "queue full" });
 
-    push.close();
+    await push.close();
     await peer.close();
   });
 
@@ -730,7 +730,7 @@ describe("openPeerPush receipt correlation (T-255)", () => {
     expect(push.rejected?.status).toBe("unreachable");
     expect(push.rejected?.reason).toContain("sandbox.network.allowUnixSockets");
 
-    push.close();
+    await push.close();
     await peer.close();
   });
 });
@@ -775,7 +775,7 @@ describe("openPeerPush replies to a no-reply address (T-258)", () => {
     expect(replier.frames).toHaveLength(1);
     expect(push.replies()).toEqual({ discarded: 1, unbounced: 0 });
 
-    push.close();
+    await push.close();
     await replier.close();
     await peer.close();
   });
@@ -798,7 +798,7 @@ describe("openPeerPush replies to a no-reply address (T-258)", () => {
     expect(outside.frames).toEqual([]);
     expect(push.replies()).toEqual({ discarded: 2, unbounced: 0 });
 
-    push.close();
+    await push.close();
     await inside.close();
     await outside.close();
     await peer.close();
@@ -821,7 +821,7 @@ describe("openPeerPush replies to a no-reply address (T-258)", () => {
     expect(replier.frames).toHaveLength(1);
     expect(push.replies()).toEqual({ discarded: 1, unbounced: 0 });
 
-    push.close();
+    await push.close();
     await replier.close();
     await peer.close();
   });
@@ -855,7 +855,7 @@ describe("openPeerPush replies to a no-reply address (T-258)", () => {
     expect(push.replies()).toEqual({ discarded: 1, unbounced: 1 });
     expect(replier.frames).toEqual([]);
 
-    push.close();
+    await push.close();
     await replier.close();
     await peer.close();
   });
@@ -897,7 +897,7 @@ describe("openPeerPush retries and the cursor chain (T-252)", () => {
     expect(content).toContain("since: c0\ncursor: c3\n");
     expect(push.unconfirmed().items).toEqual(["one", "two", "three"]);
 
-    push.close();
+    await push.close();
     await peer.close();
   });
 
@@ -925,7 +925,7 @@ describe("openPeerPush retries and the cursor chain (T-252)", () => {
       cursor: "c3",
     });
 
-    push.close();
+    await push.close();
     await peer.close();
   });
 
@@ -945,7 +945,7 @@ describe("openPeerPush retries and the cursor chain (T-252)", () => {
     expect(push.rejected?.status).toBe("unreachable");
     expect(push.unconfirmed().items).toEqual(["one"]);
 
-    push.close();
+    await push.close();
   });
 
   it("keeps each push's range abutting the last one's", async () => {
@@ -982,7 +982,7 @@ describe("openPeerPush retries and the cursor chain (T-252)", () => {
       if (i > 0) expect(range.since).toBe(ranges[i - 1]?.cursor);
     }
 
-    push.close();
+    await push.close();
     await peer.close();
   });
 
@@ -1001,7 +1001,7 @@ describe("openPeerPush retries and the cursor chain (T-252)", () => {
     expect(content).not.toContain("since:");
     expect(content).toContain("cursor: c1");
 
-    push.close();
+    await push.close();
     await peer.close();
   });
 });
@@ -1086,7 +1086,7 @@ describe("openPeerPush stale socket sweep (T-319)", () => {
       );
       expect(existsSync(peer.target)).toBe(true);
 
-      push.close();
+      await push.close();
       await peer.close();
     } finally {
       live.kill("SIGKILL");
@@ -1145,7 +1145,7 @@ describe("openPeerPush stale socket sweep (T-319)", () => {
     await peer.received(1);
     expect(peer.frames[0]?.message.content).toContain("entry one");
 
-    push.close();
+    await push.close();
     await peer.close();
   });
 });
@@ -1213,11 +1213,11 @@ describe("openPeerPush signal and exit cleanup (T-319)", () => {
       clock: virtualClock(),
       raise: () => {},
     });
-    push.close();
+    await push.close();
 
     expect(leftover(before)).toBe(0);
     // Idempotent, which is what the two exit paths rely on.
-    push.close();
+    await push.close();
     expect(leftover(before)).toBe(0);
     await peer.close();
   });
@@ -1238,7 +1238,7 @@ describe("openPeerPush signal and exit cleanup (T-319)", () => {
     // A named pipe leaves no filesystem node, so there is nothing to sweep
     // and nothing for a handler to remove.
     expect(leftover(before)).toBe(0);
-    push.close();
+    await push.close();
     await peer.close();
   });
 });
