@@ -91,7 +91,44 @@ mkdir -p "$HOME_DIR" "$PROJECT" "$RUNTIME/todou-omp" "$EMPTY_RUNTIME" "$EMPTY_AG
 # `zsh-newuser-install` — a full-screen wizard that waits for a keypress. It
 # takes over the pty the moment anything runs a shell, and blocks it.
 : > "$HOME_DIR/.zshrc"
-trap 'rm -rf "$WORK" "$RUNTIME"' EXIT
+
+# Whatever omp leaves running under the scratch HOME is stopped before the tree
+# is deleted, so nothing is still writing into it as it goes, and a failed
+# run's kept tree stops changing under whoever reads it. omp runs one daemon
+# per HOME, started detached, and it leaves only when its units let it: check
+# 3 types into the composer, whose word completion holds the daemon for 15
+# minutes after the last session lets go (T-961). It is no child of this
+# script and omp has no command that stops it, so it is found by environment:
+# every process started here is given this HOME, and nothing else has it.
+leftovers() {
+  local environ pid
+  # Whole entries only: `…/smoke-omp-12/home` is not `…/smoke-omp-123/home`.
+  for environ in $(grep -lzxF "HOME=$HOME_DIR" /proc/[0-9]*/environ 2>/dev/null); do
+    pid=${environ#/proc/}
+    printf '%s ' "${pid%/environ}"
+  done
+}
+stop_leftovers() {
+  # A string rather than an array: the bash 3.2 macOS ships has no `mapfile`,
+  # and the trap would complain about it on every run there.
+  local pids
+  pids=$(leftovers)
+  [ -n "$pids" ] || return 0
+  kill -TERM $pids 2>/dev/null
+  for _ in $(seq 1 50); do
+    sleep 0.1
+    pids=$(leftovers)
+    [ -n "$pids" ] || return 0
+  done
+  # The list read last, not the one SIGTERM went to: a pid that has exited
+  # since may already belong to something else.
+  kill -KILL $pids 2>/dev/null
+  sleep 0.5
+  pids=$(leftovers)
+  [ -z "$pids" ] ||
+    echo "still running under the scratch home after SIGKILL: $pids" >&2
+}
+trap 'stop_leftovers; rm -rf "$WORK" "$RUNTIME"' EXIT
 
 FAILURES=0
 SKIPS=0
@@ -711,7 +748,7 @@ if [ "$FAILURES" -gt 0 ]; then
   # The logs and probe output are worth keeping; the sockets under the runtime
   # directory are not, and leaving them behind would grow one stale directory
   # per failed run in a place nothing cleans.
-  trap 'rm -rf "$RUNTIME"' EXIT
+  trap 'stop_leftovers; rm -rf "$RUNTIME"' EXIT
   exit 1
 fi
 [ "$SKIPS" -gt 0 ] && echo "$SKIPS check(s) skipped"
