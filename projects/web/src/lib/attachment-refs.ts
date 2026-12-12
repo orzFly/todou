@@ -57,6 +57,10 @@ export function isAudioOrVideo(contentType: string): boolean {
   return isMedia(baseType(contentType));
 }
 
+export function isPdfType(contentType: string): boolean {
+  return baseType(contentType) === "application/pdf";
+}
+
 /**
  * Whether /view would render this in a top-level tab, deciding where an
  * anchor points — a separate question from what an in-app click opens in the

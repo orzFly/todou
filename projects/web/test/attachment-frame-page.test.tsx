@@ -649,3 +649,58 @@ describe("audio and video on the shell page (T-949)", () => {
     expect(replace).not.toHaveBeenCalled();
   });
 });
+
+describe("PDF on the shell page (T-950)", () => {
+  it.each([
+    [70, "doc.pdf", "application/pdf"],
+    [71, "Doc.PDF", "Application/PDF; name=Doc.PDF"],
+  ])(
+    "frames #%s, %s, under the bar with no sandbox",
+    async (id, name, type) => {
+      open("website", id, {
+        [`/projects/website/attachments/${id}`]: media(id, name, type),
+      });
+      await screen.findByText(SENTENCE);
+      await waitFor(() => expect(frame()).not.toBeNull());
+      const iframe = frame();
+      expect(iframe?.getAttribute("src")).toBe(
+        `/api/projects/website/attachments/${id}/view/${name}`,
+      );
+      expect(iframe?.hasAttribute("sandbox")).toBe(false);
+      expect(iframe?.hasAttribute("allow")).toBe(false);
+      expect(iframe?.hasAttribute("allowfullscreen")).toBe(false);
+      expect(replace).not.toHaveBeenCalled();
+    },
+  );
+
+  it("frames it with no sandbox on a deployment with a user content site too", async () => {
+    open("website", 72, {
+      "/projects/website/attachments/72": media(
+        72,
+        "doc.pdf",
+        "application/pdf",
+      ),
+      "/version": WITH_SITE,
+    });
+    await screen.findByText(SENTENCE);
+    await waitFor(() => expect(frame()).not.toBeNull());
+    expect(frame()?.getAttribute("src")).toBe(
+      "/api/projects/website/attachments/72/view/doc.pdf",
+    );
+    expect(frame()?.hasAttribute("sandbox")).toBe(false);
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("keeps the sandbox on a .pdf whose stored type is generic", async () => {
+    open("website", 73, {
+      "/projects/website/attachments/73": media(
+        73,
+        "doc.pdf",
+        "application/octet-stream",
+      ),
+    });
+    await screen.findByText(SENTENCE);
+    await waitFor(() => expect(frame()).not.toBeNull());
+    expect(frame()?.getAttribute("sandbox")).toBe("allow-scripts");
+  });
+});

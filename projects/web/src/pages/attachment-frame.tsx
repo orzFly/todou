@@ -20,6 +20,7 @@ import { PagePending } from "@/components/page-skeleton.tsx";
 import { IssueTitle } from "@/components/shared/issue-title.tsx";
 import {
   isAudioOrVideo,
+  isPdfType,
   parseAttachmentHref,
   variantHref,
 } from "@/lib/attachment-refs.ts";
@@ -36,6 +37,11 @@ import { namesAttachment } from "@/lib/viewer-history.ts";
  * The frame is the embedding every todou page uses for these files, its
  * sandbox from `frameSandbox`: it can never navigate this page or open
  * windows, and without `allowfullscreen` it cannot cover the bar either.
+ *
+ * A PDF's frame has no `sandbox` attribute at all, as the viewer's has none
+ * (T-950): under either sandbox `frameSandbox` gives, Chromium shows an
+ * error page in place of its PDF viewer. What the frame then holds is that
+ * viewer's own document, which cannot reach this page.
  *
  * Audio and video are not framed but sent on to their `/view` (T-949). A tab
  * plays them in the browser's own media document, which can pass for nothing,
@@ -300,10 +306,14 @@ function FramedFile({
         {!version.isPending && (
           <iframe
             src={src}
-            sandbox={frameSandbox(
-              src,
-              version.data?.usercontent_origin !== undefined,
-            )}
+            sandbox={
+              isPdfType(attachment.content_type)
+                ? undefined
+                : frameSandbox(
+                    src,
+                    version.data?.usercontent_origin !== undefined,
+                  )
+            }
             title={attachment.filename}
             className="block min-h-0 w-full flex-1 border-0 bg-white"
           />
