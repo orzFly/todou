@@ -44,6 +44,7 @@ import { randomUUID } from "node:crypto";
 import {
   appendFileSync,
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -54,6 +55,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { killMarked } from "./lib/marked-processes.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const serverEntry = join(root, "projects/server/src/index.ts");
@@ -95,10 +97,13 @@ const say = (line) => {
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** Given to every omp, so that what omp leaves running can be found. */
+const runId = randomUUID();
 function cleanup() {
   for (const child of children) {
     if (child.exitCode === null) child.kill("SIGKILL");
   }
+  killMarked(`TODOU_SMOKE_RUN_ID=${runId}`);
   // The server's database can still be flushing when this runs; retry.
   const gone = { recursive: true, force: true, maxRetries: 5 };
   rmSync(short, gone);
@@ -391,7 +396,6 @@ function home(name, { extension }) {
       defaultProvider: "smoke",
       defaultModel: "local",
       defaultThinkingLevel: "off",
-      setupVersion: 2,
       startup: {
         quiet: true,
         showSplash: false,
@@ -399,6 +403,9 @@ function home(name, { extension }) {
         changelogMode: "hidden",
       },
       sessionNaming: { enabled: false },
+      // Asked after every turn, it carries the agent's tool list, so the
+      // stub would hand it the next scripted reply.
+      composer: { predictions: false },
     }),
   );
   const runtime = join(short, name);
@@ -417,6 +424,10 @@ function home(name, { extension }) {
     PI_OFFLINE: "1",
     PI_SKIP_VERSION_CHECK: "1",
     PI_NO_TITLE: "1",
+    // Not setupVersion in config.yml: each wizard scene omp adds raises the
+    // version that suppresses it (v18.22 added one at 3), and an open wizard
+    // keeps the first turn from ever starting.
+    OMP_SKIP_SETUP: "1",
     TERM: "xterm-256color",
     SHELL: "/bin/sh",
   };
@@ -429,6 +440,7 @@ function home(name, { extension }) {
       delete env[key];
     }
   }
+  env.TODOU_SMOKE_RUN_ID = runId;
   if (extension) {
     log(
       execFileSync(todou, ["integration", "install", "omp"], {
@@ -478,7 +490,16 @@ async function session(name, where, modelId = "local") {
     agentRequests.filter((body) => body.model === modelId).length;
   await until(
     `${name}: the scripted turn to run out`,
-    () => requests() > steps && queue.length === 0,
+    () => {
+      // The wizard's key-hint footer, or what it prints once answered.
+      if (
+        existsSync(terminal) &&
+        /exit setup|Setup saved/.test(readFileSync(terminal, "utf8"))
+      ) {
+        throw new Error(`omp opened its setup wizard; see ${terminal}`);
+      }
+      return requests() > steps && queue.length === 0;
+    },
     60_000,
   );
   await sleep(3000);

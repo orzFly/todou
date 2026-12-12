@@ -43,6 +43,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
+import { killMarked } from "./lib/marked-processes.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const fixture = join(root, "scripts/fixtures/native-lifecycle");
@@ -241,12 +242,11 @@ async function waitForPrompt(host) {
       const error = rows.find((event) => event.kind === "probe-error");
       if (error) throw new Error(`Readiness probe failed: ${error.error}`);
       if (rows.some((event) => event.kind === "probe-done")) return true;
-      const terminal = readFileSync(host.terminal, "utf8");
-      if (
-        /Setup.*Step\\s*1|Welcome to setup|press enter to skip/i.test(terminal)
-      ) {
+      // The wizard's key-hint footer, or what it prints once a keystroke has
+      // answered it for us.
+      if (/exit setup|Setup saved/.test(readFileSync(host.terminal, "utf8"))) {
         throw new Error(
-          `Unexpected onboarding overlay in ${host.terminal}; isolated setupVersion was not honored`,
+          `Unexpected onboarding overlay in ${host.terminal}; OMP_SKIP_SETUP was not honored`,
         );
       }
       if (
@@ -452,17 +452,18 @@ async function launch(name) {
       defaultModel: "local",
       defaultThinkingLevel: "off",
       quietStartup: true,
-      // omp v18.2.5 CURRENT_SETUP_VERSION=2; without this the wizard opens
-      // after session_start and consumes probe text as provider search input.
       ...(name === "omp"
         ? {
-            setupVersion: 2,
             startup: {
               quiet: true,
               showSplash: false,
               checkUpdate: false,
               changelogMode: "hidden",
             },
+            // omp >=18.13 has the model shorten every skill description over
+            // 100 characters, and the project dir, being under .tmp/, sees
+            // this repository's .claude/skills.
+            skills: { enabled: false },
           }
         : {}),
       sessionNaming: { enabled: false },
@@ -481,6 +482,10 @@ async function launch(name) {
     PI_OFFLINE: "1",
     PI_SKIP_VERSION_CHECK: "1",
     PI_NO_TITLE: "1",
+    // Not setupVersion in config.yml: each wizard scene omp adds raises the
+    // version that suppresses it (v18.22 added one at 3), and an open wizard
+    // swallows the probe keystrokes.
+    OMP_SKIP_SETUP: "1",
     TERM: "xterm-256color",
     SHELL: "/bin/sh",
     TODOU_BIN: join(dir, "watch-child.mjs"),
@@ -522,6 +527,11 @@ async function launch(name) {
   );
   host.child.on("error", (error) => {
     host.exited = { code: String(error) };
+  });
+  // The driver exits with the host, so after /quit cleanup's stop line lands
+  // on a closed pipe; a driver gone mid-run surfaces as host.exited instead.
+  host.child.stdin.on("error", (error) => {
+    if (error.code !== "EPIPE") throw error;
   });
   host.child.on("exit", (code, signal) => {
     host.exited ??= { code, signal };
@@ -898,19 +908,12 @@ async function cleanup() {
         host.child.kill("SIGKILL");
       }
     }
-    // Fixture PID records are owned by this run, never discovered by process
-    // name. Signal only a PID still bearing the unique run marker in /proc.
-    for (const child of records(host.children).filter(
-      (e) => e.kind === "child-start",
-    )) {
-      try {
-        const env = readFileSync(`/proc/${child.pid}/environ`, "utf8");
-        if (env.split("\0").includes(`TODOU_SMOKE_RUN_ID=${host.runId}`))
-          process.kill(child.pid, "SIGKILL");
-      } catch (error) {
-        if (!["ENOENT", "ESRCH"].includes(error.code))
-          report.cleanupError = String(error);
-      }
+    // Owned by this run, never discovered by process name: the watch
+    // children, and omp's worker daemon, which escapes the group kill below.
+    try {
+      killMarked(`TODOU_SMOKE_RUN_ID=${host.runId}`);
+    } catch (error) {
+      report.cleanupError = String(error);
     }
     if (host.pid && pidState(host.pid) === "alive") {
       try {
