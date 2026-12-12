@@ -168,6 +168,12 @@ The web client is built from `@orz/ui`: its components, hooks, theme store and s
   cards read `UI-<n>`), linked from the todou card with blocked-by. Do not draw a local copy in the
   meantime.
 
+  Whoever works an orzui card cannot read this project's attachments: a link to a todou
+  attachment answers them with 404. Attach every file the card cites — screenshots, mockups,
+  scripts, logs — to the orzui card itself (`todou attach <n> -p orzui <files>`) and link those
+  copies, in the body and in every later comment. A file that already sits on a todou card is
+  downloaded and attached again; the todou link is never the only copy.
+
 ## Navigation is links
 
 Anything whose job is to take the user somewhere else must be a real link — `<a href>`, or the
