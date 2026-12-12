@@ -114,11 +114,14 @@ function rows(scope) {
     const box = row.querySelector('[role="checkbox"]');
     // By its href: on a card the first link is a badge in the cluster
     // whenever there is one, floated ahead of the title link (T-954). An
-    // attachment's row has no such link, and its first one is its name.
+    // attachment's row has no such link, and its first one is its name. A
+    // list's or a board's row names the collection it opens the card from
+    // (T-936), and a badge's link carries a hash.
     const links = [...row.querySelectorAll("a[href]")];
     const title =
-      links.find((a) => /\/issues\/\d+$/.test(a.getAttribute("href") ?? "")) ??
-      links[0];
+      links.find((a) =>
+        /\/issues\/\d+(\?from=\w+)?$/.test(a.getAttribute("href") ?? ""),
+      ) ?? links[0];
     const ref = [...row.querySelectorAll(".font-mono")].find(
       (el) => !el.closest("a"),
     );
