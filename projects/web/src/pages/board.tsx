@@ -428,20 +428,21 @@ export function BoardPage({
   );
   // `Board` drops a column's cards from the selection when its own button
   // folds it; a fold made in another tab reaches this one only as storage.
+  // Set only when something goes: an update that keeps the same ticks still
+  // re-renders the page, and with it the board, after every move (T-959).
   useEffect(() => {
-    if (foldedIds.length === 0) return;
+    if (foldedIds.length === 0 || picked.length === 0) return;
     const hidden = new Set(foldedIds.map(Number));
-    setPicked((now) => {
-      const kept = now.filter(
-        (issueNumber) => !hidden.has(rows.statusOf.get(issueNumber) ?? -1),
-      );
-      return kept.length === now.length ? now : kept;
-    });
-  }, [foldedIds, rows.statusOf]);
-  const move = useBoardMove();
-  const bulkMove = useUndoableBulkStatus(slug);
+    const kept = picked.filter(
+      (issueNumber) => !hidden.has(rows.statusOf.get(issueNumber) ?? -1),
+    );
+    if (kept.length < picked.length) setPicked(kept);
+  }, [foldedIds, rows.statusOf, picked]);
+  const moves = useRef<BoardMoves | null>(null);
 
   function onMove({ ids, to }: BoardMove) {
+    const held = moves.current;
+    if (held === null) return;
     const toStatus = statuses.data.find((s) => String(s.id) === to.column);
     if (!toStatus) return;
     const numbers = ids.map(Number);
@@ -453,7 +454,7 @@ export function BoardPage({
       );
       if (moving.length === 0) return;
       // The same move as Set status, so it says so and offers it back.
-      bulkMove(
+      held.bulkMove(
         moving.map((issueNumber) => ({
           number: issueNumber,
           fromStatusId: rows.statusOf.get(issueNumber),
@@ -467,7 +468,7 @@ export function BoardPage({
     if (issueNumber === undefined) return;
     const fromStatusId = rows.statusOf.get(issueNumber);
     if (fromStatusId === undefined || fromStatusId === toStatus.id) return;
-    move.mutate({ slug, issueNumber, fromStatusId, toStatus });
+    held.move({ slug, issueNumber, fromStatusId, toStatus });
   }
 
   return (
@@ -515,6 +516,7 @@ export function BoardPage({
             </Toolbar>
           )}
         </div>
+        <BoardMoveMutations slug={slug} moves={moves} />
         {/* 240px is the floor a cramped window degrades against: the page
           scrolls instead of the columns being crushed to nothing. */}
         <Board
@@ -546,6 +548,33 @@ export function BoardPage({
       </div>
     </OpenNumberContext.Provider>
   );
+}
+
+type BoardMoves = {
+  move: ReturnType<typeof useBoardMove>["mutate"];
+  bulkMove: ReturnType<typeof useUndoableBulkStatus>;
+};
+
+/**
+ * Holds the board's two moves for the page (T-959). A mutation re-renders
+ * whatever holds it at every state it passes through, and the page holding
+ * them re-rendered with the board a frame into a drop: it read columns the
+ * move had already written, and drew the move a task before the columns had
+ * the cards to draw. Here those states re-render nothing.
+ */
+function BoardMoveMutations({
+  slug,
+  moves,
+}: {
+  slug: string;
+  moves: RefObject<BoardMoves | null>;
+}) {
+  const { mutate: move } = useBoardMove();
+  const bulkMove = useUndoableBulkStatus(slug);
+  useEffect(() => {
+    moves.current = { move, bulkMove };
+  }, [moves, move, bulkMove]);
+  return null;
 }
 
 /**
