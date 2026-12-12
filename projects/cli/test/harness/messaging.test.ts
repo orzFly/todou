@@ -371,6 +371,33 @@ describe("harnessMessaging reads the extension's tools (T-357)", () => {
   });
 });
 
+/**
+ * A named bash service under omp's daemon broker, as each generation runs it.
+ * Measured on omp v19.1.1 (T-944): the broker was renamed, and the service's
+ * shell is a worker of its own; the environment it gets is unchanged.
+ */
+const BROKERED_SERVICES: {
+  omp: string;
+  brokerArgv: string[];
+  serviceArgv: string[];
+}[] = [
+  {
+    omp: "18.12.6",
+    brokerArgv: ["/opt/omp/bin/omp", "__omp_worker_daemon_broker"],
+    serviceArgv: ["sh"],
+  },
+  {
+    omp: "19.1.1",
+    brokerArgv: ["/opt/omp/bin/omp", "__omp_worker_daemon"],
+    serviceArgv: [
+      "/opt/omp/bin/omp",
+      "__omp_worker_shell_process",
+      "--source",
+      "/tmp/omp-shell-seed.sh",
+    ],
+  },
+];
+
 describe("native messaging ownership", () => {
   function environment(peer: "omp" | "pi", pid = process.pid) {
     const runtime = scratchDir("todou-native-owner-");
@@ -684,30 +711,33 @@ describe("native messaging ownership", () => {
     expect((await nativeWatchOwner(bare, io))?.path).toBe(path);
   });
 
-  it("reads a bash service under omp's daemon broker as omp, not Claude Code", async () => {
-    // Measured on omp v18.12.6 (T-564): the service gets both markers back,
-    // and the broker between it and omp carries neither.
-    const { env, record } = environment("omp");
-    const service = { ...env, CLAUDECODE: "1" };
-    const io = procTree([
-      { pid: 424239, ppid: 424240, env: service, argv: ["sh"] },
-      {
-        pid: 424240,
-        ppid: process.pid,
-        env: { XDG_RUNTIME_DIR: env.XDG_RUNTIME_DIR },
-        argv: ["/opt/omp/bin/omp", "__omp_worker_daemon_broker"],
-      },
-      { pid: process.pid, ppid: 1, argv: ["/opt/omp/bin/omp"] },
-    ]);
-    expect(await detectHarnessId(service, io)).toBe("omp");
-    expect(await harnessMessaging(service, io)).toEqual({
-      peer: "omp",
-      socket: record.socket,
-      token: record.token,
-      tools: record.tools,
-    });
-    expect((await nativeWatchOwner(service, io))?.pid).toBe(process.pid);
-  });
+  it.each(BROKERED_SERVICES)(
+    "reads a bash service under omp's daemon broker as omp, not Claude Code (omp $omp)",
+    async ({ brokerArgv, serviceArgv }) => {
+      // Measured on omp v18.12.6 (T-564): the service gets both markers back,
+      // and the broker between it and omp carries neither.
+      const { env, record } = environment("omp");
+      const service = { ...env, CLAUDECODE: "1" };
+      const io = procTree([
+        { pid: 424239, ppid: 424240, env: service, argv: serviceArgv },
+        {
+          pid: 424240,
+          ppid: process.pid,
+          env: { XDG_RUNTIME_DIR: env.XDG_RUNTIME_DIR },
+          argv: brokerArgv,
+        },
+        { pid: process.pid, ppid: 1, argv: ["/opt/omp/bin/omp"] },
+      ]);
+      expect(await detectHarnessId(service, io)).toBe("omp");
+      expect(await harnessMessaging(service, io)).toEqual({
+        peer: "omp",
+        socket: record.socket,
+        token: record.token,
+        tools: record.tools,
+      });
+      expect((await nativeWatchOwner(service, io))?.pid).toBe(process.pid);
+    },
+  );
 
   it("does not borrow an outer omp manifest through an unmarked clean inner host", async () => {
     const { env: inherited } = environment("omp");
@@ -765,134 +795,142 @@ describe("native messaging ownership", () => {
  * Two omp sessions on one project, measured on omp v18.12.6 (T-566): A asked
  * for the project's first named service, so the broker that runs every
  * service is A's child, and B's service sits under A in the process tree
- * while its environment is B's.
+ * while its environment is B's. v19.1.1 is the same arrangement under the
+ * new names (T-944).
  */
-describe("a bash service another session's broker runs", () => {
-  const A = process.ppid;
-  const B = process.pid;
-  const BROKER = 424240;
-  const SERVICE = 424239;
+describe.each(BROKERED_SERVICES)(
+  "a bash service another session's broker runs (omp $omp)",
+  ({ brokerArgv, serviceArgv }) => {
+    const A = process.ppid;
+    const B = process.pid;
+    const BROKER = 424240;
+    const SERVICE = 424239;
 
-  type Published = {
-    session_id: string;
-    socket: string;
-    token: string;
-    path: string;
-  };
+    type Published = {
+      session_id: string;
+      socket: string;
+      token: string;
+      path: string;
+    };
 
-  function twin() {
-    const runtime = scratchDir("todou-omp-twin-");
-    const dir = join(runtime, "todou-omp");
-    mkdirSync(dir, { recursive: true });
-    const publish = (name: string, pid: number): Published => {
-      const record = {
-        v: 1,
-        pid,
-        agent: "omp",
-        session_id: `session-${name}`,
-        socket: `/run/todou/${name}.sock`,
-        token: `token-${name}`,
-        tools: ["todou_watch"],
+    function twin() {
+      const runtime = scratchDir("todou-omp-twin-");
+      const dir = join(runtime, "todou-omp");
+      mkdirSync(dir, { recursive: true });
+      const publish = (name: string, pid: number): Published => {
+        const record = {
+          v: 1,
+          pid,
+          agent: "omp",
+          session_id: `session-${name}`,
+          socket: `/run/todou/${name}.sock`,
+          token: `token-${name}`,
+          tools: ["todou_watch"],
+        };
+        const path = join(dir, `${pid}.json`);
+        writeFileSync(path, JSON.stringify(record));
+        return { ...record, path };
       };
-      const path = join(dir, `${pid}.json`);
-      writeFileSync(path, JSON.stringify(record));
-      return { ...record, path };
-    };
-    const a = publish("a", A);
-    const b = publish("b", B);
-    const service: Record<string, string> = {
-      XDG_RUNTIME_DIR: runtime,
-      OMPCODE: "1",
-      CLAUDECODE: "1",
-      PI_SESSION_ID: b.session_id,
-      TODOU_OMP_STATE: b.path,
-      TODOU_MESSAGING_SOCKET: b.socket,
-      TODOU_MESSAGING_TOKEN: b.token,
-    };
-    const tree = (env: Record<string, string>, brokered = true) =>
-      procTree([
-        { pid: SERVICE, ppid: brokered ? BROKER : A, env, argv: ["sh"] },
-        ...(brokered
-          ? [
-              {
-                pid: BROKER,
-                ppid: A,
-                env: { XDG_RUNTIME_DIR: runtime, TODOU_OMP_STATE: a.path },
-                argv: ["/opt/omp/bin/omp", "__omp_worker_daemon_broker"],
-              },
-            ]
-          : []),
-        { pid: A, ppid: 1, argv: ["/opt/omp/bin/omp"] },
-      ]);
-    return { a, b, service, tree };
-  }
+      const a = publish("a", A);
+      const b = publish("b", B);
+      const service: Record<string, string> = {
+        XDG_RUNTIME_DIR: runtime,
+        OMPCODE: "1",
+        CLAUDECODE: "1",
+        PI_SESSION_ID: b.session_id,
+        TODOU_OMP_STATE: b.path,
+        TODOU_MESSAGING_SOCKET: b.socket,
+        TODOU_MESSAGING_TOKEN: b.token,
+      };
+      const tree = (env: Record<string, string>, brokered = true) =>
+        procTree([
+          { pid: SERVICE, ppid: brokered ? BROKER : A, env, argv: serviceArgv },
+          ...(brokered
+            ? [
+                {
+                  pid: BROKER,
+                  ppid: A,
+                  env: { XDG_RUNTIME_DIR: runtime, TODOU_OMP_STATE: a.path },
+                  argv: brokerArgv,
+                },
+              ]
+            : []),
+          { pid: A, ppid: 1, argv: ["/opt/omp/bin/omp"] },
+        ]);
+      return { a, b, service, tree };
+    }
 
-  it("pushes to, filters on, and lives as long as the session that asked", async () => {
-    const { b, service, tree } = twin();
-    const io = tree(service);
-    expect(await harnessMessaging(service, io)).toEqual({
-      peer: "omp",
-      socket: b.socket,
-      token: b.token,
-      tools: ["todou_watch"],
+    it("pushes to, filters on, and lives as long as the session that asked", async () => {
+      const { b, service, tree } = twin();
+      const io = tree(service);
+      expect(await harnessMessaging(service, io)).toEqual({
+        peer: "omp",
+        socket: b.socket,
+        token: b.token,
+        tools: ["todou_watch"],
+      });
+      expect(await nativeWatchOwner(service, io)).toEqual({
+        peer: "omp",
+        pid: B,
+        path: b.path,
+        sessionId: b.session_id,
+        socket: b.socket,
+        token: b.token,
+      });
+      expect(
+        await detectAgentContext(service, "/nonexistent", "/", io),
+      ).toEqual({
+        agent: "omp",
+        session_id: b.session_id,
+      });
+      expect(await (await liveSessionIdReader({ env: service, io }))()).toEqual(
+        {
+          id: b.session_id,
+        },
+      );
     });
-    expect(await nativeWatchOwner(service, io)).toEqual({
-      peer: "omp",
-      pid: B,
-      path: b.path,
-      sessionId: b.session_id,
-      socket: b.socket,
-      token: b.token,
+
+    it("takes no channel where the asking session published none", async () => {
+      const { service, tree } = twin();
+      const {
+        TODOU_OMP_STATE: _state,
+        TODOU_MESSAGING_SOCKET: _socket,
+        TODOU_MESSAGING_TOKEN: _token,
+        ...bare
+      } = service;
+      const io = tree(bare);
+      expect(await harnessMessaging(bare, io)).toEqual({});
+      expect(await nativeWatchOwner(bare, io)).toBeUndefined();
     });
-    expect(await detectAgentContext(service, "/nonexistent", "/", io)).toEqual({
-      agent: "omp",
-      session_id: b.session_id,
+
+    it("refuses a record naming another session than PI_SESSION_ID", async () => {
+      // An omp without the extension passes an outer omp's variable on as is.
+      const { service, tree } = twin();
+      const inherited = { ...service, PI_SESSION_ID: "session-elsewhere" };
+      const io = tree(inherited);
+      expect(await harnessMessaging(inherited, io)).toEqual({});
+      expect(await nativeWatchOwner(inherited, io)).toBeUndefined();
+      expect(
+        await (await liveSessionIdReader({ env: inherited, io }))(),
+      ).toEqual({});
     });
-    expect(await (await liveSessionIdReader({ env: service, io }))()).toEqual({
-      id: b.session_id,
+
+    it("keeps to the process tree without PI_SESSION_ID to check against", async () => {
+      // omp before 18.12.4.
+      const { a, service, tree } = twin();
+      const { PI_SESSION_ID: _id, ...old } = service;
+      const io = tree(old);
+      expect((await harnessMessaging(old, io)).socket).toBe(a.socket);
+      expect((await nativeWatchOwner(old, io))?.pid).toBe(A);
     });
-  });
 
-  it("takes no channel where the asking session published none", async () => {
-    const { service, tree } = twin();
-    const {
-      TODOU_OMP_STATE: _state,
-      TODOU_MESSAGING_SOCKET: _socket,
-      TODOU_MESSAGING_TOKEN: _token,
-      ...bare
-    } = service;
-    const io = tree(bare);
-    expect(await harnessMessaging(bare, io)).toEqual({});
-    expect(await nativeWatchOwner(bare, io)).toBeUndefined();
-  });
-
-  it("refuses a record naming another session than PI_SESSION_ID", async () => {
-    // An omp without the extension passes an outer omp's variable on as is.
-    const { service, tree } = twin();
-    const inherited = { ...service, PI_SESSION_ID: "session-elsewhere" };
-    const io = tree(inherited);
-    expect(await harnessMessaging(inherited, io)).toEqual({});
-    expect(await nativeWatchOwner(inherited, io)).toBeUndefined();
-    expect(await (await liveSessionIdReader({ env: inherited, io }))()).toEqual(
-      {},
-    );
-  });
-
-  it("keeps to the process tree without PI_SESSION_ID to check against", async () => {
-    // omp before 18.12.4.
-    const { a, service, tree } = twin();
-    const { PI_SESSION_ID: _id, ...old } = service;
-    const io = tree(old);
-    expect((await harnessMessaging(old, io)).socket).toBe(a.socket);
-    expect((await nativeWatchOwner(old, io))?.pid).toBe(A);
-  });
-
-  it("keeps to the process tree where no broker stands between", async () => {
-    // Variables a descendant carried away from another session agree with
-    // each other just as well, which is why only the broker earns belief.
-    const { a, service, tree } = twin();
-    const io = tree(service, false);
-    expect((await harnessMessaging(service, io)).socket).toBe(a.socket);
-    expect((await nativeWatchOwner(service, io))?.pid).toBe(A);
-  });
-});
+    it("keeps to the process tree where no broker stands between", async () => {
+      // Variables a descendant carried away from another session agree with
+      // each other just as well, which is why only the broker earns belief.
+      const { a, service, tree } = twin();
+      const io = tree(service, false);
+      expect((await harnessMessaging(service, io)).socket).toBe(a.socket);
+      expect((await nativeWatchOwner(service, io))?.pid).toBe(A);
+    });
+  },
+);

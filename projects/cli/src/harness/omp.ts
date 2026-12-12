@@ -125,11 +125,12 @@ export const omp = {
 /**
  * One of omp's own helper processes rather than a session host: omp re-enters
  * its CLI with a hidden worker-mode argument for eval (v18.2.5) and for the
- * daemon broker its named bash services hang off (v18.12.6). Their
- * environments are curated and carry neither `OMPCODE` nor `CLAUDECODE`,
- * while the service beneath the broker gets both back — so a broker read as
- * an ordinary unmarked ancestor looks like the process that introduced
- * Claude Code's marker, nearer than omp itself (T-564).
+ * daemon broker its named bash services hang off (v18.12.6, renamed in v19,
+ * see OMP_BROKERS). Their environments are curated and carry neither
+ * `OMPCODE` nor `CLAUDECODE`, while the service beneath the broker gets both
+ * back — so a broker read as an ordinary unmarked ancestor looks like the
+ * process that introduced Claude Code's marker, nearer than omp itself
+ * (T-564).
  */
 export function isOmpWorker(ancestor: Ancestor): boolean {
   return workerMode(ancestor)?.startsWith("__omp_worker_") ?? false;
@@ -142,13 +143,26 @@ function workerMode(ancestor: Ancestor): string | undefined {
 }
 
 /**
+ * The broker's worker mode, one per omp generation: a build knows only its
+ * own, and both are still installed. `__omp_worker_daemon_broker` from
+ * v18.12.6 through v18.22.0; `__omp_worker_daemon` from v19 on (measured on
+ * v19.0.1 and v19.1.1), where missing it put the second session's service
+ * watch on the first session's channel (T-944).
+ */
+const OMP_BROKERS: ReadonlySet<string> = new Set([
+  "__omp_worker_daemon_broker",
+  "__omp_worker_daemon",
+]);
+
+/**
  * Whether the chain reaches omp's daemon broker before it reaches `host`.
  *
- * One broker serves every session open on a project, and it is the child of
- * whichever session asked for a service first: below it, the process tree
- * names that session whoever asked for this service (T-566). The other
- * workers stay out of this — an eval runtime is its own session's child, and
- * its curated environment carries nothing to attribute it by instead.
+ * One broker serves every session open on a project — on v19, every session
+ * the user has open, whatever its directory — and it is the child of
+ * whichever session started it: below it, the process tree names that session
+ * whoever asked for this service (T-566). The other workers stay out of this —
+ * an eval runtime is its own session's child, and its curated environment
+ * carries nothing to attribute it by instead.
  */
 export function behindOmpBroker(
   chain: readonly Ancestor[],
@@ -157,7 +171,7 @@ export function behindOmpBroker(
   const end = host === undefined ? -1 : chain.indexOf(host);
   return chain
     .slice(0, end < 0 ? chain.length : end)
-    .some((ancestor) => workerMode(ancestor) === "__omp_worker_daemon_broker");
+    .some((ancestor) => OMP_BROKERS.has(workerMode(ancestor) ?? ""));
 }
 
 /**
