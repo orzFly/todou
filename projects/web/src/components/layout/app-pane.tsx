@@ -142,8 +142,6 @@ function CollectionColumn({
       ref={scroller}
       data-pane-collection={collection.kind}
       data-vt="collection"
-      // Under the card: nothing in it is reachable until the card closes.
-      inert={layout.card === "over"}
       className={cn(
         "min-w-0 overscroll-contain",
         board

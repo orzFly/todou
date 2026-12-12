@@ -59,12 +59,15 @@ const listSearch = (search: unknown): IssueSearch => {
 };
 
 /** The collection's search as its own address has it, if it is on screen. */
-function useOwnSearch(collection: Collection): string | null {
-  const slug = collection.kind === "inbox" ? undefined : collection.slug;
+function useOwnSearch(collection: Collection | null): string | null {
+  const slug =
+    collection === null || collection.kind === "inbox"
+      ? undefined
+      : collection.slug;
   return useRouterState({
     select: (state) => {
       const deepest = state.matches.at(-1);
-      if (deepest === undefined) return null;
+      if (deepest === undefined || collection === null) return null;
       const search = deepest.search as Record<string, unknown>;
       const params = deepest.params as { slug?: string };
       switch (collection.kind) {
@@ -108,20 +111,22 @@ function fromOrigin(
  * The view to draw `collection` with, as the search its own address would
  * carry: from that address when it is on screen; beside a card, the one
  * this tab last saw; after a reload, the origin the card's entry was opened
- * from; and otherwise the collection's default.
+ * from; and otherwise the collection's default. No collection, no view.
  */
 export function useCollectionSearch(
-  collection: Collection,
+  collection: Collection | null,
 ): InboxSearch | IssueSearch {
   const memory = useContext(Memory);
-  const key = keyOf(collection);
+  const key = collection === null ? null : keyOf(collection);
   const own = useOwnSearch(collection);
   const origin = useInheritedOrigin();
   useEffect(() => {
-    if (own !== null) memory?.set(key, own);
+    if (key !== null && own !== null) memory?.set(key, own);
   }, [memory, key, own]);
   const spelled =
-    own ?? memory?.get(key) ?? fromOrigin(collection, origin) ?? "{}";
+    collection === null || key === null
+      ? "{}"
+      : (own ?? memory?.get(key) ?? fromOrigin(collection, origin) ?? "{}");
   return useMemo(() => JSON.parse(spelled), [spelled]);
 }
 

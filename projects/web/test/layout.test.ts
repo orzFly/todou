@@ -200,17 +200,19 @@ describe("transitionTypes (T-936)", () => {
     search: from === undefined ? {} : { from },
   });
   const TIERS: Tier[] = ["three", "two", "float", "narrow"];
-  const OPEN: Record<Tier, string> = {
-    three: "card-open-three",
-    two: "card-open-two",
-    float: "card-slide-in",
-    narrow: "card-slide-in",
+  // Over the collection the page the card stands on fades by itself, and no
+  // view transition plays.
+  const OPEN: Record<Tier, string[] | false> = {
+    three: ["card-open-three"],
+    two: ["card-open-two"],
+    float: false,
+    narrow: ["card-slide-in"],
   };
-  const CLOSE: Record<Tier, string> = {
-    three: "card-close-three",
-    two: "card-close-two",
-    float: "card-slide-out",
-    narrow: "card-slide-out",
+  const CLOSE: Record<Tier, string[] | false> = {
+    three: ["card-close-three"],
+    two: ["card-close-two"],
+    float: false,
+    narrow: ["card-slide-out"],
   };
 
   for (const tier of TIERS) {
@@ -221,24 +223,25 @@ describe("transitionTypes (T-936)", () => {
       ] as const) {
         for (const routeId of [CARD, SPEC]) {
           const card = place(routeId, "alpha", from);
-          expect(transitionTypes(place(collection), card, tier)).toEqual([
+          expect(transitionTypes(place(collection), card, tier)).toEqual(
             OPEN[tier],
-          ]);
-          expect(transitionTypes(card, place(collection), tier)).toEqual([
+          );
+          expect(transitionTypes(card, place(collection), tier)).toEqual(
             CLOSE[tier],
-          ]);
+          );
         }
       }
     });
 
-    it(`slides a card over the board, ${tier}`, () => {
+    it(`plays nothing over the board but slides on a narrow window, ${tier}`, () => {
       const card = place(CARD, "alpha", "board");
-      expect(transitionTypes(place(BOARD), card, tier)).toEqual([
-        "card-slide-in",
-      ]);
-      expect(transitionTypes(card, place(BOARD), tier)).toEqual([
-        "card-slide-out",
-      ]);
+      const narrow = tier === "narrow";
+      expect(transitionTypes(place(BOARD), card, tier)).toEqual(
+        narrow ? ["card-slide-in"] : false,
+      );
+      expect(transitionTypes(card, place(BOARD), tier)).toEqual(
+        narrow ? ["card-slide-out"] : false,
+      );
     });
 
     it(`plays nothing for any other move, ${tier}`, () => {

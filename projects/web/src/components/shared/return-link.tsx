@@ -5,7 +5,12 @@ import { Link, useRouter } from "@tanstack/react-router";
 import { formatRef } from "@todou/shared";
 import { ArrowLeftIcon, XIcon } from "lucide-react";
 import { Slot } from "radix-ui";
-import type { ComponentProps, MouseEvent, ReactNode } from "react";
+import {
+  type ComponentProps,
+  type MouseEvent,
+  type ReactNode,
+  useCallback,
+} from "react";
 import type { IssueSearch } from "@/api/issues.ts";
 import { useRefPlacement } from "@/api/prefs.ts";
 import { useRefPrefix } from "@/api/references.ts";
@@ -460,9 +465,7 @@ function CollectionAnchor({
   const close = (event: MouseEvent<HTMLAnchorElement>) => {
     onClick?.(event);
     if (!isPlainClick(event)) return;
-    const { state: entry } = router.history.location;
-    const openedFrom = readOpenedFrom(entry);
-    if (openedFrom !== undefined && openedFrom + 1 === entry.__TSR_index) {
+    if (opensBackward(router)) {
       event.preventDefault();
       router.history.back();
     }
@@ -503,6 +506,54 @@ function CollectionAnchor({
         </Link>
       );
   }
+}
+
+/** Whether the entry before this one is the collection the card was opened from. */
+function opensBackward(router: ReturnType<typeof useRouter>): boolean {
+  const { state: entry } = router.history.location;
+  const openedFrom = readOpenedFrom(entry);
+  return openedFrom !== undefined && openedFrom + 1 === entry.__TSR_index;
+}
+
+/**
+ * What a plain click on the ✕ does, for a card over its collection closed
+ * without it: by Escape, or on the scrim around it (T-936). No collection,
+ * nothing to do.
+ */
+export function useCollectionClose(collection: Collection | null): () => void {
+  const router = useRouter();
+  const search = useCollectionSearch(collection);
+  return useCallback(() => {
+    if (collection === null) return;
+    if (opensBackward(router)) {
+      router.history.back();
+      return;
+    }
+    switch (collection.kind) {
+      case "inbox":
+        void router.navigate({
+          to: "/",
+          search: search as InboxSearch,
+          replace: true,
+        });
+        return;
+      case "list":
+        void router.navigate({
+          to: "/projects/$slug",
+          params: { slug: collection.slug },
+          search: search as IssueSearch,
+          replace: true,
+        });
+        return;
+      case "board":
+        void router.navigate({
+          to: "/projects/$slug/board",
+          params: { slug: collection.slug },
+          replace: true,
+        });
+        return;
+    }
+  }, [router, collection, search]);
 }
 
 /**
@@ -586,7 +637,8 @@ export function CompactIssueIdentity({
   slot,
   className,
   omitRef = false,
-}: {
+  ...span
+}: Omit<ComponentProps<"span">, "title" | "children"> & {
   slug: string;
   number: number;
   title?: string;
@@ -610,6 +662,7 @@ export function CompactIssueIdentity({
   );
   return (
     <span
+      {...span}
       data-toolbar-slot={slot}
       className={cn("inline-flex min-w-0 items-center gap-2", className)}
     >

@@ -206,8 +206,10 @@ export function transitionTypes(
   if (card === "beside") {
     return [`card-${opening ? "open" : "close"}-${tier}`];
   }
-  // Over the collection, until it is drawn as a floating panel, and on a
-  // narrow window: the card slides over the collection from the right.
+  // Over the collection, the page the card stands on fades in and out by
+  // itself, as orz's dialogs do.
+  if (card === "over") return false;
+  // On a narrow window the card slides over the collection from the right.
   return [opening ? "card-slide-in" : "card-slide-out"];
 }
 

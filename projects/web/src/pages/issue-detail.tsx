@@ -3,6 +3,7 @@ import { AvatarGroup } from "@orz/ui/components/avatar";
 import { Button } from "@orz/ui/components/button";
 import { Card, CardContent, CardHeader } from "@orz/ui/components/card";
 import { Input } from "@orz/ui/components/input";
+import { ModalPageTitle } from "@orz/ui/components/modal-page";
 import { Pane } from "@orz/ui/components/pane";
 import { Separator } from "@orz/ui/components/separator";
 import { DelayedSkeleton, Skeleton } from "@orz/ui/components/skeleton";
@@ -753,23 +754,26 @@ export function TitleBlock({
           unbroken token stretches the box past the viewport and the whole page
           scrolls sideways. `anywhere` is the variant that also folds the
           soft-wrap opportunities into the min-content width. */}
-      <h1 className="text-xl font-semibold wrap-anywhere">
-        {refLeads ? (
-          <>
-            <span className="font-mono font-normal text-muted-foreground">
-              {formatRef(refPrefix, issue.number)}
-            </span>{" "}
-            {heading}
-          </>
-        ) : (
-          <>
-            {heading}{" "}
-            <span className="font-mono font-normal text-muted-foreground">
-              {formatRef(refPrefix, issue.number)}
-            </span>
-          </>
-        )}
-      </h1>
+      {/* What the page is called over the collection (T-936). */}
+      <ModalPageTitle asChild>
+        <h1 className="text-xl font-semibold wrap-anywhere">
+          {refLeads ? (
+            <>
+              <span className="font-mono font-normal text-muted-foreground">
+                {formatRef(refPrefix, issue.number)}
+              </span>{" "}
+              {heading}
+            </>
+          ) : (
+            <>
+              {heading}{" "}
+              <span className="font-mono font-normal text-muted-foreground">
+                {formatRef(refPrefix, issue.number)}
+              </span>
+            </>
+          )}
+        </h1>
+      </ModalPageTitle>
       {!readOnly && (
         <Button
           size="icon-sm"

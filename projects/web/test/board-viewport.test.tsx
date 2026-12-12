@@ -206,7 +206,8 @@ describe("the shell's box follows the route", () => {
       pane.querySelector('[data-pane-collection="inbox"]')?.className,
     ).toContain("flex-1");
     const main = view.container.querySelector("main") as HTMLElement;
-    expect(main.parentElement?.className.split(" ")).toContain("hidden");
+    // In the card's column, which is hidden; the boxes between are none.
+    expect(main.closest(".hidden")).not.toBeNull();
   });
 
   it("stands the board in the pane, a column to the window's foot, and lets `<main>` go (T-936)", async () => {
@@ -221,7 +222,7 @@ describe("the shell's box follows the route", () => {
     expect(classes).toContain("flex-1");
     const main = view.container.querySelector("main") as HTMLElement;
     expect(main.hasAttribute("data-fills-viewport")).toBe(false);
-    expect(main.parentElement?.className.split(" ")).toContain("hidden");
+    expect(main.closest(".hidden")).not.toBeNull();
   });
 
   it("fills the viewport with the board where the window has no room for the pane", async () => {

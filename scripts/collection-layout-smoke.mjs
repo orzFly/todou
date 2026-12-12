@@ -37,11 +37,19 @@ whose comments fill the inbox, then checks, each at the page's layout width
                 replaces the address in a tab of its own.
   narrow        At 390 the card slides in over the inbox, and its ← goes
                 back to the inbox, sliding out.
+  float         At 1152 from the inbox and the list, and at 1600 from the
+                board, the card opens on a page over the collection, as wide
+                as the card or the window less 64px, centred, 24px under the
+                header, with the collection held inert under it. A click on
+                the scrim closes it, and so does Escape, though not while the
+                focus is in the comment box; closed, the focus is back on
+                the row.
   resize        A card open beside the list, the window dragged through
                 1800, 1712, 1711, 1600, 1472, 1471, 1152, 900 and back: the
                 card and the list stay the same elements, the list scrolled
                 where it was, until the pane goes below 1024. The card is
-                1056px at 1712 and 1472, 1295px at 1711.
+                1056px at 1712, 1472 and 1471, 1295px at 1711, and over the
+                list as wide as the card or the window less 64px.
   pinned-row    At 1800 and 1600 the row a card opens from, and the row of
                 the card closing, stand within a pixel of where they were.
   motion        At 1600 the opening plays the row's three moves, with frames
@@ -66,11 +74,11 @@ A tab of its own here is a page opened at the card's address in the same
 browser; CDP opens it on about:blank first, so its own first entry is the
 one at index 0 rather than a history one entry long.
 
---self-test  Also injects four faults, each of which must turn its check
+--self-test  Also injects five faults, each of which must turn its check
              red: the router dropping \`from\` from every address, the ✕
              adding an entry instead of stepping back, the page measured a
-             pixel narrower than it is, and the list replaced by a new
-             element before the card opens.
+             pixel narrower than it is, the list replaced by a new element
+             before the card opens, and the scrim letting a click through.
 --keep       Retain the isolated stack under .tmp/ after cleanup.
 CHROMIUM overrides /usr/bin/chromium. Uses en-US / UTC for reproducibility.
 Exit codes: 0 pass, 1 a check failed, 2 infrastructure or an uncaught fault.
@@ -437,11 +445,19 @@ function visibleRow(scope, skip) {
   return null;
 }
 
-/** What the screen is: the sidebar, the collection, the card's layer and width. */
+/**
+ * What the screen is: the sidebar, the collection, whether the card is on
+ * the page over it (orz's ModalPage), and the width of the box the card is
+ * laid out in, the column beside the collection or the page over it. The
+ * boxes `<main>` moves between are none of their own.
+ */
 function shape() {
   const main = document.querySelector("main");
-  const layer = document.querySelector("[data-card-layer]");
   const collection = document.querySelector("[data-pane-collection]");
+  let box = main?.parentElement ?? null;
+  while (box && getComputedStyle(box).display === "contents") {
+    box = box.parentElement;
+  }
   return {
     path: location.pathname + location.search,
     sidebar:
@@ -450,14 +466,17 @@ function shape() {
     collectionWidth: collection
       ? Math.round(collection.getBoundingClientRect().width)
       : null,
-    over: layer?.dataset.cardLayer === "over",
+    over: main?.closest('[data-slot="modal-page-content"]') != null,
     card:
-      main && main.getBoundingClientRect().width > 0
-        ? Math.round(main.parentElement.getBoundingClientRect().width)
+      main && box && main.getBoundingClientRect().width > 0
+        ? Math.round(box.getBoundingClientRect().width)
         : 0,
     root: Math.round(document.documentElement.getBoundingClientRect().width),
   };
 }
+
+/** How wide the page over the collection is at a layout width. */
+const overWidth = (width) => Math.min(CARD, width - 64);
 
 const sameShape = (a, b) =>
   a.sidebar === b.sidebar &&
@@ -496,6 +515,18 @@ const PIXEL_SHORT = `(() => {
     if (this !== document.documentElement) return box;
     return new DOMRect(box.x, box.y, box.width - 1, box.height);
   };
+})();`;
+
+/** The scrim lets a click through, to what is held inert under it. */
+const SCRIM_DEAD = `(() => {
+  const add = () => {
+    const style = document.createElement("style");
+    style.textContent =
+      '[data-slot="modal-page-scrim"] { pointer-events: none !important; }';
+    document.head.append(style);
+  };
+  if (document.head) add();
+  else document.addEventListener("DOMContentLoaded", add);
 })();`;
 
 async function checkSameAddress(context, fixture, { scripts = [] } = {}) {
@@ -771,6 +802,8 @@ async function checkResize(
           failures.push(`${w}:card-${step.card}-not-${room}`);
       } else if (!step.over) {
         failures.push(`${w}:beside-not-over`);
+      } else if (Math.abs(step.card - overWidth(w)) > TOLERANCE) {
+        failures.push(`${w}:card-${step.card}-not-${overWidth(w)}`);
       }
       // Across 1712 and 1472 the list is the one it was; below 1024 it
       // leaves the pane and comes back new.
@@ -794,10 +827,13 @@ async function checkResize(
         );
       }
     }
+    // Across 1472 the card keeps its width: the page over the collection is
+    // as wide as the column beside it.
     for (const [w, card] of [
       [1712, CARD],
       [1711, 1295],
       [1472, CARD],
+      [1471, CARD],
     ]) {
       const step = steps.find((s) => s.width === w);
       if (step && Math.abs(step.card - card) > TOLERANCE)
@@ -807,6 +843,155 @@ async function checkResize(
   } finally {
     await page.close();
   }
+}
+
+/**
+ * The page over the collection, orz's ModalPage: where it stands, whether
+ * what is behind it is held and out of reach, and which row the focus is on.
+ */
+function floating() {
+  const page = document.querySelector('[data-slot="modal-page-content"]');
+  const behind = document.querySelector('[data-slot="modal-page-behind"]');
+  const box = page?.getBoundingClientRect();
+  const focus = document.activeElement;
+  return {
+    path: location.pathname + location.search,
+    open: page?.contains(document.querySelector("main")) === true,
+    covered: behind?.dataset.state === "covered" && behind.inert === true,
+    width: box ? Math.round(box.width) : 0,
+    left: box ? Math.round(box.left) : 0,
+    // From the header's foot with the window at its top, wherever the card
+    // has landed it since (its first unread comment).
+    gap: box
+      ? Math.round(
+          box.top +
+            window.scrollY -
+            document.querySelector("header").getBoundingClientRect().bottom,
+        )
+      : null,
+    focusRow:
+      focus?.closest("[data-pane-collection] [data-return-id]")?.dataset
+        .returnId ?? null,
+    focus: focus
+      ? `${focus.localName}${focus.getAttribute("role") ? `[role=${focus.getAttribute("role")}]` : ""}${focus.getAttribute("href") ? `[href=${focus.getAttribute("href")}]` : ""}`
+      : null,
+  };
+}
+
+async function pressEscape(page) {
+  for (const type of ["keyDown", "keyUp"]) {
+    await page.send("Input.dispatchKeyEvent", {
+      type,
+      key: "Escape",
+      code: "Escape",
+      windowsVirtualKeyCode: 27,
+    });
+  }
+}
+
+/**
+ * Design test 2 (T-936): at 1152 from the inbox and the list, and at 1600
+ * from the board, the card opens on a page over the collection, which is
+ * held under it and out of reach. A click on the scrim and Escape each
+ * close it, the focus back on the row it was opened from; Escape in the
+ * comment box leaves the box rather than closing the page.
+ */
+async function checkFloat(context, fixture, { scripts = [] } = {}) {
+  const failures = [];
+  const measured = {};
+  for (const [width, kind, path, scope] of [
+    [1152, "inbox", "/", "[data-pane-collection]"],
+    [1152, "list", "/projects/alpha", "[data-pane-collection]"],
+    [1600, "board", "/projects/alpha/board", '[data-pane-collection="board"]'],
+  ]) {
+    const where = `${width}:${kind}`;
+    const page = await openPage(context, fixture, width, path, { scripts });
+    try {
+      await collectionReady(page, scope);
+      const row = await evaluate(page, visibleRow, scope, 1);
+      if (!row) return { failures: [`${where}:no-row`], coverage: true };
+      const open = async (step) => {
+        await click(page, row);
+        const clicked = await evaluate(page, floating);
+        await cardReady(page);
+        await sleep(400);
+        const opened = await evaluate(page, floating);
+        measured[`${where}:${step}`] = { ...opened, clicked: clicked.focus };
+        return opened;
+      };
+      const closed = async (step) => {
+        const back = await until(
+          page,
+          `${where}: the collection after ${step}`,
+          (p) => location.pathname === p,
+          path,
+        ).catch(() => null);
+        if (!back) {
+          failures.push(`${where}:${step}-did-not-close`);
+          return false;
+        }
+        // The page fades out and is gone, once the router has drawn the
+        // collection's route, which can be a while after the address
+        // changed: its data loads first.
+        const since = Date.now();
+        await until(
+          page,
+          `${where}: the page gone after ${step}`,
+          () => !document.querySelector('[data-slot="modal-page-content"]'),
+        ).catch(() => null);
+        const after = await evaluate(page, floating);
+        measured[`${where}:after-${step}`] = {
+          ...after,
+          goneMs: Date.now() - since,
+        };
+        if (after.covered || after.width !== 0)
+          failures.push(`${where}:${step}-left-the-page`);
+        if (after.focusRow !== row.id)
+          failures.push(`${where}:${step}-focus-${after.focusRow}`);
+        return true;
+      };
+
+      const opened = await open("open");
+      if (!opened.open) {
+        failures.push(`${where}:not-on-a-page-over`);
+        continue;
+      }
+      if (!opened.covered) failures.push(`${where}:collection-not-covered`);
+      const wide = overWidth(width);
+      if (Math.abs(opened.width - wide) > TOLERANCE)
+        failures.push(`${where}:width-${opened.width}-not-${wide}`);
+      if (Math.abs(opened.left - (width - wide) / 2) > TOLERANCE)
+        failures.push(`${where}:not-centred-${opened.left}`);
+      if (Math.abs(opened.gap - 24) > TOLERANCE)
+        failures.push(`${where}:gap-${opened.gap}-under-the-header`);
+
+      // On the scrim, in the margin beside the page.
+      await click(page, { x: Math.round(opened.left / 2), y: 450 });
+      if (!(await closed("scrim"))) continue;
+
+      await open("again");
+      await clickSelector(page, "main .cm-content");
+      await until(page, "the comment box", () => {
+        const editor = document.querySelector("main .cm-content");
+        editor?.focus();
+        return editor !== null && document.activeElement === editor;
+      });
+      await pressEscape(page);
+      await sleep(400);
+      const kept = await evaluate(page, floating);
+      measured[`${where}:escape-in-the-box`] = kept;
+      if (!kept.open) {
+        failures.push(`${where}:escape-in-the-box-closed`);
+        continue;
+      }
+      // Out of the box, the next Escape is the page's.
+      await pressEscape(page);
+      await closed("escape");
+    } finally {
+      await page.close();
+    }
+  }
+  return { failures, measured };
 }
 
 async function checkPinnedRow(context, fixture) {
@@ -962,8 +1147,11 @@ function landing(id) {
     scrollY,
     // A comment too near the end to come up that far.
     atEnd: document.documentElement.scrollHeight - innerHeight - scrollY < 2,
-    over:
-      document.querySelector("[data-card-layer]")?.dataset.cardLayer ?? null,
+    over: document
+      .querySelector("main")
+      ?.closest('[data-slot="modal-page-content"]')
+      ? "over"
+      : null,
     pane: document.querySelector("[data-pane]") !== null,
   };
 }
@@ -1433,6 +1621,7 @@ async function main() {
         await guard(() => checkSameAddress(context, fixture)),
       );
       record("narrow", await guard(() => checkNarrow(context, fixture)));
+      record("float", await guard(() => checkFloat(context, fixture)));
       record("resize", await guard(() => checkResize(context, fixture)));
       record("pinned-row", await guard(() => checkPinnedRow(context, fixture)));
       record(
@@ -1486,6 +1675,15 @@ async function main() {
           "fault-list-remounted",
           caught(
             await guard(() => checkResize(context, fixture, { remount: true })),
+          ),
+          { fault: true },
+        );
+        record(
+          "fault-scrim-lets-through",
+          caught(
+            await guard(() =>
+              checkFloat(context, fixture, { scripts: [SCRIM_DEAD] }),
+            ),
           ),
           { fault: true },
         );

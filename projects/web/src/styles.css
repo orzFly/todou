@@ -601,8 +601,8 @@ diffs-container > [slot^="annotation-"] {
   }
 }
 
-/* A card opening beside, over or in place of the collection it was opened
-   from, and closing back to it (T-936). The router names the move with a
+/* A card opening beside or in place of the collection it was opened from,
+   and closing back to it (T-936). The router names the move with a
    view transition type (`transitionTypes` in `lib/layout.ts`); nothing else
    starts a view transition. The header rides above every group, which is
    where it stands on the page: a scrolled card's snapshot reaches up under
@@ -706,8 +706,8 @@ diffs-container > [slot^="annotation-"] {
     animation: card-leave-row 150ms var(--ease-out, ease-out) both;
   }
 
-  /* Over the collection, and on a narrow window: the card slides in from
-     the right edge over what was there, and back out over it. */
+  /* On a narrow window: the card slides in from the right edge over what
+     was there, and back out over it. */
   html:active-view-transition-type(card-slide-in)::view-transition-new(
       todou-card
     ) {
