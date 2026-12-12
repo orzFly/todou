@@ -8,7 +8,7 @@
  *   node scripts/omp-follow-smoke.mjs --cli /path/to/projects/cli/src/index.ts
  *   node scripts/omp-follow-smoke.mjs --omp-bin /path/to/omp
  *
- * Three checks, each a fresh omp session with a scripted stand-in for the
+ * Each check runs fresh omp sessions with a scripted stand-in for the
  * model. "Woken" means the main agent was sent a request carrying the
  * comment; omp also hands a running job's output to a side model that draws
  * the job's status line, and that request does not count.
@@ -23,7 +23,10 @@
  *              (which omp runs under its daemon broker) wakes the agent;
  *   twin     — two sessions in one project, A started first so the broker
  *              hangs off A: B's service watch wakes B and never A, delivers
- *              A's comment, and skips only B's own (T-566).
+ *              A's comment, and skips only B's own (T-566);
+ *   orphan   — the same two sessions, but A exits before B's service starts
+ *              and the broker is orphaned: B's service watch still wakes B
+ *              and skips B's own comment (T-946).
  *
  * Pushed watches run with `--debounce 0`, so a wake is not 60 seconds of
  * batching late. Every watch runs as a non-default account: the default token belongs to
@@ -77,7 +80,7 @@ for (let i = 2; i < process.argv.length; i++) {
   else if (key in options) options[key] = process.argv[++i];
   else throw new Error(`unknown option ${process.argv[i]}`);
 }
-const CHECKS = ["tool", "batch", "service", "twin"];
+const CHECKS = ["tool", "batch", "service", "twin", "orphan"];
 if (options.only && !CHECKS.includes(options.only)) {
   throw new Error(`--only takes one of ${CHECKS.join(", ")}`);
 }
@@ -719,6 +722,74 @@ await check("twin", async () => {
   } finally {
     await stop(b);
     await stop(a);
+  }
+});
+
+await check("orphan", async () => {
+  const where = home("orphan", { extension: true });
+  const doctor = join(scratch, "orphan-doctor.txt");
+  const of = (model) => agentRequests.filter((body) => body.model === model);
+  const post = (marker) =>
+    bash(`todou comment add ${issue} --profile alt --body ${marker}`);
+  scripts = {
+    // A starts the project's first service, so the broker is A's child.
+    "local-a": [bash("sleep 600", { name: "hold" })],
+    "local-b": [],
+  };
+  const a = await session("orphan-a", where, "local-a");
+  const b = await session("orphan-b", where, "local-b");
+  try {
+    await stop(a);
+    await sleep(2000);
+    scripts["local-b"] = [
+      bash(
+        `${todou} agent doctor > ${doctor} 2>&1; exec ${todou} issue watch ${issue} --profile alt --follow=uds --debounce 0`,
+        { name: "todouwatch" },
+      ),
+    ];
+    let turn = of("local-b").length;
+    type(b, "watch");
+    await until(
+      "B's service to start",
+      () =>
+        of("local-b").length > turn + 1 &&
+        scripts["local-b"].length === 0 &&
+        existsSync(doctor),
+      30_000,
+    );
+    await sleep(3000);
+    const report = readFileSync(doctor, "utf8");
+    log(`[orphan doctor in B's service]\n${report}`);
+    // With A still above the broker this would only repeat `twin`.
+    assert.doesNotMatch(
+      report,
+      /smoke\/local-a/,
+      "A is still in B's process tree",
+    );
+
+    const fromB = `SMOKE-orphan-from-B-${randomUUID()}`;
+    scripts["local-b"] = [post(fromB)];
+    turn = of("local-b").length;
+    type(b, "post");
+    await until(
+      "B's own comment to be posted",
+      () => of("local-b").length > turn + 1 && scripts["local-b"].length === 0,
+      30_000,
+    );
+    const after = `SMOKE-orphan-after-B-${randomUUID()}`;
+    await comment(after);
+    await until(
+      "B to be woken by the comment after its own",
+      () => of("local-b").some((body) => pushedIn(body, after)),
+      45_000,
+    );
+    assert.ok(
+      !of("local-b").some((body) => pushedIn(body, fromB)),
+      "B was pushed its own comment",
+    );
+  } finally {
+    await stop(b);
+    if (a.exitCode === null && a.signalCode === null) await stop(a);
   }
 });
 

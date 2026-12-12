@@ -155,7 +155,9 @@ const OMP_BROKERS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Whether the chain reaches omp's daemon broker before it reaches `host`.
+ * Whether the chain reaches omp's daemon broker before it reaches `host`, or
+ * anywhere at all when there is no host: once the session that started the
+ * broker exits, the chain ends at the broker (T-946).
  *
  * One broker serves every session open on a project — on v19, every session
  * the user has open, whatever its directory — and it is the child of
@@ -208,17 +210,21 @@ export async function ompStateAttempt({
   env,
   host,
   ancestorPids,
-}: Pick<HarnessContext, "env" | "host" | "ancestorPids">): Promise<{
+  brokered,
+}: Pick<
+  HarnessContext,
+  "env" | "host" | "ancestorPids" | "brokered"
+>): Promise<{
   state?: OmpState;
   unreadable?: string;
   /** Believed on the environment's word; no ancestor published it. */
   brokered?: true;
 }> {
-  const hostProcess = await host();
-  if (hostProcess?.brokered) {
+  if (await brokered()) {
     const attempt = await brokeredStateAttempt(env);
     if (attempt) return attempt;
   }
+  const hostProcess = await host();
   const pids = async () => {
     const chain = await ancestorPids();
     if (!hostProcess) return chain;

@@ -196,25 +196,33 @@ async function published(
 }
 
 /**
- * `host()` as both callers need it: resolved once, from the pid selection
- * pinned or the nearest ancestor that does not carry the harness's markers.
- * Shared because two copies of this drifted into two answers for the same
- * question once already.
+ * `host()` and `brokered()` as both callers need them: resolved once, from
+ * the pid selection pinned or the nearest ancestor that does not carry the
+ * harness's markers. Shared because two copies of this drifted into two
+ * answers for the same question once already.
  */
 function hostResolver(
   selection: Selection,
   ancestors: () => Promise<readonly Ancestor[]>,
   io?: Partial<ProcessTreeIo>,
-): () => Promise<HostProcess | undefined> {
+): Pick<HarnessContext, "host" | "brokered"> {
+  let resolved: Promise<ResolvedHost> | undefined;
+  const resolve = () => (resolved ??= resolveHost(selection, ancestors, io));
   let host: Promise<HostProcess | undefined> | undefined;
-  return () => (host ??= resolveHost(selection, ancestors, io));
+  let brokered: Promise<boolean> | undefined;
+  return {
+    host: () => (host ??= resolve().then((r) => r.host)),
+    brokered: () => (brokered ??= resolve().then((r) => r.brokered)),
+  };
 }
+
+type ResolvedHost = { host?: HostProcess; brokered: boolean };
 
 async function resolveHost(
   selection: Selection,
   ancestors: () => Promise<readonly Ancestor[]>,
   io?: Partial<ProcessTreeIo>,
-): Promise<HostProcess | undefined> {
+): Promise<ResolvedHost> {
   const chain = await ancestors();
   const found =
     (selection.harness.id === "pi"
@@ -225,17 +233,20 @@ async function resolveHost(
     (selection.hostPid === undefined
       ? nearestUnmarked(selection.harness, chain)
       : chain.find((a) => a.pid === selection.hostPid));
-  if (!found) return undefined;
+  // Asked with no host as well: see `HarnessContext.brokered`.
+  const brokered =
+    selection.harness.id === "omp" && behindOmpBroker(chain, found);
+  if (!found) return { brokered };
   const procRoot = io?.procRoot ?? "/proc";
   return {
-    pid: found.pid,
-    argv: found.argv,
-    cwd: found.cwd,
-    openLogs: await openSessionLogs(procRoot, found.pid),
-    stdin: await readFd(procRoot, found.pid, 0),
-    ...(selection.harness.id === "omp" && behindOmpBroker(chain, found)
-      ? { brokered: true }
-      : {}),
+    host: {
+      pid: found.pid,
+      argv: found.argv,
+      cwd: found.cwd,
+      openLogs: await openSessionLogs(procRoot, found.pid),
+      stdin: await readFd(procRoot, found.pid, 0),
+    },
+    brokered,
   };
 }
 
@@ -268,7 +279,7 @@ export async function detectAgentContext(
     const pids = () => (pidChain ??= ancestorPids(io));
     const selection = await select(env, ancestors, pids);
     if (selection === null) return null;
-    const host = hostResolver(selection, ancestors, io);
+    const { host, brokered } = hostResolver(selection, ancestors, io);
     if (selection.harness.id === "pi" && env.PI_SESSION_ID) {
       const pid = (await host())?.pid;
       const inherited = (await ancestors()).find(
@@ -293,6 +304,7 @@ export async function detectAgentContext(
       home,
       cwd,
       host,
+      brokered,
       ancestorPids: pids,
     });
   } catch {
@@ -331,7 +343,7 @@ export async function liveSessionIdReader(opts: {
       env: opts.env,
       home: opts.home ?? homedir(),
       cwd: opts.cwd ?? process.cwd(),
-      host: hostResolver(selection, ancestors, opts.io),
+      ...hostResolver(selection, ancestors, opts.io),
       ancestorPids: pids,
     };
     return async () => {
@@ -386,7 +398,7 @@ export async function explainHarness(
     const pids = () => (pidChain ??= ancestorPids(io));
     const selection = await select(env, ancestors, pids, trace);
     if (selection === null) return { id: null, trace };
-    const hostPid = (await hostResolver(selection, ancestors, io)())?.pid;
+    const hostPid = (await hostResolver(selection, ancestors, io).host())?.pid;
     return {
       id: selection.harness.id,
       trace,

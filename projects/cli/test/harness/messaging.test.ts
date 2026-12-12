@@ -805,6 +805,7 @@ describe.each(BROKERED_SERVICES)(
     const B = process.pid;
     const BROKER = 424240;
     const SERVICE = 424239;
+    const SUBREAPER = 424238;
 
     type Published = {
       session_id: string;
@@ -842,20 +843,34 @@ describe.each(BROKERED_SERVICES)(
         TODOU_MESSAGING_SOCKET: b.socket,
         TODOU_MESSAGING_TOKEN: b.token,
       };
-      const tree = (env: Record<string, string>, brokered = true) =>
+      /**
+       * `parent` is who has the broker: A, which started it; nobody visible,
+       * which is what A exiting leaves when another uid's process reaps the
+       * broker; or a same-uid subreaper such as `systemd --user` (T-946).
+       */
+      const tree = (
+        env: Record<string, string>,
+        brokered = true,
+        parent: "A" | "gone" | "subreaper" = "A",
+      ) =>
         procTree([
           { pid: SERVICE, ppid: brokered ? BROKER : A, env, argv: serviceArgv },
           ...(brokered
             ? [
                 {
                   pid: BROKER,
-                  ppid: A,
+                  ppid: { A, gone: 1, subreaper: SUBREAPER }[parent],
                   env: { XDG_RUNTIME_DIR: runtime, TODOU_OMP_STATE: a.path },
                   argv: brokerArgv,
                 },
               ]
             : []),
-          { pid: A, ppid: 1, argv: ["/opt/omp/bin/omp"] },
+          ...(parent === "subreaper"
+            ? [{ pid: SUBREAPER, ppid: 1, argv: ["systemd", "--user"] }]
+            : []),
+          ...(parent === "A"
+            ? [{ pid: A, ppid: 1, argv: ["/opt/omp/bin/omp"] }]
+            : []),
         ]);
       return { a, b, service, tree };
     }
@@ -931,6 +946,55 @@ describe.each(BROKERED_SERVICES)(
       const io = tree(service, false);
       expect((await harnessMessaging(service, io)).socket).toBe(a.socket);
       expect((await nativeWatchOwner(service, io))?.pid).toBe(A);
+    });
+
+    it("keeps to the session that asked once the session that started the broker exits", async () => {
+      const { b, service, tree } = twin();
+      for (const parent of ["gone", "subreaper"] as const) {
+        const io = tree(service, true, parent);
+        expect(await harnessMessaging(service, io), parent).toEqual({
+          peer: "omp",
+          socket: b.socket,
+          token: b.token,
+          tools: ["todou_watch"],
+        });
+        expect(await nativeWatchOwner(service, io), parent).toEqual({
+          peer: "omp",
+          pid: B,
+          path: b.path,
+          sessionId: b.session_id,
+          socket: b.socket,
+          token: b.token,
+        });
+        expect(
+          await detectAgentContext(service, "/nonexistent", "/", io),
+          parent,
+        ).toEqual({ agent: "omp", session_id: b.session_id });
+        expect(
+          await (await liveSessionIdReader({ env: service, io }))(),
+          parent,
+        ).toEqual({ id: b.session_id });
+      }
+    });
+
+    it("refuses a record naming another session than PI_SESSION_ID once orphaned", async () => {
+      const { service, tree } = twin();
+      const inherited = { ...service, PI_SESSION_ID: "session-elsewhere" };
+      const io = tree(inherited, true, "gone");
+      expect(await harnessMessaging(inherited, io)).toEqual({});
+      expect(await nativeWatchOwner(inherited, io)).toBeUndefined();
+      expect(
+        await (await liveSessionIdReader({ env: inherited, io }))(),
+      ).toEqual({});
+    });
+
+    it("has nothing to fall back to without PI_SESSION_ID once orphaned", async () => {
+      // The process tree that answers this beside a live A ends at the broker.
+      const { service, tree } = twin();
+      const { PI_SESSION_ID: _id, ...old } = service;
+      const io = tree(old, true, "gone");
+      expect(await harnessMessaging(old, io)).toEqual({});
+      expect(await nativeWatchOwner(old, io)).toBeUndefined();
     });
   },
 );

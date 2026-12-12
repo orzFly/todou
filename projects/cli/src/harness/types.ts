@@ -38,12 +38,6 @@ export type HostProcess = {
    * a pty or `/dev/null`, and never the terminal the harness is sitting on.
    */
   stdin?: string;
-  /**
-   * True when omp's daemon broker sits between us and this host, so the host
-   * is the session that started the broker rather than necessarily the one
-   * that asked for us (T-566).
-   */
-  brokered?: boolean;
 };
 
 /**
@@ -71,6 +65,20 @@ export type HarnessContext = {
    * caller that needs this runs before anything is known to match.
    */
   ancestorPids(): Promise<readonly number[]>;
+  /**
+   * Whether omp's daemon broker sits between us and the host, so the host is
+   * the session that started the broker rather than necessarily the one that
+   * asked for us (T-566). Always false for every other harness.
+   *
+   * A property of the chain rather than of the host, because a broker
+   * outlives the session that started it: once that session exits the broker
+   * is adopted by whatever reaps orphans, normally another uid's process, so
+   * the chain ends at the broker and there is no host left to hang the answer
+   * on (T-946). With no host, a broker anywhere in the chain counts.
+   *
+   * Resolved by the same walk as `host`, and cached the same way.
+   */
+  brokered(): Promise<boolean>;
 };
 
 /**

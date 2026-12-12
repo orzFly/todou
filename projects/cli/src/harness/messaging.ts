@@ -6,6 +6,7 @@ import { behindOmpBroker, ompHostAncestor, ompStateAttempt } from "./omp.ts";
 import type { OmpState } from "./omp-state.ts";
 import { piHostAncestor, piState } from "./pi.ts";
 import {
+  type Ancestor,
   ancestorPids,
   type ProcessTreeIo,
   readAncestors,
@@ -51,13 +52,20 @@ export async function ownedStateAttempt(
   env: Env,
   io?: Partial<ProcessTreeIo>,
 ): Promise<{ state?: OmpState; unreadable?: string; brokered?: true }> {
+  // One walk per attempt, not per question: a fresh `io` is never cached.
+  let walked: Promise<readonly Ancestor[]> | undefined;
+  const chain = () => (walked ??= readAncestors(io));
   const ctx = {
     env,
-    host: async () => {
-      const chain = await readAncestors(io);
-      if (peer === "pi") return piHostAncestor(chain);
-      const host = ompHostAncestor(chain);
-      return host && { ...host, brokered: behindOmpBroker(chain, host) };
+    host: async () =>
+      peer === "pi"
+        ? piHostAncestor(await chain())
+        : ompHostAncestor(await chain()),
+    // Asked with no host as well: see `HarnessContext.brokered`.
+    brokered: async () => {
+      if (peer === "pi") return false;
+      const ancestors = await chain();
+      return behindOmpBroker(ancestors, ompHostAncestor(ancestors));
     },
     ancestorPids: () => ancestorPids(io),
   };
