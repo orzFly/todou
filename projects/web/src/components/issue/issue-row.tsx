@@ -27,7 +27,11 @@ import { LabelPicker } from "@/components/issue/label-picker.tsx";
 import { MarkReadButton } from "@/components/issue/mark-read-button.tsx";
 import { StatusMenu } from "@/components/issue/status-menu.tsx";
 import { StatusPill } from "@/components/issue/status-pill.tsx";
-import { ISSUE_REF_WIDTH, IssueRef } from "@/components/shared/issue-ref.tsx";
+import {
+  ISSUE_REF_WIDTH,
+  IssueRef,
+  REF_IN_TITLE,
+} from "@/components/shared/issue-ref.tsx";
 import { IssueTitle, untitledLine } from "@/components/shared/issue-title.tsx";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
@@ -69,9 +73,10 @@ export type IssueRowIssue = Pick<IssueListItem, "id" | "number" | "title"> &
  * bands and no column to the left of them, so every row starts its title at
  * the same edge whatever it carries:
  *
- * - The title, up to two lines, and closing its first line the cluster: what
- *   waits on the reader (a question, a spec review, a mention) and the unread
- *   marker. Nothing there when nothing waits.
+ * - The title, up to two lines, and floated at the end of its first line the
+ *   cluster: what waits on the reader (a question, a spec review, a mention)
+ *   and the unread marker. Nothing there when nothing waits. Only the first
+ *   line gives way to it; the second runs to the row's edge (T-954).
  * - The byline: the ref, the block badges, then `byline`, whose right-hand
  *   group the caller pushes to the far edge with `ml-auto` so it wraps as one
  *   onto a line of its own. A status, where the list has one, is drawn there
@@ -183,60 +188,76 @@ export function IssueRow({
           />
         </label>
       )}
-      <div className="flex items-start gap-2">
-        <Link
-          to="/projects/$slug/issues/$number"
-          params={{ slug, number: String(issue.number) }}
-          state={returnState}
-          aria-current={current ? "page" : undefined}
-          className={cn(
-            "line-clamp-2 min-w-0 flex-1 font-medium wrap-anywhere hover:underline",
-            untitledLine(issue),
-          )}
-        >
-          {refLeads && (
-            <>
-              <IssueRef
+      <div className="line-clamp-2 wrap-anywhere">
+        {/* The clamp's one child, so the float is a child of a plain block
+            whatever an engine makes of a `-webkit-box`'s children: an
+            implementation that lays each of them out as a box of its own
+            would give the cluster a line to itself. */}
+        <div>
+          {/* Floated, so only the line it stands on gives way to it: the
+              title's second line runs on beneath it to the row's edge
+              (T-954). A float sits beside the text that follows it, so the
+              cluster comes before the title link in the document, and a
+              reader or Tab reaches it first. As tall as the title's line,
+              whatever text size the list sets, so it centres on that line and
+              keeps to it. Empty, it is not drawn at all. */}
+          <span className="float-right ms-2 flex h-lh items-center gap-1 empty:hidden">
+            {badges && (issue.open_questions ?? 0) > 0 && (
+              <QuestionBadge
+                slug={slug}
+                issueNumber={issue.number}
+                count={issue.open_questions ?? 0}
+              />
+            )}
+            {badges && specAwaitingReview && (
+              <SpecReviewBadge
+                slug={slug}
+                issueNumber={issue.number}
+                version={issue.spec_version ?? null}
+              />
+            )}
+            {badges && mentionsYou && <MentionBadge />}
+            {readMarker && (
+              <MarkReadButton
                 slug={slug}
                 number={issue.number}
-                className={cn(ISSUE_REF_WIDTH, "inline-block font-normal")}
-              />{" "}
-            </>
-          )}
-          <IssueTitle item={issue} />
-        </Link>
-        {/* As tall as the title's line, whatever text size the list sets,
-            so the cluster centres on that line and a row with one is no
-            taller than a row without. Empty, it is not drawn at all, so the
-            title runs to the row's edge instead of stopping a gap short of
-            nothing. */}
-        <span className="flex h-lh shrink-0 items-center gap-1 empty:hidden">
-          {badges && (issue.open_questions ?? 0) > 0 && (
-            <QuestionBadge
-              slug={slug}
-              issueNumber={issue.number}
-              count={issue.open_questions ?? 0}
-            />
-          )}
-          {badges && specAwaitingReview && (
-            <SpecReviewBadge
-              slug={slug}
-              issueNumber={issue.number}
-              version={issue.spec_version ?? null}
-            />
-          )}
-          {badges && mentionsYou && <MentionBadge />}
-          {readMarker && (
-            <MarkReadButton
-              slug={slug}
-              number={issue.number}
-              unread={issue.unread ?? false}
-              unreadComments={issue.unread_comments ?? 0}
-              muted={issue.muted ?? null}
-              unblocked={issue.unblocked ?? unblocked}
-            />
-          )}
-        </span>
+                unread={issue.unread ?? false}
+                unreadComments={issue.unread_comments ?? 0}
+                muted={issue.muted ?? null}
+                unblocked={issue.unblocked ?? unblocked}
+              />
+            )}
+          </span>
+          {/* A plain block, which the float reaches into, so the link still
+              takes the band's whole width; an untitled card's `truncate`
+              makes it a formatting context of its own instead, and its one
+              line stops short of the cluster. */}
+          <Link
+            to="/projects/$slug/issues/$number"
+            params={{ slug, number: String(issue.number) }}
+            state={returnState}
+            aria-current={current ? "page" : undefined}
+            className={cn(
+              "block font-medium hover:underline",
+              untitledLine(issue),
+            )}
+          >
+            {refLeads && (
+              <>
+                <IssueRef
+                  slug={slug}
+                  number={issue.number}
+                  className={cn(
+                    ISSUE_REF_WIDTH,
+                    "inline-block font-normal",
+                    REF_IN_TITLE,
+                  )}
+                />{" "}
+              </>
+            )}
+            <IssueTitle item={issue} />
+          </Link>
+        </div>
       </div>
       <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 empty:hidden">
         {!refLeads && (

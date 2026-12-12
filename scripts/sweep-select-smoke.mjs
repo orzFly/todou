@@ -112,7 +112,13 @@ function rows(scope) {
   const root = scope ? document.querySelector(scope) : document;
   return [...(root?.querySelectorAll("[data-sweep-key]") ?? [])].map((row) => {
     const box = row.querySelector('[role="checkbox"]');
-    const title = row.querySelector('a[href*="/issues/"], a[href]');
+    // By its href: on a card the first link is a badge in the cluster
+    // whenever there is one, floated ahead of the title link (T-954). An
+    // attachment's row has no such link, and its first one is its name.
+    const links = [...row.querySelectorAll("a[href]")];
+    const title =
+      links.find((a) => /\/issues\/\d+$/.test(a.getAttribute("href") ?? "")) ??
+      links[0];
     const ref = [...row.querySelectorAll(".font-mono")].find(
       (el) => !el.closest("a"),
     );

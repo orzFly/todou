@@ -124,12 +124,13 @@ describe("BoardCardContent's cluster and meta row (T-935)", () => {
     );
     const title = await view.findByText("issue 1");
     const link = title.closest("a") as HTMLElement;
-    // The first band: the title's cell, then the cluster.
-    const band = link.parentElement?.parentElement as HTMLElement;
+    // The first band: the cluster, floated ahead of the title link (T-954).
+    const band = link.parentElement as HTMLElement;
     return {
       view,
       link,
-      cluster: band.lastElementChild as HTMLElement,
+      band,
+      cluster: band.firstElementChild as HTMLElement,
       meta: view.container.querySelector("[data-card-meta]") as HTMLElement,
     };
   };
@@ -169,6 +170,24 @@ describe("BoardCardContent's cluster and meta row (T-935)", () => {
     const { cluster } = await renderCard(issue(0));
     expect(cluster.childElementCount).toBe(0);
     expect(cluster.classList).toContain("empty:hidden");
+  });
+
+  it("floats the cluster ahead of the title link, in a band that holds it (T-954)", async () => {
+    const { band, cluster, link } = await renderCard({
+      ...issue(0),
+      unread: true,
+      unread_comments: 1,
+    });
+    expect(band.classList).toContain("flow-root");
+    expect(band.classList).not.toContain("flex");
+    expect([...band.children]).toEqual([cluster, link]);
+    // Floated, one line tall: only the first line gives way to it, with the
+    // 6px the band's gap used to keep.
+    for (const name of ["float-right", "ms-1.5", "h-lh", "items-center"]) {
+      expect(cluster.classList).toContain(name);
+    }
+    expect(cluster.classList).not.toContain("shrink-0");
+    expect(link.classList).toContain("block");
   });
 
   it("opens the meta row with the ref, the blocks after it", async () => {
@@ -351,6 +370,18 @@ describe("BoardCardContent ref placement (T-153, T-157)", () => {
   it("carries the ref inside the title link when set to before", async () => {
     const { title, ref } = await renderCard("before");
     expect(ref.parentElement).toBe(title);
+    // As tall as the title's line and top-aligned in it, so it is centred
+    // there rather than sat on the title's baseline (T-954).
+    expect(ref.classList).toContain("leading-[1lh]");
+    expect(ref.classList).toContain("align-top");
+  });
+
+  it("leaves the title's line height to the title in the other two places", async () => {
+    for (const placement of ["own_line", "after"] as const) {
+      const { ref } = await renderCard(placement);
+      expect(ref.classList).not.toContain("leading-[1lh]");
+      expect(ref.classList).not.toContain("align-top");
+    }
   });
 
   it("keeps the ref on the meta row when set to after", async () => {
@@ -938,10 +969,12 @@ describe("BoardPage question links and a dragged card's copy (T-436)", () => {
         [...root.querySelectorAll("a[href]")].map((a) =>
           a.getAttribute("href"),
         );
+      // The cluster's badges first: it is floated ahead of the title link
+      // (T-954).
       expect(hrefs(copy)).toEqual([
-        "/projects/greenhouse/issues/42",
         "/projects/greenhouse/issues/42#unanswered-questions",
         "/projects/greenhouse/issues/42/spec",
+        "/projects/greenhouse/issues/42",
       ]);
       expect(copy.querySelectorAll("a a")).toHaveLength(0);
       expect(view.questions).not.toHaveBeenCalled();

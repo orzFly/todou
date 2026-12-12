@@ -648,11 +648,13 @@ describe("ActivityCardList selection and request states", () => {
     expect(region.className).toContain("min-w-0");
     expect(region.className).toContain("max-w-full");
     // happy-dom has no layout engine; assert the CSS constraints themselves.
-    // The shared row's title shrinks, clamps at two lines and breaks a word
-    // with no break point anywhere; the byline wraps (T-935).
-    expect(link.className).toContain("min-w-0");
-    expect(link.className).toContain("line-clamp-2");
-    expect(link.className).toContain("wrap-anywhere");
+    // The shared row's title is a block in a band that clamps at two lines
+    // and breaks a word with no break point anywhere (T-935, T-954); the
+    // byline wraps.
+    const band = link.parentElement?.parentElement as HTMLElement;
+    expect(band.className).toContain("line-clamp-2");
+    expect(band.className).toContain("wrap-anywhere");
+    expect(link.className).toContain("block");
     expect(link.closest("li")?.lastElementChild?.className).toContain(
       "flex-wrap",
     );

@@ -57,9 +57,12 @@ const renderRow = (unread: boolean, unreadComments = 0) =>
     </ul>,
   );
 
-/** The cluster closing the title's first line (T-935). */
+/**
+ * The cluster at the end of the title's first line (T-935), floated ahead of
+ * the title link (T-954).
+ */
 const clusterOf = (view: ReturnType<typeof renderRow>) =>
-  view.getByText("issue 1").closest("a")?.nextElementSibling as HTMLElement;
+  view.getByText("issue 1").closest("a")?.previousElementSibling as HTMLElement;
 
 describe("IssueRow unread marker (T-46, T-77)", () => {
   it("shows the dot in the cluster for event-only activity", async () => {

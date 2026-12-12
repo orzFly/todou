@@ -12,6 +12,16 @@ import { referenceConfigQuery, useRefPrefix } from "@/api/references.ts";
 export const ISSUE_REF_FACE = "font-mono text-ui-sm";
 
 /**
+ * What a ref leading a title on its line wears, so it is centred in that line
+ * rather than sat on the title's baseline, where the smaller face rides low
+ * (T-954). As tall as the line, and top-aligned, so the two line boxes
+ * coincide. `1lh`, because in `line-height` it reads the parent's line height
+ * as a length; `inherit` would carry the title's unitless 1.5 over to the
+ * ref's own 12px.
+ */
+export const REF_IN_TITLE = "leading-[1lh] align-top";
+
+/**
  * A `min-width` for each ref in a list of cards: the longest ref's, so every
  * title starts on one line rather than a character further along for every
  * extra digit (T-879). The face is monospaced, so the longest ref is the one

@@ -118,10 +118,18 @@ async function renderRow(placement: RefPlacement, props: RowProps = {}) {
     title,
     link: title.closest("a") as HTMLElement,
     titleBand: titleBand as HTMLElement,
+    cluster: clusterOf(titleBand as HTMLElement),
     byline: byline as HTMLElement,
     ref: view.getByText(REF),
   };
 }
+
+/**
+ * The cluster: the first child of the clamp's one block, floated ahead of the
+ * title link (T-954).
+ */
+const clusterOf = (titleBand: HTMLElement) =>
+  titleBand.firstElementChild?.firstElementChild as HTMLElement;
 
 /** The byline's own children, the ref first when it trails the title. */
 const bylineParts = (byline: HTMLElement) => [...byline.children];
@@ -146,12 +154,15 @@ const holding = {
 
 describe("IssueRow's two bands (T-935)", () => {
   it("puts the title link and the cluster on the first band", async () => {
-    const { titleBand, link } = await renderRow("after", {
+    const { titleBand, cluster, link } = await renderRow("after", {
       issue: { ...issue, open_questions: 2, unread: true, unread_comments: 3 },
     });
-    expect(titleBand.children).toHaveLength(2);
-    expect(titleBand.firstElementChild).toBe(link);
-    const cluster = titleBand.lastElementChild as HTMLElement;
+    expect(titleBand.children).toHaveLength(1);
+    const block = titleBand.firstElementChild as HTMLElement;
+    expect(block.tagName).toBe("DIV");
+    expect(block.children).toHaveLength(2);
+    expect(block.lastElementChild).toBe(link);
+    expect(cluster.contains(link)).toBe(false);
     expect(
       within(cluster).getByRole("link", { name: "2 unanswered question(s)" }),
     ).toBeTruthy();
@@ -185,16 +196,33 @@ describe("IssueRow's two bands (T-935)", () => {
     expect(painted(row)).toEqual([]);
   });
 
-  it("clamps the title to two lines instead of truncating it", async () => {
-    const { link } = await renderRow("after");
-    expect(link.classList).toContain("line-clamp-2");
-    expect(link.classList).toContain("wrap-anywhere");
-    expect(link.classList).not.toContain("truncate");
+  it("floats the cluster at the end of the title's first line (T-954)", async () => {
+    const { cluster } = await renderRow("after", {
+      issue: { ...issue, unread: true, unread_comments: 1 },
+    });
+    // Floated, one line tall: only the first line gives way to it, with the
+    // 8px the band's gap used to keep.
+    for (const name of ["float-right", "ms-2", "h-lh", "items-center"]) {
+      expect(cluster.classList).toContain(name);
+    }
+    expect(cluster.classList).not.toContain("shrink-0");
+  });
+
+  it("clamps the band to two lines, around a title link that is a plain block", async () => {
+    const { titleBand, link } = await renderRow("after");
+    expect(titleBand.classList).toContain("line-clamp-2");
+    expect(titleBand.classList).toContain("wrap-anywhere");
+    expect(titleBand.classList).not.toContain("flex");
+    // A block that is no formatting context of its own, so the float reaches
+    // into its first line and its hit area stays the band's width.
+    expect(link.classList).toContain("block");
+    for (const name of ["line-clamp-2", "flex-1", "truncate"]) {
+      expect(link.classList).not.toContain(name);
+    }
   });
 
   it("draws nothing in the cluster for a read row, and no cluster at all", async () => {
-    const { titleBand } = await renderRow("after");
-    const cluster = titleBand.lastElementChild as HTMLElement;
+    const { cluster } = await renderRow("after");
     expect(cluster.children).toHaveLength(0);
     expect(cluster.classList).toContain("empty:hidden");
   });
@@ -206,6 +234,9 @@ describe("IssueRow ref placement (T-153, T-157, T-935)", () => {
     expect(byline.firstElementChild).toBe(ref);
     expect(link.contains(ref)).toBe(false);
     expect(ref.classList).toContain(ISSUE_REF_WIDTH);
+    // The byline centres its items itself; the title's line is not its line.
+    expect(ref.classList).not.toContain("leading-[1lh]");
+    expect(ref.classList).not.toContain("align-top");
   });
 
   it("puts the ref in the title link, before the title, when set to before", async () => {
@@ -216,6 +247,10 @@ describe("IssueRow ref placement (T-153, T-157, T-935)", () => {
     expect(ref.classList).toContain(ISSUE_REF_WIDTH);
     expect(ref.classList).toContain("inline-block");
     expect(ref.classList).toContain("font-normal");
+    // As tall as the title's line and top-aligned in it, so it is centred
+    // there rather than sat on the title's baseline (T-954).
+    expect(ref.classList).toContain("leading-[1lh]");
+    expect(ref.classList).toContain("align-top");
   });
 
   it("opens the byline with the blocks, then the caller's part, when set to before", async () => {

@@ -115,7 +115,7 @@ import {
   statusColumnColor,
 } from "@/components/issue/status-pill.tsx";
 import { GroupCount } from "@/components/shared/group-count.tsx";
-import { IssueRef } from "@/components/shared/issue-ref.tsx";
+import { IssueRef, REF_IN_TITLE } from "@/components/shared/issue-ref.tsx";
 import { IssueTitle, untitledLine } from "@/components/shared/issue-title.tsx";
 import {
   useCancelReturnRestore,
@@ -1264,42 +1264,18 @@ export const BoardCardContent = memo(function BoardCardContent({
   // Not positioned: the title link's hit area reaches out to the card.
   return (
     <div>
-      {/* The title and, closing its first line in the card's top-right
-          corner, the cluster: what waits on the reader and the unread marker,
-          as a list row has them (T-935). Not positioned either, for the same
-          reason. */}
-      <div className="flex items-start gap-1.5">
-        <div className="min-w-0 flex-1">
-          <BoardCardLink asChild>
-            <Link
-              to="/projects/$slug/issues/$number"
-              params={{ slug, number: String(issue.number) }}
-              state={returnState}
-              className={cn(
-                // `anywhere` rather than `break-word`, which stops taking
-                // effect in a shrink-to-fit box (T-303).
-                "block wrap-anywhere",
-                untitledLine(issue),
-              )}
-            >
-              {placement === "before" && (
-                <>
-                  <IssueRef
-                    slug={slug}
-                    number={issue.number}
-                    className="font-normal"
-                  />{" "}
-                </>
-              )}
-              <IssueTitle item={issue} />
-            </Link>
-          </BoardCardLink>
-        </div>
-        {/* As tall as the title's first line, so the cluster centres on it;
-            empty, not drawn, so the title runs to the card's edge. */}
+      {/* The title and, floated in the card's top-right corner, the cluster:
+          what waits on the reader and the unread marker, as a list row has
+          them (T-935, T-954). Not positioned either, for the same reason.
+          `flow-root`, so the float stays in this band whatever the title. */}
+      <div className="flow-root">
+        {/* Floated, so only the title's first line gives way to it and the
+            rest run to the card's edge; before the link in the document,
+            because a float sits beside the text that follows it. As tall as
+            that line, so it centres on it; empty, not drawn. */}
         <span
           className={cn(
-            "flex h-lh shrink-0 items-center gap-1 empty:hidden",
+            "float-right ms-1.5 flex h-lh items-center gap-1 empty:hidden",
             ABOVE_LINK,
           )}
         >
@@ -1328,6 +1304,30 @@ export const BoardCardContent = memo(function BoardCardContent({
             />
           )}
         </span>
+        <BoardCardLink asChild>
+          <Link
+            to="/projects/$slug/issues/$number"
+            params={{ slug, number: String(issue.number) }}
+            state={returnState}
+            className={cn(
+              // `anywhere` rather than `break-word`, which stops taking
+              // effect in a shrink-to-fit box (T-303).
+              "block wrap-anywhere",
+              untitledLine(issue),
+            )}
+          >
+            {placement === "before" && (
+              <>
+                <IssueRef
+                  slug={slug}
+                  number={issue.number}
+                  className={cn("font-normal", REF_IN_TITLE)}
+                />{" "}
+              </>
+            )}
+            <IssueTitle item={issue} />
+          </Link>
+        </BoardCardLink>
       </div>
       {/* Its own line sits outside the link: the ref reads as a caption under
           the title rather than as more of it. */}
