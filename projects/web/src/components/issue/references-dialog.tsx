@@ -12,11 +12,11 @@ import {
   Skeleton,
 } from "@orz/ui/components/skeleton";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import type { IssueReferenceEntry } from "@todou/shared";
 import { type MouseEvent, type ReactNode, useMemo } from "react";
 import { issueReferencesQuery } from "@/api/issue-references.ts";
 import { projectsQuery } from "@/api/queries.ts";
+import { CardLink } from "@/components/shared/card-link.tsx";
 import { IssueLink } from "@/components/shared/issue-link.tsx";
 import { commentAnchor } from "@/lib/timeline-anchors.ts";
 
@@ -208,17 +208,14 @@ function Row({
         ) : commentOn.slug === undefined ? (
           "comment"
         ) : (
-          <Link
-            to="/projects/$slug/issues/$number"
-            params={{
-              slug: commentOn.slug,
-              number: String(commentOn.number),
-            }}
+          <CardLink
+            slug={commentOn.slug}
+            number={commentOn.number}
             hash={commentAnchor(entry.comment_id)}
             className="hover:underline"
           >
             comment
-          </Link>
+          </CardLink>
         )}
         {entry.more > 0 && ` +${entry.more}`}
       </span>

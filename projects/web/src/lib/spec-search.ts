@@ -8,6 +8,7 @@
  * params without pulling @pierre/diffs into the main bundle.
  */
 
+import type { CardFrom } from "@/lib/card-from.ts";
 import { parseViewerSearch } from "@/lib/viewer-history.ts";
 
 export type SpecView = "rendered" | "source";
@@ -20,6 +21,8 @@ export type SpecSearch = {
   view?: SpecView;
   /** The card file open in the attachment viewer (T-807). */
   attachment?: string;
+  /** The collection the card was opened from (T-936). */
+  from?: CardFrom;
 };
 
 export function parseSpecSearch(search: Record<string, unknown>): SpecSearch {

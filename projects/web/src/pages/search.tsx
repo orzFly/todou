@@ -58,6 +58,7 @@ import { JumpRowBody } from "@/components/search/jump-row.tsx";
 import { SearchBox } from "@/components/search-box.tsx";
 import { SearchHighlight } from "@/components/search-highlight.tsx";
 import { AgentContextBadge } from "@/components/shared/agent-badge.tsx";
+import { CardLink, SpecLink } from "@/components/shared/card-link.tsx";
 import { IssueRef } from "@/components/shared/issue-ref.tsx";
 import { IssueTitle } from "@/components/shared/issue-title.tsx";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
@@ -420,9 +421,9 @@ function IssueHits({
                 })}
           >
             <li>
-              <Link
-                to="/projects/$slug/issues/$number"
-                params={{ slug, number: String(group.issue.number) }}
+              <CardLink
+                slug={slug}
+                number={group.issue.number}
                 state={linkState}
                 className={cn(
                   headClass,
@@ -441,7 +442,7 @@ function IssueHits({
                     />
                   </>
                 )}
-              </Link>
+              </CardLink>
             </li>
           </ListItem>
           {rest.map((hit) => {
@@ -666,9 +667,9 @@ function JumpBanner({ rows }: { rows: JumpRow[] }) {
         if (row.state !== "ready") return null;
         return (
           <LinkCard key={row.spelled} asChild className={JUMP_CARD}>
-            <Link
-              to="/projects/$slug/issues/$number"
-              params={{ slug: row.slug, number: String(row.number) }}
+            <CardLink
+              slug={row.slug}
+              number={row.number}
               hash={
                 row.commentId === undefined
                   ? undefined
@@ -701,7 +702,7 @@ function JumpBanner({ rows }: { rows: JumpRow[] }) {
                 byline={row.commentBy}
                 trailing={<StatusPill status={row.item.status} />}
               />
-            </Link>
+            </CardLink>
           </LinkCard>
         );
       })}
@@ -805,21 +806,21 @@ function HitRow({ slug, hit }: { slug: string; hit: SearchItem }) {
 
   if (hit.kind === "spec") {
     return (
-      <Link
-        to="/projects/$slug/issues/$number/spec"
-        params={{ slug, number: String(hit.issue.number) }}
+      <SpecLink
+        slug={slug}
+        number={hit.issue.number}
         search={hit.spec_path === null ? {} : { file: hit.spec_path }}
         state={linkState}
         className={className}
       >
         {body}
-      </Link>
+      </SpecLink>
     );
   }
   return (
-    <Link
-      to="/projects/$slug/issues/$number"
-      params={{ slug, number: String(hit.issue.number) }}
+    <CardLink
+      slug={slug}
+      number={hit.issue.number}
       hash={hit.comment_id === null ? undefined : commentAnchor(hit.comment_id)}
       // The timeline owns anchor positioning; the router's own scroll races it.
       hashScrollIntoView={false}
@@ -827,7 +828,7 @@ function HitRow({ slug, hit }: { slug: string; hit: SearchItem }) {
       className={className}
     >
       {body}
-    </Link>
+    </CardLink>
   );
 }
 

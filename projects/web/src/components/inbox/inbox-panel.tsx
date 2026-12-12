@@ -21,7 +21,6 @@ import { CheckCheckIcon, InboxIcon } from "lucide-react";
 import {
   memo,
   type ReactNode,
-  type RefObject,
   useCallback,
   useMemo,
   useRef,
@@ -57,6 +56,7 @@ import {
   useRegisterReturnArea,
   useRegisterReturnLane,
 } from "@/components/shared/return-context.tsx";
+import type { OpenCard, PaneHost } from "@/lib/pane-host.ts";
 import type { ProjectRefOption } from "@/lib/project-spellings.ts";
 import {
   DOCK_INBOX_REGION,
@@ -125,17 +125,14 @@ export function matchesTab(item: InboxItem, tab: InboxTab): boolean {
   }
 }
 
-/** The card open beside the inbox in the home page's dock (T-904). */
-export type DockCard = { slug: string; number: number };
-
-const isCard = (item: InboxItem, card: DockCard) =>
+const isCard = (item: InboxItem, card: OpenCard) =>
   item.project.slug === card.slug && item.number === card.number;
 
 /**
  * A row named by its card, never by its id: under dedicated placement every
  * project database numbers its own ids, and two projects' rows share them.
  */
-const cardOf = (item: InboxItem): DockCard => ({
+const cardOf = (item: InboxItem): OpenCard => ({
   slug: item.project.slug,
   number: item.number,
 });
@@ -217,7 +214,7 @@ type Held = {
  */
 function useHeldRow(
   items: InboxItem[] | undefined,
-  current: DockCard | null,
+  current: OpenCard | null,
   tab: InboxTab,
 ): InboxItem[] | undefined {
   const [held, setHeld] = useState<Held | null>(null);
@@ -273,24 +270,21 @@ function useHeldRow(
  * grouped by project (design decision on the card), newest group first.
  *
  * On its own it is the home page on a narrow window, scrolled with the
- * window. In the home page's dock (`dock`) it scrolls in its own column, and
- * marks the row of the card open beside it (T-904).
+ * window. In the shell's pane (`pane`) it scrolls in its own column, and
+ * marks the row of the card open beside or over it (T-904, T-936).
  */
 export function InboxPanel({
-  dock,
+  pane,
+  tab: paneTab,
   lead,
 }: {
-  dock?: {
-    /** The column the inbox scrolls in. */
-    scroller: RefObject<HTMLElement | null>;
-    current: DockCard | null;
-    /**
-     * Home's address says which tab is chosen, and beside a card, whose
-     * address says nothing about the inbox, the dock remembers it.
-     */
-    tab: InboxTab;
-  };
-  /** Ahead of the title on the bar: the narrow home's way to the places. */
+  pane?: PaneHost;
+  /**
+   * Home's address says which tab is chosen, and beside a card, whose
+   * address says nothing about the inbox, the pane remembers it.
+   */
+  tab?: InboxTab;
+  /** Ahead of the title on the bar: the way to the places, where they are not on screen. */
   lead?: ReactNode;
 } = {}) {
   const inbox = useQuery(inboxQuery);
@@ -299,11 +293,11 @@ export function InboxPanel({
   const refs = useProjectRefs(projects);
   // The test harness mounts this page at its own route, so read non-strictly.
   const search = useSearch({ strict: false }) as Record<string, unknown>;
-  const tab =
-    dock?.tab ?? INBOX_TABS.find((key) => key === search.tab) ?? "all";
+  const tab = paneTab ?? INBOX_TABS.find((key) => key === search.tab) ?? "all";
   const data = inbox.data;
   const hasContent = data !== undefined;
-  const current = dock?.current ?? null;
+  const current = pane?.current ?? null;
+  const replaceEntry = pane?.replace ?? false;
   const filtered = useMemo(
     () => data?.items.filter((item) => matchesTab(item, tab)),
     [data, tab],
@@ -324,11 +318,11 @@ export function InboxPanel({
   // cut by the server rather than paged.
   useRegisterReturnLane(null);
   const header = useShellHeader();
-  const scroller = dock?.scroller;
+  const scroller = pane?.scroller;
   // Opening a card from here is what takes its row out of the list — reading
   // it retires the unread reason — so the row a position was anchored to is
   // routinely gone by the time the reader returns. The candidates remembered
-  // after it are what carry the restore on this page (T-407). In the dock the
+  // after it are what carry the restore on this page (T-407). In the pane the
   // inbox scrolls in a column of its own, and the window is the card's.
   useRegisterReturnArea(
     scroller === undefined
@@ -462,6 +456,7 @@ export function InboxPanel({
               group={group}
               refs={refs}
               current={current}
+              replace={replaceEntry}
             />
           ))}
         </div>
@@ -480,10 +475,12 @@ function InboxGroupSection({
   group,
   refs,
   current,
+  replace,
 }: {
   group: InboxGroup;
   refs: Map<string, ProjectRefOption>;
-  current: DockCard | null;
+  current: OpenCard | null;
+  replace: boolean;
 }) {
   const slug = group.project.slug;
   const refWidth = useRefColumnWidth(
@@ -508,8 +505,8 @@ function InboxGroupSection({
           <Link
             to="/projects/$slug"
             params={{ slug: group.project.slug }}
-            // The project's own list only: beside the dock one of its cards
-            // is on screen, and it is the card's row that is current.
+            // The project's own list only: beside the inbox one of its cards
+            // may be on screen, and it is the card's row that is current.
             activeOptions={{ exact: true }}
             className="flex items-center gap-1.5 font-medium hover:underline"
           >
@@ -540,6 +537,7 @@ function InboxGroupSection({
             key={item.id}
             item={item}
             current={current !== null && isCard(item, current)}
+            replace={replace}
             statuses={statuses}
             watchers={watchers?.[String(item.number)]}
             onStatus={canTriage && statuses.length > 0 ? onStatus : undefined}
@@ -565,12 +563,14 @@ const NO_STATUSES: Status[] = [];
 const InboxRow = memo(function InboxRow({
   item,
   current,
+  replace,
   statuses,
   watchers,
   onStatus,
 }: {
   item: InboxItem;
   current: boolean;
+  replace: boolean;
   statuses: readonly Status[];
   watchers?: readonly Watcher[];
   onStatus?: (issueNumber: number, status: Status) => void;
@@ -581,7 +581,9 @@ const InboxRow = memo(function InboxRow({
     <IssueRow
       slug={item.project.slug}
       issue={item}
+      from="inbox"
       current={current}
+      replace={replace}
       specAwaitingReview={item.pending_spec_review}
       mentionsYou={item.mentions_you}
       byline={

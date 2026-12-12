@@ -7,7 +7,6 @@ import {
   Skeleton,
 } from "@orz/ui/components/skeleton";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import {
   type Attachment,
   type AttachmentReference,
@@ -18,6 +17,7 @@ import { Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { attachmentReferencesQuery } from "@/api/attachments.ts";
 import { api, meQuery, projectQuery } from "@/api/queries.ts";
+import { CardLink } from "@/components/shared/card-link.tsx";
 import { toastFailure } from "@/lib/failure-toast.ts";
 import { commentAnchor } from "@/lib/timeline-anchors.ts";
 
@@ -150,9 +150,9 @@ function ReferenceList({
       <ul className="mt-1 flex flex-wrap gap-x-3">
         {references.data.map((ref) => (
           <li key={`${ref.issue_number}/${ref.comment_id ?? "body"}`}>
-            <Link
-              to="/projects/$slug/issues/$number"
-              params={{ slug, number: String(ref.issue_number) }}
+            <CardLink
+              slug={slug}
+              number={ref.issue_number}
               hash={
                 ref.comment_id === null
                   ? undefined
@@ -161,7 +161,7 @@ function ReferenceList({
               className="font-medium hover:underline"
             >
               {referenceLabel(ref, issueNumber)}
-            </Link>
+            </CardLink>
           </li>
         ))}
       </ul>

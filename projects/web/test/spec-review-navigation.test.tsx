@@ -391,9 +391,19 @@ async function releasePost(
   return start;
 }
 
+/**
+ * An address without the collection a card was opened from (T-936), which
+ * the card keeps from its spec and which says nothing about where it lands.
+ */
+const withoutFrom = (address: string) =>
+  address.replace(/\?from=(?:inbox|list|board)(?=#|$)/, "");
+
+const fromOf = (address: string) =>
+  new URL(address, "http://localhost").searchParams.get("from");
+
 async function expectLanding(router: AnyRouter) {
   await waitFor(() => {
-    expect(href(router)).toBe(`${ISSUE_URL}#event-901`);
+    expect(withoutFrom(href(router))).toBe(`${ISSUE_URL}#event-901`);
     expect(
       document.getElementById("event-901")?.classList.contains("anchor-flash"),
     ).toBe(true);
@@ -1009,7 +1019,9 @@ describe("T-407 real application origins and browser history", () => {
       await openReview();
       fireEvent.click(screen.getByRole("button", { name: "Comment" }));
       await expectLanding(appRouter);
-      expect(addressBar()).toBe(`${ISSUE_URL}#event-901`);
+      expect(withoutFrom(addressBar())).toBe(`${ISSUE_URL}#event-901`);
+      // The card keeps the collection its spec was opened from.
+      expect(fromOf(addressBar())).toBe(fromOf(specHref));
       expect(appRouter.history.location.state.__TSR_index).toBe(index + 1);
       expect(readCurrentReturnEntry(appRouter, ME.id).origin).toEqual(before);
       const returnLink = await backControlNamed(back);

@@ -68,7 +68,7 @@ import {
   writeReturnEntry,
 } from "../src/lib/return-view-history.ts";
 import { ShellHeaderContext } from "../src/lib/shell-header.ts";
-import { BoardPage } from "../src/pages/board.tsx";
+import { BoardRoute } from "../src/pages/board.tsx";
 import { ProjectIssueListPage } from "../src/pages/issue-list.tsx";
 import { router as appRouter } from "../src/router.tsx";
 import { layOutCards } from "./board-layout.ts";
@@ -849,7 +849,7 @@ describe("a row drawn on the page's first render (T-522)", () => {
     await settle(150);
 
     const link = view.container.querySelector<HTMLAnchorElement>(
-      'a[href="/projects/alpha/issues/901"]',
+      'a[href="/projects/alpha/issues/901?from=list"]',
     );
     expect(link).not.toBeNull();
     fireEvent.click(link as HTMLAnchorElement);
@@ -2240,7 +2240,7 @@ function mountBoard({
     path: "board",
     component: () => (
       <Suspense fallback={<div>loading board</div>}>
-        <BoardPage />
+        <BoardRoute />
       </Suspense>
     ),
   });

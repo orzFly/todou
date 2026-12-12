@@ -2,9 +2,9 @@ import { FileTree, FileTreeItem } from "@orz/ui/components/file-tree";
 import { TreeCount } from "@orz/ui/components/tree";
 import type { FileStatus } from "@orz/ui/lib/file-tree";
 import { isPlainClick } from "@orz/ui/lib/link";
-import { Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { FileTreeSkeleton } from "@/components/page-skeleton.tsx";
+import { SpecLink } from "@/components/shared/card-link.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
 import { CHANGE_STEPPED } from "@/lib/spec-change-nav.ts";
 import type { SpecSearch } from "@/lib/spec-search.ts";
@@ -132,9 +132,9 @@ export function SpecFileTree({
             const count = unresolved.get(file.path) ?? 0;
             return (
               <FileTreeItem asChild>
-                <Link
-                  to="/projects/$slug/issues/$number/spec"
-                  params={params}
+                <SpecLink
+                  slug={params.slug}
+                  number={params.number}
                   search={searchFor(file.path)}
                   state={returnState}
                   onClick={(event) => {
@@ -164,7 +164,7 @@ export function SpecFileTree({
                       </span>
                     </TreeCount>
                   )}
-                </Link>
+                </SpecLink>
               </FileTreeItem>
             );
           }}

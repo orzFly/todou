@@ -6,9 +6,9 @@ import {
 } from "@orz/ui/components/dropdown-menu/mark";
 import { Timestamp } from "@orz/ui/components/timestamp";
 import { ToolbarMenu } from "@orz/ui/components/toolbar";
-import { Link } from "@tanstack/react-router";
 import type { SpecVersionInfo } from "@todou/shared";
 import { HistoryIcon } from "lucide-react";
+import { SpecLink } from "@/components/shared/card-link.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
 import { UserChip } from "@/components/shared/user-chip.tsx";
 import type { SpecSearch } from "@/lib/spec-search.ts";
@@ -128,9 +128,9 @@ function VersionLinks({
     // a radio item's tick in a radio item's place (T-744).
     return (
       <DropdownMenuItem key={v.number} asChild className={MARK_ROOM}>
-        <Link
-          to="/projects/$slug/issues/$number/spec"
-          params={params}
+        <SpecLink
+          slug={params.slug}
+          number={params.number}
           search={searchFor(v.number)}
           state={returnState}
           aria-current={active ? "true" : undefined}
@@ -151,7 +151,7 @@ function VersionLinks({
             withdrawal={v.withdrawal}
             tag={v.number === previous ? "previous" : undefined}
           />
-        </Link>
+        </SpecLink>
       </DropdownMenuItem>
     );
   });

@@ -32,7 +32,7 @@ import { issueSearchSchema, useBulkIssueMutation } from "../src/api/issues.ts";
 import { AppShell } from "../src/components/shell.tsx";
 import { ProjectIssueListPage } from "../src/pages/issue-list.tsx";
 import { stubPointer } from "./pointer.ts";
-import { testQueryClient } from "./render.tsx";
+import { pageOnItsOwn, testQueryClient } from "./render.tsx";
 
 vi.mock("sonner", async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -217,6 +217,7 @@ function mountList(
   } = {},
 ) {
   vi.stubGlobal("fetch", server.fetch);
+  pageOnItsOwn();
   stubPointer(pointer);
   const project: Project = {
     id: 1,

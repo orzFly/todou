@@ -45,6 +45,11 @@ import { hasQualifier, searchFacetsQuery } from "@/api/search.ts";
 import { LabelChip } from "@/components/issue/label-chip.tsx";
 import { StatusPill } from "@/components/issue/status-pill.tsx";
 import { JumpRowBody } from "@/components/search/jump-row.tsx";
+import {
+  CARD_ROUTE,
+  CardLink,
+  useCardSearch,
+} from "@/components/shared/card-link.tsx";
 import { refColumnWidth } from "@/components/shared/issue-ref.tsx";
 import { IssueTitle } from "@/components/shared/issue-title.tsx";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
@@ -230,6 +235,7 @@ export function SearchBox({
   // outlives the page under it, and the origin a card is opened with is the
   // one that was on screen when the reader asked for it (T-407).
   const returnState = useReturnLinkState();
+  const cardSearch = useCardSearch();
   const [value, setValue] = useState(shown);
   const lastShown = useRef(shown);
   if (lastShown.current !== shown) {
@@ -489,8 +495,9 @@ export function SearchBox({
     if (destination.to === "card") {
       const { target } = destination;
       navigate({
-        to: "/projects/$slug/issues/$number",
+        to: CARD_ROUTE,
         params: { slug: target.slug, number: String(target.number) },
+        search: cardSearch(target.slug),
         state: returnState,
         ...(target.commentId === undefined
           ? {}
@@ -575,9 +582,9 @@ export function SearchBox({
       }
       if (row.kind === "project-issue") {
         return (
-          <Link
-            to="/projects/$slug/issues/$number"
-            params={{ slug: row.slug, number: String(row.number) }}
+          <CardLink
+            slug={row.slug}
+            number={row.number}
             state={returnState}
             {...option}
             onClick={follow(option)}
@@ -602,7 +609,7 @@ export function SearchBox({
                 </span>
               }
             />
-          </Link>
+          </CardLink>
         );
       }
       if (row.kind === "external") {
@@ -647,9 +654,9 @@ export function SearchBox({
         );
       }
       return (
-        <Link
-          to="/projects/$slug/issues/$number"
-          params={{ slug: row.slug, number: String(row.number) }}
+        <CardLink
+          slug={row.slug}
+          number={row.number}
           hash={
             row.commentId === undefined
               ? undefined
@@ -682,7 +689,7 @@ export function SearchBox({
               </span>
             }
           />
-        </Link>
+        </CardLink>
       );
     },
   };

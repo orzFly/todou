@@ -403,6 +403,48 @@ describe("parseInternalHref", () => {
       ),
     ).toBeNull();
   });
+
+  it("reads a card's address with the collection it was opened from (T-936)", () => {
+    const card = {
+      kind: "issue",
+      project: { kind: "slug", slug: "alpha" },
+      number: 3,
+    };
+    for (const from of ["inbox", "list", "board"]) {
+      expect(
+        parseInternalHref(`/projects/alpha/issues/3?from=${from}`),
+      ).toEqual(card);
+      expect(
+        parseInternalHref(
+          `${ORIGIN}/projects/alpha/issues/3?from=${from}`,
+          ORIGIN,
+        ),
+      ).toEqual(card);
+    }
+    expect(
+      parseInternalHref("/projects/alpha/issues/3?from=board#comment-1"),
+    ).toEqual({ ...card, commentId: 1 });
+    expect(
+      parseInternalHref(
+        `${ORIGIN}/projects/alpha/issues/3?from=board#comment-1`,
+        ORIGIN,
+      ),
+    ).toEqual({ ...card, commentId: 1 });
+  });
+
+  it("refuses any other query on a card's address", () => {
+    for (const query of [
+      "?from=x",
+      "?from=inbox&a=1",
+      "?v=2",
+      "?attachment=a.png",
+    ]) {
+      expect(parseInternalHref(`/projects/alpha/issues/3${query}`)).toBeNull();
+      expect(
+        parseInternalHref(`${ORIGIN}/projects/alpha/issues/3${query}`, ORIGIN),
+      ).toBeNull();
+    }
+  });
 });
 
 describe("spliceResolved", () => {

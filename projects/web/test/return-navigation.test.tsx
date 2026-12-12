@@ -13,6 +13,7 @@ import {
   describe,
   expect,
   it,
+  onTestFinished,
   vi,
 } from "vitest";
 import { clearReturnMemory } from "../src/lib/return-view-history.ts";
@@ -467,6 +468,25 @@ function startAt(url: string) {
   return new Promise((resolve) => setTimeout(resolve, 50));
 }
 
+/**
+ * A window with room for the sidebar, a list and a card side by side
+ * (T-936), until the next case puts happy-dom's 1024 back.
+ */
+function widen() {
+  (
+    window as unknown as {
+      happyDOM: { setViewport: (viewport: { width: number }) => void };
+    }
+  ).happyDOM.setViewport({ width: 1800 });
+  onTestFinished(() =>
+    (
+      window as unknown as {
+        happyDOM: { setViewport: (viewport: { width: number }) => void };
+      }
+    ).happyDOM.setViewport({ width: 1024 }),
+  );
+}
+
 /** A second, pushed entry — what the reader clicking a link would produce. */
 function pushTo(url: string) {
   void router
@@ -593,7 +613,7 @@ describe("the project list", () => {
       slug: "demo",
       search: FILTERS,
     });
-    expect(addressBar()).toBe("/projects/demo/issues/11");
+    expect(addressBar()).toBe("/projects/demo/issues/11?from=list");
     fireEvent.click(back);
 
     await landedOn("/projects/demo");
@@ -730,6 +750,9 @@ describe("search", () => {
 describe("the spec page's own moves", () => {
   /** A file switch is a navigation of its own, and must carry the origin. */
   it("keeps the list reachable across a file switch", async () => {
+    // Room for the card beside the list with its details beside the
+    // timeline, as on its own at 1024 (T-936).
+    widen();
     await startAt("/projects/demo?category=all&group=none");
     mount();
     openWithTheMouse(await screen.findByRole("link", { name: DIG.title }));
@@ -778,16 +801,9 @@ describe("the spec page's own moves", () => {
       }),
     );
 
-    // Named after the card where the toolbar merges the ref into the control
-    // and "Back to Issue" where the reader's ref placement keeps them apart
-    // (T-461); this fixture answers /me/prefs with an empty object, so it
-    // lands on the second.
+    // Beside the list it was opened from, the spec closes straight back to
+    // it, with the list's filters (T-936).
     fireEvent.click(await screen.findByRole("link", { name: /^Back to / }));
-    await landedOn("/projects/demo/issues/11");
-    const back = await backLinkOn(DIG.title);
-    expect(back.getAttribute("aria-label")).toBe("Back to Issues");
-    fireEvent.click(back);
-
     await landedOn("/projects/demo");
     expect(router.state.location.search).toEqual({
       category: "all",
@@ -1018,7 +1034,7 @@ describe("a modified click", () => {
     const row = await screen.findByRole("link", { name: DIG.title });
     // The plain href is what the new tab gets: filters may ride the URL, an
     // origin never does.
-    expect(row.getAttribute("href")).toBe("/projects/demo/issues/11");
+    expect(row.getAttribute("href")).toBe("/projects/demo/issues/11?from=list");
 
     const index = router.history.location.state.__TSR_index;
     openWithTheMouse(row, { ctrlKey: true });
@@ -1069,13 +1085,19 @@ describe("a card that moved", () => {
   });
 
   it("keeps the origin through a move the reader performs", async () => {
+    // As above: the card's actions stand beside its timeline.
+    widen();
     await startAt("/projects/demo?category=all&group=none");
     mount();
     openWithTheMouse(await screen.findByRole("link", { name: DIG.title }));
     await landedOn("/projects/demo/issues/11");
 
+    // The card's, not the list's beside it.
     fireEvent.pointerDown(
-      await screen.findByRole("button", { name: "More actions" }),
+      await within(document.querySelector("main") as HTMLElement).findByRole(
+        "button",
+        { name: "More actions" },
+      ),
       { button: 0, pointerType: "mouse" },
     );
     fireEvent.click(
@@ -1161,18 +1183,50 @@ describe("where the back control stands (T-461)", () => {
   // change event for a resize, so the width has to be set before the mount.
   afterEach(() => setWidth(1024));
 
-  /** Open a card from the list at `width`, and answer with every way out. */
+  /**
+   * Open a card on its own at `width`, and answer with every way out. Not
+   * from the list: a row there opens its card beside or over the list, which
+   * closes with a ✕ rather than going back (T-936).
+   */
   async function waysBackAt(width: number): Promise<HTMLElement[]> {
     setWidth(width);
     await startAt("/projects/demo");
     mount();
-    openWithTheMouse(await screen.findByRole("link", { name: DIG.title }));
+    await screen.findByRole("link", { name: DIG.title });
+    await pushTo(`/projects/demo/issues/${DIG.number}`);
     await screen.findByRole("heading", {
       level: 1,
       name: new RegExp(DIG.title),
     });
     return screen.getAllByRole("link", { name: /^Back to / });
   }
+
+  it.each([
+    ["beside the list", 1800],
+    ["over the list", 1439],
+  ])(
+    "closes a card opened from the list with a ✕ %s, and draws no arrow (T-936)",
+    async (_where, width) => {
+      setWidth(width);
+      await startAt("/projects/demo");
+      mount();
+      openWithTheMouse(await screen.findByRole("link", { name: DIG.title }));
+      const heading = await screen.findByRole("heading", {
+        level: 1,
+        name: new RegExp(DIG.title),
+      });
+      const block = screen.getByTestId("issue-title-block");
+      const [close, ...others] = within(block).getAllByRole("link", {
+        name: /^Back to /,
+      });
+      expect(others).toHaveLength(0);
+      expect(close?.getAttribute("aria-label")).toBe("Back to Issues");
+      expect(close?.getAttribute("href")).toBe("/projects/demo");
+      expect(close?.querySelector("svg.lucide-x")).not.toBeNull();
+      expect(close?.contains(heading)).toBe(false);
+      expect(block.querySelector("svg.lucide-arrow-left")).toBeNull();
+    },
+  );
 
   it.each([
     ["a phone hands it to the header's nav", 390, "header"],

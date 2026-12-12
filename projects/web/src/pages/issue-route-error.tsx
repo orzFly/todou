@@ -19,6 +19,11 @@ import {
 import { api } from "@/api/queries.ts";
 import { useRefPrefix } from "@/api/references.ts";
 import { MissingIssueError, SpecReadError } from "@/api/spec.ts";
+import {
+  CARD_ROUTE,
+  SPEC_ROUTE,
+  useCardSearch,
+} from "@/components/shared/card-link.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
 import { isQuestionLandingHash } from "@/lib/question-landing.ts";
 import { parseTimelineAnchor } from "@/lib/timeline-anchors.ts";
@@ -77,6 +82,7 @@ function MissingIssue() {
 function FollowMove({ error }: { error: MovedError }) {
   const navigate = useNavigate();
   const returnState = useReturnLinkState();
+  const cardSearch = useCardSearch();
   const { slug: from } = useParams({ from: "/authed/projects/$slug" });
   const [hash, setHash] = useState<string | null>(null);
   const anchor =
@@ -118,11 +124,12 @@ function FollowMove({ error }: { error: MovedError }) {
   useEffect(() => {
     if (hash === null) return;
     void navigate({
-      to: "/projects/$slug/issues/$number",
+      to: CARD_ROUTE,
       params: {
         slug: error.movedTo.slug,
         number: String(error.movedTo.number),
       },
+      search: cardSearch(error.movedTo.slug),
       replace: true,
       ...(isQuestionLandingHash(hash) ? { hashScrollIntoView: false } : {}),
       // The entry this replaces is the one the reader followed a link onto,
@@ -131,7 +138,7 @@ function FollowMove({ error }: { error: MovedError }) {
       state: returnState,
       ...(hash === "" ? {} : { hash: hash.replace(/^#/, "") }),
     });
-  }, [hash, navigate, error.movedTo, returnState]);
+  }, [hash, navigate, error.movedTo, returnState, cardSearch]);
 
   return <Empty title="Taking you to the new address…" />;
 }
@@ -213,21 +220,27 @@ function SpecReadFailure({
 function FollowMoveToSpec({ error }: { error: MovedError }) {
   const navigate = useNavigate();
   const returnState = useReturnLinkState();
+  const cardSearch = useCardSearch();
 
   useEffect(() => {
     void navigate({
-      to: "/projects/$slug/issues/$number/spec",
+      to: SPEC_ROUTE,
       params: {
         slug: error.movedTo.slug,
         number: String(error.movedTo.number),
       },
-      search: (prev) => prev,
+      // The rest of the spec's address names a version and a file, which
+      // move with the card; the collection may not (T-936).
+      search: (prev) => ({
+        ...prev,
+        from: cardSearch(error.movedTo.slug).from,
+      }),
       replace: true,
       // As in `FollowMove`: the replaced entry takes its origin with it, so
       // the spec's way back has to be written again here (T-407).
       state: returnState,
     });
-  }, [navigate, error.movedTo, returnState]);
+  }, [navigate, error.movedTo, returnState, cardSearch]);
 
   return <Empty title="Taking you to the new address…" />;
 }

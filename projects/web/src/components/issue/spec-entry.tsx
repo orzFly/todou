@@ -2,11 +2,11 @@ import { Badge, type BadgeIntent } from "@orz/ui/components/badge";
 import { LinkCard, LinkCardTitle } from "@orz/ui/components/link-card";
 import { List, ListItem } from "@orz/ui/components/list";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { enumLookup, type SpecReviewStatus } from "@todou/shared";
 import { ArrowDownIcon, BookOpenTextIcon, FileTextIcon } from "lucide-react";
 import { specVersionStatsQuery, useIssueSpec } from "@/api/spec.ts";
 import { SidebarSection } from "@/components/issue/sidebar-section.tsx";
+import { CardLink, SpecLink } from "@/components/shared/card-link.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
 import {
   DiffstatBar,
@@ -114,9 +114,9 @@ export function SpecEntryRow({
       size="sm"
       className="flex-row items-center gap-2 text-muted-foreground"
     >
-      <Link
-        to="/projects/$slug/issues/$number"
-        params={{ slug, number: String(issueNumber) }}
+      <CardLink
+        slug={slug}
+        number={issueNumber}
         hash={latest.data ? eventAnchor(latest.data.eventId) : undefined}
         hashScrollIntoView={false}
         state={returnState}
@@ -144,7 +144,7 @@ export function SpecEntryRow({
           <ArrowDownIcon className="size-3.5" />
           latest push
         </span>
-      </Link>
+      </CardLink>
     </LinkCard>
   );
 }
@@ -195,16 +195,16 @@ export function SpecSidebarSection({
       testId="spec-sidebar"
       title={
         latest.data ? (
-          <Link
-            to="/projects/$slug/issues/$number"
-            params={params}
+          <CardLink
+            slug={params.slug}
+            number={params.number}
             hash={eventAnchor(latest.data.eventId)}
             hashScrollIntoView={false}
             state={returnState}
             title="jump to the latest push"
           >
             {heading}
-          </Link>
+          </CardLink>
         ) : (
           // No push to land on yet, so the title is text — the same reason the
           // badge below drops its link.
@@ -213,16 +213,16 @@ export function SpecSidebarSection({
       }
     >
       {latest.data ? (
-        <Link
-          to="/projects/$slug/issues/$number"
-          params={params}
+        <CardLink
+          slug={params.slug}
+          number={params.number}
           hash={eventAnchor(latest.data.eventId)}
           hashScrollIntoView={false}
           state={returnState}
           title="jump to the latest push"
         >
           <SpecStatusBadge status={spec.data.review_status} />
-        </Link>
+        </CardLink>
       ) : (
         <SpecStatusBadge status={spec.data.review_status} />
       )}
@@ -233,9 +233,9 @@ export function SpecSidebarSection({
             return (
               <ListItem asChild key={file.path}>
                 <li>
-                  <Link
-                    to="/projects/$slug/issues/$number/spec"
-                    params={params}
+                  <SpecLink
+                    slug={params.slug}
+                    number={params.number}
                     search={{ file: file.path }}
                     state={returnState}
                     className="flex items-center gap-1.5 rounded-item px-1.5 py-1 hover:bg-muted"
@@ -250,23 +250,23 @@ export function SpecSidebarSection({
                         <DiffstatBar stat={stat} />
                       </span>
                     )}
-                  </Link>
+                  </SpecLink>
                 </li>
               </ListItem>
             );
           })}
         </ul>
       </List>
-      <Link
-        to="/projects/$slug/issues/$number/spec"
-        params={params}
+      <SpecLink
+        slug={params.slug}
+        number={params.number}
         state={returnState}
         className="text-ui-sm text-muted-foreground hover:underline"
       >
         {spec.data.review_status === "withdrawn"
           ? "Read spec →"
           : "Read & review →"}
-      </Link>
+      </SpecLink>
     </SidebarSection>
   );
 }

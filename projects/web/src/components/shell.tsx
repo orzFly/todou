@@ -49,8 +49,8 @@ import {
 } from "@/api/queries.ts";
 import { useUserEvents } from "@/api/useUserEvents.ts";
 import { VersionFooter } from "@/components/footer.tsx";
-import { Dock } from "@/components/home/dock.tsx";
 import { InboxButton } from "@/components/inbox-button.tsx";
+import { AppPane } from "@/components/layout/app-pane.tsx";
 import { PagePending } from "@/components/page-skeleton.tsx";
 import { NewIssueButton, ProjectNav } from "@/components/project-nav.tsx";
 import { ProjectSwitcher } from "@/components/project-switcher.tsx";
@@ -67,8 +67,10 @@ import { UnsavedChangesGuard } from "@/components/shared/unsaved-guard.tsx";
 import { displayNameOf, UserChip } from "@/components/shared/user-chip.tsx";
 import { SpecReviewSessionProvider } from "@/components/spec/spec-review-session-provider.tsx";
 import { MD_UP, SM_UP } from "@/lib/breakpoints.ts";
-import { ContentWidthProvider, DockContext } from "@/lib/content-width.tsx";
-import { useDocked } from "@/lib/dock-history.ts";
+import { CollectionMemoryProvider } from "@/lib/collection-view.ts";
+import { ContentWidthProvider, LayoutContext } from "@/lib/content-width.tsx";
+import { type Layout, useLayout } from "@/lib/layout.ts";
+import { SIDEBAR_W } from "@/lib/layout-width.ts";
 import { ShellHeaderContext } from "@/lib/shell-header.ts";
 import { useProjectRefs } from "@/lib/use-project-refs.ts";
 
@@ -108,19 +110,26 @@ export function AppShell({
   // unauthenticated visitor would collect a run of 401s on the way to /login.
   useUserEvents(me?.id);
 
+  // The sidebar and the collection in the shell's pane, and where the card
+  // goes beside them (T-904, T-936). Not while the server cannot even say who
+  // is asking: there would be nothing for the pane to show, ever.
+  const routed = useLayout();
+  const layout = accountUnavailable ? NO_PANE : routed;
+  const paned = layout.sidebar || layout.collection !== null;
+  // The collection is all there is: `<main>` holds nothing and takes no room.
+  const browsing = layout.collection !== null && layout.card === null;
+  const over = layout.card === "over";
   // This route takes `<main>` as a flex child of a viewport-tall root, so the
   // space under the header is what flex leaves rather than a constant that can
   // disagree with it; the version footer stays unrendered for the same reason.
-  const fillsViewport = useMatches({
-    select: (matches) => matches.some((m) => m.staticData.fillsViewport),
-  });
+  // Not where the pane holds the board, which fills the pane's column instead.
+  const fillsViewport =
+    useMatches({
+      select: (matches) => matches.some((m) => m.staticData.fillsViewport),
+    }) && layout.collection === null;
   const chromeless = useMatches({
     select: (matches) => matches.some((m) => m.staticData.chromeless),
   });
-  // Home's dock (T-904): the places and the inbox beside `<main>`, on home
-  // and on the cards opened from it. Not while the server cannot even say
-  // who is asking: there would be nothing for it to show, ever.
-  const docked = useDocked() && !accountUnavailable;
   const [main, setMain] = useState<HTMLElement | null>(null);
 
   // Which back control this route asks the nav for, from the deepest match
@@ -323,6 +332,11 @@ export function AppShell({
                               kind={backControl}
                               slug={slug}
                               number={number}
+                              collection={
+                                layout.card === "alone"
+                                  ? layout.collection
+                                  : null
+                              }
                             />
                             <span
                               aria-hidden
@@ -356,63 +370,101 @@ export function AppShell({
             this one. Component identity across a card switch comes from keys
             (`issue-detail.tsx`, T-324).
 
-            Beside the dock the page is the column the dock leaves, full to
-            the window's edge rather than centred (T-904). The two wrappers
-            are boxes of their own only then: the page and everything around
-            it keep their place in the tree either way, so crossing the dock's
-            breakpoint lays the page out again without mounting it again. */}
-                <div
-                  className={cn(
-                    docked ? "grid grid-cols-[auto_minmax(0,1fr)]" : "contents",
-                  )}
-                >
-                  {/* Outside `<main>`'s boundary, so a page arriving beside it
-                  waits on its own skeleton and leaves the inbox standing. */}
-                  {docked ? <Dock ready={me !== undefined} /> : null}
-                  {/* As tall as the dock at least, so the footer stays at the
-                  window's foot under an empty home. */}
+            Beside the pane the page is the column the pane leaves, full to
+            the window's edge rather than centred, unless the pane is only the
+            sidebar (T-904, T-936). Over the pane it covers the collection and
+            leaves the sidebar. The two wrappers are boxes of their own only
+            beside the pane: the page and everything around it keep their
+            place in the tree either way, so crossing a tier lays the page out
+            again without mounting it again. */}
+                <CollectionMemoryProvider>
                   <div
                     className={cn(
-                      docked ? "flex min-w-0 flex-col" : "contents",
+                      !paned
+                        ? "contents"
+                        : browsing
+                          ? "grid grid-cols-[minmax(0,1fr)]"
+                          : "grid grid-cols-[auto_minmax(0,1fr)]",
                     )}
+                    style={
+                      over
+                        ? {
+                            gridTemplateColumns: `${SIDEBAR_W}px minmax(0,1fr)`,
+                          }
+                        : undefined
+                    }
                   >
-                    {/* A filling page is one surface from the header to the
+                    {/* Outside `<main>`'s boundary, so a page arriving beside it
+                  waits on its own skeleton and leaves the collection
+                  standing. */}
+                    {paned ? (
+                      <AppPane
+                        ready={me !== undefined}
+                        layout={layout}
+                        className={
+                          over ? "col-span-full row-start-1" : undefined
+                        }
+                      />
+                    ) : null}
+                    {/* As tall as the pane at least, so the footer stays at the
+                  window's foot under a short page, and over the collection
+                  the card covers all of it. */}
+                    <div
+                      data-card-layer={over ? "over" : undefined}
+                      className={cn(
+                        !paned
+                          ? "contents"
+                          : browsing
+                            ? "hidden"
+                            : "flex min-w-0 flex-col",
+                        over &&
+                          "relative z-10 col-start-2 row-start-1 bg-background",
+                      )}
+                    >
+                      {/* A filling page is one surface from the header to the
                     window's edges and foot (T-914): the board's lanes are
                     sunk to the page's ground, so they need a surface to cut
                     through, and its scrollbar runs along the window's foot.
                     `styles.css` gives the scrollbar gutter beside it the
                     same colour. */}
-                    <main
-                      ref={setMain}
-                      data-fills-viewport={fillsViewport ? "" : undefined}
-                      className={cn(
-                        fillsViewport
-                          ? "flex min-h-0 flex-1 flex-col bg-card text-card-foreground [--background:var(--card)]"
-                          : docked
-                            ? "flex-1 px-4 pt-6 pb-6"
-                            : "mx-auto max-w-6xl px-4 pt-6 pb-6",
-                      )}
-                    >
-                      <DockContext.Provider value={docked}>
-                        <ContentWidthProvider target={main} enabled={docked}>
-                          {/* One wait for the whole page (T-877): the route's
+                      <main
+                        ref={setMain}
+                        data-fills-viewport={fillsViewport ? "" : undefined}
+                        className={cn(
+                          fillsViewport
+                            ? "flex min-h-0 flex-1 flex-col bg-card text-card-foreground [--background:var(--card)]"
+                            : paned && layout.collection !== null
+                              ? "flex-1 px-4 pt-6 pb-6"
+                              : paned
+                                ? "mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-6"
+                                : "mx-auto max-w-6xl px-4 pt-6 pb-6",
+                        )}
+                      >
+                        <LayoutContext.Provider value={layout}>
+                          <ContentWidthProvider
+                            target={main}
+                            enabled={paned && !browsing}
+                          >
+                            {/* One wait for the whole page (T-877): the route's
                           skeleton gives way to the page's own and that to its
                           sections', each carrying on the wait rather than
                           fading in from nothing again. An overlay the page
                           opens takes a provider of its own: under this one,
                           its skeleton would skip the wait whenever the page
                           still showed one of its own. */}
-                          <DelayedSkeletonProvider>
-                            <Suspense fallback={<PagePending />}>
-                              {children}
-                            </Suspense>
-                          </DelayedSkeletonProvider>
-                        </ContentWidthProvider>
-                      </DockContext.Provider>
-                    </main>
-                    {!fillsViewport && <VersionFooter />}
+                            <DelayedSkeletonProvider>
+                              <Suspense fallback={<PagePending />}>
+                                {children}
+                              </Suspense>
+                            </DelayedSkeletonProvider>
+                          </ContentWidthProvider>
+                        </LayoutContext.Provider>
+                      </main>
+                      {/* At the foot of the sidebar where there is one. */}
+                      {!fillsViewport && !layout.sidebar && <VersionFooter />}
+                    </div>
                   </div>
-                </div>
+                </CollectionMemoryProvider>
               </div>
             )}
           </ReturnViewProvider>
@@ -421,6 +473,14 @@ export function AppShell({
     </TooltipProvider>
   );
 }
+
+/** No pane at all: the page is the window's, as on a narrow one. */
+const NO_PANE: Layout = {
+  sidebar: false,
+  collection: null,
+  card: null,
+  tier: "narrow",
+};
 
 /**
  * The breadcrumb's project step. Not a `Link`: on the List page it points at

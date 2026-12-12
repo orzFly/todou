@@ -1,4 +1,5 @@
 import type { HistoryState } from "@tanstack/react-router";
+import { type CardFrom, parseCardFrom } from "@/lib/card-from.ts";
 
 /**
  * Where an open attachment viewer lives in the browser history (T-807): a
@@ -76,11 +77,19 @@ export function namesAttachment(param: string, filename: string): boolean {
   );
 }
 
-/** The issue page's URL model: the card file open in the viewer, by name. */
+/**
+ * The issue page's URL model: the card file open in the viewer, by name, and
+ * the collection the card was opened from (T-936), which the spec page's
+ * address carries as well.
+ */
 export function parseViewerSearch(search: Record<string, unknown>): {
   attachment?: string;
+  from?: CardFrom;
 } {
-  return { attachment: attachmentParamOf(search[ATTACHMENT_PARAM]) };
+  return {
+    attachment: attachmentParamOf(search[ATTACHMENT_PARAM]),
+    from: parseCardFrom(search.from),
+  };
 }
 
 export function withAttachmentParam(

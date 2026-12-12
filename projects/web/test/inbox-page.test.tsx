@@ -255,7 +255,7 @@ describe("InboxPage", () => {
       const title = await view.findByRole("link", { name: `issue ${number}` });
       const row = title.closest("li") as HTMLElement;
       expect(title.getAttribute("href")).toBe(
-        `/projects/${slug}/issues/${number}`,
+        `/projects/${slug}/issues/${number}?from=inbox`,
       );
       if (count === 0) {
         expect(
@@ -268,7 +268,7 @@ describe("InboxPage", () => {
         name: `${count} unanswered question(s)`,
       });
       expect(badge.getAttribute("href")).toBe(
-        `/projects/${slug}/issues/${number}#unanswered-questions`,
+        `/projects/${slug}/issues/${number}?from=inbox#unanswered-questions`,
       );
       expect(badge.textContent).toBe(String(count));
       expect(badge.closest('[aria-hidden="true"]')).toBeNull();

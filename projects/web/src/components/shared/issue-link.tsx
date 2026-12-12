@@ -2,7 +2,6 @@ import { cn } from "@orz/ui";
 import { LinkChip } from "@orz/ui/components/link-chip";
 import type { ElementProps } from "@orz/ui-markdown";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import {
   enumLookup,
   formatRef,
@@ -31,6 +30,7 @@ import {
 } from "@/api/prefs.ts";
 import { projectsQuery } from "@/api/queries.ts";
 import { referenceConfigQuery } from "@/api/references.ts";
+import { CardLink } from "@/components/shared/card-link.tsx";
 import { CommentHoverCard } from "@/components/shared/comment-hover-card.tsx";
 import { CommentReference } from "@/components/shared/comment-reference.tsx";
 import { useCanHoverPreview } from "@/components/shared/hover-preview.ts";
@@ -292,9 +292,9 @@ export function IssueLink({
   // the same resolved item and final address.
   const previewable = commentId === undefined && canHover && !onPageCard;
   const link = (
-    <Link
-      to="/projects/$slug/issues/$number"
-      params={{ slug: toSlug, number: String(toNumber) }}
+    <CardLink
+      slug={toSlug}
+      number={toNumber}
       hash={
         commentId === undefined
           ? undefined
@@ -383,7 +383,7 @@ export function IssueLink({
           </span>
         </>
       )}
-    </Link>
+    </CardLink>
   );
   const shown = chip ? (
     <LinkChip asChild wrap boxed={boxed} icon={statusGlyph(item.status)}>

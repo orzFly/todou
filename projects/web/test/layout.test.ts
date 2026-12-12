@@ -1,0 +1,189 @@
+import { describe, expect, it } from "vitest";
+import {
+  type Collection,
+  type Layout,
+  layoutOf,
+  type Tier,
+} from "../src/lib/layout.ts";
+
+/**
+ * The two tables of T-936's design, "where the card goes" and "which pages
+ * stand beside the sidebar", cell by cell. Written out rather than derived,
+ * so a change to the rules has to change this table too.
+ */
+
+const WIDTHS = [900, 1024, 1471, 1472, 1711, 1712, 1920] as const;
+const TIER: Record<(typeof WIDTHS)[number], Tier> = {
+  900: "narrow",
+  1024: "float",
+  1471: "float",
+  1472: "two",
+  1711: "two",
+  1712: "three",
+  1920: "three",
+};
+
+const CARD = "/authed/projects/$slug/issues/$number";
+const SPEC = "/authed/projects/$slug/issues/$number/spec";
+const FROMS = [undefined, "inbox", "list", "board", "nonsense"] as const;
+
+type Shape = Omit<Layout, "tier">;
+const nothing: Shape = { sidebar: false, collection: null, card: null };
+const sidebarOnly: Shape = { sidebar: true, collection: null, card: null };
+
+/** A page that is not a card: `from` means nothing on it. */
+const PAGES: {
+  name: string;
+  routeId: string;
+  wide: Shape;
+}[] = [
+  {
+    name: "home",
+    routeId: "/authed/",
+    wide: { sidebar: true, collection: { kind: "inbox" }, card: null },
+  },
+  { name: "Muted", routeId: "/authed/inbox/muted", wide: sidebarOnly },
+  { name: "All projects", routeId: "/authed/projects", wide: sidebarOnly },
+  {
+    name: "the list",
+    routeId: "/authed/projects/$slug/",
+    wide: {
+      sidebar: true,
+      collection: { kind: "list", slug: "alpha" },
+      card: null,
+    },
+  },
+  {
+    name: "the board",
+    routeId: "/authed/projects/$slug/board",
+    wide: {
+      sidebar: true,
+      collection: { kind: "board", slug: "alpha" },
+      card: null,
+    },
+  },
+  {
+    name: "Insights",
+    routeId: "/authed/projects/$slug/insights",
+    wide: sidebarOnly,
+  },
+  {
+    name: "project Settings",
+    routeId: "/authed/projects/$slug/settings/",
+    wide: sidebarOnly,
+  },
+  {
+    name: "project Settings, Members",
+    routeId: "/authed/projects/$slug/settings/members",
+    wide: sidebarOnly,
+  },
+  {
+    name: "account settings",
+    routeId: "/authed/settings/profile",
+    wide: nothing,
+  },
+  { name: "a user's page", routeId: "/authed/users/$ref", wide: nothing },
+  {
+    name: "project search",
+    routeId: "/authed/projects/$slug/search",
+    wide: nothing,
+  },
+  {
+    name: "a new card",
+    routeId: "/authed/projects/$slug/issues/new",
+    wide: nothing,
+  },
+];
+
+it("names routes by the ids the app's router gives them", async () => {
+  const { router } = await import("../src/router.tsx");
+  for (const id of [
+    CARD,
+    SPEC,
+    ...PAGES.map((page) => page.routeId),
+    "/authed/projects/$slug/settings",
+  ]) {
+    expect(Object.keys(router.routesById)).toContain(id);
+  }
+});
+
+const at = (routeId: string, from: string | undefined, width: number): Layout =>
+  layoutOf({
+    routeId,
+    params: { slug: "alpha" },
+    search: from === undefined ? {} : { from },
+    width,
+  });
+
+describe("pages that are not a card", () => {
+  for (const page of PAGES) {
+    for (const from of FROMS) {
+      for (const width of WIDTHS) {
+        it(`${page.name}, from=${from}, ${width}px`, () => {
+          const shape = width < 1024 ? nothing : page.wide;
+          expect(at(page.routeId, from, width)).toEqual({
+            ...shape,
+            tier: TIER[width],
+          });
+        });
+      }
+    }
+  }
+});
+
+/** A card or a spec, by where it was opened from and how wide the window is. */
+function cardShape(from: string | undefined, width: number): Shape {
+  if (from !== "inbox" && from !== "list" && from !== "board") return nothing;
+  if (width < 1024) return { ...nothing, card: "alone" };
+  const collection: Collection =
+    from === "inbox" ? { kind: "inbox" } : { kind: from, slug: "alpha" };
+  if (from === "board" || width < 1472) {
+    return { sidebar: true, collection, card: "over" };
+  }
+  return { sidebar: width >= 1712, collection, card: "beside" };
+}
+
+describe("a card and its spec", () => {
+  for (const [name, routeId] of [
+    ["card", CARD],
+    ["spec", SPEC],
+  ] as const) {
+    for (const from of FROMS) {
+      for (const width of WIDTHS) {
+        it(`${name}, from=${from}, ${width}px`, () => {
+          expect(at(routeId, from, width)).toEqual({
+            ...cardShape(from, width),
+            tier: TIER[width],
+          });
+        });
+      }
+    }
+  }
+
+  it("is over the board at every width the pane is drawn", () => {
+    for (const width of WIDTHS) {
+      expect(at(CARD, "board", width).card).toBe(
+        width < 1024 ? "alone" : "over",
+      );
+    }
+  });
+
+  it("puts the inbox and a list in three columns from 1712, two from 1472", () => {
+    expect(at(CARD, "inbox", 1712)).toMatchObject({
+      sidebar: true,
+      card: "beside",
+    });
+    expect(at(CARD, "inbox", 1711)).toMatchObject({
+      sidebar: false,
+      card: "beside",
+    });
+    expect(at(CARD, "list", 1472)).toMatchObject({
+      sidebar: false,
+      card: "beside",
+    });
+    expect(at(CARD, "list", 1471)).toMatchObject({
+      sidebar: true,
+      card: "over",
+    });
+  });
+});

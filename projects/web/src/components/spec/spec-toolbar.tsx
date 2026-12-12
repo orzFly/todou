@@ -15,6 +15,7 @@ import {
 import {
   Toolbar,
   ToolbarButton,
+  ToolbarFocusable,
   ToolbarGroup,
   ToolbarItem,
   ToolbarItemText,
@@ -31,7 +32,13 @@ import {
   GitCompareIcon,
   WrapTextIcon,
 } from "lucide-react";
-import { type ReactNode, type RefObject, useEffect, useState } from "react";
+import {
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useState,
+} from "react";
 import { STICKY_CAP } from "@/components/shared/sticky-cap.ts";
 import { ToolbarToggle } from "@/components/shared/toolbar-toggle.tsx";
 import {
@@ -154,6 +161,7 @@ export function SpecToolbar({
   barRef,
   top,
   back,
+  close,
   identity,
   reviewStatus,
   fileTree,
@@ -179,6 +187,8 @@ export function SpecToolbar({
   /** The CSS `top` that pins the bar under the shell's header. */
   top: string;
   back: ReactNode;
+  /** The ✕ of a spec beside or over its card's collection (T-936). */
+  close?: ReactElement;
   identity: ReactNode;
   /** The current version's; null beside an older one. */
   reviewStatus: ReactNode;
@@ -385,6 +395,7 @@ export function SpecToolbar({
             >
               {finishContent}
             </Button>
+            {close}
           </div>
           <Toolbar aria-label="Spec" size="sm" pane={false} className="-mx-1">
             {files}
@@ -449,6 +460,11 @@ export function SpecToolbar({
         >
           {finishContent}
         </ToolbarButton>
+        {close !== undefined && (
+          <ToolbarItem priority="pin">
+            <ToolbarFocusable>{close}</ToolbarFocusable>
+          </ToolbarItem>
+        )}
       </Toolbar>
       {sheet}
     </>

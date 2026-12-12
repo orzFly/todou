@@ -17,6 +17,7 @@ import { issueQuery } from "@/api/issues.ts";
 import { projectQuery, versionQuery } from "@/api/queries.ts";
 import { useRefPrefix } from "@/api/references.ts";
 import { PagePending } from "@/components/page-skeleton.tsx";
+import { CardLink } from "@/components/shared/card-link.tsx";
 import { IssueTitle } from "@/components/shared/issue-title.tsx";
 import {
   isAudioOrVideo,
@@ -259,9 +260,9 @@ function FramedFile({
           {issueNumber !== null && (
             <>
               <Separator />
-              <Link
-                to="/projects/$slug/issues/$number"
-                params={{ slug, number: String(issueNumber) }}
+              <CardLink
+                slug={slug}
+                number={issueNumber}
                 activeOptions={NOT_CURRENT}
                 className={cn(CRUMB, "min-w-0 truncate")}
               >
@@ -272,7 +273,7 @@ function FramedFile({
                     <IssueTitle item={issue.data} />
                   </>
                 )}
-              </Link>
+              </CardLink>
             </>
           )}
           <Separator />

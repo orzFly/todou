@@ -10,14 +10,14 @@ import {
 import { render, screen } from "@testing-library/react";
 import type { Me, ReferenceConfig, Status } from "@todou/shared";
 import { Suspense } from "react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { boardColumnQuery } from "../src/api/board.ts";
 import { statusesQuery } from "../src/api/queries.ts";
 import { referenceConfigQuery } from "../src/api/references.ts";
 import { PageSkeleton } from "../src/components/page-skeleton.tsx";
 import { AppShell } from "../src/components/shell.tsx";
-import { BoardPage } from "../src/pages/board.tsx";
-import { testQueryClient } from "./render.tsx";
+import { BoardRoute } from "../src/pages/board.tsx";
+import { pageOnItsOwn, testQueryClient } from "./render.tsx";
 
 /**
  * happy-dom performs no layout, so nothing here can see a scrollbar. What it
@@ -71,7 +71,7 @@ function boardTree() {
     autolinks: [],
   } satisfies ReferenceConfig);
 
-  // BoardPage reads its params strictly from "/authed/projects/$slug", so the
+  // BoardRoute reads its params strictly from "/authed/projects/$slug", so the
   // shim tree needs that same pathless "authed" id.
   const rootRoute = createRootRoute();
   const authedRoute = createRoute({
@@ -87,7 +87,7 @@ function boardTree() {
     path: "board",
     component: () => (
       <Suspense fallback={<div>loading board</div>}>
-        <BoardPage />
+        <BoardRoute />
       </Suspense>
     ),
   });
@@ -136,7 +136,12 @@ const me: Me = {
  * the other.
  */
 describe("the shell's box follows the route", () => {
+  // The collections the pane draws for a collection's route ask the server;
+  // these cases are about the boxes, so the answers never come.
+  afterEach(() => vi.unstubAllGlobals());
+
   function renderShell(fillsViewport: boolean, path = "/page") {
+    vi.stubGlobal("fetch", () => new Promise(() => {}));
     const rootRoute = createRootRoute({ component: () => <Outlet /> });
     const authedRoute = createRoute({
       getParentRoute: () => rootRoute,
@@ -149,7 +154,7 @@ describe("the shell's box follows the route", () => {
     });
     const pageRoute = createRoute({
       getParentRoute: () => authedRoute,
-      // Not home, whose route is beside the dock (T-904).
+      // Not home or a collection, which the pane holds (T-904, T-936).
       path,
       staticData: fillsViewport ? { fillsViewport: true } : {},
       component: () => <div>page</div>,
@@ -192,13 +197,39 @@ describe("the shell's box follows the route", () => {
     expect(main.hasAttribute("data-fills-viewport")).toBe(false);
   });
 
-  it("runs home's column to the window's edge beside the dock (T-904)", async () => {
+  it("gives home's pane the whole width, `<main>` none (T-904, T-936)", async () => {
     // Home's own route id: a pathless `authed` route and `/` under it.
     const view = renderShell(false, "/");
     await screen.findByText("page");
-    expect(view.container.querySelector("[data-dock]")).not.toBeNull();
+    const pane = view.container.querySelector("[data-pane]") as HTMLElement;
+    expect(
+      pane.querySelector('[data-pane-collection="inbox"]')?.className,
+    ).toContain("flex-1");
     const main = view.container.querySelector("main") as HTMLElement;
-    expect(main.className).not.toContain("max-w-6xl");
-    expect(main.className).not.toContain("mx-auto");
+    expect(main.parentElement?.className.split(" ")).toContain("hidden");
+  });
+
+  it("stands the board in the pane, a column to the window's foot, and lets `<main>` go (T-936)", async () => {
+    // The board's own route id, whose `fillsViewport` the pane now answers.
+    const view = renderShell(true, "/projects/$slug/board");
+    await screen.findByText("page");
+    const column = view.container.querySelector(
+      '[data-pane] [data-pane-collection="board"]',
+    ) as HTMLElement;
+    const classes = column.className.split(" ");
+    expect(classes).toContain("bg-card");
+    expect(classes).toContain("flex-1");
+    const main = view.container.querySelector("main") as HTMLElement;
+    expect(main.hasAttribute("data-fills-viewport")).toBe(false);
+    expect(main.parentElement?.className.split(" ")).toContain("hidden");
+  });
+
+  it("fills the viewport with the board where the window has no room for the pane", async () => {
+    pageOnItsOwn();
+    const view = renderShell(true, "/projects/$slug/board");
+    await screen.findByText("page");
+    expect(view.container.querySelector("[data-pane]")).toBeNull();
+    const main = view.container.querySelector("main") as HTMLElement;
+    expect(main.hasAttribute("data-fills-viewport")).toBe(true);
   });
 });

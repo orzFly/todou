@@ -15,7 +15,7 @@ import {
 } from "@/components/shared/return-link.tsx";
 import { STICKY_CAP } from "@/components/shared/sticky-cap.ts";
 import { SM_UP, XL_UP } from "@/lib/breakpoints.ts";
-import { useDockContext } from "@/lib/content-width.tsx";
+import type { Collection } from "@/lib/layout.ts";
 import { useHeaderHeight } from "@/lib/use-header-height.ts";
 
 /**
@@ -35,6 +35,8 @@ export function IssueReturnRow({
   rowRef,
   mirror,
   controls,
+  close,
+  backTo = null,
 }: {
   slug: string;
   issue: Issue;
@@ -59,12 +61,17 @@ export function IssueReturnRow({
    * screen reader reads and the keyboard tabs through.
    */
   controls?: ReactNode;
+  /**
+   * The ✕ of a card beside or over its collection, at the row's far end
+   * (T-936). The heading carries no back control then, so neither does its
+   * mirror.
+   */
+  close?: ReactNode;
+  /** Where the mirror's back control goes, as the heading's (T-936). */
+  backTo?: Collection | null;
 }) {
   const headerHeight = useHeaderHeight();
-  // Beside the dock the heading carries no back control, so neither does its
-  // mirror (T-904).
-  const docked = useDockContext();
-  const carriesBack = useMediaQuery(SM_UP) && !docked;
+  const carriesBack = useMediaQuery(SM_UP) && close === undefined;
   // The mirror follows the heading it stands in for, gutter and all (T-476):
   // the copy hanging inside the bar while the original hung outside it made
   // the arrow jump sideways at the moment the two swapped over.
@@ -137,6 +144,7 @@ export function IssueReturnRow({
           {carriesBack && (
             <IssueReturnLink
               slug={slug}
+              collection={backTo}
               scale="compact"
               mirrored
               floating={backFloats}
@@ -150,7 +158,9 @@ export function IssueReturnRow({
             className="flex-1"
           />
         </div>
-        {(mirror !== undefined || controls !== undefined) && (
+        {(mirror !== undefined ||
+          controls !== undefined ||
+          close !== undefined) && (
           <div
             // Hidden with the row and for the same reason: a control in a
             // bar nobody can see must not be in the tab order. Outside the
@@ -166,6 +176,7 @@ export function IssueReturnRow({
           >
             {mirror}
             {controls}
+            {close}
           </div>
         )}
       </div>

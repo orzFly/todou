@@ -1,5 +1,4 @@
 import { Badge } from "@orz/ui/components/badge";
-import { Link } from "@tanstack/react-router";
 import type { BlockRef } from "@todou/shared";
 import {
   AtSignIcon,
@@ -10,8 +9,10 @@ import {
   MessageCircleQuestionIcon,
 } from "lucide-react";
 import { BlockedHoverCard } from "@/components/shared/blocked-hover-card.tsx";
+import { CardLink, SpecLink } from "@/components/shared/card-link.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
 import { holds } from "@/lib/blocks.ts";
+import type { CardFrom } from "@/lib/card-from.ts";
 import { UNANSWERED_QUESTIONS_HASH } from "@/lib/question-landing.ts";
 
 /*
@@ -32,20 +33,27 @@ export function QuestionBadge({
   slug,
   issueNumber,
   count,
+  from,
+  replace,
   className,
 }: {
   slug: string;
   issueNumber: number;
   count: number;
+  /** As the row's own link (`IssueRow`, T-936). */
+  from?: CardFrom;
+  replace?: boolean;
   className?: string;
 }) {
   const returnState = useReturnLinkState();
   const label = `${count} unanswered question(s)`;
   return (
     <Badge intent="warning" asChild className={className}>
-      <Link
-        to="/projects/$slug/issues/$number"
-        params={{ slug, number: String(issueNumber) }}
+      <CardLink
+        slug={slug}
+        number={issueNumber}
+        from={from}
+        replace={replace}
         hash={UNANSWERED_QUESTIONS_HASH}
         hashScrollIntoView={false}
         state={returnState}
@@ -54,7 +62,7 @@ export function QuestionBadge({
       >
         <MessageCircleQuestionIcon aria-hidden="true" />
         {count}
-      </Link>
+      </CardLink>
     </Badge>
   );
 }
@@ -138,19 +146,26 @@ export function SpecReviewBadge({
   slug,
   issueNumber,
   version,
+  from,
+  replace,
   className,
 }: {
   slug: string;
   issueNumber: number;
   version: number | null;
+  /** As the row's own link (`IssueRow`, T-936). */
+  from?: CardFrom;
+  replace?: boolean;
   className?: string;
 }) {
   const returnState = useReturnLinkState();
   return (
     <Badge intent="warning" asChild className={className}>
-      <Link
-        to="/projects/$slug/issues/$number/spec"
-        params={{ slug, number: String(issueNumber) }}
+      <SpecLink
+        slug={slug}
+        number={issueNumber}
+        from={from}
+        replace={replace}
         state={returnState}
         title={
           version === null
@@ -160,7 +175,7 @@ export function SpecReviewBadge({
       >
         <BookOpenTextIcon />
         spec
-      </Link>
+      </SpecLink>
     </Badge>
   );
 }

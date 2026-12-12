@@ -6,11 +6,12 @@ import {
   useLayoutEffect,
   useState,
 } from "react";
+import type { Layout } from "@/lib/layout.ts";
 
 /**
  * How wide the box a page is laid out in is, where that is not the window:
- * beside the home page's dock, `<main>` is what is left of the window once
- * the dock has taken its columns (T-904). `null` means no such box, so a
+ * beside the shell's pane, `<main>` is what is left of the window once the
+ * pane has taken its columns (T-904, T-936). `null` means no such box, so a
  * question about width is the window's.
  *
  * Exported for tests, which hand a page a width without laying anything out.
@@ -18,17 +19,27 @@ import {
 export const ContentWidthContext = createContext<number | null>(null);
 
 /**
- * Whether the page is drawn beside the dock (T-904): its back control has
- * nowhere to go that the inbox row beside it does not already lead to.
+ * Where the shell has put the page (T-936): beside the sidebar, beside or
+ * over a collection, or on its own. Outside the shell, on its own.
  */
-export const DockContext = createContext(false);
+export const LayoutContext = createContext<Layout>({
+  sidebar: false,
+  collection: null,
+  card: null,
+  tier: "narrow",
+});
 
-export function useDockContext(): boolean {
-  return useContext(DockContext);
+export function useLayoutContext(): Layout {
+  return useContext(LayoutContext);
 }
 
-/** The inside of `element`, less its padding, as the page inside it is laid out. */
-function contentWidthOf(element: HTMLElement): number {
+/**
+ * The inside of `element`, less its padding, as the page inside it is laid
+ * out. `null` for a box with no width at all, which is a document that lays
+ * nothing out: the window is the better answer there.
+ */
+function contentWidthOf(element: HTMLElement): number | null {
+  if (element.clientWidth === 0) return null;
   const style = getComputedStyle(element);
   return (
     element.clientWidth -
@@ -40,9 +51,9 @@ function contentWidthOf(element: HTMLElement): number {
 /**
  * Measures `target` while `enabled`, and answers `useWidthQuery` from that
  * measurement instead of from the window. Always mounted around the page,
- * enabled or not: a provider that came and went with the dock would change
+ * enabled or not: a provider that came and went with the pane would change
  * the tree above the page, and React would mount the page again from scratch
- * every time the window crossed the dock's breakpoint.
+ * every time the window crossed the pane's breakpoint.
  */
 export function ContentWidthProvider({
   target,
@@ -60,7 +71,7 @@ export function ContentWidthProvider({
 }) {
   const [width, setWidth] = useState<number | null>(null);
   // Measured before the browser paints, so the page's first frame beside
-  // the dock is already laid out for the box it is in.
+  // the pane is already laid out for the box it is in.
   useLayoutEffect(() => {
     const element = target;
     if (!enabled || element === null) {
@@ -98,7 +109,7 @@ function minWidthOf(query: string): number {
  */
 export function useWidthQuery(query: string): boolean {
   // Called either way, so the hooks run in the same order whether or not the
-  // page is beside the dock.
+  // page is beside the pane.
   const viewport = useMediaQuery(query);
   const width = useContext(ContentWidthContext);
   if (width === null) return viewport;

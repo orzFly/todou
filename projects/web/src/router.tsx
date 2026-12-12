@@ -54,7 +54,7 @@ import {
   AttachmentByNamePage,
   AttachmentFramePage,
 } from "@/pages/attachment-frame.tsx";
-import { BoardPage } from "@/pages/board.tsx";
+import { BoardRoute } from "@/pages/board.tsx";
 import { CliAuthPage } from "@/pages/cli-auth.tsx";
 import { GrantAccessPage } from "@/pages/grant-access.tsx";
 import { HomePage } from "@/pages/home.tsx";
@@ -371,7 +371,7 @@ declare module "@tanstack/react-router" {
 const projectBoardRoute = createRoute({
   getParentRoute: () => projectRoute,
   path: "board",
-  component: BoardPage,
+  component: BoardRoute,
   staticData: {
     fillsViewport: true,
     pageSkeleton: "board",
