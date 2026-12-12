@@ -18,19 +18,29 @@ import { projectQuery, versionQuery } from "@/api/queries.ts";
 import { useRefPrefix } from "@/api/references.ts";
 import { PagePending } from "@/components/page-skeleton.tsx";
 import { IssueTitle } from "@/components/shared/issue-title.tsx";
-import { parseAttachmentHref, variantHref } from "@/lib/attachment-refs.ts";
+import {
+  isAudioOrVideo,
+  parseAttachmentHref,
+  variantHref,
+} from "@/lib/attachment-refs.ts";
 import { statusOf } from "@/lib/http-status.ts";
 import { frameSandbox } from "@/lib/usercontent.ts";
 import { namesAttachment } from "@/lib/viewer-history.ts";
 
 /**
  * Where the server sends a browser that opens an HTML, XML or SVG file's
- * `/view` as a page of its own (T-652): the file framed under a bar todou
- * draws, so a page made to look like todou's cannot pass for it.
+ * `/view` as a page of its own (T-652), and where the user content site sends
+ * one that opens any of a card's files (T-873): the file framed under a bar
+ * todou draws, so a page made to look like todou's cannot pass for it.
  *
  * The frame is the embedding every todou page uses for these files, its
  * sandbox from `frameSandbox`: it can never navigate this page or open
  * windows, and without `allowfullscreen` it cannot cover the bar either.
+ *
+ * Audio and video are not framed but sent on to their `/view` (T-949). A tab
+ * plays them in the browser's own media document, which can pass for nothing,
+ * while Chromium's player never loads in a frame on an opaque origin — which
+ * this one is on a deployment without the user content site.
  */
 export function AttachmentFramePage() {
   const { slug, id } = useParams({
@@ -44,11 +54,25 @@ export function AttachmentFramePage() {
   });
   const navigate = useNavigate();
 
+  // `replace`: this address is no place to come back to. The `/view` of
+  // audio or video never sends a tab back here — the server's
+  // content-type tests hold it to that, or the two would bounce forever.
+  const tabHref =
+    attachment.data !== undefined &&
+    isAudioOrVideo(attachment.data.content_type)
+      ? variantHref(attachment.data.url, "view")
+      : null;
+  useEffect(() => {
+    if (tabHref !== null) window.location.replace(tabHref);
+  }, [tabHref]);
+
   // A file that moved with its card answers from where it lives now, and the
   // address follows it; `replace`, as the old one is no place to come back to.
-  const moved = attachment.data
-    ? movedTo(attachment.data, slug, attachmentId)
-    : null;
+  // Audio and video skip the hop: their `url` already says where they live.
+  const moved =
+    attachment.data && tabHref === null
+      ? movedTo(attachment.data, slug, attachmentId)
+      : null;
   const movedSlug = moved?.slug;
   const movedId = moved?.id;
   useEffect(() => {
@@ -67,7 +91,9 @@ export function AttachmentFramePage() {
   }
   // Nothing framed before the answer: the frame would show whatever the
   // address returned, an error's JSON included.
-  if (attachment.data === undefined || moved !== null) return <PagePending />;
+  if (attachment.data === undefined || tabHref !== null || moved !== null) {
+    return <PagePending />;
+  }
   return <FramedFile slug={slug} attachment={attachment.data} />;
 }
 

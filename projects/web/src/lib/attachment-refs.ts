@@ -53,6 +53,10 @@ function baseType(type: string): string {
 const isMedia = (type: string) =>
   type.startsWith("audio/") || type.startsWith("video/");
 
+export function isAudioOrVideo(contentType: string): boolean {
+  return isMedia(baseType(contentType));
+}
+
 /**
  * Whether /view would render this in a top-level tab, deciding where an
  * anchor points — a separate question from what an in-app click opens in the

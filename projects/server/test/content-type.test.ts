@@ -173,6 +173,16 @@ describe("servedContentType", () => {
         isFrameOnly(servedContentType("TEXT/HTML; Charset=UTF-8", "view")),
       ).toBe(true);
     });
+
+    // The shell page sends a tab that reached it for audio or video on to
+    // the file's /view (T-949). Were these frame-only, that /view would send
+    // the tab back to the shell page, and the two would bounce forever.
+    it.each(["audio/wav", "audio/mpeg", "video/webm", "video/mp4"])(
+      "%s is not, as /view serves it",
+      (stored) => {
+        expect(isFrameOnly(servedContentType(stored, "view"))).toBe(false);
+      },
+    );
   });
 
   describe("hostile input", () => {

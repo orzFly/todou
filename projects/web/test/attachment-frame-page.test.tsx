@@ -136,10 +136,16 @@ function serve(answers: Record<string, Answer>) {
 
 const mounted: Array<() => void> = [];
 
+// One stub for the whole file: happy-dom would otherwise try to navigate.
+const replace = vi
+  .spyOn(window.location, "replace")
+  .mockImplementation(() => {});
+
 afterEach(() => {
   for (const unmount of mounted.splice(0)) unmount();
   restoreAppRouterPage();
   vi.unstubAllGlobals();
+  replace.mockClear();
 });
 afterAll(teardownAppRouter);
 
@@ -526,5 +532,120 @@ describe("a card's file by name (T-873)", () => {
     });
     await screen.findByText("Couldn't load this file");
     expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
+  });
+});
+
+/** A file of `type` on card 12, or on card 4 of `archive` once it moved. */
+const media = (
+  id: number,
+  filename: string,
+  type: string,
+  project = "website",
+): AttachmentDetail =>
+  detail({
+    id,
+    filename,
+    content_type: type,
+    url: `/api/projects/${project}/attachments/${id}/download/${filename}`,
+    issue_number: project === "website" ? 12 : 4,
+  });
+
+/** Long enough for a navigation the page should not have made to land. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
+
+describe("audio and video on the shell page (T-949)", () => {
+  it.each([
+    [60, "tone.wav", "audio/wav"],
+    [61, "clip.webm", "video/webm"],
+    [62, "clip.mp4", "VIDEO/MP4; codecs=avc1"],
+  ])("sends #%s, %s, to its /view, unframed", async (id, name, type) => {
+    open("website", id, {
+      [`/projects/website/attachments/${id}`]: media(id, name, type),
+    });
+    await waitFor(() => expect(replace).toHaveBeenCalled());
+    expect(replace.mock.calls).toEqual([
+      [`/api/projects/website/attachments/${id}/view/${name}`],
+    ]);
+    expect(frame()).toBeNull();
+    expect(screen.queryByText(SENTENCE)).toBeNull();
+  });
+
+  it("sends it there on a deployment with a user content site too", async () => {
+    open("website", 63, {
+      "/projects/website/attachments/63": media(63, "clip.webm", "video/webm"),
+      "/version": WITH_SITE,
+    });
+    await waitFor(() => expect(replace).toHaveBeenCalled());
+    expect(replace.mock.calls).toEqual([
+      ["/api/projects/website/attachments/63/view/clip.webm"],
+    ]);
+    expect(frame()).toBeNull();
+    expect(screen.queryByText(SENTENCE)).toBeNull();
+  });
+
+  it("sends a file that moved with its card straight to where it is now", async () => {
+    const moved = media(32, "clip.webm", "video/webm", "archive");
+    open("website", 64, {
+      // What `fetch` hands back after following the 301.
+      "/projects/website/attachments/64": moved,
+      "/projects/archive/attachments/32": moved,
+      "/projects/archive/issues/4": 404,
+    });
+    await waitFor(() => expect(replace).toHaveBeenCalled());
+    expect(replace.mock.calls).toEqual([
+      ["/api/projects/archive/attachments/32/view/clip.webm"],
+    ]);
+    await settle();
+    expect(router.state.location.pathname).toBe(
+      "/projects/website/attachments/64",
+    );
+  });
+
+  it("sends it there from the by-name address the site sends a tab to", async () => {
+    openByName("website", 12, "tone.wav", {
+      "/projects/website/attachments": [listed(65, "tone.wav")],
+      "/projects/website/attachments/65": media(65, "tone.wav", "audio/wav"),
+    });
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(
+        "/projects/website/attachments/65",
+      ),
+    );
+    await waitFor(() => expect(replace).toHaveBeenCalled());
+    expect(replace.mock.calls).toEqual([
+      ["/api/projects/website/attachments/65/view/tone.wav"],
+    ]);
+  });
+
+  it.each([
+    [66, "a.png", "image/png"],
+    // Served as octet-stream, which a tab would only download.
+    [67, "clip.mp4", "application/octet-stream"],
+  ])("still frames #%s, %s (%s), under the bar", async (id, name, type) => {
+    open("website", id, {
+      [`/projects/website/attachments/${id}`]: media(id, name, type),
+    });
+    await screen.findByText(SENTENCE);
+    await waitFor(() => expect(frame()).not.toBeNull());
+    expect(frame()?.getAttribute("src")).toBe(
+      `/api/projects/website/attachments/${id}/view/${name}`,
+    );
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("goes nowhere before the answer arrives", async () => {
+    const fetch = open("website", 68, {
+      "/projects/website/attachments/68": new Promise<never>(() => {}),
+    });
+    await waitFor(() =>
+      expect(
+        fetch.mock.calls.some(([input]) =>
+          String(input).endsWith("/projects/website/attachments/68"),
+        ),
+      ).toBe(true),
+    );
+    await screen.findByTestId("page-skeleton");
+    await settle();
+    expect(replace).not.toHaveBeenCalled();
   });
 });
