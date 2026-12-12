@@ -46,7 +46,10 @@ function processState(pid: number | undefined): "gone" | "alive" | "zombie" {
       const status = readFileSync(`/proc/${pid}/status`, "utf8");
       if (/^State:\s+Z\b/m.test(status)) return "zombie";
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return "gone";
+      // Reaped since kill(): before readFileSync's open() the entry is gone
+      // (ENOENT); between its open() and read() the read fails with ESRCH.
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === "ENOENT" || code === "ESRCH") return "gone";
       throw error;
     }
   }
