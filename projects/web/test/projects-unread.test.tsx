@@ -6,7 +6,7 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import type { InboxPage, Project, ProjectWatchers } from "@todou/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../src/api/queries.ts";
@@ -186,13 +186,15 @@ describe("All projects' unread counts (T-382, T-936)", () => {
       expect(actionOf(cardOf(container, "alpha"))).not.toBeNull(),
     );
     const card = cardOf(container, "alpha");
-    await act(async () => {
-      client.setQueryData(["inbox"], page({ alpha: 5 }));
-    });
+    client.setQueryData(["inbox"], page({ alpha: 5 }));
+    // React Query hands the new data to the page's observer on a timer
+    // (`notifyManager`'s `setTimeout(0)`), which `act` does not wait for.
+    await waitFor(() =>
+      expect(
+        actionOf(card)?.querySelector("span[aria-hidden]")?.textContent,
+      ).toBe("5"),
+    );
     expect(cardOf(container, "alpha")).toBe(card);
-    expect(
-      actionOf(card)?.querySelector("span[aria-hidden]")?.textContent,
-    ).toBe("5");
     expect(inboxSpy).not.toHaveBeenCalled();
   });
 });

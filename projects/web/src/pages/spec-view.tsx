@@ -7,6 +7,7 @@ import {
   CardTitle,
 } from "@orz/ui/components/card";
 import { EmptyState } from "@orz/ui/components/empty-state";
+import { ModalPageTitle } from "@orz/ui/components/modal-page";
 import { NavListFrame } from "@orz/ui/components/nav-list";
 import {
   holdRevealed,
@@ -1168,15 +1169,18 @@ function SpecViewBody({
      own minimum, and at 360px what it shrinks past is the ref, which would
      otherwise spill across the row rather than be cut. */
   const identity = (
-    <CompactIssueIdentity
-      slug={slug}
-      number={issueNumber}
-      title={issue.data && issueTitleText(issue.data)}
-      untitled={issue.data?.title === ""}
-      slot="title"
-      className="truncate"
-      omitRef={mergedBack}
-    />
+    // What the page is called over the collection (T-936).
+    <ModalPageTitle asChild>
+      <CompactIssueIdentity
+        slug={slug}
+        number={issueNumber}
+        title={issue.data && issueTitleText(issue.data)}
+        untitled={issue.data?.title === ""}
+        slot="title"
+        className="truncate"
+        omitRef={mergedBack}
+      />
+    </ModalPageTitle>
   );
   // The status is the current version's. Beside an older one it would read
   // as that version's own, so there is none, and the toast below says the

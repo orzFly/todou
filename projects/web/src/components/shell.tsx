@@ -8,6 +8,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@orz/ui/components/dropdown-menu";
+import {
+  ModalPage,
+  ModalPageBehind,
+  ModalPageContent,
+} from "@orz/ui/components/modal-page";
 import { Pane } from "@orz/ui/components/pane";
 import {
   DelayedSkeleton,
@@ -37,10 +42,12 @@ import {
   Fragment,
   type ReactNode,
   Suspense,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import {
   api,
   authModeQuery,
@@ -62,7 +69,10 @@ import {
 } from "@/components/settings-categories.ts";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
 import { ReturnViewProvider } from "@/components/shared/return-context.tsx";
-import { NavBackControl } from "@/components/shared/return-link.tsx";
+import {
+  NavBackControl,
+  useCollectionClose,
+} from "@/components/shared/return-link.tsx";
 import { UnsavedChangesGuard } from "@/components/shared/unsaved-guard.tsx";
 import { displayNameOf, UserChip } from "@/components/shared/user-chip.tsx";
 import { SpecReviewSessionProvider } from "@/components/spec/spec-review-session-provider.tsx";
@@ -70,7 +80,7 @@ import { MD_UP, SM_UP } from "@/lib/breakpoints.ts";
 import { CollectionMemoryProvider } from "@/lib/collection-view.ts";
 import { ContentWidthProvider, LayoutContext } from "@/lib/content-width.tsx";
 import { type Layout, useCardCollection, useLayout } from "@/lib/layout.ts";
-import { SIDEBAR_W } from "@/lib/layout-width.ts";
+import { CARD_MIN_W } from "@/lib/layout-width.ts";
 import { ShellHeaderContext } from "@/lib/shell-header.ts";
 import { useProjectRefs } from "@/lib/use-project-refs.ts";
 
@@ -132,6 +142,13 @@ export function AppShell({
     select: (matches) => matches.some((m) => m.staticData.chromeless),
   });
   const [main, setMain] = useState<HTMLElement | null>(null);
+  // What `<main>` is rendered into, and what moves between the places a
+  // card can stand (`CardSlot`).
+  const [host] = useState(() => {
+    const element = document.createElement("div");
+    element.style.display = "contents";
+    return element;
+  });
 
   // Which back control this route asks the nav for, from the deepest match
   // that names one (T-461). A primitive, so `select` can compare it and the
@@ -372,64 +389,83 @@ export function AppShell({
 
             Beside the pane the page is the column the pane leaves, full to
             the window's edge rather than centred, unless the pane is only the
-            sidebar (T-904, T-936). Over the pane it covers the collection and
-            leaves the sidebar. The two wrappers are boxes of their own only
-            beside the pane: the page and everything around it keep their
-            place in the tree either way, so crossing a tier lays the page out
-            again without mounting it again. */}
+            sidebar (T-904, T-936). Over the pane it is a page of its own,
+            orz's `ModalPage`, and the pane waits under it. The wrappers are
+            boxes of their own only beside the pane, and `<main>` is one
+            element that moves between the column and the page over the pane:
+            crossing a tier lays the page out again without mounting it
+            again. */}
                 <CollectionMemoryProvider>
-                  <div
-                    className={cn(
-                      !paned
-                        ? "contents"
-                        : browsing
-                          ? "grid grid-cols-[minmax(0,1fr)]"
-                          : "grid grid-cols-[auto_minmax(0,1fr)]",
-                    )}
-                    style={
-                      over
-                        ? {
-                            gridTemplateColumns: `${SIDEBAR_W}px minmax(0,1fr)`,
-                          }
-                        : undefined
-                    }
-                  >
-                    {/* Outside `<main>`'s boundary, so a page arriving beside it
-                  waits on its own skeleton and leaves the collection
-                  standing. */}
-                    {paned ? (
-                      <AppPane
-                        ready={me !== undefined}
-                        layout={layout}
-                        className={
-                          over ? "col-span-full row-start-1" : undefined
-                        }
-                      />
-                    ) : null}
-                    {/* As tall as the pane at least, so the footer stays at the
-                  window's foot under a short page, and over the collection
-                  the card covers all of it. */}
-                    <div
-                      data-card-layer={over ? "over" : undefined}
-                      // The card's group in a view transition (T-936), as
-                      // `<main>` is where there is no pane.
-                      data-vt={paned && !browsing ? "card" : undefined}
+                  <CardOverCollection layout={layout}>
+                    <ModalPageBehind
                       className={cn(
                         !paned
                           ? "contents"
-                          : browsing
-                            ? "hidden"
-                            : "flex min-w-0 flex-col",
-                        over &&
-                          "relative z-10 col-start-2 row-start-1 bg-background",
+                          : browsing || over
+                            ? "grid grid-cols-[minmax(0,1fr)]"
+                            : "grid grid-cols-[auto_minmax(0,1fr)]",
                       )}
                     >
-                      {/* A filling page is one surface from the header to the
-                    window's edges and foot (T-914): the board's lanes are
-                    sunk to the page's ground, so they need a surface to cut
-                    through, and its scrollbar runs along the window's foot.
-                    `styles.css` gives the scrollbar gutter beside it the
-                    same colour. */}
+                      {/* Outside `<main>`'s boundary, so a page arriving beside it
+                    waits on its own skeleton and leaves the collection
+                    standing. */}
+                      {paned ? (
+                        <AppPane ready={me !== undefined} layout={layout} />
+                      ) : null}
+                      {/* As tall as the pane at least, so the footer stays at
+                    the window's foot under a short page. */}
+                      <div
+                        // The card's group in a view transition (T-936), as
+                        // `<main>` is where there is no pane.
+                        data-vt={
+                          paned && !browsing && !over ? "card" : undefined
+                        }
+                        className={cn(
+                          !paned
+                            ? "contents"
+                            : browsing || over
+                              ? "hidden"
+                              : "flex min-w-0 flex-col",
+                        )}
+                      >
+                        <CardSlot host={host} active={!over} />
+                        {/* At the foot of the sidebar where there is one. */}
+                        {!fillsViewport && !layout.sidebar && <VersionFooter />}
+                      </div>
+                    </ModalPageBehind>
+                    <ModalPageContent
+                      // The card's own ✕ closes it, at the end of its title
+                      // row and of the title's mirror, as beside the
+                      // collection.
+                      showCloseButton={false}
+                      // The width the card has beside the collection, so
+                      // crossing 1472 leaves it as wide as it was.
+                      style={{ maxWidth: CARD_MIN_W }}
+                      // The ground a pinned title bar paints up behind the
+                      // header (`STICKY_CAP`) stops at the page's top edge:
+                      // above it, at rest, is the scrim. A clip, not a
+                      // scroller, so the bar still pins against the window.
+                      className="overflow-clip"
+                      // The tier changed under a card that stays on screen:
+                      // the reader is in it, not back at the row. Still over
+                      // the collection, the page is closing only for
+                      // StrictMode to open it again, which notes the opener
+                      // afresh from where the focus is.
+                      onCloseAutoFocus={
+                        layout.card === null || layout.card === "over"
+                          ? undefined
+                          : (event) => event.preventDefault()
+                      }
+                    >
+                      <CardSlot host={host} active={over} still />
+                    </ModalPageContent>
+                    {createPortal(
+                      // A filling page is one surface from the header to the
+                      // window's edges and foot (T-914): the board's lanes are
+                      // sunk to the page's ground, so they need a surface to
+                      // cut through, and its scrollbar runs along the window's
+                      // foot. `styles.css` gives the scrollbar gutter beside it
+                      // the same colour.
                       <main
                         ref={setMain}
                         data-vt={paned ? undefined : "card"}
@@ -463,11 +499,10 @@ export function AppShell({
                             </DelayedSkeletonProvider>
                           </ContentWidthProvider>
                         </LayoutContext.Provider>
-                      </main>
-                      {/* At the foot of the sidebar where there is one. */}
-                      {!fillsViewport && !layout.sidebar && <VersionFooter />}
-                    </div>
-                  </div>
+                      </main>,
+                      host,
+                    )}
+                  </CardOverCollection>
                 </CollectionMemoryProvider>
               </div>
             )}
@@ -485,6 +520,85 @@ const NO_PANE: Layout = {
   card: null,
   tier: "narrow",
 };
+
+/**
+ * A card over the collection it was opened from (T-936), where the two do
+ * not fit side by side: a page of its own over the pane, which waits under
+ * it dimmed and out of reach. Escape and the scrim close it as its ✕ does.
+ */
+function CardOverCollection({
+  layout,
+  children,
+}: {
+  layout: Layout;
+  children: ReactNode;
+}) {
+  const over = layout.card === "over";
+  const close = useCollectionClose(over ? layout.collection : null);
+  return (
+    <ModalPage
+      open={over}
+      onOpenChange={(open) => {
+        if (!open) close();
+      }}
+    >
+      {children}
+    </ModalPage>
+  );
+}
+
+/**
+ * One of the places the card stands: the column beside the collection, the
+ * page over it, or the window's own. Only one is `active`, and it holds the
+ * element `<main>` is rendered into, so moving there lays the card out
+ * again without mounting it again (T-936).
+ */
+function CardSlot({
+  host,
+  active,
+  still = false,
+}: {
+  host: HTMLElement;
+  active: boolean;
+  /**
+   * Keep a picture of the card as it leaves: the page over the collection
+   * fades out after the card is gone from it, to the collection or to the
+   * column beside it.
+   */
+  still?: boolean;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const slot = ref.current;
+    if (!active || slot === null) return;
+    slot.replaceChildren(host);
+    // Run as React commits the change that takes the card away, before the
+    // card's own content goes.
+    return () => {
+      if (still && host.parentElement === slot) slot.append(stillOf(host));
+    };
+  }, [active, host, still]);
+  return <div ref={ref} className="contents" />;
+}
+
+/**
+ * A copy of the card to fade out, as inert as a picture: nothing in it
+ * loads or plays, and none of its ids is found instead of the real one.
+ */
+function stillOf(host: HTMLElement): HTMLElement {
+  const still = host.cloneNode(true) as HTMLElement;
+  for (const element of still.querySelectorAll(
+    "iframe, video, audio, source, object, embed",
+  )) {
+    for (const attribute of ["src", "srcdoc", "data", "autoplay"]) {
+      element.removeAttribute(attribute);
+    }
+  }
+  for (const element of still.querySelectorAll("[id]")) {
+    element.removeAttribute("id");
+  }
+  return still;
+}
 
 /**
  * The breadcrumb's project step. Not a `Link`: on the List page it points at
