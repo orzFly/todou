@@ -67,9 +67,8 @@ export async function streamBlob(
               ? `private, max-age=${cache.maxAge}`
               : "private, no-cache",
         };
-  // A 304 carries only these two: an unchanged ETag means every other header
-  // the browser stored is still the right one.
-  const stampValidation = () => {
+  const stampHeaders = () => {
+    for (const [name, value] of Object.entries(headers)) c.header(name, value);
     if (validation === null) return;
     c.header("cache-control", validation.cacheControl);
     c.header("etag", validation.etag);
@@ -79,7 +78,12 @@ export async function streamBlob(
     validation !== null &&
     noneMatch(c.req.header("if-none-match"), validation.etag)
   ) {
-    stampValidation();
+    // A browser replaces the headers it kept with the ones a 304 carries
+    // (T-948). Without the caller's, the security-headers middleware sees a
+    // response with no policy of its own and stamps its default, which the
+    // kept copy then runs under. They are the headers the ETag stands for,
+    // so repeating them changes nothing the browser kept.
+    stampHeaders();
     return c.body(null, 304);
   }
   // Ranges are defined for GET alone (RFC 9110 §14.2). An If-Range counts
@@ -110,8 +114,7 @@ export async function streamBlob(
     range.kind === "part" ? { start: range.start, end: range.end } : undefined,
   );
 
-  for (const [name, value] of Object.entries(headers)) c.header(name, value);
-  stampValidation();
+  stampHeaders();
   c.header("content-length", String(size));
   c.header("accept-ranges", "bytes");
   const body = Readable.toWeb(stream) as ReadableStream;

@@ -657,6 +657,37 @@ describe("attachments (fs backend)", () => {
       expect(res.status).toBe(304);
     });
 
+    // A browser replaces the headers it kept with the ones a 304 carries
+    // (T-948). A 304 without the file's own policy was given the security
+    // headers' default instead, and the kept copy lost its sandbox — or the
+    // right to be framed by todou — at its first revalidation.
+    it.each([
+      ["a sandboxed /view", "kept.txt", "text/plain", "view"],
+      ["a media /view", "kept.webm", "video/webm", "view"],
+      ["a /download", "kept-download.txt", "text/plain", "download"],
+    ] as const)(
+      "repeats on %s's 304 the headers its 200 carried",
+      async (_, name, type, route) => {
+        const { url } = await json(
+          await upload(name, "keep me", undefined, type),
+        );
+        const address = url.replace("/download/", `/${route}/`);
+        const first = await get(address);
+        await first.body?.cancel();
+        expect(first.status).toBe(200);
+        const again = await get(address, {
+          "if-none-match": first.headers.get("etag") ?? "",
+        });
+        expect(again.status).toBe(304);
+        expect(again.headers.get("content-security-policy")).toBe(
+          first.headers.get("content-security-policy"),
+        );
+        for (const [header, value] of again.headers) {
+          expect(value, header).toBe(first.headers.get(header));
+        }
+      },
+    );
+
     it("answers 304 before looking at a Range", async () => {
       const res = await get(file, {
         "if-none-match": etag,
