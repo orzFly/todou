@@ -106,7 +106,7 @@ async function seed(stack) {
 /**
  * Rows of one surface, top to bottom: key, box centre, title centre, and the
  * centre of the ref when it stands outside the title link. A list row's box
- * is its status dot's cell, at the head of the byline (T-935).
+ * hangs on the card's left border (T-732, T-952).
  */
 function rows(scope) {
   const root = scope ? document.querySelector(scope) : document;
@@ -342,8 +342,10 @@ async function main() {
           check("list:click-still-toggles", r[7].checked, { on: on(r) });
 
           const before = on(r).join();
-          // On the ref beside the box: a press on the link itself would
-          // start the browser's link drag rather than a text selection.
+          // On the ref that opens the byline: a press on the link itself
+          // would start the browser's link drag rather than a text
+          // selection, and the row's padding left of the title is the box's
+          // hit area.
           await mouse.press(r[0].ref);
           await mouse.move({ x: r[1].title.x, y: r[1].title.y });
           await mouse.release();

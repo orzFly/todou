@@ -283,7 +283,6 @@ export function UserIssuesSection({
                 key={`${item.project.id}/${item.id}`}
                 slug={item.project.slug}
                 issue={item}
-                status={item.status}
                 byline={
                   <IssueRowProjectTrailing
                     status={item.status}

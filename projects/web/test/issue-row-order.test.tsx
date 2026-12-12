@@ -92,7 +92,9 @@ type RowProps = Partial<ComponentProps<typeof IssueRow>>;
 
 /**
  * Scoped to this render's own container: the order cases mount both
- * preferences side by side, and body-wide queries would see two rows.
+ * preferences side by side, and body-wide queries would see two rows. The
+ * bands are the row's last two children: a selectable row opens with its
+ * hanging box.
  */
 async function renderRow(placement: RefPlacement, props: RowProps = {}) {
   const { container } = renderWithProviders(
@@ -100,7 +102,6 @@ async function renderRow(placement: RefPlacement, props: RowProps = {}) {
       <IssueRow
         slug={SLUG}
         issue={issue}
-        status={status}
         byline={<span>the byline</span>}
         {...props}
       />
@@ -110,7 +111,7 @@ async function renderRow(placement: RefPlacement, props: RowProps = {}) {
   const view = within(container);
   const title = await view.findByText(TITLE);
   const row = title.closest("li") as HTMLElement;
-  const [titleBand, byline] = [...row.children] as HTMLElement[];
+  const [titleBand, byline] = [...row.children].slice(-2) as HTMLElement[];
   return {
     view,
     row,
@@ -122,8 +123,26 @@ async function renderRow(placement: RefPlacement, props: RowProps = {}) {
   };
 }
 
-/** The byline's own children, the dot's cell first. */
+/** The byline's own children, the ref first when it trails the title. */
 const bylineParts = (byline: HTMLElement) => [...byline.children];
+
+/** Anything in the row painted a colour inline: a status's dot. */
+const painted = (root: HTMLElement) =>
+  [...root.querySelectorAll<HTMLElement>("span[style]")].filter(
+    (span) => span.style.backgroundColor !== "",
+  );
+
+const holding = {
+  edge_id: 1,
+  project_id: 1,
+  project: SLUG,
+  number: 5,
+  ref: "T-5",
+  hidden: false,
+  cleared_at: null,
+  blocker_deleted: false,
+  blocked_closed: false,
+};
 
 describe("IssueRow's two bands (T-935)", () => {
   it("puts the title link and the cluster on the first band", async () => {
@@ -143,23 +162,11 @@ describe("IssueRow's two bands (T-935)", () => {
     ).toBeTruthy();
   });
 
-  it("runs the byline dot, ref, blocked, blocking, then the caller's part", async () => {
-    const holding = {
-      edge_id: 1,
-      project_id: 1,
-      project: SLUG,
-      number: 5,
-      ref: "T-5",
-      hidden: false,
-      cleared_at: null,
-      blocker_deleted: false,
-      blocked_closed: false,
-    };
+  it("runs the byline ref, blocked, blocking, then the caller's part", async () => {
     const { byline, ref, view } = await renderRow("after", {
       issue: { ...issue, blocked_by: [holding], blocks: [holding] },
     });
-    const [dot, refPart, blocked, blocks, caller] = bylineParts(byline);
-    expect(dot?.querySelector("span[style]")).not.toBeNull();
+    const [refPart, blocked, blocks, caller] = bylineParts(byline);
     expect(refPart).toBe(ref);
     expect(blocked).toBe(
       view.getByRole("img", { name: "waiting for 1 other issue(s)" }),
@@ -168,6 +175,14 @@ describe("IssueRow's two bands (T-935)", () => {
       view.getByRole("img", { name: "blocking 1 other issue(s)" }),
     );
     expect(caller?.textContent).toBe("the byline");
+  });
+
+  it("draws no status dot of its own: a status is its caller's, whole (T-952)", async () => {
+    const { row } = await renderRow("after", {
+      issue: { ...issue, blocked_by: [holding], blocks: [holding] },
+      select: { checked: false, onToggle: vi.fn() },
+    });
+    expect(painted(row)).toEqual([]);
   });
 
   it("clamps the title to two lines instead of truncating it", async () => {
@@ -183,17 +198,12 @@ describe("IssueRow's two bands (T-935)", () => {
     expect(cluster.children).toHaveLength(0);
     expect(cluster.classList).toContain("empty:hidden");
   });
-
-  it("opens the byline with the ref when no status is given", async () => {
-    const { byline, ref } = await renderRow("after", { status: undefined });
-    expect(byline.firstElementChild).toBe(ref);
-  });
 });
 
 describe("IssueRow ref placement (T-153, T-157, T-935)", () => {
-  it("puts the ref after the dot on the byline when the list is set to after", async () => {
+  it("opens the byline with the ref when the list is set to after", async () => {
     const { byline, ref, link } = await renderRow("after");
-    expect(bylineParts(byline)[1]).toBe(ref);
+    expect(byline.firstElementChild).toBe(ref);
     expect(link.contains(ref)).toBe(false);
     expect(ref.classList).toContain(ISSUE_REF_WIDTH);
   });
@@ -208,6 +218,17 @@ describe("IssueRow ref placement (T-153, T-157, T-935)", () => {
     expect(ref.classList).toContain("font-normal");
   });
 
+  it("opens the byline with the blocks, then the caller's part, when set to before", async () => {
+    const blocked = await renderRow("before", {
+      issue: { ...issue, blocked_by: [holding] },
+    });
+    expect(blocked.byline.firstElementChild).toBe(
+      blocked.view.getByRole("img", { name: "waiting for 1 other issue(s)" }),
+    );
+    const plain = await renderRow("before");
+    expect(plain.byline.firstElementChild?.textContent).toBe("the byline");
+  });
+
   it("sets the ref in IssueRef's monospace face in both orders (T-797)", async () => {
     for (const placement of ["before", "after"] as const) {
       const { ref } = await renderRow(placement);
@@ -217,43 +238,54 @@ describe("IssueRow ref placement (T-153, T-157, T-935)", () => {
   });
 });
 
-describe("IssueRow's checkbox in the dot's cell (T-732, T-935)", () => {
+describe("IssueRow's checkbox on the card's border (T-732, T-952)", () => {
   const select = (over: Partial<NonNullable<RowProps["select"]>> = {}) => ({
     checked: false,
     onToggle: vi.fn(),
-    selecting: false,
     ...over,
   });
-  const slotOf = (row: HTMLElement) =>
-    row.querySelector('[data-slot="select-slot"]') as HTMLElement | null;
 
   it("has no checkbox without select", async () => {
     const { row, view } = await renderRow("after");
-    expect(slotOf(row)).toBeNull();
+    expect(row.querySelector("label")).toBeNull();
     expect(view.queryByRole("checkbox")).toBeNull();
   });
 
-  it("reveals the box while the pointer is on the row", async () => {
-    const { row } = await renderRow("after", { select: select() });
-    const slot = slotOf(row) as HTMLElement;
-    expect(slot.hasAttribute("data-revealed")).toBe(false);
-    fireEvent.pointerEnter(row, { pointerType: "mouse" });
-    expect(slot.hasAttribute("data-revealed")).toBe(true);
-    fireEvent.pointerLeave(row, { pointerType: "mouse" });
-    expect(slot.hasAttribute("data-revealed")).toBe(false);
-  });
-
-  it("reveals no box for a finger on the row", async () => {
-    const { row } = await renderRow("after", { select: select() });
-    fireEvent.pointerEnter(row, { pointerType: "touch" });
-    expect(slotOf(row)?.hasAttribute("data-revealed")).toBe(false);
-  });
-
-  it("reveals every row's box while the list is selecting", async () => {
-    const { row } = await renderRow("after", {
-      select: select({ selecting: true }),
+  it("hangs the box from the row itself, left of both bands", async () => {
+    const { row, view, titleBand, byline } = await renderRow("after", {
+      select: select(),
     });
-    expect(slotOf(row)?.hasAttribute("data-revealed")).toBe(true);
+    const box = view.getByRole("checkbox", { name: `select ${REF}` });
+    const label = box.closest("label") as HTMLLabelElement;
+    expect(row.firstElementChild).toBe(label);
+    expect(titleBand.contains(label)).toBe(false);
+    expect(byline.contains(label)).toBe(false);
+    expect(row.classList).toContain("relative");
+    // From 12px out past the row's left edge, the card's border, to the end
+    // of its 14px padding, at full height; none on touch.
+    for (const name of [
+      "absolute",
+      "inset-y-0",
+      "-left-3",
+      "w-[26px]",
+      "touch:hidden",
+    ]) {
+      expect(label.classList).toContain(name);
+    }
+  });
+
+  it("shows the box only for the row's hover, the list's selecting, a check or focus", async () => {
+    const { view } = await renderRow("after", { select: select() });
+    const box = view.getByRole("checkbox", { name: `select ${REF}` });
+    for (const name of [
+      "opacity-0",
+      "group-hover/row:opacity-100",
+      "group-data-[selecting]/select:opacity-100",
+      "data-[state=checked]:opacity-100",
+      "focus-visible:opacity-100",
+    ]) {
+      expect(box.classList).toContain(name);
+    }
   });
 
   it("checks the box of a selected row", async () => {
@@ -266,15 +298,13 @@ describe("IssueRow's checkbox in the dot's cell (T-732, T-935)", () => {
     expect(row.className).toContain("bg-primary/10");
   });
 
-  it("makes the label around the cell the sweep's start, the row its key", async () => {
+  it("makes the label the sweep's start, the row its key", async () => {
     const { row, view } = await renderRow("after", { select: select() });
     const box = view.getByRole("checkbox", { name: `select ${REF}` });
     const label = box.closest("label") as HTMLLabelElement;
     expect(label.hasAttribute("data-sweep-start")).toBe(true);
     expect(label.htmlFor).toBe(box.id);
     expect(row.dataset.sweepKey).toBe(String(issue.number));
-    // The dot's cell, at the head of the byline.
-    expect(row.lastElementChild?.firstElementChild).toBe(label);
   });
 
   it("passes a shift-click on as extend", async () => {

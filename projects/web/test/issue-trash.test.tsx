@@ -481,10 +481,14 @@ describe("the trash page (T-797)", () => {
     );
     const row = (await view.findByText("five")).closest("li") as HTMLElement;
     const byline = row.lastElementChild as HTMLElement;
-    // The status dot opens it, then the ref, then the far-edge group.
-    expect(byline.firstElementChild?.querySelector("span[style]")).not.toBe(
-      null,
-    );
+    // The ref opens it, then the far-edge group. No status here, so no dot
+    // either: a status's colour is never drawn without its name (T-952).
+    expect(byline.firstElementChild?.className).toContain("font-mono");
+    expect(
+      [...row.querySelectorAll<HTMLElement>("[style]")].filter(
+        (el) => el.style.backgroundColor !== "",
+      ),
+    ).toEqual([]);
     const group = byline.lastElementChild as HTMLElement;
     expect(group.classList).toContain("ml-auto");
     expect(group.textContent).toMatch(/^deleted .+Restore$/);

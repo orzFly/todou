@@ -356,16 +356,12 @@ describe("ActivityCardList cards", () => {
     expect(within(second).getByText("Beta Tools")).not.toBeNull();
     expect(within(second).getByText("#42")).not.toBeNull();
     expect(within(second).queryByText("AX-42")).toBeNull();
-    // The status's colour is its dot's, which opens the byline; its name
-    // stands at the far end without one (T-935).
-    const dotOf = (row: HTMLElement) =>
-      row.querySelector<HTMLElement>("span[style]")?.style.backgroundColor;
-    expect(dotOf(first)).toBe("#8844cc");
-    expect(dotOf(second)).toBe("#228844");
-    expect(within(first).getByText("In review").querySelector("span")).toBe(
-      null,
-    );
-    expect(within(second).getByText("Done").querySelector("span")).toBe(null);
+    // The status's colour is its dot's, drawn in the pill beside its name
+    // (T-952).
+    const dotOf = (name: HTMLElement) =>
+      name.querySelector<HTMLElement>("[aria-hidden]")?.style.backgroundColor;
+    expect(dotOf(within(first).getByText("In review"))).toBe("#8844cc");
+    expect(dotOf(within(second).getByText("Done"))).toBe("#228844");
     expect(within(first).queryByText("Done")).toBeNull();
     expect(within(second).queryByText("In review")).toBeNull();
 

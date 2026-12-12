@@ -584,7 +584,6 @@ export function TrashView({
                 key={issue.id}
                 slug={slug}
                 issue={issue}
-                status={issue.status}
                 // No read state to offer in here (T-797).
                 readMarker={false}
                 byline={
@@ -1065,19 +1064,21 @@ function IssueGroup({
   return (
     <section aria-labelledby={headingId}>
       {/* A card on the page's ground (orz's Surfaces, T-883). Not clipped:
-          the pinned header reaches a pixel past it. */}
+          the rows' boxes hang over its left edge (T-732). */}
       <Card className={cn(ISSUE_ROWS_CARD, "overflow-visible")}>
         {/* Outside the header's rounded top corners sit two transparent notches;
           rows passing behind a pinned header show their own border and
           background through them. The square-cornered shell carries the pin so
           those notches always fall back to the page colour, the same backdrop
           the gaps between groups have (T-167). */}
-        {/* A pixel past the card on three sides, so the header's own edge
-          lies on the card's: pinned, the card's edge has scrolled away with
-          its top and the header has to draw its own. */}
+        {/* It reaches 12px left of the card too, over the boxes that hang
+          off the rows' left edge, which would otherwise show beside a pinned
+          header as the rows scroll under it. A pixel further on three sides,
+          so the header's own edge lies on the card's: pinned, the card's edge
+          has scrolled away with its top and the header has to draw its own. */}
         <div
           data-header-follow=""
-          className="sticky z-20 -mx-px -mt-px bg-ground"
+          className="sticky z-20 -mt-px -mr-px -ml-[13px] bg-ground pl-3"
           style={{
             top: "calc(var(--group-sticky-top, 56px) + var(--vv-top, 0px) - var(--header-hide, 0px))",
           }}
@@ -1271,7 +1272,9 @@ export function IssueList({
 
   return (
     <div className="space-y-3">
-      <Card className={ISSUE_ROWS_CARD}>
+      {/* Not clipped, as a status group's card is not: the rows' boxes hang
+          over its left edge (T-732). */}
+      <Card className={cn(ISSUE_ROWS_CARD, "overflow-visible")}>
         <ul style={refWidthStyle(refWidth)}>
           {narrowing && shown.length === 0 && (
             <li className="p-3 text-sm text-muted-foreground">
@@ -1379,8 +1382,6 @@ export function ProjectIssueRows({
       selectionRef.current?.toggle(issue.number, { extend }),
     [],
   );
-  // Anything checked shows every row's box (T-732), across every group.
-  const selecting = (selection?.selected.length ?? 0) > 0;
   return items.map((issue) => (
     <ProjectIssueRow
       key={issue.id}
@@ -1395,7 +1396,6 @@ export function ProjectIssueRows({
       onCreateLabel={onCreateLabel}
       onToggleAssignee={canTriage ? onToggleAssignee : undefined}
       selected={selection?.isSelected(issue.number) ?? false}
-      selecting={selecting}
       onSelect={selection ? onSelect : undefined}
     />
   ));
@@ -1420,7 +1420,6 @@ const ProjectIssueRow = memo(function ProjectIssueRow({
   onToggleAssignee,
   watchers,
   selected,
-  selecting,
   onSelect,
 }: {
   slug: string;
@@ -1434,8 +1433,6 @@ const ProjectIssueRow = memo(function ProjectIssueRow({
   onCreateLabel?: (name: string) => Promise<Label>;
   onToggleAssignee?: (issue: IssueListItem, userId: number) => void;
   selected: boolean;
-  /** Anything in the list is checked. */
-  selecting: boolean;
   /** Absent where the list offers no selection; the row has no checkbox. */
   onSelect?: (issue: IssueListItem, extend: boolean) => void;
 }) {
@@ -1443,12 +1440,10 @@ const ProjectIssueRow = memo(function ProjectIssueRow({
     <IssueRow
       slug={slug}
       issue={issue}
-      status={issue.status}
       select={
         onSelect && {
           checked: selected,
           onToggle: (extend) => onSelect(issue, extend),
-          selecting,
         }
       }
       byline={

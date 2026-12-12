@@ -336,8 +336,9 @@ describe("GroupedIssueList · a group still loading (T-762)", () => {
     const [title, byline] = [...(rows[0]?.children ?? [])];
     expect(title?.className).toContain("h-6");
     expect(byline?.className).toContain("mt-1");
-    // The byline opens with the dot's 16px cell, as a real row's does.
-    expect(byline?.firstElementChild?.className).toContain("size-4");
+    // The byline opens with the ref's bar, as a real row opens with the ref
+    // (T-952).
+    expect(byline?.firstElementChild?.className).toContain("w-12");
     expect(rows[0]?.closest("ul")?.textContent).toBe("");
   });
 });

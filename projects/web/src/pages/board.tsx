@@ -111,7 +111,6 @@ import {
 import { MarkReadButton } from "@/components/issue/mark-read-button.tsx";
 import { ProjectCommands } from "@/components/issue/project-commands.tsx";
 import {
-  StatusDot,
   StatusHeading,
   statusColumnColor,
 } from "@/components/issue/status-pill.tsx";
@@ -124,6 +123,7 @@ import {
   useRegisterReturnLane,
   useReturnLinkState,
 } from "@/components/shared/return-context.tsx";
+import { holds } from "@/lib/blocks.ts";
 import {
   BOARD_WIDTH_CLASS,
   BOARD_WIDTH_NAME,
@@ -1213,8 +1213,7 @@ const IssueCard = memo(function IssueCard({
     >
       {/* On the card's corner, where the drag's count appears for the same
           selection (T-732). 6px out plus the focus ring stays inside the
-          list's 8px padding, which clips. It moves into the status dot's cell
-          once orz's box can stand in for an icon there (T-945, UI-495). */}
+          list's 8px padding, which clips. */}
       {bulk && (
         <BoardCardSelect id={id} className="absolute -top-1.5 -left-1.5" />
       )}
@@ -1252,6 +1251,16 @@ export const BoardCardContent = memo(function BoardCardContent({
   // navigation itself (T-407), so whatever opens the link carries it.
   const returnState = useReturnLinkState();
   const hasAvatars = issue.assignees.length > 0 || watchers.length > 0;
+  // Only `after` seats the ref on the meta row; under the other two a plain
+  // card has nothing left to put there, and an empty flex row still spends
+  // its top margin.
+  const showMeta =
+    editable !== undefined ||
+    placement === "after" ||
+    issue.labels.length > 0 ||
+    hasAvatars ||
+    issue.blocked_by.some(holds) ||
+    issue.blocks.some(holds);
   // Not positioned: the title link's hit area reaches out to the card.
   return (
     <div>
@@ -1335,43 +1344,48 @@ export const BoardCardContent = memo(function BoardCardContent({
           reach 4px above a watching avatar (T-540): `pt-1` moves the clip
           up and `mt-0.5` is the `mt-1.5` that was there, less those 4px.
 
-          It opens with the status's dot, as a list row's byline does, so a
-          card always has this row (T-935). */}
-      <div
-        data-card-meta=""
-        className="mt-0.5 flex flex-wrap items-center gap-1.5 overflow-hidden pt-1 pb-1 -mb-1"
-      >
-        <StatusDot status={issue.status} />
-        {placement === "after" && (
-          <IssueRef slug={slug} number={issue.number} />
-        )}
-        <BlockedBadge
-          slug={slug}
-          blockedBy={issue.blocked_by}
-          className={ABOVE_LINK}
-        />
-        <BlocksBadge slug={slug} blocks={issue.blocks} className={ABOVE_LINK} />
-        <LabelChips labels={issue.labels} />
-        {editable && <CardLabelEdit issue={issue} edit={editable} />}
-        {/* `pr-1.5` equals the distance the bot badge extends past its
-            avatar (`-right-1.5` on UserAvatar), so `ml-auto` stops the last
-            avatar 6px earlier and the badge stays inside the clip. Applied
-            only when the group holds an avatar, watchers included, because
-            on an empty span those 6px still count as width and can push a
-            label chip onto the next line (T-361). */}
-        <span
-          className={cn(
-            "ml-auto flex items-center gap-1",
-            ABOVE_LINK,
-            hasAvatars && "pr-1.5",
-          )}
+          The column names the status, so the card draws none: a dot here
+          would be its colour parted from its name (T-952). */}
+      {showMeta && (
+        <div
+          data-card-meta=""
+          className="mt-0.5 flex flex-wrap items-center gap-1.5 overflow-hidden pt-1 pb-1 -mb-1"
         >
-          {/* Ahead of the avatars, so the hidden icon's room does not
-              push them in from the edge (T-536). */}
-          {editable && <CardAssigneeEdit issue={issue} edit={editable} />}
-          <AssigneesAndWatchers issue={issue} watchers={watchers} />
-        </span>
-      </div>
+          {placement === "after" && (
+            <IssueRef slug={slug} number={issue.number} />
+          )}
+          <BlockedBadge
+            slug={slug}
+            blockedBy={issue.blocked_by}
+            className={ABOVE_LINK}
+          />
+          <BlocksBadge
+            slug={slug}
+            blocks={issue.blocks}
+            className={ABOVE_LINK}
+          />
+          <LabelChips labels={issue.labels} />
+          {editable && <CardLabelEdit issue={issue} edit={editable} />}
+          {/* `pr-1.5` equals the distance the bot badge extends past its
+              avatar (`-right-1.5` on UserAvatar), so `ml-auto` stops the
+              last avatar 6px earlier and the badge stays inside the clip.
+              Applied only when the group holds an avatar, watchers included,
+              because on an empty span those 6px still count as width and can
+              push a label chip onto the next line (T-361). */}
+          <span
+            className={cn(
+              "ml-auto flex items-center gap-1",
+              ABOVE_LINK,
+              hasAvatars && "pr-1.5",
+            )}
+          >
+            {/* Ahead of the avatars, so the hidden icon's room does not
+                push them in from the edge (T-536). */}
+            {editable && <CardAssigneeEdit issue={issue} edit={editable} />}
+            <AssigneesAndWatchers issue={issue} watchers={watchers} />
+          </span>
+        </div>
+      )}
     </div>
   );
 });

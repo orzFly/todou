@@ -171,7 +171,7 @@ describe("BoardCardContent's cluster and meta row (T-935)", () => {
     expect(cluster.classList).toContain("empty:hidden");
   });
 
-  it("opens the meta row with the status dot, the blocks after the ref", async () => {
+  it("opens the meta row with the ref, the blocks after it", async () => {
     const { view, meta } = await renderCard({
       ...issue(0),
       blocked_by: [edge(7)],
@@ -179,20 +179,29 @@ describe("BoardCardContent's cluster and meta row (T-935)", () => {
       labels: [BUG],
     });
     const parts = [...meta.children];
-    expect(parts[0]?.querySelector("span[style]")).not.toBeNull();
-    expect(parts[1]?.textContent).toBe("#1");
-    expect(parts[2]).toBe(
+    expect(parts[0]?.textContent).toBe("#1");
+    expect(parts[1]).toBe(
       view.getByRole("img", { name: "waiting for 1 other issue(s)" }),
     );
-    expect(parts[3]).toBe(
+    expect(parts[2]).toBe(
       view.getByRole("img", { name: "blocking 1 other issue(s)" }),
     );
-    expect(precedes(parts[3] as Element, view.getByText("bug"))).toBe(true);
+    expect(precedes(parts[2] as Element, view.getByText("bug"))).toBe(true);
   });
 
-  it("keeps a meta row on a bare card, for its dot", async () => {
-    const { meta } = await renderCard(issue(0));
-    expect(meta).not.toBeNull();
+  it("draws no status dot: the column names the status (T-952)", async () => {
+    const { view } = await renderCard({
+      ...issue(0),
+      blocked_by: [edge(7)],
+      blocks: [edge(8)],
+    });
+    // No label, avatar or unread here: nothing on the card paints a colour
+    // inline but a status's dot would.
+    expect(
+      [...view.container.querySelectorAll<HTMLElement>("[style]")].filter(
+        (el) => el.style.backgroundColor !== "",
+      ),
+    ).toEqual([]);
   });
 
   it("does not draw blockers that no longer hold", async () => {
@@ -325,9 +334,8 @@ describe("BoardCardContent ref placement (T-153, T-157)", () => {
     expect(title.contains(ref)).toBe(false);
     expect(ref.className).toContain("mt-0.5");
     expect(precedes(title, ref)).toBe(true);
-    expect(container.querySelector("[data-card-meta]")?.contains(ref)).toBe(
-      false,
-    );
+    // Its own line, so the bare card has no meta row for it to be in.
+    expect(container.querySelector("[data-card-meta]")).toBeNull();
   });
 
   it("keeps that line above the meta row", async () => {
@@ -354,13 +362,37 @@ describe("BoardCardContent ref placement (T-153, T-157)", () => {
     );
   });
 
-  it("puts the ref right after the dot, ahead of the labels (T-915, T-935)", async () => {
+  it("leads the meta row with the ref, ahead of the labels (T-915)", async () => {
     const { container, view, ref } = await renderCard("after", 2, {
       labels: [BUG],
     });
     const meta = container.querySelector("[data-card-meta]") as Element;
-    expect(meta.children[1]).toBe(ref);
+    expect(meta.firstElementChild).toBe(ref);
     expect(precedes(ref, view.getByText("bug"))).toBe(true);
+  });
+
+  it("drops the emptied meta row rather than leaving its margin behind (T-952)", async () => {
+    for (const placement of ["own_line", "before"] as const) {
+      const { container } = await renderCard(placement);
+      expect(container.querySelector("[data-card-meta]")).toBeNull();
+    }
+  });
+
+  it("keeps the meta row for a card held up by a blocker that still holds", async () => {
+    const { container } = await renderCard("own_line", 0, {
+      blocked_by: [edge(7)],
+    });
+    expect(container.querySelector("[data-card-meta]")).not.toBeNull();
+  });
+
+  it("keeps it for a card holding another up, and drops it once every edge has cleared", async () => {
+    const holding = await renderCard("own_line", 0, { blocks: [edge(8)] });
+    expect(holding.container.querySelector("[data-card-meta]")).not.toBeNull();
+    const cleared = await renderCard("own_line", 0, {
+      blocked_by: [edge(7, "2026-08-12T00:00:00Z")],
+      blocks: [edge(8, "2026-08-12T00:00:00Z")],
+    });
+    expect(cleared.container.querySelector("[data-card-meta]")).toBeNull();
   });
 
   it("reads its own surface's key, not the list's (T-157)", async () => {

@@ -162,7 +162,6 @@ export function ActivityCardList({
                       title: card.title,
                       body_preview: card.body_preview,
                     }}
-                    status={card.status}
                     badges={false}
                     blocked={false}
                     returnAnchor={false}

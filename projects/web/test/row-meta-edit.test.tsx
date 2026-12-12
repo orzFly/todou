@@ -390,12 +390,12 @@ describe("the assignee icon leads the avatars (T-536)", () => {
     expect(group.classList).toContain("ml-auto");
     const statusTrigger = group.lastElementChild as HTMLElement;
     expect(statusTrigger.textContent).toBe(status.name);
-    // Its name alone: the byline opens with the dot.
-    expect(
-      [...statusTrigger.querySelectorAll<HTMLElement>("span")].filter(
-        (span) => span.style.backgroundColor !== "",
-      ),
-    ).toHaveLength(0);
+    // Its dot right ahead of its name, never apart from it (T-952).
+    const dots = [
+      ...statusTrigger.querySelectorAll<HTMLElement>("span"),
+    ].filter((span) => span.style.backgroundColor !== "");
+    expect(dots).toHaveLength(1);
+    expect(dots[0]?.nextSibling?.textContent).toBe(status.name);
   });
 
   it("on a board card", async () => {

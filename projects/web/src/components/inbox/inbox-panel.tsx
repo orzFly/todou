@@ -581,7 +581,6 @@ const InboxRow = memo(function InboxRow({
     <IssueRow
       slug={item.project.slug}
       issue={item}
-      status={item.status}
       current={current}
       specAwaitingReview={item.pending_spec_review}
       mentionsYou={item.mentions_you}
@@ -596,7 +595,6 @@ const InboxRow = memo(function InboxRow({
             status={item.status}
             statuses={statuses}
             onStatus={onStatus && ((status) => onStatus(item.number, status))}
-            dot={false}
           />
           <Timestamp
             value={item.last_activity_at}

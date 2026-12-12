@@ -200,7 +200,6 @@ function ListSample() {
             key={issue.id}
             slug={SLUG}
             issue={issue}
-            status={issue.status}
             readMarker={false}
             badges={false}
             blocked={false}

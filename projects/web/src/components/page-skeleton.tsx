@@ -290,13 +290,12 @@ export function IssueListBodySkeleton() {
 
 /**
  * An issue row's two bands as bars (T-935): the title's line, then the
- * byline's, opening with the status dot's cell and the ref. Each band is as
- * tall as the real one, so a row of these stands as tall as a row.
+ * byline's, opening with the ref. Each band is as tall as the real one, so a
+ * row of these stands as tall as a row.
  *
  * Two sizes, as the lists have them: a list page's rows, in the page's
  * reading size with a status menu on the byline, and `dense` for the user
- * page's cards and a calendar day, in a card's UI size with the status's name
- * alone.
+ * page's cards and a calendar day, in a card's UI size with a status pill.
  */
 export function IssueRowBars({
   width,
@@ -314,9 +313,6 @@ export function IssueRowBars({
           dense ? "h-5" : "h-control-xs",
         )}
       >
-        <span className="inline-grid size-4 place-items-center">
-          <Skeleton className="size-2 rounded-full" />
-        </span>
         <Skeleton className="h-4 w-12" />
       </div>
     </>
@@ -1191,9 +1187,6 @@ function TrashSkeleton() {
               <li key={row.id} className="border-b px-3.5 py-2.5 last:border-0">
                 <Skeleton className={cn("h-6", row.width)} />
                 <div className="mt-1 flex h-control-sm items-center gap-2">
-                  <span className="inline-grid size-4 place-items-center">
-                    <Skeleton className="size-2 rounded-full" />
-                  </span>
                   <Skeleton className="h-4 w-12" />
                   <Skeleton className="ml-auto h-control-sm w-16" />
                 </div>

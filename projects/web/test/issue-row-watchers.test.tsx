@@ -156,15 +156,12 @@ describe("BoardCardContent watchers (T-540)", () => {
     expect(meta?.querySelector(".ml-auto")?.className).toContain("pr-1.5");
   });
 
-  it("leaves the avatar group empty and unpadded with no watchers", async () => {
+  it("drops the meta row again with no watchers", async () => {
     const view = renderWithProviders(
       <BoardCardContent slug="p" issue={issue([])} watchers={[]} />,
       ownLine(),
     );
     await view.findByText("issue 4");
-    // The row stays for the status dot (T-935); only the avatars go.
-    const group = view.container.querySelector("[data-card-meta] .ml-auto");
-    expect(group?.childElementCount).toBe(0);
-    expect(group?.className).not.toContain("pr-1.5");
+    expect(view.container.querySelector("[data-card-meta]")).toBeNull();
   });
 });

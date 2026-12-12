@@ -71,45 +71,38 @@ describe("StatusMenu's trigger (T-798)", () => {
     expect(container.textContent).toBe("Todo");
   });
 
-  it("drops the dot from the trigger alone with dot={false} (T-935)", async () => {
-    const painted = (root: ParentNode) =>
-      [...root.querySelectorAll<HTMLElement>("span")].filter(
-        (span) => span.style.backgroundColor !== "",
-      ).length;
+  it("keeps the dot beside the name on the trigger and every option (T-952)", async () => {
+    // The dot ahead of the name, in the same pill: a status's colour and its
+    // name are never drawn apart.
+    const dotThenName = (root: Element) => {
+      const dot = root.querySelector<HTMLElement>("span[style]");
+      return {
+        colour: dot?.style.backgroundColor,
+        name: dot?.nextSibling?.textContent,
+      };
+    };
     render(
       <StatusMenu
         status={statuses[1] as Status}
         statuses={statuses}
         onStatus={vi.fn()}
-        dot={false}
       />,
     );
     const trigger = screen.getByRole("button");
-    expect(trigger.textContent).toBe("In Progress");
-    expect(painted(trigger)).toBe(0);
+    expect(dotThenName(trigger)).toEqual({
+      colour: "#3b82f6",
+      name: "In Progress",
+    });
 
     fireEvent.pointerDown(trigger, { button: 0, pointerType: "mouse" });
     await waitFor(() =>
       expect(screen.getAllByRole("menuitemradio")).toHaveLength(2),
     );
-    for (const item of screen.getAllByRole("menuitemradio")) {
-      expect(painted(item)).toBe(1);
-    }
-  });
-
-  it("drops the dot from the bare status too", () => {
-    const { container } = render(
-      <StatusMenu
-        status={statuses[0] as Status}
-        statuses={statuses}
-        dot={false}
-      />,
-    );
-    expect(container.textContent).toBe("Todo");
     expect(
-      [...container.querySelectorAll<HTMLElement>("span")].filter(
-        (span) => span.style.backgroundColor !== "",
-      ),
-    ).toHaveLength(0);
+      screen.getAllByRole("menuitemradio").map((item) => dotThenName(item)),
+    ).toEqual([
+      { colour: "#3b82f6", name: "Todo" },
+      { colour: "#3b82f6", name: "In Progress" },
+    ]);
   });
 });

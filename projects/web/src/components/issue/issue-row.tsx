@@ -1,4 +1,5 @@
 import { cn } from "@orz/ui";
+import { Checkbox } from "@orz/ui/components/checkbox";
 import { formatTimestamp, Timestamp } from "@orz/ui/components/timestamp";
 import { Link } from "@tanstack/react-router";
 import {
@@ -10,7 +11,7 @@ import {
   type Watcher,
 } from "@todou/shared";
 import { EyeIcon, TagIcon, UserPlusIcon } from "lucide-react";
-import { type ComponentProps, type ReactNode, useState } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { useRefPlacement } from "@/api/prefs.ts";
 import { useRefPrefix } from "@/api/references.ts";
 import { AssigneePicker } from "@/components/issue/assignee-picker.tsx";
@@ -25,7 +26,7 @@ import { LabelChips } from "@/components/issue/label-chip.tsx";
 import { LabelPicker } from "@/components/issue/label-picker.tsx";
 import { MarkReadButton } from "@/components/issue/mark-read-button.tsx";
 import { StatusMenu } from "@/components/issue/status-menu.tsx";
-import { StatusDot, StatusPill } from "@/components/issue/status-pill.tsx";
+import { StatusPill } from "@/components/issue/status-pill.tsx";
 import { ISSUE_REF_WIDTH, IssueRef } from "@/components/shared/issue-ref.tsx";
 import { IssueTitle, untitledLine } from "@/components/shared/issue-title.tsx";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
@@ -71,13 +72,13 @@ export type IssueRowIssue = Pick<IssueListItem, "id" | "number" | "title"> &
  * - The title, up to two lines, and closing its first line the cluster: what
  *   waits on the reader (a question, a spec review, a mention) and the unread
  *   marker. Nothing there when nothing waits.
- * - The byline: the status's dot, the ref, the block badges, then `byline`,
- *   whose right-hand group the caller pushes to the far edge with `ml-auto`
- *   so it wraps as one onto a line of its own.
+ * - The byline: the ref, the block badges, then `byline`, whose right-hand
+ *   group the caller pushes to the far edge with `ml-auto` so it wraps as one
+ *   onto a line of its own. A status, where the list has one, is drawn there
+ *   whole: its dot is never parted from its name (T-952).
  *
- * The dot is the row's checkbox where the list can select (T-732): the box
- * replaces it while the pointer is on the row, the box has the focus, the
- * row is checked, or anything in the list is.
+ * Where the list can select, the row's box hangs on the card's left border
+ * (T-732, T-952), outside both bands.
  *
  * `slug` comes per row, not from a page-level context: the inbox mixes
  * projects, and every link, ref prefix and mark-read call is project-scoped.
@@ -87,7 +88,6 @@ export type IssueRowIssue = Pick<IssueListItem, "id" | "number" | "title"> &
 export function IssueRow({
   slug,
   issue,
-  status,
   specAwaitingReview = issue.spec_review_status === "unreviewed",
   mentionsYou = false,
   unblocked = false,
@@ -101,8 +101,6 @@ export function IssueRow({
 }: {
   slug: string;
   issue: IssueRowIssue;
-  /** The dot that opens the byline. Absent, the byline opens with the ref. */
-  status?: Pick<Status, "name" | "color">;
   /**
    * Whether a spec is waiting on the viewer. The inbox overrides the default
    * with the server's caller-aware flag, which also excludes versions the
@@ -131,15 +129,11 @@ export function IssueRow({
    */
   returnAnchor?: boolean;
   /**
-   * The row's checkbox (T-707), in the status dot's cell. `selecting` is the
-   * list having anything checked, which shows every row's box (T-732).
+   * The row's checkbox (T-707). The list wraps its rows in `group/select`
+   * with `data-selecting` so every box shows once any is checked (T-732).
    * `extend` is a shift-click.
    */
-  select?: {
-    checked: boolean;
-    onToggle: (extend: boolean) => void;
-    selecting: boolean;
-  };
+  select?: { checked: boolean; onToggle: (extend: boolean) => void };
   /**
    * This card is the one open beside the list (T-904): the home page's inbox
    * row whose card fills the column to its right.
@@ -150,8 +144,6 @@ export function IssueRow({
   const refLeads = useRefPlacement("list") === "before";
   const ref = formatRef(refPrefix, issue.number);
   const returnState = useReturnLinkState();
-  const [hovered, setHovered] = useState(false);
-  const selectId = `issue-select-${issue.id}`;
   return (
     <li
       // The anchor a returning reader is put back on (T-407). The database id
@@ -160,11 +152,6 @@ export function IssueRow({
       data-return-id={returnAnchor ? String(issue.id) : undefined}
       data-sweep-key={select ? issue.number : undefined}
       data-current={current ? "" : undefined}
-      // A finger on the row is no hover: touch gets no box (T-732).
-      onPointerEnter={
-        select ? (e) => setHovered(e.pointerType !== "touch") : undefined
-      }
-      onPointerLeave={select ? () => setHovered(false) : undefined}
       className={cn(
         "group/row relative border-b px-3.5 py-2.5 transition-colors last:border-0 hover:bg-muted/50",
         select?.checked && "bg-primary/10 hover:bg-primary/10",
@@ -172,6 +159,30 @@ export function IssueRow({
         current && "bg-accent text-accent-foreground state-cue hover:bg-accent",
       )}
     >
+      {select && (
+        // Hung on the card's left border, centred on it, so an idle list keeps
+        // no column for a box nobody is using (T-732). The row's left edge is
+        // the card's inner edge, so the 1px border is at x -1..0 and the box
+        // at -8.5..7.5. The label is the hit area, from the box's outer edge
+        // to the end of the row's padding, at full row height. The card does
+        // not clip, and the 11.5px the box reaches out with its focus ring
+        // fits inside the page's 16px gutter.
+        <label
+          htmlFor={`issue-select-${issue.id}`}
+          data-sweep-start=""
+          className="absolute inset-y-0 -left-3 flex w-[26px] cursor-pointer items-center pl-[3.5px] touch:hidden"
+        >
+          <Checkbox
+            id={`issue-select-${issue.id}`}
+            aria-label={`select ${ref}`}
+            checked={select.checked}
+            // onClick rather than onCheckedChange: only the click carries
+            // shiftKey, and it fires for Space as well.
+            onClick={(e) => select.onToggle(e.shiftKey)}
+            className="bg-background opacity-0 group-hover/row:opacity-100 group-data-[selecting]/select:opacity-100 data-[state=checked]:opacity-100 focus-visible:opacity-100"
+          />
+        </label>
+      )}
       <div className="flex items-start gap-2">
         <Link
           to="/projects/$slug/issues/$number"
@@ -228,29 +239,6 @@ export function IssueRow({
         </span>
       </div>
       <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 empty:hidden">
-        {status &&
-          (select ? (
-            // The label is the hit area: 24px square around the 16px cell,
-            // reaching 4px to each side, short of the ref 8px along.
-            <label
-              htmlFor={selectId}
-              data-sweep-start=""
-              className="-m-1 flex cursor-pointer p-1 touch:pointer-events-none"
-            >
-              <StatusDot
-                status={status}
-                select={{
-                  id: selectId,
-                  checked: select.checked,
-                  revealed: hovered || select.selecting,
-                  label: `select ${ref}`,
-                  onClick: (e) => select.onToggle(e.shiftKey),
-                }}
-              />
-            </label>
-          ) : (
-            <StatusDot status={status} />
-          ))}
         {!refLeads && (
           <IssueRef
             slug={slug}
@@ -280,8 +268,7 @@ export function IssueRow({
  * things would read as the rows themselves changing shape when a day is
  * picked.
  *
- * The status is its name alone: the row's byline opens with its dot (T-935).
- * It survives the phone; the project is hidden there instead of
+ * The status pill survives the phone; the project is hidden there instead of
  * shrunk, because what is left of a name at phone width is a letter and a
  * half. The time goes with it: beside the pill it left a day's titles about
  * seven letters at 390px (T-864), and without it a day's rows on a phone are
@@ -315,7 +302,7 @@ export function IssueRowProjectTrailing({
 }) {
   return (
     <span className="ml-auto flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
-      <StatusPill status={status} dot={false} />
+      <StatusPill status={status} />
       <span className="flex max-w-40 items-center gap-2 max-sm:hidden">
         <ProjectIcon
           project={project}
@@ -356,9 +343,9 @@ const UTC = { timeZone: "UTC" };
 
 /**
  * The project list's byline: labels, then at the far edge the assignees and
- * the status menu, its name without the dot the byline opens with (T-935).
- * Split from the row so pages that only report pay for none of the mutation
- * machinery; the inbox takes just the avatars and the status menu (T-561).
+ * the status menu. Split from the row so pages that only report pay for none
+ * of the mutation machinery; the inbox takes just the avatars and the status
+ * menu (T-561).
  */
 export function IssueRowMeta({
   issue,
@@ -424,7 +411,6 @@ export function IssueRowMeta({
           status={issue.status}
           statuses={statuses}
           onStatus={onStatus}
-          dot={false}
         />
       </span>
     </>
