@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
  * Manual real-Chromium layout smoke for board overlay scrollbars, collapsed
- * assignee badge clipping, and the spec comment composer staying above the
- * compare view's stacked file headers. It is intentionally independent of
- * `pnpm test`/CI.
+ * assignee badge clipping, the spec comment composer staying above the
+ * compare view's stacked file headers, and the window frame (T-974). It is
+ * intentionally independent of `pnpm test`/CI.
  *
  * Usage: node scripts/browser-layout-smoke.mjs [--self-test|--self-test-cdp] [--keep] [--help]
  * Preconditions: the devshell's Node 24+, installed workspace dependencies,
@@ -25,6 +25,7 @@ import { fileURLToPath } from "node:url";
 import { runBadgeClip } from "./browser/badge-clip.mjs";
 import { runBoardScrollbars } from "./browser/board-scrollbars.mjs";
 import { runSpecComposerCover } from "./browser/spec-composer-cover.mjs";
+import { runViewportFrame } from "./browser/viewport-frame.mjs";
 import { selfCheckCdpPipe, startBrowser } from "./lib/browser-cdp.mjs";
 import { createBrowserStack } from "./lib/browser-stack.mjs";
 
@@ -35,6 +36,10 @@ Cases:
   board-scrollbars     Board column overlay scrollbars reveal, hide, and reappear.
   badge-clip           A collapsed assignee summary does not clip machine badges.
   spec-composer-cover  No stacked file header paints over the spec composer.
+  viewport-frame       The window frame starts at the header's foot, at rest
+                       and while a 390-wide window's header settles; the
+                       pane, the board alone, the card's composer and its
+                       details column stand on the frame's foot at 1440.
 
 Usage:
   node scripts/browser-layout-smoke.mjs
@@ -113,6 +118,13 @@ const COVERAGE_FAILURES = new Set([
   "clipping-ancestor-missing",
   "641-horizontal-overflow-missing",
   "641-truncation-contract",
+  "frame-pane-missing",
+  "frame-main-missing",
+  "frame-composer-not-floating",
+  "frame-details-missing",
+  "frame-details-short",
+  "frame-header-never-hid",
+  "frame-settling-not-sampled",
 ]);
 
 function isCoverageFailure(entry) {
@@ -192,6 +204,7 @@ async function main() {
       ["board-scrollbars", runBoardScrollbars],
       ["badge-clip", runBadgeClip],
       ["spec-composer-cover", runSpecComposerCover],
+      ["viewport-frame", runViewportFrame],
     ]) {
       const stage = Date.now();
       try {
