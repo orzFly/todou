@@ -26,8 +26,10 @@ export const MUTED_ROUTE = "/authed/inbox/muted";
 export const PROJECTS_ROUTE = "/authed/projects";
 export const LIST_ROUTE = "/authed/projects/$slug/";
 export const BOARD_ROUTE = "/authed/projects/$slug/board";
-const INSIGHTS_ROUTE = "/authed/projects/$slug/insights";
-const SETTINGS_ROUTE = "/authed/projects/$slug/settings";
+export const INSIGHTS_ROUTE = "/authed/projects/$slug/insights";
+export const SETTINGS_ROUTE = "/authed/projects/$slug/settings";
+export const NEW_ISSUE_ROUTE = "/authed/projects/$slug/issues/new";
+export const SEARCH_ROUTE = "/authed/projects/$slug/search";
 
 export type Collection =
   | { kind: "inbox" }
