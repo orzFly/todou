@@ -39,6 +39,7 @@ import {
 } from "../src/api/queries.ts";
 import { referenceConfigQuery } from "../src/api/references.ts";
 import { UnsavedChangesGuard } from "../src/components/shared/unsaved-guard.tsx";
+import { ContentWidthContext } from "../src/lib/content-width.tsx";
 import { setPlainTextEditor } from "../src/lib/plain-text-editor.ts";
 import { NewIssuePage } from "../src/pages/new-issue.tsx";
 import {
@@ -111,6 +112,8 @@ function renderAs(
    * project's reference settings are never read.
    */
   reference?: string | null,
+  /** The width of the box the page is laid out in; left out, the window's. */
+  contentWidth?: number,
 ) {
   const project: Project = {
     id: 1,
@@ -186,8 +189,10 @@ function renderAs(
   });
   const view = render(
     <QueryClientProvider client={client}>
-      {/* biome-ignore lint/suspicious/noExplicitAny: shim route tree */}
-      <RouterProvider router={router as any} />
+      <ContentWidthContext.Provider value={contentWidth ?? null}>
+        {/* biome-ignore lint/suspicious/noExplicitAny: shim route tree */}
+        <RouterProvider router={router as any} />
+      </ContentWidthContext.Provider>
     </QueryClientProvider>,
   );
   return {
@@ -360,6 +365,47 @@ describe("the new-issue sidebar", () => {
  * Slash commands on the page that opens the card (T-307). Same registry as
  * the composer's, minus the two that need a card to already exist.
  */
+describe("the new-issue sidebar beside the app's sidebar (T-973)", () => {
+  const happyDom = globalThis as unknown as {
+    happyDOM: { setViewport: (viewport: { width?: number }) => void };
+  };
+  afterEach(() => happyDom.happyDOM.setViewport({ width: 1024 }));
+
+  /** The grid the form, the details and the buttons stand in. */
+  async function layOut(contentWidth: number) {
+    // A window wide enough for the details beside the form, so only the
+    // page's own box can say otherwise.
+    happyDom.happyDOM.setViewport({ width: 1600 });
+    renderAs("writer", {}, undefined, contentWidth);
+    const status = await screen.findByRole("heading", { name: "Status" });
+    const details = status.closest("aside") as HTMLElement;
+    return { details, grid: details.parentElement as HTMLElement };
+  }
+
+  it("puts the details under the description in a box too narrow for both", async () => {
+    const { details, grid } = await layOut(752);
+    const description = screen.getByRole("textbox", { name: "Description" });
+    const create = screen.getByRole("button", { name: "Create issue" });
+    expect(
+      description.compareDocumentPosition(details) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      details.compareDocumentPosition(create) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    // Under any variant: an `lg:` one would answer the 1600px window.
+    expect(grid.className).not.toContain("grid-cols-[1fr_240px]");
+    expect(details.className).not.toContain("col-start-2");
+  });
+
+  it("puts the details beside the form in a box wide enough", async () => {
+    const { details, grid } = await layOut(1120);
+    expect(grid.className.split(" ")).toContain("grid-cols-[1fr_240px]");
+    expect(details.className.split(" ")).toContain("col-start-2");
+  });
+});
+
 describe("the new-issue page's slash commands", () => {
   afterEach(() => {
     vi.restoreAllMocks();

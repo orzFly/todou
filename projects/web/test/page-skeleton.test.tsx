@@ -93,6 +93,28 @@ describe("PageSkeleton", () => {
     expect(view.queryAllByTestId("spec-skeleton-rail-file")).toHaveLength(0);
   });
 
+  // Beside the sidebar the page's box is the window less a column, and the
+  // skeleton asks it what the new-issue form asks (T-973).
+  const newIssueIn = (width: number) =>
+    render(
+      <ContentWidthContext.Provider value={width}>
+        <PageSkeleton kind="new-issue" />
+      </ContentWidthContext.Provider>,
+    ).getByTestId("page-skeleton");
+
+  it("draws the new-issue form without its details in a box too narrow for both", () => {
+    const root = newIssueIn(752);
+    expect(root.childElementCount).toBe(1);
+    // Under any variant: an `lg:` one would answer the window.
+    expect(root.className).not.toContain("grid-cols-[1fr_240px]");
+  });
+
+  it("draws the new-issue form with its details beside it in a box wide enough", () => {
+    const root = newIssueIn(1120);
+    expect(root.childElementCount).toBe(2);
+    expect(root.className.split(" ")).toContain("grid-cols-[1fr_240px]");
+  });
+
   it("draws Insights controls, two charts and activity", () => {
     const view = render(<PageSkeleton kind="insights" />);
     // One bar as tall as the real one: the title and the two choices.
