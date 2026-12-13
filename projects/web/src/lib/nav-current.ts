@@ -12,8 +12,7 @@ export interface NavPlace {
 /**
  * Which of a nav's places the reader is in: `"page"` on the place's own
  * address, `"location"` on a page beneath it, `false` elsewhere. The project
- * tabs, the settings categories and the switcher all ask this one question, so
- * the switcher can never land on a module the tabs do not mark.
+ * tabs and the settings categories both ask this one question.
  *
  * Computed here rather than read off `Link`'s own matching, because `Link`
  * sets `aria-current="page"` on every fuzzy match and merges it last, over

@@ -11,8 +11,9 @@ import {
 
 /**
  * The two tables of T-936's design, "where the card goes" and "which pages
- * stand beside the sidebar", cell by cell. Written out rather than derived,
- * so a change to the rules has to change this table too.
+ * stand beside the sidebar" (with T-973's new card and search added to the
+ * latter), cell by cell. Written out rather than derived, so a change to the
+ * rules has to change this table too.
  */
 
 const WIDTHS = [900, 1024, 1471, 1472, 1711, 1712, 1920] as const;
@@ -89,12 +90,12 @@ const PAGES: {
   {
     name: "project search",
     routeId: "/authed/projects/$slug/search",
-    wide: nothing,
+    wide: sidebarOnly,
   },
   {
     name: "a new card",
     routeId: "/authed/projects/$slug/issues/new",
-    wide: nothing,
+    wide: sidebarOnly,
   },
 ];
 

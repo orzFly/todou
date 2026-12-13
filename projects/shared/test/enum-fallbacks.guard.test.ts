@@ -240,6 +240,8 @@ const DECLARED: Readonly<Record<string, string>> = {
     "Intl date-parts dictionary: activityToday maps formatToParts from an en-US-u-ca-gregory-nu-latn formatter with year/month/day options. It reads only fixed year, month and day properties to build the date string; no wire enum selects a label.",
   "projects/web/src/pages/agents-settings.tsx :: mapping search #1":
     "Router query dictionary: useSearch is asserted to Record<string, unknown>; the fixed search.state property selects the local deactivated/active UI segment. No computed enum lookup consumes this dictionary.",
+  "projects/web/src/lib/project-switch.ts :: mapping search #1":
+    "Router query dictionary: carriedSearch copies only the fixed keys CARRIED lists for the route on screen out of its validated search, and switchTarget reads the fixed quote_issue and quote_project properties to decide whether a quote travels. No computed enum lookup consumes this dictionary.",
   "projects/web/src/pages/cli-auth.tsx :: mapping search #1":
     "Router query dictionary: parseCliAuthSearch reads fixed code/port/state/name properties, validates normalized codes with CliAuthCode.safeParse, and checks loopback port/state before constructing a local target. This is not an enum dispatch mapping.",
   "projects/web/src/pages/grant-access.tsx :: mapping refs #1":

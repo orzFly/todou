@@ -331,6 +331,10 @@ const projectRoute = createRoute({
   path: "/projects/$slug",
   component: ProjectLayout,
   errorComponent: ProjectRouteError,
+  // A move between two projects' copies of one route changes only a param,
+  // and the router keeps the page mounted across that: every input the page
+  // seeded from the first project would carry over to the second (T-973).
+  remountDeps: ({ params }) => params.slug,
 });
 
 const projectIndexRoute = createRoute({

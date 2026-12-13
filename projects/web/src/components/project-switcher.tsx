@@ -14,12 +14,11 @@ import { type MouseEvent, useMemo, useState } from "react";
 import { inboxQuery, unreadCounts } from "@/api/inbox.ts";
 import { listedProjectsQuery, useMayCreateProjects } from "@/api/queries.ts";
 import { useProjectOrder } from "@/api/useProjectOrder.ts";
-import { projectTabs } from "@/components/project-nav.tsx";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
 import { ProjectRow } from "@/components/shared/project-row.tsx";
 import { UnreadBadge } from "@/components/unread-badge.tsx";
-import { useNavCurrent } from "@/lib/nav-current.ts";
 import { matchProject, type ProjectMatch } from "@/lib/project-match.ts";
+import { useProjectSwitch } from "@/lib/project-switch.ts";
 import { useProjectRefs } from "@/lib/use-project-refs.ts";
 
 interface SwitcherRow {
@@ -40,7 +39,7 @@ interface SwitcherRow {
 export function ProjectSwitcher({ slug }: { slug: string }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const current = useNavCurrent();
+  const switchTo = useProjectSwitch();
 
   const projects = useQuery(listedProjectsQuery);
   const mayCreate = useMayCreateProjects();
@@ -55,15 +54,6 @@ export function ProjectSwitcher({ slug }: { slug: string }) {
   // summed out of (T-202). Loading or failed inbox = empty map = no badges.
   const inbox = useQuery(inboxQuery);
   const counts = unreadCounts(inbox.data);
-
-  // The module the tabs mark, so a switch lands where the reader was. Pages
-  // no tab marks (issue detail, spec view) have no cross-project counterpart
-  // and fall back to the list. Search params stay behind on purpose: another
-  // project's filters rarely transfer. Resolved during render, not on click,
-  // because the rows are real links and need their href up front (T-117).
-  const target =
-    projectTabs.find((tab) => current({ ...tab, params: { slug } }) !== false)
-      ?.to ?? "/projects/$slug";
 
   const q = query.trim().toLowerCase();
   const rows = useMemo<SwitcherRow[]>(() => {
@@ -107,8 +97,10 @@ export function ProjectSwitcher({ slug }: { slug: string }) {
         selectedId={slug}
         rowLink={(row) => (
           <Link
-            to={target}
-            params={{ slug: row.id }}
+            // Resolved during render, not on click: the rows are real links
+            // and need their href up front (T-117). Where it lands is
+            // `lib/project-switch.ts`'s rule, shared with the sidebar.
+            {...switchTo(row.project)}
             // Only when there is something to announce: the badge is
             // aria-hidden (a bare number reads as noise), and an
             // unconditional label would put "— 0 unread" into every

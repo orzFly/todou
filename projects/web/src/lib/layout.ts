@@ -26,8 +26,10 @@ export const MUTED_ROUTE = "/authed/inbox/muted";
 export const PROJECTS_ROUTE = "/authed/projects";
 export const LIST_ROUTE = "/authed/projects/$slug/";
 export const BOARD_ROUTE = "/authed/projects/$slug/board";
-const INSIGHTS_ROUTE = "/authed/projects/$slug/insights";
-const SETTINGS_ROUTE = "/authed/projects/$slug/settings";
+export const INSIGHTS_ROUTE = "/authed/projects/$slug/insights";
+export const SETTINGS_ROUTE = "/authed/projects/$slug/settings";
+export const NEW_ISSUE_ROUTE = "/authed/projects/$slug/issues/new";
+export const SEARCH_ROUTE = "/authed/projects/$slug/search";
 
 export type Collection =
   | { kind: "inbox" }
@@ -68,12 +70,19 @@ export function tierOf(width: number): Tier {
   return "narrow";
 }
 
-/** The pages that stand beside the sidebar and hold no collection of their own. */
+/**
+ * The pages that stand beside the sidebar and hold no collection of their
+ * own: Muted, All projects, and every page a project's header leads to
+ * besides its list and board (T-936, T-973). A card is not one of them, nor
+ * its spec.
+ */
 function besideSidebar(routeId: string): boolean {
   return (
     routeId === MUTED_ROUTE ||
     routeId === PROJECTS_ROUTE ||
     routeId === INSIGHTS_ROUTE ||
+    routeId === NEW_ISSUE_ROUTE ||
+    routeId === SEARCH_ROUTE ||
     routeId === SETTINGS_ROUTE ||
     routeId.startsWith(`${SETTINGS_ROUTE}/`)
   );

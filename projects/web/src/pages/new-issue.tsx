@@ -79,6 +79,8 @@ import {
 } from "@/components/shared/markdown-editor.tsx";
 import { UserChip } from "@/components/shared/user-chip.tsx";
 import { useCommandRegistry } from "@/components/timeline/composer.tsx";
+import { LG_UP } from "@/lib/breakpoints.ts";
+import { useWidthQuery } from "@/lib/content-width.tsx";
 import { mentionCompletionSource } from "@/lib/editor/mention-completion.ts";
 import {
   editorCompletion,
@@ -191,6 +193,9 @@ function NewIssueForm({
   // as the rule it is (the aside appears when it holds a section) rather than
   // as the one capability that currently decides it.
   const showSidebar = canTriage || canBlock;
+  // The page's box, not the window: beside the sidebar it is the window less
+  // the sidebar's column (T-973).
+  const wide = useWidthQuery(LG_UP);
   const registry = useCommandRegistry(slug, "new-issue");
   const spelling = useRefSpelling(slug);
   // Read when the page mounts, as the editor reads it: the keys this button
@@ -641,20 +646,20 @@ function NewIssueForm({
   );
 
   return (
-    // One grid, so each part is in the DOM once: from `lg` up the details
-    // stand beside the form and its buttons; below it they come between the
-    // description and the buttons, where they are filled in on the way to
-    // Create issue rather than after it.
+    // One grid, so each part is in the DOM once: where the page's box is
+    // wide enough the details stand beside the form and its buttons;
+    // otherwise they come between the description and the buttons, where they
+    // are filled in on the way to Create issue rather than after it.
     <div
       className={cn(
         "grid gap-x-6 gap-y-4",
-        showSidebar && "lg:grid-cols-[1fr_240px] lg:grid-rows-[auto_1fr]",
+        showSidebar && wide && "grid-cols-[1fr_240px] grid-rows-[auto_1fr]",
       )}
       inert={submitting}
     >
       <form
         id={FORM_ID}
-        className="min-w-0 space-y-4 lg:col-start-1 lg:row-start-1"
+        className={cn("min-w-0 space-y-4", wide && "col-start-1 row-start-1")}
         onSubmit={(e) => {
           e.preventDefault();
           void submit();
@@ -733,12 +738,22 @@ function NewIssueForm({
         // A grid item floors at min-content, so without `min-w-0` the Labels
         // chips never shrink; and unlike issue-detail's sidebar there is no
         // `overflow-y-auto` here to clip them — they paint over the form.
-        <aside className="min-w-0 space-y-3 text-ui lg:col-start-2 lg:row-span-2 lg:row-start-1">
+        <aside
+          className={cn(
+            "min-w-0 space-y-3 text-ui",
+            wide && "col-start-2 row-span-2 row-start-1",
+          )}
+        >
           {sidebar}
         </aside>
       )}
 
-      <div className="flex gap-2 self-start lg:col-start-1 lg:row-start-2">
+      <div
+        className={cn(
+          "flex gap-2 self-start",
+          wide && "col-start-1 row-start-2",
+        )}
+      >
         {/* A toolbar, so that short of room Attach files gives up its words,
             then goes into the ⋯, rather than pushing the page wider (T-882). */}
         <Toolbar

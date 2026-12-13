@@ -1,10 +1,12 @@
 import { TooltipProvider } from "@orz/ui/components/tooltip";
 import { QueryClientProvider } from "@tanstack/react-query";
 import {
+  type AnyRoute,
   createMemoryHistory,
   createRootRoute,
   createRoute,
   createRouter,
+  Outlet,
   RouterProvider,
   useParams,
 } from "@tanstack/react-router";
@@ -127,51 +129,56 @@ function renderSwitcher(
     return <ProjectSwitcher slug={slug ?? "alpha"} />;
   }
   const rootRoute = createRootRoute();
-  const indexRoute = createRoute({
+  // The app's id prefix, which the switch rule's route ids name.
+  const authedRoute = createRoute({
     getParentRoute: () => rootRoute,
+    id: "authed",
+    component: Outlet,
+  });
+  const indexRoute = createRoute({
+    getParentRoute: () => authedRoute,
     path: "/",
     component: SwitcherAtSlug,
   });
   const projectsRoute = createRoute({
-    getParentRoute: () => rootRoute,
+    getParentRoute: () => authedRoute,
     path: "/projects",
     validateSearch: (s) => s,
   });
   const projectRoute = createRoute({
-    getParentRoute: () => rootRoute,
+    getParentRoute: () => authedRoute,
     path: "/projects/$slug",
     component: SwitcherAtSlug,
   });
-  const projectIndexRoute = createRoute({
-    getParentRoute: () => projectRoute,
-    path: "/",
-    validateSearch: (s) => s,
-  });
-  const boardRoute = createRoute({
-    getParentRoute: () => projectRoute,
-    path: "board",
-  });
-  const settingsRoute = createRoute({
-    getParentRoute: () => projectRoute,
-    path: "settings",
-  });
-  const membersRoute = createRoute({
-    getParentRoute: () => settingsRoute,
-    path: "members",
-  });
-  const issueRoute = createRoute({
-    getParentRoute: () => projectRoute,
-    path: "issues/$number",
-  });
+  const child = (
+    parent: AnyRoute,
+    path: string,
+    validateSearch?: (s: Record<string, unknown>) => Record<string, unknown>,
+  ) =>
+    createRoute({
+      getParentRoute: () => parent,
+      path,
+      ...(validateSearch === undefined ? {} : { validateSearch }),
+    });
+  const settingsRoute = child(projectRoute, "settings");
   const router = createRouter({
     routeTree: rootRoute.addChildren([
-      indexRoute,
-      projectsRoute,
-      projectRoute.addChildren([
-        projectIndexRoute,
-        boardRoute,
-        settingsRoute.addChildren([membersRoute]),
-        issueRoute,
+      authedRoute.addChildren([
+        indexRoute,
+        projectsRoute,
+        projectRoute.addChildren([
+          child(projectRoute, "/", (s) => s),
+          child(projectRoute, "board"),
+          child(projectRoute, "insights", (s) => s),
+          child(projectRoute, "search", (s) => s),
+          child(projectRoute, "issues/new", (s) => s),
+          settingsRoute.addChildren([
+            child(settingsRoute, "/"),
+            child(settingsRoute, "members"),
+            child(settingsRoute, "labels"),
+          ]),
+          child(projectRoute, "issues/$number"),
+        ]),
       ]),
     ]),
     history: createMemoryHistory({ initialEntries: [at] }),
@@ -409,18 +416,20 @@ describe("ProjectSwitcher keeps the nav module (T-94)", () => {
     );
   });
 
-  it("switches from a settings category to the other project's settings", async () => {
+  it("switches a settings category to the same category (T-973)", async () => {
     const router = renderSwitcher(
       fewProjects,
       "/projects/alpha/settings/members",
     );
     await openSwitcher();
     expect(optionFor("beta").getAttribute("href")).toBe(
-      "/projects/beta/settings",
+      "/projects/beta/settings/members",
     );
     await pickProject("beta");
     await waitFor(() =>
-      expect(router.state.location.pathname).toBe("/projects/beta/settings"),
+      expect(router.state.location.pathname).toBe(
+        "/projects/beta/settings/members",
+      ),
     );
   });
 
@@ -456,6 +465,73 @@ describe("ProjectSwitcher keeps the nav module (T-94)", () => {
     await waitFor(() =>
       expect(router.state.location.pathname).toBe("/projects/beta"),
     );
+  });
+});
+
+/** A row's address, its params as a map so their order does not matter. */
+function destinationOf(name: string) {
+  const url = new URL(
+    optionFor(name).getAttribute("href") ?? "",
+    "http://todou.example",
+  );
+  return {
+    path: url.pathname,
+    search: Object.fromEntries(url.searchParams),
+  };
+}
+
+describe("ProjectSwitcher keeps the page and what it means elsewhere (T-973)", () => {
+  it("switches New issue to New issue, still quoting the same comment", async () => {
+    const router = renderSwitcher(
+      fewProjects,
+      "/projects/alpha/issues/new?quote_issue=5&quote_comment=9",
+    );
+    await openSwitcher();
+    expect(destinationOf("beta")).toEqual({
+      path: "/projects/beta/issues/new",
+      search: { quote_issue: "5", quote_comment: "9", quote_project: "alpha" },
+    });
+    await pickProject("beta");
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/projects/beta/issues/new"),
+    );
+    expect(router.state.location.search).toEqual({
+      quote_issue: 5,
+      quote_comment: 9,
+      quote_project: "alpha",
+    });
+  });
+
+  it("switches search to search with the words, not this project's filters", async () => {
+    renderSwitcher(fewProjects, "/projects/alpha/search?q=foo&status=3");
+    await openSwitcher();
+    expect(destinationOf("beta")).toEqual({
+      path: "/projects/beta/search",
+      search: { q: "foo" },
+    });
+  });
+
+  it("switches Insights to Insights over the same range", async () => {
+    renderSwitcher(fewProjects, "/projects/alpha/insights?range=90d");
+    await openSwitcher();
+    expect(destinationOf("beta")).toEqual({
+      path: "/projects/beta/insights",
+      search: { range: "90d" },
+    });
+  });
+
+  it("goes to the list of a project where the role cannot see the page", async () => {
+    renderSwitcher(
+      [
+        project("alpha", 300),
+        { ...project("beta", 200), viewer_role: "guest" },
+        project("gamma", 100),
+      ],
+      "/projects/alpha/insights?range=90d",
+    );
+    await openSwitcher();
+    expect(optionFor("beta").getAttribute("href")).toBe("/projects/beta");
+    expect(destinationOf("gamma").path).toBe("/projects/gamma/insights");
   });
 });
 

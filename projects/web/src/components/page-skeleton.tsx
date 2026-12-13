@@ -995,13 +995,15 @@ const SECTIONS: SkeletonLine[] = [
 
 /**
  * The new-issue form: its title, the Title field, the Description box, and
- * from `lg` up the details beside them — the shape the form arrives in.
+ * the details beside them where the page's box is wide enough, as the form
+ * itself decides — the shape the form arrives in.
  */
 function NewIssueSkeleton() {
+  const wide = useWidthQuery(LG_UP);
   return (
     <Waits>
       <div
-        className="grid gap-x-6 gap-y-4 lg:grid-cols-[1fr_240px]"
+        className={cn("grid gap-x-6 gap-y-4", wide && "grid-cols-[1fr_240px]")}
         data-testid="page-skeleton"
         data-kind="new-issue"
       >
@@ -1016,14 +1018,16 @@ function NewIssueSkeleton() {
             <Skeleton className="h-56 w-full" />
           </div>
         </div>
-        <div className="space-y-4 max-lg:hidden">
-          {SIDEBAR_FIELDS.map((field) => (
-            <div key={field.id} className="space-y-2">
-              <Skeleton className="h-3 w-16" />
-              <Skeleton className={cn("h-4", field.width)} />
-            </div>
-          ))}
-        </div>
+        {wide && (
+          <div className="space-y-4">
+            {SIDEBAR_FIELDS.map((field) => (
+              <div key={field.id} className="space-y-2">
+                <Skeleton className="h-3 w-16" />
+                <Skeleton className={cn("h-4", field.width)} />
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </Waits>
   );
