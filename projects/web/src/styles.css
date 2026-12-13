@@ -30,6 +30,32 @@ html:has(body[data-scroll-locked]) {
 html body[data-scroll-locked] {
     margin-right: var(--page-scrollbar-width, 0px) !important;
 }
+/* The window frame (orz's `Pane purpose="viewport"`, T-974) is its
+   `::before`, fixed to the window: with the gutter handed back the window
+   widens under it, and its right side, with the screen's two rounded corners
+   there, would move a gutter's width to the right while the page behind it
+   stands still. A menu has no scrim to hide that. Held where it was by the
+   same measure as the body's margin. */
+html body[data-scroll-locked] [data-slot="pane"][data-purpose="viewport"]::before {
+    right: calc(var(--viewport-gap) + var(--page-scrollbar-width, 0px));
+}
+
+/* As the header settles in or out on a phone, orz moves it, and what pins
+   under it, on a transition of `top` (`[data-header-follow]`), which the
+   frame's `::before` cannot be given as an attribute: without its own it
+   would jump to the end at once, opening or covering a strip under the
+   header for the 150ms the header takes. orz's own fade of the frame's
+   colour stays beside it. */
+html[data-header-settling] [data-slot="pane"][data-purpose="viewport"]::before {
+    transition:
+        top 150ms ease-out,
+        box-shadow 200ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+    html[data-header-settling] [data-slot="pane"][data-purpose="viewport"]::before {
+        transition: none;
+    }
+}
 
 /* A chromeless page (T-652) is exactly the viewport and never scrolls — the
    frame on it scrolls inside itself — so there is no scrollbar to make room
@@ -37,15 +63,6 @@ html body[data-scroll-locked] {
    (T-821's gutter otherwise). */
 html:has([data-chromeless]) {
     scrollbar-gutter: auto !important;
-}
-
-/* A page that fills the viewport is one surface to the window's edges
-   (T-914). The gutter stays, so the header does not move between it and a
-   page that scrolls; it shows the canvas, which takes the body's colour, and
-   the body's own would leave a strip of the page's ground beside the
-   surface. */
-body:has(main[data-fills-viewport]) {
-    background-color: var(--card);
 }
 
 /* An annotation is light DOM slot content, and slot content inherits from
@@ -619,6 +636,15 @@ diffs-container > [slot^="annotation-"] {
 [data-vt="card"] {
   view-transition-name: todou-card;
 }
+/* The window frame (orz's `Pane purpose="viewport"`, T-974) is drawn on its
+   `::before`, which is part of the root's picture: every group above slides
+   over it, a card arriving across the right side, a card's picture running
+   down past the foot and over the screen's top corners, the sidebar leaving
+   across the left. A group of its own, drawn over theirs and under the
+   header's, keeps it where it stands on the page. */
+[data-slot="pane"][data-purpose="viewport"]::before {
+  view-transition-name: todou-frame;
+}
 /* What fades by itself as the card scrolls, the title mirror, is drawn as it
    stands once the card has landed: a fade of its own on top of the
    transition's played as a second step (T-962). */
@@ -626,13 +652,25 @@ diffs-container > [slot^="annotation-"] {
   transition: none;
 }
 ::view-transition-group(todou-header) {
-  z-index: 1;
+  z-index: 2;
   animation: none;
 }
 ::view-transition-old(todou-header) {
   display: none;
 }
 ::view-transition-new(todou-header) {
+  animation: none;
+}
+/* Like the header, the frame is in its new place at once: where the header
+   changes height, the two move together. */
+::view-transition-group(todou-frame) {
+  z-index: 1;
+  animation: none;
+}
+::view-transition-old(todou-frame) {
+  display: none;
+}
+::view-transition-new(todou-frame) {
   animation: none;
 }
 /* The page around the groups, and every group's own size and place, change

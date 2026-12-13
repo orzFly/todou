@@ -211,8 +211,6 @@ describe("the shell's box follows the route", () => {
     const classes = main.className.split(" ");
     expect(classes).toContain("bg-card");
     expect(classes.filter((c) => /^p[trblxy]?-/.test(c))).toEqual([]);
-    // What `styles.css` paints the scrollbar gutter beside it by.
-    expect(main.hasAttribute("data-fills-viewport")).toBe(true);
   });
 
   it("keeps every other route in the centred column", async () => {
@@ -220,7 +218,7 @@ describe("the shell's box follows the route", () => {
     await screen.findByText("page");
     const main = view.container.querySelector("main") as HTMLElement;
     expect(main.className).toContain("max-w-6xl");
-    expect(main.hasAttribute("data-fills-viewport")).toBe(false);
+    expect(main.className).not.toContain("bg-card");
   });
 
   it("gives home's pane the whole width, `<main>` none (T-904, T-936)", async () => {
@@ -247,7 +245,7 @@ describe("the shell's box follows the route", () => {
     expect(classes).toContain("bg-card");
     expect(classes).toContain("flex-1");
     const main = view.container.querySelector("main") as HTMLElement;
-    expect(main.hasAttribute("data-fills-viewport")).toBe(false);
+    expect(main.className).not.toContain("bg-card");
     expect(main.closest(".hidden")).not.toBeNull();
   });
 
@@ -257,6 +255,6 @@ describe("the shell's box follows the route", () => {
     await screen.findByText("page");
     expect(view.container.querySelector("[data-pane]")).toBeNull();
     const main = view.container.querySelector("main") as HTMLElement;
-    expect(main.hasAttribute("data-fills-viewport")).toBe(true);
+    expect(main.className.split(" ")).toContain("bg-card");
   });
 });

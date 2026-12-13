@@ -470,15 +470,13 @@ export function AppShell({
                     </ModalPageContent>
                     {createPortal(
                       // A filling page is one surface from the header to the
-                      // window's edges and foot (T-914): the board's lanes are
+                      // frame's sides and foot (T-914): the board's lanes are
                       // sunk to the page's ground, so they need a surface to
-                      // cut through, and its scrollbar runs along the window's
-                      // foot. `styles.css` gives the scrollbar gutter beside it
-                      // the same colour.
+                      // cut through, and its scrollbar runs along the frame's
+                      // foot.
                       <main
                         ref={setMain}
                         data-vt={paned ? undefined : "card"}
-                        data-fills-viewport={fillsViewport ? "" : undefined}
                         className={cn(
                           fillsViewport
                             ? "flex min-h-0 flex-1 flex-col bg-card text-card-foreground [--background:var(--card)]"
