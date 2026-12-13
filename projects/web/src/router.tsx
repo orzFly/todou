@@ -40,9 +40,21 @@ import type { BackControlKind } from "@/components/shared/return-link.tsx";
 import { AppShell } from "@/components/shell.tsx";
 import { TitleController } from "@/components/title-controller.tsx";
 import { activityDateSearchMiddleware } from "@/lib/activity-calendar-search.ts";
+import {
+  afterCapture,
+  expectSettle,
+  markCaptured,
+  settled,
+} from "@/lib/card-transition.ts";
 import { statusOf } from "@/lib/http-status.ts";
 import { parseInsightsSearch } from "@/lib/insights-search.ts";
-import { type Place, tierOf, transitionTypes } from "@/lib/layout.ts";
+import {
+  cardMove,
+  collectionShift,
+  type Place,
+  tierOf,
+  transitionTypes,
+} from "@/lib/layout.ts";
 import { readLayoutWidth } from "@/lib/layout-width.ts";
 import { INBOX_TABS, type InboxTab } from "@/lib/return-view.ts";
 import { parseSpecSearch } from "@/lib/spec-search.ts";
@@ -796,6 +808,30 @@ export const router = createRouter({
 });
 
 /**
+ * Every commit of the router goes through here (T-962). One that plays a
+ * card's transition holds its new screen until the page it switched to
+ * reports where it stands (`card-transition.ts`); and while such a
+ * transition has started but its old screen is not captured yet, every other
+ * commit waits, so the capture is of the screen the reader is looking at.
+ */
+const startViewTransition = router.startViewTransition;
+router.startViewTransition = async (update: () => Promise<void>) => {
+  await afterCapture();
+  // Called while the router is still deciding means no transition plays:
+  // the browser only ever calls a transition's update later, after capture.
+  let deciding = true;
+  const done = startViewTransition(async () => {
+    if (deciding) return update();
+    markCaptured();
+    const wait = settled();
+    await update();
+    await wait;
+  });
+  deciding = false;
+  return done;
+};
+
+/**
  * A card opening beside or in place of the collection it was opened from,
  * and closing back to it, animate (T-936); nothing else does. Over the
  * collection, the page the card stands on fades by itself.
@@ -836,17 +872,27 @@ function cardTransitions(): { types: TypesOf } | undefined {
       if (skip || fromLocation === undefined) return false;
       const move = `${fromLocation.href} ${toLocation.href}`;
       if (move === playing) return false;
-      const types = transitionTypes(
-        placeAt(fromLocation),
-        placeAt(toLocation),
-        tierOf(readLayoutWidth()),
-      );
+      const previous = placeAt(fromLocation);
+      const next = placeAt(toLocation);
+      const width = readLayoutWidth();
+      const tier = tierOf(width);
+      const types = transitionTypes(previous, next, tier);
       if (types !== false) {
         playing = move;
-        const settled = router.subscribe("onResolved", () => {
+        const resolved = router.subscribe("onResolved", () => {
           playing = null;
-          settled();
+          resolved();
         });
+        // By the move rather than by the type's name, so a type added for
+        // another tier waits the same way.
+        const card = cardMove(previous, next);
+        if (card !== null) {
+          expectSettle(card === "open" ? "card" : "collection");
+          document.documentElement.style.setProperty(
+            "--vt-collection-shift",
+            `${collectionShift(width, tier)}px`,
+          );
+        }
       }
       return types;
     },
