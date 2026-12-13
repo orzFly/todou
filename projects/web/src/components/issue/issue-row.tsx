@@ -148,8 +148,9 @@ export function IssueRow({
    */
   current?: boolean;
   /**
-   * The collection this row is in, which every link in it to its card says
-   * (T-936). A row on any other page leaves it out.
+   * The collection this row is in: a click on any link in it to its card
+   * opens the card in this collection (T-936, T-963). A row on any other page
+   * leaves it out.
    */
   from?: CardFrom;
   /**

@@ -1,11 +1,13 @@
 import {
-  Link,
+  createLink,
   type LinkComponentProps,
+  type ParsedLocation,
   type RegisteredRouter,
+  useLocation,
   useRouter,
   useRouterState,
 } from "@tanstack/react-router";
-import { useCallback, useMemo } from "react";
+import { type ComponentPropsWithRef, useCallback, useMemo } from "react";
 import {
   type CardFrom,
   type CardPlace,
@@ -20,6 +22,10 @@ import {
  * a collection names its own; a link inside a card hands on the card's. The
  * decision cannot live in the router: a search middleware sees the address
  * being left but not the project of the card being opened.
+ *
+ * `from` goes only where a click in this tab goes. A link's `href` never
+ * carries it (T-963): a new tab, a bookmark or a copied link opens the card
+ * on its own, not beside a collection the reader never sees there.
  *
  * The two route strings are spelled nowhere else in `src`, which
  * `test/card-link-census.test.ts` holds, so a link that skips the decision
@@ -90,8 +96,8 @@ function withFrom(
 }
 
 /**
- * For `navigate()` and `buildLocation()`, which cannot take a component: the
- * search a card in `targetSlug` opens with, `{}` when it keeps no `from`.
+ * For `navigate()`, which cannot take a component: the search a card in
+ * `targetSlug` opens with, `{}` when it keeps no `from`.
  */
 export function useCardSearch(): (targetSlug: string) => { from?: CardFrom } {
   // Read when it is asked, which is mostly at a click or after a write, and
@@ -136,6 +142,50 @@ function useTargetFrom(slug: string, from: CardFrom | undefined) {
   return from ?? keptFrom(place, slug);
 }
 
+/**
+ * The anchor the router draws, its `href` swapped for `address`. The router
+ * writes the `href` it works out after the props it is handed, so passing a
+ * plain `href` to its `Link` would be overwritten; everything else it worked
+ * out — the click it takes over, preloading, `aria-current` — stays.
+ */
+function AddressAnchor({
+  address,
+  href,
+  disabled: _disabled,
+  ...anchor
+}: ComponentPropsWithRef<"a"> & { address: string; disabled?: boolean }) {
+  // The router leaves `href` out only for a disabled link, which goes nowhere.
+  return <a {...anchor} href={href === undefined ? undefined : address} />;
+}
+
+const AddressLink = createLink(AddressAnchor);
+
+/**
+ * The `href` of a link to `to`: the same target the click goes to, with its
+ * `from` left out.
+ */
+function useAddress(
+  to: typeof CARD_ROUTE | typeof SPEC_ROUTE,
+  params: { slug: string; number: string },
+  search: SearchInput | undefined,
+  hash: CardLinkProps["hash"],
+): string {
+  const router = useRouter();
+  const select = (location: ParsedLocation) =>
+    router.history.createHref(
+      router.buildLocation({
+        _fromLocation: location,
+        to,
+        params,
+        hash,
+        search: withFrom(search, undefined),
+      }).publicHref,
+    ) || "/";
+  // Read off the store the router reads its own `href` from, so a `search`
+  // updater follows the address the same way the click's target does.
+  return useLocation({ select });
+}
+
 /** A link to a card. */
 export function CardLink({
   slug,
@@ -145,12 +195,15 @@ export function CardLink({
   ...link
 }: CardLinkProps) {
   const kept = useTargetFrom(slug, from);
+  const params = { slug, number: String(number) };
+  const address = useAddress(CARD_ROUTE, params, search, link.hash);
   return (
-    <Link
+    <AddressLink
       {...link}
       to={CARD_ROUTE}
-      params={{ slug, number: String(number) }}
+      params={params}
       search={withFrom(search, kept) as never}
+      address={address}
     />
   );
 }
@@ -164,12 +217,15 @@ export function SpecLink({
   ...link
 }: SpecLinkProps) {
   const kept = useTargetFrom(slug, from);
+  const params = { slug, number: String(number) };
+  const address = useAddress(SPEC_ROUTE, params, search, link.hash);
   return (
-    <Link
+    <AddressLink
       {...link}
       to={SPEC_ROUTE}
-      params={{ slug, number: String(number) }}
+      params={params}
       search={withFrom(search, kept) as never}
+      address={address}
     />
   );
 }

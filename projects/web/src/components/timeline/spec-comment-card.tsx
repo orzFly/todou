@@ -76,8 +76,9 @@ export function SpecCommentAnchorCard({
   const doc = {
     to: SPEC_ROUTE,
     params: { slug, number: String(issueNumber) },
-    search: { file: anchor.path, v: anchor.version, ...cardSearch(slug) },
+    search: { file: anchor.path, v: anchor.version },
   } as const;
+  // `from` only on the click, never in the `href` (T-963), as `SpecLink`.
   const docHref = router.buildLocation(doc).href;
 
   // Null lines = file-level comment (T-61): no quote and no line context.
@@ -101,7 +102,11 @@ export function SpecCommentAnchorCard({
             <ContentName
               href={docHref}
               onOpen={() =>
-                void router.navigate({ ...doc, state: returnState })
+                void router.navigate({
+                  ...doc,
+                  search: { ...doc.search, ...cardSearch(slug) },
+                  state: returnState,
+                })
               }
             >
               {anchor.path}

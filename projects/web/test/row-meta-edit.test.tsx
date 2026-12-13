@@ -213,7 +213,7 @@ describe("board card edit icons (T-533)", () => {
       <BoardCardContent slug="p" issue={issue} edit={edit(true)} />,
     );
     const title = await view.findByRole("link", { name: "issue 1" });
-    expect(title.getAttribute("href")).toBe("/projects/p/issues/1?from=board");
+    expect(title.getAttribute("href")).toBe("/projects/p/issues/1");
     for (const name of ["Edit labels", "Edit assignees"]) {
       const button = view.getByRole("button", { name });
       expect(button.closest("a")).toBeNull();

@@ -1034,7 +1034,7 @@ describe("a modified click", () => {
     const row = await screen.findByRole("link", { name: DIG.title });
     // The plain href is what the new tab gets: filters may ride the URL, an
     // origin never does.
-    expect(row.getAttribute("href")).toBe("/projects/demo/issues/11?from=list");
+    expect(row.getAttribute("href")).toBe("/projects/demo/issues/11");
 
     const index = router.history.location.state.__TSR_index;
     openWithTheMouse(row, { ctrlKey: true });

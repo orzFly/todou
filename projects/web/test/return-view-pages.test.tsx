@@ -849,7 +849,7 @@ describe("a row drawn on the page's first render (T-522)", () => {
     await settle(150);
 
     const link = view.container.querySelector<HTMLAnchorElement>(
-      'a[href="/projects/alpha/issues/901?from=list"]',
+      'a[href="/projects/alpha/issues/901"]',
     );
     expect(link).not.toBeNull();
     fireEvent.click(link as HTMLAnchorElement);

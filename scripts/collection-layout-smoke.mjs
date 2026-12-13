@@ -28,13 +28,21 @@ Seeds four projects, one of them with thirty cards and a spec, and an agent
 whose comments fill the inbox, then checks, each at the page's layout width
 (the root's box, the window less the scrollbar's gutter):
 
-  same-address  At 1800 and 1600, a row of the inbox and of the list opens
-                its card beside the collection, the sidebar there at 1800
-                and gone at 1600; a card of the board opens over it. The
-                row's own address opened in a tab of its own, and reloaded,
-                is drawn the same. The ✕ steps back in the tab it was opened
-                in (the history no longer, Forward opens the card again) and
+  same-address  At 1800 and 1600, a row of the inbox and of the list links
+                its card without \`from\`. Ctrl+click leaves the tab where it
+                is and opens that link in a new one. A plain click goes to
+                the link with \`from\` added and opens the card beside the
+                collection, the sidebar there at 1800 and gone at 1600; a
+                card of the board, linked the same way, opens over it. The
+                row's link opened in a tab of its own is the card alone: no
+                collection, no sidebar. The address the click went to,
+                opened in a tab of its own and reloaded, is drawn as the
+                click drew it. The ✕ steps back in the tab it was opened in
+                (the history no longer, Forward opens the card again) and
                 replaces the address in a tab of its own.
+  clean-hrefs   At 1600, the inbox, the list and the board, a card opened
+                from each, and the spec page of one opened from the inbox:
+                no link anywhere on them carries from=inbox, list or board.
   narrow        At 390 the card slides in over the inbox, and its ← goes
                 back to the inbox, sliding out.
   float         At 1152 from the inbox and the list, and at 1600 from the
@@ -74,11 +82,13 @@ A tab of its own here is a page opened at the card's address in the same
 browser; CDP opens it on about:blank first, so its own first entry is the
 one at index 0 rather than a history one entry long.
 
---self-test  Also injects five faults, each of which must turn its check
+--self-test  Also injects six faults, each of which must turn its check
              red: the router dropping \`from\` from every address, the ✕
              adding an entry instead of stepping back, the page measured a
              pixel narrower than it is, the list replaced by a new element
-             before the card opens, and the scrim letting a click through.
+             before the card opens, the scrim letting a click through, and
+             every link to a card or its spec given \`from\`, which runs
+             same-address and clean-hrefs both.
 --keep       Retain the isolated stack under .tmp/ after cleanup.
 CHROMIUM overrides /usr/bin/chromium. Uses en-US / UTC for reproducibility.
 Exit codes: 0 pass, 1 a check failed, 2 infrastructure or an uncaught fault.
@@ -385,17 +395,47 @@ const cardReady = (page) =>
       document.querySelector('main [data-testid="issue-title-block"]') !== null,
   );
 
-async function click(page, center) {
+async function click(page, center, { modifiers = 0 } = {}) {
   for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) {
     await page.send("Input.dispatchMouseEvent", {
       type,
       x: center.x,
       y: center.y,
+      modifiers,
       button: type === "mouseMoved" ? "none" : "left",
       buttons: type === "mousePressed" ? 1 : 0,
       clickCount: type === "mouseMoved" ? 0 : 1,
     });
   }
+}
+
+/** CDP's modifier bit for Ctrl. */
+const CTRL = 2;
+
+/**
+ * Ctrl+click `center`, and the address of the tab the browser opens for it,
+ * or null when it opens none in ten seconds. The tab is closed again.
+ */
+async function ctrlClick(page, center) {
+  const tabs = async () =>
+    (await page.cdp.send("Target.getTargets")).targetInfos.filter(
+      (target) =>
+        target.type === "page" &&
+        target.browserContextId === page.context.browserContextId,
+    );
+  const before = new Set((await tabs()).map((target) => target.targetId));
+  await click(page, center, { modifiers: CTRL });
+  const deadline = Date.now() + 10_000;
+  let opened;
+  while (Date.now() < deadline) {
+    opened = (await tabs()).find((target) => !before.has(target.targetId));
+    if (opened?.url.startsWith("http")) break;
+    await sleep(100);
+  }
+  if (opened) {
+    await page.cdp.send("Target.closeTarget", { targetId: opened.targetId });
+  }
+  return opened?.url.startsWith("http") ? opened.url : null;
 }
 
 async function clickSelector(page, selector) {
@@ -426,6 +466,8 @@ function visibleRow(scope, skip) {
   const rows = [...column.querySelectorAll("[data-return-id]")];
   let found = 0;
   for (const row of rows) {
+    // A `from` is still found, so a link given one (HREF_FROM) goes red on
+    // the check's assertion rather than as a row it never reached.
     const link = [...row.querySelectorAll("a")].find((a) =>
       /\/issues\/\d+(\?from=\w+)?$/.test(a.getAttribute("href") ?? ""),
     );
@@ -517,6 +559,40 @@ const PIXEL_SHORT = `(() => {
   };
 })();`;
 
+/** Every link to a card or to its spec given `from=inbox`, as T-936 drew them. */
+const HREF_FROM = `(() => {
+  const give = (a) => {
+    if (a.localName !== "a") return;
+    const href = a.getAttribute("href");
+    if (!href || !href.startsWith("/projects/")) return;
+    const url = new URL(href, location.origin);
+    const parts = url.pathname.split("/");
+    const card =
+      parts[3] === "issues" &&
+      /^[0-9]+$/.test(parts[4] ?? "") &&
+      (parts.length === 5 || (parts.length === 6 && parts[5] === "spec"));
+    if (!card || url.searchParams.has("from")) return;
+    url.searchParams.set("from", "inbox");
+    a.setAttribute("href", url.pathname + url.search + url.hash);
+  };
+  const sweep = (node) => {
+    if (node.nodeType !== Node.ELEMENT_NODE) return;
+    give(node);
+    for (const a of node.querySelectorAll("a[href]")) give(a);
+  };
+  new MutationObserver((records) => {
+    for (const record of records) {
+      if (record.type === "attributes") give(record.target);
+      else for (const node of record.addedNodes) sweep(node);
+    }
+  }).observe(document, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    attributeFilter: ["href"],
+  });
+})();`;
+
 /** The scrim lets a click through, to what is held inert under it. */
 const SCRIM_DEAD = `(() => {
   const add = () => {
@@ -528,6 +604,14 @@ const SCRIM_DEAD = `(() => {
   if (document.head) add();
   else document.addEventListener("DOMContentLoaded", add);
 })();`;
+
+/** `path` with `from=<kind>` added, where a plain click on a link to it goes. */
+const withFrom = (path, kind) => {
+  const hash = path.indexOf("#");
+  const [rest, tail] =
+    hash === -1 ? [path, ""] : [path.slice(0, hash), path.slice(hash)];
+  return `${rest}${rest.includes("?") ? "&" : "?"}from=${kind}${tail}`;
+};
 
 async function checkSameAddress(context, fixture, { scripts = [] } = {}) {
   const failures = [];
@@ -541,6 +625,7 @@ async function checkSameAddress(context, fixture, { scripts = [] } = {}) {
       const where = `${width}:${kind}`;
       const page = await openPage(context, fixture, width, path, { scripts });
       let href;
+      let clicked;
       let opened;
       try {
         await collectionReady(page);
@@ -552,15 +637,28 @@ async function checkSameAddress(context, fixture, { scripts = [] } = {}) {
         );
         if (!row) return { failures: [`${where}:no-row`], coverage: true };
         href = row.href;
-        if (!href.includes(`from=${kind}`))
-          failures.push(`${where}:row-href-${href}`);
-        const length = await evaluate(page, () => history.length);
+        clicked = withFrom(href, kind);
+        if (href.includes("from=")) failures.push(`${where}:row-href-${href}`);
+        // Ctrl+click is the browser's: a new tab at the link, this one still.
+        const here = () => ({ url: location.href, length: history.length });
+        const before = await evaluate(page, here);
+        const tab = await ctrlClick(page, row);
+        await sleep(300);
+        const after = await evaluate(page, here);
+        seen[`${where}:ctrl-click`] = { tab, before, after };
+        if (after.url !== before.url || after.length !== before.length)
+          failures.push(`${where}:ctrl-click-moved-this-tab`);
+        if (tab === null) failures.push(`${where}:ctrl-click-opened-no-tab`);
+        else if (tab !== `${fixture.web}${href}`)
+          failures.push(`${where}:ctrl-click-opened-${tab}`);
+
+        const length = after.length;
         await click(page, row);
         await cardReady(page);
         await sleep(400);
         opened = await evaluate(page, shape);
         seen[`${where}:open`] = opened;
-        if (opened.path !== href)
+        if (opened.path !== clicked)
           failures.push(`${where}:opened-${opened.path}`);
         if (opened.collection !== kind)
           failures.push(`${where}:no-${kind}-beside`);
@@ -597,14 +695,30 @@ async function checkSameAddress(context, fixture, { scripts = [] } = {}) {
           page,
           "Forward",
           (h) => location.pathname + location.search === h && location.pathname,
-          href,
+          clicked,
         ).catch(() => null);
         if (!forward) failures.push(`${where}:forward-did-not-reopen`);
       } finally {
         await page.close();
       }
-      // The same address in a tab of its own, and that tab reloaded.
-      const fresh = await openPage(context, fixture, width, href, { scripts });
+      // The row's link in a tab of its own: the card alone.
+      const alone = await openPage(context, fixture, width, href, { scripts });
+      try {
+        await cardReady(alone);
+        await sleep(400);
+        const drawn = await evaluate(alone, shape);
+        seen[`${where}:href-tab`] = drawn;
+        if (drawn.collection !== null)
+          failures.push(`${where}:href-tab-beside-${drawn.collection}`);
+        if (drawn.sidebar) failures.push(`${where}:href-tab-sidebar`);
+      } finally {
+        await alone.close();
+      }
+      // The address the click went to in a tab of its own, and that tab
+      // reloaded.
+      const fresh = await openPage(context, fixture, width, clicked, {
+        scripts,
+      });
       try {
         await cardReady(fresh);
         await sleep(400);
@@ -656,14 +770,29 @@ async function checkSameAddress(context, fixture, { scripts = [] } = {}) {
         ).length > 3,
     );
     await sleep(500);
-    await clickSelector(
-      page,
-      '[data-pane-collection="board"] [data-return-id] a[href*="from=board"]:not([href*="#"]):not([href*="/spec"])',
-    );
+    const card = await until(page, "a card's title link", () => {
+      const link = [
+        ...document.querySelectorAll(
+          '[data-pane-collection="board"] [data-return-id] a[href*="/issues/"]:not([href*="#"]):not([href*="/spec"])',
+        ),
+      ].find((each) => each.getBoundingClientRect().width > 0);
+      if (!link) return null;
+      link.scrollIntoView({ block: "center" });
+      const box = link.getBoundingClientRect();
+      return {
+        href: link.getAttribute("href"),
+        x: box.left + Math.min(box.width / 2, 40),
+        y: box.top + box.height / 2,
+      };
+    });
+    if (card.href.includes("from=")) failures.push(`board:href-${card.href}`);
+    await click(page, card);
     await cardReady(page);
     await sleep(400);
     const board = await evaluate(page, shape);
-    seen["1600:board"] = board;
+    seen["1600:board"] = { href: card.href, ...board };
+    if (board.path !== withFrom(card.href, "board"))
+      failures.push(`board:opened-${board.path}`);
     if (board.collection !== "board") failures.push("board:no-board-under");
     if (!board.over) failures.push("board:not-over");
     if (!board.sidebar) failures.push("board:no-sidebar");
@@ -674,6 +803,76 @@ async function checkSameAddress(context, fixture, { scripts = [] } = {}) {
     await page.close();
   }
   return { failures, seen };
+}
+
+/**
+ * Every link on the page that carries a collection, by its `href`: none
+ * should, wherever it is drawn (T-963).
+ */
+const HREFS_WITH_FROM = () =>
+  [
+    ...document.querySelectorAll(
+      'a[href*="from=inbox"], a[href*="from=list"], a[href*="from=board"]',
+    ),
+  ].map((a) => a.getAttribute("href"));
+
+async function checkCleanHrefs(context, fixture, { scripts = [] } = {}) {
+  const failures = [];
+  const counted = {};
+  const count = async (page, where) => {
+    const found = await evaluate(page, HREFS_WITH_FROM);
+    counted[where] = found.length;
+    if (found.length > 0) {
+      failures.push(`${where}:${found.length}:${found.slice(0, 3).join(",")}`);
+    }
+  };
+  // The card's own content drawn: its title, and the timeline under it.
+  const contentReady = (page) =>
+    until(
+      page,
+      "the card's timeline",
+      () => document.querySelector("main [id^='comment-']") !== null,
+    );
+  for (const [kind, path, scope] of [
+    ["inbox", "/", "[data-pane-collection]"],
+    ["list", "/projects/alpha", "[data-pane-collection]"],
+    ["board", "/projects/alpha/board", '[data-pane-collection="board"]'],
+  ]) {
+    const page = await openPage(context, fixture, 1600, path, { scripts });
+    try {
+      await collectionReady(page, scope);
+      await count(page, kind);
+      const row = await evaluate(page, visibleRow, scope, 1);
+      if (!row) return { failures: [`${kind}:no-row`], coverage: true };
+      await click(page, row);
+      await cardReady(page);
+      await contentReady(page);
+      await sleep(400);
+      await count(page, `${kind}:card`);
+    } finally {
+      await page.close();
+    }
+  }
+  const page = await openPage(context, fixture, 1600, "/", { scripts });
+  try {
+    await openSpecCardBesideInbox(page, fixture);
+    await contentReady(page);
+    await count(page, "inbox:spec-card");
+    // The row's spec badge, not a link in the card: once earlier checks have
+    // replied on this card, the timeline's "Spec v1" has a box but a reply
+    // drawn over it, and a click there lands on the reply.
+    const { specCard } = fixture;
+    await clickSelector(
+      page,
+      `[data-pane-collection] a[href^="/projects/${specCard.slug}/issues/${specCard.number}/spec"]`,
+    );
+    await specReady(page);
+    await sleep(400);
+    await count(page, "inbox:spec");
+  } finally {
+    await page.close();
+  }
+  return { failures, counted };
 }
 
 async function checkNarrow(context, fixture) {
@@ -759,9 +958,12 @@ async function checkResize(
     await evaluate(page, () => {
       document.querySelector("main").__layoutProbe = true;
     });
+    // A row of the list `remount` copied is dead to React, so its click is
+    // the browser's: it loads the row's link, the card on its own, with no
+    // list to read. That is the fault's red, not a check that threw.
     const scrolled = await evaluate(
       page,
-      () => document.querySelector("[data-pane-collection]").scrollTop,
+      () => document.querySelector("[data-pane-collection]")?.scrollTop ?? null,
     );
     for (const width of [1800, 1712, 1711, 1600, 1472, 1471, 1152, 900, 1800]) {
       await fitWidth(page, width, fixture.gutter);
@@ -1279,10 +1481,12 @@ async function checkPasteRef(context, fixture) {
 
 async function openSpecCardBesideInbox(page, fixture) {
   const { specCard } = fixture;
+  const card = `/projects/${specCard.slug}/issues/${specCard.number}`;
   await collectionReady(page);
+  // The row with a `from` too, for HREF_FROM, as `visibleRow` finds one.
   await clickSelector(
     page,
-    `[data-pane-collection] a[href="/projects/${specCard.slug}/issues/${specCard.number}?from=inbox"]`,
+    `[data-pane-collection] :is(a[href="${card}"], a[href="${card}?from=inbox"])`,
   );
   await cardReady(page);
 }
@@ -1620,6 +1824,10 @@ async function main() {
         "same-address",
         await guard(() => checkSameAddress(context, fixture)),
       );
+      record(
+        "clean-hrefs",
+        await guard(() => checkCleanHrefs(context, fixture)),
+      );
       record("narrow", await guard(() => checkNarrow(context, fixture)));
       record("float", await guard(() => checkFloat(context, fixture)));
       record("resize", await guard(() => checkResize(context, fixture)));
@@ -1683,6 +1891,24 @@ async function main() {
           caught(
             await guard(() =>
               checkFloat(context, fixture, { scripts: [SCRIM_DEAD] }),
+            ),
+          ),
+          { fault: true },
+        );
+        record(
+          "fault-href-from-same-address",
+          caught(
+            await guard(() =>
+              checkSameAddress(context, fixture, { scripts: [HREF_FROM] }),
+            ),
+          ),
+          { fault: true },
+        );
+        record(
+          "fault-href-from-clean-hrefs",
+          caught(
+            await guard(() =>
+              checkCleanHrefs(context, fixture, { scripts: [HREF_FROM] }),
             ),
           ),
           { fault: true },

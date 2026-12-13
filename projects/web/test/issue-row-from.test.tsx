@@ -32,20 +32,37 @@ function row(props: Partial<Parameters<typeof IssueRow>[0]> = {}) {
 
 const title = () => screen.findByRole("link", { name: /Dig/ });
 
-describe("a row's links to its card (T-936)", () => {
-  it("say the collection the row is in, the title and its badges alike", async () => {
-    row({ from: "inbox" });
+describe("a row's links to its card (T-936, T-963)", () => {
+  it("open the card in the row's collection on a click, title and badges alike, from hrefs that name none", async () => {
+    const view = row({ from: "inbox" });
     expect((await title()).getAttribute("href")).toBe(
-      "/projects/alpha/issues/7?from=inbox",
+      "/projects/alpha/issues/7",
     );
     expect(
       screen
         .getByRole("link", { name: "2 unanswered question(s)" })
         .getAttribute("href"),
-    ).toBe("/projects/alpha/issues/7?from=inbox#unanswered-questions");
+    ).toBe("/projects/alpha/issues/7#unanswered-questions");
     expect(
       screen.getByRole("link", { name: "spec" }).getAttribute("href"),
-    ).toBe("/projects/alpha/issues/7/spec?from=inbox");
+    ).toBe("/projects/alpha/issues/7/spec");
+    view.unmount();
+
+    for (const [name, landing] of [
+      [/Dig/, "/projects/alpha/issues/7?from=inbox"],
+      [
+        "2 unanswered question(s)",
+        "/projects/alpha/issues/7?from=inbox#unanswered-questions",
+      ],
+      ["spec", "/projects/alpha/issues/7/spec?from=inbox"],
+    ] as const) {
+      const clicked = row({ from: "inbox" });
+      fireEvent.click(await screen.findByRole("link", { name }));
+      await waitFor(() =>
+        expect(clicked.router.state.location.href).toBe(landing),
+      );
+      clicked.unmount();
+    }
   });
 
   it("say nothing on a page that is not a collection", async () => {
@@ -64,6 +81,7 @@ describe("a row's links to its card (T-936)", () => {
       ),
     );
     expect(pushed.router.history.length).toBe(2);
+    expect(pushed.router.state.location.search).toEqual({ from: "list" });
     pushed.unmount();
 
     const replaced = row({ from: "list", replace: true });
@@ -74,6 +92,7 @@ describe("a row's links to its card (T-936)", () => {
       ),
     );
     expect(replaced.router.history.length).toBe(1);
+    expect(replaced.router.state.location.search).toEqual({ from: "list" });
   });
 
   it("mark the card open beside the collection", async () => {

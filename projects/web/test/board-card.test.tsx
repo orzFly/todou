@@ -672,7 +672,7 @@ describe.each(["board", "list"] as const)(
       });
       expect(link.tagName).toBe("A");
       expect(link.getAttribute("href")).toBe(
-        `/projects/p/issues/1?from=${surface}#unanswered-questions`,
+        "/projects/p/issues/1#unanswered-questions",
       );
       expect(link.closest('[aria-hidden="true"]')).toBeNull();
       // The link is the badge itself, orz's Badge drawn as an anchor (T-910).
@@ -700,6 +700,8 @@ describe.each(["board", "list"] as const)(
         );
         expect(view.router.state.location.hash).toBe("unanswered-questions");
       });
+      // The collection rides the click, never the href (T-963).
+      expect(view.router.state.location.search).toEqual({ from: surface });
     });
 
     it.each([
@@ -715,7 +717,7 @@ describe.each(["board", "list"] as const)(
       const link = await view.findByRole("link", {
         name: "2 unanswered question(s)",
       });
-      const href = `/projects/p/issues/1?from=${surface}#unanswered-questions`;
+      const href = "/projects/p/issues/1#unanswered-questions";
       expect(link.getAttribute("href")).toBe(href);
       const event = new MouseEvent(type, {
         bubbles: true,
@@ -739,12 +741,8 @@ describe.each(["board", "list"] as const)(
       const title = view.getByRole("link", { name: /issue 1/ });
       const spec = view.getByRole("link", { name: "spec" });
       const blocked = view.getByTitle("waiting for 1 other issue(s)");
-      expect(title.getAttribute("href")).toBe(
-        `/projects/p/issues/1?from=${surface}`,
-      );
-      expect(spec.getAttribute("href")).toBe(
-        `/projects/p/issues/1/spec?from=${surface}`,
-      );
+      expect(title.getAttribute("href")).toBe("/projects/p/issues/1");
+      expect(spec.getAttribute("href")).toBe("/projects/p/issues/1/spec");
       expect(view.container.querySelectorAll("a a")).toHaveLength(0);
       for (const badge of [question, spec, blocked]) {
         expect(title.contains(badge)).toBe(false);
@@ -764,7 +762,7 @@ describe.each(["board", "list"] as const)(
       expect(view.queryByTitle(/unanswered question/)).toBeNull();
       expect(
         view.getByRole("link", { name: "spec" }).getAttribute("href"),
-      ).toBe(`/projects/p/issues/1/spec?from=${surface}`);
+      ).toBe("/projects/p/issues/1/spec");
       expect(view.getByTitle("waiting for 1 other issue(s)")).toBeTruthy();
     });
 
@@ -809,7 +807,7 @@ describe.each(["board", "list"] as const)(
       });
       await waitFor(() => expect(view.queryByText("Blocked by")).toBeNull());
       expect(question.getAttribute("href")).toBe(
-        `/projects/p/issues/1?from=${surface}#unanswered-questions`,
+        "/projects/p/issues/1#unanswered-questions",
       );
     });
   },
@@ -976,9 +974,9 @@ describe("BoardRoute question links and a dragged card's copy (T-436)", () => {
       // The cluster's badges first: it is floated ahead of the title link
       // (T-954).
       expect(hrefs(copy)).toEqual([
-        "/projects/greenhouse/issues/42?from=board#unanswered-questions",
-        "/projects/greenhouse/issues/42/spec?from=board",
-        "/projects/greenhouse/issues/42?from=board",
+        "/projects/greenhouse/issues/42#unanswered-questions",
+        "/projects/greenhouse/issues/42/spec",
+        "/projects/greenhouse/issues/42",
       ]);
       expect(copy.querySelectorAll("a a")).toHaveLength(0);
       expect(view.questions).not.toHaveBeenCalled();
@@ -1053,9 +1051,7 @@ describe.each(["board", "list"] as const)(
       const view = renderIssue();
       const link = await view.findByRole("link", { name: "spec" });
       expect(link.tagName).toBe("A");
-      expect(link.getAttribute("href")).toBe(
-        `/projects/p/issues/1/spec?from=${surface}`,
-      );
+      expect(link.getAttribute("href")).toBe("/projects/p/issues/1/spec");
     });
 
     it("navigates a plain click to the spec page", async () => {
@@ -1066,6 +1062,7 @@ describe.each(["board", "list"] as const)(
           "/projects/p/issues/1/spec",
         ),
       );
+      expect(view.router.state.location.search).toEqual({ from: surface });
     });
 
     it("leaves modified and middle clicks to the browser", async () => {
@@ -1101,9 +1098,7 @@ describe.each(["board", "list"] as const)(
       const view = renderIssue();
       const spec = await view.findByRole("link", { name: "spec" });
       const title = view.getByRole("link", { name: /issue 1/ });
-      expect(title.getAttribute("href")).toBe(
-        `/projects/p/issues/1?from=${surface}`,
-      );
+      expect(title.getAttribute("href")).toBe("/projects/p/issues/1");
       expect(title.contains(spec)).toBe(false);
       expect(spec.parentElement?.closest("a")).toBeNull();
       expect(view.container.querySelector("a a")).toBeNull();
