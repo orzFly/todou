@@ -84,10 +84,10 @@ frame, T-974; a phone's 390 is the window's):
                 past its title mirror and to its end: the pane, its first
                 place and its collection never move.
   one-switch    At 1880 and 800, a card opened a second time from its inbox
-                row is in <main> within an editor line of its end three
-                frames after its transition is ready. Opened the first time,
-                and from a row's question badge, no second transition follows
-                and the card stands at its landing once drawn.
+                row is in <main> at its end when its transition is ready.
+                Opened the first time, and from a row's question badge, no
+                second transition follows and the card stands at its landing
+                once drawn.
   capture       At 1880, between a transition's start and its update,
                 opening a card and closing it by its ✕ and by Back, nothing
                 under <main> changes and the inbox keeps its width.
@@ -138,6 +138,8 @@ one at index 0 rather than a history one entry long.
   fault-href-from-clean-hrefs   clean-hrefs: the same fault.
   fault-frame-unnamed           frame-over-groups: the window frame is left
                                 in the root's picture.
+  fault-editor-late             one-switch: the comment box's editor is only
+                                its border high until its view mounts.
 
              In the app's own modules, served to the page as it loads them.
              One that no longer finds the text it replaces fails its case
@@ -164,12 +166,6 @@ const CARD = 1056;
 /** The width every page's content is at most, `<main>`'s `max-w-6xl`. */
 const CONTENT_MAX = 1152;
 const TOLERANCE = 1;
-
-/**
- * How far from its end a card landed there can be drawn: the comment box's
- * editor mounts after the landing, one line taller (T-972).
- */
-const EDITOR_LATE = 36;
 
 /** How much lower than it was the inbox's top row comes back on a reload (T-975). */
 const RELOAD_LOW = 60;
@@ -634,11 +630,6 @@ const RECORD_TRANSITIONS = `(() => {
           note("ready");
           entry.played = true;
           if (window.__readAtReady) entry.atReady = readAtReady();
-          const frames = (n) =>
-            n === 0
-              ? note("ready+3")
-              : requestAnimationFrame(() => frames(n - 1));
-          frames(3);
         },
         (error) => { entry.played = String(error && error.message); },
       );
@@ -926,6 +917,21 @@ const SCRIM_DEAD = `(() => {
     const style = document.createElement("style");
     style.textContent =
       '[data-slot="modal-page-scrim"] { pointer-events: none !important; }';
+    document.head.append(style);
+  };
+  if (document.head) add();
+  else document.addEventListener("DOMContentLoaded", add);
+})();`;
+
+/**
+ * The comment box's editor is only its border high until its view mounts, as
+ * it was before orz drew a stand-in where the view goes (orzui UI-511).
+ */
+const NO_STAND_IN = `(() => {
+  const add = () => {
+    const style = document.createElement("style");
+    style.textContent =
+      '[data-slot="code-editor-stand-in"] { display: none !important; }';
     document.head.append(style);
   };
   if (document.head) add();
@@ -2196,9 +2202,12 @@ const isMove = (moves) => (start) =>
  * Where the card's data is already in, opening it switches the screen once
  * (T-962): a card opened a second time, by its row, at 1880 beside the inbox
  * and at 800 in its place, is in <main> at its landing, the end of the page,
- * three frames after its transition is ready. The end is allowed one editor
- * line: the comment box's editor mounts after the landing, and the landing's
- * hold catches up with it only once frames run again (T-972).
+ * when its transition is ready (T-972). The transition plays from that
+ * picture: until it is taken no frame runs, nor any ResizeObserver, so a
+ * card short of its landing then is caught up only after the transition has
+ * begun, which is the jump the reader sees. On the production build the
+ * landing's hold catches up within a frame or two, so a few frames later
+ * there is nothing left to see.
  *
  * Not judged here, both measured on the production build instead
  * (probe-open.mjs on T-962): that nothing moves afterwards, since on the
@@ -2212,13 +2221,20 @@ const isMove = (moves) => (start) =>
  * transition follows the first, and the card stands at its landing once
  * drawn.
  */
-async function checkOneSwitch(context, fixture, { rewrites = [] } = {}) {
+async function checkOneSwitch(
+  context,
+  fixture,
+  { scripts = [], rewrites = [] } = {},
+) {
   const failures = [];
   const timelines = {};
   const { deepCard, questionCard } = fixture;
   for (const width of [1880, 800]) {
     const where = width < 1024 ? "main" : "[data-pane-collection]";
-    const page = await openPage(context, fixture, width, "/", { rewrites });
+    const page = await openPage(context, fixture, width, "/", {
+      scripts,
+      rewrites,
+    });
     try {
       await collectionReady(page, where);
       const opens = [
@@ -2264,13 +2280,11 @@ async function checkOneSwitch(context, fixture, { rewrites = [] } = {}) {
         }
         if (rest < 100) failures.push(`${key}:card-left-at-its-top`);
         if (opening.length > 1) failures.push(`${key}:${opening.length}-opens`);
-        const shown = opening[0].events.find(
-          ({ event }) => event === "ready+3",
-        );
+        const shown = opening[0].events.find(({ event }) => event === "ready");
         if (!shown) failures.push(`${key}:never-shown`);
         else if (again && !shown.card)
           failures.push(`${key}:no-card-when-shown`);
-        else if (again && shown.fromEnd > EDITOR_LATE + TOLERANCE) {
+        else if (again && shown.fromEnd > TOLERANCE) {
           failures.push(`${key}:${shown.fromEnd}px-from-its-end-when-shown`);
         }
         await evaluate(page, () => window.history.back());
@@ -3147,6 +3161,15 @@ async function main() {
               checkFrameOverGroups(context, fixture, {
                 scripts: [FRAME_UNNAMED],
               }),
+            ),
+          ),
+          { fault: true },
+        );
+        record(
+          "fault-editor-late",
+          caught(
+            await guard(() =>
+              checkOneSwitch(context, fixture, { scripts: [NO_STAND_IN] }),
             ),
           ),
           { fault: true },
