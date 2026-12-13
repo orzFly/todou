@@ -122,8 +122,11 @@ frame, T-974; a phone's 390 is the window's):
                 back. At 800, Back from a card keeps it where it was until
                 the inbox is drawn, and the inbox is drawn where it was left,
                 then and a second later; Back from a project's list puts the
-                row that was at the top of the screen back where it was, and
-                a reload brings it back at most 60px lower.
+                row that was at the top of the screen back where it was.
+  reload        At 800 and 1880, the inbox scrolled to its last project and
+                reloaded: the row that was at the top of the screen comes
+                back within 2px of where it was, once the page has stopped
+                growing.
   inbox-row     At 1880 and in the 416px column beside a card, the inbox's
                 labelled rows wear their labels, and every row the picker;
                 a picture of each is kept beside the report.
@@ -183,6 +186,8 @@ one at index 0 rather than a history one entry long.
                                 nothing.
   fault-no-capture-wait         capture: a commit goes ahead while the old
                                 screen is still being captured.
+  fault-restore-not-held        reload: the restore is not held past its
+                                first placement.
 
 --keep       Retain the isolated stack under .tmp/ after cleanup.
 CHROMIUM overrides /usr/bin/chromium. Uses en-US / UTC for reproducibility.
@@ -195,9 +200,6 @@ const CARD = 1056;
 /** The width every page's content is at most, `<main>`'s `max-w-6xl`. */
 const CONTENT_MAX = 1152;
 const TOLERANCE = 1;
-
-/** How much lower than it was the inbox's top row comes back on a reload (T-975). */
-const RELOAD_LOW = 60;
 
 const PROJECTS = [
   ["alpha", "Alpha", "ALP", 30],
@@ -3185,7 +3187,7 @@ async function wheel(page, deltaY) {
  * it until the collection beside it has its width back. At 800, Back from a
  * card keeps it where it was until the inbox is drawn in its place, and the
  * inbox is drawn where it was left, then and a second later. Back to the
- * inbox from a project's list, and the inbox reloaded, stand where they were.
+ * inbox from a project's list, it stands where it was.
  */
 async function checkCloseStill(context, fixture, { rewrites = [] } = {}) {
   const failures = [];
@@ -3297,8 +3299,8 @@ async function checkCloseStill(context, fixture, { rewrites = [] } = {}) {
       failures.push(`800:inbox-later-at-${later}-not-${inboxY}`);
     }
 
-    // Back from a project's list, and a reload: by the last group's
-    // heading, so the inbox is left well down from its top.
+    // Back from a project's list: by the last group's heading, so the inbox
+    // is left well down from its top.
     await evaluate(page, () => {
       const headings = [...document.querySelectorAll("main a[href]")].filter(
         (link) => /^\/projects\/[^/?#]+$/.test(link.getAttribute("href")),
@@ -3331,34 +3333,110 @@ async function checkCloseStill(context, fixture, { rewrites = [] } = {}) {
     if (back === null || Math.abs(back.top - before.top) > 2) {
       failures.push(`800:back-from-list-at-${back?.top}-not-${before.top}`);
     }
-    await page.send("Page.reload");
-    await until(
-      page,
-      "the shell",
-      () => document.querySelector("header") !== null,
-    );
-    await collectionReady(page, "main");
-    await scrollAtRest(page);
-    // Back on screen, though lower than it was: the place is put before the
-    // page's fonts are in, and not again after (T-975).
-    const reloaded = await evaluate(page, rowAt, before.id);
-    if (
-      reloaded === null ||
-      reloaded.top < before.top - 2 ||
-      reloaded.top > before.top + RELOAD_LOW
-    ) {
-      failures.push(`800:reloaded-at-${reloaded?.top}-not-${before.top}`);
-    }
-    timelines["800:elsewhere"] = { before, back, reloaded };
+    timelines["800:elsewhere"] = { before, back };
   } finally {
     await page.close();
   }
   return { failures, timelines };
 }
 
-/** The first row in <main> wholly below the header, and its top. */
-function rowOnTop() {
-  for (const row of document.querySelectorAll("main [data-return-id]")) {
+/**
+ * A reload puts the inbox back where it was (T-975): at 800 in the window and
+ * at 1880 in its pane, scrolled to its last project, the row at the top of
+ * the screen comes back within 2px of where it stood. Read once the page has
+ * stopped growing, because what the restore has to outlast is the page
+ * arriving after its first placement: the fonts, and each row's status menu
+ * and label picker, which wait on the project's own queries.
+ */
+async function checkReload(context, fixture, { rewrites = [] } = {}) {
+  const failures = [];
+  const timelines = {};
+  const regions = [
+    { width: 800, rows: "main", scroller: null },
+    {
+      width: 1880,
+      rows: "[data-pane-collection]",
+      scroller: "[data-pane-collection]",
+    },
+  ];
+  for (const { width, rows, scroller } of regions) {
+    const page = await openPage(context, fixture, width, "/", { rewrites });
+    try {
+      await collectionReady(page, rows);
+      await evaluate(
+        page,
+        (scope) => {
+          const headings = [
+            ...document.querySelectorAll(`${scope} a[href]`),
+          ].filter((link) =>
+            /^\/projects\/[^/?#]+$/.test(link.getAttribute("href")),
+          );
+          headings.at(-1).scrollIntoView({ block: "center" });
+        },
+        rows,
+      );
+      const scrolled = await regionAtRest(page, scroller);
+      if (scrolled.scroll === 0) {
+        return { failures: [`${width}:not-scrolled`], coverage: true };
+      }
+      const before = await evaluate(page, rowOnTop, rows);
+      if (!before) return { failures: [`${width}:no-row`], coverage: true };
+      await page.send("Page.reload");
+      await until(
+        page,
+        "the shell",
+        () => document.querySelector("header") !== null,
+      );
+      await collectionReady(page, rows);
+      const settled = await regionAtRest(page, scroller);
+      const after = await evaluate(page, rowAt, before.id, rows);
+      timelines[width] = { before, scrolled, after, settled };
+      if (after === null || Math.abs(after.top - before.top) > 2) {
+        failures.push(`${width}:reloaded-at-${after?.top}-not-${before.top}`);
+      }
+    } finally {
+      await page.close();
+    }
+  }
+  return { failures, timelines };
+}
+
+/**
+ * Wait until the scroll of `scroller` (the window's for null) and the height
+ * it scrolls over have held for 1.5s, and return both. Longer than the gap
+ * between a restore's first placement and the growth after it, which the
+ * window's scroll alone, held for 600ms, can straddle.
+ */
+async function regionAtRest(page, scroller) {
+  const read = (selector) => {
+    const element =
+      selector === null
+        ? document.documentElement
+        : document.querySelector(selector);
+    return {
+      scroll: selector === null ? scrollY : element.scrollTop,
+      height: element.scrollHeight,
+    };
+  };
+  const deadline = Date.now() + 30_000;
+  let last = null;
+  let since = Date.now();
+  while (Date.now() < deadline) {
+    const now = await evaluate(page, read, scroller);
+    if (JSON.stringify(now) !== JSON.stringify(last)) {
+      last = now;
+      since = Date.now();
+    } else if (Date.now() - since >= 1500) return now;
+    await sleep(250);
+  }
+  throw new Error(
+    `the scroll never came to rest (last: ${JSON.stringify(last)})`,
+  );
+}
+
+/** The first row in `scope` wholly below the header, and its top. */
+function rowOnTop(scope = "main") {
+  for (const row of document.querySelectorAll(`${scope} [data-return-id]`)) {
     const box = row.getBoundingClientRect();
     if (box.top < 0) continue;
     const hit = document.elementFromPoint(
@@ -3372,9 +3450,9 @@ function rowOnTop() {
   return null;
 }
 
-/** The row `id` in <main> and its top, or null where it is not drawn. */
-function rowAt(id) {
-  const row = [...document.querySelectorAll("main [data-return-id]")].find(
+/** The row `id` in `scope` and its top, or null where it is not drawn. */
+function rowAt(id, scope = "main") {
+  const row = [...document.querySelectorAll(`${scope} [data-return-id]`)].find(
     (each) => each.dataset.returnId === id,
   );
   return row ? { id, top: row.getBoundingClientRect().top, scrollY } : null;
@@ -3755,6 +3833,7 @@ async function main() {
         "close-still",
         await guard(() => checkCloseStill(context, fixture)),
       );
+      record("reload", await guard(() => checkReload(context, fixture)));
       record(
         "inbox-row",
         await guard(() =>
@@ -3918,6 +3997,15 @@ async function main() {
           await rewritten(checkCapture, {
             module: "card-transition.ts",
             from: "await afterCapture();",
+            to: "",
+          }),
+          { fault: true },
+        );
+        record(
+          "fault-restore-not-held",
+          await rewritten(checkReload, {
+            module: "use-return-view.ts",
+            from: "if (hold?.restore === owedTo) hold.watch();",
             to: "",
           }),
           { fault: true },
