@@ -137,8 +137,8 @@ export function IssueRow({
    */
   returnAnchor?: boolean;
   /**
-   * The row's checkbox (T-707). The list wraps its rows in `group/select`
-   * with `data-selecting` so every box shows once any is checked (T-732).
+   * The row's checkbox (T-707). The list marks the element around its rows
+   * `data-selecting` so every box shows once any is checked (T-732).
    * `extend` is a shift-click.
    */
   select?: { checked: boolean; onToggle: (extend: boolean) => void };
@@ -198,7 +198,12 @@ export function IssueRow({
             // onClick rather than onCheckedChange: only the click carries
             // shiftKey, and it fires for Space as well.
             onClick={(e) => select.onToggle(e.shiftKey)}
-            className="bg-background opacity-0 group-hover/row:opacity-100 group-data-[selecting]/select:opacity-100 data-[state=checked]:opacity-100 focus-visible:opacity-100"
+            // `in-data-selecting` rather than a `group-data-[selecting]/…` group:
+            // a group compiles to `:is(… *)`, which Chromium cannot narrow, so any
+            // element on the page turning `data-selecting` on or off — the board's
+            // root on every drop of ticked cards — restyles everything inside it
+            // (T-969).
+            className="bg-background opacity-0 group-hover/row:opacity-100 in-data-selecting:opacity-100 data-[state=checked]:opacity-100 focus-visible:opacity-100"
           />
         </label>
       )}

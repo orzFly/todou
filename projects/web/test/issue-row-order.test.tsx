@@ -315,7 +315,7 @@ describe("IssueRow's checkbox on the card's border (T-732, T-952)", () => {
     for (const name of [
       "opacity-0",
       "group-hover/row:opacity-100",
-      "group-data-[selecting]/select:opacity-100",
+      "in-data-selecting:opacity-100",
       "data-[state=checked]:opacity-100",
       "focus-visible:opacity-100",
     ]) {

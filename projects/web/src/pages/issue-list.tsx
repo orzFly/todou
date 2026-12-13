@@ -477,7 +477,6 @@ export function ProjectIssueListPage({
             <SelectionContext.Provider value={canSelect ? selection : null}>
               {/* Once anything is selected, every row shows its box (T-732). */}
               <div
-                className="group/select"
                 data-selecting={selecting ? "" : undefined}
                 onPointerDownCapture={
                   canSelect ? sweep.onPointerDownCapture : undefined

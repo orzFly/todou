@@ -426,12 +426,12 @@ describe("selecting issues on the list (T-707)", () => {
       (ul) => ul.className,
     );
     const selecting = () => document.querySelector("[data-selecting]");
-    // The bar marks itself as well; this is the list's own mark.
-    const listSelecting = () =>
-      document.querySelector(".group\\/select[data-selecting]");
-    expect(listSelecting()).toBeNull();
+    // The mark a row's box shows for is any around it; the bar marks itself
+    // too, but holds no row.
+    const rowSelecting = () => box(21).closest("[data-selecting]");
+    expect(rowSelecting()).toBeNull();
     fireEvent.click(box(21));
-    expect(listSelecting()?.contains(box(21))).toBe(true);
+    expect(rowSelecting()).not.toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
     expect(selecting()).toBeNull();
     unmount();
