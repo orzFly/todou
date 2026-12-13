@@ -117,19 +117,42 @@ A tab of its own here is a page opened at the card's address in the same
 browser; CDP opens it on about:blank first, so its own first entry is the
 one at index 0 rather than a history one entry long.
 
---self-test  Also injects twelve faults, each of which must turn its check
-             red: the router dropping \`from\` from every address, the ✕
-             adding an entry instead of stepping back, the page measured a
-             pixel narrower than it is, the list replaced by a new element
-             before the card opens, the scrim letting a click through, every
-             link to a card or its spec given \`from\`, which runs
-             same-address and clean-hrefs both, the window frame left in
-             the root's picture, the router putting a card
-             back at its top after it has landed, the inbox's entry letting the browser restore its
-             scroll, the content's width unbounded, the collection's slide
-             set to nothing, and a commit going ahead while the old screen
-             is still being captured. The last five are edits to the app's
-             own modules, served to the page as it loads them.
+--self-test  Also injects the faults below. Each is a case of its own in the
+             report, under the name it has here, and must turn the check
+             before its colon red, for its own reason rather than because
+             the check could not reach what it looks at.
+
+             In the page:
+
+  fault-from-dropped            same-address: the router drops \`from\` from
+                                every address.
+  fault-close-pushes            same-address: the ✕ adds an entry instead
+                                of stepping back.
+  fault-1472-a-pixel-short      resize: the page is measured a pixel
+                                narrower than it is.
+  fault-list-remounted          resize: the list is replaced by a new
+                                element before the card opens.
+  fault-scrim-lets-through      float: the scrim lets a click through.
+  fault-href-from-same-address  same-address: every link to a card or its
+                                spec is given \`from\`.
+  fault-href-from-clean-hrefs   clean-hrefs: the same fault.
+  fault-frame-unnamed           frame-over-groups: the window frame is left
+                                in the root's picture.
+
+             In the app's own modules, served to the page as it loads them.
+             One that no longer finds the text it replaces fails its case
+             with fault-not-injected:
+
+  fault-router-top              one-switch: the router puts a card back at
+                                its top after it has landed.
+  fault-collection-restored     close-still: a collection's entry lets the
+                                browser restore its scroll.
+  fault-content-unbounded       centred: the content's width is unbounded.
+  fault-collection-still        motion: the collection's slide is set to
+                                nothing.
+  fault-no-capture-wait         capture: a commit goes ahead while the old
+                                screen is still being captured.
+
 --keep       Retain the isolated stack under .tmp/ after cleanup.
 CHROMIUM overrides /usr/bin/chromium. Uses en-US / UTC for reproducibility.
 Exit codes: 0 pass, 1 a check failed, 2 infrastructure or an uncaught fault.
@@ -3109,21 +3132,21 @@ async function main() {
           { fault: true },
         );
         record(
+          "fault-href-from-clean-hrefs",
+          caught(
+            await guard(() =>
+              checkCleanHrefs(context, fixture, { scripts: [HREF_FROM] }),
+            ),
+          ),
+          { fault: true },
+        );
+        record(
           "fault-frame-unnamed",
           caught(
             await guard(() =>
               checkFrameOverGroups(context, fixture, {
                 scripts: [FRAME_UNNAMED],
               }),
-            ),
-          ),
-          { fault: true },
-        );
-        record(
-          "fault-href-from-clean-hrefs",
-          caught(
-            await guard(() =>
-              checkCleanHrefs(context, fixture, { scripts: [HREF_FROM] }),
             ),
           ),
           { fault: true },
