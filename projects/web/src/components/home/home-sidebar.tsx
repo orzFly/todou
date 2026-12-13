@@ -38,6 +38,7 @@ import { projectWatched } from "@/components/shared/project-watchers.tsx";
 import { UnreadBadge } from "@/components/unread-badge.tsx";
 import { isCardRoute, parseCardFrom } from "@/lib/card-from.ts";
 import { HOME_ROUTE, MUTED_ROUTE } from "@/lib/layout.ts";
+import { useProjectSwitch } from "@/lib/project-switch.ts";
 import { useProjectRefs } from "@/lib/use-project-refs.ts";
 
 /**
@@ -264,6 +265,7 @@ function Projects({
   const projects = useQuery(listedProjectsQuery);
   const inbox = useQuery(inboxQuery);
   const counts = unreadCounts(inbox.data);
+  const switchTo = useProjectSwitch();
   const list = projects.data ?? NO_PROJECTS;
   // The switcher's order, so a project sits at the same place in both.
   const ordered = useProjectOrder(list);
@@ -329,9 +331,10 @@ function Projects({
             onNavigate={onNavigate}
             link={
               <Link
-                to="/projects/$slug"
-                params={{ slug: project.slug }}
-                // The project's own list only, not a card beside it.
+                // The same kind of page in that project, by the switcher's
+                // rule (`lib/project-switch.ts`).
+                {...switchTo(project)}
+                // Only that page itself, not a card beside it.
                 activeOptions={{ exact: true }}
               />
             }

@@ -12,10 +12,9 @@ import { useNavCurrent } from "@/lib/nav-current.ts";
 
 /**
  * The project's modules, in the order they give up their room on the row:
- * the last one waits in the `⋯` first. Shared with the project switcher, which
- * keeps the current module across a switch.
+ * the last one waits in the `⋯` first.
  */
-export const projectTabs = [
+const projectTabs = [
   { to: "/projects/$slug", label: "List", exact: true },
   { to: "/projects/$slug/board", label: "Board", exact: false },
   {
