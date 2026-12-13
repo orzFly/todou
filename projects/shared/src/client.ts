@@ -1480,6 +1480,14 @@ export class TodouClient {
       ...this.#headers,
       ...opts.headers,
       accept: "text/event-stream",
+      // The feed never ends, so it must not sit on a pooled connection: the
+      // txiki.js runtime the released CLI runs on (T-792) queues every later
+      // HTTP/1.1 request to the same server behind it, and a watch then
+      // waits forever on its first drain (T-968). `close` is the one signal
+      // that makes txiki open a connection for this request alone. Node
+      // never queued behind it and only closes the socket when the feed
+      // ends.
+      connection: "close",
     };
     if (this.#token) headers.authorization = `Bearer ${this.#token}`;
     const abort = new AbortController();

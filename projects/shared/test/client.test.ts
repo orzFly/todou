@@ -1086,6 +1086,21 @@ describe("TodouClient change stream (T-123)", () => {
     stream.close();
   });
 
+  it("asks for a connection of its own, whatever the caller's headers say (T-968)", async () => {
+    const server = feed();
+    const client = new TodouClient({
+      fetch: server.fetch,
+      headers: { connection: "keep-alive" },
+    });
+    const stream = await client.openChangeStream({
+      onEvent: () => {},
+      headers: { connection: "keep-alive" },
+    });
+    const headers = server.calls[0]?.init.headers as Record<string, string>;
+    expect(headers.connection).toBe("close");
+    stream.close();
+  });
+
   it("puts a per-call query and headers on the request (T-540)", async () => {
     const server = feed();
     const client = new TodouClient({

@@ -8,8 +8,8 @@
 // path ending in `.cjs` runs under this node; anything else is executed.
 //
 // --subset runs only the commands checked on real macOS and Windows
-// machines: --version, whoami, issue view, comment add, watch --poll, with
-// the project and issue they need created first.
+// machines: --version, whoami, issue view, comment add, watch --poll and the
+// blocking watch, with the project and issue they need created first.
 //
 // Run from a checkout with dependencies installed: the servers are started
 // from projects/server. Everything they write goes under .tmp/ and is
@@ -434,6 +434,39 @@ function steps(side) {
         "1",
         "--poll",
         "--any-actor",
+        "--since",
+        () => side.cursor,
+      ],
+    },
+    // Without --poll a watch opens the change feed before its first drain,
+    // and on txiki that drain once queued forever behind the feed's
+    // never-ending response (T-968). Entries already wait after the cursor,
+    // so a working build returns at once.
+    {
+      label: "watch (blocking)",
+      argv: [
+        "watch",
+        "-p",
+        "diff",
+        "--any-actor",
+        "--timeout",
+        "30",
+        "--since",
+        () => side.cursor,
+      ],
+      subset: true,
+    },
+    {
+      label: "issue watch (blocking)",
+      argv: [
+        "issue",
+        "watch",
+        "-p",
+        "diff",
+        "1",
+        "--any-actor",
+        "--timeout",
+        "30",
         "--since",
         () => side.cursor,
       ],
