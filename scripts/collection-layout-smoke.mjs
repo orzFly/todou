@@ -26,8 +26,9 @@ Usage: node scripts/${NAME}.mjs [--self-test] [--keep] [--help]
 
 Seeds four projects, one of them with thirty cards and a spec, two cards of
 another labelled, and an agent whose comments fill the inbox, one of them a
-question, then checks, each at the page's layout width (the root's box, the
-window less the scrollbar's gutter):
+question, then checks, each at the page's layout width (the root's box less
+the window frame's two sides: the window less the scrollbar's gutter and the
+frame, T-974; a phone's 390 is the window's):
 
   same-address  At 1800 and 1600, a row of the inbox and of the list links
                 its card without \`from\`. Ctrl+click leaves the tab where it
@@ -106,18 +107,24 @@ window less the scrollbar's gutter):
                 and at 1600. At 1280 the inbox fills its pane, and at 2560
                 the board is not held to a page's width. Pictures at 2560 are
                 kept beside the report.
+  frame-over-groups
+                At 1880 a card opening beside the inbox, and at 800 one
+                sliding in over it: the transition holds the window frame's
+                own group, stacked over the card's, the collection's and
+                the sidebar's and under the header's.
 
 A tab of its own here is a page opened at the card's address in the same
 browser; CDP opens it on about:blank first, so its own first entry is the
 one at index 0 rather than a history one entry long.
 
---self-test  Also injects eleven faults, each of which must turn its check
+--self-test  Also injects twelve faults, each of which must turn its check
              red: the router dropping \`from\` from every address, the ✕
              adding an entry instead of stepping back, the page measured a
              pixel narrower than it is, the list replaced by a new element
              before the card opens, the scrim letting a click through, every
              link to a card or its spec given \`from\`, which runs
-             same-address and clean-hrefs both, the router putting a card
+             same-address and clean-hrefs both, the window frame left in
+             the root's picture, the router putting a card
              back at its top after it has landed, the inbox's entry letting the browser restore its
              scroll, the content's width unbounded, the collection's slide
              set to nothing, and a commit going ahead while the old screen
@@ -319,9 +326,10 @@ async function seed(stack) {
 }
 
 /**
- * A page whose root lays out `width` pixels: the window is made wider by the
+ * A page that lays out `width` pixels: the window is made wider by the
  * gutter the root keeps for a scrollbar (T-821), which Chromium also counts
- * in `clientWidth`, so the window is fitted until the root's own box is it.
+ * in `clientWidth`, and by the window frame's two sides (T-974), so the
+ * window is fitted until the root's own box less the frame's sides is it.
  */
 async function openPage(
   context,
@@ -334,7 +342,7 @@ async function openPage(
   const equals = fixture.cookie.indexOf("=");
   const page = await context.newPage({
     viewport: {
-      width: width + (width < 640 ? 0 : fixture.gutter),
+      width: width + (width < 640 ? 0 : fixture.gutter + fixture.frame),
       height,
       deviceScaleFactor: 1,
       mobile: width < 640,
@@ -361,7 +369,7 @@ async function openPage(
     "the shell",
     () => document.querySelector("header") !== null,
   );
-  await fitWidth(page, width, fixture.gutter);
+  await fitWidth(page, width, fixture.gutter, fixture.frame);
   return page;
 }
 
@@ -427,15 +435,16 @@ async function rewriteModules(page, rewrites) {
 }
 
 /**
- * Resize until the root lays out exactly `width` pixels. Measured by its
- * computed width, which no script the page runs can misreport: one of the
- * self-test's faults is exactly that.
+ * Resize until the page lays out exactly `width` pixels: the root's box less
+ * the window frame's sides (T-974), as the app reads it. Measured by computed
+ * widths, which no script the page runs can misreport: one of the
+ * self-test's faults is exactly that. A phone's width is the window's.
  */
-async function fitWidth(page, width, gutter = 0) {
+async function fitWidth(page, width, gutter = 0, frame = 0) {
   const height = width < 640 ? 844 : 900;
-  // Straight to the window the gutter says, so a resize passes through no
-  // width on the way that the reader's would not.
-  let window = width + (width < 640 ? 0 : gutter);
+  // Straight to the window the gutter and the frame say, so a resize passes
+  // through no width on the way that the reader's would not.
+  let window = width + (width < 640 ? 0 : gutter + frame);
   for (let i = 0; i < 4; i++) {
     await page.send("Emulation.setDeviceMetricsOverride", {
       width: window,
@@ -444,18 +453,34 @@ async function fitWidth(page, width, gutter = 0) {
       mobile: width < 640,
     });
     await sleep(150);
-    const root = await evaluate(page, () =>
-      Math.round(
-        Number.parseFloat(getComputedStyle(document.documentElement).width),
-      ),
-    );
-    if (root === width) {
+    const { root, sides } = await evaluate(page, frameSides);
+    const laid = width < 640 ? root : root - sides;
+    if (laid === width) {
       page.layoutWidth = width;
       return;
     }
-    window += width - root;
+    window += width - laid;
   }
-  throw new Error(`could not fit the root to ${width}px`);
+  throw new Error(`could not fit the page to ${width}px`);
+}
+
+/**
+ * Run in the page: the root's computed width, the frame's two sides, and
+ * its left one alone, where the page starts in the window.
+ */
+function frameSides() {
+  const frame = document.querySelector(
+    '[data-slot="pane"][data-purpose="viewport"]',
+  );
+  const style = frame ? getComputedStyle(frame) : null;
+  const left = style ? Number.parseFloat(style.paddingLeft) : 0;
+  return {
+    root: Math.round(
+      Number.parseFloat(getComputedStyle(document.documentElement).width),
+    ),
+    sides: style ? Math.round(left + Number.parseFloat(style.paddingRight)) : 0,
+    left: Math.round(left),
+  };
 }
 
 /**
@@ -501,7 +526,25 @@ const RECORD_TRANSITIONS = `(() => {
       animation.pause();
       animation.currentTime = 0;
     }
+    // Each named group's stacking, and whether it is in this transition at
+    // all: a group the transition captured is sized to its element, one it
+    // did not is left at auto (T-974).
+    const groups = {};
+    for (const name of [
+      "todou-frame",
+      "todou-header",
+      "todou-card",
+      "todou-collection",
+      "todou-sidebar",
+    ]) {
+      const style = getComputedStyle(
+        document.documentElement,
+        "::view-transition-group(" + name + ")",
+      );
+      groups[name] = { width: style.width, zIndex: style.zIndex };
+    }
     const read = {
+      groups,
       collection: getComputedStyle(
         document.documentElement,
         "::view-transition-new(todou-collection)",
@@ -1227,7 +1270,7 @@ async function checkResize(
       () => document.querySelector("[data-pane-collection]")?.scrollTop ?? null,
     );
     for (const width of [1800, 1712, 1711, 1600, 1472, 1471, 1152, 900, 1800]) {
-      await fitWidth(page, width, fixture.gutter);
+      await fitWidth(page, width, fixture.gutter, fixture.frame);
       await sleep(400);
       const at = await evaluate(page, () => {
         const column = document.querySelector("[data-pane-collection]");
@@ -1423,7 +1466,11 @@ async function checkFloat(context, fixture, { scripts = [] } = {}) {
       const wide = overWidth(width);
       if (Math.abs(opened.width - wide) > TOLERANCE)
         failures.push(`${where}:width-${opened.width}-not-${wide}`);
-      if (Math.abs(opened.left - (width - wide) / 2) > TOLERANCE)
+      // Centred in the window frame's screen, which starts at its left side.
+      if (
+        Math.abs(opened.left - (fixture.frameLeft + (width - wide) / 2)) >
+        TOLERANCE
+      )
         failures.push(`${where}:not-centred-${opened.left}`);
       if (Math.abs(opened.gap - 24) > TOLERANCE)
         failures.push(`${where}:gap-${opened.gap}-under-the-header`);
@@ -2333,6 +2380,70 @@ const cardLinks = (where, { slug, number }, hash = "") =>
     )
     .join(", ");
 
+/**
+ * The window frame over the pictures a card's transition slides (T-974): the
+ * frame is drawn on the viewport's `::before`, part of the root's picture
+ * unless it is a group of its own, and the card's, the collection's and the
+ * sidebar's groups would slide over it. At 1880, a card opening beside the
+ * inbox, and at 800, one sliding in over it: the transition holds a
+ * `todou-frame` group, stacked over every one of those and under the
+ * header's.
+ */
+async function checkFrameOverGroups(context, fixture, { scripts = [] } = {}) {
+  const failures = [];
+  const read = {};
+  const z = (group) =>
+    group.zIndex === "auto" ? 0 : Number.parseInt(group.zIndex, 10);
+  for (const [width, type] of [
+    [1880, "card-open-three"],
+    [800, "card-slide-in"],
+  ]) {
+    const where = width < 1024 ? "main" : "[data-pane-collection]";
+    const page = await openPage(context, fixture, width, "/", {
+      scripts: [READ_AT_READY, ...scripts],
+    });
+    try {
+      await collectionReady(page, where);
+      await clickSelector(page, cardLinks(where, fixture.deepCard));
+      await cardReady(page);
+      await transitionsOver(page);
+      const start = (await transitionsOf(page)).find((each) =>
+        each.types.includes(type),
+      );
+      const key = `${width}:${type}`;
+      if (!start?.atReady?.groups)
+        return { failures: [`${key}:not-read`], coverage: true };
+      const { groups } = start.atReady;
+      read[key] = groups;
+      const present = (name) => groups[name].width !== "auto";
+      if (!present("todou-card") || !present("todou-header"))
+        return { failures: [`${key}:no-card-or-header`], coverage: true, read };
+      if (!present("todou-frame")) {
+        failures.push(`${key}:no-frame-group`);
+        continue;
+      }
+      const frame = z(groups["todou-frame"]);
+      for (const name of ["todou-card", "todou-collection", "todou-sidebar"]) {
+        if (present(name) && !(frame > z(groups[name])))
+          failures.push(`${key}:frame-not-over-${name}`);
+      }
+      if (!(z(groups["todou-header"]) > frame))
+        failures.push(`${key}:frame-over-header`);
+    } finally {
+      await page.close();
+    }
+  }
+  return { failures, read };
+}
+
+/** The frame left in the root's picture, as it was before T-974. */
+const FRAME_UNNAMED = `document.addEventListener("DOMContentLoaded", () => {
+  const style = document.createElement("style");
+  style.textContent =
+    '[data-slot="pane"][data-purpose="viewport"]::before { view-transition-name: none !important; }';
+  document.head.append(style);
+});`;
+
 /** Wait until the window's scroll has held for 600ms, and return it. */
 async function scrollAtRest(page) {
   let last = null;
@@ -2661,7 +2772,8 @@ async function checkCentred(
       if (!near(box.before, box.after)) {
         failures.push(`2560:${name}:off-centre-${box.before}-${box.after}`);
       }
-      if (!near(box.layerRight, page.layoutWidth)) {
+      // At the window frame's screen's right edge (T-974).
+      if (!near(box.layerRight, fixture.frameLeft + page.layoutWidth)) {
         failures.push(`2560:${name}:layer-ends-at-${box.layerRight}`);
       }
       if (name === "inbox") await shot(page, "2560-inbox");
@@ -2811,8 +2923,11 @@ async function checkInboxRow(context, fixture, { artifactDir } = {}) {
   return { failures, seen };
 }
 
-/** The gutter the root keeps beside it, measured once on a wide page. */
-async function measureGutter(context, fixture) {
+/**
+ * The scrollbar's gutter and the window frame's two sides at a desktop
+ * width, which every window but a phone's is widened by.
+ */
+async function measureWindowEdges(context, fixture) {
   const equals = fixture.cookie.indexOf("=");
   const page = await context.newPage({
     viewport: { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false },
@@ -2824,12 +2939,14 @@ async function measureGutter(context, fixture) {
   });
   try {
     await page.navigate(`${fixture.web}/`);
-    return await until(page, "the root's gutter", () => {
+    const { gutter } = await until(page, "the root's gutter", () => {
       if (!document.querySelector("header")) return false;
       const gutter =
         innerWidth - document.documentElement.getBoundingClientRect().width;
       return { gutter: Math.round(gutter) };
-    }).then(({ gutter }) => gutter);
+    });
+    const { sides, left } = await evaluate(page, frameSides);
+    return { gutter, frame: sides, frameLeft: left };
   } finally {
     await page.close();
   }
@@ -2879,8 +2996,10 @@ async function main() {
     stack.addCleanup(() => browser.close());
     const context = await browser.newContext();
     try {
-      fixture.gutter = await measureGutter(context, fixture);
-      console.log(`GUTTER ${fixture.gutter}`);
+      Object.assign(fixture, await measureWindowEdges(context, fixture));
+      console.log(
+        `GUTTER ${fixture.gutter} FRAME ${fixture.frame} FRAME-LEFT ${fixture.frameLeft}`,
+      );
       record(
         "same-address",
         await guard(() => checkSameAddress(context, fixture)),
@@ -2927,6 +3046,10 @@ async function main() {
         await guard(() =>
           checkCentred(context, fixture, { artifactDir: stack.dir }),
         ),
+      );
+      record(
+        "frame-over-groups",
+        await guard(() => checkFrameOverGroups(context, fixture)),
       );
       if (selfTest) {
         // Each fault must turn its check red, and red for its own reason
@@ -2981,6 +3104,17 @@ async function main() {
           caught(
             await guard(() =>
               checkSameAddress(context, fixture, { scripts: [HREF_FROM] }),
+            ),
+          ),
+          { fault: true },
+        );
+        record(
+          "fault-frame-unnamed",
+          caught(
+            await guard(() =>
+              checkFrameOverGroups(context, fixture, {
+                scripts: [FRAME_UNNAMED],
+              }),
             ),
           ),
           { fault: true },

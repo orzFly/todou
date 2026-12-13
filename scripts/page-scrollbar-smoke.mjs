@@ -12,7 +12,9 @@
  * top of the column or of the phone's Details sheet (T-891). The comment
  * editor's completion panel, placed against the window, stays out of the
  * empty gutter beside a page that does not scroll, where nothing fixed is
- * drawn (T-896).
+ * drawn (T-896). The window frame's right side, with its screen's rounded
+ * corners, stays where it was while a menu or a dialog holds the page still
+ * (T-974).
  * Usage: node scripts/page-scrollbar-smoke.mjs [--keep] [--help]
  * Requires the same installed dependencies, Node 24+, flock and CHROMIUM
  * (default /usr/bin/chromium) as the other browser smokes. Unlike them it
@@ -40,7 +42,8 @@ dialog open (the long one scrolled down first). The main column's left edge
 and the header's right-hand cluster must match the long spec file at rest
 within 0.5px; while a menu or dialog is open, a fixed full-window box and
 the dialog's scrim must reach the window's right edge, and the header must
-not move vertically. The spec file rail, holding both files, must not
+not move vertically, and the window frame's screen must end where it did
+at rest within 0.5px. The spec file rail, holding both files, must not
 scroll either way, and the issue page's details column must not scroll
 sideways. With the status value focused, its focus ring must not reach past
 the top edge of anything that clips it: in the details column at 1280, and
@@ -49,7 +52,7 @@ issue that fits it, the comment editor's # completion panel must lie
 within where a fixed full-window box reaches, and its right edge must be
 what a pointer there hits.
 
-Then seven fault runs each take away one part of the fix and must turn the
+Then eight fault runs each take away one part of the fix and must turn the
 checks that part answers for red, so a pass is evidence the checks can fail.
 
 --keep  Retain isolated artifacts under .tmp/ after cleanup.
@@ -125,6 +128,13 @@ const FAULTS = {
     css: "html body[data-scroll-locked] { margin-right: 0 !important; }",
     samples: [REFERENCE, ...LOCKED],
     red: LOCKED.map((name) => `column-steady:${name}`),
+  },
+  // orz's own right side for the frame, which the window widening under a
+  // lock carries a gutter's width to the right (T-974).
+  "frame-moves-locked": {
+    css: 'html body[data-scroll-locked] [data-slot="pane"][data-purpose="viewport"]::before { right: var(--viewport-gap) !important; }',
+    samples: [REFERENCE, ...LOCKED],
+    red: LOCKED.map((name) => `frame-steady:${name}`),
   },
   // The part of the fix that answers for the rail is orz's own (UI-432): this
   // puts back its old drop line, drawn 3px past every row with no drag going.
@@ -268,6 +278,14 @@ function measure() {
   document.body.append(probe);
   const fixedRight = probe.getBoundingClientRect().right;
   probe.remove();
+  // Where the window frame's screen ends: its `::before` is fixed, so it
+  // stands its computed `right` in from where a fixed box ends (T-974).
+  const frame = document.querySelector(
+    '[data-slot="pane"][data-purpose="viewport"]',
+  );
+  const frameRight = frame
+    ? fixedRight - Number.parseFloat(getComputedStyle(frame, "::before").right)
+    : null;
   const overlay = document.querySelector('[data-slot="dialog-overlay"]');
   const root = document.documentElement;
   // How far a scroller scrolls each way, null where the page has none.
@@ -286,6 +304,7 @@ function measure() {
     headerTop: header.getBoundingClientRect().top,
     locked: document.body.hasAttribute("data-scroll-locked"),
     fixedRight,
+    frameRight,
     overlayRight: overlay ? overlay.getBoundingClientRect().right : null,
     scrolls: root.scrollHeight > innerHeight,
     scrollbar: innerWidth - root.clientWidth,
@@ -623,6 +642,8 @@ function coverage(results) {
   for (const name of LOCKED) {
     if (results[name] && !results[name].after.locked)
       failures.push({ name: "lock-not-observed", detail: name });
+    if (results[name] && results[name].after.frameRight === null)
+      failures.push({ name: "frame-not-found", detail: name });
   }
   // A ring is only measured on a value that holds the focus and draws one.
   for (const [name, result] of Object.entries(results)) {
@@ -734,6 +755,12 @@ function checks(results) {
       name: `header-top-steady:${name}`,
       ok: near(after.headerTop, before.headerTop),
       detail: { before: before.headerTop, after: after.headerTop },
+    });
+    out.push({
+      name: `frame-steady:${name}`,
+      ok:
+        after.frameRight !== null && near(after.frameRight, before.frameRight),
+      detail: { before: before.frameRight, after: after.frameRight },
     });
   }
   return out;

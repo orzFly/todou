@@ -84,6 +84,7 @@ import { CARD_MIN_W } from "@/lib/layout-width.ts";
 import { useScrollRestoration } from "@/lib/scroll-restoration.ts";
 import { ShellHeaderContext } from "@/lib/shell-header.ts";
 import { useProjectRefs } from "@/lib/use-project-refs.ts";
+import { useViewportTop } from "@/lib/viewport-frame.ts";
 
 export function AppShell({
   me,
@@ -190,6 +191,8 @@ export function AppShell({
     !chromeless && !oneRow && notice === undefined,
     pathname,
   );
+  const viewportRef = useRef<HTMLDivElement>(null);
+  useViewportTop(viewportRef, headerRef, !chromeless);
   const project = useQuery({
     ...projectQuery(slug ?? ""),
     enabled: slug != null,
@@ -239,7 +242,11 @@ export function AppShell({
                 </DelayedSkeletonProvider>
               </div>
             ) : (
-              <div
+              // The window's frame (T-974): the header is its top, the
+              // page the rounded screen inside it.
+              <Pane
+                purpose="viewport"
+                ref={viewportRef}
                 className={cn(
                   "bg-background",
                   fillsViewport ? "flex h-dvh flex-col" : "min-h-dvh",
@@ -463,15 +470,13 @@ export function AppShell({
                     </ModalPageContent>
                     {createPortal(
                       // A filling page is one surface from the header to the
-                      // window's edges and foot (T-914): the board's lanes are
+                      // frame's sides and foot (T-914): the board's lanes are
                       // sunk to the page's ground, so they need a surface to
-                      // cut through, and its scrollbar runs along the window's
-                      // foot. `styles.css` gives the scrollbar gutter beside it
-                      // the same colour.
+                      // cut through, and its scrollbar runs along the frame's
+                      // foot.
                       <main
                         ref={setMain}
                         data-vt={paned ? undefined : "card"}
-                        data-fills-viewport={fillsViewport ? "" : undefined}
                         className={cn(
                           fillsViewport
                             ? "flex min-h-0 flex-1 flex-col bg-card text-card-foreground [--background:var(--card)]"
@@ -508,7 +513,7 @@ export function AppShell({
                     )}
                   </CardOverCollection>
                 </CollectionMemoryProvider>
-              </div>
+              </Pane>
             )}
           </ReturnViewProvider>
         </SpecReviewSessionProvider>
