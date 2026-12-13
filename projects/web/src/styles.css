@@ -665,51 +665,59 @@ diffs-container > [slot^="annotation-"] {
   animation: none;
 }
 
+/* Opening a card beside the collection, the collection slides from where
+   its content stood, centred, to the column beside the sidebar; closing,
+   back (T-962). The distance is the router's, written on the root as the
+   move starts (`collectionShift` in `lib/layout.ts`). The new picture is
+   drawn beyond its own box while it slides, so the whole column moves rather
+   than a strip of it showing through the column's frame. */
+html:active-view-transition-type(
+    card-open-three,
+    card-open-two,
+    card-close-three,
+    card-close-two
+  )::view-transition-image-pair(todou-collection) {
+  overflow: visible;
+}
+
 @media (prefers-reduced-motion: no-preference) {
-  /* Three columns: the card comes in 24px from the right as it fades in;
-     going, it fades. */
-  html:active-view-transition-type(card-open-three)::view-transition-new(
-      todou-card
-    ) {
-    animation: card-enter-24 150ms var(--ease-out, ease-out) both;
+  /* The card fades in once the collection is on its way, and fades out as
+     it starts back. */
+  html:active-view-transition-type(
+      card-open-three,
+      card-open-two
+    )::view-transition-new(todou-card) {
+    animation: card-fade-in 150ms var(--ease-out, ease-out) 50ms both;
   }
-  html:active-view-transition-type(card-close-three)::view-transition-old(
-      todou-card
-    ) {
+  html:active-view-transition-type(
+      card-close-three,
+      card-close-two
+    )::view-transition-old(todou-card) {
     animation: card-fade-out 100ms var(--ease-out, ease-out) both;
   }
+  html:active-view-transition-type(
+      card-open-three,
+      card-open-two
+    )::view-transition-new(todou-collection) {
+    animation: collection-from-centre 200ms var(--ease-out, ease-out) both;
+  }
+  html:active-view-transition-type(
+      card-close-three,
+      card-close-two
+    )::view-transition-new(todou-collection) {
+    animation: collection-from-column 200ms var(--ease-out, ease-out) both;
+  }
 
-  /* Two columns: the sidebar, the collection and the card move left as one
-     row by the sidebar's width, and back. */
+  /* Two columns: the sidebar makes way, and comes back. */
   html:active-view-transition-type(card-open-two)::view-transition-old(
       todou-sidebar
     ) {
     animation: row-leave-left 200ms var(--ease-out, ease-out) both;
   }
-  html:active-view-transition-type(card-open-two)::view-transition-new(
-      todou-collection
-    ) {
-    animation: row-arrive-from-right 200ms var(--ease-out, ease-out) both;
-  }
-  html:active-view-transition-type(card-open-two)::view-transition-new(
-      todou-card
-    ) {
-    animation: card-enter-row 200ms var(--ease-out, ease-out) both;
-  }
   html:active-view-transition-type(card-close-two)::view-transition-new(
       todou-sidebar
     ) {
-    animation: row-arrive-from-left 150ms var(--ease-out, ease-out) both;
-  }
-  html:active-view-transition-type(card-close-two)::view-transition-new(
-      todou-collection
-    ) {
-    animation: row-arrive-from-left 150ms var(--ease-out, ease-out) both;
-  }
-  html:active-view-transition-type(card-close-two)::view-transition-old(
-      todou-card
-    ) {
-    animation: card-leave-row 150ms var(--ease-out, ease-out) both;
+    animation: row-arrive-from-left 200ms var(--ease-out, ease-out) both;
   }
 
   /* On a narrow window: the card slides in from the right edge over what
@@ -746,32 +754,19 @@ diffs-container > [slot^="annotation-"] {
   }
 }
 
-@keyframes card-enter-24 {
+@keyframes collection-from-centre {
   from {
-    opacity: 0;
-    transform: translateX(24px);
+    transform: translateX(var(--vt-collection-shift));
   }
 }
-@keyframes card-enter-row {
+@keyframes collection-from-column {
   from {
-    opacity: 0;
-    transform: translateX(240px);
-  }
-}
-@keyframes card-leave-row {
-  to {
-    opacity: 0;
-    transform: translateX(240px);
+    transform: translateX(calc(-1 * var(--vt-collection-shift)));
   }
 }
 @keyframes row-leave-left {
   to {
     transform: translateX(-240px);
-  }
-}
-@keyframes row-arrive-from-right {
-  from {
-    transform: translateX(240px);
   }
 }
 @keyframes row-arrive-from-left {
