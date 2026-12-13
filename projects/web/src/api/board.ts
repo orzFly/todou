@@ -1,7 +1,9 @@
 import {
+  notifyManager,
   type Query,
   type QueryClient,
   queryOptions,
+  replaceEqualDeep,
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
@@ -74,12 +76,46 @@ function withoutRepeats(items: IssueListItem[]): IssueListItem[] {
   });
 }
 
+const isColumnPage = (data: unknown): data is BoardColumnPage =>
+  typeof data === "object" &&
+  data !== null &&
+  Array.isArray((data as { items?: unknown }).items);
+
+/**
+ * react-query's structural sharing, matching a column's cards by id rather
+ * than by place (T-959). By place, a card landing on top lines every card
+ * below it up against a different one, and each comes out a new object with
+ * nothing changed, so every card under it draws its content again.
+ */
+export function shareColumnPage(oldData: unknown, newData: unknown): unknown {
+  if (!isColumnPage(oldData) || !isColumnPage(newData)) {
+    return replaceEqualDeep(oldData, newData);
+  }
+  const before = new Map(oldData.items.map((item) => [item.id, item]));
+  const shared = newData.items.map((item) => {
+    const held = before.get(item.id);
+    return held === undefined ? item : replaceEqualDeep(held, item);
+  });
+  const items =
+    shared.length === oldData.items.length &&
+    shared.every((item, i) => item === oldData.items[i])
+      ? oldData.items
+      : shared;
+  const { items: _oldItems, ...oldRest } = oldData;
+  const { items: _newItems, ...newRest } = newData;
+  const rest = replaceEqualDeep(oldRest, newRest);
+  return rest === oldRest && items === oldData.items
+    ? oldData
+    : { ...rest, items };
+}
+
 export const boardColumnQuery = (slug: string, statusId: number) =>
   queryOptions({
     ...issuesEntry(["issues", slug, { board: statusId }], {
       kind: "page",
       filter: { status: [statusId] },
     }),
+    structuralSharing: shareColumnPage,
     queryFn: async (context): Promise<BoardColumnPage> => {
       // `signal` is read only between pages, never up front. Reading it tells
       // react-query to cancel this fetch whenever its last observer leaves,
@@ -214,27 +250,33 @@ export function useBoardMove() {
         vars.issueNumber,
         vars.toStatus,
       );
-      if (moved.source) queryClient.setQueryData(fromKey, moved.source);
-      if (moved.target) queryClient.setQueryData(toKey, moved.target);
-      // The headers count from here (T-813), and the settle below will not
-      // refetch it: it judges the counts against the copy just moved, which
-      // already carries the new status.
       const from = snapshot.from?.items.find(
         (i) => i.number === vars.issueNumber,
       )?.status;
-      if (snapshot.counts && from) {
-        queryClient.setQueryData(
-          countsKey,
-          patchCountsMove(snapshot.counts, from, vars.toStatus),
-        );
-      }
+      // One notification for all three (T-959). Each write notifies in a task
+      // of its own, and the board would draw the move once for each.
+      notifyManager.batch(() => {
+        if (moved.source) queryClient.setQueryData(fromKey, moved.source);
+        if (moved.target) queryClient.setQueryData(toKey, moved.target);
+        // The headers count from here (T-813), and the settle below will not
+        // refetch it: it judges the counts against the copy just moved, which
+        // already carries the new status.
+        if (snapshot.counts && from) {
+          queryClient.setQueryData(
+            countsKey,
+            patchCountsMove(snapshot.counts, from, vars.toStatus),
+          );
+        }
+      });
       return { snapshot, fromKey, toKey, countsKey };
     },
     onError: (error, _vars, context) => {
       if (context) {
-        queryClient.setQueryData(context.fromKey, context.snapshot.from);
-        queryClient.setQueryData(context.toKey, context.snapshot.to);
-        queryClient.setQueryData(context.countsKey, context.snapshot.counts);
+        notifyManager.batch(() => {
+          queryClient.setQueryData(context.fromKey, context.snapshot.from);
+          queryClient.setQueryData(context.toKey, context.snapshot.to);
+          queryClient.setQueryData(context.countsKey, context.snapshot.counts);
+        });
       }
       toastFailure("Couldn't move the issue", error);
     },

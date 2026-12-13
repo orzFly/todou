@@ -1,17 +1,26 @@
 import {
+  defaultScheduler,
+  notifyManager,
   QueryClientProvider,
   useQueries,
   useQuery,
 } from "@tanstack/react-query";
-import { act, renderHook, waitFor } from "@testing-library/react";
-import type { Issue, IssueCounts, IssueListItem, Status } from "@todou/shared";
-import type { ReactNode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, render, renderHook, waitFor } from "@testing-library/react";
+import type {
+  Issue,
+  IssueCounts,
+  IssueListItem,
+  IssueListPage,
+  Status,
+} from "@todou/shared";
+import { Profiler, type ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   boardColumnQuery,
   boardCountsQuery,
   useBoardMove,
 } from "../src/api/board.ts";
+import { useBulkIssueMutation } from "../src/api/issues.ts";
 import { issuesEntry } from "../src/api/issues-cache.ts";
 import { api } from "../src/api/queries.ts";
 import { testQueryClient } from "./render.tsx";
@@ -193,5 +202,107 @@ describe("a board move's counts (T-813)", () => {
         .catch(() => {});
     });
     expect(byStatus()).toEqual({ "1": 1 });
+  });
+});
+
+describe("a move's optimistic writes (T-959)", () => {
+  // A browser runs each notification in a task of its own, and React renders
+  // after each. Here two things would hide that: act holds every update to
+  // the end of its scope, and happy-dom runs every zero-delay timer in one
+  // loop, with no microtask between them for React to render in. So the
+  // updates land outside act, and each notification gets a timer of its own.
+  const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+  let actEnvironment: boolean | undefined;
+  beforeEach(() => {
+    actEnvironment = env.IS_REACT_ACT_ENVIRONMENT;
+    env.IS_REACT_ACT_ENVIRONMENT = false;
+    notifyManager.setScheduler((callback) => setTimeout(callback, 1));
+  });
+  afterEach(() => {
+    env.IS_REACT_ACT_ENVIRONMENT = actEnvironment;
+    notifyManager.setScheduler(defaultScheduler);
+  });
+
+  /**
+   * Columns 1 and 3 and the counts, each read by a component of its own, as
+   * the board's columns and page read them; every commit after the drop is
+   * counted. The move is made from a separate hook, so its own pending state
+   * commits nothing here, and the server never answers, so every commit is
+   * the drop's own.
+   */
+  function watchMove() {
+    const client = testQueryClient();
+    vi.spyOn(api, "updateIssue").mockReturnValue(new Promise(() => {}));
+    vi.spyOn(api, "bulkIssueCommands").mockReturnValue(new Promise(() => {}));
+    client.setQueryData(boardColumnQuery("p", 1).queryKey, {
+      items: [card(7, STATUSES[0]), card(8, STATUSES[0])],
+      next_cursor: null,
+    });
+    client.setQueryData(boardColumnQuery("p", 3).queryKey, {
+      items: [card(9, STATUSES[2])],
+      next_cursor: null,
+    });
+    client.setQueryData<IssueCounts>(boardCountsQuery("p").queryKey, {
+      open: 3,
+      closed: 0,
+      by_status: { "1": 2, "3": 1 },
+    });
+    const forever = { staleTime: Number.POSITIVE_INFINITY };
+    const Column = ({ statusId }: { statusId: number }) => {
+      useQuery({ ...boardColumnQuery("p", statusId), ...forever });
+      return null;
+    };
+    const Counts = () => {
+      useQuery({ ...boardCountsQuery("p"), ...forever });
+      return null;
+    };
+    const commits = { count: 0 };
+    render(
+      <QueryClientProvider client={client}>
+        <Profiler id="board" onRender={() => commits.count++}>
+          <Column statusId={1} />
+          <Column statusId={3} />
+          <Counts />
+        </Profiler>
+      </QueryClientProvider>,
+    );
+    const mutations = renderHook(
+      () => ({ move: useBoardMove(), bulk: useBulkIssueMutation() }),
+      {
+        wrapper: ({ children }: { children: ReactNode }) => (
+          <QueryClientProvider client={client}>{children}</QueryClientProvider>
+        ),
+      },
+    );
+    const column = (statusId: number) =>
+      client
+        .getQueryData<IssueListPage>(boardColumnQuery("p", statusId).queryKey)
+        ?.items.map((issue) => issue.number);
+    return { commits, mutations, column };
+  }
+
+  /** Long enough for every write's notification, each a task of its own. */
+  const drain = () => new Promise((resolve) => setTimeout(resolve, 50));
+
+  it("reach the board in one commit for a single card", async () => {
+    const { commits, mutations, column } = watchMove();
+    const before = commits.count;
+    mutations.result.current.move.mutate({ ...move, toStatus: STATUSES[2] });
+    await drain();
+    expect(column(3)).toEqual([7, 9]);
+    expect(commits.count - before).toBe(1);
+  });
+
+  it("reach the board in one commit for a selection", async () => {
+    const { commits, mutations, column } = watchMove();
+    const before = commits.count;
+    mutations.result.current.bulk.mutate({
+      slug: "p",
+      issueNumbers: [7, 8],
+      change: { kind: "status", status: STATUSES[2] },
+    });
+    await drain();
+    expect(column(3)).toEqual([8, 7, 9]);
+    expect(commits.count - before).toBe(1);
   });
 });

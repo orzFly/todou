@@ -1,4 +1,5 @@
 import {
+  notifyManager,
   type QueryClient,
   queryOptions,
   useMutation,
@@ -528,14 +529,22 @@ export function useBulkIssueMutation() {
     onMutate: async (vars) => {
       const context = await snapshotStatusMove(queryClient, vars.slug);
       const { change } = vars;
-      if (change.kind === "status") {
-        const order = inServerOrder(queryClient, vars.slug, vars.issueNumbers);
-        for (const issueNumber of order) {
-          applyStatusMove(queryClient, vars.slug, issueNumber, change.status);
+      // One notification for every page written (T-959). Each write notifies
+      // in a task of its own, and a board would draw the move once for each.
+      notifyManager.batch(() => {
+        if (change.kind === "status") {
+          const order = inServerOrder(
+            queryClient,
+            vars.slug,
+            vars.issueNumbers,
+          );
+          for (const issueNumber of order) {
+            applyStatusMove(queryClient, vars.slug, issueNumber, change.status);
+          }
+        } else {
+          applyRowChange(queryClient, vars.slug, vars.issueNumbers, change);
         }
-      } else {
-        applyRowChange(queryClient, vars.slug, vars.issueNumbers, change);
-      }
+      });
       return context;
     },
     onError: (error, vars, context) => {
@@ -618,12 +627,14 @@ function restoreStatusMove(
   queryClient: QueryClient,
   context: Awaited<ReturnType<typeof snapshotStatusMove>> | undefined,
 ) {
-  for (const [key, data] of context?.snapshots ?? []) {
-    queryClient.setQueryData(key, data);
-  }
-  if (context?.inbox) {
-    queryClient.setQueryData(inboxQuery.queryKey, context.inbox);
-  }
+  notifyManager.batch(() => {
+    for (const [key, data] of context?.snapshots ?? []) {
+      queryClient.setQueryData(key, data);
+    }
+    if (context?.inbox) {
+      queryClient.setQueryData(inboxQuery.queryKey, context.inbox);
+    }
+  });
 }
 
 /**

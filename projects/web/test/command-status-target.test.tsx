@@ -50,6 +50,13 @@ const set = buildCommandRegistry({
   surface: "comment",
 });
 
+/** The rows that move the card, each with the status it lands in. */
+const MOVES = [
+  ["/next", "Next"],
+  ["/close", "Done"],
+  ["/reopen", "Todo"],
+] as const;
+
 async function openPanel(): Promise<Map<string, HTMLLIElement>> {
   const view = render(
     <MarkdownEditor
@@ -70,10 +77,14 @@ async function openPanel(): Promise<Map<string, HTMLLIElement>> {
       const label = li.querySelector(".cm-completionLabel")?.textContent;
       if (label != null) rows.set(label, li);
     }
-    // React draws each part after CodeMirror has built the row.
-    expect(
-      rows.get("/next")?.querySelector(".cm-completionTarget")?.textContent,
-    ).toBe("→\u00a0Next");
+    // React draws each part after CodeMirror has built the row, in a root
+    // of its own, and under load yields between the roots: one row drawn
+    // says nothing of the next (T-959's merge saw /reopen still empty).
+    for (const [command, status] of MOVES) {
+      expect(
+        rows.get(command)?.querySelector(".cm-completionTarget")?.textContent,
+      ).toBe(`→\u00a0${status}`);
+    }
   });
   return rows;
 }
@@ -95,11 +106,7 @@ const parts = (row: HTMLLIElement | undefined) =>
 describe("a status command's row in the / panel (T-926)", () => {
   it("draws the status it moves to as the pill, after an arrow", async () => {
     const rows = await openPanel();
-    for (const [command, status] of [
-      ["/next", "Next"],
-      ["/close", "Done"],
-      ["/reopen", "Todo"],
-    ] as const) {
+    for (const [command, status] of MOVES) {
       const row = rows.get(command);
       expect(parts(row)).toEqual(["cm-completionLabel", "cm-completionTarget"]);
       const target = row?.querySelector(".cm-completionTarget");
