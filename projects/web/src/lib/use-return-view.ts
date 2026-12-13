@@ -1,4 +1,4 @@
-import { useRouter } from "@tanstack/react-router";
+import { type RouterHistory, useRouter } from "@tanstack/react-router";
 import {
   useCallback,
   useEffect,
@@ -176,6 +176,153 @@ function applyArea(
   return force || (!estimated && (area.settled?.() ?? true));
 }
 
+/**
+ * Put every region `view` remembers back, retrying a frame at a time until
+ * each can hold its position (see `applyArea`), and placing whatever the
+ * regions hold once `LAYOUT_ATTEMPTS` are spent.
+ */
+function placeRegions(
+  areas: () => Iterable<ScrollArea>,
+  view: ReturnView,
+  walk: {
+    /** Checked before every attempt, since each one waits a frame. */
+    live: () => boolean;
+    /** Runs instead of the attempt `live` refused. */
+    stopped?: () => void;
+    done: () => void;
+    /** Make the first attempt now rather than on the next frame. */
+    now: boolean;
+  },
+): void {
+  let attempts = 0;
+  const attempt = () => {
+    if (!walk.live()) {
+      walk.stopped?.();
+      return;
+    }
+    attempts += 1;
+    const unplaced: { area: ScrollArea; remembered: ScrollRegion }[] = [];
+    for (const area of areas()) {
+      const remembered = regionOf(view, area.region);
+      if (remembered === undefined) continue;
+      if (!applyArea(area, remembered)) unplaced.push({ area, remembered });
+    }
+    if (unplaced.length > 0 && attempts < LAYOUT_ATTEMPTS) {
+      requestAnimationFrame(attempt);
+      return;
+    }
+    // The rows never came. Place those regions anyway rather than leaving
+    // them where they happened to be: with nothing to scroll the clamp
+    // answers 0, which is where an emptied list belongs.
+    for (const area of unplaced) applyArea(area.area, area.remembered, true);
+    walk.done();
+  };
+  if (walk.now) attempt();
+  else requestAnimationFrame(attempt);
+}
+
+/** Inputs that hand the page to the reader; the set `@orz/ui`'s landing hold uses. */
+const READER_INPUTS = ["wheel", "touchstart", "pointerdown", "keydown"];
+
+type Hold = {
+  /** The restore this hold keeps, by the identity of its `pendingNow`. */
+  restore: object;
+  /** Start putting the place back on every resize. */
+  watch: () => void;
+  /** Observe whatever the registered regions hold that is not observed yet. */
+  track: () => void;
+  release: () => void;
+};
+
+/**
+ * Keep a restored place where its first placement put it, re-placing it from
+ * the same record whenever the page changes size, until the reader's first
+ * input (T-975).
+ *
+ * The first placement is made against the page as it stands, and a page that
+ * is reloaded keeps arriving after it: the web fonts, and on the inbox a
+ * status menu and a label picker per row that wait on the project's own
+ * queries. A position clamped to the shorter page, or an anchor row pushed
+ * down by rows growing above it, would otherwise stay wherever the growth
+ * left it. There is no settle timeout, for the reason `@orz/ui` gives for its
+ * landing hold: what arrives late arrives with unbounded gaps.
+ *
+ * The inputs are heard from the moment the restore is read, so a reader who
+ * reached for the page while it was still being placed is never held at all.
+ * Capture phase, so a gesture a dialog stops from propagating still counts.
+ */
+function holdPlace(
+  restore: object,
+  view: ReturnView,
+  areas: () => Iterable<ScrollArea>,
+  history: RouterHistory,
+  onRelease: () => void,
+): Hold {
+  const controller = new AbortController();
+  const href = history.location.href;
+  // The entry's own snapshot writes replace the state under this same
+  // address; only a different address means the reader has gone somewhere.
+  const unsubscribe = history.subscribe(() => {
+    if (history.location.href !== href) release();
+  });
+  let observer: ResizeObserver | null = null;
+  const observed = new WeakSet<Element>();
+  let walking = false;
+  let released = false;
+  function release() {
+    if (released) return;
+    released = true;
+    observer?.disconnect();
+    controller.abort();
+    unsubscribe();
+    onRelease();
+  }
+  for (const type of READER_INPUTS) {
+    window.addEventListener(type, release, {
+      capture: true,
+      passive: true,
+      signal: controller.signal,
+    });
+  }
+  const track = () => {
+    if (observer === null) return;
+    for (const area of areas()) {
+      const element = area.element();
+      // A scrolling element keeps its own size however long its content
+      // grows; the growth shows on its children. New children — a column's
+      // cards drawn after it registered — are picked up on the next call.
+      const targets = element === null ? [document.body] : element.children;
+      for (const target of targets) {
+        if (observed.has(target)) continue;
+        observed.add(target);
+        observer.observe(target);
+      }
+    }
+  };
+  const watch = () => {
+    if (released || observer !== null) return;
+    if (typeof ResizeObserver === "undefined") return;
+    observer = new ResizeObserver(() => {
+      track();
+      // The walk already under way reads the new layout on its next frame.
+      if (walking) return;
+      walking = true;
+      // Placed in the callback, after layout and before paint, so the frame
+      // in which the page grew is drawn at the restored place rather than
+      // one frame where the growth left it.
+      placeRegions(areas, view, {
+        live: () => !released,
+        done: () => {
+          walking = false;
+        },
+        now: true,
+      });
+    });
+    track();
+  };
+  return { restore, watch, track, release };
+}
+
 function sameTarget(a: ReturnTarget, b: ReturnTarget): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
@@ -295,6 +442,9 @@ export function useReturnView(collection: ReturnCollection): {
    * over the same regions, and each would place them once.
    */
   const placing = useRef(false);
+  /** The restored place kept after its first placement; see `holdPlace`. */
+  const held = useRef<Hold | null>(null);
+  const areas = useCallback(() => registry?.areas.values() ?? [], [registry]);
 
   // The page stands where the reader left it, or nothing was owed to it: a
   // transition closing a card back to it can draw it now (T-962).
@@ -304,11 +454,14 @@ export function useReturnView(collection: ReturnCollection): {
     generation.current += 1;
     placing.current = false;
     pendingNow.current = null;
+    held.current?.release();
     asked.current.clear();
     setPending(null);
     reportPlaced();
   }, [reportPlaced]);
   if (registry !== undefined) registry.cancel = cancel;
+
+  useEffect(() => () => held.current?.release(), []);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: the page as it mounted, once; what arrives later is the restore's own business.
   useLayoutEffect(() => {
@@ -345,7 +498,15 @@ export function useReturnView(collection: ReturnCollection): {
       placing.current = false;
       const locate = entry.pending?.locate ?? true;
       asked.current.clear();
-      pendingNow.current = { view, locate };
+      const restore = { view, locate };
+      pendingNow.current = restore;
+      held.current?.release();
+      if (locate) {
+        const hold = holdPlace(restore, view, areas, router.history, () => {
+          if (held.current === hold) held.current = null;
+        });
+        held.current = hold;
+      }
       setPending({ view, locate, generation: generation.current });
     };
     read();
@@ -353,7 +514,7 @@ export function useReturnView(collection: ReturnCollection): {
       if (action.type === "PUSH" || action.type === "REPLACE") return;
       read();
     });
-  }, [router, viewerId]);
+  }, [router, viewerId, areas]);
 
   // Keep the entry describing this page. Sampling rides an animation frame;
   // only the pauses reach the browser's history, because each write notifies
@@ -494,6 +655,7 @@ export function useReturnView(collection: ReturnCollection): {
       // describes the page as it stands rather than as it was asked to be.
       placing.current = false;
       pendingNow.current = null;
+      held.current?.release();
       setPending(null);
       reportPlaced();
       return;
@@ -506,47 +668,38 @@ export function useReturnView(collection: ReturnCollection): {
     // since deleted — settles at the top instead of retrying forever.
     if (placing.current) return;
     placing.current = true;
-    const view = owedTo.view;
-    let attempts = 0;
-    const place = () => {
+    placeRegions(areas, owedTo.view, {
       // A gesture can retire positioning after this frame was queued. Read
       // the synchronous authority again before touching the viewport, even
       // when React has not committed the takeover yet. A cancelled/replaced
       // restore must not let its old frame finish a different restore either.
-      if (pendingNow.current !== owedTo) return;
-      if (!owedTo.locate) {
+      live: () => pendingNow.current === owedTo && owedTo.locate,
+      stopped: () => {
+        if (pendingNow.current !== owedTo) return;
         placing.current = false;
         step.current();
-        return;
-      }
-      attempts += 1;
-      const unplaced: { area: ScrollArea; remembered: ScrollRegion }[] = [];
-      for (const area of registry?.areas.values() ?? []) {
-        const remembered = regionOf(view, area.region);
-        if (remembered === undefined) continue;
-        if (!applyArea(area, remembered)) unplaced.push({ area, remembered });
-      }
-      if (unplaced.length > 0 && attempts < LAYOUT_ATTEMPTS) {
-        requestAnimationFrame(place);
-        return;
-      }
-      // The rows never came. Place those regions anyway rather than leaving
-      // them where they happened to be: with nothing to scroll the clamp
-      // answers 0, which is where an emptied list belongs.
-      for (const area of unplaced) applyArea(area.area, area.remembered, true);
-      placing.current = false;
-      pendingNow.current = null;
-      setPending(null);
-      reportPlaced();
-    };
-    // While a transition closing a card waits for this page, the browser
-    // runs no frames: a first attempt left to one would come only after the
-    // transition had drawn the page where it mounted (T-962).
-    if (awaitingSettle()) place();
-    else requestAnimationFrame(place);
+      },
+      done: () => {
+        placing.current = false;
+        pendingNow.current = null;
+        setPending(null);
+        reportPlaced();
+        const hold = held.current;
+        if (hold?.restore === owedTo) hold.watch();
+      },
+      // While a transition closing a card waits for this page, the browser
+      // runs no frames: a first attempt left to one would come only after the
+      // transition had drawn the page where it mounted (T-962).
+      now: awaitingSettle(),
+    });
   };
 
-  useReturnRegistryChanges(useCallback(() => step.current(), []));
+  useReturnRegistryChanges(
+    useCallback(() => {
+      held.current?.track();
+      step.current();
+    }, []),
+  );
   // Also after every render of this page, which is what carries the first
   // step: on the render a snapshot is read, nothing has announced yet.
   useEffect(() => {

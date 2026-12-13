@@ -72,6 +72,7 @@ import { BoardRoute } from "../src/pages/board.tsx";
 import { ProjectIssueListPage } from "../src/pages/issue-list.tsx";
 import { router as appRouter } from "../src/router.tsx";
 import { layOutCards } from "./board-layout.ts";
+import { FakeResizeObserver, resizePage } from "./fake-resize-observer.ts";
 import { DOCUMENT_HEADER, testQueryClient } from "./render.tsx";
 
 /**
@@ -2312,20 +2313,24 @@ function placeBoard(container: HTMLElement) {
  *
  * Sizes differ per axis on purpose: a restore that wrote the canvas's answer
  * into a column, or measured the wrong axis, lands on the other number.
+ *
+ * The sizes are read on every access, so a case can grow the boxes after the
+ * restore by writing to the object it passed in.
  */
-function makeBoardScrollable(): () => void {
+function makeBoardScrollable(
+  sizes: Record<string, number> = {
+    scrollWidth: 900,
+    clientWidth: 600,
+    scrollHeight: 600,
+    clientHeight: 300,
+  },
+): () => void {
   const proto = HTMLElement.prototype;
   const saved = (
     ["scrollWidth", "clientWidth", "scrollHeight", "clientHeight"] as const
   ).map(
     (name) => [name, Object.getOwnPropertyDescriptor(proto, name)] as const,
   );
-  const sizes: Record<string, number> = {
-    scrollWidth: 900,
-    clientWidth: 600,
-    scrollHeight: 600,
-    clientHeight: 300,
-  };
   for (const [name] of saved) {
     Object.defineProperty(proto, name, {
       configurable: true,
@@ -2615,5 +2620,229 @@ describe("a card closing back to the page waits for its restore (T-962)", () => 
     const view = mountList();
     await view.findByText("one");
     expect(settleReports).toEqual(["collection"]);
+  });
+});
+
+describe("a restored place is held until the reader's first input (T-975)", () => {
+  /** The window's scroll height; a case grows the page by raising it. */
+  let height = 0;
+
+  beforeEach(() => {
+    FakeResizeObserver.instances.length = 0;
+    vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function windowOf(initial: number) {
+    height = initial;
+    vi.spyOn(
+      document.documentElement,
+      "scrollHeight",
+      "get",
+    ).mockImplementation(() => height);
+    vi.spyOn(window, "innerHeight", "get").mockReturnValue(800);
+    return vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  }
+
+  function grow(to: number) {
+    height = to;
+    act(resizePage);
+  }
+
+  /** The observer the hold put on `target`, the newest if there are several. */
+  function observerOf(target: Element): FakeResizeObserver | undefined {
+    return FakeResizeObserver.instances.findLast((observer) =>
+      observer.observed.includes(target),
+    );
+  }
+
+  const placedAt900 = () =>
+    snapshot({ scroll: [region({ region: "window", y: 900 })] });
+
+  it("puts the place back when the page grows after its first placement", async () => {
+    const scrollTo = windowOf(1_500);
+    flatServer();
+    const view = mountFlat(0, { pending: placedAt900() });
+    await settleUntil(settled(view.router));
+    // The page was too short to hold 900 yet: clamped to the bottom.
+    expect(restoreScrolls(scrollTo)).toEqual([{ top: 700 }]);
+
+    grow(2_000);
+    // In the observer's callback, not a frame later: the frame the page grew
+    // in is drawn at the restored place.
+    expect(restoreScrolls(scrollTo)).toEqual([{ top: 700 }, { top: 900 }]);
+  });
+
+  it("follows the anchor row when the rows above it grow", async () => {
+    const scrollTo = windowOf(5_000);
+    let anchorTop = 300;
+    const measure = HTMLElement.prototype.getBoundingClientRect;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: HTMLElement) {
+        if (this.dataset.returnId === "102") {
+          return { top: anchorTop, left: 0 } as DOMRect;
+        }
+        return measure.call(this);
+      },
+    );
+    flatServer();
+    const view = mountFlat(0, {
+      pending: snapshot({
+        scroll: [
+          region({ region: "window", candidates: [{ id: "102", offset: 0 }] }),
+        ],
+      }),
+    });
+    await settleUntil(settled(view.router));
+    const [first] = restoreScrolls(scrollTo) as { top: number }[];
+    expect(first).toBeDefined();
+
+    anchorTop = 330;
+    act(resizePage);
+    expect(restoreScrolls(scrollTo)).toEqual([
+      { top: first.top },
+      { top: first.top + 30 },
+    ]);
+  });
+
+  it.each(["wheel", "touchstart", "pointerdown", "keydown"])(
+    "lets go at the reader's first %s",
+    async (type) => {
+      const scrollTo = windowOf(1_500);
+      flatServer();
+      const view = mountFlat(0, { pending: placedAt900() });
+      await settleUntil(settled(view.router));
+      const observer = observerOf(document.body);
+      expect(observer?.disconnected).toBe(false);
+
+      act(() => {
+        document.body.dispatchEvent(new Event(type, { bubbles: true }));
+      });
+      expect(observer?.disconnected).toBe(true);
+      grow(2_000);
+      expect(restoreScrolls(scrollTo)).toEqual([{ top: 700 }]);
+    },
+  );
+
+  it("is never taken up when the reader pressed while the page was restoring", async () => {
+    const scrollTo = windowOf(5_000);
+    const server = flatServer();
+    server.hold("c1");
+    const view = mountFlat(1, {
+      pending: snapshot({
+        pages: [{ lane: "flat", extraPages: 1 }],
+        scroll: [region({ region: "window", y: 900 })],
+      }),
+    });
+    await waitFor(() => expect(cursorsOf(server)).toEqual(["c1"]));
+    act(() => {
+      document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    });
+    await act(async () => server.release("c1"));
+    await settleUntil(settled(view.router));
+    // A press is not a takeover: the first placement still happens.
+    expect(restoreScrolls(scrollTo)).toEqual([{ top: 900 }]);
+
+    grow(6_000);
+    expect(restoreScrolls(scrollTo)).toEqual([{ top: 900 }]);
+  });
+
+  it("keeps holding through its own entry writes and lets go when the address changes", async () => {
+    const scrollTo = windowOf(1_500);
+    flatServer();
+    const view = mountFlat(0, { pending: placedAt900() });
+    await settleUntil(settled(view.router));
+    const observer = observerOf(document.body);
+
+    act(() => {
+      writeReturnEntry(view.router, entryOf(view.router));
+    });
+    grow(1_800);
+    expect(restoreScrolls(scrollTo)).toEqual([{ top: 700 }, { top: 900 }]);
+
+    await act(async () => {
+      view.router.history.push(
+        `${view.router.history.location.href}#elsewhere`,
+      );
+    });
+    expect(rowIds(view.container)).not.toEqual([]);
+    expect(observer?.disconnected).toBe(true);
+    grow(2_500);
+    expect(restoreScrolls(scrollTo)).toEqual([{ top: 700 }, { top: 900 }]);
+  });
+
+  it("lets go when the restore is cancelled and when the page unmounts", async () => {
+    windowOf(1_500);
+    flatServer();
+    const view = mountFlat(0, { pending: placedAt900() });
+    await settleUntil(settled(view.router));
+    const observer = observerOf(document.body);
+    expect(observer?.disconnected).toBe(false);
+    fireEvent.click(view.getByRole("button", { name: "Load more" }));
+    await settleUntil(() => rowIds(view.container).includes("103"));
+    expect(rowIds(view.container)).toContain("103");
+    expect(observer?.disconnected).toBe(true);
+    view.unmount();
+
+    FakeResizeObserver.instances.length = 0;
+    const again = mountFlat(0, { pending: placedAt900() });
+    await settleUntil(settled(again.router));
+    const second = observerOf(document.body);
+    expect(second?.disconnected).toBe(false);
+    again.unmount();
+    expect(second?.disconnected).toBe(true);
+  });
+
+  it("does not hold a restore that was not positioning", async () => {
+    const scrollTo = windowOf(1_500);
+    flatServer();
+    const view = mountFlat(0, { locate: false, pending: placedAt900() });
+    await settleUntil(settled(view.router));
+    expect(restoreScrolls(scrollTo)).toEqual([]);
+
+    grow(2_000);
+    expect(restoreScrolls(scrollTo)).toEqual([]);
+  });
+
+  it("watches what a scrolling region holds, not the region itself", async () => {
+    const sizes = {
+      scrollWidth: 900,
+      clientWidth: 600,
+      scrollHeight: 400,
+      clientHeight: 300,
+    };
+    const undo = makeBoardScrollable(sizes);
+    try {
+      const view = mountBoard({
+        pending: snapshot({
+          target: { kind: "board", slug: "alpha" },
+          scroll: [region({ region: "status:5", y: 180 })],
+        }),
+      });
+      await settleUntil(settled(view.router));
+      const column = view.container
+        .querySelector<HTMLElement>('[data-return-id="5"]')
+        ?.querySelector<HTMLElement>(".overflow-y-auto");
+      const content = column?.firstElementChild;
+      if (column == null || content == null) {
+        throw new Error("the column's scrolling element holds nothing");
+      }
+      expect(column.scrollTop).toBe(100);
+      const observer = observerOf(content);
+      expect(observer?.observed).not.toContain(column);
+
+      sizes.scrollHeight = 600;
+      act(() => observer?.fire());
+      expect(column.scrollTop).toBe(180);
+
+      const arrived = document.createElement("li");
+      column.append(arrived);
+      act(() => observer?.fire());
+      expect(observer?.observed).toContain(arrived);
+    } finally {
+      undo();
+    }
   });
 });
