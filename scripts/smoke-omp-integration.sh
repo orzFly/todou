@@ -158,8 +158,9 @@ omp_env() {
 # anything that takes those keystrokes instead — a screen like the one above,
 # or a `!` command still running when `/exit` arrives, which omp drops — leaves
 # omp waiting for input that never comes, and the run waiting on omp. Hence a
-# deadline on each pty session, longer than the longest driver here (check 3
-# sleeps 62 seconds), after which `script` is stopped and takes omp with it.
+# deadline on each pty session, longer than the longest driver here (check 3:
+# up to 97 seconds, 60 of them its TURN_WAIT on the first turn), after which
+# `script` is stopped and takes omp with it.
 PTY_DEADLINE=120
 omp_pty() { # <log> <omp command line>, typed into from stdin
   omp_env timeout -k 5 "$PTY_DEADLINE" script -qc "$2" /dev/null > "$1" 2>&1
@@ -303,11 +304,17 @@ if wanted 3; then
   elif need_model; then
     RECORDS="$WORK/switch.log"
     : > "$RECORDS"
+    # A bound on the first turn rather than a sleep: how long a reply takes is
+    # up to the model, and a fixed 25 seconds was outrun (T-960).
+    TURN_WAIT=60
+    LANDED="$WORK/switch.landed"
     # Sampled from outside rather than asserted at the end: the record is
     # deleted on shutdown, so what it held while the session ran is only
-    # observable while the session runs.
+    # observable while the session runs. For as long as the pty may run, since
+    # the wait on the first turn gives the driver no fixed length; it is
+    # stopped as soon as the pty ends.
     (
-      for _ in $(seq 1 90); do
+      for _ in $(seq 1 "$PTY_DEADLINE"); do
         for file in "$RUNTIME"/todou-omp/*.json; do
           [ -f "$file" ] && cat "$file" >> "$RECORDS" && echo >> "$RECORDS"
         done
@@ -316,6 +323,11 @@ if wanted 3; then
     ) &
     SAMPLER=$!
     ids() { grep -o '"session_id":"[^"]*"' "$RECORDS" | cut -d'"' -f4; }
+    # The log the first session will be written to, which the record names
+    # before omp has written it.
+    first_log() {
+      grep -o '"session_file":"[^"]*"' "$RECORDS" | head -1 | cut -d'"' -f4
+    }
     # A carriage return, not a newline: a pty's Enter is CR, and a newline
     # goes into omp's composer as a second line instead of submitting.
     {
@@ -324,14 +336,30 @@ if wanted 3; then
       # spoken to, so a `/new` out of an empty one discards it and the
       # `/resume` below would have nothing to find.
       printf 'Reply with the single word: ready\r'
-      sleep 25
-      # `/resume` opens a picker with no argument; the id the session started
-      # with is already in the record, which is what makes this drivable.
-      FIRST=$(ids | head -1)
-      printf '/new\r'
-      sleep 10
-      printf '/resume %s\r' "$FIRST"
-      sleep 12
+      # And a turn that has finished, not one in flight: omp writes the log
+      # only once the reply is in it, and `/new` aborts a running turn first,
+      # which leaves the session exactly as empty as one never spoken to.
+      STARTED=$SECONDS
+      for _ in $(seq 1 "$TURN_WAIT"); do
+        LOG=$(first_log)
+        if [ -n "$LOG" ] && [ -e "$LOG" ]; then
+          echo $((SECONDS - STARTED)) > "$LANDED"
+          break
+        fi
+        sleep 1
+      done
+      # Nothing more to type without that log: a `/new` here would discard
+      # the session the assertions below are about.
+      if [ -s "$LANDED" ]; then
+        # `/resume` opens a picker with no argument; the id the session
+        # started with is already in the record, which is what makes this
+        # drivable.
+        FIRST=$(ids | head -1)
+        printf '/new\r'
+        sleep 10
+        printf '/resume %s\r' "$FIRST"
+        sleep 12
+      fi
       printf '/exit\r'
       sleep 3
     } | omp_pty "$WORK/switch.omp.log" \
@@ -339,25 +367,31 @@ if wanted 3; then
     pty_ended "${PIPESTATUS[1]}" "$WORK/switch.omp.log"
     kill "$SAMPLER" 2>/dev/null
     wait "$SAMPLER" 2>/dev/null
-    # The ids in the order the record held them, runs collapsed: A B A is a
-    # `/new` away and a `/resume` back, which is the whole assertion. The
-    # environment cannot express this — a variable is fixed for the life of
-    # the process, so after a `/resume` it would name a session omp has left
-    # while looking exactly as authoritative as before.
-    SEQUENCE=$(ids | awk '$0 != prev { print } { prev = $0 }')
-    COUNT=$(printf '%s\n' "$SEQUENCE" | grep -c .)
-    FIRST=$(printf '%s\n' "$SEQUENCE" | sed -n 1p)
-    SECOND=$(printf '%s\n' "$SEQUENCE" | sed -n 2p)
-    THIRD=$(printf '%s\n' "$SEQUENCE" | sed -n 3p)
-    if [ "$COUNT" -ge 2 ] && [ -n "$SECOND" ] && [ "$FIRST" != "$SECOND" ]; then
-      ok "the record followed /new ($FIRST → $SECOND)"
+    if [ ! -s "$LANDED" ]; then
+      FIRST_LOG=$(first_log)
+      bad "the first turn never reached its log (${FIRST_LOG:-which no record named}) in ${TURN_WAIT}s, so there was no session to /new away from and /resume back to; see $WORK/switch.omp.log"
     else
-      bad "the record did not follow /new; saw ${SEQUENCE:-nothing}"
-    fi
-    if [ "$THIRD" = "$FIRST" ] && [ -n "$THIRD" ]; then
-      ok "and followed /resume back to $THIRD"
-    else
-      bad "the record did not follow /resume back; third was '${THIRD:-none}'"
+      ok "the first turn reached omp's session log after $(cat "$LANDED")s"
+      # The ids in the order the record held them, runs collapsed: A B A is a
+      # `/new` away and a `/resume` back, which is the whole assertion. The
+      # environment cannot express this — a variable is fixed for the life of
+      # the process, so after a `/resume` it would name a session omp has
+      # left while looking exactly as authoritative as before.
+      SEQUENCE=$(ids | awk '$0 != prev { print } { prev = $0 }')
+      COUNT=$(printf '%s\n' "$SEQUENCE" | grep -c .)
+      FIRST=$(printf '%s\n' "$SEQUENCE" | sed -n 1p)
+      SECOND=$(printf '%s\n' "$SEQUENCE" | sed -n 2p)
+      THIRD=$(printf '%s\n' "$SEQUENCE" | sed -n 3p)
+      if [ "$COUNT" -ge 2 ] && [ -n "$SECOND" ] && [ "$FIRST" != "$SECOND" ]; then
+        ok "the record followed /new ($FIRST → $SECOND)"
+      else
+        bad "the record did not follow /new; saw ${SEQUENCE:-nothing}"
+      fi
+      if [ "$THIRD" = "$FIRST" ] && [ -n "$THIRD" ]; then
+        ok "and followed /resume back to $THIRD"
+      else
+        bad "the record did not follow /resume back; third was '${THIRD:-none}'"
+      fi
     fi
   fi
 fi
