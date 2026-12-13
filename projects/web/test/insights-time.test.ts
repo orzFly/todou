@@ -5,8 +5,9 @@ import {
   timeTickLabel,
 } from "@/lib/insights-time.ts";
 
-// ICU sets the dash between two ends in thin spaces.
-const TO = "\u2009–\u2009";
+// orz spaces the dash between two ends with plain spaces, as every browser
+// does, so the server writes a range as the browser does (orzui UI-513).
+const TO = " – ";
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
