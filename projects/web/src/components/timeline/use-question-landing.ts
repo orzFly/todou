@@ -100,6 +100,9 @@ export function useQuestionLanding(slug: string, issueNumber: number) {
         try {
           await router.navigate({
             hash: next.hash,
+            // Without `search` the router drops the query string, and a card
+            // that loses its `from` leaves its collection (T-966).
+            search: true,
             replace: true,
             resetScroll: false,
             hashScrollIntoView: false,
@@ -196,6 +199,7 @@ export function useQuestionLanding(slug: string, issueNumber: number) {
         void router
           .navigate({
             hash: UNANSWERED_QUESTIONS_HASH,
+            search: true,
             replace: true,
             resetScroll: false,
             hashScrollIntoView: false,

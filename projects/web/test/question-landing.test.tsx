@@ -36,6 +36,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { questionsQuery } from "../src/api/questions.ts";
 import { UnsavedChangesGuard } from "../src/components/shared/unsaved-guard.tsx";
 import { QUESTION_LANDING_ROUTE_ID } from "../src/components/timeline/use-question-landing.ts";
+import { parseViewerSearch } from "../src/lib/viewer-history.ts";
 import { IssueDetailPage } from "../src/pages/issue-detail.tsx";
 import { IssueRouteError } from "../src/pages/issue-route-error.tsx";
 import {
@@ -545,6 +546,7 @@ function renderAt(
         <IssueDetailPage />
       </Suspense>
     ),
+    validateSearch: parseViewerSearch,
     errorComponent: IssueRouteError,
     staticData: { resolvesProjectMiss: true },
   });
@@ -1467,6 +1469,49 @@ describe("question landing through the real issue route", () => {
     expect(view.router.state.location.pathname).toBe("/projects/p/issues/7");
     expect(server.questions()).toHaveLength(reads);
     expect(scroll.reveals("comment-20")).toBe(0);
+  });
+
+  it("a landing keeps the collection the card was opened from", async () => {
+    serve({ "p/7": card([question(10), question(20)]) });
+    const scroll = scrolling();
+    const view = renderAt(`/projects/p/issues/7?from=inbox#${ENTRY}`);
+    await landed(view, scroll, 10);
+    expect(view.router.state.location.href).toBe(
+      "/projects/p/issues/7?from=inbox#comment-10",
+    );
+    expect(view.router.history.length).toBe(1);
+  });
+
+  it("a landing at the end keeps the collection the card was opened from", async () => {
+    serve({ "p/7": card() });
+    scrolling();
+    const view = renderAt(`/projects/p/issues/7?from=list#${ENTRY}`);
+    await waitFor(() => expect(view.router.state.location.hash).toBe(""));
+    expect(view.router.state.location.href).toBe(
+      "/projects/p/issues/7?from=list",
+    );
+  });
+
+  it("Retry keeps the collection the card was opened from through the next landing", async () => {
+    const gone = question(125);
+    const next = question(175);
+    const model = recoveryCard([gone, next]);
+    model.items = model.items.filter(
+      (item) => item.type !== "comment" || item.id !== gone.comment_id,
+    );
+    serve({ "p/7": model });
+    const scroll = scrolling();
+    const view = renderAt(`/projects/p/issues/7?from=board#${ENTRY}`);
+    await view.findByText(UNAVAILABLE);
+    expect(view.router.state.location.href).toBe(
+      "/projects/p/issues/7?from=board#comment-125",
+    );
+    model.questions = questions([next]);
+    fireEvent.click(retryFor(view, UNAVAILABLE));
+    await landed(view, scroll, 175);
+    expect(view.router.state.location.href).toBe(
+      "/projects/p/issues/7?from=board#comment-175",
+    );
   });
 
   it("C12 a real MovedError preserves the semantic hash and resolves questions at the destination", async () => {
