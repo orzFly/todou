@@ -140,7 +140,11 @@ describe("the shell's box follows the route", () => {
   // these cases are about the boxes, so the answers never come.
   afterEach(() => vi.unstubAllGlobals());
 
-  function renderShell(fillsViewport: boolean, path = "/page") {
+  function renderShell(
+    fillsViewport: boolean,
+    path = "/page",
+    staticData: { chromeless?: boolean } = {},
+  ) {
     vi.stubGlobal("fetch", () => new Promise(() => {}));
     const rootRoute = createRootRoute({ component: () => <Outlet /> });
     const authedRoute = createRoute({
@@ -156,7 +160,7 @@ describe("the shell's box follows the route", () => {
       getParentRoute: () => authedRoute,
       // Not home or a collection, which the pane holds (T-904, T-936).
       path,
-      staticData: fillsViewport ? { fillsViewport: true } : {},
+      staticData: { ...staticData, ...(fillsViewport && { fillsViewport }) },
       component: () => <div>page</div>,
     });
     const router = createRouter({
@@ -169,6 +173,28 @@ describe("the shell's box follows the route", () => {
       </QueryClientProvider>,
     );
   }
+
+  it("frames the window round the page, the header its top (T-974)", async () => {
+    const view = renderShell(false);
+    await screen.findByText("page");
+    const frame = view.container.querySelector(
+      '[data-slot="pane"][data-purpose="viewport"]',
+    ) as HTMLElement;
+    expect(frame).not.toBeNull();
+    expect(
+      frame.querySelector(':scope > header[data-purpose="banner"]'),
+    ).not.toBeNull();
+    expect(frame.contains(view.container.querySelector("main"))).toBe(true);
+  });
+
+  it("leaves a chromeless page out of the frame (T-974)", async () => {
+    const view = renderShell(false, "/page", { chromeless: true });
+    await screen.findByText("page");
+    expect(view.container.querySelector("[data-chromeless]")).not.toBeNull();
+    expect(
+      view.container.querySelector('[data-purpose="viewport"]'),
+    ).toBeNull();
+  });
 
   it("hands a filling route the leftover height and the full width", async () => {
     const view = renderShell(true);
