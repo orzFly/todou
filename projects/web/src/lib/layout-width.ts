@@ -18,7 +18,8 @@ export const CONTENT_MAX_W = 1152;
 
 /**
  * The page's layout width: the window less the scrollbar's gutter, which the
- * root keeps open on every page (`trackPageScrollbarWidth`). A media query
+ * root keeps open on every page (`trackPageScrollbarWidth`), and less the
+ * window frame's sides (T-974), which the page is drawn inside. A media query
  * measures the window with the gutter in it, and would put a card beside the
  * collection a gutter's width before there is room for it. So would the
  * root's `clientWidth`: Chromium counts a gutter with no scrollbar in it as
@@ -36,23 +37,42 @@ export function readLayoutWidth(): number {
   const root = document.documentElement;
   const locked = document.body?.hasAttribute("data-scroll-locked") ?? false;
   const box = root.getBoundingClientRect().width;
-  if (!locked && box > 0) return box;
+  const sides = frameSides(frameOf(document));
+  if (!locked && box > 0) return box - sides;
   const gutter =
     Number.parseFloat(
       getComputedStyle(root).getPropertyValue("--page-scrollbar-width"),
     ) || 0;
-  return window.innerWidth - gutter;
+  return window.innerWidth - gutter - sides;
+}
+
+/** The shell's window frame, orz's `Pane purpose="viewport"`; none on a chromeless page. */
+function frameOf(document: Document): Element | null {
+  return document.querySelector('[data-slot="pane"][data-purpose="viewport"]');
+}
+
+/** What the frame's sides take from the page: its own padding, as orz pads it per style. */
+function frameSides(frame: Element | null): number {
+  if (frame === null) return 0;
+  const style = getComputedStyle(frame);
+  return (
+    (Number.parseFloat(style.paddingLeft) || 0) +
+    (Number.parseFloat(style.paddingRight) || 0)
+  );
 }
 
 export function subscribeLayoutWidth(onChange: () => void): () => void {
   window.addEventListener("resize", onChange);
   // The gutter opening or closing changes the root's width without
-  // resizing the window.
+  // resizing the window. A style that draws the frame's sides another width
+  // changes neither, only the frame's own content box.
   const observer =
     typeof ResizeObserver === "undefined"
       ? undefined
       : new ResizeObserver(onChange);
   observer?.observe(document.documentElement);
+  const frame = frameOf(document);
+  if (frame !== null) observer?.observe(frame);
   return () => {
     window.removeEventListener("resize", onChange);
     observer?.disconnect();
