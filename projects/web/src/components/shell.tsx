@@ -81,6 +81,7 @@ import { CollectionMemoryProvider } from "@/lib/collection-view.ts";
 import { ContentWidthProvider, LayoutContext } from "@/lib/content-width.tsx";
 import { type Layout, useCardCollection, useLayout } from "@/lib/layout.ts";
 import { CARD_MIN_W } from "@/lib/layout-width.ts";
+import { useScrollRestoration } from "@/lib/scroll-restoration.ts";
 import { ShellHeaderContext } from "@/lib/shell-header.ts";
 import { useProjectRefs } from "@/lib/use-project-refs.ts";
 
@@ -119,6 +120,7 @@ export function AppShell({
   // known: with no session there is none to subscribe to, and an
   // unauthenticated visitor would collect a run of 401s on the way to /login.
   useUserEvents(me?.id);
+  useScrollRestoration();
 
   // The sidebar and the collection in the shell's pane, and where the card
   // goes beside them (T-904, T-936). Not while the server cannot even say who
