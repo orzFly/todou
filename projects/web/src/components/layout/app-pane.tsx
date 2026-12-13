@@ -24,7 +24,7 @@ import { InboxSkeleton, PageSkeleton } from "@/components/page-skeleton.tsx";
 import { reportSettled } from "@/lib/card-transition.ts";
 import { useInboxTab, useListSearch } from "@/lib/collection-view.ts";
 import { type Collection, type Layout, useOpenCard } from "@/lib/layout.ts";
-import { COLUMN_W, SIDEBAR_W } from "@/lib/layout-width.ts";
+import { COLUMN_W, CONTENT_MAX_W, SIDEBAR_W } from "@/lib/layout-width.ts";
 import type { PaneHost } from "@/lib/pane-host.ts";
 import { BORDER_OVERLAP, useHeaderHeight } from "@/lib/use-header-height.ts";
 import { BoardPage } from "@/pages/board.tsx";
@@ -138,6 +138,19 @@ function CollectionColumn({
   // The places are a sheet away where the card has taken their room.
   const lead = layout.sidebar ? undefined : <PlacesSheet />;
   const board = collection.kind === "board";
+  const content = ready ? (
+    <Suspense fallback={<CollectionSkeleton collection={collection} />}>
+      {collection.kind === "inbox" ? (
+        <InboxCollection pane={pane} lead={lead} />
+      ) : collection.kind === "list" ? (
+        <ListCollection slug={collection.slug} pane={pane} lead={lead} />
+      ) : (
+        <BoardPage slug={collection.slug} pane={pane} />
+      )}
+    </Suspense>
+  ) : (
+    <CollectionSkeleton collection={collection} />
+  );
   return (
     <div
       ref={scroller}
@@ -152,18 +165,19 @@ function CollectionColumn({
       )}
       style={beside ? { width: COLUMN_W } : undefined}
     >
-      {ready ? (
-        <Suspense fallback={<CollectionSkeleton collection={collection} />}>
-          {collection.kind === "inbox" ? (
-            <InboxCollection pane={pane} lead={lead} />
-          ) : collection.kind === "list" ? (
-            <ListCollection slug={collection.slug} pane={pane} lead={lead} />
-          ) : (
-            <BoardPage slug={collection.slug} pane={pane} />
-          )}
-        </Suspense>
+      {board ? (
+        content
       ) : (
-        <CollectionSkeleton collection={collection} />
+        // As wide as a page's content beside the sidebar, `<main>`'s less
+        // this layer's padding, and centred in it; the scrollbar stays at the
+        // pane's edge. Unlimited beside the card, and there either way, so
+        // the collection is the same elements when a card opens or closes.
+        <div
+          className="mx-auto w-full"
+          style={beside ? undefined : { maxWidth: CONTENT_MAX_W - 32 }}
+        >
+          {content}
+        </div>
       )}
     </div>
   );
