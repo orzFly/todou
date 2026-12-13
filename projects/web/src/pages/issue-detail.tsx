@@ -440,8 +440,12 @@ function IssueDetail() {
                       // bottom keeps clear of where a phone's edge swipes start,
                       // and rides the visual viewport's edge rather than the
                       // layout's, so the box an on-screen keyboard opened stays
-                      // above it.
-                      style={{ bottom: "var(--vv-bottom, 0px)" }}
+                      // above it. Short of a keyboard it stands on the window
+                      // frame's foot (T-974); a keyboard covers that foot.
+                      style={{
+                        bottom:
+                          "max(var(--vv-bottom, 0px), var(--viewport-gap))",
+                      }}
                       className={cn(
                         "sticky z-10 bg-background pt-3 pb-4",
                         "has-[[data-collapsed]]:py-2 max-sm:has-[[data-collapsed]]:static max-sm:has-[[data-collapsed]]:pb-4",
@@ -516,10 +520,11 @@ function DetailsColumn({ children }: { children: ReactNode }) {
           // it always has.
           top: belowHeader(top - DETAILS_COLUMN_RISE),
           // The column ends where the grid does, `SHELL_FOOT` above the end
-          // of the page; any taller and the sticky box is pushed back up
-          // under the header there. The room above and below is outside
-          // that: the negative margins give it back.
-          maxHeight: `calc(100dvh - ${top}px - ${SHELL_FOOT} + ${2 * DETAILS_COLUMN_RISE}px)`,
+          // of the page, which is the window frame's foot (T-974); any taller
+          // and the sticky box is pushed back up under the header there. The
+          // room above and below is outside that: the negative margins give
+          // it back.
+          maxHeight: `calc(100dvh - ${top}px - ${SHELL_FOOT} + ${2 * DETAILS_COLUMN_RISE}px - var(--viewport-gap))`,
         }}
       >
         {children}

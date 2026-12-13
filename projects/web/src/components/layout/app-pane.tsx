@@ -65,11 +65,12 @@ export function AppPane({
         // on the header's edge, a pixel below where it pins, the whole pane
         // rose that pixel as the page began to scroll (T-931).
         marginTop: -BORDER_OVERLAP,
-        // A pixel short of the window's foot. The window's scroll range rounds
-        // the page's height to a whole pixel, so scrolled to its end a page
-        // can stop up to half a pixel short of the foot, and it would push a
-        // pane that reached the foot up by as much.
-        height: `calc(100dvh - ${headerHeight + BORDER_OVERLAP}px)`,
+        // A pixel short of the frame's foot, `--viewport-gap` above the
+        // window's (T-974). The window's scroll range rounds the page's
+        // height to a whole pixel, so scrolled to its end a page can stop up
+        // to half a pixel short of the foot, and it would push a pane that
+        // reached the foot up by as much.
+        height: `calc(100dvh - ${headerHeight + BORDER_OVERLAP}px - var(--viewport-gap))`,
       }}
     >
       {/* A wait of its own: a page arriving beside it shows the page's. */}

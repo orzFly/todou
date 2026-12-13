@@ -74,10 +74,11 @@ export function SpecComposer({
   return (
     // z-20 like the compare stack's sticky file headers: the page renders
     // the composer after the stack, so it paints over a header scrolling by.
+    // It stands on the window frame's foot, not the window's (T-974).
     <div
       ref={hostRef}
       data-testid="spec-composer"
-      className="sticky bottom-0 z-20 bg-background pt-2 pb-3"
+      className="sticky bottom-(--viewport-gap) z-20 bg-background pt-2 pb-3"
     >
       {/* A reply box on the page's ground is a card (orz's Surfaces, T-883);
           the shadow is its own, as it floats over the stack scrolling by. */}

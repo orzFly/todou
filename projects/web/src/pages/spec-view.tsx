@@ -1365,7 +1365,7 @@ function SpecViewBody({
           <NavListFrame
             style={{
               top: stickyTop + 16,
-              maxHeight: `calc(100vh - ${stickyTop + 32}px)`,
+              maxHeight: `calc(100vh - ${stickyTop + 32}px - var(--viewport-gap))`,
             }}
             className="sticky self-start overflow-y-auto overscroll-contain"
           >
