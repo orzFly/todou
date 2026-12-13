@@ -497,7 +497,7 @@ export function SearchBox({
       navigate({
         to: CARD_ROUTE,
         params: { slug: target.slug, number: String(target.number) },
-        search: cardSearch(target.slug),
+        search: cardSearch(),
         state: returnState,
         ...(target.commentId === undefined
           ? {}

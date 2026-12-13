@@ -57,6 +57,17 @@ const BESIDE_INBOX: Layout = {
   tier: "three",
 };
 
+/**
+ * A card opened from a project's list, alone where the two do not fit side
+ * by side (T-965): the pane still holds the list, out of sight.
+ */
+const ALONE_OVER_LIST: Layout = {
+  sidebar: true,
+  collection: { kind: "list", slug: "p" },
+  card: "alone",
+  tier: "float",
+};
+
 /** The providers the shell puts around `<main>` beside the pane. */
 function inBox(width: number | null, layout: Layout = ALONE) {
   return (page: ReactNode) => (
@@ -110,6 +121,27 @@ describe("the card page in a box", () => {
     expect(view.queryByRole("button", { name: "Details" })).toBeNull();
     // The heading's back control and its mirror in the title bar.
     expect(backLinks()).toHaveLength(2);
+  });
+
+  it("stands alone as on its own, its arrow back to the list (T-965)", async () => {
+    const view = renderIssuePage(
+      1600,
+      {},
+      {
+        wrap: inBox(null, ALONE_OVER_LIST),
+        entry: "/projects/p/issues/7?from=list",
+      },
+    );
+    const aside = await view.findByRole("complementary", { name: "Details" });
+    await waitFor(() => expect(statusSections()).toHaveLength(1));
+    expect(aside.contains(statusSections()[0] as Node)).toBe(true);
+    // The heading's arrow and its mirror's in the title bar, no ✕.
+    expect(backLinks()).toHaveLength(2);
+    for (const link of backLinks()) {
+      expect(link.getAttribute("aria-label")).toBe("Back to Issues");
+      expect(link.getAttribute("href")).toBe("/projects/p");
+      expect(link.querySelector("svg.lucide-x")).toBeNull();
+    }
   });
 
   it("closes with a ✕ instead of a back arrow beside the collection (T-936)", async () => {
@@ -227,6 +259,14 @@ describe("the spec page in a box", () => {
     await view.findByRole("button", { name: /finish review/i });
     expect(view.getByRole("navigation", { name: "Files" })).toBeTruthy();
     expect(backLinks()).toHaveLength(1);
+  });
+
+  it("goes back to its card alone over the collection, as on its own (T-965)", async () => {
+    const view = renderSpecPage(inBox(null, ALONE_OVER_LIST));
+    await view.findByRole("button", { name: /finish review/i });
+    expect(view.getByRole("navigation", { name: "Files" })).toBeTruthy();
+    expect(backLinks()).toHaveLength(1);
+    expect(backLinks()[0]?.querySelector("svg.lucide-x")).toBeNull();
   });
 
   it("closes with a ✕ beside the collection, and keeps the card's ref (T-936)", async () => {

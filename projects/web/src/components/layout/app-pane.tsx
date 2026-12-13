@@ -31,9 +31,9 @@ import { BoardPage } from "@/pages/board.tsx";
 import { ProjectIssueListPage, TrashView } from "@/pages/issue-list.tsx";
 
 /**
- * The shell's pane (T-904, T-936): the sidebar and a collection, beside or
- * under whatever `<main>` shows. Named apart from orz's `Pane`, which draws
- * each of its columns.
+ * The shell's pane (T-904, T-936): the sidebar and a collection, beside
+ * whatever `<main>` shows, or waiting undrawn under a card alone (T-965).
+ * Named apart from orz's `Pane`, which draws each of its columns.
  *
  * It belongs to the shell rather than to a page, so opening a card from the
  * collection, moving from one card to the next and closing the card again
@@ -116,8 +116,8 @@ function collectionKey(collection: Collection): string {
 
 /**
  * The collection's column: as wide as the pane leaves it while it is
- * browsed or a card is over it, a column of its own once a card stands
- * beside it. The board is always as wide as it can be.
+ * browsed, a column of its own once a card stands beside it. The board is
+ * always as wide as it can be.
  */
 function CollectionColumn({
   ready,
@@ -132,6 +132,7 @@ function CollectionColumn({
   const current = useOpenCard();
   const beside = layout.card === "beside";
   usePinnedRow(scroller, beside);
+  useReportUncovered(layout.card === "alone");
   const pane = useMemo<PaneHost>(
     () => ({ scroller, current, replace: beside }),
     [current, beside],
@@ -222,6 +223,21 @@ function usePinnedRow(
     // the card can draw it now (T-962).
     if (closed) reportSettled("collection");
   }, [beside, scroller]);
+}
+
+/**
+ * The collection under a card alone is drawn again where it was left, with
+ * nothing to put back: a transition closing the card can draw it as soon as
+ * it is (T-962, T-965). Mounted afresh, as on a narrow window, the return
+ * view reports instead, once it has put the collection back.
+ */
+function useReportUncovered(covered: boolean) {
+  const wasCovered = useRef(covered);
+  useLayoutEffect(() => {
+    const uncovered = wasCovered.current && !covered;
+    wasCovered.current = covered;
+    if (uncovered) reportSettled("collection");
+  }, [covered]);
 }
 
 function pinRow(

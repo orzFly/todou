@@ -115,7 +115,7 @@ export function MoveIssueDialog({
               slug: result.moved_to.slug,
               number: String(result.moved_to.number),
             },
-            search: cardSearch(result.moved_to.slug),
+            search: cardSearch(),
             replace: true,
             // A replace drops the entry the reader arrived on, origin and
             // all, so the card's way back has to be written again here or a

@@ -15,10 +15,11 @@ import {
  *
  * The collections are the inbox, a project's list and its board. Above
  * `lg` they stand in the shell's pane, beside the sidebar, and a card opened
- * from one of them (its address says so with `from`) is drawn with the
- * collection still on screen: beside it where both fit, over it where they
- * do not. The address alone decides, so a click, a middle-click into a new
- * tab, a reload and Back all draw the same address the same way.
+ * from one of them (its address says so with `from`) is drawn beside the
+ * collection where both fit, and where they do not as a page of its own, the
+ * collection waiting under it for the card to close (T-965). The address
+ * alone decides, so a click, a middle-click into a new tab, a reload and Back
+ * all draw the same address the same way.
  */
 
 export const HOME_ROUTE = "/authed/";
@@ -37,12 +38,12 @@ export type Collection =
   | { kind: "board"; slug: string };
 
 /**
- * How the card is drawn: in the column the collection leaves (`beside`),
- * over the collection (`over`), or as the whole screen on a narrow window
- * (`alone`). `null` where there is no card, or the card was not opened from
- * a collection and is drawn as a page like any other.
+ * How the card is drawn: in the column the collection leaves (`beside`), or
+ * as the whole window under the header (`alone`). `null` where there is no
+ * card, or the card was not opened from a collection and is drawn as a page
+ * like any other.
  */
-export type CardMode = "beside" | "over" | "alone";
+export type CardMode = "beside" | "alone";
 
 /**
  * How much room the window has, from the widths a card needs beside the
@@ -126,9 +127,10 @@ function layoutIn(
     const collection = collectionOf(from, slug);
     if (collection === null) return { ...NOTHING, tier };
     // The board is as wide as the window lets it be, and stays that way
-    // under a card.
+    // under a card. The pane keeps holding the collection under a card
+    // alone, so it comes back as it was left.
     if (from === "board" || tier === "float") {
-      return { sidebar: true, collection, card: "over", tier };
+      return { sidebar: true, collection, card: "alone", tier };
     }
     return { sidebar: tier === "three", collection, card: "beside", tier };
   }
@@ -245,10 +247,7 @@ export function transitionTypes(
   if (card === "beside") {
     return [`card-${opening ? "open" : "close"}-${tier}`];
   }
-  // Over the collection, the page the card stands on fades in and out by
-  // itself, as orz's dialogs do.
-  if (card === "over") return false;
-  // On a narrow window the card slides over the collection from the right.
+  // A card alone slides in from the right over the collection, and back out.
   return [opening ? "card-slide-in" : "card-slide-out"];
 }
 
@@ -312,8 +311,8 @@ export function useLayout(): Layout {
 }
 
 /**
- * The collection the card on screen was opened from, at any width: on a
- * window too narrow for the pane it is where the card's way back goes.
+ * The collection the card on screen was opened from, at any width: where the
+ * card stands alone it is where the card's way back goes.
  */
 export function useCardCollection(): Collection | null {
   const key = useRouterState({

@@ -157,7 +157,7 @@ function returnRows(
 /**
  * How the rows link to their cards (T-936): every row says the list is where
  * its card was opened from, and in the shell's pane the row of the card open
- * beside or over it is current.
+ * beside it or in its place is current.
  */
 type RowPlace = {
   replace: boolean;

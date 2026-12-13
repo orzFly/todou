@@ -5,12 +5,7 @@ import { Link, useRouter } from "@tanstack/react-router";
 import { formatRef } from "@todou/shared";
 import { ArrowLeftIcon, XIcon } from "lucide-react";
 import { Slot } from "radix-ui";
-import {
-  type ComponentProps,
-  type MouseEvent,
-  type ReactNode,
-  useCallback,
-} from "react";
+import type { ComponentProps, MouseEvent, ReactNode } from "react";
 import type { IssueSearch } from "@/api/issues.ts";
 import { useRefPlacement } from "@/api/prefs.ts";
 import { useRefPrefix } from "@/api/references.ts";
@@ -146,9 +141,9 @@ export function IssueReturnLink({
   /** The project to fall back to, which is the card's own. */
   slug: string;
   /**
-   * The collection the card's address says it was opened from, on a window
-   * too narrow to show it (T-936): back is to there, as the ✕ goes there on
-   * a wider one.
+   * The collection the card's address says it was opened from, where the
+   * card stands alone in its place (T-936, T-965): back is to there, as the
+   * ✕ goes there beside it.
    */
   collection?: Collection | null;
 }) {
@@ -516,49 +511,8 @@ function opensBackward(router: ReturnType<typeof useRouter>): boolean {
 }
 
 /**
- * What a plain click on the ✕ does, for a card over its collection closed
- * without it: by Escape, or on the scrim around it (T-936). No collection,
- * nothing to do.
- */
-export function useCollectionClose(collection: Collection | null): () => void {
-  const router = useRouter();
-  const search = useCollectionSearch(collection);
-  return useCallback(() => {
-    if (collection === null) return;
-    if (opensBackward(router)) {
-      router.history.back();
-      return;
-    }
-    switch (collection.kind) {
-      case "inbox":
-        void router.navigate({
-          to: "/",
-          search: search as InboxSearch,
-          replace: true,
-        });
-        return;
-      case "list":
-        void router.navigate({
-          to: "/projects/$slug",
-          params: { slug: collection.slug },
-          search: search as IssueSearch,
-          replace: true,
-        });
-        return;
-      case "board":
-        void router.navigate({
-          to: "/projects/$slug/board",
-          params: { slug: collection.slug },
-          replace: true,
-        });
-        return;
-    }
-  }, [router, collection, search]);
-}
-
-/**
- * The ✕ of a card beside or over the collection it was opened from
- * (T-936), at the end of its title row and of the title's mirror.
+ * The ✕ of a card beside the collection it was opened from (T-936), at the
+ * end of its title row and of the title's mirror.
  */
 export function CollectionCloseLink({
   collection,

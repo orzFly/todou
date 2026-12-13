@@ -6,7 +6,7 @@ export type OpenCard = { slug: string; number: number };
 /**
  * What the shell's pane hands the collection it holds (T-936). A collection
  * given one scrolls in the pane's column rather than with the window, and
- * marks the card open beside or over it.
+ * marks the card open beside it or in its place.
  */
 export type PaneHost = {
   /** The column the collection scrolls in. */

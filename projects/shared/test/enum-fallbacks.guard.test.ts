@@ -162,8 +162,6 @@ const DECLARED: Readonly<Record<string, string>> = {
     "Closed client producer: a Collection is built only in lib/layout.ts — layoutIn and collectionAt from the router's own route ids, collectionOf from a `from` that parseCardFrom has already narrowed to its three literals; the address never supplies `kind` directly.",
   "projects/web/src/components/shared/return-link.tsx :: switch collection.kind #2":
     "Closed client producer: a Collection is built only in lib/layout.ts — layoutIn and collectionAt from the router's own route ids, collectionOf from a `from` that parseCardFrom has already narrowed to its three literals; the address never supplies `kind` directly.",
-  "projects/web/src/components/shared/return-link.tsx :: switch collection.kind #3":
-    "Closed client producer: a Collection is built only in lib/layout.ts — layoutIn and collectionAt from the router's own route ids, collectionOf from a `from` that parseCardFrom has already narrowed to its three literals; the address never supplies `kind` directly.",
   "projects/web/src/components/shared/return-link.tsx :: switch view.target.kind #1":
     "Parsed history state: readReturnEntry calls parseReturnView; returnTargetSchema validates the destination discriminatedUnion before view.target.kind reaches CollectionLink.",
   "projects/web/src/components/shared/role-permissions-table.tsx :: read ROLE_RANK[highest] #1":
@@ -182,8 +180,6 @@ const DECLARED: Readonly<Record<string, string>> = {
     "Closed client grouping state: AssigneeSide is locally assigned added/removed from recognized assigned/unassigned events; side and end.last index local sets/arrays.",
   "projects/web/src/components/timeline/spec-version-card.tsx :: read CHANGE_MARK[row.change] #1":
     "Closed display rows: specVersionStatsQuery calls computeVersionStats, which constructs added/modified/removed/renamed literals from payload paths and snapshot comparisons. Before stats arrive, SpecVersionCardBody constructs added/modified/removed fallback rows from safeParsed SpecPushedPayload; neither path copies a wire change discriminator.",
-  "projects/web/src/lib/card-from.ts :: switch current.from #1":
-    "Parsed router search: CardPlace.from is parseCardFrom's result — one of three local literals or undefined, each a case — read off the card route's own match; a hand-typed value parses to undefined.",
   "projects/web/src/lib/collection-view.ts :: switch collection.kind #1":
     "Closed client producer: a Collection is built only in lib/layout.ts — layoutIn and collectionAt from the router's own route ids, collectionOf from a `from` that parseCardFrom has already narrowed to its three literals; the address never supplies `kind` directly.",
   "projects/web/src/lib/harness.ts :: read HARNESS_META[agent as HarnessId] #1":

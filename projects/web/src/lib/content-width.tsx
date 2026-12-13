@@ -19,8 +19,8 @@ import type { Layout } from "@/lib/layout.ts";
 export const ContentWidthContext = createContext<number | null>(null);
 
 /**
- * Where the shell has put the page (T-936): beside the sidebar, beside or
- * over a collection, or on its own. Outside the shell, on its own.
+ * Where the shell has put the page (T-936): beside the sidebar, beside a
+ * collection or in its place, or on its own. Outside the shell, on its own.
  */
 export const LayoutContext = createContext<Layout>({
   sidebar: false,

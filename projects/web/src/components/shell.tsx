@@ -8,11 +8,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@orz/ui/components/dropdown-menu";
-import {
-  ModalPage,
-  ModalPageBehind,
-  ModalPageContent,
-} from "@orz/ui/components/modal-page";
 import { Pane } from "@orz/ui/components/pane";
 import {
   DelayedSkeleton,
@@ -42,12 +37,10 @@ import {
   Fragment,
   type ReactNode,
   Suspense,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
-import { createPortal } from "react-dom";
 import {
   api,
   authModeQuery,
@@ -69,10 +62,7 @@ import {
 } from "@/components/settings-categories.ts";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
 import { ReturnViewProvider } from "@/components/shared/return-context.tsx";
-import {
-  NavBackControl,
-  useCollectionClose,
-} from "@/components/shared/return-link.tsx";
+import { NavBackControl } from "@/components/shared/return-link.tsx";
 import { UnsavedChangesGuard } from "@/components/shared/unsaved-guard.tsx";
 import { displayNameOf, UserChip } from "@/components/shared/user-chip.tsx";
 import { SpecReviewSessionProvider } from "@/components/spec/spec-review-session-provider.tsx";
@@ -80,7 +70,6 @@ import { MD_UP, SM_UP } from "@/lib/breakpoints.ts";
 import { CollectionMemoryProvider } from "@/lib/collection-view.ts";
 import { ContentWidthProvider, LayoutContext } from "@/lib/content-width.tsx";
 import { type Layout, useCardCollection, useLayout } from "@/lib/layout.ts";
-import { CARD_MIN_W } from "@/lib/layout-width.ts";
 import { useScrollRestoration } from "@/lib/scroll-restoration.ts";
 import { ShellHeaderContext } from "@/lib/shell-header.ts";
 import { useProjectRefs } from "@/lib/use-project-refs.ts";
@@ -132,7 +121,10 @@ export function AppShell({
   const paned = layout.sidebar || layout.collection !== null;
   // The collection is all there is: `<main>` holds nothing and takes no room.
   const browsing = layout.collection !== null && layout.card === null;
-  const over = layout.card === "over";
+  // The card is the whole window under the header, and the pane, still
+  // holding the collection it was opened from, is not drawn.
+  const alone = layout.card === "alone";
+  const paneShown = paned && !alone;
   // This route takes `<main>` as a flex child of a viewport-tall root, so the
   // space under the header is what flex leaves rather than a constant that can
   // disagree with it; the version footer stays unrendered for the same reason.
@@ -145,13 +137,6 @@ export function AppShell({
     select: (matches) => matches.some((m) => m.staticData.chromeless),
   });
   const [main, setMain] = useState<HTMLElement | null>(null);
-  // What `<main>` is rendered into, and what moves between the places a
-  // card can stand (`CardSlot`).
-  const [host] = useState(() => {
-    const element = document.createElement("div");
-    element.style.display = "contents";
-    return element;
-  });
 
   // Which back control this route asks the nav for, from the deepest match
   // that names one (T-461). A primitive, so `select` can compare it and the
@@ -249,7 +234,11 @@ export function AppShell({
                 ref={viewportRef}
                 className={cn(
                   "bg-background",
-                  fillsViewport ? "flex h-dvh flex-col" : "min-h-dvh",
+                  fillsViewport
+                    ? "flex h-dvh flex-col"
+                    : alone
+                      ? "flex min-h-dvh flex-col"
+                      : "min-h-dvh",
                 )}
               >
                 <UnsavedChangesGuard />
@@ -397,94 +386,68 @@ export function AppShell({
             (`issue-detail.tsx`, T-324).
 
             Beside the pane the page is centred in the column the pane
-            leaves, as wide as a page is anywhere (T-904, T-962). Over the
-            pane it is a page of its own,
-            orz's `ModalPage`, and the pane waits under it. The wrappers are
-            boxes of their own only beside the pane, and `<main>` is one
-            element that moves between the column and the page over the pane:
-            crossing a tier lays the page out again without mounting it
-            again. */}
+            leaves, as wide as a page is anywhere (T-904, T-962). A card alone
+            is laid out as a card on its own, the pane still mounted but not
+            drawn, so it comes back as it was left (T-965). `<main>` is the
+            same element in the same place either way: crossing a tier lays
+            the page out again without mounting it again. */}
                 <CollectionMemoryProvider>
-                  <CardOverCollection layout={layout}>
-                    <ModalPageBehind
+                  <div
+                    className={cn(
+                      !paneShown
+                        ? "contents"
+                        : browsing
+                          ? "grid grid-cols-[minmax(0,1fr)]"
+                          : "grid grid-cols-[auto_minmax(0,1fr)]",
+                    )}
+                  >
+                    {/* Outside `<main>`'s boundary, so a page arriving beside it
+                  waits on its own skeleton and leaves the collection
+                  standing. */}
+                    {paned ? (
+                      <AppPane
+                        ready={me !== undefined}
+                        layout={layout}
+                        className={alone ? "hidden" : undefined}
+                      />
+                    ) : null}
+                    {/* As tall as the pane at least, so the footer stays at the
+                  window's foot under a short page. Alone, the opaque page that
+                  slides in over the collection, down to the frame's foot by
+                  the root's flex: a height worked out from the header's
+                  fractional one can round a pixel past the foot, and scroll a
+                  short card. */}
+                    <div
+                      // The card's group in a view transition (T-936), as
+                      // `<main>` is where there is no pane.
+                      data-vt={
+                        layout.card === "beside" || alone ? "card" : undefined
+                      }
                       className={cn(
-                        !paned
-                          ? "contents"
-                          : browsing || over
-                            ? "grid grid-cols-[minmax(0,1fr)]"
-                            : "grid grid-cols-[auto_minmax(0,1fr)]",
-                      )}
-                    >
-                      {/* Outside `<main>`'s boundary, so a page arriving beside it
-                    waits on its own skeleton and leaves the collection
-                    standing. */}
-                      {paned ? (
-                        <AppPane ready={me !== undefined} layout={layout} />
-                      ) : null}
-                      {/* As tall as the pane at least, so the footer stays at
-                    the window's foot under a short page. */}
-                      <div
-                        // The card's group in a view transition (T-936), as
-                        // `<main>` is where there is no pane.
-                        data-vt={
-                          paned && !browsing && !over ? "card" : undefined
-                        }
-                        className={cn(
-                          !paned
+                        alone
+                          ? "flex-1 bg-background"
+                          : !paned
                             ? "contents"
-                            : browsing || over
+                            : browsing
                               ? "hidden"
                               : "flex min-w-0 flex-col",
-                        )}
-                      >
-                        <CardSlot host={host} active={!over} />
-                        {/* At the foot of the sidebar where there is one. */}
-                        {!fillsViewport && !layout.sidebar && <VersionFooter />}
-                      </div>
-                    </ModalPageBehind>
-                    <ModalPageContent
-                      // The card's own ✕ closes it, at the end of its title
-                      // row and of the title's mirror, as beside the
-                      // collection.
-                      showCloseButton={false}
-                      // The width the card has beside the collection, so
-                      // crossing 1472 leaves it as wide as it was.
-                      style={{ maxWidth: CARD_MIN_W }}
-                      // The ground a pinned title bar paints up behind the
-                      // header (`STICKY_CAP`) stops at the page's top edge:
-                      // above it, at rest, is the scrim. A clip, not a
-                      // scroller, so the bar still pins against the window.
-                      className="overflow-clip"
-                      // The tier changed under a card that stays on screen:
-                      // the reader is in it, not back at the row. Still over
-                      // the collection, the page is closing only for
-                      // StrictMode to open it again, which notes the opener
-                      // afresh from where the focus is.
-                      onCloseAutoFocus={
-                        layout.card === null || layout.card === "over"
-                          ? undefined
-                          : (event) => event.preventDefault()
-                      }
+                      )}
                     >
-                      <CardSlot host={host} active={over} still />
-                    </ModalPageContent>
-                    {createPortal(
-                      // A filling page is one surface from the header to the
-                      // frame's sides and foot (T-914): the board's lanes are
-                      // sunk to the page's ground, so they need a surface to
-                      // cut through, and its scrollbar runs along the frame's
-                      // foot.
+                      {/* A filling page is one surface from the header to the
+                    frame's sides and foot (T-914): the board's lanes are sunk
+                    to the page's ground, so they need a surface to cut through,
+                    and its scrollbar runs along the frame's foot. */}
                       <main
                         ref={setMain}
-                        data-vt={paned ? undefined : "card"}
+                        // One element per name in a transition: the layer
+                        // around it holds the name wherever there is one.
+                        data-vt={!paned && !alone ? "card" : undefined}
                         className={cn(
                           fillsViewport
                             ? "flex min-h-0 flex-1 flex-col bg-card text-card-foreground [--background:var(--card)]"
-                            : paned &&
-                                layout.collection !== null &&
-                                layout.card !== "beside"
+                            : browsing
                               ? "flex-1 px-4 pt-6 pb-6"
-                              : paned
+                              : paneShown
                                 ? "mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-6"
                                 : "mx-auto max-w-6xl px-4 pt-6 pb-6",
                         )}
@@ -492,7 +455,7 @@ export function AppShell({
                         <LayoutContext.Provider value={layout}>
                           <ContentWidthProvider
                             target={main}
-                            enabled={paned && !browsing}
+                            enabled={paneShown && !browsing}
                           >
                             {/* One wait for the whole page (T-877): the route's
                           skeleton gives way to the page's own and that to its
@@ -508,10 +471,13 @@ export function AppShell({
                             </DelayedSkeletonProvider>
                           </ContentWidthProvider>
                         </LayoutContext.Provider>
-                      </main>,
-                      host,
-                    )}
-                  </CardOverCollection>
+                      </main>
+                      {/* At the foot of the sidebar where one is drawn. */}
+                      {!fillsViewport && (!layout.sidebar || alone) && (
+                        <VersionFooter />
+                      )}
+                    </div>
+                  </div>
                 </CollectionMemoryProvider>
               </Pane>
             )}
@@ -529,85 +495,6 @@ const NO_PANE: Layout = {
   card: null,
   tier: "narrow",
 };
-
-/**
- * A card over the collection it was opened from (T-936), where the two do
- * not fit side by side: a page of its own over the pane, which waits under
- * it dimmed and out of reach. Escape and the scrim close it as its ✕ does.
- */
-function CardOverCollection({
-  layout,
-  children,
-}: {
-  layout: Layout;
-  children: ReactNode;
-}) {
-  const over = layout.card === "over";
-  const close = useCollectionClose(over ? layout.collection : null);
-  return (
-    <ModalPage
-      open={over}
-      onOpenChange={(open) => {
-        if (!open) close();
-      }}
-    >
-      {children}
-    </ModalPage>
-  );
-}
-
-/**
- * One of the places the card stands: the column beside the collection, the
- * page over it, or the window's own. Only one is `active`, and it holds the
- * element `<main>` is rendered into, so moving there lays the card out
- * again without mounting it again (T-936).
- */
-function CardSlot({
-  host,
-  active,
-  still = false,
-}: {
-  host: HTMLElement;
-  active: boolean;
-  /**
-   * Keep a picture of the card as it leaves: the page over the collection
-   * fades out after the card is gone from it, to the collection or to the
-   * column beside it.
-   */
-  still?: boolean;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const slot = ref.current;
-    if (!active || slot === null) return;
-    slot.replaceChildren(host);
-    // Run as React commits the change that takes the card away, before the
-    // card's own content goes.
-    return () => {
-      if (still && host.parentElement === slot) slot.append(stillOf(host));
-    };
-  }, [active, host, still]);
-  return <div ref={ref} className="contents" />;
-}
-
-/**
- * A copy of the card to fade out, as inert as a picture: nothing in it
- * loads or plays, and none of its ids is found instead of the real one.
- */
-function stillOf(host: HTMLElement): HTMLElement {
-  const still = host.cloneNode(true) as HTMLElement;
-  for (const element of still.querySelectorAll(
-    "iframe, video, audio, source, object, embed",
-  )) {
-    for (const attribute of ["src", "srcdoc", "data", "autoplay"]) {
-      element.removeAttribute(attribute);
-    }
-  }
-  for (const element of still.querySelectorAll("[id]")) {
-    element.removeAttribute("id");
-  }
-  return still;
-}
 
 /**
  * The breadcrumb's project step. Not a `Link`: on the List page it points at

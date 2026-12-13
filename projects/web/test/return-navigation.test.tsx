@@ -1185,8 +1185,9 @@ describe("where the back control stands (T-461)", () => {
 
   /**
    * Open a card on its own at `width`, and answer with every way out. Not
-   * from the list: a row there opens its card beside or over the list, which
-   * closes with a ✕ rather than going back (T-936).
+   * from the list: a row there opens its card beside the list, which closes
+   * with a ✕ rather than going back (T-936), or alone in its place, whose
+   * arrow goes back to the list (T-965).
    */
   async function waysBackAt(width: number): Promise<HTMLElement[]> {
     setWidth(width);
@@ -1201,32 +1202,46 @@ describe("where the back control stands (T-461)", () => {
     return screen.getAllByRole("link", { name: /^Back to / });
   }
 
-  it.each([
-    ["beside the list", 1800],
-    ["over the list", 1439],
-  ])(
-    "closes a card opened from the list with a ✕ %s, and draws no arrow (T-936)",
-    async (_where, width) => {
-      setWidth(width);
-      await startAt("/projects/demo");
-      mount();
-      openWithTheMouse(await screen.findByRole("link", { name: DIG.title }));
-      const heading = await screen.findByRole("heading", {
-        level: 1,
-        name: new RegExp(DIG.title),
-      });
-      const block = screen.getByTestId("issue-title-block");
-      const [close, ...others] = within(block).getAllByRole("link", {
-        name: /^Back to /,
-      });
-      expect(others).toHaveLength(0);
-      expect(close?.getAttribute("aria-label")).toBe("Back to Issues");
-      expect(close?.getAttribute("href")).toBe("/projects/demo");
-      expect(close?.querySelector("svg.lucide-x")).not.toBeNull();
-      expect(close?.contains(heading)).toBe(false);
-      expect(block.querySelector("svg.lucide-arrow-left")).toBeNull();
-    },
-  );
+  it("closes a card opened from the list with a ✕ beside the list, and draws no arrow (T-936)", async () => {
+    setWidth(1800);
+    await startAt("/projects/demo");
+    mount();
+    openWithTheMouse(await screen.findByRole("link", { name: DIG.title }));
+    const heading = await screen.findByRole("heading", {
+      level: 1,
+      name: new RegExp(DIG.title),
+    });
+    const block = screen.getByTestId("issue-title-block");
+    const [close, ...others] = within(block).getAllByRole("link", {
+      name: /^Back to /,
+    });
+    expect(others).toHaveLength(0);
+    expect(close?.getAttribute("aria-label")).toBe("Back to Issues");
+    expect(close?.getAttribute("href")).toBe("/projects/demo");
+    expect(close?.querySelector("svg.lucide-x")).not.toBeNull();
+    expect(close?.contains(heading)).toBe(false);
+    expect(block.querySelector("svg.lucide-arrow-left")).toBeNull();
+  });
+
+  it("goes back to the list by an arrow from a card alone in its place, and draws no ✕ (T-965)", async () => {
+    setWidth(1439);
+    await startAt("/projects/demo");
+    mount();
+    openWithTheMouse(await screen.findByRole("link", { name: DIG.title }));
+    await screen.findByRole("heading", {
+      level: 1,
+      name: new RegExp(DIG.title),
+    });
+    const block = screen.getByTestId("issue-title-block");
+    const [back, ...others] = within(block).getAllByRole("link", {
+      name: /^Back to /,
+    });
+    expect(others).toHaveLength(0);
+    expect(back?.getAttribute("aria-label")).toBe("Back to Issues");
+    expect(back?.getAttribute("href")).toBe("/projects/demo");
+    expect(back?.querySelector("svg.lucide-arrow-left")).not.toBeNull();
+    expect(block.querySelector("svg.lucide-x")).toBeNull();
+  });
 
   it.each([
     ["a phone hands it to the header's nav", 390, "header"],

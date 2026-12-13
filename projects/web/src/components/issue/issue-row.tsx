@@ -143,8 +143,8 @@ export function IssueRow({
    */
   select?: { checked: boolean; onToggle: (extend: boolean) => void };
   /**
-   * This card is the one open beside or over the collection the row is in
-   * (T-904, T-936).
+   * This card is the one open beside the collection the row is in, or in
+   * its place (T-904, T-936).
    */
   current?: boolean;
   /**

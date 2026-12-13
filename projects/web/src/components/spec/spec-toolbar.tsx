@@ -187,7 +187,7 @@ export function SpecToolbar({
   /** The CSS `top` that pins the bar under the shell's header. */
   top: string;
   back: ReactNode;
-  /** The ✕ of a spec beside or over its card's collection (T-936). */
+  /** The ✕ of a spec beside its card's collection (T-936). */
   close?: ReactElement;
   identity: ReactNode;
   /** The current version's; null beside an older one. */

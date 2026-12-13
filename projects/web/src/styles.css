@@ -641,7 +641,9 @@ diffs-container > [slot^="annotation-"] {
    over it, a card arriving across the right side, a card's picture running
    down past the foot and over the screen's top corners, the sidebar leaving
    across the left. A group of its own, drawn over theirs and under the
-   header's, keeps it where it stands on the page. */
+   header's, keeps it where it stands on the page. The card's group rises
+   over the collection's as a card alone slides (T-965), so the frame and the
+   header stand a step above that. */
 [data-slot="pane"][data-purpose="viewport"]::before {
   view-transition-name: todou-frame;
 }
@@ -652,7 +654,7 @@ diffs-container > [slot^="annotation-"] {
   transition: none;
 }
 ::view-transition-group(todou-header) {
-  z-index: 2;
+  z-index: 3;
   animation: none;
 }
 ::view-transition-old(todou-header) {
@@ -664,7 +666,7 @@ diffs-container > [slot^="annotation-"] {
 /* Like the header, the frame is in its new place at once: where the header
    changes height, the two move together. */
 ::view-transition-group(todou-frame) {
-  z-index: 1;
+  z-index: 2;
   animation: none;
 }
 ::view-transition-old(todou-frame) {
@@ -718,6 +720,34 @@ html:active-view-transition-type(
   overflow: visible;
 }
 
+/* A card alone slides in over the collection, and back out, at every width
+   (T-965). The collection waits under it as it was: its old picture stays
+   while the card covers it, where every other move drops it at once, and
+   closing, the collection's groups come in only with the new screen, after
+   the card's, so the card's is raised over them. While it moves, the card's
+   page wears an overlay's shadow, which goes with the picture once it has
+   landed. Not for the motion alone: a fade covers the collection too. */
+html:active-view-transition-type(card-slide-in)::view-transition-old(
+    todou-collection
+  ) {
+  display: block;
+  animation: none;
+}
+html:active-view-transition-type(
+    card-slide-in,
+    card-slide-out
+  )::view-transition-group(todou-card) {
+  z-index: 1;
+}
+html:active-view-transition-type(card-slide-in)::view-transition-new(
+    todou-card
+  ),
+html:active-view-transition-type(card-slide-out)::view-transition-old(
+    todou-card
+  ) {
+  box-shadow: var(--shadow-overlay);
+}
+
 @media (prefers-reduced-motion: no-preference) {
   /* The card fades in once the collection is on its way, and fades out as
      it starts back. */
@@ -758,8 +788,9 @@ html:active-view-transition-type(
     animation: row-arrive-from-left 200ms var(--ease-out, ease-out) both;
   }
 
-  /* On a narrow window: the card slides in from the right edge over what
-     was there, and back out over it. */
+  /* A card alone slides in from the right edge, slowing as it lands, and
+     back out, quicker and gathering speed as it leaves. On a narrow window
+     what it leaves is in the card's own group, under its old picture. */
   html:active-view-transition-type(card-slide-in)::view-transition-new(
       todou-card
     ) {
@@ -769,7 +800,7 @@ html:active-view-transition-type(
       todou-card
     ) {
     z-index: 1;
-    animation: card-slide-out 150ms var(--ease-out, ease-out) both;
+    animation: card-slide-out 150ms var(--ease-in, ease-in) both;
   }
 }
 

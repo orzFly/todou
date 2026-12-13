@@ -490,7 +490,7 @@ function NewIssueForm({
       navigate({
         to: CARD_ROUTE,
         params: { slug, number: String(issue.number) },
-        search: cardSearch(slug),
+        search: cardSearch(),
         // The work this navigation leaves behind is committed: the issue
         // exists, its attachments are uploaded, and `createdRef` reuses it.
         // The guard cannot know that — its predicates read the title and the

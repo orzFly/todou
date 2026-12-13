@@ -34,13 +34,10 @@ import {
 export const CARD_ROUTE = "/projects/$slug/issues/$number";
 export const SPEC_ROUTE = "/projects/$slug/issues/$number/spec";
 
-const ENTRY_SEP = "\n";
-
 type RouterStateLike = {
   matches: readonly {
     fullPath: string;
     search: unknown;
-    params: unknown;
   }[];
 };
 
@@ -53,20 +50,11 @@ function placeKey(state: RouterStateLike): string {
   ) {
     return "";
   }
-  const from = parseCardFrom((deepest.search as { from?: unknown }).from);
-  const slug = (deepest.params as { slug?: string }).slug;
-  return from === undefined || slug === undefined
-    ? ""
-    : `${from}${ENTRY_SEP}${slug}`;
+  return parseCardFrom((deepest.search as { from?: unknown }).from) ?? "";
 }
 
 function placeOf(key: string): CardPlace {
-  if (key === "") return { from: undefined, slug: undefined };
-  const at = key.indexOf(ENTRY_SEP);
-  return {
-    from: parseCardFrom(key.slice(0, at)),
-    slug: key.slice(at + ENTRY_SEP.length),
-  };
+  return { from: parseCardFrom(key) };
 }
 
 /**
@@ -96,22 +84,18 @@ function withFrom(
 }
 
 /**
- * For `navigate()`, which cannot take a component: the search a card in
- * `targetSlug` opens with, `{}` when it keeps no `from`.
+ * For `navigate()`, which cannot take a component: the search another card
+ * opens with, `{}` when it keeps no `from`.
  */
-export function useCardSearch(): (targetSlug: string) => { from?: CardFrom } {
+export function useCardSearch(): () => { from?: CardFrom } {
   // Read when it is asked, which is mostly at a click or after a write, and
   // without a router to ask (a dialog drawn on its own) it keeps nothing.
   const router = useRouter({ warn: false });
-  return useCallback(
-    (targetSlug: string) => {
-      if (router === null || router === undefined) return {};
-      const place = placeOf(placeKey(router.state));
-      const from = keptFrom(place, targetSlug);
-      return from === undefined ? {} : { from };
-    },
-    [router],
-  );
+  return useCallback(() => {
+    if (router === null || router === undefined) return {};
+    const from = keptFrom(placeOf(placeKey(router.state)));
+    return from === undefined ? {} : { from };
+  }, [router]);
 }
 
 type TargetProps = {
@@ -137,9 +121,9 @@ type SpecLinkProps = Omit<
 > &
   TargetProps;
 
-function useTargetFrom(slug: string, from: CardFrom | undefined) {
+function useTargetFrom(from: CardFrom | undefined) {
   const place = useCardPlace();
-  return from ?? keptFrom(place, slug);
+  return from ?? keptFrom(place);
 }
 
 /**
@@ -194,7 +178,7 @@ export function CardLink({
   search,
   ...link
 }: CardLinkProps) {
-  const kept = useTargetFrom(slug, from);
+  const kept = useTargetFrom(from);
   const params = { slug, number: String(number) };
   const address = useAddress(CARD_ROUTE, params, search, link.hash);
   return (
@@ -216,7 +200,7 @@ export function SpecLink({
   search,
   ...link
 }: SpecLinkProps) {
-  const kept = useTargetFrom(slug, from);
+  const kept = useTargetFrom(from);
   const params = { slug, number: String(number) };
   const address = useAddress(SPEC_ROUTE, params, search, link.hash);
   return (

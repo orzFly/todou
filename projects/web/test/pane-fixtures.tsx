@@ -17,22 +17,26 @@ import type {
   Project,
   Status,
 } from "@todou/shared";
+import { useContext } from "react";
 import { vi } from "vitest";
 import { issueSearchSchema } from "../src/api/issues.ts";
 import { CardLink } from "../src/components/shared/card-link.tsx";
 import { useReturnLinkState } from "../src/components/shared/return-context.tsx";
 import { CollectionCloseLink } from "../src/components/shared/return-link.tsx";
 import { AppShell } from "../src/components/shell.tsx";
-import { useLayoutContext } from "../src/lib/content-width.tsx";
+import {
+  ContentWidthContext,
+  useLayoutContext,
+} from "../src/lib/content-width.tsx";
 import { parseViewerSearch } from "../src/lib/viewer-history.ts";
 import { IssueListPage as ListRoute } from "../src/pages/issue-list.tsx";
 import { testQueryClient } from "./render.tsx";
 
 /**
- * A project's list in the shell's pane, and a card beside or over it
- * (T-936): the app's own route ids under a pathless `authed` layer, the real
- * list route, and a card that is only its close control and a link to the
- * next card, which is all the layout reads of it.
+ * A project's list in the shell's pane, and a card beside it or alone
+ * (T-936, T-965): the app's own route ids under a pathless `authed` layer,
+ * the real list route, and a card that is only its close control and a link
+ * to the next card, which is all the layout reads of it.
  */
 
 export const me: Me = {
@@ -134,14 +138,20 @@ const serve = (async (input: RequestInfo | URL): Promise<Response> => {
   return new Response("{}", { status: 404 });
 }) as typeof fetch;
 
-/** The card: what closes it, and where it leads next. */
+/**
+ * The card: what closes it beside the collection, where it leads next, and
+ * the width of the box it is laid out in, `null` where it asks the window.
+ */
 function CardShim() {
-  const { collection } = useLayoutContext();
+  const { collection, card } = useLayoutContext();
   const state = useReturnLinkState();
+  const box = useContext(ContentWidthContext);
   return (
-    <div data-testid="card">
+    <div data-testid="card" data-content-width={String(box)}>
       a card
-      {collection !== null && <CollectionCloseLink collection={collection} />}
+      {card === "beside" && collection !== null && (
+        <CollectionCloseLink collection={collection} />
+      )}
       <CardLink slug="alpha" number={3} state={state}>
         the next card
       </CardLink>

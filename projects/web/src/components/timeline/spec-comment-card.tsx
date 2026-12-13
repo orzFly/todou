@@ -104,7 +104,7 @@ export function SpecCommentAnchorCard({
               onOpen={() =>
                 void router.navigate({
                   ...doc,
-                  search: { ...doc.search, ...cardSearch(slug) },
+                  search: { ...doc.search, ...cardSearch() },
                   state: returnState,
                 })
               }

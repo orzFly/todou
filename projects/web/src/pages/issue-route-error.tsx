@@ -141,7 +141,7 @@ function FollowMove({ error }: { error: MovedError }) {
         slug: error.movedTo.slug,
         number: String(error.movedTo.number),
       },
-      search: cardSearch(error.movedTo.slug),
+      search: cardSearch(),
       replace: true,
       ...(isQuestionLandingHash(hash) ? { hashScrollIntoView: false } : {}),
       // The entry this replaces is the one the reader followed a link onto,
@@ -243,10 +243,11 @@ function FollowMoveToSpec({ error }: { error: MovedError }) {
         number: String(error.movedTo.number),
       },
       // The rest of the spec's address names a version and a file, which
-      // move with the card; the collection may not (T-936).
+      // move with the card; `from` is decided where every link to a card
+      // decides it (T-936).
       search: (prev) => ({
         ...prev,
-        from: cardSearch(error.movedTo.slug).from,
+        from: cardSearch().from,
       }),
       replace: true,
       // As in `FollowMove`: the replaced entry takes its origin with it, so

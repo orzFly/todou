@@ -809,9 +809,8 @@ export const router = createRouter({
 holdCommits(router);
 
 /**
- * A card opening beside or in place of the collection it was opened from,
- * and closing back to it, animate (T-936); nothing else does. Over the
- * collection, the page the card stands on fades by itself.
+ * A card opening beside or over the collection it was opened from, and
+ * closing back to it, animate (T-936, T-965); nothing else does.
  *
  * Only where the browser takes view transition types. Without them the
  * router would still start a view transition for every navigation, with the

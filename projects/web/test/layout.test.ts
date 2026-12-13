@@ -141,8 +141,9 @@ function cardShape(from: string | undefined, width: number): Shape {
   if (width < 1024) return { ...nothing, card: "alone" };
   const collection: Collection =
     from === "inbox" ? { kind: "inbox" } : { kind: from, slug: "alpha" };
+  // The pane keeps the collection under a card alone (T-965).
   if (from === "board" || width < 1472) {
-    return { sidebar: true, collection, card: "over" };
+    return { sidebar: true, collection, card: "alone" };
   }
   return { sidebar: width >= 1712, collection, card: "beside" };
 }
@@ -164,12 +165,43 @@ describe("a card and its spec", () => {
     }
   }
 
-  it("is over the board at every width the pane is drawn", () => {
+  it("stands alone over the board at every width", () => {
     for (const width of WIDTHS) {
-      expect(at(CARD, "board", width).card).toBe(
-        width < 1024 ? "alone" : "over",
-      );
+      expect(at(CARD, "board", width).card).toBe("alone");
     }
+  });
+
+  it("is never over the collection, wherever the pane is drawn (T-965)", () => {
+    for (const routeId of [CARD, SPEC]) {
+      for (const from of FROMS) {
+        for (const width of WIDTHS) {
+          expect(["beside", "alone", null]).toContain(
+            at(routeId, from, width).card,
+          );
+        }
+      }
+    }
+  });
+
+  it("keeps the collection in the pane under a card alone, not on a narrow window", () => {
+    expect(at(CARD, "list", 1471)).toEqual({
+      sidebar: true,
+      collection: { kind: "list", slug: "alpha" },
+      card: "alone",
+      tier: "float",
+    });
+    expect(at(CARD, "board", 1920)).toEqual({
+      sidebar: true,
+      collection: { kind: "board", slug: "alpha" },
+      card: "alone",
+      tier: "three",
+    });
+    expect(at(CARD, "list", 900)).toEqual({
+      sidebar: false,
+      collection: null,
+      card: "alone",
+      tier: "narrow",
+    });
   });
 
   it("puts the inbox and a list in three columns from 1712, two from 1472", () => {
@@ -187,7 +219,7 @@ describe("a card and its spec", () => {
     });
     expect(at(CARD, "list", 1471)).toMatchObject({
       sidebar: true,
-      card: "over",
+      card: "alone",
     });
   });
 });
@@ -203,18 +235,18 @@ describe("transitionTypes (T-936)", () => {
     search: from === undefined ? {} : { from },
   });
   const TIERS: Tier[] = ["three", "two", "float", "narrow"];
-  // Over the collection the page the card stands on fades by itself, and no
-  // view transition plays.
+  // Where the card does not fit beside the collection it slides in alone
+  // (T-965).
   const OPEN: Record<Tier, string[] | false> = {
     three: ["card-open-three"],
     two: ["card-open-two"],
-    float: false,
+    float: ["card-slide-in"],
     narrow: ["card-slide-in"],
   };
   const CLOSE: Record<Tier, string[] | false> = {
     three: ["card-close-three"],
     two: ["card-close-two"],
-    float: false,
+    float: ["card-slide-out"],
     narrow: ["card-slide-out"],
   };
 
@@ -236,22 +268,25 @@ describe("transitionTypes (T-936)", () => {
       }
     });
 
-    it(`plays nothing over the board but slides on a narrow window, ${tier}`, () => {
-      const card = place(CARD, "alpha", "board");
-      const narrow = tier === "narrow";
-      expect(transitionTypes(place(BOARD), card, tier)).toEqual(
-        narrow ? ["card-slide-in"] : false,
-      );
-      expect(transitionTypes(card, place(BOARD), tier)).toEqual(
-        narrow ? ["card-slide-out"] : false,
-      );
+    it(`slides a card in over the board and back out, ${tier}`, () => {
+      for (const routeId of [CARD, SPEC]) {
+        const card = place(routeId, "alpha", "board");
+        expect(transitionTypes(place(BOARD), card, tier)).toEqual([
+          "card-slide-in",
+        ]);
+        expect(transitionTypes(card, place(BOARD), tier)).toEqual([
+          "card-slide-out",
+        ]);
+      }
     });
 
     it(`plays nothing for any other move, ${tier}`, () => {
       const none: [ReturnType<typeof place>, ReturnType<typeof place>][] = [
-        // From one card to the next.
+        // From one card to the next, in another project too (T-965).
         [place(CARD, "alpha", "list"), place(CARD, "alpha", "list")],
         [place(CARD, "alpha", "inbox"), place(SPEC, "alpha", "inbox")],
+        [place(CARD, "alpha", "list"), place(CARD, "beta", "list")],
+        [place(CARD, "alpha", "board"), place(CARD, "beta", "board")],
         // A card on its own.
         [place(LIST), place(CARD)],
         [place(CARD), place(LIST)],

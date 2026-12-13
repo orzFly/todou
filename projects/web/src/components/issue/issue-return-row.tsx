@@ -62,7 +62,7 @@ export function IssueReturnRow({
    */
   controls?: ReactNode;
   /**
-   * The ✕ of a card beside or over its collection, at the row's far end
+   * The ✕ of a card beside its collection, at the row's far end
    * (T-936). The heading carries no back control then, so neither does its
    * mirror.
    */

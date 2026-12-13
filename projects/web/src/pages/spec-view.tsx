@@ -7,7 +7,6 @@ import {
   CardTitle,
 } from "@orz/ui/components/card";
 import { EmptyState } from "@orz/ui/components/empty-state";
-import { ModalPageTitle } from "@orz/ui/components/modal-page";
 import { NavListFrame } from "@orz/ui/components/nav-list";
 import {
   holdRevealed,
@@ -411,13 +410,10 @@ function SpecViewBody({
   // Below `sm` the header's nav carries the way back and this toolbar carries
   // none; from there the arrow travels with the identity, and past 1440px it
   // hangs in the gutter the centred column leaves (T-461).
-  // Beside or over the collection the card was opened from it carries none:
-  // the spec closes with a ✕ at the bar's end instead (T-936).
+  // Beside the collection the card was opened from it carries none: the
+  // spec closes with a ✕ at the bar's end instead (T-936).
   const layout = useLayoutContext();
-  const withCollection =
-    layout.card === "beside" || layout.card === "over"
-      ? layout.collection
-      : null;
+  const withCollection = layout.card === "beside" ? layout.collection : null;
   const toolbarCarriesBack = useMediaQuery(SM_UP) && withCollection === null;
   const backFloats = useMediaQuery(XL_UP);
   // Where the file rail joins the layout, and the Files sheet goes. Both this
@@ -557,7 +553,7 @@ function SpecViewBody({
             baseline: null,
             view,
           }),
-          ...cardSearch(slug),
+          ...cardSearch(),
         },
         state: returnState,
       });
@@ -569,7 +565,7 @@ function SpecViewBody({
     void navigate({
       to: SPEC_ROUTE,
       params,
-      search: { ...baselineSearch(next), ...cardSearch(slug) },
+      search: { ...baselineSearch(next), ...cardSearch() },
       state: returnState,
     });
   };
@@ -766,7 +762,7 @@ function SpecViewBody({
     void navigate({
       to: SPEC_ROUTE,
       params,
-      search: { ...fileSearch(nextPath), ...cardSearch(slug) },
+      search: { ...fileSearch(nextPath), ...cardSearch() },
       state: returnState,
     });
   };
@@ -1175,18 +1171,15 @@ function SpecViewBody({
      own minimum, and at 360px what it shrinks past is the ref, which would
      otherwise spill across the row rather than be cut. */
   const identity = (
-    // What the page is called over the collection (T-936).
-    <ModalPageTitle asChild>
-      <CompactIssueIdentity
-        slug={slug}
-        number={issueNumber}
-        title={issue.data && issueTitleText(issue.data)}
-        untitled={issue.data?.title === ""}
-        slot="title"
-        className="truncate"
-        omitRef={mergedBack}
-      />
-    </ModalPageTitle>
+    <CompactIssueIdentity
+      slug={slug}
+      number={issueNumber}
+      title={issue.data && issueTitleText(issue.data)}
+      untitled={issue.data?.title === ""}
+      slot="title"
+      className="truncate"
+      omitRef={mergedBack}
+    />
   );
   // The status is the current version's. Beside an older one it would read
   // as that version's own, so there is none, and the toast below says the
@@ -1272,7 +1265,7 @@ function SpecViewBody({
     void navigate({
       to: SPEC_ROUTE,
       params,
-      search: { ...viewSearch(next), ...cardSearch(slug) },
+      search: { ...viewSearch(next), ...cardSearch() },
       state: returnState,
     });
   };

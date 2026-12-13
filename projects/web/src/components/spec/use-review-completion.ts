@@ -142,7 +142,7 @@ export function useReviewCompletion(slug: string, issueNumber: number) {
             await router.navigate({
               to: CARD_ROUTE,
               params: { slug, number: String(issueNumber) },
-              search: cardSearch(slug),
+              search: cardSearch(),
               hash: eventAnchor(result.event_id),
               hashScrollIntoView: false,
               state,

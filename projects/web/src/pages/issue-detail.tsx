@@ -3,7 +3,6 @@ import { AvatarGroup } from "@orz/ui/components/avatar";
 import { Button } from "@orz/ui/components/button";
 import { Card, CardContent, CardHeader } from "@orz/ui/components/card";
 import { Input } from "@orz/ui/components/input";
-import { ModalPageTitle } from "@orz/ui/components/modal-page";
 import { Pane } from "@orz/ui/components/pane";
 import { Separator } from "@orz/ui/components/separator";
 import { DelayedSkeleton, Skeleton } from "@orz/ui/components/skeleton";
@@ -207,16 +206,13 @@ function IssueDetail() {
   const openQuestions = useOpenQuestionsOnScreen();
   // Which of the three homes the back control takes (T-461). The header's nav
   // keeps it below `sm`; from there it travels with the heading, inside the
-  // column until the viewport leaves a gutter to hang it in. Beside or over
-  // the collection it was opened from it takes none: the card closes with a
-  // ✕ at the title row's end instead (T-936).
+  // column until the viewport leaves a gutter to hang it in. Beside the
+  // collection it was opened from it takes none: the card closes with a ✕
+  // at the title row's end instead (T-936).
   const layout = useLayoutContext();
-  const withCollection =
-    layout.card === "beside" || layout.card === "over"
-      ? layout.collection
-      : null;
+  const withCollection = layout.card === "beside" ? layout.collection : null;
   const headingCarriesBack = useMediaQuery(SM_UP) && withCollection === null;
-  // On a window too narrow to show it, the collection is where back goes.
+  // Alone in the collection's place, the collection is where back goes.
   const cardCollection = useCardCollection();
   const backTo = layout.card === "alone" ? cardCollection : null;
   const backFloats = useMediaQuery(XL_UP);
@@ -759,26 +755,23 @@ export function TitleBlock({
           unbroken token stretches the box past the viewport and the whole page
           scrolls sideways. `anywhere` is the variant that also folds the
           soft-wrap opportunities into the min-content width. */}
-      {/* What the page is called over the collection (T-936). */}
-      <ModalPageTitle asChild>
-        <h1 className="text-xl font-semibold wrap-anywhere">
-          {refLeads ? (
-            <>
-              <span className="font-mono font-normal text-muted-foreground">
-                {formatRef(refPrefix, issue.number)}
-              </span>{" "}
-              {heading}
-            </>
-          ) : (
-            <>
-              {heading}{" "}
-              <span className="font-mono font-normal text-muted-foreground">
-                {formatRef(refPrefix, issue.number)}
-              </span>
-            </>
-          )}
-        </h1>
-      </ModalPageTitle>
+      <h1 className="text-xl font-semibold wrap-anywhere">
+        {refLeads ? (
+          <>
+            <span className="font-mono font-normal text-muted-foreground">
+              {formatRef(refPrefix, issue.number)}
+            </span>{" "}
+            {heading}
+          </>
+        ) : (
+          <>
+            {heading}{" "}
+            <span className="font-mono font-normal text-muted-foreground">
+              {formatRef(refPrefix, issue.number)}
+            </span>
+          </>
+        )}
+      </h1>
       {!readOnly && (
         <Button
           size="icon-sm"

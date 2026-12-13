@@ -25,9 +25,9 @@ import { parseSpecSearch } from "../src/lib/spec-search.ts";
 import { parseViewerSearch } from "../src/lib/viewer-history.ts";
 import { AppContent, testQueryClient } from "./render.tsx";
 
-function SearchProbe({ slug }: { slug: string }) {
+function SearchProbe() {
   const cardSearch = useCardSearch();
-  return <output data-slug={slug}>{JSON.stringify(cardSearch(slug))}</output>;
+  return <output>{JSON.stringify(cardSearch())}</output>;
 }
 
 function Links() {
@@ -51,8 +51,7 @@ function Links() {
       <SpecLink slug="beta" number={3}>
         other spec
       </SpecLink>
-      <SearchProbe slug="alpha" />
-      <SearchProbe slug="beta" />
+      <SearchProbe />
     </>
   );
 }
@@ -123,11 +122,12 @@ async function landing(
   return router.state.location.href;
 }
 
-const probe = (slug: string) =>
-  document.querySelector(`output[data-slug="${slug}"]`)?.textContent;
+const probe = () => document.querySelector("output")?.textContent;
 
 describe("CardLink and SpecLink (T-936, T-963)", () => {
-  it("keep a list's from for its own project's cards and drop it elsewhere", async () => {
+  // The collection follows the card to its project (T-965): another
+  // project's card opens beside that project's list.
+  it("keep a list's from for every project's cards", async () => {
     const entry = "/projects/alpha/issues/1?from=list";
     renderAt(entry);
     expect(await href("same project")).toBe("/projects/alpha/issues/2");
@@ -137,13 +137,12 @@ describe("CardLink and SpecLink (T-936, T-963)", () => {
     );
     expect(await href("same spec")).toBe("/projects/alpha/issues/2/spec?v=3");
     expect(await href("other spec")).toBe("/projects/beta/issues/3/spec");
-    expect(probe("alpha")).toBe('{"from":"list"}');
-    expect(probe("beta")).toBe("{}");
+    expect(probe()).toBe('{"from":"list"}');
     expect(await landing(entry, "same project")).toBe(
       "/projects/alpha/issues/2?from=list",
     );
     expect(await landing(entry, "other project")).toBe(
-      "/projects/beta/issues/3",
+      "/projects/beta/issues/3?from=list",
     );
     expect(await landing(entry, "with a hash")).toBe(
       "/projects/alpha/issues/4?from=list#comment-9",
@@ -152,7 +151,17 @@ describe("CardLink and SpecLink (T-936, T-963)", () => {
       "/projects/alpha/issues/2/spec?v=3&from=list",
     );
     expect(await landing(entry, "other spec")).toBe(
-      "/projects/beta/issues/3/spec",
+      "/projects/beta/issues/3/spec?from=list",
+    );
+  });
+
+  it("keep a board's from for every project's cards", async () => {
+    const entry = "/projects/alpha/issues/1?from=board";
+    renderAt(entry);
+    expect(await href("other project")).toBe("/projects/beta/issues/3");
+    expect(probe()).toBe('{"from":"board"}');
+    expect(await landing(entry, "other project")).toBe(
+      "/projects/beta/issues/3?from=board",
     );
   });
 
@@ -171,7 +180,7 @@ describe("CardLink and SpecLink (T-936, T-963)", () => {
     expect(await href("same project")).toBe("/projects/alpha/issues/2");
     expect(await href("other project")).toBe("/projects/beta/issues/3");
     expect(await href("other spec")).toBe("/projects/beta/issues/3/spec");
-    expect(probe("beta")).toBe('{"from":"inbox"}');
+    expect(probe()).toBe('{"from":"inbox"}');
     expect(await landing(entry, "same project")).toBe(
       "/projects/alpha/issues/2?from=inbox",
     );
@@ -187,7 +196,7 @@ describe("CardLink and SpecLink (T-936, T-963)", () => {
     const entry = "/projects/alpha/issues/1?from=nonsense";
     renderAt(entry);
     expect(await href("same project")).toBe("/projects/alpha/issues/2");
-    expect(probe("alpha")).toBe("{}");
+    expect(probe()).toBe("{}");
     expect(await landing(entry, "same project")).toBe(
       "/projects/alpha/issues/2",
     );

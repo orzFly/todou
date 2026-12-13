@@ -148,9 +148,12 @@ export function renderIssuePage(
   card: PageCard = {},
   {
     wrap = (page) => page,
+    entry = "/projects/p/issues/7",
   }: {
     /** Providers around the page, as the shell puts them around `<main>`. */
     wrap?: (page: ReactNode) => ReactNode;
+    /** The card's address, which may name the collection it was opened from. */
+    entry?: string;
   } = {},
 ) {
   happyDom.happyDOM.setViewport({ width });
@@ -179,7 +182,7 @@ export function renderIssuePage(
     routeTree: rootRoute.addChildren([
       authedRoute.addChildren([projectRoute.addChildren([issuesRoute])]),
     ]),
-    history: createMemoryHistory({ initialEntries: ["/projects/p/issues/7"] }),
+    history: createMemoryHistory({ initialEntries: [entry] }),
   });
   return render(
     <QueryClientProvider client={client}>

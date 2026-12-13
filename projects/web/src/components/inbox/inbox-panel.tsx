@@ -286,7 +286,7 @@ function useHeldRow(
  *
  * On its own it is the home page on a narrow window, scrolled with the
  * window. In the shell's pane (`pane`) it scrolls in its own column, and
- * marks the row of the card open beside or over it (T-904, T-936).
+ * marks the row of the card open beside it or in its place (T-904, T-936).
  */
 export function InboxPanel({
   pane,

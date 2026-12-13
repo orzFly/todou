@@ -1,8 +1,8 @@
 /**
  * The collection a card was opened from (T-936), carried on the address of
  * the card and of its spec as `?from=`. It decides how the card is laid out:
- * beside the collection, over it, or alone. Nothing else reads it, and the
- * address names the same card with or without it.
+ * beside the collection or on a page of its own. Nothing else reads it, and
+ * the address names the same card with or without it.
  */
 export type CardFrom = "inbox" | "list" | "board";
 
@@ -21,29 +21,15 @@ export function parseCardFrom(value: unknown): CardFrom | undefined {
   return CARD_FROMS.find((each) => each === value);
 }
 
-/** Where the reader stands: the `from` and project of the card on screen. */
-export type CardPlace = {
-  from: CardFrom | undefined;
-  slug: string | undefined;
-};
+/** Where the reader stands: the `from` of the card on screen. */
+export type CardPlace = { from: CardFrom | undefined };
 
 /**
- * The `from` a link to a card in `targetSlug` keeps from the card on screen.
- * The inbox spans every project, so it goes along wherever the link goes; a
- * project's list or board only holds that project's cards, and a card from
- * another project was never in it.
+ * The `from` a link to another card keeps from the card on screen: all of
+ * it, whichever project that card is in (T-965). `list` and `board` name the
+ * list and the board of the card's own project, so the collection follows the
+ * card there rather than the card leaving the collection.
  */
-export function keptFrom(
-  current: CardPlace,
-  targetSlug: string,
-): CardFrom | undefined {
-  switch (current.from) {
-    case "inbox":
-      return "inbox";
-    case "list":
-    case "board":
-      return current.slug === targetSlug ? current.from : undefined;
-    case undefined:
-      return undefined;
-  }
+export function keptFrom(current: CardPlace): CardFrom | undefined {
+  return current.from;
 }

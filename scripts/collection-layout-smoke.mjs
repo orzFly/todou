@@ -2,7 +2,7 @@
 /**
  * Manual real-Chromium smoke for the shell's collections (T-936): the inbox,
  * a project's list and its board in the pane beside the sidebar, and a card
- * or its spec opened from one beside it, over it or in its place.
+ * or its spec opened from one beside it or alone in its place (T-965).
  * Usage: node scripts/collection-layout-smoke.mjs [--self-test] [--keep] [--help]
  * Requires the devshell's Node 24+, installed dependencies, flock and
  * CHROMIUM (default /usr/bin/chromium), as browser-layout-smoke.mjs does.
@@ -35,9 +35,10 @@ frame, T-974; a phone's 390 is the window's):
                 is and opens that link in a new one. A plain click goes to
                 the link with \`from\` added and opens the card beside the
                 collection, the sidebar there at 1800 and gone at 1600; a
-                card of the board, linked the same way, opens over it. The
-                row's link opened in a tab of its own is the card alone: no
-                collection, no sidebar. The address the click went to,
+                card of the board, linked the same way, opens alone over it,
+                the pane still mounted and not drawn. The row's link opened
+                in a tab of its own is the card on its own: no collection,
+                no sidebar. The address the click went to,
                 opened in a tab of its own and reloaded, is drawn as the
                 click drew it. The ✕ steps back in the tab it was opened in
                 (the history no longer, Forward opens the card again) and
@@ -47,19 +48,44 @@ frame, T-974; a phone's 390 is the window's):
                 no link anywhere on them carries from=inbox, list or board.
   narrow        At 390 the card slides in over the inbox, and its ← goes
                 back to the inbox, sliding out.
-  float         At 1152 from the inbox and the list, and at 1600 from the
-                board, the card opens on a page over the collection, as wide
-                as the card or the window less 64px, centred, 24px under the
-                header, with the collection held inert under it. A click on
-                the scrim closes it, and so does Escape, though not while the
-                focus is in the comment box; closed, the focus is back on
-                the row.
+  page          At 1024, 1152, 1440 and 1471 from the inbox and the list,
+                and at 1472, 1600 and 1800 from the board, the card opens
+                alone, and is the card on its own: opened by a click, and
+                opened directly at the address with from, its <main>, title
+                and arrow back stand within a pixel of where they do at the
+                address without it. No part of a page over the collection is
+                left, nothing wears a focus ring, and the pane is mounted but
+                not drawn. Pictures at 1440 and 1800, from and without, are
+                kept beside the report.
+  close         A card alone closes back to its collection by its arrow and
+                by Back: the list and the inbox at 1152, scrolled 300px down,
+                and the board at 1600, scrolled 200px across, are the same
+                element and scrolled where they were. Escape leaves the card
+                where it is.
+  slide         At 900 and 1440 from the list and at 1800 from the board, a
+                card alone slides in over the collection and back out: its
+                group stacked over the collection's and the sidebar's and
+                under the frame's, the collection and the sidebar left
+                standing under it as it comes in, and its page wearing a
+                shadow while it moves. Landed, that page is the layout's
+                width, reaches the frame's foot and is opaque. Frames at 0,
+                100 and 200ms of each move are kept beside the report. Asked
+                for less motion, the card fades in and out, and nothing
+                moves.
+  cross-project At 1600, a link in the description of a card beside alpha's
+                list to a card of beacon's keeps from: beacon's card opens
+                beside beacon's list, no transition plays, and its ✕ goes to
+                beacon's list. Back is the first card beside alpha's list,
+                scrolled where it was. At 1440 beacon's card opens alone, its
+                arrow to beacon's list. Pictures at 1600 before, after and
+                after Back are kept beside the report.
   resize        A card open beside the list, the window dragged through
-                1800, 1712, 1711, 1600, 1472, 1471, 1152, 900 and back: the
-                card and the list stay the same elements, the list scrolled
-                where it was, until the pane goes below 1024. The card is
-                1056px at 1712, 1472 and 1471, 1295px at 1711, and over the
-                list as wide as the card or the window less 64px.
+                1800, 1712, 1711, 1600, 1472, 1471, 1152, 1472, 1471, 900 and
+                back to 1800: the card and the list stay the same elements
+                until the pane goes below 1024, and the list, drawn again at
+                1472, is scrolled where it was. The card is 1056px at 1712
+                and 1472, 1295px at 1711, and alone at 1471 and 1152, its
+                <main> 1152px. No transition plays.
   pinned-row    At 1800 and 1600 the row a card opens from, and the row of
                 the card closing, stand within a pixel of where they were.
   motion        At 1880 and 1600, opening a card from the list slides the
@@ -69,15 +95,15 @@ frame, T-974; a phone's 390 is the window's):
                 card fades out. Frames at 0, 100 and 200ms of each are kept
                 beside the report. Asked for less motion, no animation in the
                 transition moves anything.
-  window-scroll Beside the list, over it and alone: a #comment- address stops
-                under the pinned title, and a reply lands the page at its
-                end.
+  window-scroll Beside the list, alone over it and on a narrow window: a
+                #comment- address stops under the pinned title, and a reply
+                lands the page at its end.
   paste-ref     A card's address with ?from=inbox, put in a comment, is drawn
                 as a reference to the card.
   spec-review   From a card beside the inbox, its spec opens beside it too,
                 with its ✕ and no back arrow, and a Comment review submitted
                 there reaches the server.
-  pinned        A card and then its spec beside the inbox and over it,
+  pinned        A card and then its spec beside the inbox and alone over it,
                 scrolled 300px: from the window's top down to the layer
                 pinned in <main>, every point is that layer.
   still         A card beside the inbox scrolled from its top, by a pixel,
@@ -132,7 +158,10 @@ one at index 0 rather than a history one entry long.
                                 narrower than it is.
   fault-list-remounted          resize: the list is replaced by a new
                                 element before the card opens.
-  fault-scrim-lets-through      float: the scrim lets a click through.
+  fault-page-narrower           page: a card alone is drawn 1056px wide,
+                                as the page over the collection was.
+  fault-page-see-through        slide: the page a card alone slides in on
+                                is see-through.
   fault-href-from-same-address  same-address: every link to a card or its
                                 spec is given \`from\`.
   fault-href-from-clean-hrefs   clean-hrefs: the same fault.
@@ -256,6 +285,16 @@ async function seed(stack) {
       cards.push({ slug, number: issue.number, n });
     }
   }
+  // A card of alpha's whose description names one of beacon's, written once
+  // beacon is there to name (T-965). Not a labelled one: the card it names
+  // leaves the reader's inbox, where inbox-row counts those.
+  const crossCard = cards.find((card) => card.slug === "alpha" && card.n === 3);
+  const crossTarget = cards.find(
+    (card) => card.slug === "beacon" && card.n === 3,
+  );
+  await call("PATCH", `/projects/alpha/issues/${crossCard.number}`, {
+    body: `The other half is BEA-${crossTarget.number}. ${"A paragraph of the card's description. ".repeat(10)}`,
+  });
   // The reader's frontier in each project starts at their first look at the
   // inbox: what came before it is history rather than news.
   await call("GET", "/me/inbox");
@@ -339,6 +378,11 @@ async function seed(stack) {
     specCard,
     deepCard: { slug: "alpha", number: cards[0].number, comments },
     questionCard: { slug: "alpha", number: cards[1].number },
+    crossCard: {
+      slug: "alpha",
+      number: crossCard.number,
+      target: { slug: "beacon", number: crossTarget.number },
+    },
     timeline: (slug, number) =>
       call("GET", `/projects/${slug}/issues/${number}/timeline?limit=100`),
   };
@@ -562,16 +606,26 @@ const RECORD_TRANSITIONS = `(() => {
       );
       groups[name] = { width: style.width, zIndex: style.zIndex };
     }
+    const pseudo = (selector) =>
+      getComputedStyle(document.documentElement, selector);
     const read = {
       groups,
-      collection: getComputedStyle(
-        document.documentElement,
-        "::view-transition-new(todou-collection)",
-      ).transform,
+      collection: pseudo("::view-transition-new(todou-collection)").transform,
+      // What a card alone slides over, and the shadow it slides with (T-965).
+      stays: {
+        collection: pseudo("::view-transition-old(todou-collection)").display,
+        sidebar: pseudo("::view-transition-old(todou-sidebar)").display,
+      },
+      shadow: {
+        new: pseudo("::view-transition-new(todou-card)").boxShadow,
+        old: pseudo("::view-transition-old(todou-card)").boxShadow,
+      },
       animations: animations.map((animation) => ({
         pseudo: animation.effect.pseudoElement,
         name: animation.animationName,
         delay: animation.effect.getTiming().delay,
+        duration: animation.effect.getTiming().duration,
+        easing: animation.effect.getKeyframes()[0]?.easing ?? null,
         properties: [
           ...new Set(
             animation.effect
@@ -704,10 +758,10 @@ async function collectionReady(page, where = "[data-pane-collection]") {
   throw new Error("the collection never settled");
 }
 
-const cardReady = (page) =>
+const cardReady = (page, what = "the card page") =>
   until(
     page,
-    "the card page",
+    what,
     () =>
       /\/issues\/\d+$/.test(location.pathname) &&
       document.querySelector('main [data-testid="issue-title-block"]') !== null,
@@ -791,13 +845,16 @@ function visibleRow(scope, skip) {
     );
     if (!link) continue;
     const r = link.getBoundingClientRect();
+    const x = r.left + Math.min(r.width / 2, 40);
+    // Across too: a board scrolled sideways leaves a lane's cards half out.
+    if (r.left < box.left || x > box.right) continue;
     if (r.top > top + 60 && r.bottom < bottom - 60) {
       if (found++ < skip) continue;
       return {
         id: row.dataset.returnId,
         href: link.getAttribute("href"),
         top: row.getBoundingClientRect().top,
-        x: r.left + Math.min(r.width / 2, 40),
+        x,
         y: r.top + r.height / 2,
       };
     }
@@ -806,45 +863,53 @@ function visibleRow(scope, skip) {
 }
 
 /**
- * What the screen is: the sidebar, the collection, whether the card is on
- * the page over it (orz's ModalPage), and the width of the box the card is
- * laid out in, the column beside the collection or the page over it. The
- * boxes `<main>` moves between are none of their own.
+ * What the screen is: the sidebar and the collection as drawn, the pane's
+ * display, whether the card is alone (T-965: the pane mounted and not drawn,
+ * nothing beside `<main>`), and the width of the box the card is laid out
+ * in: the column beside the collection, or `<main>` itself where it is alone.
+ * The boxes `<main>` stands in elsewhere are none of their own.
  */
 function shape() {
   const main = document.querySelector("main");
+  const pane = document.querySelector("[data-pane]");
   const collection = document.querySelector("[data-pane-collection]");
+  const drawn = (element) =>
+    element !== null && element.getBoundingClientRect().width > 0;
+  const paneDisplay = pane ? getComputedStyle(pane).display : null;
   let box = main?.parentElement ?? null;
   while (box && getComputedStyle(box).display === "contents") {
     box = box.parentElement;
   }
+  const page = paneDisplay === "none" && !drawn(collection);
+  const measured = page ? main : box;
   return {
     path: location.pathname + location.search,
-    sidebar:
-      document.querySelector('[data-pane] nav[aria-label="Home"]') !== null,
+    sidebar: drawn(
+      document.querySelector('[data-pane] nav[aria-label="Home"]'),
+    ),
     collection: collection?.dataset.paneCollection ?? null,
     collectionWidth: collection
       ? Math.round(collection.getBoundingClientRect().width)
       : null,
-    over: main?.closest('[data-slot="modal-page-content"]') != null,
+    pane: paneDisplay,
+    page,
     card:
-      main && box && main.getBoundingClientRect().width > 0
-        ? Math.round(box.getBoundingClientRect().width)
+      main && measured && main.getBoundingClientRect().width > 0
+        ? Math.round(measured.getBoundingClientRect().width)
         : 0,
     root: Math.round(document.documentElement.getBoundingClientRect().width),
   };
 }
 
-/** How wide the page over the collection is at a layout width. */
-const overWidth = (width) => Math.min(CARD, width - 64);
-
 const sameShape = (a, b) =>
   a.sidebar === b.sidebar &&
   a.collection === b.collection &&
-  a.over === b.over &&
+  a.page === b.page &&
   Math.abs(a.card - b.card) <= TOLERANCE;
 
 const CLOSE = 'main a[aria-label^="Back to"]:has(svg.lucide-x)';
+/** A card's arrow back, the one a card alone and a card on its own wear. */
+const BACK = 'main a[aria-label^="Back to"]:not(:has(svg.lucide-x))';
 
 /** The ✕ steps back: Back to the collection, and a second Back leaves. */
 const PUSH_ON_CLOSE = `(() => {
@@ -911,12 +976,11 @@ const HREF_FROM = `(() => {
   });
 })();`;
 
-/** The scrim lets a click through, to what is held inert under it. */
-const SCRIM_DEAD = `(() => {
+/** A style the page is given as it loads. */
+const injectStyle = (css) => `(() => {
   const add = () => {
     const style = document.createElement("style");
-    style.textContent =
-      '[data-slot="modal-page-scrim"] { pointer-events: none !important; }';
+    style.textContent = ${JSON.stringify(css)};
     document.head.append(style);
   };
   if (document.head) add();
@@ -937,6 +1001,16 @@ const NO_STAND_IN = `(() => {
   if (document.head) add();
   else document.addEventListener("DOMContentLoaded", add);
 })();`;
+
+/** A card alone drawn as wide as the page over the collection was. */
+const PAGE_NARROWER = injectStyle(
+  `[data-pane][class~="hidden"] + [data-vt="card"] > main { max-width: ${CARD}px !important; }`,
+);
+
+/** The page a card alone slides in on, see-through. */
+const PAGE_SEE_THROUGH = injectStyle(
+  '[data-vt="card"] { background: transparent !important; }',
+);
 
 /** `path` with `from=<kind>` added, where a plain click on a link to it goes. */
 const withFrom = (path, kind) => {
@@ -995,7 +1069,7 @@ async function checkSameAddress(context, fixture, { scripts = [] } = {}) {
           failures.push(`${where}:opened-${opened.path}`);
         if (opened.collection !== kind)
           failures.push(`${where}:no-${kind}-beside`);
-        if (opened.over) failures.push(`${where}:over-not-beside`);
+        if (opened.page) failures.push(`${where}:alone-not-beside`);
         if (opened.sidebar !== width >= 1712) {
           failures.push(`${where}:sidebar-${opened.sidebar}`);
         }
@@ -1089,7 +1163,7 @@ async function checkSameAddress(context, fixture, { scripts = [] } = {}) {
       }
     }
   }
-  // The board: a card over it, at every width the pane is drawn.
+  // The board: a card alone over it, at every width the pane is drawn.
   const page = await openPage(context, fixture, 1600, "/projects/alpha/board", {
     scripts,
   });
@@ -1127,11 +1201,9 @@ async function checkSameAddress(context, fixture, { scripts = [] } = {}) {
     if (board.path !== withFrom(card.href, "board"))
       failures.push(`board:opened-${board.path}`);
     if (board.collection !== "board") failures.push("board:no-board-under");
-    if (!board.over) failures.push("board:not-over");
-    if (!board.sidebar) failures.push("board:no-sidebar");
-    if (Math.abs(board.collectionWidth - (1600 - SIDEBAR)) > TOLERANCE) {
-      failures.push(`board:narrowed-to-${board.collectionWidth}`);
-    }
+    if (!board.page) failures.push("board:not-alone");
+    // Still mounted under the card, out of sight.
+    if (board.pane !== "none") failures.push(`board:pane-${board.pane}`);
   } finally {
     await page.close();
   }
@@ -1298,7 +1370,12 @@ async function checkResize(
       page,
       () => document.querySelector("[data-pane-collection]")?.scrollTop ?? null,
     );
-    for (const width of [1800, 1712, 1711, 1600, 1472, 1471, 1152, 900, 1800]) {
+    const started = (await transitionsOf(page)).length;
+    // Out of sight under the card alone and back beside it at 1472, before
+    // the pane goes below 1024.
+    for (const width of [
+      1800, 1712, 1711, 1600, 1472, 1471, 1152, 1472, 1471, 900, 1800,
+    ]) {
       await fitWidth(page, width, fixture.gutter, fixture.frame);
       await sleep(400);
       const at = await evaluate(page, () => {
@@ -1330,24 +1407,25 @@ async function checkResize(
       }
       if (w >= 1472) {
         const room = w - COLUMN - (w >= 1712 ? SIDEBAR : 0);
-        if (step.over) failures.push(`${w}:over-not-beside`);
+        if (step.page) failures.push(`${w}:alone-not-beside`);
         if (step.sidebar !== w >= 1712)
           failures.push(`${w}:sidebar-${step.sidebar}`);
         if (Math.abs(step.card - room) > TOLERANCE)
           failures.push(`${w}:card-${step.card}-not-${room}`);
-      } else if (!step.over) {
-        failures.push(`${w}:beside-not-over`);
-      } else if (Math.abs(step.card - overWidth(w)) > TOLERANCE) {
-        failures.push(`${w}:card-${step.card}-not-${overWidth(w)}`);
+      } else if (!step.page) {
+        failures.push(`${w}:beside-not-alone`);
+      } else if (Math.abs(step.card - Math.min(CONTENT_MAX, w)) > TOLERANCE) {
+        failures.push(`${w}:card-${step.card}-not-${Math.min(CONTENT_MAX, w)}`);
       }
-      // Across 1712 and 1472 the list is the one it was; below 1024 it
-      // leaves the pane and comes back new.
+      // Across 1712 and 1472, and out of sight under the card alone, the
+      // list is the one it was; below 1024 it leaves the pane and comes back
+      // new.
       const before900 =
         steps.indexOf(step) < steps.findIndex((s) => s.width === 900);
       if (before900 && !step.same) failures.push(`${w}:list-remounted`);
-      // While it stays a column, the list does not move at all. Widened to
-      // the pane under the card its rows wrap again, and the browser keeps
-      // the row the reader was at in place; the same row is first in view.
+      // While it stays a column, the list does not move at all, and back
+      // from out of sight it is where it was: the same row first in view.
+      // Not drawn, it has no scroll or rows on screen to read.
       if (before900 && w >= 1472) {
         if (
           step.scrollTop === null ||
@@ -1355,20 +1433,24 @@ async function checkResize(
         ) {
           failures.push(`${w}:list-scrolled-${scrolled}-to-${step.scrollTop}`);
         }
-      }
-      if (before900 && step.firstRow !== steps[0].firstRow) {
-        failures.push(
-          `${w}:first-row-${steps[0].firstRow}-to-${step.firstRow}`,
-        );
+        if (step.firstRow !== steps[0].firstRow) {
+          failures.push(
+            `${w}:first-row-${steps[0].firstRow}-to-${step.firstRow}`,
+          );
+        }
       }
     }
-    // Across 1472 the card keeps its width: the page over the collection is
-    // as wide as the column beside it.
+    // Nothing a resize does is a move a transition plays.
+    const moves = (await transitionsOf(page)).slice(started);
+    if (moves.length > 0)
+      failures.push(`transitions-${moves.map((m) => m.types.join("+"))}`);
+    // Beside the list the card keeps its column's width across 1712 and
+    // 1472; alone, it is as wide as a card on its own.
     for (const [w, card] of [
       [1712, CARD],
       [1711, 1295],
       [1472, CARD],
-      [1471, CARD],
+      [1471, CONTENT_MAX],
     ]) {
       const step = steps.find((s) => s.width === w);
       if (step && Math.abs(step.card - card) > TOLERANCE)
@@ -1381,36 +1463,206 @@ async function checkResize(
 }
 
 /**
- * The page over the collection, orz's ModalPage: where it stands, whether
- * what is behind it is held and out of reach, and which row the focus is on.
+ * A card page as drawn: where `<main>`, its title and its arrow back stand
+ * on the page, the window's scroll added back so a card landed further down
+ * measures the same; what the arrow goes to; whatever is left of a page over
+ * the collection; what wears a focus ring; and the pane's display.
  */
-function floating() {
-  const page = document.querySelector('[data-slot="modal-page-content"]');
-  const behind = document.querySelector('[data-slot="modal-page-behind"]');
-  const box = page?.getBoundingClientRect();
-  const focus = document.activeElement;
+function cardPlace(back) {
+  const at = (element) => {
+    if (!element) return null;
+    const box = element.getBoundingClientRect();
+    return { left: box.left, top: box.top + window.scrollY, width: box.width };
+  };
+  // Not its copy in the title's mirror, which waits up under the header.
+  const arrow = [...document.querySelectorAll(back)].find(
+    (link) =>
+      !link.closest('[data-testid="floating-title-bar"]') &&
+      link.getBoundingClientRect().width > 0,
+  );
+  const pane = document.querySelector("[data-pane]");
+  const ring = document.querySelector(":focus-visible");
   return {
     path: location.pathname + location.search,
-    open: page?.contains(document.querySelector("main")) === true,
-    covered: behind?.dataset.state === "covered" && behind.inert === true,
-    width: box ? Math.round(box.width) : 0,
-    left: box ? Math.round(box.left) : 0,
-    // From the header's foot with the window at its top, wherever the card
-    // has landed it since (its first unread comment).
-    gap: box
-      ? Math.round(
-          box.top +
-            window.scrollY -
-            document.querySelector("header").getBoundingClientRect().bottom,
-        )
+    main: at(document.querySelector("main")),
+    title: at(
+      document.querySelector('main [data-testid="issue-title-block"] h1'),
+    ),
+    back: at(arrow ?? null),
+    backName: arrow?.getAttribute("aria-label") ?? null,
+    backHref: arrow?.getAttribute("href") ?? null,
+    modalPage: document.querySelectorAll('[data-slot^="modal-page"]').length,
+    focusVisible: ring
+      ? `${ring.localName}${ring.id ? `#${ring.id}` : ""}${ring.getAttribute("role") ? `[role=${ring.getAttribute("role")}]` : ""}`
       : null,
-    focusRow:
-      focus?.closest("[data-pane-collection] [data-return-id]")?.dataset
-        .returnId ?? null,
-    focus: focus
-      ? `${focus.localName}${focus.getAttribute("role") ? `[role=${focus.getAttribute("role")}]` : ""}${focus.getAttribute("href") ? `[href=${focus.getAttribute("href")}]` : ""}`
-      : null,
+    pane: pane ? getComputedStyle(pane).display : null,
   };
+}
+
+/** Every key of `places` within a pixel of `own`'s: left, top and width. */
+function placesApart(place, own) {
+  const apart = [];
+  for (const key of ["main", "title", "back"]) {
+    const a = place[key];
+    const b = own[key];
+    if (a === null || b === null) {
+      apart.push(`${key}-${a === null ? "missing" : "missing-on-its-own"}`);
+      continue;
+    }
+    for (const side of ["left", "top", "width"]) {
+      if (Math.abs(a[side] - b[side]) > TOLERANCE) {
+        apart.push(
+          `${key}-${side}-${Math.round(a[side])}-not-${Math.round(b[side])}`,
+        );
+      }
+    }
+  }
+  return apart;
+}
+
+/** A card page, drawn, at rest: once twice in a row it measures the same. */
+async function settledPlace(page) {
+  await cardReady(page);
+  let last = null;
+  for (let i = 0; i < 20; i++) {
+    await sleep(400);
+    const now = await evaluate(page, cardPlace, BACK);
+    if (last !== null && JSON.stringify(now) === JSON.stringify(last)) {
+      return now;
+    }
+    last = now;
+  }
+  return last;
+}
+
+/** A picture of the window, kept beside the report. */
+async function keepShot(page, artifactDir, name) {
+  if (!artifactDir) return null;
+  const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+  const file = resolve(artifactDir, `${name}.png`);
+  writeFileSync(file, Buffer.from(data, "base64"));
+  return file;
+}
+
+/**
+ * `keepShot` of the card where it lands, the end of its timeline, once the
+ * window has stopped moving: no scrolling of the check's own, since a card
+ * whose content is still arriving can put the window back at its landing
+ * after a scroll.
+ */
+async function landedShot(page, artifactDir, name) {
+  const where = () =>
+    `${Math.round(window.scrollY)} ${document.documentElement.scrollHeight}`;
+  let last = null;
+  for (let i = 0; i < 20; i++) {
+    await sleep(300);
+    const now = await evaluate(page, where);
+    if (now === last) break;
+    last = now;
+  }
+  return keepShot(page, artifactDir, name);
+}
+
+/**
+ * Design test 1 (T-965): where a card does not fit beside the collection
+ * (the inbox and the list from 1024 to 1471, the board at every width), it
+ * opens alone, and is the card on its own: opened by a click and opened
+ * directly at the address with `from`, `<main>`, the title and the arrow
+ * back stand where they do at the address without it. No page over the
+ * collection is left, nothing wears a focus ring, and the pane is mounted
+ * but not drawn.
+ */
+async function checkPage(context, fixture, { scripts = [], artifactDir } = {}) {
+  const failures = [];
+  const measured = {};
+  const configs = [];
+  for (const width of [1024, 1152, 1440, 1471]) {
+    configs.push([width, "inbox", "/", "[data-pane-collection]"]);
+    configs.push([width, "list", "/projects/alpha", "[data-pane-collection]"]);
+  }
+  for (const width of [1472, 1600, 1800]) {
+    configs.push([
+      width,
+      "board",
+      "/projects/alpha/board",
+      '[data-pane-collection="board"]',
+    ]);
+  }
+  for (const [width, kind, path, scope] of configs) {
+    const where = `${width}:${kind}`;
+    const shots = artifactDir && [1440, 1800].includes(width);
+    let href;
+    const page = await openPage(context, fixture, width, path, { scripts });
+    try {
+      await collectionReady(page, scope);
+      const row = await evaluate(page, visibleRow, scope, 1);
+      if (!row) return { failures: [`${where}:no-row`], coverage: true };
+      href = row.href;
+      await click(page, row);
+      const opened = await settledPlace(page);
+      measured[`${where}:clicked`] = opened;
+      if (shots) {
+        measured[`${where}:clicked:file`] = await landedShot(
+          page,
+          artifactDir,
+          `page-${width}-${kind}-from`,
+        );
+      }
+      if (opened.path !== withFrom(href, kind))
+        failures.push(`${where}:opened-${opened.path}`);
+      judgeAlone(where, "clicked", opened);
+    } finally {
+      await page.close();
+    }
+    const direct = await openPage(
+      context,
+      fixture,
+      width,
+      withFrom(href, kind),
+      { scripts },
+    );
+    let typed;
+    try {
+      typed = await settledPlace(direct);
+      measured[`${where}:direct`] = typed;
+      judgeAlone(where, "direct", typed);
+    } finally {
+      await direct.close();
+    }
+    const own = await openPage(context, fixture, width, href, { scripts });
+    try {
+      const alone = await settledPlace(own);
+      measured[`${where}:own`] = alone;
+      if (shots) {
+        measured[`${where}:own:file`] = await landedShot(
+          own,
+          artifactDir,
+          `page-${width}-${kind}-own`,
+        );
+      }
+      for (const [step, place] of [
+        ["clicked", measured[`${where}:clicked`]],
+        ["direct", typed],
+      ]) {
+        for (const apart of placesApart(place, alone)) {
+          failures.push(`${where}:${step}:${apart}`);
+        }
+      }
+    } finally {
+      await own.close();
+    }
+  }
+  return { failures, measured };
+
+  function judgeAlone(where, step, place) {
+    if (place.modalPage > 0)
+      failures.push(`${where}:${step}:modal-page-${place.modalPage}`);
+    if (place.focusVisible !== null)
+      failures.push(`${where}:${step}:focus-ring-on-${place.focusVisible}`);
+    if (place.pane !== "none")
+      failures.push(`${where}:${step}:pane-${place.pane}`);
+    if (place.back === null) failures.push(`${where}:${step}:no-arrow`);
+  }
 }
 
 async function pressEscape(page) {
@@ -1425,112 +1677,506 @@ async function pressEscape(page) {
 }
 
 /**
- * Design test 2 (T-936): at 1152 from the inbox and the list, and at 1600
- * from the board, the card opens on a page over the collection, which is
- * held under it and out of reach. A click on the scrim and Escape each
- * close it, the focus back on the row it was opened from; Escape in the
- * comment box leaves the box rather than closing the page.
+ * Run in the page: how far `scope`'s collection is scrolled, down its
+ * column or, for the board, across its lanes, after scrolling it to `to`
+ * when that is given; and whether it is the element marked earlier.
  */
-async function checkFloat(context, fixture, { scripts = [] } = {}) {
+function collectionScroll(scope, axis, to, mark) {
+  const column = document.querySelector(scope);
+  if (!column) return null;
+  const property = axis === "x" ? "scrollLeft" : "scrollTop";
+  const scroller =
+    axis === "x"
+      ? [column, ...column.querySelectorAll("*")].find(
+          (element) =>
+            element.scrollWidth > element.clientWidth + 1 &&
+            /auto|scroll/.test(getComputedStyle(element).overflowX),
+        )
+      : column;
+  if (!scroller) return { value: null, same: column.__smokeMark === true };
+  if (to !== null) scroller[property] = to;
+  if (mark) column.__smokeMark = true;
+  return { value: scroller[property], same: column.__smokeMark === true };
+}
+
+/**
+ * Design test 2 (T-965): a card alone closes back to its collection by its
+ * arrow and by Back, the collection the same element and scrolled where it
+ * was: the list and the inbox at 1152 down their column, the board at 1600
+ * across its lanes. Escape leaves the card where it is.
+ */
+async function checkClose(context, fixture, { scripts = [] } = {}) {
   const failures = [];
   const measured = {};
-  for (const [width, kind, path, scope] of [
-    [1152, "inbox", "/", "[data-pane-collection]"],
-    [1152, "list", "/projects/alpha", "[data-pane-collection]"],
-    [1600, "board", "/projects/alpha/board", '[data-pane-collection="board"]'],
+  for (const [width, kind, path, scope, axis, to] of [
+    [1152, "list", "/projects/alpha", "[data-pane-collection]", "y", 300],
+    [1152, "inbox", "/", "[data-pane-collection]", "y", 300],
+    [
+      1600,
+      "board",
+      "/projects/alpha/board",
+      '[data-pane-collection="board"]',
+      "x",
+      200,
+    ],
   ]) {
     const where = `${width}:${kind}`;
     const page = await openPage(context, fixture, width, path, { scripts });
     try {
       await collectionReady(page, scope);
-      const row = await evaluate(page, visibleRow, scope, 1);
-      if (!row) return { failures: [`${where}:no-row`], coverage: true };
-      const open = async (step) => {
+      const before = await evaluate(
+        page,
+        collectionScroll,
+        scope,
+        axis,
+        to,
+        true,
+      );
+      if (before?.value == null || before.value < to) {
+        return {
+          failures: [`${where}:scrolled-only-${before?.value}`],
+          coverage: true,
+        };
+      }
+      await sleep(300);
+      for (const way of ["arrow", "back", "escape"]) {
+        const key = `${where}:${way}`;
+        const row = await evaluate(page, visibleRow, scope, 1);
+        if (!row) return { failures: [`${key}:no-row`], coverage: true };
         await click(page, row);
-        const clicked = await evaluate(page, floating);
-        await cardReady(page);
-        await sleep(400);
-        const opened = await evaluate(page, floating);
-        measured[`${where}:${step}`] = { ...opened, clicked: clicked.focus };
-        return opened;
-      };
-      const closed = async (step) => {
-        const back = await until(
-          page,
-          `${where}: the collection after ${step}`,
-          (p) => location.pathname === p,
-          path,
-        ).catch(() => null);
-        if (!back) {
-          failures.push(`${where}:${step}-did-not-close`);
-          return false;
+        await cardReady(page, `${key}: the card page`);
+        // A click while a transition plays lands on its picture, not on
+        // the page under it.
+        await transitionsOver(page);
+        await sleep(600);
+        const opened = await evaluate(page, shape);
+        if (!opened.page) {
+          failures.push(`${key}:not-alone`);
+          break;
         }
-        // The page fades out and is gone, once the router has drawn the
-        // collection's route, which can be a while after the address
-        // changed: its data loads first.
-        const since = Date.now();
+        if (way === "escape") {
+          const at = await evaluate(page, () => location.href);
+          await pressEscape(page);
+          await sleep(300);
+          const after = await evaluate(page, () => location.href);
+          measured[key] = { at, after };
+          if (after !== at) failures.push(`${key}:moved-to-${after}`);
+          break;
+        }
+        if (way === "arrow") {
+          const center = await until(page, "the arrow back", linkInView, BACK);
+          await click(page, center);
+        } else await evaluate(page, () => history.back());
         await until(
           page,
-          `${where}: the page gone after ${step}`,
-          () => !document.querySelector('[data-slot="modal-page-content"]'),
-        ).catch(() => null);
-        const after = await evaluate(page, floating);
-        measured[`${where}:after-${step}`] = {
-          ...after,
-          goneMs: Date.now() - since,
-        };
-        if (after.covered || after.width !== 0)
-          failures.push(`${where}:${step}-left-the-page`);
-        if (after.focusRow !== row.id)
-          failures.push(`${where}:${step}-focus-${after.focusRow}`);
-        return true;
-      };
-
-      const opened = await open("open");
-      if (!opened.open) {
-        failures.push(`${where}:not-on-a-page-over`);
-        continue;
+          `${key}: the collection again`,
+          (p) => location.pathname === p,
+          path,
+        );
+        await transitionsOver(page);
+        await sleep(600);
+        const back = await evaluate(
+          page,
+          collectionScroll,
+          scope,
+          axis,
+          null,
+          false,
+        );
+        measured[key] = { before: before.value, back };
+        if (!back?.same) failures.push(`${key}:collection-remounted`);
+        if (
+          back?.value == null ||
+          Math.abs(back.value - before.value) > TOLERANCE
+        )
+          failures.push(`${key}:scrolled-${before.value}-to-${back?.value}`);
       }
-      if (!opened.covered) failures.push(`${where}:collection-not-covered`);
-      const wide = overWidth(width);
-      if (Math.abs(opened.width - wide) > TOLERANCE)
-        failures.push(`${where}:width-${opened.width}-not-${wide}`);
-      // Centred in the window frame's screen, which starts at its left side.
-      if (
-        Math.abs(opened.left - (fixture.frameLeft + (width - wide) / 2)) >
-        TOLERANCE
-      )
-        failures.push(`${where}:not-centred-${opened.left}`);
-      if (Math.abs(opened.gap - 24) > TOLERANCE)
-        failures.push(`${where}:gap-${opened.gap}-under-the-header`);
-
-      // On the scrim, in the margin beside the page.
-      await click(page, { x: Math.round(opened.left / 2), y: 450 });
-      if (!(await closed("scrim"))) continue;
-
-      await open("again");
-      await clickSelector(page, "main .cm-content");
-      await until(page, "the comment box", () => {
-        const editor = document.querySelector("main .cm-content");
-        editor?.focus();
-        return editor !== null && document.activeElement === editor;
-      });
-      await pressEscape(page);
-      await sleep(400);
-      const kept = await evaluate(page, floating);
-      measured[`${where}:escape-in-the-box`] = kept;
-      if (!kept.open) {
-        failures.push(`${where}:escape-in-the-box-closed`);
-        continue;
-      }
-      // Out of the box, the next Escape is the page's.
-      await pressEscape(page);
-      await closed("escape");
     } finally {
       await page.close();
     }
   }
   return { failures, measured };
+}
+
+/**
+ * Run in the page: the page a card alone slides in on, once it has landed
+ * (T-965): its width against the page's layout width, its foot against the
+ * window frame's, and how opaque its ground is.
+ */
+function slidPage() {
+  const layer = document.querySelector('[data-vt="card"]');
+  if (!layer) return null;
+  const frame = document.querySelector(
+    '[data-slot="pane"][data-purpose="viewport"]',
+  );
+  const style = frame ? getComputedStyle(frame) : null;
+  const sides = style
+    ? Number.parseFloat(style.paddingLeft) +
+      Number.parseFloat(style.paddingRight)
+    : 0;
+  const box = layer.getBoundingClientRect();
+  const background = getComputedStyle(layer).backgroundColor;
+  // Painted, so any colour syntax the computed value comes in reads alike.
+  const canvas = document.createElement("canvas");
+  canvas.width = 1;
+  canvas.height = 1;
+  const paint = canvas.getContext("2d");
+  paint.fillStyle = background;
+  paint.fillRect(0, 0, 1, 1);
+  return {
+    element: layer.localName,
+    width: box.width,
+    layout:
+      Number.parseFloat(getComputedStyle(document.documentElement).width) -
+      sides,
+    bottom: box.bottom,
+    foot: innerHeight - (style ? Number.parseFloat(style.paddingBottom) : 0),
+    background,
+    alpha: paint.getImageData(0, 0, 1, 1).data[3] / 255,
+  };
+}
+
+/**
+ * Design test 3 (T-965): a card alone slides in over the collection and back
+ * out, the same way at every width: at 900 and 1440 from the list, at 1800
+ * from the board. Each transition is read as it becomes ready: the card's
+ * group stacked over the collection's and the sidebar's and under the
+ * frame's, the collection and the sidebar left standing under it as it
+ * slides in, and the card's page wearing a shadow while it moves. Landed,
+ * that page is the layout's width, down to the frame's foot at least, and
+ * opaque. Frames at 0, 100 and 200ms of each move are kept beside the
+ * report. Asked for less motion, the card fades in and out, and nothing
+ * moves.
+ */
+async function checkSlide(
+  context,
+  fixture,
+  { scripts = [], artifactDir } = {},
+) {
+  const failures = [];
+  const frames = [];
+  const read = {};
+  const z = (group) =>
+    group.zIndex === "auto" ? 0 : Number.parseInt(group.zIndex, 10);
+  for (const [width, kind, path, scope] of [
+    [900, "list", "/projects/alpha", "main"],
+    [1440, "list", "/projects/alpha", "[data-pane-collection]"],
+    [1800, "board", "/projects/alpha/board", '[data-pane-collection="board"]'],
+  ]) {
+    const where = `${width}:${kind}`;
+    const page = await openPage(context, fixture, width, path, {
+      scripts: [READ_AT_READY, ...scripts],
+    });
+    try {
+      await collectionReady(page, scope);
+      const row = await evaluate(page, visibleRow, scope, 1);
+      if (!row) return { failures: [`${where}:no-row`], coverage: true };
+      await page.send("Animation.enable");
+      await page.send("Animation.setPlaybackRate", { playbackRate: 1 / SLOW });
+      await click(page, row);
+      frames.push(
+        ...(await transitionFrames(
+          page,
+          `slide-${width}-open`,
+          1,
+          artifactDir,
+        )),
+      );
+      await page.send("Animation.setPlaybackRate", { playbackRate: 1 });
+      await cardReady(page);
+      await transitionsOver(page);
+      await sleep(600);
+      const landed = await evaluate(page, slidPage);
+      read[`${where}:landed`] = landed;
+      if (landed === null) failures.push(`${where}:no-card-group`);
+      else {
+        if (Math.abs(landed.width - landed.layout) > TOLERANCE)
+          failures.push(`${where}:page-${landed.width}-not-${landed.layout}`);
+        if (landed.bottom < landed.foot - TOLERANCE)
+          failures.push(
+            `${where}:page-ends-${landed.bottom}-not-${landed.foot}`,
+          );
+        if (landed.alpha !== 1)
+          failures.push(`${where}:page-ground-${landed.background}`);
+      }
+      await page.send("Animation.setPlaybackRate", { playbackRate: 1 / SLOW });
+      const center = await until(page, "the arrow back", linkInView, BACK);
+      await click(page, center);
+      frames.push(
+        ...(await transitionFrames(
+          page,
+          `slide-${width}-close`,
+          2,
+          artifactDir,
+        )),
+      );
+      await page.send("Animation.setPlaybackRate", { playbackRate: 1 });
+      await until(
+        page,
+        "the collection again",
+        (p) => location.pathname === p,
+        path,
+      );
+      await transitionsOver(page);
+      const starts = await transitionsOf(page);
+      for (const [move, type, image] of [
+        ["open", "card-slide-in", "new"],
+        ["close", "card-slide-out", "old"],
+      ]) {
+        const key = `${where}:${move}`;
+        const start = starts.find((each) => each.types.includes(type));
+        if (!start) {
+          failures.push(`${key}:no-${type}`);
+          continue;
+        }
+        if (start.played !== true) {
+          failures.push(`${key}:played-${start.played}`);
+          continue;
+        }
+        if (!start.atReady) {
+          return { failures: [`${key}:not-read`], coverage: true, starts };
+        }
+        const { groups, stays, shadow, animations } = start.atReady;
+        read[key] = { groups, stays, shadow, animations };
+        const present = (name) => groups[name].width !== "auto";
+        const card = z(groups["todou-card"]);
+        if (card !== 1) failures.push(`${key}:card-z-${card}`);
+        for (const name of ["todou-collection", "todou-sidebar"]) {
+          if (present(name) && !(card > z(groups[name])))
+            failures.push(`${key}:card-under-${name}`);
+        }
+        if (!(z(groups["todou-frame"]) > card))
+          failures.push(`${key}:card-over-frame`);
+        if (!(z(groups["todou-header"]) > z(groups["todou-frame"])))
+          failures.push(`${key}:frame-over-header`);
+        if (shadow[image] === "none") failures.push(`${key}:no-shadow`);
+        if (move === "open" && width >= 1024) {
+          // The pane's columns are in the old screen only: what the card
+          // slides over.
+          for (const [group, name] of [
+            ["todou-collection", "collection"],
+            ["todou-sidebar", "sidebar"],
+          ]) {
+            if (!present(group)) {
+              return {
+                failures: [`${key}:no-${name}-group`],
+                coverage: true,
+                read,
+              };
+            }
+            if (stays[name] === "none") failures.push(`${key}:${name}-dropped`);
+          }
+        }
+      }
+    } finally {
+      await page.close();
+    }
+  }
+  const reduced = await openPage(context, fixture, 1440, "/projects/alpha", {
+    scripts: [READ_AT_READY, ...scripts],
+    reduced: true,
+  });
+  try {
+    await collectionReady(reduced);
+    const row = await evaluate(
+      reduced,
+      visibleRow,
+      "[data-pane-collection]",
+      1,
+    );
+    if (!row) return { failures: ["reduced:no-row"], coverage: true };
+    await click(reduced, row);
+    await cardReady(reduced);
+    await transitionsOver(reduced);
+    await sleep(400);
+    const center = await until(reduced, "the arrow back", linkInView, BACK);
+    await click(reduced, center);
+    await until(
+      reduced,
+      "the list again",
+      () => location.pathname === "/projects/alpha",
+    );
+    await transitionsOver(reduced);
+    const seen = await evaluate(reduced, () => ({
+      moves: [...window.__vtMoves],
+      starts: window.__vtStarts,
+    }));
+    read.reduced = { moves: seen.moves };
+    for (const [move, type, pseudo, fade] of [
+      [
+        "open",
+        "card-slide-in",
+        "::view-transition-new(todou-card)",
+        "card-fade-in",
+      ],
+      [
+        "close",
+        "card-slide-out",
+        "::view-transition-old(todou-card)",
+        "card-fade-out",
+      ],
+    ]) {
+      const start = seen.starts.find((each) => each.types.includes(type));
+      if (!start?.atReady) {
+        return { failures: [`reduced:${move}:not-read`], coverage: true, read };
+      }
+      const names = start.atReady.animations
+        .filter((each) => each.pseudo === pseudo)
+        .map((each) => each.name);
+      read[`reduced:${move}`] = names;
+      if (names.join() !== fade)
+        failures.push(`reduced:${move}:card-animates-${names.join("+")}`);
+    }
+    for (const name of seen.moves) failures.push(`reduced-moves:${name}`);
+  } finally {
+    await reduced.close();
+  }
+  return { failures, frames, read };
+}
+
+/**
+ * Design test 4 (T-965): a link in a card's description to another
+ * project's card keeps `from`, and the collection follows the card. At 1600
+ * beside alpha's list, beacon's card opens beside beacon's list, with no
+ * transition, its ✕ to beacon's list; Back is alpha's card beside alpha's
+ * list again, scrolled where it was. At 1440, alone, beacon's card takes the
+ * page, its arrow to beacon's list. Pictures at 1600 before the click, after
+ * it and after Back are kept beside the report.
+ */
+async function checkCrossProject(context, fixture, { artifactDir } = {}) {
+  const failures = [];
+  const seen = {};
+  const { crossCard } = fixture;
+  const { target } = crossCard;
+  const home = `/projects/${crossCard.slug}/issues/${crossCard.number}`;
+  const away = `/projects/${target.slug}/issues/${target.number}`;
+  const link = `main a[href="${away}"]`;
+  const drawn = () => ({
+    path: location.pathname + location.search,
+    rows: [
+      ...document.querySelectorAll(
+        '[data-pane-collection] [data-return-id] a[href*="/issues/"]',
+      ),
+    ].map((a) => a.getAttribute("href")),
+  });
+  const outside = (rows, slug) =>
+    rows.length === 0
+      ? ["none"]
+      : rows.filter((href) => !href.startsWith(`/projects/${slug}/`));
+  const page = await openPage(context, fixture, 1600, `${home}?from=list`);
+  try {
+    await cardReady(page);
+    await collectionReady(page);
+    const before = await evaluate(
+      page,
+      collectionScroll,
+      "[data-pane-collection]",
+      "y",
+      200,
+      false,
+    );
+    if (before?.value == null || before.value < 200) {
+      return {
+        failures: [`1600:scrolled-only-${before?.value}`],
+        coverage: true,
+      };
+    }
+    await sleep(400);
+    seen.before = {
+      scroll: before.value,
+      file: await keepShot(page, artifactDir, "cross-project-1600-before"),
+    };
+    const started = (await transitionsOf(page)).length;
+    await clickSelector(page, link);
+    await until(
+      page,
+      "the other project's card",
+      (p) => location.pathname === p,
+      away,
+    );
+    await cardReady(page);
+    await collectionReady(page);
+    await sleep(600);
+    const after = {
+      ...(await evaluate(page, drawn)),
+      close: await evaluate(
+        page,
+        (close) => document.querySelector(close)?.getAttribute("href") ?? null,
+        CLOSE,
+      ),
+    };
+    seen.after = {
+      ...after,
+      file: await keepShot(page, artifactDir, "cross-project-1600-after"),
+    };
+    if (after.path !== `${away}?from=list`)
+      failures.push(`1600:opened-${after.path}`);
+    const strangers = outside(after.rows, target.slug);
+    if (strangers.length > 0) failures.push(`1600:rows-${strangers[0]}`);
+    if (after.close !== `/projects/${target.slug}`)
+      failures.push(`1600:close-to-${after.close}`);
+    const moves = (await transitionsOf(page)).slice(started);
+    if (moves.length > 0)
+      failures.push(`1600:transitions-${moves.map((m) => m.types.join("+"))}`);
+    await evaluate(page, () => history.back());
+    await until(
+      page,
+      "the first card again",
+      (p) => location.pathname === p,
+      home,
+    );
+    await cardReady(page);
+    await collectionReady(page);
+    await sleep(800);
+    const back = await evaluate(page, drawn);
+    const scroll = await evaluate(
+      page,
+      collectionScroll,
+      "[data-pane-collection]",
+      "y",
+      null,
+      false,
+    );
+    seen.back = {
+      ...back,
+      scroll: scroll?.value ?? null,
+      file: await keepShot(page, artifactDir, "cross-project-1600-back"),
+    };
+    if (back.path !== `${home}?from=list`)
+      failures.push(`1600:back-to-${back.path}`);
+    const others = outside(back.rows, crossCard.slug);
+    if (others.length > 0) failures.push(`1600:back-rows-${others[0]}`);
+    if (
+      scroll?.value == null ||
+      Math.abs(scroll.value - before.value) > TOLERANCE
+    )
+      failures.push(`1600:back-scrolled-${before.value}-to-${scroll?.value}`);
+  } finally {
+    await page.close();
+  }
+  const alone = await openPage(context, fixture, 1440, `${home}?from=list`);
+  try {
+    await cardReady(alone);
+    await sleep(600);
+    await clickSelector(alone, link);
+    await until(
+      alone,
+      "the other project's card",
+      (p) => location.pathname === p,
+      away,
+    );
+    const place = await settledPlace(alone);
+    const shown = await evaluate(alone, shape);
+    seen.alone = { ...shown, back: place.backHref };
+    if (shown.path !== `${away}?from=list`)
+      failures.push(`1440:opened-${shown.path}`);
+    if (!shown.page) failures.push("1440:not-alone");
+    if (place.backHref !== `/projects/${target.slug}`)
+      failures.push(`1440:back-to-${place.backHref}`);
+  } finally {
+    await alone.close();
+  }
+  return { failures, seen };
 }
 
 async function checkPinnedRow(context, fixture) {
@@ -1595,6 +2241,43 @@ function translateXOf(transform) {
 const READ_AT_READY = "window.__readAtReady = true;";
 
 /**
+ * A tenth of the speed transitions are played at while they are pictured, so
+ * a screenshot, which takes longer than a frame, still lands at the moment
+ * it is named for.
+ */
+const SLOW = 10;
+
+/**
+ * Pictures of the `count`th transition the page starts at 0, 100 and 200ms
+ * of its playing, played at a tenth of its speed, kept beside the report as
+ * `<name>-<ms>ms.png`.
+ */
+async function transitionFrames(page, name, count, artifactDir) {
+  await until(
+    page,
+    `the ${name} transition ready`,
+    (n) =>
+      window.__vtStarts.length >= n && window.__vtStarts[n - 1].played === true,
+    count,
+  );
+  const frames = [];
+  const started = Date.now();
+  for (const at of [0, 100, 200]) {
+    const wait = started + at * SLOW - Date.now();
+    if (wait > 0) await sleep(wait);
+    const { data } = await page.send("Page.captureScreenshot", {
+      format: "png",
+    });
+    const file = artifactDir
+      ? resolve(artifactDir, `${name}-${at}ms.png`)
+      : null;
+    if (file) writeFileSync(file, Buffer.from(data, "base64"));
+    frames.push({ name, at, taken: (Date.now() - started) / SLOW, file });
+  }
+  return frames;
+}
+
+/**
  * Motion C (T-962): opening a card from the list, the collection slides from
  * where its content stood centred to the column beside the sidebar, and the
  * card fades in a moment after; closing, the card fades out and the
@@ -1613,32 +2296,10 @@ async function checkMotion(
   const failures = [];
   const frames = [];
   const read = {};
-  // A tenth of the speed, so a screenshot, which takes longer than a frame,
-  // still lands at the moment it is named for.
-  const SLOW = 10;
-  const shots = async (page, name, count) => {
-    await until(
-      page,
-      `the ${name} transition ready`,
-      (n) =>
-        window.__vtStarts.length >= n &&
-        window.__vtStarts[n - 1].played === true,
-      count,
+  const shots = async (page, name, count) =>
+    frames.push(
+      ...(await transitionFrames(page, `motion-${name}`, count, artifactDir)),
     );
-    const started = Date.now();
-    for (const at of [0, 100, 200]) {
-      const wait = started + at * SLOW - Date.now();
-      if (wait > 0) await sleep(wait);
-      const { data } = await page.send("Page.captureScreenshot", {
-        format: "png",
-      });
-      const file = artifactDir
-        ? resolve(artifactDir, `motion-${name}-${at}ms.png`)
-        : null;
-      if (file) writeFileSync(file, Buffer.from(data, "base64"));
-      frames.push({ name, at, taken: (Date.now() - started) / SLOW, file });
-    }
-  };
   for (const [width, tier] of [
     [1880, "three"],
     [1600, "two"],
@@ -1781,11 +2442,12 @@ function landing(id) {
     scrollY,
     // A comment too near the end to come up that far.
     atEnd: document.documentElement.scrollHeight - innerHeight - scrollY < 2,
-    over: document
-      .querySelector("main")
-      ?.closest('[data-slot="modal-page-content"]')
-      ? "over"
-      : null,
+    // Alone over the collection: the pane mounted, not drawn (T-965).
+    layer:
+      getComputedStyle(document.querySelector("[data-pane]") ?? document.body)
+        .display === "none"
+        ? "page"
+        : null,
     pane: document.querySelector("[data-pane]") !== null,
   };
 }
@@ -1811,7 +2473,7 @@ async function checkWindowScroll(context, fixture) {
   const card = `/projects/${deepCard.slug}/issues/${deepCard.number}`;
   for (const [layout, width] of [
     ["beside", 1800],
-    ["over", 1152],
+    ["page", 1152],
     ["alone", 390],
   ]) {
     const path = `${card}?from=list#comment-${target}`;
@@ -1826,8 +2488,8 @@ async function checkWindowScroll(context, fixture) {
       measured[layout] = { landed };
       if (landed.pane !== (layout !== "alone"))
         failures.push(`${layout}:pane-${landed.pane}`);
-      if ((landed.over === "over") !== (layout === "over"))
-        failures.push(`${layout}:layer-${landed.over}`);
+      if ((landed.layer === "page") !== (layout === "page"))
+        failures.push(`${layout}:layer-${landed.layer}`);
       if (landed.scrollY < 100) failures.push(`${layout}:did-not-scroll`);
       if (layout === "alone") {
         // As the card on its own lands at this width, which a phone's own
@@ -2053,8 +2715,7 @@ async function checkPinned(context, fixture) {
       await openSpecCardBesideInbox(page, fixture);
       const card = await judge("card");
       if (card) return { failures: [card], coverage: true, measured };
-      // The spec by its address, which is all the layout reads: over the
-      // inbox the card's timeline keeps its spec link in a sheet.
+      // The spec by its address, which is all the layout reads.
       const { specCard } = fixture;
       await page.navigate(
         `${fixture.web}/projects/${specCard.slug}/issues/${specCard.number}/spec?v=1&from=inbox`,
@@ -2326,10 +2987,14 @@ async function checkCapture(context, fixture, { rewrites = [] } = {}) {
       if (!row) return { failures: [`${close}:no-row`], coverage: true };
       await click(page, row);
       await cardReady(page);
+      // A click while a transition plays lands on its picture, not on the
+      // page under it, and under load a close outlasts the second waited.
+      await transitionsOver(page);
       await sleep(1000);
       if (close === "x") await clickSelector(page, CLOSE);
       else await evaluate(page, () => history.back());
       await until(page, "the inbox again", () => location.pathname === "/");
+      await transitionsOver(page);
       await sleep(1000);
     }
     const starts = (await transitionsOf(page)).filter(
@@ -3046,7 +3711,25 @@ async function main() {
         await guard(() => checkCleanHrefs(context, fixture)),
       );
       record("narrow", await guard(() => checkNarrow(context, fixture)));
-      record("float", await guard(() => checkFloat(context, fixture)));
+      record(
+        "page",
+        await guard(() =>
+          checkPage(context, fixture, { artifactDir: stack.dir }),
+        ),
+      );
+      record("close", await guard(() => checkClose(context, fixture)));
+      record(
+        "slide",
+        await guard(() =>
+          checkSlide(context, fixture, { artifactDir: stack.dir }),
+        ),
+      );
+      record(
+        "cross-project",
+        await guard(() =>
+          checkCrossProject(context, fixture, { artifactDir: stack.dir }),
+        ),
+      );
       record("resize", await guard(() => checkResize(context, fixture)));
       record("pinned-row", await guard(() => checkPinnedRow(context, fixture)));
       record(
@@ -3128,10 +3811,19 @@ async function main() {
           { fault: true },
         );
         record(
-          "fault-scrim-lets-through",
+          "fault-page-narrower",
           caught(
             await guard(() =>
-              checkFloat(context, fixture, { scripts: [SCRIM_DEAD] }),
+              checkPage(context, fixture, { scripts: [PAGE_NARROWER] }),
+            ),
+          ),
+          { fault: true },
+        );
+        record(
+          "fault-page-see-through",
+          caught(
+            await guard(() =>
+              checkSlide(context, fixture, { scripts: [PAGE_SEE_THROUGH] }),
             ),
           ),
           { fault: true },
