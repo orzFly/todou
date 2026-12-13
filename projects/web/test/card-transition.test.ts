@@ -3,7 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   afterCapture,
   awaitingSettle,
+  type CommitHost,
   expectSettle,
+  holdCommits,
   markCaptured,
   reportSettled,
   SETTLE_LIMIT_MS,
@@ -141,5 +143,113 @@ describe("useReportSettled (T-962)", () => {
     const again = renderHook(() => useReportSettled("card"));
     again.result.current();
     expect(await ended(wait)).toBe(true);
+  });
+});
+
+/**
+ * A router whose `startViewTransition` plays a transition the way the real one
+ * does: its types function registers `kind` (`expectSettle`), and the browser
+ * calls the update later, once the old screen is captured — here, when the
+ * case calls `capture()`. With no `kind` no transition plays, and the update
+ * is called at once.
+ */
+function fakeRouter(kind?: "card" | "collection") {
+  let captured: (() => void) | null = null;
+  const host: CommitHost = {
+    _scroll: { next: true },
+    startViewTransition: (update) => {
+      if (kind === undefined) return update();
+      expectSettle(kind);
+      return new Promise<void>((resolve) => {
+        captured = () => void update().then(resolve);
+      });
+    },
+  };
+  holdCommits(host);
+  return {
+    host,
+    capture: () => {
+      captured?.();
+      captured = null;
+    },
+  };
+}
+
+describe("holdCommits (T-962)", () => {
+  afterEach(() => {
+    window.history.replaceState(null, "", "/");
+    vi.restoreAllMocks();
+  });
+
+  it("holds a card's new screen until the card reports", async () => {
+    const { host, capture } = fakeRouter("card");
+    const update = vi.fn(async () => {});
+    const done = host.startViewTransition(update) as Promise<void>;
+    await vi.advanceTimersByTimeAsync(0);
+    capture();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(await ended(done)).toBe(false);
+    reportSettled("card");
+    expect(await ended(done)).toBe(true);
+  });
+
+  it("commits another navigation only once the old screen is captured", async () => {
+    const { host, capture } = fakeRouter("collection");
+    void host.startViewTransition(async () => {});
+    await vi.advanceTimersByTimeAsync(0);
+    const other = vi.fn(async () => {});
+    void fakeRouter().host.startViewTransition(other);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(other).not.toHaveBeenCalled();
+    capture();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(other).toHaveBeenCalledTimes(1);
+  });
+
+  it("puts the window at the top before a card renders, in place of the router", async () => {
+    const order: string[] = [];
+    vi.spyOn(window, "scrollTo").mockImplementation(() => {
+      order.push("top");
+    });
+    const { host, capture } = fakeRouter("card");
+    void host.startViewTransition(async () => {
+      order.push("render");
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    capture();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(order).toEqual(["top", "render"]);
+    // The router's own top, after the render, would undo the card's landing.
+    expect(host._scroll.next).toBe(false);
+  });
+
+  it("leaves the window to the router where the address has a hash, and on closing", async () => {
+    const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    for (const [kind, hash] of [
+      ["card", "#unanswered-questions"],
+      ["collection", ""],
+    ] as const) {
+      window.history.replaceState(null, "", `/${hash}`);
+      const { host, capture } = fakeRouter(kind);
+      void host.startViewTransition(async () => {});
+      await vi.advanceTimersByTimeAsync(0);
+      capture();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(scrollTo).not.toHaveBeenCalled();
+      expect(host._scroll.next).toBe(true);
+    }
+  });
+
+  it("does nothing of its own where no transition plays", async () => {
+    const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    const { host } = fakeRouter();
+    const update = vi.fn(async () => {});
+    expect(await ended(host.startViewTransition(update) as Promise<void>)).toBe(
+      true,
+    );
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(scrollTo).not.toHaveBeenCalled();
+    expect(host._scroll.next).toBe(true);
   });
 });

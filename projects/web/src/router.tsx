@@ -40,12 +40,7 @@ import type { BackControlKind } from "@/components/shared/return-link.tsx";
 import { AppShell } from "@/components/shell.tsx";
 import { TitleController } from "@/components/title-controller.tsx";
 import { activityDateSearchMiddleware } from "@/lib/activity-calendar-search.ts";
-import {
-  afterCapture,
-  expectSettle,
-  markCaptured,
-  settled,
-} from "@/lib/card-transition.ts";
+import { expectSettle, holdCommits } from "@/lib/card-transition.ts";
 import { statusOf } from "@/lib/http-status.ts";
 import { parseInsightsSearch } from "@/lib/insights-search.ts";
 import {
@@ -807,29 +802,7 @@ export const router = createRouter({
   defaultViewTransition: cardTransitions(),
 });
 
-/**
- * Every commit of the router goes through here (T-962). One that plays a
- * card's transition holds its new screen until the page it switched to
- * reports where it stands (`card-transition.ts`); and while such a
- * transition has started but its old screen is not captured yet, every other
- * commit waits, so the capture is of the screen the reader is looking at.
- */
-const startViewTransition = router.startViewTransition;
-router.startViewTransition = async (update: () => Promise<void>) => {
-  await afterCapture();
-  // Called while the router is still deciding means no transition plays:
-  // the browser only ever calls a transition's update later, after capture.
-  let deciding = true;
-  const done = startViewTransition(async () => {
-    if (deciding) return update();
-    markCaptured();
-    const wait = settled();
-    await update();
-    await wait;
-  });
-  deciding = false;
-  return done;
-};
+holdCommits(router);
 
 /**
  * A card opening beside or in place of the collection it was opened from,

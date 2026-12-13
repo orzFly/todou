@@ -90,6 +90,53 @@ export function afterCapture(): Promise<void> {
   return capture?.done ?? Promise.resolve();
 }
 
+/** The router, as far as its commits go. */
+export type CommitHost = {
+  startViewTransition: (update: () => Promise<void>) => unknown;
+  /** Puts the window at the top once the page has rendered; the router's own. */
+  _scroll: { next: boolean };
+};
+
+/**
+ * Every commit of the router goes through here. One that plays a card's
+ * transition holds its new screen until the page it switched to reports where
+ * it stands; and while such a transition has started but its old screen is not
+ * captured yet, every other commit waits, so the capture is of the screen the
+ * reader is looking at.
+ */
+export function holdCommits(host: CommitHost): void {
+  const start = host.startViewTransition;
+  host.startViewTransition = async (update) => {
+    await afterCapture();
+    // Called while the router is still deciding means no transition plays:
+    // the browser only ever calls a transition's update later, after capture.
+    let deciding = true;
+    const done = start(async () => {
+      if (deciding) return update();
+      if (settle?.kind === "card") topBeforeRender(host._scroll);
+      markCaptured();
+      const wait = settled();
+      await update();
+      await wait;
+    });
+    deciding = false;
+    return done;
+  };
+}
+
+/**
+ * The router puts the window at the top once a page has rendered, and a card
+ * whose data is already in lands in that same commit: the router's top would
+ * undo the landing. Opening a card, the top comes first instead, behind the
+ * captured old screen, and the router's own is skipped. Not where the address
+ * names a place in the page, which the router does not put at the top either.
+ */
+function topBeforeRender(scroll: { next: boolean }): void {
+  if (!scroll.next || window.location.hash !== "") return;
+  scroll.next = false;
+  window.scrollTo(0, 0);
+}
+
 /**
  * `reportSettled(kind)` for a page that reports once, the first time it is
  * placed: a report made later, for its own reasons, would end the wait of a
