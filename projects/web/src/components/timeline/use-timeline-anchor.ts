@@ -1,6 +1,7 @@
 import { holdRevealed, revealBlock } from "@orz/ui/hooks/scroll-insets";
 import { useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
+import { useReportSettled } from "@/lib/card-transition.ts";
 import {
   anchorElementId,
   parseTimelineAnchor,
@@ -77,6 +78,8 @@ export function useTimelineAnchor(
   const doneFor = useRef<string | null>(null);
   const stall = useRef<{ key: string; remaining: number } | null>(null);
   const releaseHold = useRef<() => void>(() => {});
+  // The card has landed, on its target or as near as it can get (T-962).
+  const reportLanded = useReportSettled("card");
 
   useEffect(() => () => releaseHold.current(), []);
 
@@ -102,6 +105,7 @@ export function useTimelineAnchor(
       // The whole card, not the timeline: the issue body and the attachment
       // list above it load late too, and push the target down just as far.
       releaseHold.current = holdRevealed(el, document.body);
+      reportLanded();
       request?.onComplete();
       return;
     }
@@ -118,18 +122,23 @@ export function useTimelineAnchor(
     } else if (gap.failed) {
       // Let the existing timeline Retry resume this cursor.
       stall.current = null;
+      reportLanded();
     } else if (!gap.isExpanding) {
       if (gap.remaining > 0) {
         if (
           stall.current?.key === key &&
           stall.current.remaining === gap.remaining
         ) {
-          if (gap.ready) request?.onStalled();
+          if (gap.ready) {
+            reportLanded();
+            request?.onStalled();
+          }
           return;
         }
         stall.current = { key, remaining: gap.remaining };
         gap.expand();
       } else if (gap.ready) {
+        reportLanded();
         request?.onUnavailable();
       }
     }

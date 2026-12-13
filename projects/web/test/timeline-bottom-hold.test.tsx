@@ -7,6 +7,20 @@ import { FakeResizeObserver, resizePage } from "./fake-resize-observer.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 import { stubTimelineEnd } from "./timeline-end.ts";
 
+// Every report the timeline makes, without the once-per-mount guard, so a
+// second one would show (T-962).
+const { reportSettled } = vi.hoisted(() => ({ reportSettled: vi.fn() }));
+vi.mock("../src/lib/card-transition.ts", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../src/lib/card-transition.ts")>();
+  return {
+    ...actual,
+    reportSettled,
+    useReportSettled: (kind: "card" | "collection") => () =>
+      reportSettled(kind),
+  };
+});
+
 /**
  * Every landing on the end of the timeline stays there while the card goes on
  * loading (T-527): opening the card, following a new item, and New messages.
@@ -181,6 +195,17 @@ afterEach(() => {
 });
 
 describe("landings on the end of the timeline (T-527)", () => {
+  it("tells a transition opening the card once it has landed (T-962)", async () => {
+    reportSettled.mockClear();
+    const page = await open();
+    await waitFor(() => expect(page.bottoms()).toBe(1));
+    expect(reportSettled.mock.calls).toEqual([["card"]]);
+    // Holding the end as the page grows is not a second landing.
+    resizePage();
+    await page.arrive(104);
+    expect(reportSettled.mock.calls).toEqual([["card"]]);
+  });
+
   it("opening the card lands on the end again each time the page grows", async () => {
     const page = await open();
     await waitFor(() => expect(page.bottoms()).toBe(1));

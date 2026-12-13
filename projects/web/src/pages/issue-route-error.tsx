@@ -14,6 +14,7 @@ import {
   type ComponentProps,
   type ReactNode,
   useEffect,
+  useLayoutEffect,
   useState,
 } from "react";
 import { api } from "@/api/queries.ts";
@@ -25,8 +26,18 @@ import {
   useCardSearch,
 } from "@/components/shared/card-link.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
+import { useReportSettled } from "@/lib/card-transition.ts";
 import { isQuestionLandingHash } from "@/lib/question-landing.ts";
 import { parseTimelineAnchor } from "@/lib/timeline-anchors.ts";
+
+/**
+ * The card a transition is opening will not come: what stands in its place
+ * is all there is to show (T-962).
+ */
+function useReportShown() {
+  const reportShown = useReportSettled("card");
+  useLayoutEffect(() => reportShown(), [reportShown]);
+}
 
 /**
  * What the issue route shows when the card is not where the URL says.
@@ -37,6 +48,7 @@ import { parseTimelineAnchor } from "@/lib/timeline-anchors.ts";
  * another project.
  */
 export function IssueRouteError({ error }: { error: Error }) {
+  useReportShown();
   if (error instanceof MovedError) return <FollowMove error={error} />;
   if (error instanceof GoneError) return <MovedAwayPage error={error} />;
   if ((error as { status?: number }).status !== 404) throw error;
@@ -149,6 +161,7 @@ function FollowMove({ error }: { error: MovedError }) {
  * old spec deep link used to reach the router's generic crash screen.
  */
 export function SpecRouteError({ error, reset }: ErrorComponentProps<Error>) {
+  useReportShown();
   if (error instanceof MissingIssueError) return <MissingIssue />;
   if (error instanceof MovedError) return <FollowMoveToSpec error={error} />;
   if (error instanceof GoneError) return <MovedAwayPage error={error} />;

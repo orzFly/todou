@@ -21,6 +21,7 @@ import { HomeSidebar } from "@/components/home/home-sidebar.tsx";
 import { PlacesSheet } from "@/components/home/places-sheet.tsx";
 import { InboxPanel } from "@/components/inbox/inbox-panel.tsx";
 import { InboxSkeleton, PageSkeleton } from "@/components/page-skeleton.tsx";
+import { reportSettled } from "@/lib/card-transition.ts";
 import { useInboxTab, useListSearch } from "@/lib/collection-view.ts";
 import { type Collection, type Layout, useOpenCard } from "@/lib/layout.ts";
 import { COLUMN_W, SIDEBAR_W } from "@/lib/layout-width.ts";
@@ -184,6 +185,7 @@ function usePinnedRow(
 ) {
   const router = useRouter();
   const pinned = useRef<{ id: string; top: number } | null>(null);
+  const wasBeside = useRef(beside);
   useEffect(
     () =>
       router.subscribe("onBeforeNavigate", ({ toLocation }) => {
@@ -197,18 +199,28 @@ function usePinnedRow(
       }),
     [router, scroller],
   );
-  // biome-ignore lint/correctness/useExhaustiveDependencies(beside): the change it answers, not an input; the row is found again by its id.
   useLayoutEffect(() => {
-    const held = pinned.current;
-    pinned.current = null;
-    const root = scroller.current;
-    if (held === null || root === null) return;
-    const row = root.querySelector<HTMLElement>(
-      `[data-return-id="${CSS.escape(held.id)}"]`,
-    );
-    if (row === null) return;
-    root.scrollTop += row.getBoundingClientRect().top - held.top;
+    const closed = wasBeside.current && !beside;
+    wasBeside.current = beside;
+    pinRow(scroller.current, pinned);
+    // The collection is back where the card left it: a transition closing
+    // the card can draw it now (T-962).
+    if (closed) reportSettled("collection");
   }, [beside, scroller]);
+}
+
+function pinRow(
+  root: HTMLElement | null,
+  pinned: RefObject<{ id: string; top: number } | null>,
+) {
+  const held = pinned.current;
+  pinned.current = null;
+  if (held === null || root === null) return;
+  const row = root.querySelector<HTMLElement>(
+    `[data-return-id="${CSS.escape(held.id)}"]`,
+  );
+  if (row === null) return;
+  root.scrollTop += row.getBoundingClientRect().top - held.top;
 }
 
 /** The row whose link the router is following. */

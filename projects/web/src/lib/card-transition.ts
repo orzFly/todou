@@ -14,6 +14,8 @@
  * before the capture and leaves the transition nothing to play.
  */
 
+import { useCallback, useRef } from "react";
+
 /** How long a move holds the screen at most, from the click. */
 export const SETTLE_LIMIT_MS = 400;
 
@@ -68,6 +70,11 @@ export function reportSettled(kind: SettleKind): void {
   if (settle?.kind === kind) settle.finish();
 }
 
+/** A move is waiting for its page to report. */
+export function awaitingSettle(): boolean {
+  return settle !== null;
+}
+
 /** Ends when the move's page has reported, at the limit, or at once with no move. */
 export function settled(): Promise<void> {
   return settle?.done ?? Promise.resolve();
@@ -81,4 +88,18 @@ export function markCaptured(): void {
 /** Ends once the old screen of a move is captured, at the limit, or at once with no move. */
 export function afterCapture(): Promise<void> {
   return capture?.done ?? Promise.resolve();
+}
+
+/**
+ * `reportSettled(kind)` for a page that reports once, the first time it is
+ * placed: a report made later, for its own reasons, would end the wait of a
+ * move it has nothing to do with.
+ */
+export function useReportSettled(kind: SettleKind): () => void {
+  const reported = useRef(false);
+  return useCallback(() => {
+    if (reported.current) return;
+    reported.current = true;
+    reportSettled(kind);
+  }, [kind]);
 }

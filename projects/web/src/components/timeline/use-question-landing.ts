@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { questionsQuery } from "@/api/questions.ts";
+import { useReportSettled } from "@/lib/card-transition.ts";
 import {
   isQuestionLandingHash,
   selectQuestionLanding,
@@ -40,6 +41,7 @@ export function useQuestionLanding(slug: string, issueNumber: number) {
   const [landing, setLanding] = useState<Landing | null>(null);
   const [retry, setRetry] = useState(0);
   const semantic = isQuestionLandingHash(location.hash);
+  const reportLanded = useReportSettled("card");
 
   // History identity and Retry are explicit new intents, even at the same URL.
   // biome-ignore lint/correctness/useExhaustiveDependencies: reentry must reread and reveal once
@@ -157,6 +159,9 @@ export function useQuestionLanding(slug: string, issueNumber: number) {
   );
 
   const finish = (error?: "unavailable" | "stalled") => {
+    // Landed, or as near as it will get: a transition opening the card can
+    // draw it now (T-962).
+    reportLanded();
     const current = active.current;
     if (
       !current ||

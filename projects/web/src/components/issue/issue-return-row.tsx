@@ -123,6 +123,7 @@ export function IssueReturnRow({
           inert={!shown}
           data-testid="floating-title-bar"
           data-state={shown ? "shown" : "hidden"}
+          data-vt-instant=""
           // `relative` is what the gutter copy hangs off, and it has to be
           // written rather than inherited: this half's left edge is the text
           // column's, while the row around it is `-mx-2` and would put the
@@ -167,6 +168,7 @@ export function IssueReturnRow({
             // half, so a press here is never the row's scroll to the top.
             inert={!shown}
             data-testid="issue-return-row-controls"
+            data-vt-instant=""
             className={cn(
               "flex shrink-0 items-center gap-1 transition-all duration-150",
               shown

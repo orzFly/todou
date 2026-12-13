@@ -619,6 +619,12 @@ diffs-container > [slot^="annotation-"] {
 [data-vt="card"] {
   view-transition-name: todou-card;
 }
+/* What fades by itself as the card scrolls, the title mirror, is drawn as it
+   stands once the card has landed: a fade of its own on top of the
+   transition's played as a second step (T-962). */
+:active-view-transition [data-vt-instant] {
+  transition: none;
+}
 ::view-transition-group(todou-header) {
   z-index: 1;
   animation: none;
