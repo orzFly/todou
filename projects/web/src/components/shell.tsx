@@ -81,6 +81,7 @@ import { CollectionMemoryProvider } from "@/lib/collection-view.ts";
 import { ContentWidthProvider, LayoutContext } from "@/lib/content-width.tsx";
 import { type Layout, useCardCollection, useLayout } from "@/lib/layout.ts";
 import { CARD_MIN_W } from "@/lib/layout-width.ts";
+import { useScrollRestoration } from "@/lib/scroll-restoration.ts";
 import { ShellHeaderContext } from "@/lib/shell-header.ts";
 import { useProjectRefs } from "@/lib/use-project-refs.ts";
 
@@ -119,6 +120,7 @@ export function AppShell({
   // known: with no session there is none to subscribe to, and an
   // unauthenticated visitor would collect a run of 401s on the way to /login.
   useUserEvents(me?.id);
+  useScrollRestoration();
 
   // The sidebar and the collection in the shell's pane, and where the card
   // goes beside them (T-904, T-936). Not while the server cannot even say who
@@ -387,9 +389,9 @@ export function AppShell({
             this one. Component identity across a card switch comes from keys
             (`issue-detail.tsx`, T-324).
 
-            Beside the pane the page is the column the pane leaves, full to
-            the window's edge rather than centred, unless the pane is only the
-            sidebar (T-904, T-936). Over the pane it is a page of its own,
+            Beside the pane the page is centred in the column the pane
+            leaves, as wide as a page is anywhere (T-904, T-962). Over the
+            pane it is a page of its own,
             orz's `ModalPage`, and the pane waits under it. The wrappers are
             boxes of their own only beside the pane, and `<main>` is one
             element that moves between the column and the page over the pane:
@@ -473,7 +475,9 @@ export function AppShell({
                         className={cn(
                           fillsViewport
                             ? "flex min-h-0 flex-1 flex-col bg-card text-card-foreground [--background:var(--card)]"
-                            : paned && layout.collection !== null
+                            : paned &&
+                                layout.collection !== null &&
+                                layout.card !== "beside"
                               ? "flex-1 px-4 pt-6 pb-6"
                               : paned
                                 ? "mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-6"

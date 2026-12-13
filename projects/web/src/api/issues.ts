@@ -935,7 +935,28 @@ export function patchIssueItem(
 }
 
 /**
- * Label and assignee edits from a list row or a board card (T-533).
+ * The inbox's copy of a label or assignee edit, the row named by slug and
+ * number as in `patchInboxStatus`.
+ */
+export function patchInboxItem(
+  page: InboxPage,
+  slug: string,
+  issueNumber: number,
+  patch: Partial<Pick<IssueListItem, "labels" | "assignees">>,
+): InboxPage {
+  return {
+    ...page,
+    items: page.items.map((item) =>
+      item.project.slug === slug && item.number === issueNumber
+        ? { ...item, ...patch }
+        : item,
+    ),
+  };
+}
+
+/**
+ * Label and assignee edits from a list row, a board card or an inbox row
+ * (T-533, T-962).
  *
  * Optimistic because both pickers stay open across toggles, and each toggle
  * computes the next set from the row on screen. Left to the refetch, a second
@@ -956,22 +977,34 @@ function useIssueRowMutation<V extends { slug: string; issueNumber: number }>(
     mutationFn: send,
     onMutate: async (vars: V) => {
       await queryClient.cancelQueries({ queryKey: ["issues", vars.slug] });
+      await queryClient.cancelQueries({ queryKey: inboxQuery.queryKey });
       const snapshots = queryClient.getQueriesData<IssueListPage | IssueCounts>(
         { queryKey: ["issues", vars.slug] },
       );
+      const inbox = queryClient.getQueryData(inboxQuery.queryKey);
+      const patch = patchOf(vars);
       for (const [key, data] of snapshots) {
         if (data && "items" in data) {
           queryClient.setQueryData(
             key,
-            patchIssueItem(data, vars.issueNumber, patchOf(vars)),
+            patchIssueItem(data, vars.issueNumber, patch),
           );
         }
       }
-      return { snapshots };
+      if (inbox) {
+        queryClient.setQueryData(
+          inboxQuery.queryKey,
+          patchInboxItem(inbox, vars.slug, vars.issueNumber, patch),
+        );
+      }
+      return { snapshots, inbox };
     },
     onError: (error, _vars, context) => {
       for (const [key, data] of context?.snapshots ?? []) {
         queryClient.setQueryData(key, data);
+      }
+      if (context?.inbox) {
+        queryClient.setQueryData(inboxQuery.queryKey, context.inbox);
       }
       toastFailure(`Couldn't change the ${field}`, error);
     },
@@ -982,6 +1015,7 @@ function useIssueRowMutation<V extends { slug: string; issueNumber: number }>(
       // Still counts itself while its own onSettled runs.
       if (queryClient.isMutating({ mutationKey: ["issue-row"] }) > 1) return;
       queryClient.invalidateQueries({ queryKey: ["issues", vars.slug] });
+      queryClient.invalidateQueries({ queryKey: inboxQuery.queryKey });
     },
   });
 }

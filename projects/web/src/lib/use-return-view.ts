@@ -1,11 +1,18 @@
 import { useRouter } from "@tanstack/react-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   useRegisterReturnCollection,
   useReturnRegistry,
   useReturnRegistryChanges,
   useReturnViewer,
 } from "@/components/shared/return-context.tsx";
+import { awaitingSettle, useReportSettled } from "@/lib/card-transition.ts";
 import {
   extraPagesOf,
   type InboxTab,
@@ -289,14 +296,28 @@ export function useReturnView(collection: ReturnCollection): {
    */
   const placing = useRef(false);
 
+  // The page stands where the reader left it, or nothing was owed to it: a
+  // transition closing a card back to it can draw it now (T-962).
+  const reportPlaced = useReportSettled("collection");
+
   const cancel = useCallback(() => {
     generation.current += 1;
     placing.current = false;
     pendingNow.current = null;
     asked.current.clear();
     setPending(null);
-  }, []);
+    reportPlaced();
+  }, [reportPlaced]);
   if (registry !== undefined) registry.cancel = cancel;
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the page as it mounted, once; what arrives later is the restore's own business.
+  useLayoutEffect(() => {
+    const entry = readCurrentReturnEntry(router, viewerId);
+    const view = entry.pending?.view ?? entry.view;
+    if (view === undefined || !sameTarget(view.target, collection.target)) {
+      reportPlaced();
+    }
+  }, []);
 
   /**
    * The reader scrolled for themselves. That retires the *positioning* only:
@@ -474,6 +495,7 @@ export function useReturnView(collection: ReturnCollection): {
       placing.current = false;
       pendingNow.current = null;
       setPending(null);
+      reportPlaced();
       return;
     }
     // Positioned a frame at a time until the page can actually hold the
@@ -515,8 +537,13 @@ export function useReturnView(collection: ReturnCollection): {
       placing.current = false;
       pendingNow.current = null;
       setPending(null);
+      reportPlaced();
     };
-    requestAnimationFrame(place);
+    // While a transition closing a card waits for this page, the browser
+    // runs no frames: a first attempt left to one would come only after the
+    // transition had drawn the page where it mounted (T-962).
+    if (awaitingSettle()) place();
+    else requestAnimationFrame(place);
   };
 
   useReturnRegistryChanges(useCallback(() => step.current(), []));

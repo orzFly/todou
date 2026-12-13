@@ -2,6 +2,12 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mountPane } from "./pane-fixtures.tsx";
 
+const { reportSettled } = vi.hoisted(() => ({ reportSettled: vi.fn() }));
+vi.mock("../src/lib/card-transition.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/lib/card-transition.ts")>()),
+  reportSettled,
+}));
+
 /**
  * The ✕ of a card beside its collection (T-936): a link to the collection's
  * address that steps back over the card's entry when the entry before it is
@@ -115,5 +121,18 @@ describe("closing a card back to its collection (T-936)", () => {
       index: 1,
       length: 2,
     });
+  });
+});
+
+describe("a transition closing the card waits for the collection (T-962)", () => {
+  it("is told once the collection beside the card has its width back", async () => {
+    const view = mountPane([LIST], WIDE);
+    await openRow(view, /water the potatoes/, 2);
+    reportSettled.mockClear();
+    fireEvent.click(await close());
+    await waitFor(() =>
+      expect(reportSettled.mock.calls).toEqual([["collection"]]),
+    );
+    expect(view.router.state.location.pathname).toBe(LIST);
   });
 });

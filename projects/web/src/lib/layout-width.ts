@@ -9,6 +9,12 @@ import { useSyncExternalStore } from "react";
 export const SIDEBAR_W = 240;
 export const COLUMN_W = 416;
 export const CARD_MIN_W = 1056;
+/**
+ * The widest a collection standing alone or a card beside one is drawn
+ * (T-962), padding included: as wide as a card opened on its own
+ * (`max-w-6xl`).
+ */
+export const CONTENT_MAX_W = 1152;
 
 /**
  * The page's layout width: the window less the scrollbar's gutter, which the

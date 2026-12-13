@@ -17,6 +17,8 @@ import {
 import type {
   InboxItem,
   InboxPage as InboxPageData,
+  Label,
+  Member,
   Status,
   Watcher,
 } from "@todou/shared";
@@ -942,13 +944,14 @@ describe("InboxPage · row controls (T-561)", () => {
     // The byline has a line of its own, so the avatars stay on a phone too
     // (T-935).
     expect(assigned.closest(".max-sm\\:hidden")).toBeNull();
-    // At the byline's far edge: the avatars, the status, the time.
+    // At the byline's far edge, as on the list: the avatars, the status, and
+    // the time last of all (T-962).
     const group = row.lastElementChild?.lastElementChild as HTMLElement;
     expect(group.classList).toContain("ml-auto");
-    const [avatars, status, time] = [...group.children];
-    expect(avatars?.contains(assigned)).toBe(true);
-    expect(status?.textContent).toBe("Todo");
-    expect(time?.tagName).toBe("TIME");
+    const children = [...group.children];
+    expect(group.contains(assigned)).toBe(true);
+    expect(children.at(-2)?.textContent).toBe("Todo");
+    expect(children.at(-1)?.tagName).toBe("TIME");
     expect(
       within(row).getByText("Todo").closest(".max-sm\\:hidden"),
     ).toBeNull();
@@ -956,6 +959,141 @@ describe("InboxPage · row controls (T-561)", () => {
     expect(within(row).queryByRole("link", { name: /Bot One/ })).toBeNull();
     expect(projectWatchers).toHaveBeenCalledTimes(1);
     expect(projectWatchers).toHaveBeenCalledWith("greenhouse");
+  });
+});
+
+describe("InboxPage · labels and assignees, as on the list (T-962)", () => {
+  const LABELS: Label[] = [
+    { id: 1, name: "area:web", color: "#3b82f6" },
+    { id: 2, name: "kind:bug", color: "#ef4444" },
+  ];
+  const NEWCOMER: Member = {
+    user: {
+      id: 3,
+      login: "newcomer",
+      display_name: "newcomer",
+      kind: "human",
+      avatar_url: null,
+      owner: null,
+    },
+    role: "writer",
+    created_at: "2026-10-22T00:00:00Z",
+  };
+
+  /** One `greenhouse` row, the viewer holding `role` there. */
+  function setup(
+    role: "writer" | "reporter",
+    item = makeItem("greenhouse", 42),
+  ) {
+    mockInbox({ items: [item], truncated: false });
+    vi.spyOn(api, "getProject").mockResolvedValue({
+      id: 7,
+      slug: "greenhouse",
+      name: "Project greenhouse",
+      description: "",
+      created_at: "2026-09-01T00:00:00Z",
+      viewer_role: role,
+    } as Awaited<ReturnType<typeof api.getProject>>);
+    vi.spyOn(api, "listStatuses").mockResolvedValue([item.status]);
+    vi.spyOn(api, "listLabels").mockResolvedValue(LABELS);
+    vi.spyOn(api, "listMembers").mockResolvedValue([NEWCOMER]);
+    vi.spyOn(api, "projectWatchers").mockResolvedValue({
+      project: [],
+      issues: {},
+    });
+    return renderWithProviders(<InboxPage />);
+  }
+
+  const rowOf = async (view: ReturnType<typeof renderWithProviders>) =>
+    (await view.findByText("issue 42")).closest("li") as HTMLElement;
+
+  /** The picker opens on pointerdown; the click is what a mouse sends next. */
+  async function openLabels(view: ReturnType<typeof renderWithProviders>) {
+    const button = within(await rowOf(view)).getByRole("button", {
+      name: "Edit labels",
+    });
+    fireEvent.pointerDown(button, { button: 0, pointerType: "mouse" });
+    fireEvent.click(button);
+    await view.findByRole("option", { name: /web/ });
+  }
+
+  /** The labels the row wears, by the chips' titles. */
+  const chips = (row: HTMLElement) =>
+    LABELS.map((label) => label.name).filter(
+      (name) => within(row).queryByTitle(name) !== null,
+    );
+
+  it("shows a card's labels and the picker to change them", async () => {
+    const view = setup(
+      "reporter",
+      makeItem("greenhouse", 42, { labels: [LABELS[1]] }),
+    );
+    const row = await rowOf(view);
+    expect(within(row).getByTitle("kind:bug")).toBeTruthy();
+    const edit = within(row).getByRole("button", { name: "Edit labels" });
+    // Beside the title, not inside its link.
+    expect(edit.closest("a")).toBeNull();
+  });
+
+  it("offers the assignees' picker to triage, and not to a reporter", async () => {
+    const writer = setup("writer");
+    const row = await rowOf(writer);
+    await waitFor(() =>
+      expect(
+        within(row).getByRole("button", { name: "Edit assignees" }),
+      ).toBeTruthy(),
+    );
+    writer.unmount();
+
+    const reporter = setup("reporter");
+    const other = await rowOf(reporter);
+    await waitFor(() => expect(api.getProject).toHaveBeenCalled());
+    expect(
+      within(other).queryByRole("button", { name: "Edit assignees" }),
+    ).toBeNull();
+  });
+
+  it("puts a ticked label on the row ahead of the server, and takes it off when refused", async () => {
+    const write = deferred<never>();
+    const update = vi.spyOn(api, "updateIssue").mockReturnValue(write.promise);
+    const view = setup("writer");
+    await openLabels(view);
+    // The refetch after the failure never answers, so only the rollback can
+    // take the label back off.
+    vi.mocked(api.getInbox).mockReturnValue(new Promise(() => {}));
+    fireEvent.click(view.getByRole("option", { name: /web/ }));
+    await waitFor(() =>
+      expect(update).toHaveBeenCalledWith("greenhouse", 42, {
+        label_ids: [1],
+      }),
+    );
+    const row = await rowOf(view);
+    await waitFor(() => expect(chips(row)).toEqual(["area:web"]));
+    await act(async () => write.reject(new Error("nope")));
+    await waitFor(() => expect(chips(row)).toEqual([]));
+  });
+
+  it("keeps both of two labels ticked before the first answer (T-533)", async () => {
+    const writes: ReturnType<typeof deferred<never>>[] = [];
+    const update = vi.spyOn(api, "updateIssue").mockImplementation(() => {
+      const write = deferred<never>();
+      writes.push(write);
+      return write.promise;
+    });
+    const view = setup("writer");
+    await openLabels(view);
+    fireEvent.click(view.getByRole("option", { name: /web/ }));
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+    fireEvent.click(view.getByRole("option", { name: /bug/ }));
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(2));
+    // The second write is computed from the row the first one patched.
+    expect(update).toHaveBeenLastCalledWith("greenhouse", 42, {
+      label_ids: [1, 2],
+    });
+    const row = await rowOf(view);
+    // The first answer's refetch would paint the row back to one label.
+    await act(async () => writes[0]?.resolve(undefined as never));
+    expect(chips(row)).toEqual(["area:web", "kind:bug"]);
   });
 });
 

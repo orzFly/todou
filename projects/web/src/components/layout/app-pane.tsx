@@ -21,9 +21,10 @@ import { HomeSidebar } from "@/components/home/home-sidebar.tsx";
 import { PlacesSheet } from "@/components/home/places-sheet.tsx";
 import { InboxPanel } from "@/components/inbox/inbox-panel.tsx";
 import { InboxSkeleton, PageSkeleton } from "@/components/page-skeleton.tsx";
+import { reportSettled } from "@/lib/card-transition.ts";
 import { useInboxTab, useListSearch } from "@/lib/collection-view.ts";
 import { type Collection, type Layout, useOpenCard } from "@/lib/layout.ts";
-import { COLUMN_W, SIDEBAR_W } from "@/lib/layout-width.ts";
+import { COLUMN_W, CONTENT_MAX_W, SIDEBAR_W } from "@/lib/layout-width.ts";
 import type { PaneHost } from "@/lib/pane-host.ts";
 import { BORDER_OVERLAP, useHeaderHeight } from "@/lib/use-header-height.ts";
 import { BoardPage } from "@/pages/board.tsx";
@@ -137,6 +138,19 @@ function CollectionColumn({
   // The places are a sheet away where the card has taken their room.
   const lead = layout.sidebar ? undefined : <PlacesSheet />;
   const board = collection.kind === "board";
+  const content = ready ? (
+    <Suspense fallback={<CollectionSkeleton collection={collection} />}>
+      {collection.kind === "inbox" ? (
+        <InboxCollection pane={pane} lead={lead} />
+      ) : collection.kind === "list" ? (
+        <ListCollection slug={collection.slug} pane={pane} lead={lead} />
+      ) : (
+        <BoardPage slug={collection.slug} pane={pane} />
+      )}
+    </Suspense>
+  ) : (
+    <CollectionSkeleton collection={collection} />
+  );
   return (
     <div
       ref={scroller}
@@ -151,18 +165,19 @@ function CollectionColumn({
       )}
       style={beside ? { width: COLUMN_W } : undefined}
     >
-      {ready ? (
-        <Suspense fallback={<CollectionSkeleton collection={collection} />}>
-          {collection.kind === "inbox" ? (
-            <InboxCollection pane={pane} lead={lead} />
-          ) : collection.kind === "list" ? (
-            <ListCollection slug={collection.slug} pane={pane} lead={lead} />
-          ) : (
-            <BoardPage slug={collection.slug} pane={pane} />
-          )}
-        </Suspense>
+      {board ? (
+        content
       ) : (
-        <CollectionSkeleton collection={collection} />
+        // As wide as a page's content beside the sidebar, `<main>`'s less
+        // this layer's padding, and centred in it; the scrollbar stays at the
+        // pane's edge. Unlimited beside the card, and there either way, so
+        // the collection is the same elements when a card opens or closes.
+        <div
+          className="mx-auto w-full"
+          style={beside ? undefined : { maxWidth: CONTENT_MAX_W - 32 }}
+        >
+          {content}
+        </div>
       )}
     </div>
   );
@@ -184,6 +199,7 @@ function usePinnedRow(
 ) {
   const router = useRouter();
   const pinned = useRef<{ id: string; top: number } | null>(null);
+  const wasBeside = useRef(beside);
   useEffect(
     () =>
       router.subscribe("onBeforeNavigate", ({ toLocation }) => {
@@ -197,18 +213,28 @@ function usePinnedRow(
       }),
     [router, scroller],
   );
-  // biome-ignore lint/correctness/useExhaustiveDependencies(beside): the change it answers, not an input; the row is found again by its id.
   useLayoutEffect(() => {
-    const held = pinned.current;
-    pinned.current = null;
-    const root = scroller.current;
-    if (held === null || root === null) return;
-    const row = root.querySelector<HTMLElement>(
-      `[data-return-id="${CSS.escape(held.id)}"]`,
-    );
-    if (row === null) return;
-    root.scrollTop += row.getBoundingClientRect().top - held.top;
+    const closed = wasBeside.current && !beside;
+    wasBeside.current = beside;
+    pinRow(scroller.current, pinned);
+    // The collection is back where the card left it: a transition closing
+    // the card can draw it now (T-962).
+    if (closed) reportSettled("collection");
   }, [beside, scroller]);
+}
+
+function pinRow(
+  root: HTMLElement | null,
+  pinned: RefObject<{ id: string; top: number } | null>,
+) {
+  const held = pinned.current;
+  pinned.current = null;
+  if (held === null || root === null) return;
+  const row = root.querySelector<HTMLElement>(
+    `[data-return-id="${CSS.escape(held.id)}"]`,
+  );
+  if (row === null) return;
+  root.scrollTop += row.getBoundingClientRect().top - held.top;
 }
 
 /** The row whose link the router is following. */

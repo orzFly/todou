@@ -16,7 +16,14 @@ import {
 } from "@orz/ui/components/toolbar";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import type { InboxItem, Issue, Status, Watcher } from "@todou/shared";
+import type {
+  InboxItem,
+  Issue,
+  Label,
+  Member,
+  Status,
+  Watcher,
+} from "@todou/shared";
 import { CheckCheckIcon, InboxIcon } from "lucide-react";
 import {
   memo,
@@ -27,22 +34,30 @@ import {
   useState,
 } from "react";
 import { groupInboxItems, type InboxGroup, inboxQuery } from "@/api/inbox.ts";
-import { issueQuery, useIssueStatusMutation } from "@/api/issues.ts";
 import {
+  issueQuery,
+  toggledById,
+  useIssueAssigneesMutation,
+  useIssueLabelsMutation,
+  useIssueStatusMutation,
+} from "@/api/issues.ts";
+import {
+  labelsQuery,
+  membersQuery,
   projectWatchersQuery,
   statusesQuery,
   useCanIfLoaded,
 } from "@/api/queries.ts";
 import {
-  AssigneesAndWatchers,
   ISSUE_ROWS_CARD,
   IssueRow,
+  IssueRowMeta,
 } from "@/components/issue/issue-row.tsx";
+import { useCreateLabel } from "@/components/issue/label-picker.tsx";
 import {
   MarkAllReadButton,
   useMarkAllRead,
 } from "@/components/issue/mark-all-read-button.tsx";
-import { StatusMenu } from "@/components/issue/status-menu.tsx";
 import { InboxSkeleton } from "@/components/page-skeleton.tsx";
 import { GroupCount } from "@/components/shared/group-count.tsx";
 import { GroupHeader } from "@/components/shared/group-header.tsx";
@@ -498,6 +513,40 @@ function InboxGroupSection({
       statusMutate({ slug, issueNumber, status }),
     [statusMutate, slug],
   );
+  // The same pickers as the project's own list (T-962), and the same writes.
+  const allLabels = useQuery(labelsQuery(slug)).data ?? NO_LABELS;
+  // Only the assignee menu reads them, and only triage gets that menu.
+  const members =
+    useQuery({ ...membersQuery(slug), enabled: canTriage }).data ?? NO_MEMBERS;
+  // Not the list's `useCanCreateLabels`, which suspends on the project: the
+  // inbox draws every project's rows without waiting on each one.
+  const canCreateLabels = useCanIfLoaded(slug, "label.create");
+  const createLabel = useCreateLabel(slug);
+  const labelsMutate = useIssueLabelsMutation().mutate;
+  const assigneesMutate = useIssueAssigneesMutation().mutate;
+  const onToggleLabel = useCallback(
+    (item: InboxItem, label: Label) =>
+      labelsMutate({
+        slug,
+        issueNumber: item.number,
+        labels: toggledById(item.labels, label),
+      }),
+    [labelsMutate, slug],
+  );
+  const onToggleAssignee = useCallback(
+    (item: InboxItem, userId: number) => {
+      const user =
+        item.assignees.find((u) => u.id === userId) ??
+        members.find((m) => m.user.id === userId)?.user;
+      if (!user) return;
+      assigneesMutate({
+        slug,
+        issueNumber: item.number,
+        assignees: toggledById(item.assignees, user),
+      });
+    },
+    [assigneesMutate, members, slug],
+  );
   return (
     <Card className={ISSUE_ROWS_CARD}>
       <GroupHeader className="justify-between">
@@ -539,8 +588,13 @@ function InboxGroupSection({
             current={current !== null && isCard(item, current)}
             replace={replace}
             statuses={statuses}
+            allLabels={allLabels}
+            members={members}
             watchers={watchers?.[String(item.number)]}
             onStatus={canTriage && statuses.length > 0 ? onStatus : undefined}
+            onToggleLabel={onToggleLabel}
+            onCreateLabel={canCreateLabels ? createLabel : undefined}
+            onToggleAssignee={canTriage ? onToggleAssignee : undefined}
           />
         ))}
       </ul>
@@ -549,12 +603,14 @@ function InboxGroupSection({
 }
 
 const NO_STATUSES: Status[] = [];
+const NO_LABELS: Label[] = [];
+const NO_MEMBERS: Member[] = [];
 
 /**
- * The shared issue row (T-118, T-935) with a short byline (T-561): the inbox
- * is scanned, so no labels and no edit icons, only who has the card, its
- * status and when it last moved. Its project — the one thing the list's row
- * never has to name — is already the section it sits in.
+ * The shared issue row (T-118, T-935) with the list's byline (T-962): its
+ * labels, and the pickers for labels and assignees, with the time it last
+ * moved at the far edge. Its project — the one thing the list's row never
+ * has to name — is already the section it sits in.
  *
  * Memoized, so that a refetch of the inbox re-renders the rows it changed and
  * not the whole page (T-692). The query keeps an unchanged row's identity,
@@ -565,18 +621,26 @@ const InboxRow = memo(function InboxRow({
   current,
   replace,
   statuses,
+  allLabels,
+  members,
   watchers,
   onStatus,
+  onToggleLabel,
+  onCreateLabel,
+  onToggleAssignee,
 }: {
   item: InboxItem;
   current: boolean;
   replace: boolean;
   statuses: readonly Status[];
+  allLabels: Label[];
+  members: Member[];
   watchers?: readonly Watcher[];
   onStatus?: (issueNumber: number, status: Status) => void;
+  onToggleLabel: (item: InboxItem, label: Label) => void;
+  onCreateLabel?: (name: string) => Promise<Label>;
+  onToggleAssignee?: (item: InboxItem, userId: number) => void;
 }) {
-  // No wrapper when empty: an empty flex item would still take a gap.
-  const hasAvatars = item.assignees.length > 0 || (watchers?.length ?? 0) > 0;
   return (
     <IssueRow
       slug={item.project.slug}
@@ -587,22 +651,25 @@ const InboxRow = memo(function InboxRow({
       specAwaitingReview={item.pending_spec_review}
       mentionsYou={item.mentions_you}
       byline={
-        <span className="ml-auto flex shrink-0 items-center gap-2">
-          {hasAvatars && (
-            <span className="flex items-center gap-1">
-              <AssigneesAndWatchers issue={item} watchers={watchers} />
-            </span>
-          )}
-          <StatusMenu
-            status={item.status}
-            statuses={statuses}
-            onStatus={onStatus && ((status) => onStatus(item.number, status))}
-          />
-          <Timestamp
-            value={item.last_activity_at}
-            className="text-xs text-muted-foreground"
-          />
-        </span>
+        <IssueRowMeta
+          issue={item}
+          statuses={statuses}
+          allLabels={allLabels}
+          members={members}
+          watchers={watchers}
+          onStatus={onStatus && ((status) => onStatus(item.number, status))}
+          onToggleLabel={(label) => onToggleLabel(item, label)}
+          onCreateLabel={onCreateLabel}
+          onToggleAssignee={
+            onToggleAssignee && ((userId) => onToggleAssignee(item, userId))
+          }
+          trailing={
+            <Timestamp
+              value={item.last_activity_at}
+              className="text-xs text-muted-foreground"
+            />
+          }
+        />
       }
     />
   );

@@ -52,6 +52,7 @@ import { TimelineSettlementsProvider } from "@/components/timeline/timeline-answ
 import { useKeepReading } from "@/components/timeline/use-keep-reading.ts";
 import { useQuestionLanding } from "@/components/timeline/use-question-landing.ts";
 import { useTimelineAnchor } from "@/components/timeline/use-timeline-anchor.ts";
+import { useReportSettled } from "@/lib/card-transition.ts";
 import { isQuestionLandingHash } from "@/lib/question-landing.ts";
 import { parseTimelineAnchor } from "@/lib/timeline-anchors.ts";
 import { useReadFailure } from "@/lib/use-read-failure.ts";
@@ -223,6 +224,8 @@ export function Timeline({
     keepHold(landAtBottom());
   }, [keepHold]);
   const questionLanding = useQuestionLanding(slug, issueNumber);
+  // The card has landed: a transition opening it can draw it now (T-962).
+  const reportLanded = useReportSettled("card");
   const timelineReady = tail.isSuccess && (!headEnabled || head.isSuccess);
 
   // The first load renders the units nearest the bottom, where the page
@@ -389,8 +392,10 @@ export function Timeline({
         !anchorActive &&
         !questionLanding.ownsScroll &&
         !isQuestionLandingHash(anchorHash ?? "")
-      )
+      ) {
         scrollToBottom();
+        reportLanded();
+      }
     }
   }, [
     renderedCount,
@@ -398,7 +403,12 @@ export function Timeline({
     anchorActive,
     anchorHash,
     questionLanding.ownsScroll,
+    reportLanded,
   ]);
+  // A card whose timeline cannot be read has landed as far as it will.
+  useLayoutEffect(() => {
+    if (tail.isError) reportLanded();
+  }, [tail.isError, reportLanded]);
 
   // Insertions above the viewport must not shift what the reader sees.
   useLayoutEffect(() => {

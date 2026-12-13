@@ -91,6 +91,21 @@ function dayBounds(date: string): { start: string; end: string } {
   return { start: `${date}T00:00:00.000Z`, end: `${next}T00:00:00.000Z` };
 }
 
+// What the pages tell a transition closing a card back to them (T-962).
+const settleReports = vi.hoisted(() => [] as string[]);
+vi.mock("../src/lib/card-transition.ts", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../src/lib/card-transition.ts")>();
+  const { useCallback } = await import("react");
+  return {
+    ...actual,
+    useReportSettled: (kind: string) =>
+      useCallback(() => {
+        settleReports.push(kind);
+      }, [kind]),
+  };
+});
+
 // Suspend only the user calendar in the lazy-layout case. Once released this
 // renders the real endpoint wrapper and calendar; no readiness is simulated.
 const userCalendarModule = vi.hoisted(() => ({
@@ -2577,5 +2592,28 @@ describe("a column is settled once its cards are drawn at their size (T-860)", (
     } finally {
       layout();
     }
+  });
+});
+
+describe("a card closing back to the page waits for its restore (T-962)", () => {
+  it("is told once the page stands where it was left", async () => {
+    settleReports.length = 0;
+    const server = flatServer();
+    server.hold("c1");
+    const view = mountFlat(1);
+    await waitFor(() => expect(cursorsOf(server)).toEqual(["c1"]));
+    // Still owed a page: the restore has nowhere to put the reader yet.
+    expect(settleReports).toEqual([]);
+    await act(async () => server.release("c1"));
+    await settleUntil(settled(view.router));
+    expect(settleReports).toEqual(["collection"]);
+  });
+
+  it("is told as it mounts when nothing is owed", async () => {
+    settleReports.length = 0;
+    flatServer();
+    const view = mountList();
+    await view.findByText("one");
+    expect(settleReports).toEqual(["collection"]);
   });
 });

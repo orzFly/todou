@@ -388,10 +388,9 @@ const WIDEST_TIMES = ["2000-01-01T10:58:00Z", "2000-01-01T22:58:00Z"];
 const UTC = { timeZone: "UTC" };
 
 /**
- * The project list's byline: labels, then at the far edge the assignees and
- * the status menu. Split from the row so pages that only report pay for none
- * of the mutation machinery; the inbox takes just the avatars and the status
- * menu (T-561).
+ * The byline of the project list's rows and the inbox's (T-962): labels,
+ * then at the far edge the assignees and the status menu. Split from the row
+ * so pages that only report pay for none of the mutation machinery.
  */
 export function IssueRowMeta({
   issue,
@@ -403,19 +402,23 @@ export function IssueRowMeta({
   onCreateLabel,
   onToggleAssignee,
   watchers,
+  trailing,
 }: {
   issue: IssueListItem;
-  statuses: Status[];
+  statuses: readonly Status[];
   allLabels: Label[];
   /** What the assignee menu offers; only read with `onToggleAssignee`. */
   members?: Member[];
   /** Absent where the viewer may not assign; the avatars stay as display. */
   onToggleAssignee?: (userId: number) => void;
-  onStatus: (status: Status) => void;
+  /** Absent where the viewer may not move the card; the pill stays. */
+  onStatus?: (status: Status) => void;
   onToggleLabel: (label: Label) => void;
   onCreateLabel?: (name: string) => Promise<Label>;
   /** This card's card-level watchers (T-540); the user page passes none. */
   watchers?: readonly Watcher[];
+  /** After the status, at the row's far edge: the inbox's time (T-962). */
+  trailing?: ReactNode;
 }) {
   const hasAvatars = issue.assignees.length > 0 || (watchers?.length ?? 0) > 0;
   return (
@@ -433,8 +436,8 @@ export function IssueRowMeta({
           />
         }
       />
-      {/* The icon leads the avatars (T-536), and the status closes the row,
-          as the inbox's does. `ml-auto` rather than a spacer keeps the group
+      {/* The icon leads the avatars (T-536), and the status closes the row
+          but for `trailing`. `ml-auto` rather than a spacer keeps the group
           on the right edge when it wraps to its own line, as on a board
           card. */}
       <span className="ml-auto flex items-center gap-1">
@@ -458,6 +461,7 @@ export function IssueRowMeta({
           statuses={statuses}
           onStatus={onStatus}
         />
+        {trailing}
       </span>
     </>
   );

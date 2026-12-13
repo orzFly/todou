@@ -4,6 +4,7 @@ import { type CardFrom, isCardRoute, parseCardFrom } from "@/lib/card-from.ts";
 import {
   CARD_MIN_W,
   COLUMN_W,
+  CONTENT_MAX_W,
   readLayoutWidth,
   SIDEBAR_W,
   subscribeLayoutWidth,
@@ -184,6 +185,38 @@ const sameCollection = (a: Collection | null, b: Collection | null) =>
   (a.kind === "inbox" || a.slug === (b as { slug: string }).slug);
 
 /**
+ * A card opening from the collection on screen, or closing back to it; `null`
+ * for every other navigation, a card to a card among them.
+ */
+export function cardMove(
+  previous: Place,
+  next: Place,
+): "open" | "close" | null {
+  const opened = openedFrom(next);
+  if (opened !== null && sameCollection(collectionAt(previous), opened)) {
+    return "open";
+  }
+  const closed = openedFrom(previous);
+  if (closed !== null && sameCollection(collectionAt(next), closed)) {
+    return "close";
+  }
+  return null;
+}
+
+/**
+ * How far the collection's content moves sideways when a card opens beside
+ * it (T-962): from where it stands centred on its own, its widest beside the
+ * sidebar, to the left edge of its column — which is the window's own left
+ * edge at `two`, where the sidebar makes way too.
+ */
+export function collectionShift(width: number, tier: Tier): number {
+  const margin = Math.max(0, (width - SIDEBAR_W - CONTENT_MAX_W) / 2);
+  if (tier === "three") return margin;
+  if (tier === "two") return SIDEBAR_W + margin;
+  return 0;
+}
+
+/**
  * The view transition types of one navigation (T-936): a card opening from
  * the collection on screen, or closing back to it, drawn by how the card
  * stands at this tier. Every other navigation has none, and plays nothing.
@@ -193,12 +226,9 @@ export function transitionTypes(
   next: Place,
   tier: Tier,
 ): string[] | false {
-  const opened = openedFrom(next);
-  const closed = openedFrom(previous);
-  const opening =
-    opened !== null && sameCollection(collectionAt(previous), opened);
-  const closing = closed !== null && sameCollection(collectionAt(next), closed);
-  if (!opening && !closing) return false;
+  const move = cardMove(previous, next);
+  if (move === null) return false;
+  const opening = move === "open";
   const card = layoutOf({
     ...(opening ? next : previous),
     width: widthOf(tier),

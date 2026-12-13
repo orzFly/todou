@@ -60,6 +60,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -123,6 +124,7 @@ import {
 import type { Target } from "@/components/timeline/comment-item.tsx";
 import { StatNumbers } from "@/components/timeline/spec-version-card.tsx";
 import { LG_UP, MD_UP, SM_UP, XL_UP } from "@/lib/breakpoints.ts";
+import { useReportSettled } from "@/lib/card-transition.ts";
 import { useLayoutContext, useWidthQuery } from "@/lib/content-width.tsx";
 import { toastFailure } from "@/lib/failure-toast.ts";
 import { useShellHeader } from "@/lib/shell-header.ts";
@@ -252,6 +254,10 @@ export function SpecViewPage() {
   const issueNumber = Number(numberParam);
   const spec = useSuspenseQuery(specQuery(slug, issueNumber));
   const navigate = useNavigate();
+  // Drawn with the file and version the address names: a transition opening
+  // it can show it now (T-962).
+  const reportShown = useReportSettled("card");
+  useLayoutEffect(() => reportShown(), [reportShown]);
   // An address without `v` is pinned in place to the version current when it
   // opened, so a later push cannot swap the document under the reader. The
   // same holds for a spec that appears while the empty state below is open.

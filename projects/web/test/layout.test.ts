@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   type Collection,
+  cardMove,
+  collectionShift,
   type Layout,
   layoutOf,
   type Tier,
@@ -265,4 +267,54 @@ describe("transitionTypes (T-936)", () => {
       }
     });
   }
+});
+
+describe("cardMove (T-962)", () => {
+  const HOME = "/authed/";
+  const LIST = "/authed/projects/$slug/";
+  const place = (routeId: string, slug = "alpha", from?: string) => ({
+    routeId,
+    params: { slug },
+    search: from === undefined ? {} : { from },
+  });
+
+  it("opens from a collection to its card, and closes back", () => {
+    for (const [collection, from] of [
+      [HOME, "inbox"],
+      [LIST, "list"],
+    ] as const) {
+      const card = place(CARD, "alpha", from);
+      expect(cardMove(place(collection), card)).toBe("open");
+      expect(cardMove(card, place(collection))).toBe("close");
+    }
+  });
+
+  it("is no move from a card to a card, or to another collection's card", () => {
+    expect(
+      cardMove(place(CARD, "alpha", "list"), place(SPEC, "alpha", "list")),
+    ).toBeNull();
+    expect(
+      cardMove(place(LIST, "beta"), place(CARD, "alpha", "list")),
+    ).toBeNull();
+    expect(cardMove(place(HOME), place(CARD, "alpha", "list"))).toBeNull();
+  });
+});
+
+describe("collectionShift (T-962)", () => {
+  // The collection's content stands centred beside the sidebar at its widest,
+  // 1152px; a card beside it puts it at the left edge of its column.
+  it.each([
+    [1880, "three", (1880 - 240 - 1152) / 2],
+    [1712, "three", (1712 - 240 - 1152) / 2],
+    [2560, "three", (2560 - 240 - 1152) / 2],
+    [1711, "two", 240 + (1711 - 240 - 1152) / 2],
+    [1600, "two", 240 + (1600 - 240 - 1152) / 2],
+  ] as const)("at %i, %s, moves %f", (width, tier, shift) => {
+    expect(collectionShift(width, tier)).toBe(shift);
+  });
+
+  it("does not move where the collection never stood centred", () => {
+    expect(collectionShift(1300, "float")).toBe(0);
+    expect(collectionShift(900, "narrow")).toBe(0);
+  });
 });
