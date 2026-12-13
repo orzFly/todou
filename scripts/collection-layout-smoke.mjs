@@ -24,9 +24,10 @@ const HELP = `${NAME} — the collections beside, under and instead of a card, i
 
 Usage: node scripts/${NAME}.mjs [--self-test] [--keep] [--help]
 
-Seeds four projects, one of them with thirty cards and a spec, and an agent
-whose comments fill the inbox, then checks, each at the page's layout width
-(the root's box, the window less the scrollbar's gutter):
+Seeds four projects, one of them with thirty cards and a spec, two cards of
+another labelled, and an agent whose comments fill the inbox, one of them a
+question, then checks, each at the page's layout width (the root's box, the
+window less the scrollbar's gutter):
 
   same-address  At 1800 and 1600, a row of the inbox and of the list links
                 its card without \`from\`. Ctrl+click leaves the tab where it
@@ -60,9 +61,13 @@ whose comments fill the inbox, then checks, each at the page's layout width
                 list as wide as the card or the window less 64px.
   pinned-row    At 1800 and 1600 the row a card opens from, and the row of
                 the card closing, stand within a pixel of where they were.
-  motion        At 1600 the opening plays the row's three moves, with frames
-                at 0, 100 and 200ms kept beside the report; asked for less
-                motion, no animation in the transition moves anything.
+  motion        At 1880 and 1600, opening a card from the list slides the
+                list from where its content stood centred to the column
+                beside the sidebar, by the distance the router wrote, and
+                fades the card in 50ms later; closing slides it back as the
+                card fades out. Frames at 0, 100 and 200ms of each are kept
+                beside the report. Asked for less motion, no animation in the
+                transition moves anything.
   window-scroll Beside the list, over it and alone: a #comment- address stops
                 under the pinned title, and a reply lands the page at its
                 end.
@@ -77,18 +82,47 @@ whose comments fill the inbox, then checks, each at the page's layout width
   still         A card beside the inbox scrolled from its top, by a pixel,
                 past its title mirror and to its end: the pane, its first
                 place and its collection never move.
+  one-switch    At 1880 and 800, a card opened a second time from its inbox
+                row is in <main> within an editor line of its end three
+                frames after its transition is ready. Opened the first time,
+                and from a row's question badge, no second transition follows
+                and the card stands at its landing once drawn.
+  capture       At 1880, between a transition's start and its update,
+                opening a card and closing it by its ✕ and by Back, nothing
+                under <main> changes and the inbox keeps its width.
+  close-still   At 1880, a card scrolled by a wheel and closed by its ✕ and
+                by Back stays where it was until the inbox has its width
+                back. At 800, Back from a card keeps it where it was until
+                the inbox is drawn, and the inbox is drawn where it was left,
+                then and a second later; Back from a project's list puts the
+                row that was at the top of the screen back where it was, and
+                a reload brings it back at most 60px lower.
+  inbox-row     At 1880 and in the 416px column beside a card, the inbox's
+                labelled rows wear their labels, and every row the picker;
+                a picture of each is kept beside the report.
+  centred       At 2560 the inbox's and the list's content is 1120px and
+                centred in the pane, the scrollbar at the pane's edge; a card
+                beside the inbox is 1152px and centred in its column, at 2560
+                and at 1600. At 1280 the inbox fills its pane, and at 2560
+                the board is not held to a page's width. Pictures at 2560 are
+                kept beside the report.
 
 A tab of its own here is a page opened at the card's address in the same
 browser; CDP opens it on about:blank first, so its own first entry is the
 one at index 0 rather than a history one entry long.
 
---self-test  Also injects six faults, each of which must turn its check
+--self-test  Also injects eleven faults, each of which must turn its check
              red: the router dropping \`from\` from every address, the ✕
              adding an entry instead of stepping back, the page measured a
              pixel narrower than it is, the list replaced by a new element
-             before the card opens, the scrim letting a click through, and
-             every link to a card or its spec given \`from\`, which runs
-             same-address and clean-hrefs both.
+             before the card opens, the scrim letting a click through, every
+             link to a card or its spec given \`from\`, which runs
+             same-address and clean-hrefs both, the router putting a card
+             back at its top after it has landed, the inbox's entry letting the browser restore its
+             scroll, the content's width unbounded, the collection's slide
+             set to nothing, and a commit going ahead while the old screen
+             is still being captured. The last five are edits to the app's
+             own modules, served to the page as it loads them.
 --keep       Retain the isolated stack under .tmp/ after cleanup.
 CHROMIUM overrides /usr/bin/chromium. Uses en-US / UTC for reproducibility.
 Exit codes: 0 pass, 1 a check failed, 2 infrastructure or an uncaught fault.
@@ -97,7 +131,18 @@ Exit codes: 0 pass, 1 a check failed, 2 infrastructure or an uncaught fault.
 const SIDEBAR = 240;
 const COLUMN = 416;
 const CARD = 1056;
+/** The width every page's content is at most, `<main>`'s `max-w-6xl`. */
+const CONTENT_MAX = 1152;
 const TOLERANCE = 1;
+
+/**
+ * How far from its end a card landed there can be drawn: the comment box's
+ * editor mounts after the landing, one line taller (T-972).
+ */
+const EDITOR_LATE = 36;
+
+/** How much lower than it was the inbox's top row comes back on a reload (T-975). */
+const RELOAD_LOW = 60;
 
 const PROJECTS = [
   ["alpha", "Alpha", "ALP", 30],
@@ -112,6 +157,11 @@ const TITLES = [
   "a title long enough to wrap in the narrow column, and then some more",
   "fix the flaky export",
   "review the onboarding copy",
+];
+
+const LABELS = [
+  ["area:web", "#3b82f6"],
+  ["kind:bug", "#ef4444"],
 ];
 
 async function seed(stack) {
@@ -157,10 +207,25 @@ async function seed(stack) {
       login: agent.login,
       role: "writer",
     });
+    // Labels on two of beacon's cards, which the inbox's rows show too.
+    const labels = [];
+    if (slug === "beacon") {
+      for (const [label, color] of LABELS) {
+        labels.push(
+          (
+            await call("POST", `/projects/${slug}/labels`, {
+              name: label,
+              color,
+            })
+          ).id,
+        );
+      }
+    }
     for (let n = 0; n < count; n++) {
       const issue = await call("POST", `/projects/${slug}/issues`, {
         title: `${name} ${n + 1}: ${TITLES[n % TITLES.length]}`,
         body: `${"A paragraph of the card's description. ".repeat(30)}`,
+        label_ids: labels.slice(n),
       });
       cards.push({ slug, number: issue.number, n });
     }
@@ -173,6 +238,39 @@ async function seed(stack) {
   for (const card of cards) {
     const path = `/projects/${card.slug}/issues/${card.number}`;
     const deep = card.slug === "alpha" && card.n === 0;
+    // A card long enough to scroll whose news is a question: its row's
+    // question badge lands on the question rather than at the end.
+    if (card.slug === "alpha" && card.n === 1) {
+      for (let k = 0; k < 6; k++) {
+        await call(
+          "POST",
+          `${path}/comments`,
+          { body: `Before the question ${k + 1}. ${"Context. ".repeat(60)}` },
+          { token },
+        );
+      }
+      await call(
+        "POST",
+        `${path}/comments`,
+        {
+          body: "Which way should the scope go?",
+          component: {
+            type: "questions",
+            questions: [
+              {
+                question: "Should the cache be keyed by site?",
+                options: [
+                  { label: "By site", description: "Fewer entries." },
+                  { label: "By request", description: "Safer." },
+                ],
+              },
+            ],
+          },
+        },
+        { token },
+      );
+      continue;
+    }
     for (let k = 0; k < (deep ? 10 : 1); k++) {
       const comment = await call(
         "POST",
@@ -214,6 +312,7 @@ async function seed(stack) {
     web: stack.webUrl,
     specCard,
     deepCard: { slug: "alpha", number: cards[0].number, comments },
+    questionCard: { slug: "alpha", number: cards[1].number },
     timeline: (slug, number) =>
       call("GET", `/projects/${slug}/issues/${number}/timeline?limit=100`),
   };
@@ -229,7 +328,7 @@ async function openPage(
   fixture,
   width,
   path,
-  { scripts = [], reduced = false } = {},
+  { scripts = [], reduced = false, rewrites = [] } = {},
 ) {
   const height = width < 640 ? 844 : 900;
   const equals = fixture.cookie.indexOf("=");
@@ -255,6 +354,7 @@ async function openPage(
       features: [{ name: "prefers-reduced-motion", value: "reduce" }],
     });
   }
+  if (rewrites.length > 0) await rewriteModules(page, rewrites);
   await page.navigate(`${fixture.web}${path}`);
   await until(
     page,
@@ -263,6 +363,67 @@ async function openPage(
   );
   await fitWidth(page, width, fixture.gutter);
   return page;
+}
+
+/**
+ * The page served one of the app's modules with a string in it replaced: a
+ * self-test fault in the app's own code, out of reach of a page script.
+ * The dev server serves each module as a file of its own, so the fault is
+ * exactly the edit, and reaches only this page. Each rewrite notes whether
+ * it found its string, so a fault that was never injected is not taken for
+ * one no check caught.
+ */
+async function rewriteModules(page, rewrites) {
+  await page.send("Network.enable");
+  await page.send("Network.setCacheDisabled", { cacheDisabled: true });
+  await page.send("Fetch.enable", {
+    patterns: rewrites.map(({ module }) => ({
+      urlPattern: `*/${module}*`,
+      requestStage: "Response",
+    })),
+  });
+  page.on("Fetch.requestPaused", (event) => {
+    void (async () => {
+      const { requestId } = event;
+      const rewrite = rewrites.find(({ module }) =>
+        new URL(event.request.url).pathname.endsWith(`/${module}`),
+      );
+      try {
+        if (!rewrite || event.responseStatusCode !== 200) {
+          await page.send("Fetch.continueRequest", { requestId });
+          return;
+        }
+        const { body, base64Encoded } = await page.send(
+          "Fetch.getResponseBody",
+          { requestId },
+        );
+        const text = base64Encoded
+          ? Buffer.from(body, "base64").toString("utf8")
+          : body;
+        rewrite.applied = text.includes(rewrite.from);
+        await page.send("Fetch.fulfillRequest", {
+          requestId,
+          responseCode: 200,
+          // Not cached under its own validators, so no later page is
+          // served the fault from the cache.
+          responseHeaders: [
+            ...event.responseHeaders.filter(
+              ({ name }) =>
+                !/^(etag|last-modified|cache-control|content-length)$/i.test(
+                  name,
+                ),
+            ),
+            { name: "Cache-Control", value: "no-store" },
+          ],
+          body: Buffer.from(text.replace(rewrite.from, rewrite.to)).toString(
+            "base64",
+          ),
+        });
+      } catch {
+        // The page closed under it.
+      }
+    })();
+  });
 }
 
 /**
@@ -309,15 +470,115 @@ const RECORD_TRANSITIONS = `(() => {
   // load a frame can come too late to see a 150ms animation run, and the
   // router's own start is the record that cannot be missed.
   window.__vtStarts = [];
+  // What the screen was at each step of a transition (T-962): when it was
+  // started, when its update began and ended, and when it was ready to play.
+  // From the start until the update begins, the old screen is being
+  // captured: whatever changes under <main> in that time is recorded too.
+  const place = () => {
+    const collection = document.querySelector("[data-pane-collection]");
+    return {
+      t: Math.round(performance.now()),
+      card:
+        document.querySelector('main [data-testid="issue-title-block"] h1') !==
+        null,
+      scrollY: window.scrollY,
+      fromEnd:
+        document.documentElement.scrollHeight - window.scrollY - innerHeight,
+      collection: collection
+        ? Math.round(collection.getBoundingClientRect().width)
+        : null,
+      path: location.pathname + location.search,
+    };
+  };
+  // Every animation of the transition held at its first frame, so what each
+  // group starts from can be read off its computed style.
+  const readAtReady = () => {
+    const animations = document.getAnimations().filter((animation) => {
+      const pseudo = animation.effect && animation.effect.pseudoElement;
+      return pseudo && pseudo.startsWith("::view-transition");
+    });
+    for (const animation of animations) {
+      animation.pause();
+      animation.currentTime = 0;
+    }
+    const read = {
+      collection: getComputedStyle(
+        document.documentElement,
+        "::view-transition-new(todou-collection)",
+      ).transform,
+      animations: animations.map((animation) => ({
+        pseudo: animation.effect.pseudoElement,
+        name: animation.animationName,
+        delay: animation.effect.getTiming().delay,
+        properties: [
+          ...new Set(
+            animation.effect
+              .getKeyframes()
+              .flatMap((frame) => Object.keys(frame))
+              .filter(
+                (key) =>
+                  !["offset", "computedOffset", "easing", "composite"].includes(key),
+              ),
+          ),
+        ],
+      })),
+    };
+    for (const animation of animations) animation.play();
+    return read;
+  };
   const start = document.startViewTransition;
   if (start) {
     document.startViewTransition = function (arg) {
-      const transition = start.call(document, arg);
-      const entry = { types: arg && arg.types ? [...arg.types] : [], played: null };
+      const entry = {
+        types: arg && arg.types ? [...arg.types] : [],
+        played: null,
+        events: [],
+        captureMutations: null,
+      };
+      const note = (event) => entry.events.push({ event, ...place() });
+      const main = document.querySelector("main");
+      const observer = new MutationObserver(() => {});
+      if (main) {
+        observer.observe(main, {
+          childList: true,
+          characterData: true,
+          subtree: true,
+        });
+      }
+      const wrap = (update) => async () => {
+        entry.captureMutations = observer.takeRecords().length;
+        observer.disconnect();
+        note("update-begin");
+        try {
+          return await update();
+        } finally {
+          note("update-end");
+        }
+      };
+      let call = arg;
+      if (typeof arg === "function") call = wrap(arg);
+      else if (arg && typeof arg.update === "function") {
+        call = { ...arg, update: wrap(arg.update) };
+      }
+      note("start");
+      const transition = start.call(document, call);
       window.__vtStarts.push(entry);
       transition.ready.then(
-        () => { entry.played = true; },
+        () => {
+          note("ready");
+          entry.played = true;
+          if (window.__readAtReady) entry.atReady = readAtReady();
+          const frames = (n) =>
+            n === 0
+              ? note("ready+3")
+              : requestAnimationFrame(() => frames(n - 1));
+          frames(3);
+        },
         (error) => { entry.played = String(error && error.message); },
+      );
+      transition.finished.then(
+        () => note("finished"),
+        () => note("finished"),
       );
       return transition;
     };
@@ -1243,44 +1504,139 @@ async function checkPinnedRow(context, fixture) {
   return { failures, measured };
 }
 
-async function checkMotion(context, fixture, artifactDir) {
+/** `collectionShift` in `lib/layout.ts`: how far the collection slides. */
+function collectionShift(width, tier) {
+  const margin = Math.max(0, (width - SIDEBAR - CONTENT_MAX) / 2);
+  return tier === "three" ? margin : tier === "two" ? SIDEBAR + margin : 0;
+}
+
+/** The horizontal part of a computed `transform`. */
+function translateXOf(transform) {
+  const matrix = /^matrix\(([^)]*)\)$/.exec(transform ?? "");
+  return matrix ? Number.parseFloat(matrix[1].split(",")[4]) : 0;
+}
+
+const READ_AT_READY = "window.__readAtReady = true;";
+
+/**
+ * Motion C (T-962): opening a card from the list, the collection slides from
+ * where its content stood centred to the column beside the sidebar, and the
+ * card fades in a moment after; closing, the card fades out and the
+ * collection slides back. At 1880 (three columns) and 1600 (two, where the
+ * sidebar makes way too), with frames at 0, 100 and 200ms of each move kept
+ * beside the report. Each transition is held at its first frame as it
+ * becomes ready: the collection starts from the router's distance, the
+ * card's animation changes only its opacity, and opening waits 50ms. Asked
+ * for less motion, no animation in the transition moves anything.
+ */
+async function checkMotion(
+  context,
+  fixture,
+  { artifactDir, rewrites = [] } = {},
+) {
   const failures = [];
-  const page = await openPage(context, fixture, 1600, "/projects/alpha");
   const frames = [];
-  try {
-    await collectionReady(page);
-    const row = await evaluate(page, visibleRow, "[data-pane-collection]", 1);
-    // A tenth of the speed, so a screenshot, which takes longer than a frame,
-    // still lands at the moment it is named for.
-    const SLOW = 10;
-    await page.send("Animation.enable");
-    await page.send("Animation.setPlaybackRate", { playbackRate: 1 / SLOW });
-    await click(page, row);
+  const read = {};
+  // A tenth of the speed, so a screenshot, which takes longer than a frame,
+  // still lands at the moment it is named for.
+  const SLOW = 10;
+  const shots = async (page, name, count) => {
+    await until(
+      page,
+      `the ${name} transition ready`,
+      (n) =>
+        window.__vtStarts.length >= n &&
+        window.__vtStarts[n - 1].played === true,
+      count,
+    );
     const started = Date.now();
     for (const at of [0, 100, 200]) {
       const wait = started + at * SLOW - Date.now();
       if (wait > 0) await sleep(wait);
-      const shot = await page.send("Page.captureScreenshot", { format: "png" });
-      const file = resolve(artifactDir, `motion-1600-${at}ms.png`);
-      writeFileSync(file, Buffer.from(shot.data, "base64"));
-      frames.push({ at, taken: (Date.now() - started) / SLOW, file });
+      const { data } = await page.send("Page.captureScreenshot", {
+        format: "png",
+      });
+      const file = artifactDir
+        ? resolve(artifactDir, `motion-${name}-${at}ms.png`)
+        : null;
+      if (file) writeFileSync(file, Buffer.from(data, "base64"));
+      frames.push({ name, at, taken: (Date.now() - started) / SLOW, file });
     }
-    await page.send("Animation.setPlaybackRate", { playbackRate: 1 });
-    await cardReady(page);
-    await sleep(400);
-    const vt = await evaluate(page, () => [...window.__vt]);
-    for (const wanted of [
-      "::view-transition-old(todou-sidebar) row-leave-left",
-      "::view-transition-new(todou-collection) row-arrive-from-right",
-      "::view-transition-new(todou-card) card-enter-row",
-    ]) {
-      if (!vt.includes(wanted)) failures.push(`missing:${wanted}`);
+  };
+  for (const [width, tier] of [
+    [1880, "three"],
+    [1600, "two"],
+  ]) {
+    const page = await openPage(context, fixture, width, "/projects/alpha", {
+      scripts: [READ_AT_READY],
+      rewrites,
+    });
+    try {
+      await collectionReady(page);
+      const row = await evaluate(page, visibleRow, "[data-pane-collection]", 1);
+      if (!row) return { failures: [`${width}:no-row`], coverage: true };
+      await page.send("Animation.enable");
+      await page.send("Animation.setPlaybackRate", { playbackRate: 1 / SLOW });
+      await click(page, row);
+      await shots(page, `${width}-open`, 1);
+      await page.send("Animation.setPlaybackRate", { playbackRate: 1 });
+      await cardReady(page);
+      await sleep(1000);
+      await page.send("Animation.setPlaybackRate", { playbackRate: 1 / SLOW });
+      const center = await evaluate(page, linkInView, CLOSE);
+      if (!center) return { failures: [`${width}:no-close`], coverage: true };
+      await click(page, center);
+      await shots(page, `${width}-close`, 2);
+      await page.send("Animation.setPlaybackRate", { playbackRate: 1 });
+      await until(
+        page,
+        "the list again",
+        () => location.pathname === "/projects/alpha",
+      );
+      await sleep(500);
+      const starts = await transitionsOf(page);
+      const shift = collectionShift(width, tier);
+      if (shift < 10)
+        return { failures: [`${width}:no-shift`], coverage: true };
+      for (const [move, sign, card] of [
+        ["open", 1, "::view-transition-new(todou-card)"],
+        ["close", -1, "::view-transition-old(todou-card)"],
+      ]) {
+        const key = `${width}:${move}`;
+        const start = starts.find((each) =>
+          each.types.includes(`card-${move}-${tier}`),
+        );
+        if (!start?.atReady) {
+          return { failures: [`${key}:not-read`], coverage: true, starts };
+        }
+        read[key] = start.atReady;
+        const from = translateXOf(start.atReady.collection);
+        if (Math.abs(from - sign * shift) > TOLERANCE) {
+          failures.push(`${key}:collection-from-${from}-not-${sign * shift}`);
+        }
+        const cards = start.atReady.animations.filter(
+          (each) => each.pseudo === card,
+        );
+        if (cards.length !== 1) {
+          failures.push(`${key}:card-animations-${cards.length}`);
+          continue;
+        }
+        if (cards[0].properties.join() !== "opacity") {
+          failures.push(
+            `${key}:card-animates-${cards[0].properties.join("+")}`,
+          );
+        }
+        if (cards[0].delay !== (move === "open" ? 50 : 0)) {
+          failures.push(`${key}:card-delay-${cards[0].delay}`);
+        }
+      }
+    } finally {
+      await page.close();
     }
-  } finally {
-    await page.close();
   }
   const reduced = await openPage(context, fixture, 1600, "/projects/alpha", {
     reduced: true,
+    rewrites,
   });
   try {
     await collectionReady(reduced);
@@ -1307,7 +1663,7 @@ async function checkMotion(context, fixture, artifactDir) {
     if (seen.vt.length === 0)
       return { failures: ["reduced:no-transition"], coverage: true };
     for (const name of seen.moves) failures.push(`reduced-moves:${name}`);
-    return { failures, frames, reduced: seen };
+    return { failures, frames, read, reduced: seen };
   } finally {
     await reduced.close();
   }
@@ -1750,6 +2106,711 @@ async function checkStill(context, fixture) {
   }
 }
 
+/** The transitions a page has started, with what the screen was at each step. */
+const transitionsOf = (page) => evaluate(page, () => window.__vtStarts);
+
+/** Until every transition the page has started has finished playing. */
+const transitionsOver = (page) =>
+  until(page, "the transitions to finish", () =>
+    window.__vtStarts.every((start) =>
+      start.events.some(({ event }) => event === "finished"),
+    ),
+  );
+
+const OPENS = ["card-open-three", "card-open-two", "card-slide-in"];
+const CLOSES = ["card-close-three", "card-close-two", "card-slide-out"];
+const isMove = (moves) => (start) =>
+  start.types.some((type) => moves.includes(type));
+
+/**
+ * Where the card's data is already in, opening it switches the screen once
+ * (T-962): a card opened a second time, by its row, at 1880 beside the inbox
+ * and at 800 in its place, is in <main> at its landing, the end of the page,
+ * three frames after its transition is ready. The end is allowed one editor
+ * line: the comment box's editor mounts after the landing, and the landing's
+ * hold catches up with it only once frames run again (T-972).
+ *
+ * Not judged here, both measured on the production build instead
+ * (probe-open.mjs on T-962): that nothing moves afterwards, since on the
+ * development build StrictMode's second mount lets go of that hold and the
+ * rows filled in above later push the card down; and the wait itself, since a
+ * card opened again lands within the commit the update awaits, and one opened
+ * the first time misses the limit (T-971). `card-transition.test.ts` holds
+ * the wait.
+ *
+ * Opened the first time, by its row and by a row's question badge, no second
+ * transition follows the first, and the card stands at its landing once
+ * drawn.
+ */
+async function checkOneSwitch(context, fixture, { rewrites = [] } = {}) {
+  const failures = [];
+  const timelines = {};
+  const { deepCard, questionCard } = fixture;
+  for (const width of [1880, 800]) {
+    const where = width < 1024 ? "main" : "[data-pane-collection]";
+    const page = await openPage(context, fixture, width, "/", { rewrites });
+    try {
+      await collectionReady(page, where);
+      const opens = [
+        ["first", deepCard, ""],
+        ["again", deepCard, ""],
+        ["question", questionCard, "#unanswered-questions"],
+      ];
+      for (const [way, card, hash] of opens) {
+        const key = `${width}:${way}`;
+        // A click lands on the transition's pictures while one plays.
+        await transitionsOver(page);
+        const before = (await transitionsOf(page)).length;
+        await clickSelector(page, cardLinks(where, card, hash));
+        await until(
+          page,
+          `the card for ${key}`,
+          (number) => location.pathname.endsWith(`/issues/${number}`),
+          card.number,
+        );
+        await cardReady(page);
+        await sleep(2000);
+        const rest = await scrollAtRest(page);
+        const after = await evaluate(page, () => ({
+          scrollY: window.scrollY,
+          fromEnd:
+            document.documentElement.scrollHeight -
+            window.scrollY -
+            window.innerHeight,
+          path: location.pathname + location.search + location.hash,
+        }));
+        const started = (await transitionsOf(page)).slice(before);
+        const opening = started.filter(isMove(OPENS));
+        timelines[key] = { types: started.map((s) => s.types), opening, after };
+        if (opening[0]?.played !== true) {
+          return { failures: [`${key}:no-transition`], coverage: true };
+        }
+        // A card standing at its top would look the same however late it
+        // landed: the first open shows this one lands lower, and opened
+        // again, at its top it has lost its landing.
+        const again = way === "again";
+        if (rest < 100 && !again) {
+          return { failures: [`${key}:card-at-its-top`], coverage: true };
+        }
+        if (rest < 100) failures.push(`${key}:card-left-at-its-top`);
+        if (opening.length > 1) failures.push(`${key}:${opening.length}-opens`);
+        const shown = opening[0].events.find(
+          ({ event }) => event === "ready+3",
+        );
+        if (!shown) failures.push(`${key}:never-shown`);
+        else if (again && !shown.card)
+          failures.push(`${key}:no-card-when-shown`);
+        else if (again && shown.fromEnd > EDITOR_LATE + TOLERANCE) {
+          failures.push(`${key}:${shown.fromEnd}px-from-its-end-when-shown`);
+        }
+        await evaluate(page, () => window.history.back());
+        await until(
+          page,
+          "the collection again",
+          (path) => location.pathname + location.search === path,
+          "/",
+        );
+        await collectionReady(page, where);
+      }
+    } finally {
+      await page.close();
+    }
+  }
+  return { failures, timelines };
+}
+
+/**
+ * Nothing changes under the screen a card's transition captures (T-962):
+ * from its start until its update begins, <main> holds still and the
+ * collection keeps its width. At 1880 beside the inbox, opening a card and
+ * closing it by its ✕, and again closing by Back.
+ */
+async function checkCapture(context, fixture, { rewrites = [] } = {}) {
+  const page = await openPage(context, fixture, 1880, "/", { rewrites });
+  try {
+    await collectionReady(page);
+    for (const [close, skip] of [
+      ["x", 1],
+      ["back", 2],
+    ]) {
+      const row = await evaluate(
+        page,
+        visibleRow,
+        "[data-pane-collection]",
+        skip,
+      );
+      if (!row) return { failures: [`${close}:no-row`], coverage: true };
+      await click(page, row);
+      await cardReady(page);
+      await sleep(1000);
+      if (close === "x") await clickSelector(page, CLOSE);
+      else await evaluate(page, () => history.back());
+      await until(page, "the inbox again", () => location.pathname === "/");
+      await sleep(1000);
+    }
+    const starts = (await transitionsOf(page)).filter(
+      (start) => isMove(OPENS)(start) || isMove(CLOSES)(start),
+    );
+    if (starts.length !== 4) {
+      return {
+        failures: [`transitions-${starts.length}-not-4`],
+        coverage: true,
+        starts,
+      };
+    }
+    const failures = [];
+    const seen = starts.map((start, index) => {
+      const name = `${["open", "close-x", "open", "close-back"][index]}`;
+      const at = (event) => start.events.find((each) => each.event === event);
+      const begin = at("update-begin");
+      if (!begin) failures.push(`${name}:update-never-began`);
+      else if (begin.collection !== at("start").collection) {
+        failures.push(
+          `${name}:collection-${at("start").collection}-to-${begin.collection}`,
+        );
+      }
+      if (start.captureMutations !== 0) {
+        failures.push(`${name}:main-changed-${start.captureMutations}`);
+      }
+      return { name, types: start.types, mutations: start.captureMutations };
+    });
+    return { failures, seen };
+  } finally {
+    await page.close();
+  }
+}
+
+/**
+ * The window's scroll, sampled every few milliseconds from now on, with the
+ * collection's width and whether the card is in <main>: timers keep running
+ * while a transition holds the screen, frames and scroll events do not.
+ */
+function sampleScroll() {
+  window.__samples = [];
+  const sample = () => {
+    const collection = document.querySelector("[data-pane-collection]");
+    window.__samples.push({
+      t: Math.round(performance.now()),
+      y: window.scrollY,
+      collection: collection
+        ? Math.round(collection.getBoundingClientRect().width)
+        : null,
+      card:
+        document.querySelector('main [data-testid="issue-title-block"]') !==
+        null,
+    });
+  };
+  sample();
+  window.__sampler = setInterval(sample, 5);
+}
+
+function stopSampling() {
+  clearInterval(window.__sampler);
+  return window.__samples;
+}
+
+/** The middle of a link matching `selector` that a click there would hit. */
+function linkInView(selector) {
+  for (const link of document.querySelectorAll(selector)) {
+    const box = link.getBoundingClientRect();
+    if (box.width === 0 || box.top < 0 || box.bottom > innerHeight) continue;
+    const x = box.left + box.width / 2;
+    const y = box.top + box.height / 2;
+    const hit = document.elementFromPoint(x, y);
+    if (hit && link.contains(hit)) return { x, y };
+  }
+  return null;
+}
+
+/**
+ * The links in `where` to a card's own address, with `from` or without: a
+ * click goes to the address with it, whatever the link's `href` says.
+ */
+const cardLinks = (where, { slug, number }, hash = "") =>
+  [`?from=inbox${hash}`, hash]
+    .map(
+      (tail) => `${where} a[href="/projects/${slug}/issues/${number}${tail}"]`,
+    )
+    .join(", ");
+
+/** Wait until the window's scroll has held for 600ms, and return it. */
+async function scrollAtRest(page) {
+  let last = null;
+  for (let i = 0; i < 40; i++) {
+    const now = await evaluate(page, () => window.scrollY);
+    if (now === last) return now;
+    last = now;
+    await sleep(600);
+  }
+  return last;
+}
+
+/** Scroll the page under <main> by a wheel, the way a reader does. */
+async function wheel(page, deltaY) {
+  const center = await evaluate(page, () => {
+    const box = document.querySelector("main").getBoundingClientRect();
+    return {
+      x: box.left + box.width / 2,
+      y: Math.min(box.top + box.height / 2, innerHeight / 2),
+    };
+  });
+  await page.send("Input.dispatchMouseEvent", {
+    type: "mouseMoved",
+    ...center,
+  });
+  await page.send("Input.dispatchMouseEvent", {
+    type: "mouseWheel",
+    ...center,
+    deltaX: 0,
+    deltaY,
+  });
+}
+
+/**
+ * Closing a card, the browser does not scroll the window on its own (T-962):
+ * at 1880, closed by its ✕ and by Back, the card stays where the reader left
+ * it until the collection beside it has its width back. At 800, Back from a
+ * card keeps it where it was until the inbox is drawn in its place, and the
+ * inbox is drawn where it was left, then and a second later. Back to the
+ * inbox from a project's list, and the inbox reloaded, stand where they were.
+ */
+async function checkCloseStill(context, fixture, { rewrites = [] } = {}) {
+  const failures = [];
+  const timelines = {};
+  for (const close of ["x", "back"]) {
+    const key = `1880:${close}`;
+    const page = await openPage(context, fixture, 1880, "/", { rewrites });
+    try {
+      await collectionReady(page);
+      // A card long enough to scroll.
+      await clickSelector(
+        page,
+        cardLinks("[data-pane-collection]", fixture.deepCard),
+      );
+      await cardReady(page);
+      await sleep(1000);
+      // By a wheel: `scrollTo` is put back at the end by the card's landing.
+      await wheel(page, -600);
+      await sleep(500);
+      const left = await scrollAtRest(page);
+      if (left < 100)
+        return { failures: [`${key}:card-at-its-top`], coverage: true };
+      await evaluate(page, sampleScroll);
+      if (close === "x") {
+        const center = await evaluate(page, linkInView, CLOSE);
+        if (!center) return { failures: [`${key}:no-close`], coverage: true };
+        await click(page, center);
+      } else await evaluate(page, () => history.back());
+      await until(
+        page,
+        "the inbox at its width",
+        () =>
+          location.pathname === "/" &&
+          document
+            .querySelector("[data-pane-collection]")
+            .getBoundingClientRect().width > 416,
+      );
+      await sleep(300);
+      const samples = await evaluate(page, stopSampling);
+      const until416 = samples.slice(
+        0,
+        samples.findIndex((sample) => sample.collection > COLUMN + TOLERANCE),
+      );
+      timelines[key] = { left, samples: summarise(samples) };
+      const moved = until416.find(
+        (sample) => Math.abs(sample.y - left) > TOLERANCE,
+      );
+      if (moved) failures.push(`${key}:scrolled-${left}-to-${moved.y}`);
+    } finally {
+      await page.close();
+    }
+  }
+  const page = await openPage(context, fixture, 800, "/", { rewrites });
+  try {
+    await collectionReady(page, "main");
+    const deep = cardLinks("main", fixture.deepCard);
+    await evaluate(
+      page,
+      (selector) =>
+        document.querySelector(selector).scrollIntoView({ block: "center" }),
+      deep,
+    );
+    const inboxY = await scrollAtRest(page);
+    const row = await until(page, "the card's row", linkInView, deep);
+    await click(page, row);
+    await cardReady(page);
+    await sleep(1000);
+    await wheel(page, -600);
+    await sleep(500);
+    const left = await scrollAtRest(page);
+    if (left < 100)
+      return { failures: ["800:card-at-its-top"], coverage: true };
+    if (Math.abs(left - inboxY) < 50) {
+      return { failures: ["800:card-where-the-inbox-was"], coverage: true };
+    }
+    await evaluate(page, sampleScroll);
+    await evaluate(page, () => history.back());
+    await until(
+      page,
+      "the inbox",
+      () =>
+        location.pathname === "/" &&
+        document.querySelector('main [data-testid="issue-title-block"]') ===
+          null,
+    );
+    await sleep(1000);
+    const later = await evaluate(page, () => window.scrollY);
+    const samples = await evaluate(page, stopSampling);
+    const closing = (await transitionsOf(page)).findLast(isMove(CLOSES));
+    if (closing?.played !== true) {
+      return { failures: ["800:no-transition"], coverage: true };
+    }
+    const end = closing.events.find(({ event }) => event === "update-end");
+    timelines["800:back"] = {
+      inboxY,
+      left,
+      later,
+      events: closing.events,
+      samples: summarise(samples),
+    };
+    const moved = samples.find(
+      (sample) => sample.card && Math.abs(sample.y - left) > TOLERANCE,
+    );
+    if (moved) failures.push(`800:card-scrolled-${left}-to-${moved.y}`);
+    if (!end || Math.abs(end.scrollY - inboxY) > 2) {
+      failures.push(`800:inbox-drawn-at-${end?.scrollY}-not-${inboxY}`);
+    }
+    if (Math.abs(later - inboxY) > 2) {
+      failures.push(`800:inbox-later-at-${later}-not-${inboxY}`);
+    }
+
+    // Back from a project's list, and a reload: by the last group's
+    // heading, so the inbox is left well down from its top.
+    await evaluate(page, () => {
+      const headings = [...document.querySelectorAll("main a[href]")].filter(
+        (link) => /^\/projects\/[^/?#]+$/.test(link.getAttribute("href")),
+      );
+      headings.at(-1).dataset.smokeProject = "";
+      headings.at(-1).scrollIntoView({ block: "center" });
+    });
+    await sleep(300);
+    const project = await until(
+      page,
+      "a project's link",
+      linkInView,
+      "main a[data-smoke-project]",
+    );
+    await scrollAtRest(page);
+    // Where the reader was is the row at the top of the screen and its
+    // height there: the inbox read again can draw a row above it taller or
+    // shorter, and the window's offset with it.
+    const before = await evaluate(page, rowOnTop);
+    await click(page, project);
+    await until(page, "the project's list", () =>
+      /^\/projects\/[^/]+$/.test(location.pathname),
+    );
+    await sleep(500);
+    await evaluate(page, () => history.back());
+    await until(page, "the inbox again", () => location.pathname === "/");
+    await collectionReady(page, "main");
+    await scrollAtRest(page);
+    const back = await evaluate(page, rowAt, before.id);
+    if (back === null || Math.abs(back.top - before.top) > 2) {
+      failures.push(`800:back-from-list-at-${back?.top}-not-${before.top}`);
+    }
+    await page.send("Page.reload");
+    await until(
+      page,
+      "the shell",
+      () => document.querySelector("header") !== null,
+    );
+    await collectionReady(page, "main");
+    await scrollAtRest(page);
+    // Back on screen, though lower than it was: the place is put before the
+    // page's fonts are in, and not again after (T-975).
+    const reloaded = await evaluate(page, rowAt, before.id);
+    if (
+      reloaded === null ||
+      reloaded.top < before.top - 2 ||
+      reloaded.top > before.top + RELOAD_LOW
+    ) {
+      failures.push(`800:reloaded-at-${reloaded?.top}-not-${before.top}`);
+    }
+    timelines["800:elsewhere"] = { before, back, reloaded };
+  } finally {
+    await page.close();
+  }
+  return { failures, timelines };
+}
+
+/** The first row in <main> wholly below the header, and its top. */
+function rowOnTop() {
+  for (const row of document.querySelectorAll("main [data-return-id]")) {
+    const box = row.getBoundingClientRect();
+    if (box.top < 0) continue;
+    const hit = document.elementFromPoint(
+      box.left + box.width / 2,
+      box.top + 1,
+    );
+    if (hit && row.contains(hit)) {
+      return { id: row.dataset.returnId, top: box.top, scrollY };
+    }
+  }
+  return null;
+}
+
+/** The row `id` in <main> and its top, or null where it is not drawn. */
+function rowAt(id) {
+  const row = [...document.querySelectorAll("main [data-return-id]")].find(
+    (each) => each.dataset.returnId === id,
+  );
+  return row ? { id, top: row.getBoundingClientRect().top, scrollY } : null;
+}
+
+/** Samples, each run of equal ones folded into its first. */
+function summarise(samples) {
+  return samples.filter(
+    (sample, index) =>
+      index === 0 ||
+      sample.y !== samples[index - 1].y ||
+      sample.collection !== samples[index - 1].collection ||
+      sample.card !== samples[index - 1].card,
+  );
+}
+
+/**
+ * The collection's scroll layer and the box of content inside it: their
+ * widths, the gaps either side of the box within the layer's padding, and
+ * where the layer ends.
+ */
+function contentBox() {
+  const layer = document.querySelector("[data-pane-collection]");
+  const box = layer.firstElementChild.getBoundingClientRect();
+  const outer = layer.getBoundingClientRect();
+  const style = getComputedStyle(layer);
+  const left =
+    outer.left + layer.clientLeft + Number.parseFloat(style.paddingLeft);
+  const right =
+    outer.left +
+    layer.clientLeft +
+    layer.clientWidth -
+    Number.parseFloat(style.paddingRight);
+  return {
+    layer: outer.width,
+    layerRight: outer.right,
+    width: box.width,
+    before: box.left - left,
+    after: right - box.right,
+  };
+}
+
+/** `<main>`'s width and the gaps either side of it in the column it is in. */
+function mainInColumn() {
+  const main = document.querySelector("main");
+  let column = main.parentElement;
+  while (column && getComputedStyle(column).display === "contents") {
+    column = column.parentElement;
+  }
+  const box = main.getBoundingClientRect();
+  const outer = column.getBoundingClientRect();
+  return {
+    width: box.width,
+    before: box.left - outer.left,
+    after: outer.right - box.right,
+  };
+}
+
+/**
+ * The inbox and a project's list are a page's width at most and centred in
+ * the pane (T-962), and so is the card beside them: at 2560 the content in
+ * the collection's scroll layer is 1120px, a page less the layer's padding,
+ * with as much room on either side and the scrollbar still at the pane's
+ * edge; a card beside the inbox at 2560 and at 1600 is 1152px, centred in
+ * its column. At 1280 the inbox fills its layer, and the board at 2560 is
+ * not held to a page's width at all.
+ */
+async function checkCentred(
+  context,
+  fixture,
+  { rewrites = [], artifactDir } = {},
+) {
+  const failures = [];
+  const measured = {};
+  const near = (a, b) => Math.abs(a - b) <= TOLERANCE;
+  const shot = async (page, name) => {
+    if (!artifactDir) return;
+    const { data } = await page.send("Page.captureScreenshot", {
+      format: "png",
+    });
+    const file = resolve(artifactDir, `centred-${name}.png`);
+    writeFileSync(file, Buffer.from(data, "base64"));
+    measured[`${name}:file`] = file;
+  };
+  for (const [name, path] of [
+    ["inbox", "/"],
+    ["list", "/projects/alpha"],
+  ]) {
+    const page = await openPage(context, fixture, 2560, path, { rewrites });
+    try {
+      await collectionReady(page);
+      const box = await evaluate(page, contentBox);
+      measured[`2560:${name}`] = box;
+      if (!near(box.width, CONTENT_MAX - 32)) {
+        failures.push(`2560:${name}:width-${box.width}`);
+      }
+      if (!near(box.before, box.after)) {
+        failures.push(`2560:${name}:off-centre-${box.before}-${box.after}`);
+      }
+      if (!near(box.layerRight, page.layoutWidth)) {
+        failures.push(`2560:${name}:layer-ends-at-${box.layerRight}`);
+      }
+      if (name === "inbox") await shot(page, "2560-inbox");
+    } finally {
+      await page.close();
+    }
+  }
+  for (const width of [2560, 1600]) {
+    const page = await openPage(context, fixture, width, "/", { rewrites });
+    try {
+      await collectionReady(page);
+      const row = await evaluate(page, visibleRow, "[data-pane-collection]", 1);
+      if (!row) return { failures: [`${width}:no-row`], coverage: true };
+      await click(page, row);
+      await cardReady(page);
+      await sleep(1000);
+      const main = await evaluate(page, mainInColumn);
+      measured[`${width}:card`] = main;
+      if (!near(main.width, CONTENT_MAX)) {
+        failures.push(`${width}:card-width-${main.width}`);
+      }
+      if (!near(main.before, main.after)) {
+        failures.push(`${width}:card-off-centre-${main.before}-${main.after}`);
+      }
+      if (width === 2560) await shot(page, "2560-card");
+    } finally {
+      await page.close();
+    }
+  }
+  // Where the pane is narrower than a page: 240 + 1152 is 1392.
+  const narrow = await openPage(context, fixture, 1280, "/", { rewrites });
+  try {
+    await collectionReady(narrow);
+    const box = await evaluate(narrow, contentBox);
+    measured["1280:inbox"] = box;
+    if (!near(box.width, 1280 - SIDEBAR - 32)) {
+      failures.push(`1280:inbox:width-${box.width}`);
+    }
+  } finally {
+    await narrow.close();
+  }
+  const board = await openPage(
+    context,
+    fixture,
+    2560,
+    "/projects/alpha/board",
+    {
+      rewrites,
+    },
+  );
+  try {
+    await until(
+      board,
+      "the board",
+      () => document.querySelector('[data-pane-collection="board"]') !== null,
+    );
+    await sleep(500);
+    const box = await evaluate(board, contentBox);
+    measured["2560:board"] = box;
+    if (!near(box.layer, 2560 - SIDEBAR) || box.width <= CONTENT_MAX) {
+      failures.push(`2560:board:${box.layer}-holds-${box.width}`);
+    }
+  } finally {
+    await board.close();
+  }
+  return { failures, measured };
+}
+
+/** The label chips on each inbox row that wears any, by the row's title. */
+function inboxLabels(scope) {
+  const rows = [
+    ...document.querySelectorAll(`${scope} [data-return-id]`),
+  ].filter((row) => row.querySelector('a[href*="/projects/beacon/issues/"]'));
+  return rows.map((row) => ({
+    title: row.querySelector("a[href*='/issues/']")?.textContent ?? "",
+    chips: [...row.querySelectorAll("[title]")]
+      .map((chip) => chip.getAttribute("title"))
+      .filter((title) => /^(area|kind):/.test(title)),
+    edit: row.querySelector('button[aria-label="Edit labels"]') !== null,
+  }));
+}
+
+/**
+ * The inbox's rows wear their labels and the picker to change them, as the
+ * list's do (T-962): at 1880 browsing, and in the 416px column beside a card,
+ * with a picture of each kept beside the report.
+ */
+async function checkInboxRow(context, fixture, { artifactDir } = {}) {
+  const failures = [];
+  const seen = {};
+  const page = await openPage(context, fixture, 1880, "/");
+  try {
+    for (const [name, open] of [
+      ["browsing", false],
+      ["column", true],
+    ]) {
+      await collectionReady(page);
+      if (open) {
+        const row = await evaluate(
+          page,
+          visibleRow,
+          "[data-pane-collection]",
+          1,
+        );
+        if (!row) return { failures: ["no-row"], coverage: true };
+        await click(page, row);
+        await cardReady(page);
+        await sleep(1000);
+      }
+      const rows = await evaluate(page, inboxLabels, "[data-pane-collection]");
+      const width = await evaluate(
+        page,
+        () =>
+          document
+            .querySelector("[data-pane-collection]")
+            .getBoundingClientRect().width,
+      );
+      seen[name] = { width, rows };
+      if (open && Math.abs(width - COLUMN) > TOLERANCE) {
+        return { failures: [`${name}:column-${width}`], coverage: true };
+      }
+      const wearing = rows.filter((row) => row.chips.length > 0);
+      if (wearing.length !== 2) {
+        failures.push(`${name}:rows-with-labels-${wearing.length}`);
+      }
+      if (!rows.every((row) => row.edit)) failures.push(`${name}:no-picker`);
+      if (artifactDir) {
+        // The beacon group in view, so the picture shows the labelled rows.
+        await evaluate(page, () => {
+          const link = document.querySelector(
+            '[data-pane-collection] a[href="/projects/beacon"]',
+          );
+          link?.scrollIntoView({ block: "start" });
+        });
+        await sleep(300);
+        const { data } = await page.send("Page.captureScreenshot", {
+          format: "png",
+        });
+        const file = resolve(artifactDir, `inbox-row-${name}.png`);
+        writeFileSync(file, Buffer.from(data, "base64"));
+        seen[`${name}:file`] = file;
+      }
+    }
+  } finally {
+    await page.close();
+  }
+  return { failures, seen };
+}
+
 /** The gutter the root keeps beside it, measured once on a wide page. */
 async function measureGutter(context, fixture) {
   const equals = fixture.cookie.indexOf("=");
@@ -1834,7 +2895,9 @@ async function main() {
       record("pinned-row", await guard(() => checkPinnedRow(context, fixture)));
       record(
         "motion",
-        await guard(() => checkMotion(context, fixture, stack.dir)),
+        await guard(() =>
+          checkMotion(context, fixture, { artifactDir: stack.dir }),
+        ),
       );
       record(
         "window-scroll",
@@ -1847,6 +2910,24 @@ async function main() {
       );
       record("pinned", await guard(() => checkPinned(context, fixture)));
       record("still", await guard(() => checkStill(context, fixture)));
+      record("one-switch", await guard(() => checkOneSwitch(context, fixture)));
+      record("capture", await guard(() => checkCapture(context, fixture)));
+      record(
+        "close-still",
+        await guard(() => checkCloseStill(context, fixture)),
+      );
+      record(
+        "inbox-row",
+        await guard(() =>
+          checkInboxRow(context, fixture, { artifactDir: stack.dir }),
+        ),
+      );
+      record(
+        "centred",
+        await guard(() =>
+          checkCentred(context, fixture, { artifactDir: stack.dir }),
+        ),
+      );
       if (selfTest) {
         // Each fault must turn its check red, and red for its own reason
         // rather than because the check could not reach what it looks at.
@@ -1911,6 +2992,62 @@ async function main() {
               checkCleanHrefs(context, fixture, { scripts: [HREF_FROM] }),
             ),
           ),
+          { fault: true },
+        );
+        // The faults in the app's own modules: one that never found its
+        // string was never injected, which is not the check's to answer for.
+        const rewritten = async (check, rewrite) => {
+          const result = caught(
+            await guard(() => check(context, fixture, { rewrites: [rewrite] })),
+          );
+          return rewrite.applied
+            ? result
+            : { ...result, failures: ["fault-not-injected"], coverage: true };
+        };
+        record(
+          "fault-router-top",
+          await rewritten(checkOneSwitch, {
+            module: "card-transition.ts",
+            from: 'if (settle?.kind === "card") topBeforeRender(host._scroll);',
+            to: "",
+          }),
+          { fault: true },
+        );
+        record(
+          "fault-collection-restored",
+          await rewritten(checkCloseStill, {
+            module: "scroll-restoration.ts",
+            from: 'return "manual";',
+            to: 'return "auto";',
+          }),
+          { fault: true },
+        );
+        record(
+          "fault-content-unbounded",
+          await rewritten(checkCentred, {
+            module: "app-pane.tsx",
+            from: "maxWidth: CONTENT_MAX_W - 32",
+            to: 'maxWidth: "none"',
+          }),
+          { fault: true },
+        );
+        record(
+          "fault-collection-still",
+          await rewritten(checkMotion, {
+            module: "router.tsx",
+            // biome-ignore lint/suspicious/noTemplateCurlyInString: the router's source, as served.
+            from: "`${collectionShift(width, tier)}px`",
+            to: '"0px"',
+          }),
+          { fault: true },
+        );
+        record(
+          "fault-no-capture-wait",
+          await rewritten(checkCapture, {
+            module: "card-transition.ts",
+            from: "await afterCapture();",
+            to: "",
+          }),
           { fault: true },
         );
       }
