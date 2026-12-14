@@ -148,18 +148,18 @@ describe("useReportSettled (T-962)", () => {
 
 /**
  * A router whose `startViewTransition` plays a transition the way the real one
- * does: its types function registers `kind` (`expectSettle`), and the browser
- * calls the update later, once the old screen is captured — here, when the
- * case calls `capture()`. With no `kind` no transition plays, and the update
- * is called at once.
+ * does: its types function registers `kind` (`expectSettle`) with the reads
+ * the move sent (`ready`), and the browser calls the update later, once the
+ * old screen is captured — here, when the case calls `capture()`. With no
+ * `kind` no transition plays, and the update is called at once.
  */
-function fakeRouter(kind?: "card" | "collection") {
+function fakeRouter(kind?: "card" | "collection", ready?: Promise<unknown>) {
   let captured: (() => void) | null = null;
   const host: CommitHost = {
     _scroll: { next: true },
     startViewTransition: (update) => {
       if (kind === undefined) return update();
-      expectSettle(kind);
+      expectSettle(kind, ready);
       return new Promise<void>((resolve) => {
         captured = () => void update().then(resolve);
       });
@@ -192,6 +192,68 @@ describe("holdCommits (T-962)", () => {
     expect(await ended(done)).toBe(false);
     reportSettled("card");
     expect(await ended(done)).toBe(true);
+  });
+
+  it("renders an opened card only once the reads its move sent are in (T-971)", async () => {
+    let read!: () => void;
+    const ready = new Promise<void>((resolve) => {
+      read = resolve;
+    });
+    const { host, capture } = fakeRouter("card", ready);
+    const update = vi.fn(async () => {});
+    void host.startViewTransition(update);
+    await vi.advanceTimersByTimeAsync(0);
+    capture();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(update).not.toHaveBeenCalled();
+    read();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(update).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders the card at the limit when its reads never come back (T-971)", async () => {
+    const { host, capture } = fakeRouter("card", new Promise(() => {}));
+    const update = vi.fn(async () => {});
+    void host.startViewTransition(update);
+    await vi.advanceTimersByTimeAsync(0);
+    capture();
+    await vi.advanceTimersByTimeAsync(SETTLE_LIMIT_MS - 1);
+    expect(update).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(update).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders the card at once when a read fails, and the transition does not throw (T-971)", async () => {
+    const { host, capture } = fakeRouter(
+      "card",
+      Promise.reject(new Error("read failed")),
+    );
+    const update = vi.fn(async () => {});
+    const done = host.startViewTransition(update) as Promise<void>;
+    let failed: unknown = null;
+    done.catch((error: unknown) => {
+      failed = error;
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    capture();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(update).toHaveBeenCalledTimes(1);
+    reportSettled("card");
+    expect(await ended(done)).toBe(true);
+    expect(failed).toBeNull();
+  });
+
+  it("renders the card at once when the next move starts before its reads are in (T-971)", async () => {
+    const { host, capture } = fakeRouter("card", new Promise(() => {}));
+    const update = vi.fn(async () => {});
+    void host.startViewTransition(update);
+    await vi.advanceTimersByTimeAsync(0);
+    capture();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(update).not.toHaveBeenCalled();
+    expectSettle("collection");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(update).toHaveBeenCalledTimes(1);
   });
 
   it("commits another navigation only once the old screen is captured", async () => {
