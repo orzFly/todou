@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { currentMarks } from "./current-marks.ts";
 import { happyDom, renderIssuePage } from "./issue-page.tsx";
 
 afterEach(() => {
@@ -20,6 +21,10 @@ describe("the page for a card that is not there (T-800)", () => {
     expect(links.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
       ["Issues", "/projects/p"],
       ["All projects", "/projects"],
+    ]);
+    expect(links.map(currentMarks)).toEqual([
+      ["Issues", null, null],
+      ["All projects", null, null],
     ]);
   });
 });

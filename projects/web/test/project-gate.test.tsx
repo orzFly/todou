@@ -23,6 +23,7 @@ import {
   ProjectLayout,
   ProjectRouteError,
 } from "../src/pages/project-layout.tsx";
+import { currentMarks } from "./current-marks.ts";
 import { testQueryClient } from "./render.tsx";
 
 const ME = { id: 1, login: "bot-one", name: "Bot One" };
@@ -202,6 +203,9 @@ describe("project gate", () => {
     expect(
       title.closest("[data-slot=empty-state]")?.className.split(" "),
     ).not.toContain("pt-6");
+    expect(
+      currentMarks(screen.getByRole("link", { name: "All projects" })),
+    ).toEqual(["All projects", null, null]);
   });
 
   it("brings its own padding to a page that fills the viewport (T-914)", async () => {
@@ -215,6 +219,9 @@ describe("project gate", () => {
     expect(
       title.closest("[data-slot=empty-state]")?.className.split(" "),
     ).toEqual(expect.arrayContaining(["px-4", "pt-6"]));
+    expect(
+      currentMarks(screen.getByRole("link", { name: "All projects" })),
+    ).toEqual(["All projects", null, null]);
   });
 
   it("sends a project failure that is not a 404 to the boundary above", async () => {
@@ -247,6 +254,9 @@ describe("project gate", () => {
     expect(screen.getByText("A card that went out of reach").dataset.slot).toBe(
       "empty-state-title",
     );
+    expect(
+      currentMarks(screen.getByRole("link", { name: "All projects" })),
+    ).toEqual(["All projects", null, null]);
   });
 
   // A title ends with nothing, unlike the description the same words make
@@ -263,5 +273,8 @@ describe("project gate", () => {
       "This issue moved to a project you do not have access to",
     );
     expect(title.dataset.slot).toBe("empty-state-title");
+    expect(
+      currentMarks(screen.getByRole("link", { name: "All projects" })),
+    ).toEqual(["All projects", null, null]);
   });
 });

@@ -17,6 +17,7 @@ import {
   ProjectRouteError,
 } from "../src/pages/project-layout.tsx";
 import { SpecViewPage } from "../src/pages/spec-view.tsx";
+import { currentMarks } from "./current-marks.ts";
 import { hasEmptyStateIcon } from "./empty-state.ts";
 import { testQueryClient } from "./render.tsx";
 
@@ -255,6 +256,9 @@ describe("an old spec deep link (T-245)", () => {
         ),
       ),
     ).toBe(true);
+    expect(
+      currentMarks(screen.getByRole("link", { name: "All projects" })),
+    ).toEqual(["All projects", null, null]);
     expect(router.state.location.pathname).toBe("/projects/a/issues/1/spec");
   });
 
@@ -269,6 +273,9 @@ describe("an old spec deep link (T-245)", () => {
     const router = renderAt("/projects/a/issues/1/spec");
 
     expect(hasEmptyStateIcon(await screen.findByText(SPEC_MISS))).toBe(true);
+    expect(
+      currentMarks(screen.getByRole("link", { name: "All projects" })),
+    ).toEqual(["All projects", null, null]);
     expect(screen.queryByText(ABOVE)).toBeNull();
     expect(router.state.location.pathname).toBe("/projects/a/issues/1/spec");
   });
@@ -345,6 +352,10 @@ describe("a spec address for a card that is not there (T-876)", () => {
     expect(links.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
       ["Issues", "/projects/a"],
       ["All projects", "/projects"],
+    ]);
+    expect(links.map(currentMarks)).toEqual([
+      ["Issues", null, null],
+      ["All projects", null, null],
     ]);
     expect(screen.queryByText(NO_SPEC)).toBeNull();
     expect(screen.queryByText(ABOVE)).toBeNull();

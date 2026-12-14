@@ -19,6 +19,7 @@ import {
   restoreAppRouterPage,
   teardownAppRouter,
 } from "./app-router.tsx";
+import { currentMarks } from "./current-marks.ts";
 import { testQueryClient } from "./render.tsx";
 
 const SENTENCE = "The page below isn't part of todou.";
@@ -289,6 +290,9 @@ describe("the attachment shell page (T-652)", () => {
     expect(
       screen.getByRole("link", { name: "All projects" }).getAttribute("href"),
     ).toBe("/projects");
+    expect(
+      currentMarks(screen.getByRole("link", { name: "All projects" })),
+    ).toEqual(["All projects", null, null]);
     expect(frame()).toBeNull();
     expect(screen.queryByText(SENTENCE)).toBeNull();
   });
@@ -515,6 +519,9 @@ describe("a card's file by name (T-873)", () => {
     expect(router.state.location.pathname).toBe(
       "/projects/website/issues/12/attachments/nope.html",
     );
+    expect(
+      currentMarks(screen.getByRole("link", { name: "All projects" })),
+    ).toEqual(["All projects", null, null]);
   });
 
   it("says so when the card is not there for this reader", async () => {
@@ -524,6 +531,9 @@ describe("a card's file by name (T-873)", () => {
     await screen.findByText(
       "This file does not exist, or you do not have access to it",
     );
+    expect(
+      currentMarks(screen.getByRole("link", { name: "All projects" })),
+    ).toEqual(["All projects", null, null]);
   });
 
   it("offers a retry when the card's files could not be read", async () => {

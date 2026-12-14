@@ -15,6 +15,7 @@ import { useEffect } from "react";
 import { projectQuery } from "@/api/queries.ts";
 import { useRecordProjectVisit } from "@/api/useProjectOrder.ts";
 import { statusOf } from "@/lib/http-status.ts";
+import { NOT_CURRENT } from "@/lib/nav-current.ts";
 
 // No project-name heading here: the shell's breadcrumb already carries it
 // (T-88; the description stays on the projects overview). Live updates ride
@@ -92,7 +93,9 @@ export function ProjectRouteError({ error }: { error: Error }) {
       title="This project does not exist, or you do not have access to it"
       action={
         <Button asChild size="sm">
-          <Link to="/projects">All projects</Link>
+          <Link to="/projects" activeOptions={NOT_CURRENT}>
+            All projects
+          </Link>
         </Button>
       }
     />

@@ -27,6 +27,7 @@ import {
 } from "@/components/shared/card-link.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
 import { useReportSettled } from "@/lib/card-transition.ts";
+import { NOT_CURRENT } from "@/lib/nav-current.ts";
 import { isQuestionLandingHash } from "@/lib/question-landing.ts";
 import { parseTimelineAnchor } from "@/lib/timeline-anchors.ts";
 
@@ -77,13 +78,19 @@ function MissingIssue() {
         <div className="flex flex-wrap justify-center gap-2">
           {slug !== undefined && (
             <Button asChild size="sm">
-              <Link to="/projects/$slug" params={{ slug }}>
+              <Link
+                to="/projects/$slug"
+                params={{ slug }}
+                activeOptions={NOT_CURRENT}
+              >
                 Issues
               </Link>
             </Button>
           )}
           <Button asChild size="sm" variant="outline">
-            <Link to="/projects">All projects</Link>
+            <Link to="/projects" activeOptions={NOT_CURRENT}>
+              All projects
+            </Link>
           </Button>
         </div>
       }
@@ -290,7 +297,9 @@ function Empty({
       title={title}
       action={
         <Button asChild size="sm" variant="outline">
-          <Link to="/projects">All projects</Link>
+          <Link to="/projects" activeOptions={NOT_CURRENT}>
+            All projects
+          </Link>
         </Button>
       }
     >
