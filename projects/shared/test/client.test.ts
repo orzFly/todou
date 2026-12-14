@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   GoneError,
   MovedError,
@@ -501,6 +501,45 @@ describe("TodouClient batching (T-91)", () => {
       client.request("GET", "/projects"),
     ]);
     expect(calls.filter((c) => c.url.endsWith("/api/batch"))).toHaveLength(1);
+  });
+
+  it("flush() sends the queued GETs before the tick ends, and only once (T-971)", async () => {
+    vi.useFakeTimers();
+    try {
+      const { fetch, calls } = envelopeFetch();
+      const client = new TodouClient({ fetch, batch: true });
+      const a = client.request("GET", "/me");
+      const b = client.request("GET", "/projects/p/statuses");
+      client.flush();
+      expect(calls).toHaveLength(1);
+      expect(calls[0]?.url).toBe("/api/batch");
+      expect(JSON.parse(String(calls[0]?.init.body))).toEqual({
+        requests: [{ url: "/me" }, { url: "/projects/p/statuses" }],
+      });
+
+      await vi.runAllTimersAsync();
+      expect(calls).toHaveLength(1);
+      expect(await a).toEqual({ echo: "/me" });
+      expect(await b).toEqual({ echo: "/projects/p/statuses" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("flush() sends nothing when batching is off (T-971)", async () => {
+    vi.useFakeTimers();
+    try {
+      const { fetch, calls } = mockFetch(200, { id: 1 });
+      const client = new TodouClient({ fetch });
+      client.flush();
+      expect(calls).toHaveLength(0);
+      const me = client.request("GET", "/me");
+      expect(calls).toHaveLength(1);
+      expect(calls[0]?.url).toBe("/api/me");
+      expect(await me).toEqual({ id: 1 });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("keeps writes out of the batch queue", async () => {
