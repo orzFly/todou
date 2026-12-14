@@ -34,7 +34,6 @@ export function QuestionBadge({
   issueNumber,
   count,
   from,
-  replace,
   className,
 }: {
   slug: string;
@@ -42,7 +41,6 @@ export function QuestionBadge({
   count: number;
   /** As the row's own link (`IssueRow`, T-936). */
   from?: CardFrom;
-  replace?: boolean;
   className?: string;
 }) {
   const returnState = useReturnLinkState();
@@ -53,7 +51,6 @@ export function QuestionBadge({
         slug={slug}
         number={issueNumber}
         from={from}
-        replace={replace}
         hash={UNANSWERED_QUESTIONS_HASH}
         hashScrollIntoView={false}
         state={returnState}
@@ -147,7 +144,6 @@ export function SpecReviewBadge({
   issueNumber,
   version,
   from,
-  replace,
   className,
 }: {
   slug: string;
@@ -155,7 +151,6 @@ export function SpecReviewBadge({
   version: number | null;
   /** As the row's own link (`IssueRow`, T-936). */
   from?: CardFrom;
-  replace?: boolean;
   className?: string;
 }) {
   const returnState = useReturnLinkState();
@@ -165,7 +160,6 @@ export function SpecReviewBadge({
         slug={slug}
         number={issueNumber}
         from={from}
-        replace={replace}
         state={returnState}
         title={
           version === null

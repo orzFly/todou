@@ -105,7 +105,6 @@ export function IssueRow({
   select,
   current = false,
   from,
-  replace = false,
 }: {
   slug: string;
   issue: IssueRowIssue;
@@ -160,11 +159,6 @@ export function IssueRow({
    * leaves it out.
    */
   from?: CardFrom;
-  /**
-   * A card is open beside the collection: opening this one takes its place
-   * in the history rather than adding an entry (T-936).
-   */
-  replace?: boolean;
 }) {
   const refPrefix = useRefPrefix(slug);
   const refLeads = useRefPlacement("list") === "before";
@@ -236,7 +230,6 @@ export function IssueRow({
                 issueNumber={issue.number}
                 count={issue.open_questions ?? 0}
                 from={from}
-                replace={replace}
               />
             )}
             {badges && specAwaitingReview && (
@@ -245,7 +238,6 @@ export function IssueRow({
                 issueNumber={issue.number}
                 version={issue.spec_version ?? null}
                 from={from}
-                replace={replace}
               />
             )}
             {badges && mentionsYou && <MentionBadge />}
@@ -268,7 +260,6 @@ export function IssueRow({
             slug={slug}
             number={issue.number}
             from={from}
-            replace={replace}
             state={returnState}
             aria-current={current ? "page" : undefined}
             className={cn(

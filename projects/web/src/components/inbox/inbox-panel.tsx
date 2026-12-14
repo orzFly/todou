@@ -60,6 +60,7 @@ import {
   useMarkAllRead,
 } from "@/components/issue/mark-all-read-button.tsx";
 import { InboxSkeleton } from "@/components/page-skeleton.tsx";
+import { CardBesideContext } from "@/components/shared/card-link.tsx";
 import { GroupCount } from "@/components/shared/group-count.tsx";
 import { GroupHeader } from "@/components/shared/group-header.tsx";
 import {
@@ -313,7 +314,6 @@ export function InboxPanel({
   const data = inbox.data;
   const hasContent = data !== undefined;
   const current = pane?.current ?? null;
-  const replaceEntry = pane?.replace ?? false;
   const filtered = useMemo(
     () => data?.items.filter((item) => matchesTab(item, tab)),
     [data, tab],
@@ -433,57 +433,58 @@ export function InboxPanel({
   const emptyTab = EMPTY_TABS.find((each) => each.tab === tab);
 
   return (
-    <div ref={rootRef} className="space-y-4">
-      {bar}
+    <CardBesideContext.Provider value={pane?.replace ?? false}>
+      <div ref={rootRef} className="space-y-4">
+        {bar}
 
-      {notice && (
-        <RefreshFailure
-          what="the inbox"
-          detail={notice}
-          onRetry={() => inbox.refetch()}
-          retrying={inbox.isFetching}
-        />
-      )}
+        {notice && (
+          <RefreshFailure
+            what="the inbox"
+            detail={notice}
+            onRetry={() => inbox.refetch()}
+            retrying={inbox.isFetching}
+          />
+        )}
 
-      {groups.length === 0 ? (
-        data.items.length === 0 || emptyTab === undefined ? (
-          <EmptyState
-            icon={InboxIcon}
-            title="Inbox all dug out 🥔"
-            className="py-16"
-          />
-        ) : (
-          <EmptyState
-            icon={InboxIcon}
-            title={emptyTab.title}
-            className="py-16"
-            action={
-              <Button variant="outline" size="sm" asChild>
-                <Link to="/">Show all</Link>
-              </Button>
-            }
-          />
-        )
-      ) : (
-        <div className="space-y-6">
-          {groups.map((group) => (
-            <InboxGroupSection
-              key={group.project.slug}
-              group={group}
-              refs={refs}
-              current={current}
-              replace={replaceEntry}
+        {groups.length === 0 ? (
+          data.items.length === 0 || emptyTab === undefined ? (
+            <EmptyState
+              icon={InboxIcon}
+              title="Inbox all dug out 🥔"
+              className="py-16"
             />
-          ))}
-        </div>
-      )}
+          ) : (
+            <EmptyState
+              icon={InboxIcon}
+              title={emptyTab.title}
+              className="py-16"
+              action={
+                <Button variant="outline" size="sm" asChild>
+                  <Link to="/">Show all</Link>
+                </Button>
+              }
+            />
+          )
+        ) : (
+          <div className="space-y-6">
+            {groups.map((group) => (
+              <InboxGroupSection
+                key={group.project.slug}
+                group={group}
+                refs={refs}
+                current={current}
+              />
+            ))}
+          </div>
+        )}
 
-      {data.truncated && (
-        <p className="text-center text-ui-sm text-muted-foreground">
-          Some projects have more unread than shown.
-        </p>
-      )}
-    </div>
+        {data.truncated && (
+          <p className="text-center text-ui-sm text-muted-foreground">
+            Some projects have more unread than shown.
+          </p>
+        )}
+      </div>
+    </CardBesideContext.Provider>
   );
 }
 
@@ -491,12 +492,10 @@ function InboxGroupSection({
   group,
   refs,
   current,
-  replace,
 }: {
   group: InboxGroup;
   refs: Map<string, ProjectRefOption>;
   current: OpenCard | null;
-  replace: boolean;
 }) {
   const slug = group.project.slug;
   const refWidth = useRefColumnWidth(
@@ -587,7 +586,6 @@ function InboxGroupSection({
             key={item.id}
             item={item}
             current={current !== null && isCard(item, current)}
-            replace={replace}
             statuses={statuses}
             allLabels={allLabels}
             members={members}
@@ -620,7 +618,6 @@ const NO_MEMBERS: Member[] = [];
 const InboxRow = memo(function InboxRow({
   item,
   current,
-  replace,
   statuses,
   allLabels,
   members,
@@ -632,7 +629,6 @@ const InboxRow = memo(function InboxRow({
 }: {
   item: InboxItem;
   current: boolean;
-  replace: boolean;
   statuses: readonly Status[];
   allLabels: Label[];
   members: Member[];
@@ -648,7 +644,6 @@ const InboxRow = memo(function InboxRow({
       issue={item}
       from="inbox"
       current={current}
-      replace={replace}
       specAwaitingReview={item.pending_spec_review}
       mentionsYou={item.mentions_you}
       status={

@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import type { IssueListItem } from "@todou/shared";
 import { describe, expect, it } from "vitest";
 import { IssueRow } from "../src/components/issue/issue-row.tsx";
+import { CardBesideContext } from "../src/components/shared/card-link.tsx";
 import { renderWithProviders } from "./render.tsx";
 
 const item = {
@@ -22,11 +23,16 @@ const item = {
   created_at: "2026-12-01T00:00:00Z",
 } as unknown as IssueListItem;
 
-function row(props: Partial<Parameters<typeof IssueRow>[0]> = {}) {
+function row(
+  props: Partial<Parameters<typeof IssueRow>[0]> = {},
+  { beside = false } = {},
+) {
   return renderWithProviders(
-    <ul>
-      <IssueRow slug="alpha" issue={item} {...props} />
-    </ul>,
+    <CardBesideContext.Provider value={beside}>
+      <ul>
+        <IssueRow slug="alpha" issue={item} {...props} />
+      </ul>
+    </CardBesideContext.Provider>,
   );
 }
 
@@ -84,7 +90,7 @@ describe("a row's links to its card (T-936, T-963)", () => {
     expect(pushed.router.state.location.search).toEqual({ from: "list" });
     pushed.unmount();
 
-    const replaced = row({ from: "list", replace: true });
+    const replaced = row({ from: "list" }, { beside: true });
     fireEvent.click(await title());
     await waitFor(() =>
       expect(replaced.router.state.location.pathname).toBe(
