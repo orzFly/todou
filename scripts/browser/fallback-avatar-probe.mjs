@@ -11,12 +11,18 @@
  * The fallback is `AvatarFallback` itself, carrying the generator, and the
  * letters are its glyph, which @orz/ui fits and centres (UI-276); a colorful
  * fallback's gradient is the element's own background.
+ *
+ * An avatar under `frameSelector` stands on the window frame, the header, and
+ * every other one on the page (its `surface`). @orz/ui redraws the frame's
+ * muted tokens (`*:on-viewport`), so a frame avatar's expected muted pair is
+ * read in its parent: a token todou overrode on the avatar itself still fails.
  */
 export async function probeFallbacks({
   shape,
   generator,
   sizes,
   minContrast,
+  frameSelector,
   faults = {},
 }) {
   const failures = [];
@@ -46,6 +52,19 @@ export async function probeFallbacks({
       fallback.style.backgroundImage = `linear-gradient(to bottom right, ${colour}, ${colour})`;
     }
   };
+  const surfaceOf = (avatar) =>
+    avatar.closest(frameSelector) ? "frame" : "page";
+  /** A theme token as the browser resolves it right now, inside `host`. */
+  const token = (name, property, host = document.body) => {
+    const probe = document.createElement("span");
+    probe.style.setProperty(property, `var(${name})`);
+    host.append(probe);
+    const value = getComputedStyle(probe).getPropertyValue(property);
+    probe.remove();
+    return value;
+  };
+  const muted = token("--muted", "background-color");
+  const mutedForeground = token("--muted-foreground", "color");
 
   if (faults.unfit) {
     // A stylesheet rather than the element's own style: the glyph refits
@@ -73,6 +92,16 @@ export async function probeFallbacks({
   if (faults.whiteText) {
     for (const text of glyphs()) text.style.color = "#fff";
   }
+  if (faults.pageColoursOnFrame) {
+    // The page's pair as read here rather than orz's `--viewport-page-*`:
+    // renamed, those would quietly paint this fault another colour.
+    for (const avatar of avatars) {
+      if (surfaceOf(avatar) !== "frame") continue;
+      const fallback = fallbackOf(avatar);
+      fallback.style.backgroundColor = muted;
+      fallback.style.color = mutedForeground;
+    }
+  }
   await nextFrame();
   await nextFrame();
 
@@ -91,18 +120,6 @@ export async function probeFallbacks({
     const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p);
     return (x + 0.05) / (y + 0.05);
   };
-  /** A theme token as the browser resolves it right now. */
-  const token = (name, property) => {
-    const probe = document.createElement("span");
-    probe.style.setProperty(property, `var(${name})`);
-    document.body.append(probe);
-    const value = getComputedStyle(probe).getPropertyValue(property);
-    probe.remove();
-    return value;
-  };
-  const muted = token("--muted", "background-color");
-  const mutedForeground = token("--muted-foreground", "color");
-
   /**
    * The glyph's box: the text run itself, never its element, whose line is as
    * tall as the avatar by design and so would always touch both edges.
@@ -136,6 +153,7 @@ export async function probeFallbacks({
     const entry = {
       slug,
       key,
+      surface: surfaceOf(avatar),
       glyph: fallback.textContent,
       generator: fallback.getAttribute("data-generator"),
       drawnAt: avatar.getBoundingClientRect().width,
@@ -235,21 +253,42 @@ export async function probeFallbacks({
         }
       }
     } else {
-      // The pre-T-544 scheme: the theme's muted box under its muted text,
-      // and nothing of the gradient left over.
+      // The pre-T-544 scheme: the muted box under the muted text of where
+      // the avatar stands, and nothing of the gradient left over.
+      const expected =
+        entry.surface === "frame"
+          ? {
+              fill: token("--muted-foreground", "color", avatar.parentElement),
+              background: token(
+                "--muted",
+                "background-color",
+                avatar.parentElement,
+              ),
+            }
+          : { fill: mutedForeground, background: muted };
+      // The page's own pair: `on-viewport` reached nothing here, and the
+      // frame would be graded as the page.
+      if (
+        entry.surface === "frame" &&
+        expected.fill === mutedForeground &&
+        expected.background === muted
+      ) {
+        coverageErrors.push("frame-tokens-are-page-tokens");
+      }
       const background = getComputedStyle(fallback).backgroundColor;
       if (
         stops.length > 0 ||
-        fill !== mutedForeground ||
-        background !== muted
+        fill !== expected.fill ||
+        background !== expected.background
       ) {
         failures.push({
           name: "not-monochrome",
           key,
+          surface: entry.surface,
           stops: stops.length,
           fill,
           background,
-          expected: { fill: mutedForeground, background: muted },
+          expected,
         });
       }
     }

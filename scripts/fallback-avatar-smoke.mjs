@@ -34,7 +34,8 @@ CJK initials — and an account whose initials are WW. Grades every square
 avatar on the project list (the 40px cards) and on two projects' settings
 (the 20px breadcrumb and the 40px editor), and every round one on those
 projects' member lists and the profile page, in every theme the app ships, once
-per project generator:
+per project generator. The breadcrumb's icon and the account menu's avatar
+stand on the window frame, the header; every other one on the page:
 
   glyph-outside-box               the text's box leaves the avatar's, at the
                                   size the surface draws it or forced to
@@ -48,8 +49,10 @@ per project generator:
   no-tint                         colorful: the fallback has no gradient
   tint-not-from-slug              colorful: one project drawn in two colours,
                                   or in a colour other than its slug's hash
-  not-monochrome                  monochrome: anything but the theme's muted
-                                  text on its muted box
+  not-monochrome                  monochrome: anything but the muted text on
+                                  the muted box of where the avatar stands,
+                                  the theme's on the page and the window
+                                  frame's in the header
   live-switch                     choosing the other project generator on the
                                   appearance page does not redraw the project
                                   list open in another tab without a reload,
@@ -66,6 +69,8 @@ Exit codes: 0 pass, 1 icon/fault assertion, 2 infrastructure/coverage error.
 const SIZES = [14, 20, 24, 28, 40];
 const MIN_CONTRAST = 4.5;
 const VIEWPORT = { width: 1280, height: 1400, deviceScaleFactor: 1 };
+/** The header, as @orz/ui's `theme.css` finds it to redraw what stands on it. */
+const FRAME = '[data-purpose="viewport"] > [data-purpose="banner"]';
 const PROJECTS = [
   // `W` is the widest capital; three of them is the most a REF draws.
   { slug: "icon-wide", name: "Wide", ref_prefix: "W".repeat(20) },
@@ -77,8 +82,23 @@ const PROJECTS = [
 ];
 /** `W` twice: the widest initials a person can have. */
 const DISPLAY_NAME = "Wm Wu";
-const LIST = { path: "/projects", square: PROJECTS.length, circle: 0 };
-const PROFILE = { path: "/settings/profile", square: 0, circle: 1 };
+/*
+ * `frame`: how many of each graded shape stand on the header, exactly, so an
+ * avatar moved off it or a `FRAME` that stopped matching is a coverage error
+ * rather than a frame left ungraded.
+ */
+const LIST = {
+  path: "/projects",
+  square: PROJECTS.length,
+  circle: 0,
+  frame: { square: 0 },
+};
+const PROFILE = {
+  path: "/settings/profile",
+  square: 0,
+  circle: 1,
+  frame: { circle: 1 },
+};
 /** Where the generator is chosen; graded by `liveSwitch`, not by `PAGES`. */
 const APPEARANCE = { path: "/settings/appearance", square: 0, circle: 0 };
 const PAGES = [
@@ -86,12 +106,25 @@ const PAGES = [
   // Breadcrumb and editor: the two faces that do not share a component. The
   // member list's people sit one category over (T-557).
   ...["icon-wide", "icon-cjk"].flatMap((slug) => [
-    { path: `/projects/${slug}/settings`, square: 2, circle: 0 },
-    { path: `/projects/${slug}/settings/members`, square: 1, circle: 1 },
+    {
+      path: `/projects/${slug}/settings`,
+      square: 2,
+      circle: 0,
+      frame: { square: 1 },
+    },
+    {
+      path: `/projects/${slug}/settings/members`,
+      square: 1,
+      circle: 1,
+      frame: { square: 1, circle: 1 },
+    },
   ]),
   // The person's own editor.
   PROFILE,
 ];
+const WIDE_SETTINGS = PAGES.find(
+  ({ path }) => path === "/projects/icon-wide/settings",
+);
 /** Only one generator exists for people so far (T-555). */
 const USER_GENERATOR = "monochrome_text";
 
@@ -151,8 +184,11 @@ async function seed(stack) {
   return { cookie, call };
 }
 
-/** Waits until the page draws at least this many generated fallbacks of each shape. */
-async function openPage(context, fixture, url, { square, circle }) {
+/**
+ * Waits until the page draws at least this many generated fallbacks of each
+ * shape, and the header its `frame` share of them: it can draw after the page.
+ */
+async function openPage(context, fixture, url, { square, circle, frame = {} }) {
   const equals = fixture.cookie.indexOf("=");
   const page = await context.newPage({
     viewport: VIEWPORT,
@@ -168,14 +204,21 @@ async function openPage(context, fixture, url, { square, circle }) {
     while (Date.now() < deadline) {
       const ready = await evaluate(
         page,
-        (counts) =>
-          Object.entries(counts).every(
-            ([shape, count]) =>
-              document.querySelectorAll(
-                `[data-slot="avatar"][data-shape="${shape}"] > [data-slot="avatar-fallback"][data-generator]`,
-              ).length >= count,
-          ),
-        { square, circle },
+        ({ counts, frame, frameSelector }) => {
+          const drawn = (scope, shape) =>
+            document.querySelectorAll(
+              `${scope}[data-slot="avatar"][data-shape="${shape}"] > [data-slot="avatar-fallback"][data-generator]`,
+            ).length;
+          return (
+            Object.entries(counts).every(
+              ([shape, count]) => drawn("", shape) >= count,
+            ) &&
+            Object.entries(frame).every(
+              ([shape, count]) => drawn(`${frameSelector} `, shape) >= count,
+            )
+          );
+        },
+        { counts: { square, circle }, frame, frameSelector: FRAME },
       );
       if (ready) {
         await sleep(400);
@@ -184,7 +227,7 @@ async function openPage(context, fixture, url, { square, circle }) {
       await sleep(150);
     }
     throw new Error(
-      `${url}: fewer than ${square} square and ${circle} round fallbacks rendered`,
+      `${url}: fewer than ${square} square and ${circle} round fallbacks rendered, or fewer than ${JSON.stringify(frame)} on the frame`,
     );
   } catch (error) {
     await page.close();
@@ -274,6 +317,13 @@ async function main() {
       // The margins a pass had, so a later run can tell how close it came.
       ...(result.icons?.length && {
         icons: result.icons.length,
+        surfaces: result.icons.reduce(
+          (count, { surface }) => ({
+            ...count,
+            [surface]: (count[surface] ?? 0) + 1,
+          }),
+          {},
+        ),
         worstOverhang: Math.max(
           ...result.icons.flatMap((icon) => icon.sizes.map((s) => s.over)),
         ),
@@ -318,6 +368,7 @@ async function main() {
         generator,
         sizes: SIZES,
         minContrast: MIN_CONTRAST,
+        frameSelector: FRAME,
         faults,
       });
 
@@ -349,6 +400,14 @@ async function main() {
                 !result.icons.some((i) => i.glyph === "WW")
               )
                 result.coverageErrors.push("missing-WW");
+              const onFrame = result.icons.filter(
+                (icon) => icon.surface === "frame",
+              ).length;
+              const framed = target.frame[shape] ?? 0;
+              if (onFrame !== framed)
+                result.coverageErrors.push(
+                  `frame-${shape}-count (expected ${framed}, saw ${onFrame})`,
+                );
               if (shape === "square") results.push(result);
               record(
                 `${projectGenerator} ${shape} ${target.path} ${theme.label}`,
@@ -514,6 +573,22 @@ async function main() {
 
       await liveSwitch("monochrome_text");
       await grade("monochrome_text");
+      await fault(
+        "frame-square-page-colours-red",
+        WIDE_SETTINGS,
+        "square",
+        "monochrome_text",
+        { pageColoursOnFrame: true },
+        "not-monochrome",
+      );
+      await fault(
+        "frame-circle-page-colours-red",
+        PROFILE,
+        "circle",
+        USER_GENERATOR,
+        { pageColoursOnFrame: true },
+        "not-monochrome",
+      );
       await fault(
         "mono-unfit-red",
         LIST,
