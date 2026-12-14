@@ -109,11 +109,13 @@ frame, T-974; a phone's 390 is the window's):
   still         A card beside the inbox scrolled from its top, by a pixel,
                 past its title mirror and to its end: the pane, its first
                 place and its collection never move.
-  one-switch    At 1880 and 800, a card opened a second time from its inbox
-                row is in <main> at its end when its transition is ready.
-                Opened the first time, and from a row's question badge, no
-                second transition follows and the card stands at its landing
-                once drawn.
+  one-switch    At 1880 and 800, a card opened from its inbox row, the
+                first time and a second time, is in <main> at its end when
+                its transition is ready; opened from a row's question badge,
+                it is at its question then, where it stays. The first
+                opening and the badge's are made 200ms away from the server,
+                so that only the wait for the card's reads puts it there. No
+                second transition follows.
   capture       At 1880, between a transition's start and its update,
                 opening a card and closing it by its ✕ and by Back, nothing
                 under <main> changes and the inbox keeps its width.
@@ -188,6 +190,13 @@ one at index 0 rather than a history one entry long.
                                 screen is still being captured.
   fault-restore-not-held        reload: the restore is not held past its
                                 first placement.
+  fault-reads-at-render         one-switch: opening a card sends none of its
+                                reads, which the card sends as it renders.
+  fault-no-reads-wait           one-switch: the card's transition renders it
+                                without waiting for its reads.
+  fault-questions-read-again    one-switch: the question landing reads the
+                                questions again rather than taking the
+                                opening's.
 
 --keep       Retain the isolated stack under .tmp/ after cleanup.
 CHROMIUM overrides /usr/bin/chromium. Uses en-US / UTC for reproducibility.
@@ -564,6 +573,14 @@ const RECORD_TRANSITIONS = `(() => {
   // started, when its update began and ended, and when it was ready to play.
   // From the start until the update begins, the old screen is being
   // captured: whatever changes under <main> in that time is recorded too.
+  // Where the comment the address names stands on screen, as a question
+  // landing names the question it landed on.
+  const anchorTop = () => {
+    if (!location.hash.startsWith("#comment-")) return null;
+    const anchor = document.getElementById(location.hash.slice(1));
+    return anchor ? anchor.getBoundingClientRect().top : null;
+  };
+  window.__anchorTop = anchorTop;
   const place = () => {
     const collection = document.querySelector("[data-pane-collection]");
     return {
@@ -578,6 +595,8 @@ const RECORD_TRANSITIONS = `(() => {
         ? Math.round(collection.getBoundingClientRect().width)
         : null,
       path: location.pathname + location.search,
+      hash: location.hash,
+      anchorTop: anchorTop(),
     };
   };
   // Every animation of the transition held at its first frame, so what each
@@ -760,14 +779,22 @@ async function collectionReady(page, where = "[data-pane-collection]") {
   throw new Error("the collection never settled");
 }
 
-const cardReady = (page, what = "the card page") =>
-  until(
+/**
+ * The card in <main>, and every transition over: a card opened from its
+ * collection is in the page from its transition's update on (T-971), while the
+ * transition still has to play, and until it has, a click or a hit test lands
+ * on its pictures rather than on the page.
+ */
+async function cardReady(page, what = "the card page") {
+  await until(
     page,
     what,
     () =>
       /\/issues\/\d+$/.test(location.pathname) &&
       document.querySelector('main [data-testid="issue-title-block"]') !== null,
   );
+  await transitionsOver(page);
+}
 
 async function click(page, center, { modifiers = 0 } = {}) {
   for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) {
@@ -2861,28 +2888,41 @@ const CLOSES = ["card-close-three", "card-close-two", "card-slide-out"];
 const isMove = (moves) => (start) =>
   start.types.some((type) => moves.includes(type));
 
+/** Every answer from the server `latency` ms late; 0 puts it back. */
+async function serverAway(page, latency) {
+  await page.send("Network.enable");
+  await page.send("Network.emulateNetworkConditions", {
+    offline: false,
+    latency,
+    downloadThroughput: -1,
+    uploadThroughput: -1,
+  });
+}
+
 /**
- * Where the card's data is already in, opening it switches the screen once
- * (T-962): a card opened a second time, by its row, at 1880 beside the inbox
- * and at 800 in its place, is in <main> at its landing, the end of the page,
- * when its transition is ready (T-972). The transition plays from that
- * picture: until it is taken no frame runs, nor any ResizeObserver, so a
- * card short of its landing then is caught up only after the transition has
- * begun, which is the jump the reader sees. On the production build the
- * landing's hold catches up within a frame or two, so a few frames later
- * there is nothing left to see.
+ * Opening a card switches the screen once (T-962): at 1880 beside the inbox
+ * and at 800 in its place, a card is in <main> at its landing when its
+ * transition is ready — opened by its row a second time and the first time,
+ * the end of the page (T-972); opened by a row's question badge, its question,
+ * standing where it still stands once the card is at rest (T-971). The
+ * transition plays from that picture: until it is taken no frame runs, nor
+ * any ResizeObserver, so a card short of its landing then is caught up only
+ * after the transition has begun, which is the jump the reader sees. On the
+ * production build the landing's hold catches up within a frame or two, so a
+ * few frames later there is nothing left to see.
  *
- * Not judged here, both measured on the production build instead
- * (probe-open.mjs on T-962): that nothing moves afterwards, since on the
- * development build StrictMode's second mount lets go of that hold and the
- * rows filled in above later push the card down; and the wait itself, since a
- * card opened again lands within the commit the update awaits, and one opened
- * the first time misses the limit (T-971). `card-transition.test.ts` holds
- * the wait.
+ * The first opening and the badge's are made 200ms away from the server, so
+ * the card's reads come back after the old screen is captured, when its
+ * update has begun: only the update's wait for them puts the card at its
+ * landing then. A server on this machine can answer before the capture, and
+ * a card that did not wait would be drawn whole all the same.
  *
- * Opened the first time, by its row and by a row's question badge, no second
- * transition follows the first, and the card stands at its landing once
- * drawn.
+ * Not judged here, measured on the production build instead (probe-open.mjs
+ * on T-962): that nothing moves afterwards, since on the development build
+ * StrictMode's second mount lets go of that hold and the rows filled in above
+ * later push the card down.
+ *
+ * No second transition follows the first.
  */
 async function checkOneSwitch(
   context,
@@ -2910,6 +2950,8 @@ async function checkOneSwitch(
         // A click lands on the transition's pictures while one plays.
         await transitionsOver(page);
         const before = (await transitionsOf(page)).length;
+        const again = way === "again";
+        if (!again) await serverAway(page, 200);
         await clickSelector(page, cardLinks(where, card, hash));
         await until(
           page,
@@ -2927,28 +2969,45 @@ async function checkOneSwitch(
             window.scrollY -
             window.innerHeight,
           path: location.pathname + location.search + location.hash,
+          anchorTop: window.__anchorTop(),
+          room: document.documentElement.scrollHeight - window.innerHeight,
         }));
+        if (!again) await serverAway(page, 0);
         const started = (await transitionsOf(page)).slice(before);
         const opening = started.filter(isMove(OPENS));
         timelines[key] = { types: started.map((s) => s.types), opening, after };
         if (opening[0]?.played !== true) {
           return { failures: [`${key}:no-transition`], coverage: true };
         }
-        // A card standing at its top would look the same however late it
-        // landed: the first open shows this one lands lower, and opened
-        // again, at its top it has lost its landing.
-        const again = way === "again";
-        if (rest < 100 && !again) {
-          return { failures: [`${key}:card-at-its-top`], coverage: true };
+        // A card too short to scroll stands at its top wherever it landed,
+        // which would leave nothing here to tell. One with room that stands
+        // at its top has lost its landing: every opening lands within the
+        // commit its update waits for (T-971), so a top put on it after
+        // that commit undoes the landing whichever way it was opened.
+        if (after.room < 100) {
+          return { failures: [`${key}:card-too-short`], coverage: true };
         }
         if (rest < 100) failures.push(`${key}:card-left-at-its-top`);
         if (opening.length > 1) failures.push(`${key}:${opening.length}-opens`);
         const shown = opening[0].events.find(({ event }) => event === "ready");
         if (!shown) failures.push(`${key}:never-shown`);
-        else if (again && !shown.card)
-          failures.push(`${key}:no-card-when-shown`);
-        else if (again && shown.fromEnd > TOLERANCE) {
-          failures.push(`${key}:${shown.fromEnd}px-from-its-end-when-shown`);
+        else if (!shown.card) failures.push(`${key}:no-card-when-shown`);
+        else if (way !== "question") {
+          if (shown.fromEnd > TOLERANCE) {
+            failures.push(`${key}:${shown.fromEnd}px-from-its-end-when-shown`);
+          }
+        } else if (
+          !shown.hash.startsWith("#comment-") ||
+          shown.anchorTop === null
+        ) {
+          failures.push(`${key}:not-at-its-question-when-shown`);
+        } else {
+          const off = Math.round(
+            Math.abs((after.anchorTop ?? Number.NaN) - shown.anchorTop),
+          );
+          if (!(off <= TOLERANCE)) {
+            failures.push(`${key}:question-${off}px-off-when-shown`);
+          }
         }
         await evaluate(page, () => window.history.back());
         await until(
@@ -4006,6 +4065,33 @@ async function main() {
           await rewritten(checkReload, {
             module: "use-return-view.ts",
             from: "if (hold?.restore === owedTo) hold.watch();",
+            to: "",
+          }),
+          { fault: true },
+        );
+        record(
+          "fault-reads-at-render",
+          await rewritten(checkOneSwitch, {
+            module: "router.tsx",
+            from: "readOpeningCard(queryClient, opening)",
+            to: "undefined",
+          }),
+          { fault: true },
+        );
+        record(
+          "fault-no-reads-wait",
+          await rewritten(checkOneSwitch, {
+            module: "card-transition.ts",
+            from: "if (ready !== undefined) await Promise.race([ready, wait]);",
+            to: "",
+          }),
+          { fault: true },
+        );
+        record(
+          "fault-questions-read-again",
+          await rewritten(checkOneSwitch, {
+            module: "use-question-landing.ts",
+            from: "openingQuestions(slug, issueNumber) ??",
             to: "",
           }),
           { fault: true },
