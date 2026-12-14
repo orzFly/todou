@@ -530,6 +530,19 @@ export class TodouClient {
     });
   }
 
+  /**
+   * Sends the GETs queued so far now, rather than at the end of the tick.
+   *
+   * The tick-end flush is a macrotask, and a macrotask can land arbitrarily
+   * late: a card opened from its collection queues its reads inside a view
+   * transition, and the browser runs the old-screen capture before the
+   * timer, holding the reads back by 100–160ms (T-971). The timer still
+   * fires afterwards, finding an empty queue — or only GETs queued since.
+   */
+  flush(): void {
+    if (this.#batchQueue.length > 0) void this.#flushBatch();
+  }
+
   async #flushBatch(): Promise<void> {
     const queue = this.#batchQueue;
     this.#batchQueue = [];
