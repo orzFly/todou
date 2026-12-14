@@ -52,6 +52,7 @@ import {
   ISSUE_ROWS_CARD,
   IssueRow,
   IssueRowMeta,
+  IssueRowStatus,
 } from "@/components/issue/issue-row.tsx";
 import { useCreateLabel } from "@/components/issue/label-picker.tsx";
 import {
@@ -650,14 +651,19 @@ const InboxRow = memo(function InboxRow({
       replace={replace}
       specAwaitingReview={item.pending_spec_review}
       mentionsYou={item.mentions_you}
+      status={
+        <IssueRowStatus
+          status={item.status}
+          statuses={statuses}
+          onStatus={onStatus && ((status) => onStatus(item.number, status))}
+        />
+      }
       byline={
         <IssueRowMeta
           issue={item}
-          statuses={statuses}
           allLabels={allLabels}
           members={members}
           watchers={watchers}
-          onStatus={onStatus && ((status) => onStatus(item.number, status))}
           onToggleLabel={(label) => onToggleLabel(item, label)}
           onCreateLabel={onCreateLabel}
           onToggleAssignee={

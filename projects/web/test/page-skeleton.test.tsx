@@ -13,6 +13,7 @@ import {
   FileTreeSkeleton,
   IssueListBodySkeleton,
   IssueListRowSkeleton,
+  IssueRowBars,
   PagePending,
   PageSkeleton,
   type PageSkeletonKind,
@@ -321,6 +322,29 @@ describe("the shared skeletons (T-762)", () => {
     const row = view.getByTestId("issue-list-row-skeleton");
     expect(row.className).toContain("col-span-full");
     expect(row.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("bars a row's byline as the ref, then the status's dot and name (T-981)", () => {
+    for (const dense of [false, true]) {
+      const { container, unmount } = render(
+        <IssueRowBars width="w-3/5" dense={dense} />,
+      );
+      const byline = container.lastElementChild as HTMLElement;
+      const [ref, status] = [...byline.children] as HTMLElement[];
+      expect(byline.children).toHaveLength(2);
+      expect(ref?.dataset.slot).toBe("skeleton");
+      expect(ref?.className).toContain("w-12");
+      // As the real status: a 2-unit dot 6px ahead of its name.
+      expect(status?.className).toContain("gap-1.5");
+      const [dot, name] = [...(status?.children ?? [])] as HTMLElement[];
+      expect(status?.children).toHaveLength(2);
+      expect(dot?.dataset.slot).toBe("skeleton");
+      expect(dot?.className).toContain("size-2");
+      expect(dot?.className).toContain("rounded-full");
+      expect(name?.dataset.slot).toBe("skeleton");
+      expect(name?.className).toContain("h-3");
+      unmount();
+    }
   });
 
   it("draws a comment as the timeline draws one: header, then its lines", () => {

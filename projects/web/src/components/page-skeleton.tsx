@@ -300,8 +300,8 @@ export function IssueListBodySkeleton() {
 
 /**
  * An issue row's two bands as bars (T-935): the title's line, then the
- * byline's, opening with the ref. Each band is as tall as the real one, so a
- * row of these stands as tall as a row.
+ * byline's, the ref and then the status (T-981). Each band is as tall as the
+ * real one, so a row of these stands as tall as a row.
  *
  * Two sizes, as the lists have them: a list page's rows, in the page's
  * reading size with a status menu on the byline, and `dense` for the user
@@ -324,6 +324,10 @@ export function IssueRowBars({
         )}
       >
         <Skeleton className="h-4 w-12" />
+        <span className="flex items-center gap-1.5">
+          <Skeleton className="size-2 rounded-full" />
+          <Skeleton className="h-3 w-12" />
+        </span>
       </div>
     </>
   );

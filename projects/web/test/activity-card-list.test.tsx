@@ -271,12 +271,11 @@ describe("ActivityCardList cards", () => {
     ).not.toBeNull();
     expect(dayTotal(view)).toBe("17");
 
-    // The title, then the byline: the ref (after the status's dot, which
-    // has no text), the status, the project icon's glyphs beside its name,
-    // then the time — the byline the user page's own card list wears, so
-    // that picking a day swaps the rows' contents and not their shape
-    // (T-935). A project with no prefix falls back to its initials in the
-    // icon.
+    // The title, then the byline: the ref, the status, the project icon's
+    // glyphs beside its name, then the time — the byline the user page's own
+    // card list wears, so that picking a day swaps the rows' contents and not
+    // their shape (T-935). A project with no prefix falls back to its
+    // initials in the icon.
     expect(cards[0].textContent).toBe(
       `Repair the schedulerAX-42In reviewAXAlpha Engine${wallTime("2026-07-02T00:30:00Z")}`,
     );
@@ -291,8 +290,8 @@ describe("ActivityCardList cards", () => {
     );
     // On a phone the time leaves with the project, so the title keeps the
     // room "Their cards" gives it there; elsewhere every row's time is as
-    // wide as the widest this locale writes, so the status and the project
-    // stand in one place from row to row (T-864).
+    // wide as the widest this locale writes, so the project stands in one
+    // place from row to row (T-864).
     for (const card of cards) {
       const box = card.querySelector("time")?.parentElement;
       expect(box?.classList).toContain("max-sm:hidden");
@@ -343,6 +342,25 @@ describe("ActivityCardList cards", () => {
         '["reference-config","beta-tools"]',
       ].sort(),
     );
+  });
+
+  it("puts the status behind the ref, apart from the project and the time (T-981)", async () => {
+    const view = mount();
+    await view.findByRole("link", { name: alpha.title });
+    for (const [card, ref, name] of [
+      [view.getAllByRole("listitem")[0], "AX-42", "In review"],
+      [view.getAllByRole("listitem")[1], "#42", "Done"],
+    ] as const) {
+      const byline = card.lastElementChild as HTMLElement;
+      const status = within(card).getByText(name);
+      const trailing = card.querySelector("time")?.closest(".ml-auto");
+      expect(byline.firstElementChild?.textContent).toBe(ref);
+      expect(byline.children[1]?.contains(status)).toBe(true);
+      // Grey, as the project and the time are: this list only reports.
+      expect(byline.children[1]?.classList).toContain("text-muted-foreground");
+      expect(trailing).not.toBeNull();
+      expect(trailing?.contains(status)).toBe(false);
+    }
   });
 
   it("uses each card's current project identity, prefix and status", async () => {

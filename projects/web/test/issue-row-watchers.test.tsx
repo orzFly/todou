@@ -80,9 +80,7 @@ const renderRow = (assignees: UserRef[], watchers: Watcher[]) =>
     <div>
       <IssueRowMeta
         issue={issue(assignees)}
-        statuses={[status]}
         allLabels={[]}
-        onStatus={() => {}}
         onToggleLabel={() => {}}
         watchers={watchers}
       />

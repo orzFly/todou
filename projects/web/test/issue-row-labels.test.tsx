@@ -62,9 +62,7 @@ const renderRow = (labelCount: number) =>
         byline={
           <IssueRowMeta
             issue={issue(labelCount)}
-            statuses={[status]}
             allLabels={labels}
-            onStatus={() => {}}
             onToggleLabel={() => {}}
           />
         }
@@ -144,9 +142,7 @@ describe("IssueRow assignees reach their own pages (T-391)", () => {
           byline={
             <IssueRowMeta
               issue={item}
-              statuses={[status]}
               allLabels={labels}
-              onStatus={() => {}}
               onToggleLabel={() => {}}
             />
           }

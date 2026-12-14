@@ -1,5 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { fireEvent, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import type {
   IssueListItem,
   MePrefs,
@@ -11,7 +11,10 @@ import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { prefsQuery } from "../src/api/prefs.ts";
 import { referenceConfigQuery } from "../src/api/references.ts";
-import { IssueRow } from "../src/components/issue/issue-row.tsx";
+import {
+  IssueRow,
+  IssueRowStatus,
+} from "../src/components/issue/issue-row.tsx";
 import { ISSUE_REF_WIDTH } from "../src/components/shared/issue-ref.tsx";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
@@ -188,6 +191,50 @@ describe("IssueRow's two bands (T-935)", () => {
     expect(caller?.textContent).toBe("the byline");
   });
 
+  it("puts the status right behind the ref, ahead of the blocks (T-981)", async () => {
+    const { byline, ref, view } = await renderRow("after", {
+      issue: { ...issue, blocked_by: [holding], blocks: [holding] },
+      status: <IssueRowStatus status={status} />,
+    });
+    const [refPart, statusPart, blocked, blocks, caller] = bylineParts(byline);
+    expect(refPart).toBe(ref);
+    expect(statusPart?.textContent).toBe(status.name);
+    expect(painted(statusPart as HTMLElement)).toHaveLength(1);
+    expect(blocked).toBe(
+      view.getByRole("img", { name: "waiting for 1 other issue(s)" }),
+    );
+    expect(blocks).toBe(
+      view.getByRole("img", { name: "blocking 1 other issue(s)" }),
+    );
+    expect(caller?.textContent).toBe("the byline");
+    expect(bylineParts(byline)).toHaveLength(5);
+  });
+
+  it("opens the byline with the status where the ref leads the title (T-981)", async () => {
+    const { byline, view } = await renderRow("before", {
+      issue: { ...issue, blocked_by: [holding] },
+      status: <IssueRowStatus status={status} />,
+    });
+    const [statusPart, blocked, caller] = bylineParts(byline);
+    expect(statusPart?.textContent).toBe(status.name);
+    expect(blocked).toBe(
+      view.getByRole("img", { name: "waiting for 1 other issue(s)" }),
+    );
+    expect(caller?.textContent).toBe("the byline");
+    expect(bylineParts(byline)).toHaveLength(3);
+  });
+
+  it("draws the one status in the row, in the byline (T-981)", async () => {
+    const { row, byline } = await renderRow("after", {
+      status: <IssueRowStatus status={status} />,
+      select: { checked: false, onToggle: vi.fn() },
+    });
+    const dots = painted(row);
+    expect(dots).toHaveLength(1);
+    expect(byline.contains(dots[0] as HTMLElement)).toBe(true);
+    expect(dots[0]?.nextSibling?.textContent).toBe(status.name);
+  });
+
   it("draws no status dot of its own: a status is its caller's, whole (T-952)", async () => {
     const { row } = await renderRow("after", {
       issue: { ...issue, blocked_by: [holding], blocks: [holding] },
@@ -298,12 +345,14 @@ describe("IssueRow's checkbox on the card's border (T-732, T-952)", () => {
     expect(row.classList).toContain("relative");
     // From 12px out past the row's left edge, the card's border, to the end
     // of its 14px padding, at full height; none on touch.
+    // Over a status menu that reaches back into the padding (T-981).
     for (const name of [
       "absolute",
       "inset-y-0",
       "-left-3",
       "w-[26px]",
       "touch:hidden",
+      "z-1",
     ]) {
       expect(label.classList).toContain(name);
     }
@@ -351,5 +400,70 @@ describe("IssueRow's checkbox on the card's border (T-732, T-952)", () => {
     fireEvent.click(box, { shiftKey: true });
     fireEvent.click(box);
     expect(onToggle.mock.calls).toEqual([[true], [false]]);
+  });
+});
+
+/**
+ * The pull-back is measured in a real browser on T-981: the dot of a status
+ * menu opening the byline lands on the title's left edge. This pins what
+ * decides it: only the menu reaches back, and only when it leads.
+ */
+describe("IssueRowStatus (T-981)", () => {
+  const MENU_LEADS = "first:-ml-[calc(var(--spacing)*2+1px)]";
+  const statuses = [status, { ...status, id: 2, name: "Done" }];
+
+  // No router: a status links nowhere.
+  const renderStatus = (props: ComponentProps<typeof IssueRowStatus>) => {
+    const { container } = render(<IssueRowStatus {...props} />);
+    return {
+      view: within(container),
+      outer: container.firstElementChild as HTMLElement,
+    };
+  };
+
+  it("is the status menu where the card can be moved, pulled back when it leads", async () => {
+    const onStatus = vi.fn();
+    const { view, outer } = renderStatus({ status, statuses, onStatus });
+    const button = view.getByRole("button", { name: status.name });
+    expect(outer.contains(button)).toBe(true);
+    expect(outer.classList).toContain(MENU_LEADS);
+    fireEvent.pointerDown(button, { button: 0, pointerType: "mouse" });
+    // The menu is portalled out of the render's container.
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: /Done/ }));
+    expect(onStatus).toHaveBeenCalledWith(statuses[1]);
+  });
+
+  it("is the bare status otherwise, which has nothing to pull back", () => {
+    for (const props of [
+      { status },
+      { status, statuses },
+    ] satisfies ComponentProps<typeof IssueRowStatus>[]) {
+      const { view, outer } = renderStatus(props);
+      expect(view.queryByRole("button")).toBeNull();
+      expect(outer.textContent).toBe(status.name);
+      expect(outer.className).not.toContain("first:");
+    }
+  });
+
+  it("never shrinks, and keeps its dot right ahead of its name (T-952)", () => {
+    for (const props of [
+      { status },
+      { status, statuses, onStatus: vi.fn() },
+    ] satisfies ComponentProps<typeof IssueRowStatus>[]) {
+      const { outer } = renderStatus(props);
+      expect(outer.classList).toContain("flex");
+      expect(outer.classList).toContain("shrink-0");
+      const dots = painted(outer);
+      expect(dots).toHaveLength(1);
+      expect(dots[0]?.nextSibling?.textContent).toBe(status.name);
+    }
+  });
+
+  it("takes the caller's class on the outer span", () => {
+    const { outer } = renderStatus({
+      status,
+      className: "text-muted-foreground",
+    });
+    expect(outer.classList).toContain("text-muted-foreground");
   });
 });

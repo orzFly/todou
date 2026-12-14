@@ -10,6 +10,7 @@ import { useRef } from "react";
 import {
   IssueRow,
   IssueRowProjectTrailing,
+  IssueRowStatus,
 } from "@/components/issue/issue-row.tsx";
 import { IssueRowBars } from "@/components/page-skeleton.tsx";
 import { GroupCount } from "@/components/shared/group-count.tsx";
@@ -165,9 +166,14 @@ export function ActivityCardList({
                     badges={false}
                     blocked={false}
                     returnAnchor={false}
+                    status={
+                      <IssueRowStatus
+                        status={card.status}
+                        className="text-muted-foreground"
+                      />
+                    }
                     byline={
                       <IssueRowProjectTrailing
-                        status={card.status}
                         project={{
                           slug: card.project.slug,
                           name: card.project.name,

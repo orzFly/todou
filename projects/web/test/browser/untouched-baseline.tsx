@@ -10,7 +10,11 @@ import type {
 } from "@todou/shared";
 import { type ReactNode, useEffect, useMemo, useRef } from "react";
 import { AssigneePicker } from "@/components/issue/assignee-picker.tsx";
-import { IssueRow, IssueRowMeta } from "@/components/issue/issue-row.tsx";
+import {
+  IssueRow,
+  IssueRowMeta,
+  IssueRowStatus,
+} from "@/components/issue/issue-row.tsx";
 import { AddAgentPicker } from "@/components/shared/add-agent-picker.tsx";
 import {
   AuthTargetFieldset,
@@ -268,12 +272,17 @@ export function UntouchedBaselineSamples({
               slug={slug}
               issue={issueItem}
               specAwaitingReview={false}
+              status={
+                <IssueRowStatus
+                  status={issueItem.status}
+                  statuses={statuses}
+                  onStatus={() => undefined}
+                />
+              }
               byline={
                 <IssueRowMeta
                   issue={issueItem}
-                  statuses={statuses}
                   allLabels={labels}
-                  onStatus={() => undefined}
                   onToggleLabel={() => undefined}
                 />
               }

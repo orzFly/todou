@@ -78,10 +78,9 @@ export type IssueRowIssue = Pick<IssueListItem, "id" | "number" | "title"> &
  *   cluster: what waits on the reader (a question, a spec review, a mention)
  *   and the unread marker. Nothing there when nothing waits. Only the first
  *   line gives way to it; the second runs to the row's edge (T-954).
- * - The byline: the ref, the block badges, then `byline`, whose right-hand
- *   group the caller pushes to the far edge with `ml-auto` so it wraps as one
- *   onto a line of its own. A status, where the list has one, is drawn there
- *   whole: its dot is never parted from its name (T-952).
+ * - The byline: the ref, the status, the block badges, then `byline`, whose
+ *   right-hand group the caller pushes to the far edge with `ml-auto` so it
+ *   wraps as one onto a line of its own.
  *
  * Where the list can select, the row's box hangs on the card's left border
  * (T-732, T-952), outside both bands.
@@ -97,6 +96,7 @@ export function IssueRow({
   specAwaitingReview = issue.spec_review_status === "unreviewed",
   mentionsYou = false,
   unblocked = false,
+  status,
   byline,
   readMarker = true,
   badges = true,
@@ -122,6 +122,13 @@ export function IssueRow({
    * `issue` does not carry the server's own `unblocked`.
    */
   unblocked?: boolean;
+  /**
+   * An `IssueRowStatus`, right behind the ref on the second band, or opening
+   * it where the ref leads the title: the ref is as wide down the list as the
+   * longest one, so every status starts at the same place (T-981). Drawn
+   * whole, its dot never parted from its name (T-952).
+   */
+  status?: ReactNode;
   /** What follows the block badges on the second band. */
   byline?: ReactNode;
   /** The unread marker. Off for a list with no read state. */
@@ -185,11 +192,13 @@ export function IssueRow({
         // at -8.5..7.5. The label is the hit area, from the box's outer edge
         // to the end of the row's padding, at full row height. The card does
         // not clip, and the 11.5px the box reaches out with its focus ring
-        // fits inside the page's 16px gutter.
+        // fits inside the page's 16px gutter. `z-1`: a status menu opening
+        // the byline reaches back into the row's padding (`IssueRowStatus`),
+        // and the box keeps the strip the two share.
         <label
           htmlFor={`issue-select-${issue.id}`}
           data-sweep-start=""
-          className="absolute inset-y-0 -left-3 flex w-[26px] cursor-pointer items-center pl-[3.5px] touch:hidden"
+          className="absolute inset-y-0 -left-3 z-1 flex w-[26px] cursor-pointer items-center pl-[3.5px] touch:hidden"
         >
           <Checkbox
             id={`issue-select-${issue.id}`}
@@ -292,6 +301,7 @@ export function IssueRow({
             className={ISSUE_REF_WIDTH}
           />
         )}
+        {status}
         {blocked && (
           <>
             <BlockedBadge slug={slug} blockedBy={issue.blocked_by ?? []} />
@@ -305,20 +315,62 @@ export function IssueRow({
 }
 
 /**
- * What closes a row in a list that spans projects: what the card is doing,
- * and where it lives.
+ * How far a status menu that opens the byline reaches back into the row's
+ * padding, so that its dot stands on the title's left edge as a bare status's
+ * does: orz's `xs` button's `px-2` and its 1px border, which this follows.
+ * Behind the ref it stays put, where pulling back would lay the button's
+ * hover on the ref.
+ */
+const MENU_LEADS = "first:-ml-[calc(var(--spacing)*2+1px)]";
+
+/**
+ * A row's status, for `IssueRow`'s `status`: the status menu where the
+ * viewer may move the card, the bare status where not. Rows hand this over
+ * rather than a `StatusPill` of their own, so a status is drawn in this file
+ * whatever list the row stands in.
+ */
+export function IssueRowStatus({
+  status,
+  statuses,
+  onStatus,
+  className,
+}: {
+  status: Status;
+  /** Grey on the user page and a calendar day, which only report. */
+  className?: string;
+} & (
+  | { statuses?: undefined; onStatus?: undefined }
+  | {
+      statuses: readonly Status[];
+      /** Absent where the viewer may not move the card. */
+      onStatus?: (status: Status) => void;
+    }
+)) {
+  const menu = onStatus !== undefined && statuses !== undefined;
+  return (
+    <span className={cn("flex shrink-0", menu && MENU_LEADS, className)}>
+      {menu ? (
+        <StatusMenu status={status} statuses={statuses} onStatus={onStatus} />
+      ) : (
+        <StatusPill status={status} />
+      )}
+    </span>
+  );
+}
+
+/**
+ * What closes a row in a list that spans projects: where the card lives.
  *
  * One component rather than one spelling per list, because the user page's
  * two lists stand in the same slot — picking a day on the calendar swaps that
- * day's cards in for "Their cards" — and two orderings of these same three
- * things would read as the rows themselves changing shape when a day is
- * picked.
+ * day's cards in for "Their cards" — and two orderings of these same things
+ * would read as the rows themselves changing shape when a day is picked.
  *
- * The status pill survives the phone; the project is hidden there instead of
+ * None of it is drawn on a phone. The project is hidden there instead of
  * shrunk, because what is left of a name at phone width is a letter and a
- * half. The time goes with it: beside the pill it left a day's titles about
- * seven letters at 390px (T-864), and without it a day's rows on a phone are
- * the same shape as "Their cards".
+ * half. The time goes with it: it left a day's titles about seven letters at
+ * 390px (T-864), and without it a day's rows on a phone are the same shape as
+ * "Their cards".
  *
  * The group does not shrink, and the project name is capped rather than left
  * to take whatever the name happens to be: the row's flexible space belongs
@@ -327,11 +379,9 @@ export function IssueRow({
  * the tail of an unusually long name; the title keeps the room.
  */
 export function IssueRowProjectTrailing({
-  status,
   project,
   activeAt,
 }: {
-  status: Pick<Status, "name" | "color">;
   project: {
     slug: string;
     name: string;
@@ -348,7 +398,6 @@ export function IssueRowProjectTrailing({
 }) {
   return (
     <span className="ml-auto flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
-      <StatusPill status={status} />
       <span className="flex max-w-40 items-center gap-2 max-sm:hidden">
         <ProjectIcon
           project={project}
@@ -362,7 +411,7 @@ export function IssueRowProjectTrailing({
       {activeAt && (
         // As wide as the widest time the reader's locale writes, the text
         // right-aligned: a time only as wide as itself (1:06 AM, 10:48 PM)
-        // moved the status and the project left and right from row to row.
+        // moved the project left and right from row to row.
         // The widest times are laid invisibly in the same cell as
         // pseudo-elements, so they are not text anyone can select, find or
         // hear. The zone does not matter to a width, so they are written in
@@ -389,15 +438,13 @@ const UTC = { timeZone: "UTC" };
 
 /**
  * The byline of the project list's rows and the inbox's (T-962): labels,
- * then at the far edge the assignees and the status menu. Split from the row
- * so pages that only report pay for none of the mutation machinery.
+ * then at the far edge the assignees. Split from the row so pages that only
+ * report pay for none of the mutation machinery.
  */
 export function IssueRowMeta({
   issue,
-  statuses,
   allLabels,
   members,
-  onStatus,
   onToggleLabel,
   onCreateLabel,
   onToggleAssignee,
@@ -405,19 +452,16 @@ export function IssueRowMeta({
   trailing,
 }: {
   issue: IssueListItem;
-  statuses: readonly Status[];
   allLabels: Label[];
   /** What the assignee menu offers; only read with `onToggleAssignee`. */
   members?: Member[];
   /** Absent where the viewer may not assign; the avatars stay as display. */
   onToggleAssignee?: (userId: number) => void;
-  /** Absent where the viewer may not move the card; the pill stays. */
-  onStatus?: (status: Status) => void;
   onToggleLabel: (label: Label) => void;
   onCreateLabel?: (name: string) => Promise<Label>;
   /** This card's card-level watchers (T-540); the user page passes none. */
   watchers?: readonly Watcher[];
-  /** After the status, at the row's far edge: the inbox's time (T-962). */
+  /** After the avatars, at the row's far edge: the inbox's time (T-962). */
   trailing?: ReactNode;
 }) {
   const hasAvatars = issue.assignees.length > 0 || (watchers?.length ?? 0) > 0;
@@ -436,10 +480,9 @@ export function IssueRowMeta({
           />
         }
       />
-      {/* The icon leads the avatars (T-536), and the status closes the row
-          but for `trailing`. `ml-auto` rather than a spacer keeps the group
-          on the right edge when it wraps to its own line, as on a board
-          card. */}
+      {/* The icon leads the avatars (T-536), which close the row but for
+          `trailing`. `ml-auto` rather than a spacer keeps the group on the
+          right edge when it wraps to its own line, as on a board card. */}
       <span className="ml-auto flex items-center gap-1">
         {onToggleAssignee && (
           <AssigneePicker
@@ -456,11 +499,6 @@ export function IssueRowMeta({
           />
         )}
         <AssigneesAndWatchers issue={issue} watchers={watchers} />
-        <StatusMenu
-          status={issue.status}
-          statuses={statuses}
-          onStatus={onStatus}
-        />
         {trailing}
       </span>
     </>

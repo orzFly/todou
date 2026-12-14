@@ -85,6 +85,7 @@ import {
   ISSUE_ROWS_CARD,
   IssueRow,
   IssueRowMeta,
+  IssueRowStatus,
 } from "@/components/issue/issue-row.tsx";
 import {
   useCanCreateLabels,
@@ -1517,14 +1518,19 @@ const ProjectIssueRow = memo(function ProjectIssueRow({
           onToggle: (extend) => onSelect(issue, extend),
         }
       }
+      status={
+        <IssueRowStatus
+          status={issue.status}
+          statuses={statuses}
+          onStatus={(status) => onStatus(issue, status)}
+        />
+      }
       byline={
         <IssueRowMeta
           issue={issue}
-          statuses={statuses}
           allLabels={allLabels}
           members={members}
           watchers={watchers}
-          onStatus={(status) => onStatus(issue, status)}
           onToggleLabel={(label) => onToggleLabel(issue, label)}
           onCreateLabel={onCreateLabel}
           onToggleAssignee={

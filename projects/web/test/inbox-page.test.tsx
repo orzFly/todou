@@ -944,17 +944,21 @@ describe("InboxPage · row controls (T-561)", () => {
     // The byline has a line of its own, so the avatars stay on a phone too
     // (T-935).
     expect(assigned.closest(".max-sm\\:hidden")).toBeNull();
-    // At the byline's far edge, as on the list: the avatars, the status, and
-    // the time last of all (T-962).
-    const group = row.lastElementChild?.lastElementChild as HTMLElement;
+    // At the byline's far edge, as on the list: the avatars, and the time
+    // last of all (T-962). The status is behind the ref (T-981).
+    const byline = row.lastElementChild as HTMLElement;
+    const group = byline.lastElementChild as HTMLElement;
     expect(group.classList).toContain("ml-auto");
     const children = [...group.children];
     expect(group.contains(assigned)).toBe(true);
-    expect(children.at(-2)?.textContent).toBe("Todo");
+    expect(children.at(-2)).toBe(
+      within(row).getByRole("link", { name: "Claude Agent · watching" }),
+    );
     expect(children.at(-1)?.tagName).toBe("TIME");
-    expect(
-      within(row).getByText("Todo").closest(".max-sm\\:hidden"),
-    ).toBeNull();
+    const status = within(row).getByText("Todo");
+    expect(group.contains(status)).toBe(false);
+    expect(byline.children[1]?.contains(status)).toBe(true);
+    expect(status.closest(".max-sm\\:hidden")).toBeNull();
     // Another card's watcher stays on that card.
     expect(within(row).queryByRole("link", { name: /Bot One/ })).toBeNull();
     expect(projectWatchers).toHaveBeenCalledTimes(1);

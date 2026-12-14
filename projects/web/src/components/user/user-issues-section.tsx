@@ -29,6 +29,7 @@ import { userIssuesPageQuery, userIssuesQuery } from "@/api/users.ts";
 import {
   IssueRow,
   IssueRowProjectTrailing,
+  IssueRowStatus,
 } from "@/components/issue/issue-row.tsx";
 import { IssueRowsSkeleton } from "@/components/page-skeleton.tsx";
 import {
@@ -283,9 +284,14 @@ export function UserIssuesSection({
                 key={`${item.project.id}/${item.id}`}
                 slug={item.project.slug}
                 issue={item}
+                status={
+                  <IssueRowStatus
+                    status={item.status}
+                    className="text-muted-foreground"
+                  />
+                }
                 byline={
                   <IssueRowProjectTrailing
-                    status={item.status}
                     project={{
                       slug: item.project.slug,
                       name: item.project.name,

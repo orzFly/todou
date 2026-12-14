@@ -27,7 +27,11 @@ import {
   useIssueLabelsMutation,
 } from "../src/api/issues.ts";
 import { api } from "../src/api/queries.ts";
-import { IssueRow, IssueRowMeta } from "../src/components/issue/issue-row.tsx";
+import {
+  IssueRow,
+  IssueRowMeta,
+  IssueRowStatus,
+} from "../src/components/issue/issue-row.tsx";
 import { BoardCardContent, type CardEdit } from "../src/pages/board.tsx";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
@@ -281,13 +285,18 @@ describe("list row assignee picker (T-533)", () => {
         <IssueRow
           slug="p"
           issue={issue}
+          status={
+            <IssueRowStatus
+              status={status}
+              statuses={[status]}
+              onStatus={() => {}}
+            />
+          }
           byline={
             <IssueRowMeta
               issue={issue}
-              statuses={[status]}
               allLabels={LABELS}
               members={MEMBERS}
-              onStatus={() => {}}
               onToggleLabel={() => {}}
               onToggleAssignee={onToggleAssignee}
             />
@@ -368,13 +377,18 @@ describe("the assignee icon leads the avatars (T-536)", () => {
         <IssueRow
           slug="p"
           issue={assigned}
+          status={
+            <IssueRowStatus
+              status={status}
+              statuses={[status]}
+              onStatus={() => {}}
+            />
+          }
           byline={
             <IssueRowMeta
               issue={assigned}
-              statuses={[status]}
               allLabels={LABELS}
               members={MEMBERS}
-              onStatus={() => {}}
               onToggleLabel={() => {}}
               onToggleAssignee={() => {}}
             />
@@ -383,19 +397,17 @@ describe("the assignee icon leads the avatars (T-536)", () => {
       </ul>,
     );
     const button = await view.findByRole("button", { name: "Edit assignees" });
-    // The avatar, then the status menu, which closes the row (T-935).
+    // The icon and the avatar, which closes the row: the status went to the
+    // byline's start, behind the ref (T-981).
+    expectLeads(button);
     const group = button.parentElement as HTMLElement;
-    expect(group.childElementCount).toBe(3);
-    expect(group.firstElementChild).toBe(button);
     expect(group.classList).toContain("ml-auto");
-    const statusTrigger = group.lastElementChild as HTMLElement;
-    expect(statusTrigger.textContent).toBe(status.name);
-    // Its dot right ahead of its name, never apart from it (T-952).
-    const dots = [
-      ...statusTrigger.querySelectorAll<HTMLElement>("span"),
-    ].filter((span) => span.style.backgroundColor !== "");
-    expect(dots).toHaveLength(1);
-    expect(dots[0]?.nextSibling?.textContent).toBe(status.name);
+    expect(group.lastElementChild?.textContent).not.toContain(status.name);
+    const statusTrigger = view.getByRole("button", { name: status.name });
+    expect(group.contains(statusTrigger)).toBe(false);
+    const byline = group.parentElement as HTMLElement;
+    expect(byline.firstElementChild?.textContent).toBe("#1");
+    expect(byline.children[1]?.contains(statusTrigger)).toBe(true);
   });
 
   it("on a board card", async () => {
