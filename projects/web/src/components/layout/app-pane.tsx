@@ -172,7 +172,7 @@ function CollectionColumn({
         "min-w-0 overscroll-contain",
         board
           ? "flex flex-col overflow-auto bg-card text-card-foreground [--background:var(--card)]"
-          : "overflow-y-auto px-4 pt-4 pb-6",
+          : "overflow-y-auto px-4 pb-6",
         beside ? "shrink-0" : "flex-1",
       )}
       style={beside ? { width: COLUMN_W } : undefined}
@@ -181,11 +181,15 @@ function CollectionColumn({
         content
       ) : (
         // As wide as a page's content beside the sidebar, `<main>`'s less
-        // this layer's padding, and centred in it; the scrollbar stays at the
-        // pane's edge. Unlimited beside the card, and there either way, so
-        // the collection is the same elements when a card opens or closes.
+        // the column's side padding, and centred in it; the scrollbar stays
+        // at the pane's edge. Unlimited beside the card, and there either
+        // way, so the collection is the same elements when a card opens or
+        // closes. The top padding is this layer's rather than the column's:
+        // a sticky element pins inside its scroller's padding, so the list's
+        // toolbar would pin that far below the column's top edge, and the
+        // rows scrolled past would show above it (T-979).
         <div
-          className="mx-auto w-full"
+          className="mx-auto w-full pt-4"
           style={beside ? undefined : { maxWidth: CONTENT_MAX_W - 32 }}
         >
           {content}
@@ -283,9 +287,9 @@ function rowOpen(root: HTMLElement): HTMLElement | null {
   );
 }
 
-// Lands the title where the settings page's lands: the list's column has
-// `pt-4` against `<main>`'s `pt-6`; the board's has no padding, like `<main>`
-// under a page that fills the viewport.
+// Lands the title where the settings page's lands: the list's content layer
+// has `pt-4` against `<main>`'s `pt-6`; the board's column has no padding,
+// like `<main>` under a page that fills the viewport.
 const LIST_PADDING = "pt-2";
 const BOARD_PADDING = "px-4 pt-6";
 
