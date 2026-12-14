@@ -14,6 +14,12 @@
 import { detectPlatform } from "./platform.ts";
 import { process } from "./process.ts";
 
+// QuickJS starts collecting at 256 KiB and then at 1.5x the heap it finds,
+// so a run that grows to tens of MiB pays for several full sweeps on the way
+// (T-987). The first collection resets the threshold by that same rule, so a
+// long-running command such as `watch --forever` still collects as before.
+tjs.engine.gc.threshold = 32 * 1024 * 1024;
+
 await detectPlatform();
 const { main } = await import("../src/main.ts");
 

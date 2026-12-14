@@ -1,5 +1,5 @@
 import { resolveVersion } from "@todou/shared/version";
-import { createCli } from "./cli.ts";
+import { dispatch } from "./cli.ts";
 import { commands } from "./commands/index.ts";
 import {
   commandTable,
@@ -22,7 +22,5 @@ export async function main(argv: string[]): Promise<number> {
     process.stderr.write(`${guard.join("\n")}\n`);
     return 1;
   }
-  return createCli(await resolveVersion()).run(argv, {
-    cwd: process.cwd(),
-  });
+  return dispatch(await resolveVersion(), argv, { cwd: process.cwd() });
 }

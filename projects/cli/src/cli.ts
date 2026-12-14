@@ -1,4 +1,10 @@
-import { Builtins, Cli, type Command } from "clipanion";
+import {
+  Builtins,
+  Cli,
+  type Command,
+  type CommandClass,
+  type RunContext,
+} from "clipanion";
 import type { CliContext } from "./api-command.ts";
 import { commands } from "./commands/index.ts";
 
@@ -34,14 +40,17 @@ function listEachCommandOnce(listing: HelpListing): void {
   });
 }
 
-export function createCli(binaryVersion: string): Cli<CliContext> {
+export function createCli(
+  binaryVersion: string,
+  only: readonly CommandClass<CliContext>[] = commands,
+): Cli<CliContext> {
   const cli = new Cli<CliContext>({
     binaryLabel: "todou",
     binaryName: "todou",
     binaryVersion,
   });
 
-  for (const command of commands) {
+  for (const command of only) {
     cli.register(command);
   }
   cli.register(Builtins.HelpCommand);
@@ -57,4 +66,65 @@ export function createCli(binaryVersion: string): Cli<CliContext> {
   }) as typeof cli.process;
 
   return cli;
+}
+
+/** The argv a root builtin answers on its own, needing no command at all. */
+const ROOT_BUILTINS = new Set(
+  [Builtins.HelpCommand, Builtins.VersionCommand].flatMap((builtin) =>
+    (builtin.paths ?? []).map((path) => path.join(" ")),
+  ),
+);
+
+/**
+ * The commands a parse of `argv` can end in. Clipanion accepts a command's
+ * options ahead of its path, so an argv that opens with an option may be any
+ * command, unless it is a lone root builtin. The path itself admits no
+ * option between its words, so the words that open the argv can only be the
+ * start of it.
+ */
+export function reachableCommands(
+  argv: readonly string[],
+): readonly CommandClass<CliContext>[] {
+  const words: string[] = [];
+  for (const arg of argv) {
+    if (arg.startsWith("-") || words.length === 2) break;
+    words.push(arg);
+  }
+  if (words.length === 0) {
+    const builtinOnly =
+      argv.length === 0 ||
+      (argv.length === 1 && ROOT_BUILTINS.has(argv[0] as string));
+    return builtinOnly ? [] : commands;
+  }
+  return commands.filter((command) =>
+    (command.paths ?? []).some((path) =>
+      path.slice(0, words.length).every((word, i) => word === words[i]),
+    ),
+  );
+}
+
+/**
+ * One parse and run of `argv`. Clipanion compiles a state machine over every
+ * registered command on each run, which under QuickJS costs most of a
+ * command's startup (T-987), so the parse runs on a CLI holding only the
+ * commands `argv` can reach. The parsed command still runs on the full CLI,
+ * which is where help listings and usage lines come from; and an argv the
+ * small CLI cannot parse is parsed again on the full one, whose error names
+ * every command the way it always has.
+ */
+export async function dispatch(
+  binaryVersion: string,
+  argv: string[],
+  context: RunContext<CliContext>,
+): Promise<number> {
+  const full = createCli(binaryVersion);
+  const reachable = reachableCommands(argv);
+  if (reachable.length === commands.length) return full.run(argv, context);
+  let command: Command<CliContext>;
+  try {
+    command = createCli(binaryVersion, reachable).process(argv, context);
+  } catch {
+    return full.run(argv, context);
+  }
+  return full.run(command, context);
 }

@@ -1,5 +1,5 @@
 import { PassThrough, Readable } from "node:stream";
-import { createCli } from "../src/cli.ts";
+import { dispatch } from "../src/cli.ts";
 import type { Clock } from "../src/clock.ts";
 import { commands } from "../src/commands/index.ts";
 import type { UpgradeSeam } from "../src/commands/upgrade.ts";
@@ -136,8 +136,6 @@ export async function runCli(
     diagramParser?: () => Promise<DiagramParser>;
   } = {},
 ): Promise<{ exitCode: number; stdout: string; stderr: string }> {
-  const cli = createCli("0.0.0-test");
-
   const stdout = new PassThrough();
   const stderr = new PassThrough();
   const outChunks: Buffer[] = [];
@@ -150,7 +148,7 @@ export async function runCli(
     (stdin as Readable & { isTTY?: boolean }).isTTY = true;
   }
 
-  const exitCode = await cli.run(argv, {
+  const exitCode = await dispatch("0.0.0-test", argv, {
     stdin,
     stdout,
     stderr,
