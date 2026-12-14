@@ -2,7 +2,8 @@
 /**
  * Manual real-Chromium layout smoke for board overlay scrollbars, collapsed
  * assignee badge clipping, the spec comment composer staying above the
- * compare view's stacked file headers, and the window frame (T-974). It is
+ * compare view's stacked file headers, the window frame (T-974), and the
+ * reader's place while a card's timeline fills in (T-977). It is
  * intentionally independent of `pnpm test`/CI.
  *
  * Usage: node scripts/browser-layout-smoke.mjs [--self-test|--self-test-cdp] [--keep] [--help]
@@ -25,6 +26,7 @@ import { fileURLToPath } from "node:url";
 import { runBadgeClip } from "./browser/badge-clip.mjs";
 import { runBoardScrollbars } from "./browser/board-scrollbars.mjs";
 import { runSpecComposerCover } from "./browser/spec-composer-cover.mjs";
+import { runTimelineFillPlace } from "./browser/timeline-fill-place.mjs";
 import { runViewportFrame } from "./browser/viewport-frame.mjs";
 import { selfCheckCdpPipe, startBrowser } from "./lib/browser-cdp.mjs";
 import { createBrowserStack } from "./lib/browser-stack.mjs";
@@ -40,6 +42,10 @@ Cases:
                        and while a 390-wide window's header settles; the
                        pane, the board alone, the card's composer and its
                        details column stand on the frame's foot at 1440.
+  timeline-fill-place  While a card's timeline fills in, at 1880 and 800: the
+                       unit read by an untouched reader, or one who pressed a
+                       key or clicked, stays put and so does the end; a reader
+                       up in the description is not moved.
 
 Usage:
   node scripts/browser-layout-smoke.mjs
@@ -125,6 +131,10 @@ const COVERAGE_FAILURES = new Set([
   "frame-details-short",
   "frame-header-never-hid",
   "frame-settling-not-sampled",
+  "fill-done-before-input",
+  "fill-never-revealed",
+  "reading-unit-missing",
+  "description-not-reached",
 ]);
 
 function isCoverageFailure(entry) {
@@ -205,6 +215,7 @@ async function main() {
       ["badge-clip", runBadgeClip],
       ["spec-composer-cover", runSpecComposerCover],
       ["viewport-frame", runViewportFrame],
+      ["timeline-fill-place", runTimelineFillPlace],
     ]) {
       const stage = Date.now();
       try {
