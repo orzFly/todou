@@ -106,6 +106,12 @@ frame, T-974; a phone's 390 is the window's):
   pinned        A card and then its spec beside the inbox and alone over it,
                 scrolled 300px: from the window's top down to the layer
                 pinned in <main>, every point is that layer.
+  list-pinned   At 1600 and 1880 with ALP-4 beside alpha's list, and at
+                1600 and 1152 with the list on its own, the list scrolled
+                200px in its column: its toolbar pins at the column's top
+                edge and its group's header at the toolbar's foot, and from
+                the column's top edge down to the header's foot every point
+                is one of the two.
   still         A card beside the inbox scrolled from its top, by a pixel,
                 past its title mirror and to its end: the pane, its first
                 place and its collection never move.
@@ -174,6 +180,10 @@ one at index 0 rather than a history one entry long.
                                 in the root's picture.
   fault-editor-late             one-switch: the comment box's editor is only
                                 its border high until its view mounts.
+  fault-column-padded           list-pinned: the list's column holds its
+                                top padding itself, not its content.
+  fault-group-gap               list-pinned: the group headers pin 16px
+                                below the toolbar.
 
              In the app's own modules, served to the page as it loads them.
              One that no longer finds the text it replaces fails its case
@@ -2760,6 +2770,114 @@ async function checkPinned(context, fixture) {
 }
 
 /**
+ * The list scrolled in its column, from the column's top edge down to the
+ * foot of its first group's header. The toolbar and the header are pinned
+ * over the rows scrolled up behind them, and hit-testing follows paint
+ * order, so a point in a gap above or between them lands on one of those
+ * rows.
+ */
+function listPinned() {
+  const column = document.querySelector('[data-pane-collection="list"]');
+  if (!column) return null;
+  const box = column.getBoundingClientRect();
+  const edge = box.top + column.clientTop;
+  const scrollTop = column.scrollTop;
+  let bar = column.querySelector('[role="toolbar"][aria-label="Issues"]');
+  while (bar && bar !== column && getComputedStyle(bar).position !== "sticky")
+    bar = bar.parentElement;
+  const group = column.querySelector("section [data-header-follow]");
+  if (!bar || bar === column || !group) return { scrollTop, edge, bar: null };
+  const barBox = bar.getBoundingClientRect();
+  const groupBox = group.getBoundingClientRect();
+  const x = box.left + column.clientLeft + column.clientWidth / 2;
+  const misses = [];
+  for (let y = edge + 1; y <= groupBox.bottom - 1; y += 2) {
+    const hit = document.elementFromPoint(x, y);
+    if (!bar.contains(hit) && !group.contains(hit)) {
+      misses.push({ y: Math.round(y), hit: hit?.tagName ?? null });
+    }
+  }
+  return {
+    scrollTop,
+    edge,
+    bar: [barBox.top, barBox.bottom],
+    group: [groupBox.top, groupBox.bottom],
+    pinned:
+      group.closest("section").getBoundingClientRect().top < groupBox.top - 1,
+    misses,
+  };
+}
+
+async function checkListPinned(context, fixture, { scripts = [] } = {}) {
+  const { crossCard } = fixture;
+  const card = `/projects/${crossCard.slug}/issues/${crossCard.number}?from=list`;
+  const failures = [];
+  const measured = {};
+  for (const [width, where, path] of [
+    [1600, "beside", card],
+    [1880, "beside", card],
+    [1600, "alone", "/projects/alpha"],
+    [1152, "alone", "/projects/alpha"],
+  ]) {
+    const key = `${width}:${where}`;
+    const page = await openPage(context, fixture, width, path, { scripts });
+    try {
+      await collectionReady(page);
+      if (where === "beside") await cardReady(page);
+      const scrolled = await until(page, `${key}: the list scrolled`, () => {
+        const column = document.querySelector('[data-pane-collection="list"]');
+        if (!column) return false;
+        // The page grows as its fonts and rows arrive after it is drawn.
+        column.scrollTop = 200;
+        return column.scrollTop >= 200;
+      }).catch(() => false);
+      if (!scrolled) {
+        return { failures: [`${key}:not-scrolled`], coverage: true, measured };
+      }
+      await sleep(300);
+      const m = await evaluate(page, listPinned);
+      const round = (values) => values?.map((v) => Math.round(v * 10) / 10);
+      measured[key] = m && {
+        scrollTop: m.scrollTop,
+        edge: m.edge,
+        bar: round(m.bar),
+        group: round(m.group),
+        misses: m.misses?.length ?? 0,
+        firstMisses: m.misses?.slice(0, 5) ?? [],
+      };
+      if (!m || m.scrollTop < 200) {
+        return { failures: [`${key}:not-scrolled`], coverage: true, measured };
+      }
+      if (!m.bar || !m.pinned) {
+        return {
+          failures: [`${key}:nothing-pinned`],
+          coverage: true,
+          measured,
+        };
+      }
+      if (Math.abs(m.bar[0] - m.edge) > TOLERANCE)
+        failures.push(`${key}:bar-off-edge`);
+      if (Math.abs(m.group[0] - m.bar[1]) > TOLERANCE)
+        failures.push(`${key}:group-off-bar`);
+      if (m.misses.length > 0) failures.push(`${key}:rows-show`);
+    } finally {
+      await page.close();
+    }
+  }
+  return { failures, measured };
+}
+
+/** The list's column holding its top padding itself, as before T-979. */
+const COLUMN_PADDED = injectStyle(
+  '[data-pane-collection="list"] { padding-top: 16px !important; } [data-pane-collection="list"] > div { padding-top: 0 !important; }',
+);
+
+/** The group headers pinned 16px below the toolbar. */
+const GROUP_GAP = injectStyle(
+  "[data-pane-collection] section [data-header-follow] { top: calc(var(--group-sticky-top) + 16px) !important; }",
+);
+
+/**
  * Where the pane stands, and the first thing in each of its columns. Not a
  * row: opening a card marks it read, which can move the rows inside a column
  * that has not moved.
@@ -3885,6 +4003,10 @@ async function main() {
         await guard(() => checkSpecReview(context, fixture)),
       );
       record("pinned", await guard(() => checkPinned(context, fixture)));
+      record(
+        "list-pinned",
+        await guard(() => checkListPinned(context, fixture)),
+      );
       record("still", await guard(() => checkStill(context, fixture)));
       record("one-switch", await guard(() => checkOneSwitch(context, fixture)));
       record("capture", await guard(() => checkCapture(context, fixture)));
@@ -4000,6 +4122,24 @@ async function main() {
           caught(
             await guard(() =>
               checkOneSwitch(context, fixture, { scripts: [NO_STAND_IN] }),
+            ),
+          ),
+          { fault: true },
+        );
+        record(
+          "fault-column-padded",
+          caught(
+            await guard(() =>
+              checkListPinned(context, fixture, { scripts: [COLUMN_PADDED] }),
+            ),
+          ),
+          { fault: true },
+        );
+        record(
+          "fault-group-gap",
+          caught(
+            await guard(() =>
+              checkListPinned(context, fixture, { scripts: [GROUP_GAP] }),
             ),
           ),
           { fault: true },
