@@ -256,6 +256,7 @@ describe("the attachment viewer in the history (T-807)", () => {
       key: "1-abcd",
       file: new File(["png"], "shot.png", { type: "image/png" }),
       token: "staged:1-abcd",
+      renamed: false,
     };
     const router = mount({
       page: <StagedFileTray staged={[shot]} onRemove={() => undefined} />,

@@ -26,6 +26,7 @@ import {
   type MountedStaging,
   mountStaging,
   pasteFiles,
+  trayTitled,
 } from "./staging.tsx";
 
 afterEach(() => {
@@ -80,7 +81,7 @@ describe("staging a file names it once (T-269)", () => {
     expect(mounted.text()).toMatch(
       /^ !\[image\.png\]\(staged:\d+-[a-z0-9]{4}\) $/,
     );
-    expect(screen.getByTitle("image.png")).toBeTruthy();
+    expect(trayTitled("image.png")).toHaveLength(1);
   });
 
   it("leaves the same file alone when it comes from the file picker", () => {
@@ -91,7 +92,7 @@ describe("staging a file names it once (T-269)", () => {
     expect(mounted.text()).toMatch(
       /^ !\[image\.png\]\(staged:\d+-[a-z0-9]{4}\) $/,
     );
-    expect(screen.getByTitle("image.png")).toBeTruthy();
+    expect(trayTitled("image.png")).toHaveLength(1);
   });
 
   it("leaves a pasted file that carries a real name alone", () => {
@@ -100,7 +101,7 @@ describe("staging a file names it once (T-269)", () => {
     expect(mounted.text()).toMatch(
       /^ !\[report\.png\]\(staged:\d+-[a-z0-9]{4}\) $/,
     );
-    expect(screen.getByTitle("report.png")).toBeTruthy();
+    expect(trayTitled("report.png")).toHaveLength(1);
   });
 
   it("shows and links the name the server settled on, not the local one", async () => {
@@ -122,8 +123,8 @@ describe("staging a file names it once (T-269)", () => {
     });
 
     expect(sent).toBe(`[shot-813.png](${settled.url})`);
-    expect(screen.getByTitle("shot-813.png")).toBeTruthy();
-    expect(screen.queryByTitle("shot.png")).toBeNull();
+    expect(trayTitled("shot-813.png")).toHaveLength(1);
+    expect(trayTitled("shot.png")).toEqual([]);
   });
 });
 
@@ -274,12 +275,12 @@ describe("the text is the record of what is staged", () => {
         userEvent: "delete",
       });
     });
-    expect(screen.queryByTitle("shot.png")).toBeNull();
+    expect(trayTitled("shot.png")).toEqual([]);
     act(() => {
       undo(mounted.cm());
     });
     expect(mounted.text()).toBe(token);
-    expect(screen.getByTitle("shot.png")).toBeTruthy();
+    expect(trayTitled("shot.png")).toHaveLength(1);
   });
 
   it("takes the token out of the text when the file is removed", () => {
@@ -376,7 +377,7 @@ describe("one file placed in several spots", () => {
 
   it("shows it once in the tray", async () => {
     await placedTwice();
-    expect(screen.getAllByTitle("shot.png")).toHaveLength(1);
+    expect(trayTitled("shot.png")).toHaveLength(1);
   });
 
   it("keeps it while one spot is left, and × takes every spot", async () => {
@@ -384,10 +385,10 @@ describe("one file placed in several spots", () => {
     act(() => {
       mounted.cm().dispatch({ changes: { from: 0, to: token.length + 2 } });
     });
-    expect(screen.getByTitle("shot.png")).toBeTruthy();
+    expect(trayTitled("shot.png")).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "remove shot.png" }));
     expect(mounted.text()).toBe("\n\nagain");
-    expect(screen.queryByTitle("shot.png")).toBeNull();
+    expect(trayTitled("shot.png")).toEqual([]);
   });
 
   it("uploads it once and points every spot at the upload", async () => {
@@ -488,7 +489,7 @@ describe("the tray opens what the viewer can show", () => {
     expect(
       screen.queryByRole("button", { name: "view bundle.zip" }),
     ).toBeNull();
-    expect(screen.getByTitle("bundle.zip")).toBeTruthy();
+    expect(trayTitled("bundle.zip")).toHaveLength(1);
 
     fireEvent.click(screen.getByRole("button", { name: "view notes.md" }));
     const dialog = await screen.findByRole("dialog");
@@ -509,10 +510,19 @@ describe("the tray opens what the viewer can show", () => {
       made.set(url, blob as Blob);
       return url;
     });
-    const urlOf = (name: string) =>
-      [...made].find(
-        ([, blob]) => blob instanceof File && blob.name === name,
+    // The tray's, not the thumbnail the editor's chip makes of an image
+    // (orzui UI-362).
+    const urlOf = (name: string) => {
+      const chips = new Set(
+        [...document.querySelectorAll(".cm-editor img")].map((img) =>
+          img.getAttribute("src"),
+        ),
+      );
+      return [...made].find(
+        ([url, blob]) =>
+          blob instanceof File && blob.name === name && !chips.has(url),
       )?.[0];
+    };
 
     const mounted = mountStagingInApp();
     act(() => {
@@ -572,7 +582,7 @@ describe("the tray opens what the viewer can show", () => {
     // happy-dom's drop point is 0: in front of the first, with spaces of
     // its own like any file placed.
     expect(mounted.text()).toBe(`${token}${token}`);
-    expect(screen.getAllByTitle("shot.png")).toHaveLength(1);
+    expect(trayTitled("shot.png")).toHaveLength(1);
   });
 
   it("re-drops its own tray item past code, not inside it", () => {
@@ -667,8 +677,9 @@ describe("the tray's object URLs", () => {
     act(() => {
       mounted.hook().stage([image("shot.png"), html()]);
     });
-    // Each file's preview, and the sandboxed page a new tab shows it in.
-    expect(book.made).toHaveLength(4);
+    // Each file's preview and the sandboxed page a new tab shows it in, and
+    // the thumbnail the editor's chip makes of the image (orzui UI-362).
+    expect(book.made).toHaveLength(5);
     fireEvent.click(screen.getByRole("button", { name: "remove page.html" }));
     expect(book.revoked).toHaveLength(2);
     fireEvent.click(screen.getByRole("button", { name: "remove shot.png" }));
@@ -687,7 +698,7 @@ describe("the tray's object URLs", () => {
         .dispatch({ changes: { from: 0, to: mounted.text().length } });
       mounted.hook().clear();
     });
-    expect(book.made).toHaveLength(4);
+    expect(book.made).toHaveLength(5);
     expect(sorted(book.revoked)).toEqual(sorted(book.made));
   });
 
@@ -698,7 +709,7 @@ describe("the tray's object URLs", () => {
       mounted.hook().stage([image("shot.png"), html()]);
     });
     mounted.unmount();
-    expect(book.made).toHaveLength(4);
+    expect(book.made).toHaveLength(5);
     expect(sorted(book.revoked)).toEqual(sorted(book.made));
   });
 
@@ -713,6 +724,9 @@ describe("the tray's object URLs", () => {
     // replaced is still whole inside the node that was taken out.
     const faces = new Set<Element>();
     for (const record of observer.takeRecords()) {
+      // The tray's faces: the editor draws a chip of its own for the file
+      // (orzui UI-362).
+      if ((record.target as Element).closest?.(".cm-editor")) continue;
       for (const node of [...record.addedNodes, ...record.removedNodes]) {
         if (!(node instanceof Element)) continue;
         if (node.matches('[title="shot.png"]')) faces.add(node);
