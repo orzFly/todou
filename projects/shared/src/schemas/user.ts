@@ -1,19 +1,22 @@
 import { z } from "zod";
+import { lazySchema } from "../lazy-schema.ts";
 import { Id, Timestamp } from "./common.ts";
 
-export const UserKind = z.enum(["human", "machine"]);
+export const UserKind = lazySchema(() => z.enum(["human", "machine"]));
 export type UserKind = z.infer<typeof UserKind>;
 
 // "me" is the CLI's self-reference in --assignee; "ghost" stands in for
 // deleted accounts in historical data. Neither may become a real login.
 export const RESERVED_LOGINS = new Set(["me", "ghost"]);
 
-export const Login = z
-  .string()
-  .min(1)
-  .max(64)
-  .regex(/^[a-z0-9][a-z0-9-]*$/, "lowercase letters, digits, and dashes")
-  .refine((v) => !RESERVED_LOGINS.has(v), "this login is reserved");
+export const Login = lazySchema(() =>
+  z
+    .string()
+    .min(1)
+    .max(64)
+    .regex(/^[a-z0-9][a-z0-9-]*$/, "lowercase letters, digits, and dashes")
+    .refine((v) => !RESERVED_LOGINS.has(v), "this login is reserved"),
+);
 
 /**
  * The login an account may be created as or renamed to. Narrower than what
@@ -21,32 +24,38 @@ export const Login = z
  * once, and the id-anchored link form rests on it meaning one (the same
  * trade `ProjectSlugInput` makes).
  */
-export const LoginInput = Login.refine((v) => !/^\d+$/.test(v), {
-  error: "lowercase letters, digits, and dashes; not all digits",
-});
+export const LoginInput = lazySchema(() =>
+  Login.refine((v) => !/^\d+$/.test(v), {
+    error: "lowercase letters, digits, and dashes; not all digits",
+  }),
+);
 
 /** Compact user reference embedded in issues, comments, events, chips. */
-export const UserRef = z.object({
-  id: Id,
-  login: z.string(),
-  display_name: z.string(),
-  kind: UserKind,
-  avatar_url: z
-    .string()
-    .nullable()
-    .describe("Versioned avatar URL; null = render the initials fallback"),
-  owner: z
-    .object({ id: Id, login: z.string() })
-    .nullable()
-    .describe("Owning human for machine users"),
-});
+export const UserRef = lazySchema(() =>
+  z.object({
+    id: Id,
+    login: z.string(),
+    display_name: z.string(),
+    kind: UserKind,
+    avatar_url: z
+      .string()
+      .nullable()
+      .describe("Versioned avatar URL; null = render the initials fallback"),
+    owner: z
+      .object({ id: Id, login: z.string() })
+      .nullable()
+      .describe("Owning human for machine users"),
+  }),
+);
 export type UserRef = z.infer<typeof UserRef>;
 
-export const User = UserRef.extend({
-  email: z.email().nullable(),
-  is_instance_admin: z.boolean(),
-  created_at: Timestamp,
-});
+export const User = lazySchema(() =>
+  UserRef.extend({
+    email: z.email().nullable(),
+    is_instance_admin: z.boolean(),
+    created_at: Timestamp,
+  }),
+);
 export type User = z.infer<typeof User>;
 
 export const Me = User;
@@ -57,17 +66,21 @@ export type Me = z.infer<typeof Me>;
  * chip or a user page may show. Deliberately narrower than `User` — `email`
  * and `is_instance_admin` belong to `/api/me` and the admin surfaces only.
  */
-export const PublicUser = UserRef.extend({ created_at: Timestamp });
+export const PublicUser = lazySchema(() =>
+  UserRef.extend({ created_at: Timestamp }),
+);
 export type PublicUser = z.infer<typeof PublicUser>;
 
 /**
  * Self-service profile edit. Machine users may rename their display name
  * but not their login — that stays with the owner (see AgentUpdateInput).
  */
-export const MeUpdateInput = z.object({
-  display_name: z.string().trim().min(1).max(200).optional(),
-  login: LoginInput.optional(),
-});
+export const MeUpdateInput = lazySchema(() =>
+  z.object({
+    display_name: z.string().trim().min(1).max(200).optional(),
+    login: LoginInput.optional(),
+  }),
+);
 export type MeUpdateInput = z.infer<typeof MeUpdateInput>;
 
 /**

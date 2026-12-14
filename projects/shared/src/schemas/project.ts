@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { lazySchema } from "../lazy-schema.ts";
 import { PREFIX_PATTERN, SLUG_PATTERN } from "../ref-shapes.ts";
 import { Id, Int4, Timestamp } from "./common.ts";
 import { Login, UserRef } from "./user.ts";
@@ -12,14 +13,16 @@ import { Login, UserRef } from "./user.ts";
  */
 export const PROJECT_NOT_FOUND = "project not found";
 
-export const ProjectSlug = z
-  .string()
-  .min(1)
-  .max(64)
-  .regex(
-    new RegExp(`^${SLUG_PATTERN}$`),
-    "lowercase letters, digits, and dashes",
-  );
+export const ProjectSlug = lazySchema(() =>
+  z
+    .string()
+    .min(1)
+    .max(64)
+    .regex(
+      new RegExp(`^${SLUG_PATTERN}$`),
+      "lowercase letters, digits, and dashes",
+    ),
+);
 
 /**
  * What a `/api/projects/{…}` path segment may say: a slug, or a project id
@@ -38,9 +41,10 @@ export const ProjectRef = ProjectSlug;
  * accept: an all-digit slug would make `/projects/1/` mean two things at
  * once, and the whole id-anchored link form rests on it meaning one.
  */
-export const ProjectSlugInput = ProjectSlug.refine(
-  (slug) => !/^\d+$/.test(slug),
-  { error: "lowercase letters, digits, and dashes; not all digits" },
+export const ProjectSlugInput = lazySchema(() =>
+  ProjectSlug.refine((slug) => !/^\d+$/.test(slug), {
+    error: "lowercase letters, digits, and dashes; not all digits",
+  }),
 );
 
 /**
@@ -48,13 +52,15 @@ export const ProjectSlugInput = ProjectSlug.refine(
  * rather than in references.ts because project creation takes one too, and
  * references.ts already imports this file — the other direction would cycle.
  */
-export const InternalRefPrefix = z
-  .string()
-  .regex(
-    new RegExp(`^${PREFIX_PATTERN}$`),
-    "capital letter, then capitals/digits/_",
-  )
-  .nullable();
+export const InternalRefPrefix = lazySchema(() =>
+  z
+    .string()
+    .regex(
+      new RegExp(`^${PREFIX_PATTERN}$`),
+      "capital letter, then capitals/digits/_",
+    )
+    .nullable(),
+);
 export type InternalRefPrefix = z.infer<typeof InternalRefPrefix>;
 
 /**
@@ -72,91 +78,99 @@ export const MEMBER_ROLES = [
   "reader",
   "guest",
 ] as const;
-export const MemberRole = z.enum(MEMBER_ROLES);
+export const MemberRole = lazySchema(() => z.enum(MEMBER_ROLES));
 export type MemberRole = z.infer<typeof MemberRole>;
 
-export const Project = z.object({
-  id: Id,
-  slug: ProjectSlug,
-  name: z.string(),
-  description: z.string(),
-  created_at: Timestamp,
-  /**
-   * Retired slugs that still route here, oldest first (T-156). Only the
-   * single-project GET carries it; listing every project's history would be
-   * a query per row for something no list view shows.
-   */
-  former_slugs: z.array(ProjectSlug).optional(),
-  /**
-   * The requesting user's role here (T-231). Optional: servers predating it
-   * omit it. Lets a picker offer only the projects a card may be moved into
-   * without a request per row — the server checks the role again anyway.
-   */
-  viewer_role: MemberRole.optional(),
-  /**
-   * The clear line (T-377): a blocker at this status or past it stops
-   * blocking, and null falls back to the closed category. Optional for the
-   * same reason as `former_slugs` — it lives in the project's own database,
-   * so only the single-project GET and the PATCH that writes it carry it,
-   * and a list of every project would be a query per row to fetch it.
-   */
-  block_clear_status_id: Id.nullable().optional(),
-  /**
-   * Whether a card here must be opened with a title (T-785). Optional for the
-   * same reason as `block_clear_status_id`.
-   */
-  require_title: z.boolean().optional(),
-  /**
-   * Versioned URL of the uploaded project icon; null = draw the fallback.
-   * Optional for the same reason as `viewer_role`: a server predating it
-   * omits the field, and a client reads that as "no icon".
-   */
-  icon_url: z.string().nullable().optional(),
-  /**
-   * Whether the requesting user holds a membership row here (T-909). False
-   * only for an instance admin, who reaches every project without one; the
-   * home sidebar and the project switcher list only the true ones. Optional:
-   * servers predating it omit it, and a reader treats that as true.
-   */
-  viewer_is_member: z.boolean().optional(),
-});
+export const Project = lazySchema(() =>
+  z.object({
+    id: Id,
+    slug: ProjectSlug,
+    name: z.string(),
+    description: z.string(),
+    created_at: Timestamp,
+    /**
+     * Retired slugs that still route here, oldest first (T-156). Only the
+     * single-project GET carries it; listing every project's history would be
+     * a query per row for something no list view shows.
+     */
+    former_slugs: z.array(ProjectSlug).optional(),
+    /**
+     * The requesting user's role here (T-231). Optional: servers predating it
+     * omit it. Lets a picker offer only the projects a card may be moved into
+     * without a request per row — the server checks the role again anyway.
+     */
+    viewer_role: MemberRole.optional(),
+    /**
+     * The clear line (T-377): a blocker at this status or past it stops
+     * blocking, and null falls back to the closed category. Optional for the
+     * same reason as `former_slugs` — it lives in the project's own database,
+     * so only the single-project GET and the PATCH that writes it carry it,
+     * and a list of every project would be a query per row to fetch it.
+     */
+    block_clear_status_id: Id.nullable().optional(),
+    /**
+     * Whether a card here must be opened with a title (T-785). Optional for the
+     * same reason as `block_clear_status_id`.
+     */
+    require_title: z.boolean().optional(),
+    /**
+     * Versioned URL of the uploaded project icon; null = draw the fallback.
+     * Optional for the same reason as `viewer_role`: a server predating it
+     * omits the field, and a client reads that as "no icon".
+     */
+    icon_url: z.string().nullable().optional(),
+    /**
+     * Whether the requesting user holds a membership row here (T-909). False
+     * only for an instance admin, who reaches every project without one; the
+     * home sidebar and the project switcher list only the true ones. Optional:
+     * servers predating it omit it, and a reader treats that as true.
+     */
+    viewer_is_member: z.boolean().optional(),
+  }),
+);
 export type Project = z.infer<typeof Project>;
 
 /** Just enough of a project to name and link it from another entity's view. */
-export const ProjectBrief = Project.pick({
-  id: true,
-  slug: true,
-  name: true,
-  icon_url: true,
-});
+export const ProjectBrief = lazySchema(() =>
+  Project.pick({
+    id: true,
+    slug: true,
+    name: true,
+    icon_url: true,
+  }),
+);
 export type ProjectBrief = z.infer<typeof ProjectBrief>;
 
-export const ProjectCreateInput = z.object({
-  slug: ProjectSlugInput,
-  name: z.string().min(1).max(200),
-  description: z.string().max(4000).default(""),
-  // Omitted and null both mean `#N`: no format history row is written, so
-  // the project claims nothing in the cross-project prefix directory.
-  ref_prefix: InternalRefPrefix.optional(),
-  reclaim: z.boolean().optional(),
-});
+export const ProjectCreateInput = lazySchema(() =>
+  z.object({
+    slug: ProjectSlugInput,
+    name: z.string().min(1).max(200),
+    description: z.string().max(4000).default(""),
+    // Omitted and null both mean `#N`: no format history row is written, so
+    // the project claims nothing in the cross-project prefix directory.
+    ref_prefix: InternalRefPrefix.optional(),
+    reclaim: z.boolean().optional(),
+  }),
+);
 export type ProjectCreateInput = z.infer<typeof ProjectCreateInput>;
 
-export const ProjectUpdateInput = z.object({
-  name: z.string().min(1).max(200).optional(),
-  description: z.string().max(4000).optional(),
-  slug: ProjectSlugInput.optional(),
-  /**
-   * Take a slug another project used to hold. Required because reclaiming
-   * silently would repoint that project's off-site links — including the
-   * attachment URLs pasted verbatim into old comments, where a same-numbered
-   * attachment in the new project is fetched instead of 404ing.
-   */
-  reclaim: z.boolean().optional(),
-  /** Null clears the line and falls back to the closed category (T-377). */
-  block_clear_status_id: Id.nullable().optional(),
-  require_title: z.boolean().optional(),
-});
+export const ProjectUpdateInput = lazySchema(() =>
+  z.object({
+    name: z.string().min(1).max(200).optional(),
+    description: z.string().max(4000).optional(),
+    slug: ProjectSlugInput.optional(),
+    /**
+     * Take a slug another project used to hold. Required because reclaiming
+     * silently would repoint that project's off-site links — including the
+     * attachment URLs pasted verbatim into old comments, where a same-numbered
+     * attachment in the new project is fetched instead of 404ing.
+     */
+    reclaim: z.boolean().optional(),
+    /** Null clears the line and falls back to the closed category (T-377). */
+    block_clear_status_id: Id.nullable().optional(),
+    require_title: z.boolean().optional(),
+  }),
+);
 export type ProjectUpdateInput = z.infer<typeof ProjectUpdateInput>;
 
 /**
@@ -167,67 +181,79 @@ export type ProjectUpdateInput = z.infer<typeof ProjectUpdateInput>;
  */
 export const CANONICAL_SLUG_HEADER = "x-todou-canonical-slug";
 
-export const Member = z.object({
-  user: UserRef,
-  role: MemberRole,
-  created_at: Timestamp,
-  /**
-   * A machine owner's **effective** role here, which is the ceiling on the
-   * machine's own role; always null for a human. Computed server-side the way
-   * `projectRoleOf` computes it, so an instance admin reads as admin rather
-   * than null — that is how the page tells "the owner is an instance admin"
-   * from "the owner really is not in this project" without re-deriving the
-   * rule for itself.
-   *
-   * Optional for the same reason as `Project.viewer_role`: a server from
-   * before this field omits it. A client reads missing as "ceiling unknown",
-   * which is read-only — the safe direction to degrade in.
-   */
-  owner_role: MemberRole.nullable().optional(),
-});
+export const Member = lazySchema(() =>
+  z.object({
+    user: UserRef,
+    role: MemberRole,
+    created_at: Timestamp,
+    /**
+     * A machine owner's **effective** role here, which is the ceiling on the
+     * machine's own role; always null for a human. Computed server-side the way
+     * `projectRoleOf` computes it, so an instance admin reads as admin rather
+     * than null — that is how the page tells "the owner is an instance admin"
+     * from "the owner really is not in this project" without re-deriving the
+     * rule for itself.
+     *
+     * Optional for the same reason as `Project.viewer_role`: a server from
+     * before this field omits it. A client reads missing as "ceiling unknown",
+     * which is read-only — the safe direction to degrade in.
+     */
+    owner_role: MemberRole.nullable().optional(),
+  }),
+);
 export type Member = z.infer<typeof Member>;
 
-export const MemberAddInput = z.object({
-  login: Login,
-  role: MemberRole,
-});
+export const MemberAddInput = lazySchema(() =>
+  z.object({
+    login: Login,
+    role: MemberRole,
+  }),
+);
 export type MemberAddInput = z.infer<typeof MemberAddInput>;
 
-export const MemberSetInput = z.object({
-  role: MemberRole,
-});
+export const MemberSetInput = lazySchema(() =>
+  z.object({
+    role: MemberRole,
+  }),
+);
 export type MemberSetInput = z.infer<typeof MemberSetInput>;
 
-export const StatusCategory = z.enum(["open", "closed"]);
+export const StatusCategory = lazySchema(() => z.enum(["open", "closed"]));
 export type StatusCategory = z.infer<typeof StatusCategory>;
 
-const ColorHex = z.string().regex(/^#[0-9a-f]{6}$/i);
+const ColorHex = lazySchema(() => z.string().regex(/^#[0-9a-f]{6}$/i));
 
-export const Status = z.object({
-  id: Id,
-  name: z.string(),
-  category: StatusCategory,
-  color: ColorHex,
-  position: z.number().int(),
-  is_default: z.boolean(),
-});
+export const Status = lazySchema(() =>
+  z.object({
+    id: Id,
+    name: z.string(),
+    category: StatusCategory,
+    color: ColorHex,
+    position: z.number().int(),
+    is_default: z.boolean(),
+  }),
+);
 export type Status = z.infer<typeof Status>;
 
-export const StatusCreateInput = z.object({
-  name: z.string().min(1).max(60),
-  category: StatusCategory,
-  color: ColorHex.default("#6b7280"),
-  position: Int4.optional(),
-});
+export const StatusCreateInput = lazySchema(() =>
+  z.object({
+    name: z.string().min(1).max(60),
+    category: StatusCategory,
+    color: ColorHex.default("#6b7280"),
+    position: Int4.optional(),
+  }),
+);
 export type StatusCreateInput = z.infer<typeof StatusCreateInput>;
 
-export const StatusUpdateInput = z.object({
-  name: z.string().min(1).max(60).optional(),
-  category: StatusCategory.optional(),
-  color: ColorHex.optional(),
-  position: Int4.optional(),
-  is_default: z.boolean().optional(),
-});
+export const StatusUpdateInput = lazySchema(() =>
+  z.object({
+    name: z.string().min(1).max(60).optional(),
+    category: StatusCategory.optional(),
+    color: ColorHex.optional(),
+    position: Int4.optional(),
+    is_default: z.boolean().optional(),
+  }),
+);
 export type StatusUpdateInput = z.infer<typeof StatusUpdateInput>;
 
 /**
@@ -235,16 +261,20 @@ export type StatusUpdateInput = z.infer<typeof StatusUpdateInput>;
  * block clear line now sits, written together so a drop across the line is
  * one reevaluation of blocks rather than one per moved row.
  */
-export const StatusOrderInput = z.object({
-  ids: z.array(Id).min(1),
-  block_clear_status_id: Id.nullable().optional(),
-});
+export const StatusOrderInput = lazySchema(() =>
+  z.object({
+    ids: z.array(Id).min(1),
+    block_clear_status_id: Id.nullable().optional(),
+  }),
+);
 export type StatusOrderInput = z.infer<typeof StatusOrderInput>;
 
-export const StatusOrder = z.object({
-  statuses: z.array(Status),
-  block_clear_status_id: Id.nullable(),
-});
+export const StatusOrder = lazySchema(() =>
+  z.object({
+    statuses: z.array(Status),
+    block_clear_status_id: Id.nullable(),
+  }),
+);
 export type StatusOrder = z.infer<typeof StatusOrder>;
 
 /**
@@ -252,11 +282,13 @@ export type StatusOrder = z.infer<typeof StatusOrder>;
  * the issue list does not show them, yet they still keep a status from
  * being deleted.
  */
-export const StatusUsage = z.object({
-  id: Id,
-  issues: z.number().int().nonnegative(),
-  trashed: z.number().int().nonnegative(),
-});
+export const StatusUsage = lazySchema(() =>
+  z.object({
+    id: Id,
+    issues: z.number().int().nonnegative(),
+    trashed: z.number().int().nonnegative(),
+  }),
+);
 export type StatusUsage = z.infer<typeof StatusUsage>;
 
 /**
@@ -313,27 +345,33 @@ export function canonicalizeLabelName(input: string): string {
  * must remain listable and renameable — the point is to stop new ones, not
  * to make an existing project unreadable.
  */
-export const LabelName = z
-  .string()
-  .transform(canonicalizeLabelName)
-  .pipe(
-    z
-      .string()
-      // Said in terms of what was sent, not of the canonical form the
-      // checks actually run against — "too small" reads as nonsense to
-      // someone who passed three spaces.
-      .min(1, { error: "label names cannot be blank (whitespace is trimmed)" })
-      .max(60, { error: "label names are at most 60 characters" })
-      .refine((name) => !name.includes(","), {
-        error: "label names cannot contain a comma — commas separate labels",
-      }),
-  );
+export const LabelName = lazySchema(() =>
+  z
+    .string()
+    .transform(canonicalizeLabelName)
+    .pipe(
+      z
+        .string()
+        // Said in terms of what was sent, not of the canonical form the
+        // checks actually run against — "too small" reads as nonsense to
+        // someone who passed three spaces.
+        .min(1, {
+          error: "label names cannot be blank (whitespace is trimmed)",
+        })
+        .max(60, { error: "label names are at most 60 characters" })
+        .refine((name) => !name.includes(","), {
+          error: "label names cannot contain a comma — commas separate labels",
+        }),
+    ),
+);
 
-export const Label = z.object({
-  id: Id,
-  name: z.string(),
-  color: ColorHex,
-});
+export const Label = lazySchema(() =>
+  z.object({
+    id: Id,
+    name: z.string(),
+    color: ColorHex,
+  }),
+);
 export type Label = z.infer<typeof Label>;
 
 /**
@@ -341,21 +379,27 @@ export type Label = z.infer<typeof Label>;
  * rather than fields on `Label`: every CLI command that resolves a label
  * name lists the catalog, and none of them needs a count.
  */
-export const LabelUsage = z.object({
-  id: Id,
-  open_issues: z.number().int().nonnegative(),
-  issues: z.number().int().nonnegative(),
-});
+export const LabelUsage = lazySchema(() =>
+  z.object({
+    id: Id,
+    open_issues: z.number().int().nonnegative(),
+    issues: z.number().int().nonnegative(),
+  }),
+);
 export type LabelUsage = z.infer<typeof LabelUsage>;
 
-export const LabelCreateInput = z.object({
-  name: LabelName,
-  color: ColorHex.default("#3b82f6"),
-});
+export const LabelCreateInput = lazySchema(() =>
+  z.object({
+    name: LabelName,
+    color: ColorHex.default("#3b82f6"),
+  }),
+);
 export type LabelCreateInput = z.infer<typeof LabelCreateInput>;
 
-export const LabelUpdateInput = z.object({
-  name: LabelName.optional(),
-  color: ColorHex.optional(),
-});
+export const LabelUpdateInput = lazySchema(() =>
+  z.object({
+    name: LabelName.optional(),
+    color: ColorHex.optional(),
+  }),
+);
 export type LabelUpdateInput = z.infer<typeof LabelUpdateInput>;

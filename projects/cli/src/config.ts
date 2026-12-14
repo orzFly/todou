@@ -10,7 +10,7 @@ import { homedir } from "node:os";
 import { dirname, isAbsolute, join, sep } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { patch } from "@decimalturn/toml-patch";
-import { Login } from "@todou/shared";
+import { Login, lazySchema } from "@todou/shared";
 import {
   ConfigError,
   deepMergeDocs,
@@ -22,62 +22,72 @@ import { z } from "zod";
 
 // Loose throughout: `saveCliConfig` writes back what was parsed, so a key
 // the schema does not know has to survive the parse to survive the write.
-export const Binding = z.looseObject({
-  /** git remote URL of the repository this binding applies to. */
-  remote: z.string(),
-  server: z.string(),
-  project: z.string(),
-});
+export const Binding = lazySchema(() =>
+  z.looseObject({
+    /** git remote URL of the repository this binding applies to. */
+    remote: z.string(),
+    server: z.string(),
+    project: z.string(),
+  }),
+);
 export type Binding = z.infer<typeof Binding>;
 
 /**
  * A profile that sends x-todou-act-as (T-693): it borrows `token`, or the
  * server's default token when that is absent, and acts as the named agent.
  */
-export const ActAsProfile = z.looseObject({
-  act_as: Login,
-  token: z.string().optional(),
-});
+export const ActAsProfile = lazySchema(() =>
+  z.looseObject({
+    act_as: Login,
+    token: z.string().optional(),
+  }),
+);
 export type ActAsProfile = z.infer<typeof ActAsProfile>;
 
-export const ServerEntry = z.looseObject({
-  /**
-   * A short input spelling for this origin (T-366). The charset excludes
-   * ":" and "/", so a name can never collide with any URL form, and the
-   * origin stays the only identity: keys, bindings, default_server.
-   */
-  name: z
-    .string()
-    .regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/)
-    .optional(),
-  /** Default identity; optional so a server may hold only named profiles. */
-  token: z.string().optional(),
-  /** Named token profiles, e.g. tokens."claude-code". */
-  tokens: z.record(z.string(), z.union([z.string(), ActAsProfile])).default({}),
-  /** Other base URLs this same deployment answers at (git's insteadOf). */
-  instead_of: z.array(z.string()).default([]),
-  /**
-   * Text a `--follow` push carries before and after each batch (T-609).
-   * Unset by default and never filled in by the CLI: what an agent is told
-   * about its tracker activity is the user's call, not the tracker's.
-   */
-  follow_header: z.string().optional(),
-  follow_footer: z.string().optional(),
-});
+export const ServerEntry = lazySchema(() =>
+  z.looseObject({
+    /**
+     * A short input spelling for this origin (T-366). The charset excludes
+     * ":" and "/", so a name can never collide with any URL form, and the
+     * origin stays the only identity: keys, bindings, default_server.
+     */
+    name: z
+      .string()
+      .regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/)
+      .optional(),
+    /** Default identity; optional so a server may hold only named profiles. */
+    token: z.string().optional(),
+    /** Named token profiles, e.g. tokens."claude-code". */
+    tokens: z
+      .record(z.string(), z.union([z.string(), ActAsProfile]))
+      .default({}),
+    /** Other base URLs this same deployment answers at (git's insteadOf). */
+    instead_of: z.array(z.string()).default([]),
+    /**
+     * Text a `--follow` push carries before and after each batch (T-609).
+     * Unset by default and never filled in by the CLI: what an agent is told
+     * about its tracker activity is the user's call, not the tracker's.
+     */
+    follow_header: z.string().optional(),
+    follow_footer: z.string().optional(),
+  }),
+);
 export type ServerEntry = z.infer<typeof ServerEntry>;
 
-export const CliConfig = z.looseObject({
-  default_server: z.string().optional(),
-  servers: z.record(z.string(), ServerEntry).default({}),
-  bindings: z.array(Binding).default([]),
-  /**
-   * Machine-wide preferences an agent's advice reads. Optional and
-   * undefaulted, unlike the tables above: a defaulted table would make every
-   * `todou login` grow an `[agent]` section nobody asked for. Absent means
-   * "advise everything".
-   */
-  agent: z.looseObject({ follow_uds: z.boolean().optional() }).optional(),
-});
+export const CliConfig = lazySchema(() =>
+  z.looseObject({
+    default_server: z.string().optional(),
+    servers: z.record(z.string(), ServerEntry).default({}),
+    bindings: z.array(Binding).default([]),
+    /**
+     * Machine-wide preferences an agent's advice reads. Optional and
+     * undefaulted, unlike the tables above: a defaulted table would make every
+     * `todou login` grow an `[agent]` section nobody asked for. Absent means
+     * "advise everything".
+     */
+    agent: z.looseObject({ follow_uds: z.boolean().optional() }).optional(),
+  }),
+);
 export type CliConfig = z.infer<typeof CliConfig>;
 
 export type Env = Record<string, string | undefined>;

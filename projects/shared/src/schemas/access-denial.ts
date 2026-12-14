@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { lazySchema } from "../lazy-schema.ts";
 import { Id, Timestamp } from "./common.ts";
 import { UserRef } from "./user.ts";
 
@@ -11,11 +12,13 @@ import { UserRef } from "./user.ts";
  * spelling of the same project — its slug, a retired slug, `PREFIX-N` — is
  * covered by one record.
  */
-export const AccessDenial = z.object({
-  user: UserRef,
-  denied_by: UserRef,
-  created_at: Timestamp,
-});
+export const AccessDenial = lazySchema(() =>
+  z.object({
+    user: UserRef,
+    denied_by: UserRef,
+    created_at: Timestamp,
+  }),
+);
 export type AccessDenial = z.infer<typeof AccessDenial>;
 
 /**
@@ -28,9 +31,11 @@ export type AccessDenial = z.infer<typeof AccessDenial>;
  * cannot read, and one it can. `suppressed` is about the caller's own record
  * and nothing else.
  */
-export const AccessHint = z.object({
-  suppressed: z.boolean(),
-  login: z.string(),
-  user_id: Id,
-});
+export const AccessHint = lazySchema(() =>
+  z.object({
+    suppressed: z.boolean(),
+    login: z.string(),
+    user_id: Id,
+  }),
+);
 export type AccessHint = z.infer<typeof AccessHint>;

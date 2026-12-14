@@ -1,6 +1,7 @@
 import { readFile, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
+import { lazySchema } from "@todou/shared";
 import { parse as parseToml } from "smol-toml";
 import { z } from "zod";
 import type { Env } from "./config.ts";
@@ -26,10 +27,12 @@ export function displayPath(path: string, cwd: string): string {
   return rel.startsWith("..") ? rel : `./${rel}`;
 }
 
-const DirConfigFile = z.object({
-  project: z.string(),
-  server: z.string().optional(),
-});
+const DirConfigFile = lazySchema(() =>
+  z.object({
+    project: z.string(),
+    server: z.string().optional(),
+  }),
+);
 
 /**
  * These files travel with a directory — often into a committed, public

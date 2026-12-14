@@ -1,14 +1,17 @@
 import { z } from "zod";
+import { lazySchema } from "../lazy-schema.ts";
 import { Id } from "./common.ts";
 import { Issue } from "./issue.ts";
 import { ProjectSlug } from "./project.ts";
 import { UserRef } from "./user.ts";
 
-export const MoveIssueInput = z.strictObject({
-  to_project: ProjectSlug,
-  /** Compute permissions, conflicts and the mapping, then write nothing. */
-  dry_run: z.boolean().default(false),
-});
+export const MoveIssueInput = lazySchema(() =>
+  z.strictObject({
+    to_project: ProjectSlug,
+    /** Compute permissions, conflicts and the mapping, then write nothing. */
+    dry_run: z.boolean().default(false),
+  }),
+);
 export type MoveIssueInput = z.infer<typeof MoveIssueInput>;
 
 /**
@@ -16,11 +19,13 @@ export type MoveIssueInput = z.infer<typeof MoveIssueInput>;
  * routes' redirect, which is what saves the client a second hop when it is
  * translating a `#comment-N` anchor.
  */
-export const MovedTo = z.object({
-  slug: ProjectSlug,
-  number: Id,
-  comment_id: Id.optional(),
-});
+export const MovedTo = lazySchema(() =>
+  z.object({
+    slug: ProjectSlug,
+    number: Id,
+    comment_id: Id.optional(),
+  }),
+);
 export type MovedTo = z.infer<typeof MovedTo>;
 
 /**
@@ -28,22 +33,26 @@ export type MovedTo = z.infer<typeof MovedTo>;
  * dropped label or assignee is reported here, echoed in the `moved_in`
  * event, and previewed by `dry_run` before anyone commits to the move.
  */
-export const MoveMapping = z.object({
-  status: z.object({ from: z.string(), to: z.string() }),
-  dropped_labels: z.array(z.string()),
-  dropped_assignees: z.array(UserRef),
-});
+export const MoveMapping = lazySchema(() =>
+  z.object({
+    status: z.object({ from: z.string(), to: z.string() }),
+    dropped_labels: z.array(z.string()),
+    dropped_assignees: z.array(UserRef),
+  }),
+);
 export type MoveMapping = z.infer<typeof MoveMapping>;
 
-export const MoveIssueResult = z.object({
-  /** `number` is null under `dry_run` when a fresh number would be taken. */
-  moved_to: MovedTo.extend({ number: Id.nullable() }),
-  /** The card moved back into a project that still holds its tombstone. */
-  reinhabited: z.boolean(),
-  mapping: MoveMapping,
-  /** Null under `dry_run`; otherwise the card as it now stands in `to`. */
-  issue: Issue.nullable(),
-});
+export const MoveIssueResult = lazySchema(() =>
+  z.object({
+    /** `number` is null under `dry_run` when a fresh number would be taken. */
+    moved_to: MovedTo.extend({ number: Id.nullable() }),
+    /** The card moved back into a project that still holds its tombstone. */
+    reinhabited: z.boolean(),
+    mapping: MoveMapping,
+    /** Null under `dry_run`; otherwise the card as it now stands in `to`. */
+    issue: Issue.nullable(),
+  }),
+);
 export type MoveIssueResult = z.infer<typeof MoveIssueResult>;
 
 /**
@@ -52,8 +61,10 @@ export type MoveIssueResult = z.infer<typeof MoveIssueResult>;
  * snapshot and is absent outside the issue routes, which have no title to
  * show.
  */
-export const GoneBody = z.object({
-  moved: z.literal(true),
-  title: z.string().optional(),
-});
+export const GoneBody = lazySchema(() =>
+  z.object({
+    moved: z.literal(true),
+    title: z.string().optional(),
+  }),
+);
 export type GoneBody = z.infer<typeof GoneBody>;

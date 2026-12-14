@@ -1,19 +1,24 @@
 import { z } from "zod";
+import { lazySchema } from "../lazy-schema.ts";
 import { Timestamp } from "./common.ts";
 import { IssueListItem } from "./issue.ts";
 import { ProjectBrief, ProjectSlug } from "./project.ts";
 
-const csvSlugs = z
-  .string()
-  .transform((s) => [...new Set(s.split(","))])
-  .pipe(z.array(ProjectSlug));
+const csvSlugs = lazySchema(() =>
+  z
+    .string()
+    .transform((s) => [...new Set(s.split(","))])
+    .pipe(z.array(ProjectSlug)),
+);
 
 /** Query of GET /me/inbox. `limit` is per project, not global. */
-export const InboxQuery = z.object({
-  /** Comma-separated slugs; omitted = every project the caller can read. */
-  projects: csvSlugs.optional(),
-  limit: z.coerce.number().int().min(1).max(100).default(50),
-});
+export const InboxQuery = lazySchema(() =>
+  z.object({
+    /** Comma-separated slugs; omitted = every project the caller can read. */
+    projects: csvSlugs.optional(),
+    limit: z.coerce.number().int().min(1).max(100).default(50),
+  }),
+);
 export type InboxQuery = z.infer<typeof InboxQuery>;
 
 /**
@@ -22,52 +27,56 @@ export type InboxQuery = z.infer<typeof InboxQuery>;
  * review, or open questions. Reuses the issue-list fields and ProjectBrief so
  * row rendering and the mark-read flow work unchanged across projects.
  */
-export const InboxItem = IssueListItem.extend({
-  project: ProjectBrief,
-  /**
-   * Newest activity among the row's qualifying reasons; the response is
-   * sorted by this, descending. Grouping is the client's business.
-   */
-  last_activity_at: Timestamp,
-  /**
-   * A spec version is waiting for THIS caller: current version is
-   * unreviewed and was pushed by someone else. Not derivable client-side
-   * from spec_review_status — the pusher exclusion needs the server.
-   */
-  pending_spec_review: z.boolean(),
-  /**
-   * Someone @-mentioned the caller on this row and they have not read
-   * past it. Not a comment count: an edit that adds a mention lights this
-   * without touching `unread_comments`. Defaulted so an older server's
-   * response still parses.
-   */
-  mentions_you: z.boolean().default(false),
-  /**
-   * Every blocker of this row has cleared and at least one of those clears
-   * is newer than the caller's last read (T-377; all-cleared since T-935,
-   * the same rule as IssueListItem's `unblocked`). The one event-only reason
-   * that survives `show_weak_unread` being off, so a client that hides
-   * event-only markers under that preference needs it to know this row's
-   * marker is not one of them (T-604). A row only partly unblocked keeps no
-   * place in the inbox on that account. Defaulted so an older server's
-   * response still parses.
-   */
-  unblocked: z.boolean().default(false),
-});
+export const InboxItem = lazySchema(() =>
+  IssueListItem.extend({
+    project: ProjectBrief,
+    /**
+     * Newest activity among the row's qualifying reasons; the response is
+     * sorted by this, descending. Grouping is the client's business.
+     */
+    last_activity_at: Timestamp,
+    /**
+     * A spec version is waiting for THIS caller: current version is
+     * unreviewed and was pushed by someone else. Not derivable client-side
+     * from spec_review_status — the pusher exclusion needs the server.
+     */
+    pending_spec_review: z.boolean(),
+    /**
+     * Someone @-mentioned the caller on this row and they have not read
+     * past it. Not a comment count: an edit that adds a mention lights this
+     * without touching `unread_comments`. Defaulted so an older server's
+     * response still parses.
+     */
+    mentions_you: z.boolean().default(false),
+    /**
+     * Every blocker of this row has cleared and at least one of those clears
+     * is newer than the caller's last read (T-377; all-cleared since T-935,
+     * the same rule as IssueListItem's `unblocked`). The one event-only reason
+     * that survives `show_weak_unread` being off, so a client that hides
+     * event-only markers under that preference needs it to know this row's
+     * marker is not one of them (T-604). A row only partly unblocked keeps no
+     * place in the inbox on that account. Defaulted so an older server's
+     * response still parses.
+     */
+    unblocked: z.boolean().default(false),
+  }),
+);
 export type InboxItem = z.infer<typeof InboxItem>;
 
-export const InboxPage = z.object({
-  items: z.array(InboxItem),
-  /** True when any project hit the per-project limit. */
-  truncated: z.boolean(),
-  /**
-   * Number of inbox rows per project slug before `limit` trims `items`.
-   * Projects with no rows are omitted.
-   */
-  unread_counts: z
-    .record(z.string(), z.number().int().nonnegative())
-    .default({}),
-});
+export const InboxPage = lazySchema(() =>
+  z.object({
+    items: z.array(InboxItem),
+    /** True when any project hit the per-project limit. */
+    truncated: z.boolean(),
+    /**
+     * Number of inbox rows per project slug before `limit` trims `items`.
+     * Projects with no rows are omitted.
+     */
+    unread_counts: z
+      .record(z.string(), z.number().int().nonnegative())
+      .default({}),
+  }),
+);
 export type InboxPage = z.infer<typeof InboxPage>;
 
 /**
@@ -77,23 +86,29 @@ export type InboxPage = z.infer<typeof InboxPage>;
  * advancing only the frontier is not enough because per-issue rows take
  * priority (coalesce semantics in reads.ts).
  */
-export const BulkReadInput = z.strictObject({
-  /** Scope; omitted = every project the caller can read. */
-  projects: z.array(ProjectSlug).optional(),
-  /** Position to advance to; omitted = each project database's now(). */
-  up_to: Timestamp.optional(),
-});
+export const BulkReadInput = lazySchema(() =>
+  z.strictObject({
+    /** Scope; omitted = every project the caller can read. */
+    projects: z.array(ProjectSlug).optional(),
+    /** Position to advance to; omitted = each project database's now(). */
+    up_to: Timestamp.optional(),
+  }),
+);
 export type BulkReadInput = z.infer<typeof BulkReadInput>;
 
 /** Response of PUT /me/read (T-814): the sweep's undo token. */
-export const BulkReadResult = z.object({
-  /** Opaque; hand it to POST /me/read/undo unchanged. */
-  undo: z.string(),
-});
+export const BulkReadResult = lazySchema(() =>
+  z.object({
+    /** Opaque; hand it to POST /me/read/undo unchanged. */
+    undo: z.string(),
+  }),
+);
 export type BulkReadResult = z.infer<typeof BulkReadResult>;
 
 /** Body of POST /me/read/undo (T-814). */
-export const BulkReadUndoInput = z.strictObject({
-  undo: z.string().min(1),
-});
+export const BulkReadUndoInput = lazySchema(() =>
+  z.strictObject({
+    undo: z.string().min(1),
+  }),
+);
 export type BulkReadUndoInput = z.infer<typeof BulkReadUndoInput>;

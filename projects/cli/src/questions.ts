@@ -8,6 +8,7 @@ import type {
   TimelineEvent,
 } from "@todou/shared";
 import {
+  lazySchema,
   QuestionAnsweredPayload,
   QuestionsInput,
   QuestionWithdrawnPayload,
@@ -59,7 +60,7 @@ async function readQuestionsFile(path: string): Promise<string> {
 // Event responses can gain metadata before the CLI is upgraded. Validate the
 // fields we render without rejecting additions (T-465's `via`); submission
 // schemas remain strict, and JSON output keeps the original event payload.
-const AnswerEventPayload = QuestionAnsweredPayload.loose();
+const AnswerEventPayload = lazySchema(() => QuestionAnsweredPayload.loose());
 
 /** Payload of a question_answered event, or null for any other event. */
 export function decodeAnswerEvent(
@@ -70,7 +71,9 @@ export function decodeAnswerEvent(
   return parsed.success ? parsed.data : null;
 }
 
-const WithdrawalEventPayload = QuestionWithdrawnPayload.loose();
+const WithdrawalEventPayload = lazySchema(() =>
+  QuestionWithdrawnPayload.loose(),
+);
 
 /** Payload of a question_withdrawn event, or null for any other event. */
 export function decodeWithdrawalEvent(

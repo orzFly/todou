@@ -5,13 +5,16 @@
 import { readFile } from "node:fs/promises";
 import { parse as parseToml } from "smol-toml";
 import { z } from "zod";
+import { lazySchema } from "./lazy-schema.ts";
 
 export class ConfigError extends Error {}
 
 /** TOML supplies real booleans; ENV supplies "true"/"false"/"1"/"0". */
-export const flexibleBool = z.preprocess(
-  (v) => (typeof v === "string" ? v === "true" || v === "1" : v),
-  z.boolean(),
+export const flexibleBool = lazySchema(() =>
+  z.preprocess(
+    (v) => (typeof v === "string" ? v === "true" || v === "1" : v),
+    z.boolean(),
+  ),
 );
 
 export function setPath(

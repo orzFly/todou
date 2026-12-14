@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { lazySchema } from "../lazy-schema.ts";
 import { Timestamp } from "./common.ts";
 import { UserRef } from "./user.ts";
 
@@ -29,14 +30,14 @@ import { UserRef } from "./user.ts";
  * own keys is better served by an error on the first write than by a silent
  * merge.
  */
-export const MetadataNamespace = z
-  .string()
-  .regex(/^[a-z0-9]([a-z0-9._-]{0,61}[a-z0-9])?$/);
+export const MetadataNamespace = lazySchema(() =>
+  z.string().regex(/^[a-z0-9]([a-z0-9._-]{0,61}[a-z0-9])?$/),
+);
 export type MetadataNamespace = z.infer<typeof MetadataNamespace>;
 
-export const MetadataKey = z
-  .string()
-  .regex(/^[a-z0-9]([a-z0-9._-]{0,126}[a-z0-9])?$/);
+export const MetadataKey = lazySchema(() =>
+  z.string().regex(/^[a-z0-9]([a-z0-9._-]{0,126}[a-z0-9])?$/),
+);
 export type MetadataKey = z.infer<typeof MetadataKey>;
 
 export const METADATA_VALUE_MAX_BYTES = 4096;
@@ -51,14 +52,16 @@ export const METADATA_NAMESPACES_PER_QUERY = 16;
  * takes three bytes, so a character limit would let the real ceiling drift by
  * a factor of three depending on what was written.
  */
-export const MetadataValue = z
-  .string()
-  .refine(
-    (s) => new TextEncoder().encode(s).length <= METADATA_VALUE_MAX_BYTES,
-    {
-      error: `value must be at most ${METADATA_VALUE_MAX_BYTES} bytes of UTF-8`,
-    },
-  );
+export const MetadataValue = lazySchema(() =>
+  z
+    .string()
+    .refine(
+      (s) => new TextEncoder().encode(s).length <= METADATA_VALUE_MAX_BYTES,
+      {
+        error: `value must be at most ${METADATA_VALUE_MAX_BYTES} bytes of UTF-8`,
+      },
+    ),
+);
 export type MetadataValue = z.infer<typeof MetadataValue>;
 
 /**
@@ -68,21 +71,25 @@ export type MetadataValue = z.infer<typeof MetadataValue>;
  * page, and the first question when two orchestrators fight over a key is who
  * wrote it — including when the writer was a person editing in the browser.
  */
-export const IssueMetadataEntry = z.object({
-  namespace: MetadataNamespace,
-  key: MetadataKey,
-  value: z.string(),
-  updated_at: Timestamp,
-  updated_by: UserRef,
-});
+export const IssueMetadataEntry = lazySchema(() =>
+  z.object({
+    namespace: MetadataNamespace,
+    key: MetadataKey,
+    value: z.string(),
+    updated_at: Timestamp,
+    updated_by: UserRef,
+  }),
+);
 export type IssueMetadataEntry = z.infer<typeof IssueMetadataEntry>;
 
-export const MetadataNamespaceSummary = z.object({
-  namespace: MetadataNamespace,
-  keys: z.number().int().nonnegative(),
-  /** The newest `updated_at` in the group. */
-  updated_at: Timestamp,
-});
+export const MetadataNamespaceSummary = lazySchema(() =>
+  z.object({
+    namespace: MetadataNamespace,
+    keys: z.number().int().nonnegative(),
+    /** The newest `updated_at` in the group. */
+    updated_at: Timestamp,
+  }),
+);
 export type MetadataNamespaceSummary = z.infer<typeof MetadataNamespaceSummary>;
 
 /**
@@ -91,15 +98,17 @@ export type MetadataNamespaceSummary = z.infer<typeof MetadataNamespaceSummary>;
  * collide. The split-then-pipe shape is the one `IssueListQuery` already uses
  * for its comma-separated id lists.
  */
-export const MetadataNamespaceSelector = z
-  .string()
-  .transform((s) => (s === "*" ? ("*" as const) : s.split(",")))
-  .pipe(
-    z.union([
-      z.literal("*"),
-      z.array(MetadataNamespace).min(1).max(METADATA_NAMESPACES_PER_QUERY),
-    ]),
-  );
+export const MetadataNamespaceSelector = lazySchema(() =>
+  z
+    .string()
+    .transform((s) => (s === "*" ? ("*" as const) : s.split(",")))
+    .pipe(
+      z.union([
+        z.literal("*"),
+        z.array(MetadataNamespace).min(1).max(METADATA_NAMESPACES_PER_QUERY),
+      ]),
+    ),
+);
 export type MetadataNamespaceSelector = z.infer<
   typeof MetadataNamespaceSelector
 >;
@@ -108,70 +117,82 @@ export type MetadataNamespaceSelector = z.infer<
  * `namespace` is required. Sending no namespace at all is a typo rather than
  * a request for nothing, so it answers 400 instead of an empty list.
  */
-export const IssueMetadataQuery = z.object({
-  namespace: MetadataNamespaceSelector,
-});
+export const IssueMetadataQuery = lazySchema(() =>
+  z.object({
+    namespace: MetadataNamespaceSelector,
+  }),
+);
 export type IssueMetadataQuery = z.infer<typeof IssueMetadataQuery>;
 
 /** Sorted by `(namespace, key)`. The order is part of the contract: the web
  * table groups by namespace straight off this array without sorting again. */
-export const IssueMetadataList = z.object({
-  entries: z.array(IssueMetadataEntry),
-});
+export const IssueMetadataList = lazySchema(() =>
+  z.object({
+    entries: z.array(IssueMetadataEntry),
+  }),
+);
 export type IssueMetadataList = z.infer<typeof IssueMetadataList>;
 
-export const IssueMetadataNamespaceList = z.object({
-  namespaces: z.array(MetadataNamespaceSummary),
-});
+export const IssueMetadataNamespaceList = lazySchema(() =>
+  z.object({
+    namespaces: z.array(MetadataNamespaceSummary),
+  }),
+);
 export type IssueMetadataNamespaceList = z.infer<
   typeof IssueMetadataNamespaceList
 >;
 
-export const IssueMetadataWriteEntry = z.object({
-  namespace: MetadataNamespace,
-  key: MetadataKey,
-  /** null deletes the key. The empty string is a legal value, and storing it
-   * is a different act from deleting. */
-  value: MetadataValue.nullable(),
-  /**
-   * Compare-and-set with three states, which is why it is
-   * `.optional().nullable()` and why absent must stay tellable apart from
-   * null:
-   *
-   *   absent — write unconditionally
-   *   null   — expect the key to be absent right now
-   *   string — expect the current value to be exactly this
-   *
-   * Any expectation that does not hold fails the whole request; none of its
-   * entries are stored.
-   */
-  if_match: z.string().nullable().optional(),
-});
+export const IssueMetadataWriteEntry = lazySchema(() =>
+  z.object({
+    namespace: MetadataNamespace,
+    key: MetadataKey,
+    /** null deletes the key. The empty string is a legal value, and storing it
+     * is a different act from deleting. */
+    value: MetadataValue.nullable(),
+    /**
+     * Compare-and-set with three states, which is why it is
+     * `.optional().nullable()` and why absent must stay tellable apart from
+     * null:
+     *
+     *   absent — write unconditionally
+     *   null   — expect the key to be absent right now
+     *   string — expect the current value to be exactly this
+     *
+     * Any expectation that does not hold fails the whole request; none of its
+     * entries are stored.
+     */
+    if_match: z.string().nullable().optional(),
+  }),
+);
 export type IssueMetadataWriteEntry = z.infer<typeof IssueMetadataWriteEntry>;
 
-export const IssueMetadataWriteInput = z
-  .object({
-    entries: z
-      .array(IssueMetadataWriteEntry)
-      .min(1)
-      .max(METADATA_ENTRIES_PER_WRITE),
-  })
-  // Naming one key twice has no reading the caller could have meant: the two
-  // entries may carry different values and different expectations, and either
-  // order of applying them is as defensible as the other.
-  .refine(
-    (input) =>
-      new Set(input.entries.map((e) => `${e.namespace}/${e.key}`)).size ===
-      input.entries.length,
-    { error: "each (namespace, key) may appear at most once per request" },
-  );
+export const IssueMetadataWriteInput = lazySchema(() =>
+  z
+    .object({
+      entries: z
+        .array(IssueMetadataWriteEntry)
+        .min(1)
+        .max(METADATA_ENTRIES_PER_WRITE),
+    })
+    // Naming one key twice has no reading the caller could have meant: the two
+    // entries may carry different values and different expectations, and either
+    // order of applying them is as defensible as the other.
+    .refine(
+      (input) =>
+        new Set(input.entries.map((e) => `${e.namespace}/${e.key}`)).size ===
+        input.entries.length,
+      { error: "each (namespace, key) may appear at most once per request" },
+    ),
+);
 export type IssueMetadataWriteInput = z.infer<typeof IssueMetadataWriteInput>;
 
 /** One failed `if_match`, with the value that was actually stored, so the
  * caller can retry without a second GET. */
-export const MetadataPrecondition = z.object({
-  namespace: MetadataNamespace,
-  key: MetadataKey,
-  current: z.string().nullable(),
-});
+export const MetadataPrecondition = lazySchema(() =>
+  z.object({
+    namespace: MetadataNamespace,
+    key: MetadataKey,
+    current: z.string().nullable(),
+  }),
+);
 export type MetadataPrecondition = z.infer<typeof MetadataPrecondition>;

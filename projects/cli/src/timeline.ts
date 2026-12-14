@@ -12,6 +12,7 @@ import {
   formatRef,
   isAction,
   isHidden,
+  lazySchema,
   OpenedPayload,
   ProjectSlug,
   SpecPushedPayload,
@@ -38,10 +39,12 @@ import type { SelfFilter } from "./watch-loop.ts";
 
 // Read-side copies only: added event metadata must not hide structured detail
 // from an older CLI. Known fields still validate; raw JSON is never replaced.
-const SpecPushedEventPayload = SpecPushedPayload.loose();
-const SpecWithdrawnEventPayload = SpecWithdrawnPayload.loose();
-const SpecReviewEventPayload = SpecReviewPayload.loose();
-const OpenedEventPayload = OpenedPayload.loose();
+const SpecPushedEventPayload = lazySchema(() => SpecPushedPayload.loose());
+const SpecWithdrawnEventPayload = lazySchema(() =>
+  SpecWithdrawnPayload.loose(),
+);
+const SpecReviewEventPayload = lazySchema(() => SpecReviewPayload.loose());
+const OpenedEventPayload = lazySchema(() => OpenedPayload.loose());
 
 /**
  * Reading and printing one issue's timeline. Extracted from

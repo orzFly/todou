@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { lazySchema } from "../lazy-schema.ts";
 import { Cursor } from "./common.ts";
 import { ProjectSlug } from "./project.ts";
 
@@ -42,7 +43,9 @@ const VERSION_PREFIX = /^(\d+):/;
 const PLAIN_VERSIONS = new Set(["3", "4"]);
 
 /** Per-project plain cursors; null = drain that project from the beginning. */
-export const MultiCursorPositions = z.record(ProjectSlug, Cursor.nullable());
+export const MultiCursorPositions = lazySchema(() =>
+  z.record(ProjectSlug, Cursor.nullable()),
+);
 export type MultiCursorPositions = z.infer<typeof MultiCursorPositions>;
 
 /** `--since`/`after` carried a version prefix this build does not know. */

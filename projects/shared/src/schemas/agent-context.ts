@@ -1,15 +1,18 @@
 import { z } from "zod";
+import { lazySchema } from "../lazy-schema.ts";
 
 /**
  * Self-reported provenance of an automated client (e.g. Claude Code).
  * Authorship is still decided by authentication; this only records which
  * agent/session/model produced a write, for display and auditing.
  */
-export const AgentContext = z.object({
-  agent: z.string().min(1).max(100),
-  session_id: z.string().max(200).optional(),
-  model: z.string().max(200).optional(),
-});
+export const AgentContext = lazySchema(() =>
+  z.object({
+    agent: z.string().min(1).max(100),
+    session_id: z.string().max(200).optional(),
+    model: z.string().max(200).optional(),
+  }),
+);
 export type AgentContext = z.infer<typeof AgentContext>;
 
 /**

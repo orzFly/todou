@@ -1,3 +1,4 @@
+import { lazySchema } from "@todou/shared";
 import { z } from "zod";
 
 /**
@@ -98,16 +99,18 @@ export async function probeGithub(
  * there, and a server a release ahead adding a platform must not make its
  * whole manifest unreadable to this one. Only what a download needs is read.
  */
-const ServerManifest = z.object({
-  version: z.string(),
-  artifacts: z.array(
-    z.object({
-      name: z.string(),
-      sha256: z.string().regex(/^[0-9a-f]{64}$/),
-      size: z.number().int().nonnegative(),
-    }),
-  ),
-});
+const ServerManifest = lazySchema(() =>
+  z.object({
+    version: z.string(),
+    artifacts: z.array(
+      z.object({
+        name: z.string(),
+        sha256: z.string().regex(/^[0-9a-f]{64}$/),
+        size: z.number().int().nonnegative(),
+      }),
+    ),
+  }),
+);
 
 export async function probeServer(
   fetchImpl: typeof fetch,

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { lazySchema } from "./lazy-schema.ts";
 import { Id, Timestamp } from "./schemas/common.ts";
 import { MetadataKey, MetadataNamespace } from "./schemas/metadata.ts";
 import { ProjectSlug } from "./schemas/project.ts";
@@ -24,27 +25,31 @@ export const SSE_ME_EVENT = "me";
  */
 export const SSE_PING_EVENT = "ping";
 
-export const ChangeEntity = z.enum([
-  "project",
-  "member",
-  "status",
-  "label",
-  "issue",
-  "comment",
-  "timeline",
-  "attachment",
-  "spec",
-  "metadata",
-  /**
-   * Live agent watchers of a project or card changed (T-540). `id` is the
-   * project id; `issue_number` is set when only that card's watchers moved.
-   * Only reaches connections that opened with `presence=1`.
-   */
-  "watchers",
-]);
+export const ChangeEntity = lazySchema(() =>
+  z.enum([
+    "project",
+    "member",
+    "status",
+    "label",
+    "issue",
+    "comment",
+    "timeline",
+    "attachment",
+    "spec",
+    "metadata",
+    /**
+     * Live agent watchers of a project or card changed (T-540). `id` is the
+     * project id; `issue_number` is set when only that card's watchers moved.
+     * Only reaches connections that opened with `presence=1`.
+     */
+    "watchers",
+  ]),
+);
 export type ChangeEntity = z.infer<typeof ChangeEntity>;
 
-export const ChangeAction = z.enum(["created", "updated", "deleted"]);
+export const ChangeAction = lazySchema(() =>
+  z.enum(["created", "updated", "deleted"]),
+);
 export type ChangeAction = z.infer<typeof ChangeAction>;
 
 /**
@@ -70,16 +75,18 @@ export type ChangeAction = z.infer<typeof ChangeAction>;
  * at publish time and every subscriber gets the same copy — unlike
  * `inbox_row`.
  */
-export const IssueListRow = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("activity") }),
-  z.object({
-    kind: z.literal("fields"),
-    status_id: Id,
-    label_ids: z.array(Id).optional(),
-    assignee_ids: z.array(Id).optional(),
-  }),
-  z.object({ kind: z.literal("gone") }),
-]);
+export const IssueListRow = lazySchema(() =>
+  z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("activity") }),
+    z.object({
+      kind: z.literal("fields"),
+      status_id: Id,
+      label_ids: z.array(Id).optional(),
+      assignee_ids: z.array(Id).optional(),
+    }),
+    z.object({ kind: z.literal("gone") }),
+  ]),
+);
 export type IssueListRow = z.infer<typeof IssueListRow>;
 
 /**
@@ -99,13 +106,15 @@ export type IssueListRow = z.infer<typeof IssueListRow>;
  * `updated_by` costs no query — the writer is the caller of the request that
  * published the event, already resolved during authentication.
  */
-export const MetadataChange = z.object({
-  namespace: MetadataNamespace,
-  key: MetadataKey,
-  value: z.string().nullable(),
-  updated_at: Timestamp,
-  updated_by: UserRef,
-});
+export const MetadataChange = lazySchema(() =>
+  z.object({
+    namespace: MetadataNamespace,
+    key: MetadataKey,
+    value: z.string().nullable(),
+    updated_at: Timestamp,
+    updated_by: UserRef,
+  }),
+);
 export type MetadataChange = z.infer<typeof MetadataChange>;
 
 /**
@@ -125,24 +134,26 @@ export type MetadataChange = z.infer<typeof MetadataChange>;
  *
  * `metadata` is the second, on the condition written on `MetadataChange`.
  */
-export const ChangeEvent = z.object({
-  entity: ChangeEntity,
-  /**
-   * The entity's id, except where the entity has none: a `metadata` event
-   * carries the *issue* id, because a metadata entry's name is
-   * `(issue, namespace, key)` and it has no surrogate id. A `member` event
-   * already sets the same precedent with a user id.
-   */
-  id: Id,
-  action: ChangeAction,
-  issue_number: Id.optional(),
-  list_row: IssueListRow.optional(),
-  /**
-   * Present on a `metadata` event, and only reaches a connection that
-   * subscribed to that namespace. One changed key is one event.
-   */
-  metadata: MetadataChange.optional(),
-});
+export const ChangeEvent = lazySchema(() =>
+  z.object({
+    entity: ChangeEntity,
+    /**
+     * The entity's id, except where the entity has none: a `metadata` event
+     * carries the *issue* id, because a metadata entry's name is
+     * `(issue, namespace, key)` and it has no surrogate id. A `member` event
+     * already sets the same precedent with a user id.
+     */
+    id: Id,
+    action: ChangeAction,
+    issue_number: Id.optional(),
+    list_row: IssueListRow.optional(),
+    /**
+     * Present on a `metadata` event, and only reaches a connection that
+     * subscribed to that namespace. One changed key is one event.
+     */
+    metadata: MetadataChange.optional(),
+  }),
+);
 export type ChangeEvent = z.infer<typeof ChangeEvent>;
 
 /**
@@ -160,25 +171,27 @@ export type ChangeEvent = z.infer<typeof ChangeEvent>;
  * issue moves it, so including it would make the fingerprint differ on every
  * event, which is what the T-273 boolean already did.
  */
-export const InboxRowState = z.object({
-  updated_at: Timestamp,
-  unread: z.boolean(),
-  unread_comments: z.number().int().nonnegative(),
-  pending_spec_review: z.boolean(),
-  open_questions: z.number().int().nonnegative(),
-  /**
-   * The mention half of the row's attention state, same field name as
-   * InboxItem carries — see `mentions_you` there. Defaulted the same way so
-   * an older server's fingerprint still parses (and merely compares unequal
-   * on this field, costing one refetch).
-   */
-  mentions_you: z.boolean().default(false),
-  /**
-   * Same as InboxItem's `unblocked` — every blocker cleared, one of the
-   * clears unread (T-935) — defaulted the same way.
-   */
-  unblocked: z.boolean().default(false),
-});
+export const InboxRowState = lazySchema(() =>
+  z.object({
+    updated_at: Timestamp,
+    unread: z.boolean(),
+    unread_comments: z.number().int().nonnegative(),
+    pending_spec_review: z.boolean(),
+    open_questions: z.number().int().nonnegative(),
+    /**
+     * The mention half of the row's attention state, same field name as
+     * InboxItem carries — see `mentions_you` there. Defaulted the same way so
+     * an older server's fingerprint still parses (and merely compares unequal
+     * on this field, costing one refetch).
+     */
+    mentions_you: z.boolean().default(false),
+    /**
+     * Same as InboxItem's `unblocked` — every blocker cleared, one of the
+     * clears unread (T-935) — defaulted the same way.
+     */
+    unblocked: z.boolean().default(false),
+  }),
+);
 export type InboxRowState = z.infer<typeof InboxRowState>;
 
 /**
@@ -186,32 +199,34 @@ export type InboxRowState = z.infer<typeof InboxRowState>;
  * from, so one user-level stream can carry every readable project (T-122).
  * The slug slot matches CrossActivityItem's (T-93).
  */
-export const CrossChangeEvent = ChangeEvent.extend({
-  project: ProjectSlug,
-  /**
-   * Computed per receiver (T-275, replacing the T-273 `inbox` boolean):
-   * after this change, which row does `issue_number` occupy in *your*
-   * inbox? Only connections that subscribed with `?inbox=1` get it.
-   *
-   *   key absent — the server did not work it out: not subscribed, no
-   *                `issue_number`, an entity the inbox does not track, a
-   *                failed judgement, or a flood. The client must then
-   *                refetch unconditionally.
-   *   null       — worked out: the issue is not in your inbox.
-   *   object     — worked out: it is, and these are that row's deciding
-   *                fields.
-   *
-   * "Did not work it out" and "not in your inbox" have to stay tellable
-   * apart, so the server omits the key in the first case and never sends
-   * null for it. A client that cannot tell them apart has to refetch
-   * unconditionally either way, which is the whole point of the field.
-   *
-   * This keeps ChangeEvent's pointer-only promise: it is not entity data
-   * but a value derived from what this receiver may already read, and it
-   * answers only "should you refetch".
-   */
-  inbox_row: InboxRowState.nullable().optional(),
-});
+export const CrossChangeEvent = lazySchema(() =>
+  ChangeEvent.extend({
+    project: ProjectSlug,
+    /**
+     * Computed per receiver (T-275, replacing the T-273 `inbox` boolean):
+     * after this change, which row does `issue_number` occupy in *your*
+     * inbox? Only connections that subscribed with `?inbox=1` get it.
+     *
+     *   key absent — the server did not work it out: not subscribed, no
+     *                `issue_number`, an entity the inbox does not track, a
+     *                failed judgement, or a flood. The client must then
+     *                refetch unconditionally.
+     *   null       — worked out: the issue is not in your inbox.
+     *   object     — worked out: it is, and these are that row's deciding
+     *                fields.
+     *
+     * "Did not work it out" and "not in your inbox" have to stay tellable
+     * apart, so the server omits the key in the first case and never sends
+     * null for it. A client that cannot tell them apart has to refetch
+     * unconditionally either way, which is the whole point of the field.
+     *
+     * This keeps ChangeEvent's pointer-only promise: it is not entity data
+     * but a value derived from what this receiver may already read, and it
+     * answers only "should you refetch".
+     */
+    inbox_row: InboxRowState.nullable().optional(),
+  }),
+);
 export type CrossChangeEvent = z.infer<typeof CrossChangeEvent>;
 
 /**
@@ -225,7 +240,7 @@ export const ORIGIN_HEADER = "x-todou-origin";
 
 export const ORIGIN_MAX_LENGTH = 64;
 
-const Origin = z.string().max(ORIGIN_MAX_LENGTH).optional();
+const Origin = lazySchema(() => z.string().max(ORIGIN_MAX_LENGTH).optional());
 
 /**
  * Something about the receiver's own account changed. Only connections that
@@ -238,21 +253,23 @@ const Origin = z.string().max(ORIGIN_MAX_LENGTH).optional();
  * comparison it runs for change events, and reading an issue usually takes
  * it out of the inbox, which the other tabs never had cached.
  */
-export const MeEvent = z.discriminatedUnion("kind", [
-  z.object({
-    kind: z.literal("issue_read"),
-    project: ProjectSlug,
-    issue_number: Id,
-    inbox_row: InboxRowState.nullable(),
-    origin: Origin,
-  }),
-  z.object({
-    kind: z.literal("reads_swept"),
-    /** Present for a sweep scoped to projects; absent for a full sweep. */
-    projects: z.array(ProjectSlug).optional(),
-    origin: Origin,
-  }),
-  z.object({ kind: z.literal("prefs"), origin: Origin }),
-  z.object({ kind: z.literal("mutes"), origin: Origin }),
-]);
+export const MeEvent = lazySchema(() =>
+  z.discriminatedUnion("kind", [
+    z.object({
+      kind: z.literal("issue_read"),
+      project: ProjectSlug,
+      issue_number: Id,
+      inbox_row: InboxRowState.nullable(),
+      origin: Origin,
+    }),
+    z.object({
+      kind: z.literal("reads_swept"),
+      /** Present for a sweep scoped to projects; absent for a full sweep. */
+      projects: z.array(ProjectSlug).optional(),
+      origin: Origin,
+    }),
+    z.object({ kind: z.literal("prefs"), origin: Origin }),
+    z.object({ kind: z.literal("mutes"), origin: Origin }),
+  ]),
+);
 export type MeEvent = z.infer<typeof MeEvent>;
