@@ -19,6 +19,7 @@ import {
 } from "./cm.ts";
 import { discardGuardCases } from "./discard-guard-cases.tsx";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
+import { trayTitled } from "./staging.tsx";
 
 const author = {
   id: 1,
@@ -137,7 +138,9 @@ describe("the issue body editor", () => {
     cmDropFiles(view.container, [
       new File(["notes"], "notes.txt", { type: "text/plain" }),
     ]);
-    await view.findByTitle("notes.txt");
+    await waitFor(() =>
+      expect(trayTitled("notes.txt", view.container)).toHaveLength(1),
+    );
     cmPressKey(view.container, "Enter", { ctrlKey: true });
 
     await waitFor(() => expect(updateIssue).toHaveBeenCalledOnce());

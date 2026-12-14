@@ -7,7 +7,13 @@ import {
   useRouter,
   useRouterState,
 } from "@tanstack/react-router";
-import { type ComponentPropsWithRef, useCallback, useMemo } from "react";
+import {
+  type ComponentPropsWithRef,
+  createContext,
+  useCallback,
+  useContext,
+  useMemo,
+} from "react";
 import {
   type CardFrom,
   type CardPlace,
@@ -26,6 +32,11 @@ import {
  * `from` goes only where a click in this tab goes. A link's `href` never
  * carries it (T-963): a new tab, a bookmark or a copied link opens the card
  * on its own, not beside a collection the reader never sees there.
+ *
+ * A link in a collection reads whether a card is open beside it from the
+ * collection's `CardBesideContext` rather than from a prop handed down each
+ * row: opening a card changes that for every row at once, and a prop would
+ * get past the rows' `memo` and draw the whole collection again (T-982).
  *
  * The two route strings are spelled nowhere else in `src`, which
  * `test/card-link-census.test.ts` holds, so a link that skips the decision
@@ -67,6 +78,12 @@ function useCardPlace(): CardPlace {
   const key = useRouterState({ select: placeKey });
   return useMemo(() => placeOf(key), [key]);
 }
+
+/**
+ * A card is open beside the collection this link sits in, so opening another
+ * from it takes that card's place in the history (T-936).
+ */
+export const CardBesideContext = createContext(false);
 
 type SearchRecord = Record<string, unknown>;
 type SearchInput = SearchRecord | ((previous: SearchRecord) => SearchRecord);
@@ -179,11 +196,13 @@ export function CardLink({
   ...link
 }: CardLinkProps) {
   const kept = useTargetFrom(from);
+  const beside = useContext(CardBesideContext);
   const params = { slug, number: String(number) };
   const address = useAddress(CARD_ROUTE, params, search, link.hash);
   return (
     <AddressLink
       {...link}
+      replace={link.replace ?? (from !== undefined && beside)}
       to={CARD_ROUTE}
       params={params}
       search={withFrom(search, kept) as never}
@@ -201,11 +220,13 @@ export function SpecLink({
   ...link
 }: SpecLinkProps) {
   const kept = useTargetFrom(from);
+  const beside = useContext(CardBesideContext);
   const params = { slug, number: String(number) };
   const address = useAddress(SPEC_ROUTE, params, search, link.hash);
   return (
     <AddressLink
       {...link}
+      replace={link.replace ?? (from !== undefined && beside)}
       to={SPEC_ROUTE}
       params={params}
       search={withFrom(search, kept) as never}

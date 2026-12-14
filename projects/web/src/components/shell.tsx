@@ -27,7 +27,6 @@ import {
   useLinkProps,
   useLocation,
   useMatches,
-  useMatchRoute,
   useNavigate,
   useParams,
 } from "@tanstack/react-router";
@@ -110,7 +109,6 @@ export function AppShell({
   // known: with no session there is none to subscribe to, and an
   // unauthenticated visitor would collect a run of 401s on the way to /login.
   useUserEvents(me?.id);
-  useScrollRestoration();
 
   // The sidebar and the collection in the shell's pane, and where the card
   // goes beside them (T-904, T-936). Not while the server cannot even say who
@@ -187,10 +185,15 @@ export function AppShell({
   const viewerRole = project.data?.viewer_role;
   // The search page holds a box of its own, wide enough for a real query, so
   // the header's would be a second one and `/` would have two places to land.
-  const matchRoute = useMatchRoute();
-  const onSearchPage =
-    matchRoute({ to: "/projects/$slug/search", includeSearch: false }) !==
-    false;
+  // A primitive off the matches drawn rather than `useMatchRoute`, which
+  // subscribes to the address, the resolved address and the router's status:
+  // every navigation changes those as it starts and as it resolves, and each
+  // time the whole shell drew again, the collection beside a card with it
+  // (T-982).
+  const onSearchPage = useMatches({
+    select: (matches) =>
+      matches.some((match) => match.fullPath === "/projects/$slug/search"),
+  });
   const maySearch =
     (viewerRole === undefined || can(viewerRole, "search.run")) &&
     !onSearchPage;
@@ -206,6 +209,7 @@ export function AppShell({
     // Around the header and `<main>` alike, and here rather than in main.tsx:
     // every test that mounts the shell does so without main.tsx.
     <TooltipProvider>
+      <ScrollRestoration />
       <ShellHeaderContext.Provider value={headerRef}>
         <SpecReviewSessionProvider>
           {/* Outside the header/`<main>` split on purpose: the collection pages
@@ -628,4 +632,15 @@ function AccountMenu({
       </DropdownMenuContent>
     </DropdownMenu>
   );
+}
+
+/**
+ * A component of its own, drawing nothing, because the history entry it
+ * keeps `scrollRestoration` to changes as every navigation resolves: read in
+ * `AppShell`, that drew the header and the collection again each time
+ * (T-982).
+ */
+function ScrollRestoration() {
+  useScrollRestoration();
+  return null;
 }

@@ -75,6 +75,7 @@ import {
   useCanIfLoaded,
   useIsProjectAdmin,
 } from "@/api/queries.ts";
+import { CardWarmUp } from "@/components/card-warm-up.tsx";
 import { BulkActions } from "@/components/issue/bulk-actions.tsx";
 import {
   FilterBar,
@@ -97,6 +98,7 @@ import {
   IssueListRowSkeleton,
   PageSkeleton,
 } from "@/components/page-skeleton.tsx";
+import { CardBesideContext } from "@/components/shared/card-link.tsx";
 import { GroupCount } from "@/components/shared/group-count.tsx";
 import { GroupHeader } from "@/components/shared/group-header.tsx";
 import {
@@ -161,11 +163,9 @@ function returnRows(
  * beside it or in its place is current.
  */
 type RowPlace = {
-  replace: boolean;
   current: OpenCard | null;
 };
 const RowPlaceContext = createContext<RowPlace>({
-  replace: false,
   current: null,
 });
 
@@ -309,11 +309,8 @@ export function ProjectIssueListPage({
     axis: "y",
   });
   const rowPlace = useMemo<RowPlace>(
-    () => ({
-      replace: pane?.replace ?? false,
-      current: pane?.current ?? null,
-    }),
-    [pane?.replace, pane?.current],
+    () => ({ current: pane?.current ?? null }),
+    [pane?.current],
   );
 
   // Whether the body has real rows up rather than a skeleton. A restore that
@@ -334,9 +331,10 @@ export function ProjectIssueListPage({
   // even when the URL has no `q` yet.
   const typedQ = typed.trim() === "" ? undefined : typed.trim();
   const { q: _urlQ, ...restOfSearch } = search;
+  const ready = counts.data !== undefined && bodyReady;
   useReturnView({
     target: { kind: "list", slug, search: { q: typedQ, ...restOfSearch } },
-    ready: counts.data !== undefined && bodyReady,
+    ready,
   });
 
   const grouped =
@@ -431,8 +429,9 @@ export function ProjectIssueListPage({
   };
 
   return (
-    <div ref={rootRef} className="space-y-4">
-      {/* The toolbar floats over the list on desktop (T-88); -mx/px let its
+    <CardBesideContext.Provider value={pane?.replace ?? false}>
+      <div ref={rootRef} className="space-y-4">
+        {/* The toolbar floats over the list on desktop (T-88); -mx/px let its
           backdrop bleed into the shell's horizontal padding. One bar, which
           is the selection's alone while anything is selected (T-778): the
           filters would act on a list the selection is about to leave, and
@@ -440,77 +439,79 @@ export function ProjectIssueListPage({
           read looking the same with a different scope. The group headers pin
           below it, measured rather than hard-coded, and it is as tall in
           both states, so they do not move as a selection starts. */}
-      <div
-        ref={toolbarRef}
-        style={{ top: headerHeight }}
-        className="-mx-4 px-4 sm:sticky sm:z-30 sm:bg-background/95 sm:backdrop-blur"
-      >
-        {bulk ? (
-          <SelectionBar
-            size="sm"
-            aria-label="Issues"
-            count={selection.selected.length}
-            total={shownNumbers.length}
-            onSelectAll={selection.toggleAll}
-            onClear={selection.clear}
-            idle={<FilterBarParts {...filters} />}
-          >
-            <BulkActions
-              slug={slug}
-              statuses={statuses.data}
-              issueNumbers={selection.selected}
-              onMoved={selection.clear}
-            />
-          </SelectionBar>
-        ) : (
-          <FilterBar {...filters} />
-        )}
-      </div>
-      {countsFailure}
-      {/* Nothing underneath suspends any more, and this boundary stays as the
+        <div
+          ref={toolbarRef}
+          style={{ top: headerHeight }}
+          className="-mx-4 px-4 sm:sticky sm:z-30 sm:bg-background/95 sm:backdrop-blur"
+        >
+          {bulk ? (
+            <SelectionBar
+              size="sm"
+              aria-label="Issues"
+              count={selection.selected.length}
+              total={shownNumbers.length}
+              onSelectAll={selection.toggleAll}
+              onClear={selection.clear}
+              idle={<FilterBarParts {...filters} />}
+            >
+              <BulkActions
+                slug={slug}
+                statuses={statuses.data}
+                issueNumbers={selection.selected}
+                onMoved={selection.clear}
+              />
+            </SelectionBar>
+          ) : (
+            <FilterBar {...filters} />
+          )}
+        </div>
+        {countsFailure}
+        {/* Nothing underneath suspends any more, and this boundary stays as the
           guard rail: delete it and the next suspending read somebody adds to
           the list body escapes to the shell's boundary, which is exactly the
           failure T-381 was — the whole page painted out, the focus in the
           search box going with it. */}
-      <Suspense fallback={<IssueListBodySkeleton />}>
-        <RowPlaceContext.Provider value={rowPlace}>
-          <ReportShownContext.Provider value={canSelect ? reportShown : null}>
-            <SelectionContext.Provider value={canSelect ? selection : null}>
-              {/* Once anything is selected, every row shows its box (T-732). */}
-              <div
-                data-selecting={selecting ? "" : undefined}
-                onPointerDownCapture={
-                  canSelect ? sweep.onPointerDownCapture : undefined
-                }
-              >
-                {grouped ? (
-                  <GroupedIssueList
-                    slug={slug}
-                    statuses={statuses.data}
-                    counts={counts.data}
-                    allLabels={labels.data}
-                    search={search}
-                    typed={typed}
-                    onCreateLabel={canCreateLabels ? createLabel : undefined}
-                    onReady={setBodyReady}
-                  />
-                ) : (
-                  <FlatIssueList
-                    slug={slug}
-                    statuses={statuses.data}
-                    allLabels={labels.data}
-                    search={search}
-                    typed={typed}
-                    onCreateLabel={canCreateLabels ? createLabel : undefined}
-                    onReady={setBodyReady}
-                  />
-                )}
-              </div>
-            </SelectionContext.Provider>
-          </ReportShownContext.Provider>
-        </RowPlaceContext.Provider>
-      </Suspense>
-    </div>
+        <Suspense fallback={<IssueListBodySkeleton />}>
+          <RowPlaceContext.Provider value={rowPlace}>
+            <ReportShownContext.Provider value={canSelect ? reportShown : null}>
+              <SelectionContext.Provider value={canSelect ? selection : null}>
+                {/* Once anything is selected, every row shows its box (T-732). */}
+                <div
+                  data-selecting={selecting ? "" : undefined}
+                  onPointerDownCapture={
+                    canSelect ? sweep.onPointerDownCapture : undefined
+                  }
+                >
+                  {grouped ? (
+                    <GroupedIssueList
+                      slug={slug}
+                      statuses={statuses.data}
+                      counts={counts.data}
+                      allLabels={labels.data}
+                      search={search}
+                      typed={typed}
+                      onCreateLabel={canCreateLabels ? createLabel : undefined}
+                      onReady={setBodyReady}
+                    />
+                  ) : (
+                    <FlatIssueList
+                      slug={slug}
+                      statuses={statuses.data}
+                      allLabels={labels.data}
+                      search={search}
+                      typed={typed}
+                      onCreateLabel={canCreateLabels ? createLabel : undefined}
+                      onReady={setBodyReady}
+                    />
+                  )}
+                </div>
+              </SelectionContext.Provider>
+            </ReportShownContext.Provider>
+          </RowPlaceContext.Provider>
+        </Suspense>
+        {ready && <CardWarmUp />}
+      </div>
+    </CardBesideContext.Provider>
   );
 }
 
@@ -596,80 +597,81 @@ export function TrashView({
   };
 
   return (
-    <div ref={rootRef} className="space-y-4">
-      <div className="flex h-11 items-center justify-between gap-2">
-        <h1 className="font-heading text-title font-semibold">Trash</h1>
-        <Button variant="ghost" asChild>
-          {/* Exact: the list is this route with no search, and a way back is
+    <CardBesideContext.Provider value={pane?.replace ?? false}>
+      <div ref={rootRef} className="space-y-4">
+        <div className="flex h-11 items-center justify-between gap-2">
+          <h1 className="font-heading text-title font-semibold">Trash</h1>
+          <Button variant="ghost" asChild>
+            {/* Exact: the list is this route with no search, and a way back is
               not the page the reader is on. */}
-          <Link
-            to="/projects/$slug"
-            params={{ slug }}
-            search={{}}
-            activeOptions={{ exact: true }}
+            <Link
+              to="/projects/$slug"
+              params={{ slug }}
+              search={{}}
+              activeOptions={{ exact: true }}
+            >
+              <ArrowLeftIcon />
+              Back to issues
+            </Link>
+          </Button>
+        </div>
+        {issues.isError ? (
+          <LoadFailure
+            orientation="vertical"
+            icon={Trash2Icon}
+            message="Couldn't load the trash"
+            detail={issues.error.message}
+            onRetry={() => issues.refetch()}
+            retrying={issues.isFetching}
+            className="py-16"
+          />
+        ) : issues.data.items.length === 0 ? (
+          <EmptyState
+            icon={Trash2Icon}
+            title="The trash is empty"
+            className="py-16"
           >
-            <ArrowLeftIcon />
-            Back to issues
-          </Link>
-        </Button>
+            Squeaky clean 🧺
+          </EmptyState>
+        ) : (
+          <Card className={ISSUE_ROWS_CARD}>
+            <ul style={refWidthStyle(refWidth)}>
+              {issues.data.items.map((issue) => (
+                <IssueRow
+                  key={issue.id}
+                  slug={slug}
+                  issue={issue}
+                  from="list"
+                  current={
+                    current?.slug === slug && current.number === issue.number
+                  }
+                  // No read state to offer in here (T-797).
+                  readMarker={false}
+                  byline={
+                    <span className="ml-auto flex shrink-0 items-center gap-2">
+                      {issue.deleted_at && (
+                        <span className="text-xs whitespace-nowrap text-muted-foreground">
+                          deleted{" "}
+                          <Timestamp value={issue.deleted_at} format="date" />
+                        </span>
+                      )}
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={restoring.has(issue.number)}
+                        onClick={() => restoreRow(issue.number)}
+                      >
+                        Restore
+                      </Button>
+                    </span>
+                  }
+                />
+              ))}
+            </ul>
+          </Card>
+        )}
       </div>
-      {issues.isError ? (
-        <LoadFailure
-          orientation="vertical"
-          icon={Trash2Icon}
-          message="Couldn't load the trash"
-          detail={issues.error.message}
-          onRetry={() => issues.refetch()}
-          retrying={issues.isFetching}
-          className="py-16"
-        />
-      ) : issues.data.items.length === 0 ? (
-        <EmptyState
-          icon={Trash2Icon}
-          title="The trash is empty"
-          className="py-16"
-        >
-          Squeaky clean 🧺
-        </EmptyState>
-      ) : (
-        <Card className={ISSUE_ROWS_CARD}>
-          <ul style={refWidthStyle(refWidth)}>
-            {issues.data.items.map((issue) => (
-              <IssueRow
-                key={issue.id}
-                slug={slug}
-                issue={issue}
-                from="list"
-                replace={pane?.replace ?? false}
-                current={
-                  current?.slug === slug && current.number === issue.number
-                }
-                // No read state to offer in here (T-797).
-                readMarker={false}
-                byline={
-                  <span className="ml-auto flex shrink-0 items-center gap-2">
-                    {issue.deleted_at && (
-                      <span className="text-xs whitespace-nowrap text-muted-foreground">
-                        deleted{" "}
-                        <Timestamp value={issue.deleted_at} format="date" />
-                      </span>
-                    )}
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={restoring.has(issue.number)}
-                      onClick={() => restoreRow(issue.number)}
-                    >
-                      Restore
-                    </Button>
-                  </span>
-                }
-              />
-            ))}
-          </ul>
-        </Card>
-      )}
-    </div>
+    </CardBesideContext.Provider>
   );
 }
 
@@ -1458,7 +1460,6 @@ export function ProjectIssueRows({
       onToggleAssignee={canTriage ? onToggleAssignee : undefined}
       selected={selection?.isSelected(issue.number) ?? false}
       onSelect={selection ? onSelect : undefined}
-      replace={place.replace}
       current={
         place.current?.slug === slug && place.current.number === issue.number
       }
@@ -1486,7 +1487,6 @@ const ProjectIssueRow = memo(function ProjectIssueRow({
   watchers,
   selected,
   onSelect,
-  replace,
   current,
 }: {
   slug: string;
@@ -1502,7 +1502,6 @@ const ProjectIssueRow = memo(function ProjectIssueRow({
   selected: boolean;
   /** Absent where the list offers no selection; the row has no checkbox. */
   onSelect?: (issue: IssueListItem, extend: boolean) => void;
-  replace: boolean;
   current: boolean;
 }) {
   return (
@@ -1510,7 +1509,6 @@ const ProjectIssueRow = memo(function ProjectIssueRow({
       slug={slug}
       issue={issue}
       from="list"
-      replace={replace}
       current={current}
       select={
         onSelect && {

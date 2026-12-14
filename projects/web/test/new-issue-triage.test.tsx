@@ -52,6 +52,7 @@ import {
 } from "./cm.ts";
 import { commandVerdictCases } from "./command-verdict-cases.tsx";
 import { testQueryClient } from "./render.tsx";
+import { trayTitled } from "./staging.tsx";
 
 const SLUG = "todou";
 
@@ -1507,12 +1508,12 @@ describe("the new-issue page's sidebar-only navigation guard (T-478)", () => {
     expect(
       screen.getByRole("button", { name: "remove notes.txt" }),
     ).toBeTruthy();
-    expect(screen.getByTitle("notes.txt")).toBeTruthy();
+    expect(trayTitled("notes.txt")).toHaveLength(1);
     expect(cmGetValue(view.container)).toMatch(token);
     expect(upload).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "remove notes.txt" }));
-    expect(screen.queryByTitle("notes.txt")).toBeNull();
+    expect(trayTitled("notes.txt")).toEqual([]);
     expectEmptyText(view.container);
     await cancelCleanly(view.container);
     expect(upload).not.toHaveBeenCalled();

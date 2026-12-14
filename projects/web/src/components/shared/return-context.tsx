@@ -83,6 +83,17 @@ type ReturnContextValue = {
 
 const ReturnContext = createContext<ReturnContextValue | null>(null);
 
+/**
+ * The same value behind a ref that never changes, for `useReturnLinkState`:
+ * it sits in every row and badge of a collection and reads the value only
+ * when a link is followed, so a new value — every new history entry, opening
+ * a card from a list among them — must not draw the whole collection again
+ * (T-982).
+ */
+const LatestReturnContext = createContext<RefObject<ReturnContextValue> | null>(
+  null,
+);
+
 export function ReturnViewProvider({
   viewerId,
   children,
@@ -116,8 +127,14 @@ export function ReturnViewProvider({
     () => ({ viewerId, collection, inherited, registry: registry.current }),
     [viewerId, inherited],
   );
+  // Written while rendering, so the links drawn in this same render work out
+  // their `href` against the new value.
+  const latest = useRef(value);
+  latest.current = value;
   return (
-    <ReturnContext.Provider value={value}>{children}</ReturnContext.Provider>
+    <LatestReturnContext.Provider value={latest}>
+      <ReturnContext.Provider value={value}>{children}</ReturnContext.Provider>
+    </LatestReturnContext.Provider>
   );
 }
 
@@ -294,12 +311,10 @@ export function useInheritedOrigin(): ReturnView | undefined {
  * clicks that are then cancelled.
  */
 export function useReturnLinkState(): ReturnLinkState | undefined {
-  const context = useReturnContext();
+  const latest = useContext(LatestReturnContext);
   const router = useRouter();
-  const held = useRef<ReturnContextValue | null>(context);
-  held.current = context;
   const updater = useRef<ReturnLinkState>((previous: unknown) => {
-    const value = held.current;
+    const value = latest?.current;
     const origin = value?.collection.current?.read() ?? value?.inherited;
     const openedFrom = openedFromOf(router.state.matches.at(-1), previous);
     return {
@@ -309,7 +324,7 @@ export function useReturnLinkState(): ReturnLinkState | undefined {
       },
     };
   });
-  return context === null ? undefined : updater.current;
+  return latest === null ? undefined : updater.current;
 }
 
 const COLLECTION_ROUTES: ReadonlySet<string> = new Set([

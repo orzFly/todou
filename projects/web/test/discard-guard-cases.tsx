@@ -16,6 +16,7 @@ import {
   cmSetValue,
   cmView,
 } from "./cm.ts";
+import { trayTitled } from "./staging.tsx";
 
 /**
  * T-805's "ask before discarding an edit", the same for every editor that
@@ -125,18 +126,18 @@ export function discardGuardCases({
         new File(["x"], "shot.png", { type: "image/png" }),
       ]);
     });
-    expect(view.getByTitle("shot.png")).toBeTruthy();
+    expect(trayTitled("shot.png", view.container)).toHaveLength(1);
     fireEvent.click(view.getByText("Cancel"));
     fireEvent.click(
       within(await screen.findByRole("dialog")).getByText("Discard"),
     );
 
     await waitFor(() => expect(editorOpen(view)).toBe(false));
-    expect(view.queryByTitle("shot.png")).toBeNull();
+    expect(trayTitled("shot.png", view.container)).toEqual([]);
     // Opened again, the editor starts from what was there, with no files.
     fireEvent.click(view.getByLabelText(pencil));
     await waitFor(() => expect(cmGetValue(view.container)).toBe(original));
-    expect(view.queryByTitle("shot.png")).toBeNull();
+    expect(trayTitled("shot.png", view.container)).toEqual([]);
   });
 
   it("deletes a file a failed save got up, on Discard", async () => {
