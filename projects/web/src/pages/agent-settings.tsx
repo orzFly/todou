@@ -44,6 +44,7 @@ import {
 } from "@/components/shared/token-table.tsx";
 import { UserAvatar } from "@/components/shared/user-chip.tsx";
 import { toastFailure } from "@/lib/failure-toast.ts";
+import { NOT_CURRENT } from "@/lib/nav-current.ts";
 import { useReadFailure } from "@/lib/use-read-failure.ts";
 
 /**
@@ -144,6 +145,7 @@ function BackToAgents({ deactivated }: { deactivated: boolean }) {
       <Link
         to="/settings/agents"
         search={deactivated ? { state: "deactivated" } : {}}
+        activeOptions={NOT_CURRENT}
       >
         <ArrowLeftIcon aria-hidden />
         Agents

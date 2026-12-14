@@ -78,8 +78,11 @@ export function renderWithProviders(
     mountAt = "/",
   }: {
     initialEntry?: string;
-    /** Where `ui` is the page: home, or the muted page at its own address. */
-    mountAt?: "/" | "/inbox/muted";
+    /**
+     * Where `ui` is the page: home, or at its own address the muted page or
+     * one agent's settings page.
+     */
+    mountAt?: "/" | "/inbox/muted" | "/settings/agents/$login";
   } = {},
 ) {
   const rootRoute = createRootRoute();
@@ -117,6 +120,7 @@ export function renderWithProviders(
   const agentSettingsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/settings/agents/$login",
+    component: () => (mountAt === "/settings/agents/$login" ? ui : null),
   });
   const issueRoute = createRoute({
     getParentRoute: () => projectRoute,

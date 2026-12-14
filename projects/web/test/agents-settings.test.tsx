@@ -78,7 +78,16 @@ function renderAgent(agents: Agent[], login: string) {
     manageable_projects: [],
   });
   vi.spyOn(api, "listAgentTokens").mockResolvedValue([]);
-  const rendered = renderWithProviders(<AgentSettings login={login} />, client);
+  // Mounted on `/`, the way back to Agents could never be taken for the page
+  // the reader is on; that question needs the page's real address.
+  const rendered = renderWithProviders(
+    <AgentSettings login={login} />,
+    client,
+    {
+      initialEntry: `/settings/agents/${login}`,
+      mountAt: "/settings/agents/$login",
+    },
+  );
   return { view: within(rendered.container), router: rendered.router };
 }
 
@@ -367,6 +376,28 @@ describe("one agent's page (T-704)", () => {
         await view.findByText("You have no agent called @someone-else"),
       ),
     ).toBe(true);
+  });
+
+  it("never marks the way back to Agents as the page the reader is on (T-984)", async () => {
+    const { view } = renderAgent([PROBE], "probe-bot");
+
+    const back = await view.findByRole("link", { name: "Agents" });
+    expect(back.getAttribute("href")).toBe("/settings/agents");
+    expect([
+      back.getAttribute("aria-current"),
+      back.getAttribute("data-status"),
+    ]).toEqual([null, null]);
+  });
+
+  it("never marks the way back to Agents as the page the reader is on, where no agent of mine has the login (T-984)", async () => {
+    const { view } = renderAgent([PROBE], "someone-else");
+
+    const back = await view.findByRole("link", { name: "Agents" });
+    expect(back.getAttribute("href")).toBe("/settings/agents");
+    expect([
+      back.getAttribute("aria-current"),
+      back.getAttribute("data-status"),
+    ]).toEqual([null, null]);
   });
 
   it("follows a rename to the new address", async () => {
