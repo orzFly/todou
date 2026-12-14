@@ -5,6 +5,7 @@ export * from "./client.ts";
 export * from "./enum-fallback.ts";
 export * from "./events.ts";
 export * from "./hide-policy.ts";
+export * from "./lazy-schema.ts";
 export * from "./list-invalidation.ts";
 export * from "./ownership.ts";
 export * from "./paginate.ts";
