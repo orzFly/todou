@@ -49,7 +49,11 @@ import { HiddenBlock } from "@/components/timeline/hidden-block.tsx";
 import { useRevealedRuns } from "@/components/timeline/revealed-runs.tsx";
 import { SpecVersionCard } from "@/components/timeline/spec-version-card.tsx";
 import { TimelineSettlementsProvider } from "@/components/timeline/timeline-answers.tsx";
-import { useKeepReading } from "@/components/timeline/use-keep-reading.ts";
+import {
+  readingAnchor,
+  restoreAnchor,
+  useKeepReading,
+} from "@/components/timeline/use-keep-reading.ts";
 import { useQuestionLanding } from "@/components/timeline/use-question-landing.ts";
 import { useTimelineAnchor } from "@/components/timeline/use-timeline-anchor.ts";
 import { useReportSettled } from "@/lib/card-transition.ts";
@@ -287,10 +291,15 @@ export function Timeline({
             ? 1
             : Math.max(1, Math.floor(timeRemaining() / fillRate.current));
         const next = Math.max(0, fill.current.index - count);
+        // Put back in this task: the hold and `useKeepReading` catch up only
+        // next frame, and an input before then lets the hold go after the
+        // growth is laid out, with nothing left that measured the page before.
+        const anchor = listRef.current && readingAnchor(listRef.current);
         const start = performance.now();
         flushSync(() =>
           setFillFrom(next === 0 ? null : fill.current.keys[next]),
         );
+        restoreAnchor(anchor);
         fillRate.current = (performance.now() - start) / count;
       } while (fill.current.index > 0 && timeRemaining() > 0);
     };

@@ -242,4 +242,36 @@ describe("the reader's place while the timeline fills in (T-977)", () => {
     expect(page.scrollTo).not.toHaveBeenCalled();
     expect(page.state.y).toBe(300);
   });
+
+  // The hold puts the end back only next frame, after the growth is laid out.
+  it("puts an untouched reader back in the task that reveals the fill", async () => {
+    const page = await open();
+    const before = page.top(18);
+    const resizes = vi.spyOn(FakeResizeObserver.prototype, "fire");
+    // One unit per idle callback: 13 go behind their placeholders, the 14th
+    // reveals them all.
+    for (let i = 0; i < 13; i++) await page.runIdle();
+    expect(page.unfilled()).toBe(14);
+    page.scrollBy.mockClear();
+
+    await page.runIdle();
+
+    expect(page.unfilled()).toBe(0);
+    expect(page.scrollBy).toHaveBeenCalled();
+    expect(Math.abs(page.top(18) - before)).toBeLessThanOrEqual(1);
+    expect(page.fromEnd()).toBeLessThanOrEqual(1);
+    expect(resizes).not.toHaveBeenCalled();
+  });
+
+  it("leaves a reader over nothing but placeholders where they are", async () => {
+    const page = await open();
+    // The list's top at the window's: its 14 placeholders run past the bottom.
+    page.readerAt(LIST_TOP);
+    page.scrollBy.mockClear();
+
+    await fillAll(page);
+
+    expect(page.scrollBy).not.toHaveBeenCalled();
+    expect(page.state.y).toBe(LIST_TOP);
+  });
 });
