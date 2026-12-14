@@ -439,6 +439,8 @@ async function openPage(
     scripts: [RECORD_TRANSITIONS, ...scripts],
   });
   page.layoutWidth = width;
+  page.artifactDir = fixture.artifactDir;
+  keepRecords(page);
   await page.send("Emulation.setLocaleOverride", { locale: "en-US" });
   await page.send("Emulation.setTimezoneOverride", { timezoneId: "UTC" });
   if (reduced) {
@@ -455,6 +457,43 @@ async function openPage(
   );
   await fitWidth(page, width, fixture.gutter, fixture.frame);
   return page;
+}
+
+/**
+ * The requests a page has sent and not yet had back, and the last ten errors
+ * it threw or logged, kept from its first navigation on so that a wait that
+ * runs out can say what the page was still waiting for (T-988).
+ */
+function keepRecords(page) {
+  page.pending = new Map();
+  page.errors = [];
+  page.on("Network.requestWillBeSent", ({ requestId, request }) => {
+    page.pending.set(requestId, {
+      method: request.method,
+      path: request.url.replace(/^https?:\/\/[^/]+/, "").slice(0, 200),
+      // A redirect is sent again under the same id: it has waited since the
+      // first.
+      at: page.pending.get(requestId)?.at ?? Date.now(),
+    });
+  });
+  const done = ({ requestId }) => page.pending.delete(requestId);
+  page.on("Network.loadingFinished", done);
+  page.on("Network.loadingFailed", done);
+  const note = (text) => {
+    page.errors.push(String(text).slice(0, 200));
+    if (page.errors.length > 10) page.errors.shift();
+  };
+  page.on("Runtime.exceptionThrown", ({ exceptionDetails }) =>
+    note(exceptionDetails.exception?.description ?? exceptionDetails.text),
+  );
+  page.on("Runtime.consoleAPICalled", ({ type, args }) => {
+    if (type !== "error") return;
+    note(
+      args
+        .map((arg) => arg.value ?? arg.description ?? arg.unserializableValue)
+        .join(" "),
+    );
+  });
 }
 
 /**
@@ -796,14 +835,89 @@ async function collectionReady(page, where = "[data-pane-collection]") {
  * on its pictures rather than on the page.
  */
 async function cardReady(page, what = "the card page") {
-  await until(
-    page,
-    what,
-    () =>
-      /\/issues\/\d+$/.test(location.pathname) &&
+  const deadline = Date.now() + 30_000;
+  let last = { error: "no query came back" };
+  let poll = null;
+  while (Date.now() < deadline) {
+    const started = Date.now();
+    try {
+      last = await evaluate(page, cardState);
+    } catch (error) {
+      last = { error: error.message };
+    }
+    poll = Date.now() - started;
+    if (last.card && last.title) {
+      await transitionsOver(page);
+      return;
+    }
+    await sleep(100);
+  }
+  throw await cardTimedOut(page, what, last, poll);
+}
+
+/** Where the page is, and whether `<main>` holds a card's title block yet. */
+function cardState() {
+  return {
+    address: location.pathname + location.search + location.hash,
+    card: /\/issues\/\d+$/.test(location.pathname),
+    title:
       document.querySelector('main [data-testid="issue-title-block"]') !== null,
-  );
-  await transitionsOver(page);
+  };
+}
+
+/** What `<main>` showed, and every view transition the page started. */
+function pageHeld() {
+  const main = document.querySelector("main");
+  return {
+    main: main
+      ? {
+          skeleton:
+            main.querySelector('[data-testid="page-skeleton"]') !== null,
+          text: main.innerText.slice(0, 160),
+        }
+      : null,
+    transitions: (window.__vtStarts ?? []).map((start) => ({
+      types: start.types,
+      events: start.events.map(({ event }) => event),
+    })),
+  };
+}
+
+let timeouts = 0;
+
+/**
+ * The error a card page that never came says itself with (T-988): which of
+ * the address and the title block was missing, and what the page held then,
+ * so a run that goes red once in a dozen can be read from its CASE line.
+ */
+async function cardTimedOut(page, what, last, poll) {
+  const missing =
+    last.error ??
+    `at ${last.address}, ${last.card ? "no title block in <main>" : "not a card's address"}`;
+  const error = new Error(`timed out waiting for ${what}: ${missing}`);
+  const shot = `timeout-${++timeouts}`;
+  try {
+    const now = Date.now();
+    error.details = {
+      address: last.address ?? null,
+      title: last.title ?? null,
+      poll,
+      ...(await evaluate(page, pageHeld)),
+      // Only a page `openPage` opened keeps these.
+      ...(page.pending && {
+        requests: [...page.pending.values()]
+          .filter(({ path }) => !/^\/api\/events(\?|$)/.test(path))
+          .sort((a, b) => a.at - b.at)
+          .slice(0, 10)
+          .map(({ method, path, at }) => ({ method, path, ms: now - at })),
+        errors: page.errors,
+      }),
+      shot: await keepShot(page, page.artifactDir, shot),
+    };
+  } catch (failure) {
+    error.details = { error: failure.message };
+  }
+  return error;
 }
 
 async function click(page, center, { modifiers = 0 } = {}) {
@@ -1051,6 +1165,20 @@ const PAGE_SEE_THROUGH = injectStyle(
   '[data-vt="card"] { background: transparent !important; }',
 );
 
+/**
+ * The element a click at (`x`, `y`) lands on: its tag, the link it is in and
+ * the start of its text, so a click that missed its link says what it hit.
+ */
+function pointAt(x, y) {
+  const element = document.elementFromPoint(x, y);
+  if (!element) return null;
+  return {
+    tag: element.localName,
+    href: element.closest("a")?.getAttribute("href") ?? null,
+    text: (element.innerText ?? element.textContent ?? "").trim().slice(0, 40),
+  };
+}
+
 /** `path` with `from=<kind>` added, where a plain click on a link to it goes. */
 const withFrom = (path, kind) => {
   const hash = path.indexOf("#");
@@ -1062,191 +1190,238 @@ const withFrom = (path, kind) => {
 async function checkSameAddress(context, fixture, { scripts = [] } = {}) {
   const failures = [];
   const seen = {};
-  const sources = [
-    ["inbox", "/"],
-    ["list", "/projects/alpha"],
-  ];
-  for (const width of [1800, 1600]) {
-    for (const [kind, path] of sources) {
-      const where = `${width}:${kind}`;
-      const page = await openPage(context, fixture, width, path, { scripts });
-      let href;
-      let clicked;
-      let opened;
-      try {
-        await collectionReady(page);
-        const row = await evaluate(
-          page,
-          visibleRow,
-          "[data-pane-collection]",
-          1,
-        );
-        if (!row) return { failures: [`${where}:no-row`], coverage: true };
-        href = row.href;
-        clicked = withFrom(href, kind);
-        if (href.includes("from=")) failures.push(`${where}:row-href-${href}`);
-        // Ctrl+click is the browser's: a new tab at the link, this one still.
-        const here = () => ({ url: location.href, length: history.length });
-        const before = await evaluate(page, here);
-        const tab = await ctrlClick(page, row);
-        await sleep(300);
-        const after = await evaluate(page, here);
-        seen[`${where}:ctrl-click`] = { tab, before, after };
-        if (after.url !== before.url || after.length !== before.length)
-          failures.push(`${where}:ctrl-click-moved-this-tab`);
-        if (tab === null) failures.push(`${where}:ctrl-click-opened-no-tab`);
-        else if (tab !== `${fixture.web}${href}`)
-          failures.push(`${where}:ctrl-click-opened-${tab}`);
-
-        const length = after.length;
-        await click(page, row);
-        await cardReady(page);
-        await sleep(400);
-        opened = await evaluate(page, shape);
-        seen[`${where}:open`] = opened;
-        if (opened.path !== clicked)
-          failures.push(`${where}:opened-${opened.path}`);
-        if (opened.collection !== kind)
-          failures.push(`${where}:no-${kind}-beside`);
-        if (opened.page) failures.push(`${where}:alone-not-beside`);
-        if (opened.sidebar !== width >= 1712) {
-          failures.push(`${where}:sidebar-${opened.sidebar}`);
-        }
-        const room = width - COLUMN - (width >= 1712 ? SIDEBAR : 0);
-        if (Math.abs(opened.card - room) > TOLERANCE) {
-          failures.push(`${where}:card-${opened.card}-not-${room}`);
-        }
-        // A card drawn on its own has no ✕ to close it with: said above.
-        if (!opened.collection) continue;
-        // Closed in the tab it was opened in: a step back.
-        await clickSelector(page, CLOSE);
-        await until(
-          page,
-          "the collection again",
-          (p) => location.pathname === p,
-          path,
-        );
-        await sleep(300);
-        const closed = await evaluate(page, () => ({
-          length: history.length,
-          path: location.pathname,
-        }));
-        if (closed.length !== length + 1) {
-          failures.push(
-            `${where}:close-left-${closed.length}-entries-not-${length + 1}`,
+  // The step under way, for a check that throws to say where it was (T-988).
+  let step = "";
+  try {
+    const sources = [
+      ["inbox", "/"],
+      ["list", "/projects/alpha"],
+    ];
+    for (const width of [1800, 1600]) {
+      for (const [kind, path] of sources) {
+        const where = `${width}:${kind}`;
+        step = `${where}:row`;
+        const page = await openPage(context, fixture, width, path, { scripts });
+        let href;
+        let clicked;
+        let opened;
+        try {
+          await collectionReady(page);
+          const row = await evaluate(
+            page,
+            visibleRow,
+            "[data-pane-collection]",
+            1,
           );
+          if (!row) {
+            return {
+              failures: [`${where}:no-row`],
+              coverage: true,
+              step,
+              seen,
+            };
+          }
+          href = row.href;
+          clicked = withFrom(href, kind);
+          if (href.includes("from="))
+            failures.push(`${where}:row-href-${href}`);
+          // Ctrl+click is the browser's: a new tab at the link, this one still.
+          step = `${where}:ctrl-click`;
+          const here = () => ({ url: location.href, length: history.length });
+          const before = await evaluate(page, here);
+          const tab = await ctrlClick(page, row);
+          await sleep(300);
+          const after = await evaluate(page, here);
+          seen[`${where}:ctrl-click`] = { tab, before, after };
+          if (after.url !== before.url || after.length !== before.length)
+            failures.push(`${where}:ctrl-click-moved-this-tab`);
+          if (tab === null) failures.push(`${where}:ctrl-click-opened-no-tab`);
+          else if (tab !== `${fixture.web}${href}`)
+            failures.push(`${where}:ctrl-click-opened-${tab}`);
+
+          const length = after.length;
+          step = `${where}:click`;
+          seen[`${where}:click-target`] = await evaluate(
+            page,
+            pointAt,
+            row.x,
+            row.y,
+          );
+          await click(page, row);
+          await cardReady(page, `the card page (${step})`);
+          await sleep(400);
+          opened = await evaluate(page, shape);
+          seen[`${where}:open`] = opened;
+          if (opened.path !== clicked)
+            failures.push(`${where}:opened-${opened.path}`);
+          if (opened.collection !== kind)
+            failures.push(`${where}:no-${kind}-beside`);
+          if (opened.page) failures.push(`${where}:alone-not-beside`);
+          if (opened.sidebar !== width >= 1712) {
+            failures.push(`${where}:sidebar-${opened.sidebar}`);
+          }
+          const room = width - COLUMN - (width >= 1712 ? SIDEBAR : 0);
+          if (Math.abs(opened.card - room) > TOLERANCE) {
+            failures.push(`${where}:card-${opened.card}-not-${room}`);
+          }
+          // A card drawn on its own has no ✕ to close it with: said above.
+          if (!opened.collection) continue;
+          // Closed in the tab it was opened in: a step back.
+          step = `${where}:close`;
+          await clickSelector(page, CLOSE);
+          await until(
+            page,
+            "the collection again",
+            (p) => location.pathname === p,
+            path,
+          );
+          await sleep(300);
+          const closed = await evaluate(page, () => ({
+            length: history.length,
+            path: location.pathname,
+          }));
+          if (closed.length !== length + 1) {
+            failures.push(
+              `${where}:close-left-${closed.length}-entries-not-${length + 1}`,
+            );
+          }
+          step = `${where}:forward`;
+          await evaluate(page, () => history.forward());
+          const forward = await until(
+            page,
+            "Forward",
+            (h) =>
+              location.pathname + location.search === h && location.pathname,
+            clicked,
+          ).catch(() => null);
+          if (!forward) failures.push(`${where}:forward-did-not-reopen`);
+        } finally {
+          await page.close();
         }
-        await evaluate(page, () => history.forward());
-        const forward = await until(
-          page,
-          "Forward",
-          (h) => location.pathname + location.search === h && location.pathname,
-          clicked,
-        ).catch(() => null);
-        if (!forward) failures.push(`${where}:forward-did-not-reopen`);
-      } finally {
-        await page.close();
-      }
-      // The row's link in a tab of its own: the card alone.
-      const alone = await openPage(context, fixture, width, href, { scripts });
-      try {
-        await cardReady(alone);
-        await sleep(400);
-        const drawn = await evaluate(alone, shape);
-        seen[`${where}:href-tab`] = drawn;
-        if (drawn.collection !== null)
-          failures.push(`${where}:href-tab-beside-${drawn.collection}`);
-        if (drawn.sidebar) failures.push(`${where}:href-tab-sidebar`);
-      } finally {
-        await alone.close();
-      }
-      // The address the click went to in a tab of its own, and that tab
-      // reloaded.
-      const fresh = await openPage(context, fixture, width, clicked, {
-        scripts,
-      });
-      try {
-        await cardReady(fresh);
-        await sleep(400);
-        const again = await evaluate(fresh, shape);
-        if (!sameShape(again, opened))
-          failures.push(`${where}:new-tab-drawn-differently`);
-        await fresh.send("Page.reload");
-        await sleep(300);
-        await cardReady(fresh);
-        await sleep(400);
-        const reloaded = await evaluate(fresh, shape);
-        if (!sameShape(reloaded, opened))
-          failures.push(`${where}:reload-drawn-differently`);
-        seen[`${where}:fresh`] = { again, reloaded };
-        // Drawn on its own after all: said above, and nothing to close.
-        if (!reloaded.collection) continue;
-        const length = await evaluate(fresh, () => history.length);
-        await clickSelector(fresh, CLOSE);
-        await until(
-          fresh,
-          "the collection",
-          (p) => location.pathname === p,
-          path,
-        );
-        await sleep(300);
-        const after = await evaluate(fresh, () => ({
-          length: history.length,
-          index: history.state?.__TSR_index,
-        }));
-        if (after.length !== length || after.index !== 0) {
-          failures.push(`${where}:fresh-close-pushed-${JSON.stringify(after)}`);
+        // The row's link in a tab of its own: the card alone.
+        step = `${where}:own-tab`;
+        const alone = await openPage(context, fixture, width, href, {
+          scripts,
+        });
+        try {
+          await cardReady(alone, `the card page (${step})`);
+          await sleep(400);
+          const drawn = await evaluate(alone, shape);
+          seen[`${where}:href-tab`] = drawn;
+          if (drawn.collection !== null)
+            failures.push(`${where}:href-tab-beside-${drawn.collection}`);
+          if (drawn.sidebar) failures.push(`${where}:href-tab-sidebar`);
+        } finally {
+          await alone.close();
         }
-      } finally {
-        await fresh.close();
+        // The address the click went to in a tab of its own, and that tab
+        // reloaded.
+        step = `${where}:new-tab`;
+        const fresh = await openPage(context, fixture, width, clicked, {
+          scripts,
+        });
+        try {
+          await cardReady(fresh, `the card page (${step})`);
+          await sleep(400);
+          const again = await evaluate(fresh, shape);
+          if (!sameShape(again, opened))
+            failures.push(`${where}:new-tab-drawn-differently`);
+          step = `${where}:reload`;
+          await fresh.send("Page.reload");
+          await sleep(300);
+          await cardReady(fresh, `the card page (${step})`);
+          await sleep(400);
+          const reloaded = await evaluate(fresh, shape);
+          if (!sameShape(reloaded, opened))
+            failures.push(`${where}:reload-drawn-differently`);
+          seen[`${where}:fresh`] = { again, reloaded };
+          // Drawn on its own after all: said above, and nothing to close.
+          if (!reloaded.collection) continue;
+          step = `${where}:new-tab-close`;
+          const length = await evaluate(fresh, () => history.length);
+          await clickSelector(fresh, CLOSE);
+          await until(
+            fresh,
+            "the collection",
+            (p) => location.pathname === p,
+            path,
+          );
+          await sleep(300);
+          const after = await evaluate(fresh, () => ({
+            length: history.length,
+            index: history.state?.__TSR_index,
+          }));
+          if (after.length !== length || after.index !== 0) {
+            failures.push(
+              `${where}:fresh-close-pushed-${JSON.stringify(after)}`,
+            );
+          }
+        } finally {
+          await fresh.close();
+        }
       }
     }
-  }
-  // The board: a card alone over it, at every width the pane is drawn.
-  const page = await openPage(context, fixture, 1600, "/projects/alpha/board", {
-    scripts,
-  });
-  try {
-    await until(
-      page,
-      "the board's cards",
-      () =>
-        document.querySelectorAll(
-          '[data-pane-collection="board"] [data-return-id]',
-        ).length > 3,
+    // The board: a card alone over it, at every width the pane is drawn.
+    step = "board:cards";
+    const page = await openPage(
+      context,
+      fixture,
+      1600,
+      "/projects/alpha/board",
+      { scripts },
     );
-    await sleep(500);
-    const card = await until(page, "a card's title link", () => {
-      const link = [
-        ...document.querySelectorAll(
-          '[data-pane-collection="board"] [data-return-id] a[href*="/issues/"]:not([href*="#"]):not([href*="/spec"])',
-        ),
-      ].find((each) => each.getBoundingClientRect().width > 0);
-      if (!link) return null;
-      link.scrollIntoView({ block: "center" });
-      const box = link.getBoundingClientRect();
-      return {
-        href: link.getAttribute("href"),
-        x: box.left + Math.min(box.width / 2, 40),
-        y: box.top + box.height / 2,
-      };
-    });
-    if (card.href.includes("from=")) failures.push(`board:href-${card.href}`);
-    await click(page, card);
-    await cardReady(page);
-    await sleep(400);
-    const board = await evaluate(page, shape);
-    seen["1600:board"] = { href: card.href, ...board };
-    if (board.path !== withFrom(card.href, "board"))
-      failures.push(`board:opened-${board.path}`);
-    if (board.collection !== "board") failures.push("board:no-board-under");
-    if (!board.page) failures.push("board:not-alone");
-    // Still mounted under the card, out of sight.
-    if (board.pane !== "none") failures.push(`board:pane-${board.pane}`);
-  } finally {
-    await page.close();
+    try {
+      await until(
+        page,
+        "the board's cards",
+        () =>
+          document.querySelectorAll(
+            '[data-pane-collection="board"] [data-return-id]',
+          ).length > 3,
+      );
+      await sleep(500);
+      const card = await until(page, "a card's title link", () => {
+        const link = [
+          ...document.querySelectorAll(
+            '[data-pane-collection="board"] [data-return-id] a[href*="/issues/"]:not([href*="#"]):not([href*="/spec"])',
+          ),
+        ].find((each) => each.getBoundingClientRect().width > 0);
+        if (!link) return null;
+        link.scrollIntoView({ block: "center" });
+        const box = link.getBoundingClientRect();
+        return {
+          href: link.getAttribute("href"),
+          x: box.left + Math.min(box.width / 2, 40),
+          y: box.top + box.height / 2,
+        };
+      });
+      if (card.href.includes("from=")) failures.push(`board:href-${card.href}`);
+      step = "board:click";
+      seen["board:click-target"] = await evaluate(
+        page,
+        pointAt,
+        card.x,
+        card.y,
+      );
+      await click(page, card);
+      await cardReady(page, `the card page (${step})`);
+      await sleep(400);
+      const board = await evaluate(page, shape);
+      seen["1600:board"] = { href: card.href, ...board };
+      if (board.path !== withFrom(card.href, "board"))
+        failures.push(`board:opened-${board.path}`);
+      if (board.collection !== "board") failures.push("board:no-board-under");
+      if (!board.page) failures.push("board:not-alone");
+      // Still mounted under the card, out of sight.
+      if (board.pane !== "none") failures.push(`board:pane-${board.pane}`);
+    } finally {
+      await page.close();
+    }
+    return { failures, seen };
+  } catch (error) {
+    error.partial = { step, seen };
+    throw error;
   }
-  return { failures, seen };
 }
 
 /**
@@ -3939,12 +4114,18 @@ async function main() {
     try {
       return await run();
     } catch (error) {
-      return { failures: [`threw: ${error.message}`], coverage: true };
+      return {
+        failures: [`threw: ${error.message}`],
+        coverage: true,
+        ...(error.details && { threw: error.details }),
+        ...error.partial,
+      };
     }
   };
   try {
     stack = await createBrowserStack({ root: ROOT, prefix: `${NAME}-`, keep });
     const fixture = await seed(stack);
+    fixture.artifactDir = stack.dir;
     const browser = await startBrowser({
       dir: stack.dir,
       chromium: stack.chromium,
