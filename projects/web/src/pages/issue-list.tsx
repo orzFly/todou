@@ -75,6 +75,7 @@ import {
   useCanIfLoaded,
   useIsProjectAdmin,
 } from "@/api/queries.ts";
+import { CardWarmUp } from "@/components/card-warm-up.tsx";
 import { BulkActions } from "@/components/issue/bulk-actions.tsx";
 import {
   FilterBar,
@@ -330,9 +331,10 @@ export function ProjectIssueListPage({
   // even when the URL has no `q` yet.
   const typedQ = typed.trim() === "" ? undefined : typed.trim();
   const { q: _urlQ, ...restOfSearch } = search;
+  const ready = counts.data !== undefined && bodyReady;
   useReturnView({
     target: { kind: "list", slug, search: { q: typedQ, ...restOfSearch } },
-    ready: counts.data !== undefined && bodyReady,
+    ready,
   });
 
   const grouped =
@@ -507,6 +509,7 @@ export function ProjectIssueListPage({
             </ReportShownContext.Provider>
           </RowPlaceContext.Provider>
         </Suspense>
+        {ready && <CardWarmUp />}
       </div>
     </CardBesideContext.Provider>
   );

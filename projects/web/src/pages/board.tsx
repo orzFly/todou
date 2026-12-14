@@ -92,6 +92,7 @@ import {
 import { useRefPrefix } from "@/api/references.ts";
 import { useBoardFolds } from "@/api/useBoardFolds.ts";
 import { useBoardWidth } from "@/api/useBoardWidth.ts";
+import { CardWarmUp } from "@/components/card-warm-up.tsx";
 import { AssigneePicker } from "@/components/issue/assignee-picker.tsx";
 import {
   BlockedBadge,
@@ -545,6 +546,7 @@ export function BoardPage({
             />
           ))}
         </Board>
+        {columnsAnswered && <CardWarmUp />}
       </div>
     </OpenNumberContext.Provider>
   );

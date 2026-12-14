@@ -48,6 +48,7 @@ import {
   statusesQuery,
   useCanIfLoaded,
 } from "@/api/queries.ts";
+import { CardWarmUp } from "@/components/card-warm-up.tsx";
 import {
   ISSUE_ROWS_CARD,
   IssueRow,
@@ -483,6 +484,7 @@ export function InboxPanel({
             Some projects have more unread than shown.
           </p>
         )}
+        {hasContent && <CardWarmUp />}
       </div>
     </CardBesideContext.Provider>
   );
