@@ -26,6 +26,7 @@ import {
   variantHref,
 } from "@/lib/attachment-refs.ts";
 import { statusOf } from "@/lib/http-status.ts";
+import { NOT_CURRENT } from "@/lib/nav-current.ts";
 import { frameSandbox } from "@/lib/usercontent.ts";
 import { namesAttachment } from "@/lib/viewer-history.ts";
 
@@ -200,8 +201,6 @@ function movedTo(
   return { slug: ref.project.slug, id: ref.id };
 }
 
-/** Never current: each crumb points somewhere this page is not. */
-const NOT_CURRENT = { exact: true, includeSearch: false } as const;
 const CRUMB = "relative whitespace-nowrap hover:underline touch:hit-area";
 
 function Separator() {

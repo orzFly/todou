@@ -33,3 +33,14 @@ export function useNavCurrent(): (place: NavPlace) => NavCurrent {
     return false;
   };
 }
+
+/**
+ * `activeOptions` for a link that leads off the page it sits on: a way back,
+ * a ✕, a breadcrumb. By default the router counts every address above this
+ * one as the current page, so a card's way back to its list (`/projects/a`
+ * above `/projects/a/issues/1`) is announced as the page the reader is on,
+ * and a ghost button tints it as one (T-980). `Link` writes that
+ * `aria-current` after the caller's props, so the matching rule is the only
+ * place it can be switched off.
+ */
+export const NOT_CURRENT = { exact: true, includeSearch: false } as const;

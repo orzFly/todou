@@ -229,6 +229,9 @@ const MOVE_RESULT = {
 
 type Reply = { status: number; body: unknown };
 
+/** What `/me/prefs` answers, which a case may set before it mounts. */
+let prefs: Record<string, unknown> = {};
+
 const NOT_FOUND = (what: string): Reply => ({
   status: 404,
   body: { error: { code: "not_found", message: `fixture missing ${what}` } },
@@ -255,7 +258,7 @@ function appFixture() {
     if (path === "/version") return { status: 200, body: { version: "test" } };
     if (path === "/auth/mode") return { status: 200, body: { mode: "local" } };
     if (path === "/projects") return { status: 200, body: [DEMO, OTHER] };
-    if (path === "/me/prefs") return { status: 200, body: {} };
+    if (path === "/me/prefs") return { status: 200, body: prefs };
     if (path === "/me/mutes") {
       return { status: 200, body: { issues: [], projects: [] } };
     }
@@ -415,7 +418,14 @@ function appFixture() {
     if (path.endsWith("/metadata") || path.endsWith("/metadata/namespaces")) {
       return { status: 200, body: { entries: [], namespaces: [] } };
     }
-    if (path.endsWith("/spec")) return { status: 200, body: SPEC_INFO };
+    const spec = /^\/projects\/([^/]+)\/issues\/(\d+)\/spec$/.exec(path);
+    if (spec) {
+      const row = ROWS.find(
+        (r) => r.slug === spec[1] && r.number === Number(spec[2]),
+      );
+      if (row?.spec !== true) return NOT_FOUND(path);
+      return { status: 200, body: SPEC_INFO };
+    }
     if (path.endsWith("/spec/files")) {
       return {
         status: 200,
@@ -576,6 +586,7 @@ afterEach(() => {
   restoreAppRouterPage();
   clearReturnMemory();
   vi.unstubAllGlobals();
+  prefs = {};
 });
 
 afterAll(teardownAppRouter);
@@ -1331,5 +1342,135 @@ describe("where the back control stands (T-461)", () => {
     // inside the heading would leave with it — and a reader mid-rename is
     // exactly the one who may want out without saving.
     expect(screen.getAllByRole("link", { name: /^Back to / })).toHaveLength(1);
+  });
+});
+
+/**
+ * A way back or a ✕ leads off the page it sits on, so it is never the current
+ * page — not to a screen reader, and not as a ghost button's tint (T-980). The
+ * router's own rule counts every address above the page as current, which is
+ * how a card's way back to `/projects/demo` came to be announced as the page
+ * the reader was on. Each case is a host where that rule used to fire.
+ */
+describe("a way back is never the page the reader is on (T-980)", () => {
+  const setWidth = (width: number) =>
+    (
+      window as unknown as {
+        happyDOM: { setViewport: (viewport: { width: number }) => void };
+      }
+    ).happyDOM.setViewport({ width });
+
+  // `useMediaQuery` reads its snapshot during render, so the width is set
+  // before the mount, as in the T-461 cases above.
+  afterEach(() => setWidth(1024));
+
+  /**
+   * Every way back or out, the floating title bar's copies included: those
+   * are `aria-hidden`, which a role query would skip. The empty spec page's
+   * button is named by its text alone.
+   */
+  const waysBack = () =>
+    [...document.querySelectorAll("a")].filter((a) =>
+      (a.getAttribute("aria-label") ?? a.textContent ?? "").startsWith(
+        "Back to",
+      ),
+    );
+
+  const aloneAt = (url: string) => async () => {
+    await startAt("/inbox/muted");
+    mount();
+    await pushTo(url);
+  };
+
+  async function besideTheList() {
+    await startAt("/projects/demo");
+    mount();
+    openWithTheMouse(await screen.findByRole("link", { name: DIG.title }));
+  }
+
+  const specAlone =
+    (placement?: "before" | "after") => async (): Promise<void> => {
+      if (placement !== undefined) prefs = { ref_placement_detail: placement };
+      await aloneAt("/projects/demo/issues/11/spec")();
+      await screen.findByText(/The first file/);
+    };
+
+  async function noSpecYet() {
+    await aloneAt("/projects/demo/issues/12/spec")();
+    await screen.findByText("This issue has no spec yet");
+  }
+
+  async function specBesideTheList() {
+    await besideTheList();
+    await landedOn("/projects/demo/issues/11");
+    openWithTheMouse(await screen.findByRole("link", { name: "a.md" }));
+    // Until the spec page commits, the card's two ✕ are still in the
+    // document beneath it.
+    await within(
+      await screen.findByRole("navigation", { name: "Files" }),
+    ).findByRole("treeitem", { name: /^b\.md/ });
+  }
+
+  const CARD = "/projects/demo/issues/11";
+
+  it.each([
+    ["a card on its own, wide", 1800, aloneAt(CARD), "/projects/demo", 2],
+    ["a card on its own, phone", 390, aloneAt(CARD), "/projects/demo", 1],
+    ["beside the unfiltered list", 1800, besideTheList, "/projects/demo", 2],
+    [
+      "alone over the unfiltered list",
+      1439,
+      besideTheList,
+      "/projects/demo",
+      2,
+    ],
+    [
+      "over the unfiltered list, phone",
+      390,
+      besideTheList,
+      "/projects/demo",
+      1,
+    ],
+    ["a spec whose ref trails", 1439, specAlone("after"), CARD, 1],
+    ["a spec, phone", 390, specAlone(), CARD, 1],
+    ["a spec whose ref leads", 1439, specAlone("before"), CARD, 1],
+    ["a card with no spec yet", 1439, noSpecYet, "/projects/demo/issues/12", 1],
+    [
+      "a spec beside the unfiltered list",
+      1800,
+      specBesideTheList,
+      "/projects/demo",
+      1,
+    ],
+    [
+      "search, phone",
+      390,
+      aloneAt("/projects/demo/search?q=potato"),
+      "/projects/demo",
+      1,
+    ],
+    [
+      "a new issue, phone",
+      390,
+      aloneAt("/projects/demo/issues/new"),
+      "/projects/demo",
+      1,
+    ],
+  ] as const)("%s", async (_what, width, reach, href, count) => {
+    setWidth(width);
+    await reach();
+    // Counted by where they go as well as how many there are: zero links
+    // would pass the check below, and so would the page being left, whose
+    // own way back is no less a link than the one being waited for.
+    await waitFor(() =>
+      expect(waysBack().map((a) => a.getAttribute("href"))).toEqual(
+        Array(count).fill(href),
+      ),
+    );
+    for (const link of waysBack()) {
+      const which = `${link.getAttribute("aria-label") ?? link.textContent} → ${link.getAttribute("href")}`;
+      expect(link.getAttribute("aria-current"), which).toBeNull();
+      expect(link.getAttribute("data-status"), which).toBeNull();
+    }
   });
 });

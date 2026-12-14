@@ -21,6 +21,7 @@ import {
   useCollectionSearch,
 } from "@/lib/collection-view.ts";
 import type { Collection } from "@/lib/layout.ts";
+import { NOT_CURRENT } from "@/lib/nav-current.ts";
 import {
   type ReturnTarget,
   type ReturnView,
@@ -164,6 +165,7 @@ export function IssueReturnLink({
         <Link
           to="/projects/$slug"
           params={{ slug }}
+          activeOptions={NOT_CURRENT}
           aria-label="Back to Issues"
         >
           {arrow}
@@ -190,6 +192,7 @@ function CollectionLink({ view, ...back }: BackProps & { view: ReturnView }) {
             params={{ slug: view.target.slug }}
             search={view.target.search}
             state={state}
+            activeOptions={NOT_CURRENT}
             aria-label={name}
           >
             {body}
@@ -201,6 +204,7 @@ function CollectionLink({ view, ...back }: BackProps & { view: ReturnView }) {
             to="/projects/$slug/board"
             params={{ slug: view.target.slug }}
             state={state}
+            activeOptions={NOT_CURRENT}
             aria-label={name}
           >
             {body}
@@ -213,6 +217,7 @@ function CollectionLink({ view, ...back }: BackProps & { view: ReturnView }) {
             params={{ slug: view.target.slug }}
             search={view.target.search}
             state={state}
+            activeOptions={NOT_CURRENT}
             aria-label={name}
           >
             {body}
@@ -224,6 +229,7 @@ function CollectionLink({ view, ...back }: BackProps & { view: ReturnView }) {
             to="/"
             search={{ tab: view.tab === "all" ? undefined : view.tab }}
             state={state}
+            activeOptions={NOT_CURRENT}
             aria-label={name}
           >
             {body}
@@ -236,6 +242,7 @@ function CollectionLink({ view, ...back }: BackProps & { view: ReturnView }) {
             params={{ ref: view.target.ref }}
             search={view.target.search}
             state={state}
+            activeOptions={NOT_CURRENT}
             aria-label={name}
           >
             {body}
@@ -267,6 +274,7 @@ export function SpecReturnLink({
         slug={slug}
         number={number}
         state={state}
+        activeOptions={NOT_CURRENT}
         aria-label="Back to Issue"
       >
         <ArrowLeftIcon className={ARROW[back.scale]} />
@@ -315,6 +323,7 @@ export function SpecIssueReturnLink({
       slug={slug}
       number={number}
       state={state}
+      activeOptions={NOT_CURRENT}
       // The visible label is the ref, so the accessible name has to carry it:
       // a name of "Back to Issue" over a control reading `T-1` leaves voice
       // control with nothing to say (WCAG 2.5.3).
@@ -364,7 +373,12 @@ export function SpecEmptyReturnButton({
   const state = useReturnLinkState();
   return (
     <Button asChild size="sm" variant="outline">
-      <CardLink slug={slug} number={number} state={state}>
+      <CardLink
+        slug={slug}
+        number={number}
+        state={state}
+        activeOptions={NOT_CURRENT}
+      >
         <ArrowLeftIcon />
         Back to <span className="font-mono">{formatRef(prefix, number)}</span>
       </CardLink>
@@ -379,7 +393,12 @@ export function ProjectReturnLink({
 }: BackProps & { slug: string }) {
   return (
     <BackButton {...back}>
-      <Link to="/projects/$slug" params={{ slug }} aria-label="Back to Issues">
+      <Link
+        to="/projects/$slug"
+        params={{ slug }}
+        activeOptions={NOT_CURRENT}
+        aria-label="Back to Issues"
+      >
         <ArrowLeftIcon className={ARROW[back.scale]} />
       </Link>
     </BackButton>
@@ -393,7 +412,7 @@ export function ProjectReturnLink({
 export function ProjectsReturnLink({ ...back }: BackProps) {
   return (
     <BackButton {...back}>
-      <Link to="/" aria-label="Back to Home">
+      <Link to="/" activeOptions={NOT_CURRENT} aria-label="Back to Home">
         <ArrowLeftIcon className={ARROW[back.scale]} />
       </Link>
     </BackButton>
@@ -469,6 +488,7 @@ function CollectionAnchor({
     ...anchor,
     replace: true,
     state,
+    activeOptions: NOT_CURRENT,
     "aria-label": name,
     onClick: close,
   };
