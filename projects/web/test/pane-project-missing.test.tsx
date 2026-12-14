@@ -1,0 +1,189 @@
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { clearReturnMemory } from "../src/lib/return-view-history.ts";
+import { router } from "../src/router.tsx";
+import {
+  renderOnTheAppRouter,
+  restoreAppRouterPage,
+  teardownAppRouter,
+} from "./app-router.tsx";
+import { testQueryClient } from "./render.tsx";
+
+/**
+ * A project the reader cannot open, on a window wide enough for the shell's
+ * pane (T-985): its list, board and trash stand in the pane, outside the
+ * project route's own error boundary, and answer as that boundary does.
+ * The project's not-found is looked for inside `[data-pane-collection]`:
+ * `<main>` draws the route's own copy too, and happy-dom loads no Tailwind
+ * to hide it.
+ */
+
+const ME = {
+  id: 9,
+  login: "reader",
+  display_name: "Reader",
+  kind: "human" as const,
+  avatar_url: null,
+  owner: null,
+  email: null,
+  is_instance_admin: false,
+  created_at: "2026-01-01T00:00:00Z",
+};
+
+const MISSING = "project not found";
+const HANG = Symbol("hang");
+type Reply = { status: number; body: unknown } | typeof HANG;
+
+/** How the missing project's own read and every read under it answer. */
+type Answers = { project: "404" | "hang"; reads: "404" | "500" | "hang" };
+
+function serve(answers: Answers) {
+  const answer = (path: string): Reply => {
+    if (path === "/projects/nope") {
+      return answers.project === "404"
+        ? {
+            status: 404,
+            body: { error: { code: "not_found", message: MISSING } },
+          }
+        : HANG;
+    }
+    if (path.startsWith("/projects/nope/")) {
+      if (answers.reads === "hang") return HANG;
+      return answers.reads === "404"
+        ? {
+            status: 404,
+            body: { error: { code: "not_found", message: MISSING } },
+          }
+        : {
+            status: 500,
+            body: { error: { code: "internal", message: "boom" } },
+          };
+    }
+    if (path === "/me") return { status: 200, body: ME };
+    if (path === "/auth/mode") return { status: 200, body: { mode: "local" } };
+    if (path === "/projects") return { status: 200, body: [] };
+    if (path === "/me/prefs") return { status: 200, body: {} };
+    if (path === "/me/mutes")
+      return { status: 200, body: { issues: [], projects: [] } };
+    if (path === "/me/inbox")
+      return {
+        status: 200,
+        body: { items: [], truncated: false, unread_counts: {} },
+      };
+    return {
+      status: 404,
+      body: { error: { code: "not_found", message: path } },
+    };
+  };
+  return vi.fn(async (input: RequestInfo | URL) => {
+    const raw =
+      typeof input === "string" || input instanceof URL
+        ? String(input)
+        : input.url;
+    const path = new URL(raw, "http://localhost").pathname.replace(
+      /^\/api/,
+      "",
+    );
+    const reply = answer(path);
+    if (reply === HANG) return new Promise<Response>(() => {});
+    return new Response(JSON.stringify(reply.body), {
+      status: reply.status,
+      headers: { "content-type": "application/json" },
+    });
+  });
+}
+
+class NoopResizeObserver {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+
+function viewport(width: number) {
+  (
+    window as unknown as {
+      happyDOM: { setViewport: (viewport: { width: number }) => void };
+    }
+  ).happyDOM.setViewport({ width });
+}
+
+async function open(url: string, answers: Answers, width = 1800) {
+  vi.stubGlobal("ResizeObserver", NoopResizeObserver);
+  vi.stubGlobal("fetch", serve(answers));
+  viewport(width);
+  void router
+    .navigate({ href: url, replace: true, ignoreBlocker: true })
+    .catch(() => undefined);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  renderOnTheAppRouter(testQueryClient());
+}
+
+const column = () =>
+  document.querySelector<HTMLElement>("[data-pane-collection]");
+
+async function missingInThePane() {
+  await waitFor(() => {
+    const pane = column();
+    expect(pane).not.toBeNull();
+    within(pane as HTMLElement).getByText(
+      "This project does not exist, or you do not have access to it",
+    );
+  });
+  const pane = column() as HTMLElement;
+  const out = within(pane).getByRole("link", { name: "All projects" });
+  expect(out.getAttribute("href")).toBe("/projects");
+  expect(out.getAttribute("aria-current")).toBeNull();
+  expect(document.body.textContent).not.toContain("Something went wrong!");
+  expect(document.querySelector("header")).not.toBeNull();
+}
+
+afterEach(() => {
+  cleanup();
+  restoreAppRouterPage();
+  clearReturnMemory();
+  vi.unstubAllGlobals();
+  viewport(1024);
+});
+
+afterAll(teardownAppRouter);
+
+describe("a missing project's collection in the pane (T-985)", () => {
+  it.each([
+    "/projects/nope",
+    "/projects/nope/board",
+    "/projects/nope?deleted=1",
+  ])(
+    "%s answers with the project's not-found once the project does",
+    async (url) => {
+      await open(url, { project: "404", reads: "hang" });
+      await missingInThePane();
+    },
+  );
+
+  it.each(["/projects/nope", "/projects/nope/board"])(
+    "%s answers with it when a read under the project misses first",
+    async (url) => {
+      await open(url, { project: "hang", reads: "404" });
+      await missingInThePane();
+    },
+  );
+
+  it.each([
+    "/projects/nope/issues/1?from=list",
+    "/projects/nope/issues/1?from=board",
+  ])("%s keeps the card's own answer and the shell", async (url) => {
+    await open(url, { project: "404", reads: "404" });
+    await screen.findByText(
+      "#1 does not exist, or you do not have access to it",
+    );
+    await missingInThePane();
+  });
+
+  it("leaves a read that failed some other way to the router, as on a narrow window", async () => {
+    await open("/projects/nope", { project: "hang", reads: "500" });
+    await screen.findByText("Something went wrong!");
+    expect(document.body.textContent).not.toContain(
+      "This project does not exist",
+    );
+  });
+});

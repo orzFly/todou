@@ -85,9 +85,13 @@ export function ProjectRouteError({ error }: { error: Error }) {
     select: (matches) => matches.some((m) => m.staticData.fillsViewport),
   });
   if (statusOf(error) !== 404) throw error;
+  return <ProjectMissing className={cn(fills && "px-4 pt-6")} />;
+}
+
+export function ProjectMissing({ className }: { className?: string }) {
   return (
     <EmptyState
-      className={cn(fills && "px-4 pt-6")}
+      className={className}
       orientation="vertical"
       icon={FolderXIcon}
       title="This project does not exist, or you do not have access to it"

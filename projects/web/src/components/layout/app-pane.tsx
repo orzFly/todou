@@ -6,7 +6,8 @@ import {
   Skeleton,
 } from "@orz/ui/components/skeleton";
 import { belowHeader } from "@orz/ui/hooks/viewport-chrome";
-import { useRouter } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import { CatchBoundary, useRouter } from "@tanstack/react-router";
 import {
   type ReactNode,
   type RefObject,
@@ -16,6 +17,7 @@ import {
   useMemo,
   useRef,
 } from "react";
+import { projectQuery } from "@/api/queries.ts";
 import { VersionFooter } from "@/components/footer.tsx";
 import { HomeSidebar } from "@/components/home/home-sidebar.tsx";
 import { PlacesSheet } from "@/components/home/places-sheet.tsx";
@@ -23,12 +25,14 @@ import { InboxPanel } from "@/components/inbox/inbox-panel.tsx";
 import { InboxSkeleton, PageSkeleton } from "@/components/page-skeleton.tsx";
 import { reportSettled } from "@/lib/card-transition.ts";
 import { useInboxTab, useListSearch } from "@/lib/collection-view.ts";
+import { statusOf } from "@/lib/http-status.ts";
 import { type Collection, type Layout, useOpenCard } from "@/lib/layout.ts";
 import { COLUMN_W, CONTENT_MAX_W, SIDEBAR_W } from "@/lib/layout-width.ts";
 import type { PaneHost } from "@/lib/pane-host.ts";
 import { BORDER_OVERLAP, useHeaderHeight } from "@/lib/use-header-height.ts";
 import { BoardPage } from "@/pages/board.tsx";
 import { ProjectIssueListPage, TrashView } from "@/pages/issue-list.tsx";
+import { ProjectMissing } from "@/pages/project-layout.tsx";
 
 /**
  * The shell's pane (T-904, T-936): the sidebar and a collection, beside
@@ -141,15 +145,21 @@ function CollectionColumn({
   const lead = layout.sidebar ? undefined : <PlacesSheet />;
   const board = collection.kind === "board";
   const content = ready ? (
-    <Suspense fallback={<CollectionSkeleton collection={collection} />}>
-      {collection.kind === "inbox" ? (
+    collection.kind === "inbox" ? (
+      <Suspense fallback={<CollectionSkeleton collection={collection} />}>
         <InboxCollection pane={pane} lead={lead} />
-      ) : collection.kind === "list" ? (
-        <ListCollection slug={collection.slug} pane={pane} lead={lead} />
-      ) : (
-        <BoardPage slug={collection.slug} pane={pane} />
-      )}
-    </Suspense>
+      </Suspense>
+    ) : (
+      <ProjectCollection slug={collection.slug} board={board}>
+        <Suspense fallback={<CollectionSkeleton collection={collection} />}>
+          {collection.kind === "list" ? (
+            <ListCollection slug={collection.slug} pane={pane} lead={lead} />
+          ) : (
+            <BoardPage slug={collection.slug} pane={pane} />
+          )}
+        </Suspense>
+      </ProjectCollection>
+    )
   ) : (
     <CollectionSkeleton collection={collection} />
   );
@@ -270,6 +280,56 @@ function rowOpen(root: HTMLElement): HTMLElement | null {
     root
       .querySelector('a[aria-current="page"]')
       ?.closest<HTMLElement>("[data-return-id]") ?? null
+  );
+}
+
+// Lands the title where the settings page's lands: the list's column has
+// `pt-4` against `<main>`'s `pt-6`; the board's has no padding, like `<main>`
+// under a page that fills the viewport.
+const LIST_PADDING = "pt-2";
+const BOARD_PADDING = "px-4 pt-6";
+
+function missingFrom(className: string) {
+  return function Missing({ error }: { error: Error }) {
+    if (statusOf(error) !== 404) throw error;
+    return <ProjectMissing className={className} />;
+  };
+}
+
+// Module-level: `CatchBoundary` uses these as an element type, so a function
+// made during render would remount the page it draws on every re-render.
+const MissingFromList = missingFrom(LIST_PADDING);
+const MissingFromBoard = missingFrom(BOARD_PADDING);
+
+/**
+ * A missing project, answered in the pane (T-985): the pane sits outside the
+ * project route's error boundary, and that route answers in `<main>`, hidden
+ * while a collection is browsed. Both answers count, whichever lands first:
+ * the project's cold 404, which also stands in for the trash's own read
+ * failure, and a read's 404 thrown ahead of it, which only the boundary sees.
+ */
+function ProjectCollection({
+  slug,
+  board,
+  children,
+}: {
+  slug: string;
+  board: boolean;
+  children: ReactNode;
+}) {
+  // `ProjectLayout`'s own condition for throwing a 404, so the pane and the
+  // route call the project missing at the same moment.
+  const project = useQuery(projectQuery(slug));
+  if (project.data === undefined && statusOf(project.error) === 404) {
+    return <ProjectMissing className={board ? BOARD_PADDING : LIST_PADDING} />;
+  }
+  return (
+    <CatchBoundary
+      getResetKey={() => slug}
+      errorComponent={board ? MissingFromBoard : MissingFromList}
+    >
+      {children}
+    </CatchBoundary>
   );
 }
 
