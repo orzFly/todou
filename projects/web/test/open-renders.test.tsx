@@ -24,13 +24,14 @@ import { testQueryClient } from "./render.tsx";
 
 /**
  * What opening a card beside a collection draws again (T-982): only the row
- * of the card opened, not every row of the collection.
+ * of the card opened, not every row of the collection; and as a navigation
+ * resolves, not the shell around it.
  */
 
 // Each render of an `IssueRow` reads the list's ref placement exactly once,
 // and nothing else these collections draw reads it, so the count is the
 // rows drawn.
-const renders = vi.hoisted(() => ({ rows: 0 }));
+const renders = vi.hoisted(() => ({ rows: 0, shell: 0 }));
 vi.mock("../src/api/prefs.ts", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../src/api/prefs.ts")>();
   return {
@@ -41,6 +42,20 @@ vi.mock("../src/api/prefs.ts", async (importOriginal) => {
       if (surface === "list") renders.rows++;
       return actual.useRefPlacement(surface);
     }) as typeof actual.useRefPlacement,
+  };
+});
+
+// `AppShell` is the one caller of `useVisualViewportInsets` in `src`, once
+// per render, so the count is the shell's renders.
+vi.mock("@orz/ui/hooks/viewport-chrome", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@orz/ui/hooks/viewport-chrome")>();
+  return {
+    ...actual,
+    useVisualViewportInsets: () => {
+      renders.shell++;
+      return actual.useVisualViewportInsets();
+    },
   };
 });
 
@@ -126,5 +141,31 @@ describe("what opening a card beside a collection draws again (T-982)", () => {
       ).toBe("page"),
     );
     expect(renders.rows).toBe(1);
+  });
+});
+
+describe("what a navigation resolving draws again (T-982)", () => {
+  it("leaves the shell alone while the routes drawn stay the same", async () => {
+    const card = "/projects/alpha/issues/7";
+    const view = mountPane([`${card}?from=list`], 1800);
+    await screen.findByTestId("card");
+    await waitFor(() => expect(view.router.state.status).toBe("idle"));
+    await waitFor(() => expect(view.client.isFetching()).toBe(0));
+    renders.shell = 0;
+    // Set aside, so that only the entry being kept to the card on screen as
+    // the navigation resolves puts it back (T-962).
+    window.history.scrollRestoration = "manual";
+
+    // Only the hash changes: the same card, drawn by the same routes, while
+    // the router still goes through a navigation and resolves it.
+    await act(() =>
+      view.router.navigate({ href: `${card}?from=list#comment-1` }),
+    );
+    await waitFor(() => {
+      expect(view.router.state.resolvedLocation?.hash).toBe("comment-1");
+      expect(view.router.state.status).toBe("idle");
+    });
+    expect(renders.shell).toBe(0);
+    expect(window.history.scrollRestoration).toBe("auto");
   });
 });
