@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { questionsQuery } from "@/api/questions.ts";
+import { openingQuestions } from "@/lib/card-reads.ts";
 import { useReportSettled } from "@/lib/card-transition.ts";
 import {
   isQuestionLandingHash,
@@ -25,7 +26,11 @@ type Landing = {
   detail?: string;
 };
 
-/** One entry consumes one fresh snapshot, then hands scrolling to the timeline. */
+/**
+ * One entry consumes one fresh snapshot, then hands scrolling to the timeline.
+ * Opening the card from its collection, the snapshot is the one the opening
+ * read (T-971): that read is this entry's own.
+ */
 export function useQuestionLanding(slug: string, issueNumber: number) {
   const client = useQueryClient();
   const router = useRouter();
@@ -85,8 +90,13 @@ export function useQuestionLanding(slug: string, issueNumber: number) {
       active.current === intent &&
       router.state.location.pathname === intent.pathname &&
       isQuestionLandingHash(router.state.location.hash);
-    void client
-      .fetchQuery({ ...questionsQuery(slug, issueNumber), staleTime: 0 })
+    // Not read again while the opening waits: a second read is another round
+    // trip after the commit, which the transition cannot wait for, and the
+    // card would land after the switch instead of on it.
+    void (
+      openingQuestions(slug, issueNumber) ??
+      client.fetchQuery({ ...questionsQuery(slug, issueNumber), staleTime: 0 })
+    )
       .then(async (data) => {
         if (!isCurrent()) return;
         const id = selectQuestionLanding(data);

@@ -160,7 +160,7 @@ function layoutIn(
 /** Where the router is, as much of it as the layout reads. */
 export type Place = {
   routeId: string | undefined;
-  params: { slug?: string };
+  params: { slug?: string; number?: string };
   search: { from?: unknown };
 };
 

@@ -40,6 +40,7 @@ import type { BackControlKind } from "@/components/shared/return-link.tsx";
 import { AppShell } from "@/components/shell.tsx";
 import { TitleController } from "@/components/title-controller.tsx";
 import { activityDateSearchMiddleware } from "@/lib/activity-calendar-search.ts";
+import { openingOf, readOpeningCard } from "@/lib/card-reads.ts";
 import { expectSettle, holdCommits } from "@/lib/card-transition.ts";
 import { statusOf } from "@/lib/http-status.ts";
 import { parseInsightsSearch } from "@/lib/insights-search.ts";
@@ -863,7 +864,18 @@ function cardTransitions(): { types: TypesOf } | undefined {
         // another tier waits the same way.
         const card = cardMove(previous, next);
         if (card !== null) {
-          expectSettle(card === "open" ? "card" : "collection");
+          // The card's reads go out from here, the first place that knows the
+          // move opens a card: left to the card's render, they would leave
+          // only after the old screen is captured, too late to be in by the
+          // switch (T-971).
+          const opening =
+            card === "open" ? openingOf(next, toLocation.hash) : null;
+          expectSettle(
+            card === "open" ? "card" : "collection",
+            opening === null
+              ? undefined
+              : readOpeningCard(queryClient, opening),
+          );
           document.documentElement.style.setProperty(
             "--vt-collection-shift",
             `${collectionShift(width, tier)}px`,
@@ -884,7 +896,7 @@ function placeAt(location: ParsedLocation): Place {
   const [, params, found] = router.getMatchedRoutes(location.pathname);
   return {
     routeId: found?.id,
-    params: params as { slug?: string },
+    params: params as Place["params"],
     search: location.search as { from?: unknown },
   };
 }
