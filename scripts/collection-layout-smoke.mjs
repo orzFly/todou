@@ -91,6 +91,18 @@ frame, T-974; a phone's 390 is the window's):
                 collection. Pictures at 1800 from the inbox, the second card
                 open, after Back, and after Back with the first card's row
                 scrolled into sight, are kept beside the report.
+  card-place    At 1800, the card with the long timeline taken up by a wheel
+                to about 600px down its page, and left by a link to a user
+                page, beside alpha's list and alone, by another of alpha's
+                cards picked beside the list, and by a reload: back on it,
+                the first comment that stood 160px or lower stands within a
+                pixel of where it stood, 300ms, 1000ms and 2500ms after the
+                card is back. Read on 200px from there, left by Forward and
+                Back again, the comment first on screen then is put back.
+                Left at its end and given a comment meanwhile, it is back
+                at its end 2500ms after, the comment drawn; so too with the
+                user page reloaded before Back, which reads the card again
+                with the comment in its first read.
   resize        A card open beside the list, the window dragged through
                 1800, 1712, 1711, 1600, 1472, 1471, 1152, 1472, 1471, 900 and
                 back to 1800: the card and the list stay the same elements
@@ -250,6 +262,12 @@ one at index 0 rather than a history one entry long.
   fault-labels-after-pin        pinned-row: the rows' labels are settled
                                 only by their observer, after the row is
                                 kept in place.
+  fault-place-ignored           card-place: a card returned to does not
+                                read its place, and lands at its end.
+  fault-place-not-held          card-place: a card returned to puts its
+                                place back once and does not hold it.
+  fault-end-dropped             card-place: a place is read as never at
+                                its end.
 
 --keep       Retain the isolated stack under .tmp/ after cleanup.
 CHROMIUM overrides /usr/bin/chromium. Uses en-US / UTC for reproducibility.
@@ -2579,6 +2597,231 @@ function laterRow(scope, avoid) {
     return { href: link.getAttribute("href"), x, y };
   }
   return null;
+}
+
+/** Run in the page: the first comment standing 160px or lower on screen. */
+function commentLeft() {
+  for (const el of document.querySelectorAll('main [id^="comment-"]')) {
+    const top = el.getBoundingClientRect().top;
+    if (top >= 160) {
+      return { id: el.id, top: Math.round(top * 10) / 10, y: scrollY };
+    }
+  }
+  return null;
+}
+
+/** Run in the page: where comment `id` stands, and the window. */
+function commentAt(id) {
+  const el = document.getElementById(id);
+  return {
+    top: el ? Math.round(el.getBoundingClientRect().top * 10) / 10 : null,
+    y: scrollY,
+    end: document.documentElement.scrollHeight - innerHeight,
+  };
+}
+
+/** Where the window stands at 300ms, 1000ms and 2500ms after now. */
+async function afterReturn(page, id) {
+  const readings = {};
+  let waited = 0;
+  for (const ms of [300, 1000, 2500]) {
+    await sleep(ms - waited);
+    waited = ms;
+    readings[ms] = await evaluate(page, commentAt, id);
+  }
+  return readings;
+}
+
+/** Each reading of the comment left on screen within a pixel of its place. */
+function placeKept(key, left, readings) {
+  const failures = [];
+  for (const [ms, now] of Object.entries(readings)) {
+    if (now.top === null) failures.push(`${key}:${ms}ms:${left.id}-undrawn`);
+    else if (Math.abs(now.top - left.top) > TOLERANCE) {
+      failures.push(`${key}:${ms}ms:${left.id}-at-${now.top}-not-${left.top}`);
+    }
+  }
+  return failures;
+}
+
+/**
+ * Back to a card puts it where the reader left it (T-1005). The card lands at
+ * its end, and a wheel takes it up to about 600px down its page, where the
+ * place left is the first comment standing 160px or lower, as T-1005 was
+ * reported against.
+ */
+async function readUp(page) {
+  await sleep(2500);
+  const y = await evaluate(page, () => scrollY);
+  await wheel(page, 600 - y);
+  await sleep(500);
+  await scrollAtRest(page);
+  return evaluate(page, commentLeft);
+}
+
+/** Leave by a link to a user page in sight, as a reader's click does. */
+async function leaveForUser(page) {
+  const link = await until(
+    page,
+    "a link to a user page",
+    linkInView,
+    'main a[href^="/users/"]',
+  );
+  await click(page, link);
+  await until(page, "the user page", () =>
+    location.pathname.startsWith("/users/"),
+  );
+}
+
+/** Back to card A, and the card in <main>. */
+async function backTo(page, path, step = "back") {
+  await evaluate(page, (go) => history[go](), step);
+  await until(page, "the card again", (p) => location.pathname === p, path);
+  await cardReady(page, "the card again");
+}
+
+/**
+ * Back to a card, from a user page its link went to or from another card
+ * picked beside the list, and a reload, put the comment that was first on
+ * screen under the title back where it was, then and once the card has filled
+ * in above it (T-1005); a card left at its end comes back to its end, with
+ * what was said meanwhile.
+ */
+async function checkCardPlace(context, fixture, { rewrites = [] } = {}) {
+  const failures = [];
+  const measured = {};
+  const a = cardPath(fixture.deepCard);
+  const scope = "[data-pane-collection]";
+  const ownRow = `${scope} [data-return-id] a[href="${a}"]`;
+  const open = async (beside) => {
+    const page = await openPage(
+      context,
+      fixture,
+      1800,
+      beside ? "/projects/alpha" : a,
+      { rewrites },
+    );
+    if (beside) {
+      await collectionReady(page);
+      await clickSelector(page, ownRow);
+      await until(page, "A's card", (p) => location.pathname === p, a);
+    }
+    await cardReady(page, "A's card");
+    return page;
+  };
+  const coverage = (failure) => ({
+    failures: [failure],
+    coverage: true,
+    measured,
+  });
+
+  for (const [key, beside] of [
+    ["beside", true],
+    ["alone", false],
+  ]) {
+    const page = await open(beside);
+    try {
+      const left = await readUp(page);
+      if (left === null) return coverage(`${key}:no-comment-on-screen`);
+      await leaveForUser(page);
+      await sleep(1500);
+      await backTo(page, a);
+      const readings = await afterReturn(page, left.id);
+      measured[key] = { left, readings };
+      failures.push(...placeKept(key, left, readings));
+    } finally {
+      await page.close();
+    }
+  }
+
+  let read = null;
+  const page = await open(true);
+  try {
+    const left = await readUp(page);
+    if (left === null) return coverage("card-to-card:no-comment-on-screen");
+    const b = await evaluate(page, laterRow, scope, [
+      a,
+      cardPath(fixture.questionCard),
+    ]);
+    if (!b) return coverage("card-to-card:no-row");
+    await click(page, b);
+    read = b.href;
+    await until(page, "B's card", (p) => location.pathname === p, b.href);
+    await cardReady(page, "B's card");
+    await sleep(1500);
+    await backTo(page, a);
+    const readings = await afterReturn(page, left.id);
+    measured["card-to-card"] = { b: b.href, left, readings };
+    failures.push(...placeKept("card-to-card", left, readings));
+
+    // Read on from the place put back: the entry follows the reader again.
+    await wheel(page, 200);
+    await sleep(500);
+    await scrollAtRest(page);
+    const on = await evaluate(page, commentLeft);
+    if (on === null) return coverage("read-on:no-comment-on-screen");
+    await backTo(page, b.href, "forward");
+    await sleep(1500);
+    await backTo(page, a);
+    const again = await afterReturn(page, on.id);
+    measured["read-on"] = { left: on, readings: again };
+    failures.push(...placeKept("read-on", on, again));
+  } finally {
+    await page.close();
+    // Reading B took it out of the inbox; the agent's comment puts it back
+    // for the checks after this one, as `cardHistoryRound` does.
+    if (read !== null) await fixture.agentComment(read);
+  }
+
+  // Left at its end, with a comment arriving while the reader is away: read
+  // again once the card is back, and, with the user page reloaded before
+  // Back, in the card's first read. Only then is the end below what the
+  // place's unit puts on screen when it is first put back.
+  for (const [key, fresh] of [
+    ["end", false],
+    ["end-fresh", true],
+  ]) {
+    const end = await open(false);
+    try {
+      await sleep(2500);
+      const landed = await evaluate(end, commentAt, "");
+      await leaveForUser(end);
+      const added = await fixture.agentComment(a);
+      await sleep(1500);
+      if (fresh) await reload(end);
+      await backTo(end, a);
+      const ready = Date.now();
+      const drawn = await soon(
+        end,
+        10_000,
+        (id) => document.getElementById(id) !== null,
+        `comment-${added.id}`,
+      );
+      if (!drawn) return coverage(`${key}:new-comment-undrawn`);
+      await sleep(Math.max(0, 2500 - (Date.now() - ready)));
+      const back = await evaluate(end, commentAt, `comment-${added.id}`);
+      measured[key] = { landed, back };
+      if (Math.abs(back.end - back.y) > TOLERANCE) {
+        failures.push(`${key}:at-${back.y}-not-${back.end}`);
+      }
+    } finally {
+      await end.close();
+    }
+  }
+
+  const reloaded = await open(false);
+  try {
+    const left = await readUp(reloaded);
+    if (left === null) return coverage("reload:no-comment-on-screen");
+    await reload(reloaded);
+    await cardReady(reloaded, "A's card reloaded");
+    const readings = await afterReturn(reloaded, left.id);
+    measured.reload = { left, readings };
+    failures.push(...placeKept("reload", left, readings));
+  } finally {
+    await reloaded.close();
+  }
+  return { failures, measured };
 }
 
 /**
@@ -5024,6 +5267,7 @@ async function main() {
           checkCardHistory(context, fixture, { artifactDir: stack.dir }),
         ),
       );
+      record("card-place", await guard(() => checkCardPlace(context, fixture)));
       record("resize", await guard(() => checkResize(context, fixture)));
       record(
         "pinned-row",
@@ -5356,6 +5600,33 @@ async function main() {
             module: "app-pane.tsx",
             from: "placeAboveLines(root);",
             to: "void 0;",
+          }),
+          { fault: true },
+        );
+        record(
+          "fault-place-ignored",
+          await rewritten(checkCardPlace, {
+            module: "use-card-place.ts",
+            from: "const [arrived] = useState(placeHere);",
+            to: "const [arrived] = useState(null);",
+          }),
+          { fault: true },
+        );
+        record(
+          "fault-place-not-held",
+          await rewritten(checkCardPlace, {
+            module: "use-card-place.ts",
+            from: "latestOnPlace.current?.(place);",
+            to: "latestOnPlace.current?.(place); holding.current = false; return;",
+          }),
+          { fault: true },
+        );
+        record(
+          "fault-end-dropped",
+          await rewritten(checkCardPlace, {
+            module: "use-card-place.ts",
+            from: "return place?.card === card ? place : null;",
+            to: "return place?.card === card ? { ...place, end: false } : null;",
           }),
           { fault: true },
         );
