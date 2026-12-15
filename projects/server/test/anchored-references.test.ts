@@ -149,6 +149,23 @@ describe("references submitted already anchored (T-554)", () => {
     expect(await referenced(HERE, target.number)).toHaveLength(1);
   });
 
+  it("stores a typed reference right after ! as a link, and records it once", async () => {
+    const target = await createIssue(HERE, "bang target");
+    const source = await createIssue(
+      HERE,
+      "bang source",
+      `wow!#${target.number}`,
+    );
+    expect(source.body).toBe(
+      `wow\\!${anchored(HERE, target.number, `#${target.number}`)}`,
+    );
+    expect(await referenced(HERE, target.number)).toHaveLength(1);
+    expect((await editBody(HERE, source.number, source.body)).body).toBe(
+      source.body,
+    );
+    expect(await referenced(HERE, target.number)).toHaveLength(1);
+  });
+
   it("records a cross-project anchored link on the target's project", async () => {
     const target = await createIssue(THERE, "foreign target");
     const text = `see ${anchored(THERE, target.number, `${THERE}#${target.number}`)}`;

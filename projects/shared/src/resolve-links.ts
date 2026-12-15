@@ -302,12 +302,16 @@ export function linkFor(target: ResolvedTarget, asTyped: string): string {
 
 /**
  * A link replacing `text[start, end)`, adjusted so whatever stands before it
- * cannot escape its `[`.
+ * cannot escape its `[` or turn it into an image.
  *
- * An odd run of backslashes before the candidate ends in one that would. When
- * the candidate opens with punctuation (`\@alice`, `\#12`) that backslash was
- * escaping it, so it goes with the candidate; otherwise (`\T-12`) markdown
- * reads it as a literal backslash, and doubling it keeps it one.
+ * An odd run of backslashes before the candidate ends in one that would escape
+ * the `[`. When the candidate opens with punctuation (`\@alice`, `\#12`) that
+ * backslash was escaping it, so it goes with the candidate; otherwise (`\T-12`)
+ * markdown reads it as a literal backslash, and doubling it keeps it one.
+ *
+ * A `!` left touching the `[` makes the link an image (T-1010), so an
+ * unescaped one is rewritten as `\!`: what the author typed reads as a `!`
+ * followed by a link, and the stored text has to read the same.
  */
 export function linkEdit(
   text: string,
@@ -315,13 +319,23 @@ export function linkEdit(
   end: number,
   link: string,
 ): ResolveEdit {
-  let backslashes = 0;
-  while (text[start - backslashes - 1] === "\\") backslashes++;
-  if (backslashes % 2 === 0) return { start, end, text: link };
-  if (ASCII_PUNCTUATION.test(text[start] ?? "")) {
-    return { start: start - 1, end, text: link };
+  const backslashes = backslashesBefore(text, start);
+  const escapesCandidate =
+    backslashes % 2 === 1 && ASCII_PUNCTUATION.test(text[start] ?? "");
+  if (backslashes % 2 === 1 && !escapesCandidate) {
+    return { start, end, text: `\\${link}` };
   }
-  return { start, end, text: `\\${link}` };
+  const from = escapesCandidate ? start - 1 : start;
+  if (text[from - 1] === "!" && backslashesBefore(text, from - 1) % 2 === 0) {
+    return { start: from - 1, end, text: `\\!${link}` };
+  }
+  return { start: from, end, text: link };
+}
+
+function backslashesBefore(text: string, at: number): number {
+  let count = 0;
+  while (text[at - count - 1] === "\\") count++;
+  return count;
 }
 
 /**

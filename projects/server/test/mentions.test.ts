@@ -207,6 +207,18 @@ describe("mentions T-373", () => {
     expect(rows[0]?.userId).toBe(bob.user.id);
   });
 
+  it("stores a mention right after ! as a link, and still records it", async () => {
+    const n = await createIssue("bang mention card");
+    const saved = await comment(headers(), n, "wow!@m311-bob hi");
+    expect(saved.body).toBe(`wow\\![@m311-bob](/users/${bob.user.id}) hi`);
+    const rows = await rowsOf(n);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.userId).toBe(bob.user.id);
+    expect(rows[0]?.commentId).toBe(saved.id);
+    const escaped = await comment(headers(), n, "!\\@m311-bob");
+    expect(escaped.body).toBe(`\\![@m311-bob](/users/${bob.user.id})`);
+  });
+
   it("resolves a mention between escaped backticks", async () => {
     const n = await createIssue("escaped backtick card");
     const saved = await comment(headers(), n, "\\`@m311-bob\\`");

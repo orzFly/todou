@@ -187,6 +187,24 @@ describe("token rewrites", () => {
       expect(resolve(written)).toBe(stored);
     });
   }
+
+  const bang: Array<[string, string]> = [
+    ["wow!#12 x", "wow\\![#12](/projects/7/issues/12) x"],
+    ["!T-9 x", "\\![T-9](/projects/7/issues/9) x"],
+    ["!#comment-34 x", "\\![#comment-34](/projects/7/issues/1#comment-34) x"],
+    ["!alpha#3 x", "\\![alpha#3](/projects/12/issues/3) x"],
+    ["!\\#12 x", "\\![#12](/projects/7/issues/12) x"],
+    ["\\!#12 x", "\\![#12](/projects/7/issues/12) x"],
+    ["\\\\!#12 x", "\\\\\\![#12](/projects/7/issues/12) x"],
+    ["!\\T-9 x", "!\\\\[T-9](/projects/7/issues/9) x"],
+    ["!!#12 x", "!\\![#12](/projects/7/issues/12) x"],
+    ["#11!#12", "[#11](/projects/7/issues/11)\\![#12](/projects/7/issues/12)"],
+  ];
+  for (const [written, stored] of bang) {
+    it(`keeps a ! before ${written} from making the link an image`, () => {
+      expect(resolve(written)).toBe(stored);
+    });
+  }
 });
 
 describe("href normalisation", () => {
@@ -278,6 +296,16 @@ describe("href normalisation", () => {
     );
   });
 
+  it("keeps a ! before an angle-bracket autolink from making it an image", () => {
+    expect(
+      resolve("!<https://todou.example/projects/alpha/issues/3>", {
+        origin: ORIGIN,
+      }),
+    ).toBe(
+      "\\![https://todou.example/projects/alpha/issues/3](/projects/12/issues/3)",
+    );
+  });
+
   it("leaves a sentence's full stop out of the URL", () => {
     expect(
       resolve("go to https://todou.example/projects/alpha/issues/3.", {
@@ -334,6 +362,7 @@ describe("idempotence", () => {
     "`#12` in code, #12 outside, ```\nfenced #12\n```",
     "\\`#12\\` and `#13`",
     "\\#12 and \\T-9",
+    "wow!#12 and !\\#4 and \\\\!T-9",
   ];
   for (const source of sources) {
     it(`settles after one pass: ${source.slice(0, 32)}`, () => {
@@ -537,6 +566,21 @@ describe("linkEdit", () => {
       expect(
         linkEdit(text, backslashes, backslashes + token.length, link),
       ).toEqual(edit);
+    });
+  }
+
+  const bang: Array<[string, number, ResolveEdit]> = [
+    ["!#12 x", 1, { start: 0, end: 4, text: `\\!${link}` }],
+    ["!T-9 x", 1, { start: 0, end: 4, text: `\\!${link}` }],
+    ["!\\#12 x", 2, { start: 0, end: 5, text: `\\!${link}` }],
+    ["\\!#12 x", 2, { start: 2, end: 5, text: link }],
+    ["\\\\!#12 x", 3, { start: 2, end: 6, text: `\\!${link}` }],
+    ["!\\T-9 x", 2, { start: 2, end: 5, text: `\\${link}` }],
+    ["!\\\\#12 x", 3, { start: 3, end: 6, text: link }],
+  ];
+  for (const [text, start, edit] of bang) {
+    it(`keeps the ! in ${text} from making the link an image`, () => {
+      expect(linkEdit(text, start, start + 3, link)).toEqual(edit);
     });
   }
 });

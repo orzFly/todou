@@ -260,6 +260,40 @@ describe("stored id-anchored references", () => {
       " by User",
     );
   });
+
+  it("draws a reference stored after an escaped ! the way the preview draws the typed one", async () => {
+    const queries = seed(client());
+    queries.setQueryData(issueRefQuery("a", 12).queryKey, refItem(12, "A's"));
+
+    const drawn = async (ui: ReactElement) => {
+      const view = renderWithProviders(ui, queries);
+      const link = await anchor(view, 12);
+      const result = {
+        href: link.getAttribute("href"),
+        images: view.container.querySelectorAll("img").length,
+        text: view.container.textContent,
+      };
+      view.unmount();
+      return result;
+    };
+
+    const typed = await drawn(
+      <MarkdownView slug="a" preview>
+        {"wow!#12 x"}
+      </MarkdownView>,
+    );
+    const stored = await drawn(
+      <MarkdownView slug="a">
+        {"wow\\![#12](/projects/1/issues/12) x"}
+      </MarkdownView>,
+    );
+
+    expect(typed.href).toBe("/projects/a/issues/12");
+    expect(stored.href).toBe("/projects/a/issues/12");
+    expect(typed.images).toBe(0);
+    expect(stored.images).toBe(0);
+    expect(stored.text).toBe(typed.text);
+  });
 });
 
 describe("unconfirmed stored references", () => {
