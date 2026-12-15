@@ -86,8 +86,15 @@ frame, T-974; a phone's 390 is the window's):
                 1472, is scrolled where it was. The card is 1056px at 1712
                 and 1472, 1295px at 1711, and alone at 1471 and 1152, its
                 <main> 1152px. No transition plays.
-  pinned-row    At 1800 and 1600 the row a card opens from, and the row of
-                the card closing, stand within a pixel of where they were.
+  pinned-row    At 1800 and 1600, from a row of the inbox whose card leaves
+                the inbox once read, with a row after it in its project and
+                a title above it that wraps beside a card: the card opened
+                from it, the row stands within a pixel of where it was. Closed, the row is gone and the row
+                after it stands within a pixel of where the row stood. Each
+                width closes a card by the Inbox, the left column's at 1800
+                and the header's at 1600, and another by its ✕. Pictures at
+                1800 with the card open and closed by the Inbox are kept
+                beside the report.
   motion        At 1880 and 1600, opening a card from the list slides the
                 list from where its content stood centred to the column
                 beside the sidebar, by the distance the router wrote, and
@@ -217,6 +224,10 @@ one at index 0 rather than a history one entry long.
   fault-questions-read-again    one-switch: the question landing reads the
                                 questions again rather than taking the
                                 opening's.
+  fault-row-kept-on-close       pinned-row: the inbox keeps the open card's
+                                row once no card is open.
+  fault-pin-no-fallback         pinned-row: a card closing keeps no row in
+                                place once its own row is gone.
 
 --keep       Retain the isolated stack under .tmp/ after cleanup.
 CHROMIUM overrides /usr/bin/chromium. Uses en-US / UTC for reproducibility.
@@ -416,6 +427,14 @@ async function seed(stack) {
     },
     timeline: (slug, number) =>
       call("GET", `/projects/${slug}/issues/${number}/timeline?limit=100`),
+    /** The agent comments on the card at `path`, putting it in the inbox. */
+    agentComment: (path) =>
+      call(
+        "POST",
+        `${path}/comments`,
+        { body: "An update from the agent." },
+        { token },
+      ),
   };
 }
 
@@ -2420,51 +2439,237 @@ async function checkCrossProject(context, fixture, { artifactDir } = {}) {
   return { failures, seen };
 }
 
-async function checkPinnedRow(context, fixture) {
+/**
+ * The row a card opens from in the inbox, and the row of the card closing
+ * (T-936, T-994). The row is one whose card leaves the inbox once read, so
+ * it is the row the inbox keeps while the card is open, and closing the card
+ * lets it go; the row after it in its project takes its place. Opening keeps
+ * the row where it was, and closing keeps the row after it where the row
+ * was.
+ *
+ * Each width closes a card twice, once by each way home. The Inbox is a new
+ * entry, where only the pane's pin keeps the place: at 1800 the left
+ * column's, at 1600, where the card has taken the column's room, the
+ * header's. The ✕ steps back, and on Back the inbox also puts itself where
+ * its entry left it (T-407). Pictures at 1800, the card open and closed by
+ * the Inbox, are kept beside the report.
+ */
+async function checkPinnedRow(
+  context,
+  fixture,
+  { rewrites = [], artifactDir } = {},
+) {
   const failures = [];
   const measured = {};
-  for (const width of [1800, 1600]) {
-    const page = await openPage(context, fixture, width, "/");
-    try {
-      await collectionReady(page);
-      const row = await evaluate(page, visibleRow, "[data-pane-collection]", 5);
-      if (!row) return { failures: [`${width}:no-row`], coverage: true };
-      await click(page, row);
-      await cardReady(page);
-      await sleep(500);
-      const topOf = (id) =>
-        document
-          .querySelector(`[data-pane-collection] [data-return-id="${id}"]`)
-          ?.getBoundingClientRect().top ?? null;
-      const opened = await evaluate(page, topOf, row.id);
-      const width416 = await evaluate(
-        page,
-        () =>
-          document
-            .querySelector("[data-pane-collection]")
-            .getBoundingClientRect().width,
-      );
-      if (Math.abs(width416 - COLUMN) > TOLERANCE) {
-        return { failures: [`${width}:column-not-narrowed`], coverage: true };
-      }
-      if (opened === null || Math.abs(opened - row.top) > TOLERANCE) {
-        failures.push(
-          `${width}:open-moved-${Math.round(row.top)}-to-${opened}`,
-        );
-      }
-      await clickSelector(page, CLOSE);
-      await until(page, "home again", () => location.pathname === "/");
-      await sleep(500);
-      const closed = await evaluate(page, topOf, row.id);
-      if (closed === null || Math.abs(closed - opened) > TOLERANCE) {
-        failures.push(`${width}:close-moved-${opened}-to-${closed}`);
-      }
-      measured[width] = { before: row.top, opened, closed };
-    } finally {
-      await page.close();
+  const rounds = [
+    [1800, "inbox", '[data-pane] nav[aria-label="Home"] a[href="/"]'],
+    [1800, "close", CLOSE],
+    [1600, "inbox", 'header a[href="/"][aria-label^="Inbox"]'],
+    [1600, "close", CLOSE],
+  ];
+  for (const [width, way, home] of rounds) {
+    const name = `${width}:${way}`;
+    const shots = artifactDir && width === 1800 && way === "inbox";
+    const round = await pinnedRound(context, fixture, width, home, {
+      rewrites,
+      artifactDir: shots ? artifactDir : undefined,
+    });
+    if (round.coverage) {
+      return {
+        failures: [`${name}:${round.coverage}`],
+        coverage: true,
+        measured,
+      };
     }
+    failures.push(...round.failures.map((failure) => `${name}:${failure}`));
+    measured[name] = round.measured;
   }
   return { failures, measured };
+}
+
+/**
+ * One card opened from the inbox at `width` and closed by `home`: what moved,
+ * or `coverage` naming what the round could not reach.
+ */
+async function pinnedRound(
+  context,
+  fixture,
+  width,
+  home,
+  { rewrites, artifactDir },
+) {
+  // Read, these two are still in the inbox: a question, and a spec to review.
+  const stays = [fixture.questionCard, fixture.specCard].map(
+    ({ slug, number }) => `/projects/${slug}/issues/${number}`,
+  );
+  const scrolled = () =>
+    document.querySelector("[data-pane-collection]").scrollTop;
+  const topOf = (id) =>
+    document
+      .querySelector(`[data-pane-collection] [data-return-id="${id}"]`)
+      ?.getBoundingClientRect().top ?? null;
+  const failures = [];
+  let read = null;
+  const page = await openPage(context, fixture, width, "/", { rewrites });
+  try {
+    await collectionReady(page);
+    const id = await evaluate(
+      page,
+      followedRow,
+      "[data-pane-collection]",
+      5,
+      stays,
+      TITLES[2],
+    );
+    if (!id) return { coverage: "no-row" };
+    await sleep(300);
+    const row = await until(page, "the row's link at its point", rowPoint, id);
+    const scrollBefore = await evaluate(page, scrolled);
+    await click(page, row);
+    read = row.href;
+    await cardReady(page);
+    await sleep(500);
+    const opened = await evaluate(page, topOf, row.id);
+    const column = await evaluate(
+      page,
+      () =>
+        document.querySelector("[data-pane-collection]").getBoundingClientRect()
+          .width,
+    );
+    if (Math.abs(column - COLUMN) > TOLERANCE) {
+      return { coverage: "column-not-narrowed" };
+    }
+    // Under 10px, the row after it lands where the row was whether or not
+    // anything keeps it there.
+    const scroll = (await evaluate(page, scrolled)) - scrollBefore;
+    if (scroll < 10) return { coverage: `scrolled-only-${scroll}` };
+    if (opened === null || Math.abs(opened - row.top) > TOLERANCE) {
+      failures.push(`open-moved-${Math.round(row.top)}-to-${opened}`);
+    }
+    // Drawn read: the inbox no longer has it, and it is the row kept.
+    await until(
+      page,
+      "the open card's row drawn read",
+      (id) => {
+        const kept = document.querySelector(
+          `[data-pane-collection] [data-return-id="${id}"]`,
+        );
+        return (
+          kept !== null &&
+          kept.querySelector('button[aria-label$="mark as read"]') === null
+        );
+      },
+      row.id,
+    );
+    const next = await evaluate(
+      page,
+      (id) =>
+        document.querySelector(
+          `[data-pane-collection] [data-return-id="${id}"] + [data-return-id]`,
+        )?.dataset.returnId ?? null,
+      row.id,
+    );
+    if (next === null) return { coverage: "no-row-after" };
+    const openShot = await keepShot(
+      page,
+      artifactDir,
+      `pinned-row-${width}-open`,
+    );
+    await clickSelector(page, home);
+    await until(page, "home again", () => location.pathname === "/");
+    await transitionsOver(page);
+    await sleep(500);
+    if ((await evaluate(page, topOf, row.id)) !== null) {
+      failures.push("closed-row-kept");
+    }
+    const closed = await evaluate(page, topOf, next);
+    if (closed === null || Math.abs(closed - opened) > TOLERANCE) {
+      failures.push(`close-moved-${opened}-to-${closed}`);
+    }
+    const closedShot = await keepShot(
+      page,
+      artifactDir,
+      `pinned-row-${width}-closed`,
+    );
+    return {
+      failures,
+      measured: {
+        before: row.top,
+        opened,
+        scroll,
+        next,
+        closed,
+        ...(openShot && { shots: [openShot, closedShot] }),
+      },
+    };
+  } finally {
+    await page.close();
+    // Reading the card took it out of the inbox, and a whole --self-test
+    // reads nearly every card the seed gives it: four rounds a run, three
+    // runs with the faults, would leave the checks after them without
+    // rows. The agent's comment puts it back, at the top of its project.
+    if (read !== null) await fixture.agentComment(read);
+  }
+}
+
+/**
+ * The first row, from the `skip`th on, whose card is none of `stays`'s
+ * addresses, which has a row after it in its own group, and which has a row
+ * titled `wrap` somewhere above it, scrolled to the middle of the column.
+ * That title is one line across the browsed collection and two in the
+ * column beside a card, so opening the row's card scrolls the column. Read
+ * from the whole column rather than what is on screen: the checks before
+ * this one have read many of the inbox's cards, and what is left at its top
+ * may have neither (T-994).
+ */
+function followedRow(scope, skip, stays, wrap) {
+  const column = document.querySelector(scope);
+  let wraps = false;
+  for (const [index, row] of [
+    ...column.querySelectorAll("[data-return-id]"),
+  ].entries()) {
+    const link = [...row.querySelectorAll("a")].find((a) =>
+      /\/issues\/\d+$/.test(a.getAttribute("href") ?? ""),
+    );
+    if (!link) continue;
+    const found =
+      index >= skip &&
+      wraps &&
+      !stays.includes(link.getAttribute("href")) &&
+      row.nextElementSibling?.matches("[data-return-id]");
+    if (link.textContent.includes(wrap)) wraps = true;
+    if (!found) continue;
+    const box = column.getBoundingClientRect();
+    column.scrollTop +=
+      row.getBoundingClientRect().top - (box.top + box.height / 2);
+    return row.dataset.returnId;
+  }
+  return null;
+}
+
+/**
+ * Where a row of the collection stands, where to click it, and its card;
+ * null until that point is the row's own link.
+ */
+function rowPoint(id) {
+  const row = document.querySelector(
+    `[data-pane-collection] [data-return-id="${id}"]`,
+  );
+  const link = [...(row?.querySelectorAll("a") ?? [])].find((a) =>
+    /\/issues\/\d+$/.test(a.getAttribute("href") ?? ""),
+  );
+  if (!link) return null;
+  const r = link.getBoundingClientRect();
+  const x = r.left + Math.min(r.width / 2, 40);
+  const y = r.top + r.height / 2;
+  if (document.elementFromPoint(x, y)?.closest("a") !== link) return null;
+  return {
+    id,
+    href: link.getAttribute("href"),
+    top: row.getBoundingClientRect().top,
+    x,
+    y,
+  };
 }
 
 /** `collectionShift` in `lib/layout.ts`: how far the collection slides. */
@@ -4409,7 +4614,12 @@ async function main() {
         ),
       );
       record("resize", await guard(() => checkResize(context, fixture)));
-      record("pinned-row", await guard(() => checkPinnedRow(context, fixture)));
+      record(
+        "pinned-row",
+        await guard(() =>
+          checkPinnedRow(context, fixture, { artifactDir: stack.dir }),
+        ),
+      );
       record(
         "motion",
         await guard(() =>
@@ -4682,6 +4892,26 @@ async function main() {
             module: "use-question-landing.ts",
             from: "openingQuestions(slug, issueNumber) ??",
             to: "",
+          }),
+          { fault: true },
+        );
+        record(
+          "fault-row-kept-on-close",
+          await rewritten(checkPinnedRow, {
+            module: "inbox-panel.tsx",
+            // The old condition: with no card open, the row stays. Only
+            // taking `current === null` out would call `isCard` on null.
+            from: "current === null || !isCard(next.item, current)",
+            to: "(current !== null && !isCard(next.item, current))",
+          }),
+          { fault: true },
+        );
+        record(
+          "fault-pin-no-fallback",
+          await rewritten(checkPinnedRow, {
+            module: "app-pane.tsx",
+            from: "const after = pinned.after === null ? null : find(pinned.after);",
+            to: "return null;",
           }),
           { fault: true },
         );

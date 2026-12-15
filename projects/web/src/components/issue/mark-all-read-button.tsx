@@ -33,6 +33,7 @@ export function MarkAllReadButton({
   scopeName,
   compact = false,
   className,
+  onMark,
 }: {
   /** Omitted = every project I can read (the inbox's own scope). */
   slug?: string;
@@ -41,6 +42,8 @@ export function MarkAllReadButton({
   /** Icon only — for tight spots like the inbox group headers. */
   compact?: boolean;
   className?: string;
+  /** Called on the click, before the sweep is sent. */
+  onMark?: () => void;
 }) {
   const { label, pending, markAllRead } = useMarkAllRead(slug, scopeName);
 
@@ -52,7 +55,10 @@ export function MarkAllReadButton({
       disabled={pending}
       title={label}
       aria-label={label}
-      onClick={markAllRead}
+      onClick={() => {
+        onMark?.();
+        markAllRead();
+      }}
     >
       <CheckCheckIcon />
       {!compact && <span>Mark all read</span>}

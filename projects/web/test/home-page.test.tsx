@@ -1040,6 +1040,172 @@ describe("the open card's kept row goes on updating with the inbox (T-930)", () 
   });
 });
 
+describe("the open card's kept row leaves with its card (T-994)", () => {
+  const rows = [
+    inboxItem("alpha", 1),
+    inboxItem("alpha", 2),
+    inboxItem("alpha", 3),
+  ];
+  const beta = inboxItem("beta", 1);
+  const WITH_BETA = {
+    inbox: page({ alpha: 3, beta: 1 }, [...rows, beta]),
+    read: page({ alpha: 2, beta: 1 }, [
+      rows[0],
+      rows[2],
+      beta,
+    ] as InboxPage["items"]),
+  };
+
+  /**
+   * The inbox as the server now has it, in the cache and on a refetch alike.
+   * Query observers hear of a write a macrotask later, so the act waits one.
+   */
+  const serve = (
+    { client, getInbox }: ReturnType<typeof renderHome>,
+    next: InboxPage,
+  ) =>
+    act(async () => {
+      getInbox.mockResolvedValue(next);
+      client.setQueryData(["inbox"], next);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+  /** Alpha 2 opened from home, once reading it has taken its row out. */
+  async function opened(
+    width: number,
+    {
+      inbox = page({ alpha: 3 }, rows),
+      read = page({ alpha: 2 }, [rows[0], rows[2]] as InboxPage["items"]),
+    } = {},
+  ) {
+    const home = renderHome({
+      width,
+      projects: [project("alpha"), project("beta")],
+      inbox,
+    });
+    await openRow(home.router, "alpha 2");
+    await serve(home, read);
+    return home;
+  }
+
+  it.each([
+    ["by the left column's Inbox", 1800, "sidebar"],
+    ["by Back", 1800, "back"],
+    ["by Back from a card alone", 1440, "back"],
+  ] as const)(
+    "lets the row go once the card is closed %s",
+    async (_what, width, how) => {
+      const { router } = await opened(width);
+      expect(rowTitles()).toEqual(["alpha 1", "alpha 2", "alpha 3"]);
+      if (how === "sidebar") {
+        fireEvent.click(
+          within(homeNav()).getByRole("link", { name: /^Inbox/ }),
+        );
+      } else {
+        act(() => router.history.back());
+      }
+      await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+      await waitFor(() => expect(rowTitles()).toEqual(["alpha 1", "alpha 3"]));
+    },
+  );
+
+  const cardPath = /^\/projects\/alpha\/issues\/2$/;
+
+  /** The sweep answered, and the inbox the refetch after it reads. */
+  function sweep(home: ReturnType<typeof renderHome>, after: InboxPage) {
+    home.getInbox.mockResolvedValue(after);
+    return vi.spyOn(api, "markAllRead").mockResolvedValue({ undo: "u" });
+  }
+
+  it("lets the row go with its project's Mark read", async () => {
+    const home = await opened(1800, WITH_BETA);
+    expect(rowTitles()).toEqual(["alpha 1", "alpha 2", "alpha 3", "beta 1"]);
+    const mark = sweep(home, page({ beta: 1 }, [beta]));
+    fireEvent.click(screen.getByRole("button", { name: "Mark alpha as read" }));
+    // Not ahead of its neighbours: they go with the sweep's own write, which
+    // comes after the click.
+    expect(rowTitles()).toEqual(["alpha 1", "alpha 2", "alpha 3", "beta 1"]);
+    await waitFor(() =>
+      expect(mark).toHaveBeenCalledWith({ projects: ["alpha"] }),
+    );
+    await waitFor(() => expect(rowTitles()).toEqual(["beta 1"]));
+    expect(home.router.state.location.pathname).toMatch(cardPath);
+  });
+
+  it("lets the row go with its project's Mark read when it is all the project has left", async () => {
+    // The sweep then clears nothing the list still has, and its write leaves
+    // the inbox's data as it was.
+    const home = await opened(1800, {
+      inbox: page({ alpha: 1, beta: 1 }, [rows[1], beta] as InboxPage["items"]),
+      read: page({ beta: 1 }, [beta]),
+    });
+    expect(rowTitles()).toEqual(["alpha 2", "beta 1"]);
+    const mark = sweep(home, page({ beta: 1 }, [beta]));
+    fireEvent.click(screen.getByRole("button", { name: "Mark alpha as read" }));
+    await waitFor(() =>
+      expect(mark).toHaveBeenCalledWith({ projects: ["alpha"] }),
+    );
+    await waitFor(() => expect(rowTitles()).toEqual(["beta 1"]));
+    expect(home.router.state.location.pathname).toMatch(cardPath);
+  });
+
+  it("keeps the row through another project's Mark read", async () => {
+    const home = await opened(1800, WITH_BETA);
+    const mark = sweep(
+      home,
+      page({ alpha: 2 }, [rows[0], rows[2]] as InboxPage["items"]),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Mark beta as read" }));
+    await waitFor(() =>
+      expect(mark).toHaveBeenCalledWith({ projects: ["beta"] }),
+    );
+    await waitFor(() =>
+      expect(rowTitles()).toEqual(["alpha 1", "alpha 2", "alpha 3"]),
+    );
+    expect(
+      screen
+        .getByRole("link", { name: "alpha 2" })
+        .getAttribute("aria-current"),
+    ).toBe("page");
+  });
+
+  it("lets the row go with the inbox's Mark all read", async () => {
+    const home = await opened(1800, WITH_BETA);
+    const mark = sweep(home, page({}, []));
+    fireEvent.click(
+      within(inboxBar()).getByRole("button", {
+        name: "Mark the inbox as read",
+      }),
+    );
+    await waitFor(() => expect(mark).toHaveBeenCalledWith({}));
+    await screen.findByText(/Inbox all dug out/);
+    expect(rowTitles()).toEqual([]);
+    expect(home.router.state.location.pathname).toMatch(cardPath);
+  });
+
+  it("leaves a row the inbox still has to the inbox", async () => {
+    const asked = inboxItem("alpha", 2, { open_questions: 1 });
+    const read = { ...asked, unread: false, unread_comments: 0 };
+    const home = await opened(1800, {
+      inbox: page({ alpha: 3, beta: 1 }, [rows[0], asked, rows[2], beta]),
+      read: page({ alpha: 3, beta: 1 }, [rows[0], read, rows[2], beta]),
+    });
+    const mark = sweep(home, page({ alpha: 1, beta: 1 }, [read, beta]));
+    fireEvent.click(screen.getByRole("button", { name: "Mark alpha as read" }));
+    await waitFor(() =>
+      expect(mark).toHaveBeenCalledWith({ projects: ["alpha"] }),
+    );
+    await waitFor(() => expect(rowTitles()).toEqual(["alpha 2", "beta 1"]));
+    const link = screen.getByRole("link", { name: "alpha 2" });
+    expect(link.getAttribute("aria-current")).toBe("page");
+    expect(
+      within(link.closest("li") as HTMLElement).getByRole("link", {
+        name: /unanswered question/,
+      }),
+    ).toBeTruthy();
+  });
+});
+
 function deferred<T>() {
   let resolve!: (value: T) => void;
   let reject!: (error: Error) => void;

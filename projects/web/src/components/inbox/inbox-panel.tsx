@@ -216,16 +216,25 @@ type Held = {
   /** The row above it when it was last in the list; `null` at the top. */
   after: InboxItem | null;
   tab: InboxTab;
+  /**
+   * A Mark read covering the row was clicked while the inbox held the write
+   * made at this time. The sweep clears the rest of the list in a write of
+   * its own, which reaches the list some frames after the click, and the
+   * row goes in that same render rather than ahead of its neighbours.
+   */
+  sweptAt?: number;
 };
 
 /**
  * Keep the open card's row once reading it has taken it out of the inbox
  * (T-904): the row goes when the server says it should, which is while the
  * reader is looking at it, and every row under it would move up beneath
- * their pointer. It stays, read, until another card is opened or the tab
- * changes; going home leaves it, opening nothing in its place. A row that
- * still has a reason to be here (a question, a spec) is in the list anyway
- * and is drawn as the list has it.
+ * their pointer. It stays, read, only while its card is open (T-994):
+ * closing the card, opening another, changing the tab, or a Mark read that
+ * covers it lets it go. The server no longer has it, so once kept past its
+ * card nothing the reader does to the inbox could clear it. A row that still
+ * has a reason to be here (a question, a spec) is in the list anyway and is
+ * drawn as the list has it.
  *
  * Only the row is kept (T-930). It stands where the inbox would put it if it
  * still had it, so the projects and rows around it go on moving as the inbox
@@ -235,12 +244,25 @@ function useHeldRow(
   items: InboxItem[] | undefined,
   current: OpenCard | null,
   tab: InboxTab,
-): InboxItem[] | undefined {
+  /**
+   * When the inbox was last written. A getter, read only around a sweep:
+   * once read, every write redraws the page, a refetch that changes nothing
+   * included, which T-692 keeps from redrawing it.
+   */
+  updatedAt: () => number,
+): {
+  rows: InboxItem[] | undefined;
+  /** Let the row go with the sweep's write, or only if it is the named project's. */
+  release: (slug?: string) => void;
+} {
   const [held, setHeld] = useState<Held | null>(null);
   let next = held;
   if (
     next !== null &&
-    (next.tab !== tab || (current !== null && !isCard(next.item, current)))
+    (next.tab !== tab ||
+      current === null ||
+      !isCard(next.item, current) ||
+      (next.sweptAt !== undefined && next.sweptAt !== updatedAt()))
   ) {
     next = null;
   }
@@ -276,12 +298,24 @@ function useHeldRow(
     [kept, card, project],
   );
   const after = next?.after ?? null;
-  return useMemo(() => {
+  const rows = useMemo(() => {
     if (items === undefined || read === null) return items;
     if (items.some((item) => isCard(item, cardOf(read)))) return items;
     const at = heldIndex(items, read.last_activity_at, after);
     return [...items.slice(0, at), read, ...items.slice(at)];
   }, [items, read, after]);
+  const release = useCallback(
+    (slug?: string) => {
+      const sweptAt = updatedAt();
+      setHeld((was) =>
+        was === null || (slug !== undefined && was.item.project.slug !== slug)
+          ? was
+          : { ...was, sweptAt },
+      );
+    },
+    [updatedAt],
+  );
+  return { rows, release };
 }
 
 /**
@@ -320,7 +354,12 @@ export function InboxPanel({
     () => data?.items.filter((item) => matchesTab(item, tab)),
     [data, tab],
   );
-  const shown = useHeldRow(filtered, current, tab);
+  const { rows: shown, release } = useHeldRow(
+    filtered,
+    current,
+    tab,
+    () => inbox.dataUpdatedAt,
+  );
   const { replace, notice } = useReadFailure(
     [inbox.isError ? inbox.error : null],
     hasContent,
@@ -405,7 +444,10 @@ export function InboxPanel({
         labelCollapse="never"
         aria-label={markAll.label}
         disabled={markAll.pending}
-        onClick={markAll.markAllRead}
+        onClick={() => {
+          release();
+          markAll.markAllRead();
+        }}
       >
         <CheckCheckIcon />
         <ToolbarLabel>Mark all read</ToolbarLabel>
@@ -475,6 +517,7 @@ export function InboxPanel({
                 group={group}
                 refs={refs}
                 current={current}
+                onMarkRead={release}
               />
             ))}
           </div>
@@ -495,10 +538,12 @@ function InboxGroupSection({
   group,
   refs,
   current,
+  onMarkRead,
 }: {
   group: InboxGroup;
   refs: Map<string, ProjectRefOption>;
   current: OpenCard | null;
+  onMarkRead: (slug: string) => void;
 }) {
   const slug = group.project.slug;
   const refWidth = useRefColumnWidth(
@@ -581,6 +626,7 @@ function InboxGroupSection({
           scopeName={group.project.name}
           compact
           className="-my-1"
+          onMark={() => onMarkRead(slug)}
         />
       </GroupHeader>
       <ul style={refWidthStyle(refWidth)}>
