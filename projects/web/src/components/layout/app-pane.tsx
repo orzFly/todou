@@ -208,13 +208,17 @@ function CollectionColumn({
  * Measured as the router sets off, before anything has moved; put back in
  * the commit that changes the width, which runs inside the view transition's
  * update, so its new picture already has the row where it was.
+ *
+ * The inbox lets the closing card's row go in that same commit (T-994). The
+ * row after it then takes its place, and is kept at its height, so the rows
+ * under it close up and those above it stay where the reader left them.
  */
 function usePinnedRow(
   scroller: RefObject<HTMLElement | null>,
   beside: boolean,
 ) {
   const router = useRouter();
-  const pinned = useRef<{ id: string; top: number } | null>(null);
+  const pinned = useRef<Pinned | null>(null);
   const wasBeside = useRef(beside);
   useEffect(
     () =>
@@ -225,7 +229,24 @@ function usePinnedRow(
         const row = rowOpening(root, toLocation.pathname) ?? rowOpen(root);
         const id = row?.dataset.returnId;
         if (row === null || id === undefined) return;
-        pinned.current = { id, top: row.getBoundingClientRect().top };
+        const rows = [
+          ...root.querySelectorAll<HTMLElement>("[data-return-id]"),
+        ];
+        const at = rows.indexOf(row);
+        const after = at === -1 ? undefined : rows[at + 1];
+        const before = at > 0 ? rows[at - 1] : undefined;
+        pinned.current = {
+          id,
+          top: row.getBoundingClientRect().top,
+          after: after?.dataset.returnId ?? null,
+          before:
+            before?.dataset.returnId === undefined
+              ? null
+              : {
+                  id: before.dataset.returnId,
+                  top: before.getBoundingClientRect().top,
+                },
+        };
       }),
     [router, scroller],
   );
@@ -254,18 +275,44 @@ function useReportUncovered(covered: boolean) {
   }, [covered]);
 }
 
-function pinRow(
+/** A row as it stood when the router set off, and its neighbours. */
+export type Pinned = {
+  id: string;
+  top: number;
+  /** The row after it, or `null` at the end. */
+  after: string | null;
+  /** The row before it, or `null` at the start. */
+  before: { id: string; top: number } | null;
+};
+
+/**
+ * The row to keep where it was, and at what height: the pinned row itself;
+ * where it is gone, the row after it, which has taken its place; at the end,
+ * the row before it, at its own height. Exported pure for tests.
+ */
+export function pinTarget(
   root: HTMLElement | null,
-  pinned: RefObject<{ id: string; top: number } | null>,
-) {
-  const held = pinned.current;
+  pinned: Pinned | null,
+): { row: HTMLElement; top: number } | null {
+  if (pinned === null || root === null) return null;
+  const find = (id: string) =>
+    root.querySelector<HTMLElement>(`[data-return-id="${CSS.escape(id)}"]`);
+  const row = find(pinned.id);
+  if (row !== null) return { row, top: pinned.top };
+  const after = pinned.after === null ? null : find(pinned.after);
+  if (after !== null) return { row: after, top: pinned.top };
+  if (pinned.before !== null) {
+    const before = find(pinned.before.id);
+    if (before !== null) return { row: before, top: pinned.before.top };
+  }
+  return null;
+}
+
+function pinRow(root: HTMLElement | null, pinned: RefObject<Pinned | null>) {
+  const target = pinTarget(root, pinned.current);
   pinned.current = null;
-  if (held === null || root === null) return;
-  const row = root.querySelector<HTMLElement>(
-    `[data-return-id="${CSS.escape(held.id)}"]`,
-  );
-  if (row === null) return;
-  root.scrollTop += row.getBoundingClientRect().top - held.top;
+  if (target === null || root === null) return;
+  root.scrollTop += target.row.getBoundingClientRect().top - target.top;
 }
 
 /** The row whose link the router is following. */
