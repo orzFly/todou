@@ -76,15 +76,32 @@ function measure(byline: Element, box: HTMLElement): boolean | null {
  * Every byline is read before any box is moved: a write between two reads
  * would lay the page out again for the second one.
  */
-function place(entries: readonly ResizeObserverEntry[]) {
+function placeEach(bylines: Iterable<Element>) {
   const decided: [HTMLElement, boolean][] = [];
-  for (const { target } of entries) {
-    const box = boxes.get(target);
+  for (const byline of bylines) {
+    const box = boxes.get(byline);
     if (box === undefined) continue;
-    const above = measure(target, box);
+    const above = measure(byline, box);
     if (above !== null) decided.push([box, above]);
   }
   for (const [box, above] of decided) box.toggleAttribute(ABOVE, above);
+}
+
+function place(entries: readonly ResizeObserverEntry[]) {
+  placeEach(entries.map(({ target }) => target));
+}
+
+/**
+ * Decides now, for every byline inside `root`, what the observer would
+ * decide once it next calls back (T-1008). For the commit that changes the
+ * collection's width: the observer only calls back after the view
+ * transition has taken its new picture, and a row above the one kept in
+ * place that grows or shrinks then moves it. The observer still comes with
+ * the new sizes afterwards; the answer does not depend on the one given last
+ * time, so it changes nothing.
+ */
+export function placeAboveLines(root: Element) {
+  placeEach([...boxes.keys()].filter((byline) => root.contains(byline)));
 }
 
 /**

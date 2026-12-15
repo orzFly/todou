@@ -22,6 +22,7 @@ import { VersionFooter } from "@/components/footer.tsx";
 import { HomeSidebar } from "@/components/home/home-sidebar.tsx";
 import { PlacesSheet } from "@/components/home/places-sheet.tsx";
 import { InboxPanel } from "@/components/inbox/inbox-panel.tsx";
+import { placeAboveLines } from "@/components/issue/above-line.ts";
 import { InboxSkeleton, PageSkeleton } from "@/components/page-skeleton.tsx";
 import { reportSettled } from "@/lib/card-transition.ts";
 import { useInboxTab, useListSearch } from "@/lib/collection-view.ts";
@@ -209,6 +210,9 @@ function CollectionColumn({
  * The inbox lets the closing card's row go in that same commit (T-994). The
  * row after it then takes its place, and is kept at its height, so the rows
  * under it close up and those above it stay where the reader left them.
+ *
+ * Before the row is kept, every row's labels are settled on the line they
+ * take at the new width (T-1008).
  */
 function usePinnedRow(
   scroller: RefObject<HTMLElement | null>,
@@ -250,7 +254,7 @@ function usePinnedRow(
   useLayoutEffect(() => {
     const closed = wasBeside.current && !beside;
     wasBeside.current = beside;
-    pinRow(scroller.current, pinned);
+    settleColumn(scroller.current, pinned);
     // The collection is back where the card left it: a transition closing
     // the card can draw it now (T-962).
     if (closed) reportSettled("collection");
@@ -303,6 +307,19 @@ export function pinTarget(
     if (before !== null) return { row: before, top: pinned.before.top };
   }
   return null;
+}
+
+/**
+ * The labels first: their observer only calls back once the view transition
+ * has taken its new picture, and a row above the kept one that grows or
+ * shrinks then moves it off its height. Exported for tests.
+ */
+export function settleColumn(
+  root: HTMLElement | null,
+  pinned: RefObject<Pinned | null>,
+) {
+  if (root !== null) placeAboveLines(root);
+  pinRow(root, pinned);
 }
 
 function pinRow(root: HTMLElement | null, pinned: RefObject<Pinned | null>) {

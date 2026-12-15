@@ -1,6 +1,10 @@
 import { renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { goesAbove, useAboveLine } from "../src/components/issue/above-line.ts";
+import {
+  goesAbove,
+  placeAboveLines,
+  useAboveLine,
+} from "../src/components/issue/above-line.ts";
 import { FakeResizeObserver } from "./fake-resize-observer.ts";
 
 describe("goesAbove (T-990)", () => {
@@ -203,5 +207,76 @@ describe("useAboveLine (T-990)", () => {
     view.rerender();
     view.unmount();
     expect(above(target)).toBe(false);
+  });
+});
+
+describe("placeAboveLines (T-1008)", () => {
+  /** A collection's column holding `lines`, which `line()` hung on the body. */
+  function column(...lines: Line[]): HTMLElement {
+    const root = document.createElement("div");
+    root.append(...lines.map((target) => target.byline));
+    document.body.append(root);
+    return root;
+  }
+
+  const tightLine = (name: string) =>
+    line(name, [item(120, `${name} label`), item(120, `${name} label`)]);
+
+  it("decides each byline in the column without waiting for the observer", () => {
+    const tight = tightLine("tight");
+    const roomy = line("roomy", [item(40, "roomy label")]);
+    register(tight);
+    register(roomy);
+    const root = column(tight, roomy);
+    placeAboveLines(root);
+    expect(above(tight)).toBe(true);
+    expect(above(roomy)).toBe(false);
+  });
+
+  it("leaves a byline outside the column alone", () => {
+    const inside = tightLine("inside");
+    const outside = tightLine("outside");
+    register(inside);
+    register(outside);
+    const root = column(inside);
+    log.length = 0;
+    placeAboveLines(root);
+    expect(above(inside)).toBe(true);
+    expect(above(outside)).toBe(false);
+    expect(log.filter((entry) => entry.includes("outside"))).toEqual([]);
+  });
+
+  it("reads every byline before it moves any box", () => {
+    const lines = ["a", "b", "c"].map(tightLine);
+    for (const target of lines) register(target);
+    const root = column(...lines);
+    log.length = 0;
+    placeAboveLines(root);
+    const firstWrite = log.findIndex((entry) => entry.startsWith("write"));
+    const lastRead = log.findLastIndex((entry) => entry.startsWith("read"));
+    expect(firstWrite).toBeGreaterThan(-1);
+    expect(lastRead).toBeLessThan(firstWrite);
+    expect(lines.every(above)).toBe(true);
+  });
+
+  it("leaves the box where it is while the byline is not drawn", () => {
+    const hidden = line("hidden", [item(400, "hidden label")], { width: 0 });
+    hidden.box.setAttribute("data-above", "");
+    register(hidden);
+    const root = column(hidden);
+    placeAboveLines(root);
+    expect(above(hidden)).toBe(true);
+    expect(log.some((entry) => entry === "write hidden")).toBe(false);
+  });
+
+  it("gives the same answer the observer gives when it calls back after", () => {
+    const tight = tightLine("tight");
+    const roomy = line("roomy", [item(40, "roomy label")]);
+    register(tight);
+    register(roomy);
+    placeAboveLines(column(tight, roomy));
+    observer().fireFor([tight.byline, roomy.byline]);
+    expect(above(tight)).toBe(true);
+    expect(above(roomy)).toBe(false);
   });
 });
