@@ -1095,7 +1095,7 @@ describe("a card that moved", () => {
     });
   });
 
-  it("keeps the origin through a move the reader performs", async () => {
+  it("closes a card the reader moved to the list beside it, the new project's (T-995)", async () => {
     // As above: the card's actions stand beside its timeline.
     widen();
     await startAt("/projects/demo?category=all&group=none");
@@ -1126,12 +1126,11 @@ describe("a card that moved", () => {
     await landedOn("/projects/other/issues/3");
     const back = await backLinkOn(ELSEWHERE.title);
     expect(back.getAttribute("aria-label")).toBe("Back to Issues");
+    expect(back.getAttribute("href")).toBe("/projects/other");
     fireEvent.click(back);
-    await landedOn("/projects/demo");
-    expect(router.state.location.search).toEqual({
-      category: "all",
-      group: "none",
-    });
+    // The list beside the card, which went along to the card's new project.
+    await landedOn("/projects/other");
+    expect(router.state.location.search).toEqual({});
   });
 });
 

@@ -442,16 +442,23 @@ function targetOf(
  * The way from a card back to the collection it was opened from (T-936): a
  * link to the collection's address, as it was last seen in this tab.
  *
- * A plain click steps back when the entry before this one is that
- * collection, opened from it in this tab; the collection is then where the
- * reader left it, and Forward opens the card again. Anywhere else (a new
- * tab, a pasted address, a card reached through another) it replaces the
- * card's entry with the collection's, so the next Back leaves rather than
- * reopening the card. A click with a modifier is the browser's.
+ * Where the collection is already on screen beside the card (`push`, the ✕)
+ * it is a plain link and adds the collection's entry however the card was
+ * reached (T-995): it only takes the card away, so the collection stays
+ * where the reader has it and Back opens the card again.
+ *
+ * Otherwise (the ← of a card alone) a plain click steps back when the entry
+ * before this one is that collection, opened from it in this tab; the
+ * collection is then where the reader left it, and Forward opens the card
+ * again. Anywhere else (a new tab, a pasted address, a card reached through
+ * another) it replaces the card's entry with the collection's, so the next
+ * Back leaves rather than reopening the card. A click with a modifier is the
+ * browser's either way.
  */
 function CollectionAnchor({
   collection,
   restore,
+  push = false,
   children,
   onClick,
   ...anchor
@@ -462,6 +469,8 @@ function CollectionAnchor({
    * origin froze to put back. Not where it stands in the pane still.
    */
   restore: boolean;
+  /** The collection is beside the card, so this adds its entry. */
+  push?: boolean;
   children: ReactNode;
   "data-toolbar-slot"?: string;
 }) {
@@ -478,7 +487,7 @@ function CollectionAnchor({
       : undefined;
   const close = (event: MouseEvent<HTMLAnchorElement>) => {
     onClick?.(event);
-    if (!isPlainClick(event)) return;
+    if (push || !isPlainClick(event)) return;
     if (opensBackward(router)) {
       event.preventDefault();
       router.history.back();
@@ -486,7 +495,7 @@ function CollectionAnchor({
   };
   const common = {
     ...anchor,
-    replace: true,
+    replace: !push,
     state,
     activeOptions: NOT_CURRENT,
     "aria-label": name,
@@ -532,7 +541,8 @@ function opensBackward(router: ReturnType<typeof useRouter>): boolean {
 
 /**
  * The ✕ of a card beside the collection it was opened from (T-936), at the
- * end of its title row and of the title's mirror.
+ * end of its title row and of the title's mirror. It adds the collection's
+ * entry, whatever came before the card (T-995).
  */
 export function CollectionCloseLink({
   collection,
@@ -549,6 +559,7 @@ export function CollectionCloseLink({
       <CollectionAnchor
         collection={collection}
         restore={false}
+        push
         onClick={mirrored ? stopBubbling : undefined}
         data-toolbar-slot={slot}
       >
