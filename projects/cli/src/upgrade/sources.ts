@@ -26,7 +26,15 @@ function describeFailure(error: unknown): string {
   }
   const cause = (error as { cause?: { code?: string; message?: string } })
     ?.cause;
-  return cause?.code ?? cause?.message ?? String(error);
+  const text =
+    cause?.code ??
+    cause?.message ??
+    (error instanceof Error && error.message !== ""
+      ? error.message
+      : String(error));
+  // The executable's (txiki's) reason ends in a newline, and holds one line
+  // per certificate check that failed.
+  return text.trim().replace(/\s*\n\s*/g, " ");
 }
 
 const SUMS_LINE = /^([0-9a-f]{64}) [ *]?(\S+)$/;

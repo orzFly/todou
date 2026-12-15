@@ -98,7 +98,9 @@
       # stub servers. A request in a stub's log is what shows the handshake
       # passed: whoami sends exactly one, and the 401 it gets back does not
       # matter. Every case runs even after one fails, so a runtime without the
-      # CA patches shows each case it breaks.
+      # CA patches shows each case it breaks. It also checks that
+      # `upgrade --check` reports an untrusted server on that server's own line
+      # (T-1009).
       private-ca = runCommand "todou-cli-test-private-ca" { nativeBuildInputs = [ openssl ]; } ''
         export HOME="$PWD/home" && mkdir -p "$HOME"
         # stdenv sets it to /no-cert-file.crt.
@@ -177,6 +179,22 @@
           || [ "$(sed -n 2p stderr.txt)" != "hint: to trust a private CA, set NODE_EXTRA_CA_CERTS to its PEM file" ]; then
           fail "unset: stderr is not the untrusted-chain error and its hint, alone"
         fi
+
+        # 127.0.0.1 is not a name on A's certificate, so it fails one check more.
+        for host in localhost 127.0.0.1; do
+          ${todou} upgrade --check --from server --server "https://$host:$portA" \
+            > check.txt 2> stderr.txt || true
+          if [ "$(wc -l < check.txt)" != 4 ] \
+            || ! grep -qx "server   - (unreachable (Network request failed:   ! .*))  https://$host:$portA" check.txt; then
+            fail "upgrade --check $host: the server is not reported on one line of its own"
+            sed 's/^/  stdout: /' check.txt >&2
+          fi
+          if [ "$host" = 127.0.0.1 ] \
+            && ! grep -q 'expected CN ! The certificate is not correctly signed' check.txt; then
+            fail "upgrade --check $host: the two failed checks are not joined on one line"
+            sed 's/^/  stdout: /' check.txt >&2
+          fi
+        done
 
         reach A NODE_EXTRA_CA_CERTS="$PWD/A-ca.pem" \
           || fail "NODE_EXTRA_CA_CERTS=A: A not reached"

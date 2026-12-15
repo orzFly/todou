@@ -443,4 +443,45 @@ describe("--check", () => {
     });
     expect(record.plan.kind).toBe("install");
   });
+
+  it("an executable's network error keeps each source on one line, without its class name (T-1009)", async () => {
+    // Shaped as txiki throws them: no `cause`, and one `\n`-terminated line
+    // per certificate check that failed.
+    const routes = {
+      [`${GITHUB_REPO}/releases/latest`]: () => {
+        throw new TypeError(
+          "Network request failed:   ! The certificate is not correctly signed by the trusted CA\n",
+        );
+      },
+      [`${SRV}/api/cli`]: () => {
+        throw new TypeError(
+          "Network request failed:   ! The certificate Common Name (CN) does not match with the expected CN\n  ! The certificate is not correctly signed by the trusted CA\n",
+        );
+      },
+    };
+    const githubReason =
+      "unreachable (Network request failed:   ! The certificate is not correctly signed by the trusted CA)";
+    const serverReason =
+      "unreachable (Network request failed:   ! The certificate Common Name (CN) does not match with the expected CN ! The certificate is not correctly signed by the trusted CA)";
+
+    const r = await upgrade(["--check"], routes);
+    expect(r.stdout.split("\n")).toEqual([
+      `current  v0.6.0  ${target}`,
+      `github   - (${githubReason})`,
+      `server   - (${serverReason})  ${SRV}`,
+      `skipped  GitHub ${githubReason}`,
+      `skipped  ${SRV} ${serverReason}`,
+      "→ nothing to upgrade from",
+      "",
+    ]);
+
+    const json = await upgrade(["--check", "--json"], routes);
+    const record = JSON.parse(json.stdout);
+    expect(record.github).toEqual({ version: null, reason: githubReason });
+    expect(record.server).toEqual({
+      origin: SRV,
+      version: null,
+      reason: serverReason,
+    });
+  });
 });
