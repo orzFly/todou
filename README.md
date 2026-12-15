@@ -200,6 +200,14 @@ todou issue transfer 1 --to other-project   # keeps every old link working
 # and when the server is down; it never prints a token value.
 todou config show
 
+# A server whose certificate comes from a private CA: point
+# NODE_EXTRA_CA_CERTS at that CA's PEM file. The executables and todou.cjs
+# both read it and trust it on top of their built-in roots; the executables
+# also accept DENO_CERT, the name the deno builds used. SSL_CERT_FILE
+# (executables only) replaces the built-in roots instead, so it has to name
+# a complete bundle.
+NODE_EXTRA_CA_CERTS=~/certs/internal-ca.pem todou issue list
+
 # Agents/CI need no config file, and every command takes --json:
 TODOU_SERVER=… TODOU_TOKEN=todou_pat_… TODOU_PROJECT=… todou issue list --json
 # Set the two together. A directory config travels with the checkout, so

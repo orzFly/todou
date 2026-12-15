@@ -8,8 +8,9 @@
 # tag pins (`git ls-tree <tag> deps/`, plus mbedtls' own `framework`), and the
 # hashes. For those, set each to "" and run
 # `nix build path:./.nix#tjs-runtimes --keep-going`: every fetch then fails
-# with its real hash after `got:`. Then check the run-main patch still
-# applies, and whether it is still needed at all (see its header).
+# with its real hash after `got:`. Then check that each of the three patches
+# under ./patches still applies, and whether it is still needed at all: each
+# one's header says how to tell.
 { lib
 , stdenvNoCC
 , fetchFromGitHub
@@ -176,8 +177,9 @@ let
     export ZIG_LOCAL_CACHE_DIR="$TMPDIR/zig-cache"
   '';
 
-  # Upstream's source with our run-main patch, and run-main's bytecode
-  # regenerated to carry it. Every target builds from this one tree.
+  # Upstream's source with our patches, and run-main's bytecode regenerated to
+  # carry the two of them that change run-main. Every target builds from this
+  # one tree.
   src = stdenvNoCC.mkDerivation {
     pname = "txiki-src";
     inherit version;
@@ -197,7 +199,13 @@ let
       '')
       deps);
 
-    patches = [ ./patches/txiki-standalone-home.patch ];
+    # In this order: the CA patch for run-main is made against the tree the
+    # home patch leaves.
+    patches = [
+      ./patches/txiki-standalone-home.patch
+      ./patches/txiki-standalone-ca-env.patch
+      ./patches/txiki-ca-certs.patch
+    ];
 
     # Replaced whole rather than patched, so an upstream edit to this file
     # cannot make the patch stop applying. It is the only part of run-main that
@@ -216,7 +224,7 @@ let
     dontUseCmakeConfigure = true;
 
     # tjsc is configured on a copy so that this output stays upstream's tree
-    # plus the two changes above: configuring writes src/version.h and applies
+    # plus the changes above: configuring writes src/version.h and applies
     # txiki's own mbedtls/lws patches in place, and each target does that
     # itself. The esbuild flags are txiki's Makefile's for run-main. tjsc
     # derives the C symbol from the input's file name, so it has to be called

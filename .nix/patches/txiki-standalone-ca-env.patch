@@ -1,0 +1,53 @@
+Apply TJS_CA_BUNDLE / SSL_CERT_FILE in txiki.js standalone executables (T-999).
+
+run-main reads the two variables on every start, but only its tjs CLI branch
+passes them on to setCABundlePath. A program compiled with `tjs compile` --
+which todou's executables are -- takes the standalone branch and never gets
+there, so it trusts the embedded Mozilla bundle and nothing else, whatever
+the user set.
+This applies the same precedence in the bytecode and TPK branches, before the
+program runs: lws reads the bundle only when its context is first created.
+
+Delete this patch once a txiki.js release applies the two variables in its
+compiled programs as well: compile a program that fetches from a local HTTPS
+server whose certificate a test CA issued, using that release's
+`tjs compile`, run it with SSL_CERT_FILE naming that CA, and check that the
+fetch succeeds.
+
+--- a/src/js/run-main/index.js
++++ b/src/js/run-main/index.js
+@@ -43,6 +43,17 @@
+ const TJS_CA_BUNDLE = tjs.env.TJS_CA_BUNDLE ?? tjs.env.SSL_CERT_FILE ?? null;
+ 
+ /**
++ * A compiled program has no --tls-ca, so the variables alone decide. lws reads
++ * the bundle when its context is first created, on the program's first
++ * request, so this has to run before the program does.
++ */
++function applyEnvCABundle() {
++    if (TJS_CA_BUNDLE) {
++        core.setCABundlePath(path.resolve(TJS_CA_BUNDLE));
++    }
++}
++
++/**
+  * Trailer for standalone binaries. When some code gets bundled with the tjs
+  * executable we add a 12 byte trailer. The first 8 bytes are the magic
+  * string that helps us understand this is a standalone binary, and the
+@@ -174,6 +185,7 @@
+ 
+     if (decoder.decode(tpkMagicBuf) === TpkTrailer.Magic) {
+         ensureTjsHome();
++        applyEnvCABundle();
+         await runTpk(exef, exeSize);
+ 
+         return true;
+@@ -197,6 +209,8 @@
+ 
+         const bytecode = tjs.engine.deserialize(buf);
+ 
++        applyEnvCABundle();
++
+         await tjs.engine.evalBytecode(bytecode);
+ 
+         return true;

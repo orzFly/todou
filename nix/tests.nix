@@ -39,7 +39,7 @@
       '';
     };
 
-  cli = { todou-cli }:
+  cli = { todou-cli, openssl }:
     let
       todou = "${todou-cli}/bin/todou";
     in
@@ -88,6 +88,141 @@
           echo "todou created $HOME/.tjs" >&2
           exit 1
         fi
+        touch $out
+      '';
+
+      # The executable trusts a private CA from NODE_EXTRA_CA_CERTS or
+      # DENO_CERT on top of its built-in roots, and from SSL_CERT_FILE in place
+      # of them, and a file it cannot use does not cost it the rest (T-999).
+      # Two test CAs made here each issue a localhost certificate to one of two
+      # stub servers. A request in a stub's log is what shows the handshake
+      # passed: whoami sends exactly one, and the 401 it gets back does not
+      # matter. Every case runs even after one fails, so a runtime without the
+      # CA patches shows each case it breaks.
+      private-ca = runCommand "todou-cli-test-private-ca" { nativeBuildInputs = [ openssl ]; } ''
+        export HOME="$PWD/home" && mkdir -p "$HOME"
+        # stdenv sets it to /no-cert-file.crt.
+        unset SSL_CERT_FILE
+
+        for n in A B; do
+          openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+            -keyout $n-ca.key -out $n-ca.pem -days 2 -subj "/CN=todou test CA $n" \
+            -addext basicConstraints=critical,CA:TRUE \
+            -addext keyUsage=critical,keyCertSign,cRLSign
+          openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+            -keyout $n-server.key -out $n-server.csr -subj /CN=localhost
+          printf 'subjectAltName=DNS:localhost\nextendedKeyUsage=serverAuth\n' > $n-ext.cnf
+          openssl x509 -req -in $n-server.csr -CA $n-ca.pem -CAkey $n-ca.key \
+            -set_serial 1 -days 2 -extfile $n-ext.cnf -out $n-server.pem
+        done
+        # Well-formed PEM around bytes that are no certificate.
+        printf -- '-----BEGIN CERTIFICATE-----\nTUlJQm9ndXM=\n-----END CERTIFICATE-----\n' > bad-block.pem
+        cat A-ca.pem bad-block.pem > A-plus-bad.pem
+
+        # No address, so that `localhost` connects whichever family it
+        # resolves to.
+        cat > stub.mjs <<'EOF'
+        import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+        import { createServer } from "node:https";
+        const ports = [];
+        for (const name of ["A", "B"]) {
+          const options = {
+            key: readFileSync(name + "-server.key"),
+            cert: readFileSync(name + "-server.pem"),
+          };
+          const server = createServer(options, (req, res) => {
+            appendFileSync("requests.log", name + " " + req.url + "\n");
+            res.writeHead(401, { "content-type": "application/json" });
+            res.end(JSON.stringify({ error: { code: "unauthorized", message: "stub" } }));
+          });
+          await new Promise((resolve) => server.listen(0, resolve));
+          ports.push(server.address().port);
+        }
+        writeFileSync("ports.txt", ports.join(" ") + "\n");
+        EOF
+        ${common.nodejs}/bin/node stub.mjs &
+        stub=$!
+        trap 'kill $stub' EXIT
+        for _ in $(seq 1 100); do
+          [ -s ports.txt ] && break
+          sleep 0.1
+        done
+        read -r portA portB < ports.txt
+
+        # reach A|B [VAR=value ...]: whoami against that stub with only these
+        # CA variables set; succeeds when the stub logged the request.
+        reach() {
+          target=$1
+          shift
+          if [ "$target" = A ]; then port=$portA; else port=$portB; fi
+          : > requests.log
+          status=0
+          env "$@" TODOU_TOKEN=todou_pat_fallback \
+            ${todou} whoami --server "https://localhost:$port" > /dev/null 2> stderr.txt \
+            || status=$?
+          grep -q "^$target " requests.log
+        }
+
+        failed=0
+        fail() {
+          echo "FAIL: $1" >&2
+          sed 's/^/  stderr: /' stderr.txt >&2
+          sed 's/^/  stub: /' requests.log >&2
+          failed=1
+        }
+
+        if reach A; then fail "unset: A reached without its CA"; fi
+        if [ "$(wc -l < stderr.txt)" != 2 ] \
+          || ! head -n 1 stderr.txt | grep -q '^error: cannot reach .* not correctly signed by the trusted CA$' \
+          || [ "$(sed -n 2p stderr.txt)" != "hint: to trust a private CA, set NODE_EXTRA_CA_CERTS to its PEM file" ]; then
+          fail "unset: stderr is not the untrusted-chain error and its hint, alone"
+        fi
+
+        reach A NODE_EXTRA_CA_CERTS="$PWD/A-ca.pem" \
+          || fail "NODE_EXTRA_CA_CERTS=A: A not reached"
+
+        # Relative, which resolves against the working directory.
+        reach A DENO_CERT=A-ca.pem \
+          || fail "DENO_CERT=A: A not reached"
+
+        reach A NODE_EXTRA_CA_CERTS="$PWD/A-ca.pem" DENO_CERT="$PWD/B-ca.pem" \
+          || fail "NODE_EXTRA_CA_CERTS=A DENO_CERT=B: A not reached"
+        reach B NODE_EXTRA_CA_CERTS="$PWD/A-ca.pem" DENO_CERT="$PWD/B-ca.pem" \
+          || fail "NODE_EXTRA_CA_CERTS=A DENO_CERT=B: B not reached"
+
+        reach A SSL_CERT_FILE="$PWD/A-ca.pem" \
+          || fail "SSL_CERT_FILE=A: A not reached"
+
+        reach A SSL_CERT_FILE="$PWD/B-ca.pem" NODE_EXTRA_CA_CERTS="$PWD/A-ca.pem" \
+          || fail "SSL_CERT_FILE=B NODE_EXTRA_CA_CERTS=A: A not reached"
+        reach B SSL_CERT_FILE="$PWD/B-ca.pem" NODE_EXTRA_CA_CERTS="$PWD/A-ca.pem" \
+          || fail "SSL_CERT_FILE=B NODE_EXTRA_CA_CERTS=A: B not reached"
+
+        if reach A NODE_EXTRA_CA_CERTS="$PWD/missing.pem"; then
+          fail "NODE_EXTRA_CA_CERTS=<missing>: A reached"
+        fi
+        if [ "$status" != 1 ] || ! grep -q 'not correctly signed' stderr.txt; then
+          fail "NODE_EXTRA_CA_CERTS=<missing>: exit $status, not the CLI's certificate error"
+        fi
+        grep -q '^warning: ignoring NODE_EXTRA_CA_CERTS ' stderr.txt \
+          || fail "NODE_EXTRA_CA_CERTS=<missing>: no warning"
+
+        reach A SSL_CERT_FILE="$PWD/A-ca.pem" NODE_EXTRA_CA_CERTS="$PWD/A-ca.key" \
+          || fail "SSL_CERT_FILE=A NODE_EXTRA_CA_CERTS=<key>: A not reached"
+        grep -q '^warning: ignoring NODE_EXTRA_CA_CERTS ' stderr.txt \
+          || fail "SSL_CERT_FILE=A NODE_EXTRA_CA_CERTS=<key>: no warning"
+
+        reach B SSL_CERT_FILE="$PWD/A-plus-bad.pem" NODE_EXTRA_CA_CERTS="$PWD/B-ca.pem" \
+          || fail "SSL_CERT_FILE=<A + bad> NODE_EXTRA_CA_CERTS=B: B not reached"
+        grep -q '^warning: ignoring CA bundle ' stderr.txt \
+          || fail "SSL_CERT_FILE=<A + bad> NODE_EXTRA_CA_CERTS=B: no warning"
+        if reach A SSL_CERT_FILE="$PWD/A-plus-bad.pem" NODE_EXTRA_CA_CERTS="$PWD/B-ca.pem"; then
+          fail "SSL_CERT_FILE=<A + bad> NODE_EXTRA_CA_CERTS=B: A reached through an ignored bundle"
+        fi
+        grep -q 'not correctly signed' stderr.txt \
+          || fail "SSL_CERT_FILE=<A + bad> NODE_EXTRA_CA_CERTS=B: A failed, but not on its certificate"
+
+        [ "$failed" = 0 ]
         touch $out
       '';
     };

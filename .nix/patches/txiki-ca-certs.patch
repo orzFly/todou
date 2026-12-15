@@ -1,0 +1,235 @@
+Trust NODE_EXTRA_CA_CERTS and DENO_CERT on top of the CA bundle, and stop a
+bad CA bundle from failing every TLS connection (T-999).
+
+TJS_CA_BUNDLE and SSL_CERT_FILE replace the embedded Mozilla bundle, so a user
+whose server's certificate comes from a private CA has to supply a complete
+bundle to trust it, or lose every public server. NODE_EXTRA_CA_CERTS is the
+name Node, and so todou.cjs, reads for certificates trusted on top of the
+built-in roots; DENO_CERT is the one todou's deno executables read. Each
+certificate in those files is added to the client vhosts on its own, once they
+exist: a certificate mbedtls cannot parse is reported and skipped rather than
+taking the rest with it.
+
+lws parses a mem CA bundle in one go and drops a vhost's client TLS when a
+single certificate in it fails, which fails every HTTPS request with nothing
+but "Connection failed"; and an unreadable bundle file falls back to the
+embedded one without a word. The bundle is now parsed here first: when it
+cannot be read, or any certificate in it fails to parse, a warning names the
+file and the embedded bundle is used.
+
+Delete this patch once a txiki.js release offers an equivalent way to add
+certificates on top of the bundle, and a bad CA bundle no longer fails every
+TLS connection; then move todou to upstream's mechanism.
+
+--- a/src/lws-utils.c
++++ b/src/lws-utils.c
+@@ -27,6 +27,8 @@
+ #include "private.h"
+ #include "version.h"
+ 
++#include <mbedtls/x509_crt.h>
++#include <stdio.h>
+ #include <string.h>
+ 
+ #ifdef _MSC_VER
+@@ -205,6 +207,41 @@
+     qrt->lws.log_cx.lll_flags = 0;
+ }
+ 
++/* mbedtls_x509_crt_parse() counts the PEM blocks that failed only when it gets
++ * to the end of the buffer: a block holding nothing but line breaks stops it
++ * with an error code, keeping the certificates before it in the chain and
++ * never reading those after it. What it skipped is therefore the PEM headers
++ * less what the chain holds. buf has to be NUL-terminated, with len counting
++ * the NUL. */
++static int tjs__parse_certs(mbedtls_x509_crt *chain, const uint8_t *buf, size_t len, int *parsed, int *skipped) {
++    static const char header[] = "-----BEGIN CERTIFICATE-----";
++    int ret = mbedtls_x509_crt_parse(chain, buf, len);
++
++    *parsed = 0;
++    for (const mbedtls_x509_crt *c = chain; c; c = c->next) {
++        if (c->raw.len > 0) {
++            (*parsed)++;
++        }
++    }
++
++    int blocks = 0;
++    for (const char *p = strstr((const char *) buf, header); p; p = strstr(p + 1, header)) {
++        blocks++;
++    }
++    *skipped = blocks > *parsed ? blocks - *parsed : 0;
++
++    return ret;
++}
++
++/* Dropping the path, rather than only this attempt's data, is what keeps the
++ * warning to once per process: every vhost of every context comes back here. */
++static void tjs__ignore_ca_bundle(TJSRuntime *qrt, TBuf *dbuf, const char *reason) {
++    fprintf(stderr, "warning: ignoring CA bundle (%s): %s\n", qrt->lws.ca_bundle_path, reason);
++    tbuf_free(dbuf);
++    js_free(qrt->ctx, qrt->lws.ca_bundle_path);
++    qrt->lws.ca_bundle_path = NULL;
++}
++
+ static void tjs__load_ca_bundle(TJSRuntime *qrt) {
+     if (qrt->lws.ca_bundle_data || !qrt->lws.ca_bundle_path) {
+         return;
+@@ -213,22 +250,47 @@
+     TBuf dbuf;
+     tbuf_init(qrt->ctx, &dbuf);
+ 
+-    if (tjs__load_file(qrt->ctx, &dbuf, qrt->lws.ca_bundle_path) == 0 && dbuf.size > 0) {
+-        /* lws's mbedtls backend parses a mem CA bundle as PEM only when the
+-         * buffer is NUL-terminated and the length passed to mbedtls includes
+-         * that NUL; otherwise it misdetects DER and fails. Keep ca_bundle_len
+-         * as the content length and append a NUL so tjs__set_ca_info can pass
+-         * len + 1. */
+-        size_t content_len = dbuf.size;
+-        if (tbuf_putc(&dbuf, 0) == 0) {
+-            qrt->lws.ca_bundle_data = dbuf.buf;
+-            qrt->lws.ca_bundle_len = (unsigned int) content_len;
+-        } else {
+-            tbuf_free(&dbuf);
+-        }
+-    } else {
++    int r = tjs__load_file(qrt->ctx, &dbuf, qrt->lws.ca_bundle_path);
++    if (r != 0) {
++        tjs__ignore_ca_bundle(qrt, &dbuf, uv_strerror(r));
++        return;
++    }
++
++    /* lws's mbedtls backend parses a mem CA bundle as PEM only when the
++     * buffer is NUL-terminated and the length passed to mbedtls includes
++     * that NUL; otherwise it misdetects DER and fails. Keep ca_bundle_len
++     * as the content length and append a NUL so tjs__set_ca_info can pass
++     * len + 1. */
++    size_t content_len = dbuf.size;
++    if (tbuf_putc(&dbuf, 0) != 0) {
+         tbuf_free(&dbuf);
++        return;
++    }
++
++    /* lws hands the whole bundle to mbedtls and gives up on the vhost's
++     * client TLS when a single certificate in it fails to parse, which
++     * fails every HTTPS request. The embedded bundle at least keeps public
++     * servers reachable. */
++    mbedtls_x509_crt chain;
++    mbedtls_x509_crt_init(&chain);
++    int parsed, skipped;
++    int ret = tjs__parse_certs(&chain, dbuf.buf, dbuf.size, &parsed, &skipped);
++    mbedtls_x509_crt_free(&chain);
++
++    if (parsed == 0) {
++        tjs__ignore_ca_bundle(qrt, &dbuf, "no certificate in it could be parsed");
++        return;
+     }
++
++    if (ret != 0) {
++        char reason[64];
++        snprintf(reason, sizeof(reason), "%d certificate(s) failed to parse", skipped);
++        tjs__ignore_ca_bundle(qrt, &dbuf, reason);
++        return;
++    }
++
++    qrt->lws.ca_bundle_data = dbuf.buf;
++    qrt->lws.ca_bundle_len = (unsigned int) content_len;
+ }
+ 
+ static void tjs__set_ca_info(TJSRuntime *qrt, struct lws_context_creation_info *info) {
+@@ -479,6 +541,86 @@
+     return lws_create_vhost(qrt->lws.ctx, &vinfo);
+ }
+ 
++/*
++ * NODE_EXTRA_CA_CERTS (Node's name) and DENO_CERT (the name todou's deno builds
++ * read): certificates trusted on top of the bundle, added one at a time once
++ * the vhosts exist. Folding them into the mem bundle instead would let one
++ * certificate mbedtls cannot parse make lws refuse the whole bundle, and with
++ * it every HTTPS request; here a bad one is reported and skipped.
++ */
++static void tjs__add_extra_ca_file(TJSRuntime *qrt, const char *name, const char *path) {
++    struct lws_vhost *vhosts[] = { qrt->lws.vh_direct, qrt->lws.vh_http_proxy, qrt->lws.vh_https_proxy };
++    const size_t count = sizeof(vhosts) / sizeof(vhosts[0]);
++
++    TBuf dbuf;
++    tbuf_init(qrt->ctx, &dbuf);
++
++    int r = tjs__load_file(qrt->ctx, &dbuf, path);
++    if (r != 0) {
++        fprintf(stderr, "warning: ignoring %s (%s): %s\n", name, path, uv_strerror(r));
++        tbuf_free(&dbuf);
++        return;
++    }
++
++    if (tbuf_putc(&dbuf, 0) != 0) {
++        tbuf_free(&dbuf);
++        return;
++    }
++
++    mbedtls_x509_crt chain;
++    mbedtls_x509_crt_init(&chain);
++    int parsed, skipped;
++    tjs__parse_certs(&chain, dbuf.buf, dbuf.size, &parsed, &skipped);
++
++    for (const mbedtls_x509_crt *c = &chain; c; c = c->next) {
++        if (c->raw.len == 0) {
++            continue;
++        }
++        for (size_t i = 0; i < count; i++) {
++            /* With identical http and https proxies both point at one vhost. */
++            bool skip = vhosts[i] == NULL;
++            for (size_t j = 0; j < i && !skip; j++) {
++                skip = vhosts[j] == vhosts[i];
++            }
++            if (!skip) {
++                lws_tls_client_vhost_extra_cert_mem(vhosts[i], c->raw.p, c->raw.len);
++            }
++        }
++    }
++
++    if (parsed == 0) {
++        fprintf(stderr, "warning: ignoring %s (%s): no certificate in it could be parsed\n", name, path);
++    } else if (skipped > 0) {
++        fprintf(stderr, "warning: %s (%s): skipped %d certificate(s) that failed to parse\n", name, path, skipped);
++    }
++
++    mbedtls_x509_crt_free(&chain);
++    tbuf_free(&dbuf);
++}
++
++static void tjs__add_extra_ca_certs(TJSRuntime *qrt, const char *name) {
++    char buf[1024];
++    char *path = buf;
++    size_t size = sizeof(buf);
++
++    int r = uv_os_getenv(name, path, &size);
++    if (r == UV_ENOBUFS) {
++        path = js_malloc(qrt->ctx, size);
++        if (!path) {
++            return;
++        }
++        r = uv_os_getenv(name, path, &size);
++    }
++
++    if (r == 0 && size > 0) {
++        tjs__add_extra_ca_file(qrt, name, path);
++    }
++
++    if (path != buf) {
++        js_free(qrt->ctx, path);
++    }
++}
++
+ static void tjs__lws_init(TJSRuntime *qrt) {
+     struct lws_context_creation_info info;
+     memset(&info, 0, sizeof(info));
+@@ -533,6 +675,9 @@
+             qrt->lws.vh_https_proxy = tjs__create_client_vhost(qrt, "tjs-https-proxy", &https_proxy);
+         }
+     }
++
++    tjs__add_extra_ca_certs(qrt, "NODE_EXTRA_CA_CERTS");
++    tjs__add_extra_ca_certs(qrt, "DENO_CERT");
+ }
+ 
+ void tjs__lws_keepalive_init(TJSRuntime *qrt) {

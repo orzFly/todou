@@ -7,6 +7,7 @@
 , common
 , version
 , todou-cli-cjs
+, openssl
 }:
 
 let
@@ -14,7 +15,7 @@ let
 
   self = runCommand "todou-cli-${version}"
     {
-      passthru.tests = tests.cli { todou-cli = self; };
+      passthru.tests = tests.cli { todou-cli = self; inherit openssl; };
 
       meta = {
         description = "todou CLI, a single-file txiki.js executable";

@@ -97,11 +97,45 @@ function renderError(
           ? cause.cause.message
           : cause.message
         : error.message;
+    // txiki's messages end in a newline of their own.
     stderr.write(
-      `error: cannot reach ${serverHint ?? "the server"} — ${detail}\n`,
+      `error: cannot reach ${serverHint ?? "the server"} — ${detail.trim()}\n`,
     );
+    if (isUntrustedIssuer(error)) {
+      stderr.write(
+        "hint: to trust a private CA, set NODE_EXTRA_CA_CERTS to its PEM file\n",
+      );
+    }
   } else {
     throw error;
   }
   return 1;
+}
+
+/**
+ * Node's codes for a chain that ends at a CA it does not trust. An expired
+ * certificate or a wrong hostname is left out: trusting another CA fixes
+ * neither, so the hint would send the user the wrong way.
+ */
+const UNTRUSTED_ISSUER_CODES = new Set([
+  "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
+  "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+  "SELF_SIGNED_CERT_IN_CHAIN",
+  "DEPTH_ZERO_SELF_SIGNED_CERT",
+]);
+
+/** The executables' errors carry no code, only mbedtls' text. */
+function isUntrustedIssuer(error: Error): boolean {
+  let current: unknown = error;
+  for (let depth = 0; depth < 8 && current instanceof Error; depth++) {
+    if (current.message.includes("not correctly signed by the trusted CA")) {
+      return true;
+    }
+    const code = (current as { code?: unknown }).code;
+    if (typeof code === "string" && UNTRUSTED_ISSUER_CODES.has(code)) {
+      return true;
+    }
+    current = current.cause;
+  }
+  return false;
 }

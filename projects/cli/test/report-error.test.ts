@@ -1,0 +1,93 @@
+import { Writable } from "node:stream";
+import { TodouNetworkError } from "@todou/shared";
+import { describe, expect, it } from "vitest";
+import { reportError } from "../src/errors.ts";
+
+const HINT =
+  "hint: to trust a private CA, set NODE_EXTRA_CA_CERTS to its PEM file";
+
+function report(error: unknown): string[] {
+  const chunks: string[] = [];
+  const stderr = new Writable({
+    write(chunk, _encoding, done) {
+      chunks.push(String(chunk));
+      done();
+    },
+  });
+  expect(reportError(error, stderr, "https://todou.example")).toBe(1);
+  const text = chunks.join("");
+  expect(text.endsWith("\n")).toBe(true);
+  return text.slice(0, -1).split("\n");
+}
+
+/** What node's fetch throws when TLS fails: the code sits on the cause. */
+function nodeTlsError(code: string, message: string): TodouNetworkError {
+  return new TodouNetworkError(
+    new TypeError("fetch failed", {
+      cause: Object.assign(new Error(message), { code }),
+    }),
+  );
+}
+
+describe("reportError on a network failure", () => {
+  it("adds the CA hint to the executables' untrusted-chain error, without its trailing newline", () => {
+    const lines = report(
+      new TodouNetworkError(
+        new TypeError(
+          "Network request failed:   ! The certificate is not correctly signed by the trusted CA\n",
+        ),
+      ),
+    );
+    expect(lines).toEqual([
+      "error: cannot reach https://todou.example — Network request failed:   ! The certificate is not correctly signed by the trusted CA",
+      HINT,
+    ]);
+  });
+
+  it.each([
+    [
+      "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+      "unable to verify the first certificate",
+    ],
+    ["DEPTH_ZERO_SELF_SIGNED_CERT", "self-signed certificate"],
+  ])("adds the CA hint to node's %s", (code, message) => {
+    expect(report(nodeTlsError(code, message))).toEqual([
+      `error: cannot reach https://todou.example — ${message}`,
+      HINT,
+    ]);
+  });
+
+  it.each([
+    ["CERT_HAS_EXPIRED", "certificate has expired"],
+    [
+      "ERR_TLS_CERT_ALTNAME_INVALID",
+      "Hostname/IP does not match certificate's altnames",
+    ],
+  ])(
+    "leaves the hint off node's %s, which another CA would not fix",
+    (code, message) => {
+      expect(report(nodeTlsError(code, message))).toEqual([
+        `error: cannot reach https://todou.example — ${message}`,
+      ]);
+    },
+  );
+
+  it("leaves the hint off a refused connection", () => {
+    const lines = report(
+      new TodouNetworkError(
+        new TypeError("Network request failed: conn fail: ECONNREFUSED"),
+      ),
+    );
+    expect(lines).toEqual([
+      "error: cannot reach https://todou.example — Network request failed: conn fail: ECONNREFUSED",
+    ]);
+  });
+
+  it("prints a bare failure, which names no cause, as one line", () => {
+    expect(
+      report(new TodouNetworkError(new TypeError("Network request failed"))),
+    ).toEqual([
+      "error: cannot reach https://todou.example — Network request failed",
+    ]);
+  });
+});
