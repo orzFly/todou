@@ -73,6 +73,7 @@ import { IssueDetailPage } from "@/pages/issue-detail.tsx";
 import { IssueListPage } from "@/pages/issue-list.tsx";
 import { IssueRouteError, SpecRouteError } from "@/pages/issue-route-error.tsx";
 import { LoginPage } from "@/pages/login.tsx";
+import { MacrosSettingsPage } from "@/pages/macros-settings.tsx";
 import { MutedPage } from "@/pages/muted.tsx";
 import { NewIssuePage } from "@/pages/new-issue.tsx";
 import {
@@ -84,6 +85,7 @@ import { ProjectLayout, ProjectRouteError } from "@/pages/project-layout.tsx";
 import {
   ProjectGeneralSettingsPage,
   ProjectLabelsSettingsPage,
+  ProjectMacrosSettingsPage,
   ProjectMembersSettingsPage,
   ProjectReferencesSettingsPage,
   ProjectSettingsLayout,
@@ -511,6 +513,12 @@ const projectLabelsSettingsRoute = createRoute({
   component: ProjectLabelsSettingsPage,
 });
 
+const projectMacrosSettingsRoute = createRoute({
+  getParentRoute: () => projectSettingsRoute,
+  path: "macros",
+  component: ProjectMacrosSettingsPage,
+});
+
 const projectReferencesSettingsRoute = createRoute({
   getParentRoute: () => projectSettingsRoute,
   path: "references",
@@ -642,6 +650,12 @@ const inboxSettingsRoute = createRoute({
   component: InboxSettingsPage,
 });
 
+const macrosSettingsRoute = createRoute({
+  getParentRoute: () => userSettingsRoute,
+  path: "macros",
+  component: MacrosSettingsPage,
+});
+
 const signInSettingsRoute = createRoute({
   getParentRoute: () => userSettingsRoute,
   path: "sign-in",
@@ -764,6 +778,7 @@ const routeTree = rootRoute.addChildren([
         projectMembersSettingsRoute,
         projectStatusesSettingsRoute,
         projectLabelsSettingsRoute,
+        projectMacrosSettingsRoute,
         projectReferencesSettingsRoute,
         projectInsightsSettingsRoute,
       ]),
@@ -773,6 +788,7 @@ const routeTree = rootRoute.addChildren([
       profileSettingsRoute,
       appearanceSettingsRoute,
       inboxSettingsRoute,
+      macrosSettingsRoute,
       signInSettingsRoute,
       agentsSettingsRoute,
       agentSettingsRoute,

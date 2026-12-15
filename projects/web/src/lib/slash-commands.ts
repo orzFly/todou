@@ -69,6 +69,23 @@ export type CommandSet = {
    * `detail` is text, which has no room for the colour.
    */
   targets: ReadonlyMap<string, Status>;
+  /** The card's spec as `/approve` and `/request-changes` judge it; null is none. */
+  spec: SpecCommandState | null;
+};
+
+/**
+ * What `/approve` and `/request-changes` (T-1002) need to know of the card's
+ * spec to say before the send what the server would refuse. The server judges
+ * again: what is read here can be a moment old.
+ */
+export type SpecCommandState = {
+  /** The card's current version. */
+  version: number;
+  withdrawn: boolean;
+  pushedByMe: boolean;
+  approvedThisRound: boolean;
+  /** Annotations the reader staged on the spec page and has not submitted. */
+  staged: number;
 };
 
 /**
@@ -95,6 +112,8 @@ const RESERVED = new Set([
   "hide-all",
   "unhide-all",
   "me",
+  "approve",
+  "request-changes",
 ]);
 
 /** Which page the registry is for; not every command exists on both. */
@@ -150,12 +169,14 @@ export function buildCommandRegistry({
   members,
   me,
   surface,
+  spec = null,
 }: {
   statuses: Status[];
   labels: Label[];
   members: Member[];
   me: { id: number; login: string } | undefined;
   surface: CommandSurface;
+  spec?: SpecCommandState | null;
 }): CommandSet {
   const commands: CommandDef<SlashCommand>[] = [];
   const targets = new Map<string, Status>();
@@ -312,6 +333,8 @@ export function buildCommandRegistry({
           : null,
       invalidReason: (args) => actionTextProblem(only(args)) ?? "",
     });
+    commands.push(specReviewCommand("approve", spec));
+    commands.push(specReviewCommand("request-changes", spec));
   }
 
   // `createCommandRegistry` throws on a name given twice, so a status whose
@@ -349,6 +372,74 @@ export function buildCommandRegistry({
       member: { options: memberOptions },
     },
     targets,
+    spec,
+  };
+}
+
+/**
+ * Why a verdict on `spec` would be refused, in the order the server checks,
+ * or null when it would not. Staged annotations come last and are the
+ * client's own rule: the server never sees them, and a verdict sent from
+ * here would leave them behind, unsent.
+ */
+function specReviewProblem(
+  name: "approve" | "request-changes",
+  spec: SpecCommandState | null,
+): string | null {
+  const command = `/${name}`;
+  if (spec === null) return `${command}: this card has no spec`;
+  const version = `v${spec.version}`;
+  if (spec.pushedByMe) return `${command}: ${version} was pushed by you`;
+  if (spec.withdrawn) return `${command}: ${version} is withdrawn`;
+  if (name === "approve" && spec.approvedThisRound) {
+    return `${command}: you already approved ${version}`;
+  }
+  if (spec.staged > 0) {
+    return `${command}: ${
+      spec.staged === 1
+        ? "1 spec comment is"
+        : `${spec.staged} spec comments are`
+    } staged but not submitted`;
+  }
+  return null;
+}
+
+/**
+ * `/approve [text]` and `/request-changes [text]` (T-1002). The text is the
+ * review's summary; the rest of the message stays an ordinary comment.
+ * Verbatim, as `/me`'s is, so a summary that opens with a quote keeps it.
+ */
+function specReviewCommand(
+  name: "approve" | "request-changes",
+  spec: SpecCommandState | null,
+): CommandDef<SlashCommand> {
+  const verb = name === "approve" ? "approve spec" : "request changes on spec";
+  const words = spec === null ? "" : `${verb} v${spec.version}`;
+  return {
+    name,
+    // Only ever shown with a spec: the panel leaves both rows out without one.
+    detail: words,
+    args: [
+      {
+        name: "text",
+        value: { kind: "free" },
+        rest: true,
+        verbatim: true,
+        optional: true,
+      },
+    ],
+    summarize: () => words,
+    compile: (args) => {
+      if (spec === null || specReviewProblem(name, spec) !== null) return null;
+      const body = only(args);
+      return {
+        type: "spec_review",
+        verdict: name === "approve" ? "approve" : "request_changes",
+        version: spec.version,
+        ...(body === "" ? {} : { body }),
+      };
+    },
+    invalidReason: () => specReviewProblem(name, spec) ?? "",
   };
 }
 
@@ -370,6 +461,7 @@ export function parseDraft(text: string, set: CommandSet): ParsedDraft {
   const summaries: string[] = [];
   const kept: string[] = [];
   let action: string | null = null;
+  let reviewed = false;
 
   for (const [i, line] of lines.entries()) {
     const recognized = found.get(i);
@@ -389,6 +481,17 @@ export function parseDraft(text: string, set: CommandSet): ParsedDraft {
       }
       continue;
     }
+    if (recognized.compiled.type === "spec_review") {
+      // The server takes one verdict per submission.
+      if (reviewed) {
+        invalid.push({
+          line: line.trim(),
+          reason: "one spec review per message",
+        });
+        continue;
+      }
+      reviewed = true;
+    }
     commands.push(recognized.compiled);
     summaries.push(recognized.command.summarize(recognized.args));
   }
@@ -403,6 +506,55 @@ export function parseDraft(text: string, set: CommandSet): ParsedDraft {
     });
   }
   return { body, commands, action, invalid, summaries };
+}
+
+/** How `@orz/query` tells a line that may be a command: a slash, then a name. */
+const COMMAND_HEAD = /^\/([a-z0-9-]+)(?:[ \t]|$)/;
+
+/** One command, `/x`, that reads any line spelling it. */
+const ANY_LINE = createCommandRegistry<never>([
+  {
+    name: "x",
+    detail: "",
+    args: [],
+    summarize: () => "",
+    compile: () => null,
+  },
+]);
+
+/**
+ * The lines of `text` written as a command that none of `set` reads (T-1002).
+ * Typed into the box such a line is prose, as `/clsoe` is, and the reader
+ * sees it go out as written. A macro is sent without being looked at, and its
+ * lines were written as commands — `/next` in a project with no Next — so
+ * there they are refused instead.
+ */
+export function unknownCommandLines(
+  text: string,
+  set: CommandSet,
+): { line: string; reason: string }[] {
+  const lines = text.split("\n");
+  const found = commandLinesOf(text, set.registry, set.providers);
+  // Where a command could stand at all — not in a code block — asked of
+  // `@orz/query` itself, with every such line spelled as a command it knows.
+  const head = (line: string) => COMMAND_HEAD.exec(line.trimEnd())?.[1];
+  const outsideCode = commandLinesOf(
+    lines.map((line) => (head(line) === undefined ? line : "/x")).join("\n"),
+    ANY_LINE,
+  );
+  const unknown: { line: string; reason: string }[] = [];
+  for (const [i, line] of lines.entries()) {
+    if (found.has(i) || !outsideCode.has(i)) continue;
+    const name = head(line);
+    if (name === undefined) continue;
+    unknown.push({
+      line: line.trim(),
+      reason: set.registry.byName.has(name)
+        ? `/${name}: wrong arguments`
+        : `/${name}: no such command here`,
+    });
+  }
+  return unknown;
 }
 
 /** The three fields the new-issue sidebar holds, as commands see them. */
@@ -446,8 +598,9 @@ export function applyDraftCommands(
         break;
       case "hide_all":
       case "comments_hide":
-        // Unreachable: `buildCommandRegistry` does not offer `/hide-all` on
-        // this surface, so no draft here can parse into one.
+      case "spec_review":
+        // Unreachable: `buildCommandRegistry` offers neither `/hide-all` nor
+        // `/approve` on this surface, so no draft here can parse into one.
         break;
       default:
         command satisfies never;

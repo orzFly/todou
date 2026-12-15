@@ -69,6 +69,8 @@ export const newIssueSearchSchema = z.object({
   quote_issue: z.coerce.number().int().positive().optional(),
   /** Absent means the issue body itself is what is quoted. */
   quote_comment: z.coerce.number().int().positive().optional(),
+  /** A macro to fill the title and body from (T-1002); the quote wins. */
+  macro: z.coerce.number().int().positive().optional(),
 });
 export type NewIssueSearch = z.infer<typeof newIssueSearchSchema>;
 

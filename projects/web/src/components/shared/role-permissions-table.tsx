@@ -97,6 +97,11 @@ export const DISPLAY_ROWS: readonly DisplayRow[] = [
   },
   {
     group: "Read",
+    label: "See the project's shared macros",
+    caps: ["macro.list"],
+  },
+  {
+    group: "Read",
     label: "Search, and see members",
     caps: ["search.run", "member.list"],
   },
@@ -199,6 +204,11 @@ export const DISPLAY_ROWS: readonly DisplayRow[] = [
     group: "Collaborate",
     label: "Create, recolor and delete labels",
     caps: ["label.create", "label.update", "label.delete"],
+  },
+  {
+    group: "Collaborate",
+    label: "Create, edit, reorder and delete shared macros",
+    caps: ["macro.manage"],
   },
   {
     group: "Collaborate",

@@ -481,6 +481,323 @@ describe.each(PLACEMENTS)("issue commands (%s placement)", (placement) => {
     });
   });
 
+  /**
+   * `/approve` and `/request-changes` (T-1002): the review lands with the
+   * comment and the other commands, or nothing does.
+   */
+  describe("spec_review", () => {
+    let pusher: Awaited<ReturnType<typeof addUserWithToken>>;
+    let reader: Awaited<ReturnType<typeof addUserWithToken>>;
+
+    beforeAll(async () => {
+      pusher = await addUserWithToken(t.ctx, `cmd-pusher-${placement}`, {
+        kind: "machine",
+        ownerId: me.id,
+      });
+      reader = await addUserWithToken(t.ctx, `cmd-spec-reader-${placement}`);
+      for (const [who, role] of [
+        [pusher, "writer"],
+        [reader, "reader"],
+      ] as const) {
+        const res = await t.app.request(
+          `/api/projects/${slug}/members/${who.user.id}`,
+          { method: "PUT", headers: headers(), body: JSON.stringify({ role }) },
+        );
+        expect(res.status).toBe(204);
+      }
+    });
+
+    const specCall = (
+      number: number,
+      suffix: string,
+      body: unknown,
+      who: Record<string, string>,
+    ) =>
+      t.app.request(`/api/projects/${slug}/issues/${number}/spec${suffix}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", ...who },
+        body: JSON.stringify(body),
+      });
+
+    let pushes = 0;
+    async function push(
+      number: number,
+      who: Record<string, string> = pusher.headers,
+    ) {
+      pushes += 1;
+      const res = await specCall(
+        number,
+        "/push",
+        { files: [{ path: "design.md", body: `# push ${pushes}\n` }] },
+        who,
+      );
+      expect(res.status).toBe(200);
+      return (await json(res)).version as number;
+    }
+
+    async function specCard(title: string) {
+      const issue = await createIssue(title);
+      const version = await push(issue.number);
+      return { number: issue.number as number, version };
+    }
+
+    const issueOf = async (number: number) =>
+      json(
+        await t.app.request(`/api/projects/${slug}/issues/${number}`, {
+          headers: { cookie },
+        }),
+      );
+
+    const kinds = (timeline: {
+      items: { type: string; event_type?: string; body?: string }[];
+    }) =>
+      timeline.items.map((i) =>
+        i.type === "event" ? i.event_type : `comment:${i.body}`,
+      );
+
+    it("approves with the comment and the status in one submission", async () => {
+      const card = await specCard("Approve and move");
+      const next = statusNamed("Next");
+      const res = await submit(card.number, {
+        body: "Read it once.\n\nFine by me",
+        commands: [
+          { type: "spec_review", verdict: "approve", version: card.version },
+          { type: "status", status_id: next.id },
+        ],
+      });
+      expect(res.status).toBe(200);
+      const result = await json(res);
+      expect(result.comment.body).toBe("Read it once.\n\nFine by me");
+      expect(result.issue.spec_review_status).toBe("approved");
+      expect(result.issue.status.id).toBe(next.id);
+
+      const timeline = await timelineOf(card.number);
+      expect(kinds(timeline)).toEqual([
+        "opened",
+        "spec_pushed",
+        "comment:Read it once.\n\nFine by me",
+        "spec_review",
+        "status_changed",
+      ]);
+      const review = timeline.items.find(
+        (i: { event_type?: string }) => i.event_type === "spec_review",
+      );
+      expect(review.payload).toEqual({
+        version: card.version,
+        verdict: "approve",
+        comment_id: null,
+        annotation_count: 0,
+      });
+      const spec = await json(
+        await t.app.request(
+          `/api/projects/${slug}/issues/${card.number}/spec`,
+          { headers: { cookie } },
+        ),
+      );
+      expect(spec.review_status).toBe("approved");
+      expect(spec.viewer_review.approved_in_current_round).toBe(true);
+    });
+
+    it("writes a request for changes' summary as a comment of its own", async () => {
+      const card = await specCard("Request changes");
+      const res = await submit(card.number, {
+        body: "",
+        commands: [
+          {
+            type: "spec_review",
+            verdict: "request_changes",
+            version: card.version,
+            body: "  split the plan in two  ",
+          },
+        ],
+      });
+      expect(res.status).toBe(200);
+      const result = await json(res);
+      expect(result.comment).toBeNull();
+      expect(result.issue.spec_review_status).toBe("changes_requested");
+
+      const timeline = await timelineOf(card.number);
+      expect(kinds(timeline)).toEqual([
+        "opened",
+        "spec_pushed",
+        "comment:split the plan in two",
+        "spec_review",
+      ]);
+      const summary = timeline.items.find(
+        (i: { type: string }) => i.type === "comment",
+      );
+      const review = timeline.items.find(
+        (i: { event_type?: string }) => i.event_type === "spec_review",
+      );
+      expect(review.payload).toMatchObject({
+        verdict: "request_changes",
+        comment_id: summary.id,
+      });
+    });
+
+    it("publishes the review's events and the spec's change", async () => {
+      const card = await specCard("Review events");
+      const seen: string[] = [];
+      const unsubscribe = t.ctx.bus.subscribe((_projectId, event) => {
+        if (event.issue_number === card.number) {
+          seen.push(`${event.entity}:${event.action}`);
+        }
+      });
+      try {
+        const res = await submit(card.number, {
+          body: "",
+          commands: [
+            {
+              type: "spec_review",
+              verdict: "approve",
+              version: card.version,
+              body: "ok",
+            },
+          ],
+        });
+        expect(res.status).toBe(200);
+      } finally {
+        unsubscribe();
+      }
+      expect(seen).toEqual([
+        "timeline:created",
+        "timeline:created",
+        "spec:updated",
+        "issue:updated",
+      ]);
+    });
+
+    async function refused(
+      number: number,
+      command: Record<string, unknown>,
+      status: number,
+      message: string,
+      who: Record<string, string> = { cookie },
+    ) {
+      const before = await issueOf(number);
+      const timelineBefore = await timelineOf(number);
+      const res = await submit(
+        number,
+        {
+          body: "must not land",
+          commands: [
+            command,
+            { type: "status", status_id: statusNamed("Next").id },
+          ],
+        },
+        who,
+      );
+      expect(res.status).toBe(status);
+      expect((await json(res)).error.message).toContain(message);
+      const after = await issueOf(number);
+      expect(after.status.id).toBe(before.status.id);
+      expect(after.spec_review_status).toBe(before.spec_review_status);
+      expect(after.updated_at).toBe(before.updated_at);
+      expect((await timelineOf(number)).items).toEqual(timelineBefore.items);
+    }
+
+    it("refuses a card with no spec", async () => {
+      const issue = await createIssue("No spec");
+      await refused(
+        issue.number,
+        { type: "spec_review", verdict: "approve", version: 1 },
+        404,
+        "this issue has no spec",
+      );
+    });
+
+    it("refuses a version that is no longer the current one", async () => {
+      const card = await specCard("Moved on");
+      const v2 = await push(card.number);
+      await refused(
+        card.number,
+        { type: "spec_review", verdict: "approve", version: card.version },
+        409,
+        `the spec moved to v${v2} while you were reviewing v${card.version}`,
+      );
+    });
+
+    it("refuses a verdict from the account that pushed the version", async () => {
+      const issue = await createIssue("Pushed by me");
+      const version = await push(issue.number, { cookie });
+      for (const verdict of ["approve", "request_changes"]) {
+        await refused(
+          issue.number,
+          { type: "spec_review", verdict, version },
+          403,
+          `v${version} was pushed by this account`,
+        );
+      }
+    });
+
+    it("refuses a withdrawn version", async () => {
+      const card = await specCard("Withdrawn");
+      const res = await specCall(
+        card.number,
+        "/withdraw",
+        { version: card.version },
+        pusher.headers,
+      );
+      expect(res.status).toBe(200);
+      await refused(
+        card.number,
+        { type: "spec_review", verdict: "request_changes", version: 1 },
+        409,
+        `the current spec v${card.version} is withdrawn`,
+      );
+    });
+
+    it("refuses a second approval in the same round", async () => {
+      const card = await specCard("Approved twice");
+      const review = {
+        type: "spec_review",
+        verdict: "approve",
+        version: card.version,
+      };
+      expect(
+        (await submit(card.number, { body: "", commands: [review] })).status,
+      ).toBe(200);
+      await refused(
+        card.number,
+        review,
+        409,
+        `you already approved v${card.version} in the current review round`,
+      );
+    });
+
+    it("refuses a role without spec.review", async () => {
+      const card = await specCard("Reader reviews");
+      const res = await submit(
+        card.number,
+        {
+          body: "",
+          commands: [
+            { type: "spec_review", verdict: "approve", version: card.version },
+          ],
+        },
+        reader.headers,
+      );
+      expect(res.status).toBe(403);
+      expect((await issueOf(card.number)).spec_review_status).toBe(
+        "unreviewed",
+      );
+    });
+
+    it("takes one review per submission", async () => {
+      const card = await specCard("Two reviews");
+      const review = {
+        type: "spec_review",
+        verdict: "approve",
+        version: card.version,
+      };
+      const res = await submit(card.number, {
+        body: "",
+        commands: [review, { ...review, verdict: "request_changes" }],
+      });
+      expect(res.status).toBe(422);
+    });
+  });
+
   it("publishes the comment first, its events next, the issue last", async () => {
     const issue = await createIssue("SSE order");
     const done = statusNamed("Done");

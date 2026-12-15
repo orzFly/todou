@@ -95,6 +95,8 @@ export function titleFor(
       return whole`${ctx.projectName} · statuses`;
     case "/authed/projects/$slug/settings/labels":
       return whole`${ctx.projectName} · labels`;
+    case "/authed/projects/$slug/settings/macros":
+      return whole`${ctx.projectName} · macros`;
     case "/authed/projects/$slug/settings/references":
       return whole`${ctx.projectName} · references`;
     case "/authed/projects/$slug/issues/new":
@@ -118,6 +120,8 @@ export function titleFor(
       return "Appearance · todou";
     case "/authed/settings/inbox":
       return "Inbox settings · todou";
+    case "/authed/settings/macros":
+      return "Macros · todou";
     case "/authed/settings/sign-in":
       return "Sign-in · todou";
     case "/authed/settings/agents":

@@ -60,6 +60,7 @@ export const GUEST_COVERED: Record<string, string[]> = {
   "services/issues.ts#setTrashed": ["writes to the card"],
   "services/issues.ts#updateIssue": ["writes to the card"],
   "services/labels.ts#listLabels": ["what the project shell still shows"],
+  "services/macros.ts#readableProject": ["macros kept for the project"],
   "services/me-events.ts#notifyIssueRead": [
     "marking read, muting and watching",
   ],

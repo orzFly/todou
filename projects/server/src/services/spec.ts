@@ -697,6 +697,64 @@ async function versionByNumber(
   return rows[0];
 }
 
+/**
+ * Whether `actor` may give `verdict` on the spec `version` names, judged
+ * under the issue's row lock — which the caller takes first, with the same
+ * `for update` as `pushSpec` — so a push racing the review cannot slip a new
+ * version in between the check and the write. Shared by the spec page's
+ * review and by `/approve` / `/request-changes` in the composer (T-1002),
+ * which have to refuse alike. Returns the current version.
+ */
+export async function assertSpecReviewable(
+  tx: Db | Tx,
+  {
+    issueId,
+    locked,
+    actor,
+    verdict,
+    version,
+  }: {
+    issueId: number;
+    locked: { specReviewStatus: string | null };
+    actor: UserRow;
+    verdict: "approve" | "request_changes" | "comment";
+    version: number;
+  },
+): Promise<typeof specVersions.$inferSelect> {
+  const current = await currentVersionRow(tx, issueId);
+  if (!current) throw new NotFoundError("this issue has no spec");
+  if (version !== current.number) {
+    throw new ConflictError(
+      `the spec moved to v${current.number} while you were reviewing v${version} — reload and review the current version`,
+    );
+  }
+  // The account that pushed the version under review must not sign it
+  // off: agents can never approve their own spec. `comment` is exempt
+  // because it produces no verdict at all (T-277) — it leaves
+  // `specReviewStatus` alone, so nothing this rule protects moves.
+  if (verdict !== "comment" && current.authorId === actor.id) {
+    throw new ForbiddenError(
+      `v${current.number} was pushed by this account — its verdict must come from someone else`,
+    );
+  }
+  // Keep the self-verdict permission check above this business-state guard.
+  // Reject before validating anchors or inserting any part of the review.
+  if (verdict !== "comment" && locked.specReviewStatus === "withdrawn") {
+    throw new ConflictError(
+      `the current spec v${current.number} is withdrawn — refresh before reviewing a new submission`,
+    );
+  }
+  if (
+    verdict === "approve" &&
+    (await hasApprovedInCurrentRound(tx, issueId, current.number, actor.id))
+  ) {
+    throw new ConflictError(
+      `you already approved v${current.number} in the current review round`,
+    );
+  }
+  return current;
+}
+
 export async function submitSpecReview(
   ctx: AppContext,
   actor: UserRow,
@@ -733,40 +791,13 @@ export async function submitSpecReview(
     if (!locked) throw new NotFoundError("issue not found");
     assertIssueWritable(locked, actor, role);
 
-    const current = await currentVersionRow(tx, issue.id);
-    if (!current) throw new NotFoundError("this issue has no spec");
-    if (input.version !== current.number) {
-      throw new ConflictError(
-        `the spec moved to v${current.number} while you were reviewing v${input.version} — reload and review the current version`,
-      );
-    }
-    // The account that pushed the version under review must not sign it
-    // off: agents can never approve their own spec. `comment` is exempt
-    // because it produces no verdict at all (T-277) — it leaves
-    // `specReviewStatus` alone below, so nothing this rule protects moves.
-    if (input.verdict !== "comment" && current.authorId === actor.id) {
-      throw new ForbiddenError(
-        `v${current.number} was pushed by this account — its verdict must come from someone else`,
-      );
-    }
-    // Keep the self-verdict permission check above this business-state guard.
-    // Reject before validating anchors or inserting any part of the review.
-    if (
-      input.verdict !== "comment" &&
-      locked.specReviewStatus === "withdrawn"
-    ) {
-      throw new ConflictError(
-        `the current spec v${current.number} is withdrawn — refresh before reviewing a new submission`,
-      );
-    }
-    if (
-      input.verdict === "approve" &&
-      (await hasApprovedInCurrentRound(tx, issue.id, current.number, actor.id))
-    ) {
-      throw new ConflictError(
-        `you already approved v${current.number} in the current review round`,
-      );
-    }
+    const current = await assertSpecReviewable(tx, {
+      issueId: issue.id,
+      locked,
+      actor,
+      verdict: input.verdict,
+      version: input.version,
+    });
 
     // Validate every anchor against its stored version and stamp quotes.
     const versionCache = new Map<

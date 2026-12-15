@@ -3,24 +3,43 @@ import { summarizeCommands } from "@orz/query";
 import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
 import { Card, CardContent, CardFooter } from "@orz/ui/components/card";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@orz/ui/components/dropdown-menu";
 import { Frame } from "@orz/ui/components/frame";
+import {
+  SplitButton,
+  SplitButtonAction,
+  SplitButtonMenu,
+} from "@orz/ui/components/split-button";
 import { useDirtySource } from "@orz/ui/lib/unsaved-guard";
 import { EditorShortcutsHelp } from "@orz/ui-codemirror/components/editor-shortcuts-help";
 import { revealBrokenCommands } from "@orz/ui-codemirror/extensions/slash-commands";
 import { stagedTokenRanges } from "@orz/ui-codemirror/extensions/staged-tokens";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import type {
   CommandInput,
   CommandSubmitResult,
   CommentKind,
+  Macro,
   Me,
   TimelineComment,
   TimelineItem,
   Watcher,
 } from "@todou/shared";
-import { COMMENT_HIDE_MAX_IDS } from "@todou/shared";
-import { MessageSquarePlusIcon, SendIcon } from "lucide-react";
 import {
+  COMMENT_HIDE_MAX_IDS,
+  can,
+  MACRO_NAME_MAX,
+  TodouError,
+} from "@todou/shared";
+import { MessageSquarePlusIcon, SendIcon, ZapIcon } from "lucide-react";
+import {
+  type ReactNode,
   type RefObject,
   useEffect,
   useId,
@@ -30,21 +49,28 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { toast } from "sonner";
+import { issueQuery } from "@/api/issues.ts";
+import { macrosQuery, projectMacrosQuery } from "@/api/macros.ts";
 import {
   api,
   labelsQuery,
   membersQuery,
   meQuery,
+  projectQuery,
   statusesQuery,
 } from "@/api/queries.ts";
 import { useRefSpelling } from "@/api/references.ts";
+import { specQuery, viewerApprovedCurrentRound } from "@/api/spec.ts";
 import { allCommentsQuery } from "@/api/timeline.ts";
 import {
   StagedFileTray,
   StagedFileUploadButton,
   useStagedFiles,
 } from "@/components/issue/staged-files.tsx";
+import { MacroDialog } from "@/components/macros/macro-dialog.tsx";
+import { MacroMenuItems } from "@/components/macros/macro-menu-items.tsx";
 import {
+  type BrokenCommand,
   CommandErrors,
   useCommandVerdict,
 } from "@/components/shared/command-errors.tsx";
@@ -85,7 +111,10 @@ import {
   hidePreview,
   hideSelectionFor,
   parseDraft,
+  type SpecCommandState,
+  unknownCommandLines,
 } from "@/lib/slash-commands.ts";
+import { useSpecReviewDrafts } from "@/lib/spec-drafts.ts";
 
 export type PendingComment = {
   key: number;
@@ -299,15 +328,49 @@ export function commandSummary(summaries: string[]): string | null {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-/** The registry behind the `/` panel, from the three lists it names. */
+/**
+ * The registry behind the `/` panel, from the three lists it names and, on
+ * a card with a spec, what `/approve` and `/request-changes` judge it by
+ * (T-1002).
+ */
 export function useCommandRegistry(
   slug: string,
   surface: "comment" | "new-issue",
+  issueNumber?: number,
 ): CommandSet | null {
   const statuses = useQuery(statusesQuery(slug));
   const labels = useQuery(labelsQuery(slug));
   const members = useQuery(membersQuery(slug));
   const me = useQuery(meQuery);
+  const card = surface === "comment" ? issueNumber : undefined;
+  // Read from the cache the card page fills, never fetched from here: the
+  // page has the card, and its spec when it has one, already.
+  const issue = useQuery({
+    ...issueQuery(slug, card ?? 0),
+    enabled: false,
+  });
+  const hasSpec = card !== undefined && issue.data?.spec_version != null;
+  const info = useQuery({
+    ...specQuery(slug, card ?? 0),
+    enabled: hasSpec,
+  });
+  const staged = useSpecReviewDrafts(slug, card ?? 0).drafts.length;
+  const spec = useMemo((): SpecCommandState | null => {
+    const issueVersion = issue.data?.spec_version;
+    if (!hasSpec || issueVersion == null) return null;
+    const read = info.data ?? undefined;
+    const version = read?.current_version ?? issueVersion;
+    const pushedBy = read?.versions.find((v) => v.number === version)?.author
+      .id;
+    return {
+      version,
+      withdrawn:
+        (read?.review_status ?? issue.data?.spec_review_status) === "withdrawn",
+      pushedByMe: me.data !== undefined && pushedBy === me.data.id,
+      approvedThisRound: viewerApprovedCurrentRound(read, me.data?.id, version),
+      staged,
+    };
+  }, [hasSpec, issue.data, info.data, me.data, staged]);
   return useMemo(() => {
     if (statuses.data === undefined) return null;
     return buildCommandRegistry({
@@ -316,8 +379,39 @@ export function useCommandRegistry(
       members: members.data ?? [],
       me: me.data,
       surface,
+      spec,
     });
-  }, [statuses.data, labels.data, members.data, me.data, surface]);
+  }, [statuses.data, labels.data, members.data, me.data, surface, spec]);
+}
+
+/**
+ * A macro's text after the draft (T-1002), with a blank line between, topped
+ * up rather than added blindly, as a quote is: without it the macro's first
+ * line would read as the end of the draft's last paragraph.
+ */
+export function joinMacro(draft: string, body: string): string {
+  if (draft.trim() === "") return body;
+  const trailing = (/\n*$/.exec(draft)?.[0] ?? "").length;
+  return `${draft}${"\n".repeat(Math.max(0, 2 - trailing))}${body}`;
+}
+
+/** The first line of a draft that has words in it, as a macro's name. */
+function draftName(draft: string): string {
+  const line = draft.split("\n").find((l) => l.trim() !== "") ?? "";
+  return line.trim().slice(0, MACRO_NAME_MAX);
+}
+
+/**
+ * Stands in a menu's content to say whether the menu is open: the content is
+ * mounted only while it is. `SplitButtonMenu` keeps its menu's state to
+ * itself, and the box needs it (see `expanded`).
+ */
+function OpenSignal({ onChange }: { onChange: (open: boolean) => void }) {
+  useEffect(() => {
+    onChange(true);
+    return () => onChange(false);
+  }, [onChange]);
+  return null;
 }
 
 /** The first `/hide-all` line of a draft; the preview describes that one. */
@@ -369,11 +463,20 @@ export function settledToast(result: CommandSubmitResult): string | null {
   return parts.length === 0 ? null : `Hiding also ${parts.join(" and ")}.`;
 }
 
+/** What a press of the submit sends: the box as typed, or a macro after it. */
+type SubmitSource = { from: "editor" } | { from: "macro"; macro: Macro };
+
 const ACTION_WITH_FILES =
   "/me cannot carry files — post them in a comment of their own";
 
 /** The folded phone composer's button, which opens the box (T-532). */
 const OPENER = "[data-composer-opener]";
+
+/**
+ * The folded box's ⚡ (T-1002). Its menu sends a macro without the box
+ * unfolding first; unfolding would take the ⚡ away from under its own menu.
+ */
+const MACROS = "[data-composer-macros]";
 
 /**
  * The watchers line and the list it opens (T-540). Reading who is watching
@@ -525,7 +628,7 @@ function useEngaged(root: RefObject<HTMLElement | null>): boolean {
       // leaves a folded box folded and an open one open.
       if (
         event.target instanceof Element &&
-        event.target.closest(`${OPENER}, ${WATCHERS}`)
+        event.target.closest(`${OPENER}, ${WATCHERS}, ${MACROS}`)
       ) {
         return;
       }
@@ -610,7 +713,7 @@ export function Composer({
   const engaged = useEngaged(root);
   const staging = useStagedFiles();
   const queryClient = useQueryClient();
-  const registry = useCommandRegistry(slug, "comment");
+  const registry = useCommandRegistry(slug, "comment", issueNumber);
   const spelling = useRefSpelling(slug);
   // Read when the box mounts, as the editor reads it: the keys this button
   // lists are CodeMirror's, which the plain textarea has none of.
@@ -712,7 +815,12 @@ export function Composer({
   // `opening` is the floating button's press, from the moment it lands until
   // the focus it hands over does: see `open`.
   const [opening, setOpening] = useState(false);
-  const expanded = engaged || opening || !empty || broken.length > 0;
+  // The submit's ▾ menu open counts as using the box (T-1002): on a phone the
+  // menu is a sheet that takes the focus, and an empty box folding under it
+  // would take the ▾, and the menu with it, away.
+  const [splitMenuOpen, setSplitMenuOpen] = useState(false);
+  const expanded =
+    engaged || opening || splitMenuOpen || !empty || broken.length > 0;
   // What the error block and the button say lags the draft by a pause, so a
   // line on its way to being right is not called wrong (T-805).
   const verdict = useCommandVerdict(draft, broken);
@@ -744,21 +852,58 @@ export function Composer({
     setOpening(false);
   }
 
-  async function submit() {
+  const [saving, setSaving] = useState<{ name: string; body: string } | null>(
+    null,
+  );
+  // Read once the box unfolds, before the ▾ is reached, rather than as its
+  // menu opens: a menu whose items arrive after it opened has been placed for
+  // fewer of them, and below a box at the foot of the page the rest no longer
+  // fit. Not as the card mounts: the card's own reads are all it makes then.
+  useQuery({ ...macrosQuery, enabled: expanded });
+  useQuery({ ...projectMacrosQuery(slug), enabled: expanded });
+  // The ⚡ waits for the same lists before its menu opens, for the same reason.
+  const [lightningOpen, setLightningOpen] = useState(false);
+  const readMacros = () =>
+    Promise.allSettled([
+      queryClient.ensureQueryData(macrosQuery),
+      queryClient.ensureQueryData(projectMacrosQuery(slug)),
+    ]);
+  const openLightning = (next: boolean) => {
+    if (!next) {
+      setLightningOpen(false);
+      return;
+    }
+    void readMacros().then(() => setLightningOpen(true));
+  };
+
+  async function submit(source: SubmitSource = { from: "editor" }) {
     if (uploading || running) return;
+    const macro = source.from === "macro" ? source.macro : null;
     // A send judges the draft as it stands, without the pause typing gets,
-    // and the editor marks the same lines at once.
-    if (verdict.judgeNow()) {
+    // and the editor marks the same lines at once. A macro is judged below,
+    // with the draft it joins: the draft alone is not what goes out.
+    if (macro === null && verdict.judgeNow()) {
       if (view.current !== null) revealBrokenCommands(view.current);
       return;
     }
+    // Its triggers wait for the registry: without one, its command lines
+    // would go out as prose.
+    if (macro !== null && registry === null) return;
+    const failure =
+      macro === null
+        ? ("Couldn't run the commands" as const)
+        : (`Couldn't run "${macro.name}"` as const);
+    // Said in the toast, for a macro: nothing on screen marks its lines.
+    const refuse = (problem: BrokenCommand) =>
+      toastFailure(failure, `${problem.line} — ${problem.reason}`);
     // The card this draft belongs to, read before the first `await`: the page
     // keys this component by card number, so its props name the card the draft
     // was written on for as long as it is mounted — but an upload outlives it,
     // and the page hook this calls back into has moved to the next card by
     // then.
     const target: Target = { slug, issueNumber };
-    const raw = editor.current?.getValue() ?? "";
+    const typed = editor.current?.getValue() ?? "";
+    const raw = macro === null ? typed : joinMacro(typed, macro.body);
     // Re-parsed from the document rather than trusting the onChange mirror:
     // the text at submit time is what gets executed.
     const current =
@@ -771,6 +916,19 @@ export function Composer({
             summaries: [],
           }
         : parseDraft(raw, registry);
+    if (macro !== null && registry !== null) {
+      const problem = [
+        ...current.invalid,
+        ...unknownCommandLines(macro.body, registry),
+        ...(current.action !== null && staging.staged.length > 0
+          ? [{ line: `/me ${current.action}`, reason: ACTION_WITH_FILES }]
+          : []),
+      ][0];
+      if (problem !== undefined) {
+        refuse(problem);
+        return;
+      }
+    }
     if (current.invalid.length > 0) return;
     if (current.action !== null && staging.staged.length > 0) return;
     if (
@@ -814,7 +972,19 @@ export function Composer({
                 allCommentsQuery(target.slug, target.issueNumber),
               );
         const resolved = resolveDraftCommands(current.commands, items);
-        if (resolved.length === 0) return;
+        if (resolved.length === 0) {
+          // Typed, the preview has said so already; a macro shows none.
+          const hide = firstHideAll(current.commands);
+          if (macro !== null && hide !== undefined) {
+            refuse({
+              line: hide.hidden ? "/hide-all" : "/unhide-all",
+              reason: hide.hidden
+                ? "nothing to hide — every comment here is already hidden or held back"
+                : "nothing to unhide — no comment on this card is hidden",
+            });
+          }
+          return;
+        }
         const result = (await onSendWithCommands(
           full,
           resolved,
@@ -826,7 +996,18 @@ export function Composer({
       } catch (error) {
         // The whole submission was refused, comment included — the draft is
         // the only copy of it, so it stays exactly as typed.
-        toastFailure("Couldn't run the commands", error);
+        toastFailure(failure, error);
+        // A conflict is the card having moved on — a new spec version, a
+        // review already given — so what the commands were judged by is
+        // read again.
+        if (error instanceof TodouError && error.status === 409) {
+          for (const queryKey of [
+            ["issue", target.slug, target.issueNumber],
+            ["spec", target.slug, target.issueNumber],
+          ]) {
+            void queryClient.invalidateQueries({ queryKey });
+          }
+        }
         return;
       } finally {
         setRunning(false);
@@ -839,6 +1020,27 @@ export function Composer({
     saved.drop();
     staging.clear();
   }
+
+  const sendMacro = (macro: Macro) => void submit({ from: "macro", macro });
+  const macroItems: ReactNode = (
+    <MacroMenuItems slug={slug} kind="comment" onPick={sendMacro}>
+      {expanded && draft.trim() !== "" && (
+        <DropdownMenuItem
+          onSelect={() =>
+            setSaving({
+              name: draftName(draft),
+              body: withoutStagedTokens(draft),
+            })
+          }
+        >
+          Save draft as macro…
+        </DropdownMenuItem>
+      )}
+      <DropdownMenuItem asChild>
+        <Link to="/settings/macros">Manage macros…</Link>
+      </DropdownMenuItem>
+    </MacroMenuItems>
+  );
 
   return (
     <div
@@ -920,26 +1122,56 @@ export function Composer({
           }}
         >
           <CardContent className="p-2">
-            <MarkdownEditor
-              ref={editor}
-              onView={(next) => {
-                view.current = next;
-              }}
-              initialValue={saved.initial}
-              ariaLabel="Write a comment"
-              placeholder={
-                expanded && spelling !== null
-                  ? `Write a comment… (${spelling} references other issues, / runs a command)`
-                  : "Write a comment…"
-              }
-              // Sticky at the viewport bottom: an auto-growing draft must not
-              // swallow the page, especially on small/mobile viewports.
-              className={cn("max-h-[40dvh]", expanded && "min-h-16")}
-              extensions={extensions}
-              onChange={setDraft}
-              staging={staging.editor}
-              onSubmit={() => void submit()}
-            />
+            {/* One row in both states, so the editor keeps its place in the
+            tree, and its document, when the ⚡ comes and goes. */}
+            <div className="flex items-start gap-2">
+              <MarkdownEditor
+                ref={editor}
+                onView={(next) => {
+                  view.current = next;
+                }}
+                initialValue={saved.initial}
+                ariaLabel="Write a comment"
+                placeholder={
+                  expanded && spelling !== null
+                    ? `Write a comment… (${spelling} references other issues, / runs a command)`
+                    : "Write a comment…"
+                }
+                // Sticky at the viewport bottom: an auto-growing draft must
+                // not swallow the page, especially on small/mobile viewports.
+                className={cn(
+                  "max-h-[40dvh] min-w-0 flex-1",
+                  expanded && "min-h-16",
+                )}
+                extensions={extensions}
+                onChange={setDraft}
+                staging={staging.editor}
+                onSubmit={() => void submit()}
+              />
+              {/* The folded box has no submit to hang the macros on, so they
+              get a button of their own, two presses from sent (T-1002). */}
+              {!expanded && (
+                <DropdownMenu open={lightningOpen} onOpenChange={openLightning}>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      type="button"
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label="Macros"
+                      data-composer-macros=""
+                      disabled={uploading || running || registry === null}
+                      onPointerEnter={() => void readMacros()}
+                      onFocus={() => void readMacros()}
+                    >
+                      <ZapIcon />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className={MACRO_MENU_WIDTH}>
+                    {macroItems}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+            </div>
             {emptyPressed && (
               <p role="alert" className="mt-1.5 text-ui-sm text-destructive">
                 Write a comment first.
@@ -1017,18 +1249,80 @@ export function Composer({
                 />
                 {!plain && <EditorShortcutsHelp />}
               </div>
-              <Button
-                type="submit"
+              <SplitButton
+                variant="default"
                 size="sm"
-                disabled={uploading || running || verdict.shown.length > 0}
-                aria-describedby={summary !== null ? summaryId : undefined}
+                disabled={uploading || running}
               >
-                <SendIcon /> {label}
-              </Button>
+                <SplitButtonAction
+                  type="submit"
+                  disabled={verdict.shown.length > 0}
+                  aria-describedby={summary !== null ? summaryId : undefined}
+                >
+                  <SendIcon /> {label}
+                </SplitButtonAction>
+                <SplitButtonMenu
+                  triggerLabel="Macros"
+                  align="end"
+                  disabled={registry === null}
+                  contentClassName={MACRO_MENU_WIDTH}
+                >
+                  <OpenSignal onChange={setSplitMenuOpen} />
+                  {macroItems}
+                </SplitButtonMenu>
+              </SplitButton>
             </CardFooter>
           )}
         </form>
       </Card>
+      {/* Outside the form: React carries a submit up through the portal, and
+      the dialog's own would send the comment too. */}
+      <SaveDraftDialog
+        slug={slug}
+        draft={saving}
+        onClose={() => {
+          setSaving(null);
+          // Radix hands focus back to the menu item, gone by now.
+          requestAnimationFrame(() => editor.current?.focus());
+        }}
+      />
     </div>
+  );
+}
+
+/** Wide enough that a macro's name stays on one line in the menu. */
+const MACRO_MENU_WIDTH = "min-w-56";
+
+/**
+ * The comment box's Save draft as macro… (T-1002): one of the reader's own
+ * by default, or shared in this card's project for a reader who keeps the
+ * project's shared macros.
+ */
+function SaveDraftDialog({
+  slug,
+  draft,
+  onClose,
+}: {
+  slug: string;
+  draft: { name: string; body: string } | null;
+  onClose: () => void;
+}) {
+  const project = useQuery({ ...projectQuery(slug), enabled: draft !== null });
+  const sharedIn =
+    project.data !== undefined &&
+    can(project.data.viewer_role ?? null, "macro.manage")
+      ? { slug, name: project.data.name }
+      : undefined;
+  return (
+    <MacroDialog
+      open={draft !== null}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      kind="comment"
+      owner={{ personal: true, sharedIn }}
+      initial={draft ?? undefined}
+      title="Save draft as macro"
+    />
   );
 }

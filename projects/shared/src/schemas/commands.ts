@@ -38,6 +38,17 @@ export const CommandInput = lazySchema(() =>
       hidden: z.boolean(),
       comment_ids: z.array(Id).min(1).max(COMMENT_HIDE_MAX_IDS),
     }),
+    // `/approve` and `/request-changes` (T-1002): a verdict on the card's
+    // current spec version, here so that the comment, the other commands and
+    // the review land together or not at all.
+    z.strictObject({
+      type: z.literal("spec_review"),
+      verdict: z.enum(["approve", "request_changes"]),
+      /** The version the client holds as current; any other is a 409. */
+      version: z.number().int().positive(),
+      /** The review's summary, a comment of its own; absent means none. */
+      body: z.string().trim().min(1).max(65536).optional(),
+    }),
   ]),
 );
 export type CommandInput = z.infer<typeof CommandInput>;
@@ -56,6 +67,12 @@ export const CommandSubmitInput = lazySchema(() =>
     .refine((v) => v.body.trim() !== "" || v.commands.length > 0, {
       error: "body and commands cannot both be empty",
     })
+    .refine(
+      (v) =>
+        v.commands.filter((command) => command.type === "spec_review").length <=
+        1,
+      { error: "one spec review per submission", path: ["commands"] },
+    )
     .superRefine((v, ctx) => refineAction(v, ctx)),
 );
 export type CommandSubmitInput = z.infer<typeof CommandSubmitInput>;

@@ -78,6 +78,7 @@ import { toastFailure } from "@/lib/failure-toast.ts";
 import { labelColorFor, PRESET_COLORS } from "@/lib/labels.ts";
 import { cappedRole } from "@/lib/roles.ts";
 import { useProjectRefs } from "@/lib/use-project-refs.ts";
+import { MacrosSection } from "@/pages/macros-settings.tsx";
 
 /** Exported so a test can hold the picker to the schema's own list. */
 export const ROLES: readonly MemberRole[] = MEMBER_ROLES;
@@ -148,6 +149,10 @@ export function ProjectStatusesSettingsPage() {
 
 export function ProjectLabelsSettingsPage() {
   return <LabelsSection slug={useSettingsSlug()} />;
+}
+
+export function ProjectMacrosSettingsPage() {
+  return <MacrosSection slug={useSettingsSlug()} />;
 }
 
 export function ProjectReferencesSettingsPage() {

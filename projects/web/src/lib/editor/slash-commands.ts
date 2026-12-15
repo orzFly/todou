@@ -58,6 +58,12 @@ function commandOption(completion: Completion, set: CommandSet): Completion {
   return withStatusTarget(row, target);
 }
 
+/**
+ * Typed on a card with no spec they still parse, so the line can say why it
+ * will not run; offered there, they would be offering nothing (T-1002).
+ */
+const SPEC_ROWS = new Set(["/approve", "/request-changes"]);
+
 /** The `/` panel's source, for `editorCompletion` beside the others. */
 export function commandCompletion(
   getSet: () => CommandSet | null,
@@ -82,7 +88,9 @@ export function commandCompletion(
     }
     return {
       ...result,
-      options: result.options.map((row) => commandOption(row, set)),
+      options: result.options
+        .filter((row) => set.spec !== null || !SPEC_ROWS.has(row.label))
+        .map((row) => commandOption(row, set)),
     };
   };
 }

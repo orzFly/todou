@@ -33,6 +33,7 @@ export * from "./schemas/cursor-envelope.ts";
 export * from "./schemas/inbox.ts";
 export * from "./schemas/insights.ts";
 export * from "./schemas/issue.ts";
+export * from "./schemas/macro.ts";
 export * from "./schemas/metadata.ts";
 export * from "./schemas/move.ts";
 export * from "./schemas/mute.ts";

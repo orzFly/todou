@@ -23,6 +23,8 @@ import {
   type MemberOption,
   newIssueSubmitLabel,
   parseDraft,
+  type SpecCommandState,
+  unknownCommandLines,
   withoutRanges,
 } from "../src/lib/slash-commands.ts";
 
@@ -110,6 +112,8 @@ describe("buildCommandRegistry", () => {
       "hide-all",
       "unhide-all",
       "me",
+      "approve",
+      "request-changes",
       "todo",
       "in-progress",
       "done",
@@ -892,5 +896,169 @@ describe("newIssueSubmitLabel (T-880)", () => {
     expect(newIssueSubmitLabel({ submitting: false, broken: 0 })).toBe(
       "Create issue",
     );
+  });
+});
+
+describe("/approve and /request-changes (T-1002)", () => {
+  const SPEC: SpecCommandState = {
+    version: 3,
+    withdrawn: false,
+    pushedByMe: false,
+    approvedThisRound: false,
+    staged: 0,
+  };
+  const onSpec = (over: Partial<SpecCommandState> | null = {}) =>
+    buildCommandRegistry({
+      statuses: STATUSES,
+      labels: LABELS,
+      members: MEMBERS,
+      me: ME,
+      surface: "comment",
+      spec: over === null ? null : { ...SPEC, ...over },
+    });
+  const panel = (commands: CommandSet) => {
+    const result = commandCompletion(() => commands)(
+      new CompletionContext(EditorState.create({ doc: "/" }), 1, false),
+    );
+    if (result instanceof Promise) throw new Error("a synchronous panel");
+    return result?.options ?? [];
+  };
+
+  it("names the version in the panel and in the line above the button", () => {
+    const rows = panel(onSpec());
+    const row = (label: string) => rows.find((o) => o.label === label);
+    expect(row("/approve")?.detail).toBe("approve spec v3");
+    expect(row("/request-changes")?.detail).toBe("request changes on spec v3");
+    expect(parse("/approve", onSpec()).summaries).toEqual(["approve spec v3"]);
+    expect(parse("/request-changes", onSpec()).summaries).toEqual([
+      "request changes on spec v3",
+    ]);
+  });
+
+  it("leaves both out of the panel on a card with no spec, and still reads them", () => {
+    const labels = panel(onSpec(null)).map((o) => o.label);
+    expect(labels).not.toContain("/approve");
+    expect(labels).not.toContain("/request-changes");
+    expect(parse("/approve", onSpec(null)).invalid).toEqual([
+      { line: "/approve", reason: "/approve: this card has no spec" },
+    ]);
+  });
+
+  it("compiles to a verdict on the current version, the text as its summary", () => {
+    expect(parse("/approve", onSpec()).commands).toEqual([
+      { type: "spec_review", verdict: "approve", version: 3 },
+    ]);
+    const parsed = parse(
+      "Looks fine.\n/request-changes   split the plan in two  ",
+      onSpec(),
+    );
+    expect(parsed.commands).toEqual([
+      {
+        type: "spec_review",
+        verdict: "request_changes",
+        version: 3,
+        body: "split the plan in two",
+      },
+    ]);
+    // The rest of the message is a comment of its own, not the summary.
+    expect(parsed.body).toBe("Looks fine.");
+  });
+
+  it("keeps the text as typed, quotes and all", () => {
+    expect(parse('/request-changes "split" it', onSpec()).commands).toEqual([
+      {
+        type: "spec_review",
+        verdict: "request_changes",
+        version: 3,
+        body: '"split" it',
+      },
+    ]);
+  });
+
+  it("says why a verdict would be refused, in the order the server asks", () => {
+    const reason = (over: Partial<SpecCommandState>, line = "/approve") =>
+      parse(line, onSpec(over)).invalid[0]?.reason;
+    expect(reason({ pushedByMe: true, withdrawn: true })).toBe(
+      "/approve: v3 was pushed by you",
+    );
+    expect(reason({ withdrawn: true, approvedThisRound: true })).toBe(
+      "/approve: v3 is withdrawn",
+    );
+    expect(reason({ approvedThisRound: true, staged: 1 })).toBe(
+      "/approve: you already approved v3",
+    );
+    // Asking for changes after approving is a new round, not a repeat.
+    expect(reason({ approvedThisRound: true }, "/request-changes")).toBe(
+      undefined,
+    );
+    expect(reason({ staged: 1 })).toBe(
+      "/approve: 1 spec comment is staged but not submitted",
+    );
+    expect(reason({ staged: 2 }, "/request-changes x")).toBe(
+      "/request-changes: 2 spec comments are staged but not submitted",
+    );
+    expect(parse("/approve", onSpec({ staged: 2 })).commands).toEqual([]);
+  });
+
+  it("takes one review per message", () => {
+    const parsed = parse("/approve\n/request-changes no", onSpec());
+    expect(parsed.commands).toHaveLength(1);
+    expect(parsed.invalid).toEqual([
+      {
+        line: "/request-changes no",
+        reason: "one spec review per message",
+      },
+    ]);
+  });
+
+  it("keeps the names when a status is called Approve", () => {
+    const commands = buildCommandRegistry({
+      statuses: [...STATUSES, status(5, "Approve", "open", 4)],
+      labels: LABELS,
+      members: MEMBERS,
+      me: ME,
+      surface: "comment",
+      spec: SPEC,
+    });
+    expect(parse("/approve", commands).commands).toEqual([
+      { type: "spec_review", verdict: "approve", version: 3 },
+    ]);
+    expect(parse("/status Approve", commands).commands).toEqual([
+      { type: "status", status_id: 5 },
+    ]);
+  });
+
+  it("is prose on the new-issue page", () => {
+    const page = buildCommandRegistry({
+      statuses: STATUSES,
+      labels: LABELS,
+      members: MEMBERS,
+      me: ME,
+      surface: "new-issue",
+      spec: SPEC,
+    });
+    expect(page.registry.byName.has("approve")).toBe(false);
+    expect(page.registry.byName.has("request-changes")).toBe(false);
+    expect(parse("/approve", page).body).toBe("/approve");
+  });
+});
+
+describe("unknownCommandLines (T-1002)", () => {
+  it("names a line written as a command that nothing here reads", () => {
+    expect(
+      unknownCommandLines("Fine.\n/next\n/close\n/etc/hosts\n/todo now", set),
+    ).toEqual([
+      { line: "/next", reason: "/next: no such command here" },
+      { line: "/todo now", reason: "/todo: wrong arguments" },
+    ]);
+  });
+
+  it("leaves code blocks and recognized lines alone", () => {
+    expect(
+      unknownCommandLines("```\n/next\n```\n/label nothing\n/close", set),
+    ).toEqual([]);
+    expect(unknownCommandLines("~~~\n/next\n~~~\n/next", set)).toEqual([
+      { line: "/next", reason: "/next: no such command here" },
+    ]);
   });
 });

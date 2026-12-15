@@ -23,6 +23,7 @@ import type {
   Watcher,
 } from "@todou/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { issueQuery } from "../src/api/issues.ts";
 import {
   api,
   labelsQuery,
@@ -31,6 +32,7 @@ import {
   statusesQuery,
 } from "../src/api/queries.ts";
 import { referenceConfigQuery } from "../src/api/references.ts";
+import { specQuery } from "../src/api/spec.ts";
 import { allCommentsQuery } from "../src/api/timeline.ts";
 import { setPlainTextEditor } from "../src/lib/plain-text-editor.ts";
 
@@ -52,6 +54,7 @@ import {
   cmGetValue,
   cmPlaceholder,
   cmSetValue,
+  cmType,
   cmView,
 } from "./cm.ts";
 import { commandVerdictCases } from "./command-verdict-cases.tsx";
@@ -233,6 +236,8 @@ function mount(
      * project's reference settings are never read.
      */
     reference?: string | null;
+    /** The card's spec, as the page has it cached; left out, none. */
+    spec?: { version: number; pushedBy: number };
   } = {},
 ) {
   const client = new QueryClient({
@@ -252,6 +257,20 @@ function mount(
     allCommentsQuery("todou", 7).queryKey,
     handlers.timeline ?? [],
   );
+  if (handlers.spec !== undefined) {
+    const { version, pushedBy } = handlers.spec;
+    client.setQueryData(issueQuery("todou", 7).queryKey, {
+      number: 7,
+      spec_version: version,
+      spec_review_status: "unreviewed",
+    } as never);
+    client.setQueryData(specQuery("todou", 7).queryKey, {
+      current_version: version,
+      review_status: "unreviewed",
+      viewer_review: { user_id: ME.id, approved_in_current_round: false },
+      versions: [{ number: version, author: { ...OTHER, id: pushedBy } }],
+    } as never);
+  }
   if (handlers.reference !== undefined) {
     client.setQueryData(referenceConfigQuery("todou").queryKey, {
       format: { prefix: handlers.reference, history: [] },
@@ -535,6 +554,48 @@ describe("Composer with slash commands", () => {
  * `/hide-all` (T-307). The ids come from a drain of the whole timeline, not
  * from the rendered items, because the page folds its middle away.
  */
+describe("the / panel's spec verdicts (T-1002)", () => {
+  /** The command rows the panel offers on a bare `/`. */
+  async function panelRows(view: { container: HTMLElement }) {
+    cmFocus(view.container);
+    act(() => cmType(view.container, "/"));
+    return waitFor(() => {
+      const rows = [
+        ...view.container.querySelectorAll(
+          ".cm-tooltip-autocomplete li .cm-completionLabel",
+        ),
+      ].map((label) => label.textContent);
+      expect(rows).toContain("/close");
+      return rows;
+    });
+  }
+
+  it("lists /approve and /request-changes on a card with a spec", async () => {
+    const view = mount({ spec: { version: 3, pushedBy: OTHER.id } });
+    const rows = await panelRows(view);
+    expect(rows).toContain("/approve");
+    expect(rows).toContain("/request-changes");
+  });
+
+  it("lists neither on a card without one", async () => {
+    const view = mount();
+    const rows = await panelRows(view);
+    expect(rows).not.toContain("/approve");
+    expect(rows).not.toContain("/request-changes");
+  });
+
+  it("says in the line above the button which version a verdict is on", async () => {
+    const view = mount({ spec: { version: 3, pushedBy: OTHER.id } });
+    cmFocus(view.container);
+    cmSetValue(view.container, "/approve");
+    await waitFor(() => expect(describedBy(view)).toBe("Approve spec v3"));
+    cmSetValue(view.container, "/request-changes split it");
+    await waitFor(() =>
+      expect(describedBy(view)).toBe("Request changes on spec v3"),
+    );
+  });
+});
+
 describe("Composer hiding every comment", () => {
   /** Plain, unanswered questions, unresolved annotation by someone else. */
   const CARD = [

@@ -14,6 +14,7 @@ import {
   TagIcon,
   UserIcon,
   UsersIcon,
+  ZapIcon,
 } from "lucide-react";
 import { authModeQuery } from "@/api/queries.ts";
 
@@ -53,6 +54,13 @@ export const ACCOUNT_SETTINGS: readonly SettingsCategory[] = [
     to: "/settings/inbox",
     label: "Inbox",
     icon: InboxIcon,
+    group: "Preferences",
+    exact: false,
+  },
+  {
+    to: "/settings/macros",
+    label: "Macros",
+    icon: ZapIcon,
     group: "Preferences",
     exact: false,
   },
@@ -127,6 +135,14 @@ export function projectSettings(slug: string): SettingsCategory[] {
       params,
       label: "Labels",
       icon: TagIcon,
+      group: "Issues",
+      exact: false,
+    },
+    {
+      to: "/projects/$slug/settings/macros",
+      params,
+      label: "Macros",
+      icon: ZapIcon,
       group: "Issues",
       exact: false,
     },

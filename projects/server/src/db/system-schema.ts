@@ -4,6 +4,7 @@ import {
   type AnyPgColumn,
   bigint,
   boolean,
+  check,
   index,
   integer,
   jsonb,
@@ -219,6 +220,51 @@ export const projectMutes = pgTable(
   },
   (t) => [
     uniqueIndex("project_mutes_project_user_idx").on(t.projectId, t.userId),
+  ],
+);
+
+/**
+ * Saved drafts one press sends (T-1002). Three owners in one table: a
+ * person's for every project (`project_id` null), a person's for one project,
+ * and a project's shared ones (`user_id` null). System tier because a
+ * person's list spans projects, and the shared ones sit beside them so that
+ * one read serves the menu.
+ */
+export const macros = pgTable(
+  "macros",
+  {
+    id: id(),
+    userId: bigint("user_id", { mode: "number" }).references(() => users.id),
+    projectId: bigint("project_id", { mode: "number" }).references(
+      () => projects.id,
+      { onDelete: "cascade" },
+    ),
+    kind: text("kind", { enum: ["comment", "issue"] }).notNull(),
+    name: text("name").notNull(),
+    title: text("title"),
+    body: text("body").notNull(),
+    position: integer("position").notNull(),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("macros_user_kind_position_idx").on(t.userId, t.kind, t.position),
+    index("macros_project_kind_position_idx").on(
+      t.projectId,
+      t.kind,
+      t.position,
+    ),
+    check("macros_kind", sql`${t.kind} IN ('comment', 'issue')`),
+    check(
+      "macros_title_issue_only",
+      sql`${t.kind} = 'issue' OR ${t.title} IS NULL`,
+    ),
+    check(
+      "macros_owner",
+      sql`${t.userId} IS NOT NULL OR ${t.projectId} IS NOT NULL`,
+    ),
   ],
 );
 

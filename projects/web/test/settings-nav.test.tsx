@@ -31,6 +31,7 @@ const USER = [
   ["Profile", "/settings/profile"],
   ["Appearance", "/settings/appearance"],
   ["Inbox", "/settings/inbox"],
+  ["Macros", "/settings/macros"],
   ["Agents", "/settings/agents"],
   ["Personal tokens", "/settings/tokens"],
 ] as const;
@@ -40,6 +41,7 @@ const PROJECT = [
   ["Members", "/projects/p/settings/members"],
   ["Statuses", "/projects/p/settings/statuses"],
   ["Labels", "/projects/p/settings/labels"],
+  ["Macros", "/projects/p/settings/macros"],
   ["References", "/projects/p/settings/references"],
 ] as const;
 
@@ -98,6 +100,7 @@ function renderAt(url: string, authMode: AuthMode = { mode: "single" }) {
             "profile",
             "appearance",
             "inbox",
+            "macros",
             "sign-in",
             "tokens",
             "agents/$login",
@@ -111,8 +114,8 @@ function renderAt(url: string, authMode: AuthMode = { mode: "single" }) {
         ),
         project.addChildren([
           projectSettings.addChildren(
-            ["/", "members", "statuses", "labels", "references"].map((path) =>
-              child(projectSettings, path),
+            ["/", "members", "statuses", "labels", "macros", "references"].map(
+              (path) => child(projectSettings, path),
             ),
           ),
         ]),
@@ -208,6 +211,7 @@ describe("the Sign-in category (T-675)", () => {
       ["Profile", "/settings/profile"],
       ["Appearance", "/settings/appearance"],
       ["Inbox", "/settings/inbox"],
+      ["Macros", "/settings/macros"],
       ["Sign-in", "/settings/sign-in"],
       ["Agents", "/settings/agents"],
       ["Personal tokens", "/settings/tokens"],

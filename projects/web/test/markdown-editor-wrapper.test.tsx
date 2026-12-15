@@ -64,6 +64,7 @@ describe("the markdown editor wrapper", () => {
       "components/timeline/questions-card.tsx",
       "components/spec/review-submit.tsx",
       "components/spec/spec-composer.tsx",
+      "components/macros/macro-dialog.tsx",
       // No one types in this one: it is drawn off the document while a
       // collection is idle, so a card's first editor is not the tab's (T-982).
       "components/card-warm-up.tsx",

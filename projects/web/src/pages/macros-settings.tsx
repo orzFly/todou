@@ -1,0 +1,258 @@
+import { Button } from "@orz/ui/components/button";
+import { ConfirmDialog } from "@orz/ui/components/confirm-dialog";
+import { GroupHeading } from "@orz/ui/components/group-heading";
+import { List, ListItem } from "@orz/ui/components/list";
+import {
+  moveItem,
+  Reorder,
+  ReorderButtons,
+  ReorderHandle,
+  ReorderItem,
+} from "@orz/ui/components/reorder";
+import { useSuspenseQuery } from "@tanstack/react-query";
+import type { Macro, MacroKind } from "@todou/shared";
+import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { useId, useState } from "react";
+import {
+  macrosQuery,
+  projectMacrosQuery,
+  useMacroMutations,
+} from "@/api/macros.ts";
+import { projectQuery, useCan } from "@/api/queries.ts";
+import {
+  MacroDialog,
+  type MacroOwner,
+} from "@/components/macros/macro-dialog.tsx";
+
+const SECTIONS: readonly { kind: MacroKind; heading: string }[] = [
+  { kind: "comment", heading: "Comments" },
+  { kind: "issue", heading: "New issues" },
+];
+
+const byPosition = (a: Macro, b: Macro) =>
+  a.position - b.position || a.id - b.id;
+
+/** The first line with words in it, which a row shows of the text. */
+const firstLine = (body: string) =>
+  body
+    .split("\n")
+    .find((line) => line.trim() !== "")
+    ?.trim() ?? "";
+
+/** The account's macros (T-1002): every project's and one project's alike. */
+export function MacrosSettingsPage() {
+  const macros = useSuspenseQuery(macrosQuery);
+  const mutations = useMacroMutations();
+  return (
+    <div className="space-y-10">
+      <h1 className="font-heading text-title font-semibold">Macros</h1>
+      {SECTIONS.map(({ kind, heading }) => (
+        <MacroList
+          key={kind}
+          kind={kind}
+          heading={heading}
+          macros={macros.data.filter((m) => m.kind === kind).sort(byPosition)}
+          owner={{ personal: true }}
+          mayManage
+          onOrder={(ids) =>
+            mutations.orderMine.mutate({ input: { kind, ids } })
+          }
+          ordering={mutations.orderMine.isPending}
+          onDelete={(macro) =>
+            mutations.deleteMine.mutateAsync({ id: macro.id })
+          }
+        />
+      ))}
+    </div>
+  );
+}
+
+/** A project's shared macros (T-1002), kept by its writers. */
+export function MacrosSection({ slug }: { slug: string }) {
+  const project = useSuspenseQuery(projectQuery(slug));
+  const macros = useSuspenseQuery(projectMacrosQuery(slug));
+  const mayManage = useCan(slug, "macro.manage");
+  const mutations = useMacroMutations();
+  return (
+    <div className="space-y-10">
+      <h1 className="font-heading text-title font-semibold">Macros</h1>
+      {SECTIONS.map(({ kind, heading }) => (
+        <MacroList
+          key={kind}
+          kind={kind}
+          heading={heading}
+          macros={macros.data.filter((m) => m.kind === kind).sort(byPosition)}
+          owner={{ personal: false, slug: project.data.slug }}
+          mayManage={mayManage}
+          onOrder={(ids) =>
+            mutations.orderShared.mutate({ slug, input: { kind, ids } })
+          }
+          ordering={mutations.orderShared.isPending}
+          onDelete={(macro) =>
+            mutations.deleteShared.mutateAsync({ slug, id: macro.id })
+          }
+        />
+      ))}
+    </div>
+  );
+}
+
+function MacroList({
+  kind,
+  heading,
+  macros,
+  owner,
+  mayManage,
+  onOrder,
+  ordering,
+  onDelete,
+}: {
+  kind: MacroKind;
+  heading: string;
+  macros: Macro[];
+  owner: MacroOwner;
+  mayManage: boolean;
+  onOrder: (ids: number[]) => void;
+  ordering: boolean;
+  onDelete: (macro: Macro) => Promise<unknown>;
+}) {
+  const headingId = useId();
+  const [editing, setEditing] = useState<Macro | "new" | null>(null);
+  const [deleting, setDeleting] = useState<Macro | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const ids = macros.map((macro) => String(macro.id));
+
+  const rows = macros.map((macro) => (
+    <MacroRow
+      key={macro.id}
+      macro={macro}
+      personal={owner.personal}
+      mayManage={mayManage}
+      onEdit={() => setEditing(macro)}
+      onDelete={() => setDeleting(macro)}
+    />
+  ));
+
+  return (
+    <section className="space-y-4" aria-labelledby={headingId}>
+      <GroupHeading asChild>
+        <h2 id={headingId}>{heading}</h2>
+      </GroupHeading>
+      {macros.length > 0 && (
+        <List purpose="collection" framed className="@container">
+          {mayManage ? (
+            <Reorder
+              items={ids}
+              onMove={(step) => onOrder(moveItem(ids, step).map(Number))}
+              disabled={ordering}
+              asChild
+            >
+              <ul>{rows}</ul>
+            </Reorder>
+          ) : (
+            <ul>{rows}</ul>
+          )}
+        </List>
+      )}
+      {mayManage && (
+        <Button variant="outline" onClick={() => setEditing("new")}>
+          <PlusIcon /> New macro
+        </Button>
+      )}
+      <MacroDialog
+        open={editing !== null}
+        onOpenChange={(open) => {
+          if (!open) setEditing(null);
+        }}
+        kind={kind}
+        owner={owner}
+        macro={editing === "new" || editing === null ? undefined : editing}
+        title={
+          editing === "new" || editing === null ? "New macro" : editing.name
+        }
+      />
+      <ConfirmDialog
+        open={deleting !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeleting(null);
+        }}
+        title={`Delete ${deleting?.name ?? ""}?`}
+        confirmLabel="Delete"
+        destructive
+        pending={removing}
+        onConfirm={() => {
+          if (deleting === null) return;
+          setRemoving(true);
+          onDelete(deleting)
+            .then(() => setDeleting(null))
+            .catch(() => {})
+            .finally(() => setRemoving(false));
+        }}
+      />
+    </section>
+  );
+}
+
+function MacroRow({
+  macro,
+  personal,
+  mayManage,
+  onEdit,
+  onDelete,
+}: {
+  macro: Macro;
+  personal: boolean;
+  mayManage: boolean;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
+  const body = (
+    <div className="flex min-w-0 flex-1 items-baseline gap-x-3 py-1.5">
+      <span className="shrink-0 font-medium">{macro.name}</span>
+      {personal && (
+        <span className="shrink-0 text-ui-sm text-muted-foreground">
+          {macro.project === null ? "All projects" : macro.project.name}
+        </span>
+      )}
+      <span className="min-w-0 truncate text-ui-sm text-muted-foreground">
+        {firstLine(macro.body)}
+      </span>
+    </div>
+  );
+  if (!mayManage) {
+    return (
+      <ListItem asChild>
+        <li className="flex min-h-row items-center gap-1.5 pr-1.5 pl-3">
+          {body}
+        </li>
+      </ListItem>
+    );
+  }
+  return (
+    <ListItem asChild>
+      <ReorderItem id={String(macro.id)} name={macro.name} asChild>
+        <li className="flex min-h-row items-center gap-1.5 pr-1.5 pl-1">
+          <ReorderHandle />
+          {body}
+          <ReorderButtons />
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label={`Edit ${macro.name}`}
+            onClick={onEdit}
+          >
+            <PencilIcon />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label={`Delete ${macro.name}`}
+            onClick={onDelete}
+          >
+            <Trash2Icon />
+          </Button>
+        </li>
+      </ReorderItem>
+    </ListItem>
+  );
+}

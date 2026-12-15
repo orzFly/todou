@@ -35,9 +35,16 @@ afterEach(() => happyDom.happyDOM.setViewport({ width: 1024 }));
  */
 function renderAt(url: string, ui: (slug: string) => ReactElement) {
   const rootRoute = createRootRoute();
+  // The create button's ▾ reads the macros (T-1002), as the app's
+  // provider lets it; the shell cases bring a client of their own.
+  const client = testQueryClient();
   function AtSlug() {
     const { slug } = useParams({ strict: false });
-    return <TooltipProvider>{ui(slug ?? "")}</TooltipProvider>;
+    return (
+      <QueryClientProvider client={client}>
+        <TooltipProvider>{ui(slug ?? "")}</TooltipProvider>
+      </QueryClientProvider>
+    );
   }
   const projectRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -67,7 +74,7 @@ function renderAt(url: string, ui: (slug: string) => ReactElement) {
     history: createMemoryHistory({ initialEntries: [url] }),
   });
   const view = render(<RouterProvider router={router} />);
-  return { router, ...view };
+  return { router, client, ...view };
 }
 
 function renderNavAt(url: string, withCreate = false) {
@@ -209,6 +216,65 @@ describe("New issue entry (T-104)", () => {
     const link = await screen.findByRole("link", { name: "New issue" });
     expect(link.getAttribute("aria-label")).toBe("New issue");
     expect(link.textContent).toBe("");
+  });
+
+  describe("from a macro (T-1002)", () => {
+    const weekly = {
+      id: 4,
+      kind: "issue",
+      project: null,
+      personal: true,
+      name: "Weekly sync",
+      title: "Weekly sync",
+      body: "/label kind:chore",
+      position: 0,
+      created_at: "2026-01-01T00:00:00.000Z",
+      updated_at: "2026-01-01T00:00:00.000Z",
+    };
+
+    async function openMacros(iconOnly: boolean) {
+      const { client } = renderAt("/projects/x", (slug) => (
+        <NewIssueButton slug={slug} iconOnly={iconOnly} />
+      ));
+      client.setQueryData(["me-macros"], [weekly]);
+      client.setQueryData(["project-macros", "x"], []);
+      const arrow = await screen.findByRole("button", {
+        name: "New issue from a macro",
+      });
+      fireEvent.pointerDown(arrow, { button: 0, pointerType: "mouse" });
+      return screen.findByRole("menu");
+    }
+
+    it("keeps the face a link to the new-issue page", async () => {
+      renderAt("/projects/x", (slug) => <NewIssueButton slug={slug} />);
+      const face = await screen.findByRole("link", { name: "New issue" });
+      expect(face.getAttribute("href")).toBe("/projects/x/issues/new");
+      expect(
+        screen.getByRole("button", { name: "New issue from a macro" }),
+      ).toBeTruthy();
+    });
+
+    it("offers each macro as a link that fills the page", async () => {
+      const menu = await openMacros(false);
+      const items = within(menu).getAllByRole("menuitem");
+      expect(
+        items.map((item) => [
+          item.tagName,
+          item.textContent,
+          item.getAttribute("href"),
+        ]),
+      ).toEqual([
+        ["A", "Weekly sync", "/projects/x/issues/new?macro=4"],
+        ["A", "Manage macros…", "/settings/macros"],
+      ]);
+    });
+
+    it("has its ▾ as an icon too", async () => {
+      const menu = await openMacros(true);
+      expect(
+        within(menu).getByRole("menuitem", { name: "Weekly sync" }),
+      ).toBeTruthy();
+    });
   });
 });
 

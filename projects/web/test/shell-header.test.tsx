@@ -204,6 +204,7 @@ describe("the account menu", () => {
       ["Profile", "/settings/profile"],
       ["Appearance", "/settings/appearance"],
       ["Inbox", "/settings/inbox"],
+      ["Macros", "/settings/macros"],
       ["Agents", "/settings/agents"],
       ["Personal tokens", "/settings/tokens"],
       ["Log out", null],
@@ -222,6 +223,7 @@ describe("the account menu", () => {
       "Profile",
       "Appearance",
       "Inbox",
+      "Macros",
       "Agents",
       "Personal tokens",
     ]);

@@ -24,6 +24,7 @@ import type {
 } from "@todou/shared";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { issueQuery } from "@/api/issues.ts";
+import { macrosQuery, pickMacros, projectMacrosQuery } from "@/api/macros.ts";
 import { invalidateAfterMute } from "@/api/mutes.ts";
 import {
   api,
@@ -133,7 +134,35 @@ export function NewIssuePage() {
     enabled: quotedIssue !== undefined && quotedComment === undefined,
   });
 
-  if (quotedIssue === undefined) return <NewIssueForm slug={slug} />;
+  const macroId = quotedIssue === undefined ? search.macro : undefined;
+  const mine = useQuery({ ...macrosQuery, enabled: macroId !== undefined });
+  const shared = useQuery({
+    ...projectMacrosQuery(slug),
+    enabled: macroId !== undefined,
+  });
+
+  if (quotedIssue === undefined) {
+    if (macroId === undefined) return <NewIssueForm slug={slug} />;
+    if (mine.isLoading || shared.isLoading) {
+      return <PageSkeleton kind="new-issue" />;
+    }
+    // Only a macro this page would offer: an address naming another
+    // project's, or one since deleted, opens the blank page.
+    const usable = pickMacros(mine.data, shared.data, slug, "issue");
+    const macro = [...usable.mine, ...usable.shared].find(
+      (m) => m.id === macroId,
+    );
+    return (
+      <NewIssueForm
+        // A second macro picked from the ▾ on this page is a new form, as
+        // the editor reads its text once.
+        key={macro?.id ?? "blank"}
+        slug={slug}
+        initialTitle={macro?.title ?? ""}
+        initialBody={macro?.body ?? ""}
+      />
+    );
+  }
   const source = quotedComment === undefined ? issue : comment;
   if (source.isLoading) return <PageSkeleton kind="new-issue" />;
 
@@ -161,10 +190,13 @@ export function NewIssuePage() {
 
 function NewIssueForm({
   slug,
+  initialTitle = "",
   initialBody = "",
   quoteMissing = false,
 }: {
   slug: string;
+  /** A macro's title (T-1002). */
+  initialTitle?: string;
   initialBody?: string;
   /** The page was opened to quote something it could not read. */
   quoteMissing?: boolean;
@@ -202,7 +234,7 @@ function NewIssueForm({
   // lists are CodeMirror's, which the plain textarea has none of.
   const [plain] = useState(plainTextEditor);
 
-  const [title, setTitle] = useState("");
+  const [title, setTitle] = useState(initialTitle);
   // Set by a press of Create issue that the title cannot carry; any typing in
   // the title clears it.
   const [titleMissing, setTitleMissing] = useState(false);
@@ -257,7 +289,8 @@ function NewIssueForm({
   // out below. The editor and staged files retain their own dirty sources.
   useDirtySource(
     () =>
-      title.trim() !== "" ||
+      // Against what it opened with: a page a macro filled in is not an edit.
+      title.trim() !== initialTitle.trim() ||
       labelIds.length > 0 ||
       assigneeIds.length > 0 ||
       (statusId !== "" && Number(statusId) !== defaultStatusId) ||

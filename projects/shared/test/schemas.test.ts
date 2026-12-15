@@ -7,6 +7,7 @@ import {
   BlockEdgePayload,
   BlockRef,
   ChangeEvent,
+  CommandSubmitInput,
   ISSUE_BULK_MAX_NUMBERS,
   IssueBulkInput,
   IssueCreateInput,
@@ -16,7 +17,16 @@ import {
   LabelName,
   LabelUpdateInput,
   Login,
+  MACRO_BODY_MAX,
+  MACRO_LIST_MAX,
+  MACRO_NAME_MAX,
+  MACRO_TITLE_MAX,
+  MacroOrderInput,
   MeUpdateInput,
+  MyMacroCreateInput,
+  MyMacroUpdateInput,
+  ProjectMacroCreateInput,
+  ProjectMacroUpdateInput,
   ProjectSlug,
   TimelineComment,
   TimelineEvent,
@@ -369,5 +379,153 @@ describe("LabelName (T-136)", () => {
     const stored = Label.parse({ id: 1, name: "a,b", color: "#3b82f6" });
     expect(stored.name).toBe("a,b");
     expect(LabelUpdateInput.parse({ name: "a b" }).name).toBe("a b");
+  });
+});
+
+describe("macro inputs (T-1002)", () => {
+  const comment = {
+    kind: "comment",
+    name: "LGTM",
+    body: "Looks good\n/approve",
+  };
+
+  it("trims the name and title, and measures them after trimming", () => {
+    const parsed = MyMacroCreateInput.parse({
+      kind: "issue",
+      name: `  ${"n".repeat(MACRO_NAME_MAX)}  `,
+      title: `  ${"t".repeat(MACRO_TITLE_MAX)}  `,
+      body: "x",
+    });
+    expect(parsed.name).toHaveLength(MACRO_NAME_MAX);
+    expect(parsed.title).toHaveLength(MACRO_TITLE_MAX);
+    expect(
+      MyMacroCreateInput.safeParse({
+        ...comment,
+        name: "n".repeat(MACRO_NAME_MAX + 1),
+      }).success,
+    ).toBe(false);
+    expect(
+      ProjectMacroCreateInput.safeParse({
+        kind: "issue",
+        name: "x",
+        title: "t".repeat(MACRO_TITLE_MAX + 1),
+        body: "x",
+      }).success,
+    ).toBe(false);
+    expect(
+      MyMacroCreateInput.safeParse({ ...comment, name: "   " }).success,
+    ).toBe(false);
+  });
+
+  it("keeps the body as written, refusing one that is blank or too long", () => {
+    const parsed = MyMacroCreateInput.parse({ ...comment, body: "  hi\n" });
+    expect(parsed.body).toBe("  hi\n");
+    expect(parsed.project_id).toBeNull();
+    expect(
+      MyMacroCreateInput.safeParse({ ...comment, body: " \n " }).success,
+    ).toBe(false);
+    expect(
+      ProjectMacroCreateInput.safeParse({
+        ...comment,
+        body: "x".repeat(MACRO_BODY_MAX + 1),
+      }).success,
+    ).toBe(false);
+    expect(ProjectMacroUpdateInput.safeParse({ body: "" }).success).toBe(false);
+  });
+
+  it("gives a comment macro no title, and lets an issue macro's be empty", () => {
+    expect(
+      MyMacroCreateInput.safeParse({ ...comment, title: "Weekly" }).success,
+    ).toBe(false);
+    expect(
+      ProjectMacroCreateInput.safeParse({ ...comment, title: "Weekly" })
+        .success,
+    ).toBe(false);
+    expect(MyMacroCreateInput.parse({ ...comment, title: "  " }).title).toBe(
+      "",
+    );
+    expect(
+      ProjectMacroCreateInput.parse({ ...comment, kind: "issue", title: "" })
+        .title,
+    ).toBe("");
+  });
+
+  it("needs a field to update, and refuses the kind and unknown keys", () => {
+    expect(MyMacroUpdateInput.safeParse({}).success).toBe(false);
+    expect(ProjectMacroUpdateInput.safeParse({}).success).toBe(false);
+    expect(MyMacroUpdateInput.parse({ project_id: null }).project_id).toBe(
+      null,
+    );
+    expect(MyMacroUpdateInput.parse({ title: null }).title).toBe(null);
+    expect(MyMacroUpdateInput.safeParse({ kind: "issue" }).success).toBe(false);
+    expect(
+      ProjectMacroUpdateInput.safeParse({ name: "x", project_id: 1 }).success,
+    ).toBe(false);
+  });
+
+  it("caps an order at one full list", () => {
+    const ids = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
+    expect(
+      MacroOrderInput.safeParse({ kind: "comment", ids: ids(MACRO_LIST_MAX) })
+        .success,
+    ).toBe(true);
+    expect(
+      MacroOrderInput.safeParse({
+        kind: "comment",
+        ids: ids(MACRO_LIST_MAX + 1),
+      }).success,
+    ).toBe(false);
+    expect(MacroOrderInput.safeParse({ kind: "x", ids: [] }).success).toBe(
+      false,
+    );
+  });
+});
+
+describe("the spec_review command (T-1002)", () => {
+  const review = { type: "spec_review", verdict: "approve", version: 3 };
+
+  it("takes approve and request_changes, and no other verdict", () => {
+    expect(CommandSubmitInput.safeParse({ commands: [review] }).success).toBe(
+      true,
+    );
+    expect(
+      CommandSubmitInput.safeParse({
+        commands: [{ ...review, verdict: "request_changes" }],
+      }).success,
+    ).toBe(true);
+    expect(
+      CommandSubmitInput.safeParse({
+        commands: [{ ...review, verdict: "comment" }],
+      }).success,
+    ).toBe(false);
+    expect(
+      CommandSubmitInput.safeParse({ commands: [{ ...review, version: 0 }] })
+        .success,
+    ).toBe(false);
+  });
+
+  it("trims the summary, refusing one that is blank", () => {
+    const parsed = CommandSubmitInput.parse({
+      commands: [{ ...review, body: "  split the plan  " }],
+    });
+    expect(parsed.commands[0]).toEqual({ ...review, body: "split the plan" });
+    expect(
+      CommandSubmitInput.safeParse({ commands: [{ ...review, body: "  " }] })
+        .success,
+    ).toBe(false);
+  });
+
+  it("takes one review per submission", () => {
+    const parsed = CommandSubmitInput.safeParse({
+      commands: [review, { ...review, verdict: "request_changes" }],
+    });
+    expect(parsed.success).toBe(false);
+    expect(parsed.error?.issues[0]?.path).toEqual(["commands"]);
+  });
+
+  it("stays out of the bulk commands", () => {
+    expect(
+      IssueBulkInput.safeParse({ numbers: [1], commands: [review] }).success,
+    ).toBe(false);
   });
 });

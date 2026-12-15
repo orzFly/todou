@@ -193,10 +193,19 @@ describe("can", () => {
     expect(can("reporter", "label.create")).toBe(false);
   });
 
+  it("shows a project's shared macros to its readers and lets writers keep them (T-1002)", () => {
+    expect(can("reader", "macro.list")).toBe(true);
+    expect(can("reader", "macro.manage")).toBe(false);
+    expect(can("reporter", "macro.manage")).toBe(false);
+    expect(can("writer", "macro.manage")).toBe(true);
+    expect(can("guest", "macro.list")).toBe(false);
+  });
+
   it("gives a writer the label catalog but not the project", () => {
     expect(can("writer", "label.create")).toBe(true);
     expect(can("writer", "label.update")).toBe(true);
     expect(can("writer", "label.delete")).toBe(true);
+    expect(can("writer", "macro.manage")).toBe(true);
 
     // Either end at writer lets a card be rewritten abroad and brought
     // home (T-626).

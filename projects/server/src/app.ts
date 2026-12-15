@@ -36,6 +36,7 @@ import { insightsRoutes } from "./routes/insights.ts";
 import { issueWatchRoutes } from "./routes/issue-watch.ts";
 import { issueRoutes } from "./routes/issues.ts";
 import { labelRoutes } from "./routes/labels.ts";
+import { myMacroRoutes, projectMacroRoutes } from "./routes/macros.ts";
 import { meRoutes } from "./routes/me.ts";
 import { metadataRoutes } from "./routes/metadata.ts";
 import { muteRoutes } from "./routes/mutes.ts";
@@ -214,6 +215,7 @@ export function createApp(ctx: AppContext) {
   api.route("/", identityRoutes());
   api.route("/", inboxRoutes());
   api.route("/", muteRoutes());
+  api.route("/", myMacroRoutes());
   api.route("/", userRoutes());
   api.route("/agents", agentRoutes());
   api.route("/admin", adminRoutes());
@@ -221,6 +223,7 @@ export function createApp(ctx: AppContext) {
   api.route("/projects", statusRoutes());
   api.route("/projects", referenceRoutes());
   api.route("/projects", labelRoutes());
+  api.route("/projects", projectMacroRoutes());
   api.route("/projects", insightsRoutes());
   api.route("/projects", metadataRoutes());
   api.route("/projects", issueRoutes());

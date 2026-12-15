@@ -71,6 +71,8 @@ import type {
   LabelCreateInput,
   LabelUpdateInput,
   LabelUsage,
+  Macro,
+  MacroOrderInput,
   Me,
   Member,
   MemberAddInput,
@@ -80,10 +82,14 @@ import type {
   MetadataNamespaceSelector,
   MeUpdateInput,
   MuteList,
+  MyMacroCreateInput,
+  MyMacroUpdateInput,
   MyProjectCreation,
   Project,
   ProjectCreateInput,
   ProjectCreationSettings,
+  ProjectMacroCreateInput,
+  ProjectMacroUpdateInput,
   ProjectUpdateInput,
   ProjectWatchers,
   PublicUser,
@@ -960,6 +966,35 @@ export class TodouClient {
     });
   deleteLabel = (slug: string, id: number) =>
     this.request<void>("DELETE", `/projects/${slug}/labels/${id}`);
+
+  // — macros (T-1002) —
+  listMyMacros = () => this.request<Macro[]>("GET", "/me/macros");
+  createMyMacro = (input: MyMacroCreateInput) =>
+    this.request<Macro>("POST", "/me/macros", { json: input });
+  updateMyMacro = (id: number, input: MyMacroUpdateInput) =>
+    this.request<Macro>("PATCH", `/me/macros/${id}`, { json: input });
+  deleteMyMacro = (id: number) =>
+    this.request<void>("DELETE", `/me/macros/${id}`);
+  orderMyMacros = (input: MacroOrderInput) =>
+    this.request<Macro[]>("PUT", "/me/macros/order", { json: input });
+  listProjectMacros = (slug: string) =>
+    this.request<Macro[]>("GET", `/projects/${slug}/macros`);
+  createProjectMacro = (slug: string, input: ProjectMacroCreateInput) =>
+    this.request<Macro>("POST", `/projects/${slug}/macros`, { json: input });
+  updateProjectMacro = (
+    slug: string,
+    id: number,
+    input: ProjectMacroUpdateInput,
+  ) =>
+    this.request<Macro>("PATCH", `/projects/${slug}/macros/${id}`, {
+      json: input,
+    });
+  deleteProjectMacro = (slug: string, id: number) =>
+    this.request<void>("DELETE", `/projects/${slug}/macros/${id}`);
+  orderProjectMacros = (slug: string, input: MacroOrderInput) =>
+    this.request<Macro[]>("PUT", `/projects/${slug}/macros/order`, {
+      json: input,
+    });
 
   // — issues —
   listIssues = (slug: string, query?: Query) =>

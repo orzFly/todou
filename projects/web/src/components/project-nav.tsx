@@ -1,13 +1,15 @@
-import { Button } from "@orz/ui/components/button";
-import { TabNav, TabNavLink } from "@orz/ui/components/tab-nav";
+import { DropdownMenuItem } from "@orz/ui/components/dropdown-menu";
 import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@orz/ui/components/tooltip";
+  SplitButton,
+  SplitButtonAction,
+  SplitButtonMenu,
+} from "@orz/ui/components/split-button";
+import { TabNav, TabNavLink } from "@orz/ui/components/tab-nav";
 import { Link } from "@tanstack/react-router";
 import { type CapabilityId, can, type MemberRole } from "@todou/shared";
 import { PlusIcon } from "lucide-react";
+import { usePrefetchMacros } from "@/api/macros.ts";
+import { MacroMenuItems } from "@/components/macros/macro-menu-items.tsx";
 import { useNavCurrent } from "@/lib/nav-current.ts";
 
 /**
@@ -91,6 +93,7 @@ export function ProjectNav({
  * Creating an issue, one click from every project module and absent exactly
  * where there is no project to file into (T-104). Labelled on the one row;
  * an icon on the phone's project row, which the tabs and the search share.
+ * Its ▾ opens a new issue filled from a macro (T-1002), each one a link.
  */
 export function NewIssueButton({
   slug,
@@ -101,32 +104,32 @@ export function NewIssueButton({
   className?: string;
   iconOnly?: boolean;
 }) {
-  const link = (
-    <Link to="/projects/$slug/issues/new" params={{ slug }}>
-      <PlusIcon />
-      {!iconOnly && "New issue"}
-    </Link>
-  );
-  if (!iconOnly) {
-    return (
-      <Button size="sm" asChild className={className}>
-        {link}
-      </Button>
-    );
-  }
+  const prefetch = usePrefetchMacros(slug);
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          size="icon-sm"
-          asChild
-          className={className}
-          aria-label="New issue"
-        >
-          {link}
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>New issue</TooltipContent>
-    </Tooltip>
+    <SplitButton
+      variant="default"
+      size="sm"
+      className={className}
+      onPointerEnter={prefetch}
+      onFocus={prefetch}
+    >
+      <SplitButtonAction
+        asChild
+        aria-label={iconOnly ? "New issue" : undefined}
+        tooltip={iconOnly ? "New issue" : undefined}
+      >
+        <Link to="/projects/$slug/issues/new" params={{ slug }}>
+          <PlusIcon />
+          {!iconOnly && "New issue"}
+        </Link>
+      </SplitButtonAction>
+      <SplitButtonMenu triggerLabel="New issue from a macro" align="end">
+        <MacroMenuItems slug={slug} kind="issue">
+          <DropdownMenuItem asChild>
+            <Link to="/settings/macros">Manage macros…</Link>
+          </DropdownMenuItem>
+        </MacroMenuItems>
+      </SplitButtonMenu>
+    </SplitButton>
   );
 }

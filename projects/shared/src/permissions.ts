@@ -317,6 +317,11 @@ export const CAPABILITIES = [
   { id: "label.update", minRole: "writer", enforce: "gate" },
   { id: "label.delete", minRole: "writer", enforce: "gate" },
 
+  // A project's shared macros (T-1002). Managing them is a writer's, as the
+  // labels are: whoever writes cards maintains the stock replies for them.
+  { id: "macro.list", minRole: "reader", enforce: "gate" },
+  { id: "macro.manage", minRole: "writer", enforce: "gate" },
+
   {
     id: "status.list",
     minRole: "reader",

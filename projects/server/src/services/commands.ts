@@ -46,6 +46,7 @@ import {
   recordCrossReferences,
   resolveContent,
 } from "./resolve-pass.ts";
+import { assertSpecReviewable } from "./spec.ts";
 import { assertIssueWritable, gateColumns } from "./trash.ts";
 import { getUserRefs } from "./users.ts";
 
@@ -95,6 +96,14 @@ export async function executeCommands(
     project.id,
     input.commands,
   );
+  const review = input.commands.find(
+    (command): command is SpecReviewCommand => command.type === "spec_review",
+  );
+  // `/approve` and `/request-changes` (T-1002) answer to the gate the spec
+  // page's review does, on top of the one every command takes.
+  if (review !== undefined) {
+    await requireCapability(ctx, actor, slug, "spec.review");
+  }
   const hideIds = input.commands.flatMap((command) =>
     command.type === "comments_hide" ? command.comment_ids : [],
   );
@@ -184,6 +193,26 @@ export async function executeCommands(
   const applied = await db.transaction(async (tx) => {
     let hide: HideInTxResult | null = null;
 
+    // Before anything is written, and under the lock `pushSpec` and
+    // `submitSpecReview` take: a refused review leaves the comment and the
+    // other commands unwritten, and a push cannot land between the check and
+    // the verdict.
+    if (review !== undefined) {
+      const [locked] = await tx
+        .select({ specReviewStatus: issues.specReviewStatus })
+        .from(issues)
+        .where(eq(issues.id, issue.id))
+        .for("update");
+      if (!locked) throw new NotFoundError("issue not found");
+      await assertSpecReviewable(tx, {
+        issueId: issue.id,
+        locked,
+        actor,
+        verdict: review.verdict,
+        version: review.version,
+      });
+    }
+
     let comment: CommentRow | null = null;
     if (resolved !== null) {
       const result = await insertCommentInTx(tx, {
@@ -215,6 +244,10 @@ export async function executeCommands(
       events: commandEvents,
     };
     for (const command of input.commands) {
+      if (command.type === "spec_review") {
+        await applySpecReview(target, command);
+        continue;
+      }
       if (command.type !== "comments_hide") {
         await applyFieldCommand(target, fields, command);
         continue;
@@ -315,7 +348,11 @@ export async function executeCommands(
   };
 }
 
-type FieldCommand = Exclude<CommandInput, { type: "comments_hide" }>;
+type FieldCommand = Exclude<
+  CommandInput,
+  { type: "comments_hide" } | { type: "spec_review" }
+>;
+type SpecReviewCommand = Extract<CommandInput, { type: "spec_review" }>;
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 /**
@@ -359,6 +396,7 @@ async function validateFieldCommands(
         userIds.add(command.user_id);
         break;
       case "comments_hide":
+      case "spec_review":
         break;
     }
   }
@@ -440,6 +478,79 @@ type FieldTarget = {
   /** Receives one timeline change event per event written. */
   events: ChangeEvent[];
 };
+
+/**
+ * The verdict `assertSpecReviewable` already allowed, written the way
+ * `submitSpecReview` writes one with no annotations: the summary, when the
+ * command carries one, as a comment of its own and as is — it is the
+ * review's summary, not a comment the resolve pass rewrites — then the event
+ * pointing at it, then the card's review status.
+ */
+async function applySpecReview(
+  target: FieldTarget,
+  command: SpecReviewCommand,
+): Promise<void> {
+  const { tx, issue } = target;
+  let summaryId: number | null = null;
+  if (command.body !== undefined) {
+    const [summary] = await tx
+      .insert(comments)
+      .values({
+        projectId: target.projectId,
+        issueId: issue.id,
+        authorId: target.actorId,
+        body: command.body,
+        agentContext: target.agentContext,
+      })
+      .returning({ id: comments.id });
+    if (!summary) throw new Error("summary comment insert returned no row");
+    summaryId = summary.id;
+    target.events.push({
+      entity: "timeline",
+      id: summary.id,
+      action: "created",
+      issue_number: issue.number,
+    });
+  }
+  const [event] = await tx
+    .insert(issueEvents)
+    .values({
+      projectId: target.projectId,
+      issueId: issue.id,
+      actorId: target.actorId,
+      type: "spec_review",
+      payload: {
+        version: command.version,
+        verdict: command.verdict,
+        comment_id: summaryId,
+        annotation_count: 0,
+      },
+      agentContext: target.agentContext,
+    })
+    .returning({ id: issueEvents.id });
+  if (!event) throw new Error("event insert returned no row");
+  await tx
+    .update(issues)
+    .set({
+      specReviewStatus:
+        command.verdict === "approve" ? "approved" : "changes_requested",
+    })
+    .where(eq(issues.id, issue.id));
+  target.events.push(
+    {
+      entity: "timeline",
+      id: event.id,
+      action: "created",
+      issue_number: issue.number,
+    },
+    {
+      entity: "spec",
+      id: issue.id,
+      action: "updated",
+      issue_number: issue.number,
+    },
+  );
+}
 
 /** Applies one command to `state`; one whose effect already holds writes nothing. */
 async function applyFieldCommand(

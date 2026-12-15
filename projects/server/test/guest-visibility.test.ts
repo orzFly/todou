@@ -620,6 +620,30 @@ describe("the guest role", () => {
       ).toBe(403);
     });
 
+    // T-1002: a personal macro may be kept for a project its owner reads,
+    // which a guest does; the project's name is all the answer carries.
+    cover("macros kept for the project", async () => {
+      const project = await json(await get(`/projects/${P}`, one));
+      const created = await send("POST", "/me/macros", one, {
+        kind: "comment",
+        project_id: project.id,
+        name: "Ping",
+        body: `#${A.number}`,
+      });
+      expect(created.status).toBe(201);
+      const macro = await json(created);
+      expect(macro.project).toEqual({
+        id: project.id,
+        slug: P,
+        name: project.name,
+      });
+      // Stored as written: nothing resolves the reference into a title.
+      expect(macro.body).toBe(`#${A.number}`);
+      expect(JSON.stringify(macro)).not.toContain("the maintainer's card");
+      // The project's shared ones are the members' list, not the guest's.
+      expect((await get(`/projects/${P}/macros`, one)).status).toBe(403);
+    });
+
     cover("people it only shares the guest project with", async () => {
       expect((await get(`/users/${adminLogin}`, lurker)).status).toBe(404);
       expect((await get(`/users/guest-two`, lurker)).status).toBe(404);

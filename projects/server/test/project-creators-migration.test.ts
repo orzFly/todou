@@ -69,8 +69,12 @@ describe("0023 backfills projects.created_by", () => {
     const journal = JSON.parse(readFileSync(journalPath, "utf8")) as {
       entries: { tag: string }[];
     };
-    const last = journal.entries.pop();
-    expect(last?.tag).toMatch(/_project-creators$/);
+    // Up to the migration before it, however many have come after it since.
+    const at = journal.entries.findIndex((entry) =>
+      entry.tag.endsWith("_project-creators"),
+    );
+    expect(at).toBeGreaterThan(0);
+    journal.entries = journal.entries.slice(0, at);
     writeFileSync(journalPath, JSON.stringify(journal));
 
     client = new PGlite();
