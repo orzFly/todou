@@ -9,6 +9,7 @@ import {
 } from "../src/lib/return-view.ts";
 import {
   clearReturnMemory,
+  readCardPlace,
   readCurrentReturnEntry,
   updateReturnEntry,
   writeReturnEntry,
@@ -137,6 +138,14 @@ describe("an annotation is not a navigation", () => {
     expect(history._scroll.next).toBe(false);
   });
 
+  it("tells the router not to scroll the address's hash into view either", () => {
+    const history = hosting("/projects/todou/issues/407#comment-9");
+    writeReturnEntry(history, { view: view() });
+    // The router reads this off the entry after every render it lands, and
+    // an address typed or pasted in arrives without it (T-1005).
+    expect(at(history).__hashScrollIntoViewOptions).toBe(false);
+  });
+
   it("does not ask the unsaved-changes guard whether the reader may leave", async () => {
     const history = hosting("/projects/todou");
     const blockerFn = vi.fn(() => true);
@@ -231,5 +240,70 @@ describe("updateReturnEntry", () => {
     const entry = readCurrentReturnEntry(history, VIEWER);
     expect(entry.origin?.snapshotId).toBe("s1");
     expect(entry.view).toBeUndefined();
+  });
+});
+
+describe("a card's place on its entry (T-1005)", () => {
+  const place = {
+    card: "todou/407",
+    end: false,
+    unit: "comment-3",
+    offset: 120,
+    y: 640,
+  };
+
+  it("stays when the collection beside the card rewrites its view", () => {
+    const history = hosting("/projects/todou/issues/407");
+    writeReturnEntry(history, { place });
+    updateReturnEntry(history, VIEWER, (previous) => ({
+      ...previous,
+      view: view(),
+    }));
+    const entry = readCurrentReturnEntry(history, VIEWER);
+    expect(entry.place).toEqual(place);
+    expect(entry.view?.snapshotId).toBe("s1");
+  });
+
+  it("is read before the account is known", () => {
+    const history = hosting("/projects/todou/issues/407");
+    writeReturnEntry(history, { place, origin: view() });
+    expect(readCurrentReturnEntry(history, undefined)).toEqual({});
+    expect(readCardPlace(history)).toEqual(place);
+  });
+
+  it("is dropped when malformed, leaving the rest of the entry", () => {
+    const history = hosting("/projects/todou/issues/407");
+    writeReturnEntry(history, {
+      origin: view(),
+      openedFrom: 0,
+      place: { ...place, unit: 'comment-3"] *' },
+    });
+    const entry = readCurrentReturnEntry(history, VIEWER);
+    expect(entry.place).toBeUndefined();
+    expect(entry.origin?.snapshotId).toBe("s1");
+    expect(entry.openedFrom).toBe(0);
+    expect(readCardPlace(history)).toBeNull();
+  });
+
+  it("is kept for this tab when the browser will not take it", () => {
+    clearReturnMemory();
+    const host = hosting("/projects/todou/issues/407");
+    const history = {
+      ...host,
+      history: new Proxy(host.history, {
+        get(target, property, receiver) {
+          if (property === "replace") {
+            return () => {
+              throw new DOMException("quota", "QuotaExceededError");
+            };
+          }
+          return Reflect.get(target, property, receiver);
+        },
+      }) as RouterHistory,
+    };
+    expect(writeReturnEntry(history, { place })).toBe(false);
+    expect(readCardPlace(history)).toEqual(place);
+    expect(readCurrentReturnEntry(history, VIEWER).place).toEqual(place);
+    clearReturnMemory();
   });
 });

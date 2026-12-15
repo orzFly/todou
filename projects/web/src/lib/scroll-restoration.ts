@@ -1,5 +1,6 @@
 import { useRouterState } from "@tanstack/react-router";
 import { useLayoutEffect } from "react";
+import { CARD_ROUTE_ID } from "@/lib/card-from.ts";
 import { BOARD_ROUTE, HOME_ROUTE, LIST_ROUTE } from "@/lib/layout.ts";
 
 /**
@@ -14,9 +15,15 @@ import { BOARD_ROUTE, HOME_ROUTE, LIST_ROUTE } from "@/lib/layout.ts";
  * collection stands in its own scroller, nothing needs restoring; where it
  * is the page, T-407's return view puts the window back.
  *
+ * A card says no as well, and puts itself back (T-1005). The browser knows
+ * only `scrollY`, which it applies to a card whose units above the first
+ * pass are still placeholders of another height, at a moment of its own
+ * choosing — before or after the card has put the reader back, and after
+ * it the browser's is the wrong place.
+ *
  * Every other page keeps the browser's restore. A new entry inherits the
- * value of the one before it, so a page opened from a collection has to say
- * so itself.
+ * value of the one before it, so a page opened from a collection or a card
+ * has to say so itself.
  */
 export function scrollRestorationFor(
   routeId: string | undefined,
@@ -25,6 +32,7 @@ export function scrollRestorationFor(
     case HOME_ROUTE:
     case LIST_ROUTE:
     case BOARD_ROUTE:
+    case CARD_ROUTE_ID:
       return "manual";
     default:
       return "auto";

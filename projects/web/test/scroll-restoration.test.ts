@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { CARD_ROUTE_ID } from "../src/lib/card-from.ts";
 import { BOARD_ROUTE, HOME_ROUTE, LIST_ROUTE } from "../src/lib/layout.ts";
 import { scrollRestorationFor } from "../src/lib/scroll-restoration.ts";
 import { mountPane } from "./pane-fixtures.tsx";
@@ -21,9 +22,13 @@ describe("whether the browser restores a page's scroll (T-962)", () => {
     }
   });
 
+  // The card puts its reader back itself (T-1005).
+  it("does not for a card", () => {
+    expect(scrollRestorationFor(CARD_ROUTE_ID)).toBe("manual");
+  });
+
   it("does for every other page", () => {
     for (const route of [
-      "/authed/projects/$slug/issues/$number",
       "/authed/projects/$slug/issues/$number/spec",
       "/authed/projects/$slug/settings",
       undefined,
@@ -71,7 +76,7 @@ describe("the shell keeps the entry's scroll restoration to its page (T-962)", (
     };
   }
 
-  it("is manual on the list's entry, auto on a card's opened from it, and stays manual on the list's through Back", async () => {
+  it("is manual on the list's entry and on a card's opened from it, and stays manual on the list's through Back", async () => {
     const view = mountPane([LIST], 1800);
     const history = perEntry(view);
     try {
@@ -81,7 +86,10 @@ describe("the shell keeps the entry's scroll restoration to its page (T-962)", (
       await waitFor(() => expect(history.read(0)).toBe("manual"));
       fireEvent.click(row);
       await screen.findByTestId("card");
-      expect(history.read(1)).toBe("auto");
+      await waitFor(() =>
+        expect(history.writes).toContainEqual({ entry: 1, value: "manual" }),
+      );
+      expect(history.read(1)).toBe("manual");
 
       history.writes.length = 0;
       fireEvent.click(

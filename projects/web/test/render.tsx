@@ -9,7 +9,7 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import { render } from "@testing-library/react";
-import type { ReactElement, ReactNode } from "react";
+import { type ReactElement, type ReactNode, StrictMode } from "react";
 import { onTestFinished } from "vitest";
 import { userSearchSchema } from "../src/api/users.ts";
 import { CONTENT_RENDERERS } from "../src/lib/content-renderers.ts";
@@ -76,8 +76,14 @@ export function renderWithProviders(
   {
     initialEntry = "/",
     mountAt = "/",
+    strict = false,
   }: {
     initialEntry?: string;
+    /**
+     * The whole tree under Strict Mode, as `main.tsx` renders the app. One
+     * around `ui` alone runs no effect twice: `ui` mounts inside the router.
+     */
+    strict?: boolean;
     /**
      * Where `ui` is the page: home, or at its own address the muted page or
      * one agent's settings page.
@@ -157,16 +163,17 @@ export function renderWithProviders(
     ]),
     history: createMemoryHistory({ initialEntries: [initialEntry] }),
   });
+  const tree = (
+    <ShellHeaderContext.Provider value={DOCUMENT_HEADER}>
+      <AppContent>
+        <QueryClientProvider client={client}>
+          <RouterProvider router={router} />
+        </QueryClientProvider>
+      </AppContent>
+    </ShellHeaderContext.Provider>
+  );
   return {
-    ...render(
-      <ShellHeaderContext.Provider value={DOCUMENT_HEADER}>
-        <AppContent>
-          <QueryClientProvider client={client}>
-            <RouterProvider router={router} />
-          </QueryClientProvider>
-        </AppContent>
-      </ShellHeaderContext.Provider>,
-    ),
+    ...render(strict ? <StrictMode>{tree}</StrictMode> : tree),
     // Where a gesture ended up, which is the only thing that tells a link that
     // navigates apart from one whose href is right and whose click does nothing.
     router,

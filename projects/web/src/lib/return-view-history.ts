@@ -1,4 +1,5 @@
 import type { HistoryState, RouterHistory } from "@tanstack/react-router";
+import { type CardPlace, parseCardPlace } from "@/lib/card-place.ts";
 import {
   type PendingRestore,
   parseReturnView,
@@ -35,6 +36,12 @@ export type ReturnEntry = {
    * adds one (T-995).
    */
   openedFrom?: number;
+  /**
+   * Where the reader stood in the card on this entry (T-1005). The card's own
+   * record rather than a return snapshot, and nobody's in particular: a scroll
+   * position tells one account nothing about another.
+   */
+  place?: CardPlace;
 };
 
 /** An entry's `openedFrom`, or `undefined` for anything not a whole index. */
@@ -122,6 +129,7 @@ export function readReturnEntry(
   // Read for whoever is asking: it says which entry came before this one in
   // this tab, which is no account's to keep from another.
   const openedFrom = readOpenedFrom({ [NAMESPACE]: held });
+  const place = parseCardPlace(held.place);
   const view = parseReturnView(held.view, viewerId);
   const origin = parseReturnView(held.origin, viewerId);
   const pendingHeld = held.pending;
@@ -137,6 +145,7 @@ export function readReturnEntry(
     ...(origin === null ? {} : { origin }),
     ...(pending === undefined ? {} : { pending }),
     ...(openedFrom === undefined ? {} : { openedFrom }),
+    ...(place === null ? {} : { place }),
   };
 }
 
@@ -147,6 +156,23 @@ export function readCurrentReturnEntry(
 ): ReturnEntry {
   const { history } = host;
   return readReturnEntry(history.location.state, viewerId, indexOf(history));
+}
+
+/**
+ * The place a card wrote on the entry the reader is standing on, for whoever
+ * is asking — including nobody yet, since the card lands before the account
+ * arrives.
+ */
+export function readCardPlace(host: {
+  history: RouterHistory;
+}): CardPlace | null {
+  const { history } = host;
+  const held =
+    rawEntry(history.location.state) ??
+    (sessionEntries.get(indexOf(history)) as
+      | Record<string, unknown>
+      | undefined);
+  return parseCardPlace(held?.place);
 }
 
 /**
@@ -170,7 +196,17 @@ export function writeReturnEntry(
 ): boolean {
   const { history } = host;
   const index = indexOf(history);
-  const next = { ...history.location.state, [NAMESPACE]: entry };
+  const next = {
+    ...history.location.state,
+    [NAMESPACE]: entry,
+    // The router's `onRendered` subscriber scrolls the address's hash into
+    // view after every render, whatever `_scroll.next` below says, unless the
+    // entry tells it not to. Links in the app do; an address that arrived from
+    // outside does not, and a card writes its place on every pause in a
+    // scroll (T-1005), which would pull the reader back up to `#comment-<id>`
+    // each time.
+    __hashScrollIntoViewOptions: false,
+  };
   // The router treats every history event as a navigation and scrolls to the
   // top once the resulting render lands (`scroll-restoration.js`, the
   // `onRendered` subscriber, which reads `_scroll.next` and defaults it to

@@ -152,8 +152,9 @@ describe("what a navigation resolving draws again (T-982)", () => {
     await waitFor(() => expect(view.client.isFetching()).toBe(0));
     renders.shell = 0;
     // Set aside, so that only the entry being kept to the card on screen as
-    // the navigation resolves puts it back (T-962).
-    window.history.scrollRestoration = "manual";
+    // the navigation resolves puts it back (T-962). The card's is `manual`
+    // (T-1005).
+    window.history.scrollRestoration = "auto";
 
     // Only the hash changes: the same card, drawn by the same routes, while
     // the router still goes through a navigation and resolves it.
@@ -165,6 +166,6 @@ describe("what a navigation resolving draws again (T-982)", () => {
       expect(view.router.state.status).toBe("idle");
     });
     expect(renders.shell).toBe(0);
-    expect(window.history.scrollRestoration).toBe("auto");
+    expect(window.history.scrollRestoration).toBe("manual");
   });
 });
