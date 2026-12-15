@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 /**
- * The theme menu's list: every theme of the default style, in each scheme it
+ * The theme menu's list: every theme @orz/themes ships, in each scheme it
  * has, read from @orz/themes where the web package installed it, so the list
  * is the one the app ships. Each entry carries the palette's own diff tokens:
  * the recipes mix those, read from the theme data rather than from the page,
@@ -11,14 +11,10 @@ import { pathToFileURL } from "node:url";
  */
 export async function loadThemes(root) {
   const require = createRequire(resolve(root, "projects/web/package.json"));
-  const {
-    builtinThemes,
-    DEFAULT_STYLE,
-    resolvePalette,
-    schemesOf,
-    themesForStyle,
-  } = await import(pathToFileURL(require.resolve("@orz/themes")).href);
-  return themesForStyle(builtinThemes, DEFAULT_STYLE).flatMap((theme) =>
+  const { builtinThemes, resolvePalette, schemesOf } = await import(
+    pathToFileURL(require.resolve("@orz/themes")).href
+  );
+  return builtinThemes.flatMap((theme) =>
     schemesOf(theme).map((kind) => {
       const { tokens } = resolvePalette(theme, kind);
       return {

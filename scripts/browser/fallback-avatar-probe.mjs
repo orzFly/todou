@@ -12,10 +12,11 @@
  * letters are its glyph, which @orz/ui fits and centres (UI-276); a colorful
  * fallback's gradient is the element's own background.
  *
- * An avatar under `frameSelector` stands on the window frame, the header, and
- * every other one on the page (its `surface`). @orz/ui redraws the frame's
- * muted tokens (`*:on-viewport`), so a frame avatar's expected muted pair is
- * read in its parent: a token todou overrode on the avatar itself still fails.
+ * An avatar under `frameSelector` stands on the masthead, the header, and
+ * every other one on the page (its `surface`). @orz/ui draws a fallback on
+ * the masthead from the bar's own colours (UI-517), so a frame avatar's
+ * expected pair is worked out from those, read in its parent: a token todou
+ * overrode on the avatar itself still fails.
  */
 export async function probeFallbacks({
   shape,
@@ -54,15 +55,17 @@ export async function probeFallbacks({
   };
   const surfaceOf = (avatar) =>
     avatar.closest(frameSelector) ? "frame" : "page";
-  /** A theme token as the browser resolves it right now, inside `host`. */
-  const token = (name, property, host = document.body) => {
+  /** A CSS value as the browser resolves it right now, inside `host`. */
+  const resolve = (value, property, host = document.body) => {
     const probe = document.createElement("span");
-    probe.style.setProperty(property, `var(${name})`);
+    probe.style.setProperty(property, value);
     host.append(probe);
-    const value = getComputedStyle(probe).getPropertyValue(property);
+    const resolved = getComputedStyle(probe).getPropertyValue(property);
     probe.remove();
-    return value;
+    return resolved;
   };
+  const token = (name, property, host) =>
+    resolve(`var(${name})`, property, host);
   const muted = token("--muted", "background-color");
   const mutedForeground = token("--muted-foreground", "color");
 
@@ -93,7 +96,7 @@ export async function probeFallbacks({
     for (const text of glyphs()) text.style.color = "#fff";
   }
   if (faults.pageColoursOnFrame) {
-    // The page's pair as read here rather than orz's `--viewport-page-*`:
+    // The page's pair as read here rather than orz's `--masthead-page-*`:
     // renamed, those would quietly paint this fault another colour.
     for (const avatar of avatars) {
       if (surfaceOf(avatar) !== "frame") continue;
@@ -253,25 +256,31 @@ export async function probeFallbacks({
         }
       }
     } else {
-      // The pre-T-544 scheme: the muted box under the muted text of where
-      // the avatar stands, and nothing of the gradient left over.
+      // The pre-T-544 scheme: the muted box under the muted text on the
+      // page, and nothing of the gradient left over. On the masthead, the
+      // bar's words on a fill 0.10 lighter than the bar with most of its
+      // chroma taken out (UI-517).
       const expected =
         entry.surface === "frame"
           ? {
-              fill: token("--muted-foreground", "color", avatar.parentElement),
-              background: token(
-                "--muted",
+              fill: token(
+                "--masthead-band-foreground",
+                "color",
+                avatar.parentElement,
+              ),
+              background: resolve(
+                "oklch(from var(--masthead-band) calc(l + 0.1) calc(c * 0.4) h)",
                 "background-color",
                 avatar.parentElement,
               ),
             }
           : { fill: mutedForeground, background: muted };
-      // The page's own pair: `on-viewport` reached nothing here, and the
-      // frame would be graded as the page.
+      // The page's own pair, or no fill at all: the bar's colours reached
+      // nothing here, and the frame would be graded as the page.
       if (
         entry.surface === "frame" &&
-        expected.fill === mutedForeground &&
-        expected.background === muted
+        ((expected.fill === mutedForeground && expected.background === muted) ||
+          expected.background === "rgba(0, 0, 0, 0)")
       ) {
         coverageErrors.push("frame-tokens-are-page-tokens");
       }

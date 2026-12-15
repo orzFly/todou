@@ -35,7 +35,7 @@ avatar on the project list (the 40px cards) and on two projects' settings
 (the 20px breadcrumb and the 40px editor), and every round one on those
 projects' member lists and the profile page, in every theme the app ships, once
 per project generator. The breadcrumb's icon and the account menu's avatar
-stand on the window frame, the header; every other one on the page:
+stand on the masthead, the header; every other one on the page:
 
   glyph-outside-box               the text's box leaves the avatar's, at the
                                   size the surface draws it or forced to
@@ -49,10 +49,11 @@ stand on the window frame, the header; every other one on the page:
   no-tint                         colorful: the fallback has no gradient
   tint-not-from-slug              colorful: one project drawn in two colours,
                                   or in a colour other than its slug's hash
-  not-monochrome                  monochrome: anything but the muted text on
-                                  the muted box of where the avatar stands,
-                                  the theme's on the page and the window
-                                  frame's in the header
+  not-monochrome                  monochrome: on the page, anything but the
+                                  theme's muted text on its muted box; in
+                                  the header, anything but the bar's words
+                                  on a fill 0.10 lighter than the bar, most
+                                  of its chroma taken out
   live-switch                     choosing the other project generator on the
                                   appearance page does not redraw the project
                                   list open in another tab without a reload,
@@ -70,7 +71,7 @@ const SIZES = [14, 20, 24, 28, 40];
 const MIN_CONTRAST = 4.5;
 const VIEWPORT = { width: 1280, height: 1400, deviceScaleFactor: 1 };
 /** The header, as @orz/ui's `theme.css` finds it to redraw what stands on it. */
-const FRAME = '[data-purpose="viewport"] > [data-purpose="banner"]';
+const FRAME = '[data-slot="masthead"]';
 const PROJECTS = [
   // `W` is the widest capital; three of them is the most a REF draws.
   { slug: "icon-wide", name: "Wide", ref_prefix: "W".repeat(20) },
@@ -129,16 +130,16 @@ const WIDE_SETTINGS = PAGES.find(
 const USER_GENERATOR = "monochrome_text";
 
 /**
- * Every palette the theme menu offers: each theme of @orz/ui's default style,
- * in each scheme it has. Read from @orz/themes itself, resolved where the web
+ * Every palette the theme menu offers: each theme @orz/themes ships, in each
+ * scheme it has. Read from @orz/themes itself, resolved where the web
  * package installed it, so the list is the one the app ships.
  */
 async function themes() {
   const require = createRequire(resolve(ROOT, "projects/web/package.json"));
-  const { builtinThemes, schemesOf, themesForStyle } = await import(
+  const { builtinThemes, schemesOf } = await import(
     pathToFileURL(require.resolve("@orz/themes")).href
   );
-  const found = themesForStyle(builtinThemes, "default").flatMap((theme) =>
+  const found = builtinThemes.flatMap((theme) =>
     schemesOf(theme).map((scheme) => ({
       value: theme.id,
       kind: scheme,

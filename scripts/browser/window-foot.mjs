@@ -5,21 +5,17 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { evaluate } from "../lib/browser-cdp.mjs";
 
 /**
- * The window frame (T-974): orz's `Pane purpose="viewport"` draws it as its
- * `::before`, fixed to the window, from `--viewport-top` down and
- * `--viewport-gap` in from the sides and the foot. What todou owes it is
- * measured here: the frame's top on the header's foot, at rest and while a
- * phone's header settles, and what fills or pins to the window's foot
- * standing on the frame's foot instead.
+ * What fills or pins to the window's foot standing on it: the pane, the
+ * board on its own, the card's floating comment box and its details column.
+ * Under orz's window frame (T-974, gone with UI-522) each stood on the
+ * frame's foot instead, 8px up, and the faults put that back. Beside the
+ * board, in the pane or on its own, the scrollbar's gutter shows the
+ * canvas, which has to wear the board's colour (T-914).
  */
 
-/** The default style's `--viewport-gap` from `md` up. */
-const GAP = 8;
 const TOLERANCE = 0.5;
 /** The pane stops a pixel short of the foot on purpose (`app-pane.tsx`). */
 const FOOT_TOLERANCE = 1;
-/** A settling frame may read the two a frame apart mid-transition. */
-const SETTLE_TOLERANCE = 1;
 
 const DESKTOP = { width: 1440, height: 900, deviceScaleFactor: 1 };
 /**
@@ -29,57 +25,50 @@ const DESKTOP = { width: 1440, height: 900, deviceScaleFactor: 1 };
 const SHORT = { ...DESKTOP, height: 560 };
 /** Below the pane's 1024, where the board fills the window on its own. */
 const BOARD_ALONE = { width: 1000, height: 800, deviceScaleFactor: 1 };
-/**
- * A phone's size in a desktop window: `newPage` would emulate a phone below
- * 640, and the header slides away below `sm` in either.
- */
-const PHONE_SIZED = {
-  width: 390,
-  height: 844,
-  deviceScaleFactor: 1,
-  mobile: false,
-};
 
 const SAMPLES = {
   home: { viewport: DESKTOP, page: "home" },
   board: { viewport: DESKTOP, page: "board" },
   "board-alone": { viewport: BOARD_ALONE, page: "board" },
   card: { viewport: DESKTOP, page: "card" },
-  "phone-card": { viewport: PHONE_SIZED, page: "card" },
 };
 
 /**
- * Each fault puts back one pre-fix shape as a stylesheet added once the
- * document is parsed, runs only the samples that can see it, and must turn
- * the checks it names red.
+ * Each fault puts back the shape something had under the frame, standing
+ * 8px above the window's foot, as a stylesheet added once the document is
+ * parsed; it runs only the samples that can see it, and must turn the checks
+ * it names red. The pane's and the column's heights are written for
+ * DESKTOP's 44px header.
  */
 const FAULTS = {
-  "frame-from-top": {
-    css: '[data-slot="pane"][data-purpose="viewport"] { --viewport-top: 0px !important; }',
-    samples: ["home"],
-    red: ["frame-top:home"],
-  },
-  "frame-jumps-settling": {
-    css: 'html[data-header-settling] [data-slot="pane"][data-purpose="viewport"]::before { transition: box-shadow 200ms ease-out !important; }',
-    samples: ["phone-card"],
-    red: ["frame-follows-settling:phone-card"],
-  },
-  "pane-to-window-foot": {
-    css: "[data-pane] { height: calc(100dvh - 57px) !important; }",
+  "pane-above-window-foot": {
+    css: "[data-pane] { height: calc(100dvh - 44px - 8px) !important; }",
     samples: ["home"],
     red: ["pane-foot:home"],
   },
-  "composer-on-window-foot": {
-    css: 'main [data-slot="pane"][data-purpose="panel"][style*="bottom"] { bottom: var(--vv-bottom, 0px) !important; }',
+  // The frame's foot was the shell root's own bottom padding.
+  "board-above-window-foot": {
+    css: 'div:has(> header[data-slot="masthead"]) { padding-bottom: 8px !important; }',
+    samples: ["board-alone"],
+    red: ["main-foot:board-alone"],
+  },
+  // The body's own colour, which the canvas takes and the gutter shows.
+  "gutter-page-ground": {
+    css: "body { background-color: var(--background) !important; }",
+    samples: ["board", "board-alone"],
+    red: ["gutter-ground:board", "gutter-ground:board-alone"],
+  },
+  "composer-above-window-foot": {
+    css: 'main [data-slot="pane"][data-vv-follow] { bottom: max(var(--vv-bottom, 0px), 8px) !important; }',
     samples: ["card"],
     red: ["composer-foot:card"],
   },
-  // The column's height before the frame, at DESKTOP's 44px header: 16px
-  // under it, the shell's 4rem foot below, the 4px of room either side.
-  "details-to-window-foot": {
-    css: 'aside[aria-label="Details"] { max-height: calc(100dvh - 60px - 4rem + 8px) !important; }',
+  // 16px under the header, the shell's 4rem foot below, the 4px of room
+  // either side.
+  "details-above-window-foot": {
+    css: 'aside[aria-label="Details"] { max-height: calc(100dvh - 59px - 4rem + 8px - 8px) !important; }',
     samples: ["card"],
-    red: ["details-pinned:card"],
+    red: ["details-foot:card"],
   },
 };
 
@@ -109,10 +98,10 @@ async function seedFixture(serverPort) {
     return text ? JSON.parse(text) : null;
   };
   await call("POST", "/auth/login");
-  const slug = `layout-frame-${Date.now().toString(36)}-${randomUUID().slice(0, 8)}`;
+  const slug = `layout-foot-${Date.now().toString(36)}-${randomUUID().slice(0, 8)}`;
   await call("POST", "/projects", {
     slug,
-    name: `Window frame ${slug}`,
+    name: `Window foot ${slug}`,
     description: "",
   });
   // Labels with long names, each a row of the card's details: enough of
@@ -169,7 +158,7 @@ async function seedFixture(serverPort) {
 function faultScript(css) {
   return `document.addEventListener("DOMContentLoaded", () => {
     const style = document.createElement("style");
-    style.dataset.frameFault = "";
+    style.dataset.footFault = "";
     style.textContent = ${JSON.stringify(css)};
     document.head.append(style);
   });`;
@@ -188,21 +177,16 @@ function settled({ ready, text }) {
     );
 }
 
-/** Run in the page: the frame, the header, and what stands on the foot. */
+/** Run in the page: what stands on the window's foot. */
 function geometry() {
-  const frame = document.querySelector(
-    '[data-slot="pane"][data-purpose="viewport"]',
-  );
-  const header = document.querySelector('header[data-purpose="banner"]');
-  if (!frame || !header) return null;
+  const header = document.querySelector('header[data-slot="masthead"]');
+  if (!header) return null;
   const round = (value) => Math.round(value * 100) / 100;
   const px = (value) => round(Number.parseFloat(value));
-  const before = getComputedStyle(frame, "::before");
-  const style = getComputedStyle(frame);
   const bottomOf = (element) =>
     element ? round(element.getBoundingClientRect().bottom) : null;
   const composer = [
-    ...document.querySelectorAll('[data-slot="pane"][data-purpose="panel"]'),
+    ...document.querySelectorAll('[data-slot="pane"]:not([data-variant])'),
   ].find(
     (element) =>
       element.tagName !== "ASIDE" &&
@@ -210,18 +194,14 @@ function geometry() {
   );
   const details = document.querySelector('aside[aria-label="Details"]');
   const main = document.querySelector("main");
+  const board =
+    document.querySelector('[data-pane-collection="board"]') ??
+    document.querySelector("main[data-fills-viewport]");
   return {
     innerHeight,
     scrollY: round(scrollY),
-    faultApplied: document.querySelector("style[data-frame-fault]") !== null,
-    frameTop: px(before.top),
-    frameRight: px(before.right),
-    frameBottom: px(before.bottom),
-    frameLeft: px(before.left),
-    paddingLeft: px(style.paddingLeft),
-    paddingRight: px(style.paddingRight),
+    faultApplied: document.querySelector("style[data-foot-fault]") !== null,
     headerBottom: round(header.getBoundingClientRect().bottom),
-    headerHeight: round(header.getBoundingClientRect().height),
     pane: bottomOf(document.querySelector("[data-pane]")),
     composer: bottomOf(composer),
     composerStuck: composer
@@ -232,10 +212,20 @@ function geometry() {
           top: round(details.getBoundingClientRect().top),
           pinsAt: px(getComputedStyle(details).top),
           bottom: bottomOf(details),
+          // The grid it stands in, whose end the column's box may not pass.
+          gridBottom: bottomOf(details.parentElement),
+          scrollHeight: details.scrollHeight,
+          clientHeight: details.clientHeight,
         }
       : null,
     // Shown, which a `<main>` hidden in the card's column is not.
     main: main?.getClientRects().length ? bottomOf(main) : null,
+    // The canvas takes the root's colour where it has one, else the body's.
+    ground: {
+      root: getComputedStyle(document.documentElement).backgroundColor,
+      body: getComputedStyle(document.body).backgroundColor,
+      board: board ? getComputedStyle(board).backgroundColor : null,
+    },
   };
 }
 
@@ -259,7 +249,7 @@ async function stableGeometry(page, what) {
     last = next;
     await sleep(250);
   }
-  throw new Error(`${what}: the frame never held still`);
+  throw new Error(`${what}: the page never held still`);
 }
 
 async function scrollTo(page, y) {
@@ -275,46 +265,6 @@ async function scrollTo(page, y) {
   );
 }
 
-/** The reader's own wheel, which is what slides the header (orz). */
-async function wheel(page, deltaY) {
-  await page.send("Input.dispatchMouseEvent", {
-    type: "mouseWheel",
-    x: 195,
-    y: 500,
-    deltaX: 0,
-    deltaY,
-  });
-}
-
-/** Run in the page: sample the frame's top and the header's foot every frame. */
-function startSettleSampler(durationMs) {
-  const frame = document.querySelector(
-    '[data-slot="pane"][data-purpose="viewport"]',
-  );
-  const header = document.querySelector('header[data-purpose="banner"]');
-  const root = document.documentElement;
-  window.__frameSamples = [];
-  window.__frameSamplesDone = false;
-  const start = performance.now();
-  const step = () => {
-    window.__frameSamples.push({
-      t: Math.round(performance.now() - start),
-      settling: root.hasAttribute("data-header-settling"),
-      hide: root.style.getPropertyValue("--header-hide"),
-      frameTop:
-        Math.round(
-          Number.parseFloat(getComputedStyle(frame, "::before").top) * 100,
-        ) / 100,
-      headerBottom:
-        Math.round(header.getBoundingClientRect().bottom * 100) / 100,
-    });
-    if (performance.now() - start < durationMs) requestAnimationFrame(step);
-    else window.__frameSamplesDone = true;
-  };
-  requestAnimationFrame(step);
-  return true;
-}
-
 /**
  * A reader's key press: until the reader's first input the card holds the
  * place it landed on, and puts the window back there each time the page
@@ -328,41 +278,6 @@ async function letGoOfLanding(page) {
       code: "ShiftLeft",
       windowsVirtualKeyCode: 16,
     });
-}
-
-async function measureSettling(page, name) {
-  await letGoOfLanding(page);
-  // Far enough down that the header can be all the way out.
-  await scrollTo(page, 1200);
-  await sleep(300);
-  for (let i = 0; i < 8; i++) {
-    await wheel(page, 60);
-    await sleep(40);
-  }
-  await waitFor(
-    page,
-    () => !document.documentElement.hasAttribute("data-header-settling"),
-    null,
-    `${name}: the header to settle out`,
-    5_000,
-  );
-  await sleep(400);
-  const hidden = await stableGeometry(page, `${name} hidden`);
-  // Back by most of the header and let go: it settles the rest of the way
-  // in, on its 150ms transition.
-  await evaluate(page, startSettleSampler, 1200);
-  await wheel(page, -Math.round(hidden.headerHeight * 0.6));
-  await waitFor(
-    page,
-    () => window.__frameSamplesDone === true,
-    null,
-    `${name}: the settle samples`,
-    10_000,
-  );
-  const samples = await evaluate(page, () => window.__frameSamples);
-  await sleep(300);
-  const shown = await stableGeometry(page, `${name} settled`);
-  return { hidden, samples, shown };
 }
 
 async function sample(browser, stack, fixture, name, fault) {
@@ -387,7 +302,7 @@ async function sample(browser, stack, fixture, name, fault) {
     const result = { name, viewport: viewport.width, rest };
     if (name === "card") {
       await letGoOfLanding(page);
-      // A screen up from the end, where the composer floats on the frame's
+      // A screen up from the end, where the composer floats on the window's
       // foot rather than resting in the flow under the timeline.
       const end = await evaluate(
         page,
@@ -403,8 +318,6 @@ async function sample(browser, stack, fixture, name, fault) {
       await scrollTo(page, 1e6);
       result.end = await stableGeometry(page, `${name} end`);
     }
-    if (name === "phone-card")
-      Object.assign(result, await measureSettling(page, name));
     if (fault) result.faultApplied = rest.faultApplied;
     return { result, page, context };
   } catch (error) {
@@ -413,53 +326,61 @@ async function sample(browser, stack, fixture, name, fault) {
   }
 }
 
+/** The details column's room past the grid's end: its `-my-1`. */
+const DETAILS_RISE = 4;
+
 function checks(results) {
   const out = [];
   const near = (a, b, tolerance = TOLERANCE) =>
     a !== null && b !== null && Math.abs(a - b) <= tolerance;
   for (const result of Object.values(results)) {
     const { name, rest } = result;
-    out.push({
-      name: `frame-top:${name}`,
-      ok: near(rest.frameTop, rest.headerBottom),
-      detail: { frameTop: rest.frameTop, headerBottom: rest.headerBottom },
-    });
-    if (name === "home" || name === "card")
-      out.push({
-        name: `frame-sides:${name}`,
-        ok: rest.paddingLeft === GAP && rest.paddingRight === GAP,
-        detail: { left: rest.paddingLeft, right: rest.paddingRight },
-      });
     if (name === "home" || name === "board")
       out.push({
         name: `pane-foot:${name}`,
-        ok: near(rest.pane, rest.innerHeight - GAP, FOOT_TOLERANCE),
-        detail: { pane: rest.pane, expected: rest.innerHeight - GAP },
+        ok: near(rest.pane, rest.innerHeight, FOOT_TOLERANCE),
+        detail: { pane: rest.pane, expected: rest.innerHeight },
+      });
+    if (name === "board" || name === "board-alone")
+      out.push({
+        name: `gutter-ground:${name}`,
+        ok:
+          rest.ground.board !== null &&
+          rest.ground.root === "rgba(0, 0, 0, 0)" &&
+          rest.ground.body === rest.ground.board,
+        detail: rest.ground,
       });
     if (name === "board-alone")
       out.push({
         name: `main-foot:${name}`,
-        ok: near(rest.main, rest.innerHeight - GAP, FOOT_TOLERANCE),
-        detail: { main: rest.main, expected: rest.innerHeight - GAP },
+        ok: near(rest.main, rest.innerHeight, FOOT_TOLERANCE),
+        detail: { main: rest.main, expected: rest.innerHeight },
       });
     if (name === "card") {
       const { middle, end } = result;
       out.push(
         {
           name: `composer-foot:${name}`,
-          ok: near(middle.composer, middle.innerHeight - GAP, FOOT_TOLERANCE),
+          ok: near(middle.composer, middle.innerHeight, FOOT_TOLERANCE),
           detail: {
             composer: middle.composer,
-            expected: middle.innerHeight - GAP,
+            expected: middle.innerHeight,
             scrollY: middle.scrollY,
           },
         },
+        // As tall as it can be: at the page's end, scrolled to the window's
+        // foot, it ends where its grid does.
         {
           name: `details-foot:${name}`,
           ok:
             end.details !== null &&
-            end.details.bottom <= end.innerHeight - GAP + FOOT_TOLERANCE,
-          detail: { details: end.details, limit: end.innerHeight - GAP },
+            near(
+              end.details.bottom,
+              end.details.gridBottom + DETAILS_RISE,
+              FOOT_TOLERANCE,
+            ) &&
+            end.details.bottom <= end.innerHeight,
+          detail: { details: end.details, innerHeight: end.innerHeight },
         },
         {
           name: `details-pinned:${name}`,
@@ -467,46 +388,6 @@ function checks(results) {
             end.details !== null &&
             near(end.details.top, end.details.pinsAt, FOOT_TOLERANCE),
           detail: end.details,
-        },
-        {
-          name: `frame-top-scrolled:${name}`,
-          ok: near(end.frameTop, end.headerBottom),
-          detail: { frameTop: end.frameTop, headerBottom: end.headerBottom },
-        },
-      );
-    }
-    if (name === "phone-card") {
-      const { hidden, samples, shown } = result;
-      const moving = samples.filter((s) => s.settling);
-      const worst = samples.reduce(
-        (most, s) =>
-          Math.abs(s.frameTop - s.headerBottom) >
-          Math.abs(most.frameTop - most.headerBottom)
-            ? s
-            : most,
-        samples[0] ?? { frameTop: 0, headerBottom: 0 },
-      );
-      out.push(
-        {
-          name: `frame-top-hidden:${name}`,
-          ok: near(hidden.frameTop, 0) && near(hidden.headerBottom, 0),
-          detail: {
-            frameTop: hidden.frameTop,
-            headerBottom: hidden.headerBottom,
-          },
-        },
-        {
-          name: `frame-follows-settling:${name}`,
-          ok: Math.abs(worst.frameTop - worst.headerBottom) <= SETTLE_TOLERANCE,
-          detail: { worst, settlingFrames: moving.length },
-        },
-        {
-          name: `frame-top-settled:${name}`,
-          ok: near(shown.frameTop, shown.headerBottom),
-          detail: {
-            frameTop: shown.frameTop,
-            headerBottom: shown.headerBottom,
-          },
         },
       );
     }
@@ -522,42 +403,23 @@ function coverage(results, fault) {
     if (fault && !result.faultApplied)
       failures.push(failure("fault-injection-not-confirmed", fault, name));
     if ((name === "home" || name === "board") && rest.pane === null)
-      failures.push(failure("frame-pane-missing", rest, name));
+      failures.push(failure("foot-pane-missing", rest, name));
     if (name === "board-alone" && rest.main === null)
-      failures.push(failure("frame-main-missing", rest, name));
+      failures.push(failure("foot-main-missing", rest, name));
+    if ((name === "board" || name === "board-alone") && !rest.ground.board)
+      failures.push(failure("foot-board-missing", rest, name));
     if (name === "card") {
       if (!result.middle.composerStuck)
         failures.push(
-          failure("frame-composer-not-floating", result.middle, name),
+          failure("foot-composer-not-floating", result.middle, name),
         );
       const details = result.end.details;
       if (details === null)
-        failures.push(failure("frame-details-missing", result.end, name));
+        failures.push(failure("foot-details-missing", result.end, name));
       // A column shorter than the room ends wherever its rows do, whatever
       // its `maxHeight`.
-      else if (!(details.bottom - details.top >= result.end.innerHeight - 160))
-        failures.push(failure("frame-details-short", result.end, name));
-    }
-    if (name === "phone-card") {
-      const hiddenBy = Number.parseFloat(result.hidden.headerHeight);
-      if (!(result.hidden.headerBottom <= TOLERANCE && hiddenBy > 0))
-        failures.push(failure("frame-header-never-hid", result.hidden, name));
-      // Frames caught with the header part of the way in: what the check
-      // compares the frame against.
-      const between = result.samples.filter(
-        (s) =>
-          s.settling &&
-          s.headerBottom > 1 &&
-          s.headerBottom < result.shown.headerBottom - 1,
-      );
-      if (between.length < 2)
-        failures.push(
-          failure(
-            "frame-settling-not-sampled",
-            { between: between.length, samples: result.samples.length },
-            name,
-          ),
-        );
+      else if (!(details.scrollHeight > details.clientHeight))
+        failures.push(failure("foot-details-short", result.end, name));
     }
   }
   return failures;
@@ -587,7 +449,7 @@ async function runPass({ browser, stack, fixture, names, fault, label }) {
       if (red.length)
         await screenshot(
           page,
-          join(stack.dir, `viewport-frame-${label}-${name}.png`),
+          join(stack.dir, `window-foot-${label}-${name}.png`),
         );
     } finally {
       await context.close();
@@ -612,7 +474,7 @@ async function runPass({ browser, stack, fixture, names, fault, label }) {
       : red.map((c) => failure(c.name, c.detail))),
   ];
   const pass = {
-    name: `viewport-frame:${label}`,
+    name: `window-foot:${label}`,
     failures,
     injectionConfirmed: fault
       ? Object.values(results).every((r) => r.faultApplied)
@@ -626,13 +488,13 @@ async function runPass({ browser, stack, fixture, names, fault, label }) {
     );
   if (failures.length)
     writeFileSync(
-      join(stack.dir, `viewport-frame-${label}.json`),
+      join(stack.dir, `window-foot-${label}.json`),
       `${JSON.stringify(pass, null, 2)}\n`,
     );
   return pass;
 }
 
-export async function runViewportFrame(options) {
+export async function runWindowFoot(options) {
   const fixture = await seedFixture(options.stack.serverPort);
   const all = Object.keys(SAMPLES);
   const clean = await runPass({
@@ -642,7 +504,7 @@ export async function runViewportFrame(options) {
     fault: null,
     label: options.selfTest ? "baseline" : "clean",
   });
-  if (!options.selfTest) return { name: "viewport-frame", passes: [clean] };
+  if (!options.selfTest) return { name: "window-foot", passes: [clean] };
   const passes = [clean];
   for (const [fault, { samples }] of Object.entries(FAULTS)) {
     passes.push(
@@ -679,5 +541,5 @@ export async function runViewportFrame(options) {
         restored.failures.map((item) => item.name).join(", "),
       ),
     );
-  return { name: "viewport-frame", passes, failures };
+  return { name: "window-foot", passes, failures };
 }

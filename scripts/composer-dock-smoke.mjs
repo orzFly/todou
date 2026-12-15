@@ -122,14 +122,6 @@ function readState() {
       Number.parseFloat(getComputedStyle(before).marginBottom),
       Number.parseFloat(getComputedStyle(dock).marginTop),
     );
-  // The viewport frame's bottom padding covers the last few px of the window,
-  // and `useScrollInsets` counts it into the inset (T-974, orzui UI-515).
-  const frame = document.querySelector(
-    '[data-slot="pane"][data-purpose="viewport"]',
-  );
-  const foot = frame
-    ? Number.parseFloat(getComputedStyle(frame).paddingBottom)
-    : 0;
   return {
     slotTop,
     innerHeight: window.innerHeight,
@@ -147,7 +139,6 @@ function readState() {
     scrollY: window.scrollY,
     maxScroll: doc.scrollHeight - window.innerHeight,
     paddingBottom: getComputedStyle(doc).scrollPaddingBottom,
-    foot,
     focusedInside: dock.contains(document.activeElement),
     actionsShown: dock.querySelector(".composer-actions-in") !== null,
     headerBottom: document.querySelector("header").getBoundingClientRect()
@@ -267,7 +258,7 @@ async function phoneCases(page) {
     s1.slotTop > s1.innerHeight &&
       s1.opener === "shown" &&
       !s1.boxShown &&
-      s1.paddingBottom === `${s1.dockHeight + s1.foot}px`,
+      s1.paddingBottom === `${s1.dockHeight}px`,
     s1,
   );
 
@@ -279,7 +270,7 @@ async function phoneCases(page) {
     atEnd(s2) &&
       s2.boxShown &&
       s2.opener === "hidden" &&
-      s2.paddingBottom === `${s2.dockHeight + s2.foot}px`,
+      s2.paddingBottom === `${s2.dockHeight}px`,
     s2,
   );
 
@@ -351,7 +342,7 @@ async function phoneCases(page) {
     s3.boxShown &&
       s4.focusedInside &&
       s4.actionsShown &&
-      s4.paddingBottom === `${s4.foot}px`,
+      s4.paddingBottom === "0px",
     s4,
   );
   return out;
@@ -377,8 +368,7 @@ async function anchorCase(context, fixture, index) {
       },
       `comment-${id}`,
     );
-    const centre =
-      (rect.paddingTop + s.innerHeight - s.dockHeight - s.foot) / 2;
+    const centre = (rect.paddingTop + s.innerHeight - s.dockHeight) / 2;
     const centred = Math.abs((rect.top + rect.bottom) / 2 - centre) <= 2;
     return {
       name: `anchor-${index + 1}-clear-of-dock`,
@@ -404,7 +394,7 @@ async function desktopCases(page) {
       ok:
         s0.boxShown &&
         s0.opener === "hidden" &&
-        s0.paddingBottom === `${s0.dockHeight + s0.foot}px` &&
+        s0.paddingBottom === `${s0.dockHeight}px` &&
         s1.boxShown &&
         s1.opener === "hidden" &&
         s1.paddingBottom === `${s1.innerHeight - s1.dockTop}px`,
