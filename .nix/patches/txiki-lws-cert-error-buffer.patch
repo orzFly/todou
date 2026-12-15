@@ -1,0 +1,32 @@
+Give lws' client error buffer room for every failed certificate check
+(T-1011).
+
+lws_http_client_socket_service() hands a 128-byte buffer to
+lws_tls_client_confirm_peer_cert(), where mbedtls_x509_crt_verify_info()
+writes one line per check the server's certificate failed. Two lines are
+already more than 127 bytes, and mbedtls lists an untrusted CA after an
+expired certificate and a name mismatch, so that is the line cut short: a
+todou executable then reports half a sentence, and without "not correctly
+signed by the trusted CA" in it, leaves out its hint to trust a private CA.
+Every line mbedtls can write, all at once and with the NUL, comes to 1119
+bytes; 2048 holds them.
+
+Delete this patch once the libwebsockets a txiki.js release pins no longer
+cuts this reason short: with that release's tjs, fetch from a local HTTPS
+server whose certificate an untrusted test CA issued for another name and
+which has expired, and check that the error lists all three failures whole.
+
+--- a/deps/libwebsockets/lib/roles/http/client/client-http.c
++++ b/deps/libwebsockets/lib/roles/http/client/client-http.c
+@@ -42,7 +42,10 @@
+ 	struct lws_context_per_thread *pt = &context->pt[(int)wsi->tsi];
+ 	char *p = (char *)&pt->serv_buf[0], *end = p + wsi->a.context->pt_serv_buf_size;
+ #if defined(LWS_WITH_TLS)
+-	char ebuf[128];
++	/* mbedtls_x509_crt_verify_info() writes a line per failed certificate
++	 * check into this. 128 bytes cut the second of two short; every check
++	 * mbedtls knows failing at once takes a little over 1 KiB. */
++	char ebuf[2048];
+ #endif
+ 	const char *cce = NULL;
+ 	char *sb = p;

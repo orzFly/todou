@@ -94,13 +94,15 @@
       # The executable trusts a private CA from NODE_EXTRA_CA_CERTS or
       # DENO_CERT on top of its built-in roots, and from SSL_CERT_FILE in place
       # of them, and a file it cannot use does not cost it the rest (T-999).
-      # Two test CAs made here each issue a localhost certificate to one of two
-      # stub servers. A request in a stub's log is what shows the handshake
-      # passed: whoami sends exactly one, and the 401 it gets back does not
-      # matter. Every case runs even after one fails, so a runtime without the
-      # CA patches shows each case it breaks. It also checks that
-      # `upgrade --check` reports an untrusted server on that server's own line
-      # (T-1009).
+      # Two test CAs made here each issue a localhost certificate to a stub
+      # server, and A issues a third stub one that has expired. A request in a
+      # stub's log is what shows the handshake passed: whoami sends exactly
+      # one, and the 401 it gets back does not matter. Every case runs even
+      # after one fails, so a runtime without the CA patches shows each case it
+      # breaks. It also checks that `upgrade --check` reports an untrusted
+      # server on that server's own line (T-1009), and that a certificate
+      # failing several checks at once has every one of them reported, with
+      # the hint when the untrusted CA is among them (T-1011).
       private-ca = runCommand "todou-cli-test-private-ca" { nativeBuildInputs = [ openssl ]; } ''
         export HOME="$PWD/home" && mkdir -p "$HOME"
         # stdenv sets it to /no-cert-file.crt.
@@ -117,6 +119,12 @@
           openssl x509 -req -in $n-server.csr -CA $n-ca.pem -CAkey $n-ca.key \
             -set_serial 1 -days 2 -extfile $n-ext.cnf -out $n-server.pem
         done
+        # C: a localhost certificate from CA A that expired in 2020.
+        openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+          -keyout C-server.key -out C-server.csr -subj /CN=localhost
+        openssl x509 -req -in C-server.csr -CA A-ca.pem -CAkey A-ca.key \
+          -set_serial 2 -not_before 20200101000000Z -not_after 20200102000000Z \
+          -extfile A-ext.cnf -out C-server.pem
         # Well-formed PEM around bytes that are no certificate.
         printf -- '-----BEGIN CERTIFICATE-----\nTUlJQm9ndXM=\n-----END CERTIFICATE-----\n' > bad-block.pem
         cat A-ca.pem bad-block.pem > A-plus-bad.pem
@@ -127,7 +135,7 @@
         import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
         import { createServer } from "node:https";
         const ports = [];
-        for (const name of ["A", "B"]) {
+        for (const name of ["A", "B", "C"]) {
           const options = {
             key: readFileSync(name + "-server.key"),
             cert: readFileSync(name + "-server.pem"),
@@ -149,7 +157,7 @@
           [ -s ports.txt ] && break
           sleep 0.1
         done
-        read -r portA portB < ports.txt
+        read -r portA portB portC < ports.txt
 
         # reach A|B [VAR=value ...]: whoami against that stub with only these
         # CA variables set; succeeds when the stub logged the request.
@@ -239,6 +247,55 @@
         fi
         grep -q 'not correctly signed' stderr.txt \
           || fail "SSL_CERT_FILE=<A + bad> NODE_EXTRA_CA_CERTS=B: A failed, but not on its certificate"
+
+        # Certificates failing several checks at once (T-1011). 127.0.0.1 is not
+        # the name on A's or C's certificate, and C's expired in 2020. mbedtls
+        # lists every failed check on a line of its own, and the hint follows when
+        # the untrusted CA is one of them.
+        # several LABEL PORT [VAR=value ...]: whoami at 127.0.0.1:PORT has to exit
+        # 1 with exactly expected.txt on stderr.
+        several() {
+          label=$1
+          port=$2
+          shift 2
+          : > requests.log
+          status=0
+          env "$@" TODOU_TOKEN=todou_pat_fallback \
+            ${todou} whoami --server "https://127.0.0.1:$port" > /dev/null 2> stderr.txt \
+            || status=$?
+          if [ "$status" != 1 ] || ! cmp -s expected.txt stderr.txt; then
+            fail "$label: exit $status, or stderr is not what was expected"
+            sed 's/^/  expected: /' expected.txt >&2
+          fi
+        }
+
+        cat > expected.txt <<EOF
+        error: cannot reach https://127.0.0.1:$portA — Network request failed:   ! The certificate Common Name (CN) does not match with the expected CN
+          ! The certificate is not correctly signed by the trusted CA
+        hint: to trust a private CA, set NODE_EXTRA_CA_CERTS to its PEM file
+        EOF
+        several "127.0.0.1:A" "$portA"
+
+        cat > expected.txt <<EOF
+        error: cannot reach https://127.0.0.1:$portC — Network request failed:   ! The certificate validity has expired
+          ! The certificate Common Name (CN) does not match with the expected CN
+          ! The certificate is not correctly signed by the trusted CA
+        hint: to trust a private CA, set NODE_EXTRA_CA_CERTS to its PEM file
+        EOF
+        several "127.0.0.1:C" "$portC"
+
+        cat > expected.txt <<EOF
+        error: cannot reach https://127.0.0.1:$portC — Network request failed:   ! The certificate validity has expired
+          ! The certificate Common Name (CN) does not match with the expected CN
+        EOF
+        several "127.0.0.1:C NODE_EXTRA_CA_CERTS=A" "$portC" NODE_EXTRA_CA_CERTS="$PWD/A-ca.pem"
+
+        ${todou} upgrade --check --from server --server "https://127.0.0.1:$portC" \
+          > check.txt 2> stderr.txt || true
+        if ! grep -qF 'signed by the trusted CA))' check.txt; then
+          fail "upgrade --check 127.0.0.1:C: the server's reason is cut short"
+          sed 's/^/  stdout: /' check.txt >&2
+        fi
 
         [ "$failed" = 0 ]
         touch $out

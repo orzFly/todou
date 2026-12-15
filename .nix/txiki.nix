@@ -8,9 +8,9 @@
 # tag pins (`git ls-tree <tag> deps/`, plus mbedtls' own `framework`), and the
 # hashes. For those, set each to "" and run
 # `nix build path:./.nix#tjs-runtimes --keep-going`: every fetch then fails
-# with its real hash after `got:`. Then check that each of the three patches
-# under ./patches still applies, and whether it is still needed at all: each
-# one's header says how to tell.
+# with its real hash after `got:`. Then check that each patch under ./patches
+# still applies, and whether it is still needed at all: each one's header says
+# how to tell.
 { lib
 , stdenvNoCC
 , fetchFromGitHub
@@ -205,6 +205,7 @@ let
       ./patches/txiki-standalone-home.patch
       ./patches/txiki-standalone-ca-env.patch
       ./patches/txiki-ca-certs.patch
+      ./patches/txiki-lws-cert-error-buffer.patch
     ];
 
     # Replaced whole rather than patched, so an upstream edit to this file

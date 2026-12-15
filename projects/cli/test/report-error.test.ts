@@ -44,6 +44,36 @@ describe("reportError on a network failure", () => {
     ]);
   });
 
+  it("lists every check the executables' certificate failed, adding the CA hint when the untrusted CA is among them", () => {
+    const lines = report(
+      new TodouNetworkError(
+        new TypeError(
+          "Network request failed:   ! The certificate validity has expired\n  ! The certificate Common Name (CN) does not match with the expected CN\n  ! The certificate is not correctly signed by the trusted CA\n",
+        ),
+      ),
+    );
+    expect(lines).toEqual([
+      "error: cannot reach https://todou.example — Network request failed:   ! The certificate validity has expired",
+      "  ! The certificate Common Name (CN) does not match with the expected CN",
+      "  ! The certificate is not correctly signed by the trusted CA",
+      HINT,
+    ]);
+  });
+
+  it("leaves the hint off the executables' certificate failures when the CA is trusted", () => {
+    const lines = report(
+      new TodouNetworkError(
+        new TypeError(
+          "Network request failed:   ! The certificate validity has expired\n  ! The certificate Common Name (CN) does not match with the expected CN\n",
+        ),
+      ),
+    );
+    expect(lines).toEqual([
+      "error: cannot reach https://todou.example — Network request failed:   ! The certificate validity has expired",
+      "  ! The certificate Common Name (CN) does not match with the expected CN",
+    ]);
+  });
+
   it.each([
     [
       "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
