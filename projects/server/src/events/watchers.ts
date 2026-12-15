@@ -74,6 +74,17 @@ export type WatchMarkTarget = {
   number: number;
 };
 
+/** A connection that must renew to stay open (T-992). */
+export type WatchLeaseHolder = {
+  connectionId: string;
+  userId: number;
+  ttlMs: number;
+  /** Runs once, when the lease runs out unrenewed; the lease is already gone. */
+  onLapse: () => void;
+};
+
+type Lease = WatchLeaseHolder & { expiresAt: number; timer: unknown };
+
 export type WatcherHandle = {
   release(): void;
   /** The `all` scope's visible map changed; publish to what moved. */
@@ -134,13 +145,17 @@ function byAge(a: WatcherView, b: WatcherView): number {
  * Who is watching what, live, in memory (T-540). Single-process for the same
  * reason `EventBus` is, and replaceable behind the same kind of interface.
  * A connection's lifetime is the watch's lifetime, so there is no sweeper:
- * a drop releases the entry. The linger and a mark's expiry are the only timers.
+ * a drop releases the entry. The linger, a mark's expiry and a connection's
+ * lease (T-992), which closes the connection when it runs out, are the only
+ * timers.
  */
 export class WatcherRegistry {
   #bus: EventBus;
   #clock: WatcherClock;
   #lingerMs: number;
   #entries = new Map<string, Entry>();
+  /** By connection id, which is also the lease's id on the wire. */
+  #leases = new Map<string, Lease>();
   #disposed = false;
 
   constructor(
@@ -292,7 +307,53 @@ export class WatcherRegistry {
     return true;
   }
 
-  /** Clears every pending linger and mark, so shutdown and tests never wait them out. */
+  /**
+   * Starts a connection's lease (T-992): unless renewed within `ttlMs`, it
+   * runs out and `onLapse` closes the connection. Held by the connection
+   * rather than by its listing, so a connection that lists nothing is held
+   * to it all the same.
+   */
+  lease(holder: WatchLeaseHolder): { expiresAt: Date; end(): void } {
+    const lease: Lease = { ...holder, expiresAt: 0, timer: null };
+    this.#leases.set(lease.connectionId, lease);
+    this.#arm(lease);
+    return {
+      expiresAt: new Date(lease.expiresAt),
+      end: () => {
+        if (lease.timer !== null) this.#clock.clearTimeout(lease.timer);
+        lease.timer = null;
+        if (this.#leases.get(lease.connectionId) === lease) {
+          this.#leases.delete(lease.connectionId);
+        }
+      },
+    };
+  }
+
+  /** Null when this account holds no live lease of that id. */
+  renewLease(
+    connectionId: string,
+    userId: number,
+  ): { expiresAt: Date; ttlMs: number } | null {
+    const lease = this.#leases.get(connectionId);
+    if (lease === undefined || lease.userId !== userId) return null;
+    this.#arm(lease);
+    return { expiresAt: new Date(lease.expiresAt), ttlMs: lease.ttlMs };
+  }
+
+  #arm(lease: Lease): void {
+    if (lease.timer !== null) this.#clock.clearTimeout(lease.timer);
+    lease.expiresAt = this.#clock.now() + lease.ttlMs;
+    lease.timer = this.#clock.setTimeout(() => {
+      lease.timer = null;
+      if (this.#leases.get(lease.connectionId) !== lease) return;
+      // Gone before the close starts, so a renewal racing it cannot revive
+      // a connection that is already on its way out.
+      this.#leases.delete(lease.connectionId);
+      lease.onLapse();
+    }, lease.ttlMs);
+  }
+
+  /** Clears every pending linger, mark and lease, so shutdown and tests never wait them out. */
   dispose(): void {
     this.#disposed = true;
     for (const entry of this.#entries.values()) {
@@ -300,6 +361,11 @@ export class WatcherRegistry {
       entry.timer = null;
       if (entry.holders.length === 0) this.#entries.delete(entry.key);
     }
+    for (const lease of this.#leases.values()) {
+      if (lease.timer !== null) this.#clock.clearTimeout(lease.timer);
+      lease.timer = null;
+    }
+    this.#leases.clear();
   }
 
   #publish(entry: Entry, projectIds: Iterable<number>): void {

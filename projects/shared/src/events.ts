@@ -4,6 +4,7 @@ import { Id, Timestamp } from "./schemas/common.ts";
 import { MetadataKey, MetadataNamespace } from "./schemas/metadata.ts";
 import { ProjectSlug } from "./schemas/project.ts";
 import { UserRef } from "./schemas/user.ts";
+import { WatchLease } from "./schemas/watcher.ts";
 
 /** SSE event name used on the project change feed. */
 export const SSE_CHANGE_EVENT = "change";
@@ -24,6 +25,18 @@ export const SSE_ME_EVENT = "me";
  * stream open long after the upstream died).
  */
 export const SSE_PING_EVENT = "ping";
+
+/** SSE event name of the first frame on every change-feed connection. */
+export const SSE_HELLO_EVENT = "hello";
+
+/**
+ * The `hello` frame's data; empty unless the connection asked for a lease.
+ * Not strict, so a field a later server adds still parses.
+ */
+export const StreamHello = lazySchema(() =>
+  z.object({ lease: WatchLease.optional() }),
+);
+export type StreamHello = z.infer<typeof StreamHello>;
 
 export const ChangeEntity = lazySchema(() =>
   z.enum([

@@ -1352,6 +1352,7 @@ describe("spec wait: listed as a live watcher (T-540)", () => {
     return {
       watch: feed?.searchParams.get("watch") ?? null,
       kind: feed?.searchParams.get("watch_kind") ?? null,
+      ttl: feed?.searchParams.get("watch_ttl") ?? null,
     };
   };
   const routes = (): Route[] => {
@@ -1400,17 +1401,18 @@ describe("spec wait: listed as a live watcher (T-540)", () => {
     expect(await run(["spec", "wait", "23", "--debounce", "0"])).toEqual({
       watch: "issue:proj/23",
       kind: "spec_wait",
+      ttl: "90",
     });
   });
 
   it("spec push --wait declares the same", async () => {
     expect(
       await run(["spec", "push", "23", specDir(), "--wait", "--debounce", "0"]),
-    ).toEqual({ watch: "issue:proj/23", kind: "spec_wait" });
+    ).toEqual({ watch: "issue:proj/23", kind: "spec_wait", ttl: "90" });
   });
 
   it("--invisible declares nothing, on either command", async () => {
-    const none = { watch: null, kind: null };
+    const none = { watch: null, kind: null, ttl: null };
     expect(
       await run(["spec", "wait", "23", "--debounce", "0", "--invisible"]),
     ).toEqual(none);

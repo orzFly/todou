@@ -1,8 +1,12 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { once } from "node:events";
+import { connect, type Socket } from "node:net";
+import { setTimeout as delay } from "node:timers/promises";
+import { serve } from "@hono/node-server";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { WatcherRegistry } from "../src/events/watchers.ts";
-import { parseWatchParam } from "../src/routes/sse.ts";
+import { parseWatchParam, parseWatchTtl } from "../src/routes/sse.ts";
 import { addUserWithToken, makeTestApp, type TestApp } from "./helpers.ts";
-import { agent, openFeed, until } from "./watchers-helpers.ts";
+import { agent, fakeClock, openFeed, until } from "./watchers-helpers.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: test-side response poking
 const json = (res: Response): Promise<any> => res.json() as Promise<any>;
@@ -221,5 +225,252 @@ describe("/api/events watch declaration (T-540)", () => {
     }
     feed.abort();
     await until(async () => t.ctx.watchers.size() === 0);
+  });
+});
+
+describe("parseWatchTtl (T-992)", () => {
+  it.each(["10", "60", "3600"])("accepts %s", (raw) => {
+    expect(parseWatchTtl(raw)).toBe(Number(raw));
+  });
+
+  it.each(["9", "3601", "0", "060", "1.5", "1e2", "", "abc"])(
+    "rejects %j",
+    (raw) => {
+      expect(() => parseWatchTtl(raw)).toThrow(
+        expect.objectContaining({ status: 400, code: "invalid_watch" }),
+      );
+    },
+  );
+});
+
+describe("/api/events watch_ttl lease (T-992)", () => {
+  let t: TestApp;
+  let cookie: string;
+  let time: ReturnType<typeof fakeClock>;
+
+  beforeAll(async () => {
+    t = await makeTestApp();
+    cookie = await t.login();
+    const res = await t.app.request("/api/projects", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ slug: "seen", name: "seen" }),
+    });
+    expect(res.status).toBe(201);
+  });
+
+  beforeEach(() => {
+    t.ctx.watchers.dispose();
+    time = fakeClock();
+    // No linger, so a release shows on the next `advance(0)`.
+    t.ctx.watchers = new WatcherRegistry(t.ctx.bus, {
+      lingerMs: 0,
+      clock: time.clock,
+    });
+  });
+
+  afterAll(async () => {
+    t.ctx.watchers.dispose();
+    await t.cleanup();
+  });
+
+  const listed = async () => {
+    const res = await t.app.request("/api/projects/seen/watchers", {
+      headers: { cookie },
+    });
+    expect(res.status).toBe(200);
+    return (await json(res)).project as Array<{ since: string }>;
+  };
+  const renew = (id: string, headers: Record<string, string> = { cookie }) =>
+    t.app.request(`/api/events/leases/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      headers,
+    });
+  const leaseOf = (feed: { hello: string }) =>
+    JSON.parse(feed.hello).lease as {
+      id: string;
+      ttl_seconds: number;
+      expires_at: string;
+    };
+  /**
+   * In process, a stream the server ends is over within microtasks, so a
+   * short wait is enough to call it still open.
+   */
+  const fate = (feed: { ended(): Promise<void> }, ms: number) =>
+    Promise.race([
+      feed.ended().then(() => "ended"),
+      delay(ms).then(() => "open"),
+    ]);
+  const goneFromList = () =>
+    until(async () => {
+      time.advance(0);
+      return (await listed()).length === 0;
+    });
+
+  it("refuses a malformed watch_ttl next to watch, and ignores it without", async () => {
+    const res = await t.app.request(
+      "/api/events?watch=project:seen&watch_ttl=9",
+      { headers: { cookie, ...agent("s-bad-ttl") } },
+    );
+    expect(res.status).toBe(400);
+    expect((await json(res)).error.code).toBe("invalid_watch");
+
+    const bare = await openFeed(t, "/api/events?watch_ttl=9", { cookie });
+    expect(bare.hello).toBe("{}");
+    bare.abort();
+  });
+
+  it("keeps hello at {} without watch_ttl", async () => {
+    const declared = await openFeed(t, "/api/events?watch=project:seen", {
+      cookie,
+      ...agent("s-plain"),
+    });
+    const undeclared = await openFeed(t, "/api/events", { cookie });
+    expect(declared.hello).toBe("{}");
+    expect(undeclared.hello).toBe("{}");
+    declared.abort();
+    undeclared.abort();
+  });
+
+  it("announces the lease in hello and lists the connection", async () => {
+    const feed = await openFeed(
+      t,
+      "/api/events?watch=project:seen&watch_ttl=30",
+      { cookie, ...agent("s-hello") },
+    );
+    const lease = leaseOf(feed);
+    expect(lease.id).toEqual(expect.any(String));
+    expect(lease.id).not.toBe("");
+    expect(lease.ttl_seconds).toBe(30);
+    expect(lease.expires_at).toBe(
+      new Date(time.clock.now() + 30_000).toISOString(),
+    );
+    expect(await listed()).toHaveLength(1);
+    feed.abort();
+  });
+
+  it("stays open while renewed, and closes once the renewed lease runs out", async () => {
+    const feed = await openFeed(
+      t,
+      "/api/events?watch=project:seen&watch_ttl=30",
+      { cookie, ...agent("s-renewed") },
+    );
+    const { id } = leaseOf(feed);
+    const since = (await listed())[0]?.since;
+    time.advance(29_000);
+    const res = await renew(id);
+    expect(res.status).toBe(200);
+    expect(await json(res)).toEqual({
+      id,
+      ttl_seconds: 30,
+      expires_at: new Date(time.clock.now() + 30_000).toISOString(),
+    });
+
+    time.advance(29_000);
+    expect(await fate(feed, 50)).toBe("open");
+    expect((await listed()).map((w) => w.since)).toEqual([since]);
+
+    time.advance(1_000);
+    expect(await fate(feed, 2000)).toBe("ended");
+    await goneFromList();
+    expect((await renew(id)).status).toBe(404);
+  });
+
+  it("refuses another account's renewal and lapses on the original schedule", async () => {
+    const other = await addUserWithToken(t.ctx, "newcomer");
+    const feed = await openFeed(
+      t,
+      "/api/events?watch=project:seen&watch_ttl=30",
+      { cookie, ...agent("s-theirs") },
+    );
+    const { id } = leaseOf(feed);
+    time.advance(29_000);
+    const res = await renew(id, other.headers);
+    expect(res.status).toBe(404);
+    expect((await json(res)).error.code).toBe("not_found");
+    time.advance(1_000);
+    expect(await fate(feed, 2000)).toBe("ended");
+    await goneFromList();
+  });
+
+  it("forgets the lease once the client goes", async () => {
+    const feed = await openFeed(
+      t,
+      "/api/events?watch=project:seen&watch_ttl=30",
+      { cookie, ...agent("s-gone") },
+    );
+    const { id } = leaseOf(feed);
+    expect((await renew(id)).status).toBe(200);
+    feed.abort();
+    await until(async () => (await renew(id)).status === 404);
+    await goneFromList();
+  });
+
+  it("keeps a twin's listing when the leased twin lapses", async () => {
+    const leased = await openFeed(
+      t,
+      "/api/events?watch=project:seen&watch_ttl=10",
+      { cookie, ...agent("s-twin") },
+    );
+    const plain = await openFeed(t, "/api/events?watch=project:seen", {
+      cookie,
+      ...agent("s-twin"),
+    });
+    const before = await listed();
+    expect(before).toHaveLength(1);
+    time.advance(10_000);
+    expect(await fate(leased, 2000)).toBe("ended");
+    time.advance(0);
+    expect(await fate(plain, 50)).toBe("open");
+    expect(await listed()).toEqual(before);
+    plain.abort();
+    await goneFromList();
+  });
+
+  it("closes the socket of a real peer that stopped renewing", async () => {
+    const server = serve({
+      fetch: t.app.fetch,
+      port: 0,
+      hostname: "127.0.0.1",
+    });
+    await once(server, "listening");
+    const { port } = server.address() as { port: number };
+    // Watched from the server's side: a paused client learns of the close
+    // only once it reads again, and releasing the server's socket is the
+    // claim here.
+    const accepted = once(server, "connection") as Promise<[Socket]>;
+    const socket = connect(port, "127.0.0.1");
+    await once(socket, "connect");
+    const [serverSide] = await accepted;
+    const closed = once(serverSide, "close");
+    const context = agent("s-socket");
+    socket.write(
+      "GET /api/events?watch=project:seen&watch_ttl=10 HTTP/1.1\r\n" +
+        "Host: todou.test\r\n" +
+        `Cookie: ${cookie}\r\n` +
+        Object.entries(context)
+          .map(([name, value]) => `${name}: ${value}\r\n`)
+          .join("") +
+        "\r\n",
+    );
+    let received = "";
+    socket.setEncoding("utf8");
+    socket.on("data", (chunk: string) => {
+      received += chunk;
+    });
+    while (!received.includes("event: hello")) await once(socket, "data");
+    socket.pause();
+    expect(received).toContain('"lease"');
+    expect(await listed()).toHaveLength(1);
+
+    time.advance(10_000);
+    const outcome = await Promise.race([
+      closed.then(() => "closed"),
+      delay(5000).then(() => "open"),
+    ]);
+    socket.destroy();
+    await new Promise((resolve) => server.close(resolve));
+    expect(outcome).toBe("closed");
+    await goneFromList();
   });
 });

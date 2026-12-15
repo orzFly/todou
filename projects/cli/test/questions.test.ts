@@ -787,6 +787,7 @@ describe("question wait: listed as a live watcher (T-540)", () => {
     return {
       watch: feed?.searchParams.get("watch") ?? null,
       kind: feed?.searchParams.get("watch_kind") ?? null,
+      ttl: feed?.searchParams.get("watch_ttl") ?? null,
     };
   };
 
@@ -794,11 +795,16 @@ describe("question wait: listed as a live watcher (T-540)", () => {
     expect(await run([])).toEqual({
       watch: "issue:todou/19",
       kind: "question_wait",
+      ttl: "90",
     });
   });
 
   it("--invisible declares nothing", async () => {
-    expect(await run(["--invisible"])).toEqual({ watch: null, kind: null });
+    expect(await run(["--invisible"])).toEqual({
+      watch: null,
+      kind: null,
+      ttl: null,
+    });
   });
 });
 

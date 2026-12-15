@@ -74,3 +74,14 @@ export const IssueWatchMark = lazySchema(() =>
   }),
 );
 export type IssueWatchMark = z.infer<typeof IssueWatchMark>;
+
+/** A change-feed connection's lease on its watcher listing (T-992). */
+export const WatchLease = lazySchema(() =>
+  z.object({
+    /** Opaque; names the connection in `PUT /events/leases/{id}`. */
+    id: z.string().min(1),
+    ttl_seconds: z.number().int().positive(),
+    expires_at: Timestamp,
+  }),
+);
+export type WatchLease = z.infer<typeof WatchLease>;

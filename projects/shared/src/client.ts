@@ -2,6 +2,9 @@ import {
   type CrossChangeEvent,
   CrossChangeEvent as CrossChangeEventSchema,
   SSE_CHANGE_EVENT,
+  SSE_HELLO_EVENT,
+  type StreamHello,
+  StreamHello as StreamHelloSchema,
 } from "./events.ts";
 import type {
   AccessDenial,
@@ -124,6 +127,7 @@ import type {
   UserProjects,
   VersionInfo,
   WatchersOverview,
+  WatchLease,
 } from "./index.ts";
 import { type BatchStreamItem, SSE_BATCH_ITEM_EVENT } from "./schemas/batch.ts";
 // Imported from their own modules rather than the barrel: these are values,
@@ -864,6 +868,9 @@ export class TodouClient {
       "GET",
       `/projects/${encodeURIComponent(slug)}/watchers`,
     );
+  /** Keeps a change-feed connection opened with `watch_ttl` listed (T-992). */
+  renewWatchLease = (id: string) =>
+    this.request<WatchLease>("PUT", `/events/leases/${encodeURIComponent(id)}`);
   getUserActivityCalendar = (
     ref: string | number,
     query: ActivityCalendarQueryInput,
@@ -1484,6 +1491,8 @@ export class TodouClient {
     onEvent: (event: CrossChangeEvent) => void;
     /** Any bytes at all, framed or not — liveness for stall detection. */
     onAlive?: () => void;
+    /** The connection's `hello` frame (T-992); `{}` when it held nothing readable. */
+    onHello?: (hello: StreamHello) => void;
     /** Appended to `/api/events`, e.g. the T-540 `watch` declaration. */
     query?: Record<string, string>;
     /** Merged over the client's own headers for this request only. */
@@ -1550,6 +1559,10 @@ export class TodouClient {
           for (const frame of decoder.push(
             text.decode(value, { stream: true }),
           )) {
+            if (frame.event === SSE_HELLO_EVENT) {
+              opts.onHello?.(readHello(frame.data));
+              continue;
+            }
             if (frame.event !== SSE_CHANGE_EVENT) continue;
             let event: CrossChangeEvent;
             try {
@@ -1574,6 +1587,21 @@ export class TodouClient {
       },
     };
   };
+}
+
+/**
+ * A `hello` this client cannot read is one announcing nothing it could act
+ * on, which is exactly what an older server's `{}` says.
+ */
+function readHello(data: string): StreamHello {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(data);
+  } catch {
+    return {};
+  }
+  const parsed = StreamHelloSchema.safeParse(raw);
+  return parsed.success ? parsed.data : {};
 }
 
 /** A live subscription to the change feed; see `openChangeStream`. */

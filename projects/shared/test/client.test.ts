@@ -1200,6 +1200,76 @@ describe("TodouClient change stream (T-123)", () => {
     expect(events).toEqual(["todou"]);
   });
 
+  describe("hello (T-992)", () => {
+    const lease = {
+      id: "5f0c-lease",
+      ttl_seconds: 60,
+      expires_at: "2026-12-14T08:01:00.000Z",
+    };
+    const hellos = async (...frames: string[]) => {
+      const server = feed();
+      const client = new TodouClient({ fetch: server.fetch });
+      const seen: unknown[] = [];
+      const events: string[] = [];
+      const stream = await client.openChangeStream({
+        onEvent: (event) => events.push(event.project),
+        onHello: (hello) => seen.push(hello),
+      });
+      for (const frame of frames) server.write(frame);
+      server.end();
+      await stream.closed;
+      return { seen, events };
+    };
+
+    it("hands over a lease, then goes on delivering change frames", async () => {
+      const { seen, events } = await hellos(
+        `event: hello\ndata: ${JSON.stringify({ lease })}\n\n`,
+        change("todou"),
+      );
+      expect(seen).toEqual([{ lease }]);
+      expect(events).toEqual(["todou"]);
+    });
+
+    it("hands over an empty hello as {}", async () => {
+      const { seen } = await hellos("event: hello\ndata: {}\n\n");
+      expect(seen).toEqual([{}]);
+    });
+
+    it.each([
+      ["data that is not JSON", "not json"],
+      [
+        "a lease of the wrong shape",
+        JSON.stringify({ lease: { ...lease, ttl_seconds: "60" } }),
+      ],
+    ])("reads %s as {} and keeps the stream", async (_name, data) => {
+      const { seen, events } = await hellos(
+        `event: hello\ndata: ${data}\n\n`,
+        change("todou"),
+      );
+      expect(seen).toEqual([{}]);
+      expect(events).toEqual(["todou"]);
+    });
+  });
+
+  it("renews a lease by its id, escaped, with the token (T-992)", async () => {
+    const renewed = {
+      id: "a/b",
+      ttl_seconds: 90,
+      expires_at: "2026-12-14T08:01:30.000Z",
+    };
+    const { fetch, calls } = mockFetch(200, renewed);
+    const client = new TodouClient({
+      baseUrl: "http://api.test",
+      token: "todou_pat_test",
+      fetch,
+    });
+    expect(await client.renewWatchLease("a/b")).toEqual(renewed);
+    expect(calls[0]?.url).toBe("http://api.test/api/events/leases/a%2Fb");
+    expect(calls[0]?.init.method).toBe("PUT");
+    const headers = calls[0]?.init.headers as Record<string, string>;
+    expect(headers.authorization).toBe("Bearer todou_pat_test");
+  });
+
   it("reports a server without the feed as a plain 404", async () => {
     const { fetch } = mockFetch(404, {
       error: { code: "not_found", message: "no route" },

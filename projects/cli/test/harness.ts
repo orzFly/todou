@@ -72,6 +72,8 @@ export type SseStub = {
   drop: () => void;
   /** How many times the feed has been subscribed to. */
   opens: () => number;
+  /** The `hello` data of every later open (T-992). */
+  setHello: (data: unknown) => void;
 };
 
 /**
@@ -80,10 +82,11 @@ export type SseStub = {
  * the subscriber's first read returns — which is what lets a test say
  * "the feed had already spoken" without racing the watch's startup.
  */
-export function sseStub(): SseStub {
+export function sseStub(opts: { hello?: unknown } = {}): SseStub {
   const encoder = new TextEncoder();
   let controller: ReadableStreamDefaultController<Uint8Array> | null = null;
-  let pending = "event: hello\ndata: {}\n\n";
+  let hello: unknown = opts.hello ?? {};
+  let pending = "";
   let opens = 0;
   const write = (text: string) => {
     if (controller === null) pending += text;
@@ -95,8 +98,12 @@ export function sseStub(): SseStub {
       const body = new ReadableStream<Uint8Array>({
         start(c) {
           controller = c;
-          c.enqueue(encoder.encode(pending));
-          pending = "event: hello\ndata: {}\n\n";
+          c.enqueue(
+            encoder.encode(
+              `event: hello\ndata: ${JSON.stringify(hello)}\n\n${pending}`,
+            ),
+          );
+          pending = "";
         },
         cancel() {
           controller = null;
@@ -113,6 +120,9 @@ export function sseStub(): SseStub {
       controller = null;
     },
     opens: () => opens,
+    setHello: (data) => {
+      hello = data;
+    },
   };
 }
 

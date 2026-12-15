@@ -1,6 +1,7 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { AGENT_CONTEXT_HEADER } from "@todou/shared";
 import { expect } from "vitest";
+import type { WatcherClock } from "../src/events/watchers.ts";
 import type { TestApp } from "./helpers.ts";
 
 type Frame = { event: string; data: string };
@@ -48,6 +49,14 @@ export async function openFeed(
         if (frame.event === "change") return JSON.parse(frame.data);
       }
     },
+    /** Resolves once the server ends the stream, dropping what it sent until then. */
+    async ended(): Promise<void> {
+      try {
+        for (;;) await pull();
+      } catch {
+        // A done read and a failed one both mean the stream is over.
+      }
+    },
     abort: () => {
       // Cancelling the body is what ends an in-process stream; the signal
       // alone does not reach it.
@@ -59,8 +68,11 @@ export async function openFeed(
     await pull();
     if (frames.some((f) => f.event === "hello")) break;
   }
-  frames.splice(0, frames.findIndex((f) => f.event === "hello") + 1);
-  return feed;
+  const at = frames.findIndex((f) => f.event === "hello");
+  /** The `hello` frame's data, exactly as sent (T-992). */
+  const hello = frames[at]?.data ?? "";
+  frames.splice(0, at + 1);
+  return { ...feed, hello };
 }
 
 export async function until(check: () => Promise<boolean>): Promise<void> {
@@ -77,3 +89,34 @@ export const agent = (session: string) => ({
     session_id: session,
   }),
 });
+
+/** Timers that only fire when the test says so. */
+export function fakeClock() {
+  let now = 1_000_000;
+  const timers = new Map<number, { at: number; fn: () => void }>();
+  let next = 1;
+  const clock: WatcherClock = {
+    now: () => now,
+    setTimeout: (fn, ms) => {
+      const id = next++;
+      timers.set(id, { at: now + ms, fn });
+      return id;
+    },
+    clearTimeout: (handle) => {
+      timers.delete(handle as number);
+    },
+  };
+  return {
+    clock,
+    pending: () => timers.size,
+    advance(ms: number) {
+      now += ms;
+      for (const [id, timer] of [...timers]) {
+        if (timer.at <= now) {
+          timers.delete(id);
+          timer.fn();
+        }
+      }
+    },
+  };
+}

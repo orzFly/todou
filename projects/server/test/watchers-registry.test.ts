@@ -2,41 +2,10 @@ import type { ChangeEvent } from "@todou/shared";
 import { describe, expect, it } from "vitest";
 import { EventBus } from "../src/events/bus.ts";
 import {
-  type WatcherClock,
   type WatcherRegistration,
   WatcherRegistry,
 } from "../src/events/watchers.ts";
-
-/** Timers that only fire when the test says so. */
-function fakeClock() {
-  let now = 1_000_000;
-  const timers = new Map<number, { at: number; fn: () => void }>();
-  let next = 1;
-  const clock: WatcherClock = {
-    now: () => now,
-    setTimeout: (fn, ms) => {
-      const id = next++;
-      timers.set(id, { at: now + ms, fn });
-      return id;
-    },
-    clearTimeout: (handle) => {
-      timers.delete(handle as number);
-    },
-  };
-  return {
-    clock,
-    pending: () => timers.size,
-    advance(ms: number) {
-      now += ms;
-      for (const [id, timer] of [...timers]) {
-        if (timer.at <= now) {
-          timers.delete(id);
-          timer.fn();
-        }
-      }
-    },
-  };
-}
+import { fakeClock } from "./watchers-helpers.ts";
 
 function setup() {
   const bus = new EventBus();
@@ -338,5 +307,77 @@ describe("WatcherRegistry marks (T-669)", () => {
     registry.dispose();
     expect(time.pending()).toBe(0);
     expect(registry.size()).toBe(0);
+  });
+});
+
+describe("WatcherRegistry leases (T-992)", () => {
+  const TTL = 10_000;
+  const leased = (over: { userId?: number } = {}) => {
+    const { registry, time } = setup();
+    let lapses = 0;
+    const before = time.pending();
+    const handle = registry.lease({
+      connectionId: "c1",
+      userId: over.userId ?? 1,
+      ttlMs: TTL,
+      onLapse: () => {
+        lapses += 1;
+      },
+    });
+    return { registry, time, handle, before, lapses: () => lapses };
+  };
+
+  it("lapses once at the ttl, and is gone by then", () => {
+    const { registry, time, handle, lapses } = leased();
+    expect(handle.expiresAt.getTime()).toBe(time.clock.now() + TTL);
+    time.advance(TTL - 1);
+    expect(lapses()).toBe(0);
+    time.advance(1);
+    expect(lapses()).toBe(1);
+    expect(registry.renewLease("c1", 1)).toBeNull();
+    time.advance(TTL);
+    expect(lapses()).toBe(1);
+  });
+
+  it("moves the expiry to now + ttl on a renewal", () => {
+    const { registry, time, lapses } = leased();
+    time.advance(9_000);
+    const renewed = registry.renewLease("c1", 1);
+    expect(renewed).toEqual({
+      expiresAt: new Date(time.clock.now() + TTL),
+      ttlMs: TTL,
+    });
+    time.advance(TTL - 1);
+    expect(lapses()).toBe(0);
+    time.advance(1);
+    expect(lapses()).toBe(1);
+  });
+
+  it("refuses another account's renewal and keeps the original expiry", () => {
+    const { registry, time, lapses } = leased();
+    time.advance(9_000);
+    expect(registry.renewLease("c1", 2)).toBeNull();
+    time.advance(1_000);
+    expect(lapses()).toBe(1);
+  });
+
+  it("ends without lapsing, and ends twice without complaint", () => {
+    const { registry, time, handle, before, lapses } = leased();
+    handle.end();
+    expect(registry.renewLease("c1", 1)).toBeNull();
+    expect(time.pending()).toBe(before);
+    handle.end();
+    time.advance(TTL);
+    expect(lapses()).toBe(0);
+  });
+
+  it("clears lease timers on dispose", () => {
+    const { registry, time, before, lapses } = leased();
+    expect(time.pending()).toBe(before + 1);
+    registry.dispose();
+    expect(time.pending()).toBe(0);
+    expect(registry.renewLease("c1", 1)).toBeNull();
+    time.advance(TTL);
+    expect(lapses()).toBe(0);
   });
 });

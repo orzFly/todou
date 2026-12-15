@@ -19,6 +19,18 @@ const STALL_MS = 90_000;
 const RECONNECT_BASE_MS = 1_000;
 const RECONNECT_MAX_MS = 30_000;
 
+/**
+ * The lease a declared connection asks for (T-992): once the machine running
+ * the watch is gone, its listing outlives it by this plus the server's 15 s
+ * linger. The stall bound again, because that is how long this side already
+ * gives a silent server before giving up on the connection.
+ */
+const WATCH_LEASE_TTL_SEC = 90;
+/** The server's heartbeat pace: three chances to renew inside one lease. */
+const WATCH_LEASE_RENEW_MS = 30_000;
+
+type HeldLease = { id: string; renewAt: number };
+
 export type ChangeNudges = {
   /**
    * Waits up to `maxMs`, returning as soon as the feed says something in
@@ -92,12 +104,32 @@ export async function openChangeNudges(opts: {
               : `issue:${slug}/${opts.issue}`,
           );
     if (scopes.length === 0) return {};
-    return { watch: scopes.join(","), watch_kind: declare.kind };
+    return {
+      watch: scopes.join(","),
+      watch_kind: declare.kind,
+      watch_ttl: String(WATCH_LEASE_TTL_SEC),
+    };
   };
 
   let stream: ChangeStream | null = null;
+  /**
+   * The lease a stream's `hello` announced, kept beside that stream: it
+   * holds only while that stream is still the open one (T-992).
+   */
+  let leased: {
+    stream: ChangeStream;
+    announced: { lease: HeldLease | null };
+  } | null = null;
+  const currentLease = () =>
+    leased !== null && leased.stream === stream ? leased.announced.lease : null;
   let latched = false;
   let wake: (() => void) | null = null;
+  /**
+   * Cuts a sleep short without ending the wait. The server answers with
+   * headers before it writes `hello`, so a lease can be announced while
+   * `wait` already sleeps towards a deadline past its first renewal.
+   */
+  let rearm: (() => void) | null = null;
   let lastAlive = clock.now();
   let failures = 0;
   /** Instant before which re-opening is pointless; see backOff. */
@@ -129,6 +161,9 @@ export async function openChangeNudges(opts: {
 
   const tryConnect = async (): Promise<void> => {
     const context = (await opts.context?.()) ?? null;
+    // Per attempt, not per stream: `hello` can arrive before
+    // `openChangeStream` has handed the stream over.
+    const announced: { lease: HeldLease | null } = { lease: null };
     try {
       const opened = await client.openChangeStream({
         query: declaration(),
@@ -137,6 +172,16 @@ export async function openChangeNudges(opts: {
             ? undefined
             : { [AGENT_CONTEXT_HEADER]: JSON.stringify(context) },
         onAlive,
+        onHello: (hello) => {
+          announced.lease =
+            hello.lease === undefined
+              ? null
+              : {
+                  id: hello.lease.id,
+                  renewAt: clock.now() + WATCH_LEASE_RENEW_MS,
+                };
+          rearm?.();
+        },
         onEvent: (event) => {
           if (projects !== null && !projects.has(event.project)) return;
           if (
@@ -154,6 +199,7 @@ export async function openChangeNudges(opts: {
         return;
       }
       stream = opened;
+      leased = { stream: opened, announced };
       openedSession = context?.session_id;
       lastAlive = clock.now();
       void opened.closed.then(() => {
@@ -182,6 +228,32 @@ export async function openChangeNudges(opts: {
       if (!isTransientError(error)) abandoned = true;
       else backOff();
     }
+  };
+
+  /**
+   * Renews the open stream's lease. `gone` when the server no longer knows
+   * the connection: the stream is then closed like a stalled one, so the
+   * next wait reopens it at once.
+   */
+  const renew = async (lease: HeldLease): Promise<"asked" | "gone"> => {
+    const owner = stream;
+    try {
+      await client.renewWatchLease(lease.id);
+    } catch (error) {
+      if (error instanceof TodouError && error.status === 404) {
+        if (owner !== null && stream === owner) {
+          stream = null;
+          owner.close();
+          retryAt = 0;
+        }
+        return "gone";
+      }
+      // Anything else may be a blip, so the stream stays: should the
+      // renewals keep failing, the server closes it once the lease runs
+      // out, and that drop is handled like any other.
+    }
+    lease.renewAt = clock.now() + WATCH_LEASE_RENEW_MS;
+    return "asked";
   };
 
   await tryConnect();
@@ -230,17 +302,39 @@ export async function openChangeNudges(opts: {
         stream === null
           ? opts.intervalSec * 1000
           : Math.max(opts.intervalSec * 1000, STALL_MS);
-      const ms = Math.min(maxMs, idleMs);
-      if (ms > 0) {
+      const deadline = clock.now() + Math.min(maxMs, idleMs);
+      // Renewing inside the sleep, never on a timer of its own, keeps this
+      // returning exactly when it did before leases (T-992): a renewal is
+      // never a reason to drain.
+      for (;;) {
+        const due = currentLease();
+        if (
+          due !== null &&
+          clock.now() >= due.renewAt &&
+          (await renew(due)) === "gone"
+        ) {
+          latched = false;
+          return;
+        }
+        const now = clock.now();
+        // An event that came while no sleep was set up — a renewal out, or
+        // the moment after a sleep ended — had nothing to wake.
+        if (latched || disposed || now >= deadline) break;
+        const lease = currentLease();
+        const until =
+          lease === null ? deadline : Math.min(deadline, lease.renewAt);
         const abort = new AbortController();
-        await Promise.race([
-          new Promise<void>((resolve) => {
-            wake = resolve;
+        const outcome = await Promise.race([
+          new Promise<"woken" | "rearmed">((resolve) => {
+            wake = () => resolve("woken");
+            rearm = () => resolve("rearmed");
           }),
-          clock.sleep(ms, abort.signal),
+          clock.sleep(until - now, abort.signal).then(() => "slept" as const),
         ]);
         wake = null;
+        rearm = null;
         abort.abort();
+        if (outcome === "woken") break;
       }
       latched = false;
       if (stream !== null && clock.now() - lastAlive >= STALL_MS) {

@@ -11,8 +11,11 @@ import {
   MetadataNamespaceSelector,
   ProjectRef,
   SSE_CHANGE_EVENT,
+  SSE_HELLO_EVENT,
   SSE_ME_EVENT,
   SSE_PING_EVENT,
+  type StreamHello,
+  WatchLease,
 } from "@todou/shared";
 import { and, eq } from "drizzle-orm";
 import type { Context } from "hono";
@@ -21,7 +24,7 @@ import type { AppEnv } from "../auth/middleware.ts";
 import type { UserRow } from "../auth/pat.ts";
 import type { AppContext } from "../bootstrap.ts";
 import { issues as issueTable } from "../db/project-schema.ts";
-import { DomainError } from "../errors.ts";
+import { DomainError, NotFoundError } from "../errors.ts";
 import {
   recheckStreamCredential,
   type StreamCredential,
@@ -161,7 +164,31 @@ const watchKindParam = z
       "`watch`. Anything else → 400 `invalid_watch`.",
   });
 
+const watchTtlParam = z
+  .string()
+  .optional()
+  .openapi({
+    param: { name: "watch_ttl", in: "query" },
+    description:
+      "Lease this connection's watcher listing (T-992): whole seconds from " +
+      "10 to 3600; ignored without `watch`. The `hello` frame then carries " +
+      "`lease`, and the lease must be renewed with `PUT /events/leases/{id}` " +
+      "before its `expires_at`, every third of the ttl or so. A connection " +
+      "whose lease runs out is closed by the server, and its watcher leaves " +
+      "the list once the 15 s linger passes. Without it a watcher stays " +
+      "listed until its connection closes, which a client that vanished " +
+      "without closing it can leave for many minutes. Not a whole number in " +
+      "range → 400 `invalid_watch`.",
+  });
+
 const WATCH_MAX_ENTRIES = 50;
+
+/**
+ * The floor keeps renewals from turning into a flood; the ceiling is a
+ * mark's (T-669).
+ */
+const WATCH_TTL_MIN_SECONDS = 10;
+const WATCH_TTL_MAX_SECONDS = 3600;
 
 class InvalidWatchError extends DomainError {
   constructor(message: string) {
@@ -211,6 +238,22 @@ export function parseWatchParam(raw: string): WatchDeclaration {
   return { all: false, projects, issues };
 }
 
+/**
+ * The `watch_ttl` query parameter (T-992). Out of range is refused rather
+ * than clamped: a client renewing on the ttl it asked for, while the server
+ * holds it to another, would renew at the wrong pace.
+ */
+export function parseWatchTtl(raw: string): number {
+  const seconds = /^[1-9][0-9]*$/.test(raw) ? Number(raw) : Number.NaN;
+  if (!(seconds >= WATCH_TTL_MIN_SECONDS && seconds <= WATCH_TTL_MAX_SECONDS)) {
+    throw new InvalidWatchError(
+      `watch_ttl takes whole seconds from ${WATCH_TTL_MIN_SECONDS} to ` +
+        `${WATCH_TTL_MAX_SECONDS}, got "${raw}"`,
+    );
+  }
+  return seconds;
+}
+
 function parseWatchKind(raw: string | undefined): ConnectionWatcherKind {
   if (raw === undefined) return "watch";
   const parsed = ConnectionWatcherKindSchema.safeParse(raw);
@@ -244,9 +287,30 @@ const userEventsRoute = createRoute({
       presence: presenceParam,
       watch: watchParam,
       watch_kind: watchKindParam,
+      watch_ttl: watchTtlParam,
     }),
   },
   responses: { 200: { description: "text/event-stream" } },
+});
+
+const renewWatchLeaseRoute = createRoute({
+  method: "put",
+  path: "/events/leases/{id}",
+  summary:
+    "Renew the lease of a change-feed connection opened with `watch_ttl` " +
+    "(T-992): its `expires_at` moves to now + its `ttl_seconds`. " +
+    "Authenticate as the account that opened the stream, acting as the same " +
+    "agent if it sent `x-todou-act-as`. 404 when this account holds no open " +
+    "connection with that lease: it ran out and was closed, the connection " +
+    "dropped, the server restarted, or the id is not this account's. Reopen " +
+    "the stream then.",
+  request: { params: z.object({ id: z.string().min(1).max(100) }) },
+  responses: {
+    200: {
+      description: "The lease as it now stands",
+      content: { "application/json": { schema: WatchLease } },
+    },
+  },
 });
 
 const projectEventsRoute = createRoute({
@@ -281,7 +345,12 @@ function streamChanges(
   wantMetadata: MetadataNamespaceSelector | undefined,
   wantPresence: boolean,
   /** What the connection declared it watches; null = not listed (T-540). */
-  declared: { what: WatchDeclaration; kind: ConnectionWatcherKind } | null,
+  declared: {
+    what: WatchDeclaration;
+    kind: ConnectionWatcherKind;
+    /** Set when the connection must renew a lease to stay open (T-992). */
+    ttlSeconds?: number;
+  } | null,
 ) {
   let user = initialUser;
   const heartbeatMs = ctx.testHooks?.sse?.heartbeatMs ?? HEARTBEAT_MS;
@@ -666,10 +735,34 @@ function streamChanges(
       }
     };
 
+    let lease: { end(): void } | null = null;
     try {
       if (declared !== null && agentContext !== null) await resolveDeclared();
+      // Leased whether or not anything ends up listed: the parameters alone
+      // decide, so `hello` tells the client all it needs to know about what
+      // it has to renew (T-992).
+      let hello: StreamHello = {};
+      if (declared?.ttlSeconds !== undefined) {
+        const held = ctx.watchers.lease({
+          connectionId,
+          userId: user.id,
+          ttlMs: declared.ttlSeconds * 1000,
+          onLapse: sever,
+        });
+        lease = held;
+        hello = {
+          lease: {
+            id: connectionId,
+            ttl_seconds: declared.ttlSeconds,
+            expires_at: held.expiresAt.toISOString(),
+          },
+        };
+      }
       // Lets clients (and tests) know the subscription is live.
-      await write({ event: "hello", data: "{}" });
+      await write({
+        event: SSE_HELLO_EVENT,
+        data: hello.lease === undefined ? "{}" : JSON.stringify(hello),
+      });
       syncWatcher();
 
       while (!closed && !stream.aborted && !shutdown.aborted) {
@@ -822,6 +915,7 @@ function streamChanges(
     } finally {
       // Assigned only inside closures, which narrowing cannot see.
       (watcher as WatcherHandle | null)?.release();
+      lease?.end();
       unsubscribe();
       unsubscribeMe?.();
       unsubscribeCredentials();
@@ -844,6 +938,9 @@ export function sseRoutes() {
         : {
             what: parseWatchParam(query.watch),
             kind: parseWatchKind(query.watch_kind),
+            ...(query.watch_ttl === undefined
+              ? {}
+              : { ttlSeconds: parseWatchTtl(query.watch_ttl) }),
           };
     return streamChanges(
       c,
@@ -855,6 +952,21 @@ export function sseRoutes() {
       query.metadata,
       query.presence === "1",
       declared,
+    );
+  });
+
+  app.openapi(renewWatchLeaseRoute, async (c) => {
+    const renewed = c
+      .get("appCtx")
+      .watchers.renewLease(c.req.valid("param").id, c.get("user").id);
+    if (renewed === null) throw new NotFoundError("watch lease not found");
+    return c.json(
+      {
+        id: c.req.valid("param").id,
+        ttl_seconds: renewed.ttlMs / 1000,
+        expires_at: renewed.expiresAt.toISOString(),
+      },
+      200,
     );
   });
 

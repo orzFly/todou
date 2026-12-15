@@ -543,15 +543,24 @@ describe("issue watch: listed as a live watcher (T-540)", () => {
     return {
       watch: feed?.searchParams.get("watch") ?? null,
       kind: feed?.searchParams.get("watch_kind") ?? null,
+      ttl: feed?.searchParams.get("watch_ttl") ?? null,
     };
   };
 
   it("declares the card", async () => {
-    expect(await run([])).toEqual({ watch: "issue:todou/3", kind: "watch" });
+    expect(await run([])).toEqual({
+      watch: "issue:todou/3",
+      kind: "watch",
+      ttl: "90",
+    });
   });
 
   it("--invisible declares nothing", async () => {
-    expect(await run(["--invisible"])).toEqual({ watch: null, kind: null });
+    expect(await run(["--invisible"])).toEqual({
+      watch: null,
+      kind: null,
+      ttl: null,
+    });
   });
 });
 

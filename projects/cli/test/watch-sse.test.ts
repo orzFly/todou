@@ -661,12 +661,14 @@ describe("watcher declaration on the feed (T-540)", () => {
     const params = paramsOf(eventsCalls(calls)[0]);
     expect(params.get("watch")).toBe(watch);
     expect(params.get("watch_kind")).toBe("spec_wait");
+    expect(params.get("watch_ttl")).toBe("90");
     nudges.close();
   });
 
   it("declares nothing without `declare`", async () => {
     const { nudges, calls } = await open({});
     expect(eventsCalls(calls)[0]?.url).toBe("/api/events");
+    expect(paramsOf(eventsCalls(calls)[0]).get("watch_ttl")).toBeNull();
     nudges.close();
   });
 
@@ -743,6 +745,7 @@ describe("watcher declaration on the feed (T-540)", () => {
     const { params, calls } = await watchRun([]);
     expect(params.get("watch")).toBe("project:todou");
     expect(params.get("watch_kind")).toBe("watch");
+    expect(params.get("watch_ttl")).toBe("90");
     expect(sessionsSent(calls)).toEqual(["session-sentinel"]);
   });
 
@@ -750,5 +753,177 @@ describe("watcher declaration on the feed (T-540)", () => {
     const { params } = await watchRun(["--invisible"]);
     expect(params.get("watch")).toBeNull();
     expect(params.get("watch_kind")).toBeNull();
+    expect(params.get("watch_ttl")).toBeNull();
+  });
+});
+
+describe("renewing the watcher lease (T-992)", () => {
+  const lease = {
+    id: "L1",
+    ttl_seconds: 90,
+    expires_at: "2026-08-11T12:01:30.000Z",
+  };
+  const renewed = { ...lease, expires_at: "2026-08-11T12:02:00.000Z" };
+
+  const leased = async (
+    over: {
+      hello?: unknown;
+      reply?: () => unknown;
+      events?: (sse: SseStub) => () => unknown;
+    } = {},
+  ) => {
+    const clock = virtualClock();
+    const sse = sseStub({ hello: over.hello ?? { lease } });
+    /** `clock.elapsed()` at each renewal. */
+    const renewals: number[] = [];
+    const { fetchImpl } = fakeFetch([
+      ["GET", "/api/events", over.events?.(sse) ?? (() => sse.reply())],
+      [
+        "PUT",
+        "/api/events/leases/L1",
+        () => {
+          renewals.push(clock.elapsed());
+          return (over.reply ?? (() => renewed))();
+        },
+      ],
+    ]);
+    const nudges = await openChangeNudges({
+      client: new TodouClient({
+        baseUrl: "http://stub.test",
+        token: "todou_pat_test",
+        fetch: fetchImpl,
+      }),
+      projects: new Set(["todou"]),
+      intervalSec: 2,
+      clock,
+      random: () => 0,
+      declare: { kind: "watch" },
+    });
+    return { nudges, clock, sse, renewals };
+  };
+
+  it("renews every 30 s inside one wait, without ending it early", async () => {
+    const { nudges, clock, sse, renewals } = await leased();
+    await nudges.wait(75_000);
+    expect(renewals).toEqual([30_000, 60_000]);
+    expect(clock.elapsed()).toBe(75_000);
+    expect(sse.opens()).toBe(1);
+    nudges.close();
+  });
+
+  it("does not renew before 30 s", async () => {
+    const { nudges, clock, renewals } = await leased();
+    await nudges.wait(29_000);
+    expect(renewals).toEqual([]);
+    expect(clock.elapsed()).toBe(29_000);
+    nudges.close();
+  });
+
+  it("treats a 404 as a dead stream: returns, then reopens at once", async () => {
+    const { nudges, clock, sse, renewals } = await leased({
+      reply: () => ({
+        __status: 404,
+        body: {
+          error: { code: "not_found", message: "watch lease not found" },
+        },
+      }),
+    });
+    await nudges.wait(75_000);
+    expect(renewals).toEqual([30_000]);
+    expect(clock.elapsed()).toBe(30_000);
+    expect(sse.opens()).toBe(1);
+    await nudges.wait(1_000);
+    expect(sse.opens()).toBe(2);
+    nudges.close();
+  });
+
+  it("keeps the stream through a failed renewal and tries again 30 s on", async () => {
+    const { nudges, clock, sse, renewals } = await leased({
+      reply: () => ({
+        __status: 500,
+        body: { error: { code: "internal", message: "boom" } },
+      }),
+    });
+    await nudges.wait(75_000);
+    expect(renewals).toEqual([30_000, 60_000]);
+    expect(clock.elapsed()).toBe(75_000);
+    expect(sse.opens()).toBe(1);
+    nudges.close();
+  });
+
+  it("returns at once for a change that lands while a renewal is out", async () => {
+    let sse: SseStub | null = null;
+    const { nudges, clock, renewals } = await leased({
+      events: (stub) => {
+        sse = stub;
+        return () => stub.reply();
+      },
+      reply: () => {
+        sse?.push("change", change("todou"));
+        return renewed;
+      },
+    });
+    await nudges.wait(75_000);
+    expect(renewals).toEqual([30_000]);
+    expect(clock.elapsed()).toBe(30_000);
+    nudges.close();
+  });
+
+  it("renews nothing when hello holds no lease", async () => {
+    const { nudges, clock, renewals } = await leased({ hello: {} });
+    await nudges.wait(75_000);
+    expect(renewals).toEqual([]);
+    expect(clock.elapsed()).toBe(75_000);
+    nudges.close();
+  });
+
+  it("drops the old stream's lease when a reopened one announces none", async () => {
+    const { nudges, clock, sse, renewals } = await leased();
+    await nudges.wait(35_000);
+    expect(renewals).toEqual([30_000]);
+    sse.setHello({});
+    sse.drop();
+    while (sse.opens() < 2) await nudges.wait(75_000);
+    const reopened = clock.elapsed();
+    await nudges.wait(75_000);
+    expect(clock.elapsed()).toBe(reopened + 75_000);
+    expect(renewals).toEqual([30_000]);
+    nudges.close();
+  });
+
+  it("follows a lease announced after the wait went to sleep", async () => {
+    // The server sends headers before it writes `hello`, so the open can
+    // resolve with the lease still on its way.
+    const encoder = new TextEncoder();
+    let feed: ReadableStreamDefaultController<Uint8Array> | null = null;
+    const { nudges, clock, renewals } = await leased({
+      events: () => () =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            start: (c) => {
+              feed = c;
+            },
+          }),
+          { headers: { "content-type": "text/event-stream" } },
+        ),
+    });
+    const sleep = clock.sleep;
+    let late = true;
+    clock.sleep = (ms, signal) => {
+      const slept = sleep(ms, signal);
+      if (late) {
+        late = false;
+        feed?.enqueue(
+          encoder.encode(
+            `event: hello\ndata: ${JSON.stringify({ lease })}\n\n`,
+          ),
+        );
+      }
+      return slept;
+    };
+    await nudges.wait(75_000);
+    expect(renewals).toEqual([30_000, 60_000]);
+    expect(clock.elapsed()).toBe(75_000);
+    nudges.close();
   });
 });
