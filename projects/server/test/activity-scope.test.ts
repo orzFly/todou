@@ -88,6 +88,116 @@ describe.each(BACKENDS)("activity scope T-576 (%s)", (backend, systemUrl) => {
     });
     expect(res.status).toBe(200);
   };
+  const request = (
+    number: number,
+    suffix: string,
+    headers: Record<string, string>,
+    body: unknown,
+  ) =>
+    t.app.request(`/api/projects/${slug}/issues/${number}${suffix}`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body),
+    });
+  const ask = async (number: number, headers: Record<string, string>) => {
+    const res = await request(number, "/comments", headers, {
+      body: "ask",
+      component: {
+        type: "questions",
+        questions: [
+          {
+            key: "q1",
+            question: "?",
+            options: [{ label: "x" }, { label: "y" }],
+          },
+        ],
+      },
+    });
+    expect(res.status).toBe(201);
+    return (await json(res)).id as number;
+  };
+  const answer = async (
+    number: number,
+    commentId: number,
+    headers: Record<string, string>,
+  ) => {
+    const res = await request(
+      number,
+      `/comments/${commentId}/answers`,
+      headers,
+      { answers: [{ key: "q1", selected: [0] }] },
+    );
+    expect(res.status).toBe(201);
+  };
+  const withdrawQuestion = async (
+    number: number,
+    commentId: number,
+    headers: Record<string, string>,
+  ) => {
+    const res = await request(
+      number,
+      `/comments/${commentId}/questions/withdraw`,
+      headers,
+      {},
+    );
+    expect(res.status).toBe(200);
+  };
+  let pushes = 0;
+  const push = async (number: number, headers: Record<string, string>) => {
+    pushes += 1;
+    const res = await request(number, "/spec/push", headers, {
+      files: [{ path: "design.md", body: `# Design\n\nRevision ${pushes}.\n` }],
+    });
+    expect(res.status).toBe(200);
+  };
+  const review = async (
+    number: number,
+    version: number,
+    verdict: "approve" | "request_changes" | "comment",
+    headers: Record<string, string>,
+  ) => {
+    const res = await request(number, "/spec/reviews", headers, {
+      version,
+      verdict,
+      // A comment round without a summary or an annotation is refused.
+      ...(verdict === "comment" ? { body: "noted" } : {}),
+    });
+    expect(res.status).toBe(201);
+  };
+  const withdrawSpec = async (
+    number: number,
+    version: number,
+    headers: Record<string, string>,
+  ) => {
+    const res = await request(number, "/spec/withdraw", headers, { version });
+    expect(res.status).toBe(200);
+  };
+  /** The newest position now, so a case reads only what it wrote itself. */
+  const now = async () =>
+    (
+      await json(
+        await t.app.request(`/api/projects/${slug}/activity?last=1&limit=1`, {
+          headers: { cookie },
+        }),
+      )
+    ).next_cursor as string;
+  /** `keys` from `cursor`, with the echoed scope; `cross` reads /activity. */
+  const from = async (
+    cursor: string,
+    qs: string,
+    path: "project" | "cross" = "project",
+  ): Promise<{ keys: string[]; scope: unknown }> => {
+    const tail = `after=${encodeURIComponent(cursor)}&limit=100&${qs}`;
+    const res = await t.app.request(
+      path === "cross"
+        ? `/api/activity?projects=${slug}&${tail}`
+        : `/api/projects/${slug}/activity?${tail}`,
+      { headers: { cookie } },
+    );
+    expect(res.status).toBe(200);
+    const body = await json(res);
+    return { keys: (body.items as Item[]).map(keyOf), scope: body.scope };
+  };
 
   beforeAll(async () => {
     t = await makeTestApp("shared", systemUrl ? { systemUrl } : undefined);
@@ -318,5 +428,83 @@ describe.each(BACKENDS)("activity scope T-576 (%s)", (backend, systemUrl) => {
     expect(res.status).toBe(200);
     const items = (await json(res)).items as Item[];
     expect(items.map((i) => i.issue_number)).toEqual([held]);
+  });
+
+  it("delivers the settling of a question the account asked, on a card it does not hold (T-997)", async () => {
+    const before = await now();
+    const q = await create("q");
+    await answer(q, await ask(q, mine()), bobs());
+    await comment(q, "q-after");
+    const qw = await create("qw");
+    await withdrawQuestion(qw, await ask(qw, mine()), bobs());
+    const qb = await create("qb");
+    await answer(qb, await ask(qb, bobs()), mine());
+
+    const project = await from(before, "scope=answered");
+    expect(project.keys).toEqual([
+      "q:question_answered",
+      "qw:question_withdrawn",
+    ]);
+    const cross = await from(before, "scope=answered", "cross");
+    expect(cross.keys).toEqual(project.keys);
+    expect(cross.scope).toEqual(["answered"]);
+    expect((await from(before, "scope=assigned,mentioned")).keys).toEqual([]);
+  });
+
+  it("delivers the review of a spec version the account pushed, on a card it does not hold (T-997)", async () => {
+    const before = await now();
+    const s = await create("s");
+    await push(s, mine());
+    await review(s, 1, "request_changes", bobs());
+    await push(s, mine());
+    await review(s, 2, "approve", bobs());
+    await push(s, bobs());
+    await review(s, 3, "comment", mine());
+    const sw = await create("sw");
+    await push(sw, mine());
+    await withdrawSpec(sw, 1, bobs());
+
+    const project = await from(before, "scope=reviewed");
+    expect(project.keys).toEqual([
+      "s:spec_review",
+      "s:spec_review",
+      "sw:spec_withdrawn",
+    ]);
+    const cross = await from(before, "scope=reviewed", "cross");
+    expect(cross.keys).toEqual(project.keys);
+    expect(cross.scope).toEqual(["reviewed"]);
+  });
+
+  it("echoes the T-997 scopes it applied, normalized", async () => {
+    const res = await activity("scope=reviewed,answered,mentioned,assigned");
+    expect(res.status).toBe(200);
+    expect((await json(res)).scope).toEqual([
+      "answered",
+      "assigned",
+      "mentioned",
+      "reviewed",
+    ]);
+  });
+
+  it("skips a settlement the watching session wrote itself (T-997)", async () => {
+    const before = await now();
+    const asker = {
+      ...mine(),
+      "x-todou-agent-context": JSON.stringify({
+        agent: "claude-code",
+        session_id: "session-asker",
+      }),
+    };
+    const qs = await create("qs");
+    await withdrawQuestion(qs, await ask(qs, asker), asker);
+    const seenBy = async (session: string) =>
+      (
+        await from(
+          before,
+          `scope=answered&exclude_actor=${meId}&exclude_agent_session=${session}`,
+        )
+      ).keys;
+    expect(await seenBy("session-asker")).toEqual([]);
+    expect(await seenBy("session-sibling")).toEqual(["qs:question_withdrawn"]);
   });
 });

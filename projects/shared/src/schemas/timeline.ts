@@ -375,9 +375,13 @@ export type TimelineQuery = z.infer<typeof TimelineQuery>;
  * Narrow the stream to entries that concern the caller's account (T-576):
  * a comma-separated list of `assigned` (every entry on a card assigned to
  * the account when the entry happened, plus the assignment events naming
- * it, plus a `moved_out` whose card it held) and `mentioned` (the comment
- * or `opened` entry that @-mentioned it as written). Several values are a
- * union. Validated server-side, like `types`, so the error names the entry.
+ * it, plus a `moved_out` whose card it held), `mentioned` (the comment or
+ * `opened` entry that @-mentioned it as written), and, since T-997,
+ * `answered` (a `question_answered` or `question_withdrawn` settling a
+ * question comment the account wrote) and `reviewed` (a `spec_review` or
+ * `spec_withdrawn` on a spec version the account pushed). Several values
+ * are a union. Validated server-side, like `types`, so the error names the
+ * entry.
  *
  * The account, not the agent session: assignees and mentions only ever
  * name accounts, so every session sharing a machine account shares one
@@ -387,7 +391,7 @@ const activityScope = lazySchema(() => z.string().optional());
 
 /** What an activity `scope` may name; see the `scope` query parameter. */
 export const ActivityScope = lazySchema(() =>
-  z.enum(["assigned", "mentioned"]),
+  z.enum(["assigned", "mentioned", "answered", "reviewed"]),
 );
 export type ActivityScope = z.infer<typeof ActivityScope>;
 

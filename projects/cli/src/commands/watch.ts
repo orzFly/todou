@@ -77,10 +77,14 @@ export class WatchCommand extends ProjectCommand {
       \`--mine\` narrows the stream to what concerns this account: every
       entry on a card that was assigned to it when the entry happened, the
       assignment and unassignment naming it (the last thing a card that
-      leaves says), the \`moved_out\` of a card it held, and comments or
-      card bodies that @-mentioned it — that one entry, not the card's
-      later replies. Judged when each entry happened, so a resume replays
-      the same entries however the assignees moved since.
+      leaves says), the \`moved_out\` of a card it held, comments or card
+      bodies that @-mentioned it, the answer to or withdrawal of a
+      question it asked, and the review or withdrawal of a spec version it
+      pushed. On a card it does not hold, those entries alone, not the
+      card's later replies. Judged when each entry happened, so a resume
+      replays the same entries however the assignees moved since — except
+      the answer to a question deleted since, which a replay no longer
+      delivers.
 
       It is the account, not the agent session: assignees and mentions
       only ever name accounts, so on a machine account shared by a fleet
@@ -94,7 +98,10 @@ export class WatchCommand extends ProjectCommand {
       an existing comment or body, which writes no new entry. Cursors are
       unchanged and resume without gaps; a server predating T-576 ignores
       the filter, and the watch then says so once on stderr and delivers
-      everything.
+      everything. A server predating T-997 knows the cards and the
+      mentions but not the answers and reviews: the watch then says so
+      once on stderr and carries on without them, so those reach it only
+      on cards it holds.
 
       Cursors of a single-project watch are interchangeable with \`issue
       view\`/\`issue watch\` cursors of the same project, unchanged. A
@@ -318,7 +325,7 @@ export class WatchCommand extends ProjectCommand {
         'todou watch -p todou --since "$CURSOR" --debounce 15 --forever',
       ],
       [
-        "Only this account's cards and its @-mentions, across every project",
+        "Only what concerns this account, across every project",
         "todou watch --all-projects --mine --follow=uds",
       ],
       [
@@ -380,7 +387,7 @@ export class WatchCommand extends ProjectCommand {
   });
   mine = Option.Boolean("--mine", false, {
     description:
-      "Only entries that concern this account: its cards, and entries that @-mention it",
+      "Only entries that concern this account: its cards, entries that @-mention it, and answers to its questions and reviews of its spec versions",
   });
   printCursor = Option.Boolean("--print-cursor", false, {
     description: "With --poll: print the next cursor alone and exit 0",
@@ -526,8 +533,10 @@ export class WatchCommand extends ProjectCommand {
       self,
       paint,
     } = opts;
-    const scope = this.mine ? MINE_SCOPE : undefined;
-    const scopeApplied = scopeEchoCheck(scope, (line) => this.note(line));
+    const scope = mineScope(this.mine, (line) => this.note(line));
+    const scopeApplied = scopeEchoCheck(scope.value(), (line) =>
+      this.note(line),
+    );
     const onQuiet = (
       _cursor: string | undefined,
       totalMs: number,
@@ -929,7 +938,8 @@ function rethrow404AsHint(error: unknown): never {
 }
 
 /** `--mine`: every axis of "concerns this account" the server knows. */
-const MINE_SCOPE = "assigned,mentioned";
+const MINE_T576 = ["assigned", "mentioned"];
+const MINE_T997 = ["answered", "reviewed"];
 
 /**
  * A server that predates `scope` ignores it and hands back the whole
@@ -951,10 +961,60 @@ function scopeEchoCheck(
   };
 }
 
+/**
+ * What `--mine` sends, narrowed once if the server is older than T-997. A
+ * server that knows `scope` checks the values in order and refuses the
+ * first it does not know, and one predating T-997 knows only T-576's two —
+ * so dropping both of T-997's values at once means one resend is enough.
+ * Only that refusal narrows: its message is fixed in that older server's
+ * code, and no newer server says it.
+ */
+function mineScope(mine: boolean, note: (line: string) => void) {
+  let narrowed = false;
+  return {
+    value: (): string | undefined =>
+      mine
+        ? (narrowed ? MINE_T576 : [...MINE_T576, ...MINE_T997]).join(",")
+        : undefined,
+    narrowed: (error: unknown): boolean => {
+      if (
+        narrowed ||
+        !(error instanceof TodouError) ||
+        error.status !== 422 ||
+        !MINE_T997.some((value) =>
+          error.message.startsWith(`unknown activity scope "${value}"`),
+        )
+      ) {
+        return false;
+      }
+      narrowed = true;
+      note(
+        "warning: this server predates answers and reviews in --mine (T-997) — they reach this watch only on cards assigned to this account",
+      );
+      return true;
+    },
+  };
+}
+
+type MineScope = ReturnType<typeof mineScope>;
+
+/** Sends `request` with the current scope, and once more if it narrowed. */
+async function withScope<T>(
+  scope: MineScope,
+  request: (scope: string | undefined) => Promise<T>,
+): Promise<T> {
+  try {
+    return await request(scope.value());
+  } catch (error) {
+    if (!scope.narrowed(error)) throw error;
+    return request(scope.value());
+  }
+}
+
 type DrainOpts = {
   after?: string;
   types?: string;
-  scope?: string;
+  scope: MineScope;
   onPage: (page: { scope?: string[] }) => void;
 } & SelfFilter;
 
@@ -965,14 +1025,16 @@ async function drainActivity(
   opts: DrainOpts,
 ): Promise<{ items: ActivityItem[]; cursor: string | undefined }> {
   return drainPaged("activity", opts.after, async (after) => {
-    const page = await client.getActivity(project, {
-      after,
-      types: opts.types,
-      scope: opts.scope,
-      exclude_actor: opts.excludeActor,
-      exclude_agent_session: opts.excludeAgentSession,
-      limit: 100,
-    });
+    const page = await withScope(opts.scope, (scope) =>
+      client.getActivity(project, {
+        after,
+        types: opts.types,
+        scope,
+        exclude_actor: opts.excludeActor,
+        exclude_agent_session: opts.excludeAgentSession,
+        limit: 100,
+      }),
+    );
     opts.onPage(page);
     return page;
   });
@@ -985,17 +1047,17 @@ async function drainCrossActivity(
   opts: DrainOpts,
 ): Promise<{ items: CrossActivityItem[]; cursor: string | undefined }> {
   return drainPaged("activity", opts.after, async (after) => {
-    const page = await client
-      .getCrossActivity({
+    const page = await withScope(opts.scope, (scope) =>
+      client.getCrossActivity({
         projects,
         after,
         types: opts.types,
-        scope: opts.scope,
+        scope,
         exclude_actor: opts.excludeActor,
         exclude_agent_session: opts.excludeAgentSession,
         limit: 100,
-      })
-      .catch(rethrow404AsHint);
+      }),
+    ).catch(rethrow404AsHint);
     opts.onPage(page);
     return page;
   });

@@ -392,6 +392,43 @@ function mentionedWith(
 }
 
 /**
+ * A `question_answered` or `question_withdrawn` settling a question comment
+ * `viewer` wrote. The asker is read off the comment rather than written
+ * into the event: these payloads are strict schemas, and a client already
+ * shipped fails to parse one carrying an extra field, so the answer would
+ * vanish for it. The cost is that once the question comment is deleted its
+ * settlement has no asker left, and a replay no longer delivers it.
+ *
+ * The `case` keeps the cast off other event types: PostgreSQL does not
+ * promise to evaluate `and` left to right, and another payload's
+ * `comment_id` need not be an integer.
+ */
+function settlesQuestionOf(viewer: number): SQL {
+  const settling = sql`${issueEvents.type} in ('question_answered', 'question_withdrawn')`;
+  return sql`(${settling} and exists (select 1 from "comments" "qc"
+    where "qc"."id" = case when ${settling}
+        then (${issueEvents.payload} ->> 'comment_id')::bigint end
+      and "qc"."issue_id" = ${issueEvents.issueId}
+      and "qc"."author_id" = ${viewer}::bigint))`;
+}
+
+/**
+ * A `spec_review` or `spec_withdrawn` on a spec version `viewer` pushed —
+ * read off the version for the same strict-payload reason as
+ * `settlesQuestionOf`, and cast under `case` for the same evaluation-order
+ * reason. Versions are never deleted, so a replay always finds the pusher.
+ */
+function settlesSpecVersionOf(viewer: number): SQL {
+  const settling = sql`${issueEvents.type} in ('spec_review', 'spec_withdrawn')`;
+  return sql`(${settling} and exists (select 1 from "spec_versions" "sv"
+    where "sv"."project_id" = ${issueEvents.projectId}
+      and "sv"."issue_id" = ${issueEvents.issueId}
+      and "sv"."number" = case when ${settling}
+        then (${issueEvents.payload} ->> 'version')::int end
+      and "sv"."author_id" = ${viewer}::bigint))`;
+}
+
+/**
  * The echo a client checks: a server that predates `scope` ignored it and
  * delivered everything, and only the echo's absence can tell it so.
  */
@@ -442,10 +479,13 @@ function scopeConditions(query: Filters): { comment: SQL; event: SQL } | null {
       sql`(${issueEvents.type} = 'opened' and ${mentionedWith(issueEvents.issueId, issueEvents.createdAt, null, viewer)})`,
     );
   }
-  return {
-    comment: sql`(${sql.join(comment, sql` or `)})`,
-    event: sql`(${sql.join(event, sql` or `)})`,
-  };
+  if (scope.includes("answered")) event.push(settlesQuestionOf(viewer));
+  if (scope.includes("reviewed")) event.push(settlesSpecVersionOf(viewer));
+  // `answered` and `reviewed` add nothing for comments, and an empty
+  // `sql.join` renders `()`, which does not parse.
+  const anyOf = (list: SQL[]): SQL =>
+    list.length === 0 ? sql`false` : sql`(${sql.join(list, sql` or `)})`;
+  return { comment: anyOf(comment), event: anyOf(event) };
 }
 
 /** The parsed `types`/self/visibility filters as per-table SQL conditions. */
