@@ -404,6 +404,66 @@ describe.each(PLACEMENTS)("issues domain (%s placement)", (placement) => {
     });
   });
 
+  it("gives a card's labels unscoped first, then by scope (T-996)", async () => {
+    const make = async (name: string) =>
+      json(
+        await t.app.request(`/api/projects/${slug}/labels`, {
+          method: "POST",
+          headers: headers(),
+          body: JSON.stringify({ name }),
+        }),
+      );
+    const bug = await make("kind:bug");
+    const docs = await make("area:docs");
+    const urgent = await make("urgent");
+    const brainstorm = await make("needs-brainstorm");
+    const names = (labels: Array<{ name: string }>) =>
+      labels.map((l) => l.name);
+    const order = ["urgent", "area:docs", "kind:bug"];
+
+    const issue = await createIssue({
+      title: "Ordered labels",
+      label_ids: [bug.id, docs.id, urgent.id],
+    });
+
+    const one = await json(
+      await t.app.request(`/api/projects/${slug}/issues/${issue.number}`, {
+        headers: { cookie },
+      }),
+    );
+    expect(names(one.labels)).toEqual(order);
+
+    const page = await json(
+      await t.app.request(
+        `/api/projects/${slug}/issues?numbers=${issue.number}`,
+        {
+          headers: { cookie },
+        },
+      ),
+    );
+    expect(names(page.items[0].labels)).toEqual(order);
+
+    const timeline = await timelineOf(issue.number);
+    expect(timeline.items[0].event_type).toBe("opened");
+    expect(names(timeline.items[0].payload.labels)).toEqual(order);
+
+    const res = await t.app.request(
+      `/api/projects/${slug}/issues/${issue.number}`,
+      {
+        method: "PATCH",
+        headers: headers(),
+        body: JSON.stringify({
+          label_ids: [bug.id, docs.id, urgent.id, brainstorm.id],
+        }),
+      },
+    );
+    expect(res.status).toBe(200);
+    expect(names((await json(res)).labels)).toEqual([
+      "needs-brainstorm",
+      ...order,
+    ]);
+  });
+
   it("rejects non-member assignees and foreign labels", async () => {
     const stranger = await addUserWithToken(t.ctx, `stranger-${placement}`);
     const res = await t.app.request(`/api/projects/${slug}/issues`, {

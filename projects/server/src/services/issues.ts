@@ -16,7 +16,7 @@ import type {
   Status,
   UserRef,
 } from "@todou/shared";
-import { can, cardScoped, minRoleOf } from "@todou/shared";
+import { can, cardScoped, minRoleOf, sortLabels } from "@todou/shared";
 import {
   and,
   asc,
@@ -385,9 +385,11 @@ export async function bundleIssues(
     return {
       row,
       status,
-      labels: labelRows
-        .filter((l) => l.issueId === row.id)
-        .map((l) => toLabel(l.label)),
+      labels: sortLabels(
+        labelRows
+          .filter((l) => l.issueId === row.id)
+          .map((l) => toLabel(l.label)),
+      ),
       assignees: assigneeRows
         .filter((a) => a.issueId === row.id)
         .map((a) => refs.get(a.userId) ?? ghost(a.userId)),
@@ -545,12 +547,14 @@ export async function createIssue(
   // assumes the card arrived in the default status, bare.
   const openedPayload: OpenedPayload = {
     status: { id: status.id, name: status.name },
-    labels: [...new Set(input.label_ids)].flatMap((id) => {
-      const label = labelById.get(id);
-      return label
-        ? [{ id: label.id, name: label.name, color: label.color }]
-        : [];
-    }),
+    labels: sortLabels(
+      [...new Set(input.label_ids)].flatMap((id) => {
+        const label = labelById.get(id);
+        return label
+          ? [{ id: label.id, name: label.name, color: label.color }]
+          : [];
+      }),
+    ),
     assignees: [...new Set(input.assignee_ids)].map((id) => ({
       id,
       login: assigneeRefs.get(id)?.login ?? "ghost",

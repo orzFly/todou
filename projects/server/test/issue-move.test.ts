@@ -902,6 +902,38 @@ describe.each(PLACEMENTS)("issue move (%s placement)", (placement) => {
     expect(result.mapping.dropped_labels).toEqual([`only-in-a-${placement}`]);
   });
 
+  it("reports dropped labels unscoped first, then by scope (T-996)", async () => {
+    const ids: number[] = [];
+    for (const name of ["kind:x", "area:y", "solo"]) {
+      const res = await req(`/projects/${A}/labels`, admin, {
+        method: "POST",
+        body: JSON.stringify({ name }),
+      });
+      expect(res.status).toBe(201);
+      ids.push((await json(res)).id);
+    }
+    const source = await createIssue(A, "carries three labels", "body");
+    const patched = await req(
+      `/projects/${A}/issues/${source.number}`,
+      author,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ label_ids: ids }),
+      },
+    );
+    expect(patched.status).toBe(200);
+
+    const preview = await json(await move(A, source.number, B, admin, true));
+    expect(preview.mapping.dropped_labels).toEqual([
+      "solo",
+      "area:y",
+      "kind:x",
+    ]);
+
+    const result = await moved(A, source.number, B);
+    expect(result.mapping.dropped_labels).toEqual(["solo", "area:y", "kind:x"]);
+  });
+
   it("writes nothing on a dry run", async () => {
     const source = await createIssue(A, "not actually moved", "body");
     const countB = async () =>

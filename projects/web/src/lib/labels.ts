@@ -1,22 +1,11 @@
-import type { Label } from "@todou/shared";
+import { type Label, sortLabels, splitLabelName } from "@todou/shared";
 
 // Canonicalization is the server's rule now (T-136) — re-exported rather
 // than reimplemented so the picker's preview cannot drift from what a
 // create actually stores.
-export { canonicalizeLabelName } from "@todou/shared";
-
-/**
- * Split a structured label name at the first colon. A leading colon is not a
- * prefix (":oops" stays whole) — hence > 0, not >= 0.
- */
-export function splitLabelName(name: string): {
-  prefix: string | null;
-  value: string;
-} {
-  const i = name.indexOf(":");
-  if (i > 0) return { prefix: name.slice(0, i + 1), value: name.slice(i + 1) };
-  return { prefix: null, value: name };
-}
+// The server, the CLI and this client all order labels by the same split
+// (T-996), so it lives in shared.
+export { canonicalizeLabelName, splitLabelName } from "@todou/shared";
 
 /** Preset swatches offered in the color popover (statuses and labels). */
 export const PRESET_COLORS = [
@@ -59,15 +48,16 @@ export type LabelGroups<T extends Label> = {
 
 /**
  * Group labels by their name prefix for the "`area:` text + value badges"
- * rendering. Input order is preserved (the API sorts by name), so groups
- * come out in alphabetical first-appearance order.
+ * rendering. Sorts on its own rather than trusting the API's order: an
+ * optimistic update and a timeline group both hand over lists assembled
+ * here that never passed through the server's sort.
  */
 export function groupLabelsByPrefix<T extends Label>(
   labels: T[],
 ): LabelGroups<T> {
   const groups = new Map<string, T[]>();
   const plain: T[] = [];
-  for (const label of labels) {
+  for (const label of sortLabels(labels)) {
     const { prefix } = splitLabelName(label.name);
     if (prefix === null) {
       plain.push(label);

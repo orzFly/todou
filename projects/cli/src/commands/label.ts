@@ -1,4 +1,8 @@
-import type { LabelUpdateInput, TodouClient } from "@todou/shared";
+import {
+  type LabelUpdateInput,
+  sortLabels,
+  type TodouClient,
+} from "@todou/shared";
 import { Command, Option } from "clipanion";
 import { ProjectCommand } from "../api-command.ts";
 import { CliError } from "../errors.ts";
@@ -12,7 +16,9 @@ export class LabelListCommand extends ProjectCommand {
 
   protected async run(client: TodouClient): Promise<void> {
     const labels = await client.listLabels(this.requireProject());
-    this.output(labels, () => table(labels.map((l) => [l.name, l.color])));
+    this.output(labels, () =>
+      table(sortLabels(labels).map((l) => [l.name, l.color])),
+    );
   }
 }
 

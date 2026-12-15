@@ -8,7 +8,12 @@ import type {
   TodouClient,
   VersionInfo,
 } from "@todou/shared";
-import { canonicalizeLabelName, minRoleOf, TodouError } from "@todou/shared";
+import {
+  canonicalizeLabelName,
+  minRoleOf,
+  sortLabels,
+  TodouError,
+} from "@todou/shared";
 import { CliError } from "./errors.ts";
 
 /**
@@ -365,7 +370,7 @@ export async function resolveLabel(
   name: string,
 ): Promise<Label> {
   return byName(
-    await client.listLabels(project),
+    sortLabels(await client.listLabels(project)),
     canonicalizeLabelName(name),
     "label",
   );
@@ -378,7 +383,7 @@ export async function resolveLabels(
   names: string[],
 ): Promise<Label[]> {
   if (names.length === 0) return [];
-  const labels = await client.listLabels(project);
+  const labels = sortLabels(await client.listLabels(project));
   return names.map((name) =>
     byName(labels, canonicalizeLabelName(name), "label"),
   );

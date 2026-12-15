@@ -25,15 +25,15 @@ export function LabelChips({ labels }: { labels: Label[] }) {
   const { groups, plain } = groupLabelsByPrefix(labels);
   return (
     <>
+      {plain.map((label) => (
+        <LabelGroup key={label.id} prefix={null} labels={[label]} />
+      ))}
       {groups.map((group) => (
         <LabelGroup
           key={group.prefix}
           prefix={group.prefix}
           labels={group.labels}
         />
-      ))}
-      {plain.map((label) => (
-        <LabelGroup key={label.id} prefix={null} labels={[label]} />
       ))}
     </>
   );

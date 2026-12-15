@@ -238,6 +238,24 @@ describe("presentational chips", () => {
     expect(getByText("needs-brainstorm")).toBeTruthy();
   });
 
+  it("draws labels without a scope before scoped ones (T-996)", () => {
+    const { container } = render(
+      <LabelChips
+        labels={[
+          { id: 1, name: "area:web", color: "#3b82f6" },
+          { id: 2, name: "urgent", color: "#ef4444" },
+          { id: 3, name: "kind:feature", color: "#22c55e" },
+          { id: 4, name: "needs-brainstorm", color: "#8b5cf6" },
+        ]}
+      />,
+    );
+    expect(
+      [...container.querySelectorAll("[title]")].map((n) =>
+        n.getAttribute("title"),
+      ),
+    ).toEqual(["needs-brainstorm", "urgent", "area:web", "kind:feature"]);
+  });
+
   it("draws a status as its dot and name, with no box (T-798)", () => {
     const pill = render(
       <StatusPill status={{ name: "Todo", color: "#3b82f6" }} />,

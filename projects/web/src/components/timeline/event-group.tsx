@@ -1,7 +1,7 @@
 import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
 import { formatTimestamp } from "@orz/ui/components/timestamp";
-import type { Label, TimelineEvent } from "@todou/shared";
+import { type Label, sortLabels, type TimelineEvent } from "@todou/shared";
 import {
   ChevronDownIcon,
   ChevronRightIcon,
@@ -169,11 +169,15 @@ function summarize(
       };
     }
     case "labels": {
+      // Sorted here as well as in LabelChips so the plain-text summary names
+      // the labels in the order the chips draw them.
       const labels = (type: TimelineEvent["event_type"]) =>
-        distinct(
-          events
-            .filter((e) => e.event_type === type)
-            .map((e) => resolveLabel(e.payload.label, entities.labelById)),
+        sortLabels(
+          distinct(
+            events
+              .filter((e) => e.event_type === type)
+              .map((e) => resolveLabel(e.payload.label, entities.labelById)),
+          ),
         );
       const added = labels("label_added");
       const removed = labels("label_removed");

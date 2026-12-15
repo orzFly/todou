@@ -197,3 +197,57 @@ describe("label usage", () => {
     );
   });
 });
+
+/**
+ * T-996: labels without a scope come before scoped ones. The order is the
+ * API's, not the database collation's.
+ */
+describe("label order", () => {
+  let t: TestApp;
+  let cookie: string;
+  const slug = "label-order";
+  const headers = () => ({ "content-type": "application/json", cookie });
+
+  beforeAll(async () => {
+    t = await makeTestApp("shared");
+    cookie = await t.login();
+    const created = await t.app.request("/api/projects", {
+      method: "POST",
+      headers: headers(),
+      body: JSON.stringify({ slug, name: "Label order" }),
+    });
+    expect(created.status).toBe(201);
+  });
+
+  afterAll(async () => {
+    await t.cleanup();
+  });
+
+  it("lists unscoped labels first, then scoped ones by scope", async () => {
+    for (const name of [
+      "kind:bug",
+      "urgent",
+      "area:docs",
+      "needs-brainstorm",
+    ]) {
+      const res = await t.app.request(`/api/projects/${slug}/labels`, {
+        method: "POST",
+        headers: headers(),
+        body: JSON.stringify({ name }),
+      });
+      expect(res.status).toBe(201);
+    }
+
+    const res = await t.app.request(`/api/projects/${slug}/labels`, {
+      headers: headers(),
+    });
+    expect(res.status).toBe(200);
+    // biome-ignore lint/suspicious/noExplicitAny: test-side response poking
+    expect((await json(res)).map((l: any) => l.name)).toEqual([
+      "needs-brainstorm",
+      "urgent",
+      "area:docs",
+      "kind:bug",
+    ]);
+  });
+});

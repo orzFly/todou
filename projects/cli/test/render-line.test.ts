@@ -791,6 +791,47 @@ describe("renderActivityLine", () => {
   });
 });
 
+/**
+ * T-996: labels without a scope first. A stored payload keeps the order it
+ * was written in, so the renderer sorts rather than trusting it.
+ */
+describe("label order in a timeline line (T-996)", () => {
+  it("names an opened card's labels unscoped first", () => {
+    const born = event({
+      event_type: "opened",
+      payload: {
+        status: { id: 4, name: "Next" },
+        labels: [
+          { id: 2, name: "kind:bug", color: "#000000" },
+          { id: 3, name: "urgent", color: "#000000" },
+          { id: 1, name: "area:cli", color: "#000000" },
+        ],
+        assignees: [{ id: 7, login: "alice" }],
+      },
+    });
+    expect(renderActivityLine(born, paint, ctx)).toContain(
+      "(Next · urgent, area:cli, kind:bug · @alice)",
+    );
+  });
+
+  it("names a move's dropped labels unscoped first", () => {
+    const movedIn = event({
+      event_type: "moved_in",
+      payload: {
+        from_project: "mirror",
+        from_project_id: 2,
+        from_number: 3,
+        status_from: "Todo",
+        status_to: "Todo",
+        dropped_labels: ["kind:x", "solo"],
+      },
+    });
+    expect(renderActivityLine(movedIn, paint, ctx)).toContain(
+      "dropped labels: solo, kind:x",
+    );
+  });
+});
+
 describe("renderTimelineItem", () => {
   it("heads every comment with its id, asked for or not", () => {
     expect(renderTimelineItem(comment(), paint, ctx)).toMatch(

@@ -50,12 +50,12 @@ describe("labelColorFor (deterministic default color)", () => {
 describe("groupLabelsByPrefix (B1 grouped rendering)", () => {
   const l = (id: number, name: string) => ({ id, name, color: "#3b82f6" });
 
-  it("groups by first-appearance prefix order and keeps plain labels aside", () => {
+  it("sorts, groups by prefix and keeps plain labels aside (T-996)", () => {
     const { groups, plain } = groupLabelsByPrefix([
-      l(1, "area:cli"),
-      l(2, "area:web"),
-      l(3, "good-first-issue"),
       l(4, "kind:bug"),
+      l(3, "good-first-issue"),
+      l(2, "area:web"),
+      l(1, "area:cli"),
     ]);
     expect(groups.map((g) => g.prefix)).toEqual(["area:", "kind:"]);
     expect(groups[0]?.labels.map((x) => x.name)).toEqual([

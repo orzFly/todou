@@ -424,7 +424,7 @@ describe("EventGroup", () => {
     // the names out for the truncation tooltip.
     expect(
       getByTitle(
-        "added labels area:infra, area:docs · removed label kind:legacy",
+        "added labels area:docs, area:infra · removed label kind:legacy",
       ),
     ).toBeTruthy();
     // Same prefix grouping as the list: one muted "area:" over value chips.
@@ -432,6 +432,26 @@ describe("EventGroup", () => {
       expect(getAllByTitle(name).length).toBeGreaterThan(0);
     }
     expect(getByTitle("area:infra").textContent).toBe("infra");
+  });
+
+  it("names added labels unscoped first, in the text and the chips (T-996)", async () => {
+    const { findByTitle } = renderWithProviders(
+      <EventGroup
+        family="labels"
+        events={[
+          label("area:web", "label_added"),
+          label("urgent", "label_added"),
+        ]}
+        slug="p"
+        issueNumber={1}
+      />,
+    );
+    const summary = await findByTitle("added labels urgent, area:web");
+    expect(
+      [...summary.querySelectorAll('[data-slot="badge"]')].map((n) =>
+        n.getAttribute("title"),
+      ),
+    ).toEqual(["urgent", "area:web"]);
   });
 
   it("pills every hop of a status summary (T-171)", async () => {
@@ -798,6 +818,28 @@ describe("EventGroup", () => {
     expect(row?.textContent).toContain("another card");
     expect(row?.textContent).not.toContain("#3");
     expect(row?.querySelector("a")).toBeNull();
+  });
+
+  it("names a move's dropped labels unscoped first (T-996)", async () => {
+    // Events written before T-996 kept whatever order the move read.
+    const movedIn = event({
+      event_type: "moved_in",
+      payload: {
+        from_project: "mirror",
+        from_project_id: 2,
+        from_number: 3,
+        status_from: "Todo",
+        status_to: "Todo",
+        dropped_labels: ["kind:x", "solo"],
+      },
+    });
+    const { container } = renderWithProviders(
+      <EventRow event={movedIn} slug="todou" />,
+      crossClient([["mirror", refItem(3, "Mirror source")]]),
+    );
+    await waitFor(() =>
+      expect(container.textContent).toContain("dropped labels: solo, kind:x"),
+    );
   });
 
   it("names a lone reference it cannot place as another card (T-757)", async () => {

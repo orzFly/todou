@@ -1,8 +1,9 @@
-import type {
-  Label,
-  LabelCreateInput,
-  LabelUpdateInput,
-  LabelUsage,
+import {
+  type Label,
+  type LabelCreateInput,
+  type LabelUpdateInput,
+  type LabelUsage,
+  sortLabels,
 } from "@todou/shared";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import type { UserRow } from "../auth/pat.ts";
@@ -27,9 +28,10 @@ export async function listLabels(
   const rows = await db
     .select()
     .from(labels)
-    .where(eq(labels.projectId, project.id))
-    .orderBy(asc(labels.name));
-  return rows.map(toLabel);
+    .where(eq(labels.projectId, project.id));
+  // In code, not SQL: the order is part of the API (T-996), and a database
+  // collation would order within each tier differently per deployment.
+  return sortLabels(rows.map(toLabel));
 }
 
 /** Every label of the project, an unused one as zeros. Trashed issues don't count. */

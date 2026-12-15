@@ -30,7 +30,13 @@ const listRoute = createRoute({
   path: "/{slug}/labels",
   summary: "Project labels",
   request: { params: slugParam },
-  responses: { 200: { description: "Labels", ...jsonBody(z.array(Label)) } },
+  responses: {
+    200: {
+      description:
+        "Labels: those without a scope first, then scoped ones by scope, then by value",
+      ...jsonBody(z.array(Label)),
+    },
+  },
 });
 
 const usageRoute = createRoute({

@@ -167,6 +167,32 @@ function renderCachedRow(kind: "labels" | "assignees") {
   return client;
 }
 
+/** The row's own chips, drawn from the cache, with the picker that ticks them. */
+function CachedLabelRow({ allLabels }: { allLabels: Label[] }) {
+  const column = useQuery({
+    ...boardColumnQuery("p", 1),
+    queryFn: () => new Promise<never>(() => {}),
+  });
+  const labels = useIssueLabelsMutation();
+  const row = column.data?.items[0];
+  if (!row) return null;
+  return (
+    <span data-testid="row">
+      <IssueRowLabels
+        issue={row}
+        allLabels={allLabels}
+        onToggleLabel={(label) =>
+          labels.mutate({
+            slug: "p",
+            issueNumber: row.number,
+            labels: toggledById(row.labels, label),
+          })
+        }
+      />
+    </span>
+  );
+}
+
 describe("row label/assignee writes are optimistic (T-533)", () => {
   it("a second assignee toggle before the first answers keeps the first", async () => {
     const { spy } = deferredUpdates();
@@ -187,6 +213,34 @@ describe("row label/assignee writes are optimistic (T-533)", () => {
     fireEvent.click(screen.getByText("toggle 1"));
     await waitFor(() => expect(spy).toHaveBeenCalledTimes(2));
     expect(spy.mock.calls[1]?.[2]).toEqual({ label_ids: [1, 2] });
+  });
+
+  it("draws a label ticked before the write answers in its sorted place (T-996)", async () => {
+    const { spy } = deferredUpdates();
+    const web = LABELS[0] as Label;
+    const urgent: Label = { id: 3, name: "urgent", color: "#f97316" };
+    const client = testQueryClient();
+    client.setQueryData(
+      boardColumnQuery("p", 1).queryKey,
+      page({ ...issue, labels: [web] }),
+    );
+    render(
+      <QueryClientProvider client={client}>
+        <CachedLabelRow allLabels={[web, urgent]} />
+      </QueryClientProvider>,
+    );
+    const button = await screen.findByRole("button", { name: "Edit labels" });
+    fireEvent.pointerDown(button, { button: 0, pointerType: "mouse" });
+    fireEvent.click(button);
+    fireEvent.click(await screen.findByRole("option", { name: /urgent/ }));
+    await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
+    // The request lists the tick last; only the drawing sorts it.
+    expect(spy.mock.calls[0]?.[2]).toEqual({ label_ids: [1, 3] });
+    expect(
+      [
+        ...screen.getByTestId("row").querySelectorAll('[data-slot="badge"]'),
+      ].map((n) => n.getAttribute("title")),
+    ).toEqual(["urgent", "area:web"]);
   });
 
   it("puts the row back when the write is refused", async () => {

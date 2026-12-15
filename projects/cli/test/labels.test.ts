@@ -667,3 +667,115 @@ describe("label create/delete, gh shapes", () => {
     expect(result.stderr).toContain("deleted label chore");
   });
 });
+
+/**
+ * T-996: human output names labels without a scope first, whatever order the
+ * server sent — an older server may not sort them. `--json` stays verbatim.
+ */
+describe("label order in human output (T-996)", () => {
+  const web = { id: 31, name: "area:web", color: "#3b82f6" };
+  const urgent = { id: 32, name: "urgent", color: "#ef4444" };
+  const kindBug = { id: 33, name: "kind:bug", color: "#f97316" };
+  const served = [web, urgent, kindBug];
+
+  it("sorts the label list table, not its --json", async () => {
+    const { fetchImpl } = fakeFetch([
+      ["GET", "/api/projects/todou/labels", served],
+    ]);
+    const human = await runCli(["label", "list"], {
+      fetchImpl,
+      env: loggedInEnv("todou"),
+    });
+    expect(human.exitCode).toBe(0);
+    expect(human.stdout.trimEnd().split("\n")).toEqual([
+      "urgent    #ef4444",
+      "area:web  #3b82f6",
+      "kind:bug  #f97316",
+    ]);
+
+    const json = await runCli(["label", "list", "--json"], {
+      fetchImpl,
+      env: loggedInEnv("todou"),
+    });
+    expect(json.exitCode).toBe(0);
+    expect(
+      (JSON.parse(json.stdout) as Array<{ name: string }>).map((l) => l.name),
+    ).toEqual(["area:web", "urgent", "kind:bug"]);
+  });
+
+  it("lists what is available in sorted order when a name misses", async () => {
+    const { fetchImpl } = fakeFetch([
+      ["GET", "/api/projects/todou/labels", served],
+    ]);
+    for (const argv of [
+      ["label", "delete", "nope"],
+      ["issue", "list", "--label", "nope"],
+    ]) {
+      const result = await runCli(argv, {
+        fetchImpl,
+        env: loggedInEnv("todou"),
+      });
+      expect(result.exitCode).toBe(1);
+      expect(result.stderr).toContain("available: urgent, area:web, kind:bug");
+    }
+  });
+
+  it("names what --labels removed unscoped first, and suggests that one", async () => {
+    const store = labelStore(served);
+    const { fetchImpl } = fakeFetch([
+      ...store.routes,
+      [
+        "GET",
+        "/api/projects/todou/issues/3",
+        issueWith({ labels: [web, urgent] }),
+      ],
+      [
+        "PATCH",
+        "/api/projects/todou/issues/3",
+        issueWith({ labels: [kindBug] }),
+      ],
+    ]);
+    const result = await runCli(
+      ["issue", "edit", "3", "--labels", "kind:bug"],
+      { fetchImpl, env: loggedInEnv("todou") },
+    );
+    expect(result.exitCode).toBe(0);
+    expect(result.stderr).toContain("removed urgent, area:web");
+    expect(result.stderr).toContain("--add-label 'urgent'");
+  });
+
+  it("sorts a card's labels in issue view and issue list", async () => {
+    const card = issueWith({
+      labels: [web, urgent],
+      spec_version: null,
+      spec_review_status: null,
+      spec_unresolved_comments: 0,
+    });
+    const { fetchImpl } = fakeFetch([
+      ["GET", "/api/projects/todou/issues/3", card],
+      [
+        "GET",
+        "/api/projects/todou/issues/3/timeline",
+        { items: [], next_cursor: null },
+      ],
+      [
+        "GET",
+        "/api/projects/todou/issues",
+        { items: [card], next_cursor: null },
+      ],
+    ]);
+    const view = await runCli(["issue", "view", "3"], {
+      fetchImpl,
+      env: loggedInEnv("todou"),
+    });
+    expect(view.exitCode).toBe(0);
+    expect(view.stdout).toContain("labels: urgent, area:web");
+
+    const list = await runCli(["issue", "list"], {
+      fetchImpl,
+      env: loggedInEnv("todou"),
+    });
+    expect(list.exitCode).toBe(0);
+    expect(list.stdout).toContain("urgent,area:web");
+  });
+});

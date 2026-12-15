@@ -79,6 +79,7 @@ export const Issue = lazySchema(() =>
     status: Status,
     author: UserRef,
     assignees: z.array(UserRef),
+    /** Those without a scope first, then scoped ones by scope, then by value (T-996). */
     labels: z.array(Label),
     created_at: Timestamp,
     /**

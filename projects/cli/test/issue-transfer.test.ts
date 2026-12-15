@@ -113,6 +113,37 @@ describe("issue transfer", () => {
     expect(JSON.parse(String(moves[0]?.init.body)).dry_run).toBe(false);
   });
 
+  it("names dropped labels unscoped first, preview and result alike (T-996)", async () => {
+    const mapping = {
+      ...result().mapping,
+      dropped_labels: ["kind:x", "solo"],
+    };
+    const { fetchImpl } = fakeFetch([
+      ["GET", "/api/projects/todou/issues/3", issue],
+      ...noRefFormats,
+      [
+        "POST",
+        "/api/projects/todou/issues/3/move",
+        (init: RequestInit) =>
+          JSON.parse(String(init.body)).dry_run
+            ? result({
+                moved_to: { slug: "other", number: null },
+                issue: null,
+                mapping,
+              })
+            : result({ mapping }),
+      ],
+    ]);
+    for (const flag of ["--dry-run", "-y"]) {
+      const run = await runCli(
+        ["issue", "transfer", "3", "--to", "other", "-p", "todou", flag],
+        { fetchImpl, env: loggedInEnv() },
+      );
+      expect(run.exitCode).toBe(0);
+      expect(run.stdout).toContain("dropped labels: solo, kind:x");
+    }
+  });
+
   it("says when the card reclaimed its old number", async () => {
     const { fetchImpl } = fakeFetch([
       ["GET", "/api/projects/todou/issues/3", issue],

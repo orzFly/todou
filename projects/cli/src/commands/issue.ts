@@ -13,8 +13,10 @@ import type {
 } from "@todou/shared";
 import {
   AgentContext as AgentContextSchema,
+  compareLabelNames,
   formatRef,
   MovedError,
+  sortLabels,
   TimelineFilterType,
   TodouError,
 } from "@todou/shared";
@@ -121,7 +123,9 @@ function issueRow(
     formatRef(refPrefix, issue.number),
     titleText(issue),
     issue.status.name,
-    issue.labels.map((l) => l.name).join(","),
+    sortLabels(issue.labels)
+      .map((l) => l.name)
+      .join(","),
     // Logins, not display names (T-149): comma-joined names containing
     // spaces read ambiguously, and this column is what gets pasted back
     // into `--assignee`.
@@ -2090,7 +2094,7 @@ export class IssueEditCommand extends ProjectCommand {
   ): number[] {
     if (plan.replace !== null) {
       const kept = new Set(plan.replace.map((l) => l.id));
-      const dropped = issue.labels.filter((l) => !kept.has(l.id));
+      const dropped = sortLabels(issue.labels.filter((l) => !kept.has(l.id)));
       if (dropped.length > 0) {
         // The flag is one agents reach for meaning "add" (T-135), so the
         // one chance to catch a mistaken wipe is the moment it happens.
@@ -2331,7 +2335,9 @@ function mappingLines(result: MoveIssueResult): string[] {
     lines.push(`  status: ${status.from} → ${status.to}`);
   }
   if (dropped_labels.length > 0) {
-    lines.push(`  dropped labels: ${dropped_labels.join(", ")}`);
+    lines.push(
+      `  dropped labels: ${[...dropped_labels].sort(compareLabelNames).join(", ")}`,
+    );
   }
   if (dropped_assignees.length > 0) {
     lines.push(
@@ -2537,7 +2543,9 @@ function renderIssue(
     [
       `status: ${issue.status.name}`,
       issue.labels.length > 0
-        ? `labels: ${issue.labels.map((l) => l.name).join(", ")}`
+        ? `labels: ${sortLabels(issue.labels)
+            .map((l) => l.name)
+            .join(", ")}`
         : null,
       issue.assignees.length > 0
         ? `assignees: ${issue.assignees.map(personName).join(", ")}`

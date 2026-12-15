@@ -1,4 +1,4 @@
-import type { UserRef } from "@todou/shared";
+import { compareLabelNames, type UserRef } from "@todou/shared";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import type { UserRow } from "../../auth/pat.ts";
 import type { AppContext } from "../../bootstrap.ts";
@@ -249,7 +249,7 @@ async function mapLabels(
   const byName = new Map(matched.map((l) => [l.name, l.id]));
   return {
     ids: names.map((n) => byName.get(n)).filter((id) => id !== undefined),
-    dropped: names.filter((n) => !byName.has(n)),
+    dropped: names.filter((n) => !byName.has(n)).sort(compareLabelNames),
   };
 }
 

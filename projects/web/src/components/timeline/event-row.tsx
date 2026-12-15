@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import {
+  compareLabelNames,
   enumLookup,
   enumValue,
   formatAnchorRange,
@@ -562,15 +563,19 @@ export function renderEvent(
     case "moved_in": {
       const slug = payload.from_project;
       const number = payload.from_number;
+      // Sorted here because events written before T-996 carry the order the
+      // move happened to read them in.
+      const dropped = Array.isArray(payload.dropped_labels)
+        ? payload.dropped_labels
+            .filter((l): l is string => typeof l === "string")
+            .sort(compareLabelNames)
+        : [];
       const extras = [
         payload.status_from !== payload.status_to &&
         typeof payload.status_to === "string"
           ? `${String(payload.status_from)} → ${payload.status_to}`
           : null,
-        Array.isArray(payload.dropped_labels) &&
-        payload.dropped_labels.length > 0
-          ? `dropped labels: ${payload.dropped_labels.join(", ")}`
-          : null,
+        dropped.length > 0 ? `dropped labels: ${dropped.join(", ")}` : null,
       ].filter((part): part is string => part !== null);
       const suffix = extras.length > 0 ? ` (${extras.join("; ")})` : "";
       // Blanked source = a project this reader has no role in. Naming it

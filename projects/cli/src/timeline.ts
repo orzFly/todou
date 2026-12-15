@@ -8,6 +8,7 @@ import type {
 import {
   BlockClearedPayload,
   BlockEdgePayload,
+  compareLabelNames,
   enumValue,
   formatRef,
   isAction,
@@ -18,6 +19,7 @@ import {
   SpecPushedPayload,
   SpecReviewPayload,
   SpecWithdrawnPayload,
+  sortLabels,
 } from "@todou/shared";
 import {
   type Painter,
@@ -502,7 +504,9 @@ function eventDetail(event: TimelineEvent, ctx: TimelineRenderContext): string {
       const { status, labels, assignees } = opened.data;
       return [
         status.name,
-        labels.map((l) => l.name).join(", "),
+        sortLabels(labels)
+          .map((l) => l.name)
+          .join(", "),
         assignees.map((a) => assigneeHandle(a.login, ctx)).join(", "),
       ]
         .filter((part) => part !== "")
@@ -595,10 +599,12 @@ function eventDetail(event: TimelineEvent, ctx: TimelineRenderContext): string {
         payload.status_from !== payload.status_to
           ? ` (${payload.status_from} → ${payload.status_to})`
           : "";
+      // Sorted here because events written before T-996 carry the order the
+      // move happened to read them in.
       const dropped = Array.isArray(payload.dropped_labels)
-        ? payload.dropped_labels.filter(
-            (l): l is string => typeof l === "string",
-          )
+        ? payload.dropped_labels
+            .filter((l): l is string => typeof l === "string")
+            .sort(compareLabelNames)
         : [];
       const lost =
         dropped.length > 0 ? `; dropped labels: ${dropped.join(", ")}` : "";
