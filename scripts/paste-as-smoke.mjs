@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * Manual real-browser checks for pasting as Markdown, plain text and quotes
- * (T-577). Independent of `pnpm test`/CI: which clipboard types a real
+ * (T-577), and as escaped text that a sent comment shows as it was (T-1003).
+ * Independent of `pnpm test`/CI: which clipboard types a real
  * Ctrl+V, Ctrl+Shift+V and Ctrl+Alt+V hand the page, and whether a key
  * reaches the editor before the browser's own paste, are things happy-dom
  * has no opinion about.
@@ -32,7 +33,7 @@ import { createBrowserStack } from "./lib/browser-stack.mjs";
 
 const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 
-const HELP = `paste-as-smoke — real-browser checks for T-577
+const HELP = `paste-as-smoke — real-browser checks for T-577 and T-1003
 
 Usage:
   node scripts/paste-as-smoke.mjs
@@ -53,6 +54,7 @@ const COVERAGE_FAILURES = new Set([
   "copy-did-not-happen",
   "toolbar-missing",
   "help-missing",
+  "comment-never-appeared",
 ]);
 
 const CTRL = 2;
@@ -82,6 +84,15 @@ const VSCODE = {
   }),
 };
 
+const CHAT = [
+  "[3 12 2026 18:09] alice: 我最近打算做个宏",
+  "[3 12 2026 18:09] bob in reply to alice:",
+  "> Photo",
+  "就是这个",
+].join("\n");
+const ONE_LINE = "*重要* 和 <b>粗</b>";
+const COMMAND = "先这样\n/close";
+
 function failure(name, detail, extra = {}) {
   return { name, detail, ...extra };
 }
@@ -108,13 +119,28 @@ async function seed(serverPort) {
     return text ? JSON.parse(text) : null;
   };
   await call("POST", "/auth/login");
+  const me = await call("GET", "/me");
   const slug = `t577-${randomUUID().slice(0, 8)}`;
-  await call("POST", "/projects", { slug, name: "Paste as" });
+  // `T-N` rather than the default `#N`, so the escaped paste carries the
+  // spelling its reference check is written for.
+  const project = await call("POST", "/projects", {
+    slug,
+    name: "Paste as",
+    ref_prefix: "T",
+  });
   const issue = await call("POST", `/projects/${slug}/issues`, {
     title: "A card to comment on",
     body: "seed",
   });
-  return { cookie, slug, number: issue.number };
+  return {
+    cookie,
+    slug,
+    number: issue.number,
+    projectId: project.id,
+    login: me.login,
+    userId: me.id,
+    api: call,
+  };
 }
 
 /** Page-side helpers: the editor's document, and a copy answered with fixtures. */
@@ -247,8 +273,13 @@ async function clickButton(page, selector) {
 }
 
 const TOOLBAR = '[role="toolbar"][aria-label="Paste options"]';
+const FORMS = {
+  "Plain text": "plain",
+  Escaped: "escaped",
+  Markdown: "markdown",
+};
 const toolbarButton = (label) =>
-  `${TOOLBAR} button:not([hidden])[data-${label === "Quote" ? "quote" : `form="${label === "Markdown" ? "markdown" : "plain"}"`}]`;
+  `${TOOLBAR} button:not([hidden])[data-${label === "Quote" ? "quote" : `form="${FORMS[label]}"`}]`;
 
 /**
  * The checks every editor surface gets: criterion 1 (Markdown links, then
@@ -356,7 +387,22 @@ async function surfaceChecks(page, editor, where) {
         ),
       );
     } else {
+      // Escaped sits between Plain text and Markdown, and this text escapes
+      // to itself, so Quote is still one step past Markdown.
       await key(page, "ArrowRight", { code: "ArrowRight", keyCode: 39 });
+      const onQuote = await evaluate(page, () =>
+        document.activeElement?.closest('[role="toolbar"]')
+          ? document.activeElement.textContent
+          : null,
+      );
+      if (onQuote !== "Quote")
+        failures.push(
+          failure(
+            "5-keyboard-quote",
+            `→ focused ${JSON.stringify(onQuote)}`,
+            at,
+          ),
+        );
       await key(page, "Enter", { code: "Enter", keyCode: 13, text: "\r" });
       await settle(page);
       const got = await docOf(page, editor);
@@ -493,6 +539,204 @@ async function composerChecks(page) {
   return failures;
 }
 
+const COMPOSER =
+  '[data-slot="markdown-editor"]:has([aria-label="Write a comment"])';
+
+/** Lines as a reader sees them: a `br` or a paragraph ends one, blanks drop. */
+function linesOf(text) {
+  return text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line !== "");
+}
+
+/** Send the composer with Mod-Enter; the id of the comment it posted, or null. */
+async function send(page) {
+  const seen = await evaluate(page, () =>
+    [...document.querySelectorAll('[id^="comment-"]')].map((el) => el.id),
+  );
+  await evaluate(
+    page,
+    (selector) => {
+      window.__t577.view(selector)?.focus();
+    },
+    COMPOSER,
+  );
+  await key(page, "Enter", { modifiers: CTRL, code: "Enter", keyCode: 13 });
+  for (let i = 0; i < 100; i++) {
+    const id = await evaluate(
+      page,
+      (before) =>
+        [...document.querySelectorAll('[id^="comment-"]')].find(
+          (el) =>
+            /^comment-\d+$/.test(el.id) &&
+            !before.includes(el.id) &&
+            el.querySelector(".markdown-body"),
+        )?.id ?? null,
+      seen,
+    );
+    if (id !== null) return Number(id.slice("comment-".length));
+    await sleep(100);
+  }
+  return null;
+}
+
+/** What a posted comment draws: its lines, its quote, its tags and links. */
+async function commentShape(page, id) {
+  return evaluate(
+    page,
+    (anchor) => {
+      const body = document.querySelector(`#${anchor} .markdown-body`);
+      if (!body) return null;
+      const lines = (root) => {
+        const copy = root.cloneNode(true);
+        for (const br of copy.querySelectorAll("br")) br.replaceWith("\n");
+        for (const block of copy.querySelectorAll("p")) block.append("\n");
+        return copy.textContent
+          .split("\n")
+          .map((line) => line.trim())
+          .filter((line) => line !== "");
+      };
+      const quote = body.querySelector("blockquote");
+      return {
+        lines: lines(body),
+        quoteLines: quote ? lines(quote) : null,
+        quotes: body.querySelectorAll("blockquote").length,
+        nestedQuotes: body.querySelectorAll("blockquote blockquote").length,
+        tags: [
+          ...new Set(
+            [...body.querySelectorAll("*")].map((el) =>
+              el.tagName.toLowerCase(),
+            ),
+          ),
+        ],
+        hrefs: [...body.querySelectorAll("a")].map((a) =>
+          a.getAttribute("href"),
+        ),
+      };
+    },
+    `comment-${id}`,
+  );
+}
+
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * Pasting escaped, then sending (T-1003): what the page shows afterwards is
+ * the clipboard as it was, references and mentions still work, and a line
+ * that reads as a command is sent as text instead of being run.
+ */
+async function escapeChecks(page, fixture) {
+  const failures = [];
+  const at = { where: "escape" };
+  /** Paste `text`, pick Escaped (and Quote), send; the posted comment's id. */
+  const pasteEscapedAndSend = async (name, text, { quote = false } = {}) => {
+    if (!(await copyFixture(page, { "text/plain": text }))) {
+      failures.push(failure("copy-did-not-happen", name, at));
+      return null;
+    }
+    if (!(await prepare(page, COMPOSER, ""))) {
+      failures.push(failure("editor-missing", name, at));
+      return null;
+    }
+    await key(page, "v", { modifiers: CTRL });
+    await settle(page);
+    if (!(await clickButton(page, toolbarButton("Escaped")))) {
+      failures.push(failure("toolbar-missing", `${name}: no Escaped`, at));
+      return null;
+    }
+    if (quote && !(await clickButton(page, toolbarButton("Quote")))) {
+      failures.push(failure("toolbar-missing", `${name}: no Quote`, at));
+      return null;
+    }
+    const id = await send(page);
+    if (id === null) failures.push(failure("comment-never-appeared", name, at));
+    return id;
+  };
+
+  const chat = await pasteEscapedAndSend("escape-chat", CHAT);
+  if (chat !== null) {
+    const shape = await commentShape(page, chat);
+    if (
+      shape === null ||
+      shape.quotes !== 0 ||
+      !same(shape.lines, linesOf(CHAT))
+    )
+      failures.push(failure("escape-chat", JSON.stringify(shape), at));
+  }
+
+  const quoted = await pasteEscapedAndSend("escape-quote", CHAT, {
+    quote: true,
+  });
+  if (quoted !== null) {
+    const shape = await commentShape(page, quoted);
+    if (
+      shape === null ||
+      shape.quotes !== 1 ||
+      shape.nestedQuotes !== 0 ||
+      !same(shape.quoteLines, linesOf(CHAT))
+    )
+      failures.push(failure("escape-quote", JSON.stringify(shape), at));
+  }
+
+  const line = await pasteEscapedAndSend("escape-single-line", ONE_LINE);
+  if (line !== null) {
+    const shape = await commentShape(page, line);
+    if (
+      shape === null ||
+      !same(shape.lines, [ONE_LINE]) ||
+      shape.tags.includes("em") ||
+      shape.tags.includes("b")
+    )
+      failures.push(failure("escape-single-line", JSON.stringify(shape), at));
+  }
+
+  const issuePath = `/projects/${fixture.slug}/issues/${fixture.number}`;
+  const statusBefore = (await fixture.api("GET", issuePath)).status.id;
+  const command = await pasteEscapedAndSend("escape-command", COMMAND);
+  if (command !== null) {
+    const shape = await commentShape(page, command);
+    const statusAfter = (await fixture.api("GET", issuePath)).status.id;
+    if (
+      shape === null ||
+      !same(shape.lines, linesOf(COMMAND)) ||
+      statusAfter !== statusBefore
+    )
+      failures.push(
+        failure(
+          "escape-command",
+          JSON.stringify({ shape, statusBefore, statusAfter }),
+          at,
+        ),
+      );
+  }
+
+  const refs = `注意 \`T-${fixture.number}\` 和 \`@${fixture.login}\``;
+  const linked = await pasteEscapedAndSend("escape-refs", refs);
+  if (linked !== null) {
+    const shape = await commentShape(page, linked);
+    const stored = (await fixture.api("GET", `${issuePath}/comments/${linked}`))
+      .body;
+    const card = `](/projects/${fixture.projectId}/issues/${fixture.number})`;
+    const user = `](/users/${fixture.userId})`;
+    if (
+      shape === null ||
+      !shape.hrefs.some((href) =>
+        href?.includes(`/issues/${fixture.number}`),
+      ) ||
+      !shape.hrefs.some((href) => href?.includes("/users/")) ||
+      !stored.includes(card) ||
+      !stored.includes(user) ||
+      // An odd run of backslashes before a `[` escapes the link it opens.
+      /(^|[^\\])(\\\\)*\\\[/.test(stored)
+    )
+      failures.push(
+        failure("escape-refs", JSON.stringify({ shape, stored }), at),
+      );
+  }
+  return failures;
+}
+
 async function main() {
   const args = process.argv.slice(2);
   if (args.includes("--help")) {
@@ -568,6 +812,13 @@ async function main() {
       failures.push(...(await composerChecks(composer)));
     } finally {
       await composer.close();
+    }
+
+    const escaping = await open(issuePath, '[aria-label="Write a comment"]');
+    try {
+      failures.push(...(await escapeChecks(escaping, fixture)));
+    } finally {
+      await escaping.close();
     }
 
     const newIssue = await open(
