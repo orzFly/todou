@@ -8,19 +8,22 @@ import type {
   Status,
 } from "@todou/shared";
 import type { ComponentProps } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { prefsQuery } from "../src/api/prefs.ts";
 import { referenceConfigQuery } from "../src/api/references.ts";
 import {
   IssueRow,
+  IssueRowLabels,
   IssueRowStatus,
 } from "../src/components/issue/issue-row.tsx";
 import { ISSUE_REF_WIDTH } from "../src/components/shared/issue-ref.tsx";
+import { FakeResizeObserver } from "./fake-resize-observer.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
 const SLUG = "p";
 const TITLE = "issue 1";
 const REF = "T-1";
+const TRAILING = "the far group";
 
 const status: Status = {
   id: 1,
@@ -105,7 +108,7 @@ async function renderRow(placement: RefPlacement, props: RowProps = {}) {
       <IssueRow
         slug={SLUG}
         issue={issue}
-        byline={<span>the byline</span>}
+        trailing={<span>{TRAILING}</span>}
         {...props}
       />
     </ul>,
@@ -136,6 +139,10 @@ const clusterOf = (titleBand: HTMLElement) =>
 
 /** The byline's own children, the ref first when it trails the title. */
 const bylineParts = (byline: HTMLElement) => [...byline.children];
+
+/** The box the blocks and labels go up in (T-990): the byline's one div. */
+const boxOf = (byline: HTMLElement) =>
+  byline.querySelector<HTMLElement>(":scope > div");
 
 /** Anything in the row painted a colour inline: a status's dot. */
 const painted = (root: HTMLElement) =>
@@ -180,15 +187,13 @@ describe("IssueRow's two bands (T-935)", () => {
     const { byline, ref, view } = await renderRow("after", {
       issue: { ...issue, blocked_by: [holding], blocks: [holding] },
     });
-    const [refPart, blocked, blocks, caller] = bylineParts(byline);
+    const [refPart, box, caller] = bylineParts(byline);
     expect(refPart).toBe(ref);
-    expect(blocked).toBe(
+    expect([...(box?.children ?? [])]).toEqual([
       view.getByRole("img", { name: "waiting for 1 other issue(s)" }),
-    );
-    expect(blocks).toBe(
       view.getByRole("img", { name: "blocking 1 other issue(s)" }),
-    );
-    expect(caller?.textContent).toBe("the byline");
+    ]);
+    expect(caller?.textContent).toBe(TRAILING);
   });
 
   it("puts the status right behind the ref, ahead of the blocks (T-981)", async () => {
@@ -196,18 +201,16 @@ describe("IssueRow's two bands (T-935)", () => {
       issue: { ...issue, blocked_by: [holding], blocks: [holding] },
       status: <IssueRowStatus status={status} />,
     });
-    const [refPart, statusPart, blocked, blocks, caller] = bylineParts(byline);
+    const [refPart, statusPart, box, caller] = bylineParts(byline);
     expect(refPart).toBe(ref);
     expect(statusPart?.textContent).toBe(status.name);
     expect(painted(statusPart as HTMLElement)).toHaveLength(1);
-    expect(blocked).toBe(
+    expect([...(box?.children ?? [])]).toEqual([
       view.getByRole("img", { name: "waiting for 1 other issue(s)" }),
-    );
-    expect(blocks).toBe(
       view.getByRole("img", { name: "blocking 1 other issue(s)" }),
-    );
-    expect(caller?.textContent).toBe("the byline");
-    expect(bylineParts(byline)).toHaveLength(5);
+    ]);
+    expect(caller?.textContent).toBe(TRAILING);
+    expect(bylineParts(byline)).toHaveLength(4);
   });
 
   it("opens the byline with the status where the ref leads the title (T-981)", async () => {
@@ -215,12 +218,12 @@ describe("IssueRow's two bands (T-935)", () => {
       issue: { ...issue, blocked_by: [holding] },
       status: <IssueRowStatus status={status} />,
     });
-    const [statusPart, blocked, caller] = bylineParts(byline);
+    const [statusPart, box, caller] = bylineParts(byline);
     expect(statusPart?.textContent).toBe(status.name);
-    expect(blocked).toBe(
+    expect(box?.firstElementChild).toBe(
       view.getByRole("img", { name: "waiting for 1 other issue(s)" }),
     );
-    expect(caller?.textContent).toBe("the byline");
+    expect(caller?.textContent).toBe(TRAILING);
     expect(bylineParts(byline)).toHaveLength(3);
   });
 
@@ -275,6 +278,125 @@ describe("IssueRow's two bands (T-935)", () => {
   });
 });
 
+/**
+ * Whether the box goes up is measured in a real browser on T-990; this pins
+ * what the measure is handed and what the box does once it is told.
+ */
+describe("IssueRow's box of blocks and labels (T-990)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const blocked = { ...issue, blocked_by: [holding], blocks: [holding] };
+  const labels = <span>the labels</span>;
+
+  it("follows the ref and status, ahead of the far group, holding blocked, blocking, labels", async () => {
+    const { byline, ref, view } = await renderRow("after", {
+      issue: blocked,
+      status: <IssueRowStatus status={status} />,
+      labels,
+    });
+    const [refPart, statusPart, box, caller] = bylineParts(byline);
+    expect(refPart).toBe(ref);
+    expect(statusPart?.textContent).toBe(status.name);
+    expect(box).toBe(boxOf(byline));
+    expect(box?.tagName).toBe("DIV");
+    expect(box?.classList).toContain("contents");
+    expect([...(box?.children ?? [])]).toEqual([
+      view.getByRole("img", { name: "waiting for 1 other issue(s)" }),
+      view.getByRole("img", { name: "blocking 1 other issue(s)" }),
+      view.getByText("the labels"),
+    ]);
+    expect(caller?.textContent).toBe(TRAILING);
+    expect(bylineParts(byline)).toHaveLength(4);
+  });
+
+  it("keeps the status the byline's first child where the ref leads the title", async () => {
+    const { byline } = await renderRow("before", {
+      issue: blocked,
+      status: (
+        <IssueRowStatus
+          status={status}
+          statuses={[status]}
+          onStatus={() => {}}
+        />
+      ),
+      labels,
+    });
+    const [statusPart, box, caller] = bylineParts(byline);
+    expect(statusPart?.textContent).toBe(status.name);
+    expect(statusPart?.className).toContain("first:");
+    expect(box).toBe(boxOf(byline));
+    expect(caller?.textContent).toBe(TRAILING);
+  });
+
+  it("holds the block badges alone where the list has no labels", async () => {
+    const { byline, view } = await renderRow("after", {
+      issue: { ...issue, blocked_by: [holding] },
+      status: <IssueRowStatus status={status} />,
+    });
+    expect([...(boxOf(byline)?.children ?? [])]).toEqual([
+      view.getByRole("img", { name: "waiting for 1 other issue(s)" }),
+    ]);
+  });
+
+  it("is not drawn where the row has neither blocks nor labels", async () => {
+    const { byline, ref } = await renderRow("after", {
+      issue: blocked,
+      blocked: false,
+      status: <IssueRowStatus status={status} />,
+    });
+    expect(boxOf(byline)).toBeNull();
+    const [refPart, statusPart, caller] = bylineParts(byline);
+    expect(refPart).toBe(ref);
+    expect(statusPart?.textContent).toBe(status.name);
+    expect(caller?.textContent).toBe(TRAILING);
+    expect(bylineParts(byline)).toHaveLength(3);
+  });
+
+  it("goes first, takes the whole line and wraps inside it once it is up", async () => {
+    // `min-w-0`: a label wider than the line is cut short inside the box
+    // rather than widening the box past the row's edge.
+    const { byline } = await renderRow("after", { issue: blocked, labels });
+    const box = boxOf(byline) as HTMLElement;
+    expect(
+      [...box.classList].filter((name) => name.startsWith("data-above:")),
+    ).toEqual(
+      [
+        "order-first",
+        "flex",
+        "min-w-0",
+        "basis-full",
+        "flex-wrap",
+        "items-center",
+        "gap-x-2",
+        "gap-y-1",
+      ].map((name) => `data-above:${name}`),
+    );
+  });
+
+  it("marks the label editor's icon, which never goes up alone", async () => {
+    const { byline, view } = await renderRow("after", {
+      labels: (
+        <IssueRowLabels issue={issue} allLabels={[]} onToggleLabel={() => {}} />
+      ),
+    });
+    const icon = view.getByRole("button", { name: "Edit labels" });
+    expect(icon.hasAttribute("data-label-picker")).toBe(true);
+    expect(icon.parentElement).toBe(boxOf(byline));
+  });
+
+  it("hands a row with a box to the measure, and a row without none", async () => {
+    FakeResizeObserver.instances = [];
+    vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+    const observed = () =>
+      FakeResizeObserver.instances.flatMap((each) => each.observed);
+    const plain = await renderRow("after", { blocked: false });
+    expect(observed()).toEqual([]);
+    const boxed = await renderRow("after", { issue: blocked, labels });
+    expect(observed()).toContain(boxed.byline);
+    expect(observed()).not.toContain(plain.byline);
+  });
+});
+
 describe("IssueRow ref placement (T-153, T-157, T-935)", () => {
   it("opens the byline with the ref when the list is set to after", async () => {
     const { byline, ref, link } = await renderRow("after");
@@ -304,11 +426,13 @@ describe("IssueRow ref placement (T-153, T-157, T-935)", () => {
     const blocked = await renderRow("before", {
       issue: { ...issue, blocked_by: [holding] },
     });
-    expect(blocked.byline.firstElementChild).toBe(
+    expect(blocked.byline.firstElementChild).toBe(boxOf(blocked.byline));
+    expect(boxOf(blocked.byline)?.firstElementChild).toBe(
       blocked.view.getByRole("img", { name: "waiting for 1 other issue(s)" }),
     );
     const plain = await renderRow("before");
-    expect(plain.byline.firstElementChild?.textContent).toBe("the byline");
+    expect(plain.byline.textContent).toBe(TRAILING);
+    expect(plain.byline.lastElementChild?.textContent).toBe(TRAILING);
   });
 
   it("sets the ref in IssueRef's monospace face in both orders (T-797)", async () => {

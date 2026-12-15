@@ -290,7 +290,7 @@ export function UserIssuesSection({
                     className="text-muted-foreground"
                   />
                 }
-                byline={
+                trailing={
                   <IssueRowProjectTrailing
                     project={{
                       slug: item.project.slug,

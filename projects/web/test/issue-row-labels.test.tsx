@@ -1,6 +1,10 @@
 import type { IssueListItem, Label, Status } from "@todou/shared";
 import { describe, expect, it } from "vitest";
-import { IssueRow, IssueRowMeta } from "../src/components/issue/issue-row.tsx";
+import {
+  IssueRow,
+  IssueRowAssignees,
+  IssueRowLabels,
+} from "../src/components/issue/issue-row.tsx";
 import { renderWithProviders } from "./render.tsx";
 
 const status: Status = {
@@ -59,8 +63,8 @@ const renderRow = (labelCount: number) =>
       <IssueRow
         slug="p"
         issue={issue(labelCount)}
-        byline={
-          <IssueRowMeta
+        labels={
+          <IssueRowLabels
             issue={issue(labelCount)}
             allLabels={labels}
             onToggleLabel={() => {}}
@@ -139,13 +143,14 @@ describe("IssueRow assignees reach their own pages (T-391)", () => {
         <IssueRow
           slug="p"
           issue={item}
-          byline={
-            <IssueRowMeta
+          labels={
+            <IssueRowLabels
               issue={item}
               allLabels={labels}
               onToggleLabel={() => {}}
             />
           }
+          trailing={<IssueRowAssignees issue={item} />}
         />
       </ul>,
     );

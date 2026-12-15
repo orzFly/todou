@@ -481,8 +481,9 @@ describe("the trash page (T-797)", () => {
     );
     const row = (await view.findByText("five")).closest("li") as HTMLElement;
     const byline = row.lastElementChild as HTMLElement;
-    // The ref opens it, then the far-edge group. No status here, so no dot
-    // either: a status's colour is never drawn without its name (T-952).
+    // The ref opens it, and the far-edge group closes it, past the box the
+    // block badges go up in (T-990). No status here, so no dot either: a
+    // status's colour is never drawn without its name (T-952).
     expect(byline.firstElementChild?.className).toContain("font-mono");
     expect(
       [...row.querySelectorAll<HTMLElement>("[style]")].filter(

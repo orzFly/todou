@@ -12,7 +12,8 @@ import { type ReactNode, useEffect, useMemo, useRef } from "react";
 import { AssigneePicker } from "@/components/issue/assignee-picker.tsx";
 import {
   IssueRow,
-  IssueRowMeta,
+  IssueRowAssignees,
+  IssueRowLabels,
   IssueRowStatus,
 } from "@/components/issue/issue-row.tsx";
 import { AddAgentPicker } from "@/components/shared/add-agent-picker.tsx";
@@ -279,13 +280,14 @@ export function UntouchedBaselineSamples({
                   onStatus={() => undefined}
                 />
               }
-              byline={
-                <IssueRowMeta
+              labels={
+                <IssueRowLabels
                   issue={issueItem}
                   allLabels={labels}
                   onToggleLabel={() => undefined}
                 />
               }
+              trailing={<IssueRowAssignees issue={issueItem} />}
             />
           </UntouchedCase>
           <UntouchedCase caseKey="board-card-assignees">

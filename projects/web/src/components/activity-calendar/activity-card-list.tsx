@@ -172,7 +172,7 @@ export function ActivityCardList({
                         className="text-muted-foreground"
                       />
                     }
-                    byline={
+                    trailing={
                       <IssueRowProjectTrailing
                         project={{
                           slug: card.project.slug,

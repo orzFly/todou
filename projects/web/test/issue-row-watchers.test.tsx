@@ -7,7 +7,7 @@ import {
 } from "@todou/shared";
 import { describe, expect, it } from "vitest";
 import { prefsQuery } from "../src/api/prefs.ts";
-import { IssueRowMeta } from "../src/components/issue/issue-row.tsx";
+import { IssueRowAssignees } from "../src/components/issue/issue-row.tsx";
 import { BoardCardContent } from "../src/pages/board.tsx";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 import { BOT, CLAUDE, watcher } from "./watcher-fixtures.ts";
@@ -78,16 +78,11 @@ function arrangement(root: ParentNode): string[] {
 const renderRow = (assignees: UserRef[], watchers: Watcher[]) =>
   renderWithProviders(
     <div>
-      <IssueRowMeta
-        issue={issue(assignees)}
-        allLabels={[]}
-        onToggleLabel={() => {}}
-        watchers={watchers}
-      />
+      <IssueRowAssignees issue={issue(assignees)} watchers={watchers} />
     </div>,
   );
 
-describe("IssueRowMeta watchers (T-540)", () => {
+describe("IssueRowAssignees watchers (T-540)", () => {
   it("puts the live dot on a watching assignee and no eye", async () => {
     const view = renderRow([CLAUDE, HUMAN], [watcher(CLAUDE), watcher(CLAUDE)]);
     await view.findByLabelText("Claude Agent · watching");

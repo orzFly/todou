@@ -85,7 +85,8 @@ import {
 import {
   ISSUE_ROWS_CARD,
   IssueRow,
-  IssueRowMeta,
+  IssueRowAssignees,
+  IssueRowLabels,
   IssueRowStatus,
 } from "@/components/issue/issue-row.tsx";
 import {
@@ -647,7 +648,7 @@ export function TrashView({
                   }
                   // No read state to offer in here (T-797).
                   readMarker={false}
-                  byline={
+                  trailing={
                     <span className="ml-auto flex shrink-0 items-center gap-2">
                       {issue.deleted_at && (
                         <span className="text-xs whitespace-nowrap text-muted-foreground">
@@ -1523,14 +1524,19 @@ const ProjectIssueRow = memo(function ProjectIssueRow({
           onStatus={(status) => onStatus(issue, status)}
         />
       }
-      byline={
-        <IssueRowMeta
+      labels={
+        <IssueRowLabels
           issue={issue}
           allLabels={allLabels}
-          members={members}
-          watchers={watchers}
           onToggleLabel={(label) => onToggleLabel(issue, label)}
           onCreateLabel={onCreateLabel}
+        />
+      }
+      trailing={
+        <IssueRowAssignees
+          issue={issue}
+          members={members}
+          watchers={watchers}
           onToggleAssignee={
             onToggleAssignee && ((userId) => onToggleAssignee(issue, userId))
           }

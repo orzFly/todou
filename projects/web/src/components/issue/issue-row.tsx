@@ -10,9 +10,10 @@ import {
   type Watcher,
 } from "@todou/shared";
 import { EyeIcon, TagIcon, UserPlusIcon } from "lucide-react";
-import type { ComponentProps, ReactNode } from "react";
+import { type ComponentProps, type ReactNode, useRef } from "react";
 import { useRefPlacement } from "@/api/prefs.ts";
 import { useRefPrefix } from "@/api/references.ts";
+import { useAboveLine } from "@/components/issue/above-line.ts";
 import { AssigneePicker } from "@/components/issue/assignee-picker.tsx";
 import {
   BlockedBadge,
@@ -78,9 +79,11 @@ export type IssueRowIssue = Pick<IssueListItem, "id" | "number" | "title"> &
  *   cluster: what waits on the reader (a question, a spec review, a mention)
  *   and the unread marker. Nothing there when nothing waits. Only the first
  *   line gives way to it; the second runs to the row's edge (T-954).
- * - The byline: the ref, the status, the block badges, then `byline`, whose
- *   right-hand group the caller pushes to the far edge with `ml-auto` so it
- *   wraps as one onto a line of its own.
+ * - The byline: the ref, the status, the block badges, the labels, then
+ *   `trailing`, which the caller pushes to the far edge with `ml-auto` so it
+ *   wraps as one onto a line of its own. Where the line cannot hold them all,
+ *   the block badges and the labels go up as one onto the byline's first
+ *   line, and the status keeps the right-hand group's line (T-990).
  *
  * Where the list can select, the row's box hangs on the card's left border
  * (T-732, T-952), outside both bands.
@@ -97,7 +100,8 @@ export function IssueRow({
   mentionsYou = false,
   unblocked = false,
   status,
-  byline,
+  labels,
+  trailing,
   readMarker = true,
   badges = true,
   blocked = true,
@@ -128,8 +132,13 @@ export function IssueRow({
    * whole, its dot never parted from its name (T-952).
    */
   status?: ReactNode;
-  /** What follows the block badges on the second band. */
-  byline?: ReactNode;
+  /**
+   * The labels and their editor's icon, which go up with the block badges.
+   * The icon is told apart by `data-label-picker`: alone it never moves.
+   */
+  labels?: ReactNode;
+  /** The byline's right-hand group, which the caller pushes right with `ml-auto`. */
+  trailing?: ReactNode;
   /** The unread marker. Off for a list with no read state. */
   readMarker?: boolean;
   /** Open questions, spec review and mention badges. */
@@ -164,6 +173,9 @@ export function IssueRow({
   const refLeads = useRefPlacement("list") === "before";
   const ref = formatRef(refPrefix, issue.number);
   const returnState = useReturnLinkState();
+  const bylineRef = useRef<HTMLDivElement>(null);
+  const aboveRef = useRef<HTMLDivElement>(null);
+  useAboveLine(bylineRef, aboveRef);
   return (
     <li
       // The anchor a returning reader is put back on (T-407). The database id
@@ -284,7 +296,10 @@ export function IssueRow({
           </CardLink>
         </div>
       </div>
-      <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 empty:hidden">
+      <div
+        ref={bylineRef}
+        className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 empty:hidden"
+      >
         {!refLeads && (
           <IssueRef
             slug={slug}
@@ -293,13 +308,27 @@ export function IssueRow({
           />
         )}
         {status}
-        {blocked && (
-          <>
-            <BlockedBadge slug={slug} blockedBy={issue.blocked_by ?? []} />
-            <BlocksBadge slug={slug} blocks={issue.blocks ?? []} />
-          </>
+        {(blocked || labels !== undefined) && (
+          // `contents` until `above-line.ts` finds the line too short, so a
+          // row that fits lays out as if the box were not there. After the
+          // status in the document, so a status that opens the byline is
+          // still its first child and keeps its pull-back. Up, `min-w-0`
+          // holds it to the line, so a label wider than the line is cut
+          // short as it is on the byline instead of running past the edge.
+          <div
+            ref={aboveRef}
+            className="contents data-above:order-first data-above:flex data-above:min-w-0 data-above:basis-full data-above:flex-wrap data-above:items-center data-above:gap-x-2 data-above:gap-y-1"
+          >
+            {blocked && (
+              <>
+                <BlockedBadge slug={slug} blockedBy={issue.blocked_by ?? []} />
+                <BlocksBadge slug={slug} blocks={issue.blocks ?? []} />
+              </>
+            )}
+            {labels}
+          </div>
         )}
-        {byline}
+        {trailing}
       </div>
     </li>
   );
@@ -428,34 +457,21 @@ const WIDEST_TIMES = ["2000-01-01T10:58:00Z", "2000-01-01T22:58:00Z"];
 const UTC = { timeZone: "UTC" };
 
 /**
- * The byline of the project list's rows and the inbox's (T-962): labels,
- * then at the far edge the assignees. Split from the row so pages that only
- * report pay for none of the mutation machinery.
+ * The labels of the project list's rows and the inbox's (T-962), and the
+ * icon that edits them, for `IssueRow`'s `labels`. Split from the row so
+ * pages that only report pay for none of the mutation machinery.
  */
-export function IssueRowMeta({
+export function IssueRowLabels({
   issue,
   allLabels,
-  members,
   onToggleLabel,
   onCreateLabel,
-  onToggleAssignee,
-  watchers,
-  trailing,
 }: {
-  issue: IssueListItem;
+  issue: Pick<IssueListItem, "labels">;
   allLabels: Label[];
-  /** What the assignee menu offers; only read with `onToggleAssignee`. */
-  members?: Member[];
-  /** Absent where the viewer may not assign; the avatars stay as display. */
-  onToggleAssignee?: (userId: number) => void;
   onToggleLabel: (label: Label) => void;
   onCreateLabel?: (name: string) => Promise<Label>;
-  /** This card's card-level watchers (T-540); the user page passes none. */
-  watchers?: readonly Watcher[];
-  /** After the avatars, at the row's far edge: the inbox's time (T-962). */
-  trailing?: ReactNode;
 }) {
-  const hasAvatars = issue.assignees.length > 0 || (watchers?.length ?? 0) > 0;
   return (
     <>
       <LabelChips labels={issue.labels} />
@@ -468,31 +484,58 @@ export function IssueRowMeta({
           <MetaEditButton
             label="Edit labels"
             icon={<TagIcon className="size-3.5" />}
+            data-label-picker=""
           />
         }
       />
-      {/* The icon leads the avatars (T-536), which close the row but for
-          `trailing`. `ml-auto` rather than a spacer keeps the group on the
-          right edge when it wraps to its own line, as on a board card. */}
-      <span className="ml-auto flex items-center gap-1">
-        {onToggleAssignee && (
-          <AssigneePicker
-            members={members ?? []}
-            selectedIds={issue.assignees.map((user) => user.id)}
-            onToggle={onToggleAssignee}
-            trigger={
-              <MetaEditButton
-                label="Edit assignees"
-                icon={<UserPlusIcon className="size-3.5" />}
-                className={cn(hasAvatars && "mr-1")}
-              />
-            }
-          />
-        )}
-        <AssigneesAndWatchers issue={issue} watchers={watchers} />
-        {trailing}
-      </span>
     </>
+  );
+}
+
+/**
+ * The far edge of the project list's rows and the inbox's, for `IssueRow`'s
+ * `trailing`: the icon that edits the assignees, then their avatars and the
+ * watchers' (T-536, T-540), then `after`.
+ */
+export function IssueRowAssignees({
+  issue,
+  members,
+  onToggleAssignee,
+  watchers,
+  after,
+}: {
+  issue: Pick<IssueListItem, "assignees">;
+  /** What the assignee menu offers; only read with `onToggleAssignee`. */
+  members?: Member[];
+  /** Absent where the viewer may not assign; the avatars stay as display. */
+  onToggleAssignee?: (userId: number) => void;
+  /** This card's card-level watchers (T-540); the user page passes none. */
+  watchers?: readonly Watcher[];
+  /** After the avatars, at the row's far edge: the inbox's time (T-962). */
+  after?: ReactNode;
+}) {
+  const hasAvatars = issue.assignees.length > 0 || (watchers?.length ?? 0) > 0;
+  return (
+    // `ml-auto` rather than a spacer keeps the group on the right edge when
+    // it wraps to its own line, as on a board card.
+    <span className="ml-auto flex items-center gap-1">
+      {onToggleAssignee && (
+        <AssigneePicker
+          members={members ?? []}
+          selectedIds={issue.assignees.map((user) => user.id)}
+          onToggle={onToggleAssignee}
+          trigger={
+            <MetaEditButton
+              label="Edit assignees"
+              icon={<UserPlusIcon className="size-3.5" />}
+              className={cn(hasAvatars && "mr-1")}
+            />
+          }
+        />
+      )}
+      <AssigneesAndWatchers issue={issue} watchers={watchers} />
+      {after}
+    </span>
   );
 }
 

@@ -29,7 +29,8 @@ import {
 import { api } from "../src/api/queries.ts";
 import {
   IssueRow,
-  IssueRowMeta,
+  IssueRowAssignees,
+  IssueRowLabels,
   IssueRowStatus,
 } from "../src/components/issue/issue-row.tsx";
 import { BoardCardContent, type CardEdit } from "../src/pages/board.tsx";
@@ -292,12 +293,17 @@ describe("list row assignee picker (T-533)", () => {
               onStatus={() => {}}
             />
           }
-          byline={
-            <IssueRowMeta
+          labels={
+            <IssueRowLabels
               issue={issue}
               allLabels={LABELS}
-              members={MEMBERS}
               onToggleLabel={() => {}}
+            />
+          }
+          trailing={
+            <IssueRowAssignees
+              issue={issue}
+              members={MEMBERS}
               onToggleAssignee={onToggleAssignee}
             />
           }
@@ -384,12 +390,17 @@ describe("the assignee icon leads the avatars (T-536)", () => {
               onStatus={() => {}}
             />
           }
-          byline={
-            <IssueRowMeta
+          labels={
+            <IssueRowLabels
               issue={assigned}
               allLabels={LABELS}
-              members={MEMBERS}
               onToggleLabel={() => {}}
+            />
+          }
+          trailing={
+            <IssueRowAssignees
+              issue={assigned}
+              members={MEMBERS}
               onToggleAssignee={() => {}}
             />
           }

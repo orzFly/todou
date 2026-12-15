@@ -52,7 +52,8 @@ import { CardWarmUp } from "@/components/card-warm-up.tsx";
 import {
   ISSUE_ROWS_CARD,
   IssueRow,
-  IssueRowMeta,
+  IssueRowAssignees,
+  IssueRowLabels,
   IssueRowStatus,
 } from "@/components/issue/issue-row.tsx";
 import { useCreateLabel } from "@/components/issue/label-picker.tsx";
@@ -655,18 +656,23 @@ const InboxRow = memo(function InboxRow({
           onStatus={onStatus && ((status) => onStatus(item.number, status))}
         />
       }
-      byline={
-        <IssueRowMeta
+      labels={
+        <IssueRowLabels
           issue={item}
           allLabels={allLabels}
-          members={members}
-          watchers={watchers}
           onToggleLabel={(label) => onToggleLabel(item, label)}
           onCreateLabel={onCreateLabel}
+        />
+      }
+      trailing={
+        <IssueRowAssignees
+          issue={item}
+          members={members}
+          watchers={watchers}
           onToggleAssignee={
             onToggleAssignee && ((userId) => onToggleAssignee(item, userId))
           }
-          trailing={
+          after={
             <Timestamp
               value={item.last_activity_at}
               className="text-xs text-muted-foreground"
