@@ -1,6 +1,13 @@
 import { FieldError } from "@orz/ui/components/field";
 import { useEffect, useRef, useState } from "react";
 
+/**
+ * `reason` is the whole sentence the author is shown. It opens with the
+ * command, the only place the command is named, as `@orz/query` words its own
+ * reasons: `/label: nothing named "nope"` (T-1013). `line` only tells entries
+ * apart and is never shown: the reason already names the value at fault, so
+ * the line ahead of it said both twice.
+ */
 export type BrokenCommand = { line: string; reason: string };
 
 /**
@@ -14,7 +21,7 @@ export function CommandErrors({ broken }: { broken: BrokenCommand[] }) {
     <>
       {broken.map((entry) => (
         <FieldError key={entry.line} role="alert">
-          <span className="font-mono">{entry.line}</span> — {entry.reason}
+          {entry.reason}
         </FieldError>
       ))}
     </>

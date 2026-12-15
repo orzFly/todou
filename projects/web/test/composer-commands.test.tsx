@@ -319,6 +319,13 @@ const submitButton = (view: { container: HTMLElement }) => {
 const labelOf = (view: { container: HTMLElement }) =>
   submitButton(view).textContent?.trim();
 
+/** Every line of the error block above the editor, whole (T-1013). */
+const alerts = (view: { container: HTMLElement }) =>
+  Array.from(
+    view.container.querySelectorAll('[role="alert"]'),
+    (alert) => alert.textContent,
+  );
+
 /**
  * The line above the submit button saying what the commands do (T-880),
  * reached the way a screen reader reaches it: through the button's
@@ -481,18 +488,16 @@ describe("Composer with slash commands", () => {
     const view = mount();
     cmSetValue(view.container, "/me is reviewing.\nalso this");
     await waitFor(() => expect(submitButton(view).disabled).toBe(true));
-    expect(view.container.textContent).toContain(
+    expect(alerts(view)).toEqual([
       "/me is the whole message — post the rest as a comment",
-    );
+    ]);
   });
 
   it("blocks the submit and says why when an argument names nothing", async () => {
     const view = mount();
     cmSetValue(view.container, "/label nope");
     await waitFor(() => expect(submitButton(view).disabled).toBe(true));
-    expect(view.container.textContent).toContain(
-      '/label: nothing named "nope"',
-    );
+    expect(alerts(view)).toEqual(['/label: nothing named "nope"']);
     expect(submitButton(view).textContent).toContain("Fix the command");
     submitButton(view).click();
     expect(view.onSendWithCommands).not.toHaveBeenCalled();
@@ -720,7 +725,9 @@ describe("Composer hiding every comment", () => {
     expect(
       view.container.querySelector('[role="alert"]')?.getAttribute("data-slot"),
     ).toBe("field-error");
-    expect(view.container.textContent).toContain("nothing to hide");
+    expect(alerts(view)).toEqual([
+      "/hide-all: nothing to hide — every comment here is already hidden or held back",
+    ]);
     expect(submitButton(view).disabled).toBe(true);
     submitButton(view).click();
     expect(view.onSendWithCommands).not.toHaveBeenCalled();

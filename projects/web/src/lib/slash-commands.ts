@@ -331,7 +331,10 @@ export function buildCommandRegistry({
         actionTextProblem(only(args)) === null
           ? { type: "action", text: only(args) }
           : null,
-      invalidReason: (args) => actionTextProblem(only(args)) ?? "",
+      invalidReason: (args) => {
+        const problem = actionTextProblem(only(args));
+        return problem === null ? "" : `/me: ${problem}`;
+      },
     });
     commands.push(specReviewCommand("approve", spec));
     commands.push(specReviewCommand("request-changes", spec));
@@ -475,7 +478,7 @@ export function parseDraft(text: string, set: CommandSet): ParsedDraft {
     }
     if (recognized.compiled.type === "action") {
       if (action !== null) {
-        invalid.push({ line: line.trim(), reason: "one /me per message" });
+        invalid.push({ line: line.trim(), reason: "/me: one per message" });
       } else {
         action = recognized.compiled.text;
       }
@@ -486,7 +489,7 @@ export function parseDraft(text: string, set: CommandSet): ParsedDraft {
       if (reviewed) {
         invalid.push({
           line: line.trim(),
-          reason: "one spec review per message",
+          reason: `/${recognized.command.name}: one spec review per message`,
         });
         continue;
       }
@@ -750,6 +753,28 @@ export function hideSelectionFor(
     .filter((item) => item.type === "comment")
     .map((item) => item.id);
   return selectHidable(items, { by: "ids", ids }, opts);
+}
+
+/**
+ * Why a `/hide-all` or `/unhide-all` line does nothing: every comment it
+ * would touch already has its way. Said in the error block when typed and in
+ * the failure toast when a macro carries it, so the two cannot drift apart.
+ */
+export function nothingToHide(hidden: boolean): {
+  line: string;
+  reason: string;
+} {
+  return hidden
+    ? {
+        line: "/hide-all",
+        reason:
+          "/hide-all: nothing to hide — every comment here is already hidden or held back",
+      }
+    : {
+        line: "/unhide-all",
+        reason:
+          "/unhide-all: nothing to unhide — no comment on this card is hidden",
+      };
 }
 
 export type HidePreview = {

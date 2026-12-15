@@ -110,6 +110,7 @@ import {
   type HideAllDraft,
   hidePreview,
   hideSelectionFor,
+  nothingToHide,
   parseDraft,
   type SpecCommandState,
   unknownCommandLines,
@@ -786,15 +787,7 @@ export function Composer({
     // fine, and disabling the submit for "nothing to hide" would be a
     // verdict on a card nobody has read yet.
     ...(preview !== null && preview.selection.pick.length === 0
-      ? [
-          {
-            line: hideDraft?.hidden === false ? "/unhide-all" : "/hide-all",
-            reason:
-              hideDraft?.hidden === false
-                ? "nothing to unhide — no comment on this card is hidden"
-                : "nothing to hide — every comment here is already hidden or held back",
-          },
-        ]
+      ? [nothingToHide(hideDraft?.hidden !== false)]
       : []),
   ];
   const empty =
@@ -895,7 +888,7 @@ export function Composer({
         : (`Couldn't run "${macro.name}"` as const);
     // Said in the toast, for a macro: nothing on screen marks its lines.
     const refuse = (problem: BrokenCommand) =>
-      toastFailure(failure, `${problem.line} — ${problem.reason}`);
+      toastFailure(failure, problem.reason);
     // The card this draft belongs to, read before the first `await`: the page
     // keys this component by card number, so its props name the card the draft
     // was written on for as long as it is mounted — but an upload outlives it,
@@ -976,12 +969,7 @@ export function Composer({
           // Typed, the preview has said so already; a macro shows none.
           const hide = firstHideAll(current.commands);
           if (macro !== null && hide !== undefined) {
-            refuse({
-              line: hide.hidden ? "/hide-all" : "/unhide-all",
-              reason: hide.hidden
-                ? "nothing to hide — every comment here is already hidden or held back"
-                : "nothing to unhide — no comment on this card is hidden",
-            });
+            refuse(nothingToHide(hide.hidden));
           }
           return;
         }

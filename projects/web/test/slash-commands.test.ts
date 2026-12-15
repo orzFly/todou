@@ -767,7 +767,7 @@ describe("/me (T-575)", () => {
     const parsed = parse("/me waves\n/me bows");
     expect(parsed.action).toBe("waves");
     expect(parsed.invalid).toEqual([
-      { line: "/me bows", reason: "one /me per message" },
+      { line: "/me bows", reason: "/me: one per message" },
     ]);
   });
 
@@ -775,7 +775,7 @@ describe("/me (T-575)", () => {
     const parsed = parse(`/me ${"x".repeat(501)}`);
     expect(parsed.action).toBeNull();
     expect(parsed.invalid[0]?.reason).toBe(
-      "an action is at most 500 characters (this one is 501)",
+      "/me: an action is at most 500 characters (this one is 501)",
     );
   });
 
@@ -899,23 +899,24 @@ describe("newIssueSubmitLabel (T-880)", () => {
   });
 });
 
+const SPEC: SpecCommandState = {
+  version: 3,
+  withdrawn: false,
+  pushedByMe: false,
+  approvedThisRound: false,
+  staged: 0,
+};
+const onSpec = (over: Partial<SpecCommandState> | null = {}) =>
+  buildCommandRegistry({
+    statuses: STATUSES,
+    labels: LABELS,
+    members: MEMBERS,
+    me: ME,
+    surface: "comment",
+    spec: over === null ? null : { ...SPEC, ...over },
+  });
+
 describe("/approve and /request-changes (T-1002)", () => {
-  const SPEC: SpecCommandState = {
-    version: 3,
-    withdrawn: false,
-    pushedByMe: false,
-    approvedThisRound: false,
-    staged: 0,
-  };
-  const onSpec = (over: Partial<SpecCommandState> | null = {}) =>
-    buildCommandRegistry({
-      statuses: STATUSES,
-      labels: LABELS,
-      members: MEMBERS,
-      me: ME,
-      surface: "comment",
-      spec: over === null ? null : { ...SPEC, ...over },
-    });
   const panel = (commands: CommandSet) => {
     const result = commandCompletion(() => commands)(
       new CompletionContext(EditorState.create({ doc: "/" }), 1, false),
@@ -1006,7 +1007,7 @@ describe("/approve and /request-changes (T-1002)", () => {
     expect(parsed.invalid).toEqual([
       {
         line: "/request-changes no",
-        reason: "one spec review per message",
+        reason: "/request-changes: one spec review per message",
       },
     ]);
   });
@@ -1060,5 +1061,49 @@ describe("unknownCommandLines (T-1002)", () => {
     expect(unknownCommandLines("~~~\n/next\n~~~\n/next", set)).toEqual([
       { line: "/next", reason: "/next: no such command here" },
     ]);
+  });
+});
+
+describe("what a broken line says (T-1013)", () => {
+  it("opens with the command, and names it only there", () => {
+    const parsed: [string, CommandSet?][] = [
+      ["/label \"Won't"],
+      ["/status Dnoe"],
+      ["/hide-all quietly"],
+      ["/label bgu"],
+      ["/assign @alcie"],
+      ["/me waves\n/me bows"],
+      ["/me is reviewing.\nand more"],
+      [`/me ${"x".repeat(501)}`],
+      ["/approve", onSpec(null)],
+      ["/request-changes", onSpec(null)],
+      ["/approve", onSpec({ pushedByMe: true })],
+      ["/approve", onSpec({ withdrawn: true })],
+      ["/approve", onSpec({ approvedThisRound: true })],
+      ["/approve", onSpec({ staged: 1 })],
+      ["/request-changes x", onSpec({ staged: 2 })],
+      ["/approve\n/request-changes no", onSpec()],
+    ];
+    const broken = [
+      ...parsed.map(([draft, commands]) => {
+        const { invalid } = parse(draft, commands);
+        // Exactly one refusal each: a case that stopped being refused would
+        // otherwise pass below with nothing left to check.
+        expect(invalid, draft).toHaveLength(1);
+        return invalid[0];
+      }),
+      ...unknownCommandLines("/next\n/close please", set),
+    ];
+    expect(broken).toHaveLength(parsed.length + 2);
+
+    const misread = broken.filter((entry) => {
+      const name = /^\/[a-z0-9-]+/.exec(entry?.line ?? "")?.[0];
+      if (entry === undefined || name === undefined) return true;
+      const named = entry.reason.match(new RegExp(`${name}(?![a-z0-9-])`, "g"));
+      return (
+        !new RegExp(`^${name}[: ]`).test(entry.reason) || named?.length !== 1
+      );
+    });
+    expect(misread).toEqual([]);
   });
 });

@@ -21,6 +21,7 @@ import type {
   Member,
   SpecInfo,
   Status,
+  TimelineItem,
 } from "@todou/shared";
 import { TodouError } from "@todou/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -125,6 +126,20 @@ const APPROVE_NEXT = macro(
   "好了好了我知道了\n/approve\n/next",
 );
 const LOOKS_GOOD = macro(2, "Looks good", "Looks good");
+const HIDE_ALL = macro(3, "Hide them all", "/hide-all");
+
+const hiddenComment = (id: number): TimelineItem => ({
+  type: "comment",
+  id,
+  author: ME,
+  body: `body ${id}`,
+  component: null,
+  created_at: "2026-09-08T12:00:00.000Z",
+  edited_at: null,
+  resolved_at: null,
+  hidden_at: "2026-09-08T13:00:00.000Z",
+  agent_context: null,
+});
 
 const spec = (over: Partial<SpecInfo> = {}): SpecInfo =>
   ({
@@ -330,7 +345,7 @@ describe("a macro sent from the submit's ▾", () => {
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(
         'Couldn\'t run "Approve and move to Next"',
-        { description: "/next — /next: no such command here" },
+        { description: "/next: no such command here" },
       ),
     );
     expect(view.onSendWithCommands).not.toHaveBeenCalled();
@@ -352,10 +367,51 @@ describe("a macro sent from the submit's ▾", () => {
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(
         'Couldn\'t run "Approve and move to Next"',
-        { description: "/approve — /approve: v3 was pushed by you" },
+        { description: "/approve: v3 was pushed by you" },
       ),
     );
     expect(view.onSendWithCommands).not.toHaveBeenCalled();
+  });
+
+  it("names the command once when the card has no spec (T-1013)", async () => {
+    const view = mount();
+    view.client.setQueryData(issueQuery("todou", 7).queryKey, {
+      number: 7,
+      spec_version: null,
+      spec_review_status: null,
+    } as never);
+    const menu = await typeAndOpen(view, "先看了一遍。");
+    await pick(menu, "Approve and move to Next");
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        'Couldn\'t run "Approve and move to Next"',
+        { description: "/approve: this card has no spec" },
+      ),
+    );
+    expect(view.onSendWithCommands).not.toHaveBeenCalled();
+    expect(view.onSend).not.toHaveBeenCalled();
+    expect(cmGetValue(view.container)).toBe("先看了一遍。");
+  });
+
+  it("says there is nothing to hide when every comment already is (T-1013)", async () => {
+    const view = mount({ macros: [HIDE_ALL] });
+    view.client.setQueryData(allCommentsQuery("todou", 7).queryKey, [
+      hiddenComment(101),
+      hiddenComment(102),
+    ]);
+    const menu = await typeAndOpen(view, "");
+    await pick(menu, "Hide them all");
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        'Couldn\'t run "Hide them all"',
+        {
+          description:
+            "/hide-all: nothing to hide — every comment here is already hidden or held back",
+        },
+      ),
+    );
+    expect(view.onSendWithCommands).not.toHaveBeenCalled();
+    expect(view.onSend).not.toHaveBeenCalled();
   });
 
   it("keeps the draft and reads the card again when the server says it moved on", async () => {
