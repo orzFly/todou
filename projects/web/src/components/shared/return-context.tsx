@@ -336,9 +336,9 @@ const COLLECTION_ROUTES: ReadonlySet<string> = new Set([
 /**
  * Which collection entry the entry a link makes was opened from (T-936). A
  * card opened from a collection inherits its own: a row picked while a card
- * stands beside the collection replaces the card's entry, and a reference
- * followed inside the card adds one after it, and either way the collection
- * entry is where it was. A collection's link names the collection's entry.
+ * stands beside the collection and a reference followed inside the card both
+ * add an entry after the card's (T-995), and either way the collection entry
+ * is where it was. A collection's link names the collection's entry.
  */
 function openedFromOf(
   deepest: { routeId: string } | undefined,

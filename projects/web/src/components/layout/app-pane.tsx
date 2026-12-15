@@ -137,10 +137,7 @@ function CollectionColumn({
   const beside = layout.card === "beside";
   usePinnedRow(scroller, beside);
   useReportUncovered(layout.card === "alone");
-  const pane = useMemo<PaneHost>(
-    () => ({ scroller, current, replace: beside }),
-    [current, beside],
-  );
+  const pane = useMemo<PaneHost>(() => ({ scroller, current }), [current]);
   // The places are a sheet away where the card has taken their room.
   const lead = layout.sidebar ? undefined : <PlacesSheet />;
   const board = collection.kind === "board";

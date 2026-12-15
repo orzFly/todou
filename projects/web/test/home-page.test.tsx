@@ -1206,6 +1206,71 @@ describe("the open card's kept row leaves with its card (T-994)", () => {
   });
 });
 
+describe("the inbox's rows beside an open card add to the history (T-995)", () => {
+  const rows = [
+    inboxItem("alpha", 1),
+    inboxItem("alpha", 2),
+    inboxItem("alpha", 3),
+  ];
+
+  /** Alpha 1 opened from home, then alpha 3 from the inbox beside it. */
+  async function both(width: number) {
+    const home = renderHome({
+      width,
+      projects: [project("alpha")],
+      inbox: page({ alpha: 3 }, rows),
+    });
+    await openRow(home.router, "alpha 1");
+    fireEvent.click(await screen.findByRole("link", { name: "alpha 3" }));
+    await waitFor(() =>
+      expect(home.router.state.location.pathname).toBe(
+        "/projects/alpha/issues/3",
+      ),
+    );
+    return home;
+  }
+
+  it.each([1800, 1600])(
+    "goes Back to the card before, beside the inbox, at %i",
+    async (width) => {
+      const { router } = await both(width);
+      expect(router.history.location.state.__TSR_index).toBe(2);
+
+      act(() => router.history.back());
+      await waitFor(() =>
+        expect(router.state.location.pathname).toBe("/projects/alpha/issues/1"),
+      );
+      expect((router.state.location.search as { from?: string }).from).toBe(
+        "inbox",
+      );
+      expect(rowTitles()).toContain("alpha 1");
+
+      act(() => router.history.back());
+      await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+    },
+  );
+
+  it("lets the row kept for the card left go on the way Back", async () => {
+    const home = await both(1800);
+    const read = page({ alpha: 2 }, [rows[0], rows[1]] as InboxPage["items"]);
+    await act(async () => {
+      home.getInbox.mockResolvedValue(read);
+      home.client.setQueryData(["inbox"], read);
+      // Query observers hear of a write a macrotask later.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(rowTitles()).toEqual(["alpha 1", "alpha 2", "alpha 3"]);
+
+    act(() => home.router.history.back());
+    await waitFor(() =>
+      expect(home.router.state.location.pathname).toBe(
+        "/projects/alpha/issues/1",
+      ),
+    );
+    await waitFor(() => expect(rowTitles()).toEqual(["alpha 1", "alpha 2"]));
+  });
+});
+
 function deferred<T>() {
   let resolve!: (value: T) => void;
   let reject!: (error: Error) => void;

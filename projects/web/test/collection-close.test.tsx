@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mountPane } from "./pane-fixtures.tsx";
 
@@ -73,14 +73,13 @@ describe("closing a card back to its collection (T-936)", () => {
     expect(at(view)).toMatchObject({ index: 0, length: 1 });
   });
 
-  it("still steps back after another row has taken the card's place", async () => {
+  it("replaces after another row was picked", async () => {
     const view = mountPane([LIST], WIDE);
     await openRow(view, /water the potatoes/, 2);
-    // Beside the card, a row replaces its entry rather than adding one.
     await openRow(view, /dig up the potatoes/, 3);
-    expect(at(view)).toMatchObject({ index: 1, length: 2 });
+    expect(at(view)).toMatchObject({ index: 2, length: 3 });
     await closeAndLand(view);
-    expect(at(view)).toMatchObject({ index: 0, length: 2 });
+    expect(at(view)).toMatchObject({ index: 2, length: 3 });
   });
 
   it("replaces once a link in the card has added an entry after it", async () => {
@@ -116,6 +115,52 @@ describe("closing a card back to its collection (T-936)", () => {
       fireEvent(link, event);
       expect(event.defaultPrevented).toBe(false);
     }
+    expect(at(view)).toMatchObject({
+      pathname: `${LIST}/issues/2`,
+      index: 1,
+      length: 2,
+    });
+  });
+});
+
+describe("picking rows beside a card (T-995)", () => {
+  it("adds an entry for each row picked beside the card, and Back is the card before (T-995)", async () => {
+    const view = mountPane([LIST], WIDE);
+    await openRow(view, /water the potatoes/, 2);
+    expect(at(view)).toMatchObject({ index: 1, length: 2 });
+    await openRow(view, /dig up the potatoes/, 3);
+    expect(at(view)).toMatchObject({ index: 2, length: 3 });
+
+    act(() => view.router.history.back());
+    await waitFor(() =>
+      expect(view.router.state.location.pathname).toBe(`${LIST}/issues/2`),
+    );
+    expect(view.router.state.location.search).toEqual({ from: "list" });
+    expect(at(view).index).toBe(1);
+    await waitFor(() =>
+      expect(
+        screen
+          .getByRole("link", { name: /water the potatoes/ })
+          .getAttribute("aria-current"),
+      ).toBe("page"),
+    );
+
+    act(() => view.router.history.back());
+    await waitFor(() => expect(view.router.state.location.pathname).toBe(LIST));
+    expect(at(view).index).toBe(0);
+  });
+
+  it("takes its own entry again for the row of the card on screen (T-995)", async () => {
+    const view = mountPane([LIST], WIDE);
+    await openRow(view, /water the potatoes/, 2);
+    expect(at(view)).toMatchObject({ index: 1, length: 2 });
+    const own = screen.getByRole("link", { name: /water the potatoes/ });
+    // A real click presses first, and the collection writes its view into
+    // the entry at the press: a click alone would leave the state unchanged
+    // and the router would add nothing whatever the link asked for.
+    fireEvent.pointerDown(own);
+    fireEvent.click(own);
+    await waitFor(() => expect(view.router.state.status).toBe("idle"));
     expect(at(view)).toMatchObject({
       pathname: `${LIST}/issues/2`,
       index: 1,
