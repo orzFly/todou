@@ -50,6 +50,7 @@ const status = (id: number, name: string, color: string): Status => ({
   color,
   position: id,
   is_default: id === 1,
+  remind_once: false,
 });
 const todo = status(1, "Todo", "#6b7280");
 const next = status(2, "Next", "#06b6d4");
@@ -78,6 +79,8 @@ function item(number: number, s: Status): IssueListItem {
     unread: false,
     unread_comments: 0,
     unblocked: false,
+    spec_review_reminded: false,
+    questions_reminded: false,
     muted: null,
     blocked_by: [],
     blocks: [],

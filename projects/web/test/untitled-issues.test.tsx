@@ -36,6 +36,7 @@ const ISSUE: Issue = {
     color: "#6b7280",
     position: 1,
     is_default: true,
+    remind_once: false,
   },
   author: {
     id: 1,
@@ -57,6 +58,8 @@ const ISSUE: Issue = {
   unread: false,
   unread_comments: 0,
   unblocked: false,
+  spec_review_reminded: false,
+  questions_reminded: false,
   muted: null,
   deleted_at: null,
   deleted_by: null,

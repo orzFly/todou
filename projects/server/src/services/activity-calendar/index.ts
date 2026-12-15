@@ -330,7 +330,8 @@ async function groupSnapshot(
         select d.issue_id, i.number, i.title,
           to_char(d.last_active_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as last_active_at,
           json_build_object('id', s.id, 'name', s.name, 'category', s.category,
-            'color', s.color, 'position', s.position, 'is_default', s.is_default) as status,
+            'color', s.color, 'position', s.position, 'is_default', s.is_default,
+            'remind_once', s.remind_once) as status,
           i.project_id,
           case when i.title = '' then left(i.body, ${sql.raw(String(PREVIEW_SOURCE_CHARS))}) end as preview_source
         from activity_card_days d join issues i on i.id = d.issue_id

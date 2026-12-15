@@ -16,6 +16,7 @@ import {
   lt,
   max,
   ne,
+  notExists,
   or,
   sql,
 } from "drizzle-orm";
@@ -31,6 +32,7 @@ import {
   issueReads,
   issues,
   readFrontiers,
+  specVersions,
 } from "../db/project-schema.ts";
 import { NotFoundError, ValidationFailedError } from "../errors.ts";
 import {
@@ -46,6 +48,7 @@ import {
   type VisibleProjects,
 } from "./cross-references.ts";
 import { endedSnoozes, type MuteContext, silenced } from "./mutes.ts";
+import { SETTLING_EVENT_TYPES } from "./questions.ts";
 import { microIso } from "./timeline.ts";
 import { cardInScope, live } from "./trash.ts";
 
@@ -219,6 +222,138 @@ export async function unblockedIssues(
   if (candidates.length === 0) return new Set();
   const counts = await strongEventCounts(db, projectIds, userId, candidates);
   return new Set([...counts].filter(([, n]) => n > 0).map(([id]) => id));
+}
+
+/** What `remindedReasons` needs to know about one card (T-1001). */
+export type RemindCandidate = {
+  id: number;
+  /** The card's status reminds once and is in the open category. */
+  remindsOnce: boolean;
+  /** `spec_review_status` is unreviewed and there is a current version. */
+  specPending: boolean;
+  openQuestions: number;
+};
+
+/** A bundled card, as `remindedReasons` takes it. */
+export function remindCandidateOf(bundle: {
+  row: {
+    id: number;
+    specReviewStatus: string | null;
+    specVersion: number | null;
+    openQuestions: number;
+  };
+  status: { category: string; remind_once: boolean };
+}): RemindCandidate {
+  return {
+    id: bundle.row.id,
+    remindsOnce: bundle.status.remind_once && bundle.status.category === "open",
+    specPending:
+      bundle.row.specReviewStatus === "unreviewed" &&
+      bundle.row.specVersion !== null,
+    openQuestions: bundle.row.openQuestions,
+  };
+}
+
+/**
+ * Which of these cards have already reminded this reader (T-1001): of their
+ * pending spec, and of their open questions. Both need a status that reminds
+ * once and is open; then
+ *
+ * - spec: the current version was pushed by the reader, or its `created_at`
+ *   is no later than the reader's threshold on the card;
+ * - questions: every question comment not yet answered or withdrawn was
+ *   posted by the reader, or is no later than that threshold.
+ *
+ * The reader's own writing counts as read, the way it never makes a card
+ * unread. Clients rely on what follows from that: whatever has not reminded
+ * yet was written by someone else past the threshold, so the card carrying
+ * it is unread, and the read that retires the reminder lands on an unread
+ * row.
+ *
+ * Same threshold and joins as `unreadIssueState`, compared in SQL for the
+ * same microsecond reason; callers run after it, so the frontiers exist.
+ * Were one missing, both comparisons come out "not yet reminded" — reminding
+ * twice beats never. A set with no candidate issues no query.
+ */
+export async function remindedReasons(
+  db: Db,
+  userId: number,
+  rows: readonly RemindCandidate[],
+): Promise<{ spec: Set<number>; questions: Set<number> }> {
+  const quiet = rows.filter((r) => r.remindsOnce);
+  const specIds = quiet.filter((r) => r.specPending).map((r) => r.id);
+  const questionIds = quiet.filter((r) => r.openQuestions > 0).map((r) => r.id);
+  const spec = new Set<number>();
+  const questions = new Set<number>();
+
+  if (specIds.length > 0) {
+    const seen = await db
+      .select({ issueId: issues.id })
+      .from(specVersions)
+      .innerJoin(
+        issues,
+        and(
+          eq(specVersions.issueId, issues.id),
+          eq(specVersions.number, issues.specVersion),
+        ),
+      )
+      .leftJoin(
+        issueReads,
+        and(eq(issueReads.issueId, issues.id), eq(issueReads.userId, userId)),
+      )
+      .leftJoin(readFrontiers, frontierJoin(userId, issues.projectId))
+      .where(
+        and(
+          inArray(issues.id, specIds),
+          or(
+            eq(specVersions.authorId, userId),
+            sql`${specVersions.createdAt} <= coalesce(${issueReads.lastSeenAt}, ${readFrontiers.frontierAt})`,
+          ),
+        ),
+      );
+    for (const { issueId } of seen) spec.add(issueId);
+  }
+
+  if (questionIds.length > 0) {
+    // The settlement `settlementFor` recognises: an event of a settling type
+    // naming this comment.
+    const settled = db
+      .select({ one: sql`1` })
+      .from(issueEvents)
+      .where(
+        and(
+          eq(issueEvents.issueId, comments.issueId),
+          inArray(issueEvents.type, [...SETTLING_EVENT_TYPES]),
+          sql`${issueEvents.payload}->>'comment_id' = ${comments.id}::text`,
+        ),
+      );
+    // The cards still reminding: someone else's unsettled question past the
+    // threshold. A missing threshold counts as past it.
+    const reminding = await db
+      .selectDistinct({ issueId: comments.issueId })
+      .from(comments)
+      .leftJoin(
+        issueReads,
+        and(
+          eq(issueReads.issueId, comments.issueId),
+          eq(issueReads.userId, userId),
+        ),
+      )
+      .leftJoin(readFrontiers, frontierJoin(userId, comments.projectId))
+      .where(
+        and(
+          inArray(comments.issueId, questionIds),
+          sql`${comments.component}->>'type' = 'questions'`,
+          ne(comments.authorId, userId),
+          sql`coalesce(${comments.createdAt} > coalesce(${issueReads.lastSeenAt}, ${readFrontiers.frontierAt}), true)`,
+          notExists(settled),
+        ),
+      );
+    const still = new Set(reminding.map((r) => r.issueId));
+    for (const id of questionIds) if (!still.has(id)) questions.add(id);
+  }
+
+  return { spec, questions };
 }
 
 /**

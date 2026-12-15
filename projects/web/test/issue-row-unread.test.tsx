@@ -3,7 +3,7 @@ import type { IssueListItem, Status } from "@todou/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../src/api/queries.ts";
 import { IssueRow } from "../src/components/issue/issue-row.tsx";
-import { renderWithProviders } from "./render.tsx";
+import { renderWithProviders, testQueryClient } from "./render.tsx";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -14,6 +14,7 @@ const status: Status = {
   color: "#000000",
   position: 1,
   is_default: false,
+  remind_once: false,
 };
 
 const issue = (unread: boolean, unreadComments = 0): IssueListItem => ({
@@ -44,6 +45,8 @@ const issue = (unread: boolean, unreadComments = 0): IssueListItem => ({
   unread,
   unread_comments: unreadComments,
   unblocked: false,
+  spec_review_reminded: false,
+  questions_reminded: false,
   muted: null,
   blocked_by: [],
   blocks: [],
@@ -145,6 +148,73 @@ describe("IssueRow unread marker (T-46, T-77)", () => {
       ).toBeNull(),
     );
     expect(spy).toHaveBeenCalledWith("p", 1, {});
+  });
+});
+
+describe("IssueRow in a status that reminds once (T-1001)", () => {
+  const backlog: Status = {
+    ...status,
+    id: 2,
+    name: "Backlog",
+    position: 0,
+    remind_once: true,
+  };
+  const waiting = (reminded: boolean): IssueListItem => ({
+    ...issue(true),
+    status: backlog,
+    open_questions: 1,
+    spec_version: 2,
+    spec_review_status: "unreviewed",
+    spec_review_reminded: reminded,
+    questions_reminded: reminded,
+  });
+  const badgesOf = async (view: ReturnType<typeof renderRow>) => [
+    await view.findByRole("link", { name: "1 unanswered question(s)" }),
+    view.getByRole("link", { name: "spec" }),
+  ];
+
+  it("draws the question and the spec secondary once they have reminded", async () => {
+    const view = renderWithProviders(
+      <ul>
+        <IssueRow slug="p" issue={waiting(true)} />
+      </ul>,
+    );
+    for (const badge of await badgesOf(view)) {
+      expect(badge.getAttribute("data-variant")).toBe("secondary");
+      expect(badge.hasAttribute("data-intent")).toBe(false);
+    }
+  });
+
+  it("keeps them warning until they have", async () => {
+    const view = renderWithProviders(
+      <ul>
+        <IssueRow slug="p" issue={waiting(false)} />
+      </ul>,
+    );
+    for (const badge of await badgesOf(view)) {
+      expect(badge.getAttribute("data-intent")).toBe("warning");
+    }
+  });
+
+  it("offers the dot with weak unread hidden only while a reminder is due", async () => {
+    const client = testQueryClient();
+    client.setQueryData(["me-prefs"], { show_weak_unread: false });
+    const view = renderWithProviders(
+      <ul>
+        <IssueRow slug="p" issue={{ ...waiting(false), number: 1 }} />
+        <IssueRow
+          slug="p"
+          issue={{ ...waiting(true), id: 11, number: 2, title: "issue 2" }}
+        />
+      </ul>,
+      client,
+    );
+    await view.findByText("issue 2");
+    const buttons = view.getAllByRole("button", {
+      name: "new activity — mark as read",
+    });
+    expect(buttons).toHaveLength(1);
+    expect(clusterOf(view).contains(buttons[0] as HTMLElement)).toBe(true);
   });
 });
 

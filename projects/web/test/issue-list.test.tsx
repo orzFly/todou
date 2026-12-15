@@ -119,6 +119,7 @@ describe("patchIssueStatus (optimistic cache update)", () => {
     color: "#123456",
     position: 0,
     is_default: false,
+    remind_once: false,
   });
 
   const page: IssueListPage = {
@@ -151,6 +152,8 @@ describe("patchIssueStatus (optimistic cache update)", () => {
         unread: false,
         unread_comments: 0,
         unblocked: false,
+        spec_review_reminded: false,
+        questions_reminded: false,
         muted: null,
         blocked_by: [],
         blocks: [],
@@ -334,6 +337,7 @@ const flatStatus: Status = {
   color: "#123456",
   position: 1,
   is_default: true,
+  remind_once: false,
 };
 
 function flatPage(number: number, title: string): IssueListPage {
@@ -367,6 +371,8 @@ function flatPage(number: number, title: string): IssueListPage {
         unread: false,
         unread_comments: 0,
         unblocked: false,
+        spec_review_reminded: false,
+        questions_reminded: false,
         muted: null,
         blocked_by: [],
         blocks: [],

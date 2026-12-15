@@ -344,7 +344,9 @@ function entityInvalidations(event: ChangeEvent, slug: string): Invalidation[] {
  *
  * Only entities that can move a row in or out: comments and timeline entries
  * (unread counts, questions), spec pushes and reviews (pending review), and
- * issue updates — closing one retires both pending reasons (T-111).
+ * issue updates — closing one retires both pending reasons (T-111). A status
+ * event moves rows too, since turning its remind-once on or off retires or
+ * restores those reasons on every card in it (T-1001).
  *
  * Whether a given change concerns *this* reader is a question the payload
  * cannot answer — it is a pointer, with no actor and no state — so the
@@ -360,6 +362,9 @@ export function inboxInvalidations(event: CrossChangeEvent): Invalidation[] {
     case "timeline":
     case "spec":
       break;
+    // Not about one card, so no fingerprint can answer for it.
+    case "status":
+      return [refetch(["inbox"])];
     default:
       return [];
   }
@@ -519,9 +524,9 @@ export function inboxRowIn(
 /**
  * Does this cache entry disagree with the server about what the reader has
  * to attend to? True whenever the row arrives, leaves, or keeps any of the
- * unread / pending-review / open-question fields at a different value —
- * which is exactly the set the badge count and the row's markers are drawn
- * from, so a true here means a refetch.
+ * unread / pending-review / open-question / unblocked / reminded (T-1001)
+ * fields at a different value — which is exactly the set the badge count and
+ * the row's markers are drawn from, so a true here means a refetch.
  */
 export function inboxAttentionDiffers(
   data: unknown,
@@ -537,7 +542,9 @@ export function inboxAttentionDiffers(
     cached.unread_comments !== row.unread_comments ||
     cached.pending_spec_review !== row.pending_spec_review ||
     cached.open_questions !== row.open_questions ||
-    cached.unblocked !== row.unblocked
+    cached.unblocked !== row.unblocked ||
+    cached.spec_review_reminded !== row.spec_review_reminded ||
+    cached.questions_reminded !== row.questions_reminded
   );
 }
 

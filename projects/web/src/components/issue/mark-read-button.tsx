@@ -24,6 +24,9 @@ import { UnreadMarker } from "@/components/issue/unread-marker.tsx";
  * Marker and click target vanish together. `unblocked` is drawn whatever the
  * preference says, as the server's inbox keeps the card for it (T-377), and
  * it stands in for the dot: it says what the event-only news is (T-935).
+ * `reminder` draws the dot whatever the preference too: this read retires a
+ * reminder the server's inbox keeps the row for (T-1001), and the reader has
+ * to be able to give it here.
  */
 export function MarkReadButton({
   slug,
@@ -32,6 +35,7 @@ export function MarkReadButton({
   unreadComments,
   muted = null,
   unblocked = false,
+  reminder = false,
 }: {
   slug: string;
   number: number;
@@ -43,6 +47,11 @@ export function MarkReadButton({
    * server's `unblocked` (T-935).
    */
   unblocked?: boolean;
+  /**
+   * Reading this card retires a reminder it has not given yet (T-1001),
+   * from `pendingReminder`.
+   */
+  reminder?: boolean;
 }) {
   const [marked, setMarked] = useState(false);
   const { mutate } = useMarkReadAction();
@@ -51,7 +60,7 @@ export function MarkReadButton({
   const showWeakUnread = useQuery(prefsQuery).data?.show_weak_unread ?? true;
   if (marked) return null;
   const count = unreadComments > 0;
-  const dot = !count && unread && !unblocked && showWeakUnread;
+  const dot = !count && unread && !unblocked && (showWeakUnread || reminder);
   if (!unblocked && !count && !dot) return null;
 
   const markRead = (event: MouseEvent) => {

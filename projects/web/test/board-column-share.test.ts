@@ -9,6 +9,7 @@ const todo: Status = {
   color: "#000000",
   position: 1,
   is_default: true,
+  remind_once: false,
 };
 
 const card = (number: number, title = `issue ${number}`): IssueListItem => ({
@@ -39,6 +40,8 @@ const card = (number: number, title = `issue ${number}`): IssueListItem => ({
   unread: false,
   unread_comments: 0,
   unblocked: false,
+  spec_review_reminded: false,
+  questions_reminded: false,
   muted: null,
   blocked_by: [],
   blocks: [],

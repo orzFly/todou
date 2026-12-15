@@ -139,6 +139,7 @@ import {
 import { MD_UP } from "@/lib/breakpoints.ts";
 import { useLayoutContext } from "@/lib/content-width.tsx";
 import type { PaneHost } from "@/lib/pane-host.ts";
+import { pendingReminder } from "@/lib/remind-once.ts";
 import {
   BOARD_CANVAS_REGION,
   boardColumnRegion,
@@ -1351,6 +1352,7 @@ export const BoardCardContent = memo(function BoardCardContent({
               issueNumber={issue.number}
               count={issue.open_questions}
               from="board"
+              quiet={issue.questions_reminded}
             />
           )}
           {issue.spec_review_status === "unreviewed" && (
@@ -1359,6 +1361,7 @@ export const BoardCardContent = memo(function BoardCardContent({
               issueNumber={issue.number}
               version={issue.spec_version}
               from="board"
+              quiet={issue.spec_review_reminded}
             />
           )}
           {(issue.unread || issue.unblocked) && (
@@ -1369,6 +1372,10 @@ export const BoardCardContent = memo(function BoardCardContent({
               unreadComments={issue.unread_comments}
               muted={issue.muted}
               unblocked={issue.unblocked}
+              reminder={pendingReminder(
+                issue,
+                issue.spec_review_status === "unreviewed",
+              )}
             />
           )}
         </span>

@@ -52,6 +52,7 @@ function makeItem(
       color: "#000000",
       position: 1,
       is_default: false,
+      remind_once: false,
     },
     author: {
       id: 1,
@@ -83,6 +84,8 @@ function makeItem(
     pending_spec_review: false,
     mentions_you: false,
     unblocked: false,
+    spec_review_reminded: false,
+    questions_reminded: false,
     ...overrides,
   };
 }
@@ -833,6 +836,7 @@ describe("InboxPage · row controls (T-561)", () => {
       color: "#000000",
       position: 1,
       is_default: false,
+      remind_once: false,
     },
     {
       id: 2,
@@ -841,6 +845,7 @@ describe("InboxPage · row controls (T-561)", () => {
       color: "#22c55e",
       position: 2,
       is_default: false,
+      remind_once: false,
     },
   ];
 

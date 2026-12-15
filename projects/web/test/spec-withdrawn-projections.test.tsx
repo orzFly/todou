@@ -23,6 +23,7 @@ function item(reviewStatus: SpecReviewStatus): InboxItem {
       color: "#000000",
       position: 1,
       is_default: false,
+      remind_once: false,
     },
     author: {
       id: 1,
@@ -54,6 +55,8 @@ function item(reviewStatus: SpecReviewStatus): InboxItem {
     pending_spec_review: reviewStatus === "unreviewed",
     mentions_you: false,
     unblocked: false,
+    spec_review_reminded: false,
+    questions_reminded: false,
   };
 }
 

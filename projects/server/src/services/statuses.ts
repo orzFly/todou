@@ -30,6 +30,7 @@ export function toStatus(row: StatusRow): Status {
     color: row.color,
     position: row.position,
     is_default: row.isDefault,
+    remind_once: row.remindOnce,
   };
 }
 
@@ -182,6 +183,7 @@ export async function createStatus(
       category: input.category,
       color: input.color,
       position,
+      remindOnce: input.remind_once ?? false,
     })
     .returning();
   const row = inserted[0];
@@ -249,6 +251,9 @@ export async function updateStatus(
         ...(input.is_default === undefined
           ? {}
           : { isDefault: input.is_default }),
+        ...(input.remind_once === undefined
+          ? {}
+          : { remindOnce: input.remind_once }),
       })
       .where(and(eq(statuses.id, statusId), eq(statuses.projectId, project.id)))
       .returning();

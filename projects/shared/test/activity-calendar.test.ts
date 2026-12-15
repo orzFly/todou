@@ -39,6 +39,7 @@ const card = {
     color: "#aAbBcC",
     position: 0,
     is_default: false,
+    remind_once: false,
   },
   url: "/projects/demo/issues/7",
   last_active_at: timestamp,
@@ -416,6 +417,7 @@ describe("ActivityCard", () => {
       { color: "red" },
       { position: 0.5 },
       { is_default: "false" },
+      { remind_once: "false" },
     ]) {
       expect(
         ActivityCard.safeParse({

@@ -76,6 +76,7 @@ import {
 } from "@/components/shared/return-context.tsx";
 import type { OpenCard, PaneHost } from "@/lib/pane-host.ts";
 import type { ProjectRefOption } from "@/lib/project-spellings.ts";
+import { remindsOnce } from "@/lib/remind-once.ts";
 import {
   DOCK_INBOX_REGION,
   INBOX_TABS,
@@ -136,10 +137,12 @@ export function matchesTab(item: InboxItem, tab: InboxTab): boolean {
       return item.mentions_you;
     case "comments":
       return item.unread_comments > 0;
+    // A reason that has already reminded is no longer why the row is here
+    // (T-1001).
     case "specs":
-      return item.pending_spec_review;
+      return item.pending_spec_review && !item.spec_review_reminded;
     case "questions":
-      return item.open_questions > 0;
+      return item.open_questions > 0 && !item.questions_reminded;
   }
 }
 
@@ -160,6 +163,12 @@ const cardOf = (item: InboxItem): OpenCard => ({
  * it waits for the reader any more; the rest is the card as it now is, read
  * from the card beside the inbox when that is loaded (T-930), and under its
  * project as the inbox now names it.
+ *
+ * In a status that reminds once (T-1001) the spec and the questions still
+ * wait, but they have reminded: the row keeps the spec while it is still
+ * unreviewed and draws both quiet, as the lists do. The two flags are set
+ * here rather than read from the card, whose single read never works them
+ * out.
  */
 function asRead(
   item: InboxItem,
@@ -177,15 +186,20 @@ function asRead(
     muted: _muted,
     ...fields
   } = newer as Partial<Issue>;
+  const merged = { ...item, ...fields, project: project ?? item.project };
+  const quiet = remindsOnce(merged.status);
   return {
-    ...item,
-    ...fields,
-    project: project ?? item.project,
+    ...merged,
     unread: false,
     unread_comments: 0,
     mentions_you: false,
     unblocked: false,
-    pending_spec_review: false,
+    pending_spec_review:
+      quiet &&
+      merged.pending_spec_review &&
+      merged.spec_review_status === "unreviewed",
+    spec_review_reminded: quiet,
+    questions_reminded: quiet,
   };
 }
 

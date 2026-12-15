@@ -75,6 +75,7 @@ const status = {
   color: "#6b7280",
   position: 0,
   is_default: true,
+  remind_once: false,
 };
 
 function question(id: number, createdAt = timestamp(id)): IssueQuestionsItem {
@@ -311,6 +312,8 @@ function issue(number: number, model: Card): Issue {
     unread: false,
     unread_comments: 0,
     unblocked: false,
+    spec_review_reminded: false,
+    questions_reminded: false,
     muted: null,
     blocked_by: [],
     blocks: [],

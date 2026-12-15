@@ -88,6 +88,8 @@ export class StatusListCommand extends ProjectCommand {
           s.category,
           s.color,
           s.is_default ? "default" : "",
+          // Only an open status acts on it (T-1001).
+          s.category === "open" && s.remind_once ? "reminds only once" : "",
         ]),
       ),
     );
@@ -111,6 +113,10 @@ export class StatusCreateCommand extends ProjectCommand {
   });
   after = Option.String("--after", {
     description: "Place it after this status",
+  });
+  remindOnce = Option.Boolean("--remind-once", {
+    description:
+      "Pending specs and open questions on its cards remind each reader once",
   });
 
   protected async run(client: TodouClient): Promise<void> {
@@ -136,6 +142,9 @@ export class StatusCreateCommand extends ProjectCommand {
       category,
       ...(this.color !== undefined ? { color: this.color } : {}),
       ...(placement === undefined ? {} : { position: placement.position }),
+      ...(this.remindOnce === undefined
+        ? {}
+        : { remind_once: this.remindOnce }),
     } as StatusCreateInput);
     if (placement !== undefined) {
       await applyShifts(client, project, placement.shifts);
@@ -174,6 +183,10 @@ export class StatusEditCommand extends ProjectCommand {
   isDefault = Option.Boolean("--default", {
     description: "New issues land here (--no-default clears it)",
   });
+  remindOnce = Option.Boolean("--remind-once", {
+    description:
+      "Pending specs and open questions on its cards remind each reader once (--no-remind-once turns it off)",
+  });
 
   protected async run(client: TodouClient): Promise<void> {
     const project = this.requireProject();
@@ -186,10 +199,11 @@ export class StatusEditCommand extends ProjectCommand {
     }
     if (this.color !== undefined) input.color = this.color;
     if (this.isDefault !== undefined) input.is_default = this.isDefault;
+    if (this.remindOnce !== undefined) input.remind_once = this.remindOnce;
     if (Object.keys(input).length === 0 && anchorName === undefined) {
       throw new CliError(
         "nothing to change",
-        "pass --name, --category, --color, --before/--after, or --default",
+        "pass --name, --category, --color, --before/--after, --default, or --remind-once",
       );
     }
 
@@ -295,11 +309,13 @@ export class StatusInitCommand extends ProjectCommand {
       const index =
         prev === undefined ? 0 : board.findIndex((s) => s.id === prev.id) + 1;
       const placement = planPlacement(board, index);
+      // An existing status's switch is left to people, like its category.
       const status = await client.createStatus(project, {
         name: canonical.name,
         category: canonical.category,
         color: canonical.color,
         position: placement.position,
+        ...(canonical.remind_once ? { remind_once: true } : {}),
       });
       await applyShifts(client, project, placement.shifts);
       board.splice(index, 0, status);

@@ -43,6 +43,7 @@ const listItem = (
     color: "#000000",
     position: 1,
     is_default: false,
+    remind_once: false,
   },
   author: {
     id: 1,
@@ -66,6 +67,8 @@ const listItem = (
   unread: true,
   unread_comments: 2,
   unblocked: false,
+  spec_review_reminded: false,
+  questions_reminded: false,
   muted: null,
   blocked_by: [],
   blocks: [],
@@ -100,9 +103,21 @@ const closedItem = (
       color: "#22c55e",
       position: 2,
       is_default: false,
+      remind_once: false,
     },
     ...overrides,
   });
+
+/** A status that reminds once (T-1001), as the canonical Backlog does. */
+const BACKLOG = {
+  id: 3,
+  name: "Backlog",
+  category: "open" as const,
+  color: "#9ca3af",
+  position: 0,
+  is_default: false,
+  remind_once: true,
+};
 
 describe("MarkAllReadButton (T-100)", () => {
   it("sweeps one project when given a slug", async () => {
@@ -318,6 +333,38 @@ describe("clearAllUnread", () => {
   });
 });
 
+describe("clearAllUnread in a status that reminds once (T-1001)", () => {
+  it("marks the spec and the questions as having reminded there alone", () => {
+    const page: IssueListPage = {
+      items: [
+        listItem(1, {
+          status: BACKLOG,
+          open_questions: 1,
+          spec_version: 1,
+          spec_review_status: "unreviewed",
+        }),
+        listItem(2, {
+          open_questions: 1,
+          spec_version: 1,
+          spec_review_status: "unreviewed",
+        }),
+      ],
+      next_cursor: null,
+    };
+    const [backlog, todo] = clearAllUnread(page).items;
+    expect(backlog).toMatchObject({
+      unread: false,
+      spec_review_reminded: true,
+      questions_reminded: true,
+    });
+    expect(todo).toMatchObject({
+      unread: false,
+      spec_review_reminded: false,
+      questions_reminded: false,
+    });
+  });
+});
+
 describe("clearInboxUnread", () => {
   const page = (): InboxPage => ({
     items: [
@@ -420,6 +467,27 @@ describe("clearInboxUnread", () => {
     expect(patched.unread_counts).toEqual({});
   });
 
+  it("takes out a row whose spec and questions remind once (T-1001)", () => {
+    const patched = clearInboxUnread({
+      items: [
+        inboxItem("greenhouse", 6, {
+          status: BACKLOG,
+          pending_spec_review: true,
+          open_questions: 2,
+        }),
+        inboxItem("greenhouse", 7, { pending_spec_review: true }),
+      ],
+      truncated: false,
+      unread_counts: { greenhouse: 2 },
+    });
+    expect(patched.items.map((i) => i.number)).toEqual([7]);
+    expect(patched.items[0]).toMatchObject({
+      unread: false,
+      pending_spec_review: true,
+    });
+    expect(patched.unread_counts).toEqual({ greenhouse: 1 });
+  });
+
   it("takes out a closed card's row even with questions open (T-953)", () => {
     const patched = clearInboxUnread({
       items: [closedItem("greenhouse", 5, { open_questions: 1 })],
@@ -492,6 +560,27 @@ describe("readInboxIssues (T-953)", () => {
   it("takes out a closed card's row even with questions open", () => {
     const patched = readInboxIssues(page(), "greenhouse", [4]);
     expect(cards(patched)).not.toContain("greenhouse#4");
+    expect(patched.unread_counts).toEqual({ greenhouse: 3, orchard: 1 });
+  });
+
+  it("takes out a row whose spec and questions remind once (T-1001)", () => {
+    const original = page();
+    const patched = readInboxIssues(
+      {
+        ...original,
+        items: original.items.map((item) =>
+          item.number === 3 ? { ...item, status: BACKLOG } : item,
+        ),
+      },
+      "greenhouse",
+      [2, 3],
+    );
+    expect(cards(patched)).toEqual([
+      "greenhouse#1",
+      "greenhouse#2",
+      "greenhouse#4",
+      "orchard#1",
+    ]);
     expect(patched.unread_counts).toEqual({ greenhouse: 3, orchard: 1 });
   });
 

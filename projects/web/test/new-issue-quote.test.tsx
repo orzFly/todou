@@ -44,6 +44,7 @@ const STATUSES: Status[] = [
     color: "#6b7280",
     position: 1,
     is_default: true,
+    remind_once: false,
   },
 ];
 const LABELS: Label[] = [];
@@ -79,6 +80,8 @@ const ISSUE: Issue = {
   unread: false,
   unread_comments: 0,
   unblocked: false,
+  spec_review_reminded: false,
+  questions_reminded: false,
   muted: null,
   blocked_by: [],
   blocks: [],

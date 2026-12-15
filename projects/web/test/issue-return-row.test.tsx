@@ -68,6 +68,7 @@ const issue = {
     color: "#bf8700",
     position: 2,
     is_default: false,
+    remind_once: false,
   },
   author: {
     id: 1,
@@ -91,6 +92,8 @@ const issue = {
   unread: false,
   unread_comments: 0,
   unblocked: false,
+  spec_review_reminded: false,
+  questions_reminded: false,
   muted: null,
   blocked_by: [],
   blocks: [],

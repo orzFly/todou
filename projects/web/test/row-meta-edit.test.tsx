@@ -45,6 +45,7 @@ const status: Status = {
   color: "#000000",
   position: 1,
   is_default: false,
+  remind_once: false,
 };
 
 const member = (id: number, login: string): Member => ({
@@ -87,6 +88,8 @@ const issue: IssueListItem = {
   unread: false,
   unread_comments: 0,
   unblocked: false,
+  spec_review_reminded: false,
+  questions_reminded: false,
   muted: null,
   blocked_by: [],
   blocks: [],

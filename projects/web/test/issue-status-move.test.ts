@@ -14,6 +14,7 @@ const status = (id: number, category: "open" | "closed"): Status => ({
   color: "#888888",
   position: id,
   is_default: false,
+  remind_once: false,
 });
 
 describe("patchCountsMove", () => {

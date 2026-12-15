@@ -132,6 +132,24 @@ export const Issue = lazySchema(() =>
      */
     unblocked: z.boolean().default(false),
     /**
+     * Per-viewer (T-1001): the card's status is open and reminds once, the card
+     * has a current version with `spec_review_status` unreviewed, and that
+     * version was pushed by the viewer or its `created_at` is no later than the
+     * viewer's read threshold on this card (same threshold as `unread`).
+     * Computed only for list responses; every other path returns the default
+     * false. Defaults on parse so clients tolerate older servers.
+     */
+    spec_review_reminded: z.boolean().default(false),
+    /**
+     * Per-viewer (T-1001): the card's status is open and reminds once,
+     * `open_questions > 0`, and every question comment not yet answered or
+     * withdrawn was posted by the viewer or has a `created_at` no later than
+     * the viewer's read threshold. Computed only for list responses; every
+     * other path returns the default false. Defaults on parse so clients
+     * tolerate older servers.
+     */
+    questions_reminded: z.boolean().default(false),
+    /**
      * 此刻这张卡对该读者是否被静音，以及静音从哪来（T-372）。
      * `until_activity` 的卡一旦有了别人在 mute 之后的新动静就报 null，读完
      * 也不会回到静音——这次 snooze 已经结束（T-573）。与 `unread` 一样只有

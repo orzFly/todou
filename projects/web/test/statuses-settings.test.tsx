@@ -36,6 +36,7 @@ const STATUSES: Status[] = NAMES.map(([name, category, color], i) => ({
   color,
   position: i,
   is_default: name === "Todo",
+  remind_once: false,
 }));
 const SHIPPED = 6;
 const DONE = 7;
@@ -80,12 +81,15 @@ const project = (
 
 type Call = { url: string; method?: string; body?: string };
 
-function stubFetch(fail: (call: Call) => string | null = () => null) {
+function stubFetch(
+  fail: (call: Call) => string | null = () => null,
+  statuses: Status[] = STATUSES,
+) {
   const calls: Call[] = [];
   // The project and the statuses refetched after a move have to carry the
   // line and the order it wrote.
   let line: number | null = SHIPPED;
-  let order: Status[] = STATUSES;
+  let order: Status[] = statuses;
   vi.stubGlobal("fetch", (async (input: unknown, init?: RequestInit) => {
     const url = String(input);
     const call = {
@@ -99,7 +103,7 @@ function stubFetch(fail: (call: Call) => string | null = () => null) {
       const body = JSON.parse(call.body ?? "{}");
       line = body.block_clear_status_id ?? null;
       order = (body.ids as number[]).map((id, position) => ({
-        ...(STATUSES.find((s) => s.id === id) as Status),
+        ...(statuses.find((s) => s.id === id) as Status),
         position,
       }));
     }
@@ -137,9 +141,10 @@ async function renderSection({
   line = SHIPPED as number | null,
   role = "admin" as Project["viewer_role"],
   roles = {} as Record<number, string>,
+  statuses = STATUSES,
 } = {}) {
   const client = testQueryClient();
-  client.setQueryData(statusesQuery("todou").queryKey, STATUSES);
+  client.setQueryData(statusesQuery("todou").queryKey, statuses);
   client.setQueryData(projectQuery("todou").queryKey, project(line, role));
   client.setQueryData(insightsSettingsQuery("todou").queryKey, settings(roles));
   client.setQueryData(statusUsageQuery("todou").queryKey, USAGE);
@@ -504,6 +509,139 @@ describe("Statuses settings (T-712)", () => {
       category: "open",
     });
     expect(bodyOf(writes(calls)[1])).toEqual({ role: "excluded" });
+  });
+
+  describe("remind once (T-1001)", () => {
+    const REMIND = "Remind only once about specs and questions";
+    const reminding = (...names: string[]) =>
+      STATUSES.map((s) => ({ ...s, remind_once: names.includes(s.name) }));
+    const box = () =>
+      screen.queryByRole("checkbox", { name: REMIND }) as HTMLElement | null;
+
+    it("tags an open status that reminds once, ahead of its chart exception", async () => {
+      const statuses = reminding("Backlog", "Shipped", "Done");
+      stubFetch(undefined, statuses);
+      await renderSection({ statuses });
+      expect(screen.getByLabelText("edit status Backlog").textContent).toBe(
+        "Backlogreminds only once",
+      );
+      expect(screen.getByLabelText("edit status Shipped").textContent).toBe(
+        "Shippedreminds only once · completed in charts",
+      );
+      // A closed status keeps the switch without acting on it.
+      expect(screen.getByLabelText("edit status Done").textContent).toBe(
+        "Doneclosed",
+      );
+    });
+
+    it("offers the box on an open status only, and keeps it across a switch to Closed", async () => {
+      stubFetch();
+      await renderSection();
+      fireEvent.click(screen.getByLabelText("edit status Next"));
+      expect(box()?.getAttribute("aria-checked")).toBe("false");
+      fireEvent.click(box() as HTMLElement);
+      expect(box()?.getAttribute("aria-checked")).toBe("true");
+      expect(screen.getByLabelText("edit status Next").textContent).toBe(
+        "Nextreminds only once",
+      );
+
+      fireEvent.click(screen.getByRole("radio", { name: "Closed" }));
+      expect(box()).toBeNull();
+      fireEvent.click(screen.getByRole("radio", { name: "Open" }));
+      expect(box()?.getAttribute("aria-checked")).toBe("true");
+    });
+
+    it("sits after New issues start here, or after In burn charts on a new status", async () => {
+      stubFetch();
+      await renderSection();
+      fireEvent.click(screen.getByLabelText("edit status Todo"));
+      const isDefault = screen.getByRole("checkbox", {
+        name: "New issues start here",
+      });
+      expect(follows(isDefault, box() as HTMLElement)).toBe(true);
+      // Behind the line that shows up under the default's box, too.
+      fireEvent.click(isDefault);
+      const without = screen.getByText(/Without a default they start in/);
+      expect(follows(without, box() as HTMLElement)).toBe(true);
+
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      fireEvent.click(screen.getByRole("button", { name: /New status/ }));
+      expect(
+        screen.queryByRole("checkbox", { name: "New issues start here" }),
+      ).toBeNull();
+      expect(
+        follows(
+          screen.getByRole("radio", { name: "Excluded" }),
+          box() as HTMLElement,
+        ),
+      ).toBe(true);
+    });
+
+    it("saves the box alone when it is all that changed", async () => {
+      const calls = stubFetch();
+      await renderSection();
+      fireEvent.click(screen.getByLabelText("edit status Next"));
+      fireEvent.click(box() as HTMLElement);
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      await waitFor(() => expect(writes(calls)).toHaveLength(1));
+      const [patch] = writes(calls);
+      expect(patch?.method).toBe("PATCH");
+      expect(patch?.url).toContain("/statuses/3");
+      expect(bodyOf(patch)).toEqual({ remind_once: true });
+    });
+
+    it("turns it off on a status that has it", async () => {
+      const statuses = reminding("Backlog");
+      const calls = stubFetch(undefined, statuses);
+      await renderSection({ statuses });
+      fireEvent.click(screen.getByLabelText("edit status Backlog"));
+      expect(box()?.getAttribute("aria-checked")).toBe("true");
+      fireEvent.click(box() as HTMLElement);
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      await waitFor(() => expect(writes(calls)).toHaveLength(1));
+      expect(bodyOf(writes(calls)[0])).toEqual({ remind_once: false });
+    });
+
+    it("creates with it, and never a closed status with it", async () => {
+      const calls = stubFetch();
+      await renderSection();
+      fireEvent.click(screen.getByRole("button", { name: /New status/ }));
+      fireEvent.change(screen.getByLabelText("Name"), {
+        target: { value: "Someday" },
+      });
+      fireEvent.click(box() as HTMLElement);
+      fireEvent.click(screen.getByRole("button", { name: "Create" }));
+      await waitFor(() => expect(writes(calls)).toHaveLength(1));
+      expect(bodyOf(writes(calls)[0])).toMatchObject({
+        name: "Someday",
+        category: "open",
+        remind_once: true,
+      });
+
+      await waitFor(() => expect(screen.queryByLabelText("Name")).toBeNull());
+      fireEvent.click(screen.getByRole("button", { name: /New status/ }));
+      fireEvent.change(screen.getByLabelText("Name"), {
+        target: { value: "Shelved" },
+      });
+      fireEvent.click(box() as HTMLElement);
+      fireEvent.click(screen.getByRole("radio", { name: "Closed" }));
+      fireEvent.click(screen.getByRole("button", { name: "Create" }));
+      await waitFor(() => expect(writes(calls)).toHaveLength(2));
+      expect(bodyOf(writes(calls)[1])).toMatchObject({
+        name: "Shelved",
+        category: "closed",
+        remind_once: false,
+      });
+    });
+
+    it("counts a checked box as an unsaved new status", async () => {
+      stubFetch();
+      await renderSection();
+      fireEvent.click(screen.getByRole("button", { name: /New status/ }));
+      expect(hasUnsavedWork()).toBe(false);
+      fireEvent.click(box() as HTMLElement);
+      expect(hasUnsavedWork()).toBe(true);
+    });
   });
 
   it("shows a read-only member the list without its controls", async () => {

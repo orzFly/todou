@@ -90,7 +90,12 @@ import {
 import { toLabel } from "./labels.ts";
 import { metadataEntriesByIssue, metadataRowsFor } from "./metadata.ts";
 import { loadMuteContext } from "./mutes.ts";
-import { unblockedIssues, unreadIssueState } from "./reads.ts";
+import {
+  remindCandidateOf,
+  remindedReasons,
+  unblockedIssues,
+  unreadIssueState,
+} from "./reads.ts";
 import {
   recordCrossReferences,
   recordIssueMentions,
@@ -208,10 +213,12 @@ export function toIssue(bundle: IssueBundle): Issue {
     spec_review_status: bundle.row.specReviewStatus,
     spec_unresolved_comments: bundle.row.specUnresolvedComments,
     // Per-viewer fields; only the list reads override them (T-46, T-77,
-    // T-935).
+    // T-935, T-1001).
     unread: false,
     unread_comments: 0,
     unblocked: false,
+    spec_review_reminded: false,
+    questions_reminded: false,
     muted: null,
     deleted_at: bundle.row.deletedAt?.toISOString() ?? null,
     deleted_by: bundle.deletedBy,
@@ -975,12 +982,19 @@ export async function listIssues(
     bundles,
     unread,
   );
+  const reminded = await remindedReasons(
+    db,
+    actor.id,
+    bundles.map(remindCandidateOf),
+  );
   return {
     items: bundles.map((b) => ({
       ...toIssue(b),
       unread: unread.has(b.row.id),
       unread_comments: counts.get(b.row.id) ?? 0,
       unblocked: unblocked.has(b.row.id),
+      spec_review_reminded: reminded.spec.has(b.row.id),
+      questions_reminded: reminded.questions.has(b.row.id),
       muted: silenced.get(b.row.id) ?? null,
     })),
     next_cursor,

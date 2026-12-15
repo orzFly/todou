@@ -32,7 +32,15 @@ const status = (
   category: "open" | "closed",
   position: number,
   is_default = false,
-): Status => ({ id, name, category, color: "#000000", position, is_default });
+): Status => ({
+  id,
+  name,
+  category,
+  color: "#000000",
+  position,
+  is_default,
+  remind_once: false,
+});
 
 const STATUSES: Status[] = [
   status(1, "Todo", "open", 0, true),

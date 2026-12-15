@@ -127,6 +127,10 @@ export const statuses = pgTable(
     // At most one default per project (enforced by updateStatus). When none
     // is set, new issues fall back to the first status by position.
     isDefault: boolean("is_default").notNull().default(false),
+    // Specs and questions on a card here remind its reader once (T-1001).
+    // Only an open status acts on it; a closed one keeps the value so a
+    // category switched back restores it.
+    remindOnce: boolean("remind_once").notNull().default(false),
   },
   (t) => [uniqueIndex("statuses_project_name_idx").on(t.projectId, t.name)],
 );

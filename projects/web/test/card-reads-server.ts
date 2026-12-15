@@ -45,6 +45,7 @@ const status = {
   color: "#6b7280",
   position: 0,
   is_default: true,
+  remind_once: false,
 };
 export const project: Project = {
   id: 1,
@@ -82,6 +83,8 @@ export function issue(overrides: Partial<Issue> = {}): Issue {
     unread: false,
     unread_comments: 0,
     unblocked: false,
+    spec_review_reminded: false,
+    questions_reminded: false,
     muted: null,
     blocked_by: [],
     blocks: [],

@@ -60,6 +60,8 @@ const fingerprint = (over: Partial<InboxRowState> = {}): InboxRowState => ({
   open_questions: 0,
   mentions_you: false,
   unblocked: false,
+  spec_review_reminded: false,
+  questions_reminded: false,
   ...over,
 });
 
@@ -479,8 +481,23 @@ describe("inboxInvalidations (T-112, T-275)", () => {
   });
 
   it("stays out of the way for entities the inbox cannot show", () => {
-    for (const entity of ["label", "member", "project", "status"] as const) {
+    for (const entity of ["label", "member", "project"] as const) {
       expect(inboxInvalidations(event({ entity }))).toEqual([]);
+    }
+  });
+
+  it("refetches on a status event, which can move every row in it (T-1001)", () => {
+    // Judged or not: a status names no card, so no row can answer for it.
+    for (const over of [
+      {},
+      { inbox_row: null },
+      { inbox_row: fingerprint() },
+    ]) {
+      expect(
+        inboxInvalidations(
+          event({ entity: "status", issue_number: undefined, ...over }),
+        ),
+      ).toEqual([{ key: ["inbox"], scope: "refetch" }]);
     }
   });
 
@@ -748,13 +765,15 @@ describe("inboxAttentionDiffers / inboxRowContentDiffers", () => {
     expect(inboxAttentionDiffers(empty, "todou", 7, fingerprint())).toBe(true);
   });
 
-  it("wants a refetch on any of the five attention fields", () => {
+  it("wants a refetch on any of the seven attention fields", () => {
     for (const over of [
       { unread: false },
       { unread_comments: 3 },
       { pending_spec_review: true },
       { open_questions: 1 },
       { unblocked: true },
+      { spec_review_reminded: true },
+      { questions_reminded: true },
     ]) {
       expect(inboxAttentionDiffers(held, "todou", 7, fingerprint(over))).toBe(
         true,
@@ -1509,6 +1528,8 @@ describe("useUserEvents", () => {
       ["insights-burn", "todou"],
       ["activity-project", "todou"],
       ["activity-user"],
+      // A status's remind-once moves inbox rows (T-1001).
+      ["inbox"],
     ]);
   });
 

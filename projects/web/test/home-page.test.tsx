@@ -96,6 +96,7 @@ function inboxItem(
       color: "#000000",
       position: 1,
       is_default: false,
+      remind_once: false,
     },
     author: me,
     assignees: [],
@@ -120,6 +121,8 @@ function inboxItem(
     pending_spec_review: false,
     mentions_you: false,
     unblocked: false,
+    spec_review_reminded: false,
+    questions_reminded: false,
     ...over,
   };
 }
@@ -956,6 +959,7 @@ describe("the open card's kept row goes on updating with the inbox (T-930)", () 
     color: "#00aa00",
     position: 2,
     is_default: false,
+    remind_once: false,
   } as const;
 
   /** The card page's read of an inbox row's card. */
@@ -1268,6 +1272,62 @@ describe("the inbox's rows beside an open card add to the history (T-995)", () =
       ),
     );
     await waitFor(() => expect(rowTitles()).toEqual(["alpha 1", "alpha 2"]));
+  });
+});
+
+describe("a kept row in a status that reminds once (T-1001)", () => {
+  const backlog = {
+    id: 2,
+    name: "Backlog",
+    category: "open" as const,
+    color: "#9ca3af",
+    position: 0,
+    is_default: false,
+    remind_once: true,
+  };
+
+  it("draws the read spec quiet while the card is open, and goes with it", async () => {
+    const waiting = inboxItem("alpha", 2, {
+      status: backlog,
+      unread_comments: 0,
+      pending_spec_review: true,
+      spec_version: 1,
+      spec_review_status: "unreviewed",
+    });
+    const rows = [inboxItem("alpha", 1), waiting, inboxItem("alpha", 3)];
+    const home = renderHome({
+      width: 1800,
+      projects: [project("alpha"), project("beta")],
+      inbox: page({ alpha: 3 }, rows),
+    });
+    const specOf = () =>
+      within(
+        screen
+          .getByRole("link", { name: "alpha 2" })
+          .closest("li") as HTMLElement,
+      ).getByRole("link", { name: "spec" });
+    expect(
+      (await screen.findByRole("link", { name: "spec" })).getAttribute(
+        "data-intent",
+      ),
+    ).toBe("warning");
+
+    await openRow(home.router, "alpha 2");
+    // Reading the card took it out of the server's inbox: the spec has
+    // reminded, and nothing else held the row.
+    const read = page({ alpha: 2 }, [rows[0], rows[2]] as InboxPage["items"]);
+    await act(async () => {
+      home.getInbox.mockResolvedValue(read);
+      home.client.setQueryData(["inbox"], read);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(rowTitles()).toEqual(["alpha 1", "alpha 2", "alpha 3"]);
+    expect(specOf().getAttribute("data-variant")).toBe("secondary");
+    expect(specOf().hasAttribute("data-intent")).toBe(false);
+
+    act(() => home.router.history.back());
+    await waitFor(() => expect(home.router.state.location.pathname).toBe("/"));
+    await waitFor(() => expect(rowTitles()).toEqual(["alpha 1", "alpha 3"]));
   });
 });
 

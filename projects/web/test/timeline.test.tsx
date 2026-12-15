@@ -384,6 +384,7 @@ describe("event entity resolution", () => {
     color: "#8b5cf6",
     position: 5,
     is_default: false,
+    remind_once: false,
   };
 
   it("prefers the label as it looks today over the payload snapshot", () => {

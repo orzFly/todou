@@ -50,6 +50,31 @@ describe("row badges", () => {
     expect(spec.getAttribute("href")).toBe("/projects/todou/issues/8/spec");
   });
 
+  it("draws them secondary once they have reminded (T-1001)", async () => {
+    const view = renderWithProviders(
+      <>
+        <QuestionBadge slug="todou" issueNumber={7} count={2} quiet />
+        <SpecReviewBadge slug="todou" issueNumber={8} version={3} quiet />
+      </>,
+    );
+    const question = await view.findByRole("link", {
+      name: "2 unanswered question(s)",
+    });
+    const spec = view.getByRole("link", { name: "spec" });
+    for (const badge of [question, spec]) {
+      expect(badge.getAttribute("data-slot")).toBe("badge");
+      expect(badge.getAttribute("data-variant")).toBe("secondary");
+      expect(badge.hasAttribute("data-intent")).toBe(false);
+    }
+    expect(question.getAttribute("title")).toBe("2 unanswered question(s)");
+    expect(question.getAttribute("href")).toBe(
+      "/projects/todou/issues/7#unanswered-questions",
+    );
+    expect(question.textContent).toBe("2");
+    expect(spec.getAttribute("title")).toBe("spec v3 is awaiting review");
+    expect(spec.getAttribute("href")).toBe("/projects/todou/issues/8/spec");
+  });
+
   it("draws the two block badges as quiet secondary badges", async () => {
     const view = renderWithProviders(
       <>

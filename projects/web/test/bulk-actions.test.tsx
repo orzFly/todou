@@ -31,6 +31,7 @@ const todo: Status = {
   color: "#123456",
   position: 1,
   is_default: true,
+  remind_once: false,
 };
 const bug: Label = { id: 7, name: "kind:bug", color: "#ef4444" };
 const web: Label = { id: 8, name: "area:web", color: "#3b82f6" };
@@ -72,6 +73,8 @@ function item(
     unread: false,
     unread_comments: 0,
     unblocked: false,
+    spec_review_reminded: false,
+    questions_reminded: false,
     muted: null,
     blocked_by: [],
     blocks: [],

@@ -67,6 +67,7 @@ const STATUSES = [1, 2, 3].map(
     color: "#6b7280",
     position: id,
     is_default: id === 1,
+    remind_once: false,
   }),
 );
 

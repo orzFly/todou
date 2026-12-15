@@ -46,6 +46,7 @@ const BOARD_STATUSES: Status[] = [
     category: "open",
     position: 1,
     is_default: true,
+    remind_once: false,
   },
   {
     id: 2,
@@ -54,6 +55,7 @@ const BOARD_STATUSES: Status[] = [
     category: "open",
     position: 2,
     is_default: false,
+    remind_once: false,
   },
 ];
 

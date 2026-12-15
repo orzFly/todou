@@ -158,6 +158,7 @@ function hit(overrides: Partial<SearchItem> = {}): SearchItem {
         color: "#3b82f6",
         position: 1,
         is_default: true,
+        remind_once: false,
       },
     },
     comment_id: null,

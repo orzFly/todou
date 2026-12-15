@@ -36,6 +36,7 @@ const status = (id: number, name: string): Status => ({
   color: "#123456",
   position: id,
   is_default: id === 1,
+  remind_once: false,
 });
 const STATUSES = [status(1, "Todo"), status(2, "Next")];
 const LABELS: Label[] = [{ id: 7, name: "kind:bug", color: "#ef4444" }];

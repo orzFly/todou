@@ -51,6 +51,8 @@ import { toProjectBrief } from "./projects.ts";
 import {
   ensureFrontiers,
   frontierJoin,
+  remindCandidateOf,
+  remindedReasons,
   strongEventCounts,
   unreadIssueState,
 } from "./reads.ts";
@@ -68,6 +70,8 @@ type KeptState = {
   unreadComments: number;
   pendingSpecReview: boolean;
   openQuestions: number;
+  specReminded: boolean;
+  questionsReminded: boolean;
   specCreatedAt: Date | undefined;
   mentionsYou: boolean;
   mentionLatest: Date | undefined;
@@ -84,6 +88,14 @@ type KeptState = {
  *
  * `pendingSpecReview` and `openQuestions` come back out because callers
  * report them: they are what the row says the issue is waiting for.
+ *
+ * Two things retire those two reasons. Closing the card retires both for
+ * good (T-111). A status that reminds once retires each after the reader has
+ * read past it (T-1001): `specReminded` and `questionsReminded` say so, and
+ * then the reason no longer holds the row, nor exempts it from the
+ * `show_weak_unread` filter. Unlike the close, the reasons still come back
+ * out, because the row stays to say what the card waits for whenever
+ * something else keeps it.
  */
 export function inboxKeepCheck(input: {
   isClosed: boolean;
@@ -92,6 +104,10 @@ export function inboxKeepCheck(input: {
   /** Author of the current spec version, when it is still unreviewed. */
   specAuthorId: number | null;
   openQuestions: number;
+  /** The pending spec has already reminded this reader (T-1001). */
+  specReminded: boolean;
+  /** Every open question has already reminded this reader (T-1001). */
+  questionsReminded: boolean;
   userId: number;
   showWeakUnread: boolean;
   /** Why the mute gate holds this card quiet, when it does (T-372). */
@@ -129,6 +145,8 @@ export function inboxKeepCheck(input: {
     input.specAuthorId !== input.userId;
   const openQuestions = input.isClosed ? 0 : input.openQuestions;
   const result = { pendingSpecReview, openQuestions };
+  const specWaits = pendingSpecReview && !input.specReminded;
+  const questionsWait = openQuestions > 0 && !input.questionsReminded;
 
   // A mention outranks every gate below (T-373): not the mute's business
   // ("this one they named me in" is exactly the exception a mute carves),
@@ -143,7 +161,7 @@ export function inboxKeepCheck(input: {
 
   // Candidates are a slight superset (e.g. an unreviewed spec the caller
   // pushed themself); only issues with a live reason stay.
-  if (!input.isUnread && !pendingSpecReview && openQuestions === 0) {
+  if (!input.isUnread && !specWaits && !questionsWait) {
     return { keep: false, ...result };
   }
   // Weak unread is event-only news, which `show_weak_unread` is allowed to
@@ -154,8 +172,8 @@ export function inboxKeepCheck(input: {
     input.isUnread &&
     input.unreadComments === 0 &&
     input.strongEvents === 0 &&
-    !pendingSpecReview &&
-    openQuestions === 0
+    !specWaits &&
+    !questionsWait
   ) {
     return { keep: false, ...result };
   }
@@ -383,6 +401,11 @@ export async function groupInbox(
     // The rows just read carry their own project ids.
     new Map(rows.map((r) => [r.id, r.projectId])),
   );
+  const reminded = await remindedReasons(
+    db,
+    userId,
+    bundles.map(remindCandidateOf),
+  );
   // Current version's author, for the "waiting for MY review" exclusion —
   // issues.spec_version is the denormalized current number (T-23).
   const specAuthors = new Map<number, { authorId: number; createdAt: Date }>();
@@ -456,6 +479,8 @@ export async function groupInbox(
       unreadComments,
       specAuthorId: specAuthor?.authorId ?? null,
       openQuestions: row.openQuestions,
+      specReminded: reminded.spec.has(row.id),
+      questionsReminded: reminded.questions.has(row.id),
       userId,
       showWeakUnread,
       silenced: silenced.get(row.id) ?? null,
@@ -470,6 +495,8 @@ export async function groupInbox(
         unreadComments,
         pendingSpecReview,
         openQuestions,
+        specReminded: reminded.spec.has(row.id),
+        questionsReminded: reminded.questions.has(row.id),
         specCreatedAt: specAuthor?.createdAt,
         mentionsYou: mentionsYou.has(row.id),
         mentionLatest: mentionLatest.get(row.id),
@@ -500,8 +527,13 @@ export async function groupInbox(
       commentLatest.get(row.id),
       eventLatest.get(row.id),
       state.mentionsYou ? state.mentionLatest : undefined,
-      state.pendingSpecReview ? state.specCreatedAt : undefined,
-      state.openQuestions > 0 ? questionTimes.get(row.id) : undefined,
+      // A reason that has already reminded does not date the row (T-1001).
+      state.pendingSpecReview && !state.specReminded
+        ? state.specCreatedAt
+        : undefined,
+      state.openQuestions > 0 && !state.questionsReminded
+        ? questionTimes.get(row.id)
+        : undefined,
     ]
       .filter((d): d is Date => d !== undefined)
       .reduce((a, b) => (a > b ? a : b), row.updatedAt);
@@ -521,6 +553,8 @@ export async function groupInbox(
         pending_spec_review: state.pendingSpecReview,
         mentions_you: state.mentionsYou,
         unblocked: state.unblocked,
+        spec_review_reminded: state.specReminded,
+        questions_reminded: state.questionsReminded,
       },
     });
     slices.set(row.projectId, slice);
@@ -574,6 +608,7 @@ export async function inboxRowState(
       specVersion: issues.specVersion,
       updatedAt: issues.updatedAt,
       category: statuses.category,
+      remindOnce: statuses.remindOnce,
     })
     .from(issues)
     .innerJoin(statuses, eq(issues.statusId, statuses.id))
@@ -605,6 +640,15 @@ export async function inboxRowState(
     mutes,
     new Map([[row.id, project.id]]),
   );
+  const reminded = await remindedReasons(db, actor.id, [
+    {
+      id: row.id,
+      remindsOnce: row.remindOnce && row.category === "open",
+      specPending:
+        row.specReviewStatus === "unreviewed" && row.specVersion !== null,
+      openQuestions: row.openQuestions,
+    },
+  ]);
 
   let specAuthorId: number | null = null;
   if (row.specReviewStatus === "unreviewed" && row.specVersion !== null) {
@@ -641,6 +685,8 @@ export async function inboxRowState(
     unreadComments: counts.get(row.id) ?? 0,
     specAuthorId,
     openQuestions: row.openQuestions,
+    specReminded: reminded.spec.has(row.id),
+    questionsReminded: reminded.questions.has(row.id),
     userId: actor.id,
     showWeakUnread: prefs.show_weak_unread,
     silenced: silenced.get(row.id) ?? null,
@@ -664,6 +710,8 @@ export async function inboxRowState(
     open_questions: row.openQuestions,
     mentions_you: mentioned.has(row.id),
     unblocked: strong > 0,
+    spec_review_reminded: reminded.spec.has(row.id),
+    questions_reminded: reminded.questions.has(row.id),
   };
 }
 
@@ -723,6 +771,9 @@ export async function getInbox(
         // in test/inbox.test.ts is the guard that turns red instead. The
         // mention scan inside `groupInbox` is NOT gated on this flag: it is
         // its own scan, and a mention survives the weak toggle anyway.
+        // Reminding once (T-1001) leaves the derivation standing: it only
+        // retires the spec and question reasons, never adds one that an
+        // event alone could bring.
         prefs.show_weak_unread,
         visible,
         mutedProjects,

@@ -20,6 +20,7 @@ function makeItem(
       color: "#000000",
       position: 1,
       is_default: false,
+      remind_once: false,
     },
     author: {
       id: 1,
@@ -51,6 +52,8 @@ function makeItem(
     pending_spec_review: false,
     mentions_you: false,
     unblocked: false,
+    spec_review_reminded: false,
+    questions_reminded: false,
     ...overrides,
   };
 }
@@ -148,6 +151,24 @@ describe("matchesTab", () => {
     expect(matchesTab(strong, "specs")).toBe(false);
     expect(matchesTab(question, "questions")).toBe(true);
     expect(matchesTab(spec, "questions")).toBe(false);
+  });
+
+  it("leaves out a spec or a question that has already reminded (T-1001)", () => {
+    const quietSpec = { ...spec, spec_review_reminded: true };
+    const quietQuestion = { ...question, questions_reminded: true };
+    expect(matchesTab(quietSpec, "specs")).toBe(false);
+    expect(matchesTab(quietQuestion, "questions")).toBe(false);
+    // The row is still here for something else, which All shows.
+    expect(matchesTab(quietSpec, "all")).toBe(true);
+    expect(matchesTab(quietQuestion, "all")).toBe(true);
+    // Each flag answers for its own reason only.
+    const both = {
+      ...spec,
+      open_questions: 1,
+      spec_review_reminded: true,
+    };
+    expect(matchesTab(both, "specs")).toBe(false);
+    expect(matchesTab(both, "questions")).toBe(true);
   });
 
   it("mentions reads only mentions_you, even with no other reason", () => {

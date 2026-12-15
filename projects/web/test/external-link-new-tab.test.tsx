@@ -50,6 +50,7 @@ const card: IssueListItem = {
     color: "#888888",
     position: 1,
     is_default: true,
+    remind_once: false,
   },
   author: {
     id: 1,
@@ -73,6 +74,8 @@ const card: IssueListItem = {
   unread: false,
   unread_comments: 0,
   unblocked: false,
+  spec_review_reminded: false,
+  questions_reminded: false,
   muted: null,
   blocked_by: [],
   blocks: [],

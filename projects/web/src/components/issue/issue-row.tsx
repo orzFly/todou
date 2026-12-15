@@ -39,6 +39,7 @@ import { useReturnLinkState } from "@/components/shared/return-context.tsx";
 import { UserChip } from "@/components/shared/user-chip.tsx";
 import { groupWatchers } from "@/components/shared/watcher-stack.tsx";
 import type { CardFrom } from "@/lib/card-from.ts";
+import { pendingReminder } from "@/lib/remind-once.ts";
 
 /**
  * The card a list page's group of rows stands in (T-883): the rows run edge to
@@ -66,6 +67,9 @@ export type IssueRowIssue = Pick<IssueListItem, "id" | "number" | "title"> &
       | "spec_review_status"
       | "blocked_by"
       | "blocks"
+      | "status"
+      | "spec_review_reminded"
+      | "questions_reminded"
     >
   >;
 
@@ -242,6 +246,7 @@ export function IssueRow({
                 issueNumber={issue.number}
                 count={issue.open_questions ?? 0}
                 from={from}
+                quiet={issue.questions_reminded ?? false}
               />
             )}
             {badges && specAwaitingReview && (
@@ -250,6 +255,7 @@ export function IssueRow({
                 issueNumber={issue.number}
                 version={issue.spec_version ?? null}
                 from={from}
+                quiet={issue.spec_review_reminded ?? false}
               />
             )}
             {badges && mentionsYou && <MentionBadge />}
@@ -261,6 +267,7 @@ export function IssueRow({
                 unreadComments={issue.unread_comments ?? 0}
                 muted={issue.muted ?? null}
                 unblocked={issue.unblocked ?? unblocked}
+                reminder={pendingReminder(issue, specAwaitingReview)}
               />
             )}
           </span>

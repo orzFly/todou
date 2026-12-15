@@ -49,6 +49,7 @@ const issue = (
     color: "#000000",
     position: 1,
     is_default: false,
+    remind_once: false,
   },
   author: {
     id: 1,
@@ -72,6 +73,8 @@ const issue = (
   unread: false,
   unread_comments: 0,
   unblocked: false,
+  spec_review_reminded: false,
+  questions_reminded: false,
   muted: null,
   blocked_by: [],
   blocks: [],
@@ -481,6 +484,7 @@ describe("board contains long tokens (T-303)", () => {
         color: "#123456",
         position: 1,
         is_default: true,
+        remind_once: false,
       },
       {
         id: 2,
@@ -489,6 +493,7 @@ describe("board contains long tokens (T-303)", () => {
         color: "#a855f7",
         position: 2,
         is_default: false,
+        remind_once: false,
       },
     ];
     const client = testQueryClient();
@@ -628,6 +633,62 @@ describe("BoardCardContent spec badge (T-53)", () => {
     );
     await noSpec.findByText("issue 1");
     expect(noSpec.queryByTitle(/awaiting review/)).toBeNull();
+  });
+});
+
+describe("BoardCardContent in a status that reminds once (T-1001)", () => {
+  const waiting = (reminded: boolean): IssueListItem => ({
+    ...issue(1, { spec_version: 2, spec_review_status: "unreviewed" }),
+    status: {
+      id: 2,
+      name: "Backlog",
+      category: "open",
+      color: "#9ca3af",
+      position: 0,
+      is_default: false,
+      remind_once: true,
+    },
+    unread: true,
+    spec_review_reminded: reminded,
+    questions_reminded: reminded,
+  });
+
+  it("draws the question and the spec secondary once they have reminded", async () => {
+    const view = renderWithProviders(
+      <BoardCardContent slug="p" issue={waiting(true)} />,
+    );
+    await view.findByText("issue 1");
+    for (const badge of [
+      view.getByTitle("1 unanswered question(s)"),
+      view.getByTitle("spec v2 is awaiting review"),
+    ]) {
+      expect(badge.getAttribute("data-variant")).toBe("secondary");
+      expect(badge.hasAttribute("data-intent")).toBe(false);
+    }
+  });
+
+  it("keeps the dot with weak unread hidden only while a reminder is due", async () => {
+    const client = testQueryClient();
+    client.setQueryData(["me-prefs"], { show_weak_unread: false });
+    const due = renderWithProviders(
+      <BoardCardContent slug="p" issue={waiting(false)} />,
+      client,
+    );
+    await due.findByText("issue 1");
+    expect(
+      due.getByRole("button", { name: "new activity — mark as read" }),
+    ).toBeTruthy();
+    expect(
+      due.getByTitle("spec v2 is awaiting review").getAttribute("data-intent"),
+    ).toBe("warning");
+    due.unmount();
+
+    const given = renderWithProviders(
+      <BoardCardContent slug="p" issue={waiting(true)} />,
+      client,
+    );
+    await given.findByText("issue 1");
+    expect(given.queryByRole("button", { name: /mark as read/ })).toBeNull();
   });
 });
 
@@ -821,6 +882,7 @@ describe("BoardRoute question links and a dragged card's copy (T-436)", () => {
     color: "#000000",
     position: 1,
     is_default: true,
+    remind_once: false,
   };
   const next = { ...todo, id: 2, name: "Next", position: 2, is_default: false };
 

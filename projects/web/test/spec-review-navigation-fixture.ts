@@ -62,6 +62,7 @@ const TODO = {
   color: "#6b7280",
   position: 0,
   is_default: true,
+  remind_once: false,
 };
 const DOING = { ...TODO, id: 2, name: "Doing", position: 1, is_default: false };
 
@@ -117,6 +118,8 @@ const ISSUE: IssueListItem = {
   unread: true,
   unread_comments: 1,
   unblocked: false,
+  spec_review_reminded: false,
+  questions_reminded: false,
   muted: null,
   deleted_at: null,
   deleted_by: null,

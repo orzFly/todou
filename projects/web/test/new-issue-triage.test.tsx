@@ -64,6 +64,7 @@ const STATUSES: Status[] = [
     color: "#6b7280",
     position: 1,
     is_default: true,
+    remind_once: false,
   },
   {
     id: 2,
@@ -72,6 +73,7 @@ const STATUSES: Status[] = [
     color: "#22c55e",
     position: 2,
     is_default: false,
+    remind_once: false,
   },
 ];
 
@@ -948,6 +950,8 @@ describe("the new-issue page's edited retries (T-477)", () => {
     unread: false,
     unread_comments: 0,
     unblocked: false,
+    spec_review_reminded: false,
+    questions_reminded: false,
     muted: null,
     blocked_by: [],
     blocks: [],

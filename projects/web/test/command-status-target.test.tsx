@@ -23,6 +23,7 @@ const STATUSES: Status[] = [
     color: "#6b7280",
     position: 0,
     is_default: true,
+    remind_once: false,
   },
   {
     id: 2,
@@ -31,6 +32,7 @@ const STATUSES: Status[] = [
     color: "#8b5cf6",
     position: 1,
     is_default: false,
+    remind_once: false,
   },
   {
     id: 3,
@@ -39,6 +41,7 @@ const STATUSES: Status[] = [
     color: "#22c55e",
     position: 2,
     is_default: false,
+    remind_once: false,
   },
 ];
 

@@ -66,6 +66,29 @@ function jsonBody(init: RequestInit): Record<string, unknown> {
   return JSON.parse(String(init.body)) as Record<string, unknown>;
 }
 
+describe("status list", () => {
+  it("names a status that reminds once in a column of its own (T-1001)", async () => {
+    const board = canonicalBoard().map((s) => ({
+      ...s,
+      remind_once: s.name === "Backlog" || s.name === "Done",
+    }));
+    const { fetchImpl } = fakeFetch([
+      ["GET", "/api/projects/todou/statuses", board],
+    ]);
+    const result = await runCli(["status", "list"], {
+      fetchImpl,
+      env: loggedInEnv("todou"),
+    });
+    expect(result.exitCode).toBe(0);
+    const lines = result.stdout.trimEnd().split("\n");
+    expect(lines[0]).toMatch(/^Backlog\s+open\s+#9ca3af\s+reminds only once$/);
+    expect(lines[1]).toMatch(/^Todo\s+open\s+#6b7280\s+default$/);
+    // A closed status keeps the switch without acting on it.
+    expect(lines[6]).toMatch(/^Done\s+closed\s+#22c55e$/);
+    expect(result.stdout.match(/reminds only once/g)).toHaveLength(1);
+  });
+});
+
 describe("status create", () => {
   it("posts the input as-is when no placement is asked for", async () => {
     let posted: Record<string, unknown> | undefined;
@@ -110,6 +133,46 @@ describe("status create", () => {
     expect(result.stdout).toBe(
       "created status Blocked (open, #ff0000) at position 3\n",
     );
+  });
+
+  it("--remind-once sends the switch (T-1001)", async () => {
+    let posted: Record<string, unknown> | undefined;
+    const { fetchImpl } = fakeFetch([
+      [
+        "POST",
+        "/api/projects/todou/statuses",
+        (init: RequestInit) => {
+          posted = jsonBody(init);
+          return {
+            id: 9,
+            name: "Someday",
+            category: "open",
+            color: "#6b7280",
+            position: 3,
+            is_default: false,
+            remind_once: true,
+          };
+        },
+      ],
+    ]);
+    const result = await runCli(
+      [
+        "status",
+        "create",
+        "--name",
+        "Someday",
+        "--category",
+        "open",
+        "--remind-once",
+      ],
+      { fetchImpl, env: loggedInEnv("todou") },
+    );
+    expect(result.exitCode).toBe(0);
+    expect(posted).toEqual({
+      name: "Someday",
+      category: "open",
+      remind_once: true,
+    });
   });
 
   it("--before claims the anchor's slot and shifts the run after it", async () => {
@@ -323,6 +386,33 @@ describe("status edit", () => {
     expect(on.stdout).toContain("— default");
   });
 
+  it("--remind-once and --no-remind-once map onto remind_once (T-1001)", async () => {
+    const bodies: Array<Record<string, unknown>> = [];
+    const routes = () =>
+      fakeFetch([
+        ["GET", "/api/projects/todou/statuses", seeded],
+        [
+          "PATCH",
+          "/api/projects/todou/statuses/1",
+          (init: RequestInit) => {
+            bodies.push(jsonBody(init));
+            return { ...seeded[0], ...jsonBody(init) };
+          },
+        ],
+      ]);
+    const on = await runCli(["status", "edit", "Todo", "--remind-once"], {
+      fetchImpl: routes().fetchImpl,
+      env: loggedInEnv("todou"),
+    });
+    const off = await runCli(["status", "edit", "Todo", "--no-remind-once"], {
+      fetchImpl: routes().fetchImpl,
+      env: loggedInEnv("todou"),
+    });
+    expect(on.exitCode).toBe(0);
+    expect(off.exitCode).toBe(0);
+    expect(bodies).toEqual([{ remind_once: true }, { remind_once: false }]);
+  });
+
   it("--after moves the status and shifts what follows", async () => {
     const patched: Array<{ id: string; body: Record<string, unknown> }> = [];
     const patchRoute = (id: number) =>
@@ -371,6 +461,7 @@ describe("status edit", () => {
     });
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain("nothing to change");
+    expect(result.stderr).toContain("--remind-once");
     expect(calls).toHaveLength(0);
   });
 });
@@ -464,7 +555,14 @@ describe("status init", () => {
     });
     expect(result.exitCode).toBe(0);
     expect(posted).toEqual([
-      { name: "Backlog", category: "open", color: "#9ca3af", position: 0 },
+      // Backlog reminds once from the start (T-1001).
+      {
+        name: "Backlog",
+        category: "open",
+        color: "#9ca3af",
+        position: 0,
+        remind_once: true,
+      },
       { name: "Next", category: "open", color: "#06b6d4", position: 2 },
       {
         name: "Ready to Ship",
@@ -527,6 +625,22 @@ describe("status init", () => {
     expect(result.exitCode).toBe(0);
     expect(calls).toHaveLength(2);
     expect(result.stdout).toBe("all canonical statuses already exist\n");
+  });
+
+  it("leaves an existing Backlog's switch to a human (T-1001)", async () => {
+    // No PATCH route at all: turning the switch on would throw "unexpected
+    // fetch" rather than pass unnoticed.
+    const board = canonicalBoard().map((s) => ({ ...s, remind_once: false }));
+    const { fetchImpl, calls } = fakeFetch([
+      ["GET", "/api/projects/todou/statuses", board],
+      ["GET", "/api/projects/todou", projectWithLine(6)],
+    ]);
+    const result = await runCli(["status", "init"], {
+      fetchImpl,
+      env: loggedInEnv("todou"),
+    });
+    expect(result.exitCode).toBe(0);
+    expect(calls).toHaveLength(2);
   });
 
   it("syncs a drifted color but leaves a drifted category to a human", async () => {

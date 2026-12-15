@@ -16,6 +16,7 @@ const backlog: Status = {
   color: "#666666",
   position: 0,
   is_default: false,
+  remind_once: false,
 };
 const todo: Status = {
   id: 2,
@@ -24,6 +25,7 @@ const todo: Status = {
   color: "#123456",
   position: 1,
   is_default: true,
+  remind_once: false,
 };
 const ship: Status = {
   id: 5,
@@ -32,6 +34,7 @@ const ship: Status = {
   color: "#f59e0b",
   position: 4,
   is_default: false,
+  remind_once: false,
 };
 const done: Status = {
   id: 9,
@@ -40,6 +43,7 @@ const done: Status = {
   color: "#22c55e",
   position: 6,
   is_default: false,
+  remind_once: false,
 };
 const statuses = [backlog, todo, ship, done];
 
@@ -72,6 +76,8 @@ function item(id: number, title: string, status: Status): IssueListItem {
     unread: false,
     unread_comments: 0,
     unblocked: false,
+    spec_review_reminded: false,
+    questions_reminded: false,
     muted: null,
     blocked_by: [],
     blocks: [],

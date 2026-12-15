@@ -70,6 +70,7 @@ function inboxItem(slug: string, number: number): InboxItem {
       color: "#000000",
       position: 1,
       is_default: false,
+      remind_once: false,
     },
     author: me,
     assignees: [],
@@ -94,6 +95,8 @@ function inboxItem(slug: string, number: number): InboxItem {
     pending_spec_review: false,
     mentions_you: false,
     unblocked: false,
+    spec_review_reminded: false,
+    questions_reminded: false,
   };
 }
 

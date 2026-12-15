@@ -93,7 +93,11 @@ describe("cross-project inbox T-97", () => {
   type Category = "open" | "closed";
   const statusIds = new Map<string, number>();
 
-  /** First status of `category` in the project, memoized per project. */
+  /**
+   * First status of `category` in the project that does not remind once,
+   * memoized per project. Backlog comes first and reminds once (T-1001),
+   * which would retire the pending reasons these tests reopen cards to see.
+   */
   async function statusOf(slug: string, category: Category): Promise<number> {
     const key = `${slug}:${category}`;
     const cached = statusIds.get(key);
@@ -103,8 +107,10 @@ describe("cross-project inbox T-97", () => {
         headers: { cookie },
       }),
     );
-    const id = rows.find((s: { category: string }) => s.category === category)
-      .id as number;
+    const id = rows.find(
+      (s: { category: string; remind_once: boolean }) =>
+        s.category === category && !s.remind_once,
+    ).id as number;
     statusIds.set(key, id);
     return id;
   }
@@ -700,7 +706,7 @@ describe("cross-project inbox T-97", () => {
       expect(res.status).toBe(200);
     }
 
-    /** The seven deciding fields of the list's row, or null when it has none. */
+    /** The nine deciding fields of the list's row, or null when it has none. */
     function listFingerprint(
       page: {
         items: {
@@ -713,6 +719,8 @@ describe("cross-project inbox T-97", () => {
           open_questions: number;
           mentions_you: boolean;
           unblocked: boolean;
+          spec_review_reminded: boolean;
+          questions_reminded: boolean;
         }[];
       },
       number: number,
@@ -729,6 +737,8 @@ describe("cross-project inbox T-97", () => {
         open_questions: row.open_questions,
         mentions_you: row.mentions_you,
         unblocked: row.unblocked,
+        spec_review_reminded: row.spec_review_reminded,
+        questions_reminded: row.questions_reminded,
       };
     }
 
@@ -872,6 +882,56 @@ describe("cross-project inbox T-97", () => {
 
       await markReadAs(PC, unreadComment, bob.headers);
       await markReadAs(PC, specForBob, bob.headers);
+    });
+
+    // Reminding once (T-1001) is the one reason the list computes with a
+    // query of its own, so both paths are compared before the read, after
+    // it, with something else holding the row, and after a new version.
+    it("agrees on a spec in a status that reminds once (T-1001)", async () => {
+      const statusRows = (await json(
+        await t.app.request(`/api/projects/${PC}/statuses`, {
+          headers: { cookie },
+        }),
+      )) as { id: number; name: string; remind_once: boolean }[];
+      const backlog = statusRows.find((s) => s.name === "Backlog");
+      expect(backlog?.remind_once).toBe(true);
+
+      const card = await createIssue(PC, "spec waiting in Backlog");
+      const moved = await t.app.request(`/api/projects/${PC}/issues/${card}`, {
+        method: "PATCH",
+        headers: headers(),
+        body: JSON.stringify({ status_id: backlog?.id }),
+      });
+      expect(moved.status).toBe(200);
+      await pushSpec(PC, card, headers());
+
+      const before = await expectAgreement({ [card]: true });
+      expect(before[card]?.single).toMatchObject({
+        pending_spec_review: true,
+        spec_review_reminded: false,
+      });
+
+      await markReadAs(PC, card, bob.headers);
+      await expectAgreement({ [card]: false });
+
+      await settle();
+      expect((await comment(PC, card, headers(), "meanwhile")).status).toBe(
+        201,
+      );
+      const held = await expectAgreement({ [card]: true });
+      expect(held[card]?.single).toMatchObject({
+        pending_spec_review: true,
+        spec_review_reminded: true,
+      });
+
+      await pushSpec(PC, card, headers(), "v2");
+      const again = await expectAgreement({ [card]: true });
+      expect(again[card]?.single).toMatchObject({
+        pending_spec_review: true,
+        spec_review_reminded: false,
+      });
+
+      await markReadAs(PC, card, bob.headers);
     });
 
     // The one place the fingerprint's fields do not come from one source:

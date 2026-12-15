@@ -203,6 +203,12 @@ export const InboxRowState = lazySchema(() =>
      * clears unread (T-935) — defaulted the same way.
      */
     unblocked: z.boolean().default(false),
+    /**
+     * Same as InboxItem's `spec_review_reminded` and `questions_reminded`
+     * (T-1001), defaulted the same way.
+     */
+    spec_review_reminded: z.boolean().default(false),
+    questions_reminded: z.boolean().default(false),
   }),
 );
 export type InboxRowState = z.infer<typeof InboxRowState>;

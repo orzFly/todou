@@ -141,6 +141,7 @@ const statuses: Status[] = [
     color: "#6b7280",
     position: 1,
     is_default: true,
+    remind_once: false,
   },
   {
     id: 2,
@@ -149,6 +150,7 @@ const statuses: Status[] = [
     color: "#6b7280",
     position: 2,
     is_default: false,
+    remind_once: false,
   },
 ];
 
@@ -572,6 +574,7 @@ const cases: ProjectCase[] = [
         name: "in review",
         category: "open",
         color: labelColorFor("in review"),
+        remind_once: false,
       });
     },
   },
@@ -769,6 +772,7 @@ describe("a project write the hook then left", () => {
         color: "#6b7280",
         position: 1,
         is_default: true,
+        remind_once: false,
       },
     ];
     client.setQueryData(["issues", "p"], {
@@ -916,6 +920,7 @@ describe("a project write the hook then left", () => {
         color: "#6b7280",
         position: 1,
         is_default: true,
+        remind_once: false,
       },
       {
         id: 2,
@@ -924,6 +929,7 @@ describe("a project write the hook then left", () => {
         color: "#6b7280",
         position: 2,
         is_default: false,
+        remind_once: false,
       },
     ];
     const hook = renderHook(() => useBoardMove(), {

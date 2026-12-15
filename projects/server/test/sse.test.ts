@@ -555,6 +555,8 @@ describe("user-level SSE stream (T-122)", () => {
         open_questions: row.open_questions,
         mentions_you: row.mentions_you,
         unblocked: row.unblocked,
+        spec_review_reminded: row.spec_review_reminded,
+        questions_reminded: row.questions_reminded,
       };
     };
 
@@ -1008,6 +1010,8 @@ describe("user-level SSE stream (T-122)", () => {
         open_questions: row.open_questions,
         mentions_you: row.mentions_you,
         unblocked: row.unblocked,
+        spec_review_reminded: row.spec_review_reminded,
+        questions_reminded: row.questions_reminded,
       });
       expect(event.inbox_row).toMatchObject({
         unread: false,

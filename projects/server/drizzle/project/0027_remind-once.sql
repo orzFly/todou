@@ -1,0 +1,1 @@
+ALTER TABLE "statuses" ADD COLUMN "remind_once" boolean DEFAULT false NOT NULL;

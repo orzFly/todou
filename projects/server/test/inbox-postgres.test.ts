@@ -116,6 +116,103 @@ describe.skipIf(!PG_URL)("inbox unread candidates on real postgres", () => {
     expect(row.unread_comments).toBe(1);
   });
 
+  // Reminding once (T-1001) compares a spec version's `created_at` against
+  // the same threshold: a version later within the read position's
+  // millisecond has not reminded yet, one earlier within it has.
+  it("reminds of a version later within the last-seen millisecond", async () => {
+    const statuses = await json(
+      await t.app.request(`/api/projects/${slug}/statuses`, {
+        headers: { cookie },
+      }),
+    );
+    const backlog = statuses.find(
+      (s: { name: string }) => s.name === "Backlog",
+    );
+    expect(backlog.remind_once).toBe(true);
+    const project = await json(
+      await t.app.request(`/api/projects/${slug}`, { headers: { cookie } }),
+    );
+    const db = t.ctx.router.system();
+
+    const cards: Record<string, number> = {};
+    for (const [label, at] of [
+      ["earlier", "2026-03-03T10:00:00.999900Z"],
+      ["later", "2026-03-03T10:00:01.000600Z"],
+    ] as const) {
+      const created = await t.app.request(`/api/projects/${slug}/issues`, {
+        method: "POST",
+        headers: headers(),
+        body: JSON.stringify({
+          title: `spec ${label} in the ms`,
+          status_id: backlog.id,
+        }),
+      });
+      expect(created.status).toBe(201);
+      const { number } = await json(created);
+      cards[label] = number;
+      const pushed = await t.app.request(
+        `/api/projects/${slug}/issues/${number}/spec/push`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json", ...bob.headers },
+          body: JSON.stringify({
+            files: [{ path: "design.md", body: "# v1" }],
+            message: "v1",
+          }),
+        },
+      );
+      expect(pushed.status).toBe(200);
+      await db.execute(
+        sql`update spec_versions set created_at = ${at}::timestamptz
+            where issue_id in (select id from issues
+                               where project_id = ${project.id}
+                                 and number = ${number})`,
+      );
+      await db.execute(
+        sql`update issue_events set created_at = '2026-03-03T09:00:00Z'::timestamptz
+            where issue_id in (select id from issues
+                               where project_id = ${project.id}
+                                 and number = ${number})`,
+      );
+      const read = await t.app.request(
+        `/api/projects/${slug}/issues/${number}/read`,
+        {
+          method: "PUT",
+          headers: headers(),
+          body: JSON.stringify({ up_to: "2026-03-03T10:00:01.000Z" }),
+        },
+      );
+      expect(read.status).toBe(204);
+    }
+
+    const list = await json(
+      await t.app.request(`/api/projects/${slug}/issues?limit=100`, {
+        headers: { cookie },
+      }),
+    );
+    const listed = (number: number | undefined) =>
+      list.items.find((i: { number: number }) => i.number === number);
+    expect(listed(cards.earlier).spec_review_reminded).toBe(true);
+    // A millisecond-truncated version would read as `…01.000Z` and count as
+    // seen.
+    expect(listed(cards.later).spec_review_reminded).toBe(false);
+
+    const page = await json(
+      await t.app.request("/api/me/inbox", { headers: { cookie } }),
+    );
+    const row = (number: number | undefined) =>
+      page.items.find(
+        (i: { number: number; project: { slug: string } }) =>
+          i.project.slug === slug && i.number === number,
+      );
+    expect(row(cards.earlier)).toBeUndefined();
+    expect(row(cards.later)).toMatchObject({
+      unread: false,
+      pending_spec_review: true,
+      spec_review_reminded: false,
+    });
+  });
+
   /**
    * The other side of the same comparison, and an intentional narrowing
    * (T-278). The frontier used to reach SQL as a bound JS `Date`, which holds

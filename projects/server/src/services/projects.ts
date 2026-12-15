@@ -219,6 +219,7 @@ async function seedProject(
         color: s.color,
         position: i,
         isDefault: s.is_default ?? false,
+        remindOnce: s.remind_once ?? false,
       })),
     )
     .returning({ id: statuses.id, name: statuses.name });

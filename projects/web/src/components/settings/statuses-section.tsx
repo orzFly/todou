@@ -69,6 +69,8 @@ type Draft = {
   /** A stored role from a newer server stays as its raw string until picked. */
   role: string;
   isDefault: boolean;
+  /** Kept while the category is Closed, so switching back restores it. */
+  remindOnce: boolean;
 };
 
 /** "In burn charts" is written by a request of its own, which can fail alone. */
@@ -218,6 +220,8 @@ export function StatusesSection({ slug }: { slug: string }) {
     void invalidateInsights(queryClient, slug);
     // Issue rows and board cards embed status names and colours.
     queryClient.invalidateQueries({ queryKey: ["issues", slug] });
+    // Remind-once moves rows in and out of the inbox (T-1001).
+    queryClient.invalidateQueries({ queryKey: ["inbox"] });
   };
 
   const save = useMutation({
@@ -262,6 +266,7 @@ export function StatusesSection({ slug }: { slug: string }) {
         name: vars.draft.name,
         category: vars.draft.category,
         color: vars.draft.color,
+        remind_once: vars.draft.category === "open" && vars.draft.remindOnce,
       });
       if (vars.role) {
         try {
@@ -309,6 +314,7 @@ export function StatusesSection({ slug }: { slug: string }) {
       color: status.color,
       role: roleById.get(status.id) ?? defaultInsightsRole(status),
       isDefault: status.is_default,
+      remindOnce: status.remind_once,
     };
   }
 
@@ -325,6 +331,7 @@ export function StatusesSection({ slug }: { slug: string }) {
       color: labelColorFor(""),
       role: defaultInsightsRole({ name: "", category: "open" }),
       isDefault: false,
+      remindOnce: false,
     });
     setColorPicked(false);
     setRolePicked(false);
@@ -354,6 +361,7 @@ export function StatusesSection({ slug }: { slug: string }) {
     draft !== null &&
     (draft.name.trim() !== "" ||
       draft.category !== "open" ||
+      draft.remindOnce ||
       colorPicked ||
       rolePicked);
   useDirtySource(() => openDirty || newDirty);
@@ -436,6 +444,9 @@ export function StatusesSection({ slug }: { slug: string }) {
                 }),
                 ...(draft.isDefault !== status.is_default && {
                   is_default: draft.isDefault,
+                }),
+                ...(draft.remindOnce !== status.remind_once && {
+                  remind_once: draft.remindOnce,
                 }),
               };
               save.mutate({
@@ -576,7 +587,8 @@ const sameDraft = (a: Draft, b: Draft) =>
   a.category === b.category &&
   a.color === b.color &&
   a.role === b.role &&
-  a.isDefault === b.isDefault;
+  a.isDefault === b.isDefault &&
+  a.remindOnce === b.remindOnce;
 
 const issuesLink = (slug: string, statusId: number) =>
   ({
@@ -618,8 +630,17 @@ function deleteBlock(
 
 const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 
-function exceptionText(category: string, role: string): string {
-  const parts = category === "closed" ? ["closed"] : [];
+function exceptionText(
+  category: string,
+  role: string,
+  remindOnce: boolean,
+): string {
+  const parts =
+    category === "closed"
+      ? ["closed"]
+      : remindOnce
+        ? ["reminds only once"]
+        : [];
   const exception = roleException(
     { category } as Pick<Status, "category">,
     role,
@@ -655,7 +676,7 @@ function StatusRow({
   children: ReactNode;
 }) {
   const pillName = shown.name.trim() || status.name;
-  const tags = exceptionText(shown.category, shown.role);
+  const tags = exceptionText(shown.category, shown.role, shown.remindOnce);
 
   const body = (
     <>
@@ -893,22 +914,37 @@ function StatusEditor({
             )}
           </div>
         </div>
-        {saved !== null && (
+        {(saved !== null || draft.category === "open") && (
           <div className="space-y-1.5">
-            <Label className="flex items-center gap-2 font-normal">
-              <Checkbox
-                checked={draft.isDefault}
-                onCheckedChange={(checked) =>
-                  onDraft({ ...draft, isDefault: checked === true })
-                }
-              />
-              New issues start here
-            </Label>
-            {saved.isDefault && !draft.isDefault && firstStatus && (
-              <p className="flex flex-wrap items-center gap-1 text-ui-sm text-muted-foreground">
-                Without a default they start in{" "}
-                <StatusPill status={firstStatus} />.
-              </p>
+            {saved !== null && (
+              <>
+                <Label className="flex items-center gap-2 font-normal">
+                  <Checkbox
+                    checked={draft.isDefault}
+                    onCheckedChange={(checked) =>
+                      onDraft({ ...draft, isDefault: checked === true })
+                    }
+                  />
+                  New issues start here
+                </Label>
+                {saved.isDefault && !draft.isDefault && firstStatus && (
+                  <p className="flex flex-wrap items-center gap-1 text-ui-sm text-muted-foreground">
+                    Without a default they start in{" "}
+                    <StatusPill status={firstStatus} />.
+                  </p>
+                )}
+              </>
+            )}
+            {draft.category === "open" && (
+              <Label className="flex items-center gap-2 font-normal">
+                <Checkbox
+                  checked={draft.remindOnce}
+                  onCheckedChange={(checked) =>
+                    onDraft({ ...draft, remindOnce: checked === true })
+                  }
+                />
+                Remind only once about specs and questions
+              </Label>
             )}
           </div>
         )}

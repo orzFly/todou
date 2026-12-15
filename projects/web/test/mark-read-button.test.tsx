@@ -98,6 +98,29 @@ describe("MarkReadButton (T-81)", () => {
     );
   });
 
+  it("keeps the dot for a reminder when the preference is off (T-1001)", async () => {
+    const client = testQueryClient();
+    client.setQueryData(["me-prefs"], { show_weak_unread: false });
+    const view = renderWithProviders(
+      <>
+        <MarkReadButton
+          slug="p"
+          number={7}
+          unread
+          unreadComments={0}
+          reminder
+        />
+        <MarkReadButton slug="p" number={8} unread unreadComments={0} />
+      </>,
+      client,
+    );
+    expect(
+      await view.findAllByRole("button", {
+        name: "new activity — mark as read",
+      }),
+    ).toHaveLength(1);
+  });
+
   it("keeps the count badge when the preference is off", async () => {
     const client = testQueryClient();
     client.setQueryData(["me-prefs"], { show_weak_unread: false });
@@ -291,6 +314,7 @@ describe("clearUnread", () => {
       color: "#000000",
       position: 1,
       is_default: false,
+      remind_once: false,
     },
     author: {
       id: 1,
@@ -314,10 +338,44 @@ describe("clearUnread", () => {
     unread: true,
     unread_comments: unreadComments,
     unblocked: false,
+    spec_review_reminded: false,
+    questions_reminded: false,
     muted: null,
     blocked_by: [],
     blocks: [],
     moves: [],
+  });
+
+  it("marks a read row's reminders given in a status that reminds once (T-1001)", () => {
+    const backlog = {
+      ...item(1, 0).status,
+      id: 2,
+      name: "Backlog",
+      remind_once: true,
+    };
+    const page: IssueListPage = {
+      items: [
+        {
+          ...item(1, 0),
+          status: backlog,
+          open_questions: 1,
+          spec_version: 1,
+          spec_review_status: "unreviewed",
+        },
+        { ...item(2, 0), status: backlog, open_questions: 1 },
+        { ...item(3, 0), open_questions: 1 },
+      ],
+      next_cursor: null,
+    };
+    const [read, other, todo] = clearUnread(clearUnread(page, 1), 3).items;
+    expect(read).toMatchObject({
+      unread: false,
+      spec_review_reminded: true,
+      questions_reminded: true,
+    });
+    // Another card in the same status was not read.
+    expect(other).toMatchObject({ unread: true, questions_reminded: false });
+    expect(todo).toMatchObject({ unread: false, questions_reminded: false });
   });
 
   it("clears only the matching row, unblocked included (T-935)", () => {

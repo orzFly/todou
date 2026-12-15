@@ -22,6 +22,10 @@ import { UNANSWERED_QUESTIONS_HASH } from "@/lib/question-landing.ts";
  * where the reader answers it, and a mention and a card just unblocked
  * (T-935).
  *
+ * In a status that reminds once (T-1001), a question or a spec the reader has
+ * already read past is no longer waiting on them: `quiet` draws those two as
+ * secondary, as blocked-by is.
+ *
  * Keep the label at icon + one token, and put the detail in `title`. The inbox
  * used to spell its reasons out ("spec v1 awaiting review", "question
  * waiting"); a row's trailing group never shrinks, so at 375px those two
@@ -29,11 +33,19 @@ import { UNANSWERED_QUESTIONS_HASH } from "@/lib/question-landing.ts";
  * all (T-116).
  */
 
+/** Warning, or blocked-by's secondary once it has reminded (T-1001). */
+function attention(quiet: boolean) {
+  return quiet
+    ? { variant: "secondary" as const }
+    : { intent: "warning" as const };
+}
+
 export function QuestionBadge({
   slug,
   issueNumber,
   count,
   from,
+  quiet = false,
   className,
 }: {
   slug: string;
@@ -41,12 +53,14 @@ export function QuestionBadge({
   count: number;
   /** As the row's own link (`IssueRow`, T-936). */
   from?: CardFrom;
+  /** Every open question has already reminded the reader (T-1001). */
+  quiet?: boolean;
   className?: string;
 }) {
   const returnState = useReturnLinkState();
   const label = `${count} unanswered question(s)`;
   return (
-    <Badge intent="warning" asChild className={className}>
+    <Badge {...attention(quiet)} asChild className={className}>
       <CardLink
         slug={slug}
         number={issueNumber}
@@ -144,6 +158,7 @@ export function SpecReviewBadge({
   issueNumber,
   version,
   from,
+  quiet = false,
   className,
 }: {
   slug: string;
@@ -151,11 +166,13 @@ export function SpecReviewBadge({
   version: number | null;
   /** As the row's own link (`IssueRow`, T-936). */
   from?: CardFrom;
+  /** The pending spec has already reminded the reader (T-1001). */
+  quiet?: boolean;
   className?: string;
 }) {
   const returnState = useReturnLinkState();
   return (
-    <Badge intent="warning" asChild className={className}>
+    <Badge {...attention(quiet)} asChild className={className}>
       <SpecLink
         slug={slug}
         number={issueNumber}

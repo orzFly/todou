@@ -25,6 +25,7 @@ const status = (
   color: "#123456",
   position: id,
   is_default: id === 1,
+  remind_once: false,
 });
 const todo = status(1, "Todo", "open");
 const next = status(2, "Next", "open");

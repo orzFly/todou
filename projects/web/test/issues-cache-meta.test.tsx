@@ -31,6 +31,7 @@ const status = (id: number, name: string, category: "open" | "closed") => ({
   color: "#123456",
   position: id,
   is_default: id === 1,
+  remind_once: false,
 });
 
 const STATUSES: Status[] = [
@@ -67,6 +68,8 @@ const item = (number: number, statusId: number): IssueListItem => ({
   unread: false,
   unread_comments: 0,
   unblocked: false,
+  spec_review_reminded: false,
+  questions_reminded: false,
   muted: null,
   blocked_by: [],
   blocks: [],

@@ -7,6 +7,17 @@ import type { InboxItem, InboxPage, IssueListPage } from "@todou/shared";
 import { toast } from "sonner";
 import { api } from "@/api/queries.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
+import { remindsOnce } from "@/lib/remind-once.ts";
+
+/**
+ * What reading a card does to a list row's reminders (T-1001): in a status
+ * that reminds once, its spec and questions have now reminded, and their
+ * badges go quiet at once.
+ */
+const remindedOnRead = (item: IssueListPage["items"][number]) =>
+  remindsOnce(item.status)
+    ? { spec_review_reminded: true, questions_reminded: true }
+    : {};
 
 /**
  * Read positions write no timeline entry, no change event and no /activity
@@ -61,6 +72,7 @@ export function clearAllUnread(page: IssueListPage): IssueListPage {
       unread: false,
       unread_comments: 0,
       unblocked: false,
+      ...remindedOnRead(item),
     })),
   };
 }
@@ -73,6 +85,10 @@ export function clearAllUnread(page: IssueListPage): IssueListPage {
  * A row's `pending_spec_review` arrives already judged, but `open_questions`
  * is the raw column, so the keep-check's "a closed card's questions wait on
  * nobody" has to be applied here.
+ *
+ * In a status that reminds once (T-1001) the read retires the spec and the
+ * questions too: they have now reminded, so nothing else waits and the row
+ * leaves like one that had nothing else to say.
  *
  * The one part it cannot mirror is the mute: a muted card is here only
  * because it named me, and once read the server drops it whatever else waits
@@ -93,8 +109,9 @@ function readInboxRows(
   const items = page.items.flatMap((item) => {
     if (!picked(item)) return [item];
     const waiting =
-      item.pending_spec_review ||
-      (item.status.category !== "closed" && item.open_questions > 0);
+      !remindsOnce(item.status) &&
+      (item.pending_spec_review ||
+        (item.status.category !== "closed" && item.open_questions > 0));
     if (!waiting) {
       const project = item.project.slug;
       const count = counts[project];
@@ -309,7 +326,13 @@ export function clearUnread(
     ...page,
     items: page.items.map((item) =>
       item.number === issueNumber
-        ? { ...item, unread: false, unread_comments: 0, unblocked: false }
+        ? {
+            ...item,
+            unread: false,
+            unread_comments: 0,
+            unblocked: false,
+            ...remindedOnRead(item),
+          }
         : item,
     ),
   };

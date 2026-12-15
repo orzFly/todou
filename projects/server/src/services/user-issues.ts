@@ -35,7 +35,12 @@ import { decodeListCursor, encodeListCursor } from "./cursor.ts";
 import { bundleIssues, listCursorBounds, toIssue } from "./issues.ts";
 import { loadIssueMutes, loadMutedProjects } from "./mutes.ts";
 import { toProjectBrief } from "./projects.ts";
-import { unblockedIssues, unreadIssueState } from "./reads.ts";
+import {
+  remindCandidateOf,
+  remindedReasons,
+  unblockedIssues,
+  unreadIssueState,
+} from "./reads.ts";
 import { microIso } from "./timeline.ts";
 import { live } from "./trash.ts";
 
@@ -281,6 +286,11 @@ export async function listUserIssues(
             bundles,
             unread,
           );
+          const reminded = await remindedReasons(
+            db,
+            viewer.id,
+            bundles.map(remindCandidateOf),
+          );
           const items: [string, UserIssueItem][] = [];
           for (const bundle of bundles) {
             const project = projectById.get(bundle.row.projectId);
@@ -295,6 +305,8 @@ export async function listUserIssues(
                 unread: unread.has(bundle.row.id),
                 unread_comments: counts.get(bundle.row.id) ?? 0,
                 unblocked: unblocked.has(bundle.row.id),
+                spec_review_reminded: reminded.spec.has(bundle.row.id),
+                questions_reminded: reminded.questions.has(bundle.row.id),
                 muted: silenced.get(bundle.row.id) ?? null,
                 project: toProjectBrief(project),
               },

@@ -71,6 +71,7 @@ function card(issueId: number, projectId = 1): ActivityCard {
       color: "#123456",
       position: 0,
       is_default: true,
+      remind_once: false,
     },
     url: `/projects/project-${projectId}/issues/${issueId}`,
     last_active_at: "2026-03-01T12:00:00.123456Z",

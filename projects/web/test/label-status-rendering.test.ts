@@ -689,6 +689,7 @@ describe("one status picker, one row height (T-739)", () => {
           color: "#6b7280",
           position: 0,
           is_default: true,
+          remind_once: false,
         },
       },
     );

@@ -46,6 +46,7 @@ const STATUSES: Status[] = [
     color: "#6b7280",
     position: 1,
     is_default: true,
+    remind_once: false,
   },
 ];
 

@@ -64,6 +64,7 @@ const TODO: Status = {
   color: "#6b7280",
   position: 1,
   is_default: true,
+  remind_once: false,
 };
 const DONE: Status = {
   id: 7,
@@ -72,6 +73,7 @@ const DONE: Status = {
   color: "#22c55e",
   position: 6,
   is_default: false,
+  remind_once: false,
 };
 const alice = {
   id: 1,
@@ -106,6 +108,8 @@ const card = (number: number, title: string, status: Status) => ({
   unread: false,
   unread_comments: 0,
   unblocked: false,
+  spec_review_reminded: false,
+  questions_reminded: false,
   muted: null,
   blocked_by: [],
   blocks: [],

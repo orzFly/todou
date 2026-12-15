@@ -82,6 +82,7 @@ const todo: Status = {
   color: "#123456",
   position: 1,
   is_default: true,
+  remind_once: false,
 };
 
 export function listItem(number: number, title: string): IssueListItem {
@@ -106,6 +107,8 @@ export function listItem(number: number, title: string): IssueListItem {
     unread: false,
     unread_comments: 0,
     unblocked: false,
+    spec_review_reminded: false,
+    questions_reminded: false,
     muted: null,
     blocked_by: [],
     blocks: [],

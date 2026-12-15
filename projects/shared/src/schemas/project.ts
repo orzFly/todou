@@ -231,6 +231,14 @@ export const Status = lazySchema(() =>
     color: ColorHex,
     position: z.number().int(),
     is_default: z.boolean(),
+    /**
+     * Pending specs and open questions on a card in this status remind its
+     * reader once (T-1001): once the reader has read past them they stop
+     * holding the card in the inbox and their badges go quiet. Only an open
+     * status acts on it; a closed one keeps the value without using it.
+     * Defaults so an older server's statuses still parse.
+     */
+    remind_once: z.boolean().default(false),
   }),
 );
 export type Status = z.infer<typeof Status>;
@@ -241,6 +249,7 @@ export const StatusCreateInput = lazySchema(() =>
     category: StatusCategory,
     color: ColorHex.default("#6b7280"),
     position: Int4.optional(),
+    remind_once: z.boolean().optional(),
   }),
 );
 export type StatusCreateInput = z.infer<typeof StatusCreateInput>;
@@ -252,6 +261,7 @@ export const StatusUpdateInput = lazySchema(() =>
     color: ColorHex.optional(),
     position: Int4.optional(),
     is_default: z.boolean().optional(),
+    remind_once: z.boolean().optional(),
   }),
 );
 export type StatusUpdateInput = z.infer<typeof StatusUpdateInput>;
@@ -307,6 +317,10 @@ export type StatusUsage = z.infer<typeof StatusUsage>;
  * Shipped is the block clear line (T-711): the card that waits on a blocker
  * can start once the blocker is deployed, not only once the user has
  * verified it. Invalid sits past Done, so it clears too.
+ *
+ * Backlog reminds once (T-1001): a spec or question on a card that is being
+ * left for later has been seen once it has been read, and should not hold
+ * the card in the inbox until the card is picked up.
  */
 export const CANONICAL_STATUSES: ReadonlyArray<{
   name: string;
@@ -314,8 +328,9 @@ export const CANONICAL_STATUSES: ReadonlyArray<{
   color: string;
   is_default?: true;
   block_clear?: true;
+  remind_once?: true;
 }> = [
-  { name: "Backlog", category: "open", color: "#9ca3af" },
+  { name: "Backlog", category: "open", color: "#9ca3af", remind_once: true },
   { name: "Todo", category: "open", color: "#6b7280", is_default: true },
   { name: "Next", category: "open", color: "#06b6d4" },
   { name: "In Progress", category: "open", color: "#3b82f6" },

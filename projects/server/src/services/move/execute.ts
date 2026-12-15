@@ -664,6 +664,7 @@ async function replanFromRow(
     color: "#000000",
     position: 0,
     isDefault: false,
+    remindOnce: false,
     projectId: source.id,
   };
   return {

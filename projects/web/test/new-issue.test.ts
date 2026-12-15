@@ -9,6 +9,7 @@ const status = (id: number, name: string, is_default = false): Status => ({
   color: "#6b7280",
   position: id,
   is_default,
+  remind_once: false,
 });
 
 describe("pickDefaultStatus (mirrors the server's choice)", () => {
