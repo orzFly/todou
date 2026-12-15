@@ -798,6 +798,24 @@ async function until(page, what, fn, ...args) {
   throw new Error(`timed out waiting for ${what} (last: ${last})`);
 }
 
+/**
+ * Reload, and return once reads reach the new document. Until it commits, the
+ * old page answers every read and stays drawn, and the router's `beforeunload`
+ * listener holds the navigation back for as long as the old page's main
+ * thread is busy: no fixed sleep covers that (T-991).
+ */
+async function reload(page) {
+  await evaluate(page, () => {
+    window.__beforeReload = true;
+  });
+  await page.send("Page.reload");
+  await until(
+    page,
+    "the reloaded page",
+    () => window.__beforeReload === undefined,
+  );
+}
+
 /** Rows in the collection, every font face loaded, and nothing still growing. */
 async function collectionReady(page, where = "[data-pane-collection]") {
   await until(
@@ -1327,8 +1345,7 @@ async function checkSameAddress(context, fixture, { scripts = [] } = {}) {
           if (!sameShape(again, opened))
             failures.push(`${where}:new-tab-drawn-differently`);
           step = `${where}:reload`;
-          await fresh.send("Page.reload");
-          await sleep(300);
+          await reload(fresh);
           await cardReady(fresh, `the card page (${step})`);
           await sleep(400);
           const reloaded = await evaluate(fresh, shape);
@@ -3733,7 +3750,7 @@ async function checkReload(context, fixture, { rewrites = [] } = {}) {
       }
       const before = await evaluate(page, rowOnTop, rows);
       if (!before) return { failures: [`${width}:no-row`], coverage: true };
-      await page.send("Page.reload");
+      await reload(page);
       await until(
         page,
         "the shell",
