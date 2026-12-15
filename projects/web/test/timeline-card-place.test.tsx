@@ -1,0 +1,402 @@
+import { act, fireEvent, waitFor } from "@testing-library/react";
+import type { TimelinePage } from "@todou/shared";
+import { DEFAULT_REFERENCE_CONFIG } from "@todou/shared";
+import { type ReactElement, StrictMode } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ReturnViewProvider } from "../src/components/shared/return-context.tsx";
+import { Timeline } from "../src/components/timeline/timeline.tsx";
+import type { CardPlace } from "../src/lib/card-place.ts";
+import { FakeResizeObserver } from "./fake-resize-observer.ts";
+import { renderWithProviders, testQueryClient } from "./render.tsx";
+
+/**
+ * A card keeps where its reader stands on its history entry, and returning to
+ * the entry puts them back there (T-1005).
+ *
+ * happy-dom lays nothing out, so the list's children are stacked here in
+ * document order, each as tall as its kind, as in
+ * `timeline-fill-place.test.tsx`; the window's scroll position lives in the
+ * same state. The card is the index route of a memory history: pushing
+ * another address unmounts it, and Back mounts it again.
+ */
+
+/** Page y of the list: a description above it. */
+const LIST_TOP = 1200;
+const VIEWPORT = 800;
+/** The shell's header, as `scroll-padding-top`. */
+const HEADER = 56;
+/** The composer, below the list and as `scroll-padding-bottom`. */
+const COMPOSER = 120;
+const PLACEHOLDER = 100;
+const UNIT = 300;
+/** 20 comments: the bottom six drawn first, 14 filled in above them. */
+const COMMENTS = 20;
+const SCROLL_IDLE_MS = 150;
+const CARD = "p/19";
+
+function comment(id: number) {
+  return {
+    type: "comment" as const,
+    id,
+    author: {
+      id: 1,
+      login: "alice",
+      display_name: "Alice",
+      kind: "human" as const,
+      avatar_url: null,
+      owner: null,
+    },
+    body: `c${id}`,
+    component: null,
+    created_at: "2026-08-11T00:00:00Z",
+    edited_at: null,
+    resolved_at: null,
+    hidden_at: null,
+    agent_context: null,
+  };
+}
+
+function page(ids: number[]): TimelinePage {
+  return {
+    items: ids.map(comment),
+    prev_cursor: null,
+    next_cursor: null,
+    total_count: ids.length,
+  };
+}
+
+const box = (top: number, height: number) =>
+  ({
+    x: 0,
+    y: top,
+    top,
+    left: 0,
+    right: 0,
+    bottom: top + height,
+    width: 0,
+    height,
+    toJSON: () => ({}),
+  }) as DOMRect;
+
+type Options = {
+  /** The account the shell knows; none while it is still in flight. */
+  viewer?: number | null;
+  initialEntry?: string;
+  strict?: boolean;
+  /** The entry's state before the card first mounts, as a reload finds it. */
+  state?: Record<string, unknown>;
+};
+
+async function open({
+  viewer = 1,
+  initialEntry = "/",
+  strict = false,
+  state,
+}: Options = {}) {
+  vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+  const idle: IdleRequestCallback[] = [];
+  vi.stubGlobal("requestIdleCallback", (callback: IdleRequestCallback) => {
+    idle.push(callback);
+    return idle.length;
+  });
+  vi.stubGlobal("cancelIdleCallback", () => {});
+  const frames: FrameRequestCallback[] = [];
+  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+    frames.push(callback);
+    return frames.length;
+  });
+  vi.stubGlobal("cancelAnimationFrame", (id: number) => {
+    frames[id - 1] = () => {};
+  });
+  const served = { timeline: page(range(1, COMMENTS)) };
+  vi.stubGlobal("fetch", (async (input: unknown) => {
+    const url = String(input);
+    return Response.json(
+      url.includes("/timeline")
+        ? served.timeline
+        : url.includes("/references/config")
+          ? DEFAULT_REFERENCE_CONFIG
+          : url.includes("/reference-directory")
+            ? { entries: [], contested: [], slug_entries: [] }
+            : [],
+    );
+  }) as typeof fetch);
+  document.documentElement.style.scrollPaddingTop = `${HEADER}px`;
+  document.documentElement.style.scrollPaddingBottom = `${COMPOSER}px`;
+
+  const layout = { y: 0 };
+  /** Height a shown comment gains late, as an image or a highlight would. */
+  const grown = new Map<number, number>();
+  const listOf = () =>
+    document.querySelector<HTMLElement>("[data-testid=timeline-scroll]");
+  const heightOf = (child: Element) => {
+    if (child.hasAttribute("data-unfilled")) return PLACEHOLDER;
+    if (child.classList.contains("h-0")) return 0;
+    if (child.classList.contains("sticky")) return 0;
+    const id = child
+      .querySelector("[data-comment-id]")
+      ?.getAttribute("data-comment-id");
+    return UNIT + (grown.get(Number(id)) ?? 0);
+  };
+  const listHeight = (list: Element) =>
+    [...list.children].reduce((sum, child) => sum + heightOf(child), 0);
+  const scrollHeight = () => {
+    const list = listOf();
+    return list ? LIST_TOP + listHeight(list) + COMPOSER : VIEWPORT;
+  };
+  const moveTo = (y: number) => {
+    layout.y = Math.max(0, Math.min(y, scrollHeight() - VIEWPORT));
+  };
+
+  const original = Element.prototype.getBoundingClientRect;
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+    function (this: Element) {
+      const list = listOf();
+      if (list === null) return original.call(this);
+      if (this === list) return box(LIST_TOP - layout.y, listHeight(list));
+      if (this.parentElement !== list) return original.call(this);
+      let top = LIST_TOP - layout.y;
+      for (const child of list.children) {
+        if (child === this) break;
+        top += heightOf(child);
+      }
+      return box(top, heightOf(this));
+    },
+  );
+  vi.spyOn(window, "innerHeight", "get").mockReturnValue(VIEWPORT);
+  vi.spyOn(window, "scrollY", "get").mockImplementation(() => layout.y);
+  vi.spyOn(document.documentElement, "clientHeight", "get").mockReturnValue(
+    VIEWPORT,
+  );
+  vi.spyOn(document.documentElement, "scrollHeight", "get").mockImplementation(
+    scrollHeight,
+  );
+  const scrollBy = vi
+    .spyOn(window, "scrollBy")
+    .mockImplementation((...args: unknown[]) => {
+      moveTo(layout.y + (args[1] as number));
+    });
+  // The router puts the window at the top with `scrollTo({ top, left })`.
+  const scrollTo = vi
+    .spyOn(window, "scrollTo")
+    .mockImplementation((...args: unknown[]) => {
+      const [first, second] = args;
+      moveTo(
+        typeof first === "object" && first !== null
+          ? ((first as ScrollToOptions).top ?? layout.y)
+          : (second as number),
+      );
+    });
+  const scrollIntoView = vi
+    .spyOn(Element.prototype, "scrollIntoView")
+    .mockImplementation(() => {});
+
+  const card = <Timeline slug="p" issueNumber={19} pendingComments={[]} />;
+  const withViewer: ReactElement =
+    viewer === null ? (
+      card
+    ) : (
+      <ReturnViewProvider viewerId={viewer}>{card}</ReturnViewProvider>
+    );
+  const view = renderWithProviders(
+    strict ? <StrictMode>{withViewer}</StrictMode> : withViewer,
+    testQueryClient(),
+    { initialEntry },
+  );
+  const { router } = view;
+  if (state !== undefined) {
+    router.history.replace(router.history.location.href, {
+      ...router.history.location.state,
+      ...state,
+    });
+  }
+  await view.findByText(`c${COMMENTS}`);
+
+  const unit = (id: number) => {
+    const el = document
+      .querySelector(`[data-comment-id="${id}"]`)
+      ?.closest("[data-testid=timeline-scroll] > *");
+    if (!el) throw new Error(`c${id} is not drawn`);
+    return el;
+  };
+  const top = (id: number) => unit(id).getBoundingClientRect().top;
+  const history = router.history;
+  return {
+    view,
+    router,
+    history,
+    layout,
+    grown,
+    served,
+    unit,
+    top,
+    scrollBy,
+    scrollTo,
+    scrollIntoView,
+    /** Where c<id>'s top stands below the header. */
+    offsetOf: (id: number) => top(id) - HEADER,
+    fromEnd: () => scrollHeight() - VIEWPORT - layout.y,
+    place: () =>
+      (
+        history.location.state as {
+          todouReturn?: { place?: CardPlace };
+        }
+      ).todouReturn?.place,
+    mounted: () => listOf() !== null,
+    unfilled: () => document.querySelectorAll("[data-unfilled]").length,
+    pendingIdle: () => idle.length,
+    runIdle: async () => {
+      const run = idle.shift();
+      await act(async () => {
+        run?.({ didTimeout: true, timeRemaining: () => 0 });
+      });
+    },
+    runFrames: () => {
+      for (const frame of frames.splice(0)) frame(performance.now());
+    },
+    /** Every resize of the page that a live hold would hear. */
+    resizePage: () => {
+      for (const observer of FakeResizeObserver.instances) {
+        if (observer.observed.includes(document.body)) observer.fire();
+      }
+    },
+    /** The reader scrolls the window themselves. */
+    readerAt: (y: number) => {
+      fireEvent.wheel(window);
+      moveTo(y);
+      fireEvent.scroll(window);
+    },
+    /** The reader stops scrolling, long enough for the entry to be written. */
+    pause: () =>
+      act(() => new Promise((done) => setTimeout(done, SCROLL_IDLE_MS + 50))),
+  };
+}
+
+type Page = Awaited<ReturnType<typeof open>>;
+
+function range(from: number, to: number): number[] {
+  return Array.from({ length: to - from + 1 }, (_, i) => from + i);
+}
+
+/** The y that puts c<id>'s top `offset` below the header. */
+function yFor(id: number, offset: number): number {
+  return LIST_TOP + (id - 1) * UNIT - HEADER - offset;
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  FakeResizeObserver.instances = [];
+  document.documentElement.style.removeProperty("scroll-padding-top");
+  document.documentElement.style.removeProperty("scroll-padding-bottom");
+});
+
+async function fillAll(card: Page) {
+  while (card.pendingIdle() > 0) await card.runIdle();
+  expect(card.unfilled()).toBe(0);
+}
+
+describe("the card writes where the reader stands on its entry", () => {
+  it("once the reader stops scrolling", async () => {
+    const card = await open();
+    await fillAll(card);
+    card.readerAt(yFor(12, -40));
+    expect(card.place()).toBeUndefined();
+
+    await card.pause();
+
+    expect(card.place()).toEqual({
+      card: CARD,
+      end: false,
+      unit: "comment-12",
+      offset: -40,
+      y: yFor(12, -40),
+    });
+  });
+
+  it("at once when the reader presses, before a click can leave", async () => {
+    const card = await open();
+    await fillAll(card);
+    // Moved without a scroll event to be heard.
+    card.layout.y = yFor(9, -25);
+
+    fireEvent.pointerDown(window);
+
+    expect(card.place()).toEqual({
+      card: CARD,
+      end: false,
+      unit: "comment-9",
+      offset: -25,
+      y: yFor(9, -25),
+    });
+  });
+
+  it("not on the next page's entry while the card is still up", async () => {
+    const card = await open();
+    await fillAll(card);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    card.readerAt(yFor(12, 0));
+
+    card.history.push("/users/user");
+    vi.advanceTimersByTime(SCROLL_IDLE_MS);
+
+    expect(card.mounted()).toBe(true);
+    expect(card.history.location.pathname).toBe("/users/user");
+    expect(card.place()).toBeUndefined();
+    vi.useRealTimers();
+    await waitFor(() => expect(card.mounted()).toBe(false));
+  });
+
+  it("not before the account is known", async () => {
+    const card = await open({ viewer: null });
+    await fillAll(card);
+    card.readerAt(yFor(12, 0));
+    await card.pause();
+    fireEvent.pointerDown(window);
+    expect(card.place()).toBeUndefined();
+  });
+
+  it("not on an entry the question landing is about to replace", async () => {
+    const card = await open({ initialEntry: "/#unanswered-questions" });
+    await fillAll(card);
+    card.readerAt(yFor(12, 0));
+    await card.pause();
+    fireEvent.pointerDown(window);
+    expect(card.history.location.hash).toBe("#unanswered-questions");
+    expect(card.place()).toBeUndefined();
+  });
+
+  // An address pasted in carries nothing telling the router to leave its hash
+  // alone, and each write makes it land the page again.
+  it("without the router scrolling the address's hash back into view", async () => {
+    const card = await open({ initialEntry: "/#comment-5" });
+    await fillAll(card);
+    card.scrollIntoView.mockClear();
+    card.readerAt(yFor(12, -40));
+    await card.pause();
+    expect(card.place()?.unit).toBe("comment-12");
+    await waitFor(() =>
+      expect(card.router.state.resolvedLocation?.state.__TSR_key).toBe(
+        card.history.location.state.__TSR_key,
+      ),
+    );
+    expect(card.scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it("not again for the same place", async () => {
+    const card = await open();
+    await fillAll(card);
+    const replace = vi.spyOn(card.history, "replace");
+    card.readerAt(yFor(12, 0));
+    await card.pause();
+    expect(replace).toHaveBeenCalledTimes(1);
+
+    fireEvent.scroll(window);
+    await card.pause();
+    fireEvent.pointerDown(window);
+
+    expect(replace).toHaveBeenCalledTimes(1);
+    expect(card.place()?.unit).toBe("comment-12");
+  });
+});

@@ -49,6 +49,7 @@ import { HiddenBlock } from "@/components/timeline/hidden-block.tsx";
 import { useRevealedRuns } from "@/components/timeline/revealed-runs.tsx";
 import { SpecVersionCard } from "@/components/timeline/spec-version-card.tsx";
 import { TimelineSettlementsProvider } from "@/components/timeline/timeline-answers.tsx";
+import { useCardPlace } from "@/components/timeline/use-card-place.ts";
 import {
   readingAnchor,
   restoreAnchor,
@@ -318,6 +319,7 @@ export function Timeline({
     return () => clearTimeout(id);
   }, [fillIndex]);
   useKeepReading(listRef, fillIndex > 0);
+  useCardPlace({ slug, issueNumber, listRef });
   const finishQuestionLanding = (error?: "unavailable" | "stalled") => {
     // revealBlock has already moved the viewport. Do not wait for a native
     // scroll event before restoring the ordinary follow-bottom policy.
@@ -518,7 +520,11 @@ export function Timeline({
   const renderItem = (item: TimelineItem, behind?: boolean) => {
     const type = enumValue(item.type, "timeline item type");
     return (
-      <div key={`${type}-${item.id}`} className={unitClass(behind)}>
+      <div
+        key={`${type}-${item.id}`}
+        data-unit={`${type}-${item.id}`}
+        className={unitClass(behind)}
+      >
         {item.type === "comment" ? (
           <CommentItem
             slug={slug}
@@ -580,7 +586,7 @@ export function Timeline({
     if (unit.kind === "item") return renderItem(unit.item, behind);
     if (unit.kind === "hidden") {
       return (
-        <div key={key} className={unitClass(behind)}>
+        <div key={key} data-unit={key} className={unitClass(behind)}>
           <HiddenBlock
             count={unit.comments.length}
             onReveal={() => reveal(key)}
@@ -589,7 +595,7 @@ export function Timeline({
       );
     }
     return (
-      <div key={key} className={unitClass(behind)}>
+      <div key={key} data-unit={key} className={unitClass(behind)}>
         <EventGroup
           family={unit.family}
           events={unit.events}
