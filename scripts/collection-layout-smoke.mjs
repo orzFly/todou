@@ -131,6 +131,11 @@ frame, T-974; a phone's 390 is the window's):
                 the inbox is drawn, and the inbox is drawn where it was left,
                 then and a second later; Back from a project's list puts the
                 row that was at the top of the screen back where it was.
+  close-restyle At 1880 a card beside the inbox closed by its ✕, and at 800
+                one alone over it closed by its arrow, each scrolled by a
+                wheel first: from the click until the card leaves the page,
+                no style recalculation reaches half of what restyling the
+                whole page reaches.
   reload        At 800 and 1880, the inbox scrolled to its last project and
                 reloaded: the row that was at the top of the screen comes
                 back within 2px of where it was, once the page has stopped
@@ -184,6 +189,11 @@ one at index 0 rather than a history one entry long.
                                 top padding itself, not its content.
   fault-group-gap               list-pinned: the group headers pin 16px
                                 below the toolbar.
+  fault-selection-on-root       close-restyle: a \`::selection\` rule
+                                reaches the root.
+  fault-root-restyle-in-update  close-restyle: each transition's update
+                                restyles the page from its root before it
+                                runs.
 
              In the app's own modules, served to the page as it loads them.
              One that no longer finds the text it replaces fails its case
@@ -3709,6 +3719,221 @@ async function checkCloseStill(context, fixture, { rewrites = [] } = {}) {
   return { failures, timelines };
 }
 
+/** The mark a close's trace carries where the card leaves the page. */
+const CARD_REMOVED = "smoke-card-removed";
+
+/**
+ * Marks the card leaving the page in the trace, as it happens: a page
+ * script, so it holds whatever the app does around it. Until then a
+ * recalculation can still reach the card's own elements.
+ */
+const MARK_CARD_REMOVED = `(() => {
+  const remove = Node.prototype.removeChild;
+  Node.prototype.removeChild = function (child) {
+    const removed = remove.call(this, child);
+    const title = '[data-testid="issue-title-block"]';
+    if (
+      child.nodeType === Node.ELEMENT_NODE &&
+      (child.matches(title) || child.querySelector(title) !== null)
+    ) {
+      console.timeStamp("${CARD_REMOVED}");
+    }
+    return removed;
+  };
+})();`;
+
+/**
+ * Every style recalculation, and every mark from `console.timeStamp`, while
+ * `run` runs, each at its time in the trace.
+ */
+async function traceRestyles(page, run) {
+  const recalcs = [];
+  const marks = [];
+  const collect = page.on("Tracing.dataCollected", ({ value }) => {
+    for (const event of value) {
+      if (event.name === "UpdateLayoutTree" && event.ph === "X") {
+        recalcs.push({
+          ts: event.ts,
+          elementCount: event.args?.elementCount ?? 0,
+          ms: Math.round(event.dur / 100) / 10,
+        });
+      } else if (event.name === "TimeStamp") {
+        marks.push({ ts: event.ts, message: event.args?.data?.message });
+      }
+    }
+  });
+  let completed;
+  const complete = new Promise((resolve) => {
+    completed = page.on("Tracing.tracingComplete", resolve);
+  });
+  await page.send("Tracing.start", {
+    traceConfig: {
+      includedCategories: [
+        "devtools.timeline",
+        "disabled-by-default-devtools.timeline",
+      ],
+    },
+    transferMode: "ReportEvents",
+  });
+  try {
+    await run();
+  } finally {
+    await page.send("Tracing.end");
+    await complete;
+    collect();
+    completed();
+  }
+  return { recalcs, marks };
+}
+
+/**
+ * What a recalculation passed down from the root reaches on this page, in
+ * the trace's own count: a custom property set on the root and taken off it
+ * again. The count is not the page's elements: orz's `::selection` gives
+ * each element a highlight style of its own, counted beside it.
+ */
+async function wholePageRestyle(page) {
+  const { recalcs } = await traceRestyles(page, () =>
+    evaluate(page, () => {
+      const root = document.documentElement;
+      root.style.setProperty("--smoke-restyle", String(performance.now()));
+      getComputedStyle(document.body).color;
+      root.style.removeProperty("--smoke-restyle");
+      return getComputedStyle(document.body).color;
+    }),
+  );
+  return Math.max(0, ...recalcs.map(({ elementCount }) => elementCount));
+}
+
+/**
+ * Closing a card does not restyle the whole page it leaves (T-970): at 1880 a
+ * card beside the inbox closed by its ✕, and at 800 one alone over it closed
+ * by its arrow, each scrolled by a wheel first. From the click until the card
+ * leaves the page, no style recalculation reaches half of what restyling that
+ * whole page reaches. One passed down from the root reaches all of it, and
+ * holds the old screen while it runs; what the close itself changes before
+ * the card goes is a handful of elements. Once the card has gone the page is
+ * judged by nothing here: at 800 the inbox drawn again is itself a restyle of
+ * the whole page that stays.
+ */
+async function checkCloseRestyle(context, fixture, { scripts = [] } = {}) {
+  const failures = [];
+  const read = {};
+  for (const [width, link] of [
+    [1880, CLOSE],
+    [800, BACK],
+  ]) {
+    const where = width < 1024 ? "main" : "[data-pane-collection]";
+    const page = await openPage(context, fixture, width, "/", {
+      scripts: [MARK_CARD_REMOVED, ...scripts],
+    });
+    try {
+      await collectionReady(page, where);
+      await clickSelector(page, cardLinks(where, fixture.deepCard));
+      await cardReady(page);
+      await sleep(1000);
+      // By a wheel: `scrollTo` is put back at the end by the card's landing.
+      await wheel(page, -600);
+      await sleep(500);
+      await scrollAtRest(page);
+      const center = await evaluate(page, linkInView, link);
+      if (!center) return { failures: [`${width}:no-close`], coverage: true };
+      const whole = await wholePageRestyle(page);
+      const started = await evaluate(page, () => window.__vtStarts.length);
+      const { recalcs, marks } = await traceRestyles(page, async () => {
+        await click(page, center);
+        // The card leaves the page in its transition's update, so by the
+        // time it is gone the close has started whatever transition it plays.
+        await until(
+          page,
+          "the card closed and its transition over",
+          (from) =>
+            location.pathname === "/" &&
+            document.querySelector('[data-testid="issue-title-block"]') ===
+              null &&
+            window.__vtStarts
+              .slice(from)
+              .every((start) =>
+                start.events.some(({ event }) => event === "finished"),
+              ),
+          started,
+        );
+        await evaluate(
+          page,
+          () =>
+            new Promise((resolve) =>
+              requestAnimationFrame(() => requestAnimationFrame(resolve)),
+            ),
+        );
+      });
+      const removed = marks.find(({ message }) => message === CARD_REMOVED);
+      read[width] = {
+        whole,
+        recalcs: recalcs
+          .filter(({ elementCount }) => elementCount > 100)
+          .map(({ ts, elementCount, ms }) => ({
+            elementCount,
+            ms,
+            withCard: removed ? ts < removed.ts : null,
+          })),
+      };
+      // A trace with no recalculation, or no moment the card left, is one
+      // this check cannot read, not a close that restyled nothing.
+      if (recalcs.length === 0 || whole === 0)
+        return { failures: [`${width}:not-traced`], coverage: true, read };
+      if (!removed)
+        return {
+          failures: [`${width}:card-not-removed`],
+          coverage: true,
+          read,
+        };
+      const worst = recalcs
+        .filter(({ ts }) => ts < removed.ts)
+        .reduce((most, each) => Math.max(most, each.elementCount), 0);
+      if (worst > whole / 2)
+        failures.push(`${width}:restyled-${worst}-of-${whole}`);
+      const closing = (await transitionsOf(page))
+        .slice(started)
+        .findLast(isMove(CLOSES));
+      if (closing?.played !== true) failures.push(`${width}:no-transition`);
+    } finally {
+      await page.close();
+    }
+  }
+  return { failures, read };
+}
+
+/** A `::selection` rule that reaches the root, as orz's did before orzui UI-519. */
+const SELECTION_ON_ROOT = injectStyle(
+  "::selection { color: var(--selection-foreground); }",
+);
+
+/**
+ * Each transition's update restyling the page from its root before it runs,
+ * while the card is still in it: the shape of the root's scroll padding
+ * falling back to a variable as the card's page unmounted (orzui UI-520).
+ */
+const ROOT_RESTYLE_IN_UPDATE = `(() => {
+  const start = document.startViewTransition;
+  if (!start) return;
+  const restyle = (update) => () => {
+    document.documentElement.style.setProperty(
+      "--fault-restyle",
+      String(performance.now()),
+    );
+    getComputedStyle(document.body).color;
+    return update();
+  };
+  document.startViewTransition = function (arg) {
+    let call = arg;
+    if (typeof arg === "function") call = restyle(arg);
+    else if (arg && typeof arg.update === "function") {
+      call = { ...arg, update: restyle(arg.update) };
+    }
+    return start.call(document, call);
+  };
+})();`;
+
 /**
  * A reload puts the inbox back where it was (T-975): at 800 in the window and
  * at 1880 in its pane, scrolled to its last project, the row at the top of
@@ -4212,6 +4437,10 @@ async function main() {
         "close-still",
         await guard(() => checkCloseStill(context, fixture)),
       );
+      record(
+        "close-restyle",
+        await guard(() => checkCloseRestyle(context, fixture)),
+      );
       record("reload", await guard(() => checkReload(context, fixture)));
       record(
         "inbox-row",
@@ -4338,6 +4567,28 @@ async function main() {
           caught(
             await guard(() =>
               checkListPinned(context, fixture, { scripts: [GROUP_GAP] }),
+            ),
+          ),
+          { fault: true },
+        );
+        record(
+          "fault-selection-on-root",
+          caught(
+            await guard(() =>
+              checkCloseRestyle(context, fixture, {
+                scripts: [SELECTION_ON_ROOT],
+              }),
+            ),
+          ),
+          { fault: true },
+        );
+        record(
+          "fault-root-restyle-in-update",
+          caught(
+            await guard(() =>
+              checkCloseRestyle(context, fixture, {
+                scripts: [ROOT_RESTYLE_IN_UPDATE],
+              }),
             ),
           ),
           { fault: true },
