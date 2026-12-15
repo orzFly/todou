@@ -244,6 +244,9 @@ export function buildCommandRegistry({
       args: [
         { name: "label", value: { kind: "free", source: "label" }, rest: true },
       ],
+      // Only `/label` offers whole lines (T-1000): every other command is
+      // still typed by name first and its value picked after.
+      foundByValue: name === "label",
       summarize: (args) =>
         `${name} ${labelByName(only(args))?.name ?? only(args)}`,
       compile: (args) => {

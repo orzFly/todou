@@ -703,6 +703,92 @@ describe("the / panel", () => {
   });
 });
 
+describe("whole lines in the / panel (T-1000)", () => {
+  const LINE_LABELS: Label[] = [
+    "blocked",
+    "urgent",
+    "p0",
+    "area:cli",
+    "area:web",
+    "kind:bug",
+    "紧急修复",
+  ].map((name, i) => ({ id: 20 + i, name, color: "#123456" }));
+  const registryOn = (surface: "comment" | "new-issue") =>
+    buildCommandRegistry({
+      statuses: [
+        status(1, "Todo", "open", 0, true),
+        status(2, "Blocked", "open", 1),
+        status(3, "Done", "closed", 2),
+      ],
+      labels: LINE_LABELS,
+      members: [member(100, "alice")],
+      me: ME,
+      surface,
+    });
+  const lines = registryOn("comment");
+  const optionsAt = (doc: string, commands: CommandSet = lines) => {
+    const result = commandCompletion(() => commands)(
+      new CompletionContext(EditorState.create({ doc }), doc.length, false),
+    );
+    if (result instanceof Promise) throw new Error("a synchronous panel");
+    return result?.options ?? [];
+  };
+  const labelsAt = (doc: string, commands?: CommandSet) =>
+    optionsAt(doc, commands).map((o) => o.label);
+  const startingWith = (doc: string, prefix: string) =>
+    labelsAt(doc).filter((label) => label.startsWith(prefix));
+
+  it("offers the /label line a word finds, drawn as the label's chip", () => {
+    const row = optionsAt("/urg").find((o) => o.label === "/label urgent");
+    expect(row).toBeDefined();
+    expect(faceOptionClass(row as Completion)).toBe("cm-completion-face");
+  });
+
+  it("offers it for /label alone, never for /unlabel", () => {
+    expect(labelsAt("/bug")).toContain("/label kind:bug");
+    expect(startingWith("/bug", "/unlabel ")).toEqual([]);
+  });
+
+  it("leaves people and statuses to be typed by command name", () => {
+    expect(startingWith("/ali", "/assign ")).toEqual([]);
+    expect(startingWith("/blo", "/status ")).toEqual([]);
+    expect(labelsAt("/blo")).toContain("/label blocked");
+  });
+
+  it("offers the lines alone for a word no command name could start", () => {
+    expect(labelsAt("/URG")).toEqual(["/label urgent"]);
+    expect(labelsAt("/紧急")).toEqual(["/label 紧急修复"]);
+  });
+
+  it("needs three letters' weight, or the whole of a label's name", () => {
+    expect(startingWith("/ur", "/label ")).toEqual([]);
+    expect(labelsAt("/p0")).toContain("/label p0");
+  });
+
+  it("offers them on the new-issue page too", () => {
+    expect(labelsAt("/urg", registryOn("new-issue"))).toContain(
+      "/label urgent",
+    );
+  });
+
+  it("keeps the argument's own panel to the label values", () => {
+    // Unfiltered: CodeMirror narrows the values to `urg` itself.
+    expect(labelsAt("/label urg")).toEqual(LINE_LABELS.map((l) => l.name));
+    expect(startingWith("/label urg", "/label ")).toEqual([]);
+  });
+
+  it("writes the line and its newline over the word", () => {
+    const view = new EditorView({ state: EditorState.create({ doc: "/urg" }) });
+    const row = optionsAt("/urg").find((o) => o.label === "/label urgent");
+    if (typeof row?.apply !== "function") {
+      throw new Error("/label urgent has no function apply");
+    }
+    row.apply(view, row, 0, 4);
+    expect(view.state.doc.toString()).toBe("/label urgent\n");
+    expect(view.state.selection.main.anchor).toBe(view.state.doc.length);
+  });
+});
+
 describe("commandLinesOf (what the editor marks)", () => {
   it("reports the line numbers carrying a command", () => {
     const found = commandLinesOf(
