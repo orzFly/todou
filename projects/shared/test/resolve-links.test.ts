@@ -7,6 +7,7 @@ import {
 import {
   findMarkdownLinks,
   hrefFor,
+  linkEdit,
   linkFor,
   maskForResolve,
   maskMarkdownCode,
@@ -77,11 +78,9 @@ function resolve(text: string, options: { origin?: string } = {}): string {
     if (token.type === "text" || token.type === "autolink") continue;
     const target = targetOf(token);
     if (target === null) continue;
-    edits.push({
-      start: token.start,
-      end: token.end,
-      text: linkFor(target, token.text),
-    });
+    edits.push(
+      linkEdit(text, token.start, token.end, linkFor(target, token.text)),
+    );
   }
   for (const link of links) {
     const found = link.target;
@@ -92,11 +91,12 @@ function resolve(text: string, options: { origin?: string } = {}): string {
       if (uid === undefined) continue;
       edits.push(
         link.bare
-          ? {
-              start: link.start,
-              end: link.end,
-              text: linkFor({ kind: "user", userId: uid }, link.href),
-            }
+          ? linkEdit(
+              text,
+              link.start,
+              link.end,
+              linkFor({ kind: "user", userId: uid }, link.href),
+            )
           : {
               start: link.hrefStart,
               end: link.hrefEnd,
@@ -127,7 +127,7 @@ function resolve(text: string, options: { origin?: string } = {}): string {
           };
     edits.push(
       link.bare
-        ? { start: link.start, end: link.end, text: linkFor(target, link.href) }
+        ? linkEdit(text, link.start, link.end, linkFor(target, link.href))
         : {
             start: link.hrefStart,
             end: link.hrefEnd,
@@ -166,6 +166,27 @@ describe("token rewrites", () => {
       "[#12](/projects/7/issues/12)-[#15](/projects/7/issues/15)",
     );
   });
+
+  it("resolves a reference between escaped backticks", () => {
+    expect(resolve("see \\`T-9\\` now")).toBe(
+      "see \\`[T-9](/projects/7/issues/9)\\` now",
+    );
+  });
+
+  const escaped: Array<[string, string]> = [
+    ["\\#12 x", "[#12](/projects/7/issues/12) x"],
+    ["\\\\#12 x", "\\\\[#12](/projects/7/issues/12) x"],
+    ["\\\\\\#12 x", "\\\\[#12](/projects/7/issues/12) x"],
+    ["\\#comment-34 x", "[#comment-34](/projects/7/issues/1#comment-34) x"],
+    ["\\T-9 x", "\\\\[T-9](/projects/7/issues/9) x"],
+    ["\\alpha#3 x", "\\\\[alpha#3](/projects/12/issues/3) x"],
+    ["x #12", "x [#12](/projects/7/issues/12)"],
+  ];
+  for (const [written, stored] of escaped) {
+    it(`keeps a backslash before ${written} from escaping the link`, () => {
+      expect(resolve(written)).toBe(stored);
+    });
+  }
 });
 
 describe("href normalisation", () => {
@@ -311,6 +332,8 @@ describe("idempotence", () => {
     "![shot](/api/projects/alpha/attachments/5/download/a.png)",
     "see https://todou.example/projects/alpha/issues/3 today",
     "`#12` in code, #12 outside, ```\nfenced #12\n```",
+    "\\`#12\\` and `#13`",
+    "\\#12 and \\T-9",
   ];
   for (const source of sources) {
     it(`settles after one pass: ${source.slice(0, 32)}`, () => {
@@ -496,6 +519,28 @@ describe("stored forms", () => {
   });
 });
 
+describe("linkEdit", () => {
+  const link = "[x](/projects/7/issues/1)";
+  const cases: Array<[number, string, ResolveEdit]> = [
+    [0, "#12", { start: 0, end: 3, text: link }],
+    [0, "T-9", { start: 0, end: 3, text: link }],
+    [2, "#12", { start: 2, end: 5, text: link }],
+    [2, "T-9", { start: 2, end: 5, text: link }],
+    [1, "#12", { start: 0, end: 4, text: link }],
+    [1, "T-9", { start: 1, end: 4, text: `\\${link}` }],
+    [3, "#12", { start: 2, end: 6, text: link }],
+    [3, "T-9", { start: 3, end: 6, text: `\\${link}` }],
+  ];
+  for (const [backslashes, token, edit] of cases) {
+    it(`after ${backslashes} backslash(es), before ${token}`, () => {
+      const text = `${"\\".repeat(backslashes)}${token} x`;
+      expect(
+        linkEdit(text, backslashes, backslashes + token.length, link),
+      ).toEqual(edit);
+    });
+  }
+});
+
 describe("maskMarkdownCode", () => {
   it("blanks code regions without moving an offset", () => {
     const text = [
@@ -542,4 +587,34 @@ describe("maskMarkdownCode", () => {
     const text = "plain #1 and beta#7";
     expect(maskMarkdownCode(text)).toBe(text);
   });
+
+  // Each row is what mdast-util-from-markdown reads as a code span, measured
+  // when T-1003 was specified: the stored text has to agree with the render.
+  const commonmark: Array<[string, string | null, string[]]> = [
+    ["\\`T-12\\`", null, ["T-12"]],
+    ["\\``foo`", "`foo`", []],
+    ["`a\\` T-12 `", "`a\\`", ["T-12"]],
+    ["`a`` T-12", null, ["T-12"]],
+    ["\\\\`x` T-12", "`x`", ["T-12"]],
+    ["`a``b`", "`a``b`", []],
+    ["``a`b``", "``a`b``", []],
+  ];
+  for (const [text, span, refs] of commonmark) {
+    it(`pairs backtick runs as CommonMark does: ${text}`, () => {
+      const at = span === null ? -1 : text.indexOf(span);
+      const expected =
+        span === null
+          ? text
+          : text.slice(0, at) +
+            " ".repeat(span.length) +
+            text.slice(at + span.length);
+      const masked = maskMarkdownCode(text);
+      expect(masked).toBe(expected);
+      expect(
+        scanReferenceTokens(masked, { internalPrefix: "T" })
+          .filter((token) => token.type !== "text")
+          .map((token) => token.text),
+      ).toEqual(refs);
+    });
+  }
 });

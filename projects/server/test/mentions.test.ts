@@ -197,6 +197,32 @@ describe("mentions T-373", () => {
     );
   });
 
+  it("stores an escaped mention as a working link, and still records it", async () => {
+    const n = await createIssue("escaped mention card");
+    const saved = await comment(headers(), n, "\\@m311-bob hi");
+    expect(saved.body).toBe(`[@m311-bob](/users/${bob.user.id}) hi`);
+    const rows = await rowsOf(n);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.commentId).toBe(saved.id);
+    expect(rows[0]?.userId).toBe(bob.user.id);
+  });
+
+  it("resolves a mention between escaped backticks", async () => {
+    const n = await createIssue("escaped backtick card");
+    const saved = await comment(headers(), n, "\\`@m311-bob\\`");
+    expect(saved.body).toBe(`\\\`[@m311-bob](/users/${bob.user.id})\\\``);
+  });
+
+  it("leaves a mention inside a real code span alone", async () => {
+    const n = await createIssue("backslash code card");
+    // A backslash is literal inside a span, so it closes on the next backtick
+    // rather than escaping it.
+    const after = await comment(headers(), n, "`a\\` @m311-bob `");
+    expect(after.body).toBe(`\`a\\\` [@m311-bob](/users/${bob.user.id}) \``);
+    const inside = await comment(headers(), n, "`@m311-bob\\`");
+    expect(inside.body).toBe("`@m311-bob\\`");
+  });
+
   it("records one row per mentioned user, on the comment", async () => {
     const n = await createIssue("rows card");
     await comment(headers(), n, "ping @m311-bob and @m311-bob again");

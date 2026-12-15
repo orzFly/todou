@@ -23,6 +23,7 @@ import {
   findMarkdownLinks,
   hrefFor,
   type LinkTarget,
+  linkEdit,
   linkFor,
   type MarkdownLink,
   maskForResolve,
@@ -327,14 +328,20 @@ export async function resolveText(
       continue;
     }
     if (candidate.anchored === undefined)
-      edits.push({
-        start: candidate.start,
-        end: candidate.end,
-        text:
-          candidate.asTyped === null
-            ? hrefFor(resolved.target)
-            : linkFor(resolved.target, candidate.asTyped),
-      });
+      edits.push(
+        candidate.asTyped === null
+          ? {
+              start: candidate.start,
+              end: candidate.end,
+              text: hrefFor(resolved.target),
+            }
+          : linkEdit(
+              text,
+              candidate.start,
+              candidate.end,
+              linkFor(resolved.target, candidate.asTyped),
+            ),
+      );
     const card = resolved.card;
     if (card !== null) cards.set(`${card.projectId}/${card.number}`, card);
   }

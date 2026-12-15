@@ -26,9 +26,13 @@ const blank = (segment: string): string => segment.replace(/[^\n]/g, " ");
  * place, so a scan of the mask yields spans that index straight back into the
  * original string — which is why this masks rather than deletes.
  *
- * Widening is safe and narrowing is not, so the inline pass runs over the
- * already-blanked fences: a backtick run that now pairs across one only ever
- * masks more, and a masked token is a token left alone.
+ * Inline spans are paired the way CommonMark pairs them, because the stored
+ * text has to read the same as the rendered one: an escaped backtick opens
+ * nothing (`` \`T-12\` `` is prose whose reference resolves), and a run closes
+ * only on a run of exactly its own length. Two differences from CommonMark
+ * remain, both masking more than a renderer would: a backtick inside an HTML
+ * tag or an `<…>` autolink still opens a span, and a span may run across a
+ * paragraph or list-item boundary.
  */
 export function maskMarkdownCode(text: string): string {
   const masked: string[] = [];
@@ -51,7 +55,74 @@ export function maskMarkdownCode(text: string): string {
     }
     masked.push(fence === null ? line : blank(line));
   }
-  return masked.join("\n").replace(/(`+)[^`][\s\S]*?\1/g, blank);
+  return maskInlineCode(masked.join("\n"));
+}
+
+const ASCII_PUNCTUATION = /[!-/:-@[-`{-~]/;
+
+function backtickRunEnd(text: string, at: number): number {
+  let end = at;
+  while (text[end] === "`") end++;
+  return end;
+}
+
+function firstAtOrAfter(
+  sorted: readonly number[] | undefined,
+  at: number,
+): number | undefined {
+  if (sorted === undefined) return undefined;
+  let low = 0;
+  let high = sorted.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if ((sorted[middle] as number) < at) low = middle + 1;
+    else high = middle;
+  }
+  return sorted[low];
+}
+
+function maskInlineCode(text: string): string {
+  // Indexed up front because searching forward from every opener rescans the
+  // rest of the text once per unmatched run, which a body of a few megabytes
+  // full of stray backticks turns into a stall. Escapes are ignored here on
+  // purpose: a backslash is literal inside a span, so it cannot stop a closer.
+  const closers = new Map<number, number[]>();
+  for (let at = text.indexOf("`"); at !== -1; ) {
+    const end = backtickRunEnd(text, at);
+    const starts = closers.get(end - at);
+    if (starts === undefined) closers.set(end - at, [at]);
+    else starts.push(at);
+    at = text.indexOf("`", end);
+  }
+  if (closers.size === 0) return text;
+
+  const pieces: string[] = [];
+  let cut = 0;
+  let at = 0;
+  while (at < text.length) {
+    const char = text[at];
+    if (char === "\\") {
+      at += ASCII_PUNCTUATION.test(text[at + 1] ?? "") ? 2 : 1;
+      continue;
+    }
+    if (char !== "`") {
+      at++;
+      continue;
+    }
+    const openEnd = backtickRunEnd(text, at);
+    const length = openEnd - at;
+    const close = firstAtOrAfter(closers.get(length), openEnd);
+    if (close === undefined) {
+      at = openEnd;
+      continue;
+    }
+    const closeEnd = close + length;
+    pieces.push(text.slice(cut, at), blank(text.slice(at, closeEnd)));
+    cut = closeEnd;
+    at = closeEnd;
+  }
+  pieces.push(text.slice(cut));
+  return pieces.join("");
 }
 
 /** How a stored href names a project: by permanent id, or by a mutable slug. */
@@ -227,6 +298,30 @@ export function hrefFor(target: ResolvedTarget): string {
  */
 export function linkFor(target: ResolvedTarget, asTyped: string): string {
   return `[${escapeLinkText(asTyped)}](${hrefFor(target)})`;
+}
+
+/**
+ * A link replacing `text[start, end)`, adjusted so whatever stands before it
+ * cannot escape its `[`.
+ *
+ * An odd run of backslashes before the candidate ends in one that would. When
+ * the candidate opens with punctuation (`\@alice`, `\#12`) that backslash was
+ * escaping it, so it goes with the candidate; otherwise (`\T-12`) markdown
+ * reads it as a literal backslash, and doubling it keeps it one.
+ */
+export function linkEdit(
+  text: string,
+  start: number,
+  end: number,
+  link: string,
+): ResolveEdit {
+  let backslashes = 0;
+  while (text[start - backslashes - 1] === "\\") backslashes++;
+  if (backslashes % 2 === 0) return { start, end, text: link };
+  if (ASCII_PUNCTUATION.test(text[start] ?? "")) {
+    return { start: start - 1, end, text: link };
+  }
+  return { start, end, text: `\\${link}` };
 }
 
 /**
