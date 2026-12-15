@@ -8,8 +8,6 @@ import { createThemeStore } from "@orz/ui/theme";
  */
 export const THEME_STORAGE_KEY = "todou-theme";
 
-// No `styles`: the default style alone, so a theme that belongs only to
-// another style never reaches the menu.
 export function createTodouThemeStore() {
   return createThemeStore({
     storageKey: THEME_STORAGE_KEY,

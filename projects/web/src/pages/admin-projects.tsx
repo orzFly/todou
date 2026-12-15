@@ -168,7 +168,7 @@ function AllProjectsSection() {
       {sorted.length === 0 ? (
         <EmptyState icon={FolderIcon} title="No projects yet" />
       ) : (
-        <List purpose="collection" framed className="@container">
+        <List variant="collection" framed className="@container">
           <ul>
             {sorted.map((project) => (
               <AdminProjectRow key={project.id} project={project} />

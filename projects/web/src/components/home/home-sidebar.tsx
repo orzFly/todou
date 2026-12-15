@@ -3,7 +3,6 @@ import { LoadFailure } from "@orz/ui/components/load-failure";
 import {
   NavList,
   NavListCount,
-  NavListFrame,
   NavListHeading,
   NavListItem,
   NavListLink,
@@ -132,10 +131,6 @@ export function HomeSidebar({
       )}
     </NavList>
   );
-  // A column of the app's frame stands in a frame of its own, round the
-  // scroller rather than inside it: a style that draws the frame as a well
-  // bevels it with an inset shadow, which a scroller's rows would paint over.
-  // In a sheet the sheet is the frame.
   if (scrollerClassName === undefined) {
     return (
       <nav aria-label="Home" className={className}>
@@ -144,11 +139,9 @@ export function HomeSidebar({
     );
   }
   return (
-    <NavListFrame asChild>
-      <nav aria-label="Home" className={className}>
-        <div className={scrollerClassName}>{places}</div>
-      </nav>
-    </NavListFrame>
+    <nav aria-label="Home" className={className}>
+      <div className={scrollerClassName}>{places}</div>
+    </nav>
   );
 }
 

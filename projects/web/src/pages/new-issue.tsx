@@ -673,10 +673,7 @@ function NewIssueForm({
 
       {stagedBlocks
         .filter((block) => block !== false)
-        .flatMap((block) => [
-          <Separator key={`rule-${block.key}`} purpose="group" />,
-          block,
-        ])}
+        .flatMap((block) => [<Separator key={`rule-${block.key}`} />, block])}
     </>
   );
 

@@ -226,7 +226,7 @@ export function SpecSidebarSection({
       ) : (
         <SpecStatusBadge status={spec.data.review_status} />
       )}
-      <List purpose="collection">
+      <List variant="collection">
         <ul>
           {spec.data.files.map((file) => {
             const stat = byPath.get(file.path);

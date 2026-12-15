@@ -1,4 +1,5 @@
 import {
+  headerHidden,
   useAutoHideHeader,
   useVisualViewportInsets,
   visualViewportInsets,
@@ -58,7 +59,12 @@ describe("visual viewport insets (T-585)", () => {
     expect(visualViewportInsets()).toEqual({ top: 0, bottom: 0 });
   });
 
-  it("publishes both edges on <html> and follows the keyboard", () => {
+  // orz writes them on the elements marked to read them alone (UI-521):
+  // the card's composer and the phone's Comment button carry the mark.
+  it("publishes both edges on a marked element and follows the keyboard", () => {
+    const marked = document.createElement("div");
+    marked.setAttribute("data-vv-follow", "");
+    document.body.append(marked);
     const move = stubVisualViewport({ offsetTop: 0, height: 714 });
     const view = render(
       createElement(() => {
@@ -66,16 +72,32 @@ describe("visual viewport insets (T-585)", () => {
         return null;
       }),
     );
-    expect(root.style.getPropertyValue("--vv-bottom")).toBe("0px");
+    expect(marked.style.getPropertyValue("--vv-bottom")).toBe("");
 
     move({ height: 377 });
-    expect(root.style.getPropertyValue("--vv-bottom")).toBe("337px");
+    expect(marked.style.getPropertyValue("--vv-bottom")).toBe("337px");
     move({ offsetTop: 300 });
-    expect(root.style.getPropertyValue("--vv-top")).toBe("300px");
-    expect(root.style.getPropertyValue("--vv-bottom")).toBe("37px");
+    expect(marked.style.getPropertyValue("--vv-top")).toBe("300px");
+    expect(marked.style.getPropertyValue("--vv-bottom")).toBe("37px");
 
     view.unmount();
-    expect(root.style.getPropertyValue("--vv-top")).toBe("");
+    expect(marked.style.getPropertyValue("--vv-top")).toBe("");
+    expect(marked.style.getPropertyValue("--vv-bottom")).toBe("");
+  });
+
+  it("leaves an unmarked element without the keyboard's edge", () => {
+    const unmarked = document.createElement("div");
+    document.body.append(unmarked);
+    const move = stubVisualViewport({ offsetTop: 0, height: 714 });
+    render(
+      createElement(() => {
+        useVisualViewportInsets();
+        return null;
+      }),
+    );
+    move({ height: 377 });
+    expect(unmarked.style.getPropertyValue("--vv-bottom")).toBe("");
+    expect(root.style.getPropertyValue("--vv-bottom")).toBe("");
   });
 });
 
@@ -104,7 +126,7 @@ describe("auto-hiding header (T-585)", () => {
   function mount(enabled = true) {
     return render(createElement(Probe, { enabled }));
   }
-  const hidden = () => root.style.getPropertyValue("--header-hide");
+  const hidden = headerHidden;
   const scrollTo = (next: number) => {
     y = next;
     window.dispatchEvent(new Event("scroll"));
@@ -116,19 +138,19 @@ describe("auto-hiding header (T-585)", () => {
     mount();
     touch("touchstart");
     scrollTo(2030);
-    expect(hidden()).toBe("30px");
+    expect(hidden()).toBe(30);
     scrollTo(2200);
     // Never further than its own height.
-    expect(hidden()).toBe(`${HEADER}px`);
+    expect(hidden()).toBe(HEADER);
     scrollTo(2180);
-    expect(hidden()).toBe(`${HEADER - 20}px`);
+    expect(hidden()).toBe(HEADER - 20);
   });
 
   it("stays put while the page places itself", () => {
     mount();
     // A landing or an anchor jump with no input behind it.
     scrollTo(3500);
-    expect(hidden()).toBe("");
+    expect(hidden()).toBe(0);
   });
 
   it("settles fully out once the finger lifts, never under it", () => {
@@ -137,11 +159,11 @@ describe("auto-hiding header (T-585)", () => {
     scrollTo(2060);
     vi.advanceTimersByTime(500);
     // A pause is not a release.
-    expect(hidden()).toBe("60px");
+    expect(hidden()).toBe(60);
 
     touch("touchend");
     vi.advanceTimersByTime(200);
-    expect(hidden()).toBe(`${HEADER}px`);
+    expect(hidden()).toBe(HEADER);
     expect(root.hasAttribute("data-header-settling")).toBe(true);
   });
 
@@ -151,7 +173,7 @@ describe("auto-hiding header (T-585)", () => {
     scrollTo(2030);
     touch("touchend");
     vi.advanceTimersByTime(200);
-    expect(hidden()).toBe("0px");
+    expect(hidden()).toBe(0);
   });
 
   it("cannot stay hidden over the top of the page", () => {
@@ -159,45 +181,45 @@ describe("auto-hiding header (T-585)", () => {
     mount();
     touch("touchstart");
     scrollTo(60);
-    expect(hidden()).toBe("60px");
+    expect(hidden()).toBe(60);
     // More than half out, but what it would cover is the page's own start.
     touch("touchend");
     vi.advanceTimersByTime(200);
-    expect(hidden()).toBe("0px");
+    expect(hidden()).toBe(0);
   });
 
   it("ignores the bounce past either end", () => {
     mount();
     touch("touchstart");
     scrollTo(5000 - 714 + 40);
-    expect(hidden()).toBe("");
+    expect(hidden()).toBe(0);
   });
 
   it("does nothing where it is not enabled, and cleans up on the way out", () => {
     const off = mount(false);
     touch("touchstart");
     scrollTo(2100);
-    expect(hidden()).toBe("");
+    expect(hidden()).toBe(0);
     off.unmount();
 
     const on = mount();
     touch("touchstart");
     scrollTo(2150);
-    expect(hidden()).not.toBe("");
+    expect(hidden()).not.toBe(0);
     on.unmount();
-    expect(hidden()).toBe("");
+    expect(hidden()).toBe(0);
   });
 
   it("comes back in view on the next page (T-594)", () => {
     const view = render(createElement(Probe, { enabled: true, page: "/a" }));
     touch("touchstart");
     scrollTo(2150);
-    expect(hidden()).toBe(`${HEADER}px`);
+    expect(hidden()).toBe(HEADER);
     view.rerender(createElement(Probe, { enabled: true, page: "/b" }));
-    expect(hidden()).toBe("");
+    expect(hidden()).toBe(0);
     // And still follows the reader there.
     touch("touchstart");
     scrollTo(2180);
-    expect(hidden()).toBe("30px");
+    expect(hidden()).toBe(30);
   });
 });

@@ -59,10 +59,16 @@ export function AppPane({
   className?: string;
 }) {
   const headerHeight = useHeaderHeight();
+  // The board runs to the window's right edge here as it does in `<main>`
+  // on its own, so `styles.css` gives the gutter beside it its colour too.
+  // Not under a card alone, which hides the pane.
+  const fillsViewport =
+    layout.collection?.kind === "board" && layout.card !== "alone";
   return (
     <div
       data-header-follow=""
       data-pane=""
+      data-fills-viewport={fillsViewport ? "" : undefined}
       className={cn("sticky flex self-start", className)}
       style={{
         top: belowHeader(headerHeight),
@@ -70,19 +76,18 @@ export function AppPane({
         // on the header's edge, a pixel below where it pins, the whole pane
         // rose that pixel as the page began to scroll (T-931).
         marginTop: -BORDER_OVERLAP,
-        // A pixel short of the frame's foot, `--viewport-gap` above the
-        // window's (T-974). The window's scroll range rounds the page's
-        // height to a whole pixel, so scrolled to its end a page can stop up
-        // to half a pixel short of the foot, and it would push a pane that
-        // reached the foot up by as much.
-        height: `calc(100dvh - ${headerHeight + BORDER_OVERLAP}px - var(--viewport-gap))`,
+        // A pixel short of the window's foot. The window's scroll range rounds
+        // the page's height to a whole pixel, so scrolled to its end a page
+        // can stop up to half a pixel short of the foot, and it would push a
+        // pane that reached the foot up by as much.
+        height: `calc(100dvh - ${headerHeight + BORDER_OVERLAP}px)`,
       }}
     >
       {/* A wait of its own: a page arriving beside it shows the page's. */}
       <DelayedSkeletonProvider>
         {layout.sidebar ? (
           <Pane
-            purpose="sidebar"
+            variant="sidebar"
             data-vt="sidebar"
             className="flex shrink-0 flex-col"
             style={{ width: SIDEBAR_W }}

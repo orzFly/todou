@@ -532,7 +532,7 @@ describe("UserProjectsSection (T-374)", () => {
     const region = view.getByRole("region", { name: "Their projects" });
     expect(region.dataset.slot).toBe("card");
     const list = region.querySelector('[data-slot="list"]') as HTMLElement;
-    expect(list.dataset.purpose).toBe("collection");
+    expect(list.dataset.variant).toBe("collection");
     const rows = list.querySelectorAll('li[data-slot="list-item"]');
     expect(rows).toHaveLength(2);
     expect(rows[0]?.contains(link)).toBe(true);

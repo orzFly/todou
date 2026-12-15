@@ -129,7 +129,7 @@ export function SignInSettingsPage() {
                 retrying={identities.isFetching}
               />
             )}
-            <List purpose="collection" framed>
+            <List variant="collection" framed>
               <ul>
                 {providers.map((provider) => (
                   <ProviderRow

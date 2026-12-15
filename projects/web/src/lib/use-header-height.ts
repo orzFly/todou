@@ -5,12 +5,12 @@ import { useShellHeader } from "@/lib/shell-header.ts";
 const FALLBACK_HEADER_HEIGHT = 56;
 
 /**
- * How far a layer pinned beneath the header tucks up under its bottom border.
+ * How far a layer pinned beneath the header tucks up under its bottom edge.
  * Firefox at a fractional zoom (175%) can snap the header and the layer under
  * it to different device-pixel rows, leaving one row of page showing between
  * them; headless Firefox and Chromium never do, so no automated check here
- * sees it (T-480, T-595). The header paints above every such layer, so the
- * overlap is hidden behind the border.
+ * sees it (T-480, T-595). The header is opaque and paints above every such
+ * layer, so the overlap is hidden behind it.
  */
 export const BORDER_OVERLAP = 1;
 

@@ -139,7 +139,7 @@ function MacroList({
         <h2 id={headingId}>{heading}</h2>
       </GroupHeading>
       {macros.length > 0 && (
-        <List purpose="collection" framed className="@container">
+        <List variant="collection" framed className="@container">
           {mayManage ? (
             <Reorder
               items={ids}

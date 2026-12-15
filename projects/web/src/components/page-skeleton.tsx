@@ -1274,7 +1274,7 @@ export function SearchResultsSkeleton() {
         {SEARCH_GROUPS.map((group) => (
           <li key={group.id}>
             <Card className="gap-0 py-0">
-              <List purpose="collection">
+              <List variant="collection">
                 <ul>
                   <ListItem asChild>
                     <li>
@@ -1315,7 +1315,7 @@ function AuthTargetSkeleton({ rows }: { rows: string[] }) {
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <Skeleton className="h-4.5 w-24" />
-      <List purpose="listbox" framed>
+      <List variant="listbox" framed>
         {rows.map((row) => (
           <div key={row} className="flex items-center gap-3 px-3 py-2.5">
             <Skeleton className="size-4 shrink-0 rounded-full" />
@@ -1350,7 +1350,7 @@ function GrantAccessSkeleton() {
               {/* The sentence under the title takes two lines on a phone. */}
               <TextLinesSkeleton lines={["w-4/5"]} phoneLines={["w-1/3"]} />
             </div>
-            <List purpose="collection" framed>
+            <List variant="collection" framed>
               <ul>
                 {GRANT_TARGETS.map((target) => (
                   <ListItem key={target} asChild>

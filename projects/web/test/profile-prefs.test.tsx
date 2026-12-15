@@ -259,7 +259,7 @@ describe("preferences split into categories (T-557)", () => {
 describe("the theme on Appearance (T-799)", () => {
   let store: ThemeStore | undefined;
   // The store paints the pick onto <html>, which outlives the render.
-  const painted = ["class", "data-style", "data-theme"];
+  const painted = ["class", "data-theme"];
   afterEach(() => {
     store?.dispose();
     store = undefined;

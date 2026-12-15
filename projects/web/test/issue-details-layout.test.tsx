@@ -93,3 +93,22 @@ describe("the details of a card from lg up", () => {
     ).toHaveLength(0);
   });
 });
+
+// orz writes `--vv-bottom` only on an element marked to read it (UI-521),
+// and both of these stand on it, clear of an on-screen keyboard.
+describe("what rides the keyboard's edge on a card", () => {
+  it("is the comment box", async () => {
+    const view = renderPage(390);
+    const box = await view.findByLabelText("Write a comment");
+    const pane = box.closest('[data-slot="pane"]') as HTMLElement;
+    expect(pane.hasAttribute("data-vv-follow")).toBe(true);
+  });
+
+  it("is the phone's Comment button", async () => {
+    const view = renderPage(390);
+    await view.findByLabelText("Write a comment");
+    const layer = document.querySelector("[data-composer-opener]")
+      ?.parentElement as HTMLElement;
+    expect(layer.hasAttribute("data-vv-follow")).toBe(true);
+  });
+});

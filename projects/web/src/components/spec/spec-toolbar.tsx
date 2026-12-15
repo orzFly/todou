@@ -358,7 +358,7 @@ export function SpecToolbar({
     return (
       <>
         <Pane
-          purpose="toolbar"
+          variant="toolbar"
           edge="bottom"
           ref={barRef}
           data-header-follow=""

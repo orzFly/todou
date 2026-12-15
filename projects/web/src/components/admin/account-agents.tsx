@@ -10,7 +10,7 @@ export function AccountAgents({ agents }: { agents: readonly AdminUser[] }) {
       <GroupHeading asChild>
         <h2 id="admin-user-agents">Agents</h2>
       </GroupHeading>
-      <List purpose="collection" framed className="@container">
+      <List variant="collection" framed className="@container">
         <ul>
           {agents.map((agent) => (
             <AccountRow key={agent.id} account={agent} />

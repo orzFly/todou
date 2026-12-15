@@ -5,7 +5,6 @@ import {
   builtinThemes,
   resolvePalette,
   schemesOf,
-  themesForStyle,
   variantsOf,
 } from "@orz/themes";
 import { describe, expect, it } from "vitest";
@@ -119,11 +118,10 @@ function contrast(x: Rgb, y: Rgb): number {
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 }
 
-// Every palette a user can pick under the default style: each theme's light
-// and dark side, in each variant that side defines. Read from @orz/themes
-// itself, so a theme or variant added upstream is measured the day it lands.
-const THEMES = themesForStyle(builtinThemes, "default");
-const measured = THEMES.flatMap((theme) =>
+// Every palette a user can pick: each theme's light and dark side, in each
+// variant that side defines. Read from @orz/themes itself, so a theme or
+// variant added upstream is measured the day it lands.
+const measured = builtinThemes.flatMap((theme) =>
   schemesOf(theme).flatMap((scheme) =>
     variantsOf(theme).flatMap(({ id }) => {
       const palette = resolvePalette(theme, scheme, id);

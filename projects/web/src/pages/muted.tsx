@@ -112,7 +112,7 @@ function MutedSection({
           <h2>{title}</h2>
         </CardTitle>
       </CardHeader>
-      <List purpose="collection">
+      <List variant="collection">
         <ul>{children}</ul>
       </List>
     </Card>

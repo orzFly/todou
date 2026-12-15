@@ -44,10 +44,19 @@ describe("todou's theme store", () => {
     });
   });
 
-  it("offers the default style alone", () => {
-    stubStorage({});
+  // The shape the store wrote before @orz/ui dropped its styles (UI-523),
+  // with the style's fields beside the pick.
+  it("reads a preference saved with a style as its theme and mode", () => {
+    stubStorage({
+      [THEME_STORAGE_KEY]: JSON.stringify({
+        ui: { theme: "gruvbox", mode: "light" },
+        style: "default",
+        uiByStyle: {},
+      }),
+    });
     store = createTodouThemeStore();
-    expect(store.getStyles().map((s) => s.id)).toEqual(["default"]);
-    expect(store.getStyle()).toBe("default");
+    expect(store.getPref().ui).toEqual({ theme: "gruvbox", mode: "light" });
+    expect(store.getResolved()?.theme.id).toBe("gruvbox");
+    expect(store.getResolved()?.colorScheme).toBe("light");
   });
 });

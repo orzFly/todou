@@ -118,7 +118,7 @@ export function SignInSection({
       <GroupHeading asChild>
         <h2 id="admin-user-sign-in">Sign-in</h2>
       </GroupHeading>
-      <List purpose="collection" framed>
+      <List variant="collection" framed>
         <ul>
           {providers.map((provider) => {
             const identity = held.get(provider.id);

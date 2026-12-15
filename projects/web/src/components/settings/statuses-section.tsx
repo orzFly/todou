@@ -475,7 +475,7 @@ export function StatusesSection({ slug }: { slug: string }) {
           </Button>
         )}
       </div>
-      <List purpose="collection" framed className="@container">
+      <List variant="collection" framed className="@container">
         {open === "new" && draft && (
           <ul>
             <ListItem asChild>

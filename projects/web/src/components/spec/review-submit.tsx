@@ -279,7 +279,7 @@ export function ReviewSubmitDialog({
         {/* Rows of one framed list, never a box apiece inside the dialog
             (orz's Surfaces, T-883); the scroller goes inside the frame. */}
         {drafts.length > 0 && (
-          <List purpose="collection" framed className="min-w-0 text-xs">
+          <List variant="collection" framed className="min-w-0 text-xs">
             <ul className="max-h-48 overflow-y-auto [overflow-wrap:anywhere]">
               {drafts.map((draft) => (
                 <ListItem asChild key={draft.id}>

@@ -217,7 +217,7 @@ function SpecVersionCardBody({
       </CardHeader>
 
       {expanded && (
-        <List purpose="collection">
+        <List variant="collection">
           <ul>
             {rows.map((row) => {
               const stat = byPath.get(row.path);

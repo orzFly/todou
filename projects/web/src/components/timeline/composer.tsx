@@ -1186,6 +1186,7 @@ export function Composer({
               <div
                 inert={openerHidden}
                 data-state={openerHidden ? "hidden" : "shown"}
+                data-vv-follow=""
                 className={cn(
                   "pointer-events-none fixed inset-x-0 z-20 flex justify-center transition-opacity duration-150 sm:hidden",
                   openerHidden && "opacity-0",

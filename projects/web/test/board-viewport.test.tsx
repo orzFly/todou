@@ -146,6 +146,7 @@ describe("the shell's box follows the route", () => {
     fillsViewport: boolean,
     path = "/page",
     staticData: { chromeless?: boolean } = {},
+    search = "",
   ) {
     vi.stubGlobal("fetch", () => new Promise(() => {}));
     const rootRoute = createRootRoute({ component: () => <Outlet /> });
@@ -167,7 +168,7 @@ describe("the shell's box follows the route", () => {
     });
     const router = createRouter({
       routeTree: rootRoute.addChildren([authedRoute.addChildren([pageRoute])]),
-      history: createMemoryHistory({ initialEntries: [path] }),
+      history: createMemoryHistory({ initialEntries: [path + search] }),
     });
     return render(
       <QueryClientProvider client={testQueryClient()}>
@@ -176,26 +177,21 @@ describe("the shell's box follows the route", () => {
     );
   }
 
-  it("frames the window round the page, the header its top (T-974)", async () => {
+  it("tops the page with orz's masthead, the page in no frame (UI-522)", async () => {
     const view = renderShell(false);
     await screen.findByText("page");
-    const frame = view.container.querySelector(
-      '[data-slot="pane"][data-purpose="viewport"]',
-    ) as HTMLElement;
-    expect(frame).not.toBeNull();
     expect(
-      frame.querySelector(':scope > header[data-purpose="banner"]'),
+      view.container.querySelector('header[data-slot="masthead"]'),
     ).not.toBeNull();
-    expect(frame.contains(view.container.querySelector("main"))).toBe(true);
+    const main = view.container.querySelector("main") as HTMLElement;
+    expect(main.closest('[data-slot="pane"]')).toBeNull();
   });
 
-  it("leaves a chromeless page out of the frame (T-974)", async () => {
+  it("gives a chromeless page no masthead", async () => {
     const view = renderShell(false, "/page", { chromeless: true });
     await screen.findByText("page");
     expect(view.container.querySelector("[data-chromeless]")).not.toBeNull();
-    expect(
-      view.container.querySelector('[data-purpose="viewport"]'),
-    ).toBeNull();
+    expect(view.container.querySelector('[data-slot="masthead"]')).toBeNull();
   });
 
   it("hands a filling route the leftover height and the full width", async () => {
@@ -213,6 +209,8 @@ describe("the shell's box follows the route", () => {
     const classes = main.className.split(" ");
     expect(classes).toContain("bg-card");
     expect(classes.filter((c) => /^p[trblxy]?-/.test(c))).toEqual([]);
+    // What `styles.css` paints the scrollbar gutter beside it by.
+    expect(main.hasAttribute("data-fills-viewport")).toBe(true);
   });
 
   it("keeps every other route in the centred column", async () => {
@@ -220,7 +218,7 @@ describe("the shell's box follows the route", () => {
     await screen.findByText("page");
     const main = view.container.querySelector("main") as HTMLElement;
     expect(main.className).toContain("max-w-6xl");
-    expect(main.className).not.toContain("bg-card");
+    expect(main.hasAttribute("data-fills-viewport")).toBe(false);
   });
 
   it("gives home's pane the whole width, `<main>` none (T-904, T-936)", async () => {
@@ -231,6 +229,7 @@ describe("the shell's box follows the route", () => {
     expect(
       pane.querySelector('[data-pane-collection="inbox"]')?.className,
     ).toContain("flex-1");
+    expect(pane.hasAttribute("data-fills-viewport")).toBe(false);
     const main = view.container.querySelector("main") as HTMLElement;
     // In the card's column, which is hidden; the boxes between are none.
     expect(main.closest(".hidden")).not.toBeNull();
@@ -246,9 +245,28 @@ describe("the shell's box follows the route", () => {
     const classes = column.className.split(" ");
     expect(classes).toContain("bg-card");
     expect(classes).toContain("flex-1");
+    // What `styles.css` paints the scrollbar gutter beside it by.
+    expect(
+      view.container
+        .querySelector("[data-pane]")
+        ?.hasAttribute("data-fills-viewport"),
+    ).toBe(true);
     const main = view.container.querySelector("main") as HTMLElement;
-    expect(main.className).not.toContain("bg-card");
+    expect(main.hasAttribute("data-fills-viewport")).toBe(false);
     expect(main.closest(".hidden")).not.toBeNull();
+  });
+
+  it("gives the gutter back to the page under a card opened from the board", async () => {
+    const view = renderShell(
+      false,
+      "/projects/$slug/issues/$number",
+      {},
+      "?from=board",
+    );
+    await screen.findByText("page");
+    const pane = view.container.querySelector("[data-pane]") as HTMLElement;
+    expect(pane.className.split(" ")).toContain("hidden");
+    expect(view.container.querySelector("[data-fills-viewport]")).toBeNull();
   });
 
   it("fills the viewport with the board where the window has no room for the pane", async () => {
@@ -257,6 +275,6 @@ describe("the shell's box follows the route", () => {
     await screen.findByText("page");
     expect(view.container.querySelector("[data-pane]")).toBeNull();
     const main = view.container.querySelector("main") as HTMLElement;
-    expect(main.className.split(" ")).toContain("bg-card");
+    expect(main.hasAttribute("data-fills-viewport")).toBe(true);
   });
 });

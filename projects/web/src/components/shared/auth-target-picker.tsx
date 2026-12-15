@@ -152,14 +152,14 @@ export function AuthTargetFieldset({
       <GroupHeading asChild>
         <h2 id={headingId}>{legend}</h2>
       </GroupHeading>
-      <List purpose="listbox" framed>
+      <List variant="listbox" framed>
         <RadioGroup
           value={radioValue(selection)}
           onValueChange={(value) => setSelection(selectionFor(value))}
           aria-labelledby={headingId}
           // The rows stand apart by their own height and padding, as a list's
           // rows do, rather than by the group's gap between bare radios.
-          className="gap-0 touch:gap-0 raymond:gap-0 raymond:touch:gap-0"
+          className="gap-0 touch:gap-0"
         >
           {candidates.map((agent) => (
             <ListItem

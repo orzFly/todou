@@ -623,7 +623,7 @@ export function ReferencesSection({ slug }: { slug: string }) {
             orientation="horizontal"
           />
         ) : (
-          <List purpose="collection" framed className="max-w-2xl">
+          <List variant="collection" framed className="max-w-2xl">
             <ul>
               {autolinks.map((rule) => (
                 <ListItem key={rule.id} asChild>
@@ -991,7 +991,7 @@ type RowProps = {
 
 function MemberList({ groups, ...rowProps }: RowProps & { groups: Group[] }) {
   return (
-    <List purpose="collection" framed className="@container max-w-3xl">
+    <List variant="collection" framed className="@container max-w-3xl">
       <ul>
         {groups.map((group) => (
           <GroupRows key={group.key} group={group} {...rowProps} />
@@ -1310,7 +1310,7 @@ export function AccessDenialsSection({ slug }: { slug: string }) {
 
   return (
     <Group title="Declined access requests">
-      <List purpose="collection" framed className="max-w-3xl">
+      <List variant="collection" framed className="max-w-3xl">
         <ul>
           {denials.data.map((denial: AccessDenial) => (
             <ListItem key={denial.user.id} asChild>
@@ -1453,7 +1453,7 @@ export function LabelsSection({ slug }: { slug: string }) {
       {labels.data.length === 0 && open !== "new" ? (
         <EmptyState icon={TagIcon} title="No labels yet" />
       ) : (
-        <List purpose="collection" framed className="@container">
+        <List variant="collection" framed className="@container">
           <ul>
             {open === "new" && (
               <ListItem asChild>

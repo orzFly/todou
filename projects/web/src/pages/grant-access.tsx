@@ -362,7 +362,7 @@ export function GrantAccessCard({
         </Frame>
       )}
 
-      <List purpose="collection" framed asChild>
+      <List variant="collection" framed asChild>
         <ul>
           {rows.map((row) => (
             <TargetRow

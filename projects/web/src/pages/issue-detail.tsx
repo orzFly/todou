@@ -426,7 +426,6 @@ function IssueDetail() {
               and settles into flow at the end of the page (GitHub-style). */}
                   {!trashed && (
                     <Pane
-                      purpose="panel"
                       edge="top"
                       ref={composerRef}
                       // A folded composer (T-532) is one line on a wide screen. On
@@ -436,12 +435,10 @@ function IssueDetail() {
                       // bottom keeps clear of where a phone's edge swipes start,
                       // and rides the visual viewport's edge rather than the
                       // layout's, so the box an on-screen keyboard opened stays
-                      // above it. Short of a keyboard it stands on the window
-                      // frame's foot (T-974); a keyboard covers that foot.
-                      style={{
-                        bottom:
-                          "max(var(--vv-bottom, 0px), var(--viewport-gap))",
-                      }}
+                      // above it. orz writes `--vv-bottom` only on an element
+                      // marked `data-vv-follow` (UI-521).
+                      data-vv-follow=""
+                      style={{ bottom: "var(--vv-bottom, 0px)" }}
                       className={cn(
                         "sticky z-10 bg-background pt-3 pb-4",
                         "has-[[data-collapsed]]:py-2 max-sm:has-[[data-collapsed]]:static max-sm:has-[[data-collapsed]]:pb-4",
@@ -503,7 +500,7 @@ function DetailsColumn({ children }: { children: ReactNode }) {
   const headerHeight = useHeaderHeight();
   const top = headerHeight + SIDEBAR_GAP;
   return (
-    <Pane purpose="panel" asChild>
+    <Pane asChild>
       <aside
         aria-label="Details"
         data-header-follow=""
@@ -516,11 +513,10 @@ function DetailsColumn({ children }: { children: ReactNode }) {
           // it always has.
           top: belowHeader(top - DETAILS_COLUMN_RISE),
           // The column ends where the grid does, `SHELL_FOOT` above the end
-          // of the page, which is the window frame's foot (T-974); any taller
-          // and the sticky box is pushed back up under the header there. The
-          // room above and below is outside that: the negative margins give
-          // it back.
-          maxHeight: `calc(100dvh - ${top}px - ${SHELL_FOOT} + ${2 * DETAILS_COLUMN_RISE}px - var(--viewport-gap))`,
+          // of the page; any taller and the sticky box is pushed back up
+          // under the header there. The room above and below is outside
+          // that: the negative margins give it back.
+          maxHeight: `calc(100dvh - ${top}px - ${SHELL_FOOT} + ${2 * DETAILS_COLUMN_RISE}px)`,
         }}
       >
         {children}
@@ -1265,10 +1261,10 @@ export function Sidebar({
       </div>
 
       {blocks.flatMap((block) => [
-        <Separator key={`rule-${block.key}`} purpose="group" />,
+        <Separator key={`rule-${block.key}`} />,
         block,
       ])}
-      {metadataDrawn && <Separator purpose="group" />}
+      {metadataDrawn && <Separator />}
       {/* Always mounted, for its dialog: the ⋯ opens it on a card with no
           entries, and deleting the last one must not close it. */}
       <MetadataSection

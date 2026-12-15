@@ -105,7 +105,7 @@ export function AgentsSettingsPage() {
           ) : (
             <>
               <AgentProjectsNotice />
-              <List purpose="collection" framed className="@container">
+              <List variant="collection" framed className="@container">
                 <ul>
                   {shown.map((agent) => (
                     <AgentRow key={agent.id} agent={agent} />

@@ -14,7 +14,7 @@ export function AdminUsersPage() {
   return (
     <div className="space-y-6">
       <h1 className="font-heading text-title font-semibold">Users</h1>
-      <List purpose="collection" framed className="@container">
+      <List variant="collection" framed className="@container">
         <ul>
           {groups.map(({ account, agents }) => (
             <Fragment key={account.id}>

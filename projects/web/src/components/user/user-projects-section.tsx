@@ -93,7 +93,7 @@ export function UserProjectsSection({ login }: { login: string }) {
           />
         </CardContent>
       ) : (
-        <List purpose="collection">
+        <List variant="collection">
           <ul>
             {data.items.map((item) => (
               <ListItem key={item.project.id} asChild>

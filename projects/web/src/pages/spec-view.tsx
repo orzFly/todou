@@ -7,7 +7,6 @@ import {
   CardTitle,
 } from "@orz/ui/components/card";
 import { EmptyState } from "@orz/ui/components/empty-state";
-import { NavListFrame } from "@orz/ui/components/nav-list";
 import {
   holdRevealed,
   type RevealMode,
@@ -1355,15 +1354,15 @@ function SpecViewBody({
         {rail && (
           // self-start, or the grid would stretch the rail to the row's
           // height and leave sticky nothing to travel through.
-          <NavListFrame
+          <div
             style={{
               top: stickyTop + 16,
-              maxHeight: `calc(100vh - ${stickyTop + 32}px - var(--viewport-gap))`,
+              maxHeight: `calc(100vh - ${stickyTop + 32}px)`,
             }}
             className="sticky self-start overflow-y-auto overscroll-contain"
           >
             {fileTree()}
-          </NavListFrame>
+          </div>
         )}
         <div className="min-w-0 space-y-4" ref={contentRef}>
           {sourceDiff && baseline !== null ? (

@@ -151,7 +151,7 @@ export function AttachmentSidebarSection({
         </a>
       }
     >
-      <List purpose="collection">
+      <List variant="collection">
         <ul>
           {shown.map((attachment) => (
             <ListItem asChild key={attachment.id}>

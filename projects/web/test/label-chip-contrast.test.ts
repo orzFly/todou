@@ -5,7 +5,6 @@ import {
   schemesOf,
   TAG_COLORS,
   TAG_FILL,
-  themesForStyle,
   variantsOf,
 } from "@orz/themes";
 import { render } from "@testing-library/react";
@@ -179,9 +178,9 @@ function evaluateColor(
   throw new Error(`color-mix() ${space}`);
 }
 
-// Every palette a user can pick under the default style, read the way
-// hover-contrast.test.ts reads them, so one added upstream is measured too.
-const PALETTES = themesForStyle(builtinThemes, "default").flatMap((theme) =>
+// Every palette a user can pick, read the way hover-contrast.test.ts reads
+// them, so one added upstream is measured too.
+const PALETTES = builtinThemes.flatMap((theme) =>
   schemesOf(theme).flatMap((scheme) =>
     variantsOf(theme).flatMap(({ id }) => {
       const palette = resolvePalette(theme, scheme, id);

@@ -8,7 +8,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@orz/ui/components/dropdown-menu";
-import { Pane } from "@orz/ui/components/pane";
+import { Masthead } from "@orz/ui/components/masthead";
 import {
   DelayedSkeleton,
   DelayedSkeletonProvider,
@@ -72,7 +72,6 @@ import { type Layout, useCardCollection, useLayout } from "@/lib/layout.ts";
 import { useScrollRestoration } from "@/lib/scroll-restoration.ts";
 import { ShellHeaderContext } from "@/lib/shell-header.ts";
 import { useProjectRefs } from "@/lib/use-project-refs.ts";
-import { useViewportTop } from "@/lib/viewport-frame.ts";
 
 export function AppShell({
   me,
@@ -174,8 +173,6 @@ export function AppShell({
     !chromeless && !oneRow && notice === undefined,
     pathname,
   );
-  const viewportRef = useRef<HTMLDivElement>(null);
-  useViewportTop(viewportRef, headerRef, !chromeless);
   const project = useQuery({
     ...projectQuery(slug ?? ""),
     enabled: slug != null,
@@ -231,11 +228,7 @@ export function AppShell({
                 </DelayedSkeletonProvider>
               </div>
             ) : (
-              // The window's frame (T-974): the header is its top, the
-              // page the rounded screen inside it.
-              <Pane
-                purpose="viewport"
-                ref={viewportRef}
+              <div
                 className={cn(
                   "bg-background",
                   fillsViewport
@@ -251,7 +244,7 @@ export function AppShell({
               the share it has slid away on a phone (T-585, T-594). Full width,
               as the pages that fill the viewport are: a header centred over a
               board starting at the window's edge put the two out of line. */}
-                <Pane purpose="banner" edge="bottom" asChild>
+                <Masthead asChild>
                   <header
                     ref={headerRef}
                     data-header-follow=""
@@ -381,7 +374,7 @@ export function AppShell({
                   measure this same element through useHeaderHeight(). */}
                     {notice}
                   </header>
-                </Pane>
+                </Masthead>
                 {/* Drawn below the chrome on purpose: the router's own boundary wraps
             the root `<Outlet/>` (`Match.js:144`) above everything here, so a
             page waiting on a cold `useSuspenseQuery` used to take the whole
@@ -417,7 +410,7 @@ export function AppShell({
                     ) : null}
                     {/* As tall as the pane at least, so the footer stays at the
                   window's foot under a short page. Alone, the opaque page that
-                  slides in over the collection, down to the frame's foot by
+                  slides in over the collection, down to the window's foot by
                   the root's flex: a height worked out from the header's
                   fractional one can round a pixel past the foot, and scroll a
                   short card. */}
@@ -438,14 +431,16 @@ export function AppShell({
                       )}
                     >
                       {/* A filling page is one surface from the header to the
-                    frame's sides and foot (T-914): the board's lanes are sunk
+                    window's edges and foot (T-914): the board's lanes are sunk
                     to the page's ground, so they need a surface to cut through,
-                    and its scrollbar runs along the frame's foot. */}
+                    and its scrollbar runs along the window's foot. `styles.css`
+                    gives the scrollbar gutter beside it the same colour. */}
                       <main
                         ref={setMain}
                         // One element per name in a transition: the layer
                         // around it holds the name wherever there is one.
                         data-vt={!paned && !alone ? "card" : undefined}
+                        data-fills-viewport={fillsViewport ? "" : undefined}
                         className={cn(
                           fillsViewport
                             ? "flex min-h-0 flex-1 flex-col bg-card text-card-foreground [--background:var(--card)]"
@@ -483,7 +478,7 @@ export function AppShell({
                     </div>
                   </div>
                 </CollectionMemoryProvider>
-              </Pane>
+              </div>
             )}
           </ReturnViewProvider>
         </SpecReviewSessionProvider>

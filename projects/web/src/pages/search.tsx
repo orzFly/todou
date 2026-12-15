@@ -408,7 +408,7 @@ function IssueHits({
   const headClass = "bg-muted/40 px-4 py-2 hover:bg-accent";
   return (
     <Card className="gap-0 py-0">
-      <List purpose="collection">
+      <List variant="collection">
         <ul>
           <ListItem
             asChild

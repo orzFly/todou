@@ -143,7 +143,7 @@ function KeyedRevisionHistory({
                   sit: 28px (measured 2026-11-30). */}
               <DelayedSkeleton>
                 <List
-                  purpose="menu"
+                  variant="menu"
                   aria-hidden
                   data-testid="revision-history-skeleton"
                 >
@@ -179,7 +179,7 @@ function KeyedRevisionHistory({
                   This edit history predates tracking.
                 </p>
               ) : (
-                <List purpose="menu">
+                <List variant="menu">
                   <ul>
                     {data.items.map((revision) => (
                       <li key={revision.id}>

@@ -218,7 +218,7 @@ function AgentProjectsBody({ agent }: { agent: Agent }) {
     return (
       <DelayedSkeleton>
         <List
-          purpose="collection"
+          variant="collection"
           framed
           aria-hidden
           data-testid="agent-projects-skeleton"
@@ -265,7 +265,7 @@ function AgentProjectsBody({ agent }: { agent: Agent }) {
           title="Not a member of any project yet"
         />
       ) : (
-        <List purpose="collection" framed>
+        <List variant="collection" framed>
           <ul>
             {mine.map((m) => (
               <MembershipRow

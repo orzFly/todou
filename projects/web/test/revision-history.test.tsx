@@ -710,7 +710,7 @@ describe("the revision list's rows highlight as every picker's rows do (T-766)",
     // row with, a revision row has to be painted with that and nothing more.
     // A hand-written `hover:bg-muted` was the difference (T-766).
     const reference = render(
-      <List purpose="menu">
+      <List variant="menu">
         <ListItem asChild>
           <button type="button">reference</button>
         </ListItem>
@@ -724,7 +724,7 @@ describe("the revision list's rows highlight as every picker's rows do (T-766)",
     for (const row of rows) {
       expect(row.getAttribute("data-slot")).toBe("list-item");
       expect(
-        row.closest("[data-slot=list]")?.getAttribute("data-purpose"),
+        row.closest("[data-slot=list]")?.getAttribute("data-variant"),
       ).toBe("menu");
       expect(highlight(row)).toEqual(expected);
     }

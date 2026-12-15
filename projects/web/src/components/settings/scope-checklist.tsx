@@ -56,7 +56,7 @@ export function ScopeChecklist({
   return (
     <fieldset className="space-y-2">
       <legend className="mb-2 font-medium text-ui">Scopes</legend>
-      <List purpose="collection" framed>
+      <List variant="collection" framed>
         <ul>
           {TOKEN_SCOPES.map((scope) => (
             <ListItem key={scope} asChild>
