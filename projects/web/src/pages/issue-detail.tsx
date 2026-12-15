@@ -1312,11 +1312,13 @@ const DETAILS_COLUMN_RISE = 4;
 /**
  * The people on a card, inside the field that opens their picker: chips
  * without their links, since a link inside a button is a control inside a
- * control.
+ * control. `min-w-0` lets the box narrow to the field, so a long display name
+ * is cut short by the chip's own ellipsis instead of widening the column
+ * (T-1004).
  */
 function AssigneeChips({ assignees }: { assignees: Issue["assignees"] }) {
   return (
-    <span className="flex flex-wrap gap-x-2 gap-y-1">
+    <span className="flex min-w-0 flex-wrap gap-x-2 gap-y-1">
       {assignees.map((user) => (
         <UserChip key={user.id} user={user} link={false} />
       ))}

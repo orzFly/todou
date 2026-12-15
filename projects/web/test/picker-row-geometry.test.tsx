@@ -12,8 +12,10 @@ import { renderWithClient as render } from "./render.tsx";
  * would break that is a picker sizing its own content, so this reads every
  * element `renderRow` drew for a vertical padding, a height or a minimum
  * height. The library's checkbox mark is not the picker's, and a chip and an
- * avatar keep their own sizes: those are what fit inside the row. A pixel
- * reading cannot say this here: happy-dom loads no stylesheet.
+ * avatar keep their own sizes: those are what fit inside the row. So does a
+ * label's prefix, whose box is the chip's height (T-1004) and so no taller
+ * than the chip beside it. A pixel reading cannot say this here: happy-dom
+ * loads no stylesheet.
  */
 
 const LABELS: Label[] = [{ id: 1, name: "area:web", color: "#3b82f6" }];
@@ -41,7 +43,7 @@ function drawnClasses(row: Element): string[] {
     .filter(
       (el) =>
         el.closest(
-          '[data-slot="checkbox-mark"],[data-slot="badge"],[data-slot="avatar"]',
+          '[data-slot="checkbox-mark"],[data-slot="badge"],[data-slot="avatar"],[data-label-scope]',
         ) === null,
     )
     .flatMap((el) => (el.getAttribute("class") ?? "").split(/\s+/))

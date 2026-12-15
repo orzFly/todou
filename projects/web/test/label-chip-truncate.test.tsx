@@ -36,10 +36,14 @@ describe("LabelChips truncation (T-305)", () => {
       expect(text.className).toContain("text-ellipsis");
     }
 
-    const group = chipOf(view, labels[0] as Label).parentElement;
+    const group = chipOf(view, labels[0] as Label).closest(
+      "[data-label-group]",
+    );
     expect(group?.className).toContain("min-w-0");
     // labels[2] is unprefixed, so it takes the other path through LabelChips.
-    const plain = chipOf(view, labels[2] as Label).parentElement;
+    const plain = chipOf(view, labels[2] as Label).closest(
+      "[data-label-group]",
+    );
     expect(plain).not.toBe(group);
     expect(plain?.className).toContain("min-w-0");
   });

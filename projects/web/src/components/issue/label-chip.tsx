@@ -18,8 +18,10 @@ export function LabelChip({ label }: { label: Label }) {
 }
 
 /**
- * Each group is a single inline-flex unit so a wrapping container breaks
- * between groups, never inside one.
+ * A wrapping container breaks between groups. A prefix's chips can outgrow a
+ * line on their own (eleven `area:` labels in the sidebar, T-1004), so they
+ * break again inside their group, each line starting under the first chip:
+ * the prefix stays at the top left of what it names.
  */
 export function LabelChips({ labels }: { labels: Label[] }) {
   const { groups, plain } = groupLabelsByPrefix(labels);
@@ -42,6 +44,15 @@ export function LabelChips({ labels }: { labels: Label[] }) {
 /*
  * `align-middle` only acts where a label sits in running text (a timeline
  * sentence); everywhere else the group is a flex item and ignores it.
+ *
+ * `min-w-0` lets a group wider than its line narrow to the line, which is what
+ * makes its chips wrap rather than push past the edge.
+ *
+ * The prefix's box is a chip's height with its text centred, and the group
+ * aligns to the top rather than the centre: on one line that puts the prefix
+ * exactly where centring did, and once the chips wrap it keeps the prefix
+ * beside the first line instead of halfway down the group. `data-*` names the
+ * parts for the real-browser check (`scripts/label-wrap-smoke.mjs`).
  */
 function LabelGroup({
   prefix,
@@ -50,18 +61,40 @@ function LabelGroup({
   prefix: string | null;
   labels: Label[];
 }) {
+  const chips = labels.map((label) => (
+    <Chip
+      key={label.id}
+      label={label}
+      text={prefix ? splitLabelName(label.name).value : label.name}
+    />
+  ));
+  if (!prefix) {
+    return (
+      <span
+        data-label-group=""
+        className="inline-flex min-w-0 items-center gap-1 align-middle"
+      >
+        {chips}
+      </span>
+    );
+  }
   return (
-    <span className="inline-flex min-w-0 items-center gap-1 align-middle">
-      {prefix && (
-        <span className="text-ui-xs text-muted-foreground">{prefix}</span>
-      )}
-      {labels.map((label) => (
-        <Chip
-          key={label.id}
-          label={label}
-          text={prefix ? splitLabelName(label.name).value : label.name}
-        />
-      ))}
+    <span
+      data-label-group=""
+      className="inline-flex min-w-0 items-start gap-1 align-middle"
+    >
+      <span
+        data-label-scope=""
+        className="flex h-chip shrink-0 items-center whitespace-nowrap text-ui-xs text-muted-foreground"
+      >
+        {prefix}
+      </span>
+      <span
+        data-label-values=""
+        className="flex min-w-0 flex-wrap items-center gap-1"
+      >
+        {chips}
+      </span>
     </span>
   );
 }

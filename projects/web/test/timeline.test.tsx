@@ -660,7 +660,7 @@ describe("timeline entities render like the rest of the app (T-171)", () => {
     // Prefix outside the chip, as the sidebar draws it (T-715).
     const chip = await findByTitle("area:web");
     expect(chip.textContent).toBe("web");
-    expect(chip.parentElement?.textContent).toBe("area:web");
+    expect(chip.closest("[data-label-group]")?.textContent).toBe("area:web");
   });
 
   it("renders a status move as a pill on each side", async () => {

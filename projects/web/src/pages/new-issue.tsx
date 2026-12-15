@@ -646,7 +646,9 @@ function NewIssueForm({
                       shown.assigneeIds.length === 0 ? "Assignees" : undefined
                     }
                   >
-                    <span className="flex flex-wrap gap-x-2 gap-y-1">
+                    {/* `min-w-0`, as `AssigneeChips` on the card: a long
+                        name is cut short instead of widening the column. */}
+                    <span className="flex min-w-0 flex-wrap gap-x-2 gap-y-1">
                       {members.data
                         .filter((member) =>
                           shown.assigneeIds.includes(member.user.id),
