@@ -98,15 +98,18 @@ frame, T-974; a phone's 390 is the window's):
                 1472, is scrolled where it was. The card is 1056px at 1712
                 and 1472, 1295px at 1711, and alone at 1471 and 1152, its
                 <main> 1152px. No transition plays.
-  pinned-row    At 1800 and 1600, from a row of the inbox whose card leaves
-                the inbox once read, with a row after it in its project and
-                a title above it that wraps beside a card: the card opened
-                from it, the row stands within a pixel of where it was. Closed, the row is gone and the row
-                after it stands within a pixel of where the row stood. Each
-                width closes a card by the Inbox, the left column's at 1800
-                and the header's at 1600, and another by its ✕. Pictures at
-                1800 with the card open and closed by the Inbox are kept
-                beside the report.
+  pinned-row    At 1800 and 1600, Beacon's group put at the top of the
+                inbox, from a row below it whose card leaves the inbox once
+                read, with a row after it in its project and a title above
+                it that wraps beside a card: the card opened from it, labels
+                on rows above it go up onto a line of their own, and the row
+                stands within a pixel of where it was. Closed, the labels
+                come back down, the row is gone and the row after it stands
+                within a pixel of where the row stood. Each width closes a
+                card by the Inbox, the left column's at 1800 and the
+                header's at 1600, and another by its ✕. Pictures at 1800
+                with the card open and closed by the Inbox are kept beside
+                the report.
   motion        At 1880 and 1600, opening a card from the list slides the
                 list from where its content stood centred to the column
                 beside the sidebar, by the distance the router wrote, and
@@ -244,6 +247,9 @@ one at index 0 rather than a history one entry long.
                                 row once no card is open.
   fault-pin-no-fallback         pinned-row: a card closing keeps no row in
                                 place once its own row is gone.
+  fault-labels-after-pin        pinned-row: the rows' labels are settled
+                                only by their observer, after the row is
+                                kept in place.
 
 --keep       Retain the isolated stack under .tmp/ after cleanup.
 CHROMIUM overrides /usr/bin/chromium. Uses en-US / UTC for reproducibility.
@@ -443,6 +449,34 @@ async function seed(stack) {
     },
     timeline: (slug, number) =>
       call("GET", `/projects/${slug}/issues/${number}/timeline?limit=100`),
+    /**
+     * The top of the inbox the same for every round: Beacon's four rows,
+     * Beacon 1 first with both labels and Beacon 3 with the title that
+     * wraps beside a card, then Alpha's, Alpha 5 and Alpha 6 first. The
+     * checks before leave Alpha's other rows, its question and its spec
+     * among them, and Beacon 4 in or out of the inbox, in whatever order
+     * they last touched them; each such row between Beacon 1 and the row
+     * picked is another row that can push Beacon 1 out of sight above.
+     */
+    labelledFirst: async () => {
+      const order = [
+        ["alpha", 5],
+        ["alpha", 4],
+        ["beacon", 3],
+        ["beacon", 2],
+        ["beacon", 1],
+        ["beacon", 0],
+      ];
+      for (const [slug, n] of order) {
+        const card = cards.find((each) => each.slug === slug && each.n === n);
+        await call(
+          "POST",
+          `/projects/${slug}/issues/${card.number}/comments`,
+          { body: "An update from the agent." },
+          { token },
+        );
+      }
+    },
     /** The agent comments on the card at `path`, putting it in the inbox. */
     agentComment: (path) =>
       call(
@@ -2781,6 +2815,10 @@ async function cardHistoryRound(
  * the pane's pin keeps the place, and nothing of T-407's puts the inbox back.
  * Pictures at 1800, the card open and closed by the Inbox, are kept beside
  * the report.
+ *
+ * Each round puts Beacon's group at the top of the inbox first, so the row
+ * has rows above it whose labels go up onto a line of their own in the
+ * column beside a card, and come back down once it closes (T-1008).
  */
 async function checkPinnedRow(
   context,
@@ -2817,7 +2855,12 @@ async function checkPinnedRow(
 
 /**
  * One card opened from the inbox at `width` and closed by `home`: what moved,
- * or `coverage` naming what the round could not reach.
+ * or `coverage` naming what the round could not reach. Beacon's group goes
+ * to the top of the inbox first, so labelled rows stand above the row; left
+ * where the checks before it leave it, the group is below, and a row above
+ * that changes height when its labels move would never be in sight. With
+ * Alpha's group after it, Alpha 5 and Alpha 6 first, the row picked is
+ * Alpha 6 every round.
  */
 async function pinnedRound(
   context,
@@ -2826,6 +2869,7 @@ async function pinnedRound(
   home,
   { rewrites, artifactDir },
 ) {
+  await fixture.labelledFirst();
   // Read, these two are still in the inbox: a question, and a spec to review.
   const stays = [fixture.questionCard, fixture.specCard].map(
     ({ slug, number }) => `/projects/${slug}/issues/${number}`,
@@ -2853,11 +2897,13 @@ async function pinnedRound(
     await sleep(300);
     const row = await until(page, "the row's link at its point", rowPoint, id);
     const scrollBefore = await evaluate(page, scrolled);
+    const upBefore = await evaluate(page, labelsUp, row.id, false);
     await click(page, row);
     read = row.href;
     await cardReady(page);
     await sleep(500);
     const opened = await evaluate(page, topOf, row.id);
+    const upOpened = await evaluate(page, labelsUp, row.id, true);
     const column = await evaluate(
       page,
       () =>
@@ -2871,6 +2917,8 @@ async function pinnedRound(
     // anything keeps it there.
     const scroll = (await evaluate(page, scrolled)) - scrollBefore;
     if (scroll < 10) return { coverage: `scrolled-only-${scroll}` };
+    const wentUp = upOpened.filter((each) => !upBefore.includes(each));
+    if (wentUp.length === 0) return { coverage: "no-labels-went-up" };
     if (opened === null || Math.abs(opened - row.top) > TOLERANCE) {
       failures.push(`open-moved-${Math.round(row.top)}-to-${opened}`);
     }
@@ -2903,14 +2951,18 @@ async function pinnedRound(
       artifactDir,
       `pinned-row-${width}-open`,
     );
+    const upBeforeClose = await evaluate(page, labelsUp, next, true);
     await clickSelector(page, home);
     await until(page, "home again", () => location.pathname === "/");
     await transitionsOver(page);
     await sleep(500);
+    const closed = await evaluate(page, topOf, next);
+    const upClosed = await evaluate(page, labelsUp, next, false);
+    const cameDown = upBeforeClose.filter((each) => !upClosed.includes(each));
+    if (cameDown.length === 0) return { coverage: "no-labels-came-down" };
     if ((await evaluate(page, topOf, row.id)) !== null) {
       failures.push("closed-row-kept");
     }
-    const closed = await evaluate(page, topOf, next);
     if (closed === null || Math.abs(closed - opened) > TOLERANCE) {
       failures.push(`close-moved-${opened}-to-${closed}`);
     }
@@ -2927,6 +2979,8 @@ async function pinnedRound(
         scroll,
         next,
         closed,
+        wentUp,
+        cameDown,
         ...(openShot && { shots: [openShot, closedShot] }),
       },
     };
@@ -2973,6 +3027,29 @@ function followedRow(scope, skip, stays, wrap) {
     return row.dataset.returnId;
   }
   return null;
+}
+
+/**
+ * The rows before the row `id` in the column whose labels are up on a line
+ * of their own; with `inView`, only those that are at least partly in sight.
+ * A row wholly above the column's top edge that changes height moves
+ * nothing under it: Chromium's scroll anchoring makes up the difference, so
+ * its labels moving or not proves nothing about the row kept in place.
+ */
+function labelsUp(id, inView) {
+  const column = document.querySelector("[data-pane-collection]");
+  const box = column.getBoundingClientRect();
+  const rows = [...column.querySelectorAll("[data-return-id]")];
+  const at = rows.findIndex((row) => row.dataset.returnId === id);
+  return rows
+    .slice(0, Math.max(at, 0))
+    .filter((row) => {
+      if (row.querySelector("[data-above]") === null) return false;
+      if (!inView) return true;
+      const r = row.getBoundingClientRect();
+      return r.bottom > box.top && r.top < box.bottom;
+    })
+    .map((row) => row.dataset.returnId);
 }
 
 /**
@@ -5270,6 +5347,15 @@ async function main() {
             module: "app-pane.tsx",
             from: "const after = pinned.after === null ? null : find(pinned.after);",
             to: "return null;",
+          }),
+          { fault: true },
+        );
+        record(
+          "fault-labels-after-pin",
+          await rewritten(checkPinnedRow, {
+            module: "app-pane.tsx",
+            from: "placeAboveLines(root);",
+            to: "void 0;",
           }),
           { fault: true },
         );
