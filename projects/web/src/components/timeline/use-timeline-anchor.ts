@@ -66,15 +66,23 @@ type AnchorRequest = {
  * Revealing needs no `stall` guard the way expanding does: a run that is
  * open stays open, so the check cannot ask for the same thing twice.
  *
+ * `yieldToPlace` stands the anchor aside for the place the reader left the
+ * entry at (T-1005): they followed the anchor here once, read on, and want
+ * to come back to where they read to. The target it was set for counts as
+ * landed, so a different one later is followed as usual.
+ *
  * Returns whether an anchor is being targeted, so the caller can skip its
  * default scroll-to-bottom.
  */
 export function useTimelineAnchor(
   gap: GapExpansion,
   request?: AnchorRequest,
+  yieldToPlace = false,
 ): boolean {
   const hash = useRouterState({ select: (s) => s.location.hash });
   const target = parseTimelineAnchor(hash ?? "");
+  // A question landing names its target itself, and lands ahead of a place.
+  const standAside = yieldToPlace && request === undefined;
   const doneFor = useRef<string | null>(null);
   const stall = useRef<{ key: string; remaining: number } | null>(null);
   const releaseHold = useRef<() => void>(() => {});
@@ -96,6 +104,11 @@ export function useTimelineAnchor(
     if (doneFor.current === key) return;
     // A new target: the old one is no longer where the reader is headed.
     releaseHold.current();
+    if (standAside) {
+      doneFor.current = key;
+      stall.current = null;
+      return;
+    }
     if (request && (!gap.ready || gap.isExpanding)) return;
     const el = document.getElementById(elementId);
     if (el) {
@@ -144,5 +157,5 @@ export function useTimelineAnchor(
     }
   });
 
-  return target !== null;
+  return target !== null && !standAside;
 }

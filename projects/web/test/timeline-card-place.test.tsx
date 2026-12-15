@@ -1,7 +1,7 @@
-import { act, fireEvent, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import type { TimelinePage } from "@todou/shared";
 import { DEFAULT_REFERENCE_CONFIG } from "@todou/shared";
-import { type ReactElement, StrictMode } from "react";
+import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ReturnViewProvider } from "../src/components/shared/return-context.tsx";
 import { Timeline } from "../src/components/timeline/timeline.tsx";
@@ -187,9 +187,13 @@ async function open({
           : (second as number),
       );
     });
+  // A reveal puts the unit under the header.
   const scrollIntoView = vi
     .spyOn(Element.prototype, "scrollIntoView")
-    .mockImplementation(() => {});
+    .mockImplementation(function (this: Element) {
+      const unit = this.closest("[data-testid=timeline-scroll] > *");
+      if (unit) moveTo(layout.y + unit.getBoundingClientRect().top - HEADER);
+    });
 
   const card = <Timeline slug="p" issueNumber={19} pendingComments={[]} />;
   const withViewer: ReactElement =
@@ -198,13 +202,15 @@ async function open({
     ) : (
       <ReturnViewProvider viewerId={viewer}>{card}</ReturnViewProvider>
     );
-  const view = renderWithProviders(
-    strict ? <StrictMode>{withViewer}</StrictMode> : withViewer,
-    testQueryClient(),
-    { initialEntry },
-  );
+  const client = testQueryClient();
+  const view = renderWithProviders(withViewer, client, {
+    initialEntry,
+    strict,
+  });
   const { router } = view;
   if (state !== undefined) {
+    // Before the card has read it.
+    expect(listOf()).toBeNull();
     router.history.replace(router.history.location.href, {
       ...router.history.location.state,
       ...state,
@@ -223,6 +229,7 @@ async function open({
   const history = router.history;
   return {
     view,
+    client,
     router,
     history,
     layout,
@@ -243,6 +250,13 @@ async function open({
         }
       ).todouReturn?.place,
     mounted: () => listOf() !== null,
+    /** The router has rendered the entry the history stands on. */
+    rendered: () =>
+      waitFor(() =>
+        expect(router.state.resolvedLocation?.state.__TSR_key).toBe(
+          history.location.state.__TSR_key,
+        ),
+      ),
     unfilled: () => document.querySelectorAll("[data-unfilled]").length,
     pendingIdle: () => idle.length,
     runIdle: async () => {
@@ -284,6 +298,8 @@ function yFor(id: number, offset: number): number {
 }
 
 afterEach(() => {
+  // Unmounted while the idle callbacks it cancels are still stubbed.
+  cleanup();
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -398,5 +414,205 @@ describe("the card writes where the reader stands on its entry", () => {
 
     expect(replace).toHaveBeenCalledTimes(1);
     expect(card.place()?.unit).toBe("comment-12");
+  });
+});
+
+/** c3's top this far below the header when the reader leaves. */
+const LEFT_AT = -120;
+
+/**
+ * The reader reads down to c3, stops, follows a link to another page, and
+ * comes back with Back.
+ */
+async function readLeaveAndReturn(card: Page) {
+  await fillAll(card);
+  card.readerAt(yFor(3, LEFT_AT));
+  await card.pause();
+  expect(card.place()).toMatchObject({ unit: "comment-3", offset: LEFT_AT });
+  fireEvent.pointerDown(window);
+  await act(async () => {
+    card.history.push("/users/user");
+  });
+  await waitFor(() => expect(card.mounted()).toBe(false));
+  card.scrollTo.mockClear();
+  card.scrollIntoView.mockClear();
+  await act(async () => {
+    card.history.back();
+  });
+  await waitFor(() => expect(card.mounted()).toBe(true));
+}
+
+describe("returning to the entry puts the reader back", () => {
+  it("on the unit they left, drawn for real from it down", async () => {
+    const card = await open();
+    await readLeaveAndReturn(card);
+
+    expect(card.offsetOf(3)).toBe(LEFT_AT);
+    for (const id of range(3, COMMENTS)) {
+      expect(card.unit(id).hasAttribute("data-unfilled")).toBe(false);
+    }
+    expect(card.unfilled()).toBe(2);
+  });
+
+  it("after the router has put the window at the top", async () => {
+    const card = await open();
+    await readLeaveAndReturn(card);
+    await card.rendered();
+
+    expect(card.scrollTo).toHaveBeenCalledWith(
+      expect.objectContaining({ top: 0 }),
+    );
+    expect(card.offsetOf(3)).toBe(LEFT_AT);
+  });
+
+  it("while the page grows above it, until the reader's first input", async () => {
+    const card = await open();
+    await readLeaveAndReturn(card);
+    await card.rendered();
+    card.runFrames();
+    await fillAll(card);
+    card.grown.set(2, 80);
+    card.resizePage();
+    expect(card.offsetOf(3)).toBe(LEFT_AT);
+
+    fireEvent.wheel(window);
+    card.grown.set(1, 50);
+    card.resizePage();
+
+    expect(card.offsetOf(3)).toBe(LEFT_AT + 50);
+  });
+
+  it("and holds it there under Strict Mode", async () => {
+    const card = await open({ strict: true });
+    await readLeaveAndReturn(card);
+    await card.rendered();
+    expect(card.offsetOf(3)).toBe(LEFT_AT);
+    expect(card.unfilled()).toBe(2);
+
+    await fillAll(card);
+    card.grown.set(2, 80);
+    card.resizePage();
+
+    expect(card.offsetOf(3)).toBe(LEFT_AT);
+  });
+
+  it("at the end when they left there, following what arrives", async () => {
+    const card = await open();
+    await fillAll(card);
+    expect(card.fromEnd()).toBe(0);
+    fireEvent.pointerDown(window);
+    expect(card.place()).toMatchObject({ end: true });
+    await act(async () => {
+      card.history.push("/users/user");
+    });
+    await waitFor(() => expect(card.mounted()).toBe(false));
+    await act(async () => {
+      card.history.back();
+    });
+    await waitFor(() => expect(card.mounted()).toBe(true));
+    await card.rendered();
+    expect(card.fromEnd()).toBe(0);
+
+    card.served.timeline = page(range(1, COMMENTS + 1));
+    await act(() => card.client.refetchQueries());
+    await card.view.findByText(`c${COMMENTS + 1}`);
+    card.resizePage();
+
+    expect(card.fromEnd()).toBe(0);
+    expect(
+      card.view.queryByRole("button", { name: /New messages/ }),
+    ).toBeNull();
+  });
+
+  it("in the middle, announcing what arrives below rather than following it", async () => {
+    const card = await open();
+    await readLeaveAndReturn(card);
+    await card.rendered();
+    const y = card.layout.y;
+
+    // Before any scroll event has said where the window is.
+    card.served.timeline = page(range(1, COMMENTS + 1));
+    await act(() => card.client.refetchQueries());
+    await card.view.findByText(`c${COMMENTS + 1}`);
+    card.resizePage();
+
+    expect(card.layout.y).toBe(y);
+    expect(card.offsetOf(3)).toBe(LEFT_AT);
+    expect(
+      card.view.getByRole("button", { name: /New messages/ }),
+    ).toBeTruthy();
+  });
+
+  it("rather than on the anchor the entry's address names", async () => {
+    const card = await open({ initialEntry: "/#comment-5" });
+    expect(card.scrollIntoView).toHaveBeenCalled();
+    await readLeaveAndReturn(card);
+    await card.rendered();
+
+    expect(card.offsetOf(3)).toBe(LEFT_AT);
+    expect(card.scrollIntoView).not.toHaveBeenCalled();
+    expect(
+      document.getElementById("comment-5")?.closest(".anchor-flash"),
+    ).toBeNull();
+    expect(document.querySelector(".anchor-flash")).toBeNull();
+  });
+
+  it("between two entries of the card, which stays up", async () => {
+    const card = await open();
+    await fillAll(card);
+    card.readerAt(yFor(3, LEFT_AT));
+    await card.pause();
+    await act(async () => {
+      await card.router.navigate({ to: "/", hash: "comment-18" });
+    });
+    await waitFor(() => expect(card.offsetOf(18)).toBe(0));
+    const entry = card.history.location.state.__TSR_index;
+
+    await act(async () => {
+      card.history.back();
+    });
+    expect(card.history.location.state.__TSR_index).toBe(entry - 1);
+    await card.rendered();
+
+    expect(card.mounted()).toBe(true);
+    expect(card.offsetOf(3)).toBe(LEFT_AT);
+  });
+
+  it("where the window was, once the unit is gone", async () => {
+    const card = await open();
+    await fillAll(card);
+    const y = yFor(3, LEFT_AT);
+    card.readerAt(y);
+    await card.pause();
+    await act(async () => {
+      card.history.push("/users/user");
+    });
+    await waitFor(() => expect(card.mounted()).toBe(false));
+    // c3 deleted while the reader was away, and the card read afresh.
+    card.served.timeline = page(range(1, COMMENTS).filter((id) => id !== 3));
+    card.client.removeQueries({ queryKey: ["timeline"] });
+    card.scrollTo.mockClear();
+    await act(async () => {
+      card.history.back();
+    });
+    await card.view.findByText(`c${COMMENTS}`);
+
+    expect(card.scrollTo).toHaveBeenCalledWith(0, y);
+    expect(card.layout.y).toBe(y);
+  });
+
+  it("after a reload, from the place already on the entry", async () => {
+    const place: CardPlace = {
+      card: CARD,
+      end: false,
+      unit: "comment-3",
+      offset: LEFT_AT,
+      y: yFor(3, LEFT_AT),
+    };
+    const card = await open({ state: { todouReturn: { place } } });
+    await card.rendered();
+
+    expect(card.offsetOf(3)).toBe(LEFT_AT);
+    expect(card.unfilled()).toBe(2);
   });
 });

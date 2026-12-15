@@ -231,6 +231,22 @@ export function Timeline({
   const questionLanding = useQuestionLanding(slug, issueNumber);
   // The card has landed: a transition opening it can draw it now (T-962).
   const reportLanded = useReportSettled("card");
+  const listRef = useRef<HTMLDivElement>(null);
+  // Returning to an entry the card was read on puts the reader back where
+  // they left it (T-1005).
+  const cardPlace = useCardPlace({
+    slug,
+    issueNumber,
+    listRef,
+    onPlace: (place) => {
+      // The scroll event the placement causes arrives only next frame, and a
+      // comment arriving before it would otherwise follow the end from the
+      // value a fresh card starts with.
+      atBottomRef.current = place.end;
+      setNewBelow(false);
+      reportLanded();
+    },
+  });
   const timelineReady = tail.isSuccess && (!headEnabled || head.isSuccess);
 
   // The first load renders the units nearest the bottom, where the page
@@ -238,7 +254,8 @@ export function Timeline({
   // (T-602): 33 markdown comments rendered in one go held the main thread for
   // 1.4 s at 4× CPU throttling. `fillFrom` is the key of the topmost rendered unit; null
   // once everything is. A landing anywhere but the bottom renders it all at
-  // once, since its target may sit in the part not yet filled.
+  // once, since its target may sit in the part not yet filled; a place being
+  // returned to starts the first pass at its unit if that sits higher.
   const unitKeys = [...unitsAbove, ...unitsBelow].map(unitKey);
   const landsElsewhere =
     parseTimelineAnchor(anchorHash ?? "") !== null ||
@@ -248,14 +265,34 @@ export function Timeline({
     undefined,
   );
   const [firstPass, setFirstPass] = useState<string | null>(null);
+  // A place being put back stands on its unit, which has to be drawn for
+  // real by then: its placeholder is another height (T-1005).
+  const placingAt =
+    cardPlace.placing?.unit === undefined
+      ? -1
+      : unitKeys.indexOf(cardPlace.placing.unit);
+  const placingDrawn =
+    placingAt < 0 ||
+    !fillFrom ||
+    placingAt >=
+      Math.max(
+        unitKeys.indexOf(fillFrom),
+        firstPass === null ? -1 : unitKeys.indexOf(firstPass),
+      );
   if (fillFrom === undefined && hasContent) {
-    const from =
+    const bottomPass =
       landsElsewhere || unitKeys.length <= FIRST_PASS_UNITS
-        ? null
-        : unitKeys[unitKeys.length - FIRST_PASS_UNITS];
+        ? 0
+        : unitKeys.length - FIRST_PASS_UNITS;
+    const arrivedAt =
+      cardPlace.arrived?.unit === undefined
+        ? -1
+        : unitKeys.indexOf(cardPlace.arrived.unit);
+    const fromAt = arrivedAt < 0 ? bottomPass : Math.min(bottomPass, arrivedAt);
+    const from = fromAt === 0 ? null : (unitKeys[fromAt] ?? null);
     setFillFrom(from);
     setFirstPass(from);
-  } else if (fillFrom && landsElsewhere) {
+  } else if (fillFrom && (landsElsewhere || !placingDrawn)) {
     setFillFrom(null);
   }
   const fillIndex =
@@ -276,7 +313,6 @@ export function Timeline({
   // Read back after each synchronous fill, which re-renders before returning.
   const fill = useRef({ keys: unitKeys, index: fillIndex });
   fill.current = { keys: unitKeys, index: fillIndex };
-  const listRef = useRef<HTMLDivElement>(null);
   // Milliseconds per unit, as the last fill measured them.
   const fillRate = useRef<number | null>(null);
   useEffect(() => {
@@ -319,7 +355,6 @@ export function Timeline({
     return () => clearTimeout(id);
   }, [fillIndex]);
   useKeepReading(listRef, fillIndex > 0);
-  useCardPlace({ slug, issueNumber, listRef });
   const finishQuestionLanding = (error?: "unavailable" | "stalled") => {
     // revealBlock has already moved the viewport. Do not wait for a native
     // scroll event before restoring the ordinary follow-bottom policy.
@@ -376,6 +411,7 @@ export function Timeline({
           onUnavailable: () => finishQuestionLanding("unavailable"),
           onStalled: () => finishQuestionLanding("stalled"),
         },
+    cardPlace.yieldAnchor,
   );
 
   useEffect(() => {
@@ -392,8 +428,10 @@ export function Timeline({
     }
   });
 
-  // Initial position: bottom of the newest page (chat-style), unless an
-  // anchor target owns the viewport.
+  // Initial position: where the reader left this entry, or else the bottom
+  // of the newest page (chat-style), unless an anchor target owns the
+  // viewport.
+  const { arrived, start: startPlacing } = cardPlace;
   useLayoutEffect(() => {
     if (!didInitialScroll.current && renderedCount > 0) {
       didInitialScroll.current = true;
@@ -404,8 +442,12 @@ export function Timeline({
         !questionLanding.ownsScroll &&
         !isQuestionLandingHash(anchorHash ?? "")
       ) {
-        scrollToBottom();
-        reportLanded();
+        if (arrived !== null) {
+          startPlacing(arrived);
+        } else {
+          scrollToBottom();
+          reportLanded();
+        }
       }
     }
   }, [
@@ -415,6 +457,8 @@ export function Timeline({
     anchorHash,
     questionLanding.ownsScroll,
     reportLanded,
+    arrived,
+    startPlacing,
   ]);
   // A card whose timeline cannot be read has landed as far as it will.
   useLayoutEffect(() => {
