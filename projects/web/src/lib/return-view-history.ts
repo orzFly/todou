@@ -30,8 +30,9 @@ export type ReturnEntry = {
   /**
    * The `__TSR_index` of the collection entry a card was opened from in this
    * tab (T-936). One less than the card's own index exactly while the entry
-   * before it is that collection, which is when closing the card is a step
-   * back rather than a new address.
+   * before it is that collection, which is when the ← of a card alone is a
+   * step back rather than a new address. The ✕ beside the collection always
+   * adds one (T-995).
    */
   openedFrom?: number;
 };

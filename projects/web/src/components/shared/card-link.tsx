@@ -7,13 +7,7 @@ import {
   useRouter,
   useRouterState,
 } from "@tanstack/react-router";
-import {
-  type ComponentPropsWithRef,
-  createContext,
-  useCallback,
-  useContext,
-  useMemo,
-} from "react";
+import { type ComponentPropsWithRef, useCallback, useMemo } from "react";
 import {
   type CardFrom,
   type CardPlace,
@@ -33,10 +27,12 @@ import {
  * carries it (T-963): a new tab, a bookmark or a copied link opens the card
  * on its own, not beside a collection the reader never sees there.
  *
- * A link in a collection reads whether a card is open beside it from the
- * collection's `CardBesideContext` rather than from a prop handed down each
- * row: opening a card changes that for every row at once, and a prop would
- * get past the rows' `memo` and draw the whole collection again (T-982).
+ * A collection's link to the page already drawn takes that page's own entry
+ * rather than adding one (T-995). The router adds no entry only when the
+ * address and the `state` both match, and they never do here: the link hands
+ * over a freshly worked-out `state` (T-407), and the collection writes its
+ * view into the current entry at the pointerdown before the click, so without
+ * this a click on the open card's own row would leave Back on the same card.
  *
  * The two route strings are spelled nowhere else in `src`, which
  * `test/card-link-census.test.ts` holds, so a link that skips the decision
@@ -80,10 +76,25 @@ function useCardPlace(): CardPlace {
 }
 
 /**
- * A card is open beside the collection this link sits in, so opening another
- * from it takes that card's place in the history (T-936).
+ * Whether `to` for this card is the page drawn now, read off the deepest
+ * match as `useOpenCard` reads it.
  */
-export const CardBesideContext = createContext(false);
+function useDrawn(
+  to: typeof CARD_ROUTE | typeof SPEC_ROUTE,
+  slug: string,
+  number: string,
+): boolean {
+  // A boolean, so picking another card re-renders only the links to the card
+  // left and the card opened, not every row of the collection (T-982).
+  return useRouterState({
+    select: (state) => {
+      const deepest = state.matches.at(-1);
+      if (deepest === undefined || deepest.fullPath !== to) return false;
+      const params = deepest.params as { slug?: string; number?: string };
+      return params.slug === slug && params.number === number;
+    },
+  });
+}
 
 type SearchRecord = Record<string, unknown>;
 type SearchInput = SearchRecord | ((previous: SearchRecord) => SearchRecord);
@@ -196,13 +207,13 @@ export function CardLink({
   ...link
 }: CardLinkProps) {
   const kept = useTargetFrom(from);
-  const beside = useContext(CardBesideContext);
   const params = { slug, number: String(number) };
+  const drawn = useDrawn(CARD_ROUTE, params.slug, params.number);
   const address = useAddress(CARD_ROUTE, params, search, link.hash);
   return (
     <AddressLink
       {...link}
-      replace={link.replace ?? (from !== undefined && beside)}
+      replace={link.replace ?? (from !== undefined && drawn)}
       to={CARD_ROUTE}
       params={params}
       search={withFrom(search, kept) as never}
@@ -220,13 +231,13 @@ export function SpecLink({
   ...link
 }: SpecLinkProps) {
   const kept = useTargetFrom(from);
-  const beside = useContext(CardBesideContext);
   const params = { slug, number: String(number) };
+  const drawn = useDrawn(SPEC_ROUTE, params.slug, params.number);
   const address = useAddress(SPEC_ROUTE, params, search, link.hash);
   return (
     <AddressLink
       {...link}
-      replace={link.replace ?? (from !== undefined && beside)}
+      replace={link.replace ?? (from !== undefined && drawn)}
       to={SPEC_ROUTE}
       params={params}
       search={withFrom(search, kept) as never}

@@ -105,7 +105,6 @@ describe("what opening a card beside a collection draws again (T-982)", () => {
     function Pane() {
       const scroller = useRef<HTMLElement>(null);
       const [pane, setPane] = useState<Omit<PaneHost, "scroller">>({
-        replace: false,
         current: null,
       });
       open = setPane;
@@ -132,7 +131,7 @@ describe("what opening a card beside a collection draws again (T-982)", () => {
     await waitFor(() => expect(client.isFetching()).toBe(0));
     renders.rows = 0;
 
-    act(() => open({ replace: true, current: { slug: "alpha", number: 2 } }));
+    act(() => open({ current: { slug: "alpha", number: 2 } }));
     await waitFor(() =>
       expect(
         screen

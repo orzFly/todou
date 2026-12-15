@@ -40,9 +40,9 @@ frame, T-974; a phone's 390 is the window's):
                 in a tab of its own is the card on its own: no collection,
                 no sidebar. The address the click went to,
                 opened in a tab of its own and reloaded, is drawn as the
-                click drew it. The ✕ steps back in the tab it was opened in
-                (the history no longer, Forward opens the card again) and
-                replaces the address in a tab of its own.
+                click drew it. The ✕ adds the collection's address, in the
+                tab it was opened in, where Back then opens the card again,
+                and in a tab of its own.
   clean-hrefs   At 1600, the inbox, the list and the board, a card opened
                 from each, and the spec page of one opened from the inbox:
                 no link anywhere on them carries from=inbox, list or board.
@@ -79,6 +79,18 @@ frame, T-974; a phone's 390 is the window's):
                 scrolled where it was. At 1440 beacon's card opens alone, its
                 arrow to beacon's list. Pictures at 1600 before, after and
                 after Back are kept beside the report.
+  card-history  At 1800 and 1600, from the inbox and from alpha's list: a
+                card opened from its row, the collection scrolled 400px, and
+                another of alpha's opened from a row then in sight add an
+                entry each, and the second plays no transition. With the
+                collection scrolled 250px up, Back is the first card again
+                beside the same collection element, scrolled where it was
+                when the second was picked, the first card's row marked
+                current, and no transition plays. The first card's own row
+                clicked then takes its entry again, and a second Back is the
+                collection. Pictures at 1800 from the inbox, the second card
+                open, after Back, and after Back with the first card's row
+                scrolled into sight, are kept beside the report.
   resize        A card open beside the list, the window dragged through
                 1800, 1712, 1711, 1600, 1472, 1471, 1152, 1472, 1471, 900 and
                 back to 1800: the card and the list stay the same elements
@@ -175,8 +187,12 @@ one at index 0 rather than a history one entry long.
 
   fault-from-dropped            same-address: the router drops \`from\` from
                                 every address.
-  fault-close-pushes            same-address: the ✕ adds an entry instead
-                                of stepping back.
+  fault-close-steps-back        same-address: the ✕ steps back wherever
+                                the card has an entry before it.
+  fault-card-replaces-card      card-history: a card opened from another
+                                card takes that card's entry.
+  fault-card-view-dropped       card-history: the collection's view never
+                                reaches a card's entry in the browser.
   fault-1472-a-pixel-short      resize: the page is measured a pixel
                                 narrower than it is.
   fault-list-remounted          resize: the list is replaced by a new
@@ -1111,11 +1127,58 @@ const CLOSE = 'main a[aria-label^="Back to"]:has(svg.lucide-x)';
 /** A card's arrow back, the one a card alone and a card on its own wear. */
 const BACK = 'main a[aria-label^="Back to"]:not(:has(svg.lucide-x))';
 
-/** The ✕ steps back: Back to the collection, and a second Back leaves. */
-const PUSH_ON_CLOSE = `(() => {
-  History.prototype.back = function () {
-    const close = document.querySelector('${CLOSE}');
-    location.assign(close ? close.href : "/");
+/**
+ * The ✕ stepping back over the card's entry wherever there is one before it,
+ * as it did for a card opened straight from the collection before T-995. A
+ * tab of its own is left alone: there a step back leaves the app.
+ */
+const CLOSE_STEPS_BACK = `(() => {
+  addEventListener(
+    "click",
+    (event) => {
+      if (event.button !== 0) return;
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+        return;
+      if (!event.target.closest?.(${JSON.stringify(CLOSE)})) return;
+      if (!(history.state?.__TSR_index > 0)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      history.back();
+    },
+    true,
+  );
+})();`;
+
+/** A card's address, or its spec's. */
+const CARD_PATH = /^\/projects\/[^/]+\/issues\/\d+(\/spec)?$/;
+
+/** A card opened from another card replaces its entry, as before T-995. */
+const CARD_REPLACES_CARD = `(() => {
+  const card = ${CARD_PATH};
+  const push = History.prototype.pushState;
+  History.prototype.pushState = function (state, title, url) {
+    const to = new URL(url ?? location.href, location.href).pathname;
+    if (card.test(location.pathname) && card.test(to) && to !== location.pathname)
+      return this.replaceState(state, title, url);
+    return push.call(this, state, title, url);
+  };
+})();`;
+
+/**
+ * The view a collection writes into the card's entry beside it never
+ * reaches the browser, so Back to that card finds none to put back.
+ */
+const CARD_VIEW_DROPPED = `(() => {
+  const card = ${CARD_PATH};
+  const replace = History.prototype.replaceState;
+  History.prototype.replaceState = function (state, title, url) {
+    const to = new URL(url ?? location.href, location.href).pathname;
+    const held = state?.todouReturn;
+    if (card.test(to) && held && "view" in held) {
+      const { view: _view, ...rest } = held;
+      state = { ...state, todouReturn: rest };
+    }
+    return replace.call(this, state, title, url);
   };
 })();`;
 
@@ -1313,7 +1376,7 @@ async function checkSameAddress(context, fixture, { scripts = [] } = {}) {
           }
           // A card drawn on its own has no ✕ to close it with: said above.
           if (!opened.collection) continue;
-          // Closed in the tab it was opened in: a step back.
+          // Closed in the tab it was opened in: an entry of its own.
           step = `${where}:close`;
           await clickSelector(page, CLOSE);
           await until(
@@ -1327,21 +1390,22 @@ async function checkSameAddress(context, fixture, { scripts = [] } = {}) {
             length: history.length,
             path: location.pathname,
           }));
-          if (closed.length !== length + 1) {
+          if (closed.length !== length + 2) {
             failures.push(
-              `${where}:close-left-${closed.length}-entries-not-${length + 1}`,
+              `${where}:close-left-${closed.length}-entries-not-${length + 2}`,
             );
           }
-          step = `${where}:forward`;
-          await evaluate(page, () => history.forward());
-          const forward = await until(
+          step = `${where}:back`;
+          await evaluate(page, () => history.back());
+          const back = await until(
             page,
-            "Forward",
+            "Back",
             (h) =>
               location.pathname + location.search === h && location.pathname,
             clicked,
           ).catch(() => null);
-          if (!forward) failures.push(`${where}:forward-did-not-reopen`);
+          seen[`${where}:close`] = { before: length, ...closed, back };
+          if (!back) failures.push(`${where}:back-did-not-reopen`);
         } finally {
           await page.close();
         }
@@ -1397,9 +1461,10 @@ async function checkSameAddress(context, fixture, { scripts = [] } = {}) {
             length: history.length,
             index: history.state?.__TSR_index,
           }));
-          if (after.length !== length || after.index !== 0) {
+          seen[`${where}:fresh-close`] = { before: length, ...after };
+          if (after.length !== length + 1 || after.index !== 1) {
             failures.push(
-              `${where}:fresh-close-pushed-${JSON.stringify(after)}`,
+              `${where}:fresh-close-replaced-${JSON.stringify(after)}`,
             );
           }
         } finally {
@@ -2439,6 +2504,269 @@ async function checkCrossProject(context, fixture, { artifactDir } = {}) {
   return { failures, seen };
 }
 
+/** `until` for `ms` only, and null rather than a throw once it is up. */
+async function soon(page, ms, fn, ...args) {
+  const deadline = Date.now() + ms;
+  while (Date.now() < deadline) {
+    try {
+      const last = await evaluate(page, fn, ...args);
+      if (last) return last;
+    } catch {
+      // A page between documents answers nothing; ask again.
+    }
+    await sleep(100);
+  }
+  return null;
+}
+
+const cardPath = ({ slug, number }) => `/projects/${slug}/issues/${number}`;
+
+/**
+ * The first row of `scope` whose title links one of alpha's cards other than
+ * `avoid`'s, its link 80px clear of both edges of what is on screen of the
+ * column (the list's toolbar and group header pin over its top), and the
+ * point a click on that link lands on.
+ */
+function laterRow(scope, avoid) {
+  const column = document.querySelector(scope);
+  const box = column.getBoundingClientRect();
+  const top = Math.max(box.top, 0) + 80;
+  const bottom = Math.min(box.bottom, innerHeight) - 80;
+  for (const row of column.querySelectorAll("[data-return-id]")) {
+    const link = [...row.querySelectorAll("a")].find((a) =>
+      /^\/projects\/alpha\/issues\/\d+$/.test(a.getAttribute("href") ?? ""),
+    );
+    if (!link || avoid.includes(link.getAttribute("href"))) continue;
+    const r = link.getBoundingClientRect();
+    if (r.top < top || r.bottom > bottom) continue;
+    const x = r.left + Math.min(r.width / 2, 40);
+    const y = r.top + r.height / 2;
+    if (document.elementFromPoint(x, y)?.closest("a") !== link) continue;
+    return { href: link.getAttribute("href"), x, y };
+  }
+  return null;
+}
+
+/**
+ * Back and Forward between cards picked beside a collection (T-995): each row
+ * picked adds an entry, and Back is the card before, beside the same
+ * collection element, put back where it was when the next card was picked.
+ * In a real browser because that place travels in the entry's `state` and
+ * comes back on Back, which happy-dom's history cannot show. Where the card
+ * itself stands in the window is T-1005's, not judged here.
+ */
+async function checkCardHistory(
+  context,
+  fixture,
+  { scripts = [], artifactDir } = {},
+) {
+  const failures = [];
+  const measured = {};
+  for (const width of [1800, 1600]) {
+    for (const [kind, path] of [
+      ["inbox", "/"],
+      ["list", "/projects/alpha"],
+    ]) {
+      const where = `${width}:${kind}`;
+      const shots = artifactDir && width === 1800 && kind === "inbox";
+      const round = await cardHistoryRound(context, fixture, width, kind, {
+        path,
+        scripts,
+        artifactDir: shots ? artifactDir : undefined,
+      });
+      measured[where] = round.measured;
+      if (round.coverage) {
+        return {
+          failures: [`${where}:${round.coverage}`],
+          coverage: true,
+          measured,
+        };
+      }
+      failures.push(...round.failures.map((failure) => `${where}:${failure}`));
+    }
+  }
+  return { failures, measured };
+}
+
+/**
+ * One round of `checkCardHistory`: A, the card with the long timeline, which
+ * stays in the inbox once read for its spec, then B, picked from what is on
+ * screen of the collection, since the inbox draws only each project's latest.
+ */
+async function cardHistoryRound(
+  context,
+  fixture,
+  width,
+  kind,
+  { path, scripts, artifactDir },
+) {
+  const scope = "[data-pane-collection]";
+  const a = cardPath(fixture.deepCard);
+  const opened = withFrom(a, kind);
+  const ownRow = `${scope} [data-return-id] a[href="${a}"]`;
+  const failures = [];
+  const measured = {};
+  const address = () => location.pathname + location.search;
+  let read = null;
+  const page = await openPage(context, fixture, width, path, { scripts });
+  try {
+    await collectionReady(page);
+    await evaluate(page, collectionScroll, scope, "y", null, true);
+    measured.length = await evaluate(page, () => history.length);
+
+    await clickSelector(page, ownRow);
+    await until(page, "A's card", (p) => location.pathname === p, a);
+    await cardReady(page, "A's card");
+    await evaluate(page, collectionScroll, scope, "y", 400, false);
+    await sleep(600);
+    const left = await evaluate(
+      page,
+      collectionScroll,
+      scope,
+      "y",
+      null,
+      false,
+    );
+    measured.left = left?.value ?? null;
+    if (left?.value == null || left.value < 250) {
+      return { coverage: `scrolled-only-${left?.value}`, measured };
+    }
+    const b = await evaluate(page, laterRow, scope, [
+      a,
+      cardPath(fixture.questionCard),
+    ]);
+    if (!b) return { coverage: "no-row", measured };
+    measured.b = b.href;
+
+    // B is in sight already: `clickSelector` would scroll it to the middle.
+    const started = (await transitionsOf(page)).length;
+    await click(page, b);
+    read = b.href;
+    await until(page, "B's card", (p) => location.pathname === p, b.href);
+    await cardReady(page, "B's card");
+    const bShot = await landedShot(
+      page,
+      artifactDir,
+      `card-history-${width}-${kind}-b`,
+    );
+    const up = await evaluate(
+      page,
+      (selector, by) => {
+        const column = document.querySelector(selector);
+        column.scrollTop -= by;
+        return column.scrollTop;
+      },
+      scope,
+      250,
+    );
+    await sleep(600);
+    measured.up = up;
+    measured.lengthB = await evaluate(page, () => history.length);
+    if (measured.lengthB !== measured.length + 2) {
+      failures.push(`length-${measured.lengthB}`);
+    }
+    const moves = (await transitionsOf(page)).slice(started);
+    if (moves.length > 0) {
+      failures.push(`transitions-${moves.map((m) => m.types.join("+"))}`);
+    }
+
+    const backStarted = (await transitionsOf(page)).length;
+    await evaluate(page, () => history.back());
+    const landed = await soon(
+      page,
+      10_000,
+      (want) => location.pathname + location.search === want,
+      opened,
+    );
+    if (!landed) {
+      failures.push(`back-to-${await evaluate(page, address)}`);
+      return { failures, measured };
+    }
+    await cardReady(page, "A's card again");
+    await collectionReady(page);
+    await sleep(800);
+    const back = await evaluate(
+      page,
+      collectionScroll,
+      scope,
+      "y",
+      null,
+      false,
+    );
+    measured.back = back?.value ?? null;
+    if (!back?.same) failures.push("remounted");
+    const backMoves = (await transitionsOf(page)).slice(backStarted);
+    if (backMoves.length > 0) {
+      failures.push(
+        `back-transitions-${backMoves.map((m) => m.types.join("+"))}`,
+      );
+    }
+    if (back?.value == null || Math.abs(back.value - left.value) > TOLERANCE) {
+      failures.push(`collection-scrolled-${left.value}-to-${back?.value}`);
+    }
+    const current = await evaluate(
+      page,
+      (selector) =>
+        document.querySelector(selector)?.getAttribute("aria-current") ?? null,
+      ownRow,
+    );
+    if (current !== "page") failures.push(`current-${current}`);
+    const backShot = await keepShot(
+      page,
+      artifactDir,
+      `card-history-${width}-${kind}-back`,
+    );
+    if (bShot) {
+      // At the place put back, A's own row can be out of sight. The column
+      // alone is scrolled: `scrollIntoView` would move the window too.
+      await evaluate(
+        page,
+        (selector, link) => {
+          const column = document.querySelector(selector);
+          const row = document.querySelector(link);
+          if (!column || !row) return;
+          const box = column.getBoundingClientRect();
+          column.scrollTop +=
+            row.getBoundingClientRect().top - (box.top + box.height / 2);
+        },
+        scope,
+        ownRow,
+      );
+      await sleep(300);
+      const rowShot = await keepShot(
+        page,
+        artifactDir,
+        `card-history-${width}-${kind}-back-row`,
+      );
+      measured.shots = [bShot, backShot, rowShot];
+    }
+
+    // Its own row again: the entry it is on, not one more of the same card.
+    measured.index = await evaluate(page, () => history.state?.__TSR_index);
+    await clickSelector(page, ownRow);
+    await sleep(600);
+    measured.indexAgain = await evaluate(
+      page,
+      () => history.state?.__TSR_index,
+    );
+    if (measured.indexAgain !== measured.index) {
+      failures.push("same-page-pushed");
+    }
+
+    await evaluate(page, () => history.back());
+    const home = await soon(page, 10_000, (p) => location.pathname === p, path);
+    if (!home) {
+      failures.push(`second-back-to-${await evaluate(page, address)}`);
+    }
+    return { failures, measured };
+  } finally {
+    await page.close();
+    // Reading B took it out of the inbox; the agent's comment puts it back
+    // for the checks after this one, as `pinnedRound` does.
+    if (read !== null) await fixture.agentComment(read);
+  }
+}
+
 /**
  * The row a card opens from in the inbox, and the row of the card closing
  * (T-936, T-994). The row is one whose card leaves the inbox once read, so
@@ -2447,12 +2775,12 @@ async function checkCrossProject(context, fixture, { artifactDir } = {}) {
  * the row where it was, and closing keeps the row after it where the row
  * was.
  *
- * Each width closes a card twice, once by each way home. The Inbox is a new
- * entry, where only the pane's pin keeps the place: at 1800 the left
- * column's, at 1600, where the card has taken the column's room, the
- * header's. The ✕ steps back, and on Back the inbox also puts itself where
- * its entry left it (T-407). Pictures at 1800, the card open and closed by
- * the Inbox, are kept beside the report.
+ * Each width closes a card twice, once by each way home: the Inbox, at 1800
+ * the left column's and at 1600, where the card has taken the column's room,
+ * the header's; and the ✕. Both are a new entry (the ✕ since T-995), so only
+ * the pane's pin keeps the place, and nothing of T-407's puts the inbox back.
+ * Pictures at 1800, the card open and closed by the Inbox, are kept beside
+ * the report.
  */
 async function checkPinnedRow(
   context,
@@ -4613,6 +4941,12 @@ async function main() {
           checkCrossProject(context, fixture, { artifactDir: stack.dir }),
         ),
       );
+      record(
+        "card-history",
+        await guard(() =>
+          checkCardHistory(context, fixture, { artifactDir: stack.dir }),
+        ),
+      );
       record("resize", await guard(() => checkResize(context, fixture)));
       record(
         "pinned-row",
@@ -4683,10 +5017,34 @@ async function main() {
           { fault: true },
         );
         record(
-          "fault-close-pushes",
+          "fault-close-steps-back",
           caught(
             await guard(() =>
-              checkSameAddress(context, fixture, { scripts: [PUSH_ON_CLOSE] }),
+              checkSameAddress(context, fixture, {
+                scripts: [CLOSE_STEPS_BACK],
+              }),
+            ),
+          ),
+          { fault: true },
+        );
+        record(
+          "fault-card-replaces-card",
+          caught(
+            await guard(() =>
+              checkCardHistory(context, fixture, {
+                scripts: [CARD_REPLACES_CARD],
+              }),
+            ),
+          ),
+          { fault: true },
+        );
+        record(
+          "fault-card-view-dropped",
+          caught(
+            await guard(() =>
+              checkCardHistory(context, fixture, {
+                scripts: [CARD_VIEW_DROPPED],
+              }),
             ),
           ),
           { fault: true },

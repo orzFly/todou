@@ -62,7 +62,6 @@ import {
   useMarkAllRead,
 } from "@/components/issue/mark-all-read-button.tsx";
 import { InboxSkeleton } from "@/components/page-skeleton.tsx";
-import { CardBesideContext } from "@/components/shared/card-link.tsx";
 import { GroupCount } from "@/components/shared/group-count.tsx";
 import { GroupHeader } from "@/components/shared/group-header.tsx";
 import {
@@ -477,60 +476,58 @@ export function InboxPanel({
   const emptyTab = EMPTY_TABS.find((each) => each.tab === tab);
 
   return (
-    <CardBesideContext.Provider value={pane?.replace ?? false}>
-      <div ref={rootRef} className="space-y-4">
-        {bar}
+    <div ref={rootRef} className="space-y-4">
+      {bar}
 
-        {notice && (
-          <RefreshFailure
-            what="the inbox"
-            detail={notice}
-            onRetry={() => inbox.refetch()}
-            retrying={inbox.isFetching}
+      {notice && (
+        <RefreshFailure
+          what="the inbox"
+          detail={notice}
+          onRetry={() => inbox.refetch()}
+          retrying={inbox.isFetching}
+        />
+      )}
+
+      {groups.length === 0 ? (
+        data.items.length === 0 || emptyTab === undefined ? (
+          <EmptyState
+            icon={InboxIcon}
+            title="Inbox all dug out 🥔"
+            className="py-16"
           />
-        )}
-
-        {groups.length === 0 ? (
-          data.items.length === 0 || emptyTab === undefined ? (
-            <EmptyState
-              icon={InboxIcon}
-              title="Inbox all dug out 🥔"
-              className="py-16"
-            />
-          ) : (
-            <EmptyState
-              icon={InboxIcon}
-              title={emptyTab.title}
-              className="py-16"
-              action={
-                <Button variant="outline" size="sm" asChild>
-                  <Link to="/">Show all</Link>
-                </Button>
-              }
-            />
-          )
         ) : (
-          <div className="space-y-6">
-            {groups.map((group) => (
-              <InboxGroupSection
-                key={group.project.slug}
-                group={group}
-                refs={refs}
-                current={current}
-                onMarkRead={release}
-              />
-            ))}
-          </div>
-        )}
+          <EmptyState
+            icon={InboxIcon}
+            title={emptyTab.title}
+            className="py-16"
+            action={
+              <Button variant="outline" size="sm" asChild>
+                <Link to="/">Show all</Link>
+              </Button>
+            }
+          />
+        )
+      ) : (
+        <div className="space-y-6">
+          {groups.map((group) => (
+            <InboxGroupSection
+              key={group.project.slug}
+              group={group}
+              refs={refs}
+              current={current}
+              onMarkRead={release}
+            />
+          ))}
+        </div>
+      )}
 
-        {data.truncated && (
-          <p className="text-center text-ui-sm text-muted-foreground">
-            Some projects have more unread than shown.
-          </p>
-        )}
-        {hasContent && <CardWarmUp />}
-      </div>
-    </CardBesideContext.Provider>
+      {data.truncated && (
+        <p className="text-center text-ui-sm text-muted-foreground">
+          Some projects have more unread than shown.
+        </p>
+      )}
+      {hasContent && <CardWarmUp />}
+    </div>
   );
 }
 
