@@ -129,8 +129,11 @@ window less the scrollbar's gutter):
                 beside the report. Asked for less motion, no animation in the
                 transition moves anything.
   window-scroll Beside the list, alone over it and on a narrow window: a
-                #comment- address stops under the pinned title, and a reply
-                lands the page at its end.
+                #comment- address puts its comment in the middle of the
+                strip the page leaves between its pinned layers and its
+                comment box, or at the strip's top where it does not fit,
+                and keeps it there; alone and narrow, where the card on its
+                own puts it. A reply lands the page at its end.
   paste-ref     A card's address with ?from=inbox, put in a comment, is drawn
                 as a reference to the card.
   spec-review   From a card beside the inbox, its spec opens beside it too,
@@ -260,6 +263,9 @@ one at index 0 rather than a history one entry long.
                                 place back once and does not hold it.
   fault-end-dropped             card-place: a place is read as never at
                                 its end.
+  fault-anchor-jumps-again      window-scroll: the router scrolls a
+                                #comment- address's comment into view
+                                again each time the card writes its entry.
 
 --keep       Retain the isolated stack under .tmp/ after cleanup.
 CHROMIUM overrides /usr/bin/chromium. Uses en-US / UTC for reproducibility.
@@ -943,13 +949,18 @@ async function cardReady(page, what = "the card page") {
   throw await cardTimedOut(page, what, last, poll);
 }
 
-/** Where the page is, and whether `<main>` holds a card's title block yet. */
+/**
+ * Where the page is, and whether `<main>` has drawn a card's title block yet.
+ * Drawn, not only there: a card left for another can stay in the page undrawn
+ * until the next one draws, and that title block is the old card's (T-1015).
+ */
 function cardState() {
   return {
     address: location.pathname + location.search + location.hash,
     card: /\/issues\/\d+$/.test(location.pathname),
-    title:
-      document.querySelector('main [data-testid="issue-title-block"]') !== null,
+    title: [
+      ...document.querySelectorAll('main [data-testid="issue-title-block"]'),
+    ].some((block) => block.getBoundingClientRect().width > 0),
   };
 }
 
@@ -1051,22 +1062,111 @@ async function ctrlClick(page, center) {
   return opened?.url.startsWith("http") ? opened.url : null;
 }
 
+/**
+ * Where a click on `selector` would land: the first match with a box whose
+ * centre is in the window and hit-tests to it, or, when none is, the same once
+ * the first match is scrolled to the middle. A match with a box can still take
+ * no click there: the title mirror's copy of the ✕ is laid out under the
+ * header, inert (T-1015).
+ */
+function aimAt(wanted) {
+  const matches = [...document.querySelectorAll(wanted)];
+  const sized = matches.filter((each) => {
+    const box = each.getBoundingClientRect();
+    return box.width > 0 && box.height > 0;
+  });
+  const reading = (element) => {
+    const box = element.getBoundingClientRect();
+    const x = box.left + box.width / 2;
+    const y = box.top + box.height / 2;
+    const inWindow = x >= 0 && x < innerWidth && y >= 0 && y < innerHeight;
+    const there = inWindow ? document.elementFromPoint(x, y) : null;
+    const name = (node) =>
+      node
+        ? `${node.localName}${node.id ? `#${node.id}` : ""}${node.getAttribute("aria-label") ? `[aria-label="${node.getAttribute("aria-label")}"]` : ""}`
+        : null;
+    return {
+      index: matches.indexOf(element),
+      box: {
+        left: box.left,
+        top: box.top,
+        width: box.width,
+        height: box.height,
+      },
+      x,
+      y,
+      hit: there !== null && element.contains(there),
+      at: name(there),
+    };
+  };
+  const pick = () => sized.map(reading).find(({ hit }) => hit) ?? null;
+  if (sized.length === 0) return { matches: matches.length, picked: null };
+  let picked = pick();
+  if (!picked) {
+    sized[0].scrollIntoView({ block: "center" });
+    picked = pick() ?? reading(sized[0]);
+  }
+  return { matches: matches.length, picked };
+}
+
+/** The same match read again: its box, and whether its centre still hits it. */
+function aimAgain(wanted, index) {
+  const element = document.querySelectorAll(wanted)[index];
+  if (!element) return null;
+  const box = element.getBoundingClientRect();
+  const x = box.left + box.width / 2;
+  const y = box.top + box.height / 2;
+  const there = document.elementFromPoint(x, y);
+  return {
+    index,
+    box: { left: box.left, top: box.top, width: box.width, height: box.height },
+    x,
+    y,
+    hit: there !== null && element.contains(there),
+  };
+}
+
+/**
+ * Click a match of `selector` once the click is sure to reach it: its centre
+ * hits it, and its box has not moved in 100ms. A card's timeline drawn in two
+ * passes moves a link out from under a point measured before the second, and
+ * a card left at its end pins the window there until the reader's first input,
+ * which a script's scroll is not (T-1015).
+ */
 async function clickSelector(page, selector) {
-  const center = await until(
-    page,
-    selector,
-    (wanted) => {
-      const element = [...document.querySelectorAll(wanted)].find(
-        (each) => each.getBoundingClientRect().width > 0,
-      );
-      if (!element) return null;
-      element.scrollIntoView({ block: "center" });
-      const box = element.getBoundingClientRect();
-      return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
-    },
-    selector,
+  const deadline = Date.now() + 30_000;
+  let last;
+  while (Date.now() < deadline) {
+    try {
+      const aimed = await evaluate(page, aimAt, selector);
+      last = aimed;
+      if (aimed.picked?.hit) {
+        await sleep(100);
+        const again = await evaluate(
+          page,
+          aimAgain,
+          selector,
+          aimed.picked.index,
+        );
+        last = { ...aimed, again };
+        const held =
+          again?.hit &&
+          ["left", "top", "width", "height"].every(
+            (side) => Math.abs(again.box[side] - aimed.picked.box[side]) <= 0.5,
+          );
+        if (held) {
+          await click(page, again);
+          return;
+        }
+      }
+    } catch (error) {
+      last = { error: error.message };
+    }
+    await sleep(100);
+  }
+  throw new Error(
+    `${selector} never held still under the pointer (last: ${JSON.stringify(last)})`,
   );
-  await click(page, center);
 }
 
 /** A row's title link in the collection, wholly inside its visible box. */
@@ -1101,6 +1201,38 @@ function visibleRow(scope, skip) {
     }
   }
   return null;
+}
+
+/**
+ * What `visibleRow` had to choose from: how many rows `scope` holds, its box,
+ * and the card links of its first three rows, so that a `no-row` says why it
+ * found none (T-1015).
+ */
+function rowsSeen(scope) {
+  const column =
+    document.querySelector(scope) ?? document.querySelector("main");
+  const boxOf = (element) => {
+    const box = element.getBoundingClientRect();
+    return {
+      left: box.left,
+      top: box.top,
+      width: box.width,
+      height: box.height,
+    };
+  };
+  const rows = [...column.querySelectorAll("[data-return-id]")];
+  return {
+    count: rows.length,
+    scope: boxOf(column),
+    first: rows.slice(0, 3).map((row) => {
+      const link = [...row.querySelectorAll("a")].find((a) =>
+        /\/issues\/\d+(\?from=\w+)?$/.test(a.getAttribute("href") ?? ""),
+      );
+      return link
+        ? { href: link.getAttribute("href"), box: boxOf(link) }
+        : null;
+    }),
+  };
 }
 
 /**
@@ -1352,6 +1484,7 @@ async function checkSameAddress(context, fixture, { scripts = [] } = {}) {
             return {
               failures: [`${where}:no-row`],
               coverage: true,
+              rows: await evaluate(page, rowsSeen, "[data-pane-collection]"),
               step,
               seen,
             };
@@ -1835,8 +1968,11 @@ function cardPlace(back) {
   return {
     path: location.pathname + location.search,
     main: at(document.querySelector("main")),
+    // The drawn card's, as `cardState` waits for.
     title: at(
-      document.querySelector('main [data-testid="issue-title-block"] h1'),
+      [...document.querySelectorAll('main [data-testid="issue-title-block"]')]
+        .find((block) => block.getBoundingClientRect().width > 0)
+        ?.querySelector("h1") ?? null,
     ),
     back: at(arrow ?? null),
     backName: arrow?.getAttribute("aria-label") ?? null,
@@ -1946,7 +2082,13 @@ async function checkPage(context, fixture, { scripts = [], artifactDir } = {}) {
     try {
       await collectionReady(page, scope);
       const row = await evaluate(page, visibleRow, scope, 1);
-      if (!row) return { failures: [`${where}:no-row`], coverage: true };
+      if (!row) {
+        return {
+          failures: [`${where}:no-row`],
+          coverage: true,
+          rows: await evaluate(page, rowsSeen, scope),
+        };
+      }
       href = row.href;
       await click(page, row);
       const opened = await settledPlace(page);
@@ -3482,7 +3624,12 @@ async function postReply(page, text) {
   );
 }
 
-/** Where a `#comment-` address put its comment, against what is pinned over it. */
+/**
+ * Where a `#comment-` address put its comment, against what is pinned over it
+ * and the comment box under it, and the strip between them the page declares
+ * through the root's scroll-padding, which `useScrollInsets` writes from those
+ * same layers and orz's `revealBlock` centres a block in.
+ */
 function landing(id) {
   const header = document
     .querySelector("header")
@@ -3491,9 +3638,22 @@ function landing(id) {
   const pinned = bar
     ? Math.max(header, bar.getBoundingClientRect().bottom)
     : header;
+  const follow = document.querySelector("main [data-vv-follow]");
+  const root = getComputedStyle(document.documentElement);
+  // `auto` where nothing is written, which is no inset.
+  const inset = (value) => Number.parseFloat(value) || 0;
+  const comment = document
+    .getElementById(`comment-${id}`)
+    .getBoundingClientRect();
   return {
-    top: document.getElementById(`comment-${id}`).getBoundingClientRect().top,
+    top: comment.top,
+    bottom: comment.bottom,
     pinned,
+    composer: follow ? follow.getBoundingClientRect().top : innerHeight,
+    strip: {
+      top: inset(root.scrollPaddingTop),
+      bottom: innerHeight - inset(root.scrollPaddingBottom),
+    },
     scrollY,
     // A comment too near the end to come up that far.
     atEnd: document.documentElement.scrollHeight - innerHeight - scrollY < 2,
@@ -3507,8 +3667,8 @@ function landing(id) {
   };
 }
 
-async function landOn(context, fixture, width, path, id) {
-  const page = await openPage(context, fixture, width, path);
+async function landOn(context, fixture, width, path, id, rewrites = []) {
+  const page = await openPage(context, fixture, width, path, { rewrites });
   await until(
     page,
     "the comment",
@@ -3516,10 +3676,49 @@ async function landOn(context, fixture, width, path, id) {
     id,
   );
   await sleep(1500);
-  return { page, landed: await evaluate(page, landing, id) };
+  const landed = await evaluate(page, landing, id);
+  await sleep(1500);
+  const later = await evaluate(page, landing, id);
+  return { page, landed, later };
 }
 
-async function checkWindowScroll(context, fixture) {
+/**
+ * Where a `#comment-` address landed its comment, failing as `layout`: inside
+ * the strip the page declares, clear of what is pinned over it and of the
+ * comment box, in the strip's middle, or at its top where it does not fit,
+ * and still there 1500ms on.
+ */
+function landingApart(layout, { landed, later }) {
+  const failures = [];
+  const { top, bottom, pinned, composer, strip, atEnd } = landed;
+  const round = Math.round;
+  // The strip is the page's own word for where a block may land: held to
+  // the layers it is drawn from, so that centring in it is not the page
+  // checked against itself.
+  if (strip.top < pinned - TOLERANCE || strip.bottom > composer + TOLERANCE)
+    failures.push(`${layout}:strip-${round(strip.top)}-${round(strip.bottom)}`);
+  const fits = bottom - top <= strip.bottom - strip.top;
+  if (top < pinned - TOLERANCE)
+    failures.push(`${layout}:under-pinned-${round(top)}-${round(pinned)}`);
+  if (fits && bottom > composer + TOLERANCE)
+    failures.push(
+      `${layout}:under-composer-${round(bottom)}-${round(composer)}`,
+    );
+  // At the page's end the comment cannot come up as far as the rule says.
+  if (!atEnd) {
+    const above = top - strip.top;
+    const below = strip.bottom - bottom;
+    if (fits && Math.abs(above - below) > 2)
+      failures.push(`${layout}:off-centre-${round(above)}-${round(below)}`);
+    if (!fits && Math.abs(top - strip.top) > TOLERANCE)
+      failures.push(`${layout}:not-at-top-${round(top)}-${round(strip.top)}`);
+  }
+  if (Math.abs(later.top - top) > TOLERANCE)
+    failures.push(`${layout}:moved-${round(top)}-${round(later.top)}`);
+  return failures;
+}
+
+async function checkWindowScroll(context, fixture, { rewrites = [] } = {}) {
   const failures = [];
   const measured = {};
   const { deepCard } = fixture;
@@ -3532,44 +3731,41 @@ async function checkWindowScroll(context, fixture) {
     ["alone", 390],
   ]) {
     const path = `${card}?from=list#comment-${target}`;
-    const { page, landed } = await landOn(
+    const { page, landed, later } = await landOn(
       context,
       fixture,
       width,
       path,
       target,
+      rewrites,
     );
     try {
-      measured[layout] = { landed };
+      measured[layout] = { landed, later };
       if (landed.pane !== (layout !== "alone"))
         failures.push(`${layout}:pane-${landed.pane}`);
       if ((landed.layer === "page") !== (layout === "page"))
         failures.push(`${layout}:layer-${landed.layer}`);
       if (landed.scrollY < 100) failures.push(`${layout}:did-not-scroll`);
-      if (layout === "alone") {
-        // As the card on its own lands at this width, which a phone's own
-        // header decides.
+      failures.push(...landingApart(layout, { landed, later }));
+      // As the card on its own lands at this width. Not beside the list,
+      // where the card is narrower than on its own and its comments wrap
+      // otherwise.
+      if (layout !== "beside") {
         const own = await landOn(
           context,
           fixture,
           width,
           `${card}#comment-${target}`,
           target,
+          rewrites,
         );
         await own.page.close();
         measured[layout].own = own.landed;
         if (Math.abs(own.landed.top - landed.top) > TOLERANCE) {
           failures.push(
-            `alone:landed-${Math.round(landed.top)}-on-its-own-${Math.round(own.landed.top)}`,
+            `${layout}:landed-${Math.round(landed.top)}-on-its-own-${Math.round(own.landed.top)}`,
           );
         }
-      } else if (
-        landed.top < landed.pinned - TOLERANCE ||
-        (landed.top > landed.pinned + 48 && !landed.atEnd)
-      ) {
-        failures.push(
-          `${layout}:landed-${Math.round(landed.top)}-pinned-${Math.round(landed.pinned)}`,
-        );
       }
       await evaluate(page, () => window.scrollTo(0, 0));
       await sleep(300);
@@ -5501,6 +5697,15 @@ async function main() {
             module: "use-card-place.ts",
             from: "return place?.card === card ? place : null;",
             to: "return place?.card === card ? { ...place, end: false } : null;",
+          }),
+          { fault: true },
+        );
+        record(
+          "fault-anchor-jumps-again",
+          await rewritten(checkWindowScroll, {
+            module: "return-view-history.ts",
+            from: "__hashScrollIntoViewOptions: false",
+            to: "__hashScrollIntoViewOptions: undefined",
           }),
           { fault: true },
         );
