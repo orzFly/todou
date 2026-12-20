@@ -2,9 +2,14 @@
  * A markdown link or image whose destination is an attachment on this
  * deployment. Group 5 is optional because the routes answer without a last
  * segment too.
+ *
+ * A backslash in the link text is only ever the start of an escape pair. Were
+ * it also allowed as a plain character, every `\x` could be read two ways and
+ * a failed match would retry 2^n splits: one escaped paste of a chat log
+ * (`\[12:00\] …`) held the server's event loop for 16 hours.
  */
 export const ATTACHMENT_LINK =
-  /(!?)\[((?:[^\][]|\\.)*)\]\((\/api\/projects\/[^)\s]*?attachments\/(\d+)\/(?:download|view)(?:\/([^)\s?#]+))?)\)/g;
+  /(!?)\[((?:[^\][\\]|\\[\s\S])*)\]\((\/api\/projects\/[^)\s]*?attachments\/(\d+)\/(?:download|view)(?:\/([^)\s?#]+))?)\)/g;
 
 /** Which project a destination names, as either the slug or the id. */
 export const ATTACHMENT_OWNER = /\/api\/projects\/([^/]+)\/attachments\//;
