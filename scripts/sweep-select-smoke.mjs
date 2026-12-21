@@ -129,11 +129,7 @@ function rows(scope) {
       const r = el.getBoundingClientRect();
       return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
     };
-    const rect = row.getBoundingClientRect();
     return {
-      // Inside the row, clear of every control on it: where a board card is
-      // picked up by its body.
-      body: { x: rect.right - 12, y: rect.bottom - 6 },
       key: row.getAttribute("data-sweep-key"),
       checked: box?.getAttribute("aria-checked") === "true",
       box: box ? centre(box) : null,
@@ -142,6 +138,55 @@ function rows(scope) {
       lifted: row.hasAttribute("data-dragging"),
     };
   });
+}
+
+/**
+ * A board card's body, found by hit testing rather than fixed: a fixed offset
+ * from the corner landed on the "Edit assignees" icon once orz trimmed the
+ * card's padding (T-1020). The title link counts outside its own box, where
+ * what a press meets is its hit area stretched over the whole card.
+ */
+function cardBody(key) {
+  const row = document.querySelector(`[data-sweep-key="${key}"]`);
+  const link = [...row.querySelectorAll("a[href]")].find((a) =>
+    /\/issues\/\d+(\?from=\w+)?$/.test(a.getAttribute("href") ?? ""),
+  );
+  const own = link?.getBoundingClientRect();
+  const onBody = (x, y) => {
+    const el = document.elementFromPoint(x, y);
+    if (el === row) return true;
+    return (
+      el === link &&
+      (x < own.left || x > own.right || y < own.top || y > own.bottom)
+    );
+  };
+  const describe = (el) => {
+    if (!el) return null;
+    const label = el.getAttribute("aria-label");
+    const slot = el.getAttribute("data-slot");
+    return `${el.tagName.toLowerCase()}${label ? `[aria-label="${label}"]` : ""}${slot ? `[data-slot=${slot}]` : ""}`;
+  };
+  const r = row.getBoundingClientRect();
+  const centre = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  const far = (p) => (p.x - centre.x) ** 2 + (p.y - centre.y) ** 2;
+  const points = [];
+  for (let y = Math.ceil(r.top) + 4; y <= r.bottom - 4; y += 2)
+    for (let x = Math.ceil(r.left) + 4; x <= r.right - 4; x += 2)
+      points.push({ x, y });
+  points.sort((a, b) => far(a) - far(b) || a.y - b.y || a.x - b.x);
+  const around = [
+    [0, 0],
+    [-2, 0],
+    [2, 0],
+    [0, -2],
+    [0, 2],
+  ];
+  const point =
+    points.find(({ x, y }) =>
+      around.every(([dx, dy]) => onBody(x + dx, y + dy)),
+    ) ?? null;
+  const at = point ?? centre;
+  return { point, hit: describe(document.elementFromPoint(at.x, at.y)) };
 }
 
 function pageState() {
@@ -427,23 +472,27 @@ async function main() {
         if (!fault) {
           // A drag from the card's body, not its box, is still a move.
           const card = r[3];
-          await mouse.press(card.body);
-          await mouse.move({ x: r[5].title.x, y: r[7].title.y + 60 }, 12);
-          await shoot(page, "board-3-card-drag-still-lifts");
-          await mouse.release();
-          await sleep(800);
-          const after = await fixture.call(
-            "GET",
-            `/projects/${fixture.slug}/issues?limit=50`,
-          );
-          const target = after.items.find((i) => String(i.number) === card.key);
-          check(
-            "board:card-drag-still-moves",
-            target?.status.id === fixture.next,
-            {
-              status: target?.status.name,
-            },
-          );
+          const body = await evaluate(page, cardBody, card.key);
+          check("board:body-point-clear", body.point !== null, body);
+          if (body.point) {
+            await mouse.press(body.point);
+            await mouse.move({ x: r[5].title.x, y: r[7].title.y + 60 }, 12);
+            await shoot(page, "board-3-card-drag-still-lifts");
+            await mouse.release();
+            await sleep(800);
+            const after = await fixture.call(
+              "GET",
+              `/projects/${fixture.slug}/issues?limit=50`,
+            );
+            const target = after.items.find(
+              (i) => String(i.number) === card.key,
+            );
+            check(
+              "board:card-drag-still-moves",
+              target?.status.id === fixture.next,
+              { status: target?.status.name, pressed: body.hit },
+            );
+          }
         }
         await page.close();
       } finally {
