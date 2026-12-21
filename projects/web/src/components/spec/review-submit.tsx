@@ -341,7 +341,7 @@ export function ReviewSubmitDialog({
           <Button
             size="sm"
             variant="outline"
-            className="h-9 px-2 text-xs sm:h-7 sm:px-2.5 sm:text-[0.8rem]"
+            className="h-9 px-2 text-xs sm:h-7 sm:px-2.5 sm:text-[0.8rem] touch:h-field-touch"
             disabled={commentDisabled}
             title={commentTitle}
             onClick={() => submit("comment")}
@@ -351,7 +351,7 @@ export function ReviewSubmitDialog({
           <Button
             size="sm"
             variant="destructive"
-            className="h-9 px-2 text-xs sm:h-7 sm:px-2.5 sm:text-[0.8rem]"
+            className="h-9 px-2 text-xs sm:h-7 sm:px-2.5 sm:text-[0.8rem] touch:h-field-touch"
             disabled={verdictDisabled}
             title={verdictTitle}
             onClick={() => submit("request_changes")}
@@ -362,7 +362,7 @@ export function ReviewSubmitDialog({
           </Button>
           <Button
             size="sm"
-            className="h-9 px-2 text-xs sm:h-7 sm:px-2.5 sm:text-[0.8rem]"
+            className="h-9 px-2 text-xs sm:h-7 sm:px-2.5 sm:text-[0.8rem] touch:h-field-touch"
             disabled={approveDisabled}
             title={approveTitle}
             onClick={() => submit("approve")}

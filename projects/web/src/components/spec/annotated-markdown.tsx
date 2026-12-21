@@ -1175,7 +1175,7 @@ const AnnotationChip = memo(function AnnotationChip({
                   <Button
                     size="sm"
                     variant="ghost"
-                    className="h-6 px-2 text-xs"
+                    className="h-6 px-2 text-xs touch:h-field-touch"
                     onClick={() => onEditDraft(item.draft)}
                   >
                     Edit
@@ -1184,7 +1184,7 @@ const AnnotationChip = memo(function AnnotationChip({
                 <Button
                   size="sm"
                   variant="ghost"
-                  className="h-6 px-2 text-xs"
+                  className="h-6 px-2 text-xs touch:h-field-touch"
                   onClick={() => onRemoveDraft(item.draft.id)}
                 >
                   Discard
@@ -1237,7 +1237,7 @@ const AnnotationChip = memo(function AnnotationChip({
                     size="sm"
                     variant="outline"
                     className={cn(
-                      "h-6 self-center px-2 text-xs",
+                      "h-6 self-center px-2 text-xs touch:h-field-touch",
                       COMMENT_HEADER_ACTION,
                     )}
                     disabled={resolving}

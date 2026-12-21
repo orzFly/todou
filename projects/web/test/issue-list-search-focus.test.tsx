@@ -1,3 +1,4 @@
+import { readPart } from "@orz/ui/names";
 import { QueryClientProvider } from "@tanstack/react-query";
 import {
   createMemoryHistory,
@@ -663,10 +664,12 @@ describe("the list's watchers (T-540)", () => {
       name: "Mark this project as read",
     });
     // A hand-drawn button had a height of its own, 28px beside 24px ones.
-    expect(chip()?.getAttribute("data-size")).toBe(
-      markAll.getAttribute("data-size"),
-    );
-    expect(chip()?.getAttribute("data-variant")).toBe("ghost");
+    const chipPart = readPart(chip() as HTMLElement, "button");
+    const markAllPart = readPart(markAll, "button");
+    expect(chipPart).not.toBeNull();
+    expect(markAllPart).not.toBeNull();
+    expect(chipPart?.size).toBe(markAllPart?.size);
+    expect(chipPart?.variant).toBe("ghost");
     // Not a Tab stop of its own beside the bar's one.
     expect(chip()?.tabIndex).toBe(-1);
   });

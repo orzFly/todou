@@ -1,3 +1,4 @@
+import { readPart } from "@orz/ui/names";
 import { QueryClientProvider } from "@tanstack/react-query";
 import {
   createMemoryHistory,
@@ -561,9 +562,12 @@ describe("board contains long tokens (T-303)", () => {
     expect(name.className).toContain("min-w-0");
     // Truncating the name alone would hand the shortfall to its neighbours,
     // and the count is the one that visibly collapses.
-    for (const sibling of [dot, count, fold]) {
+    for (const sibling of [dot, count]) {
       expect(sibling?.className).toContain("shrink-0");
     }
+    // The fold holds its width through Button's own look, which sets
+    // flex-shrink: 0 on every button, not through a class of ours.
+    expect(readPart(fold as HTMLElement, "button")).not.toBeNull();
     // The category is the column's business, not its header's (T-797).
     expect(header.textContent).not.toMatch(/open|closed/);
   });

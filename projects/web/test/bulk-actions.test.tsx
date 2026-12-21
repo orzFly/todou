@@ -1,3 +1,4 @@
+import { readPart } from "@orz/ui/names";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type {
@@ -250,11 +251,15 @@ describe("BulkActions pickers (T-742)", () => {
       button.querySelector("svg.lucide-chevron-down");
     const setStatus = screen.getByRole("button", { name: "Set status" });
     expect(chevron(setStatus)).not.toBeNull();
+    const setStatusPart = readPart(setStatus, "button");
+    expect(setStatusPart).not.toBeNull();
     for (const name of ["Labels", "Assignees"]) {
       const button = screen.getByRole("button", { name });
       expect(chevron(button), name).not.toBeNull();
       expect(button.dataset.slot, name).toBe(setStatus.dataset.slot);
-      expect(button.dataset.size, name).toBe(setStatus.dataset.size);
+      const part = readPart(button, "button");
+      expect(part, name).not.toBeNull();
+      expect(part?.size, name).toBe(setStatusPart?.size);
     }
   });
 });

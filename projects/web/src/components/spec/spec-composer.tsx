@@ -92,7 +92,7 @@ export function SpecComposer({
           <Button
             size="icon-sm"
             variant="ghost"
-            className="size-6"
+            className="size-6 touch:size-field-touch"
             aria-label="cancel comment"
             onClick={onCancel}
           >

@@ -1,3 +1,4 @@
+import { readPart } from "@orz/ui/names";
 import {
   act,
   fireEvent,
@@ -209,7 +210,11 @@ describe("the Assignee filter (T-742)", () => {
     expect(chevron(status)).not.toBeNull();
     expect(chevron(assignee)).not.toBeNull();
     expect(assignee.dataset.slot).toBe(status.dataset.slot);
-    expect(assignee.dataset.size).toBe(status.dataset.size);
+    const statusPart = readPart(status, "button");
+    const assigneePart = readPart(assignee, "button");
+    expect(statusPart).not.toBeNull();
+    expect(assigneePart).not.toBeNull();
+    expect(assigneePart?.size).toBe(statusPart?.size);
   });
 
   it("keeps the ▾ after the person picked", () => {

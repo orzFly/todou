@@ -2,9 +2,10 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { themePaintGuardScript } from "@orz/ui/theme";
+import { orz } from "@orz/ui/vite";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import type { Plugin } from "vite";
+import type { Plugin, PluginOption } from "vite";
 import svgr from "vite-plugin-svgr";
 import { defineConfig } from "vitest/config";
 
@@ -94,6 +95,30 @@ export function themePaintGuard(): Plugin {
   };
 }
 
+// svgr serves the `?react` imports in lib/harness-logos.tsx: the brand marks
+// ship as bare .svg files, and only a component can take the badge's sizing
+// class and test id. vitest reads this same plugin array, so the marks
+// resolve identically under happy-dom.
+// Exported apart from the config for test/layer-order.test.ts: under
+// happy-dom Vite rewrites the config's `new URL(…, import.meta.url)` into
+// asset URLs, so the test cannot call the config itself.
+export function plugins(): PluginOption[] {
+  return [
+    react(),
+    tailwindcss(),
+    // Without the layer order it writes at the top of <head>, the order is
+    // whichever stylesheet loads first, and the build links Button's look
+    // ahead of Tailwind's, which puts it under the preflight.
+    orz(),
+    themePaintGuard(),
+    // Each upstream mark hardcodes a <title> ("Claude", "Hermes Agent").
+    // titleProp turns that into a prop, which is the only way to *drop* it
+    // short of pulling in svgo — see the render in shared/agent-badge.tsx.
+    svgr({ svgrOptions: { titleProp: true } }),
+    ...(process.env.VITE_REACT_SCAN === "1" ? [reactScan()] : []),
+  ];
+}
+
 // A function, so importing this file (test/theme-paint-guard.test.ts does)
 // asks git and reads package.json only when Vite actually loads the config.
 export default defineConfig(() => ({
@@ -101,20 +126,7 @@ export default defineConfig(() => ({
     __TODOU_VERSION__: JSON.stringify(buildVersion()),
     __TODOU_REPO_URL__: JSON.stringify(repoUrl()),
   },
-  // svgr serves the `?react` imports in lib/harness-logos.tsx: the brand marks
-  // ship as bare .svg files, and only a component can take the badge's sizing
-  // class and test id. vitest reads this same plugin array, so the marks
-  // resolve identically under happy-dom.
-  plugins: [
-    react(),
-    tailwindcss(),
-    themePaintGuard(),
-    // Each upstream mark hardcodes a <title> ("Claude", "Hermes Agent").
-    // titleProp turns that into a prop, which is the only way to *drop* it
-    // short of pulling in svgo — see the render in shared/agent-badge.tsx.
-    svgr({ svgrOptions: { titleProp: true } }),
-    ...(process.env.VITE_REACT_SCAN === "1" ? [reactScan()] : []),
-  ],
+  plugins: plugins(),
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),

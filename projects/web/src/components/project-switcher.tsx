@@ -176,7 +176,7 @@ export function ProjectSwitcher({ slug }: { slug: string }) {
           <Button
             variant="ghost"
             size="icon-sm"
-            className="shrink-0 text-muted-foreground"
+            className="shrink-0 text-muted-foreground hover:text-foreground aria-expanded:text-foreground"
             aria-label="Switch project"
           >
             <ChevronsUpDownIcon />

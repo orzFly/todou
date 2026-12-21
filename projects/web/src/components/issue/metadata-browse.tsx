@@ -263,7 +263,7 @@ function BrowseRow({
               <Button
                 size="sm"
                 variant="ghost"
-                className="h-auto px-1 py-0.5 text-xs"
+                className="h-auto px-1 py-0.5 text-xs touch:h-field-touch"
                 onClick={() => setExpanded(true)}
               >
                 Show all ({byteLength(entry.value)} B)

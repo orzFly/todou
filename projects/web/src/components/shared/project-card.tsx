@@ -20,11 +20,9 @@ import { ProjectIcon } from "@/components/shared/project-icon.tsx";
  * `line-clamp-2`.
  */
 export function ProjectCardGrid({ children }: { children: ReactNode }) {
-  // `auto-rows-fr` makes every row as tall as its tallest card. No padding of
-  // the grid's own: the cards line up with the page's heading. Important,
-  // because `cn` keeps `p-module` beside a plain `p-0` (UI-264).
+  // `auto-rows-fr` makes every row as tall as its tallest card.
   return (
-    <ModuleGrid className="auto-rows-fr p-0! sm:grid-cols-2 lg:grid-cols-3">
+    <ModuleGrid className="auto-rows-fr sm:grid-cols-2 lg:grid-cols-3">
       {children}
     </ModuleGrid>
   );

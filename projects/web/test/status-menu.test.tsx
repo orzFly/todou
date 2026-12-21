@@ -1,3 +1,4 @@
+import { readPart } from "@orz/ui/names";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { Status } from "@todou/shared";
 import { describe, expect, it, vi } from "vitest";
@@ -26,7 +27,7 @@ describe("StatusMenu's trigger (T-798)", () => {
     );
     const trigger = screen.getByRole("button");
     expect(trigger.tagName).toBe("BUTTON");
-    expect(trigger.dataset.variant).toBe("ghost");
+    expect(readPart(trigger, "button")?.variant).toBe("ghost");
     expect(trigger.textContent).toBe("In Progress");
 
     fireEvent.pointerDown(trigger, { button: 0, pointerType: "mouse" });

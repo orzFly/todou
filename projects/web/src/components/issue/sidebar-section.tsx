@@ -79,13 +79,15 @@ export function SidebarSection({
 /**
  * The value's box, the same whether it opens something or only shows.
  *
- * Its edge is the 1px transparent border every `Button` draws, written here
- * so the read-only box has one too; the padding is that pixel short of the
- * 8px the box reaches out by, or every value would start a pixel right of
- * its heading and of the Blocks rows above its Add (T-746).
+ * Its edge is the 1px transparent border every `Button` draws. The read-only
+ * box writes one to match; the button leaves orz's alone, because a border
+ * colour written in a class outranks the one orz gives it on hover. The
+ * padding is that pixel short of the 8px the box reaches out by, or every
+ * value would start a pixel right of its heading and of the Blocks rows above
+ * its Add (T-746).
  */
 const FIELD_VALUE =
-  "-mx-2 flex h-auto min-h-control-sm w-[calc(100%+1rem)] flex-wrap items-center justify-start gap-1.5 border border-transparent px-[calc(--spacing(2)-1px)] py-1 text-left text-ui font-normal whitespace-normal";
+  "-mx-2 flex h-auto min-h-control-sm w-[calc(100%+1rem)] flex-wrap items-center justify-start gap-1.5 px-[calc(--spacing(2)-1px)] py-1 text-left text-ui font-normal whitespace-normal";
 
 /**
  * For a value with controls after it on its row, as Status has the bell and
@@ -125,7 +127,10 @@ export function FieldValue({
   const ownId = useId();
   if (readOnly) {
     return (
-      <div className={cn(FIELD_VALUE, className)} data-field-value="">
+      <div
+        className={cn(FIELD_VALUE, "border border-transparent", className)}
+        data-field-value=""
+      >
         {children}
       </div>
     );
@@ -148,6 +153,9 @@ export function FieldValue({
       }
       className={cn(
         FIELD_VALUE,
+        // At least a touch target, not exactly one: a value that wraps
+        // grows past it.
+        "hover:text-foreground aria-expanded:text-foreground touch:min-h-field-touch",
         empty !== undefined && "text-muted-foreground",
         className,
       )}

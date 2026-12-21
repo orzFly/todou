@@ -152,7 +152,7 @@ export function MutedProjectRow({ project }: { project: MutedProject }) {
         </div>
         <Button
           variant="ghost"
-          className="shrink-0 text-muted-foreground"
+          className="shrink-0 text-muted-foreground hover:text-foreground aria-expanded:text-foreground"
           disabled={unmute.isPending}
           onClick={() => unmute.mutate({ slug: project.slug })}
         >
@@ -213,7 +213,7 @@ export function MutedIssueRow({ issue }: { issue: MutedIssue }) {
         </div>
         <Button
           variant="ghost"
-          className="shrink-0 text-muted-foreground"
+          className="shrink-0 text-muted-foreground hover:text-foreground aria-expanded:text-foreground"
           disabled={unmute.isPending}
           onClick={() =>
             unmute.mutate({ slug: issue.project.slug, number: issue.number })

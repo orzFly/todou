@@ -8,8 +8,8 @@ import { describe, expect, it } from "vitest";
  * orz's theme leaves `--shadow-xs` … `--shadow-2xl` as Tailwind ships them: a
  * grey that ignores the page's colour and stays as faint on a dark page, beside
  * orz's own surfaces, whose shadows take the page's hue and deepen on dark.
- * Each tier names what the box is: `shadow-raised` a control,
- * `shadow-surface` a card, `shadow-menu` a menu or a lifted row,
+ * Each tier names what the box is: `shadow-raised` a control, `shadow-seam`
+ * the line two regions meet on, `shadow-menu` a menu or a lifted row,
  * `shadow-overlay` what floats over the page.
  *
  * This reads the source as text, so no module graph reaches it and
@@ -68,7 +68,7 @@ describe("shadows from Tailwind's scale (T-856)", () => {
     // orz's tiers, and names that only contain one of the sizes.
     expect(
       tailwindShadows(
-        `shadow-raised shadow-surface shadow-surface-hover shadow-menu shadow-overlay shadow-lg-ish my-shadow-md`,
+        `shadow-raised shadow-seam shadow-lid shadow-menu shadow-overlay shadow-lg-ish my-shadow-md`,
       ),
     ).toEqual([]);
   });

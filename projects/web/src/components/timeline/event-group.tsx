@@ -78,7 +78,7 @@ function GroupToggle({
       size="xs"
       aria-expanded={open}
       onClick={onToggle}
-      className="-my-1 font-normal text-muted-foreground align-middle sm:my-0 sm:self-center"
+      className="-my-1 font-normal text-muted-foreground hover:text-foreground aria-expanded:text-foreground align-middle sm:my-0 sm:self-center"
       data-testid={testId}
     >
       {children}

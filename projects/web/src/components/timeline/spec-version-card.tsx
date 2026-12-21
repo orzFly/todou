@@ -147,7 +147,7 @@ function SpecVersionCardBody({
         <Button
           size="icon-sm"
           variant="ghost"
-          className="size-6 text-muted-foreground"
+          className="size-6 text-muted-foreground hover:text-foreground aria-expanded:text-foreground touch:size-field-touch"
           aria-label={expanded ? "collapse file list" : "expand file list"}
           onClick={() => setExpanded(!expanded)}
         >
@@ -199,7 +199,7 @@ function SpecVersionCardBody({
               asChild
               size="icon-sm"
               variant="ghost"
-              className="size-6 text-muted-foreground"
+              className="size-6 text-muted-foreground hover:text-foreground aria-expanded:text-foreground touch:size-field-touch"
             >
               <SpecLink
                 slug={params.slug}

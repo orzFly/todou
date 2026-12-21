@@ -1,3 +1,4 @@
+import { readPart } from "@orz/ui/names";
 import { type QueryClient, useQuery } from "@tanstack/react-query";
 import {
   act,
@@ -595,7 +596,7 @@ describe("FieldValue (T-746)", () => {
       </SidebarSection>,
     );
     const value = screen.getByRole("button", { name: "Status Todo" });
-    expect(value.getAttribute("data-variant")).toBe("ghost");
+    expect(readPart(value, "button")?.variant).toBe("ghost");
   });
 
   it("draws a plus and the field's name when the field holds nothing (T-891)", () => {

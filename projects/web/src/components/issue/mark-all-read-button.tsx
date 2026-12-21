@@ -51,7 +51,10 @@ export function MarkAllReadButton({
     <Button
       variant="ghost"
       size={compact ? "icon-sm" : "sm"}
-      className={cn("text-muted-foreground", className)}
+      className={cn(
+        "text-muted-foreground hover:text-foreground aria-expanded:text-foreground",
+        className,
+      )}
       disabled={pending}
       title={label}
       aria-label={label}

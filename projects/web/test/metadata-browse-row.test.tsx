@@ -1,3 +1,4 @@
+import { readPart } from "@orz/ui/names";
 import { within } from "@testing-library/react";
 import type { IssueMetadataEntry } from "@todou/shared";
 import { afterEach, describe, expect, it } from "vitest";
@@ -206,8 +207,8 @@ describe("the metadata browse table", () => {
     // Falsifies by: the namespace delete was a `sm` text-size button with a
     // 14px icon written at the call site, over key deletes that are
     // `icon-xs` with the 12px the button gives. The icon size follows the
-    // button's `data-size`, so the two have to carry the same one and
-    // neither may write its own.
+    // button's size, so the two have to carry the same one and neither may
+    // write its own.
     const container = await mount([entry()], true);
     const ns = within(container).getByRole("button", {
       name: "Delete namespace ns",
@@ -215,7 +216,11 @@ describe("the metadata browse table", () => {
     const key = within(container).getByRole("button", {
       name: "Delete ns/key",
     });
-    expect(ns.dataset.size).toBe(key.dataset.size);
+    const nsPart = readPart(ns, "button");
+    const keyPart = readPart(key, "button");
+    expect(nsPart).not.toBeNull();
+    expect(keyPart).not.toBeNull();
+    expect(nsPart?.size).toBe(keyPart?.size);
     for (const button of [ns, key]) {
       expect(button.querySelector("svg")?.getAttribute("class")).not.toMatch(
         /(^|\s)size-/,

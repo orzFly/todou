@@ -1,3 +1,4 @@
+import { readPart } from "@orz/ui/names";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type {
   CommentComponent,
@@ -779,7 +780,7 @@ describe("what a hide settles, and the way back", () => {
       ),
     ).toBeTruthy();
     const confirm = box.getByRole("button", { name: "Hide and decline" });
-    expect(confirm.getAttribute("data-variant")).toBe("destructive");
+    expect(readPart(confirm, "button")?.variant).toBe("destructive");
     expect(hideWrites(view.calls)).toEqual([]);
 
     fireEvent.click(box.getByRole("button", { name: "Cancel" }));
@@ -863,7 +864,7 @@ describe("what a hide settles, and the way back", () => {
       ),
     ).toBeTruthy();
     const confirm = box.getByRole("button", { name: "Hide and resolve" });
-    expect(confirm.getAttribute("data-variant")).toBe("destructive");
+    expect(readPart(confirm, "button")?.variant).toBe("destructive");
     expect(hideWrites(view.calls)).toEqual([]);
 
     fireEvent.click(confirm);

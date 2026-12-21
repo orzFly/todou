@@ -91,7 +91,7 @@ export function BlockSection({
             variant="ghost"
             size="icon-xs"
             aria-label={`Remove this ${title.toLowerCase()} entry`}
-            className="shrink-0 text-muted-foreground"
+            className="shrink-0 text-muted-foreground hover:text-foreground aria-expanded:text-foreground"
             disabled={remove.isPending}
             onClick={() =>
               remove.mutate({
@@ -119,7 +119,7 @@ export function BlockSection({
             size="xs"
             aria-expanded={showCleared}
             onClick={() => setShowCleared((open) => !open)}
-            className="-mx-2 font-normal text-muted-foreground"
+            className="-mx-2 font-normal text-muted-foreground hover:text-foreground aria-expanded:text-foreground"
             data-testid={`blocks-${direction}-cleared`}
           >
             {showCleared ? <ChevronDownIcon /> : <ChevronRightIcon />}

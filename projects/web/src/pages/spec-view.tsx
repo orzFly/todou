@@ -1411,7 +1411,7 @@ function SpecViewBody({
                           <Button
                             size="sm"
                             variant="ghost"
-                            className="h-6 px-2 text-xs"
+                            className="h-6 px-2 text-xs touch:h-field-touch"
                             onClick={() => editDraft(draft)}
                           >
                             Edit
@@ -1419,7 +1419,7 @@ function SpecViewBody({
                           <Button
                             size="sm"
                             variant="ghost"
-                            className="h-6 px-2 text-xs"
+                            className="h-6 px-2 text-xs touch:h-field-touch"
                             onClick={() => drafts.remove(draft.id)}
                           >
                             Discard
@@ -1680,7 +1680,7 @@ function UnplacedDraft({
         <Button
           size="sm"
           variant="ghost"
-          className="h-6 px-2 text-xs"
+          className="h-6 px-2 text-xs touch:h-field-touch"
           onClick={onEdit}
         >
           Edit
@@ -1688,7 +1688,7 @@ function UnplacedDraft({
         <Button
           size="sm"
           variant="ghost"
-          className="h-6 px-2 text-xs"
+          className="h-6 px-2 text-xs touch:h-field-touch"
           onClick={onDiscard}
         >
           Discard
@@ -1773,7 +1773,7 @@ function UnplacedComment({
             size="sm"
             variant="outline"
             className={cn(
-              "h-6 self-center px-2 text-xs",
+              "h-6 self-center px-2 text-xs touch:h-field-touch",
               COMMENT_HEADER_ACTION,
             )}
             disabled={resolving}

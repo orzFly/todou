@@ -163,7 +163,7 @@ export function StagedBlockSection({
                 variant="ghost"
                 size="icon-xs"
                 aria-label={`Remove this ${title.toLowerCase()} entry`}
-                className="shrink-0 text-muted-foreground"
+                className="shrink-0 text-muted-foreground hover:text-foreground aria-expanded:text-foreground"
                 disabled={disabled}
                 onClick={() => blocks.remove(row.key)}
               >

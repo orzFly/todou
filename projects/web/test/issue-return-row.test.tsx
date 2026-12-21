@@ -1,4 +1,5 @@
 import { useScrollInsets } from "@orz/ui/hooks/scroll-insets";
+import { readPart } from "@orz/ui/names";
 import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   createMemoryHistory,
@@ -461,8 +462,8 @@ describe("the way back (T-407, T-461)", () => {
     // Sized to the title it stands beside, which in this bar is the compact
     // one — the heading's copy is two steps larger.
     expect(link.dataset.slot).toBe("button");
-    expect(link.dataset.variant).toBe("ghost");
-    expect(link.dataset.size).toBe("icon-xs");
+    expect(readPart(link, "button")?.variant).toBe("ghost");
+    expect(readPart(link, "button")?.size).toBe("icon-xs");
     // The word it used to carry is the accessible name now and nothing else:
     // the title beside it already says where this card is.
     expect(link.textContent).toBe("");
@@ -666,10 +667,8 @@ describe("where the way back goes (T-407)", () => {
       expect(link.textContent).toBe("");
       // The styled slot must reach the anchor for remembered origins too.
       expect(link.dataset.slot).toBe("button");
-      expect(link.dataset.variant).toBe("ghost");
-      expect(link.dataset.size).toBe("icon-xs");
-      expect(link.classList.contains("inline-flex")).toBe(true);
-      expect(link.classList.contains("whitespace-nowrap")).toBe(true);
+      expect(readPart(link, "button")?.variant).toBe("ghost");
+      expect(readPart(link, "button")?.size).toBe("icon-xs");
       // Exactly this, with nothing appended: the snapshot rides the
       // navigation as history state, so a new tab opened from here lands on
       // the same filters and no reading position.

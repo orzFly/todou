@@ -580,7 +580,11 @@ function AccountMenu({
       <DropdownMenuTrigger asChild>
         {/* The one control in the cluster that may narrow (T-500); the menu's
         label spells out the whole name the ellipsis cut. */}
-        <Button variant="ghost" size="sm" className="min-w-0 shrink">
+        <Button
+          variant="ghost"
+          size="sm"
+          className="min-w-0 shrink touch:min-w-touch"
+        >
           <UserChip user={me} link={false} />
         </Button>
       </DropdownMenuTrigger>
