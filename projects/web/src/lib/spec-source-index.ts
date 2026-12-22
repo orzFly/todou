@@ -1,6 +1,6 @@
-import { parseMarkdown } from "@orz/ui-markdown/lib/markdown-processor";
 import type { Nodes } from "mdast";
 import type { LineRange } from "./spec-changes.ts";
+import { parsedDocument } from "./spec-parse.ts";
 
 /**
  * Blocks that hold phrasing content directly. Everything between two of
@@ -365,7 +365,7 @@ export function buildSegmentIndex(source: string): SegmentIndex {
     parent = outerParent;
   };
 
-  visit(parseMarkdown(source));
+  visit(parsedDocument(source));
   return {
     source,
     text,
@@ -390,6 +390,20 @@ export function segmentsInLines(
 
 export type SourceRange = { start: number; end: number };
 
+/** Which segment is the first to end past `pos` in the flattened text. */
+function firstSegmentPast(index: SegmentIndex, pos: number): number {
+  let low = 0;
+  let high = index.segments.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    const segment = index.segments[middle];
+    if (segment !== undefined && segment.at + segment.text.length <= pos) {
+      low = middle + 1;
+    } else high = middle;
+  }
+  return low;
+}
+
 /**
  * Source offsets covered by `[from, to)` of the flattened text, clipped to
  * one range per segment. Clipping is the point: the markdown *between*
@@ -403,9 +417,10 @@ export function sourceRangesOfText(
   to: number,
 ): SourceRange[] {
   const ranges: SourceRange[] = [];
-  for (const segment of index.segments) {
+  for (let i = firstSegmentPast(index, from); i < index.segments.length; i++) {
+    const segment = index.segments[i];
+    if (segment === undefined) break;
     const segEnd = segment.at + segment.text.length;
-    if (segEnd <= from) continue;
     if (segment.at >= to) break;
     const localFrom = Math.max(from, segment.at) - segment.at;
     const localTo = Math.min(to, segEnd) - segment.at;
@@ -543,6 +558,22 @@ function cellPartsOf(
   return parts.filter((part) => part.kind !== "text" || part.text !== "");
 }
 
+const PROSE = new WeakMap<SegmentIndex, Map<number, SourceSegment[]>>();
+
+/** Each leaf group's segments. Kept, because every table of a document asks. */
+function proseOf(index: SegmentIndex): Map<number, SourceSegment[]> {
+  const known = PROSE.get(index);
+  if (known !== undefined) return known;
+  const prose = new Map<number, SourceSegment[]>();
+  for (const segment of index.segments) {
+    const run = prose.get(segment.group);
+    if (run === undefined) prose.set(segment.group, [segment]);
+    else run.push(segment);
+  }
+  PROSE.set(index, prose);
+  return prose;
+}
+
 /** One row, always as wide as the header: short rows are padded with null. */
 export type TableRow = { block: SourceBlock; cells: Array<TableCell | null> };
 
@@ -572,33 +603,34 @@ export function tableOf(
   ) {
     return null;
   }
-  const ranges = groupRangesOf(index);
-  const prose = new Map<number, SourceSegment[]>();
-  for (const segment of index.segments) {
-    const run = prose.get(segment.group);
-    if (run === undefined) prose.set(segment.group, [segment]);
-    else run.push(segment);
-  }
+  const prose = proseOf(index);
   const rows: TableRow[] = [];
   const rowAt = new Map<number, TableRow>();
   // A parent always precedes its children, so every row is registered before
-  // the cells that name it.
-  for (let i = 0; i < index.blocks.length; i++) {
+  // the cells that name it, and the first block of a parent before the table
+  // is past its end.
+  for (let i = blockIndex + 1; i < index.blocks.length; i++) {
     const block = index.blocks[i];
     if (block === undefined) continue;
+    if (block.parent === null || block.parent < blockIndex) break;
     if (block.type === "tableRow" && block.parent === blockIndex) {
       const row: TableRow = { block, cells: [] };
       rowAt.set(i, row);
       rows.push(row);
       continue;
     }
-    if (block.type !== "tableCell" || block.parent === null) continue;
-    const range = ranges[block.firstGroup];
+    if (block.type !== "tableCell") continue;
+    const run = prose.get(block.firstGroup) ?? [];
+    const first = run[0];
+    const last = run.at(-1);
     rowAt.get(block.parent)?.cells.push({
       group: block.firstGroup,
-      text: range === undefined ? "" : index.text.slice(range.start, range.end),
-      at: range?.start ?? -1,
-      parts: cellPartsOf(index, block, prose.get(block.firstGroup) ?? []),
+      text:
+        first === undefined || last === undefined
+          ? ""
+          : index.text.slice(first.at, last.at + last.text.length),
+      at: first?.at ?? -1,
+      parts: cellPartsOf(index, block, run),
       block,
     });
   }
@@ -689,13 +721,15 @@ export function sourceOffsetOfText(
   index: SegmentIndex,
   pos: number,
 ): number | null {
-  for (const segment of index.segments) {
-    const segEnd = segment.at + segment.text.length;
-    if (pos < segment.at || pos > segEnd) continue;
-    if (!segment.exact) return pos === segEnd ? segment.end : segment.start;
-    return segment.start + segment.lead + (pos - segment.at);
+  // The first segment that `pos` is in or at the end of.
+  const segment = index.segments[firstSegmentPast(index, pos - 1)];
+  if (segment === undefined || pos < segment.at) return null;
+  if (!segment.exact) {
+    return pos === segment.at + segment.text.length
+      ? segment.end
+      : segment.start;
   }
-  return null;
+  return segment.start + segment.lead + (pos - segment.at);
 }
 
 /**

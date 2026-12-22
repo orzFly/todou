@@ -791,3 +791,15 @@ describe("frontmatter in the index", () => {
     expect(index.text).toBe("Heading\nBody text.");
   });
 });
+
+describe("sourceOffsetOfText", () => {
+  // The flattened text is "one\ntwo bold": a caret at the end of a segment
+  // belongs to it, not to the one after.
+  it("puts a caret at either edge of a segment on that segment", () => {
+    const index = buildSegmentIndex("one\n\ntwo **bold**");
+    const at = (pos: number) => sourceOffsetOfText(index, pos);
+    expect([0, 3, 4, 8, 9, 12].map(at)).toEqual([0, 3, 5, 9, 12, 15]);
+    expect(at(13)).toBeNull();
+    expect(at(-1)).toBeNull();
+  });
+});

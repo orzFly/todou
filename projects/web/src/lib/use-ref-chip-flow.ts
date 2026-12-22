@@ -139,6 +139,9 @@ export function useRefChipFlow() {
   useLayoutEffect(() => {
     const root = rootRef.current;
     if (!root) return;
+    // Embedded Markdown stands inside another document's flow, whose gutter it
+    // would inherit. Nothing above an outermost one pays a gutter.
+    const embedded = root.parentElement?.closest(ROOT) != null;
     const originals = new Map<HTMLElement, FlowStyle>();
     const sizes = new Map<HTMLElement, { width: number; height: number }>();
     let disposed = false;
@@ -203,6 +206,9 @@ export function useRefChipFlow() {
         }
         // A child paragraph / embedded Markdown must not refund its parent's
         // gutter. Zero-gutter flows retain their original padding untouched.
+        // Not written where there is none to refund: the property is inherited,
+        // so on a whole document it restyles every element in it (T-1033).
+        if (element === root && !embedded) continue;
         setInline(element.style, GUTTER, { value: "0px", priority: "" });
       }
 

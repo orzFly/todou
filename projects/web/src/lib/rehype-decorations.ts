@@ -1,5 +1,6 @@
 import { isPairImage } from "@orz/ui-markdown/lib/rehype-image-pairs";
 import type { Element, ElementContent, Root, RootContent, Text } from "hast";
+import { type RangeLookup, rangeLookup } from "./range-lookup.ts";
 import {
   type BaselineTree,
   baselineAncestor,
@@ -190,11 +191,11 @@ function wrap(
 
 /** Spans overlapping a node's half-open source range. */
 function hitsOf(
-  spans: SpanDecoration[],
+  spans: RangeLookup<SpanDecoration>,
   from: number,
   to: number,
 ): SpanDecoration[] {
-  return spans.filter((s) => s.start < to && s.end > from);
+  return spans(from, to).filter((s) => s.start < to && s.end > from);
 }
 
 function kindsOf(hits: SpanDecoration[]): SpanKind[] {
@@ -211,11 +212,16 @@ function addClass(element: Element, name: string): void {
 }
 
 /** Whether an element's whole source span sits inside one of `ranges`. */
-function fullyInside(element: Element, ranges: SourceRange[]): boolean {
+function fullyInside(
+  element: Element,
+  ranges: RangeLookup<SourceRange>,
+): boolean {
   const start = element.position?.start.offset;
   const end = element.position?.end.offset;
   if (start === undefined || end === undefined) return false;
-  return ranges.some((range) => range.start <= start && range.end >= end);
+  return ranges(start, end).some(
+    (range) => range.start <= start && range.end >= end,
+  );
 }
 
 function inlineDeletion(deletion: DeletionDecoration): Element {
@@ -1012,8 +1018,8 @@ function applyStructures(tree: Root, options: Decorations): void {
  */
 function decorateText(
   node: Text,
-  spans: SpanDecoration[],
-  deletions: DeletionDecoration[],
+  spans: RangeLookup<SpanDecoration>,
+  deletions: RangeLookup<DeletionDecoration>,
   placed: Set<DeletionDecoration>,
   inCode: boolean,
 ): ElementContent[] | null {
@@ -1022,9 +1028,7 @@ function decorateText(
   if (from === undefined || to === undefined) return null;
 
   const hits = hitsOf(spans, from, to);
-  const cuts = deletions.filter(
-    (d) => !placed.has(d) && d.at >= from && d.at <= to,
-  );
+  const cuts = deletions(from, to).filter((d) => !placed.has(d));
   if (hits.length === 0 && cuts.length === 0) return null;
 
   // An inline code span's text carries the span's position, backticks and
@@ -1097,8 +1101,8 @@ function decorateText(
  */
 function decorateAtomic(
   element: Element,
-  spans: SpanDecoration[],
-  deletions: DeletionDecoration[],
+  spans: RangeLookup<SpanDecoration>,
+  deletions: RangeLookup<DeletionDecoration>,
   placed: Set<DeletionDecoration>,
 ): ElementContent[] | null {
   const from = element.position?.start.offset;
@@ -1108,7 +1112,7 @@ function decorateAtomic(
   const hits = hitsOf(spans, from, to);
   // Strictly inside: a caret on either edge belongs to the neighbouring
   // text node, which claims it under the same closed interval as always.
-  const cuts = deletions.filter(
+  const cuts = deletions(from, to).filter(
     (d) => !placed.has(d) && d.at > from && d.at < to,
   );
   if (hits.length === 0 && cuts.length === 0) return null;
@@ -1134,7 +1138,7 @@ function decorateAtomic(
  */
 function markBlockClass(
   element: Element,
-  spans: SpanDecoration[],
+  spans: RangeLookup<SpanDecoration>,
 ): string | null {
   const from = element.position?.start.offset;
   const to = element.position?.end.offset;
@@ -1180,7 +1184,21 @@ export function rehypeDecorations(options: Decorations = NO_DECORATIONS) {
     ) {
       return;
     }
-    const inline = deletions.filter((d) => !d.block);
+    const spansAt = rangeLookup(
+      spans,
+      (span) => span.start,
+      (span) => span.end,
+    );
+    const blocksAt = rangeLookup(
+      blocks,
+      (block) => block.start,
+      (block) => block.end,
+    );
+    const inlineAt = rangeLookup(
+      deletions.filter((d) => !d.block),
+      (deletion) => deletion.at,
+      (deletion) => deletion.at,
+    );
     const placed = new Set<DeletionDecoration>();
 
     const visit = (
@@ -1196,12 +1214,12 @@ export function rehypeDecorations(options: Decorations = NO_DECORATIONS) {
           // and nowhere below it, but the walk carries on regardless: an
           // annotation anchored inside still has its mark to paint.
           let added = insideAdded;
-          if (!added && fullyInside(child, blocks)) {
+          if (!added && fullyInside(child, blocksAt)) {
             addClass(child, INS_BLOCK_CLASS);
             added = true;
           }
           if (child.tagName === "a") {
-            const pieces = decorateAtomic(child, spans, inline, placed);
+            const pieces = decorateAtomic(child, spansAt, inlineAt, placed);
             if (pieces === null) next.push(child);
             else {
               next.push(...pieces);
@@ -1210,7 +1228,7 @@ export function rehypeDecorations(options: Decorations = NO_DECORATIONS) {
             continue;
           }
           if (child.tagName === "pre") {
-            const wash = markBlockClass(child, spans);
+            const wash = markBlockClass(child, spansAt);
             if (wash !== null) addClass(child, wash);
             next.push(child);
             continue;
@@ -1277,8 +1295,8 @@ export function rehypeDecorations(options: Decorations = NO_DECORATIONS) {
         }
         const pieces = decorateText(
           child,
-          spans,
-          inline,
+          spansAt,
+          inlineAt,
           placed,
           parent.type === "element" && parent.tagName === "code",
         );

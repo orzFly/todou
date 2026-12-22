@@ -1,6 +1,6 @@
 import { bagWith } from "@orz/ui-code/word-diff";
 import { boundedWordDiff } from "./bounded-word-diff.ts";
-import { type AlignGroup, alignGroups } from "./group-align.ts";
+import { type AlignGroup, type Alignment, alignGroups } from "./group-align.ts";
 import type {
   Decorations,
   DeletionDecoration,
@@ -266,6 +266,20 @@ function matchImages(olds: SourceImage[], news: SourceImage[]): ImageMatching {
   };
 }
 
+const ALIGNED = new WeakMap<
+  SegmentIndex,
+  { baseline: SegmentIndex; alignment: Alignment }
+>();
+
+/** Which leaf became which. Kept, because the marks and the fences both ask. */
+function alignmentOf(baseline: SegmentIndex, current: SegmentIndex): Alignment {
+  const known = ALIGNED.get(current);
+  if (known?.baseline === baseline) return known.alignment;
+  const alignment = alignGroups(leavesOf(baseline), leavesOf(current));
+  ALIGNED.set(current, { baseline, alignment });
+  return alignment;
+}
+
 /**
  * Which code blocks were edited in place, as the old body each new one
  * replaced — keyed by the new block's opening source line, which is what
@@ -289,7 +303,7 @@ export function pairedFences(
   current: SegmentIndex,
 ): Map<number, string> {
   const edited = new Map<number, string>();
-  const alignment = alignGroups(leavesOf(baseline), leavesOf(current));
+  const alignment = alignmentOf(baseline, current);
   for (const matched of alignment.pairs) {
     if (matched.old.type !== "code" || matched.new.type !== "code") continue;
     const old = baseline.fences.get(matched.old.group);
@@ -527,7 +541,7 @@ export function changeDecorations(
   };
 
   const newLeaves = leavesOf(current);
-  const alignment = alignGroups(leavesOf(baseline), newLeaves);
+  const alignment = alignmentOf(baseline, current);
 
   for (const matched of alignment.pairs) {
     // pierre owns the inside of a fence (T-31): a paired code block gets no

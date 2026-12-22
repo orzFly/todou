@@ -432,6 +432,11 @@ function SpecViewBody({
   // its hit area.
   const refLeads = useRefPlacement("detail") === "before";
   const mergedBack = toolbarCarriesBack && refLeads;
+  // The version it opens compared with is asked for ahead of the read that
+  // suspends, so that the two arrive together. Later, and the whole document
+  // is drawn once without the comparison and then again with it (T-1033).
+  const opensAgainst = specMode(search, version, false).baseline;
+  usePrefetchQuery(specFilesQuery(slug, issueNumber, opensAgainst ?? version));
   const files = useSuspenseQuery(specFilesQuery(slug, issueNumber, version));
   const comments = useSuspenseQuery(specCommentsQuery(slug, issueNumber));
   const drafts = useSpecReviewDrafts(slug, issueNumber);

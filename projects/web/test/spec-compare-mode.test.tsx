@@ -182,6 +182,28 @@ describe("spec compare controls (T-192)", () => {
     expect(view.queryAllByTestId("diff")).toHaveLength(0);
   });
 
+  // Asked for one after the other, the document is drawn without the
+  // comparison first and then all over again with it (T-1033).
+  it.each([
+    ["?v=3", [2, 3]],
+    ["", [2, 3]],
+    ["?v=3&compare=1", [1, 3]],
+    ["?v=1", [1]],
+  ])(
+    "asks for every version it opens with at once: %j",
+    async (search, versions) => {
+      mockSpec();
+      const files = vi
+        .spyOn(api, "getSpecFiles")
+        .mockReturnValue(new Promise<never>(() => {}));
+      renderSpecView(search);
+      await waitFor(() => expect(files).toHaveBeenCalled());
+      expect(files.mock.calls.map(([, , version]) => version).sort()).toEqual(
+        versions,
+      );
+    },
+  );
+
   it("draws the source diff for a link that pins a baseline and nothing else", async () => {
     mockSpec();
     const view = renderSpecView("?v=3&compare=2");
