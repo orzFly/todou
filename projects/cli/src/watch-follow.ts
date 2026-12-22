@@ -2,7 +2,7 @@ import { Option } from "clipanion";
 import type { Clock } from "./clock.ts";
 import { type CodexTarget, openCodex, type QueueRunner } from "./codex-push.ts";
 import { CliError } from "./errors.ts";
-import type { makePainter } from "./format.ts";
+import { type makePainter, printable } from "./format.ts";
 import { detectPermissionMode } from "./harness/claude-code.ts";
 import type { HarnessMessaging } from "./harness/messaging.ts";
 import { parseSeconds } from "./parse.ts";
@@ -392,18 +392,21 @@ export async function openFollow<T>(opts: {
     since: string | undefined,
     cursor: string | undefined,
   ) =>
-    [
-      // Trimmed because a TOML multi-line string ends in the newline
-      // before its closing quotes.
-      opts.frame?.header?.trim(),
+    // A push goes past stdout's own way out, so it is made printable here.
+    printable(
       [
-        `${opts.label} — ${items.length} new ${items.length === 1 ? "entry" : "entries"}`,
-        opts.render(items, since, cursor),
-      ].join("\n"),
-      opts.frame?.footer?.trim(),
-    ]
-      .filter((part) => part !== undefined && part !== "")
-      .join("\n\n");
+        // Trimmed because a TOML multi-line string ends in the newline
+        // before its closing quotes.
+        opts.frame?.header?.trim(),
+        [
+          `${opts.label} — ${items.length} new ${items.length === 1 ? "entry" : "entries"}`,
+          opts.render(items, since, cursor),
+        ].join("\n"),
+        opts.frame?.footer?.trim(),
+      ]
+        .filter((part) => part !== undefined && part !== "")
+        .join("\n\n"),
+    );
 
   let opened: PeerPush<T> | null = null;
   if (opts.transport === "codex") {

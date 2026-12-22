@@ -19,6 +19,7 @@ import {
   tildePath,
 } from "../config.ts";
 import { CliError, reportError } from "../errors.ts";
+import { writeText } from "../format.ts";
 import { detectAgentContext } from "../harness/index.ts";
 import {
   openBrowser,
@@ -171,10 +172,11 @@ export class LoginCommand extends Command<CliContext> {
       own.servers[origin] = entry;
       own.default_server = origin;
       await saveCliConfig(own, env);
-      this.context.stderr.write(
+      writeText(
+        this.context.stderr,
         `logged in to ${origin} as ${me.login}${
           this.profile ? ` (profile "${this.profile}")` : ""
-        }\n`,
+        }`,
       );
       // A fragment holding the default token for this server keeps doing so
       // in the file, but stops being what a command uses — worth one line
@@ -192,8 +194,9 @@ export class LoginCommand extends Command<CliContext> {
               )?.[origin]?.token !== undefined,
           );
         if (fragment) {
-          this.context.stderr.write(
-            `note: ${fragment.path} also stores a default token for ${origin}; ${tildePath(configPath(env), env)} wins from now on\n`,
+          writeText(
+            this.context.stderr,
+            `note: ${fragment.path} also stores a default token for ${origin}; ${tildePath(configPath(env), env)} wins from now on`,
           );
         }
       }
@@ -259,8 +262,9 @@ export class LoginCommand extends Command<CliContext> {
     entry.tokens = { ...entry.tokens, [profile]: { act_as: me.login } };
     own.servers[origin] = entry;
     await saveCliConfig(own, this.context.env);
-    this.context.stderr.write(
-      `logged in to ${origin} as ${me.login} (profile "${profile}", acting as ${me.login} with the default token)\n`,
+    writeText(
+      this.context.stderr,
+      `logged in to ${origin} as ${me.login} (profile "${profile}", acting as ${me.login} with the default token)`,
     );
     return 0;
   }
@@ -289,12 +293,14 @@ export class LoginCommand extends Command<CliContext> {
         url.searchParams.set("state", state);
         url.searchParams.set("name", this.tokenName());
         url.searchParams.set(...POST_DELIVERY_PARAM);
-        this.context.stderr.write(
-          `Authorize the CLI in your browser:\n  ${url}\n`,
+        writeText(
+          this.context.stderr,
+          `Authorize the CLI in your browser:\n  ${url}`,
         );
         (this.context.openBrowser ?? openBrowser)(url.toString());
-        this.context.stderr.write(
-          "Waiting for the browser… (Ctrl-C aborts; --manual pastes a token)\n",
+        writeText(
+          this.context.stderr,
+          "Waiting for the browser… (Ctrl-C aborts; --manual pastes a token)",
         );
       },
     });
@@ -329,10 +335,11 @@ export class LoginCommand extends Command<CliContext> {
     const code = formatCliAuthCode(request.code);
     const url = new URL(`${await webOrigin}/cli-auth`);
     url.searchParams.set("code", code);
-    this.context.stderr.write(
+    writeText(
+      this.context.stderr,
       `First, copy your one-time code: ${code}\n` +
         `Then open this page on any machine and authorize:\n  ${url}\n` +
-        "Waiting for approval… (Ctrl-C aborts; --manual pastes a token instead)\n",
+        "Waiting for approval… (Ctrl-C aborts; --manual pastes a token instead)",
     );
 
     return pollForApproval({
@@ -346,8 +353,9 @@ export class LoginCommand extends Command<CliContext> {
   }
 
   private async manualToken(webOrigin: Promise<string>): Promise<string> {
-    this.context.stderr.write(
-      `Create a token under ${await webOrigin}/settings/tokens, then paste it.\n`,
+    writeText(
+      this.context.stderr,
+      `Create a token under ${await webOrigin}/settings/tokens, then paste it.`,
     );
     const token = await promptHidden(
       this.context.stdin,

@@ -287,7 +287,7 @@ export class SpecPushCommand extends ProjectCommand {
         printCursor: this.printCursor,
         paint,
         issueNumber: number,
-        write: (text) => this.context.stdout.write(`${text}\n`),
+        write: (text) => this.print(text),
         note: (line) => this.note(line),
         // The wait that follows prints the position to resume from, and its
         // own is the one worth having.

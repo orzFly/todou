@@ -36,6 +36,8 @@ import {
   makePainter,
   type Painter,
   personName,
+  printable,
+  printableJson,
   quotedTitle,
   relativeTime,
   table,
@@ -1374,7 +1376,7 @@ export class IssueWatchCommand extends ProjectCommand {
           ...(this.rendered
             ? items.map((item) => ({
                 ...item,
-                rendered: renderOne(item, plain),
+                rendered: printable(renderOne(item, plain)),
               }))
             : items),
           cursorRecord(cursor, ref_format),
@@ -1382,9 +1384,7 @@ export class IssueWatchCommand extends ProjectCommand {
         () => renderHuman(items, since, cursor, paint),
       );
     const emitCursorOnly = (cursor: string | undefined) => {
-      this.context.stdout.write(
-        `${printableCursor(cursor, "on this issue")}\n`,
-      );
+      this.print(printableCursor(cursor, "on this issue"));
     };
     // Transport, not truth (T-123): the feed only says "there may be
     // something to pull", so the cursor, the filters and the exit codes are
@@ -1655,8 +1655,8 @@ export class IssueWatchAddCommand extends IssueWatchMarkCommandBase {
       marks.push(mark);
       // Streamed, so a batch that fails on card three has said which landed.
       if (!this.json) {
-        this.context.stdout.write(
-          `${formatRef(refPrefix, number)} watched until ${mark.expires_at}\n`,
+        this.print(
+          `${formatRef(refPrefix, number)} watched until ${mark.expires_at}`,
         );
       }
     }
@@ -1691,9 +1691,7 @@ export class IssueWatchRemoveCommand extends IssueWatchMarkCommandBase {
     for (const number of numbers) {
       await client.unwatchIssue(project, number);
       if (!this.json) {
-        this.context.stdout.write(
-          `${formatRef(refPrefix, number)} watch removed\n`,
-        );
+        this.print(`${formatRef(refPrefix, number)} watch removed`);
       }
     }
     if (this.json) this.output([], () => "");
@@ -1976,7 +1974,7 @@ export class IssueEditCommand extends ProjectCommand {
       // Streamed, not collected: a batch that dies on card four has
       // already told stdout which three landed.
       if (numbers.length > 1 && !this.json) {
-        this.context.stdout.write(`${row.ref} updated\n`);
+        this.print(`${row.ref} updated`);
       }
     }
 
@@ -1992,12 +1990,8 @@ export class IssueEditCommand extends ProjectCommand {
       return 0;
     }
     if (this.json) {
-      this.context.stdout.write(
-        `${JSON.stringify(
-          { items: written, ref_format: refFormat(refPrefix) },
-          null,
-          2,
-        )}\n`,
+      this.print(
+        printableJson({ items: written, ref_format: refFormat(refPrefix) }, 2),
       );
     }
     return 0;
@@ -2044,8 +2038,8 @@ export class IssueEditCommand extends ProjectCommand {
     refPrefix: string | null,
   ): number {
     if (this.json) {
-      this.context.stdout.write(
-        `${JSON.stringify(
+      this.print(
+        printableJson(
           {
             items: written,
             error: {
@@ -2057,9 +2051,8 @@ export class IssueEditCommand extends ProjectCommand {
             not_attempted: notAttempted,
             ref_format: refFormat(refPrefix),
           },
-          null,
           2,
-        )}\n`,
+        ),
       );
       return 1;
     }

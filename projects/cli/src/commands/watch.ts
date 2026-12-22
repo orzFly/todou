@@ -9,7 +9,7 @@ import { activityCards, clearCardsAfterBatch } from "../activity-cards.ts";
 import { cursorRecord, ProjectCommand } from "../api-command.ts";
 import { openChangeNudges } from "../change-nudges.ts";
 import { CliError } from "../errors.ts";
-import { makePainter } from "../format.ts";
+import { makePainter, printable } from "../format.ts";
 import {
   type HarnessMessaging,
   harnessMessaging,
@@ -616,7 +616,9 @@ export class WatchCommand extends ProjectCommand {
             ...items.map((item) => ({
               ...withIssueRef(item, refPrefix),
               project,
-              ...(this.rendered ? { rendered: renderOne(item, plain) } : {}),
+              ...(this.rendered
+                ? { rendered: printable(renderOne(item, plain)) }
+                : {}),
             })),
             cursorRecord(cursor, ref_format),
           ],
@@ -782,7 +784,9 @@ export class WatchCommand extends ProjectCommand {
         [
           ...items.map((item) => ({
             ...withIssueRef(item, spellingOf(item.project).refPrefix),
-            ...(this.rendered ? { rendered: renderOne(item, plain) } : {}),
+            ...(this.rendered
+              ? { rendered: printable(renderOne(item, plain)) }
+              : {}),
           })),
           cursorRecord(cursor),
         ],
@@ -895,9 +899,7 @@ export class WatchCommand extends ProjectCommand {
   }
 
   private emitCursorOnly(cursor: string | undefined): void {
-    this.context.stdout.write(
-      `${printableCursor(cursor, "in the watch set")}\n`,
-    );
+    this.print(printableCursor(cursor, "in the watch set"));
   }
 
   private emitEmpty(

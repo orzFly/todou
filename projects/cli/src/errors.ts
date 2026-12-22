@@ -6,6 +6,7 @@ import {
   TodouNetworkError,
 } from "@todou/shared";
 import { ConfigError } from "@todou/shared/config";
+import { printable, writeText } from "./format.ts";
 
 /** A user-facing failure: printed as one line, optionally with a hint. */
 export class CliError extends Error {
@@ -61,7 +62,7 @@ export function reportError(
   extra?: readonly string[],
 ): number {
   const code = renderError(error, stderr, serverHint);
-  for (const line of extra ?? []) stderr.write(`${line}\n`);
+  for (const line of extra ?? []) writeText(stderr, line);
   return code;
 }
 
@@ -74,21 +75,23 @@ function renderError(
     // The card existed and is gone from here; where it went is deliberately
     // not something this reader is told.
     const title = error.body.title;
-    stderr.write(
-      `error: ${title === undefined || title === "" ? "this issue" : `"${title}"`} moved to a project you cannot read\n`,
+    writeText(
+      stderr,
+      `error: ${title === undefined || title === "" ? "this issue" : `"${title}"`} moved to a project you cannot read`,
     );
   } else if (error instanceof MovedError) {
-    stderr.write(
-      `error: moved to ${error.movedTo.slug}/${error.movedTo.number}\n`,
+    writeText(
+      stderr,
+      `error: moved to ${error.movedTo.slug}/${error.movedTo.number}`,
     );
   } else if (error instanceof TodouError) {
-    stderr.write(`error: ${error.code} — ${error.message}\n`);
+    writeText(stderr, `error: ${error.code} — ${hanging(error.message)}`);
   } else if (error instanceof CliError) {
-    stderr.write(`error: ${error.message}\n`);
-    if (error.hint) stderr.write(`${error.hint}\n`);
+    writeText(stderr, `error: ${error.message}`);
+    if (error.hint) writeText(stderr, error.hint);
     return error.exitCode;
   } else if (error instanceof ConfigError) {
-    stderr.write(`error: ${error.message}\n`);
+    writeText(stderr, `error: ${error.message}`);
   } else if (error instanceof TodouNetworkError || error instanceof TypeError) {
     const cause = error.cause;
     const detail =
@@ -98,18 +101,45 @@ function renderError(
           : cause.message
         : error.message;
     // txiki's messages end in a newline of their own.
-    stderr.write(
-      `error: cannot reach ${serverHint ?? "the server"} — ${detail.trim()}\n`,
+    writeText(
+      stderr,
+      `error: cannot reach ${serverHint ?? "the server"} — ${hanging(detail.trim())}`,
     );
     if (isUntrustedIssuer(error)) {
-      stderr.write(
-        "hint: to trust a private CA, set NODE_EXTRA_CA_CERTS to its PEM file\n",
+      writeText(
+        stderr,
+        "hint: to trust a private CA, set NODE_EXTRA_CA_CERTS to its PEM file",
       );
     }
   } else {
-    throw error;
+    throw uncaught(error);
   }
   return 1;
+}
+
+/** A message the CLI did not word: only its first line may start one. */
+function hanging(message: string): string {
+  return message
+    .split(/\r?\n/)
+    .map((line, i) => (i === 0 || /^[ \t]|^$/.test(line) ? line : `  ${line}`))
+    .join("\n");
+}
+
+/**
+ * Clipanion prints an error nobody handled, stack and all, straight to stdout.
+ * The message can quote a response — `JSON.parse` does — so it is made
+ * printable before it gets there.
+ */
+function uncaught(error: unknown): unknown {
+  if (!(error instanceof Error)) return error;
+  const message = printable(hanging(error.message));
+  const stack = printable(hanging(error.stack ?? ""));
+  if (message === error.message && stack === (error.stack ?? "")) return error;
+  // A new error: `message` is read-only on some, DOMException among them.
+  const shown = new Error(message, { cause: error });
+  shown.name = error.name;
+  shown.stack = stack;
+  return shown;
 }
 
 /**

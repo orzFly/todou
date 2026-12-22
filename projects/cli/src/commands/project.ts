@@ -22,7 +22,7 @@ import {
   displayPath,
 } from "../dir-config.ts";
 import { CliError, reportError } from "../errors.ts";
-import { makePainter, plural, table } from "../format.ts";
+import { makePainter, plural, table, writeText } from "../format.ts";
 
 async function statOrNull(path: string) {
   try {
@@ -396,11 +396,12 @@ export class ProjectUnlinkCommand extends Command<CliContext> {
       const file = files[0];
       if (file !== undefined) {
         await unlink(file);
-        this.context.stderr.write(`unlinked ${displayPath(file, cwd)}\n`);
+        writeText(this.context.stderr, `unlinked ${displayPath(file, cwd)}`);
         const rest = files[1];
         if (rest !== undefined) {
-          this.context.stderr.write(
-            `note: ${displayPath(rest, cwd)} remains and takes effect now\n`,
+          writeText(
+            this.context.stderr,
+            `note: ${displayPath(rest, cwd)} remains and takes effect now`,
           );
         }
         return 0;
@@ -458,7 +459,7 @@ export class ProjectUnlinkCommand extends Command<CliContext> {
     }
     own.bindings = remaining;
     await saveCliConfig(own, this.context.env);
-    this.context.stderr.write(`unlinked ${remote}\n`);
+    writeText(this.context.stderr, `unlinked ${remote}`);
     // Concat order put config.toml last, so removing its binding hands the
     // remote back to whatever a fragment still holds — say so. Judged on
     // the files themselves: `config` and `own` come from two separate zod
@@ -472,8 +473,9 @@ export class ProjectUnlinkCommand extends Command<CliContext> {
         ),
     );
     if (stillBound) {
-      this.context.stderr.write(
-        `note: a binding for ${remote} remains in a config fragment and takes effect now\n`,
+      writeText(
+        this.context.stderr,
+        `note: a binding for ${remote} remains in a config fragment and takes effect now`,
       );
     }
     return 0;

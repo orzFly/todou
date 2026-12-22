@@ -23,7 +23,7 @@ import {
 } from "./diagram-report.ts";
 import { discoverDirConfig, displayPath } from "./dir-config.ts";
 import { CliError, NoAccessError, reportError } from "./errors.ts";
-import { makePainter } from "./format.ts";
+import { makePainter, printableJson, writeText } from "./format.ts";
 import { type GrantAccessKind, grantAccessLines } from "./grant-access.ts";
 import { detectAgentContext, liveSessionIdReader } from "./harness/index.ts";
 import type { ProcessTreeIo } from "./harness/process-tree.ts";
@@ -384,8 +384,12 @@ export abstract class ApiCommand extends Command<CliContext> {
 
   /** stdout carries data only: the raw JSON under --json, prose otherwise. */
   protected output(data: unknown, human: () => string): void {
-    const text = this.json ? JSON.stringify(data, null, 2) : human();
-    this.context.stdout.write(`${text}\n`);
+    this.print(this.json ? printableJson(data, 2) : human());
+  }
+
+  /** One write to stdout, for what `output` has no shape for. */
+  protected print(text: string): void {
+    writeText(this.context.stdout, text);
   }
 
   /**
@@ -397,13 +401,11 @@ export abstract class ApiCommand extends Command<CliContext> {
    */
   protected outputBatch(records: unknown[], human: () => string): void {
     if (!this.json) {
-      this.context.stdout.write(`${human()}\n`);
+      this.print(human());
       return;
     }
     if (records.length === 0) return;
-    this.context.stdout.write(
-      `${records.map((record) => JSON.stringify(record)).join("\n")}\n`,
-    );
+    this.print(records.map((record) => printableJson(record)).join("\n"));
   }
 
   /** What this server's entry says to put around a `--follow` push (T-609). */
@@ -420,7 +422,7 @@ export abstract class ApiCommand extends Command<CliContext> {
   }
 
   protected note(line: string): void {
-    this.context.stderr.write(`${line}\n`);
+    writeText(this.context.stderr, line);
   }
 
   /** Warns on stderr about mermaid diagrams in what was just written (T-769). */

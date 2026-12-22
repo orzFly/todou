@@ -7,7 +7,7 @@ import {
 } from "./activity-cards.ts";
 import type { Clock } from "./clock.ts";
 import { CliError } from "./errors.ts";
-import type { Painter } from "./format.ts";
+import { type Painter, printableJson } from "./format.ts";
 import {
   fetchRefSpelling,
   NO_REF_SPELLING,
@@ -207,9 +207,7 @@ export function emitWriteResult(
       ...(outcome.missed === null ? {} : { missed: outcome.missed }),
     };
     emit.write(
-      emit.compact === undefined
-        ? JSON.stringify(payload, null, 2)
-        : JSON.stringify(payload),
+      printableJson(payload, emit.compact === undefined ? 2 : undefined),
     );
     return;
   }

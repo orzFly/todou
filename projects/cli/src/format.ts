@@ -1,9 +1,69 @@
+import { randomBytes } from "node:crypto";
+import type { Writable } from "node:stream";
 import { styleText } from "node:util";
 import { displayTitle } from "@todou/shared";
 import stringWidth from "string-width";
 
 type Style = Parameters<typeof styleText>[0];
 export type Painter = (style: Style, text: string) => string;
+
+/**
+ * What tells the CLI's own colours from an escape sequence in somebody's text
+ * (T-1025): a parameter in every sequence `makePainter` writes, drawn once per
+ * run. Text on a card was written before the run began, so it cannot carry it.
+ */
+const PAINT_MARK = String(Number.parseInt(randomBytes(6).toString("hex"), 16));
+
+/**
+ * What a terminal acts on, or shows in an order other than the one it is
+ * written in: C0 apart from newline and tab, DEL, C1, the two Unicode line
+ * separators, and the bidirectional embeddings, overrides and isolates.
+ */
+const CONTROL =
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: they are what this looks for
+  /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069]/g;
+const CONTROLS = new RegExp(`\\r\\n|${CONTROL.source}`, "g");
+const PAINT_OR_CONTROLS = new RegExp(
+  `\\u001b\\[${PAINT_MARK};([\\d;]*)m|${CONTROLS.source}`,
+  "g",
+);
+
+function visible(match: string): string {
+  if (match === "\r\n") return "\n";
+  const code = match.charCodeAt(0);
+  return code <= 0xff
+    ? `\\x${code.toString(16).padStart(2, "0")}`
+    : `\\u${code.toString(16).padStart(4, "0")}`;
+}
+
+/**
+ * What may go to a terminal, or to an agent reading one: control characters
+ * spelled out — `\x1b[2J`, `\u202e` — except in the colours this run's own
+ * painter wrote. Every way out of the CLI passes here, so no renderer has to
+ * remember it.
+ */
+export function printable(text: string): string {
+  return text.replace(PAINT_OR_CONTROLS, (match, codes?: string) =>
+    codes === undefined ? visible(match) : `\u001b[${codes}m`,
+  );
+}
+
+/**
+ * `JSON.stringify` with the characters `printable` spells out written as JSON
+ * escapes, so the document parses to the same value. JSON's own escaping stops
+ * at C0, and leaves the rest of them raw.
+ */
+export function printableJson(value: unknown, space?: number): string {
+  return `${JSON.stringify(value, null, space)}`.replace(
+    CONTROL,
+    (match) => `\\u${match.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
+}
+
+/** One write of `text` and its newline: the only way out for text. */
+export function writeText(stream: Writable, text: string): void {
+  stream.write(`${printable(text)}\n`);
+}
 
 /** Colors only when writing to a TTY; NO_COLOR force-disables them. */
 export function makePainter(
@@ -14,8 +74,17 @@ export function makePainter(
     Boolean((stream as { isTTY?: boolean })?.isTTY) && !env.NO_COLOR;
   // The wrapper already decided against `stream`; styleText would otherwise
   // re-validate process.stdout, which is not where commands write.
-  return (style, text) =>
-    enabled ? styleText(style, text, { validateStream: false }) : text;
+  return (style, text) => {
+    if (!enabled) return text;
+    // Styled around a stand-in: `text` may hold sequences of its own, and
+    // only the painter's are to be marked.
+    const [open = "", close = ""] = styleText(style, "\n", {
+      validateStream: false,
+    })
+      .replaceAll("\u001b[", `\u001b[${PAINT_MARK};`)
+      .split("\n");
+    return `${open}${text}${close}`;
+  };
 }
 
 /**
@@ -46,14 +115,21 @@ export function quotedTitle(item: {
  * Widths are terminal columns, not `.length`: a CJK title occupies two
  * columns per character and `padEnd` counts UTF-16 units, so every list with
  * a Chinese title used to come out ragged — the literal unreadability this
- * card is about. `string-width` also discounts ANSI escapes and zero-width
- * joiners, neither of which a hand-rolled range table gets right.
+ * card is about. `string-width` also discounts zero-width joiners, which a
+ * hand-rolled range table does not get right. Measured on what the terminal
+ * will show: without this run's colours, and with the rest spelled out.
  */
 export function table(rows: string[][]): string {
+  const widthOf = (cell: string) =>
+    stringWidth(
+      cell.replace(PAINT_OR_CONTROLS, (match, codes?: string) =>
+        codes === undefined ? visible(match) : "",
+      ),
+    );
   const widths: number[] = [];
   for (const row of rows) {
     row.forEach((cell, i) => {
-      widths[i] = Math.max(widths[i] ?? 0, stringWidth(cell));
+      widths[i] = Math.max(widths[i] ?? 0, widthOf(cell));
     });
   }
   return rows
@@ -62,8 +138,7 @@ export function table(rows: string[][]): string {
         .map((cell, i) =>
           i === row.length - 1
             ? cell
-            : cell +
-              " ".repeat(Math.max(0, (widths[i] ?? 0) - stringWidth(cell))),
+            : cell + " ".repeat(Math.max(0, (widths[i] ?? 0) - widthOf(cell))),
         )
         .join("  ")
         .trimEnd(),

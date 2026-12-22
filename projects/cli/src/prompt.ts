@@ -1,5 +1,6 @@
 import { createInterface } from "node:readline";
 import type { Readable, Writable } from "node:stream";
+import { printable } from "./format.ts";
 
 /**
  * Ask a yes/no question on stderr and read the answer from stdin. Default is
@@ -21,7 +22,7 @@ export function confirm(
     terminal: Boolean((stdin as { isTTY?: boolean }).isTTY),
   });
   return new Promise((resolve) => {
-    rl.question(`${question} [y/N] `, (answer) => {
+    rl.question(`${printable(question)} [y/N] `, (answer) => {
       rl.close();
       const normalized = answer.trim().toLowerCase();
       resolve(normalized === "y" || normalized === "yes");
