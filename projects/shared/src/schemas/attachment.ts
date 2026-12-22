@@ -30,6 +30,17 @@ export const Attachment = lazySchema(() =>
      * the response schema — a `ZodCatch` here 500s /api/openapi.json.
      */
     aliases: z.array(AttachmentAlias).default([]),
+    /**
+     * What the image is drawn at, in px, turned the way its EXIF says. Absent
+     * when that is not known: not an image, an image whose size could not be
+     * read, one not measured yet, or a server from before the field.
+     */
+    dimensions: z
+      .object({
+        width: z.number().int().positive(),
+        height: z.number().int().positive(),
+      })
+      .optional(),
   }),
 );
 export type Attachment = z.infer<typeof Attachment>;

@@ -295,6 +295,9 @@ importers:
       hono:
         specifier: ^4.13.1
         version: 4.13.1
+      image-size:
+        specifier: ^2.4.0
+        version: 2.4.0
       openid-client:
         specifier: ^6.8.5
         version: 6.8.5
@@ -3087,6 +3090,11 @@ packages:
 
   ieee754@1.2.1:
     resolution: {integrity: sha512-dcyqhDvX1C46lXZcVqCpK+FtMRQVdIMN6/Df5js2zouUsqG7I6sFxitIC+7KYK29KdXOLHdu9zL4sFnoVQnqaA==}
+
+  image-size@2.4.0:
+    resolution: {integrity: sha512-eGePLgMFrKqI7uDdbn961p+yrb1UbpU2pB/918H+FEhUc9Vtsh59x7hfBN+oa0rpxeTo3tiNOmR5O47AWbWwTw==}
+    engines: {node: '>=22'}
+    hasBin: true
 
   import-fresh@3.3.1:
     resolution: {integrity: sha512-TR3KfrTZTYLPB6jUjfx6MF9WcWrHL9su5TObK4ZkYgBdWKPOFoSoQIdEuTuR82pmtxH2spWG9h6etwfr1pLBqQ==}
@@ -6395,6 +6403,8 @@ snapshots:
   html-void-elements@3.0.0: {}
 
   ieee754@1.2.1: {}
+
+  image-size@2.4.0: {}
 
   import-fresh@3.3.1:
     dependencies:

@@ -1285,6 +1285,18 @@ files too. An fs deployment has no setting to turn this off.
 On S3, downloads and every other `/view` are redirects to the store, cached
 as [Download links and caching](#download-links-and-caching) describes.
 
+## Image sizes
+
+todou reads the pixel size of every PNG, JPEG, GIF, WebP and AVIF as it is
+uploaded, so that a page can keep an image's place before the image arrives.
+
+Files uploaded before a deployment had this are read once, after the first
+start on the new version. It happens in the background, while the server is
+already answering: the first 256 KB of each old image, four at a time. With
+S3 that is one ranged GET per image. The log says `attachment sizes: … image(s)
+measured` when it is done. Stopping the server midway loses nothing; the next
+start does the rest, and tries again any file the store failed to return.
+
 ## S3 attachment storage
 
 Attachments and avatars default to local disk (`[storage] path`). Setting

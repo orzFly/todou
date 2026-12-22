@@ -511,6 +511,9 @@ async function copyAttachments(
     size: number;
     storageKey: string;
     draft: boolean;
+    width: number | null;
+    height: number | null;
+    measured: boolean;
     createdAt: string | null;
   }> = [];
   for await (const batch of readBatches(src, attachments, ids.oldIssueId, {
@@ -521,6 +524,9 @@ async function copyAttachments(
     size: attachments.size,
     storageKey: attachments.storageKey,
     draft: attachments.draft,
+    width: attachments.width,
+    height: attachments.height,
+    measured: attachments.measured,
     createdAt: micro(attachments.createdAt),
   })) {
     rows.push(...batch);
@@ -549,6 +555,9 @@ async function copyAttachments(
         size: row.size,
         storageKey: row.storageKey,
         draft: row.draft,
+        width: row.width,
+        height: row.height,
+        measured: row.measured,
         createdAt: atMicro(row.createdAt),
         // biome-ignore lint/suspicious/noExplicitAny: SQL expressions for µs
       } as any)

@@ -65,6 +65,13 @@ import {
 } from "./attachment-names.ts";
 import { relabelSegment } from "./attachment-relabel.ts";
 import { visibleProjects } from "./cross-references.ts";
+import {
+  type Dimensions,
+  HEAD_BYTES,
+  mayBeImage,
+  measureImage,
+  measureStored,
+} from "./image-dimensions.ts";
 import { formerSlugsOf } from "./projects.ts";
 import { currentRefPrefix } from "./references.ts";
 import { aliasAddressesOf, aliasOf } from "./relocation.ts";
@@ -98,6 +105,9 @@ async function toAttachment(
     // Only the list endpoint pays for the address book; an upload's response
     // describes a file that has not been anywhere else yet.
     aliases: [],
+    ...(row.width !== null && row.height !== null
+      ? { dimensions: { width: row.width, height: row.height } }
+      : {}),
   };
 }
 
@@ -138,19 +148,26 @@ export async function uploadAttachment(
 
   if (draft) await markDraftAttachments(ctx, project);
   const storageKey = newStorageKey();
-  await ctx.storage.put(storageKey, new Uint8Array(await file.arrayBuffer()));
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  await ctx.storage.put(storageKey, bytes);
 
   const requested = sanitizeFilename(file.name);
+  const contentType = file.type || "application/octet-stream";
+  const dimensions = mayBeImage(contentType, requested)
+    ? measureImage(bytes.subarray(0, HEAD_BYTES))
+    : null;
   const row = await retryNaming(() =>
     db.transaction(async (tx) => {
       const attachment = await insertNamed(tx, requested, {
         projectId: project.id,
         issueId: issue?.id ?? null,
         uploaderId: actor.id,
-        contentType: file.type || "application/octet-stream",
+        contentType,
         size: file.size,
         storageKey,
         draft,
+        ...dimensions,
+        measured: true,
       });
       if (!draft && issue !== null) {
         await announceInTx(tx, attachment, issue.id, actor.id, agentContext);
@@ -378,6 +395,26 @@ function attachmentEvents(
 
 const COMPLETE_GRACE_MS = 60 * 60 * 1000;
 
+/**
+ * The size columns of a file that reached the store without passing through
+ * here. A failed read costs the file its size until `backfillDimensions` runs
+ * at the next start, never the upload.
+ */
+async function measureUploaded(
+  ctx: AppContext,
+  file: { filename: string; contentType: string; declaredSize: number },
+  key: string,
+): Promise<Partial<Dimensions> & { measured: boolean }> {
+  if (!mayBeImage(file.contentType, file.filename)) return { measured: true };
+  try {
+    const dimensions = await measureStored(ctx.storage, key, file.declaredSize);
+    return { ...dimensions, measured: true };
+  } catch (cause) {
+    console.error(`size of uploaded image ${key} was not read`, cause);
+    return { measured: false };
+  }
+}
+
 export async function requestDirectUpload(
   ctx: AppContext,
   actor: UserRow,
@@ -558,6 +595,8 @@ export async function completeDirectUpload(
     throw err;
   }
 
+  const measurement = await measureUploaded(ctx, pending, attachmentKey);
+
   if (pending.draft) await markDraftAttachments(ctx, project);
   let row: AttachmentRow | null = null;
   let failure: unknown = null;
@@ -585,6 +624,7 @@ export async function completeDirectUpload(
           size: pending.declaredSize,
           storageKey: attachmentKey,
           draft: pending.draft,
+          ...measurement,
         });
         if (!pending.draft && issue !== null) {
           await announceInTx(tx, attachment, issue.id, actor.id, agentContext);

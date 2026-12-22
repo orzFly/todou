@@ -14,6 +14,7 @@ import { DbRouter } from "./db/router.ts";
 import { projects } from "./db/system-schema.ts";
 import { describeTrustedProxies, trustedProxyWarnings } from "./http/proxy.ts";
 import { relabelAttachments } from "./services/attachment-relabel.ts";
+import { runDimensionBackfill } from "./services/dimension-backfill.ts";
 import {
   runStartupChores,
   startHousekeeping,
@@ -90,6 +91,7 @@ class ServeCommand extends ConfiguredCommand {
     // since T-511 that tick repairs the same mirror rows the boot-time
     // re-copy does. Starting the timer first would have the two racing.
     await runStartupChores(context);
+    const backfill = runDimensionBackfill(context);
     const stopHousekeeping = startHousekeeping(context);
 
     await new Promise<void>((resolve) => {
@@ -113,6 +115,8 @@ class ServeCommand extends ConfiguredCommand {
       process.once("SIGINT", beginShutdown);
       process.once("SIGTERM", beginShutdown);
     });
+    // It writes the batch it is on before it stops.
+    await backfill;
     await context.router.close();
     return 0;
   }
