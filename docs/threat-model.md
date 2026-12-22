@@ -177,6 +177,7 @@ These hold against anyone below instance admin, the anonymous visitor included:
   exhaust its memory. A `/api/batch` call counts as one request.
 - One tenant's ordinary use does not make another project's requests fail, and does not damage its
   data.
+- Creating projects does not exhaust the server's memory.
 - On an endpoint an anonymous visitor reaches, one connection holds a bounded amount of the
   server's resources.
 

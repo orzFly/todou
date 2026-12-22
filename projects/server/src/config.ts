@@ -147,7 +147,7 @@ const ConfigSchema = z.object({
         .object({
           placement: z.enum(["shared", "dedicated"]).default("shared"),
           url_template: z.string().optional(),
-          max_open: z.coerce.number().int().min(1).default(32),
+          max_open: z.coerce.number().int().min(1).default(8),
           // Placement-dependent default, resolved in loadConfig: dedicated
           // deployments get worker-hosted PGlite unless opted out.
           workers: flexibleBool.optional(),

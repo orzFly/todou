@@ -291,10 +291,11 @@ host; rerun it on yours):
   grows linearly with the number of busy projects.
 - Each worker adds a thread and V8 isolate on top of the WASM heap the
   PGlite instance needs in either mode — budget roughly one thread and
-  300 MB of memory per open handle (200 MB without workers), so about
-  10 GB at the default `max_open` of 32. Creating a project takes about
-  300 MB more for the few seconds it lasts, for at most eight at a time.
-  Lower `max_open` on a machine that cannot spare that.
+  200 MB of memory per open handle (160 MB without workers). Opening and
+  closing many at once takes more for a while: at the default `max_open`
+  of 8, creating 16 projects eight at a time, or one user batching over
+  all 16, took the whole server up to about 3.7 GB. Raise `max_open`
+  where more projects than that are busy and the memory is there.
   `max_open` bounds the idle cache, not the peak: a database
   is never closed while a statement, a transaction or a cross-project
   request is using it, so a burst of concurrent requests holds a few extra
