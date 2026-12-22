@@ -332,3 +332,23 @@ describe("a card mounted after its opening's reads (T-971)", () => {
     expect(server.unexpected).toEqual([]);
   });
 });
+
+describe("a card opened by its own address (T-1022)", () => {
+  it("asks for its files along with the reads it suspends on", async () => {
+    const server = serveCard(model());
+    const release = server.hold("members");
+    const client = cardQueryClient();
+    disposers.push(() => client.clear());
+    client.setQueryData(meQuery.queryKey, me);
+    const view = mount(client, `/projects/${SLUG}/issues/${NUMBER}`);
+
+    await waitFor(() => expect(server.requested("members")).toBe(1));
+    await waitFor(() => expect(server.requested("attachments")).toBe(1));
+    // Still nothing of the card on screen: the list did not wait for it.
+    expect(view.getByTestId("card-fallback")).toBeTruthy();
+
+    release();
+    await view.findByText("Decision 8?");
+    expect(server.requested("attachments")).toBe(1);
+  });
+});

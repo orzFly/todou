@@ -1,4 +1,4 @@
-import type { ContentSource } from "@orz/ui-content";
+import type { ContentSource, Dimensions } from "@orz/ui-content";
 import {
   type AttachmentItem,
   AttachmentViewerProvider,
@@ -70,6 +70,7 @@ export function attachmentItem(
     name: attachment.filename,
     mime: attachment.content_type,
     size: attachment.size,
+    dimensions: attachment.dimensions,
     ...attachmentAddresses(url, {
       name: attachment.filename,
       mime: attachment.content_type,
@@ -336,8 +337,6 @@ export function useAttachmentResolver(
   }, [slug, issueNumber, refused]);
 }
 
-type ImageSize = { width: number; height: number };
-
 /** One side of a swap as drawn: its file once known, or why it is not drawn. */
 type SwapDrawn =
   | { state: "drawn"; file: FileSource }
@@ -370,40 +369,77 @@ function useSwapSide(
   };
 }
 
+/** The address a side's `<img>` loads; `written` where nothing better is known. */
+function swapSrcOf(drawn: SwapDrawn, written: string): string {
+  return ("file" in drawn ? drawn.file.url : undefined) ?? written;
+}
+
+/** What one side's `<img>` said: its size, or null once it failed. */
+type SwapReport = { src: string; size: Dimensions | null };
+
+/**
+ * How large to draw a side: as its `<img>` reported, and until then as the
+ * server measured the file. A report is kept with its address, so a side
+ * moved on to another picture does not keep the last one's size.
+ */
+function swapSizeOf(
+  drawn: SwapDrawn,
+  src: string,
+  report: SwapReport | undefined,
+): Pick<CompareSide, "size" | "loading" | "failed"> {
+  if (drawn.state === "missing" || drawn.state === "deleted") {
+    return { size: null, failed: true };
+  }
+  const known = drawn.file.dimensions ?? null;
+  if (report?.src !== src) return { size: known, loading: known !== null };
+  return { size: report.size ?? known, failed: report.size === null };
+}
+
 function SwapImage({
   src,
   alt,
-  onSize,
+  held,
+  onReport,
   anchor,
 }: {
   src: string;
   alt: string;
-  onSize: (size: ImageSize | null) => void;
+  /** The size it is drawn at until it can say its own; null when unknown. */
+  held: Dimensions | null;
+  onReport: (report: SwapReport) => void;
   /** Where the comparison sits in the page's order of comparisons. */
   anchor?: RefObject<HTMLImageElement | null>;
 }) {
-  const report = useCallback(
+  const loaded = useCallback(
     (img: HTMLImageElement) =>
-      onSize({ width: img.naturalWidth, height: img.naturalHeight }),
-    [onSize],
+      onReport({
+        src,
+        size: { width: img.naturalWidth, height: img.naturalHeight },
+      }),
+    [src, onReport],
   );
-  // An image the browser already holds may have loaded before React
-  // attached `onLoad`.
+  // An image the browser already holds may have loaded, or failed, before
+  // React attached its listeners.
   const ref = useCallback(
     (img: HTMLImageElement | null) => {
       if (anchor !== undefined) anchor.current = img;
-      if (img?.complete && img.naturalWidth > 0) report(img);
+      if (!img?.complete) return;
+      if (img.naturalWidth > 0) loaded(img);
+      else img.decode().catch(() => onReport({ src, size: null }));
     },
-    [report, anchor],
+    [src, loaded, onReport, anchor],
   );
   return (
     <img
       ref={ref}
+      // Lazy only with a size to hold its place, and ahead of `src`: one
+      // that took its room on arrival would push away what is being read.
+      {...(held !== null && { ...held, loading: "lazy" })}
       src={src}
       alt={alt}
       draggable={false}
-      onLoad={(e) => report(e.currentTarget)}
-      onError={() => onSize(null)}
+      onLoad={(e) => loaded(e.currentTarget)}
+      onError={() => onReport({ src, size: null })}
     />
   );
 }
@@ -432,22 +468,31 @@ export function ImageSwapCompare({
 }) {
   const beforeSide = useSwapSide(slug, issueNumber, before);
   const afterSide = useSwapSide(slug, issueNumber, after);
-  // undefined until reported; null once it failed.
-  const [beforeSize, setBeforeSize] = useState<ImageSize | null>();
-  const [afterSize, setAfterSize] = useState<ImageSize | null>();
+  const [beforeReport, setBeforeReport] = useState<SwapReport>();
+  const [afterReport, setAfterReport] = useState<SwapReport>();
+  const beforeSrc = swapSrcOf(beforeSide, before.src);
+  const afterSrc = swapSrcOf(afterSide, after.src);
+  const beforeSize = swapSizeOf(beforeSide, beforeSrc, beforeReport);
+  const afterSize = swapSizeOf(afterSide, afterSrc, afterReport);
   const pair: ComparePair | null =
     beforeSide.state !== "drawn" ||
     afterSide.state !== "drawn" ||
-    beforeSize == null ||
-    afterSize == null
+    beforeSize.failed ||
+    afterSize.failed ||
+    beforeSize.size === null ||
+    afterSize.size === null
       ? null
       : {
           before: {
             label: labels.before,
-            size: beforeSize,
+            size: beforeSize.size,
             file: beforeSide.file,
           },
-          after: { label: labels.after, size: afterSize, file: afterSide.file },
+          after: {
+            label: labels.after,
+            size: afterSize.size,
+            file: afterSide.file,
+          },
         };
   // The new side's picture: drawn whenever the pair can open at all, and
   // inside the comparison, so no wrapper stands between it and the paragraph.
@@ -455,10 +500,11 @@ export function ImageSwapCompare({
   const open = useViewerCompare(pair, anchor);
   const side = (
     label: string,
-    image: { src: string; alt: string },
+    alt: string,
+    src: string,
     drawn: SwapDrawn,
-    size: ImageSize | null | undefined,
-    onSize: (size: ImageSize | null) => void,
+    sized: ReturnType<typeof swapSizeOf>,
+    onReport: (report: SwapReport) => void,
     imageAnchor?: RefObject<HTMLImageElement | null>,
   ): CompareSide => {
     if (drawn.state === "pending") {
@@ -473,22 +519,17 @@ export function ImageSwapCompare({
         drawn.state === "missing"
           ? MissingAttachmentMark
           : DeletedAttachmentMark;
-      return {
-        label,
-        size: null,
-        failed: true,
-        content: <Mark name={drawn.name} />,
-      };
+      return { label, ...sized, content: <Mark name={drawn.name} /> };
     }
     return {
       label,
-      size: size ?? null,
-      failed: size === null,
+      ...sized,
       content: (
         <SwapImage
-          src={drawn.file.url ?? image.src}
-          alt={image.alt}
-          onSize={onSize}
+          src={src}
+          alt={alt}
+          held={sized.loading || sized.failed ? sized.size : null}
+          onReport={onReport}
           anchor={imageAnchor}
         />
       ),
@@ -498,17 +539,19 @@ export function ImageSwapCompare({
     <MediaCompare
       before={side(
         labels.before,
-        before,
+        before.alt,
+        beforeSrc,
         beforeSide,
         beforeSize,
-        setBeforeSize,
+        setBeforeReport,
       )}
       after={side(
         labels.after,
-        after,
+        after.alt,
+        afterSrc,
         afterSide,
         afterSize,
-        setAfterSize,
+        setAfterReport,
         anchor,
       )}
       onOpen={open}

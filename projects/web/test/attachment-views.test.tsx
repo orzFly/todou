@@ -96,12 +96,20 @@ const file = (
   text,
 });
 
+const SIZED = {
+  ...file(9, "sized.png", "image/png", "png"),
+  dimensions: { width: 1280, height: 800 },
+};
+const UNSIZED = file(10, "unsized.png", "image/png", "png");
+
 const FILES = [
   file(3, "page.html", "text/html", PAGE_HTML),
   file(4, "old.html", "application/octet-stream", OLD_HTML),
   file(5, "mail.eml", "message/rfc822", MAIL),
   file(6, "data.json", "application/json", JSON_TEXT),
   file(8, "notes.md", "text/markdown", NOTES),
+  SIZED,
+  UNSIZED,
 ];
 
 const CARD = "/projects/a/issues/7";
@@ -245,6 +253,40 @@ function expectOpaquePageFrame(frame: HTMLIFrameElement, id: number) {
   expect(frame.hasAttribute("allow")).toBe(false);
   expect(frame.hasAttribute("allowfullscreen")).toBe(false);
 }
+
+describe("an image in a body (T-1022)", () => {
+  const image = (alt: string) =>
+    waitFor(() => {
+      const found = document.querySelector<HTMLImageElement>(
+        `.markdown-body img[alt="${alt}"]`,
+      );
+      expect(found).not.toBeNull();
+      return found as HTMLImageElement;
+    });
+  const held = (img: HTMLImageElement) =>
+    ["width", "height", "loading"].map((name) => img.getAttribute(name));
+
+  it("holds its place and waits to be scrolled near where its size is known", async () => {
+    mount({ markdown: embed("sized.png") });
+    const img = await image("sized.png");
+    expect(img.getAttribute("src")).toBe(
+      "/api/projects/a/attachments/9/view/sized.png",
+    );
+    expect(held(img)).toEqual(["1280", "800", "lazy"]);
+  });
+
+  // Loading late with no place held, it would push away what is being read.
+  it.each([
+    ["the card's own, not measured", embed("unsized.png"), "unsized.png"],
+    ["from elsewhere", "![far](https://example.com/far.png)", "far"],
+  ])(
+    "loads at once, holding nothing, when it is %s",
+    async (_, markdown, alt) => {
+      mount({ markdown });
+      expect(held(await image(alt))).toEqual([null, null, null]);
+    },
+  );
+});
 
 describe("an HTML file embedded in a body (T-843)", () => {
   it("is the page itself, framed as T-652 allows", async () => {

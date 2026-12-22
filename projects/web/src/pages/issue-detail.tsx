@@ -13,6 +13,7 @@ import { belowHeader } from "@orz/ui/hooks/viewport-chrome";
 import { useDirtySource } from "@orz/ui/lib/unsaved-guard";
 import {
   useMutation,
+  usePrefetchQuery,
   useQuery,
   useQueryClient,
   useSuspenseQuery,
@@ -166,8 +167,13 @@ export function IssueDetailPage() {
   const { slug, number: numberParam } = useParams({
     from: "/authed/projects/$slug/issues/$number",
   });
+  const issueNumber = Number(numberParam);
+  // Asked for along with the reads that suspend the page, not once it has
+  // drawn: until the list is in, each picture in a body is a line high, and
+  // all of them grow at once when it arrives (T-1022).
+  usePrefetchQuery(attachmentsQuery(slug, issueNumber));
   return (
-    <CardAttachmentViewer slug={slug} issueNumber={Number(numberParam)}>
+    <CardAttachmentViewer slug={slug} issueNumber={issueNumber}>
       <IssueDetail />
     </CardAttachmentViewer>
   );

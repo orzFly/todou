@@ -1,4 +1,4 @@
-import { waitFor } from "@testing-library/react";
+import { fireEvent, waitFor } from "@testing-library/react";
 import type { Attachment } from "@todou/shared";
 import { describe, expect, it } from "vitest";
 import { attachmentsQuery } from "../src/api/attachments.ts";
@@ -14,7 +14,11 @@ const uploader = {
   avatar_url: null,
   owner: null,
 };
-const file = (id: number, filename: string): Attachment => ({
+const file = (
+  id: number,
+  filename: string,
+  dimensions?: Attachment["dimensions"],
+): Attachment => ({
   id,
   filename,
   content_type: "image/png",
@@ -23,12 +27,15 @@ const file = (id: number, filename: string): Attachment => ({
   uploader,
   created_at: "2026-01-01T00:00:00.000Z",
   aliases: [],
+  ...(dimensions && { dimensions }),
 });
 const FILES = [
   file(1, "before.png"),
   file(2, "after.png"),
   file(3, "old.png"),
   file(4, "new.png"),
+  file(5, "was.png", { width: 1280, height: 800 }),
+  file(6, "is.png", { width: 1280, height: 900 }),
 ];
 
 function renderMarkdown(body: string, issueNumber?: number) {
@@ -145,3 +152,93 @@ describe("an author's image pair (T-767)", () => {
 });
 
 const VERSIONS = { before: "v2", after: "v5" };
+
+describe("a comparison before its pictures arrive (T-1022)", () => {
+  const [, , OLD, NEW, WAS, IS] = FILES;
+
+  /** The spec view's comparison of one image replaced by another. */
+  function renderSwap(before: Attachment, after: Attachment) {
+    const client = testQueryClient();
+    client.setQueryData(attachmentsQuery("p", 1).queryKey, FILES);
+    return renderWithProviders(
+      <AnnotatedMarkdown
+        slug="p"
+        issueNumber={1}
+        body={`![now](${after.url})\n`}
+        baselineBody={`![then](${before.url})\n`}
+        compareLabels={VERSIONS}
+        annotations={[]}
+        onStage={() => {}}
+        onEditDraft={() => {}}
+        onRemoveDraft={() => {}}
+        onResolve={() => {}}
+      />,
+      client,
+    );
+  }
+  // Not by role: with nothing laid out, orz's toolbar has not measured what
+  // fits and keeps its commands hidden.
+  const swipe = () =>
+    document.querySelector(
+      '[data-slot="media-compare"] button[aria-label="Swipe"]',
+    ) as HTMLButtonElement;
+  const pictures = async () => {
+    await waitFor(() => expect(swipe()).not.toBeNull());
+    return [
+      ...document.querySelectorAll<HTMLImageElement>(
+        '[data-slot="media-compare"] img',
+      ),
+    ];
+  };
+  const held = (img: HTMLImageElement | undefined) =>
+    ["width", "height", "loading"].map((name) => img?.getAttribute(name));
+
+  it.each([
+    [
+      "an author's pair",
+      () => renderMarkdown(`![a](${WAS.url}) → ![b](${IS.url})\n`, 1),
+    ],
+    ["a swapped image", () => renderSwap(WAS, IS)],
+  ])("lets the reader change how %s is compared at once", async (_, draw) => {
+    draw();
+    const [before, after] = await pictures();
+    expect(held(before)).toEqual(["1280", "800", "lazy"]);
+    expect(held(after)).toEqual(["1280", "900", "lazy"]);
+    expect(swipe().disabled).toBe(false);
+    fireEvent.click(swipe());
+    expect(swipe().getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("waits for pictures whose size it does not know", async () => {
+    renderSwap(OLD, NEW);
+    const [before, after] = await pictures();
+    expect(held(before)).toEqual([null, null, null]);
+    expect(held(after)).toEqual([null, null, null]);
+    expect(swipe().disabled).toBe(true);
+  });
+
+  it("draws a swapped picture at its own size once it is there", async () => {
+    renderSwap(WAS, IS);
+    const [before] = await pictures();
+    Object.defineProperties(before as HTMLImageElement, {
+      naturalWidth: { value: 640 },
+      naturalHeight: { value: 400 },
+    });
+    fireEvent.load(before as HTMLImageElement);
+    const [loaded, waiting] = await pictures();
+    expect(held(loaded)).toEqual([null, null, null]);
+    expect(held(waiting)).toEqual(["1280", "900", "lazy"]);
+    expect(
+      document.querySelector('[data-slot="media-compare"]')?.textContent,
+    ).toContain("640");
+  });
+
+  it("keeps a failed picture's place, and stays side by side", async () => {
+    renderSwap(WAS, IS);
+    const [before] = await pictures();
+    fireEvent.error(before as HTMLImageElement);
+    await waitFor(() => expect(swipe().disabled).toBe(true));
+    const [failed] = await pictures();
+    expect(held(failed).slice(0, 2)).toEqual(["1280", "800"]);
+  });
+});
