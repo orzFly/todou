@@ -158,7 +158,9 @@ export function createApp(ctx: AppContext) {
   api.use("*", jsonBodyLimit(ctx.config));
   // Order matters: /auth endpoints and the OpenAPI document are registered
   // before the auth guard so they work unauthenticated; everything after
-  // the guard requires a session cookie or a bearer PAT.
+  // the guard requires a session cookie or a bearer PAT. What may stand
+  // before it is a closed list: anonymous-surface.guard.test.ts fails on a
+  // route that is not in it.
   api.route("/auth", authRoutes(ctx));
   api.route("/auth", cliAuthPublicRoutes(ctx));
   // Public like /auth/mode: the login page, probes and diagnostics read the
