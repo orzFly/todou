@@ -153,6 +153,11 @@ const createWorker = async (stack, fixture, index) => {
       dir,
       chromium: stack.chromium,
       registerChild: stack.registerChild,
+      // Headless Chromium has no pointer that hovers, so without these the
+      // hover state is measured with every `hover:` utility switched off.
+      args: [
+        "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4",
+      ],
     });
   } catch (error) {
     rmSync(dir, { recursive: true, force: true });
@@ -283,7 +288,7 @@ try {
       const result = await worker.run(config);
       pageResults[index] = result;
       console.log(
-        `RESULT ${key} samples=${result.rows.length} color=${result.failures.filter((f) => f.classification === "color").length} contrast=${result.failures.filter((f) => f.classification === "contrast").length} fixture=${result.failures.filter((f) => f.classification === "fixture").length}`,
+        `RESULT ${key} samples=${result.rows.length} color=${result.failures.filter((f) => f.classification === "color").length} line=${result.failures.filter((f) => f.classification === "line").length} contrast=${result.failures.filter((f) => f.classification === "contrast").length} fixture=${result.failures.filter((f) => f.classification === "fixture").length}`,
       );
       if (options.probe)
         console.log(JSON.stringify(result.failures.slice(0, 30)));
@@ -317,12 +322,12 @@ try {
         const fresh = await run(config);
         const match = injected.failures.filter(
           (f) =>
-            f.classification === "color" &&
+            ["color", "line"].includes(f.classification) &&
             f.role === fault.role &&
             f.property === fault.property,
         );
         const invalid = injected.failures.filter(
-          (f) => !["color", "contrast"].includes(f.classification),
+          (f) => !["color", "line", "contrast"].includes(f.classification),
         );
         let lightControl = null;
         if (fault.lightControl) {

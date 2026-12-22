@@ -43,7 +43,7 @@ export const FIXTURE_MARKERS = Object.freeze({
   renamedTo: "rename-after.md",
 });
 
-function documents() {
+function documents(mention) {
   const m = FIXTURE_MARKERS;
   const context = (group) =>
     Array.from(
@@ -90,7 +90,7 @@ function documents() {
       "The preceding boundary remains byte for byte identical.",
       ...(!newer
         ? [
-            `${m.deleted} a [${m.deletedLink}](https://example.test/retired) and \`${m.deletedCode}\` descendants.`,
+            `${m.deleted} a [${m.deletedLink}](https://example.test/retired) and \`${m.deletedCode}\` descendants, once written by ${mention}.`,
           ]
         : []),
       "## Retained boundary after removal",
@@ -212,7 +212,11 @@ export async function seedDiffFixture(serverPort) {
     throw fixtureError(
       "agent credential did not establish a distinct submitter",
     );
-  const [before, after] = documents();
+  // As the server stores a mention, so that the readback below still compares
+  // the files byte for byte.
+  const [before, after] = documents(
+    `[@${submitter.login}](/users/${submitter.id})`,
+  );
   const currentBody = after.find((file) => file.path === "plan.md").body;
   const anchorAt = (text) => {
     const lines = currentBody.split("\n");
@@ -503,6 +507,13 @@ async function prepareRendered(page, comparing) {
                 "deleted link descendant",
                 ".spec-del-structure a",
                 m.deletedLink,
+              ],
+              // Drawn once the members are read, and the one link here with a
+              // hover underline of its own.
+              [
+                "deleted mention descendant",
+                ".spec-del-structure a[data-mention-link]",
+                "@",
               ],
               [
                 "deleted code descendant",

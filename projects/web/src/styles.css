@@ -307,12 +307,16 @@ diffs-container > [slot^="annotation-"] {
   }
   /* Removed semantic nodes retain their native paragraph/list/code layout.
      Decoration must reach each nested inline node: links and inline code
-     otherwise paint over a strike set only on their block ancestor. */
+     otherwise paint over a strike set only on their block ancestor.
+     `!important` because a link brings a line of its own from sheets this one
+     cannot outrank for good: orz's rule for a body's links, whose specificity
+     is orz's to change, and the `hover:underline` utility on a mention or a
+     comment reference (T-1034). */
   .markdown-body :is(.spec-del-structure, .spec-del-structure :where(*)) {
     color: color-mix(in oklab, var(--foreground) 55%, var(--diff-deletion));
-    text-decoration-line: line-through;
-    text-decoration-color: var(--diff-deletion);
-    text-decoration-thickness: 1px;
+    text-decoration-line: line-through !important;
+    text-decoration-color: var(--diff-deletion) !important;
+    text-decoration-thickness: 1px !important;
   }
   .markdown-body .spec-del-structure {
     border-left: 3px solid

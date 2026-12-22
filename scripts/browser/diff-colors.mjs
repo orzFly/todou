@@ -1,6 +1,10 @@
 import { evaluate } from "../lib/browser-cdp.mjs";
 import { browserColorTools, colorsEqual } from "./diff-colors-color.mjs";
 
+// The one measured property that is a keyword and not a colour: a link's own
+// line can stand where the strike should be while every colour is right.
+const LINE = "text-decoration-line";
+
 // Fixed design recipes over the palette's own diff tokens (diff-colors-theme).
 // Only roles whose colour todou's styles.css still produces are measured: the
 // prose decorations of the spec review and the statistics' bars.
@@ -32,6 +36,7 @@ export async function installRoles(page, config, base) {
         "background-color": mix(color, percentage),
       });
       const deletion = { ...bg(D, 10), color: mix("var(--foreground)", 55, D) };
+      const struck = { "text-decoration-line": "line-through" };
       const table = (selector) =>
         all(`.markdown-body table:not(.markdown-frontmatter) ${selector}`);
       if (surface === "rendered") {
@@ -39,6 +44,7 @@ export async function installRoles(page, config, base) {
         add("word-del", all("del.spec-del:not(.spec-del-block)"), {
           ...bg(D, 16),
           color: mix("var(--foreground)", 65, D),
+          ...struck,
         });
         add(
           "changed",
@@ -69,14 +75,17 @@ export async function installRoles(page, config, base) {
           ...deletion,
           "border-left-color": mix(D, 60),
           "text-decoration-color": D,
+          ...struck,
         });
         add("structure-link", all(".spec-del-structure a"), {
           color: deletion.color,
           "text-decoration-color": D,
+          ...struck,
         });
         add("structure-code", all(".spec-del-structure code"), {
           color: deletion.color,
           "text-decoration-color": D,
+          ...struck,
         });
         add("table-th", table("th.spec-del-cell"), {
           ...deletion,
@@ -96,12 +105,12 @@ export async function installRoles(page, config, base) {
         add(
           "frontmatter-key",
           all("table.markdown-frontmatter tr.spec-del-row td:first-child"),
-          { ...deletion, "text-decoration-color": deletion.color },
+          { ...deletion, "text-decoration-color": deletion.color, ...struck },
         );
         add(
           "frontmatter-td",
           all("table.markdown-frontmatter tr.spec-del-row td:last-child"),
-          { ...deletion, "text-decoration-color": deletion.color },
+          { ...deletion, "text-decoration-color": deletion.color, ...struck },
         );
         add("fence-plain", all(".spec-fence-diff:not(.spec-annotated)"), {
           "background-color": "transparent",
@@ -165,7 +174,7 @@ export async function measureRoles(page, config, state = "normal") {
     window.__diffRoles.map((r) => ({ id: r.id, count: r.elements.length })),
   );
   const rows = [];
-  const scan = async (id, onlyIndex) => {
+  const scan = async (id, onlyIndex, line) => {
     const role = window.__diffRoles.find((r) => r.id === id);
     const indices =
       onlyIndex === null ? role.elements.map((_, i) => i) : [onlyIndex];
@@ -226,13 +235,33 @@ export async function measureRoles(page, config, state = "normal") {
         });
         continue;
       }
-      const props = [];
-      for (const [property, recipe] of Object.entries(role.properties))
-        props.push({
-          property,
-          actual: window.__diffColors.normalize(css.getPropertyValue(property)),
-          expected: window.__diffColors.resolve(e, recipe),
+      if (onlyIndex !== null && !e.matches(":hover")) {
+        const over = document.querySelectorAll(":hover");
+        results.push({
+          index,
+          classification: "fixture",
+          reason: "the pointer is not over the node it is measured under",
+          node: {
+            tag: e.tagName,
+            text: e.textContent.trim().slice(0, 100),
+            over: over[over.length - 1]?.outerHTML.slice(0, 200) ?? null,
+          },
         });
+        continue;
+      }
+      const props = [];
+      for (const [property, recipe] of Object.entries(role.properties)) {
+        const value = css.getPropertyValue(property);
+        props.push(
+          property === line
+            ? { property, actual: value, expected: recipe }
+            : {
+                property,
+                actual: window.__diffColors.normalize(value),
+                expected: window.__diffColors.resolve(e, recipe),
+              },
+        );
+      }
       results.push({
         index,
         props,
@@ -273,7 +302,7 @@ export async function measureRoles(page, config, state = "normal") {
     // Normal samples share one browser call per role; every node still gets
     // scrolled, checked, and measured. Hover retains actual pointer interaction.
     if (state === "normal") {
-      for (const measured of await evaluate(page, scan, role.id, null))
+      for (const measured of await evaluate(page, scan, role.id, null, LINE))
         rows.push({ ...config, state, role: role.id, ...measured });
       continue;
     }
@@ -283,6 +312,13 @@ export async function measureRoles(page, config, state = "normal") {
         async (id, index) => {
           const role = window.__diffRoles.find((r) => r.id === id);
           const e = role.elements[index];
+          // The narrow issue page keeps its sidebar in a sheet, and what
+          // stands behind an open one takes no pointer: it has no hover state.
+          if (
+            document.querySelector('[data-slot="sheet-overlay"]') &&
+            !e.closest('[data-slot="sheet-content"]')
+          )
+            return null;
           e.scrollIntoView({
             block: "center",
             inline: "center",
@@ -299,7 +335,11 @@ export async function measureRoles(page, config, state = "normal") {
               )
               .map((a) => a.finished.catch(() => {})),
           );
-          const b = e.getBoundingClientRect();
+          // Its widest piece: the middle of the box around a link that breaks
+          // across two lines can be over neither.
+          const b = [...e.getClientRects()].reduce((widest, piece) =>
+            piece.width > widest.width ? piece : widest,
+          );
           return {
             x: Math.max(0, Math.min(innerWidth - 1, b.x + b.width / 2)),
             y: Math.max(0, Math.min(innerHeight - 1, b.y + b.height / 2)),
@@ -308,12 +348,13 @@ export async function measureRoles(page, config, state = "normal") {
         role.id,
         index,
       );
+      if (!position) continue;
       await page.send("Input.dispatchMouseEvent", {
         type: "mouseMoved",
         x: position.x,
         y: position.y,
       });
-      for (const measured of await evaluate(page, scan, role.id, index))
+      for (const measured of await evaluate(page, scan, role.id, index, LINE))
         rows.push({ ...config, state, role: role.id, ...measured });
     }
   }
@@ -329,7 +370,17 @@ export function assess(rows) {
     }
     for (const p of row.props) {
       const expected = p.expected;
-      if (
+      if (p.property === LINE) {
+        if (p.actual !== expected)
+          failures.push({
+            ...row,
+            props: undefined,
+            property: p.property,
+            expected,
+            actual: p.actual,
+            classification: "line",
+          });
+      } else if (
         !Array.isArray(expected) ||
         expected.length !== 4 ||
         !expected.every((n) => Number.isFinite(n) && n >= 0 && n <= 1)

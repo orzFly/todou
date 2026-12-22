@@ -14,8 +14,8 @@ const oldRed = oldPalette.red500;
 const catalogue = [];
 
 // Each entry names one required production role/property. The runner must use
-// independent clean, injected and fresh contexts, and only count a matching
-// color failure. An injector error is never a successful fault proof.
+// independent clean, injected and fresh contexts, and only count a failure
+// of that property. An injector error is never a successful fault proof.
 function fault(id, role, property, value, options = {}) {
   catalogue.push(
     Object.freeze({
@@ -80,6 +80,15 @@ fault(
   "text-decoration-color",
   oldRed,
   { planRow: 98 },
+);
+
+// What a stylesheet's own rule for links does to one inside the removal: the
+// strike is gone, and its colour alone stays right.
+fault(
+  "structural-removal-link-underlined",
+  "structure-link",
+  "text-decoration-line",
+  "underline",
 );
 
 // Every shared DiffstatBar mounting surface. The spec page's file rail drew
@@ -241,41 +250,45 @@ export async function injectFault(page, fault) {
             fail(`target ${index} is not visible`);
         }
       };
+      // The line is a keyword: it is compared as written, never as a colour.
+      const line = spec.property === "text-decoration-line";
+      const resolve = (element, value) =>
+        line ? value : tools.resolve(element, value);
       const equal = (a, b) =>
-        a.length === 4 &&
-        b.length === 4 &&
-        a[3] === b[3] &&
-        a
-          .slice(0, 3)
-          .every(
-            (channel, index) =>
-              Math.abs(channel - b[index]) <= 1 / 255 + Number.EPSILON,
-          );
+        typeof a === "string" || typeof b === "string"
+          ? a === b
+          : a.length === 4 &&
+            b.length === 4 &&
+            a[3] === b[3] &&
+            a
+              .slice(0, 3)
+              .every(
+                (channel, index) =>
+                  Math.abs(channel - b[index]) <= 1 / 255 + Number.EPSILON,
+              );
       const sample = (element) => {
         const css = getComputedStyle(element)
           .getPropertyValue(spec.property)
           .trim();
-        return { css, rgba: tools.normalize(css) };
+        return { css, value: line ? css : tools.normalize(css) };
       };
       checkTargets();
       const before = elements.map(sample);
       // Capture independent recipe expectations BEFORE overriding tokens.
       const recipe = role.properties[spec.property];
-      const expected = elements.map((element) =>
-        tools.resolve(element, recipe),
-      );
-      if (before.some((sample, index) => !equal(sample.rgba, expected[index])))
+      const expected = elements.map((element) => resolve(element, recipe));
+      if (before.some((sample, index) => !equal(sample.value, expected[index])))
         fail("clean target already differs from its independent recipe");
       const expectedToDiffer = spec.expectedToDiffer !== false;
       const intended =
         spec.value === undefined
           ? null
-          : elements.map((element) => tools.resolve(element, spec.value));
+          : elements.map((element) => resolve(element, spec.value));
       if (
         expectedToDiffer &&
-        intended?.some((color, index) => equal(color, expected[index]))
+        intended?.some((value, index) => equal(value, expected[index]))
       )
-        fail("injected color equals expected; choose a distinguishing theme");
+        fail("injected value equals expected; choose a distinguishing theme");
 
       if (spec.tokenOverride) {
         if (!Object.keys(spec.tokenOverride).length)
@@ -316,14 +329,14 @@ export async function injectFault(page, fault) {
       checkTargets();
       const after = elements.map(sample);
       for (let index = 0; index < count; index++) {
-        const changed = !equal(before[index].rgba, after[index].rgba);
-        const differs = !equal(expected[index], after[index].rgba);
+        const changed = !equal(before[index].value, after[index].value);
+        const differs = !equal(expected[index], after[index].value);
         if (expectedToDiffer && (!changed || !differs))
-          fail(`target ${index} has no effective distinguishing color fault`);
+          fail(`target ${index} has no effective distinguishing fault`);
         if (!expectedToDiffer && (changed || differs))
           fail(`light control unexpectedly changed target ${index}`);
-        if (intended && !equal(after[index].rgba, intended[index]))
-          fail(`target ${index} does not compute to the injected color`);
+        if (intended && !equal(after[index].value, intended[index]))
+          fail(`target ${index} does not compute to the injected value`);
         for (const [property, value] of Object.entries(
           spec.additionalProperties ?? {},
         )) {
