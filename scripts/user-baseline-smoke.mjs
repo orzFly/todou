@@ -44,6 +44,19 @@ import {
 const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const FIXTURE_URL = "/test/browser/user-baseline.html";
 const EPSILON = 0.125;
+/**
+ * Room above the author's name on every page of a rule mutation: the healthy
+ * control, the fault and the fresh restore. A row aligned by baseline absorbs
+ * it; a centred one puts the author's baseline half of it below the others'.
+ *
+ * Without it a mutation moves its row only as far as the two texts' fonts put
+ * their baselines at different distances from the middle of their boxes, and
+ * that is the UI face's to say: in Atkinson Hyperlegible Next both the 14px
+ * name and the 12px time sit 4px below, so fourteen of these mutations
+ * moved nothing (T-1035). Half of 4px is more than the 1px faces have
+ * differed by here, so a face cannot cancel it out either.
+ */
+const AUTHOR_HEADROOM = 4;
 const VIEWPORTS = [
   { name: "390-mobile", width: 390, height: 844 },
   { name: "639-mobile-boundary", width: 639, height: 844 },
@@ -772,11 +785,19 @@ async function measure(page, fault = null, cases = CASES) {
         // author's ancestors to the first flex box containing every role.
         const selected = faultSpec?.id === id;
         const kind = selected && !faultSpec.control ? faultSpec.kind : null;
-        if (selected && faultSpec.pressure) {
-          // Identical on the healthy control, fault and fresh restore. Equal
-          // font metrics otherwise make centre and baseline coincide.
-          roleOf("peer").style.fontSize = "11px";
-          roleOf("peer").style.lineHeight = "16px";
+        if (selected && faultSpec.headroom) {
+          const author = roleOf("author");
+          const before = author.getBoundingClientRect().height;
+          author.style.paddingTop = `${faultSpec.headroom}px`;
+          const grown = author.getBoundingClientRect().height - before;
+          if (Math.abs(grown - faultSpec.headroom) > epsilon) {
+            rows.push({
+              id,
+              status: "invalid",
+              reason: `headroom above the author grew its box by ${grown}px, not ${faultSpec.headroom}px`,
+            });
+            continue;
+          }
         }
         let mutationRoot = root;
         let property = "alignItems";
@@ -901,9 +922,7 @@ async function measure(page, fault = null, cases = CASES) {
                 alignSelf: afterStyle.alignSelf,
                 verticalAlign: afterStyle.verticalAlign,
               },
-              pressure: faultSpec.pressure
-                ? { role: "peer", fontSize: "11px", lineHeight: "16px" }
-                : null,
+              headroom: faultSpec.headroom ?? null,
             }
           : null;
 
@@ -2533,8 +2552,7 @@ try {
       const fault = {
         id: spec.id,
         kind: spec.kind,
-        pressure:
-          spec.kind === "row" && ["event-row", "list-group"].includes(spec.id),
+        headroom: AUTHOR_HEADROOM,
       };
       const control = await execute({ ...fault, control: true });
       const controlTarget = control.rows.find((row) => row.id === spec.id);
