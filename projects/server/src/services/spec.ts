@@ -17,7 +17,7 @@ import type {
   SpecWithdrawResult,
 } from "@todou/shared";
 import { SpecWithdrawnPayload } from "@todou/shared";
-import { remapLineRange } from "@todou/shared/spec-remap";
+import { type RemappedRange, rangeAmong } from "@todou/shared/spec-remap";
 import {
   and,
   asc,
@@ -48,6 +48,7 @@ import { projectForRead, requireCapability, routeInfoOf } from "./access.ts";
 import { loadReferenceInputs } from "./cross-references.ts";
 import { encodeTimelineCursor } from "./cursor.ts";
 import { resolveContent } from "./resolve-pass.ts";
+import { regionsInTurns } from "./spec-regions.ts";
 import { microIso } from "./timeline.ts";
 import {
   assertIssueReadable,
@@ -1115,6 +1116,54 @@ export async function resolveSpecComments(
   return { resolved };
 }
 
+/**
+ * Where the lines commented on in older versions stand in the current one,
+ * by comment id. A file is compared once for each older version of it, and
+ * only that version's files are held meanwhile.
+ */
+async function placeOlderAnchors(
+  db: Db,
+  issueId: number,
+  currentNumber: number,
+  currentFiles: ReadonlyMap<string, string>,
+  rows: readonly (typeof comments.$inferSelect)[],
+): Promise<Map<number, RemappedRange>> {
+  type Anchored = { id: number; start: number; end: number };
+  const byVersion = new Map<number, Map<string, Anchored[]>>();
+  for (const { id, component } of rows) {
+    if (component?.type !== "spec_comment") continue;
+    const {
+      version,
+      path,
+      line_start: start,
+      line_end: end,
+    } = component.anchor;
+    if (version === currentNumber || start === null || end === null) continue;
+    if (!currentFiles.has(path)) continue;
+    const byPath = byVersion.get(version) ?? new Map<string, Anchored[]>();
+    byVersion.set(version, byPath);
+    const anchored = byPath.get(path) ?? [];
+    byPath.set(path, anchored);
+    anchored.push({ id, start, end });
+  }
+
+  const placed = new Map<number, RemappedRange>();
+  for (const [version, byPath] of byVersion) {
+    const versionRow = await versionByNumber(db, issueId, version);
+    if (versionRow === undefined) continue;
+    for (const file of await filesOfVersion(db, versionRow.id)) {
+      const anchored = byPath.get(file.path);
+      const currentBody = currentFiles.get(file.path);
+      if (anchored === undefined || currentBody === undefined) continue;
+      const regions = await regionsInTurns(file.body, currentBody);
+      for (const { id, start, end } of anchored) {
+        placed.set(id, rangeAmong(regions, start, end));
+      }
+    }
+  }
+  return placed;
+}
+
 export async function listSpecComments(
   ctx: AppContext,
   actor: UserRow,
@@ -1153,7 +1202,13 @@ export async function listSpecComments(
     ctx.router.system(),
     refIds.map((userId) => ({ projectId: project.id, userId })),
   );
-  const oldBodies = new Map<string, string>(); // `${version}:${path}` → body
+  const placed = await placeOlderAnchors(
+    db,
+    issue.id,
+    current.number,
+    currentFiles,
+    rows,
+  );
 
   const items: SpecCommentItem[] = [];
   for (const row of rows) {
@@ -1182,30 +1237,10 @@ export async function listSpecComments(
         outdated = false;
         mapped = { start: anchor.line_start, end: anchor.line_end };
       } else {
-        const key = `${anchor.version}:${anchor.path}`;
-        let oldBody = oldBodies.get(key);
-        if (oldBody === undefined) {
-          const versionRow = await versionByNumber(
-            db,
-            issue.id,
-            anchor.version,
-          );
-          oldBody = versionRow
-            ? (await filesOfVersion(db, versionRow.id)).find(
-                (f) => f.path === anchor.path,
-              )?.body
-            : undefined;
-          if (oldBody !== undefined) oldBodies.set(key, oldBody);
-        }
-        if (oldBody !== undefined) {
-          const result = remapLineRange(
-            oldBody,
-            currentBody,
-            anchor.line_start,
-            anchor.line_end,
-          );
-          outdated = result.outdated;
-          mapped = { start: result.start, end: result.end };
+        const range = placed.get(row.id);
+        if (range !== undefined) {
+          outdated = range.outdated;
+          mapped = { start: range.start, end: range.end };
         }
       }
     }

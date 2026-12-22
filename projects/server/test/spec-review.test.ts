@@ -615,6 +615,106 @@ describe("spec review loop T-23", () => {
     expect(moved.current_line_start).toBe(7);
   });
 
+  // Comparing two versions takes time that grows with the square of what
+  // changed. It once ran for every comment, all in one go (T-617).
+  describe("a document rewritten under its comments", () => {
+    const rewritten = (letter: string) =>
+      Array.from({ length: 1500 }, (_, i) => `${letter}${i}\n`).join("");
+
+    async function rewrittenSpec(comments: number): Promise<number> {
+      const number = await createIssueWithSpec();
+      const push = async (body: string) => {
+        const res = await t.app.request(
+          `/api/projects/${slug}/issues/${number}/spec/push`,
+          {
+            method: "POST",
+            headers: asAgent(),
+            body: JSON.stringify({ files: [{ path: "design.md", body }] }),
+          },
+        );
+        expect(res.status).toBe(200);
+      };
+      await push(`${rewritten("a")}kept\n`);
+      const res = await review(number, {
+        version: 2,
+        verdict: "request_changes",
+        comments: Array.from({ length: comments }, (_, i) => ({
+          anchor: {
+            path: "design.md",
+            version: 2,
+            line_start: 1501 - i,
+            line_end: 1501 - i,
+          },
+          body: `line ${1501 - i}`,
+        })),
+      });
+      expect(res.status).toBe(201);
+      await push(`new\n${rewritten("b")}kept\n`);
+      return number;
+    }
+
+    /** The longest the event loop went without a turn while `work` ran. */
+    async function longestStall(work: () => Promise<void>): Promise<number> {
+      let longest = 0;
+      let last = performance.now();
+      const tick = () => {
+        const now = performance.now();
+        longest = Math.max(longest, now - last);
+        last = now;
+      };
+      const timer = setInterval(tick, 5);
+      try {
+        await work();
+      } finally {
+        clearInterval(timer);
+      }
+      tick();
+      return longest;
+    }
+
+    it("is compared once for all of them", async () => {
+      const number = await rewrittenSpec(20);
+      const stall = await longestStall(async () => {
+        const { items } = await json(
+          await t.app.request(
+            `/api/projects/${slug}/issues/${number}/spec/comments`,
+            { headers: headers() },
+          ),
+        );
+        expect(items).toHaveLength(20);
+        expect(
+          items
+            .filter((item: { outdated: boolean }) => !item.outdated)
+            .map((item: { body: string; current_line_start: number }) => [
+              item.body,
+              item.current_line_start,
+            ]),
+        ).toEqual([["line 1501", 1502]]);
+      });
+      expect(stall).toBeLessThan(1000);
+    });
+
+    it("leaves the server answering while a batch asks for it many times", async () => {
+      const number = await rewrittenSpec(1);
+      const stall = await longestStall(async () => {
+        const res = await t.app.request("/api/batch", {
+          method: "POST",
+          headers: headers(),
+          body: JSON.stringify({
+            requests: Array.from({ length: 20 }, (_, i) => ({
+              url: `/projects/${slug}/issues/${number}/spec/comments?n=${i}`,
+            })),
+          }),
+        });
+        const { responses } = await json(res);
+        for (const { body } of responses) {
+          expect(body.items[0].current_line_start).toBe(1502);
+        }
+      });
+      expect(stall).toBeLessThan(1000);
+    });
+  });
+
   it("deleting an unresolved spec comment returns its count", async () => {
     const number = await createIssueWithSpec();
     const submitted = await json(
