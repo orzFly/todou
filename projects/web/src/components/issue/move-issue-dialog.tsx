@@ -127,7 +127,11 @@ export function MoveIssueDialog({
     );
   };
 
-  const icon = (project: Project, prefix: string | null) => (
+  const icon = (
+    project: Project,
+    prefix: string | null,
+    className = "size-5",
+  ) => (
     <ProjectIcon
       aria-hidden="true"
       project={{
@@ -136,7 +140,7 @@ export function MoveIssueDialog({
         prefix,
         icon_url: project.icon_url,
       }}
-      className="size-5"
+      className={className}
     />
   );
 
@@ -192,7 +196,7 @@ export function MoveIssueDialog({
                   id={`${fieldId}-value`}
                   className="flex min-w-0 items-center gap-1.5"
                 >
-                  {icon(target, targetPrefix)}
+                  {icon(target, targetPrefix, "size-4.5")}
                   <span className="truncate">{target.name}</span>
                 </span>
               )}

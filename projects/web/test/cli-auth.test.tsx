@@ -22,6 +22,7 @@ import {
   parseCliAuthSearch,
 } from "../src/pages/cli-auth.tsx";
 import { safeRedirect } from "../src/pages/login.tsx";
+import { partOf } from "./orz-part.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
 function renderWithQuery(ui: ReactElement) {
@@ -695,9 +696,7 @@ describe("CliAuthPage read failures", () => {
       });
       const notice = await view.findByText(/Couldn't refresh your agents/);
       expect(notice.title).toBe("agents offline");
-      expect(notice.closest('[role="status"]')?.className).toContain(
-        "text-warning",
-      );
+      partOf(notice.closest('[role="status"]'), "refresh-failure");
       expect(view.getByText(content)).toBeTruthy();
       expect(
         view.getByRole("radio", { name: "Agent 7 @bot-one" }),
@@ -801,9 +800,7 @@ describe("CliAuthPage read failures", () => {
     });
     const notice = await view.findByText(/Couldn't refresh this request/);
     expect(notice.title).toBe("request offline");
-    expect(notice.closest('[role="status"]')?.className).toContain(
-      "text-warning",
-    );
+    partOf(notice.closest('[role="status"]'), "refresh-failure");
     expect(view.getByText("AB3D-EFGH")).toBeTruthy();
     expect(view.getByText("cli @ bot-one")).toBeTruthy();
     expect(

@@ -21,6 +21,7 @@ import {
   RICH_CHIP_STRUCTURE,
 } from "../src/components/shared/rich-chip.ts";
 import { EventRow } from "../src/components/timeline/event-row.tsx";
+import { partOf } from "./orz-part.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 // A module-graph edge to the sheets the second half of this file reads, so
 // `vitest related src/components/shared/rich-chip.css` names this file.
@@ -256,7 +257,8 @@ describe("an ordinary reference copies its canonical ref (T-427)", () => {
     // orz's wrapping chip (T-800) draws the glyph as the link's own first
     // child, outside the label that holds the slot.
     expect(link.hasAttribute("data-ref-chip")).toBe(true);
-    expect(link.getAttribute("class")).toContain("box-decoration-clone");
+    partOf(link, "link-chip");
+    expect(link.hasAttribute("data-wrap")).toBe(true);
     expect(link.firstElementChild?.tagName.toLowerCase()).toBe("svg");
     // A flex box lays each child on its own line fragment, and the clipboard
     // serialises those fragments as newlines even where the DOM spells none.
@@ -407,7 +409,8 @@ describe("an issue chip says which parts are selectable (T-800)", () => {
 
   it("lays the chip out inline, its title text that breaks with the prose", async () => {
     const link = await chip("after");
-    expect(classes(link)).toContain("inline");
+    partOf(link, "link-chip");
+    expect(link.hasAttribute("data-wrap")).toBe(true);
     // A box cannot break, and a title that could not break moved whole onto
     // the next line and was cut there (T-541).
     const title = link.querySelector("[data-ref-title]");

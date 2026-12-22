@@ -186,7 +186,7 @@ function KeyedRevisionHistory({
                         <ListItem asChild>
                           <button
                             type="button"
-                            className="flex min-h-row w-full items-baseline gap-2 px-1.5 py-1 text-left"
+                            className="flex min-h-row w-full items-baseline gap-2 px-1.5 py-1 text-left touch:min-h-touch"
                             onClick={() => setSelected(revision)}
                           >
                             <UserChip

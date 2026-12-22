@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -6,7 +8,13 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@orz/ui/components/dropdown-menu";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import type { IssueCounts, Label, Status } from "@todou/shared";
 import { describe, expect, it, vi } from "vitest";
 import { mutesQuery } from "../src/api/mutes.ts";
@@ -15,18 +23,24 @@ import { FilterBar } from "../src/components/issue/filter-bar.tsx";
 import { LabelPicker } from "../src/components/issue/label-picker.tsx";
 import { MuteMenu } from "../src/components/issue/mute-menu.tsx";
 import { StatusMenu } from "../src/components/issue/status-menu.tsx";
+import { partOf } from "./orz-part.ts";
 import {
   renderWithClient,
   renderWithProviders,
   testQueryClient,
 } from "./render.tsx";
 
+// Resolved, not transcribed: these are orz's to change.
+const installed = createRequire(import.meta.url);
+const orzCss = (name: string) =>
+  readFileSync(installed.resolve(`@orz/ui/css/${name}.css`), "utf8");
+
 /**
  * A picker drawn as a `DropdownMenu` opens as wide as one drawn as a
  * `FilterMenu` beside it (T-750). orz sizes a menu of radio or check items
  * that way by itself (UI-350), so each picker has to be such a menu and lay
  * no width of its own over orz's. happy-dom lays nothing out, so this reads
- * the menu's items and width classes, not its width.
+ * the menu's items and the width classes laid on it, not its width.
  */
 
 const status = (id: number, name: string): Status => ({
@@ -44,15 +58,14 @@ const counts: IssueCounts = { open: 2, closed: 0, by_status: {} };
 
 const PICKS = "[role=menuitemradio],[role=menuitemcheckbox]";
 
-// orz's own width variables count: a class of the app's replaces them.
+/** The width classes laid on orz's menu, whose own width is in its stylesheet. */
 const widthClasses = (el: Element) =>
   (el.getAttribute("class") ?? "")
     .split(/\s+/)
-    .filter((c) => /^(min-|max-)?w-/.test(c) || c.includes("--dropdown-menu-"));
+    .filter((c) => /(^|:)(min-|max-)?w-/.test(c) || c.includes("--dropdown-"));
 
-/** The width classes orz gives a menu of radio items with no class of ours. */
-function orzPicker(className?: string, item = "radio"): string[] {
-  const { unmount } = render(
+function orzMenu(className: string | undefined, item: "radio" | "action") {
+  render(
     <DropdownMenu defaultOpen>
       <DropdownMenuTrigger>Pick</DropdownMenuTrigger>
       <DropdownMenuContent className={className}>
@@ -66,10 +79,7 @@ function orzPicker(className?: string, item = "radio"): string[] {
       </DropdownMenuContent>
     </DropdownMenu>,
   );
-  const menu = screen.getByRole("menu");
-  const found = menu.matches(`:has(${PICKS})`) ? widthClasses(menu) : [];
-  unmount();
-  return found;
+  return screen.getByRole("menu");
 }
 
 async function openMenu(name: string): Promise<HTMLElement> {
@@ -80,22 +90,30 @@ async function openMenu(name: string): Promise<HTMLElement> {
   return screen.findByRole("menu");
 }
 
-function expectPicker(menu: HTMLElement, orz: readonly string[]) {
+function expectPicker(menu: HTMLElement) {
+  partOf(menu, "dropdown-menu-content");
   expect(menu.matches(`:has(${PICKS})`)).toBe(true);
-  expect(widthClasses(menu)).toEqual(orz);
+  expect(widthClasses(menu)).toEqual([]);
 }
 
 describe("a picker menu's width (T-750)", () => {
   it("is FilterMenu's floor in orz", async () => {
-    const floor = (classes: readonly string[], pattern: RegExp) => {
-      const found = classes.flatMap((c) => pattern.exec(c)?.[1] ?? []);
-      expect(found, classes.join(" ")).toHaveLength(1);
+    const floor = (css: string, pattern: RegExp) => {
+      const found = [...css.matchAll(pattern)].map((m) => m[1]);
+      expect(found, String(pattern)).toHaveLength(1);
       return found[0];
     };
     const dropdown = floor(
-      orzPicker(),
-      /--dropdown-menu-min-width:max\(.*--spacing\((\d+)\)\)\]$/,
+      orzCss("dropdown-menu.base"),
+      /--dropdown-menu-min-width:\s*max\(var\(--radix-dropdown-menu-trigger-width, 0px\),\s*([\d.]+rem)\)/g,
     );
+    expect(
+      floor(
+        orzCss("filter-menu"),
+        /\.orz-filter-menu-content\)\s*\{\s*width:\s*max\(var\(--radix-popover-trigger-width, 0px\),\s*([\d.]+rem)\)/g,
+      ),
+    ).toBe(dropdown);
+
     renderWithClient(
       <LabelPicker
         allLabels={LABELS}
@@ -110,20 +128,21 @@ describe("a picker menu's width (T-750)", () => {
       expect(el).not.toBeNull();
       return el as Element;
     });
-    expect(floor(widthClasses(content), /^w-.*--spacing\((\d+)\)/)).toBe(
-      dropdown,
-    );
+    partOf(content, "filter-menu-content");
+    expect(widthClasses(content)).toEqual([]);
   });
 
-  it("is told apart from an action menu and from a width of ours", () => {
-    const orz = orzPicker();
-    expect(orz.length).toBeGreaterThan(0);
-    expect(orzPicker(undefined, "action")).toEqual([]);
-    expect(orzPicker("w-auto min-w-64")).not.toEqual(orz);
+  it("is told apart from an action menu", () => {
+    expectPicker(orzMenu(undefined, "radio"));
+    cleanup();
+    expect(() => expectPicker(orzMenu(undefined, "action"))).toThrow();
+  });
+
+  it("is told apart from a width of ours", () => {
+    expect(() => expectPicker(orzMenu("w-auto min-w-64", "radio"))).toThrow();
   });
 
   it("is the Status menu's", async () => {
-    const orz = orzPicker();
     renderWithClient(
       <StatusMenu
         status={STATUSES[0] as Status}
@@ -131,21 +150,19 @@ describe("a picker menu's width (T-750)", () => {
         onStatus={vi.fn()}
       />,
     );
-    expectPicker(await openMenu("Todo"), orz);
+    expectPicker(await openMenu("Todo"));
   });
 
   it("is the Notifications menu's", async () => {
-    const orz = orzPicker();
     const client = testQueryClient();
     client.setQueryData(mutesQuery.queryKey, { issues: [], projects: [] });
     renderWithProviders(<MuteMenu slug="p" issueNumber={7} />, client);
     await screen.findByRole("button");
-    expectPicker(await openMenu("Notifications: Notifying"), orz);
+    expectPicker(await openMenu("Notifications: Notifying"));
   });
 
   // Labels is a FilterMenu there (T-744), so it needs no check here.
   it("is the list bar's Status and Sort menus'", async () => {
-    const orz = orzPicker();
     renderWithClient(
       <FilterBar
         slug="alpha"
@@ -162,19 +179,18 @@ describe("a picker menu's width (T-750)", () => {
     );
     for (const name of ["Status", "Sort Recently updated"]) {
       const menu = await openMenu(name);
-      expectPicker(menu, orz);
+      expectPicker(menu);
       fireEvent.keyDown(menu, { key: "Escape" });
       await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
     }
   });
 
   it("is Set status's, with no status marked", async () => {
-    const orz = orzPicker();
     renderWithClient(
       <BulkStatusMenu slug="alpha" statuses={STATUSES} issueNumbers={[1]} />,
     );
     const menu = await openMenu("Set status");
-    expectPicker(menu, orz);
+    expectPicker(menu);
     const marked = screen
       .getAllByRole("menuitemradio")
       .filter((item) => item.getAttribute("aria-checked") === "true");

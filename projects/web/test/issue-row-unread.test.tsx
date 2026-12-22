@@ -3,6 +3,7 @@ import type { IssueListItem, Status } from "@todou/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../src/api/queries.ts";
 import { IssueRow } from "../src/components/issue/issue-row.tsx";
+import { partOf } from "./orz-part.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
 afterEach(() => vi.restoreAllMocks());
@@ -104,7 +105,7 @@ describe("IssueRow unread marker (T-46, T-77)", () => {
     const badge = view.getByTitle(
       "4 new comments since you last viewed — this card is muted",
     );
-    expect(badge.getAttribute("data-variant")).toBe("secondary");
+    expect(partOf(badge, "badge").variant).toBe("secondary");
   });
 
   it("draws the unblocked button from the issue's own flag, without the dot (T-935)", async () => {
@@ -180,8 +181,8 @@ describe("IssueRow in a status that reminds once (T-1001)", () => {
       </ul>,
     );
     for (const badge of await badgesOf(view)) {
-      expect(badge.getAttribute("data-variant")).toBe("secondary");
-      expect(badge.hasAttribute("data-intent")).toBe(false);
+      expect(partOf(badge, "badge").variant).toBe("secondary");
+      expect(partOf(badge, "badge").intent).toBeUndefined();
     }
   });
 
@@ -192,7 +193,7 @@ describe("IssueRow in a status that reminds once (T-1001)", () => {
       </ul>,
     );
     for (const badge of await badgesOf(view)) {
-      expect(badge.getAttribute("data-intent")).toBe("warning");
+      expect(partOf(badge, "badge").intent).toBe("warning");
     }
   });
 

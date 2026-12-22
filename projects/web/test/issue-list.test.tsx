@@ -25,6 +25,7 @@ import { LabelChip, LabelChips } from "../src/components/issue/label-chip.tsx";
 import { StatusPill } from "../src/components/issue/status-pill.tsx";
 import { splitLabelName } from "../src/lib/labels.ts";
 import { FlatIssueList, groupStickyTop } from "../src/pages/issue-list.tsx";
+import { partOf } from "./orz-part.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
 afterEach(() => {
@@ -196,7 +197,7 @@ describe("presentational chips", () => {
       <LabelChip label={{ id: 1, name: "bug", color: "#ff0000" }} />,
     ).getByTitle("bug");
     // orz's marker draws the colour from the theme's tag colours (T-812).
-    expect(chip.dataset.variant).toBe("marker");
+    expect(partOf(chip, "badge").variant).toBe("marker");
     expect(chip.style.getPropertyValue("--tag-ink")).not.toBe("");
     expect(chip.querySelector(".rounded-full")).toBeNull();
   });

@@ -7,6 +7,7 @@ import { projectQuery } from "../src/api/queries.ts";
 import { referenceConfigQuery } from "../src/api/references.ts";
 import { ReferencesSection } from "../src/pages/project-settings.tsx";
 import { hasEmptyStateIcon } from "./empty-state.ts";
+import { partOf } from "./orz-part.ts";
 
 vi.mock("sonner", async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -202,9 +203,8 @@ describe("ReferencesSection", () => {
     const title = screen.getByText("No autolinks yet");
     expect(hasEmptyStateIcon(title)).toBe(true);
     expect(
-      title
-        .closest("[data-slot=empty-state]")
-        ?.getAttribute("data-orientation"),
+      partOf(title.closest("[data-slot=empty-state]"), "empty-state")
+        .orientation,
     ).toBe("horizontal");
   });
 });

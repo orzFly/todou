@@ -699,7 +699,9 @@ function StatusRow({
   if (!canManage) {
     return (
       <ListItem asChild>
-        <li className={cn(ROW, "min-h-row pl-3")}>
+        <li
+          className={cn(ROW, "min-h-row pl-3 touch:has-[a[href]]:min-h-touch")}
+        >
           <div className={bodyClass}>{body}</div>
           {count}
         </li>
@@ -864,7 +866,7 @@ function StatusEditor({
             onValueChange={(category) =>
               onDraft({ ...draft, category: category as Category })
             }
-            className="flex flex-wrap gap-x-4 gap-y-2"
+            className="flex flex-wrap gap-x-4 gap-y-2 touch:gap-y-[calc(var(--spacing-touch)-1rem)]"
           >
             {(
               [
@@ -896,7 +898,7 @@ function StatusEditor({
               aria-labelledby={`${id}-role`}
               value={draft.role}
               onValueChange={(role) => onDraft({ ...draft, role }, "role")}
-              className="flex flex-wrap gap-x-4 gap-y-2"
+              className="flex flex-wrap gap-x-4 gap-y-2 touch:gap-y-[calc(var(--spacing-touch)-1rem)]"
             >
               {Role.options.map((role) => (
                 <div key={role} className="flex items-center gap-2">

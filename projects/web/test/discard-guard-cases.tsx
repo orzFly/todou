@@ -70,7 +70,7 @@ export function discardGuardCases({
       expect(
         within(asked)
           .getAllByRole("button")
-          .map((button) => button.textContent)
+          .map((b) => b.getAttribute("aria-label") ?? b.textContent)
           .filter((text) => text !== "Close"),
       ).toEqual(["Keep editing", "Discard"]);
       // No sentence under the title: the two buttons say it all.

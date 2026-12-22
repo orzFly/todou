@@ -208,7 +208,7 @@ async function openPage(context, fixture, url, { square, circle, frame = {} }) {
         ({ counts, frame, frameSelector }) => {
           const drawn = (scope, shape) =>
             document.querySelectorAll(
-              `${scope}[data-slot="avatar"][data-shape="${shape}"] > [data-slot="avatar-fallback"][data-generator]`,
+              `${scope}.orz-avatar--shape-${shape} > [data-slot="avatar-fallback"][data-generator]`,
             ).length;
           return (
             Object.entries(counts).every(
@@ -256,7 +256,7 @@ const squareGenerators = (page) =>
   evaluate(page, () =>
     [
       ...document.querySelectorAll(
-        '[data-slot="avatar"][data-shape="square"] [data-slot="avatar-fallback"][data-generator]',
+        '.orz-avatar--shape-square [data-slot="avatar-fallback"][data-generator]',
       ),
     ].map((glyph) => glyph.getAttribute("data-generator")),
   );

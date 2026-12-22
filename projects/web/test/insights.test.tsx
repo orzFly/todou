@@ -52,6 +52,7 @@ import {
   InsightsResults,
 } from "../src/pages/insights.tsx";
 import { router } from "../src/router.tsx";
+import { partOf } from "./orz-part.ts";
 import { testQueryClient } from "./render.tsx";
 
 /**
@@ -958,7 +959,7 @@ describe("Insights page", () => {
     const title = await screen.findByText("No data in this range");
     const state = title.closest("[data-slot=empty-state]");
     expect(state?.getAttribute("role")).toBe("status");
-    expect(state?.getAttribute("data-orientation")).toBe("vertical");
+    expect(partOf(state, "empty-state").orientation).toBe("vertical");
     expect(state?.firstElementChild?.tagName.toLowerCase()).toBe("svg");
     expect(screen.queryByRole("heading", { name: "Burn chart" })).toBeNull();
     expect(
@@ -1592,7 +1593,7 @@ describe("Insights page", () => {
     const status = screen.getByRole("status");
     expect(status.textContent).toBe("No cards in this project");
     expect(status.getAttribute("data-slot")).toBe("empty-state");
-    expect(status.getAttribute("data-orientation")).toBe("vertical");
+    expect(partOf(status, "empty-state").orientation).toBe("vertical");
     expect(status.firstElementChild?.tagName.toLowerCase()).toBe("svg");
     expect(screen.queryByRole("heading", { name: "Burn chart" })).toBeNull();
     expect(

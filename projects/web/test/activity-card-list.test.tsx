@@ -16,6 +16,7 @@ import {
   type ActivityCardListProps,
 } from "../src/components/activity-calendar/activity-card-list.tsx";
 import { hasEmptyStateIcon } from "./empty-state.ts";
+import { partOf } from "./orz-part.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
 /**
@@ -535,9 +536,8 @@ describe("ActivityCardList selection and request states", () => {
     const empty = view.getByText("No active cards on Jul 2");
     expect(hasEmptyStateIcon(empty)).toBe(true);
     expect(
-      empty
-        .closest("[data-slot=empty-state]")
-        ?.getAttribute("data-orientation"),
+      partOf(empty.closest("[data-slot=empty-state]"), "empty-state")
+        .orientation,
     ).toBe("horizontal");
     expect(dayTotal(view)).toBe("0");
     expect(view.queryByText("Select a day.")).toBeNull();

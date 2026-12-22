@@ -12,6 +12,7 @@ import {
   useQuoteTarget,
 } from "../src/components/timeline/quote-reply.tsx";
 import { SelectionQuote } from "../src/components/timeline/selection-quote.tsx";
+import { partOf } from "./orz-part.ts";
 import { testQueryClient } from "./render.tsx";
 
 /** One timeline entry: a header outside the body, and the rendered body. */
@@ -219,6 +220,8 @@ describe("floating Quote reply (T-723)", () => {
     const alpha = textOf(first, "p[data-loc]");
     select(alpha, 0, alpha, 5);
     const button = await view.findByRole("button", { name: "Quote reply" });
-    expect(button.parentElement?.className).toContain("fixed");
+    // A touch action is a bar of orz's; beside a mouse's selection it floats.
+    const bar = button.closest("[data-slot=selection-action]");
+    expect(partOf(bar, "pane").variant).toBe("toolbar");
   });
 });

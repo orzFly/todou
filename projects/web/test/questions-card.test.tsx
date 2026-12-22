@@ -1,4 +1,5 @@
 import { formatTimestamp } from "@orz/ui/components/timestamp";
+import { sel } from "@orz/ui/names";
 import {
   act,
   fireEvent,
@@ -12,6 +13,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { QuestionsCard } from "../src/components/timeline/questions-card.tsx";
 import { cmPressKey, cmSetValue } from "./cm.ts";
 import { FakeResizeObserver, resizePage } from "./fake-resize-observer.ts";
+import { partOf } from "./orz-part.ts";
 import { renderWithProviders } from "./render.tsx";
 
 // A fence in an answer reaches the real pierre CodeView through MarkdownView,
@@ -664,9 +666,9 @@ describe("QuestionsCard's warning frame (T-889)", () => {
     const view = renderCard();
     const title = await view.findByText("Awaiting your answer");
     const frame = title.closest('[data-slot="frame"]') as HTMLElement;
-    expect(frame.getAttribute("data-intent")).toBe("warning");
+    expect(partOf(frame, "frame").intent).toBe("warning");
     const lid = title.closest('[data-slot="frame-bar"]') as HTMLElement;
-    expect(lid.getAttribute("data-frame-bar")).toBe("top");
+    expect(partOf(lid, "frame-bar").side).toBe("top");
     expect(lid.textContent).toContain("Awaiting your answer · 2 questions");
   });
 
@@ -688,7 +690,7 @@ describe("QuestionsCard's warning frame (T-889)", () => {
     await view.findByText("Awaiting your answer");
 
     const foot = view.container.querySelector(
-      '[data-frame-bar="bottom"]',
+      sel("orz-frame-bar--side-bottom"),
     ) as HTMLElement;
     const skip = within(foot).getByRole("button", {
       name: "Skip unanswered…",
@@ -990,11 +992,11 @@ describe("QuestionsCard (answered)", () => {
     const lid = (await view.findByText("Answered by")).closest(
       '[data-slot="frame-bar"]',
     ) as HTMLElement;
-    expect(lid.getAttribute("data-frame-bar")).toBe("top");
+    expect(partOf(lid, "frame-bar").side).toBe("top");
     // An answer given is history, not a status waiting on anyone.
     expect(
-      lid.closest('[data-slot="frame"]')?.hasAttribute("data-intent"),
-    ).toBe(false);
+      partOf(lid.closest('[data-slot="frame"]'), "frame").intent,
+    ).toBeUndefined();
     // Short of room the words are cut, by orz's toolbar, rather than wrapped.
     const words = lid.querySelector(
       '[data-slot="toolbar-item-text"]',
@@ -1034,8 +1036,8 @@ describe("QuestionsCard (withdrawn)", () => {
       formatTimestamp(withdrawal.created_at),
     );
     expect(
-      lid.closest('[data-slot="frame"]')?.hasAttribute("data-intent"),
-    ).toBe(false);
+      partOf(lid.closest('[data-slot="frame"]'), "frame").intent,
+    ).toBeUndefined();
     // The reason is literal: its ref, mention and emphasis stay text. Too long
     // for the lid, it closes the box's content instead.
     const reason = view.getByText(`— ${withdrawal.reason}`);
@@ -1186,11 +1188,10 @@ describe("QuestionsCard when /questions fails (T-376)", () => {
     failed = true;
     const view = renderCard();
 
+    const failure = await view.findByText("Couldn't load answer status.");
     expect(
-      (await view.findByText("Couldn't load answer status.")).closest(
-        '[role="status"]',
-      )?.className,
-    ).toContain("text-ui-sm");
+      partOf(failure.closest('[role="status"]'), "load-failure").size,
+    ).toBe("xs");
     expect(view.getByRole("button", { name: "Retry" })).toBeTruthy();
     // Inside the box whose verdict it could not load, not in its place.
     expect(
@@ -1290,9 +1291,9 @@ describe("QuestionsCard (floating window)", () => {
     fireEvent.click(view.getByRole("button", { name: POP_OUT }));
     await within(pip.doc.body).findByText("Awaiting your answer");
     const note = view.getByText("Answering in a floating window");
-    expect(
-      note.closest('[data-slot="frame"]')?.getAttribute("data-intent"),
-    ).toBe("warning");
+    expect(partOf(note.closest('[data-slot="frame"]'), "frame").intent).toBe(
+      "warning",
+    );
     const lid = note.closest('[data-slot="frame-bar"]') as HTMLElement;
     fireEvent.click(within(lid).getByRole("button", { name: "Bring back" }));
     await view.findByText("Awaiting your answer");

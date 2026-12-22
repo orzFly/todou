@@ -12,6 +12,7 @@ import { mutesQuery } from "../src/api/mutes.ts";
 import { api } from "../src/api/queries.ts";
 import { referenceConfigQuery } from "../src/api/references.ts";
 import { MutedPage } from "../src/pages/muted.tsx";
+import { partOf } from "./orz-part.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
 afterEach(() => {
@@ -188,9 +189,8 @@ describe("muted page (T-380)", () => {
     const title = screen.getByText("Couldn't load the muted list");
     expect(screen.getByText("boom")).toBeTruthy();
     expect(
-      title
-        .closest("[data-slot=empty-state]")
-        ?.getAttribute("data-orientation"),
+      partOf(title.closest("[data-slot=empty-state]"), "empty-state")
+        .orientation,
     ).toBe("vertical");
     expect(get).toHaveBeenCalledTimes(1);
     get.mockResolvedValue({ issues: [], projects: [] });
@@ -266,7 +266,8 @@ describe("muted page (T-380)", () => {
       const list = heading
         .closest("[data-slot=card]")
         ?.querySelector("[data-slot=list]") as HTMLElement;
-      expect(list.className.split(" ")).not.toContain("border");
+      partOf(list, "list");
+      expect(list.hasAttribute("data-framed")).toBe(false);
     }
     const rowOf = (title: RegExp) =>
       screen.getByRole("link", { name: title }).closest("li") as HTMLElement;

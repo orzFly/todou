@@ -9,6 +9,7 @@ import {
   SpecReviewBadge,
   UnblockedBadge,
 } from "../src/components/issue/attention-badge.tsx";
+import { partOf } from "./orz-part.ts";
 import { renderWithProviders } from "./render.tsx";
 
 const block = (number: number): BlockRef => ({
@@ -37,7 +38,7 @@ describe("row badges", () => {
       name: "2 unanswered question(s)",
     });
     expect(question.getAttribute("data-slot")).toBe("badge");
-    expect(question.getAttribute("data-intent")).toBe("warning");
+    expect(partOf(question, "badge").intent).toBe("warning");
     expect(question.getAttribute("title")).toBe("2 unanswered question(s)");
     expect(question.getAttribute("href")).toBe(
       "/projects/todou/issues/7#unanswered-questions",
@@ -45,7 +46,7 @@ describe("row badges", () => {
 
     const spec = view.getByRole("link", { name: "spec" });
     expect(spec.getAttribute("data-slot")).toBe("badge");
-    expect(spec.getAttribute("data-intent")).toBe("warning");
+    expect(partOf(spec, "badge").intent).toBe("warning");
     expect(spec.getAttribute("title")).toBe("spec v3 is awaiting review");
     expect(spec.getAttribute("href")).toBe("/projects/todou/issues/8/spec");
   });
@@ -63,8 +64,8 @@ describe("row badges", () => {
     const spec = view.getByRole("link", { name: "spec" });
     for (const badge of [question, spec]) {
       expect(badge.getAttribute("data-slot")).toBe("badge");
-      expect(badge.getAttribute("data-variant")).toBe("secondary");
-      expect(badge.hasAttribute("data-intent")).toBe(false);
+      expect(partOf(badge, "badge").variant).toBe("secondary");
+      expect(partOf(badge, "badge").intent).toBeUndefined();
     }
     expect(question.getAttribute("title")).toBe("2 unanswered question(s)");
     expect(question.getAttribute("href")).toBe(
@@ -91,9 +92,8 @@ describe("row badges", () => {
     for (const badge of [blocked, blocks]) {
       // The hover card's trigger names the slot; the look is the Badge's.
       expect(badge.getAttribute("data-slot")).toBe("hover-card-trigger");
-      expect(badge.classList).toContain("group/badge");
-      expect(badge.getAttribute("data-variant")).toBe("secondary");
-      expect(badge.hasAttribute("data-intent")).toBe(false);
+      expect(partOf(badge, "badge").variant).toBe("secondary");
+      expect(partOf(badge, "badge").intent).toBeUndefined();
     }
     expect(blocked.textContent).toBe("1");
     expect(blocks.textContent).toBe("2");
@@ -103,8 +103,8 @@ describe("row badges", () => {
     const view = renderWithProviders(<MentionBadge />);
     const mention = await view.findByTitle("someone @-mentioned you here");
     expect(mention.getAttribute("data-slot")).toBe("badge");
-    expect(mention.getAttribute("data-intent")).toBe("warning");
-    expect(mention.getAttribute("data-variant")).not.toBe("marker");
+    expect(partOf(mention, "badge").intent).toBe("warning");
+    expect(partOf(mention, "badge").variant).not.toBe("marker");
   });
 
   it("draws the unblocked badge as warning with the play icon, secondary when muted (T-935)", async () => {
@@ -122,12 +122,12 @@ describe("row badges", () => {
     const [plain, muted] = [
       ...view.baseElement.querySelectorAll<HTMLElement>('[data-slot="badge"]'),
     ];
-    expect(plain?.getAttribute("data-intent")).toBe("warning");
+    expect(partOf(plain, "badge").intent).toBe("warning");
     expect(plain?.querySelector("svg.lucide-circle-play")).not.toBeNull();
     // No words of its own: the button it is drawn in names it.
     expect(plain?.textContent).toBe("");
-    expect(muted?.getAttribute("data-variant")).toBe("secondary");
-    expect(muted?.hasAttribute("data-intent")).toBe(false);
+    expect(partOf(muted, "badge").variant).toBe("secondary");
+    expect(partOf(muted, "badge").intent).toBeUndefined();
     expect(muted?.querySelector("svg.lucide-circle-play")).not.toBeNull();
   });
 });

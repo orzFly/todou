@@ -6,6 +6,7 @@ import {
   IssueMoreActions,
   type SidebarAdd,
 } from "../src/components/issue/more-actions-menu.tsx";
+import { partOf } from "./orz-part.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
 const SLUG = "p";
@@ -228,9 +229,11 @@ describe("IssueMoreActions", () => {
       "Move to another project…",
       "Move to trash…",
     ]);
-    expect(entries[0]?.dataset.variant).toBe("default");
-    expect(entries[1]?.dataset.variant).toBe("default");
-    expect(entries[2]?.dataset.variant).toBe("destructive");
+    expect(partOf(entries[0], "dropdown-menu-item").variant).toBe("default");
+    expect(partOf(entries[1], "dropdown-menu-item").variant).toBe("default");
+    expect(partOf(entries[2], "dropdown-menu-item").variant).toBe(
+      "destructive",
+    );
     // No adds, so nothing above the first entry.
     expect(menuShape()).toEqual([
       "All references",

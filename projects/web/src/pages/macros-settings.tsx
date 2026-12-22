@@ -231,7 +231,7 @@ function MacroRow({
   return (
     <ListItem asChild>
       <ReorderItem id={String(macro.id)} name={macro.name} asChild>
-        <li className="flex min-h-row items-center gap-1.5 pr-1.5 pl-1">
+        <li className="flex min-h-row items-center gap-1.5 pr-1.5 pl-1 touch:min-h-touch">
           <ReorderHandle />
           {body}
           <ReorderButtons />

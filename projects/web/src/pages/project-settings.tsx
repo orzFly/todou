@@ -627,7 +627,7 @@ export function ReferencesSection({ slug }: { slug: string }) {
             <ul>
               {autolinks.map((rule) => (
                 <ListItem key={rule.id} asChild>
-                  <li className="flex min-h-row items-center gap-3 py-1 pr-1 pl-2.5">
+                  <li className="flex min-h-row items-center gap-3 py-1 pr-1 pl-2.5 touch:has-[button]:min-h-touch">
                     <span className="min-w-16 shrink-0 font-mono">
                       {rule.prefix}
                     </span>

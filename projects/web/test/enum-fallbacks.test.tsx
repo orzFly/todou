@@ -8,6 +8,7 @@ import {
   specStatusVariant,
 } from "../src/components/issue/spec-entry.tsx";
 import { specReviewVerdictLabel } from "../src/components/spec/use-review-completion.ts";
+import { partOf } from "./orz-part.ts";
 
 describe("server enum fallbacks", () => {
   it("distinguishes no mute row from a row missing its required mode", () => {
@@ -34,9 +35,9 @@ describe("server enum fallbacks", () => {
       const view = render(<SpecStatusBadge status={status} />);
       expect(view.container.textContent).toBe(`unknown status: ${value}`);
       // The quiet outline badge withdrawn wears, never a verdict's colour.
-      expect(
-        view.container.firstElementChild?.getAttribute("data-variant"),
-      ).toBe("outline");
+      expect(partOf(view.container.firstElementChild, "badge").variant).toBe(
+        "outline",
+      );
       expect(view.container.textContent).not.toContain("undefined");
     },
   );
@@ -55,8 +56,8 @@ describe("server enum fallbacks", () => {
       const badge = view.container.firstElementChild;
       expect(view.container.textContent).toBe(label);
       expect(badge?.getAttribute("data-slot")).toBe("badge");
-      expect(badge?.getAttribute("data-variant")).toBe(variant);
-      expect(badge?.getAttribute("data-intent")).toBe(intent);
+      expect(partOf(badge, "badge").variant).toBe(variant);
+      expect(partOf(badge, "badge").intent ?? null).toBe(intent);
     },
   );
 

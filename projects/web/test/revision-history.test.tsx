@@ -15,6 +15,7 @@ import {
   RevisionHistory,
   toDiffFiles,
 } from "../src/components/shared/revision-history.tsx";
+import { partOf } from "./orz-part.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 import { expectVisible } from "./visibility.ts";
 
@@ -256,11 +257,10 @@ describe("RevisionHistory · load failure (T-376)", () => {
     );
 
     fireEvent.click(await screen.findByText("(edited)"));
-    expect(
-      (await screen.findByText("Couldn't load history.")).closest(
-        '[role="status"]',
-      )?.className,
-    ).toContain("text-ui-sm");
+    const failed = await screen.findByText("Couldn't load history.");
+    expect(partOf(failed.closest('[role="status"]'), "load-failure").size).toBe(
+      "xs",
+    );
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     // The refetch re-issues this section's own fetch — one more call, and
     // the recovered list renders the revision's author.
@@ -324,7 +324,7 @@ describe("RevisionHistory · warm-cache refresh failure", () => {
     );
     expect(notice.title).toBe("HTTP 500");
     const status = notice.closest('[role="status"]') as HTMLElement;
-    expect(status.className).toContain("text-ui-sm");
+    expect(partOf(status, "refresh-failure").size).toBe("xs");
     expect(within(status).getByRole("button", { name: "Retry" })).toBeTruthy();
 
     fireEvent.click(retainedRow);
@@ -378,7 +378,7 @@ describe("RevisionHistory · refresh edge cases", () => {
     const status = within(popover).getByRole("status");
     expect(status.textContent).toContain("Couldn't refresh");
     expect(within(status).getByTitle("HTTP 500")).toBeTruthy();
-    expect(status.className).toContain("text-ui-sm");
+    expect(partOf(status, "refresh-failure").size).toBe("xs");
     expect(within(status).getByRole("button", { name: "Retry" })).toBeTruthy();
     expect(client.getQueryData(queryKey)).toEqual({ items: [] });
   });
@@ -416,7 +416,7 @@ describe("RevisionHistory · refresh edge cases", () => {
     expect(within(popover).queryByRole("button", { name: /User/ })).toBeNull();
     expect(within(popover).queryByText(/Couldn't refresh/)).toBeNull();
     const status = failure.closest('[role="status"]') as HTMLElement;
-    expect(status.className).toContain("text-ui-sm");
+    expect(partOf(status, "load-failure").size).toBe("xs");
     expect(within(status).getByRole("button", { name: "Retry" })).toBeTruthy();
     expect(fetchRevisions).toHaveBeenCalledTimes(2);
   });
@@ -628,7 +628,7 @@ describe("RevisionHistory · query-key isolation", () => {
     ).toBeNull();
     expect(within(secondPopover).queryByText(/Couldn't refresh/)).toBeNull();
     const status = failure.closest('[role="status"]') as HTMLElement;
-    expect(status.className).toContain("text-ui-sm");
+    expect(partOf(status, "load-failure").size).toBe("xs");
     expect(within(status).getByRole("button", { name: "Retry" })).toBeTruthy();
     expect(client.getQueryData(firstKey)).toEqual({ items: [revision] });
     expect(client.getQueryState(secondKey)?.status).toBe("error");
@@ -691,10 +691,10 @@ describe("an agent's badge in a revision row is no button of its own (T-870)", (
 });
 
 describe("the revision list's rows highlight as every picker's rows do (T-766)", () => {
-  /** The classes that colour a row under the pointer or the keyboard. */
+  /** The classes that may colour a row: orz's part, and any colour of ours. */
   const highlight = (el: Element) =>
     [...el.classList]
-      .filter((c) => /(^|:)(hover|focus|focus-visible):(bg|text)-/.test(c))
+      .filter((c) => c.startsWith("orz-") || /(^|:)(bg|text)-(?!left)/.test(c))
       .sort();
 
   it("draws each row as an orz menu row, with no highlight of its own", async () => {
@@ -723,9 +723,9 @@ describe("the revision list's rows highlight as every picker's rows do (T-766)",
 
     for (const row of rows) {
       expect(row.getAttribute("data-slot")).toBe("list-item");
-      expect(
-        row.closest("[data-slot=list]")?.getAttribute("data-variant"),
-      ).toBe("menu");
+      expect(partOf(row.closest("[data-slot=list]"), "list").variant).toBe(
+        "menu",
+      );
       expect(highlight(row)).toEqual(expected);
     }
   });

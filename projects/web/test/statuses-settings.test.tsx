@@ -1,4 +1,5 @@
 import { hasUnsavedWork } from "@orz/ui/lib/unsaved-guard";
+import { sel } from "@orz/ui/names";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import type { Project, Settings, Status, StatusUsage } from "@todou/shared";
 import { type Action, type ExternalToast, toast } from "sonner";
@@ -166,7 +167,7 @@ const follows = (a: Element, b: Element) =>
 
 /** What `Reorder` last told a screen reader. */
 const announced = () =>
-  document.querySelector(".sr-only[role=status]")?.textContent;
+  document.querySelector(sel("orz-reorder-status"))?.textContent;
 
 beforeEach(() => {
   vi.mocked(toast).mockClear();

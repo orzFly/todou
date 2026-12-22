@@ -1,3 +1,4 @@
+import { sel } from "@orz/ui/names";
 import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   createMemoryHistory,
@@ -456,7 +457,7 @@ describe("the header outside every project: nothing to search", () => {
     // The line behind the input that colours a query: a key and its value
     // would each be a span with a class of its own.
     const line = view.container.querySelector(
-      '[data-slot="highlighted-input"] > div[aria-hidden] .whitespace-pre',
+      sel("orz-highlighted-input-text"),
     ) as Element;
     expect(line.textContent).toBe("label:x");
     expect(line.querySelectorAll("span[class]")).toHaveLength(0);

@@ -33,6 +33,7 @@ import { InboxButton } from "../src/components/inbox-button.tsx";
 import { ProjectSwitcher } from "../src/components/project-switcher.tsx";
 import { recordVisit } from "../src/lib/project-visits.ts";
 import { router as appRouter } from "../src/router.tsx";
+import { partOf } from "./orz-part.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 import { expectVisible } from "./visibility.ts";
 import { BOT, CLAUDE, watcher } from "./watcher-fixtures.ts";
@@ -1307,9 +1308,7 @@ describe("a kept row in a status that reminds once (T-1001)", () => {
           .closest("li") as HTMLElement,
       ).getByRole("link", { name: "spec" });
     expect(
-      (await screen.findByRole("link", { name: "spec" })).getAttribute(
-        "data-intent",
-      ),
+      partOf(await screen.findByRole("link", { name: "spec" }), "badge").intent,
     ).toBe("warning");
 
     await openRow(home.router, "alpha 2");
@@ -1322,8 +1321,8 @@ describe("a kept row in a status that reminds once (T-1001)", () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     expect(rowTitles()).toEqual(["alpha 1", "alpha 2", "alpha 3"]);
-    expect(specOf().getAttribute("data-variant")).toBe("secondary");
-    expect(specOf().hasAttribute("data-intent")).toBe(false);
+    expect(partOf(specOf(), "badge").variant).toBe("secondary");
+    expect(partOf(specOf(), "badge").intent).toBeUndefined();
 
     act(() => home.router.history.back());
     await waitFor(() => expect(home.router.state.location.pathname).toBe("/"));

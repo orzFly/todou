@@ -222,7 +222,7 @@ export function IssueRow({
             // element on the page turning `data-selecting` on or off — the board's
             // root on every drop of ticked cards — restyles everything inside it
             // (T-969).
-            className="bg-background opacity-0 group-hover/row:opacity-100 in-data-selecting:opacity-100 data-[state=checked]:opacity-100 focus-visible:opacity-100"
+            className="bg-background opacity-0 group-hover/row:opacity-100 in-data-selecting:opacity-100 data-[state=checked]:bg-primary data-[state=checked]:opacity-100 focus-visible:opacity-100"
           />
         </label>
       )}

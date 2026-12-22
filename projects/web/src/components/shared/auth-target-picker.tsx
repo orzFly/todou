@@ -216,7 +216,7 @@ export function AuthTargetFieldset({
                   aria-label="New agent login"
                   aria-invalid={invalid || undefined}
                   aria-describedby={invalid ? errorId : undefined}
-                  className="h-7 min-w-0 flex-1"
+                  className="h-7 min-w-0 flex-1 touch:h-field-touch"
                   maxLength={64}
                 />
               </label>

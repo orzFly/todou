@@ -33,6 +33,7 @@ import {
   userSearchSchema,
 } from "../src/api/users.ts";
 import { router as appRouter } from "../src/router.tsx";
+import { partOf } from "./orz-part.ts";
 import { expectVisible } from "./visibility.ts";
 
 const alice: PublicUser = {
@@ -532,7 +533,7 @@ describe("UserProjectsSection (T-374)", () => {
     const region = view.getByRole("region", { name: "Their projects" });
     expect(region.dataset.slot).toBe("card");
     const list = region.querySelector('[data-slot="list"]') as HTMLElement;
-    expect(list.dataset.variant).toBe("collection");
+    expect(partOf(list, "list").variant).toBe("collection");
     const rows = list.querySelectorAll('li[data-slot="list-item"]');
     expect(rows).toHaveLength(2);
     expect(rows[0]?.contains(link)).toBe(true);
@@ -784,7 +785,7 @@ describe("User profile section failures (T-420)", () => {
       await memberships.findByText("No projects you are both in"),
     ]) {
       const state = title.closest("[data-slot=empty-state]");
-      expect(state?.getAttribute("data-orientation")).toBe("horizontal");
+      expect(partOf(state, "empty-state").orientation).toBe("horizontal");
       expect(state?.firstElementChild?.tagName.toLowerCase()).toBe("svg");
       expect(
         title.closest("[role=region]")?.querySelector(".border-dashed"),

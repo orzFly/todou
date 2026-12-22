@@ -20,6 +20,7 @@ import { api } from "../src/api/queries.ts";
 import { parseSpecSearch } from "../src/lib/spec-search.ts";
 import { SpecViewPage } from "../src/pages/spec-view.tsx";
 import { hasEmptyStateIcon } from "./empty-state.ts";
+import { partOf } from "./orz-part.ts";
 import { testQueryClient } from "./render.tsx";
 
 // The real diff renders in a shadow root happy-dom cannot lay out; this
@@ -371,9 +372,8 @@ describe("source stack draws every file (T-203)", () => {
     const empty = view.getByText("v4 and v5 are identical");
     expect(hasEmptyStateIcon(empty)).toBe(true);
     expect(
-      empty
-        .closest("[data-slot=empty-state]")
-        ?.getAttribute("data-orientation"),
+      partOf(empty.closest("[data-slot=empty-state]"), "empty-state")
+        .orientation,
     ).toBe("horizontal");
     expect(marks(view, "data-file-diff")).toHaveLength(0);
     expect(marks(view, "data-file-unchanged")).toHaveLength(4);

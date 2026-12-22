@@ -24,6 +24,7 @@ import {
   LayoutContext,
 } from "../src/lib/content-width.tsx";
 import { router } from "../src/router.tsx";
+import { partOf } from "./orz-part.ts";
 import { renderWithProviders } from "./render.tsx";
 
 const KINDS: PageSkeletonKind[] = [
@@ -389,7 +390,8 @@ describe("the shared skeletons (T-762)", () => {
     expect(groups).toHaveLength(2);
     for (const group of groups) {
       const list = group.querySelector("[data-slot=list]") as HTMLElement;
-      expect(list.className.split(" ")).not.toContain("border");
+      partOf(list, "list");
+      expect(list.hasAttribute("data-framed")).toBe(false);
     }
   });
 

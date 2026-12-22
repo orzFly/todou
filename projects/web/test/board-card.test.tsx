@@ -31,6 +31,7 @@ import { referenceConfigQuery } from "../src/api/references.ts";
 import { IssueRow } from "../src/components/issue/issue-row.tsx";
 import { BoardCardContent, BoardRoute } from "../src/pages/board.tsx";
 import { columnMiddle, layOutColumns } from "./board-layout.ts";
+import { partOf } from "./orz-part.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
 afterEach(() => vi.restoreAllMocks());
@@ -666,8 +667,8 @@ describe("BoardCardContent in a status that reminds once (T-1001)", () => {
       view.getByTitle("1 unanswered question(s)"),
       view.getByTitle("spec v2 is awaiting review"),
     ]) {
-      expect(badge.getAttribute("data-variant")).toBe("secondary");
-      expect(badge.hasAttribute("data-intent")).toBe(false);
+      expect(partOf(badge, "badge").variant).toBe("secondary");
+      expect(partOf(badge, "badge").intent).toBeUndefined();
     }
   });
 
@@ -683,7 +684,7 @@ describe("BoardCardContent in a status that reminds once (T-1001)", () => {
       due.getByRole("button", { name: "new activity — mark as read" }),
     ).toBeTruthy();
     expect(
-      due.getByTitle("spec v2 is awaiting review").getAttribute("data-intent"),
+      partOf(due.getByTitle("spec v2 is awaiting review"), "badge").intent,
     ).toBe("warning");
     due.unmount();
 

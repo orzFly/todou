@@ -27,6 +27,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { inboxQuery } from "../src/api/inbox.ts";
 import { api } from "../src/api/queries.ts";
 import { InboxPanel as InboxPage } from "../src/components/inbox/inbox-panel.tsx";
+import { partOf } from "./orz-part.ts";
 import { render, renderWithProviders, testQueryClient } from "./render.tsx";
 import { BOT, CLAUDE, watcher } from "./watcher-fixtures.ts";
 
@@ -1157,9 +1158,8 @@ describe("InboxPage · a tab with nothing in it (T-797)", () => {
     const view = renderInbox("/");
     const title = await view.findByText("Couldn't load the inbox");
     expect(
-      title
-        .closest("[data-slot=empty-state]")
-        ?.getAttribute("data-orientation"),
+      partOf(title.closest("[data-slot=empty-state]"), "empty-state")
+        .orientation,
     ).toBe("vertical");
     expect(document.querySelector(".border-dashed")).toBeNull();
     vi.restoreAllMocks();
