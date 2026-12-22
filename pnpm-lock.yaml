@@ -223,8 +223,8 @@ importers:
         specifier: ^3.3.1
         version: 3.3.1
       '@orz/query':
-        specifier: 0.1.3-master.20261222095317.gb69123e
-        version: 0.1.3-master.20261222095317.gb69123e
+        specifier: 0.1.3-master.20261222124114.ge113215
+        version: 0.1.3-master.20261222124114.ge113215
       '@todou/shared':
         specifier: workspace:*
         version: link:../shared
@@ -278,8 +278,8 @@ importers:
         specifier: ^1.5.2
         version: 1.5.2(hono@4.13.1)(zod@4.4.3)
       '@orz/query':
-        specifier: 0.1.3-master.20261222095317.gb69123e
-        version: 0.1.3-master.20261222095317.gb69123e
+        specifier: 0.1.3-master.20261222124114.ge113215
+        version: 0.1.3-master.20261222124114.ge113215
       '@todou/shared':
         specifier: workspace:*
         version: link:../shared
@@ -298,6 +298,9 @@ importers:
       image-size:
         specifier: ^2.4.0
         version: 2.4.0
+      ipaddr.js:
+        specifier: ^2.5.0
+        version: 2.5.0
       openid-client:
         specifier: ^6.8.5
         version: 6.8.5
@@ -330,8 +333,8 @@ importers:
   projects/shared:
     dependencies:
       '@orz/query':
-        specifier: 0.1.3-master.20261222095317.gb69123e
-        version: 0.1.3-master.20261222095317.gb69123e
+        specifier: 0.1.3-master.20261222124114.ge113215
+        version: 0.1.3-master.20261222124114.ge113215
       diff:
         specifier: ^9.0.0
         version: 9.0.0
@@ -388,38 +391,38 @@ importers:
         specifier: ^1.94.0
         version: 1.94.0
       '@orz/query':
-        specifier: 0.1.3-master.20261222095317.gb69123e
-        version: 0.1.3-master.20261222095317.gb69123e
+        specifier: 0.1.3-master.20261222124114.ge113215
+        version: 0.1.3-master.20261222124114.ge113215
       '@orz/themes':
-        specifier: 0.1.3-master.20261222095317.gb69123e
-        version: 0.1.3-master.20261222095317.gb69123e
+        specifier: 0.1.3-master.20261222124114.ge113215
+        version: 0.1.3-master.20261222124114.ge113215
       '@orz/ui':
-        specifier: 0.1.3-master.20261222095317.gb69123e
-        version: 0.1.3-master.20261222095317.gb69123e(@fontsource-variable/noto-sans@5.3.0)(lucide-react@1.31.0(react@19.2.8))(overlayscrollbars@2.16.0)(radix-ui@1.8.1(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sonner@2.0.8(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(vite@8.2.1(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.12)(yaml@2.9.1))
+        specifier: 0.1.3-master.20261222124114.ge113215
+        version: 0.1.3-master.20261222124114.ge113215(@fontsource-variable/noto-sans@5.3.0)(lucide-react@1.31.0(react@19.2.8))(overlayscrollbars@2.16.0)(radix-ui@1.8.1(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sonner@2.0.8(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(vite@8.2.1(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.12)(yaml@2.9.1))
       '@orz/ui-ansi':
-        specifier: 0.1.3-master.20261222095317.gb69123e
-        version: 0.1.3-master.20261222095317.gb69123e(ec44721efa579385779a653a839070d5)
+        specifier: 0.1.3-master.20261222124114.ge113215
+        version: 0.1.3-master.20261222124114.ge113215(5c509450f3813eaa389c49c1d811bf4a)
       '@orz/ui-code':
-        specifier: 0.1.3-master.20261222095317.gb69123e
-        version: 0.1.3-master.20261222095317.gb69123e(e653b47411927363a267492ea524eeec)
+        specifier: 0.1.3-master.20261222124114.ge113215
+        version: 0.1.3-master.20261222124114.ge113215(d52757a85399d620ecdcc7f639c3fd4b)
       '@orz/ui-codemirror':
-        specifier: 0.1.3-master.20261222095317.gb69123e
-        version: 0.1.3-master.20261222095317.gb69123e(@codemirror/autocomplete@6.20.3)(@codemirror/commands@6.11.0)(@codemirror/language@6.12.4)(@codemirror/search@6.7.1)(@codemirror/state@6.7.1)(@codemirror/view@6.43.9)(@lezer/highlight@1.2.3)(@orz/ui@0.1.3-master.20261222095317.gb69123e(@fontsource-variable/noto-sans@5.3.0)(lucide-react@1.31.0(react@19.2.8))(overlayscrollbars@2.16.0)(radix-ui@1.8.1(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sonner@2.0.8(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(vite@8.2.1(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.12)(yaml@2.9.1)))(lucide-react@1.31.0(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sonner@2.0.8(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))
+        specifier: 0.1.3-master.20261222124114.ge113215
+        version: 0.1.3-master.20261222124114.ge113215(@codemirror/autocomplete@6.20.3)(@codemirror/commands@6.11.0)(@codemirror/language@6.12.4)(@codemirror/search@6.7.1)(@codemirror/state@6.7.1)(@codemirror/view@6.43.9)(@lezer/highlight@1.2.3)(@orz/ui@0.1.3-master.20261222124114.ge113215(@fontsource-variable/noto-sans@5.3.0)(lucide-react@1.31.0(react@19.2.8))(overlayscrollbars@2.16.0)(radix-ui@1.8.1(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sonner@2.0.8(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(vite@8.2.1(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.12)(yaml@2.9.1)))(lucide-react@1.31.0(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sonner@2.0.8(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))
       '@orz/ui-content':
-        specifier: 0.1.3-master.20261222095317.gb69123e
-        version: 0.1.3-master.20261222095317.gb69123e(@orz/ui@0.1.3-master.20261222095317.gb69123e(@fontsource-variable/noto-sans@5.3.0)(lucide-react@1.31.0(react@19.2.8))(overlayscrollbars@2.16.0)(radix-ui@1.8.1(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sonner@2.0.8(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(vite@8.2.1(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.12)(yaml@2.9.1)))(lucide-react@1.31.0(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+        specifier: 0.1.3-master.20261222124114.ge113215
+        version: 0.1.3-master.20261222124114.ge113215(@orz/ui@0.1.3-master.20261222124114.ge113215(@fontsource-variable/noto-sans@5.3.0)(lucide-react@1.31.0(react@19.2.8))(overlayscrollbars@2.16.0)(radix-ui@1.8.1(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sonner@2.0.8(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(vite@8.2.1(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.12)(yaml@2.9.1)))(lucide-react@1.31.0(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@orz/ui-json':
-        specifier: 0.1.3-master.20261222095317.gb69123e
-        version: 0.1.3-master.20261222095317.gb69123e(d7721ec4f234506351d5833196c0fc51)
+        specifier: 0.1.3-master.20261222124114.ge113215
+        version: 0.1.3-master.20261222124114.ge113215(70ea2acc14bfdcb5ff95077a6d03fdf8)
       '@orz/ui-mail':
-        specifier: 0.1.3-master.20261222095317.gb69123e
-        version: 0.1.3-master.20261222095317.gb69123e(ec44721efa579385779a653a839070d5)
+        specifier: 0.1.3-master.20261222124114.ge113215
+        version: 0.1.3-master.20261222124114.ge113215(5c509450f3813eaa389c49c1d811bf4a)
       '@orz/ui-markdown':
-        specifier: 0.1.3-master.20261222095317.gb69123e
-        version: 0.1.3-master.20261222095317.gb69123e(c03ee6936d49a862e207d6e6b7c52f11)
+        specifier: 0.1.3-master.20261222124114.ge113215
+        version: 0.1.3-master.20261222124114.ge113215(a0419fe5aeb81f267eed88d9fff52d68)
       '@orz/ui-mermaid':
-        specifier: 0.1.3-master.20261222095317.gb69123e
-        version: 0.1.3-master.20261222095317.gb69123e(8bdfe2c7a2ddec28677063357176f600)
+        specifier: 0.1.3-master.20261222124114.ge113215
+        version: 0.1.3-master.20261222124114.ge113215(8b47afc19fc60149f6873abb055b3f78)
       '@pierre/diffs':
         specifier: ^1.7.2
         version: 1.7.2(@shikijs/themes@4.4.3)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
@@ -1213,33 +1216,33 @@ packages:
   '@marijn/find-cluster-break@1.0.4':
     resolution: {integrity: sha512-Wy0V7+SGUjnF9/TkiM1hKVDPj7jKXduPNboMVtHTA8dySMURWqfg/JZ9E2Sq8JgSJmkl7k7Qe9FLeMSrSraWmQ==}
 
-  '@orz/query@0.1.3-master.20261222095317.gb69123e':
-    resolution: {integrity: sha512-4/2YIwPeBODN3mh1E3q3CYnsRRCPLw8NrKvqjpvEv6+8iroT9FKoXai60NY1lEfB6DPLykxW90bg60N6cOc5mQ==}
+  '@orz/query@0.1.3-master.20261222124114.ge113215':
+    resolution: {integrity: sha512-dG7OCgeMXvn/XWCdNSmA/KoL7sSL6qKbKunJcsEDeDxq1UhZ3+HtH4OgZxP18/e5/oQtK97c5Ru3qphIOgdqQg==}
 
-  '@orz/themes@0.1.3-master.20261222095317.gb69123e':
-    resolution: {integrity: sha512-30H+fXZdrYhEEmOaGGZ4/Zn8OElPjEmo2LvhyBqCiynZEATSvnPWaZbON4rLaQJDXm4F89QPBvYYDfMKnpSPgw==}
+  '@orz/themes@0.1.3-master.20261222124114.ge113215':
+    resolution: {integrity: sha512-PkVGRiLb7ZXaW1elFeHDjuvWzrOyjJg/h0wWSwqnFUGTlBOWrxCA1szKQ16uhJsQRf3wrofWCtrCsxgzRxfKiQ==}
 
-  '@orz/ui-ansi@0.1.3-master.20261222095317.gb69123e':
-    resolution: {integrity: sha512-BBZg77bMnpT1hJnANf/8O00bZDHq7rcVhiHWVR5jDoKRBN2lzdYsOtxFW3dC5Xg/c2QL2Zf2YQ6iGFQjMuAxAQ==}
+  '@orz/ui-ansi@0.1.3-master.20261222124114.ge113215':
+    resolution: {integrity: sha512-ETBHZEKBw8ypmBksLRAwAOjD9MuY96gotIgIdYpe95tzc+UlcvvzkPypHjtgMZQaY/c9g5mNlL07rt7hmlA2mA==}
     peerDependencies:
-      '@orz/ui': 0.1.3-master.20261222095317.gb69123e
-      '@orz/ui-content': 0.1.3-master.20261222095317.gb69123e
+      '@orz/ui': 0.1.3-master.20261222124114.ge113215
+      '@orz/ui-content': 0.1.3-master.20261222124114.ge113215
       lucide-react: ^1
       react: ^19
       react-dom: ^19
 
-  '@orz/ui-code@0.1.3-master.20261222095317.gb69123e':
-    resolution: {integrity: sha512-4AI4j8et39n8mPozWuc/vRDy8k63e/4SfhDYNjPTSgpQDmEeZ89dS2rYpKx44vDXLmO6YEE+O34Q7k3nxu+etw==}
+  '@orz/ui-code@0.1.3-master.20261222124114.ge113215':
+    resolution: {integrity: sha512-KexlZOK+g3IfWdMQqgpGjXsTexnH6WrRtUBNOpvjo95wnb50yPK6uTAAL4zlCzHRfWDtN8RJTMkZ7pLyrsVZiw==}
     peerDependencies:
-      '@orz/ui': 0.1.3-master.20261222095317.gb69123e
-      '@orz/ui-content': 0.1.3-master.20261222095317.gb69123e
+      '@orz/ui': 0.1.3-master.20261222124114.ge113215
+      '@orz/ui-content': 0.1.3-master.20261222124114.ge113215
       '@pierre/diffs': ^1.7.2
       lucide-react: ^1
       react: ^19
       react-dom: ^19
 
-  '@orz/ui-codemirror@0.1.3-master.20261222095317.gb69123e':
-    resolution: {integrity: sha512-aHVu/ttCWzj3h6DJW2kXabsFjcl++C+43oyE9nXSlpdPJo+yZlIsqK2gEQty4IVhsBMN6hCfbQz+AjIdkoE4AQ==}
+  '@orz/ui-codemirror@0.1.3-master.20261222124114.ge113215':
+    resolution: {integrity: sha512-eLXsBT4Pr40pNmo/zWdwPNSEpkkyYoWrJ6xtblyVweESCf1lN0vZyuOcxnFafTRNfn4FuRxF8eo0DiL2t0QwxQ==}
     peerDependencies:
       '@codemirror/autocomplete': ^6.20.3
       '@codemirror/commands': ^6.11.0
@@ -1248,16 +1251,16 @@ packages:
       '@codemirror/state': ^6.7.1
       '@codemirror/view': ^6.43.9
       '@lezer/highlight': ^1.2.3
-      '@orz/ui': 0.1.3-master.20261222095317.gb69123e
+      '@orz/ui': 0.1.3-master.20261222124114.ge113215
       lucide-react: ^1
       react: ^19
       react-dom: ^19
       sonner: ^2
 
-  '@orz/ui-content@0.1.3-master.20261222095317.gb69123e':
-    resolution: {integrity: sha512-JLfm35FRnsaowCOUzVwk7MPCJVxBiJRVTiQ7Va5ynZYnvPKcG0AjmgZosdJnbYRoE2NycS3MCt04oDzV9SoOBg==}
+  '@orz/ui-content@0.1.3-master.20261222124114.ge113215':
+    resolution: {integrity: sha512-/cH+v/Ss1A9Mdk75iXjQomLICKG5Qs/RAsLY+550zK1O/CXKuPbNhCfRG7Mz8UGvfnonxKHL5xViCjX9nJQftw==}
     peerDependencies:
-      '@orz/ui': 0.1.3-master.20261222095317.gb69123e
+      '@orz/ui': 0.1.3-master.20261222124114.ge113215
       lucide-react: ^1
       react: ^19
       react-dom: ^19
@@ -1269,11 +1272,11 @@ packages:
       react-dom:
         optional: true
 
-  '@orz/ui-json@0.1.3-master.20261222095317.gb69123e':
-    resolution: {integrity: sha512-U6CSQfzk7jIQDDe214WlpbCcpefn2T9YUVBLRYhCsV73Czs4Osk0MXfXydagiynzVCVPjYy20sgbiY89rDeGpg==}
+  '@orz/ui-json@0.1.3-master.20261222124114.ge113215':
+    resolution: {integrity: sha512-vaTvtcBfPrpehhIRIamt0bIHUtzYqGWVq0Od76v2sqodMKaTeZFoODGVXeB6fL/uGhW5Zyy+mk5phVeSoAm2lg==}
     peerDependencies:
-      '@orz/ui': 0.1.3-master.20261222095317.gb69123e
-      '@orz/ui-content': 0.1.3-master.20261222095317.gb69123e
+      '@orz/ui': 0.1.3-master.20261222124114.ge113215
+      '@orz/ui-content': 0.1.3-master.20261222124114.ge113215
       lucide-react: ^1
       radix-ui: ^1
       react: ^19
@@ -1287,35 +1290,35 @@ packages:
       yaml:
         optional: true
 
-  '@orz/ui-mail@0.1.3-master.20261222095317.gb69123e':
-    resolution: {integrity: sha512-YPX28LVaTaMql21hfxLsweZlfiahSEuuMEYKp100yDNn/TF9oklrcjrlO5DwkBrBA70pebITj0HaXJ89W+2vAg==}
+  '@orz/ui-mail@0.1.3-master.20261222124114.ge113215':
+    resolution: {integrity: sha512-2bHlOf1IEctSdIMnHM2SwbVM7uYrj9b5swg5Oqqy6KWnH0bDuMUyzvxCrOUV19rWig8xyq00UjcXK+i7YEULag==}
     peerDependencies:
-      '@orz/ui': 0.1.3-master.20261222095317.gb69123e
-      '@orz/ui-content': 0.1.3-master.20261222095317.gb69123e
+      '@orz/ui': 0.1.3-master.20261222124114.ge113215
+      '@orz/ui-content': 0.1.3-master.20261222124114.ge113215
       lucide-react: ^1
       react: ^19
       react-dom: ^19
 
-  '@orz/ui-markdown@0.1.3-master.20261222095317.gb69123e':
-    resolution: {integrity: sha512-waNPtGfGxuNrPA+raX9hzg1owS+4/7h3K04hM9Z2Wj1FM/oDAd99Cl6nHRV6Z7d7IKkX+kB3Bc78VKHxxaq+rA==}
+  '@orz/ui-markdown@0.1.3-master.20261222124114.ge113215':
+    resolution: {integrity: sha512-pQLnU7SRL1hPck7Us1R+8UkyTdxOj7bgkLPLlr/pNbUfsbikPYcR+X9WlzaEWNC2L6AupUKva/N6s+TUGqG6nQ==}
     peerDependencies:
-      '@orz/ui': 0.1.3-master.20261222095317.gb69123e
-      '@orz/ui-content': 0.1.3-master.20261222095317.gb69123e
+      '@orz/ui': 0.1.3-master.20261222124114.ge113215
+      '@orz/ui-content': 0.1.3-master.20261222124114.ge113215
       lucide-react: ^1
       react: ^19
       react-dom: ^19
 
-  '@orz/ui-mermaid@0.1.3-master.20261222095317.gb69123e':
-    resolution: {integrity: sha512-XDld5po/gDoMKMgWdxalcR3Twp7LozT0RpBt8mPpueuunUZvLNdp3VhZMeNKltYdEAVAygMWn53qkNywsp5r2A==}
+  '@orz/ui-mermaid@0.1.3-master.20261222124114.ge113215':
+    resolution: {integrity: sha512-BSEqJV+VxjdEj4qfcnDO0+o8YAHuyZTl0dQgr9UWSYc1uqkmJwiqcXsECUdWne4ehtDHEOxU3ZEEzDAaMc3b6Q==}
     peerDependencies:
-      '@orz/ui': 0.1.3-master.20261222095317.gb69123e
-      '@orz/ui-code': 0.1.3-master.20261222095317.gb69123e
-      '@orz/ui-content': 0.1.3-master.20261222095317.gb69123e
+      '@orz/ui': 0.1.3-master.20261222124114.ge113215
+      '@orz/ui-code': 0.1.3-master.20261222124114.ge113215
+      '@orz/ui-content': 0.1.3-master.20261222124114.ge113215
       lucide-react: ^1
       react: ^19
 
-  '@orz/ui@0.1.3-master.20261222095317.gb69123e':
-    resolution: {integrity: sha512-SI6pA8Y005TL8Vnn+qsu9S/Km92/s93qLh5QVPwC2kf6Y6U6ykd1PmuF+tNBeQ6Ndo1p6jg7YWZvyixWyHzMWA==}
+  '@orz/ui@0.1.3-master.20261222124114.ge113215':
+    resolution: {integrity: sha512-T7oTZ0qCtqtcAkkaVq3c4aa8da4HvY8QsvvTk3n7/R+SUxgFqF2O50+NCexukwCplHjjR1IjveKaNpPbWSv7Gw==}
     hasBin: true
     peerDependencies:
       '@fontsource-variable/noto-sans': ^5
@@ -3103,6 +3106,10 @@ packages:
   inline-style-parser@0.2.7:
     resolution: {integrity: sha512-Nb2ctOyNR8DqQoR0OwRG95uNWIC0C1lCgf5Naz5H6Ji72KZ8OcFZLz2P5sNgwlyoJ8Yif11oMuYs5pBQa86csA==}
 
+  ipaddr.js@2.5.0:
+    resolution: {integrity: sha512-aq+t5NAc+cS6rZQQVWC2x98CPqGtKKTMDd4Gaodv0wShnItdKg/51djkGJ1hqH+Oy0ivDftCbSLCQob8zso01w==}
+    engines: {node: '>= 10'}
+
   is-alphabetical@2.0.1:
     resolution: {integrity: sha512-FWyyY60MeTNyeSRpkM2Iry0G9hpr7/9kD40mD/cGQEuilcZYS4okz8SN2Q6rLCJ8gbCt6fN+rC+6tMGS99LaxQ==}
 
@@ -4601,29 +4608,29 @@ snapshots:
 
   '@marijn/find-cluster-break@1.0.4': {}
 
-  '@orz/query@0.1.3-master.20261222095317.gb69123e': {}
+  '@orz/query@0.1.3-master.20261222124114.ge113215': {}
 
-  '@orz/themes@0.1.3-master.20261222095317.gb69123e': {}
+  '@orz/themes@0.1.3-master.20261222124114.ge113215': {}
 
-  '@orz/ui-ansi@0.1.3-master.20261222095317.gb69123e(ec44721efa579385779a653a839070d5)':
+  '@orz/ui-ansi@0.1.3-master.20261222124114.ge113215(5c509450f3813eaa389c49c1d811bf4a)':
     dependencies:
-      '@orz/ui': 0.1.3-master.20261222095317.gb69123e(@fontsource-variable/noto-sans@5.3.0)(lucide-react@1.31.0(react@19.2.8))(overlayscrollbars@2.16.0)(radix-ui@1.8.1(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sonner@2.0.8(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(vite@8.2.1(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.12)(yaml@2.9.1))
-      '@orz/ui-content': 0.1.3-master.20261222095317.gb69123e(@orz/ui@0.1.3-master.20261222095317.gb69123e(@fontsource-variable/noto-sans@5.3.0)(lucide-react@1.31.0(react@19.2.8))(overlayscrollbars@2.16.0)(radix-ui@1.8.1(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sonner@2.0.8(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(vite@8.2.1(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.12)(yaml@2.9.1)))(lucide-react@1.31.0(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+      '@orz/ui': 0.1.3-master.20261222124114.ge113215(@fontsource-variable/noto-sans@5.3.0)(lucide-react@1.31.0(react@19.2.8))(overlayscrollbars@2.16.0)(radix-ui@1.8.1(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sonner@2.0.8(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(vite@8.2.1(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.12)(yaml@2.9.1))
+      '@orz/ui-content': 0.1.3-master.20261222124114.ge113215(@orz/ui@0.1.3-master.20261222124114.ge113215(@fontsource-variable/noto-sans@5.3.0)(lucide-react@1.31.0(react@19.2.8))(overlayscrollbars@2.16.0)(radix-ui@1.8.1(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sonner@2.0.8(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(vite@8.2.1(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.12)(yaml@2.9.1)))(lucide-react@1.31.0(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       lucide-react: 1.31.0(react@19.2.8)
       react: 19.2.8
       react-dom: 19.2.8(react@19.2.8)
 
-  '@orz/ui-code@0.1.3-master.20261222095317.gb69123e(e653b47411927363a267492ea524eeec)':
+  '@orz/ui-code@0.1.3-master.20261222124114.ge113215(d52757a85399d620ecdcc7f639c3fd4b)':
     dependencies:
-      '@orz/ui': 0.1.3-master.20261222095317.gb69123e(@fontsource-variable/noto-sans@5.3.0)(lucide-react@1.31.0(react@19.2.8))(overlayscrollbars@2.16.0)(radix-ui@1.8.1(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sonner@2.0.8(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(vite@8.2.1(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.12)(yaml@2.9.1))
-      '@orz/ui-content': 0.1.3-master.20261222095317.gb69123e(@orz/ui@0.1.3-master.20261222095317.gb69123e(@fontsource-variable/noto-sans@5.3.0)(lucide-react@1.31.0(react@19.2.8))(overlayscrollbars@2.16.0)(radix-ui@1.8.1(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sonner@2.0.8(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(vite@8.2.1(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.12)(yaml@2.9.1)))(lucide-react@1.31.0(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+      '@orz/ui': 0.1.3-master.20261222124114.ge113215(@fontsource-variable/noto-sans@5.3.0)(lucide-react@1.31.0(react@19.2.8))(overlayscrollbars@2.16.0)(radix-ui@1.8.1(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sonner@2.0.8(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(vite@8.2.1(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.12)(yaml@2.9.1))
+      '@orz/ui-content': 0.1.3-master.20261222124114.ge113215(@orz/ui@0.1.3-master.20261222124114.ge113215(@fontsource-variable/noto-sans@5.3.0)(lucide-react@1.31.0(react@19.2.8))(overlayscrollbars@2.16.0)(radix-ui@1.8.1(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sonner@2.0.8(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(vite@8.2.1(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.12)(yaml@2.9.1)))(lucide-react@1.31.0(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@pierre/diffs': 1.7.2(@shikijs/themes@4.4.3)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       diff: 9.0.0
       lucide-react: 1.31.0(react@19.2.8)
       react: 19.2.8
       react-dom: 19.2.8(react@19.2.8)
 
-  '@orz/ui-codemirror@0.1.3-master.20261222095317.gb69123e(@codemirror/autocomplete@6.20.3)(@codemirror/commands@6.11.0)(@codemirror/language@6.12.4)(@codemirror/search@6.7.1)(@codemirror/state@6.7.1)(@codemirror/view@6.43.9)(@lezer/highlight@1.2.3)(@orz/ui@0.1.3-master.20261222095317.gb69123e(@fontsource-variable/noto-sans@5.3.0)(lucide-react@1.31.0(react@19.2.8))(overlayscrollbars@2.16.0)(radix-ui@1.8.1(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sonner@2.0.8(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(vite@8.2.1(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.12)(yaml@2.9.1)))(lucide-react@1.31.0(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sonner@2.0.8(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))':
+  '@orz/ui-codemirror@0.1.3-master.20261222124114.ge113215(@codemirror/autocomplete@6.20.3)(@codemirror/commands@6.11.0)(@codemirror/language@6.12.4)(@codemirror/search@6.7.1)(@codemirror/state@6.7.1)(@codemirror/view@6.43.9)(@lezer/highlight@1.2.3)(@orz/ui@0.1.3-master.20261222124114.ge113215(@fontsource-variable/noto-sans@5.3.0)(lucide-react@1.31.0(react@19.2.8))(overlayscrollbars@2.16.0)(radix-ui@1.8.1(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sonner@2.0.8(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(vite@8.2.1(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.12)(yaml@2.9.1)))(lucide-react@1.31.0(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sonner@2.0.8(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))':
     dependencies:
       '@codemirror/autocomplete': 6.20.3
       '@codemirror/commands': 6.11.0
@@ -4634,8 +4641,8 @@ snapshots:
       '@lezer/highlight': 1.2.3
       '@lezer/json': 1.0.3
       '@lezer/markdown': 1.7.2
-      '@orz/query': 0.1.3-master.20261222095317.gb69123e
-      '@orz/ui': 0.1.3-master.20261222095317.gb69123e(@fontsource-variable/noto-sans@5.3.0)(lucide-react@1.31.0(react@19.2.8))(overlayscrollbars@2.16.0)(radix-ui@1.8.1(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sonner@2.0.8(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(vite@8.2.1(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.12)(yaml@2.9.1))
+      '@orz/query': 0.1.3-master.20261222124114.ge113215
+      '@orz/ui': 0.1.3-master.20261222124114.ge113215(@fontsource-variable/noto-sans@5.3.0)(lucide-react@1.31.0(react@19.2.8))(overlayscrollbars@2.16.0)(radix-ui@1.8.1(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sonner@2.0.8(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(vite@8.2.1(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.12)(yaml@2.9.1))
       '@types/hast': 3.0.5
       '@types/mdast': 4.0.4
       hast-util-from-dom: 5.0.1
@@ -4649,18 +4656,18 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@orz/ui-content@0.1.3-master.20261222095317.gb69123e(@orz/ui@0.1.3-master.20261222095317.gb69123e(@fontsource-variable/noto-sans@5.3.0)(lucide-react@1.31.0(react@19.2.8))(overlayscrollbars@2.16.0)(radix-ui@1.8.1(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sonner@2.0.8(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(vite@8.2.1(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.12)(yaml@2.9.1)))(lucide-react@1.31.0(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
+  '@orz/ui-content@0.1.3-master.20261222124114.ge113215(@orz/ui@0.1.3-master.20261222124114.ge113215(@fontsource-variable/noto-sans@5.3.0)(lucide-react@1.31.0(react@19.2.8))(overlayscrollbars@2.16.0)(radix-ui@1.8.1(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sonner@2.0.8(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(vite@8.2.1(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.12)(yaml@2.9.1)))(lucide-react@1.31.0(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
     dependencies:
       react: 19.2.8
     optionalDependencies:
-      '@orz/ui': 0.1.3-master.20261222095317.gb69123e(@fontsource-variable/noto-sans@5.3.0)(lucide-react@1.31.0(react@19.2.8))(overlayscrollbars@2.16.0)(radix-ui@1.8.1(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sonner@2.0.8(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(vite@8.2.1(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.12)(yaml@2.9.1))
+      '@orz/ui': 0.1.3-master.20261222124114.ge113215(@fontsource-variable/noto-sans@5.3.0)(lucide-react@1.31.0(react@19.2.8))(overlayscrollbars@2.16.0)(radix-ui@1.8.1(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sonner@2.0.8(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(vite@8.2.1(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.12)(yaml@2.9.1))
       lucide-react: 1.31.0(react@19.2.8)
       react-dom: 19.2.8(react@19.2.8)
 
-  '@orz/ui-json@0.1.3-master.20261222095317.gb69123e(d7721ec4f234506351d5833196c0fc51)':
+  '@orz/ui-json@0.1.3-master.20261222124114.ge113215(70ea2acc14bfdcb5ff95077a6d03fdf8)':
     dependencies:
-      '@orz/ui': 0.1.3-master.20261222095317.gb69123e(@fontsource-variable/noto-sans@5.3.0)(lucide-react@1.31.0(react@19.2.8))(overlayscrollbars@2.16.0)(radix-ui@1.8.1(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sonner@2.0.8(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(vite@8.2.1(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.12)(yaml@2.9.1))
-      '@orz/ui-content': 0.1.3-master.20261222095317.gb69123e(@orz/ui@0.1.3-master.20261222095317.gb69123e(@fontsource-variable/noto-sans@5.3.0)(lucide-react@1.31.0(react@19.2.8))(overlayscrollbars@2.16.0)(radix-ui@1.8.1(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sonner@2.0.8(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(vite@8.2.1(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.12)(yaml@2.9.1)))(lucide-react@1.31.0(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+      '@orz/ui': 0.1.3-master.20261222124114.ge113215(@fontsource-variable/noto-sans@5.3.0)(lucide-react@1.31.0(react@19.2.8))(overlayscrollbars@2.16.0)(radix-ui@1.8.1(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sonner@2.0.8(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(vite@8.2.1(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.12)(yaml@2.9.1))
+      '@orz/ui-content': 0.1.3-master.20261222124114.ge113215(@orz/ui@0.1.3-master.20261222124114.ge113215(@fontsource-variable/noto-sans@5.3.0)(lucide-react@1.31.0(react@19.2.8))(overlayscrollbars@2.16.0)(radix-ui@1.8.1(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sonner@2.0.8(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(vite@8.2.1(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.12)(yaml@2.9.1)))(lucide-react@1.31.0(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@tanstack/react-virtual': 3.14.28(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       lucide-react: 1.31.0(react@19.2.8)
       radix-ui: 1.8.1(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
@@ -4671,19 +4678,19 @@ snapshots:
       toml-eslint-parser: 1.0.3
       yaml: 2.9.1
 
-  '@orz/ui-mail@0.1.3-master.20261222095317.gb69123e(ec44721efa579385779a653a839070d5)':
+  '@orz/ui-mail@0.1.3-master.20261222124114.ge113215(5c509450f3813eaa389c49c1d811bf4a)':
     dependencies:
-      '@orz/ui': 0.1.3-master.20261222095317.gb69123e(@fontsource-variable/noto-sans@5.3.0)(lucide-react@1.31.0(react@19.2.8))(overlayscrollbars@2.16.0)(radix-ui@1.8.1(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sonner@2.0.8(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(vite@8.2.1(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.12)(yaml@2.9.1))
-      '@orz/ui-content': 0.1.3-master.20261222095317.gb69123e(@orz/ui@0.1.3-master.20261222095317.gb69123e(@fontsource-variable/noto-sans@5.3.0)(lucide-react@1.31.0(react@19.2.8))(overlayscrollbars@2.16.0)(radix-ui@1.8.1(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sonner@2.0.8(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(vite@8.2.1(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.12)(yaml@2.9.1)))(lucide-react@1.31.0(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+      '@orz/ui': 0.1.3-master.20261222124114.ge113215(@fontsource-variable/noto-sans@5.3.0)(lucide-react@1.31.0(react@19.2.8))(overlayscrollbars@2.16.0)(radix-ui@1.8.1(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sonner@2.0.8(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(vite@8.2.1(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.12)(yaml@2.9.1))
+      '@orz/ui-content': 0.1.3-master.20261222124114.ge113215(@orz/ui@0.1.3-master.20261222124114.ge113215(@fontsource-variable/noto-sans@5.3.0)(lucide-react@1.31.0(react@19.2.8))(overlayscrollbars@2.16.0)(radix-ui@1.8.1(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sonner@2.0.8(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(vite@8.2.1(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.12)(yaml@2.9.1)))(lucide-react@1.31.0(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       lucide-react: 1.31.0(react@19.2.8)
       postal-mime: 4.2.1
       react: 19.2.8
       react-dom: 19.2.8(react@19.2.8)
 
-  '@orz/ui-markdown@0.1.3-master.20261222095317.gb69123e(c03ee6936d49a862e207d6e6b7c52f11)':
+  '@orz/ui-markdown@0.1.3-master.20261222124114.ge113215(a0419fe5aeb81f267eed88d9fff52d68)':
     dependencies:
-      '@orz/ui': 0.1.3-master.20261222095317.gb69123e(@fontsource-variable/noto-sans@5.3.0)(lucide-react@1.31.0(react@19.2.8))(overlayscrollbars@2.16.0)(radix-ui@1.8.1(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sonner@2.0.8(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(vite@8.2.1(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.12)(yaml@2.9.1))
-      '@orz/ui-content': 0.1.3-master.20261222095317.gb69123e(@orz/ui@0.1.3-master.20261222095317.gb69123e(@fontsource-variable/noto-sans@5.3.0)(lucide-react@1.31.0(react@19.2.8))(overlayscrollbars@2.16.0)(radix-ui@1.8.1(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sonner@2.0.8(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(vite@8.2.1(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.12)(yaml@2.9.1)))(lucide-react@1.31.0(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+      '@orz/ui': 0.1.3-master.20261222124114.ge113215(@fontsource-variable/noto-sans@5.3.0)(lucide-react@1.31.0(react@19.2.8))(overlayscrollbars@2.16.0)(radix-ui@1.8.1(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sonner@2.0.8(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(vite@8.2.1(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.12)(yaml@2.9.1))
+      '@orz/ui-content': 0.1.3-master.20261222124114.ge113215(@orz/ui@0.1.3-master.20261222124114.ge113215(@fontsource-variable/noto-sans@5.3.0)(lucide-react@1.31.0(react@19.2.8))(overlayscrollbars@2.16.0)(radix-ui@1.8.1(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sonner@2.0.8(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(vite@8.2.1(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.12)(yaml@2.9.1)))(lucide-react@1.31.0(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@types/hast': 3.0.5
       '@types/mdast': 4.0.4
       lucide-react: 1.31.0(react@19.2.8)
@@ -4699,19 +4706,19 @@ snapshots:
       - '@types/react'
       - supports-color
 
-  '@orz/ui-mermaid@0.1.3-master.20261222095317.gb69123e(8bdfe2c7a2ddec28677063357176f600)':
+  '@orz/ui-mermaid@0.1.3-master.20261222124114.ge113215(8b47afc19fc60149f6873abb055b3f78)':
     dependencies:
-      '@orz/ui': 0.1.3-master.20261222095317.gb69123e(@fontsource-variable/noto-sans@5.3.0)(lucide-react@1.31.0(react@19.2.8))(overlayscrollbars@2.16.0)(radix-ui@1.8.1(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sonner@2.0.8(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(vite@8.2.1(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.12)(yaml@2.9.1))
-      '@orz/ui-code': 0.1.3-master.20261222095317.gb69123e(e653b47411927363a267492ea524eeec)
-      '@orz/ui-content': 0.1.3-master.20261222095317.gb69123e(@orz/ui@0.1.3-master.20261222095317.gb69123e(@fontsource-variable/noto-sans@5.3.0)(lucide-react@1.31.0(react@19.2.8))(overlayscrollbars@2.16.0)(radix-ui@1.8.1(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sonner@2.0.8(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(vite@8.2.1(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.12)(yaml@2.9.1)))(lucide-react@1.31.0(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+      '@orz/ui': 0.1.3-master.20261222124114.ge113215(@fontsource-variable/noto-sans@5.3.0)(lucide-react@1.31.0(react@19.2.8))(overlayscrollbars@2.16.0)(radix-ui@1.8.1(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sonner@2.0.8(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(vite@8.2.1(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.12)(yaml@2.9.1))
+      '@orz/ui-code': 0.1.3-master.20261222124114.ge113215(d52757a85399d620ecdcc7f639c3fd4b)
+      '@orz/ui-content': 0.1.3-master.20261222124114.ge113215(@orz/ui@0.1.3-master.20261222124114.ge113215(@fontsource-variable/noto-sans@5.3.0)(lucide-react@1.31.0(react@19.2.8))(overlayscrollbars@2.16.0)(radix-ui@1.8.1(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sonner@2.0.8(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(vite@8.2.1(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.12)(yaml@2.9.1)))(lucide-react@1.31.0(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       lucide-react: 1.31.0(react@19.2.8)
       pele: 1.13.0
       react: 19.2.8
 
-  '@orz/ui@0.1.3-master.20261222095317.gb69123e(@fontsource-variable/noto-sans@5.3.0)(lucide-react@1.31.0(react@19.2.8))(overlayscrollbars@2.16.0)(radix-ui@1.8.1(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sonner@2.0.8(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(vite@8.2.1(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.12)(yaml@2.9.1))':
+  '@orz/ui@0.1.3-master.20261222124114.ge113215(@fontsource-variable/noto-sans@5.3.0)(lucide-react@1.31.0(react@19.2.8))(overlayscrollbars@2.16.0)(radix-ui@1.8.1(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sonner@2.0.8(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(vite@8.2.1(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.12)(yaml@2.9.1))':
     dependencies:
-      '@orz/query': 0.1.3-master.20261222095317.gb69123e
-      '@orz/themes': 0.1.3-master.20261222095317.gb69123e
+      '@orz/query': 0.1.3-master.20261222124114.ge113215
+      '@orz/themes': 0.1.3-master.20261222124114.ge113215
       class-variance-authority: 0.7.1
       clsx: 2.1.1
       culori: 4.0.2
@@ -6412,6 +6419,8 @@ snapshots:
       resolve-from: 4.0.0
 
   inline-style-parser@0.2.7: {}
+
+  ipaddr.js@2.5.0: {}
 
   is-alphabetical@2.0.1: {}
 

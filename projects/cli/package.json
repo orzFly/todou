@@ -15,7 +15,7 @@
   },
   "dependencies": {
     "@decimalturn/toml-patch": "^3.3.1",
-    "@orz/query": "0.1.3-master.20261222095317.gb69123e",
+    "@orz/query": "0.1.3-master.20261222124114.ge113215",
     "@todou/shared": "workspace:*",
     "buffer": "^6.0.3",
     "clipanion": "4.0.0-rc.4",
