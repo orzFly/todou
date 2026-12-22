@@ -739,8 +739,9 @@ export async function deleteProject(
       !ctx.router.isUrlShared(url, others);
 
     if (exclusivePgliteFile) {
-      await ctx.router.closeUrl(url);
-      await rm(url.slice("pglite://".length), { recursive: true, force: true });
+      await ctx.router.closeUrl(url, () =>
+        rm(url.slice("pglite://".length), { recursive: true, force: true }),
+      );
     } else {
       const db = await ctx.router.forProject(routeInfoOf(project));
       await db.transaction(async (tx) => {

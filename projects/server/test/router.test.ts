@@ -276,6 +276,33 @@ describe("handles in flight", () => {
     expect(await task).toEqual([1]);
   });
 
+  it("keeps a transaction opened on a Db from forProject", async () => {
+    const dir = testTmpDir("todou-router-lease-");
+    const { router } = await open("dedicated", {
+      maxOpen: 1,
+      urlTemplate: `pglite://${dir}/p\${project.id}`,
+    });
+    const db = await insertStatus(router, 1);
+    const inTx = gate();
+    const intruder = gate();
+    const task = db.transaction(async (tx) => {
+      await tx.select().from(statuses);
+      inTx.open();
+      await intruder.wait;
+      return (await tx.select().from(statuses)).length;
+    });
+    await inTx.wait;
+    await router.forProject(project(2));
+    // Before the transaction goes on, for the reason given above.
+    expect(router.openHandleCount()).toBe(2);
+    intruder.open();
+    expect(await task).toBe(1);
+    // Opening a third closes the first, and the Db reads it back regardless.
+    await router.forProject(project(3));
+    expect(router.openHandleCount()).toBe(1);
+    expect(await db.select().from(statuses)).toHaveLength(1);
+  });
+
   it("releases the pin when the task body throws", async () => {
     const dir = testTmpDir("todou-router-pin-throw-");
     const { router } = await open("dedicated", {

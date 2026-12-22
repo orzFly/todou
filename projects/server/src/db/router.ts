@@ -5,8 +5,18 @@ import {
   type DbHandle,
   type DbTier,
   dbKindOf,
+  leasedDb,
   openDb,
 } from "./driver.ts";
+import { ProjectDatabases } from "./project-databases.ts";
+
+/**
+ * Opening a PGlite takes about half a second of one core, or, without workers,
+ * of the thread that answers every request. A batch over 39 projects that each
+ * had to be opened, on 32 cores: with 8 at a time another project got 180
+ * writes through in ten seconds, with 32 at a time it got 33.
+ */
+const WORKERS_OPENING_AT_ONCE = 8;
 
 export type DbTestHooks = {
   onQuery?(sql: string, params: unknown[], url: string): void;
@@ -25,23 +35,7 @@ function queryLogger(url: string, hooks?: DbTestHooks): Logger | undefined {
 export class DbRouter {
   #config: Config;
   #system: DbHandle;
-  /** url → handle, insertion order doubles as LRU order. */
-  #projectHandles = new Map<string, DbHandle>();
-  /**
-   * Resolved url → how many task bodies are holding that handle right now.
-   * Keyed by url rather than kept on the DbHandle: a handle can be evicted
-   * and reopened as a new object, while eviction, closeUrl and #migrated all
-   * account by url — a count on the object would silently reset.
-   */
-  #pins = new Map<string, number>();
-  /**
-   * url → the open already under way for it. Opening awaits the driver and
-   * the migration before the handle reaches #projectHandles, so without this
-   * two concurrent callers each build a PGlite on the same data directory —
-   * PGlite does not lock it — and the first one written is then overwritten,
-   * left out of the table and never closed.
-   */
-  #opening = new Map<string, Promise<DbHandle>>();
+  #projects: ProjectDatabases;
   /** urls whose project-tier migrations already ran in this process */
   #migrated = new Set<string>();
   // Kept on the instance rather than resolved into loggers once in open():
@@ -52,6 +46,15 @@ export class DbRouter {
     this.#config = config;
     this.#system = system;
     this.#hooks = hooks;
+    this.#projects = new ProjectDatabases({
+      maxOpen: config.database.projects.max_open,
+      openAtOnce: config.database.projects.workers
+        ? WORKERS_OPENING_AT_ONCE
+        : 1,
+      open: (url) => this.#openProject(url),
+      dbFor: (url, lease) => leasedDb(url, lease, queryLogger(url, hooks)),
+      onClose: (url) => this.#migrated.delete(url),
+    });
   }
 
   static async open(config: Config, hooks?: DbTestHooks): Promise<DbRouter> {
@@ -113,33 +116,14 @@ export class DbRouter {
     return this.#config.database.projects.placement === "shared";
   }
 
+  /**
+   * The project's database, open. Callers may keep it: a handle evicted
+   * meanwhile is reopened by their next statement (see `ProjectDatabases`).
+   */
   async forProject(project: ProjectRouteInfo): Promise<Db> {
-    return (await this.#handleForProject(project)).db;
-  }
-
-  async #handleForProject(project: ProjectRouteInfo): Promise<DbHandle> {
     const url = this.resolveProjectUrl(project);
-    if (url === this.#system.url) return this.#system;
-
-    const cached = this.#projectHandles.get(url);
-    if (cached) {
-      // Refresh LRU position.
-      this.#projectHandles.delete(url);
-      this.#projectHandles.set(url, cached);
-      return cached;
-    }
-
-    const pending = this.#opening.get(url);
-    if (pending) return pending;
-    const opening = this.#openProject(url);
-    this.#opening.set(url, opening);
-    try {
-      return await opening;
-    } finally {
-      // Only the initiator clears the entry, and it clears it on failure too
-      // so the next caller retries the open instead of joining a dead one.
-      this.#opening.delete(url);
-    }
+    if (url === this.#system.url) return this.#system.db;
+    return this.#projects.get(url);
   }
 
   async #openProject(url: string): Promise<DbHandle> {
@@ -153,11 +137,16 @@ export class DbRouter {
       tiers: willMigrate ? ["project"] : [],
     });
     if (willMigrate) {
-      await handle.migrate("project");
+      try {
+        await handle.migrate("project");
+      } catch (err) {
+        // Nobody else will close it, and the next attempt opens the same
+        // data directory.
+        await handle.close().catch(() => {});
+        throw err;
+      }
       this.#migrated.add(url);
     }
-    this.#projectHandles.set(url, handle);
-    await this.#evictIfNeeded();
     return handle;
   }
 
@@ -202,34 +191,20 @@ export class DbRouter {
       this.#config.database.projects.max_open,
       [...groups.values()].map(
         (group) => () =>
-          this.#withPinnedHandle(group.route, (db) => run(db, group.members)),
+          this.#holding(group.route, (db) => run(db, group.members)),
       ),
     );
   }
 
-  /**
-   * A handle is not an eviction candidate while a task body holds it.
-   *
-   * Closing a handle mid-transaction does not "cut the query off": on inline
-   * PGlite the next statement inside the open transaction wedges the whole
-   * event loop (measured on 0.5.4 — no rejection, and timers stop firing),
-   * and on the worker host the evicting side first waits out close()'s 2s
-   * grace race. So the pin is taken before the open: the handle is claimed
-   * from the first moment it exists.
-   */
-  async #withPinnedHandle<R>(
+  /** The handle stays open for the whole of `run`, so a sweep over many
+   *  projects opens each database once. */
+  async #holding<R>(
     project: ProjectRouteInfo,
     run: (db: Db) => Promise<R>,
   ): Promise<R> {
     const url = this.resolveProjectUrl(project);
-    this.#pins.set(url, (this.#pins.get(url) ?? 0) + 1);
-    try {
-      return await run(await this.forProject(project));
-    } finally {
-      const left = (this.#pins.get(url) ?? 1) - 1;
-      if (left > 0) this.#pins.set(url, left);
-      else this.#pins.delete(url);
-    }
+    const body = async () => run(await this.forProject(project));
+    return url === this.#system.url ? body() : this.#projects.hold(url, body);
   }
 
   /**
@@ -243,12 +218,12 @@ export class DbRouter {
       // Shared tier is migrated at open(); nothing to provision.
       return this.#system.db;
     }
-    const handle = await this.#handleForProject(project);
-    if (!this.#migrated.has(url)) {
+    await this.#projects.withHandle(url, async (handle) => {
+      if (this.#migrated.has(url)) return;
       await handle.migrate("project");
       this.#migrated.add(url);
-    }
-    return handle.db;
+    });
+    return this.#projects.get(url);
   }
 
   /** Resolved URLs of all OTHER projects, for exclusive-ownership checks. */
@@ -257,71 +232,24 @@ export class DbRouter {
   }
 
   /**
-   * max_open bounds the idle cache, not the peak. A handle a task body holds
-   * (#withPinnedHandle), an in-memory instance, and the most recently touched
-   * max_open handles all stay, so one pass may legitimately end over budget;
-   * the excess is collected by the next open's pass.
-   *
-   * The candidate window is the OLDEST `size - max` entries rather than
-   * "scan until size <= max": once pins keep the table over budget, an
-   * unwindowed scan walks all the way to the MRU end, which is exactly the
-   * handle a concurrent open just created and is about to hand to its caller.
-   */
-  async #evictIfNeeded(): Promise<void> {
-    const max = this.#config.database.projects.max_open;
-    const overBudget = this.#projectHandles.size - max;
-    if (overBudget <= 0) return;
-    for (const [url, handle] of [...this.#projectHandles].slice(
-      0,
-      overBudget,
-    )) {
-      if (this.#projectHandles.size <= max) return;
-      // close() is awaited, and another pass may have closed or reopened this
-      // url meanwhile: neither driver's close is idempotent (PGlite throws
-      // "PGlite is closed", pg-pool "Called end on pool more than once").
-      if (this.#projectHandles.get(url) !== handle) continue;
-      if ((this.#pins.get(url) ?? 0) > 0) continue;
-      // In-memory instances lose their data on close; never evict them
-      // (only reachable in tests, which bound their own handle counts).
-      if (url.startsWith("pglite://memory")) continue;
-      this.#projectHandles.delete(url);
-      // Dropped before the await: a concurrent reopen of this url would
-      // otherwise have its fresh migration marker deleted by our tail.
-      this.#migrated.delete(url);
-      await handle.close();
-    }
-  }
-
-  /**
-   * The cache's current size, which can briefly exceed `max_open`: pinned
-   * handles, in-memory ones, and the most recently touched `max_open` are all
-   * kept by an eviction pass.
+   * How many project databases are open. It exceeds `max_open` while more than
+   * that are in use, and briefly afterwards.
    */
   openHandleCount(): number {
-    return this.#projectHandles.size;
+    return this.#projects.size;
   }
 
   /**
-   * Close and forget the cached handle for a resolved URL, if any.
-   *
-   * Ignores pins on purpose: its only caller deletes the project and then rm's
-   * the data directory, so a reader still on this handle has nothing left to
-   * read. A second caller would make this a new source of cut-off queries.
+   * Close a project's database for good, then run `afterwards` before anyone
+   * can open that url again. For a project that has been deleted: a `Db` still
+   * held on it refuses new statements.
    */
-  async closeUrl(url: string): Promise<void> {
-    const handle = this.#projectHandles.get(url);
-    if (handle) {
-      this.#projectHandles.delete(url);
-      this.#migrated.delete(url);
-      await handle.close();
-    }
+  async closeUrl(url: string, afterwards: () => Promise<void>): Promise<void> {
+    await this.#projects.retire(url, afterwards);
   }
 
   async close(): Promise<void> {
-    for (const handle of this.#projectHandles.values()) {
-      await handle.close();
-    }
-    this.#projectHandles.clear();
+    await this.#projects.close();
     await this.#system.close();
   }
 }
@@ -331,8 +259,8 @@ export class DbRouter {
  *
  * The bound is `database.projects.max_open` because that is the router's
  * handle budget, not because safety rests on it: a handle a task body holds
- * is pinned (`#withPinnedHandle`) and is never an eviction candidate, so a
- * burst past the budget costs open connections rather than cut-off queries.
+ * is never an eviction candidate, so a burst past the budget costs open
+ * connections rather than reopens.
  *
  * One task runs exactly as sequentially as a bare `await` would, which is the
  * whole of `placement=shared` — hence no separate serial path to keep in step

@@ -22,6 +22,8 @@ export type DbHandle = {
   db: Db;
   kind: DbKind;
   url: string;
+  /** The client's own `query`, which `leasedDb` runs statements through. */
+  query: (...args: unknown[]) => Promise<unknown>;
   migrate: (tier: DbTier) => Promise<void>;
   close: () => Promise<void>;
 };
@@ -103,6 +105,8 @@ export async function openDb(
       db: db as unknown as Db,
       kind,
       url,
+      query: (...args) =>
+        client.query(...(args as Parameters<PGlite["query"]>)),
       migrate: (tier) => migratePglite(db, MIGRATIONS[tier]),
       close: () => client.close(),
     };
@@ -118,9 +122,36 @@ export async function openDb(
     db: db as unknown as Db,
     kind,
     url,
+    query: (...args) => pool.query(...(args as [string])),
     migrate: (tier) => migrateNodePgQueued(pool, tier, opts?.logger),
     close: () => pool.end(),
   };
+}
+
+/** Runs `use` with a handle that stays open until it settles. */
+export type Lease = <R>(use: (handle: DbHandle) => Promise<R>) => Promise<R>;
+
+/**
+ * A `Db` over a handle that may be closed and reopened between two uses: each
+ * statement, and each transaction as a whole, runs on the handle `lease` gives
+ * it.
+ */
+export function leasedDb(url: string, lease: Lease, logger?: Logger): Db {
+  // A class, because drizzle takes a plain object for a configuration.
+  class LeasedClient {
+    query(...args: unknown[]): Promise<unknown> {
+      return lease((handle) => handle.query(...args));
+    }
+  }
+  const client = new LeasedClient();
+  const db = (dbKindOf(url) === "pglite"
+    ? drizzlePglite(client as unknown as PGlite, { logger })
+    : drizzleNodePg(client as unknown as pg.Pool, { logger })) as unknown as Db;
+  // Handed to the open handle's own drizzle instance: each driver begins and
+  // ends a transaction in its own way, and there it already works.
+  db.transaction = (run, config) =>
+    lease((handle) => handle.db.transaction(run, config));
+  return db;
 }
 
 // Advisory locks belong to one database, so a fixed key queues the
