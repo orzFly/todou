@@ -493,6 +493,12 @@ export const attachments = pgTable(
     // the uploader sees it, and nothing announces it until a text that links
     // it is written. One left behind is reaped by `reapDraftAttachments`.
     draft: boolean("draft").notNull().default(false),
+    /** What a browser draws the image at; null when it is not known. */
+    width: integer("width"),
+    height: integer("height"),
+    // Also true of a file that turned out to have no size to read, so that
+    // `backfillDimensions` does not read it again at every start.
+    measured: boolean("measured").notNull().default(false),
     createdAt: createdAt(),
   },
   (t) => [
@@ -501,6 +507,7 @@ export const attachments = pgTable(
     index("attachments_draft_created_idx")
       .on(t.createdAt)
       .where(sql`${t.draft}`),
+    index("attachments_unmeasured_idx").on(t.id).where(sql`NOT ${t.measured}`),
     // Folded, not verbatim: two names differing only in case land on the same
     // file when downloaded into one directory (T-269). NFC folding happens at
     // the upload entrance instead, in `sanitizeFilename`.
@@ -511,6 +518,10 @@ export const attachments = pgTable(
     check(
       "attachments_card_or_draft",
       sql`${t.issueId} IS NOT NULL OR ${t.draft}`,
+    ),
+    check(
+      "attachments_dimensions_paired",
+      sql`(${t.width} IS NULL) = (${t.height} IS NULL)`,
     ),
   ],
 );

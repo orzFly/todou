@@ -30,6 +30,7 @@ import { useSpecReviewDrafts } from "../src/lib/spec-drafts.ts";
 import { buildSegmentIndex } from "../src/lib/spec-source-index.ts";
 import { cmGetValue, cmPressKey, cmSetValue } from "./cm.ts";
 import { FENCE_SHAPES } from "./fence-shapes.ts";
+import { partOf } from "./orz-part.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 import { reviewViewport } from "./review-viewport.ts";
 
@@ -648,7 +649,7 @@ describe("SpecCommentAnchorCard", () => {
     );
     // orz's success badge, not a pill painted by hand (T-910).
     expect(resolved.getAttribute("data-slot")).toBe("badge");
-    expect(resolved.getAttribute("data-intent")).toBe("success");
+    expect(partOf(resolved, "badge").intent).toBe("success");
     // Beside the name, where it never goes into the lid's ⋯ (T-912).
     expect(resolved.closest("[data-slot=content-header]")).not.toBeNull();
     expect(view.queryByText("Resolve")).toBeNull();

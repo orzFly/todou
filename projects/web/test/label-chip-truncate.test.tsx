@@ -1,6 +1,7 @@
 import type { Label } from "@todou/shared";
 import { describe, expect, it } from "vitest";
 import { LabelChips } from "../src/components/issue/label-chip.tsx";
+import { partOf } from "./orz-part.ts";
 import { renderWithProviders } from "./render.tsx";
 
 const labels: Label[] = [
@@ -28,8 +29,9 @@ describe("LabelChips truncation (T-305)", () => {
     for (const label of labels) {
       const chip = chipOf(view, label);
       expect(chip.className).toContain("min-w-0");
-      // The Badge underneath is shrink-0; the chip has to take that back.
-      expect(chip.className.split(" ")).not.toContain("shrink-0");
+      // orz's Badge does not shrink; the chip has to take that back.
+      partOf(chip, "badge");
+      expect(chip.className.split(" ")).toContain("shrink");
       const text = chip.firstElementChild as HTMLElement;
       // clip, not hidden: hidden moves the baseline in running text
       expect(text.className).toContain("overflow-clip");

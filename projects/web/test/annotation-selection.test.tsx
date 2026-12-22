@@ -1,4 +1,5 @@
 import { POINTER_FINE } from "@orz/ui/hooks/use-media-query";
+import { readPart } from "@orz/ui/names";
 import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   act,
@@ -18,6 +19,7 @@ import {
   anchorRangeForNode,
 } from "../src/components/spec/annotated-markdown.tsx";
 import { buildSegmentIndex } from "../src/lib/spec-source-index.ts";
+import { partOf } from "./orz-part.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
 /** Render, select `pick`'s range, and return the floating comment button. */
@@ -553,6 +555,10 @@ describe("AnnotatedMarkdown reverse mapping by block kind", () => {
 // case here is a path that event never saw — and the touchscreen half is
 // the reason the button did not exist there at all: a long press is a
 // selection gesture, for which no compatibility mouse event is synthesised.
+/** The action beside a selection; on touch it is a toolbar pane of orz's. */
+const selectionAction = (inside: Element) =>
+  inside.closest("[data-slot=selection-action]") as Element;
+
 describe("AnnotatedMarkdown selection triggers (T-384)", () => {
   afterEach(() => {
     vi.useRealTimers();
@@ -708,9 +714,7 @@ describe("AnnotatedMarkdown selection triggers (T-384)", () => {
     const desktop = await mount();
     select(textOf(desktop.container, 1), 0, textOf(desktop.container, 1), 4);
     const rail = await desktop.view.findByText(/Comment L3:1–4/);
-    expect(
-      rail.closest("[data-slot=selection-action]")?.className,
-    ).not.toContain("bottom-0");
+    expect(readPart(selectionAction(rail), "pane")).toBeNull();
     fireEvent.click(rail);
     cleanup();
 
@@ -718,9 +722,7 @@ describe("AnnotatedMarkdown selection triggers (T-384)", () => {
     const touch = await mount();
     select(textOf(touch.container, 1), 0, textOf(touch.container, 1), 4);
     const bar = await touch.view.findByText(/Comment L3:1–4/);
-    expect(bar.closest("[data-slot=selection-action]")?.className).toContain(
-      "bottom-0",
-    );
+    expect(partOf(selectionAction(bar), "pane").variant).toBe("toolbar");
     fireEvent.click(bar);
 
     expect(touch.onStage.mock.calls).toEqual(desktop.onStage.mock.calls);
@@ -738,10 +740,8 @@ describe("AnnotatedMarkdown selection triggers (T-384)", () => {
     stubCoarsePointer();
     const { view, container } = await mount();
     select(textOf(container, 0), 0, textOf(container, 0), 5);
-    await view.findByText(/Comment L1:1–5/);
-    expect(
-      document.querySelector("[data-slot=selection-action]")?.className,
-    ).toContain("bottom-0");
+    const bar = await view.findByText(/Comment L1:1–5/);
+    expect(partOf(selectionAction(bar), "pane").variant).toBe("toolbar");
   });
 });
 

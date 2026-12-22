@@ -1,6 +1,7 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { UnreadMarker } from "../src/components/issue/unread-marker.tsx";
+import { partOf } from "./orz-part.ts";
 
 describe("UnreadMarker muted states (T-372)", () => {
   it.each(["forever", "until_activity", "project"] as const)(
@@ -13,7 +14,7 @@ describe("UnreadMarker muted states (T-372)", () => {
       expect(badge).toBeTruthy();
       // The Inbox button's badge, in its secondary dress (T-935).
       expect(badge?.getAttribute("data-slot")).toBe("badge");
-      expect(badge?.getAttribute("data-variant")).toBe("secondary");
+      expect(partOf(badge, "badge").variant).toBe("secondary");
       expect(badge?.getAttribute("title")).toContain(
         muted === "project"
           ? "the whole project is muted"
@@ -43,7 +44,7 @@ describe("UnreadMarker muted states (T-372)", () => {
     );
     const badge = container.querySelector("span");
     expect(badge?.getAttribute("data-slot")).toBe("badge");
-    expect(badge?.getAttribute("data-variant")).not.toBe("secondary");
+    expect(partOf(badge, "badge").variant).not.toBe("secondary");
     expect(badge?.getAttribute("title")).toBe(
       "3 new comments since you last viewed",
     );

@@ -12,6 +12,7 @@ import { createElement } from "react";
 import { describe, expect, it } from "vitest";
 import { LabelChip } from "../src/components/issue/label-chip.tsx";
 import { PRESET_COLORS } from "../src/lib/labels.ts";
+import { partOf } from "./orz-part.ts";
 
 type Rgb = [number, number, number];
 type Lab = [number, number, number];
@@ -226,7 +227,7 @@ const CHIPS = COLORS.map((color) => {
   if (!badge) throw new Error(`no badge for ${color}`);
   const chip = {
     color,
-    variant: badge.dataset.variant,
+    variant: partOf(badge, "badge").variant,
     ink: badge.style.getPropertyValue("--tag-ink"),
     inline: ["color", "background-color", "border-color"].filter(
       (property) => badge.style.getPropertyValue(property) !== "",

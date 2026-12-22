@@ -20,6 +20,7 @@ import { agentMembershipsQuery, agentsQuery, api } from "../src/api/queries.ts";
 import { AgentProjectsSection } from "../src/components/shared/agent-projects.tsx";
 import { AgentsSettingsPage } from "../src/pages/agents-settings.tsx";
 import { hasEmptyStateIcon } from "./empty-state.ts";
+import { partOf } from "./orz-part.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 import { expectVisible } from "./visibility.ts";
 
@@ -176,11 +177,13 @@ async function tableSurface() {
 }
 
 /** The project icons a row of the agents list draws; the agent's is round. */
-const iconsIn = (login: string) => [
-  ...(
-    screen.getByText(`@${login}`).closest("li") as HTMLElement
-  ).querySelectorAll<HTMLElement>('[data-slot="avatar"][data-shape="square"]'),
-];
+const iconsIn = (login: string) =>
+  squaresIn(screen.getByText(`@${login}`).closest("li") as HTMLElement);
+
+const squaresIn = (container: HTMLElement) =>
+  [...container.querySelectorAll<HTMLElement>('[data-slot="avatar"]')].filter(
+    (avatar) => partOf(avatar, "avatar").shape === "square",
+  );
 
 /** Opens Add to project on the agent's page; its rows are options. */
 async function openAddToProject(dialog: ReturnType<typeof within>) {
@@ -647,9 +650,8 @@ describe("agent projects column (T-227)", () => {
     const empty = await dialog.findByText("Not a member of any project yet");
     expect(hasEmptyStateIcon(empty)).toBe(true);
     expect(
-      empty
-        .closest("[data-slot=empty-state]")
-        ?.getAttribute("data-orientation"),
+      partOf(empty.closest("[data-slot=empty-state]"), "empty-state")
+        .orientation,
     ).toBe("horizontal");
     expect(dialog.queryByText("upstream is down")).toBeNull();
   });
@@ -926,10 +928,6 @@ describe("project icons on the agents list and the agent's page", () => {
     );
     const icons = iconsIn("probe-bot");
     expect(icons).toHaveLength(2);
-    for (const icon of icons) {
-      // Square, so it never reads as one of the people elsewhere on this page.
-      expect(icon.getAttribute("data-shape")).toBe("square");
-    }
     // Beta has no upload: its fallback still draws something.
     expect(icons[1]?.textContent).not.toBe("");
   });
@@ -943,8 +941,6 @@ describe("project icons on the agents list and the agent's page", () => {
     const section = screen.getByRole("region", {
       name: "Projects for probe-bot",
     });
-    expect(
-      section.querySelectorAll('[data-slot="avatar"][data-shape="square"]'),
-    ).toHaveLength(2);
+    expect(squaresIn(section)).toHaveLength(2);
   });
 });

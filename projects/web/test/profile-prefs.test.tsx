@@ -20,6 +20,7 @@ import {
   InboxSettingsPage,
   ProfileSettingsPage,
 } from "../src/pages/profile-settings.tsx";
+import { partOf } from "./orz-part.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
 afterEach(() => vi.restoreAllMocks());
@@ -620,7 +621,7 @@ describe("preview under icons without an image (T-558)", () => {
       (avatar) => {
         const glyph = avatar.querySelector("[data-generator]");
         return {
-          shape: avatar.getAttribute("data-shape"),
+          shape: partOf(avatar, "avatar").shape,
           generator: glyph?.getAttribute("data-generator"),
           gradient: tinted(glyph),
         };
@@ -697,7 +698,7 @@ describe("samples beside the generator options (T-558)", () => {
       const glyph = sample?.querySelector("[data-generator]");
       return {
         label: spokenText(option),
-        shape: sample?.getAttribute("data-shape"),
+        shape: partOf(sample, "avatar").shape,
         generator: glyph?.getAttribute("data-generator"),
         gradient: tinted(glyph),
       };
@@ -870,22 +871,20 @@ describe("previews under issue number placement and references (T-710)", () => {
   );
 
   it("draws body references with the border it is set to", async () => {
-    const classesOf = async (boxed: boolean) => {
+    const boxedIn = async (boxed: boolean) => {
       const view = renderSettings({ boxed_ref_links: boxed });
       const preview = await bodyPreview(view);
       await waitFor(() =>
         expect(preview.querySelector("[data-issue-link]")).not.toBeNull(),
       );
-      const classes = (
-        preview.querySelector("[data-issue-link]") as HTMLElement
-      ).className;
+      const link = preview.querySelector("[data-issue-link]");
+      partOf(link, "link-chip");
+      const drawn = link?.hasAttribute("data-boxed");
       cleanup();
-      return classes;
+      return drawn;
     };
-    const on = await classesOf(true);
-    const off = await classesOf(false);
-    expect(on).toMatch(/(^|\s)border(\s|$)/);
-    expect(off).not.toMatch(/(^|\s)border(\s|$)/);
+    expect(await boxedIn(true)).toBe(true);
+    expect(await boxedIn(false)).toBe(false);
   });
 
   it("asks the server nothing about the made-up cards", async () => {
@@ -922,7 +921,7 @@ describe("previews under issue number placement and references (T-710)", () => {
       [...samples].map((sample) => sample.parentElement?.className),
     );
     expect(frames.size).toBe(1);
-    expect([...frames][0]).toMatch(/(^|\s)border(\s|$)/);
+    for (const sample of samples) partOf(sample.parentElement, "frame");
     // The frame is the only box: the body sample used to draw its own.
     expect(
       document.querySelector("[data-appearance-preview].border"),

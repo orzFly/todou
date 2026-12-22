@@ -29,6 +29,7 @@ import { ShellHeaderContext } from "../src/lib/shell-header.ts";
 import { parseSpecSearch } from "../src/lib/spec-search.ts";
 import { SpecViewPage } from "../src/pages/spec-view.tsx";
 import { FakeResizeObserver, resizePage } from "./fake-resize-observer.ts";
+import { partOf } from "./orz-part.ts";
 import { DOCUMENT_HEADER, testQueryClient } from "./render.tsx";
 
 vi.mock("@pierre/diffs/react", () => ({
@@ -1033,9 +1034,10 @@ describe("the toolbar's two layouts (T-801)", () => {
           const part = readPart(el, "button");
           return part?.variant === "default" && part.intent === undefined;
         }),
-        ...bar.querySelectorAll(
-          "[data-slot=badge][data-variant=default]:not([data-intent])",
-        ),
+        ...[...bar.querySelectorAll("[data-slot=badge]")].filter((el) => {
+          const part = partOf(el, "badge");
+          return part.variant === "default" && part.intent === undefined;
+        }),
       ];
       expect(filled).toEqual([button(view, /^Finish review/)]);
       view.unmount();

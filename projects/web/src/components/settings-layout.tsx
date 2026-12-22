@@ -53,7 +53,7 @@ export function SettingsLayout({
   // as a card; below it the whole is one sheet, run out to the screen's
   // edges through the page's gutter as orz's own apps are.
   return (
-    <PaneGroup className="flex flex-col gap-6 max-md:-mx-4 max-md:p-4 md:flex-row">
+    <PaneGroup className="flex flex-col gap-6 max-md:-mx-4 max-md:p-4 md:flex-row md:gap-px">
       {wide ? (
         <Pane variant="sidebar" asChild>
           <nav aria-label={label} className="w-52 shrink-0 self-start">

@@ -106,7 +106,8 @@ export function UserAvatar({
    * `"inset"` puts it inside the avatar as its `AvatarBadge`, for an orz part
    * that sizes the avatar itself: a completion row does, and centres it on a
    * column narrower than it is, so a badge hung beside it keeps its own size
-   * and lands on the name after it (T-881).
+   * and lands on the name after it (T-881). No size of ours goes with it: a
+   * class here beats that part's own.
    */
   badge?: boolean | "inset";
   /** This account is watching what the avatar sits on (T-540). */
@@ -116,7 +117,11 @@ export function UserAvatar({
   const inset = machine && badge === "inset";
   const avatar = (
     <Avatar
-      className={cn("inline-flex size-5 align-middle", className)}
+      className={cn(
+        "inline-flex align-middle",
+        badge !== "inset" && "size-5",
+        className,
+      )}
       aria-hidden={inset ? undefined : hidden}
       {...props}
     >

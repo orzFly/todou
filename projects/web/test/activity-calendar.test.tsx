@@ -8,6 +8,7 @@ import {
 import { activityDateLabel } from "../src/lib/activity-calendar-search.ts";
 import type { InsightsLink } from "../src/lib/insights-selection.ts";
 import { hasEmptyStateIcon } from "./empty-state.ts";
+import { partOf } from "./orz-part.ts";
 
 /**
  * The server states each cell's instants; fixtures spell out plain UTC ones so
@@ -678,9 +679,8 @@ describe("ActivityCalendar controlled state and recovery", () => {
     const empty = screen.getByText("No available dates in this range");
     expect(hasEmptyStateIcon(empty)).toBe(true);
     expect(
-      empty
-        .closest("[data-slot=empty-state]")
-        ?.getAttribute("data-orientation"),
+      partOf(empty.closest("[data-slot=empty-state]"), "empty-state")
+        .orientation,
     ).toBe("horizontal");
     // The readout keeps its place, with nothing in it.
     expect(screen.getByRole("tooltip").textContent).toBe("");
@@ -871,9 +871,8 @@ describe("ActivityCalendar controlled state and recovery", () => {
     expect(scroller?.className).toContain("overflow-x-auto");
     expect(scroller?.className).toContain("max-w-full");
     expect(scroller?.className).toContain("min-w-0");
-    expect(
-      screen.getByRole("region", { name: "Activity" }).className,
-    ).toContain("min-w-0");
+    // orz's Card, which may be narrower than what it holds.
+    partOf(screen.getByRole("region", { name: "Activity" }), "card");
     const group = screen.getByRole("group");
     expect(group.parentElement).toBe(scroller);
     // The grid takes at least the container's width, so a year of cells no

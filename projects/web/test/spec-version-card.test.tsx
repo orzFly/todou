@@ -8,6 +8,7 @@ import {
   computeVersionStats,
   diffstatCells,
 } from "../src/lib/spec-version-stats.ts";
+import { partOf } from "./orz-part.ts";
 import { renderWithProviders } from "./render.tsx";
 
 describe("computeVersionStats", () => {
@@ -349,7 +350,7 @@ describe("SpecVersionCard", () => {
     expect(cta.textContent).toContain("Awaiting your review");
     // orz's warning card tints the footer; nothing is painted by hand (T-910).
     expect(cta.getAttribute("data-slot")).toBe("card-footer");
-    expect(cta.closest("[data-slot=card]")?.getAttribute("data-intent")).toBe(
+    expect(partOf(cta.closest("[data-slot=card]"), "card").intent).toBe(
       "warning",
     );
     // Title and button only — no subline (T-103).
@@ -460,12 +461,10 @@ describe("SpecVersionCard", () => {
       await waitFor(() => expect(view.getByText("+2")).toBeTruthy());
       expect(view.queryByTestId("spec-review-cta"), name).toBeNull();
       expect(
-        view
-          .getByText("Spec v2")
-          .closest("[data-slot=card]")
-          ?.hasAttribute("data-intent"),
+        partOf(view.getByText("Spec v2").closest("[data-slot=card]"), "card")
+          .intent,
         name,
-      ).toBe(false);
+      ).toBeUndefined();
       view.unmount();
     }
   });

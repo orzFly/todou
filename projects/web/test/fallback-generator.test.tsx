@@ -1,3 +1,4 @@
+import { cls } from "@orz/ui/names";
 import { act, cleanup, waitFor } from "@testing-library/react";
 import { MePrefs } from "@todou/shared";
 import type { ReactElement } from "react";
@@ -60,8 +61,8 @@ function expectMonochrome(glyph: ReturnType<typeof drawn>, text: string) {
   });
   // The theme's square or circle is the box's own, under a background-free
   // glyph that takes the box's colour: the pre-T-544 scheme.
-  expect(glyph.fallbackClass).toContain("bg-muted");
-  expect(glyph.fallbackClass).toContain("text-muted-foreground");
+  expect(glyph.fallbackClass).toContain(cls("orz-avatar-fallback"));
+  expect(glyph.fallbackClass).not.toMatch(/(^|[\s:])(bg|text)-/);
 }
 
 describe("project icon generators (T-555)", () => {

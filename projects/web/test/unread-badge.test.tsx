@@ -1,6 +1,7 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { UnreadBadge } from "../src/components/unread-badge.tsx";
+import { partOf } from "./orz-part.ts";
 
 describe("UnreadBadge", () => {
   it("shows nothing at zero", () => {
@@ -56,10 +57,10 @@ describe("UnreadBadge", () => {
     const muted = render(
       <UnreadBadge count={3} muted />,
     ).container.querySelector("span");
-    expect(muted?.getAttribute("data-variant")).toBe("secondary");
+    expect(partOf(muted, "badge").variant).toBe("secondary");
     const plain = render(<UnreadBadge count={3} />).container.querySelector(
       "span",
     );
-    expect(plain?.getAttribute("data-variant")).not.toBe("secondary");
+    expect(partOf(plain, "badge").variant).not.toBe("secondary");
   });
 });

@@ -186,7 +186,9 @@ function geometry() {
   const bottomOf = (element) =>
     element ? round(element.getBoundingClientRect().bottom) : null;
   const composer = [
-    ...document.querySelectorAll('[data-slot="pane"]:not([data-variant])'),
+    ...document.querySelectorAll(
+      ".orz-pane:not(.orz-pane--variant-sidebar, .orz-pane--variant-toolbar, .orz-pane--variant-statusbar)",
+    ),
   ].find(
     (element) =>
       element.tagName !== "ASIDE" &&

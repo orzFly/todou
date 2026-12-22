@@ -71,6 +71,7 @@ import {
   SearchResults,
   SYNTAX,
 } from "../src/pages/search.tsx";
+import { partOf } from "./orz-part.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 import {
   COMMENT_INPUTS,
@@ -260,7 +261,8 @@ describe("search results", () => {
     expect(groups).toHaveLength(2);
     for (const group of groups) {
       const list = group.querySelector("[data-slot=list]") as HTMLElement;
-      expect(list.className.split(" ")).not.toContain("border");
+      partOf(list, "list");
+      expect(list.hasAttribute("data-framed")).toBe(false);
     }
   });
 

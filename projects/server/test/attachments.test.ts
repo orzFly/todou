@@ -6,6 +6,7 @@ import { projects } from "../src/db/system-schema.ts";
 import { sanitizeFilename } from "../src/services/attachment-names.ts";
 import { type FakeS3, startFakeS3 } from "./fake-s3.ts";
 import { addUserWithToken, makeTestApp, type TestApp } from "./helpers.ts";
+import { JPEG, jpegTurned, PNG, SVG } from "./image-fixtures.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: test-side response poking
 const json = (res: Response): Promise<any> => res.json() as Promise<any>;
@@ -406,6 +407,90 @@ describe("attachments (fs backend)", () => {
       { headers: { cookie } },
     );
     expect(missing.status).toBe(404);
+  });
+
+  describe("image sizes (T-1022)", () => {
+    /** The upload's answer, the list's entry and the file read on its own. */
+    async function everywhere(uploaded: { id: number; filename: string }) {
+      const list = await json(
+        await t.app.request(
+          `/api/projects/${slug}/attachments?issue_number=1`,
+          { headers: { cookie } },
+        ),
+      );
+      const detail = await json(
+        await t.app.request(
+          `/api/projects/${slug}/attachments/${uploaded.id}`,
+          {
+            headers: { cookie },
+          },
+        ),
+      );
+      return [
+        uploaded,
+        list.find((a: { id: number }) => a.id === uploaded.id),
+        detail,
+      ];
+    }
+
+    async function measuredOf(id: number): Promise<boolean | undefined> {
+      const [project] = await t.ctx.router
+        .system()
+        .select()
+        .from(projects)
+        .where(eq(projects.slug, slug));
+      const db = await t.ctx.router.forProject({
+        id: project?.id as number,
+        slug,
+      });
+      const [row] = await db
+        .select({ measured: attachments.measured })
+        .from(attachments)
+        .where(eq(attachments.id, id));
+      return row?.measured;
+    }
+
+    it("says how large an image is wherever it describes the file", async () => {
+      const png = await json(
+        await upload("sized.png", PNG, undefined, "image/png"),
+      );
+      for (const answer of await everywhere(png)) {
+        expect(answer.dimensions).toEqual({ width: 40, height: 24 });
+      }
+      expect(await measuredOf(png.id)).toBe(true);
+    });
+
+    it("goes by the extension when the upload named no type", async () => {
+      const png = await json(
+        await upload("untyped.png", PNG, undefined, "application/octet-stream"),
+      );
+      expect(png.dimensions).toEqual({ width: 40, height: 24 });
+    });
+
+    it("gives a photo taken sideways the size it is shown at", async () => {
+      const turned = await json(
+        await upload("turned.jpg", jpegTurned(6), undefined, "image/jpeg"),
+      );
+      expect(turned.dimensions).toEqual({ width: 24, height: 40 });
+    });
+
+    it.each([
+      ["a text file", "sized.txt", "potato", "text/plain"],
+      ["an svg", "sized.svg", SVG, "image/svg+xml"],
+      [
+        "an image it cannot read",
+        "broken.jpg",
+        JPEG.slice(0, 30),
+        "image/jpeg",
+      ],
+    ])("leaves the key out for %s", async (_what, name, bytes, type) => {
+      const file = await json(await upload(name, bytes, undefined, type));
+      for (const answer of await everywhere(file)) {
+        expect(answer.filename).toBe(name);
+        expect(answer).not.toHaveProperty("dimensions");
+      }
+      expect(await measuredOf(file.id)).toBe(true);
+    });
   });
 
   it("rejects uploads above the configured limit", async () => {
@@ -1500,6 +1585,93 @@ describe("attachments (s3 backend)", () => {
           i.type === "event" && i.event_type === "attachment_added",
       ),
     ).toBe(true);
+  });
+
+  describe("image sizes (T-1022)", () => {
+    async function rowOf(id: number) {
+      const [project] = await t.ctx.router
+        .system()
+        .select()
+        .from(projects)
+        .where(eq(projects.slug, slug));
+      const db = await t.ctx.router.forProject({
+        id: project?.id as number,
+        slug,
+      });
+      const [row] = await db
+        .select()
+        .from(attachments)
+        .where(eq(attachments.id, id));
+      return row;
+    }
+
+    async function putDirect(filename: string, type: string, body: Uint8Array) {
+      const ticket = await json(
+        await requestDirect({
+          filename,
+          content_type: type,
+          size: body.byteLength,
+        }),
+      );
+      const put = await fetch(ticket.url, {
+        method: "PUT",
+        body: new Uint8Array(body),
+      });
+      expect(put.status).toBe(200);
+      return ticket.upload_id as number;
+    }
+
+    it("measures a direct upload from the start of the stored object", async () => {
+      const large = new Uint8Array(400_000);
+      large.set(PNG);
+      const uploadId = await putDirect("direct.png", "image/png", large);
+      fake.requests.length = 0;
+      const done = await complete(uploadId);
+      expect(done.status).toBe(201);
+      const attachment = await json(done);
+      expect(attachment.dimensions).toEqual({ width: 40, height: 24 });
+      const gets = fake.requests.filter((r) => r.method === "GET");
+      expect(gets).toEqual([
+        {
+          method: "GET",
+          key: (await rowOf(attachment.id))?.storageKey,
+          range: "bytes=0-262143",
+        },
+      ]);
+    });
+
+    it("does not read a direct upload that is no image", async () => {
+      const uploadId = await putDirect("direct.bin", "application/zip", PNG);
+      fake.requests.length = 0;
+      const attachment = await json(await complete(uploadId));
+      expect(attachment).not.toHaveProperty("dimensions");
+      expect(fake.requests.some((r) => r.method === "GET")).toBe(false);
+      expect((await rowOf(attachment.id))?.measured).toBe(true);
+    });
+
+    it("keeps an upload whose size could not be read, for the backfill", async () => {
+      const uploadId = await putDirect("unread.png", "image/png", PNG);
+      const getStream = vi
+        .spyOn(t.ctx.storage, "getStream")
+        .mockRejectedValue(new Error("store is away"));
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        const done = await complete(uploadId);
+        expect(done.status).toBe(201);
+        const attachment = await json(done);
+        expect(attachment.filename).toBe("unread.png");
+        expect(attachment).not.toHaveProperty("dimensions");
+        expect(getStream).toHaveBeenCalledOnce();
+        expect(await rowOf(attachment.id)).toMatchObject({
+          width: null,
+          height: null,
+          measured: false,
+        });
+      } finally {
+        getStream.mockRestore();
+        logged.mockRestore();
+      }
+    });
   });
 
   // The ticket's filename is a declaration; the name is settled at complete,

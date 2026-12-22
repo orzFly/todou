@@ -5,6 +5,7 @@ import {
   AnnotatedMarkdown,
   type DisplayedAnnotation,
 } from "../src/components/spec/annotated-markdown.tsx";
+import { partOf } from "./orz-part.ts";
 import { renderWithProviders } from "./render.tsx";
 
 const AUTHOR = {
@@ -108,7 +109,8 @@ describe("the annotation count on a block", () => {
     const look = (name: string) => {
       const chip = chips.find((c) => c.getAttribute("aria-label") === name);
       if (!chip) throw new Error(`no chip named ${name}`);
-      return [chip.getAttribute("data-variant"), chip.dataset.intent ?? null];
+      const { variant, intent } = partOf(chip, "badge");
+      return [variant, intent ?? null];
     };
     // Line 1: the reader's draft beside two open comments. Line 3: one open,
     // one resolved. Line 5: one resolved and nothing else.

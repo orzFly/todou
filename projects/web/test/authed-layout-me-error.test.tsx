@@ -26,6 +26,7 @@ import {
   startAtDraftPage,
   teardownAppRouter,
 } from "./app-router.tsx";
+import { partOf } from "./orz-part.ts";
 import { testQueryClient } from "./render.tsx";
 
 // Same fixture shape as unsaved-guard.test.tsx.
@@ -353,7 +354,7 @@ describe("/api/me failing while a draft is on screen", () => {
     // the part of the shared contract a hand-written pair of elements never
     // happens to have.
     const pane = retry.closest('[data-slot="empty-state"]');
-    expect(pane?.getAttribute("data-tone")).toBe("destructive");
+    expect(partOf(pane, "empty-state").tone).toBe("destructive");
     expect(pane?.getAttribute("role")).toBe("status");
     expect(
       within(pane as HTMLElement).getByText("Couldn't reach the todou server"),

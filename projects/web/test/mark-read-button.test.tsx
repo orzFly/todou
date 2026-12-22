@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../src/api/queries.ts";
 import { clearUnread } from "../src/api/reads.ts";
 import { MarkReadButton } from "../src/components/issue/mark-read-button.tsx";
+import { partOf } from "./orz-part.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
 vi.mock("sonner", async (importOriginal) => ({
@@ -169,7 +170,7 @@ describe("MarkReadButton (T-81)", () => {
     });
     expect(button.getAttribute("title")).toBe("unblocked — mark as read");
     expect(
-      button.querySelector('[data-slot="badge"]')?.getAttribute("data-intent"),
+      partOf(button.querySelector('[data-slot="badge"]'), "badge").intent,
     ).toBe("warning");
     expect(view.getAllByRole("button")).toHaveLength(1);
   });

@@ -2,6 +2,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import type { MuteReason } from "@todou/shared";
 import { afterEach, describe, expect, it } from "vitest";
 import { UnreadMarker } from "../src/components/issue/unread-marker.tsx";
+import { partOf } from "./orz-part.ts";
 
 afterEach(() => cleanup());
 
@@ -23,7 +24,7 @@ describe("UnreadMarker mute reason compatibility", () => {
       expect(badge.getAttribute("aria-label")).toBe(label);
       expect(badge.title).not.toContain("this card is muted");
       // Dimmed as any muted card's count is (T-372): the secondary badge.
-      expect(badge.getAttribute("data-variant")).toBe("secondary");
+      expect(partOf(badge, "badge").variant).toBe("secondary");
 
       view.rerender(
         <UnreadMarker unread unreadComments={0} muted={value as MuteReason} />,
@@ -63,7 +64,7 @@ describe("UnreadMarker mute reason compatibility", () => {
       expect(badge.title).toBe("101 new comments since you last viewed");
       expect(badge.getAttribute("aria-label")).toBe(badge.title);
       expect(badge.textContent).toBe("99+");
-      expect(badge.getAttribute("data-variant")).not.toBe("secondary");
+      expect(partOf(badge, "badge").variant).not.toBe("secondary");
       view.rerender(<UnreadMarker unread unreadComments={0} {...props} />);
       const dot = view.container.querySelector("span");
       expect(dot?.title).toBe("new activity since you last viewed");

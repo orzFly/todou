@@ -34,6 +34,7 @@ import type { SelectedLineRange } from "@pierre/diffs";
 import { MultiFileDiff, File as PierreFile } from "@pierre/diffs/react";
 import {
   useMutation,
+  usePrefetchQuery,
   useQueries,
   useQuery,
   useQueryClient,
@@ -63,6 +64,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { attachmentsQuery } from "@/api/attachments.ts";
 import { issueQuery } from "@/api/issues.ts";
 import { useRefPlacement } from "@/api/prefs.ts";
 import { api } from "@/api/queries.ts";
@@ -250,6 +252,8 @@ export function SpecViewPage() {
     from: "/authed/projects/$slug/issues/$number/spec",
   });
   const issueNumber = Number(numberParam);
+  // Ahead of the reads that suspend, as on the card's own page (T-1022).
+  usePrefetchQuery(attachmentsQuery(slug, issueNumber));
   const spec = useSuspenseQuery(specQuery(slug, issueNumber));
   const navigate = useNavigate();
   // Drawn with the file and version the address names: a transition opening

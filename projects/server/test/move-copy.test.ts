@@ -24,6 +24,7 @@ import {
 } from "../src/services/move/copy.ts";
 import { microIso } from "../src/services/timeline.ts";
 import { makeTestApp, type TestApp } from "./helpers.ts";
+import { PNG } from "./image-fixtures.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: test-side response poking
 const json = (res: Response): Promise<any> => res.json() as Promise<any>;
@@ -113,7 +114,7 @@ describe("copyIssueTree", () => {
     );
 
     const form = new FormData();
-    form.set("file", new File(["blob"], "a.txt", { type: "text/plain" }));
+    form.set("file", new File([PNG], "a.png", { type: "image/png" }));
     form.set("issue_number", String(issue.number));
     const uploaded = await t.app.request(`/api/projects/${A}/attachments`, {
       method: "POST",
@@ -138,6 +139,11 @@ describe("copyIssueTree", () => {
     });
     expect(drafted.status).toBe(201);
     draftId = (await json(drafted)).id as number;
+    // The state no upload through this route leaves: not measured yet.
+    await db
+      .update(attachments)
+      .set({ measured: false })
+      .where(eq(attachments.id, draftId));
 
     const pushed = await req(
       `/projects/${A}/issues/${issue.number}/spec/push`,
@@ -231,16 +237,21 @@ describe("copyIssueTree", () => {
       expect(copied?.body).toBe(sourceBodies.get(oldId));
     }
     expect(map.attachments.get(attachmentId)).toBeDefined();
-    const draftFlags = await db
-      .select({ id: attachments.id, draft: attachments.draft })
+    const copiedAttachments = await db
+      .select()
       .from(attachments)
       .where(eq(attachments.issueId, map.issueId));
     expect(
-      draftFlags.find((r) => r.id === map.attachments.get(draftId))?.draft,
-    ).toBe(true);
+      copiedAttachments.find((r) => r.id === map.attachments.get(draftId)),
+    ).toMatchObject({
+      draft: true,
+      width: null,
+      height: null,
+      measured: false,
+    });
     expect(
-      draftFlags.find((r) => r.id === map.attachments.get(attachmentId))?.draft,
-    ).toBe(false);
+      copiedAttachments.find((r) => r.id === map.attachments.get(attachmentId)),
+    ).toMatchObject({ draft: false, width: 40, height: 24, measured: true });
 
     const copiedComments = await db
       .select({

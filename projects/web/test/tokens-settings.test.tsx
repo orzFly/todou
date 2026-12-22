@@ -1,4 +1,5 @@
 import { formatTimestamp } from "@orz/ui/components/timestamp";
+import { readPart } from "@orz/ui/names";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import {
@@ -378,7 +379,7 @@ describe("personal tokens by holder (T-560)", () => {
     });
     // Drawn as the Expiration select beside it, not as a Button.
     expect(trigger.dataset.slot).toBe("select-button");
-    expect(trigger.dataset.variant).toBeUndefined();
+    expect(readPart(trigger, "button")).toBeNull();
     // Inside the form: as a submit button, opening it would issue the token.
     expect(trigger.getAttribute("type")).toBe("button");
 

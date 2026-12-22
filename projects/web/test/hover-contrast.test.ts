@@ -21,8 +21,7 @@ const installed = createRequire(import.meta.url);
 const readInstalled = (specifier: string) =>
   readFileSync(installed.resolve(specifier), "utf8");
 const THEME_CSS = readInstalled("@orz/ui/theme.css");
-const FRAME = readInstalled("@orz/ui/components/frame");
-const INTENT = readInstalled("@orz/ui/components/intent");
+const FRAME = readInstalled("@orz/ui/css/frame.css");
 
 type Rgb = [number, number, number];
 type Lab = [number, number, number];
@@ -199,21 +198,24 @@ function mixOf(name: string): Mix {
 
 // The status colour a warning frame sets, as the variable its mixes read.
 const WARNING = (() => {
-  const m = /\bwarning:\s*"\[(--[\w-]+):var\((--[\w-]+)\)\]"/.exec(INTENT);
+  const m =
+    /\.orz-frame--intent-warning\s*\{\s*(--[\w-]+):\s*var\((--[\w-]+)\);/.exec(
+      FRAME,
+    );
   if (!m) throw new Error("orz's warning intent does not set a token");
   return { variable: m[1], token: m[2] };
 })();
 
-// What a raised frame in an intent lays under what it holds. The rows are
-// measured on that wash, so a frame that stopped being filled with it would
-// leave them measured against a surface nobody draws.
-{
-  const m = /\bINTENT_LOOK\s*=\s*\{\s*raised:\s*"([^"]*)"/.exec(FRAME);
-  if (!m || !/(?:^|\s)bg-intent-wash(?:\s|$)/.test(m[1])) {
-    throw new Error("orz's raised frame in an intent is not bg-intent-wash");
-  }
-}
-const WASH = mixOf("--color-intent-wash");
+// What a raised frame in an intent lays under what it holds, read from the
+// frame's own rule: the rows are measured on that wash.
+const WASH: Mix = (() => {
+  const m =
+    /\.orz-frame--intent-warning[^{}]*:not\(\[data-inset\]\)\s*\{\s*background-color:\s*color-mix\(in oklab,\s*var\((--[\w-]+)\) var\((--[\w-]+)\),\s*var\((--[\w-]+)\)\)/.exec(
+      FRAME,
+    );
+  if (!m) throw new Error("orz's raised frame in an intent mixes no wash");
+  return { colour: m[1], share: m[2], into: m[3] };
+})();
 
 const tokenOf = (palette: Palette, name: string): string => {
   const spec = palette.tokens[name === WARNING.variable ? WARNING.token : name];

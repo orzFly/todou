@@ -38,7 +38,7 @@ export async function probeFallbacks({
   }
 
   const avatars = [
-    ...document.querySelectorAll(`[data-slot="avatar"][data-shape="${shape}"]`),
+    ...document.querySelectorAll(`.orz-avatar--shape-${shape}`),
   ].filter((avatar) =>
     avatar.querySelector(':scope > [data-slot="avatar-fallback"]'),
   );

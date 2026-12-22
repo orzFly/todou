@@ -1,8 +1,4 @@
-import {
-  RICH_CHIP_WRAP,
-  RICH_CHIP_WRAP_ICON,
-  RICH_CHIP_WRAP_LABEL,
-} from "@orz/ui/components/link-chip";
+import { sel } from "@orz/ui/names";
 import type { QueryClient } from "@tanstack/react-query";
 import { waitFor } from "@testing-library/react";
 import type {
@@ -29,6 +25,7 @@ import {
   RICH_CHIP_STRUCTURE,
 } from "../src/components/shared/rich-chip.ts";
 import { EventRow } from "../src/components/timeline/event-row.tsx";
+import { partOf } from "./orz-part.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
 const author = {
@@ -156,9 +153,8 @@ describe("reference title cap (T-371)", () => {
     const link = await linkIn(inBody({ boxed_ref_links: false }).container);
 
     expect(titleSpan(link)?.hasAttribute("data-ref-title-cap")).toBe(true);
-    for (const skin of RICH_CHIP_SKIN.split(" ")) {
-      expect(link.className.split(" ")).not.toContain(skin);
-    }
+    partOf(link, "link-chip");
+    expect(link.hasAttribute("data-boxed")).toBe(false);
   });
 
   it.each([false, true])(
@@ -231,15 +227,12 @@ describe("the chip stops at the body (T-371)", () => {
     created_at: "2026-08-12T00:00:00Z",
   };
 
-  // Every class either chip is built from, whichever preference put it there
-  // — the reference chip's (orz's wrapping LinkChip since T-800) as well as
-  // the attachment chip's flex one, so replacing the structure cannot quietly
-  // reopen this row. Only the chip-specific parts: an event row's own glyph
-  // and text share `inline` and `whitespace-nowrap` with them.
+  // Every class our own chip is built from, whichever preference put it
+  // there, so replacing the structure cannot quietly reopen this row; the
+  // reference chip is orz's LinkChip (T-800), looked for by its part below.
+  // Only the chip-specific parts: an event row's own glyph and text share
+  // `inline` and `whitespace-nowrap` with them.
   const CHIP_CLASSES = [
-    ...RICH_CHIP_WRAP.split(" "),
-    ...RICH_CHIP_WRAP_ICON.split(" "),
-    ...RICH_CHIP_WRAP_LABEL.split(" "),
     ...RICH_CHIP_STRUCTURE.split(" "),
     ...RICH_CHIP_SKIN.split(" "),
     ...RICH_CHIP_LABEL.split(" "),
@@ -265,6 +258,7 @@ describe("the chip stops at the body (T-371)", () => {
       const link = await linkIn(view.container);
 
       expect(link.className).toBe("font-medium hover:underline");
+      expect(view.container.querySelector(sel("orz-link-chip"))).toBeNull();
       for (const el of [link, ...link.querySelectorAll("*")]) {
         const classes = (el.getAttribute("class") ?? "").split(" ");
         for (const chip of CHIP_CLASSES) {

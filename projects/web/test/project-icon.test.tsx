@@ -5,6 +5,7 @@ import {
   projectIconFallback,
 } from "../src/components/shared/project-icon.tsx";
 import { projectTint } from "../src/lib/project-tint.ts";
+import { partOf } from "./orz-part.ts";
 import { renderWithClient as render } from "./render.tsx";
 
 const draw = (project: {
@@ -80,9 +81,7 @@ describe("what a project icon draws", () => {
   it("is square, so a project never reads as a person", () => {
     const container = draw({ name: "Homelab", prefix: "CH" });
     expect(
-      container
-        .querySelector('[data-slot="avatar"]')
-        ?.getAttribute("data-shape"),
+      partOf(container.querySelector('[data-slot="avatar"]'), "avatar").shape,
     ).toBe("square");
   });
 
