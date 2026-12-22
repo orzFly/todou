@@ -465,5 +465,5 @@ export async function doctorReport(input: DoctorInput): Promise<string> {
     ),
     row("advice", input.advice.situation),
   ];
-  return `${tildeAll(mask(lines.join("\n")), input.env)}\n`;
+  return tildeAll(mask(lines.join("\n")), input.env);
 }

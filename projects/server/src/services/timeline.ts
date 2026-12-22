@@ -9,7 +9,6 @@ import type {
   TimelinePage,
   TimelinePageItem,
   TimelineQuery,
-  UserRef,
 } from "@todou/shared";
 import {
   ActivityScope,
@@ -63,7 +62,7 @@ import {
   encodeTimelineCursor as encodeCursor,
 } from "./cursor.ts";
 import { assertIssueReadable, gateColumns, live } from "./trash.ts";
-import { getUserRefs } from "./users.ts";
+import { getProjectUserRefs, type ProjectUserRefs } from "./users.ts";
 
 const KIND_COMMENT = 0 as const;
 const KIND_EVENT = 1 as const;
@@ -101,21 +100,15 @@ type Raw =
 async function actorRefs(
   ctx: AppContext,
   merged: Raw[],
-): Promise<Map<number, UserRef>> {
-  const actorIds = merged.map((m) =>
-    m.kind === KIND_COMMENT ? m.row.authorId : m.row.actorId,
+): Promise<ProjectUserRefs> {
+  return getProjectUserRefs(
+    ctx.router.system(),
+    merged.map((m) => ({
+      projectId: m.row.projectId,
+      userId: m.kind === KIND_COMMENT ? m.row.authorId : m.row.actorId,
+    })),
   );
-  return getUserRefs(ctx.router.system(), actorIds);
 }
-
-const ghost = (id: number): UserRef => ({
-  id,
-  login: "ghost",
-  display_name: "Deleted user",
-  kind: "human",
-  avatar_url: null,
-  owner: null,
-});
 
 /**
  * `elideHidden` decides whether a hidden comment hands back its body (T-281).
@@ -130,14 +123,14 @@ const ghost = (id: number): UserRef => ({
  */
 function toItem(
   m: Raw,
-  refs: Map<number, UserRef>,
+  refs: ProjectUserRefs,
   elideHidden: boolean,
 ): TimelineItem {
   return m.kind === KIND_COMMENT
     ? {
         type: "comment",
         id: m.row.id,
-        author: refs.get(m.row.authorId) ?? ghost(m.row.authorId),
+        author: refs(m.row.projectId, m.row.authorId),
         body: elideHidden && m.row.hiddenAt !== null ? "" : m.row.body,
         kind: m.row.kind,
         component: m.row.component ?? null,
@@ -151,7 +144,7 @@ function toItem(
         type: "event",
         id: m.row.id,
         event_type: m.row.type,
-        actor: refs.get(m.row.actorId) ?? ghost(m.row.actorId),
+        actor: refs(m.row.projectId, m.row.actorId),
         payload: m.row.payload as Record<string, unknown>,
         created_at: m.row.createdAt.toISOString(),
         agent_context: m.row.agentContext ?? null,

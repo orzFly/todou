@@ -112,7 +112,7 @@ import {
   live,
   seesTrashed,
 } from "./trash.ts";
-import { getUserRefs } from "./users.ts";
+import { getProjectUserRefs, getUserRefs } from "./users.ts";
 
 type IssueRow = typeof issues.$inferSelect;
 export type StatusRow = typeof statuses.$inferSelect;
@@ -353,15 +353,21 @@ export async function bundleIssues(
       ? undefined
       : await metadataRowsFor(db, ids, opts.metadata);
 
-  const refIds = [
-    ...rows.map((r) => r.authorId),
-    ...rows.map((r) => r.deletedBy).filter((id) => id !== null),
-    ...assigneeRows.map((a) => a.userId),
+  const projectOf = new Map(rows.map((r) => [r.id, r.projectId]));
+  const onCard = (issueId: number, userId: number) => ({
+    projectId: projectOf.get(issueId) as number,
+    userId,
+  });
+  const refs = await getProjectUserRefs(ctx.router.system(), [
+    ...rows.map((r) => onCard(r.id, r.authorId)),
+    ...rows.flatMap((r) =>
+      r.deletedBy === null ? [] : [onCard(r.id, r.deletedBy)],
+    ),
+    ...assigneeRows.map((a) => onCard(a.issueId, a.userId)),
     // Resolved in the same lookup rather than a second one, which is what
     // keeps `?metadata=` to exactly one extra query for a whole page.
-    ...(metadataRows?.map((m) => m.updatedBy) ?? []),
-  ];
-  const refs = await getUserRefs(ctx.router.system(), refIds);
+    ...(metadataRows?.map((m) => onCard(m.issueId, m.updatedBy)) ?? []),
+  ]);
   // One answer for both the moves and the block edges, and fetched only if
   // one of them turns out to need it: a page of cards that never moved and
   // nobody waits for pays nothing for the visibility walk.
@@ -376,15 +382,7 @@ export async function bundleIssues(
   const metadata =
     metadataRows === undefined
       ? undefined
-      : metadataEntriesByIssue(ids, metadataRows, refs);
-  const ghost = (id: number): UserRef => ({
-    id,
-    login: "ghost",
-    display_name: "Deleted user",
-    kind: "human",
-    avatar_url: null,
-    owner: null,
-  });
+      : metadataEntriesByIssue(rows, metadataRows, refs);
 
   return rows.map((row) => {
     const status = statusById.get(row.statusId);
@@ -399,12 +397,10 @@ export async function bundleIssues(
       ),
       assignees: assigneeRows
         .filter((a) => a.issueId === row.id)
-        .map((a) => refs.get(a.userId) ?? ghost(a.userId)),
-      author: refs.get(row.authorId) ?? ghost(row.authorId),
+        .map((a) => refs(row.projectId, a.userId)),
+      author: refs(row.projectId, row.authorId),
       deletedBy:
-        row.deletedBy === null
-          ? null
-          : (refs.get(row.deletedBy) ?? ghost(row.deletedBy)),
+        row.deletedBy === null ? null : refs(row.projectId, row.deletedBy),
       moves: moves.get(row.id) ?? [],
       // Keyed by the pair, not by the number: a group of projects sharing one
       // database can hold the same number in two of them.

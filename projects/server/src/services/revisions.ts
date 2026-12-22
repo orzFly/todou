@@ -14,7 +14,7 @@ import { NotFoundError } from "../errors.ts";
 import { projectForRead, routeInfoOf } from "./access.ts";
 import { throwIfCommentAliased } from "./relocation.ts";
 import { assertIssueReadable, gateColumns, mayFollowAlias } from "./trash.ts";
-import { getUserRefs } from "./users.ts";
+import { getProjectUserRefs } from "./users.ts";
 
 export type RevisionSubjectType =
   (typeof revisions.$inferSelect)["subjectType"];
@@ -87,18 +87,10 @@ async function listRevisions(
     .orderBy(desc(revisions.id))
     .limit(input.limit);
 
-  const refs = await getUserRefs(
+  const refs = await getProjectUserRefs(
     ctx.router.system(),
-    rows.map((r) => r.actorId),
+    rows.map((r) => ({ projectId: input.projectId, userId: r.actorId })),
   );
-  const ghost = (id: number): UserRef => ({
-    id,
-    login: "ghost",
-    display_name: "Deleted user",
-    kind: "human",
-    avatar_url: null,
-    owner: null,
-  });
 
   // Walking newest → oldest, each edit's after-side is what the previous
   // (newer) edit replaced — seeded by the live content.
@@ -107,7 +99,7 @@ async function listRevisions(
   for (const row of rows) {
     items.push({
       id: row.id,
-      actor: refs.get(row.actorId) ?? ghost(row.actorId),
+      actor: refs(input.projectId, row.actorId),
       created_at: row.createdAt.toISOString(),
       body_before: row.body,
       body_after: after,

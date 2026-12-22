@@ -213,19 +213,19 @@ export async function listUserProjects(
   };
 }
 
-/**
- * Batch-resolve user references for timeline/issue enrichment. Unknown ids
- * become ghost refs so deleted accounts never break historical data.
- */
-export async function getUserRefs(
-  db: Db,
-  ids: number[],
-): Promise<Map<number, UserRef>> {
-  const unique = [...new Set(ids)];
-  const result = new Map<number, UserRef>();
-  if (unique.length === 0) return result;
+const ghostRef = (id: number): UserRef => ({
+  id,
+  login: "ghost",
+  display_name: "Deleted user",
+  kind: "human",
+  avatar_url: null,
+  owner: null,
+});
 
-  const rows = await db.select().from(users).where(inArray(users.id, unique));
+async function ownersOf(
+  db: Db,
+  rows: UserRow[],
+): Promise<(row: UserRow) => OwnerRef> {
   const ownerIds = [
     ...new Set(
       rows.map((r) => r.ownerId).filter((v): v is number => v !== null),
@@ -240,26 +240,78 @@ export async function getUserRefs(
       owners.set(o.id, o);
     }
   }
-  for (const row of rows) {
-    result.set(
-      row.id,
-      toUserRef(
-        row,
-        row.ownerId === null ? null : (owners.get(row.ownerId) ?? null),
-      ),
-    );
-  }
+  return (row) =>
+    row.ownerId === null ? null : (owners.get(row.ownerId) ?? null);
+}
+
+/**
+ * Batch-resolve user references. Unknown ids become ghost refs so deleted
+ * accounts never break historical data. Anything read inside a project goes
+ * through `getProjectUserRefs` instead, which also says who is a guest there.
+ */
+export async function getUserRefs(
+  db: Db,
+  ids: number[],
+): Promise<Map<number, UserRef>> {
+  const unique = [...new Set(ids)];
+  const result = new Map<number, UserRef>();
+  if (unique.length === 0) return result;
+
+  const rows = await db.select().from(users).where(inArray(users.id, unique));
+  const ownerOf = await ownersOf(db, rows);
+  for (const row of rows) result.set(row.id, toUserRef(row, ownerOf(row)));
   for (const id of unique) {
-    if (!result.has(id)) {
-      result.set(id, {
-        id,
-        login: "ghost",
-        display_name: "Deleted user",
-        kind: "human",
-        avatar_url: null,
-        owner: null,
-      });
-    }
+    if (!result.has(id)) result.set(id, ghostRef(id));
   }
   return result;
+}
+
+export type ProjectUser = { projectId: number; userId: number };
+export type ProjectUserRefs = (projectId: number, userId: number) => UserRef;
+
+/**
+ * `getUserRefs` for what a project shows: `guest` is set on an account that
+ * is a guest there right now, whatever it was when it wrote the text (T-1024).
+ *
+ * Keyed by the pair because one page can span projects — the cross-project
+ * activity, the inbox — and an account can be a guest in one of them only.
+ * The seats join the accounts' own query, so this costs no more statements
+ * than `getUserRefs` does.
+ */
+export async function getProjectUserRefs(
+  db: Db,
+  pairs: ProjectUser[],
+): Promise<ProjectUserRefs> {
+  if (pairs.length === 0) return (_projectId, userId) => ghostRef(userId);
+  const rows = await db
+    .select({ user: users, guestIn: projectMembers.projectId })
+    .from(users)
+    .leftJoin(
+      projectMembers,
+      and(
+        eq(projectMembers.userId, users.id),
+        eq(projectMembers.role, "guest"),
+        inArray(projectMembers.projectId, [
+          ...new Set(pairs.map((p) => p.projectId)),
+        ]),
+      ),
+    )
+    .where(inArray(users.id, [...new Set(pairs.map((p) => p.userId))]));
+
+  // One row per seat the join found, so an account can come back repeated.
+  const byId = new Map(rows.map((r) => [r.user.id, r.user]));
+  const guestIn = new Map<number, Set<number>>();
+  for (const { user, guestIn: projectId } of rows) {
+    if (projectId === null) continue;
+    const seats = guestIn.get(user.id) ?? new Set();
+    guestIn.set(user.id, seats.add(projectId));
+  }
+  const ownerOf = await ownersOf(db, [...byId.values()]);
+
+  return (projectId, userId) => {
+    const row = byId.get(userId);
+    if (row === undefined) return ghostRef(userId);
+    const ref = toUserRef(row, ownerOf(row));
+    return guestIn.get(userId)?.has(projectId) ? { ...ref, guest: true } : ref;
+  };
 }

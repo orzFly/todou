@@ -13,8 +13,9 @@ import { bodyDoc } from "../diagram-report.ts";
 import { CliError } from "../errors.ts";
 import {
   elision,
+  inline,
   makePainter,
-  personName,
+  personHandle,
   plural,
   summarize,
 } from "../format.ts";
@@ -174,7 +175,7 @@ export class CommentAddCommand extends ProjectCommand {
         printCursor: this.printCursor,
         paint: makePainter(this.context.stdout, this.context.env),
         issueNumber: number,
-        write: (text) => this.context.stdout.write(`${text}\n`),
+        write: (text) => this.print(text),
         note: (line) => this.note(line),
       },
       outcome,
@@ -263,14 +264,14 @@ export class MeCommand extends ProjectCommand {
         printCursor: this.printCursor,
         paint: makePainter(this.context.stdout, this.context.env),
         issueNumber: number,
-        write: (out) => this.context.stdout.write(`${out}\n`),
+        write: (out) => this.print(out),
         note: (line) => this.note(line),
       },
       outcome,
       posted,
       () =>
         `${commentRef(action.id)} on ${posted.issue_ref} · ` +
-        `* ${personName(action.author)} ${action.body}`,
+        `* ${personHandle(action.author)} ${inline(action.body)}`,
     );
   }
 }
@@ -625,7 +626,7 @@ export class CommentDeleteCommand extends ProjectCommand {
       const ok = await confirm(
         this.context.stdin,
         this.context.stderr,
-        `Delete ${commentRef(commentId)} by ${personName(comment.author)} on ` +
+        `Delete ${commentRef(commentId)} by ${personHandle(comment.author)} on ` +
           `${target.issue_ref}? "${summarize(comment.body, 80)}"`,
       );
       if (!ok) {

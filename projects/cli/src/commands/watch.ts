@@ -9,7 +9,7 @@ import { activityCards, clearCardsAfterBatch } from "../activity-cards.ts";
 import { cursorRecord, ProjectCommand } from "../api-command.ts";
 import { openChangeNudges } from "../change-nudges.ts";
 import { CliError } from "../errors.ts";
-import { makePainter } from "../format.ts";
+import { inline, makePainter, printable } from "../format.ts";
 import {
   type HarnessMessaging,
   harnessMessaging,
@@ -123,8 +123,11 @@ export class WatchCommand extends ProjectCommand {
       body **in full**, so a sentinel reading the stream sees what was said
       rather than its first fifth. Continuation lines are indented two
       spaces, which keeps a \`^\\S\` split one-entry-per-piece and leaves a
-      fenced code block inside a body intact. An entry an agent wrote names
-      its harness and session after the author —
+      fenced code block inside a body intact: a line that is not indented is
+      the CLI's own, and \`--json\` has the text exactly as it was written.
+      \`<who>\` is \`@login [marks] (display name)\`, where \`[agent]\` is an
+      agent's account and \`[guest]\` a guest of the project. An entry an
+      agent wrote names its harness and session after the author —
       \`(claude-code, <session>)\` — which is how sibling sessions sharing a
       machine account are told apart, and it is the same session id this
       command filters on. A comment carrying questions has them appended:
@@ -616,7 +619,9 @@ export class WatchCommand extends ProjectCommand {
             ...items.map((item) => ({
               ...withIssueRef(item, refPrefix),
               project,
-              ...(this.rendered ? { rendered: renderOne(item, plain) } : {}),
+              ...(this.rendered
+                ? { rendered: printable(renderOne(item, plain)) }
+                : {}),
             })),
             cursorRecord(cursor, ref_format),
           ],
@@ -782,7 +787,9 @@ export class WatchCommand extends ProjectCommand {
         [
           ...items.map((item) => ({
             ...withIssueRef(item, spellingOf(item.project).refPrefix),
-            ...(this.rendered ? { rendered: renderOne(item, plain) } : {}),
+            ...(this.rendered
+              ? { rendered: printable(renderOne(item, plain)) }
+              : {}),
           })),
           cursorRecord(cursor),
         ],
@@ -895,9 +902,7 @@ export class WatchCommand extends ProjectCommand {
   }
 
   private emitCursorOnly(cursor: string | undefined): void {
-    this.context.stdout.write(
-      `${printableCursor(cursor, "in the watch set")}\n`,
-    );
+    this.print(printableCursor(cursor, "in the watch set"));
   }
 
   private emitEmpty(
@@ -930,7 +935,7 @@ function rethrow404AsHint(error: unknown): never {
     throw new CliError(
       error.message === "404"
         ? "GET /activity is not available on this server"
-        : error.message,
+        : inline(error.message),
       "a listed project does not exist, or the server predates multi-project watch (T-93) — single-project watch works either way",
     );
   }

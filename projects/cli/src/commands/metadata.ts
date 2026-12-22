@@ -9,7 +9,13 @@ import { Command, Option } from "clipanion";
 import { ProjectCommand } from "../api-command.ts";
 import { readBody } from "../body.ts";
 import { CliError } from "../errors.ts";
-import { personName, relativeTime, table } from "../format.ts";
+import {
+  indented,
+  inline,
+  personHandle,
+  relativeTime,
+  table,
+} from "../format.ts";
 import { splitCommaList } from "../parse.ts";
 
 /**
@@ -80,7 +86,8 @@ function groupByNamespace(
  * The human rendering shared by `metadata get` and `issue view --metadata`.
  * A value carrying newlines becomes an indented block under its key rather
  * than a table cell, which is the shape a stored JSON blob needs to stay
- * readable at all.
+ * readable at all. Either way the value comes last, behind who wrote it and
+ * when: put in front, it could spell out a writer of its own (T-1025).
  */
 export function renderMetadata(entries: IssueMetadataEntry[]): string {
   const lines: string[] = [];
@@ -94,22 +101,20 @@ export function renderMetadata(entries: IssueMetadataEntry[]): string {
         table(
           flat.map((e) => [
             `  ${e.key}`,
-            e.value,
-            `${personName(e.updated_by)} · ${relativeTime(e.updated_at)}`,
+            `${personHandle(e.updated_by)} · ${relativeTime(e.updated_at)}`,
+            inline(e.value),
           ]),
         ),
       );
     }
     for (const entry of blocks) {
       lines.push(
-        `  ${entry.key}  ${personName(entry.updated_by)} · ${relativeTime(entry.updated_at)}`,
+        `  ${entry.key}  ${personHandle(entry.updated_by)} · ${relativeTime(entry.updated_at)}`,
       );
       // Trailing newlines are not printed, the way the issue body is not:
       // a blank indented line at the end of a block reads as a rendering
       // fault. `--json` still carries the value byte for byte.
-      for (const line of entry.value.trimEnd().split("\n")) {
-        lines.push(`    ${line}`);
-      }
+      lines.push(indented(entry.value.trimEnd(), "    "));
     }
   }
   return lines.length === 0 ? "no metadata" : lines.join("\n");
@@ -235,7 +240,7 @@ abstract class MetadataWriteCommand extends ProjectCommand {
               (f: { namespace: string; key: string; current: string | null }) =>
                 `${f.namespace}/${f.key} is ${f.current === null ? "not set" : JSON.stringify(f.current)}`,
             )
-          : [error.message];
+          : [inline(error.message)];
         // Nothing was written — the whole request is refused together — so
         // the caller can re-read, decide, and send the same command again.
         this.note(`nothing written; the expectation did not hold:`);

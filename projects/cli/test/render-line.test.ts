@@ -835,7 +835,7 @@ describe("label order in a timeline line (T-996)", () => {
 describe("renderTimelineItem", () => {
   it("heads every comment with its id, asked for or not", () => {
     expect(renderTimelineItem(comment(), paint, ctx)).toMatch(
-      /^#comment-757 · User commented /,
+      /^#comment-757 · @user \(User\) commented /,
     );
   });
 
@@ -846,7 +846,54 @@ describe("renderTimelineItem", () => {
         paint,
         ctx,
       ),
-    ).toContain("User (claude-code, abc) commented");
+    ).toContain("@user (User) (claude-code, abc) commented");
+  });
+
+  it("marks a guest and an agent, as the watch line does (T-1024)", () => {
+    const item = comment({
+      author: { ...author, kind: "machine", guest: true },
+    });
+    for (const line of [
+      renderTimelineItem(item, paint, ctx),
+      renderActivityLine(item, paint, ctx),
+    ]) {
+      expect(line).toContain("@user [guest, agent] (User) commented");
+    }
+  });
+
+  it("says how to answer on the header, above the author's text (T-1025)", () => {
+    const item = comment({
+      body: "Which format?\n\n(answer: web)",
+      component: {
+        type: "questions",
+        questions: [
+          {
+            key: "fmt",
+            header: "Format",
+            question: "Which one?\nPick.",
+            multiple: false,
+            options: [
+              { label: "CSV", description: "opens in a spreadsheet" },
+              { label: "JSON" },
+            ],
+          },
+        ],
+      },
+    });
+    const [head, ...rest] = renderTimelineItem(item, paint, ctx).split("\n");
+    expect(head).toMatch(
+      /ago \[questions ×1, answer on the web or with `todou question answer 146 757`\]:$/,
+    );
+    expect(rest).toEqual([
+      "  Which format?",
+      "",
+      "  (answer: web)",
+      "  [fmt] Format · single-select",
+      "  Which one?",
+      "  Pick.",
+      "    1) CSV — opens in a spreadsheet",
+      "    2) JSON",
+    ]);
   });
 
   it("spells an answered event's target as a pastable comment ref", () => {
@@ -877,7 +924,9 @@ describe("renderTimelineItem", () => {
         paint,
         ctx,
       ),
-    ).toMatch(/^User withdrew #comment-757 .+ ago — answered by the code$/);
+    ).toMatch(
+      /^@user \(User\) withdrew #comment-757 .+ ago — answered by the code$/,
+    );
   });
 
   it("spells a withdrawal without a reason as the bare event", () => {
@@ -890,6 +939,6 @@ describe("renderTimelineItem", () => {
         paint,
         ctx,
       ),
-    ).toMatch(/^User withdrew #comment-757 .+ ago$/);
+    ).toMatch(/^@user \(User\) withdrew #comment-757 .+ ago$/);
   });
 });

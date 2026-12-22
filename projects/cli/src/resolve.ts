@@ -15,6 +15,7 @@ import {
   TodouError,
 } from "@todou/shared";
 import { CliError } from "./errors.ts";
+import { inline } from "./format.ts";
 
 /**
  * Reference reads memoized per client instance, which is per command: one is
@@ -313,7 +314,7 @@ export function byName<T extends { name: string }>(
   if (!found) {
     throw new CliError(
       `unknown ${kind} "${name}"`,
-      `available: ${items.map((item) => item.name).join(", ") || "(none)"}`,
+      `available: ${items.map((item) => inline(item.name)).join(", ") || "(none)"}`,
     );
   }
   return found;
@@ -480,7 +481,7 @@ async function createLabel(
 
 /** Single-quoted so a copy-pasted hint survives spaces and `:` in a name. */
 export function shellArg(value: string): string {
-  return `'${value.replaceAll("'", `'\\''`)}'`;
+  return `'${inline(value).replaceAll("'", `'\\''`)}'`;
 }
 
 /** gh spells the self-reference `@me`; both forms mean the current token. */

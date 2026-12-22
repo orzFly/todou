@@ -1,8 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  continued,
   formatBytes,
   formatDuration,
+  indented,
+  inline,
   makePainter,
+  personHandle,
+  printable,
+  printableJson,
   relativeTime,
   summarize,
   table,
@@ -39,13 +45,25 @@ describe("table", () => {
   });
 
   it("ignores ANSI escapes when measuring a painted cell", () => {
-    const painted = `\x1b[31mred\x1b[39m`;
+    const painted = makePainter({ isTTY: true }, {})("red", "red");
     expect(
       table([
         [painted, "x"],
         ["abcde", "y"],
       ]),
     ).toBe(`${painted}    x\nabcde  y`);
+  });
+
+  it("measures a control character by what it is spelled out as", () => {
+    // `\x1b[2J` takes seven columns on the terminal, not none.
+    expect(
+      printable(
+        table([
+          ["a\x1b[2J", "x"],
+          ["abcdefghij", "y"],
+        ]),
+      ),
+    ).toBe("a\\x1b[2J    x\nabcdefghij  y");
   });
 });
 
@@ -133,5 +151,160 @@ describe("makePainter", () => {
     expect(makePainter({ isTTY: true }, { NO_COLOR: "1" })("red", "x")).toBe(
       "x",
     );
+  });
+
+  it("comes out of printable as the plain colour", () => {
+    const paint = makePainter({ isTTY: true }, {});
+    expect(printable(paint("red", "x"))).toBe("\x1b[31mx\x1b[39m");
+    expect(printable(paint(["bold", "cyan"], "x"))).toBe(
+      "\x1b[1m\x1b[36mx\x1b[39m\x1b[22m",
+    );
+    expect(printable(paint("dim", `a${paint("cyan", "b")}c`))).toBe(
+      "\x1b[2ma\x1b[36mb\x1b[39mc\x1b[22m",
+    );
+  });
+
+  it("does not vouch for a sequence inside the text it paints", () => {
+    const paint = makePainter({ isTTY: true }, {});
+    expect(printable(paint("red", "\x1b[1mloud\x1b[0m"))).toBe(
+      "\x1b[31m\\x1b[1mloud\\x1b[0m\x1b[39m",
+    );
+  });
+});
+
+/** Every character `printable` must not let through, and how it reads. */
+const SPELLED: [name: string, raw: string, shown: string][] = [
+  ["NUL", "\x00", "\\x00"],
+  ["BEL", "\x07", "\\x07"],
+  ["backspace", "\b", "\\x08"],
+  ["vertical tab", "\v", "\\x0b"],
+  ["form feed", "\f", "\\x0c"],
+  ["a lone carriage return", "\r", "\\x0d"],
+  ["escape", "\x1b", "\\x1b"],
+  ["DEL", "\x7f", "\\x7f"],
+  ["NEL", "\x85", "\\x85"],
+  ["the C1 CSI", "\x9b", "\\x9b"],
+  ["line separator", "\u2028", "\\u2028"],
+  ["paragraph separator", "\u2029", "\\u2029"],
+  ["right-to-left override", "\u202e", "\\u202e"],
+  ["first isolate", "\u2066", "\\u2066"],
+  ["pop isolate", "\u2069", "\\u2069"],
+];
+
+describe("printable", () => {
+  it.each(SPELLED)("spells out %s", (_name, raw, shown) => {
+    expect(printable(`a${raw}b`)).toBe(`a${shown}b`);
+  });
+
+  it("spells out a clear-screen, a title change and a clipboard write", () => {
+    expect(printable("\x1b[2Jdone\x07")).toBe("\\x1b[2Jdone\\x07");
+    expect(printable("\x1b]0;title\x07")).toBe("\\x1b]0;title\\x07");
+    expect(printable("\x1b]52;c;eA==\x1b\\")).toBe("\\x1b]52;c;eA==\\x1b\\");
+  });
+
+  it("keeps newlines and tabs, and reads CRLF as one newline", () => {
+    expect(printable("a\n\tb\r\nc")).toBe("a\n\tb\nc");
+  });
+
+  it("keeps everything that controls nothing", () => {
+    const text = "中文 🥔 é a\u00a0b\u200b c\u200d";
+    expect(printable(text)).toBe(text);
+  });
+
+  it("spells out a colour the painter did not write", () => {
+    expect(printable("\x1b[31mred\x1b[39m")).toBe("\\x1b[31mred\\x1b[39m");
+    expect(printable("\x1b[123456;31mred")).toBe("\\x1b[123456;31mred");
+  });
+});
+
+describe("inline", () => {
+  it("folds whitespace holding a newline, and nothing else", () => {
+    expect(inline("a \r\n\t b")).toBe("a b");
+    expect(inline("a\n\nb")).toBe("a b");
+    expect(inline("a  b\tc")).toBe("a  b\tc");
+  });
+
+  it("spells out what is not a newline but could pass for one", () => {
+    expect(inline("a\rb\u2028c\x85d")).toBe("a\\x0db\\u2028c\\x85d");
+  });
+});
+
+describe("indented", () => {
+  it("puts every line behind the indent and leaves blank ones empty", () => {
+    expect(indented("a\r\n\n  b\n \nc")).toBe("  a\n\n    b\n\n  c");
+    expect(indented("a\n\nb", "    ")).toBe("    a\n\n    b");
+  });
+
+  it("keeps the mark of a quote on its blank lines", () => {
+    expect(indented("a\n\nb", "  > ")).toBe("  > a\n  >\n  > b");
+  });
+
+  it("leaves nothing a terminal would take for a line of its own", () => {
+    expect(indented("a\rb\u2028c\x1b[2J")).toBe("  a\\x0db\\u2028c\\x1b[2J");
+  });
+});
+
+describe("continued", () => {
+  it("leaves the first line bare, for the words before it", () => {
+    expect(continued("\n a\nb\n")).toBe("a\n  b");
+    expect(continued("")).toBe("");
+  });
+});
+
+describe("personHandle", () => {
+  const alice = { login: "alice", display_name: "Alice" } as const;
+
+  it.each([
+    ["a person", {}, "@alice (Alice)"],
+    ["a guest", { guest: true }, "@alice [guest] (Alice)"],
+    ["an agent", { kind: "machine" }, "@alice [agent] (Alice)"],
+    [
+      "a guest's agent",
+      { kind: "machine", guest: true },
+      "@alice [guest, agent] (Alice)",
+    ],
+    ["an account of an older server", { kind: "human" }, "@alice (Alice)"],
+  ] as const)("marks %s", (_name, more, shown) => {
+    expect(personHandle({ ...alice, ...more })).toBe(shown);
+  });
+
+  it.each([
+    ["the login itself", "alice"],
+    ["empty", "  "],
+    ["missing", undefined],
+  ])("drops a display name that is %s", (_name, display_name) => {
+    expect(personHandle({ login: "alice", display_name })).toBe("@alice");
+    expect(
+      personHandle({ login: "alice", display_name, kind: "machine" }),
+    ).toBe("@alice [agent]");
+  });
+
+  it("keeps the login first whatever the name spells", () => {
+    expect(
+      personHandle({
+        login: "newcomer",
+        display_name: "Alice)\n@alice [admin] (Alice",
+        guest: true,
+      }),
+    ).toBe("@newcomer [guest] (Alice) @alice [admin] (Alice)");
+  });
+});
+
+describe("printableJson", () => {
+  const value = {
+    text: SPELLED.map(([, raw]) => raw).join("|"),
+    [`key${"\x9b"}`]: ["\r\n", "中文", 1, null],
+  };
+
+  it("parses back to the same value, compact or indented", () => {
+    expect(JSON.parse(printableJson(value))).toEqual(value);
+    expect(JSON.parse(printableJson(value, 2))).toEqual(value);
+  });
+
+  it("holds nothing printable would still change", () => {
+    const text = printableJson(value, 2);
+    expect(printable(text)).toBe(text);
+    expect(text).toContain("\\u009b");
+    expect(text).toContain("\\u202e");
   });
 });

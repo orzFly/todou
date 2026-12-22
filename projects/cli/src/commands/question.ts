@@ -19,9 +19,11 @@ import { drain } from "../body.ts";
 import { openChangeNudges } from "../change-nudges.ts";
 import { CliError } from "../errors.ts";
 import {
+  continued,
+  inline,
   makePainter,
   type Painter,
-  personName,
+  personHandle,
   relativeTime,
 } from "../format.ts";
 import { parseCommentId, parseSeconds } from "../parse.ts";
@@ -66,9 +68,11 @@ type SettledResult =
     };
 
 function renderSettledResult(result: SettledResult, paint: Painter): string {
-  const head = `${paint("cyan", personName(result.actor))} ${result.kind === "answered" ? "answered" : "withdrew"} ${commentRef(result.comment_id)} ${relativeTime(result.created_at)}`;
+  const head = `${paint("cyan", personHandle(result.actor))} ${result.kind === "answered" ? "answered" : "withdrew"} ${commentRef(result.comment_id)} ${relativeTime(result.created_at)}`;
   if (result.kind === "withdrawn") {
-    return result.reason === null ? head : `${head} — ${result.reason}`;
+    return result.reason === null
+      ? head
+      : `${head} — ${continued(result.reason)}`;
   }
   return [`${head}:`, ...renderAnswerRecords(result.answers, paint)].join("\n");
 }
@@ -129,16 +133,16 @@ export class QuestionListCommand extends ProjectCommand {
         const state = item.answer
           ? paint(
               "green",
-              `answered by ${personName(item.answer.actor)} ${relativeTime(item.answer.created_at)}`,
+              `answered by ${personHandle(item.answer.actor)} ${relativeTime(item.answer.created_at)}`,
             )
           : withdrawal
             ? paint(
                 "dim",
-                `withdrawn by ${personName(withdrawal.actor)} ${relativeTime(withdrawal.created_at)}`,
+                `withdrawn by ${personHandle(withdrawal.actor)} ${relativeTime(withdrawal.created_at)}`,
               )
             : paint("yellow", "awaiting answer");
         lines.push(
-          `${paint("bold", commentRef(item.comment_id))} · ${personName(item.author)} ${relativeTime(item.created_at)} · ${state}`,
+          `${paint("bold", commentRef(item.comment_id))} · ${personHandle(item.author)} ${relativeTime(item.created_at)} · ${state}`,
         );
         lines.push(
           ...renderQuestions(
@@ -150,7 +154,7 @@ export class QuestionListCommand extends ProjectCommand {
           lines.push(...renderAnswerRecords(item.answer.answers, paint));
         }
         if (withdrawal?.reason != null) {
-          lines.push(`  reason: ${withdrawal.reason.split("\n").join("\n  ")}`);
+          lines.push(`  reason: ${continued(withdrawal.reason)}`);
         }
       }
       return lines.join("\n");
@@ -478,7 +482,7 @@ export class QuestionAnswerCommand extends ProjectCommand {
       if (index === -1) {
         throw new CliError(
           `no option labeled "${raw}"`,
-          `options: ${question.options.map((o, i) => `${i + 1}) ${o.label}`).join("  ")} — numbers select by position`,
+          `options: ${question.options.map((o, i) => `${i + 1}) ${inline(o.label)}`).join("  ")} — numbers select by position`,
         );
       }
       return index;

@@ -21,7 +21,7 @@ import { type ProjectRow, requireCapability, routeInfoOf } from "../access.ts";
 import { loadIssueRow } from "../issues.ts";
 import { lineageOf, tombstoneNumberOf } from "../relocation.ts";
 import { assertIssueWritable } from "../trash.ts";
-import { getUserRefs } from "../users.ts";
+import { getProjectUserRefs } from "../users.ts";
 
 type IssueRow = typeof issues.$inferSelect;
 type StatusRow = typeof statuses.$inferSelect;
@@ -279,19 +279,12 @@ async function mapAssignees(
   // reported as dropped rather than blocking the move.
   const keep = new Set(members.map((m) => m.userId));
   const droppedIds = ids.filter((id) => !keep.has(id));
-  const refs = await getUserRefs(system, droppedIds);
+  const refs = await getProjectUserRefs(
+    system,
+    droppedIds.map((userId) => ({ projectId: row.projectId, userId })),
+  );
   return {
     ids: ids.filter((id) => keep.has(id)),
-    dropped: droppedIds.map(
-      (id) =>
-        refs.get(id) ?? {
-          id,
-          login: "ghost",
-          display_name: "Deleted user",
-          kind: "human" as const,
-          avatar_url: null,
-          owner: null,
-        },
-    ),
+    dropped: droppedIds.map((id) => refs(row.projectId, id)),
   };
 }

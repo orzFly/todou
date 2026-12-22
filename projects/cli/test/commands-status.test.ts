@@ -81,10 +81,12 @@ describe("status list", () => {
     });
     expect(result.exitCode).toBe(0);
     const lines = result.stdout.trimEnd().split("\n");
-    expect(lines[0]).toMatch(/^Backlog\s+open\s+#9ca3af\s+reminds only once$/);
-    expect(lines[1]).toMatch(/^Todo\s+open\s+#6b7280\s+default$/);
+    expect(lines[0]).toMatch(
+      /^ {2}Backlog\s+open\s+#9ca3af\s+reminds only once$/,
+    );
+    expect(lines[1]).toMatch(/^ {2}Todo\s+open\s+#6b7280\s+default$/);
     // A closed status keeps the switch without acting on it.
-    expect(lines[6]).toMatch(/^Done\s+closed\s+#22c55e$/);
+    expect(lines[6]).toMatch(/^ {2}Done\s+closed\s+#22c55e$/);
     expect(result.stdout.match(/reminds only once/g)).toHaveLength(1);
   });
 });

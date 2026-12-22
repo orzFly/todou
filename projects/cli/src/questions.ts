@@ -16,7 +16,7 @@ import {
 import { z } from "zod";
 import { drain } from "./body.ts";
 import { CliError } from "./errors.ts";
-import type { Painter } from "./format.ts";
+import { indented, inline, type Painter } from "./format.ts";
 
 /**
  * `--questions <file|->` → validated component input. The file holds the
@@ -111,17 +111,15 @@ export function renderQuestions(
   const lines: string[] = [];
   for (const q of component.questions) {
     const mode = q.multiple ? "multi-select" : "single-select";
-    const head = q.header === undefined ? "" : ` ${q.header} ·`;
+    const head = q.header === undefined ? "" : ` ${inline(q.header)} ·`;
     lines.push(paint("bold", `${indent}[${q.key}]${head} ${mode}`));
-    for (const line of q.question.trimEnd().split("\n")) {
-      lines.push(`${indent}${line}`);
-    }
+    lines.push(indented(q.question.trimEnd(), indent));
     q.options.forEach((option, i) => {
       const description =
         option.description === undefined || opts.descriptions === false
           ? ""
-          : ` — ${option.description}`;
-      lines.push(`${indent}  ${i + 1}) ${option.label}${description}`);
+          : ` — ${inline(option.description)}`;
+      lines.push(`${indent}  ${i + 1}) ${inline(option.label)}${description}`);
     });
   }
   return lines;
@@ -136,7 +134,8 @@ export function renderAnswerRecords(
   return answers.map((a) => {
     const parts: string[] = [];
     if (a.declined) parts.push(paint("yellow", "declined"));
-    for (const s of a.selected) parts.push(`${s.index + 1}) ${s.label}`);
+    for (const s of a.selected)
+      parts.push(`${s.index + 1}) ${inline(s.label)}`);
     if (a.other !== null) parts.push(`other: ${JSON.stringify(a.other)}`);
     return `${indent}${paint("cyan", a.key)}: ${parts.join(" · ")}`;
   });

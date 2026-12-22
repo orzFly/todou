@@ -7,7 +7,6 @@ import {
   METADATA_KEYS_PER_NAMESPACE,
   METADATA_NAMESPACES_PER_ISSUE,
   type MetadataNamespaceSelector,
-  type UserRef,
 } from "@todou/shared";
 import { and, asc, count, eq, inArray, max, sql } from "drizzle-orm";
 import type { UserRow } from "../auth/pat.ts";
@@ -25,7 +24,7 @@ import {
   assertIssueWritable,
   gateColumns,
 } from "./trash.ts";
-import { getUserRefs } from "./users.ts";
+import { getProjectUserRefs, type ProjectUserRefs } from "./users.ts";
 
 /**
  * Metadata: machine-written state hung off an issue (T-282). The server never
@@ -98,19 +97,25 @@ export async function metadataRowsFor(
 
 /** Those rows as DTO entries, grouped by issue and keeping their order. */
 export function metadataEntriesByIssue(
-  issueIds: number[],
+  issues: { id: number; projectId: number }[],
   rows: MetadataRow[],
-  refs: Map<number, UserRef>,
+  refs: ProjectUserRefs,
 ): Map<number, IssueMetadataEntry[]> {
   const byIssue = new Map<number, IssueMetadataEntry[]>();
-  for (const id of issueIds) byIssue.set(id, []);
+  const projectOf = new Map<number, number>();
+  for (const issue of issues) {
+    byIssue.set(issue.id, []);
+    projectOf.set(issue.id, issue.projectId);
+  }
   for (const row of rows) {
+    const projectId = projectOf.get(row.issueId);
+    if (projectId === undefined) continue;
     byIssue.get(row.issueId)?.push({
       namespace: row.namespace,
       key: row.key,
       value: row.value,
       updated_at: row.updatedAt.toISOString(),
-      updated_by: refs.get(row.updatedBy) as UserRef,
+      updated_by: refs(projectId, row.updatedBy),
     });
   }
   return byIssue;
@@ -132,11 +137,15 @@ export async function readIssueMetadata(
   assertIssueReadable(issue, actor, role);
 
   const rows = await metadataRowsFor(db, [issue.id], selector);
-  const refs = await getUserRefs(
+  const refs = await getProjectUserRefs(
     ctx.router.system(),
-    rows.map((row) => row.updatedBy),
+    rows.map((row) => ({ projectId: project.id, userId: row.updatedBy })),
   );
-  const byIssue = metadataEntriesByIssue([issue.id], rows, refs);
+  const byIssue = metadataEntriesByIssue(
+    [{ id: issue.id, projectId: project.id }],
+    rows,
+    refs,
+  );
   return { entries: byIssue.get(issue.id) ?? [] };
 }
 
@@ -292,11 +301,13 @@ export async function writeIssueMetadata(
     return { applied, entries };
   });
 
-  const refs = await getUserRefs(ctx.router.system(), [
-    actor.id,
-    ...changes.entries.map((row) => row.updatedBy),
-  ]);
-  const writer = refs.get(actor.id) as UserRef;
+  const refs = await getProjectUserRefs(
+    ctx.router.system(),
+    [actor.id, ...changes.entries.map((row) => row.updatedBy)].map(
+      (userId) => ({ projectId: project.id, userId }),
+    ),
+  );
+  const writer = refs(project.id, actor.id);
 
   // After the commit, the way every other publisher on this bus does it.
   for (const change of changes.applied) {
@@ -322,7 +333,7 @@ export async function writeIssueMetadata(
       key: row.key,
       value: row.value,
       updated_at: row.updatedAt.toISOString(),
-      updated_by: refs.get(row.updatedBy) as UserRef,
+      updated_by: refs(project.id, row.updatedBy),
     })),
   };
 }

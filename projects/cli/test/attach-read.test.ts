@@ -125,7 +125,7 @@ describe("attach download", () => {
     expect(result.exitCode).toBe(0);
     const target = join(dir, "shot.png");
     expect(readFileSync(target, "utf8")).toBe(PAYLOAD);
-    expect(result.stdout).toBe(`shot.png (32 B) → ${target}\n`);
+    expect(result.stdout).toBe(`#42 shot.png (32 B) → ${target}\n`);
   });
 
   it("reuses the session's authorization on the download itself", async () => {
@@ -208,7 +208,7 @@ describe("attach download", () => {
     });
     expect(result.exitCode).toBe(0);
     expect(result.stdout).toBe(PAYLOAD);
-    expect(result.stderr).toBe("shot.png (32 B)\n");
+    expect(result.stderr).toBe("#42 shot.png (32 B)\n");
     expect(existsSync(join(dir, "shot.png"))).toBe(false);
   });
 

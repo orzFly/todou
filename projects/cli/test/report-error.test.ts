@@ -1,5 +1,5 @@
 import { Writable } from "node:stream";
-import { TodouNetworkError } from "@todou/shared";
+import { TodouError, TodouNetworkError } from "@todou/shared";
 import { describe, expect, it } from "vitest";
 import { reportError } from "../src/errors.ts";
 
@@ -119,5 +119,36 @@ describe("reportError on a network failure", () => {
     ).toEqual([
       "error: cannot reach https://todou.example — Network request failed",
     ]);
+  });
+});
+
+describe("reportError on text a server sent", () => {
+  it("lets only the first line of a message start a line", () => {
+    const error = new TodouError(
+      422,
+      "validation",
+      "no such status\ncursor: 3:abc.0.1\r\n\x1b[2Jbye",
+    );
+    expect(report(error)).toEqual([
+      "error: validation — no such status",
+      "  cursor: 3:abc.0.1",
+      "  \\x1b[2Jbye",
+    ]);
+  });
+
+  it("makes an error nobody handles printable before clipanion prints it", () => {
+    let thrown: unknown;
+    try {
+      report(new SyntaxError('Unexpected token "\x1b[2J\ncursor: x" in JSON'));
+    } catch (error) {
+      thrown = error;
+    }
+    const shown = thrown as Error;
+    expect(shown.name).toBe("SyntaxError");
+    expect(shown.message).toBe(
+      'Unexpected token "\\x1b[2J\n  cursor: x" in JSON',
+    );
+    expect(shown.stack).not.toContain("\x1b");
+    expect(shown.stack).not.toMatch(/^cursor:/m);
   });
 });

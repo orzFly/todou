@@ -45,6 +45,12 @@ export const UserRef = lazySchema(() =>
       .object({ id: Id, login: z.string() })
       .nullable()
       .describe("Owning human for machine users"),
+    guest: z
+      .literal(true)
+      .optional()
+      .describe(
+        "Present when the reference is read inside a project where this account is a guest",
+      ),
   }),
 );
 export type UserRef = z.infer<typeof UserRef>;

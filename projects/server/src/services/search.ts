@@ -18,7 +18,6 @@ import type {
   SearchQuery,
   SearchSnippet,
   Status,
-  UserRef,
 } from "@todou/shared";
 import {
   HARNESS_IDS,
@@ -66,7 +65,7 @@ import { requireCapability, routeInfoOf } from "./access.ts";
 import { previewOf, previewSourceColumn } from "./body-preview.ts";
 import { issueFilterConditions } from "./issues.ts";
 import { toStatus } from "./statuses.ts";
-import { getUserRefs } from "./users.ts";
+import { getProjectUserRefs } from "./users.ts";
 
 /**
  * How many rows one domain contributes before ranking (T-141).
@@ -691,6 +690,7 @@ async function planQualifiers(
 async function attributeHits(
   ctx: AppContext,
   db: Db,
+  projectId: number,
   page: Candidate[],
 ): Promise<SearchItem[]> {
   if (page.length === 0) return [];
@@ -724,22 +724,18 @@ async function attributeHits(
     }
   }
 
-  const authors = await getUserRefs(
+  const refs = await getProjectUserRefs(
     ctx.router.system(),
-    page.map((hit) => hit.authorId),
+    page.map((hit) => ({ projectId, userId: hit.authorId })),
   );
-  return page.map(({ weight: _weight, authorId, writer, ...item }) => {
-    const author: UserRef | undefined = authors.get(authorId);
-    if (!author) throw new Error(`search hit author ${authorId} unresolved`);
-    return {
-      ...item,
-      author,
-      agent_context:
-        writer.from === "row"
-          ? writer.agentContext
-          : (opened.get(writer.issueId) ?? null),
-    };
-  });
+  return page.map(({ weight: _weight, authorId, writer, ...item }) => ({
+    ...item,
+    author: refs(projectId, authorId),
+    agent_context:
+      writer.from === "row"
+        ? writer.agentContext
+        : (opened.get(writer.issueId) ?? null),
+  }));
 }
 
 export async function searchProject(
@@ -1004,7 +1000,7 @@ export async function searchProject(
 
   const page = candidates.slice(query.offset, query.offset + query.limit);
   return {
-    items: await attributeHits(ctx, db, page),
+    items: await attributeHits(ctx, db, project.id, page),
     // True only within the candidate window; past it the answer is "there
     // were more than we ranked", which reads the same to a paginator.
     has_more: candidates.length > query.offset + query.limit,

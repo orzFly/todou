@@ -21,6 +21,7 @@ description: todou CLI quick reference — issue/comment/attach/watch commands a
 - `todou me <n> is reviewing.` — IRC-style mini comment for an ACK; the result is still a full comment
 - `attach <n> file…` · `attach list <n>` · `attach download <n> <id|name> [-o path]`
 - `status list` · `label list` · `project members`
+- Text output indents what people wrote; for a body exactly as written, `issue view <n> --json`.
 
 ## Refs
 

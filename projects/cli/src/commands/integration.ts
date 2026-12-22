@@ -5,6 +5,7 @@ import { Command, Option } from "clipanion";
 import type { CliContext } from "../api-command.ts";
 import { type Env, tildePath } from "../config.ts";
 import { CliError, reportError } from "../errors.ts";
+import { writeText } from "../format.ts";
 import {
   INTEGRATIONS,
   type Integration,
@@ -162,7 +163,7 @@ abstract class IntegrationCommand extends Command<CliContext> {
     const outcomes: Outcome[] = [];
     for (const entry of entries) outcomes.push(await action(entry));
     for (const outcome of outcomes) {
-      this.context.stdout.write(`${outcome.line}\n`);
+      writeText(this.context.stdout, outcome.line);
     }
     return outcomes.some((outcome) => outcome.failed) ? 1 : 0;
   }
@@ -299,7 +300,7 @@ export class IntegrationInstallAllCommand extends IntegrationCommand {
     try {
       const entries = await this.traced();
       if (entries.length === 0) {
-        this.context.stdout.write("no agent found on this machine\n");
+        writeText(this.context.stdout, "no agent found on this machine");
         return 0;
       }
       return await this.report(entries, (entry) =>
@@ -328,7 +329,7 @@ export class IntegrationUninstallAllCommand extends IntegrationCommand {
     try {
       const entries = await this.traced();
       if (entries.length === 0) {
-        this.context.stdout.write("no agent found on this machine\n");
+        writeText(this.context.stdout, "no agent found on this machine");
         return 0;
       }
       return await this.report(entries, (entry) =>

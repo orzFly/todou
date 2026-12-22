@@ -59,7 +59,7 @@ export class TokenRotateCommand extends ApiCommand {
     try {
       await saveCliConfig(own, env);
     } catch (error) {
-      this.context.stdout.write(`${rotated.token}\n`);
+      this.print(rotated.token);
       const reason = error instanceof Error ? error.message : String(error);
       throw new CliError(
         `the server rotated the token, but writing ${shownPath} failed: ${reason}; the new token is printed above — store it yourself`,

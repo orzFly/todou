@@ -12,7 +12,7 @@ import type { Db } from "../db/driver.ts";
 import { projectMembers, projects, users } from "../db/system-schema.ts";
 import { ConflictError, ForbiddenError, NotFoundError } from "../errors.ts";
 import { type ProjectRow, projectRoleOf, requireCapability } from "./access.ts";
-import { getUserRefs } from "./users.ts";
+import { getProjectUserRefs } from "./users.ts";
 
 /**
  * Checked before `ensureAdminSurvives` so a sole admin hears the wall that
@@ -67,20 +67,16 @@ export async function listMembers(
     // Keep join order through profile/role edits; simultaneous joins use the
     // user id, which is unique within the project, to make the order total.
     .orderBy(asc(projectMembers.createdAt), asc(projectMembers.userId));
-  const refs = await getUserRefs(
-    system,
-    rows.map((r) => r.userId),
-  );
+  const refs = await getProjectUserRefs(system, rows);
   const ceilings = await ownerCeilings(
     system,
     project.id,
     rows
-      .map((r) => refs.get(r.userId)?.owner?.id)
+      .map((r) => refs(project.id, r.userId).owner?.id)
       .filter((id): id is number => id !== undefined),
   );
   return rows.map((row) => {
-    // biome-ignore lint/style/noNonNullAssertion: getUserRefs covers all ids
-    const user = refs.get(row.userId)!;
+    const user = refs(project.id, row.userId);
     return {
       user,
       role: row.role,
@@ -314,7 +310,7 @@ export async function addMemberByLogin(
   );
 
   const [refs, written, ceilings] = await Promise.all([
-    getUserRefs(system, [row.id]),
+    getProjectUserRefs(system, [{ projectId: project.id, userId: row.id }]),
     system
       .select({ createdAt: projectMembers.createdAt })
       .from(projectMembers)
@@ -331,8 +327,7 @@ export async function addMemberByLogin(
     ),
   ]);
   return {
-    // biome-ignore lint/style/noNonNullAssertion: the row was just written
-    user: refs.get(row.id)!,
+    user: refs(project.id, row.id),
     role: input.role,
     created_at: (written[0]?.createdAt ?? new Date()).toISOString(),
     owner_role:

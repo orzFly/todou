@@ -55,7 +55,7 @@ import {
   gateColumns,
   type TrashFields,
 } from "./trash.ts";
-import { getUserRefs } from "./users.ts";
+import { getProjectUserRefs } from "./users.ts";
 
 /**
  * `gate` is the trash rule this caller reads under (T-145): every spec path
@@ -539,10 +539,13 @@ export async function getSpecInfo(
       withdrawalByVersion.set(version, withdrawal);
     }
   }
-  const refs = await getUserRefs(ctx.router.system(), [
-    ...versionRows.map((v) => v.authorId),
-    ...withdrawals.map((withdrawal) => withdrawal.actorId),
-  ]);
+  const refs = await getProjectUserRefs(
+    ctx.router.system(),
+    [
+      ...versionRows.map((v) => v.authorId),
+      ...withdrawals.map((withdrawal) => withdrawal.actorId),
+    ].map((userId) => ({ projectId: project.id, userId })),
+  );
   const files = await filesOfVersion(db, current.id);
 
   // Read-time count rather than a fourth writer of a denormalized column:
@@ -581,21 +584,16 @@ export async function getSpecInfo(
     unresolved_carried_comments: carried?.n ?? 0,
     files: files.map((f) => ({ path: f.path, size: f.size })),
     versions: versionRows.map((v) => {
-      const author = refs.get(v.authorId);
-      if (!author) throw new Error("author ref missing");
       const withdrawal = withdrawalByVersion.get(v.number);
-      const withdrawalActor = withdrawal && refs.get(withdrawal.actorId);
-      if (withdrawal && !withdrawalActor)
-        throw new Error("withdrawal actor ref missing");
       return {
         number: v.number,
-        author,
+        author: refs(project.id, v.authorId),
         message: v.message,
         created_at: v.createdAt.toISOString(),
-        ...(withdrawal && withdrawalActor
+        ...(withdrawal
           ? {
               withdrawal: {
-                actor: withdrawalActor,
+                actor: refs(project.id, withdrawal.actorId),
                 created_at: withdrawal.createdAt.toISOString(),
                 reason: withdrawal.payload.reason,
               },
@@ -1151,7 +1149,10 @@ export async function listSpecComments(
   const refIds = rows.flatMap((r) =>
     r.resolvedBy === null ? [r.authorId] : [r.authorId, r.resolvedBy],
   );
-  const refs = await getUserRefs(ctx.router.system(), refIds);
+  const refs = await getProjectUserRefs(
+    ctx.router.system(),
+    refIds.map((userId) => ({ projectId: project.id, userId })),
+  );
   const oldBodies = new Map<string, string>(); // `${version}:${path}` → body
 
   const items: SpecCommentItem[] = [];
@@ -1166,9 +1167,6 @@ export async function listSpecComments(
       col_start: stored.col_start ?? null,
       col_end: stored.col_end ?? null,
     };
-    const author = refs.get(row.authorId);
-    if (!author) throw new Error("author ref missing");
-
     let outdated = true;
     let mapped: { start: number | null; end: number | null } = {
       start: null,
@@ -1214,14 +1212,15 @@ export async function listSpecComments(
 
     let resolved: SpecCommentItem["resolved"] = null;
     if (row.resolvedAt !== null && row.resolvedBy !== null) {
-      const by = refs.get(row.resolvedBy);
-      if (!by) throw new Error("resolver ref missing");
-      resolved = { by, at: row.resolvedAt.toISOString() };
+      resolved = {
+        by: refs(project.id, row.resolvedBy),
+        at: row.resolvedAt.toISOString(),
+      };
     }
 
     items.push({
       comment_id: row.id,
-      author,
+      author: refs(project.id, row.authorId),
       created_at: row.createdAt.toISOString(),
       body: row.body,
       hidden_at: row.hiddenAt?.toISOString() ?? null,

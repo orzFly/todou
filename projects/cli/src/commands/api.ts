@@ -4,6 +4,7 @@ import { Command, Option } from "clipanion";
 import { ApiCommand } from "../api-command.ts";
 import { drain } from "../body.ts";
 import { CliError } from "../errors.ts";
+import { printableJson } from "../format.ts";
 import { parseChoice } from "../parse.ts";
 import { pipeWebStream } from "../web-stream-sink.ts";
 
@@ -56,7 +57,7 @@ export class ApiPassthroughCommand extends ApiCommand {
     if (res.status === 204 || res.body === null) return;
     if (JSON_CONTENT_TYPE.test(res.headers.get("content-type") ?? "")) {
       const parsed: unknown = await res.json();
-      this.context.stdout.write(`${JSON.stringify(parsed, null, 2)}\n`);
+      this.print(printableJson(parsed, 2));
       return;
     }
     // Unconditional parsing used to make every binary endpoint unusable and

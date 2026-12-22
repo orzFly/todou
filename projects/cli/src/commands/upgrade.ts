@@ -6,6 +6,7 @@ import { loadCliConfig } from "../config.ts";
 import { gitRemoteUrl, resolveContext } from "../context.ts";
 import { discoverDirConfig } from "../dir-config.ts";
 import { CliError, reportError } from "../errors.ts";
+import { printableJson, writeText } from "../format.ts";
 import { confirm } from "../prompt.ts";
 import { buildNameTable, unknownServerError } from "../server-alias.ts";
 import { currentInstall, type InstallForm } from "../upgrade/install-form.ts";
@@ -389,14 +390,14 @@ export class UpgradeCommand extends Command<CliContext> {
 
   private done(record: unknown, human: string | (() => string)): void {
     const text = this.json
-      ? JSON.stringify(record, null, 2)
+      ? printableJson(record, 2)
       : typeof human === "string"
         ? human
         : human();
-    this.context.stdout.write(`${text}\n`);
+    writeText(this.context.stdout, text);
   }
 
   private note(line: string): void {
-    this.context.stderr.write(`${line}\n`);
+    writeText(this.context.stderr, line);
   }
 }

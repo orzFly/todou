@@ -865,7 +865,7 @@ describe("spec status", () => {
     expect(run.exitCode).toBe(0);
     expect(run.stdout).toContain("spec v2 · awaiting review");
     expect(run.stdout).toContain("design.md (7 bytes)");
-    expect(run.stdout).toContain("v2 by Claude Agent");
+    expect(run.stdout).toContain("v2 by @claude-agent (Claude Agent)");
     expect(run.stdout).toContain("address review");
   });
 
@@ -924,13 +924,13 @@ describe("spec status", () => {
         `spec v${info.current_version} · ${review_status === "withdrawn" ? "withdrawn · reworking" : "awaiting review"} · 2 unresolved`,
       );
       expect(human.stdout).toContain(
-        "v2 by User at 2026-08-12T05:00:00.000Z — scope · withdrawn by User at 2026-08-12T06:00:00.000Z — reworking scope",
+        "v2 by @user (User) at 2026-08-12T05:00:00.000Z — scope\n    withdrawn by @user (User) at 2026-08-12T06:00:00.000Z — reworking scope\n",
       );
-      const first = human.stdout
-        .split("\n")
-        .find((line) => line.startsWith("  v1 "));
-      expect(first).toContain("withdrawn by User at 2026-08-12T06:00:00.000Z");
-      expect(first).not.toContain("null");
+      const lines = human.stdout.split("\n");
+      const first = lines.findIndex((line) => line.startsWith("  v1 "));
+      expect(lines[first + 1]).toBe(
+        "    withdrawn by @user (User) at 2026-08-12T06:00:00.000Z",
+      );
       if (review_status === "unreviewed") {
         const current = human.stdout
           .split("\n")
@@ -1019,18 +1019,18 @@ describe("spec comments", () => {
     });
     expect(run.exitCode).toBe(0);
     expect(run.stdout).toContain(
-      "#comment-412 design.md:3-4 (v1) by Sam Reviewer · unresolved, outdated",
+      "#comment-412 design.md:3-4 (v1) by @user (Sam Reviewer) · unresolved, outdated",
     );
     expect(run.stdout).toContain("  > Anchors point at…");
     expect(run.stdout).toContain(
-      "#comment-415 notes/phases.md:5-5 (v2) by Sam Reviewer · resolved by Claude Agent",
+      "#comment-415 notes/phases.md:5-5 (v2) by @user (Sam Reviewer) · resolved by @claude-agent (Claude Agent)",
     );
     // Column-anchored comments spell `line.column` on each end (T-142);
     // the two above carry no columns and keep the plain line form.
     // #419's author carries no display_name — the shape an older server
     // sends — and falls back to the login (T-149).
     expect(run.stdout).toContain(
-      "#comment-419 design.md:7.12-7.34 (v2) by user",
+      "#comment-419 design.md:7.12-7.34 (v2) by @user",
     );
   });
 

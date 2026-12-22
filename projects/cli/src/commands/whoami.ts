@@ -2,6 +2,7 @@ import type { TodouClient } from "@todou/shared";
 import { Command } from "clipanion";
 import { ApiCommand } from "../api-command.ts";
 import { displayPath } from "../dir-config.ts";
+import { inline } from "../format.ts";
 
 export class WhoamiCommand extends ApiCommand {
   static paths = [["whoami"]];
@@ -72,7 +73,7 @@ export class WhoamiCommand extends ApiCommand {
     this.output(
       me,
       () =>
-        `${me.login} (${me.display_name}) · ${me.kind} @ ${this.ctx.server}`,
+        `${me.login} (${inline(me.display_name)}) · ${me.kind} @ ${this.ctx.server}`,
     );
   }
 }

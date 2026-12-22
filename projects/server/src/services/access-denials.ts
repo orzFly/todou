@@ -16,7 +16,7 @@ import {
 import { NotFoundError, ValidationFailedError } from "../errors.ts";
 import { findProjectByRef, requireCapability } from "./access.ts";
 import { globalPrefixDirectory } from "./reference-directory.ts";
-import { getUserRefs } from "./users.ts";
+import { getProjectUserRefs } from "./users.ts";
 
 /**
  * "Stop asking me for access to this project" (T-280), stored per project so
@@ -52,15 +52,18 @@ export async function listDenials(
     recorded.map((row) => row.userId),
   );
   const rows = recorded.filter((row) => tied.has(row.userId));
-  const refs = await getUserRefs(
+  const refs = await getProjectUserRefs(
     system,
-    rows.flatMap((row) => [row.userId, row.deniedBy]),
+    rows.flatMap((row) =>
+      [row.userId, row.deniedBy].map((userId) => ({
+        projectId: project.id,
+        userId,
+      })),
+    ),
   );
   return rows.map((row) => ({
-    // biome-ignore lint/style/noNonNullAssertion: getUserRefs covers all ids
-    user: refs.get(row.userId)!,
-    // biome-ignore lint/style/noNonNullAssertion: getUserRefs covers all ids
-    denied_by: refs.get(row.deniedBy)!,
+    user: refs(project.id, row.userId),
+    denied_by: refs(project.id, row.deniedBy),
     created_at: row.createdAt.toISOString(),
   }));
 }

@@ -13,6 +13,7 @@ import {
 } from "../config.ts";
 import { reportError } from "../errors.ts";
 import { type FollowAdvice, followAdvice } from "../follow-advice.ts";
+import { writeText } from "../format.ts";
 import { detectHarnessId } from "../harness/index.ts";
 import {
   type HarnessMessaging,
@@ -60,7 +61,7 @@ export class AgentHowToWatchCommand extends Command<CliContext> {
   async execute(): Promise<number | undefined> {
     try {
       const { advice } = await adviseHere(this.context);
-      this.context.stdout.write(`${advice.paragraphs.join("\n\n")}\n`);
+      writeText(this.context.stdout, `${advice.paragraphs.join("\n\n")}`);
       return 0;
     } catch (error) {
       return reportError(error, this.context.stderr);
@@ -121,7 +122,8 @@ export class AgentDoctorCommand extends Command<CliContext> {
   async execute(): Promise<number | undefined> {
     try {
       const { advice, messaging, optedOut } = await adviseHere(this.context);
-      this.context.stdout.write(
+      writeText(
+        this.context.stdout,
         await doctorReport({
           env: this.context.env,
           cwd: this.context.cwd,
@@ -165,17 +167,19 @@ export class AgentOptOutUdsCommand extends Command<CliContext> {
       // the write lands in `config.toml` alone.
       const { config, own } = await loadCliConfigSet(env);
       if (optedOut(config)) {
-        this.context.stdout.write(
-          `--follow=uds was already opted out · ${whereItLives(env)}\n`,
+        writeText(
+          this.context.stdout,
+          `--follow=uds was already opted out · ${whereItLives(env)}`,
         );
         return 0;
       }
       own.agent = { ...own.agent, follow_uds: false };
       await saveCliConfig(own, env);
-      this.context.stdout.write(
+      writeText(
+        this.context.stdout,
         `--follow=uds opted out · ${whereItLives(env)}\n` +
           "`todou agent how-to-watch` will stop offering it; " +
-          "`todou agent opt-in-uds` undoes this.\n",
+          "`todou agent opt-in-uds` undoes this.",
       );
       return 0;
     } catch (error) {
@@ -200,8 +204,9 @@ export class AgentOptInUdsCommand extends Command<CliContext> {
       const env = this.context.env;
       const { config, own, files } = await loadCliConfigSet(env);
       if (config.agent?.follow_uds === undefined) {
-        this.context.stdout.write(
-          `--follow=uds was already advised · ${whereItLives(env)}\n`,
+        writeText(
+          this.context.stdout,
+          `--follow=uds was already advised · ${whereItLives(env)}`,
         );
         return 0;
       }
@@ -223,10 +228,11 @@ export class AgentOptInUdsCommand extends Command<CliContext> {
         else delete own.agent;
       }
       await saveCliConfig(own, env);
-      this.context.stdout.write(
-        `--follow=uds advised again · ${whereItLives(env)}\n` +
+      writeText(
+        this.context.stdout,
+        `--follow=uds advised again · ${whereItLives(env)}` +
           (fragmentOptOut
-            ? `note: a config fragment still says follow_uds = false; ${whereItLives(env)} now overrides it\n`
+            ? `\nnote: a config fragment still says follow_uds = false; ${whereItLives(env)} now overrides it`
             : ""),
       );
       return 0;

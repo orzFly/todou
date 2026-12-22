@@ -22,9 +22,12 @@ import {
   sortLabels,
 } from "@todou/shared";
 import {
+  continued,
+  indented,
+  inline,
   type Painter,
+  type Person,
   personHandle,
-  personName,
   plural,
   quotedTitle,
   relativeTime,
@@ -208,11 +211,10 @@ export function renderHiddenRun(run: HiddenRun, paint: Painter): string {
  * an agent above all — who reads the gap as lost information goes and digs
  * up a discussion that already reached its conclusion.
  */
-export const HIDDEN_HINT = [
-  "hint: comments were hidden to keep settled discussion out of this read — what they",
-  "      concluded is in the remaining comments and the spec. Add --include-hidden to",
-  "      read them.",
-].join("\n");
+export const HIDDEN_HINT =
+  "hint: comments were hidden to keep settled discussion out of this read — " +
+  "what they concluded is in the remaining comments and the spec. " +
+  "Add --include-hidden to read them.";
 
 /**
  * A body on an activity line. A positive `summaryChars` cuts it to one
@@ -223,12 +225,7 @@ export const HIDDEN_HINT = [
  * indented one.
  */
 function bodyBlock(text: string, summaryChars: number): string {
-  if (summaryChars > 0) return summarize(text, summaryChars);
-  const [head, ...rest] = text.trim().split("\n");
-  return [
-    head,
-    ...rest.map((line) => (line.trim() === "" ? "" : `  ${line}`)),
-  ].join("\n");
+  return summaryChars > 0 ? summarize(text, summaryChars) : continued(text);
 }
 
 /**
@@ -243,8 +240,8 @@ function bodyBlock(text: string, summaryChars: number): string {
 function agentSuffix(context: AgentContext | null | undefined): string {
   if (context === undefined || context === null) return "";
   const session =
-    context.session_id === undefined ? "" : `, ${context.session_id}`;
-  return ` (${context.agent}${session})`;
+    context.session_id === undefined ? "" : `, ${inline(context.session_id)}`;
+  return ` (${inline(context.agent)}${session})`;
 }
 
 /**
@@ -254,14 +251,14 @@ function agentSuffix(context: AgentContext | null | undefined): string {
  * instead.
  */
 function personLabel(
-  name: string,
+  user: Person,
   context: AgentContext | null | undefined,
   paint: Painter,
 ): string {
   const suffix = agentSuffix(context);
   // An empty suffix is kept out of `paint`, which would otherwise wrap it
   // in a pair of escape sequences around nothing.
-  return `${paint("cyan", name)}${suffix === "" ? "" : paint("dim", suffix)}`;
+  return `${paint("cyan", personHandle(user))}${suffix === "" ? "" : paint("dim", suffix)}`;
 }
 
 export function renderTimelineItem(
@@ -271,14 +268,10 @@ export function renderTimelineItem(
 ): string {
   const type = enumValue(item.type, "timeline item type");
   const when = relativeTime(item.created_at);
-  const who = (user: { display_name?: string; login: string }): string =>
-    personLabel(personName(user), item.agent_context, paint);
+  const who = (user: Person): string =>
+    personLabel(user, item.agent_context, paint);
   if (item.type === "comment") {
-    const body = item.body
-      .trimEnd()
-      .split("\n")
-      .map((line) => `  ${line}`)
-      .join("\n");
+    const body = indented(item.body.trimEnd());
     // Unconditional since T-283: the id is what a reader hands back to
     // `comment view/edit/delete` and what `#comment-<id>` links to, and the
     // reasoning that called it noise inside a whole card was overruled.
@@ -290,26 +283,28 @@ export function renderTimelineItem(
     const away = isHidden(item) ? ` ${paint("dim", "(hidden)")}` : "";
     // A `/me` line reads as one sentence with its author's name (T-575).
     if (isAction(item)) {
-      return `${id}* ${who(item.author)} ${item.body}${edited}${away} ${when}`;
+      return `${id}* ${who(item.author)} ${inline(item.body)}${edited}${away} ${when}`;
     }
-    const questions =
-      item.component?.type === "questions"
-        ? `\n${renderQuestions(item.component, paint).join("\n")}\n  ${paint(
-            "dim",
-            `(answer: web, or \`todou question answer ${ctx.issueNumber} ${item.id}\`)`,
-          )}`
-        : "";
     if (item.component?.type === "spec_comment") {
       const anchor = item.component.anchor;
       const lines = anchorLines(anchor);
       const resolved = item.resolved_at === null ? "unresolved" : "resolved";
-      const quote = anchor.quote
-        .split("\n")
-        .map((line) => paint("dim", `  > ${line}`))
-        .join("\n");
-      return `${id}${who(item.author)} commented on ${anchor.path}:${lines} (v${anchor.version}, ${resolved})${edited}${away} ${when}:\n${quote}\n${body}`;
+      const quote = paint("dim", indented(anchor.quote, "  > "));
+      return `${id}${who(item.author)} commented on ${inline(anchor.path)}:${lines} (v${anchor.version}, ${resolved})${edited}${away} ${when}:\n${quote}\n${body}`;
     }
-    return `${id}${who(item.author)} commented${edited}${away} ${when}:\n${body}${questions}`;
+    const head = `${id}${who(item.author)} commented${edited}${away} ${when}`;
+    if (item.component?.type !== "questions") return `${head}:\n${body}`;
+    // How to answer goes on the header: below it every line is indented, and
+    // an indented line is the author's text, never the CLI's advice.
+    const asked = paint(
+      "dim",
+      `[questions ×${item.component.questions.length}, answer on the web or with \`todou question answer ${ctx.issueNumber} ${item.id}\`]`,
+    );
+    return [
+      `${head} ${asked}:`,
+      ...(body === "" ? [] : [body]),
+      ...renderQuestions(item.component, paint),
+    ].join("\n");
   }
   if (item.type !== "event") {
     return paint("dim", `Unknown timeline item: ${type} ${when}`);
@@ -325,19 +320,19 @@ export function renderTimelineItem(
   const withdrawn = decodeWithdrawalEvent(item);
   if (withdrawn !== null) {
     const reason =
-      withdrawn.reason === null ? "" : ` — ${bodyBlock(withdrawn.reason, 0)}`;
+      withdrawn.reason === null ? "" : ` — ${continued(withdrawn.reason)}`;
     return `${who(item.actor)} withdrew ${commentRef(withdrawn.comment_id)} ${when}${reason}`;
   }
   if (item.event_type === "title_changed") {
     return paint(
       "dim",
-      `${personName(item.actor)}${agentSuffix(item.agent_context)} renamed ${renamed(item.payload)} ${when}`,
+      `${personHandle(item.actor)}${agentSuffix(item.agent_context)} renamed ${renamed(item.payload)} ${when}`,
     );
   }
   const detail = eventDetail(item, ctx);
   return paint(
     "dim",
-    `${personName(item.actor)}${agentSuffix(item.agent_context)} ${item.event_type}${detail ? ` (${detail})` : ""} ${when}`,
+    `${personHandle(item.actor)}${agentSuffix(item.agent_context)} ${item.event_type}${detail ? ` (${detail})` : ""} ${when}`,
   );
 }
 
@@ -389,17 +384,19 @@ export function renderActivityLine(
   const type = enumValue(item.type, "timeline item type");
   const ref = paint("bold", ctx.refLabel);
   const when = relativeTime(item.created_at);
-  const who = (user: { display_name?: string; login: string }): string =>
-    personLabel(personHandle(user), item.agent_context, paint);
+  const who = (user: Person): string =>
+    personLabel(user, item.agent_context, paint);
   if (item.type === "comment") {
     const edited = item.edited_at ? " (edited)" : "";
     if (isAction(item)) {
-      const said = isHidden(item) ? paint("dim", "(hidden)") : item.body;
+      const said = isHidden(item)
+        ? paint("dim", "(hidden)")
+        : inline(item.body);
       return `${ref} ${paint("dim", commentRef(item.id))} * ${who(item.author)} ${said}${edited} ${when}`;
     }
     const where =
       item.component?.type === "spec_comment"
-        ? ` on ${item.component.anchor.path}:${anchorLines(item.component.anchor)} (v${item.component.anchor.version}, ${item.resolved_at === null ? "unresolved" : "resolved"})`
+        ? ` on ${inline(item.component.anchor.path)}:${anchorLines(item.component.anchor)} (v${item.component.anchor.version}, ${item.resolved_at === null ? "unresolved" : "resolved"})`
         : "";
     const questions =
       item.component?.type === "questions"
@@ -431,7 +428,7 @@ export function renderActivityLine(
       .map((a) => {
         const parts = [
           ...(a.declined ? ["declined"] : []),
-          ...a.selected.map((s) => s.label),
+          ...a.selected.map((s) => inline(s.label)),
           ...(a.other === null ? [] : [a.other]),
         ];
         return `${a.key}=${parts.join(", ")}`;
@@ -503,9 +500,9 @@ function eventDetail(event: TimelineEvent, ctx: TimelineRenderContext): string {
       if (!opened.success) return scalarDetail(payload);
       const { status, labels, assignees } = opened.data;
       return [
-        status.name,
+        inline(status.name),
         sortLabels(labels)
-          .map((l) => l.name)
+          .map((l) => inline(l.name))
           .join(", "),
         assignees.map((a) => assigneeHandle(a.login, ctx)).join(", "),
       ]
@@ -597,7 +594,7 @@ function eventDetail(event: TimelineEvent, ctx: TimelineRenderContext): string {
         typeof payload.status_from === "string" &&
         typeof payload.status_to === "string" &&
         payload.status_from !== payload.status_to
-          ? ` (${payload.status_from} → ${payload.status_to})`
+          ? ` (${inline(payload.status_from)} → ${inline(payload.status_to)})`
           : "";
       // Sorted here because events written before T-996 carry the order the
       // move happened to read them in.
@@ -607,7 +604,9 @@ function eventDetail(event: TimelineEvent, ctx: TimelineRenderContext): string {
             .sort(compareLabelNames)
         : [];
       const lost =
-        dropped.length > 0 ? `; dropped labels: ${dropped.join(", ")}` : "";
+        dropped.length > 0
+          ? `; dropped labels: ${dropped.map(inline).join(", ")}`
+          : "";
       return `from ${from}${status}${lost}`;
     }
     case "moved_out":
@@ -634,14 +633,14 @@ function eventDetail(event: TimelineEvent, ctx: TimelineRenderContext): string {
         .map(([n, word]) => `${n} ${word}`)
         .join(", ");
       const message =
-        spec.data.message === null ? "" : ` — ${spec.data.message}`;
+        spec.data.message === null ? "" : ` — ${inline(spec.data.message)}`;
       return `v${spec.data.version}${files ? `: ${files}` : ""}${message} · ${specPullHint(ctx, spec.data.version)}`;
     }
     case "spec_withdrawn": {
       const withdrawal = SpecWithdrawnEventPayload.safeParse(payload);
       if (!withdrawal.success) return scalarDetail(payload);
       const { version, reason } = withdrawal.data;
-      return `v${version}${reason === null ? "" : ` — ${reason}`}`;
+      return `v${version}${reason === null ? "" : ` — ${inline(reason)}`}`;
     }
     case "spec_review": {
       const review = SpecReviewEventPayload.safeParse(payload);
@@ -669,7 +668,8 @@ function eventDetail(event: TimelineEvent, ctx: TimelineRenderContext): string {
       const paths = Array.isArray(payload.paths)
         ? payload.paths.filter((p): p is string => typeof p === "string")
         : [];
-      const where = paths.length > 0 ? ` on ${paths.join(", ")}` : "";
+      const where =
+        paths.length > 0 ? ` on ${paths.map(inline).join(", ")}` : "";
       return `${payload.comment_ids.length} annotation(s)${where}`;
     }
     default:
@@ -761,13 +761,13 @@ function specPullHint(ctx: TimelineRenderContext, version: number): string {
 /** A string field off a nested payload object; "?" mirrors the web's fallback. */
 function nested(v: unknown, key: "name" | "login" | "filename"): string {
   return typeof v === "object" && v !== null && key in v
-    ? String((v as Record<string, unknown>)[key])
+    ? inline(String((v as Record<string, unknown>)[key]))
     : "?";
 }
 
 function scalarDetail(payload: Record<string, unknown>): string {
   return Object.entries(payload)
     .filter(([, v]) => typeof v === "string" || typeof v === "number")
-    .map(([k, v]) => `${k}=${String(v)}`)
+    .map(([k, v]) => inline(`${k}=${String(v)}`))
     .join(" ");
 }

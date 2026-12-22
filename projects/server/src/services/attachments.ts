@@ -75,7 +75,7 @@ import {
   mayFollowAlias,
   type TrashFields,
 } from "./trash.ts";
-import { getUserRefs } from "./users.ts";
+import { getProjectUserRefs } from "./users.ts";
 
 type AttachmentRow = typeof attachments.$inferSelect;
 
@@ -84,16 +84,16 @@ async function toAttachment(
   slug: string,
   row: AttachmentRow,
 ): Promise<Attachment> {
-  const refs = await getUserRefs(ctx.router.system(), [row.uploaderId]);
-  const uploader = refs.get(row.uploaderId);
-  if (!uploader) throw new Error("uploader ref missing");
+  const refs = await getProjectUserRefs(ctx.router.system(), [
+    { projectId: row.projectId, userId: row.uploaderId },
+  ]);
   return {
     id: row.id,
     filename: row.filename,
     content_type: row.contentType,
     size: row.size,
     url: `/api/projects/${slug}/attachments/${row.id}/download/${encodeNameSegment(row.filename)}`,
-    uploader,
+    uploader: refs(row.projectId, row.uploaderId),
     created_at: row.createdAt.toISOString(),
     // Only the list endpoint pays for the address book; an upload's response
     // describes a file that has not been anywhere else yet.
@@ -1174,27 +1174,25 @@ export async function listDeletedAttachments(
       ),
     )
     .orderBy(asc(issueEvents.createdAt), asc(issueEvents.id));
-  const refs = await getUserRefs(
+  const refs = await getProjectUserRefs(
     ctx.router.system(),
-    rows.map((r) => r.actorId),
+    rows.map((r) => ({ projectId: project.id, userId: r.actorId })),
   );
   const result: DeletedAttachment[] = [];
   for (const row of rows) {
     const attachment = (row.payload as { attachment?: unknown }).attachment as
       | { id?: unknown; filename?: unknown }
       | undefined;
-    const deletedBy = refs.get(row.actorId);
     if (
       typeof attachment?.id !== "number" ||
-      typeof attachment.filename !== "string" ||
-      deletedBy === undefined
+      typeof attachment.filename !== "string"
     ) {
       continue;
     }
     result.push({
       id: attachment.id,
       filename: attachment.filename,
-      deleted_by: deletedBy,
+      deleted_by: refs(project.id, row.actorId),
       deleted_at: row.createdAt.toISOString(),
     });
   }

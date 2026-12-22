@@ -18,6 +18,7 @@ import type {
 import { gitRemoteUrl, resolveContext } from "../context.ts";
 import { discoverDirConfig, displayPath } from "../dir-config.ts";
 import { reportError } from "../errors.ts";
+import { printableJson, writeText } from "../format.ts";
 
 /**
  * Everything `config show` is allowed to know — and the whole of T-185's
@@ -505,9 +506,9 @@ export class ConfigShowCommand extends Command<CliContext> {
         env,
       });
       const text = this.json
-        ? JSON.stringify(report, null, 2)
+        ? printableJson(report, 2)
         : renderConfigReport(report, this.context.cwd, env);
-      this.context.stdout.write(`${text}\n`);
+      writeText(this.context.stdout, text);
       return 0;
     } catch (error) {
       return reportError(error, this.context.stderr);

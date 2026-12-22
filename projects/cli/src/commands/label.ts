@@ -6,7 +6,7 @@ import {
 import { Command, Option } from "clipanion";
 import { ProjectCommand } from "../api-command.ts";
 import { CliError } from "../errors.ts";
-import { table } from "../format.ts";
+import { inline, table } from "../format.ts";
 import { parseColor } from "../parse.ts";
 import { labelColorFor, resolveLabel, shellArg } from "../resolve.ts";
 
@@ -17,7 +17,7 @@ export class LabelListCommand extends ProjectCommand {
   protected async run(client: TodouClient): Promise<void> {
     const labels = await client.listLabels(this.requireProject());
     this.output(labels, () =>
-      table(sortLabels(labels).map((l) => [l.name, l.color])),
+      table(sortLabels(labels).map((l) => [`  ${inline(l.name)}`, l.color])),
     );
   }
 }
@@ -50,7 +50,10 @@ export class LabelCreateCommand extends ProjectCommand {
         ? labelColorFor(name)
         : parseColor(this.color, "--color");
     const label = await client.createLabel(project, { name, color });
-    this.output(label, () => `created label ${label.name} (${label.color})`);
+    this.output(
+      label,
+      () => `created label ${inline(label.name)} (${label.color})`,
+    );
     if (this.color === undefined) {
       this.note(
         `color derived from the name · recolor: todou label edit ` +
@@ -101,7 +104,10 @@ export class LabelEditCommand extends ProjectCommand {
     }
     const target = await resolveLabel(client, project, this.labelName);
     const label = await client.updateLabel(project, target.id, input);
-    this.output(label, () => `updated label ${label.name} (${label.color})`);
+    this.output(
+      label,
+      () => `updated label ${inline(label.name)} (${label.color})`,
+    );
   }
 }
 
@@ -121,6 +127,6 @@ export class LabelDeleteCommand extends ProjectCommand {
     const project = this.requireProject();
     const target = await resolveLabel(client, project, this.labelName);
     await client.deleteLabel(project, target.id);
-    this.note(`deleted label ${target.name}`);
+    this.note(`deleted label ${inline(target.name)}`);
   }
 }

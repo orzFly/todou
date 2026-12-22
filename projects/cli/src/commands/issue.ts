@@ -33,9 +33,13 @@ import { bodyDoc } from "../diagram-report.ts";
 import { CliError } from "../errors.ts";
 import {
   elision,
+  indented,
+  inline,
   makePainter,
   type Painter,
-  personName,
+  personHandle,
+  printable,
+  printableJson,
   quotedTitle,
   relativeTime,
   table,
@@ -122,9 +126,9 @@ function issueRow(
     issue.unread ? (count > 0 ? `● (+${count})` : "●") : "",
     formatRef(refPrefix, issue.number),
     titleText(issue),
-    issue.status.name,
+    inline(issue.status.name),
     sortLabels(issue.labels)
-      .map((l) => l.name)
+      .map((l) => inline(l.name))
       .join(","),
     // Logins, not display names (T-149): comma-joined names containing
     // spaces read ambiguously, and this column is what gets pasted back
@@ -424,6 +428,13 @@ export class IssueViewCommand extends ProjectCommand {
       printed anyway; the exit code is then 1, so a typo is never mistaken
       for a quiet card. A number repeated within one call is read once.
 
+      A line that is not indented is the CLI's own; what people wrote on the
+      card is indented, the body included. A person is
+      \`@login [marks] (display name)\`: \`[agent]\` is an agent's account,
+      \`[guest]\` a guest of this project, and a harness and session after
+      them are what the writer reported. Control characters are spelled out,
+      as in \`\\x1b[2J\`. \`--json\` has every text exactly as it was written.
+
       Three opt-in slices cut what a card costs to read; the default is
       unchanged and still prints everything.
 
@@ -658,7 +669,7 @@ export class IssueViewCommand extends ProjectCommand {
     if (card.issue === undefined) {
       const error = card.error as TodouError;
       const spelled = paint("bold", ref.spelled);
-      return `${spelled} · error: ${error.message} (${error.status})`;
+      return `${spelled} · error: ${inline(error.message)} (${error.status})`;
     }
     const moved =
       card.movedFrom === undefined
@@ -982,10 +993,14 @@ export class IssueWatchCommand extends ProjectCommand {
       body **in full**, so a reader of the stream sees what was said rather
       than its first fifth. Continuation lines are indented two spaces,
       which keeps a \`^\\S\` split one-entry-per-piece and leaves a fenced
-      code block inside a body intact. An entry an agent wrote names its
-      harness and session after the author — \`(claude-code, <session>)\` —
-      which is how sibling sessions sharing a machine account are told
-      apart, and it is the same session id this command filters on. A
+      code block inside a body intact: a line that is not indented is the
+      CLI's own, and \`--json\` has the text exactly as it was written.
+      \`<who>\` is \`@login [marks] (display name)\`, where \`[agent]\` is an
+      agent's account and \`[guest]\` a guest of the project. An entry an
+      agent wrote names its harness and session after the author —
+      \`(claude-code, <session>)\` — which is how sibling sessions sharing a
+      machine account are told apart, and it is the same session id this
+      command filters on. A
       comment carrying questions has them appended: each question and its
       option labels, descriptions left out. The batch ends with its
       \`cursor:\` line, as before.
@@ -1374,7 +1389,7 @@ export class IssueWatchCommand extends ProjectCommand {
           ...(this.rendered
             ? items.map((item) => ({
                 ...item,
-                rendered: renderOne(item, plain),
+                rendered: printable(renderOne(item, plain)),
               }))
             : items),
           cursorRecord(cursor, ref_format),
@@ -1382,9 +1397,7 @@ export class IssueWatchCommand extends ProjectCommand {
         () => renderHuman(items, since, cursor, paint),
       );
     const emitCursorOnly = (cursor: string | undefined) => {
-      this.context.stdout.write(
-        `${printableCursor(cursor, "on this issue")}\n`,
-      );
+      this.print(printableCursor(cursor, "on this issue"));
     };
     // Transport, not truth (T-123): the feed only says "there may be
     // something to pull", so the cursor, the filters and the exit codes are
@@ -1655,8 +1668,8 @@ export class IssueWatchAddCommand extends IssueWatchMarkCommandBase {
       marks.push(mark);
       // Streamed, so a batch that fails on card three has said which landed.
       if (!this.json) {
-        this.context.stdout.write(
-          `${formatRef(refPrefix, number)} watched until ${mark.expires_at}\n`,
+        this.print(
+          `${formatRef(refPrefix, number)} watched until ${mark.expires_at}`,
         );
       }
     }
@@ -1691,9 +1704,7 @@ export class IssueWatchRemoveCommand extends IssueWatchMarkCommandBase {
     for (const number of numbers) {
       await client.unwatchIssue(project, number);
       if (!this.json) {
-        this.context.stdout.write(
-          `${formatRef(refPrefix, number)} watch removed\n`,
-        );
+        this.print(`${formatRef(refPrefix, number)} watch removed`);
       }
     }
     if (this.json) this.output([], () => "");
@@ -1976,7 +1987,7 @@ export class IssueEditCommand extends ProjectCommand {
       // Streamed, not collected: a batch that dies on card four has
       // already told stdout which three landed.
       if (numbers.length > 1 && !this.json) {
-        this.context.stdout.write(`${row.ref} updated\n`);
+        this.print(`${row.ref} updated`);
       }
     }
 
@@ -1992,12 +2003,8 @@ export class IssueEditCommand extends ProjectCommand {
       return 0;
     }
     if (this.json) {
-      this.context.stdout.write(
-        `${JSON.stringify(
-          { items: written, ref_format: refFormat(refPrefix) },
-          null,
-          2,
-        )}\n`,
+      this.print(
+        printableJson({ items: written, ref_format: refFormat(refPrefix) }, 2),
       );
     }
     return 0;
@@ -2044,8 +2051,8 @@ export class IssueEditCommand extends ProjectCommand {
     refPrefix: string | null,
   ): number {
     if (this.json) {
-      this.context.stdout.write(
-        `${JSON.stringify(
+      this.print(
+        printableJson(
           {
             items: written,
             error: {
@@ -2057,9 +2064,8 @@ export class IssueEditCommand extends ProjectCommand {
             not_attempted: notAttempted,
             ref_format: refFormat(refPrefix),
           },
-          null,
           2,
-        )}\n`,
+        ),
       );
       return 1;
     }
@@ -2070,7 +2076,7 @@ export class IssueEditCommand extends ProjectCommand {
             .map((n) => formatRef(refPrefix, n))
             .join(", ")}`;
     throw new CliError(
-      `failed on ${formatRef(refPrefix, number)}: ${error.message}${rest}`,
+      `failed on ${formatRef(refPrefix, number)}: ${inline(error.message)}${rest}`,
       notAttempted.length === 0
         ? undefined
         : "rerun with the numbers that were not attempted — the same flags twice are a no-op",
@@ -2100,7 +2106,7 @@ export class IssueEditCommand extends ProjectCommand {
         // one chance to catch a mistaken wipe is the moment it happens.
         this.note(
           `--label/--labels replaces the whole label set — removed ${dropped
-            .map((l) => l.name)
+            .map((l) => inline(l.name))
             .join(", ")}`,
         );
         this.note(
@@ -2187,7 +2193,7 @@ export class IssueCloseCommand extends ProjectCommand {
       status_id: target.id,
     });
     const closed = withRef(issue, await fetchRefPrefix(client, project));
-    this.output(closed, () => `${closed.ref} closed (${target.name})`);
+    this.output(closed, () => `${closed.ref} closed (${inline(target.name)})`);
     if (comment !== undefined && text !== undefined) {
       await this.reportDiagrams(
         [
@@ -2332,11 +2338,11 @@ function mappingLines(result: MoveIssueResult): string[] {
   const lines: string[] = [];
   const { status, dropped_labels, dropped_assignees } = result.mapping;
   if (status.from !== status.to) {
-    lines.push(`  status: ${status.from} → ${status.to}`);
+    lines.push(`  status: ${inline(status.from)} → ${inline(status.to)}`);
   }
   if (dropped_labels.length > 0) {
     lines.push(
-      `  dropped labels: ${[...dropped_labels].sort(compareLabelNames).join(", ")}`,
+      `  dropped labels: ${[...dropped_labels].sort(compareLabelNames).map(inline).join(", ")}`,
     );
   }
   if (dropped_assignees.length > 0) {
@@ -2363,7 +2369,10 @@ export class IssueRestoreCommand extends ProjectCommand {
       await client.restoreIssue(project, number),
       await fetchRefPrefix(client, project),
     );
-    this.output(issue, () => `${issue.ref} restored (${issue.status.name})`);
+    this.output(
+      issue,
+      () => `${issue.ref} restored (${inline(issue.status.name)})`,
+    );
   }
 }
 
@@ -2541,14 +2550,14 @@ function renderIssue(
   lines.push(`${paint("bold", `${ref.spelled} ${titleText(issue)}`)}`);
   lines.push(
     [
-      `status: ${issue.status.name}`,
+      `status: ${inline(issue.status.name)}`,
       issue.labels.length > 0
         ? `labels: ${sortLabels(issue.labels)
-            .map((l) => l.name)
+            .map((l) => inline(l.name))
             .join(", ")}`
         : null,
       issue.assignees.length > 0
-        ? `assignees: ${issue.assignees.map(personName).join(", ")}`
+        ? `assignees: ${issue.assignees.map(personHandle).join(", ")}`
         : null,
     ]
       .filter(Boolean)
@@ -2557,7 +2566,7 @@ function renderIssue(
   lines.push(
     paint(
       "dim",
-      `opened by ${personName(issue.author)} ${relativeTime(issue.created_at)} · updated ${relativeTime(issue.updated_at)}`,
+      `opened by ${personHandle(issue.author)} ${relativeTime(issue.created_at)} · updated ${relativeTime(issue.updated_at)}`,
     ),
   );
   if (issue.spec_version !== null) {
@@ -2587,7 +2596,7 @@ function renderIssue(
     );
   }
   if (sections.body && issue.body.trim() !== "") {
-    lines.push("", issue.body.trimEnd());
+    lines.push("", indented(issue.body.trimEnd()));
   }
   if (timeline.length > 0) {
     lines.push("", paint("dim", "── timeline ──"));
