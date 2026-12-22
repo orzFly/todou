@@ -53,7 +53,7 @@ import {
   gateColumns,
   mayFollowAlias,
 } from "./trash.ts";
-import { getUserRefs } from "./users.ts";
+import { getProjectUserRefs } from "./users.ts";
 
 export type CommentRow = typeof comments.$inferSelect;
 
@@ -68,13 +68,13 @@ export async function toTimelineComment(
   row: CommentRow,
   opts: { elideHidden: boolean },
 ): Promise<TimelineComment> {
-  const refs = await getUserRefs(ctx.router.system(), [row.authorId]);
-  const author = refs.get(row.authorId);
-  if (!author) throw new Error("author ref missing");
+  const refs = await getProjectUserRefs(ctx.router.system(), [
+    { projectId: row.projectId, userId: row.authorId },
+  ]);
   return {
     type: "comment",
     id: row.id,
-    author,
+    author: refs(row.projectId, row.authorId),
     body: opts.elideHidden && row.hiddenAt !== null ? "" : row.body,
     kind: row.kind,
     component: row.component ?? null,

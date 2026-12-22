@@ -37,7 +37,7 @@ import {
   assertIssueWritable,
   gateColumns,
 } from "./trash.ts";
-import { getUserRefs } from "./users.ts";
+import { getProjectUserRefs } from "./users.ts";
 
 /**
  * Input → stored form: every question gets a key. Auto-keys count q1…qN by
@@ -322,14 +322,14 @@ export async function submitAnswers(
     list_row: { kind: "activity" },
   });
 
-  const refs = await getUserRefs(ctx.router.system(), [row.actorId]);
-  const actorRef = refs.get(row.actorId);
-  if (!actorRef) throw new Error("actor ref missing");
+  const refs = await getProjectUserRefs(ctx.router.system(), [
+    { projectId: project.id, userId: row.actorId },
+  ]);
   return {
     type: "event",
     id: row.id,
     event_type: row.type,
-    actor: actorRef,
+    actor: refs(project.id, row.actorId),
     payload: row.payload as Record<string, unknown>,
     created_at: row.createdAt.toISOString(),
     agent_context: row.agentContext ?? null,
@@ -496,24 +496,23 @@ export async function listIssueQuestions(
     ...commentRows.map((c) => c.authorId),
     ...eventRows.map((e) => e.actorId),
   ];
-  const refs = await getUserRefs(ctx.router.system(), refIds);
+  const refs = await getProjectUserRefs(
+    ctx.router.system(),
+    refIds.map((userId) => ({ projectId: project.id, userId })),
+  );
 
   const items: IssueQuestionsItem[] = [];
   let open = 0;
   for (const comment of commentRows) {
     if (comment.component?.type !== "questions") continue;
-    const author = refs.get(comment.authorId);
-    if (!author) throw new Error("author ref missing");
     const settlement = settlementFor(eventRows, comment.id);
     let answer: IssueQuestionsItem["answer"] = null;
     let withdrawal: IssueQuestionsItem["withdrawal"] = null;
     if (settlement) {
       const event = settlement.row;
-      const actorRef = refs.get(event.actorId);
-      if (!actorRef) throw new Error("actor ref missing");
       const settled = {
         event_id: event.id,
-        actor: actorRef,
+        actor: refs(project.id, event.actorId),
         created_at: event.createdAt.toISOString(),
       };
       if (settlement.kind === "answered") {
@@ -526,7 +525,7 @@ export async function listIssueQuestions(
     }
     items.push({
       comment_id: comment.id,
-      author,
+      author: refs(project.id, comment.authorId),
       created_at: comment.createdAt.toISOString(),
       questions: comment.component.questions,
       answer,
