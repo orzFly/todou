@@ -102,7 +102,7 @@ describe("the embedded document when its text fails to load (T-376)", () => {
   it("retries the text query alone and renders the document", async () => {
     const { gets, succeed } = textFetch("hello from notes.txt\n");
     const view = mount(
-      <MarkdownView slug="a" issueNumber={7}>
+      <MarkdownView source={null} slug="a" issueNumber={7}>
         {`![notes.txt](${doc.url})`}
       </MarkdownView>,
       client(),

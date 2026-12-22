@@ -174,7 +174,7 @@ describe("the attachment viewer past the preview size", () => {
 
 describe("the embedded document past the preview size", () => {
   const embed = (id: number, name: string) => (
-    <MarkdownView slug="a" issueNumber={7}>
+    <MarkdownView source={null} slug="a" issueNumber={7}>
       {`![${name}](/api/projects/a/attachments/${id}/download/${name})`}
     </MarkdownView>
   );

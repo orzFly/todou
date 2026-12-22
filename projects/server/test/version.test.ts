@@ -69,4 +69,34 @@ describe("GET /api/version", () => {
       await t.cleanup();
     }
   });
+
+  it("says which outside content a card may load (T-1021)", async () => {
+    const off = await makeTestApp();
+    const on = await makeTestApp("shared", {
+      publicOrigin: "https://todou.test",
+      extraToml: [
+        "[external_content]",
+        'trusted_origins = ["https://img.example"]',
+        "[external_content.image_proxy]",
+        'origin = "https://img.test"',
+      ].join("\n"),
+    });
+    try {
+      const read = async (t: typeof on) =>
+        (await (await t.app.request("/api/version")).json()) as {
+          external_content?: unknown;
+        };
+      expect((await read(off)).external_content).toEqual({
+        image_proxy: false,
+        trusted_origins: [],
+      });
+      expect((await read(on)).external_content).toEqual({
+        image_proxy: true,
+        trusted_origins: ["https://img.example"],
+      });
+    } finally {
+      await off.cleanup();
+      await on.cleanup();
+    }
+  });
 });

@@ -172,7 +172,7 @@ function mount({
     validateSearch: parseViewerSearch,
     component: () => (
       <CardAttachmentViewer slug="a" issueNumber={7}>
-        <MarkdownView slug="a" issueNumber={7}>
+        <MarkdownView source={null} slug="a" issueNumber={7}>
           {markdown}
         </MarkdownView>
       </CardAttachmentViewer>
@@ -276,16 +276,11 @@ describe("an image in a body (T-1022)", () => {
   });
 
   // Loading late with no place held, it would push away what is being read.
-  it.each([
-    ["the card's own, not measured", embed("unsized.png"), "unsized.png"],
-    ["from elsewhere", "![far](https://example.com/far.png)", "far"],
-  ])(
-    "loads at once, holding nothing, when it is %s",
-    async (_, markdown, alt) => {
-      mount({ markdown });
-      expect(held(await image(alt))).toEqual([null, null, null]);
-    },
-  );
+  // One from elsewhere is held to the same in external-image.test.tsx.
+  it("loads at once, holding nothing, when it was not measured", async () => {
+    mount({ markdown: embed("unsized.png") });
+    expect(held(await image("unsized.png"))).toEqual([null, null, null]);
+  });
 });
 
 describe("an HTML file embedded in a body (T-843)", () => {
@@ -334,6 +329,40 @@ describe("an HTML file embedded in a body (T-843)", () => {
     expect(frame.getAttribute("src")).toBe(
       "/api/projects/a/attachments/3/view/page.html",
     );
+  });
+
+  it("lets the page out by Network in the card's bar, ahead of Source (T-1021)", async () => {
+    mount({
+      markdown: embed("page.html"),
+      version: {
+        version: "test",
+        usercontent_origin: "https://uc.test",
+        external_content: { image_proxy: false, trusted_origins: [] },
+      },
+    });
+    const box = await card();
+    const src = "/api/projects/a/attachments/3/view/page.html";
+    expect((await frameIn(box)).getAttribute("src")).toBe(src);
+    const network = () => within(box).getByRole("button", { name: "Network" });
+    expect(
+      network().compareDocumentPosition(sourceToggle(box)) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).not.toBe(0);
+    fireEvent.click(network());
+    await waitFor(() =>
+      expect(box.querySelector("iframe")?.getAttribute("src")).toBe(
+        `${src}?external=1`,
+      ),
+    );
+    expect(network().getAttribute("aria-pressed")).toBe("true");
+    expect(box.querySelector("iframe")?.getAttribute("sandbox")).toBe(
+      USERCONTENT_SANDBOX.join(" "),
+    );
+    // Source and back keeps what the reader chose.
+    fireEvent.click(sourceToggle(box));
+    await waitFor(() => expect(box.querySelector("iframe")).toBeNull());
+    fireEvent.click(sourceToggle(box));
+    expect((await frameIn(box)).getAttribute("src")).toBe(`${src}?external=1`);
   });
 
   it("frames nothing while the deployment has not said which sandbox (T-873)", async () => {

@@ -158,6 +158,7 @@ import { useDiscardGuard } from "@/components/timeline/use-discard-guard.tsx";
 import { LG_UP, SM_UP, XL_UP } from "@/lib/breakpoints.ts";
 import { useLayoutContext, useWidthQuery } from "@/lib/content-width.tsx";
 import { useRefCompletion } from "@/lib/editor/ref-completion.ts";
+import { useIssueImages } from "@/lib/external-content.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
 import { useCardCollection } from "@/lib/layout.ts";
 import { useShellHeader } from "@/lib/shell-header.ts";
@@ -802,6 +803,7 @@ export function BodyBlock({
   const editor = useRef<MarkdownEditorHandle>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const quoteRef = useQuoteTarget(issue.body, bodyRef);
+  const images = useIssueImages(slug, issue);
   const opened = useOpenedEvent(slug, issue.number);
   const refCompletion = useRefCompletion(slug, issue.number);
   const [uploading, setUploading] = useState(false);
@@ -1006,6 +1008,7 @@ export function BodyBlock({
           ) : (
             <div ref={quoteRef}>
               <MarkdownView
+                source={images}
                 slug={slug}
                 issueNumber={issue.number}
                 host={QUOTE_HOST}

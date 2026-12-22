@@ -62,7 +62,9 @@ function renderMarkdown(
     client.setQueryData(attachmentTextQuery(f.url).queryKey, "a\nb");
   }
   return renderWithProviders(
-    <MarkdownView {...props}>{body}</MarkdownView>,
+    <MarkdownView source={null} {...props}>
+      {body}
+    </MarkdownView>,
     client,
   );
 }
@@ -212,6 +214,7 @@ describe("document surfaces (T-702)", () => {
   it("the spec document view keeps a single newline a space", async () => {
     const view = renderWithProviders(
       <AnnotatedMarkdown
+        source={null}
         slug="p"
         issueNumber={1}
         body={"a\nb\n"}

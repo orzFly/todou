@@ -156,7 +156,7 @@ describe("stored id-anchored references", () => {
     queries.setQueryData(issueRefQuery("a", 12).queryKey, refItem(12, "A's"));
 
     const view = renderWithProviders(
-      <MarkdownView slug="a">
+      <MarkdownView source={null} slug="a">
         {"see [#12](/projects/1/issues/12)"}
       </MarkdownView>,
       queries,
@@ -172,7 +172,7 @@ describe("stored id-anchored references", () => {
     queries.setQueryData(issueRefQuery("b", 12).queryKey, refItem(12, "B's"));
 
     const view = renderWithProviders(
-      <MarkdownView slug="a">
+      <MarkdownView source={null} slug="a">
         {"see [b#12](/projects/2/issues/12)"}
       </MarkdownView>,
       queries,
@@ -187,7 +187,7 @@ describe("stored id-anchored references", () => {
     const queries = seed(client());
 
     const view = renderWithProviders(
-      <MarkdownView slug="a">
+      <MarkdownView source={null} slug="a">
         {"see [#12](/projects/9/issues/12)"}
       </MarkdownView>,
       queries,
@@ -208,7 +208,7 @@ describe("stored id-anchored references", () => {
     queries.setQueryData(issueRefQuery("a", 12).queryKey, moved);
 
     const view = renderWithProviders(
-      <MarkdownView slug="a">
+      <MarkdownView source={null} slug="a">
         {"see [#12](/projects/1/issues/12)"}
       </MarkdownView>,
       queries,
@@ -242,7 +242,7 @@ describe("stored id-anchored references", () => {
     );
 
     const view = renderWithProviders(
-      <MarkdownView slug="a">
+      <MarkdownView source={null} slug="a">
         {"see [#12#comment-7](/projects/1/issues/12#comment-7)"}
       </MarkdownView>,
       queries,
@@ -278,12 +278,12 @@ describe("stored id-anchored references", () => {
     };
 
     const typed = await drawn(
-      <MarkdownView slug="a" preview>
+      <MarkdownView source={null} slug="a" preview>
         {"wow!#12 x"}
       </MarkdownView>,
     );
     const stored = await drawn(
-      <MarkdownView slug="a">
+      <MarkdownView source={null} slug="a">
         {"wow\\![#12](/projects/1/issues/12) x"}
       </MarkdownView>,
     );
@@ -327,7 +327,9 @@ describe("unconfirmed stored references", () => {
         target,
       );
       const view = renderWithProviders(
-        <MarkdownView slug="a">{markdown}</MarkdownView>,
+        <MarkdownView source={null} slug="a">
+          {markdown}
+        </MarkdownView>,
         queries,
       );
       const link = await waitFor(() => {
@@ -369,7 +371,9 @@ describe("unconfirmed stored references", () => {
       });
     }) as typeof fetch);
     const view = renderWithProviders(
-      <MarkdownView slug="a">{markdown}</MarkdownView>,
+      <MarkdownView source={null} slug="a">
+        {markdown}
+      </MarkdownView>,
       queries,
     );
     await waitFor(() => expect(release).toBeDefined());
@@ -418,7 +422,7 @@ describe("unconfirmed stored references", () => {
     const queries = seed(client());
     queries.setQueryData(issueRefQuery("a", 999).queryKey, null);
     const view = renderWithProviders(
-      <MarkdownView slug="a">
+      <MarkdownView source={null} slug="a">
         {"[**exact** and `code`](/projects/1/issues/999)"}
       </MarkdownView>,
       queries,
@@ -451,7 +455,7 @@ describe("unconfirmed stored references", () => {
       });
     }) as typeof fetch);
     const view = renderWithProviders(
-      <MarkdownView slug="a">
+      <MarkdownView source={null} slug="a">
         {"[**written**](/projects/1/issues/12)"}
       </MarkdownView>,
       queries,
@@ -496,7 +500,9 @@ describe("unconfirmed stored references", () => {
         })) as typeof fetch,
     );
     const view = renderWithProviders(
-      <MarkdownView slug="a">{markdown}</MarkdownView>,
+      <MarkdownView source={null} slug="a">
+        {markdown}
+      </MarkdownView>,
       queries,
     );
     await waitFor(() =>
@@ -549,7 +555,9 @@ describe("unconfirmed stored references", () => {
       });
     }) as typeof fetch);
     const view = renderWithProviders(
-      <MarkdownView slug="a">{"[#12](/projects/9/issues/12)"}</MarkdownView>,
+      <MarkdownView source={null} slug="a">
+        {"[#12](/projects/9/issues/12)"}
+      </MarkdownView>,
       queries,
     );
     const link = await anchor(view, 45);
@@ -569,7 +577,9 @@ describe("bare tokens in stored text", () => {
     queries.setQueryData(issueRefQuery("a", 12).queryKey, refItem(12, "A's"));
 
     const view = renderWithProviders(
-      <MarkdownView slug="a">{"see #12"}</MarkdownView>,
+      <MarkdownView source={null} slug="a">
+        {"see #12"}
+      </MarkdownView>,
       queries,
     );
 
@@ -593,7 +603,9 @@ describe("bare tokens in stored text", () => {
     } satisfies ReferenceConfig);
 
     const view = renderWithProviders(
-      <MarkdownView slug="a">{"fixes JIRA-42"}</MarkdownView>,
+      <MarkdownView source={null} slug="a">
+        {"fixes JIRA-42"}
+      </MarkdownView>,
       queries,
     );
 
@@ -611,7 +623,7 @@ describe("bare tokens in stored text", () => {
     queries.setQueryData(issueRefQuery("a", 12).queryKey, refItem(12, "A's"));
 
     const view = renderWithProviders(
-      <MarkdownView slug="a" preview>
+      <MarkdownView source={null} slug="a" preview>
         {"see #12"}
       </MarkdownView>,
       queries,

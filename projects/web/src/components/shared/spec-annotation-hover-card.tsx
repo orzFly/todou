@@ -27,6 +27,7 @@ import {
 } from "@/components/shared/hover-preview.ts";
 import { MarkdownView } from "@/components/shared/markdown-view.tsx";
 import { UserChip } from "@/components/shared/user-chip.tsx";
+import { useCommentImages } from "@/lib/external-content.ts";
 
 /**
  * A spec annotation, previewed off the row that names it (T-406). What a
@@ -50,6 +51,10 @@ export function SpecAnnotationHoverCard({
   children: ReactNode;
 }) {
   const canHover = useCanHoverPreview();
+  const images = useCommentImages(slug, issueNumber, {
+    id: annotation.comment_id,
+    external_images: annotation.external_images,
+  });
   if (!canHover) return <>{children}</>;
 
   const anchor = annotation.anchor;
@@ -100,7 +105,9 @@ export function SpecAnnotationHoverCard({
             // references would fetch the issue's attachment list, and a
             // preview a pointer sets off in passing must spend no request.
             <div className="max-h-64 overflow-y-auto overscroll-contain">
-              <MarkdownView slug={slug}>{annotation.body}</MarkdownView>
+              <MarkdownView source={images} slug={slug}>
+                {annotation.body}
+              </MarkdownView>
             </div>
           )}
         </HoverDepth.Provider>

@@ -80,6 +80,7 @@ describe("the annotation count on a block", () => {
   it("draws each block's count by what it still asks of the reader", async () => {
     const view = renderWithProviders(
       <AnnotatedMarkdown
+        source={null}
         slug="demo"
         issueNumber={1}
         body={BODY}

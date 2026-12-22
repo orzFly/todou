@@ -87,6 +87,7 @@ import {
   encodeListCursor as encodeCursor,
   type ListCursor,
 } from "./cursor.ts";
+import { signedImages } from "./external-image/read.ts";
 import { toLabel } from "./labels.ts";
 import { metadataEntriesByIssue, metadataRowsFor } from "./metadata.ts";
 import { loadMuteContext } from "./mutes.ts";
@@ -229,6 +230,18 @@ export function toIssue(bundle: IssueBundle): Issue {
     // "nobody asked", which `[]` would erase.
     ...(bundle.metadata === undefined ? {} : { metadata: bundle.metadata }),
   };
+}
+
+/**
+ * A card whose body goes out with it, and so with the addresses of the
+ * outside images in it (T-1021). A list drops the body, and takes `toIssue`.
+ */
+export async function toIssueWithBody(
+  ctx: AppContext,
+  bundle: IssueBundle,
+): Promise<Issue> {
+  const issue = toIssue(bundle);
+  return { ...issue, ...(await signedImages(ctx, issue.body)) };
 }
 
 /**
@@ -709,7 +722,7 @@ export async function createIssue(
   const bundles = await bundleIssues(ctx, db, [project.id], [row], actor);
   const bundle = bundles[0];
   if (!bundle) throw new Error("bundle missing");
-  return toIssue(bundle);
+  return toIssueWithBody(ctx, bundle);
 }
 
 export async function getIssue(
@@ -730,7 +743,7 @@ export async function getIssue(
     await bundleIssues(ctx, db, [project.id], [row], actor, opts)
   )[0];
   if (!bundle) throw new Error("bundle missing");
-  return toIssue(bundle);
+  return toIssueWithBody(ctx, bundle);
 }
 
 /**
@@ -1389,7 +1402,7 @@ export async function updateIssue(
   const after = await loadIssueRow(db, project.id, number);
   const bundle = (await bundleIssues(ctx, db, [project.id], [after], actor))[0];
   if (!bundle) throw new Error("bundle missing");
-  return toIssue(bundle);
+  return toIssueWithBody(ctx, bundle);
 }
 
 /**
@@ -1548,5 +1561,5 @@ export async function restoreIssue(
   );
   const bundle = (await bundleIssues(ctx, db, [project.id], [row], actor))[0];
   if (!bundle) throw new Error("bundle missing");
-  return toIssue(bundle);
+  return toIssueWithBody(ctx, bundle);
 }

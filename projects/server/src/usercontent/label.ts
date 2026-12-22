@@ -1,11 +1,15 @@
-import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import type { AppContext } from "../bootstrap.ts";
-import { systemSettings } from "../db/system-schema.ts";
+import { systemSecret } from "../services/system-secret.ts";
 
 /**
  * A card's subdomain on the user content site (T-873):
  * `<slug>-<number>-<project id>d<signature>`, e.g. `parasol-873-2d27dafdsgdxzv`.
+ *
+ * A file the reader opened the network for runs on a second one, with `x` in
+ * place of the `d` (T-1021): on one origin the card's pages can read each
+ * other, so letting one out would let them all out. The letter is signed with
+ * the rest, so a page cannot respell its own host into the other.
  *
  * The signature is what keeps the card's address unguessable: without the
  * key nobody can spell the host a card's files are served from, so an
@@ -23,53 +27,11 @@ const MAX_LABEL = 63;
 const BASE32 = "abcdefghijklmnopqrstuvwxyz234567";
 
 const LABEL =
-  /^(?:([a-z0-9-]+)-)?([1-9]\d{0,8})-([1-9]\d{0,14})d([a-z2-7]{12})$/;
+  /^(?:([a-z0-9-]+)-)?([1-9]\d{0,8})-([1-9]\d{0,14})([dx])([a-z2-7]{12})$/;
 
-const keys = new WeakMap<AppContext, Promise<Buffer>>();
-
-/**
- * The deployment's signing key, made on first use. Kept in the database
- * rather than per process, so every process — and the next one after a
- * restart — spells a card's host the same way, and a frame's cookie keeps
- * its host.
- */
+/** Shared by every process, so a frame's cookie keeps its host. */
 export function usercontentLabelKey(ctx: AppContext): Promise<Buffer> {
-  let key = keys.get(ctx);
-  if (key === undefined) {
-    key = loadKey(ctx);
-    keys.set(ctx, key);
-    // A failed read is not the key; the next request asks again.
-    key.catch(() => keys.delete(ctx));
-  }
-  return key;
-}
-
-async function loadKey(ctx: AppContext): Promise<Buffer> {
-  const system = ctx.router.system();
-  const read = async () =>
-    (
-      await system
-        .select({ value: systemSettings.value })
-        .from(systemSettings)
-        .where(eq(systemSettings.key, KEY_SETTING))
-    )[0]?.value;
-  let stored = await read();
-  if (stored === undefined) {
-    // Two processes racing here both insert; the first write is the key and
-    // the loser reads it back.
-    await system
-      .insert(systemSettings)
-      .values({
-        key: KEY_SETTING,
-        value: randomBytes(32).toString("base64"),
-      })
-      .onConflictDoNothing();
-    stored = await read();
-  }
-  if (typeof stored !== "string") {
-    throw new Error(`system_settings.${KEY_SETTING} is not a string`);
-  }
-  return Buffer.from(stored, "base64");
+  return systemSecret(ctx, KEY_SETTING);
 }
 
 /** The first 60 bits of `bytes`, as 12 characters of lowercase RFC 4648 base32. */
@@ -88,9 +50,14 @@ export function labelSignature(
   key: Buffer,
   projectId: number,
   number: number,
+  external: boolean,
 ): string {
+  // Nothing is added for a `d` label, so those minted before there was an
+  // `x` stay valid.
   const mac = createHmac("sha256", key)
-    .update(`usercontent-label\0${projectId}\0${number}`)
+    .update(
+      `usercontent-label\0${projectId}\0${number}${external ? "\0external" : ""}`,
+    )
     .digest();
   return base32Prefix60(mac);
 }
@@ -105,10 +72,16 @@ function slugSegment(slug: string): string {
 
 export async function labelFor(
   ctx: AppContext,
-  card: { projectId: number; slug: string; number: number },
+  card: {
+    projectId: number;
+    slug: string;
+    number: number;
+    external: boolean;
+  },
 ): Promise<string> {
   const key = await usercontentLabelKey(ctx);
-  const tail = `${card.number}-${card.projectId}d${labelSignature(key, card.projectId, card.number)}`;
+  const kind = card.external ? "x" : "d";
+  const tail = `${card.number}-${card.projectId}${kind}${labelSignature(key, card.projectId, card.number, card.external)}`;
   const room = MAX_LABEL - tail.length - 1;
   const segment = slugSegment(slugSegment(card.slug).slice(0, room));
   return segment === "" ? tail : `${segment}-${tail}`;
@@ -122,17 +95,18 @@ export async function labelFor(
 export async function parseLabel(
   ctx: AppContext,
   label: string,
-): Promise<{ projectId: number; number: number } | null> {
+): Promise<{ projectId: number; number: number; external: boolean } | null> {
   const match = LABEL.exec(label);
   if (match === null) return null;
   const number = Number(match[2]);
   const projectId = Number(match[3]);
-  const given = Buffer.from(match[4] as string);
+  const external = match[4] === "x";
+  const given = Buffer.from(match[5] as string);
   const expected = Buffer.from(
-    labelSignature(await usercontentLabelKey(ctx), projectId, number),
+    labelSignature(await usercontentLabelKey(ctx), projectId, number, external),
   );
   if (given.length !== expected.length || !timingSafeEqual(given, expected)) {
     return null;
   }
-  return { projectId, number };
+  return { projectId, number, external };
 }

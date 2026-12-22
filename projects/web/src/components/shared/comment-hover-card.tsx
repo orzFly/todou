@@ -21,6 +21,7 @@ import {
 } from "@/components/shared/hover-preview.ts";
 import { MarkdownView } from "@/components/shared/markdown-view.tsx";
 import { UserChip } from "@/components/shared/user-chip.tsx";
+import { useCommentImages } from "@/lib/external-content.ts";
 
 export function CommentHoverCard({
   slug,
@@ -34,6 +35,7 @@ export function CommentHoverCard({
   /** The link the reader hovers. */
   children: ReactNode;
 }) {
+  const images = useCommentImages(slug, issueNumber, comment);
   return (
     <HoverCard openDelay={OPEN_DELAY_MS} closeDelay={CLOSE_DELAY_MS}>
       <HoverCardTrigger asChild>{children}</HoverCardTrigger>
@@ -73,7 +75,9 @@ export function CommentHoverCard({
             // paragraph. Images keep rendering — a download URL serves the
             // bytes either way.
             <div className="max-h-64 overflow-y-auto overscroll-contain">
-              <MarkdownView slug={slug}>{comment.body}</MarkdownView>
+              <MarkdownView source={images} slug={slug}>
+                {comment.body}
+              </MarkdownView>
             </div>
           )}
         </HoverDepth.Provider>

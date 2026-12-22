@@ -175,12 +175,14 @@ function mount(markdown: string, { onCard = true } = {}) {
     component: () =>
       onCard ? (
         <CardAttachmentViewer slug="a" issueNumber={7}>
-          <MarkdownView slug="a" issueNumber={7}>
+          <MarkdownView source={null} slug="a" issueNumber={7}>
             {markdown}
           </MarkdownView>
         </CardAttachmentViewer>
       ) : (
-        <MarkdownView slug="a">{markdown}</MarkdownView>
+        <MarkdownView source={null} slug="a">
+          {markdown}
+        </MarkdownView>
       ),
   });
   const router = createRouter({

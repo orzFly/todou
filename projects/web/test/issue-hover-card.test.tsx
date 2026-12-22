@@ -96,6 +96,8 @@ const PREFS: MePrefs = {
   project_icon_fallback: "colorful_text",
   user_avatar_fallback: "monochrome_text",
   board_column_tint: "header",
+  load_external_images: false,
+  html_network_access: false,
 };
 
 const BODY = "the card's own body, only fetched on open";
@@ -206,7 +208,9 @@ describe("issue hover preview (T-408)", () => {
     };
     client.setQueryData(issueRefQuery("todou", 7).queryKey, untitled);
     const view = renderWithProviders(
-      <MarkdownView slug="todou">{REF}</MarkdownView>,
+      <MarkdownView source={null} slug="todou">
+        {REF}
+      </MarkdownView>,
       client,
     );
     hover(await linkToSeven(view.container));
@@ -225,7 +229,9 @@ describe("issue hover preview (T-408)", () => {
   it("asks for nothing until the reader stops on the link", async () => {
     const fetches = countingFetch();
     const view = renderWithProviders(
-      <MarkdownView slug="todou">{REF}</MarkdownView>,
+      <MarkdownView source={null} slug="todou">
+        {REF}
+      </MarkdownView>,
       seeded(),
     );
     await linkToSeven(view.container);
@@ -236,7 +242,9 @@ describe("issue hover preview (T-408)", () => {
   it("fetches the body once when the card opens", async () => {
     const fetches = countingFetch();
     const view = renderWithProviders(
-      <MarkdownView slug="todou">{REF}</MarkdownView>,
+      <MarkdownView source={null} slug="todou">
+        {REF}
+      </MarkdownView>,
       seeded(),
     );
     hover(await linkToSeven(view.container));
@@ -257,7 +265,9 @@ describe("issue hover preview (T-408)", () => {
   it("does not fetch the body again when the same card reopens", async () => {
     const fetches = countingFetch();
     const view = renderWithProviders(
-      <MarkdownView slug="todou">{REF}</MarkdownView>,
+      <MarkdownView source={null} slug="todou">
+        {REF}
+      </MarkdownView>,
       seeded(),
     );
     const link = await linkToSeven(view.container);
@@ -284,7 +294,9 @@ describe("issue hover preview (T-408)", () => {
         body: BODY,
       });
       const view = renderWithProviders(
-        <MarkdownView slug="todou">{REF}</MarkdownView>,
+        <MarkdownView source={null} slug="todou">
+          {REF}
+        </MarkdownView>,
         client,
       );
       const link = await linkToSeven(view.container);
@@ -319,7 +331,9 @@ describe("issue hover preview (T-408)", () => {
     // Match the production client's detail freshness window.
     client.setDefaultOptions({ queries: { retry: false, staleTime: 5_000 } });
     const view = renderWithProviders(
-      <MarkdownView slug="todou">{REF}</MarkdownView>,
+      <MarkdownView source={null} slug="todou">
+        {REF}
+      </MarkdownView>,
       client,
     );
     const link = await linkToSeven(view.container);
@@ -371,7 +385,9 @@ describe("issue hover preview (T-408)", () => {
   it("stops at one level: a reference inside the preview is not a trigger", async () => {
     countingFetch("and then [T-8](/projects/todou/issues/8)");
     const view = renderWithProviders(
-      <MarkdownView slug="todou">{REF}</MarkdownView>,
+      <MarkdownView source={null} slug="todou">
+        {REF}
+      </MarkdownView>,
       seeded(),
     );
     hover(await linkToSeven(view.container));
@@ -391,7 +407,7 @@ describe("issue hover preview (T-408)", () => {
     for (const showRepeated of [false, true]) {
       const fetches = countingFetch();
       const view = renderWithProviders(
-        <MarkdownView slug="todou" issueNumber={7}>
+        <MarkdownView source={null} slug="todou" issueNumber={7}>
           {REF}
         </MarkdownView>,
         seeded({ show_repeated_ref_title: showRepeated }),
@@ -411,7 +427,9 @@ describe("issue hover preview (T-408)", () => {
     const client = seeded();
     client.setQueryData(issueRefQuery("todou", 7).queryKey, null);
     const view = renderWithProviders(
-      <MarkdownView slug="todou">{REF}</MarkdownView>,
+      <MarkdownView source={null} slug="todou">
+        {REF}
+      </MarkdownView>,
       client,
     );
     await waitFor(() => {
@@ -441,7 +459,9 @@ describe("the preview's assignees reach their own pages (T-391)", () => {
     client.setQueryData(issueRefQuery("todou", 7).queryKey, target);
     countingFetch();
     const view = renderWithProviders(
-      <MarkdownView slug="todou">{REF}</MarkdownView>,
+      <MarkdownView source={null} slug="todou">
+        {REF}
+      </MarkdownView>,
       client,
     );
     const trigger = await linkToSeven(view.container);
@@ -477,7 +497,9 @@ describe("the preview's header line (T-765)", () => {
     client.setQueryData(issueRefQuery("todou", 7).queryKey, target);
     countingFetch();
     const view = renderWithProviders(
-      <MarkdownView slug="todou">{REF}</MarkdownView>,
+      <MarkdownView source={null} slug="todou">
+        {REF}
+      </MarkdownView>,
       client,
     );
     hover(await linkToSeven(view.container));

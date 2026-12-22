@@ -423,7 +423,7 @@ describe("rendering a reference to a moved card", () => {
       }) as typeof fetch);
 
       const view = renderWithProviders(
-        <MarkdownView slug="homelab" issueNumber={1}>
+        <MarkdownView source={null} slug="homelab" issueNumber={1}>
           {"[CH-84#comment-7](/projects/homelab/issues/84#comment-7)"}
         </MarkdownView>,
         queries,

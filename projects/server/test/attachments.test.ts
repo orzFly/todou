@@ -11,6 +11,16 @@ import { JPEG, jpegTurned, PNG, SVG } from "./image-fixtures.ts";
 // biome-ignore lint/suspicious/noExplicitAny: test-side response poking
 const json = (res: Response): Promise<any> => res.json() as Promise<any>;
 
+/** What keeps an HTML, XML or SVG page off the network (T-1021), word for word. */
+const FENCED =
+  "sandbox allow-scripts; default-src data: blob:; " +
+  "script-src 'unsafe-inline' 'unsafe-eval' data: blob:; " +
+  "style-src 'unsafe-inline' data: blob:; " +
+  "form-action 'none'; base-uri 'none'; object-src 'none'; " +
+  "frame-ancestors 'self'";
+/** The same page once the reader opened its network. */
+const OPENED = "sandbox allow-scripts; frame-ancestors 'self'";
+
 /**
  * Runs `body` 1000 s into the 8-hour window holding the real now, so a
  * session minted beforehand is still good and a redirect's max-age is 27800.
@@ -156,9 +166,7 @@ describe("attachments (fs backend)", () => {
       expect(view.headers.get("content-disposition")).toContain("demo.html");
       // The document must never run with the API's origin: opaque origin
       // even when the URL is opened as a top-level tab.
-      expect(view.headers.get("content-security-policy")).toBe(
-        "sandbox allow-scripts; frame-ancestors 'self'",
-      );
+      expect(view.headers.get("content-security-policy")).toBe(FENCED);
       expect(view.headers.get("content-type")).toBe("text/html");
       expect(view.headers.get("x-content-type-options")).toBe("nosniff");
     }
@@ -354,9 +362,7 @@ describe("attachments (fs backend)", () => {
     expect(view.headers.get("content-disposition")).toBe(
       `inline; filename="${ascii}"; filename*=UTF-8''${encoded}`,
     );
-    expect(view.headers.get("content-security-policy")).toBe(
-      "sandbox allow-scripts; frame-ancestors 'self'",
-    );
+    expect(view.headers.get("content-security-policy")).toBe(OPENED);
   });
 
   it("requires membership on the view route like download", async () => {
@@ -1322,9 +1328,7 @@ describe("attachments (s3 backend)", () => {
     );
     expect(view.status).toBe(200);
     expect(await view.text()).toBe("<b>inline</b>");
-    expect(view.headers.get("content-security-policy")).toBe(
-      "sandbox allow-scripts; frame-ancestors 'self'",
-    );
+    expect(view.headers.get("content-security-policy")).toBe(FENCED);
   });
 
   it("serves a range of the view route from a ranged GetObject (T-806)", async () => {
@@ -1469,9 +1473,7 @@ describe("attachments (s3 backend)", () => {
       expect(framed.status).toBe(200);
       expect(framed.headers.get("location")).toBeNull();
       expect(await framed.text()).toBe("<b>framed</b>");
-      expect(framed.headers.get("content-security-policy")).toBe(
-        "sandbox allow-scripts; frame-ancestors 'self'",
-      );
+      expect(framed.headers.get("content-security-policy")).toBe(FENCED);
       const opened = await t.app.request(view, {
         headers: { cookie, "sec-fetch-dest": "document" },
       });
@@ -2276,6 +2278,18 @@ describe("frame-only types on /view (T-652)", () => {
     incoming: { socket: { remoteAddress } },
   });
 
+  /** The headers of one: its session cookie has a name of its own there. */
+  async function signedInOverHttps(): Promise<Record<string, string>> {
+    const https = { "x-forwarded-proto": "https" };
+    const res = await t.app.request(
+      "/api/auth/login",
+      { method: "POST", headers: https },
+      fromPeer("127.0.0.1"),
+    );
+    const cookie = res.headers.get("set-cookie")?.split(";")[0] ?? "";
+    return { ...https, cookie };
+  }
+
   async function upload(
     project: string,
     name: string,
@@ -2353,13 +2367,101 @@ describe("frame-only types on /view (T-652)", () => {
         const res = await view(`${viewOf(file.url)}/${name}`, dest);
         expect(res.status).toBe(200);
         expect(await res.text()).toBe(body);
-        expect(res.headers.get("content-security-policy")).toBe(
-          "sandbox allow-scripts; frame-ancestors 'self'",
-        );
+        expect(res.headers.get("content-security-policy")).toBe(FENCED);
         expectGuarded(res);
       }
     },
   );
+
+  describe("a page's network (T-1021)", () => {
+    const asked = async (
+      url: string,
+      headers: Record<string, string>,
+      env?: unknown,
+    ) => {
+      const res = await view(url, "iframe", { headers }, env);
+      expect(res.status).toBe(200);
+      expect(res.headers.get("referrer-policy")).toBe("no-referrer");
+      expect(res.headers.get("vary") ?? "").toMatch(/Sec-Fetch-Site/i);
+      return {
+        policy: res.headers.get("content-security-policy"),
+        allowlist: res.headers.get("connection-allowlist"),
+        prefetch: res.headers.get("x-dns-prefetch-control"),
+      };
+    };
+    const closed = { policy: FENCED, allowlist: "()", prefetch: "off" };
+    const open = { policy: OPENED, allowlist: null, prefetch: null };
+
+    it.each(FRAME_ONLY)("is closed for %s (%s)", async (name, type, body) => {
+      const file = await upload(slug, name, type, body);
+      expect(await asked(viewOf(file.url), {})).toEqual(closed);
+    });
+
+    it("opens for external=1 from todou's own page, on both addresses", async () => {
+      const file = await upload(slug, HTML_NAME, HTML_TYPE, HTML_BODY);
+      for (const url of [viewOf(file.url), `${viewOf(file.url)}/a.html`]) {
+        expect(
+          await asked(`${url}?external=1`, { "sec-fetch-site": "same-origin" }),
+        ).toEqual(open);
+        for (const value of ["", "0", "true", "11"]) {
+          expect(
+            await asked(`${url}?external=${value}`, {
+              "sec-fetch-site": "same-origin",
+            }),
+            value,
+          ).toEqual(closed);
+        }
+      }
+    });
+
+    it.each(["cross-site", "same-site", "none"])(
+      "stays closed for external=1 asked from %s",
+      async (site) => {
+        const file = await upload(slug, HTML_NAME, HTML_TYPE, HTML_BODY);
+        expect(
+          await asked(`${viewOf(file.url)}?external=1`, {
+            "sec-fetch-site": site,
+          }),
+        ).toEqual(closed);
+      },
+    );
+
+    it("takes a missing header as todou's page over plain HTTP only", async () => {
+      const file = await upload(slug, HTML_NAME, HTML_TYPE, HTML_BODY);
+      const url = `${viewOf(file.url)}?external=1`;
+      expect(await asked(url, {}, fromPeer("127.0.0.1"))).toEqual(open);
+      expect(
+        await asked(url, await signedInOverHttps(), fromPeer("127.0.0.1")),
+      ).toEqual(closed);
+    });
+
+    it("carries external=1 to where the file moved, and nothing else", async () => {
+      const created = await t.app.request(`/api/projects/${slug}/issues`, {
+        method: "POST",
+        headers: { cookie, ...jsonType },
+        body: JSON.stringify({ title: "moves with a page" }),
+      });
+      const number = (await json(created)).number as number;
+      const file = await upload(slug, HTML_NAME, HTML_TYPE, HTML_BODY, number);
+      const moved = await t.app.request(
+        `/api/projects/${slug}/issues/${number}/move`,
+        {
+          method: "POST",
+          headers: { cookie, ...jsonType },
+          body: JSON.stringify({ to_project: other }),
+        },
+      );
+      expect(moved.status).toBe(200);
+      const locationOf = async (search: string) =>
+        (await view(`${viewOf(file.url)}${search}`, "iframe")).headers.get(
+          "location",
+        );
+      const plain = await locationOf("");
+      expect(plain).toMatch(/\/view$/);
+      expect(await locationOf("?external=1")).toBe(`${plain}?external=1`);
+      expect(await locationOf("?external=0&a=b")).toBe(plain);
+    });
+  });
 
   it("never answers a frame's conditional request with 304 (T-933)", async () => {
     const file = await upload(slug, HTML_NAME, HTML_TYPE, HTML_BODY);
@@ -2392,17 +2494,10 @@ describe("frame-only types on /view (T-652)", () => {
     const url = viewOf(file.url);
     const https = { "x-forwarded-proto": "https" };
 
-    // A session signed in to over https has a cookie name of its own.
-    const signedIn = await t.app.request(
-      "/api/auth/login",
-      { method: "POST", headers: https },
-      fromPeer("127.0.0.1"),
-    );
-    const secure = signedIn.headers.get("set-cookie")?.split(";")[0] ?? "";
     const tls = await view(
       url,
       null,
-      { headers: { ...https, cookie: secure } },
+      { headers: await signedInOverHttps() },
       fromPeer("127.0.0.1"),
     );
     expect(tls.status).toBe(302);
@@ -2528,5 +2623,93 @@ describe("frame-only types on /view (T-652)", () => {
     expect(old.headers.get("location")).toBe(
       `/projects/${renamed}-now/attachments/${file.id}`,
     );
+  });
+});
+
+/** What the operator's settings change about a page's network (T-1021). */
+describe("a page's network, by deployment (T-1021)", () => {
+  async function pageOn(
+    overrides: Parameters<typeof makeTestApp>[1],
+    auth?: { env: unknown; headers: Record<string, string> },
+  ) {
+    const t = await makeTestApp("shared", overrides);
+    const headers = auth?.headers ?? { cookie: await t.login() };
+    const ask = (path: string, init: RequestInit = {}) =>
+      t.app.request(
+        path,
+        { ...init, headers: { ...headers, ...init.headers } },
+        auth?.env,
+      );
+    const jsonType = { "content-type": "application/json" };
+    await ask("/api/projects", {
+      method: "POST",
+      headers: jsonType,
+      body: JSON.stringify({ slug: "net", name: "Net" }),
+    });
+    await ask("/api/projects/net/issues", {
+      method: "POST",
+      headers: jsonType,
+      body: JSON.stringify({ title: "with a page" }),
+    });
+    const form = new FormData();
+    form.set("file", new File(["<p>"], "p.html", { type: "text/html" }));
+    form.set("issue_number", "1");
+    const uploaded = await ask("/api/projects/net/attachments", {
+      method: "POST",
+      body: form,
+    });
+    expect(uploaded.status).toBe(201);
+    const url = (await json(uploaded)).url.replace("/download/", "/view/");
+    return { t, view: (search = "") => ask(`${url}${search}`) };
+  }
+
+  it("lets a page reach the origins the operator trusts, spelled bare", async () => {
+    const { t, view } = await pageOn({
+      extraToml: [
+        "[external_content]",
+        'trusted_origins = ["https://fonts.example", "https://*.cdn.example"]',
+      ].join("\n"),
+    });
+    try {
+      const res = await view();
+      const trusted = "https://fonts.example https://*.cdn.example";
+      expect(res.headers.get("content-security-policy")).toBe(
+        `sandbox allow-scripts; default-src data: blob: ${trusted}; ` +
+          `script-src 'unsafe-inline' 'unsafe-eval' data: blob: ${trusted}; ` +
+          `style-src 'unsafe-inline' data: blob: ${trusted}; ` +
+          "form-action 'none'; base-uri 'none'; object-src 'none'; " +
+          "frame-ancestors 'self'",
+      );
+      expect(res.headers.get("connection-allowlist")).toBe(
+        '("https://fonts.example" "https://*.cdn.example")',
+      );
+    } finally {
+      await t.cleanup();
+    }
+  });
+
+  it("ignores external=1 on a forward login with no Fetch Metadata to judge by", async () => {
+    const { t, view } = await pageOn(
+      {
+        extraToml: [
+          "[auth]",
+          'mode = "forward"',
+          "[auth.forward]",
+          'user_header = "Remote-User"',
+        ].join("\n"),
+      },
+      {
+        env: { incoming: { socket: { remoteAddress: "127.0.0.1" } } },
+        headers: { "Remote-User": "alice" },
+      },
+    );
+    try {
+      const res = await view("?external=1");
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-security-policy")).toBe(FENCED);
+      expect(res.headers.get("connection-allowlist")).toBe("()");
+    } finally {
+      await t.cleanup();
+    }
   });
 });

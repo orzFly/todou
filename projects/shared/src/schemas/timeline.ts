@@ -3,6 +3,7 @@ import { lazySchema } from "../lazy-schema.ts";
 import { AgentContext } from "./agent-context.ts";
 import { Cursor, Id, Timestamp } from "./common.ts";
 import { CommentComponent, CommentComponentInput } from "./component.ts";
+import { ExternalImages } from "./external-image.ts";
 import { ProjectSlug } from "./project.ts";
 import { UserRef } from "./user.ts";
 
@@ -206,6 +207,8 @@ export const TimelineComment = lazySchema(() =>
     id: Id,
     author: UserRef,
     body: z.string(),
+    /** The body's and the questions' (T-1021); none while the body is blanked. */
+    external_images: ExternalImages.optional(),
     /**
      * `comment` or `action` (T-575). Optional rather than defaulted because
      * responses are cast, not parsed: a server predating T-575 sends no key,

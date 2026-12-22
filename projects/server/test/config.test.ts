@@ -387,6 +387,186 @@ describe("loadConfig", () => {
     });
   });
 
+  describe("external_content (T-1021)", () => {
+    const load = (
+      {
+        http = ['public_origin = "https://todou.test"'],
+        trusted,
+        proxy = [],
+      }: { http?: string[]; trusted?: string[]; proxy?: string[] },
+      env: Record<string, string> = {},
+    ) =>
+      loadConfig({
+        tomlSource: [
+          "[http]",
+          ...http,
+          "[external_content]",
+          ...(trusted === undefined
+            ? []
+            : [`trusted_origins = ${JSON.stringify(trusted)}`]),
+          "[external_content.image_proxy]",
+          ...proxy,
+        ].join("\n"),
+        env,
+      }).external_content;
+
+    it("trusts nobody and proxies nothing unless configured", () => {
+      expect(loadConfig({ tomlSource: "", env: {} }).external_content).toEqual({
+        trusted_origins: [],
+        image_proxy: {
+          allow_private_hosts: [],
+          presign_expiry_seconds: 86_400,
+          presign_align_seconds: 28_800,
+        },
+      });
+    });
+
+    it("takes bare origins and a leading wildcard label", () => {
+      expect(
+        load({
+          trusted: [
+            "https://img.example/",
+            "http://IMG.example:8080",
+            "https://*.example.com",
+          ],
+        }).trusted_origins,
+      ).toEqual([
+        "https://img.example",
+        "http://img.example:8080",
+        "https://*.example.com",
+      ]);
+    });
+
+    it.each([
+      ["a path", "https://img.example/a"],
+      ["a query", "https://img.example/?a=1"],
+      ["a bare *", "*"],
+      ["* for the whole host", "https://*"],
+      ["* inside a label", "https://img*.example"],
+      ["* as an inner label", "https://img.*.example"],
+      ["two leading wildcards", "https://*.*.example"],
+      ["a bare host name", "img.example"],
+      ["another scheme", "ftp://img.example"],
+      ["credentials", "https://user@img.example"],
+    ])("refuses %s as a trusted origin", (_, origin) => {
+      expect(() => load({ trusted: [origin] })).toThrow(ConfigError);
+    });
+
+    it("takes a proxy origin on a subdomain of todou", () => {
+      expect(
+        load({ proxy: ['origin = "https://img.todou.test/"'] }).image_proxy
+          .origin,
+      ).toBe("https://img.todou.test");
+    });
+
+    const KEY = "external_content.image_proxy.origin";
+    it.each([
+      [
+        "no public_origin",
+        [],
+        "https://img.test",
+        `${KEY} requires http.public_origin`,
+      ],
+      [
+        "todou's own host, whatever the port",
+        ['public_origin = "https://todou.test"'],
+        "https://todou.test:8443",
+        `${KEY} must be a different host from http.public_origin`,
+      ],
+      [
+        "another scheme",
+        ['public_origin = "https://todou.test"'],
+        "http://img.test",
+        `${KEY} must use the same scheme as http.public_origin`,
+      ],
+      [
+        "the user content host",
+        [
+          'public_origin = "https://todou.test"',
+          'usercontent_origin = "https://uc.test"',
+        ],
+        "https://uc.test",
+        `${KEY} must not be under http.usercontent_origin, which answers for every host below it`,
+      ],
+      [
+        "a host under the user content host",
+        [
+          'public_origin = "https://todou.test"',
+          'usercontent_origin = "https://uc.test"',
+        ],
+        "https://img.uc.test",
+        `${KEY} must not be under http.usercontent_origin, which answers for every host below it`,
+      ],
+    ])("refuses a proxy origin with %s", (_, http, origin, message) => {
+      expect(() => load({ http, proxy: [`origin = "${origin}"`] })).toThrow(
+        new ConfigError(message),
+      );
+    });
+
+    it("takes private hosts by name or address, lowercased", () => {
+      expect(
+        load({
+          proxy: [
+            'allow_private_hosts = ["IMG.corp.example", "10.0.0.5", "[::1]"]',
+          ],
+        }).image_proxy.allow_private_hosts,
+      ).toEqual(["img.corp.example", "10.0.0.5", "[::1]"]);
+    });
+
+    it.each([
+      "https://img.corp.example",
+      "img.corp.example:8080",
+      "img.corp.example/a",
+      "*.corp.example",
+      "2130706433",
+    ])("refuses %s as a private host", (host) => {
+      expect(() =>
+        load({ proxy: [`allow_private_hosts = ["${host}"]`] }),
+      ).toThrow(ConfigError);
+    });
+
+    it("needs the alignment window to be shorter than the expiry", () => {
+      expect(() =>
+        load({
+          proxy: ["presign_expiry_seconds = 60", "presign_align_seconds = 60"],
+        }),
+      ).toThrow(/external_content\.image_proxy\.presign_align_seconds \(60\)/);
+      expect(
+        load({
+          proxy: ["presign_expiry_seconds = 60", "presign_align_seconds = 0"],
+        }).image_proxy.presign_align_seconds,
+      ).toBe(0);
+    });
+
+    it("reads every key from the environment, over the TOML", () => {
+      expect(
+        load(
+          {
+            trusted: ["https://toml.example"],
+            proxy: ['origin = "https://toml.test"'],
+          },
+          {
+            TODOU_EXTERNAL_CONTENT_TRUSTED_ORIGINS:
+              "https://a.example, https://b.example",
+            TODOU_EXTERNAL_CONTENT_IMAGE_PROXY_ORIGIN: "https://env.test",
+            TODOU_EXTERNAL_CONTENT_IMAGE_PROXY_ALLOW_PRIVATE_HOSTS:
+              "img.corp.example",
+            TODOU_EXTERNAL_CONTENT_IMAGE_PROXY_PRESIGN_EXPIRY_SECONDS: "600",
+            TODOU_EXTERNAL_CONTENT_IMAGE_PROXY_PRESIGN_ALIGN_SECONDS: "60",
+          },
+        ),
+      ).toEqual({
+        trusted_origins: ["https://a.example", "https://b.example"],
+        image_proxy: {
+          origin: "https://env.test",
+          allow_private_hosts: ["img.corp.example"],
+          presign_expiry_seconds: 600,
+          presign_align_seconds: 60,
+        },
+      });
+    });
+  });
+
   it("leaves the oidc internal address overrides unset by default", () => {
     const config = loadConfig({ tomlSource: "", env: {} });
     expect(config.auth.oidc.internal_origin).toBeUndefined();

@@ -23,6 +23,8 @@ const DEFAULTS = {
   project_icon_fallback: "colorful_text",
   user_avatar_fallback: "monochrome_text",
   board_column_tint: "header",
+  load_external_images: false,
+  html_network_access: false,
 };
 
 describe("user preferences", () => {
@@ -257,6 +259,29 @@ describe("user preferences", () => {
       ...DEFAULTS,
       ref_placement_board: "own_line",
     });
+  });
+
+  it("keeps outside content off for a row written before T-1021, and stores each key alone", async () => {
+    await storeBlob({ show_weak_unread: false });
+    const before = await json(await getPrefs());
+    expect(before.load_external_images).toBe(false);
+    expect(before.html_network_access).toBe(false);
+
+    expect(
+      await json(await patchPrefs({ load_external_images: true })),
+    ).toEqual({
+      ...DEFAULTS,
+      show_weak_unread: false,
+      load_external_images: true,
+    });
+    await patchPrefs({ load_external_images: false });
+    expect(await json(await patchPrefs({ html_network_access: true }))).toEqual(
+      {
+        ...DEFAULTS,
+        show_weak_unread: false,
+        html_network_access: true,
+      },
+    );
   });
 
   it("fills every key from an empty stored blob", async () => {

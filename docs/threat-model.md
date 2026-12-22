@@ -73,17 +73,18 @@ Without a credential, a visitor reaches the entries in this table and nothing el
 | Entry | What it gives |
 |---|---|
 | `/api/auth/*` | The sign-in method and the provider labels; starting and completing a sign-in; creating a CLI login request and polling it |
-| `/api/version` | The version, and the addresses the deployment declares as its own: `http.public_origin` and `http.usercontent_origin` |
+| `/api/version` | The version, the addresses the deployment declares as its own (`http.public_origin` and `http.usercontent_origin`), the origins in `external_content.trusted_origins`, and whether the image proxy is on |
 | `/api/cli`, `/api/cli/{name}` | The CLI downloads, where `http.cli_dist_dir` is set |
 | `/api/openapi.json` | The API document |
 | `/api/batch` | Several of the entries above in one request; each one is authenticated separately |
-| Static files | The web client's shell and assets |
+| Static files | The web client's shell and assets. The shell's Content-Security-Policy names the addresses the client loads from: those above, the image proxy's origin, and the storage bucket where browsers fetch files from it directly |
 | The user content domain, where `http.usercontent_origin` is set | For a host name that todou signed: a page that links to the card the name belongs to, and a redirect from a file's address to todou. Neither looks the card up, and the name itself already carries the project and the card number. A file's content needs the domain's own session. |
+| The image proxy's host, where `external_content.image_proxy.origin` is set | For an address that todou signed, until it expires: the one image the address names, fetched from its own host. Nothing else. The signature is the credential, and todou gives it only to a reader of a text that contains the image. |
 
 - Any other endpoint that answers an anonymous caller is a vulnerability. In `forward` mode a
   caller that reaches the backend port without passing a trusted proxy is anonymous too.
-- An anonymous visitor learns nothing about this instance beyond its version, the addresses it
-  declares as its own, and how to sign in. They cannot learn whether an account, a project or a
+- An anonymous visitor learns nothing about this instance beyond its version, the addresses named in
+  the table above, and how to sign in. They cannot learn whether an account, a project or a
   card exists, or how many accounts there are.
 - An anonymous visitor changes no lasting state. What they can leave behind is a CLI login request,
   which expires in 15 minutes and is rate-limited per address, and the temporary state of a sign-in
@@ -166,8 +167,17 @@ that text came from:
   instance; an author or a project admin cannot allow it for the reader. Where a browser offers no
   way to close a channel, that channel is listed by name under [Non-goals](#non-goals); any channel
   not listed there is a vulnerability.
-- **The server sends no request to an address a user supplied.** Its outbound requests go to the
-  identity providers and the storage backend named in the configuration.
+- **The server sends no request to an address a user supplied**, with one exception that is off by
+  default: the image proxy. Its other outbound requests go to the identity providers and the storage
+  backend named in the configuration.
+- Where the operator turns the image proxy on, these hold:
+  - It reaches public addresses only. Loopback, private and link-local addresses, this machine and
+    todou's own hosts are refused, and every redirect and every resolved address is checked again. A
+    host in `allow_private_hosts` is exempt, and the consequences are the operator's.
+  - It passes on images only, with a limit on their size and on the time each takes.
+  - It gives the image's host nothing of the reader's: no cookie, address, browser or referrer.
+  - It is not a general proxy. It fetches only addresses that todou signed, and todou signs an
+    address only for a reader of a stored text that contains it.
 
 ### Availability
 
@@ -239,8 +249,8 @@ Confidentiality:
 - Timing differences, unless what they reveal is a secret value: a token, a session, or the state
   of a sign-in.
 - The version, which anonymous visitors can read.
-- What someone took while they had access: files already downloaded, and presigned storage links
-  until they expire.
+- What someone took while they had access: files already downloaded, and presigned storage links and
+  signed image addresses until they expire.
 - A person with read access copying content elsewhere.
 - Erasure. An edit keeps the replaced text in the card's history, and a trashed card stays in the
   database. Removing text for good is done by the operator, in the database.
@@ -252,6 +262,17 @@ The browser:
   click. What it collects cannot leave until the reader allows network access.
 - What remote content and a sandboxed page do once the reader has allowed them, including sending
   requests anywhere and learning the reader's address.
+- An embedded HTML, XML or SVG page reaching its author with network access off, by one of the
+  channels the reader's browser has no way to close. Each tells the author when the card was opened:
+  - `preconnect`, and with it the reader's address: Firefox, and Chromium before 152;
+  - WebRTC, and with it the reader's address: Firefox, and Chromium before 152;
+  - DNS prefetch, and with it the reader's DNS server: Chromium before 152;
+  - sending a frame, or itself, to another host, which connects before it is refused, and with it the
+    reader's address: Chromium before 152.
+
+  Safari has not been tested for these four.
+- An image's host learning that somebody opened the card, and when, from the image proxy's request
+  after a reader allowed it.
 - A link that leads to a malicious site.
 - On a user content domain: a page setting cookies that the pages of other cards can read, and a
   card's storage staying in the browser after its attachment is deleted.

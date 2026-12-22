@@ -15,6 +15,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { createServer } from "node:net";
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -498,7 +499,8 @@ async function acquireLock(lifecycle, commonDir) {
   return lockPath;
 }
 
-function writeServerConfig(dir, serverPort) {
+/** `http` lines go into that table; `more` is whole tables of its own. */
+function writeServerConfig(dir, serverPort, { http = [], more = [] } = {}) {
   const config = join(dir, "config.toml");
   writeFileSync(
     config,
@@ -508,6 +510,7 @@ function writeServerConfig(dir, serverPort) {
       "",
       "[http]",
       ...(serverPort ? [`port = ${serverPort}`] : []),
+      ...http,
       "",
       "[database]",
       `system = "pglite://${join(dir, "db")}"`,
@@ -520,9 +523,173 @@ function writeServerConfig(dir, serverPort) {
       'backend = "fs"',
       `path = "${join(dir, "attachments")}"`,
       "",
+      ...more,
     ].join("\n"),
   );
   return config;
+}
+
+/** One server on its own configuration; the port it listens on. */
+async function startServer(
+  lifecycle,
+  { config, port, label = "server", nodeArgs = [], timeoutMs, timings = {} },
+) {
+  const spawnStartedAt = Date.now();
+  const server = lifecycle.spawn(
+    process.execPath,
+    [
+      ...nodeArgs,
+      lifecycle.versions.serverEntry,
+      "serve",
+      "--config",
+      config,
+      "--port",
+      String(port),
+    ],
+    {
+      cwd: lifecycle.root,
+      env: sanitizedEnvironment(),
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+    label,
+  );
+  timings.serverSpawnMs = Date.now() - spawnStartedAt;
+  let phaseStartedAt = Date.now();
+  const match = await waitForLog(
+    lifecycle,
+    server,
+    label,
+    /todou server listening on :(\d+)\b/,
+    timeoutMs,
+  );
+  const selected = Number(match[1]);
+  if (port !== 0 && selected !== port) {
+    throw new Error(
+      `${label} bound ${selected}, expected explicit port ${port}`,
+    );
+  }
+  timings.serverLogMs = Date.now() - phaseStartedAt;
+  phaseStartedAt = Date.now();
+  await waitForHttp(
+    lifecycle,
+    server,
+    `http://127.0.0.1:${selected}/api/auth/mode`,
+    `${label} auth mode`,
+    async (response) => (await response.json()).mode === "single",
+    timeoutMs,
+  );
+  timings.serverHttpMs = Date.now() - phaseStartedAt;
+  return selected;
+}
+
+/** A port nothing listens on, for a configuration that has to name it. */
+async function freePort() {
+  const probe = createServer();
+  await new Promise((done, fail) => {
+    probe.once("error", fail);
+    probe.listen(0, "127.0.0.1", done);
+  });
+  const { port } = probe.address();
+  await new Promise((done) => probe.close(done));
+  return port;
+}
+
+/**
+ * The built web client served by the server itself, as a deployment runs it
+ * and `createBrowserStack` does not: Vite sends no Content-Security-Policy.
+ *
+ * `deployments` maps a name to a function of the port, returning its
+ * configuration (`http` and `more`, as `writeServerConfig` takes them) and
+ * `nodeArgs` for its process. They share the one build and nothing else, and
+ * come back as `lifecycle.ports[name]`.
+ */
+export async function createBuiltStack({
+  root,
+  prefix,
+  name = prefix,
+  chromium = process.env.CHROMIUM ?? "/usr/bin/chromium",
+  deployments,
+  keep = false,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+}) {
+  const startedAt = Date.now();
+  const absoluteRoot = resolve(root);
+  const versions = checkDependencies(absoluteRoot, chromium);
+  const tmpRoot = resolve(absoluteRoot, ".tmp");
+  const lifecycle = new BrowserStackLifecycle({
+    root: absoluteRoot,
+    name,
+    dir: null,
+    tmpRoot,
+    keep,
+    versions,
+    startedAt,
+  });
+  try {
+    lifecycle.lockPath = await acquireLock(lifecycle, versions.commonDir);
+    lifecycle.installSignalHandlers();
+    mkdirSync(tmpRoot, { recursive: true });
+    const dir = mkdtempSync(join(tmpRoot, prefix));
+    lifecycle.dir = dir;
+    lifecycle.artifactDir = dir;
+    lifecycle.chromium = chromium;
+
+    const dist = join(dir, "dist");
+    const buildStartedAt = Date.now();
+    const build = lifecycle.spawn(
+      process.execPath,
+      [versions.viteBin, "build", "--outDir", dist, "--logLevel", "warn"],
+      {
+        cwd: resolve(absoluteRoot, "projects/web"),
+        env: sanitizedEnvironment(),
+        stdio: ["ignore", "pipe", "pipe"],
+      },
+      "vite build",
+    );
+    const built = await new Promise((done) => build.once("exit", done));
+    if (built !== 0) {
+      throw new Error(`vite build exited ${built}\n${lifecycle.tail(build)}`);
+    }
+    lifecycle.timings.buildMs = Date.now() - buildStartedAt;
+
+    const serversStartedAt = Date.now();
+    lifecycle.ports = Object.fromEntries(
+      await Promise.all(
+        Object.entries(deployments).map(async ([label, describe]) => {
+          const port = await freePort();
+          const own = join(dir, label);
+          mkdirSync(own);
+          const { http = [], more = [], nodeArgs = [] } = describe(port);
+          const config = writeServerConfig(own, port, {
+            http: [`static_dir = "${dist}"`, ...http],
+            more,
+          });
+          await startServer(lifecycle, {
+            config,
+            port,
+            label,
+            nodeArgs,
+            timeoutMs,
+          });
+          return [label, port];
+        }),
+      ),
+    );
+    lifecycle.timings.serversMs = Date.now() - serversStartedAt;
+    lifecycle.timings.totalMs = Date.now() - startedAt;
+    console.log(
+      `STACK source=${versions.source} node=${versions.node} chromium=${versions.chromium} ` +
+        `ports=${JSON.stringify(lifecycle.ports)} timings=${JSON.stringify(lifecycle.timings)} dir=${dir} lock=${lifecycle.lockPath}`,
+    );
+    return lifecycle;
+  } catch (error) {
+    try {
+      await lifecycle.cleanup();
+    } catch (cleanupError) {
+      throw new AggregateError([error, cleanupError], "stack startup failed");
+    }
+    throw error;
+  }
 }
 
 export async function createBrowserStack({
@@ -571,55 +738,16 @@ export async function createBrowserStack({
       throw new Error("server and web ports must differ");
     }
     const config = writeServerConfig(dir, serverPort);
-    const environment = sanitizedEnvironment();
     const stackStartedAt = Date.now();
-    let spawnStartedAt = Date.now();
 
-    const server = lifecycle.spawn(
-      process.execPath,
-      [
-        versions.serverEntry,
-        "serve",
-        "--config",
-        config,
-        "--port",
-        String(serverPort),
-      ],
-      {
-        cwd: absoluteRoot,
-        env: environment,
-        stdio: ["ignore", "pipe", "pipe"],
-      },
-      "server",
-    );
-    lifecycle.timings.serverSpawnMs = Date.now() - spawnStartedAt;
-    let phaseStartedAt = Date.now();
-    const serverMatch = await waitForLog(
-      lifecycle,
-      server,
-      "server",
-      /todou server listening on :(\d+)\b/,
+    const selectedServerPort = await startServer(lifecycle, {
+      config,
+      port: serverPort,
       timeoutMs,
-    );
-    const selectedServerPort = Number(serverMatch[1]);
-    if (serverPort !== 0 && selectedServerPort !== serverPort) {
-      throw new Error(
-        `server bound ${selectedServerPort}, expected explicit port ${serverPort}`,
-      );
-    }
-    lifecycle.timings.serverLogMs = Date.now() - phaseStartedAt;
-    phaseStartedAt = Date.now();
-    await waitForHttp(
-      lifecycle,
-      server,
-      `http://127.0.0.1:${selectedServerPort}/api/auth/mode`,
-      "server auth mode",
-      async (response) => (await response.json()).mode === "single",
-      timeoutMs,
-    );
-    lifecycle.timings.serverHttpMs = Date.now() - phaseStartedAt;
+      timings: lifecycle.timings,
+    });
 
-    spawnStartedAt = Date.now();
+    const spawnStartedAt = Date.now();
     const web = lifecycle.spawn(
       process.execPath,
       [
@@ -642,7 +770,7 @@ export async function createBrowserStack({
       "vite",
     );
     lifecycle.timings.webSpawnMs = Date.now() - spawnStartedAt;
-    phaseStartedAt = Date.now();
+    let phaseStartedAt = Date.now();
     const webMatch = await waitForLog(
       lifecycle,
       web,

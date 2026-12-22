@@ -611,6 +611,7 @@ function Samples({ data }: { data: Data }) {
       {annotation && specBody && displayedAnnotation.length > 0 && (
         <section id="fixture-annotation-chip">
           <AnnotatedMarkdown
+            source={null}
             slug={slug}
             issueNumber={issueNumber}
             body={specBody}

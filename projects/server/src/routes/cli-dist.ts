@@ -1,6 +1,6 @@
 import { createReadStream } from "node:fs";
 import { join } from "node:path";
-import { finished, pipeline, Readable } from "node:stream";
+import { pipeline, Readable } from "node:stream";
 import { createZstdDecompress } from "node:zlib";
 import type { HttpBindings } from "@hono/node-server";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
@@ -16,7 +16,7 @@ import {
   RateLimitedError,
 } from "../errors.ts";
 import { contentDisposition } from "../http/content-disposition.ts";
-import { type Release, SlotQueue } from "../http/slot-queue.ts";
+import { holdPlace, SlotQueue, STALL_MS } from "../http/slot-queue.ts";
 
 /**
  * The decompressor's default 64 KiB chunk caps throughput around 90 MB/s;
@@ -38,15 +38,6 @@ const QUEUE_WAIT_MS = 30_000;
 
 /** Past this many in line, the 429 comes at once. */
 const QUEUE_MAX = 100;
-
-/**
- * How long a download may go without one byte leaving before its connection
- * is cut, so that three readers that stopped cannot keep everybody else out.
- * It cannot be a few seconds: the kernel takes about a megabyte at once and
- * then nothing until that has gone, which for a reader at 50 KB/s was
- * measured as 19 s of silence.
- */
-const STALL_MS = 60_000;
 
 const indexRoute = createRoute({
   method: "get",
@@ -106,42 +97,6 @@ function matchesEtag(header: string | undefined, etag: string): boolean {
     .split(",")
     .map((candidate) => candidate.trim().replace(/^W\//, ""))
     .includes(etag);
-}
-
-/**
- * Holds a place for `body` until its last byte has left this process, the
- * reader hangs up, or the reader stops reading. `body` ending is not enough:
- * by then the last chunk is still queued on the socket, and a reader that
- * stops there would hold those megabytes without a place.
- */
-function holdPlace(
-  body: Readable,
-  release: Release,
-  gone: AbortSignal,
-  outgoing: HttpBindings["outgoing"] | undefined,
-  stallMs: number,
-): void {
-  gone.addEventListener(
-    "abort",
-    () => {
-      body.destroy();
-      release();
-    },
-    { once: true },
-  );
-  // No listener for the timeout: node then destroys the socket itself.
-  outgoing?.setTimeout(stallMs);
-  finished(body, (error) => {
-    if (!error && outgoing !== undefined && !outgoing.writableFinished) {
-      outgoing.once("finish", release);
-      return;
-    }
-    // Dropped unread while the connection lives on, which is what a batch
-    // does with an answer that is not JSON; the connection is not ours to
-    // time any longer.
-    outgoing?.setTimeout(0);
-    release();
-  });
 }
 
 export function cliDistRoutes(ctx: AppContext) {

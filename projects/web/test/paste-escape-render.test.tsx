@@ -74,7 +74,7 @@ const ROWS: Row[] = [
 
 async function mountComment(source: string): Promise<HTMLElement> {
   const { container } = renderWithProviders(
-    <MarkdownView slug="demo" issueNumber={7} host={QUOTE_HOST}>
+    <MarkdownView source={null} slug="demo" issueNumber={7} host={QUOTE_HOST}>
       {source}
     </MarkdownView>,
   );

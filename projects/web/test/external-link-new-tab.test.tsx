@@ -29,6 +29,8 @@ const PREFS: MePrefs = {
   project_icon_fallback: "colorful_text",
   user_avatar_fallback: "monochrome_text",
   board_column_tint: "header",
+  load_external_images: false,
+  html_network_access: false,
 };
 
 const config: ReferenceConfig = {
@@ -131,7 +133,7 @@ const RENDERERS: ReadonlyArray<{
     // An issue body, a comment, a questions card and a document card.
     name: "markdown on an issue",
     ui: () => (
-      <MarkdownView slug="todou" issueNumber={1}>
+      <MarkdownView source={null} slug="todou" issueNumber={1}>
         {BODY}
       </MarkdownView>
     ),
@@ -140,18 +142,23 @@ const RENDERERS: ReadonlyArray<{
   {
     // The issue, comment and spec-annotation hover cards.
     name: "markdown in a hover card",
-    ui: () => <MarkdownView slug="todou">{BODY}</MarkdownView>,
+    ui: () => (
+      <MarkdownView source={null} slug="todou">
+        {BODY}
+      </MarkdownView>
+    ),
     refs: true,
   },
   {
     name: "markdown outside a project",
-    ui: () => <MarkdownView>{BODY}</MarkdownView>,
+    ui: () => <MarkdownView source={null}>{BODY}</MarkdownView>,
     refs: false,
   },
   {
     name: "a spec document",
     ui: () => (
       <AnnotatedMarkdown
+        source={null}
         slug="todou"
         issueNumber={1}
         body={BODY}

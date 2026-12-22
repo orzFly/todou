@@ -61,6 +61,10 @@ export class FsStorage implements StorageBackend {
     }
   }
 
+  browserSource(): null {
+    return null;
+  }
+
   async urlFor(): Promise<DirectUrl | null> {
     return null;
   }

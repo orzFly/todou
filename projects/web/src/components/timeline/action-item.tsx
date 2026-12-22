@@ -34,6 +34,7 @@ import {
 import { EVENT_ACTOR_NAME } from "@/components/timeline/event-head-row.tsx";
 import { useQuoteRow } from "@/components/timeline/quote-reply.tsx";
 import { inlineActionSource } from "@/lib/action-text.ts";
+import { useCommentImages } from "@/lib/external-content.ts";
 import { commentAnchor } from "@/lib/timeline-anchors.ts";
 import {
   TIMELINE_ROW_NARROW,
@@ -77,6 +78,7 @@ export function ActionItem({
   const menuTrigger = useRef<HTMLButtonElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const quoteRow = useQuoteRow(comment.body, bodyRef);
+  const images = useCommentImages(slug, issueNumber, pending ? null : comment);
   const editInput = useRef<HTMLTextAreaElement>(null);
   /** Set by Edit action, so closing the menu hands the focus to the input. */
   const openingEditor = useRef(false);
@@ -203,6 +205,8 @@ export function ActionItem({
             className="inline min-w-0 flex-1 wrap-anywhere text-foreground [&_.markdown-body]:inline [&_.markdown-body]:leading-[inherit] [&_p]:inline"
           >
             <MarkdownView
+              source={images}
+              inline
               slug={slug}
               issueNumber={issueNumber}
               host={QUOTE_HOST}

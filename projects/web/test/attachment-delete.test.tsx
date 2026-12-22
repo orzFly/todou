@@ -128,7 +128,7 @@ describe("who sees a delete button (T-567)", () => {
 describe("a file deleted from this card (T-567)", () => {
   it("marks a body's image of it as deleted instead of a broken image", async () => {
     const view = renderWithProviders(
-      <MarkdownView slug="b" issueNumber={7}>
+      <MarkdownView source={null} slug="b" issueNumber={7}>
         {"![](/api/projects/b/attachments/9/download/shot.png)"}
       </MarkdownView>,
       seeded([], [gone(9, "shot.png")]),
@@ -145,7 +145,7 @@ describe("a file deleted from this card (T-567)", () => {
 
   it("leaves a link to a file that is still here alone", async () => {
     const view = renderWithProviders(
-      <MarkdownView slug="b" issueNumber={7}>
+      <MarkdownView source={null} slug="b" issueNumber={7}>
         {"![](/api/projects/b/attachments/3/download/live.png)"}
       </MarkdownView>,
       seeded([file(3, "live.png")], [gone(9, "shot.png")]),

@@ -90,7 +90,9 @@ function renderWithProviders(ui: ReactElement, client: QueryClient) {
 describe("stored mentions render (T-373)", () => {
   it("shows the member's current login, linked to their page", async () => {
     const view = renderWithProviders(
-      <MarkdownView slug="a">{"see [@alice](/users/7)"}</MarkdownView>,
+      <MarkdownView source={null} slug="a">
+        {"see [@alice](/users/7)"}
+      </MarkdownView>,
       seededClient(),
     );
     const link = await waitFor(() => {
@@ -113,7 +115,9 @@ describe("stored mentions render (T-373)", () => {
 
   it("falls back to the typed spelling for an unknown member", async () => {
     const view = renderWithProviders(
-      <MarkdownView slug="a">{"see [@alice](/users/9)"}</MarkdownView>,
+      <MarkdownView source={null} slug="a">
+        {"see [@alice](/users/9)"}
+      </MarkdownView>,
       seededClient(),
     );
     await waitFor(() =>
@@ -124,7 +128,9 @@ describe("stored mentions render (T-373)", () => {
 
   it("leaves a bare @ in stored text as text (T-266's rule)", async () => {
     const view = renderWithProviders(
-      <MarkdownView slug="a">{"see @alicia"}</MarkdownView>,
+      <MarkdownView source={null} slug="a">
+        {"see @alicia"}
+      </MarkdownView>,
       seededClient(),
     );
     await waitFor(() =>
@@ -135,7 +141,7 @@ describe("stored mentions render (T-373)", () => {
 
   it("renders a draft's bare @ as a chip in preview mode", async () => {
     const view = renderWithProviders(
-      <MarkdownView slug="a" preview>
+      <MarkdownView source={null} slug="a" preview>
         {"see @alicia"}
       </MarkdownView>,
       seededClient(),
@@ -150,7 +156,9 @@ describe("stored mentions render (T-373)", () => {
 
   it("marks a machine account with the bot badge", async () => {
     const view = renderWithProviders(
-      <MarkdownView slug="a">{"see [@bot-one](/users/8)"}</MarkdownView>,
+      <MarkdownView source={null} slug="a">
+        {"see [@bot-one](/users/8)"}
+      </MarkdownView>,
       seededClient(),
     );
     await waitFor(() => {

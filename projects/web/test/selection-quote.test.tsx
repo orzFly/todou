@@ -23,7 +23,7 @@ function Entry({ id, body }: { id: string; body: string }) {
     <div data-testid={id}>
       <header>{id} wrote</header>
       <div ref={quoteRef}>
-        <MarkdownView slug="p" issueNumber={1} host={QUOTE_HOST}>
+        <MarkdownView source={null} slug="p" issueNumber={1} host={QUOTE_HOST}>
           {body}
         </MarkdownView>
       </div>
@@ -39,7 +39,7 @@ function ActionRow({ id, body }: { id: string; body: string }) {
     <div data-testid={id} ref={quoteRow}>
       <span>alice</span>{" "}
       <div ref={bodyRef} className="inline">
-        <MarkdownView slug="p" issueNumber={1} host={QUOTE_HOST}>
+        <MarkdownView source={null} slug="p" issueNumber={1} host={QUOTE_HOST}>
           {body}
         </MarkdownView>
       </div>

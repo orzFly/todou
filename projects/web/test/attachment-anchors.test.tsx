@@ -166,7 +166,7 @@ describe("markdown rich link", () => {
 
   it("upgrades a /download literal in old comment bodies to /view", async () => {
     const view = onPage(
-      <MarkdownView slug="demo" issueNumber={7}>
+      <MarkdownView source={null} slug="demo" issueNumber={7}>
         {LITERAL}
       </MarkdownView>,
       seeded(),
@@ -180,7 +180,7 @@ describe("markdown rich link", () => {
 
   it("keeps the markdown literal while the type is unknown", async () => {
     const view = onPage(
-      <MarkdownView slug="demo" issueNumber={7}>
+      <MarkdownView source={null} slug="demo" issueNumber={7}>
         {LITERAL}
       </MarkdownView>,
     );

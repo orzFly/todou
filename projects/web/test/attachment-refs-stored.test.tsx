@@ -138,7 +138,7 @@ const client = () =>
 const body = (markdown: string, queries: QueryClient) =>
   renderWithProviders(
     <CardAttachmentViewer slug="a" issueNumber={7}>
-      <MarkdownView slug="a" issueNumber={7}>
+      <MarkdownView source={null} slug="a" issueNumber={7}>
         {markdown}
       </MarkdownView>
     </CardAttachmentViewer>,

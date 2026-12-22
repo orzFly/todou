@@ -123,7 +123,9 @@ async function insertBlock(root: ParentNode, text = "<") {
 }
 
 async function preview(source: string) {
-  const result = renderWithProviders(<MarkdownView>{source}</MarkdownView>);
+  const result = renderWithProviders(
+    <MarkdownView source={null}>{source}</MarkdownView>,
+  );
   await waitFor(() =>
     expect(result.container.querySelector(".markdown-body")).not.toBeNull(),
   );

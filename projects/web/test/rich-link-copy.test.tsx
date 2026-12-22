@@ -116,6 +116,8 @@ const PREFS: MePrefs = {
   project_icon_fallback: "colorful_text",
   user_avatar_fallback: "monochrome_text",
   board_column_tint: "header",
+  load_external_images: false,
+  html_network_access: false,
 };
 
 function seeded(overrides: Partial<MePrefs> = {}): QueryClient {
@@ -180,7 +182,7 @@ describe("an ordinary reference copies its canonical ref (T-427)", () => {
     "puts the ref in one slot and the title outside it, $placement",
     async ({ placement, shown }) => {
       const view = renderWithProviders(
-        <MarkdownView slug="todou">
+        <MarkdownView source={null} slug="todou">
           {"see [T-7](/projects/todou/issues/7)"}
         </MarkdownView>,
         seeded({ ref_placement_reference: placement }),
@@ -200,7 +202,7 @@ describe("an ordinary reference copies its canonical ref (T-427)", () => {
 
   it("qualifies a foreign card without letting a space into the slot", async () => {
     const view = renderWithProviders(
-      <MarkdownView slug="todou">
+      <MarkdownView source={null} slug="todou">
         {"see [M-7](/projects/mirror/issues/7)"}
       </MarkdownView>,
       seeded(),
@@ -214,7 +216,7 @@ describe("an ordinary reference copies its canonical ref (T-427)", () => {
     "keeps the note for the current card out of the slot, truncate=%s",
     async (truncate_ref_title) => {
       const view = renderWithProviders(
-        <MarkdownView slug="todou" issueNumber={7}>
+        <MarkdownView source={null} slug="todou" issueNumber={7}>
           {
             "see [T-7](/projects/todou/issues/7) and [T-7](/projects/todou/issues/7)"
           }
@@ -247,7 +249,7 @@ describe("an ordinary reference copies its canonical ref (T-427)", () => {
 
   it("leaves the status glyph and the chip's own box out of the slot", async () => {
     const view = renderWithProviders(
-      <MarkdownView slug="todou">
+      <MarkdownView source={null} slug="todou">
         {"see [T-7](/projects/todou/issues/7)"}
       </MarkdownView>,
       seeded(),
@@ -274,7 +276,9 @@ describe("an ordinary reference copies its canonical ref (T-427)", () => {
 describe("a mention copies its current login (T-427)", () => {
   it("holds @login in the slot and the avatar outside it", async () => {
     const view = renderWithProviders(
-      <MarkdownView slug="todou">{"see [@alice](/users/7)"}</MarkdownView>,
+      <MarkdownView source={null} slug="todou">
+        {"see [@alice](/users/7)"}
+      </MarkdownView>,
       seeded(),
     );
     const link = await linkTo(view.container, "a[data-mention-link='7']");
@@ -377,7 +381,7 @@ describe("the sheet says which parts are selectable (T-427)", () => {
 describe("an issue chip says which parts are selectable (T-800)", () => {
   async function chip(placement: "before" | "after") {
     const view = renderWithProviders(
-      <MarkdownView slug="todou">
+      <MarkdownView source={null} slug="todou">
         {"see [T-7](/projects/todou/issues/7) here"}
       </MarkdownView>,
       seeded({ ref_placement_reference: placement }),

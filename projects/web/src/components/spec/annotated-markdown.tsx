@@ -67,6 +67,10 @@ import {
   CommentHeaderMeta,
 } from "@/components/shared/comment-header-meta.tsx";
 import {
+  DiagramImages,
+  ImageTextContext,
+} from "@/components/shared/external-image.tsx";
+import {
   FENCE_DIFF_CLASS,
   type MarkdownHost,
   MarkdownView,
@@ -75,6 +79,7 @@ import {
 } from "@/components/shared/markdown-view.tsx";
 import { displayNameOf, UserChip } from "@/components/shared/user-chip.tsx";
 import { isSwapImgNode } from "@/lib/block-embeds.ts";
+import type { ImageText } from "@/lib/external-content.ts";
 import {
   INS_BLOCK_CLASS,
   MARK_KEY_ATTR,
@@ -129,6 +134,7 @@ function SpecFence({
 }: FenceProps & { Next: ComponentType<FenceProps> }) {
   const baselines = useContext(FenceBaselinesContext);
   const labels = useContext(CompareLabelsContext);
+  const images = useContext(ImageTextContext);
   const baseline =
     fence.loc === null ? undefined : baselines?.get(fence.loc.start);
   if (baseline === undefined) return <Next {...fence} />;
@@ -137,12 +143,14 @@ function SpecFence({
   // changed patch stays a source diff: a diff of a diff only reads as text.
   if (fence.lang?.toLowerCase() === "mermaid") {
     return (
-      <MermaidCompare
-        before={baseline}
-        after={fence.code}
-        labels={labels}
-        title={title}
-      />
+      <DiagramImages text={images} drawing={`${baseline}\n\n${fence.code}`}>
+        <MermaidCompare
+          before={baseline}
+          after={fence.code}
+          labels={labels}
+          title={title}
+        />
+      </DiagramImages>
     );
   }
   return (
@@ -663,6 +671,11 @@ export function visibleAnchor(el: HTMLElement): HTMLElement {
 }
 
 type AnnotatedMarkdownProps = {
+  /**
+   * The document as a stored text, for letting its outside images in; the
+   * baseline's come along, since a swapped image is drawn with the old one.
+   */
+  source: ImageText | null;
   slug: string;
   issueNumber: number;
   body: string;
@@ -718,6 +731,7 @@ export const AnnotatedMarkdown = memo(function AnnotatedMarkdown(
 });
 
 function AnnotatedDocument({
+  source,
   slug,
   issueNumber,
   body,
@@ -1044,6 +1058,7 @@ function AnnotatedDocument({
       >
         <FenceBaselinesContext.Provider value={fenceBaselines}>
           <MarkdownView
+            source={source}
             slug={slug}
             issueNumber={issueNumber}
             host={host}

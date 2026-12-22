@@ -710,7 +710,114 @@ What the site does not protect against:
   reader for a password, and the dialog names only the card's subdomain.
 - **A page can start a download after a click**, of content it generated
   itself.
-- **A page can send requests anywhere**, as it can without this setting.
+- **Some browsers let a page out all the same**, by the channels listed under
+  [External content](#external-content), as they do without this setting.
+
+## External content
+
+A card is text that other people wrote, and an image in it can sit on any
+host. Loading it tells that host who opened the card and when. So nothing on a
+card is loaded from another host until its reader allows it:
+
+- An image of another host is an empty box with a `Load` button. In a mermaid
+  diagram it is an empty place in the drawing, with the button below.
+- An HTML, XML or SVG attachment runs, but without network access. `Network`
+  in its title bar turns access on for that one file.
+
+Each account can make either the default, under Settings › Appearance ›
+External content.
+
+### Origins you trust
+
+```toml
+[external_content]
+# or TODOU_EXTERNAL_CONTENT_TRUSTED_ORIGINS, comma-separated
+trusted_origins = ["https://fonts.googleapis.com", "https://fonts.gstatic.com"]
+```
+
+Images and HTML pages load from these origins without asking, straight from
+the reader's browser. The two above are what a page with Google Fonts needs:
+the first serves the stylesheet, the second the font files.
+
+- Write bare origins: scheme, host and port, with no path. A leading `*.`
+  covers every host below a name, `https://*.example.com`, but not the name
+  itself.
+- List the origin the content is served from in the end. Chromium does not
+  let an HTML page follow a redirect, even from one listed origin to another.
+- The list is public: `/api/version` and the page's own policy carry it.
+
+### Image proxy
+
+By default an image the reader allowed is loaded by the browser, so its host
+sees the reader's address and browser. With the image proxy on, the server
+fetches the image instead. Readers are still asked first, because the fetch
+itself tells the host that somebody opened the card.
+
+```toml
+[http]
+public_origin = "https://todou.example"      # required with it
+
+[external_content.image_proxy]
+origin = "https://img.todou.example"         # or TODOU_EXTERNAL_CONTENT_IMAGE_PROXY_ORIGIN
+# allow_private_hosts = ["img.corp.example"] # …_IMAGE_PROXY_ALLOW_PRIVATE_HOSTS
+# presign_expiry_seconds = 86400             # …_IMAGE_PROXY_PRESIGN_EXPIRY_SECONDS
+# presign_align_seconds = 28800              # …_IMAGE_PROXY_PRESIGN_ALIGN_SECONDS
+```
+
+Setting `origin` turns the proxy on. The host needs a DNS record and a
+certificate, and the reverse proxy forwards it to the same port as todou; the
+server tells the two apart by host, so the `Host` header has to come through,
+or `X-Forwarded-Host` from a trusted proxy. With `forward` auth, do not put
+the proxy's sign-in in front of it: nothing there reads a sign-in.
+
+The server refuses to start when `public_origin` is not set, or when the
+origin has the same host as `public_origin`, another scheme, or a host under
+the user content domain. A subdomain of todou is fine.
+
+What the proxy holds to:
+
+- **It reaches public addresses only.** Every address a name resolves to is
+  checked, on every redirect, and the one that was checked is the one
+  connected to. Private, loopback and link-local addresses are refused, and so
+  are this machine's own and those of todou's own hosts. Ports are 80 and 443.
+- **It passes on images only**: PNG, JPEG, GIF, WebP, AVIF and SVG, told by
+  their content, up to 10 MB each and 10 seconds each, 16 at a time. One that
+  its reader has not finished taking still counts.
+- **It tells the image's host nothing about the reader.** The request carries
+  `Accept` and `User-Agent: todou`.
+- **It is no open proxy.** It fetches only addresses that todou signed, and
+  todou signs an address only for somebody reading a text that contains it.
+
+A signed address works for whoever has it until it expires, signed in or not,
+as a presigned storage link does. It names one image and cannot be turned into
+another. Expiry and alignment follow the rules of `storage.s3`'s settings of
+the same names: an address is dated at the start of its 8-hour window and
+expires 24 hours after that. Browsers keep an image for the alignment time; at
+0 they keep none.
+
+`allow_private_hosts` lists hosts, by exact name or address, that are exempt
+from the address check, such as an image host on your own network. Anyone who
+can write on a card can then have the server request any path on ports 80 and
+443 of that host, and what follows from that is the operator's. A redirect
+from such a host to another private one is refused.
+
+### What a browser cannot close
+
+Four channels are closed only by the `Connection-Allowlist` header, which
+Chromium alone implements. In other browsers an HTML page written to do so
+reaches its author by them, even with network access off. Images and markdown
+cannot use them.
+
+| Channel | What the author learns | Chromium 152 and later | Earlier Chromium | Firefox | Safari |
+|---|---|---|---|---|---|
+| `preconnect` | When the card was opened, and the reader's IP address | Closed | Open | Open | Not tested |
+| WebRTC | When the card was opened, and the reader's IP address | Closed | Open | Open | Not tested |
+| DNS prefetch | When the card was opened, and the reader's DNS server | Closed | Open | Closed | Not tested |
+| A frame sent to another host, or the page itself | When the card was opened, and the reader's IP address | Closed | Open: a connection, but no request | Closed | Not tested |
+
+Measured on Chromium 156 and Firefox 153. "152 and later" is from Chromium's
+release notes; the column for earlier versions was measured on 156 with the
+header removed.
 
 ## Auth modes
 

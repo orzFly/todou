@@ -30,7 +30,7 @@ async function mount(
   }: { slug?: string; client?: QueryClient; preview?: boolean } = {},
 ): Promise<HTMLElement> {
   const { container } = renderWithProviders(
-    <MarkdownView slug={slug} preview={preview}>
+    <MarkdownView source={null} slug={slug} preview={preview}>
       {source}
     </MarkdownView>,
     client ?? testQueryClient(),

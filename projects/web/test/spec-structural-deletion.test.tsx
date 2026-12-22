@@ -50,6 +50,7 @@ const current = "1. Alpha\n2. Gamma\n3. Delta\n4. Epsilon\n";
 async function renderCompared(before: string, after: string) {
   const view = renderWithProviders(
     <AnnotatedMarkdown
+      source={null}
       slug="p"
       issueNumber={1}
       body={after}
@@ -75,6 +76,7 @@ async function renderComparedText(
 ) {
   const view = renderWithProviders(
     <AnnotatedMarkdown
+      source={null}
       slug="p"
       issueNumber={1}
       body={after}
@@ -101,10 +103,10 @@ async function renderComparedText(
 describe("T-405 structural deletions in the rendered document", () => {
   it("keeps old item 2 in its list before new item 2, without renumbering survivors", async () => {
     const before = renderWithProviders(
-      <MarkdownView>{old}</MarkdownView>,
+      <MarkdownView source={null}>{old}</MarkdownView>,
     ).container;
     const after = renderWithProviders(
-      <MarkdownView>{current}</MarkdownView>,
+      <MarkdownView source={null}>{current}</MarkdownView>,
     ).container;
     await waitFor(() => {
       expect(
@@ -328,6 +330,7 @@ describe("T-405 structural deletions in the rendered document", () => {
     client.setQueryData(attachmentTextQuery(url).queryKey, "document");
     const view = renderWithProviders(
       <AnnotatedMarkdown
+        source={null}
         slug="p"
         issueNumber={1}
         body={current}
@@ -395,6 +398,7 @@ describe("T-405 structural deletions in the rendered document", () => {
     ) => (
       <QueryClientProvider client={client}>
         <AnnotatedMarkdown
+          source={null}
           slug="p"
           issueNumber={1}
           body={after}

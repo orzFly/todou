@@ -17,7 +17,14 @@ const TODOU = "https://todou.test";
 const UC = "https://uc.test";
 const MISSING = "This file does not exist, or you do not have access to it.";
 const UNOPENED = "Couldn't open this file.";
-const FILE_POLICY = `sandbox ${USERCONTENT_SANDBOX.join(" ")}; frame-ancestors 'self' ${TODOU}`;
+/** What every answer on the site carries, whichever page it is. */
+const SITE_POLICY = `sandbox ${USERCONTENT_SANDBOX.join(" ")}; frame-ancestors 'self' ${TODOU}`;
+/** And what keeps its pages off the network (T-1021). */
+const FENCED_SITE_POLICY =
+  `${SITE_POLICY}; default-src 'self' data: blob:; ` +
+  "script-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:; " +
+  "style-src 'self' 'unsafe-inline' data: blob:; " +
+  "form-action 'self'; base-uri 'self'; object-src 'none'";
 
 // biome-ignore lint/suspicious/noExplicitAny: test-side response poking
 const json = (res: Response): Promise<any> => res.json() as Promise<any>;
@@ -79,18 +86,30 @@ class Harness {
   }
 
   /** What todou's own page frames: the `/view` address, as a frame asks. */
-  frame(url: string, auth?: Record<string, string>, dest = "iframe") {
-    return this.t.app.request(url.replace(/\/download\/.*$/, "/view"), {
-      headers: { ...(auth ?? { cookie: this.cookie }), "sec-fetch-dest": dest },
-    });
+  frame(
+    url: string,
+    auth?: Record<string, string>,
+    dest = "iframe",
+    search = "",
+  ) {
+    return this.t.app.request(
+      `${url.replace(/\/download\/.*$/, "/view")}${search}`,
+      {
+        headers: {
+          ...(auth ?? { cookie: this.cookie }),
+          "sec-fetch-dest": dest,
+        },
+      },
+    );
   }
 
   /** `/view` → the card's host → its cookie, as a browser frame goes. */
   async handshake(
     file: Uploaded,
     auth?: Record<string, string>,
+    search = "",
   ): Promise<{ host: string; cookie: string; landing: string }> {
-    const viewed = await this.frame(file.url, auth);
+    const viewed = await this.frame(file.url, auth, "iframe", search);
     expect(viewed.status).toBe(302);
     const ticket = new URL(viewed.headers.get("location") as string);
     const redeemed = await this.t.app.request(ticket.href, {
@@ -211,7 +230,7 @@ describe("the user content site (T-873)", () => {
     (await h.t.ctx.router.system().select().from(usercontentSessions)).length;
 
   const cardHost = async (number: number, project = { projectId, slug }) =>
-    `${await labelFor(h.t.ctx, { ...project, number })}.uc.test`;
+    `${await labelFor(h.t.ctx, { ...project, number, external: false })}.uc.test`;
 
   describe("todou's /view (design 4.4)", () => {
     it("sends a frame on to the card's host with a ticket", async () => {
@@ -260,7 +279,11 @@ describe("the user content site (T-873)", () => {
       expect(drafted.status).toBe(200);
       expect(await drafted.text()).toBe("<p>draft</p>");
       expect(drafted.headers.get("content-security-policy")).toBe(
-        "sandbox allow-scripts; frame-ancestors 'self'",
+        "sandbox allow-scripts; default-src data: blob:; " +
+          "script-src 'unsafe-inline' 'unsafe-eval' data: blob:; " +
+          "style-src 'unsafe-inline' data: blob:; " +
+          "form-action 'none'; base-uri 'none'; object-src 'none'; " +
+          "frame-ancestors 'self'",
       );
     });
 
@@ -298,7 +321,9 @@ describe("the user content site (T-873)", () => {
           cookie: `${h.cookie}; ${cookieA}`,
         });
         expect(res.status).toBe(404);
-        expect(res.headers.get("content-security-policy")).toBe(FILE_POLICY);
+        expect(res.headers.get("content-security-policy")).toBe(
+          FENCED_SITE_POLICY,
+        );
       }
       // The same paths do answer on todou's own host.
       const asset = await h.t.app.request("/assets/x.js");
@@ -675,6 +700,73 @@ describe("the user content site (T-873)", () => {
     });
   });
 
+  describe("a page the reader opened the network for (T-1021)", () => {
+    const external = "?external=1";
+    const todou = () => ({
+      cookie: h.cookie,
+      "sec-fetch-site": "same-origin",
+    });
+
+    it("runs on a host of its own, with nothing between it and the network", async () => {
+      const open = await h.handshake(index, todou(), external);
+      expect(open.host).toMatch(/^parasol-1-\d+x[a-z2-7]{12}\.uc\.test$/);
+      expect(open.host).not.toBe(host);
+      const res = await h.uc(open.host, open.landing, {
+        dest: "iframe",
+        site: "cross-site",
+        cookie: open.cookie,
+      });
+      expect(res.status).toBe(200);
+      expect(await res.text()).toBe("<p>index</p>");
+      expect(res.headers.get("content-security-policy")).toBe(SITE_POLICY);
+      expect(res.headers.get("connection-allowlist")).toBeNull();
+      expect(res.headers.get("x-dns-prefetch-control")).toBeNull();
+      expect(res.headers.get("referrer-policy")).toBe("no-referrer");
+
+      // Its neighbours on the card are still where they were, fenced.
+      const plain = await h.uc(host, "/index.html", {
+        dest: "iframe",
+        site: "cross-site",
+        cookie: cookieA,
+      });
+      expect(plain.headers.get("connection-allowlist")).toBe(
+        "(response-origin)",
+      );
+    });
+
+    it("is asked for by todou's own page alone", async () => {
+      for (const site of ["cross-site", "same-site", "none"]) {
+        const { host: given } = await h.handshake(
+          index,
+          { cookie: h.cookie, "sec-fetch-site": site },
+          external,
+        );
+        expect(given, site).toBe(host);
+      }
+    });
+
+    it("has a host no page of the card can spell or reach", async () => {
+      const spelled = host.replace(/d([a-z2-7]{12}\.uc\.test)$/, "x$1");
+      expect(spelled).not.toBe(host);
+      const guessed = await h.uc(spelled, "/index.html", {
+        dest: "iframe",
+        site: "same-site",
+        cookie: cookieA,
+      });
+      expect(guessed.status).toBe(404);
+
+      const open = await h.handshake(index, todou(), external);
+      for (const dest of ["iframe", "image", "empty"]) {
+        const res = await h.uc(open.host, "/index.html", {
+          dest,
+          site: "same-site",
+          cookie: open.cookie,
+        });
+        expect(res.status, dest).toBe(403);
+      }
+    });
+  });
+
   describe("pages and headers (design 4.8)", () => {
     it("says what the address is at /, for any signed label", async () => {
       for (const name of [host, await cardHost(999)]) {
@@ -691,7 +783,7 @@ describe("the user content site (T-873)", () => {
         expect(body).toContain("<title>todou</title>");
         expect(body).not.toContain("<script");
         expect(res.headers.get("content-security-policy")).toBe(
-          `${FILE_POLICY}; default-src 'none'; style-src 'unsafe-inline'`,
+          `${SITE_POLICY}; default-src 'none'; style-src 'unsafe-inline'`,
         );
       }
     });
@@ -705,8 +797,15 @@ describe("the user content site (T-873)", () => {
       expect(res.status).toBe(200);
       expect(res.headers.get("content-security-policy")).toBe(
         "sandbox allow-scripts allow-same-origin allow-forms allow-modals " +
-          "allow-downloads; frame-ancestors 'self' https://todou.test",
+          "allow-downloads; frame-ancestors 'self' https://todou.test; " +
+          "default-src 'self' data: blob:; " +
+          "script-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:; " +
+          "style-src 'self' 'unsafe-inline' data: blob:; " +
+          "form-action 'self'; base-uri 'self'; object-src 'none'",
       );
+      expect(res.headers.get("connection-allowlist")).toBe("(response-origin)");
+      expect(res.headers.get("x-dns-prefetch-control")).toBe("off");
+      expect(res.headers.get("referrer-policy")).toBe("no-referrer");
       expect(res.headers.get("cross-origin-resource-policy")).toBe(
         "same-origin",
       );

@@ -55,6 +55,7 @@ async function renderSwaps() {
   const view = renderWithProviders(
     <CardAttachmentViewer slug="p" issueNumber={1}>
       <AnnotatedMarkdown
+        source={null}
         slug="p"
         issueNumber={1}
         body={after}

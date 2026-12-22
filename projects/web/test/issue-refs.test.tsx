@@ -188,7 +188,7 @@ describe("MarkdownView issue refs", () => {
     const client = seededClient("todou", [refItem(5, "Ref target")]);
     const body = "Fixes #5 via `#6` and:\n\n```\nignore #7\n```\n";
     const view = renderWithProviders(
-      <MarkdownView slug="todou" preview>
+      <MarkdownView source={null} slug="todou" preview>
         {body}
       </MarkdownView>,
       client,
@@ -214,7 +214,7 @@ describe("MarkdownView issue refs", () => {
     const client = new QueryClient();
     const view = render(
       <QueryClientProvider client={client}>
-        <MarkdownView>{"see #5"}</MarkdownView>
+        <MarkdownView source={null}>{"see #5"}</MarkdownView>
       </QueryClientProvider>,
     );
     expect(view.container.querySelector("a")).toBeNull();
@@ -497,7 +497,7 @@ describe("reference cache isolation", () => {
       });
     }) as typeof fetch);
     const view = renderWithProviders(
-      <MarkdownView slug="todou" preview>
+      <MarkdownView source={null} slug="todou" preview>
         {"#comment-42"}
       </MarkdownView>,
       client,

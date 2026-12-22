@@ -59,15 +59,27 @@ const SPEC_HOST: MarkdownHost = {
  * that are inherited; it is the `document` row with no host.
  */
 const SURFACES: Array<[string, Surface]> = [
-  ["issue body", { slug: "demo", issueNumber: 7, host: QUOTE_HOST }],
-  ["comment", { slug: "demo", issueNumber: 7, host: QUOTE_HOST }],
-  ["question card", { slug: "demo", issueNumber: 7 }],
+  [
+    "issue body",
+    { source: null, slug: "demo", issueNumber: 7, host: QUOTE_HOST },
+  ],
+  ["comment", { source: null, slug: "demo", issueNumber: 7, host: QUOTE_HOST }],
+  ["question card", { source: null, slug: "demo", issueNumber: 7 }],
   [
     "spec document",
-    { slug: "demo", issueNumber: 7, host: SPEC_HOST, document: true },
+    {
+      source: null,
+      slug: "demo",
+      issueNumber: 7,
+      host: SPEC_HOST,
+      document: true,
+    },
   ],
-  ["document card", { slug: "demo", issueNumber: 7, document: true }],
-  ["comment hover card", { slug: "demo" }],
+  [
+    "document card",
+    { source: null, slug: "demo", issueNumber: 7, document: true },
+  ],
+  ["comment hover card", { source: null, slug: "demo" }],
 ];
 
 type Row = {
@@ -323,6 +335,7 @@ it("builds no element the whitelist does not name", async () => {
   const seen = new Set<string>();
   for (const row of ROWS) {
     const container = await mount(row.source, {
+      source: null,
       slug: "demo",
       issueNumber: 7,
       host: SPEC_HOST,

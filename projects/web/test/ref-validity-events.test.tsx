@@ -328,7 +328,7 @@ describe("initial display reference resolution", () => {
         const view = renderWithProviders(
           <div>
             <section data-testid="markdown">
-              <MarkdownView slug={SOURCE}>
+              <MarkdownView source={null} slug={SOURCE}>
                 {`[**original label**](${href})`}
               </MarkdownView>
             </section>
@@ -389,12 +389,12 @@ describe("initial display reference resolution", () => {
       const view = renderWithProviders(
         <div>
           <section data-testid="explicit">
-            <MarkdownView slug={SOURCE}>
+            <MarkdownView source={null} slug={SOURCE}>
               {`[**original label**](${href})`}
             </MarkdownView>
           </section>
           <section data-testid="bare">
-            <MarkdownView slug={SOURCE} preview>
+            <MarkdownView source={null} slug={SOURCE} preview>
               {"#comment-7"}
             </MarkdownView>
           </section>
@@ -480,7 +480,7 @@ describe.each([SOURCE, "999"])(
           kind === "comment" ? "#comment-7" : ""
         }`;
         const view = renderWithProviders(
-          <MarkdownView slug={SOURCE}>
+          <MarkdownView source={null} slug={SOURCE}>
             {`[**original label**](${href})`}
           </MarkdownView>,
           client,
@@ -610,7 +610,7 @@ describe("static located comment references", () => {
     client.setQueryData(targetKey, staleTarget, { updatedAt: staleUpdatedAt });
     const locationKey = commentLocationQuery(SOURCE, 7).queryKey;
     const view = renderWithProviders(
-      <MarkdownView slug={SOURCE} preview>
+      <MarkdownView source={null} slug={SOURCE} preview>
         {"#comment-7"}
       </MarkdownView>,
       client,
@@ -690,7 +690,7 @@ describe("search permissions independent of static display references", () => {
         { ...comment(), at: { slug: SOURCE, number: 12, commentId: 8 } },
       );
       const view = renderWithProviders(
-        <MarkdownView slug={SOURCE}>
+        <MarkdownView source={null} slug={SOURCE}>
           {"[**original label**](/projects/historical/issues/12#comment-7)"}
         </MarkdownView>,
         client,
@@ -772,7 +772,7 @@ describe("search permissions independent of static display references", () => {
       client.setQueryData(displayLocationKey, location);
       client.setQueryData(issueRefQuery(DESTINATION, 55).queryKey, issue(55));
       const view = renderWithProviders(
-        <MarkdownView slug={SOURCE} preview>
+        <MarkdownView source={null} slug={SOURCE} preview>
           {"#comment-7"}
         </MarkdownView>,
         client,

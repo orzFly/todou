@@ -40,6 +40,7 @@ import {
   type StatusRow,
   statusEventOf,
   toIssue,
+  toIssueWithBody,
 } from "./issues.ts";
 import {
   type ReferenceTarget,
@@ -335,7 +336,7 @@ export async function executeCommands(
   }
   return {
     comment,
-    issue: toIssue(bundle),
+    issue: await toIssueWithBody(ctx, bundle),
     ...(hide === null
       ? {}
       : {

@@ -6,6 +6,7 @@ import { z } from "zod";
 import { type AppEnv, authMiddleware } from "./auth/middleware.ts";
 import type { AppContext } from "./bootstrap.ts";
 import { registerErrorHandler } from "./error-handler.ts";
+import { requestHostname } from "./http/proxy.ts";
 import { agentContextMiddleware } from "./middleware/agent-context.ts";
 import {
   avatarBodyLimit,
@@ -30,6 +31,7 @@ import {
   cliAuthSessionRoutes,
 } from "./routes/cli-auth.ts";
 import { cliDistRoutes } from "./routes/cli-dist.ts";
+import { externalImageUrlRoutes } from "./routes/external-image-urls.ts";
 import { identityRoutes } from "./routes/identities.ts";
 import { inboxRoutes } from "./routes/inbox.ts";
 import { insightsRoutes } from "./routes/insights.ts";
@@ -50,6 +52,7 @@ import { statusRoutes } from "./routes/statuses.ts";
 import { userRoutes } from "./routes/users.ts";
 import { versionRoutes } from "./routes/version.ts";
 import { watcherRoutes } from "./routes/watchers.ts";
+import { imageProxyApp } from "./services/external-image/app.ts";
 import { usercontentApp } from "./usercontent/app.ts";
 import { usercontentHostOf } from "./usercontent/host.ts";
 
@@ -131,8 +134,19 @@ export function createApp(ctx: AppContext) {
       return usercontent.fetch(c.req.raw, c.env);
     });
   }
+  // The image proxy's host just the same (T-1021): it is no place to log in,
+  // and an address on it is a credential of its own.
+  const proxyOrigin = ctx.config.external_content.image_proxy.origin;
+  if (proxyOrigin !== undefined) {
+    const proxy = imageProxyApp(ctx);
+    const { hostname } = new URL(proxyOrigin);
+    app.use("*", async (c, next) => {
+      if (requestHostname(c, ctx.config) !== hostname) return next();
+      return proxy.fetch(c.req.raw, c.env);
+    });
+  }
   app.use("*", forwardedHeaderTrace(ctx));
-  app.use("*", securityHeaders(ctx.config.http.static_dir));
+  app.use("*", securityHeaders(ctx));
   if (ctx.config.http.compression) {
     app.use("*", compressMiddleware());
   }
@@ -233,6 +247,7 @@ export function createApp(ctx: AppContext) {
   api.route("/projects", searchRoutes());
   api.route("/projects", specRoutes());
   api.route("/projects", attachmentRoutes());
+  api.route("/projects", externalImageUrlRoutes());
   // Mounted at the root: sseRoutes carries both the user-level /events feed
   // and the per-project /projects/{slug}/events view (T-122).
   api.route("/", sseRoutes());

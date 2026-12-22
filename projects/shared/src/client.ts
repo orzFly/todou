@@ -48,6 +48,8 @@ import type {
   CrossActivityPage,
   DeletedAttachment,
   DirectUploadTicket,
+  ExternalImageUrls,
+  ExternalImageUrlsInput,
   IdentityList,
   InboxPage,
   Issue,
@@ -1283,6 +1285,12 @@ export class TodouClient {
   // — spec (T-23) —
   getSpec = (slug: string, number: number) =>
     this.request<SpecInfo>("GET", `/projects/${slug}/issues/${number}/spec`);
+  signExternalImages = (slug: string, input: ExternalImageUrlsInput) =>
+    this.request<ExternalImageUrls>(
+      "POST",
+      `/projects/${slug}/external-image-urls`,
+      { json: input },
+    );
   getSpecFiles = (slug: string, number: number, version?: number) =>
     this.request<SpecFiles>(
       "GET",

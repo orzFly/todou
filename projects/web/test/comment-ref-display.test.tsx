@@ -84,6 +84,8 @@ const PREFS: MePrefs = {
   project_icon_fallback: "colorful_text",
   user_avatar_fallback: "monochrome_text",
   board_column_tint: "header",
+  load_external_images: false,
+  html_network_access: false,
 };
 
 function seeded(
@@ -386,6 +388,7 @@ describe.each(sources)("%s comment display through MarkdownView", (source) => {
       const written = commentSource(source);
       const view = renderWithProviders(
         <MarkdownView
+          source={null}
           slug="todou"
           issueNumber={current ? 7 : 8}
           preview={source === "preview bare"}
@@ -421,6 +424,7 @@ describe.each(sources)("%s comment display through MarkdownView", (source) => {
         const view = renderWithProviders(
           <>
             <MarkdownView
+              source={null}
               slug="todou"
               issueNumber={issueNumber}
               preview={source === "preview bare"}
@@ -428,7 +432,11 @@ describe.each(sources)("%s comment display through MarkdownView", (source) => {
               {`${written} then ${written}`}
             </MarkdownView>
             {source === "stored" && (
-              <MarkdownView slug="todou" issueNumber={issueNumber}>
+              <MarkdownView
+                source={null}
+                slug="todou"
+                issueNumber={issueNumber}
+              >
                 {`${issueSource} then ${issueSource}`}
               </MarkdownView>
             )}
@@ -515,6 +523,7 @@ describe.each(sources)("%s comment display through MarkdownView", (source) => {
   it("keeps two comments by the same author distinct", async () => {
     const view = renderWithProviders(
       <MarkdownView
+        source={null}
         slug="todou"
         issueNumber={7}
         preview={source === "preview bare"}
@@ -545,6 +554,7 @@ describe.each(sources)("%s comment display through MarkdownView", (source) => {
     async ({ prefix, token }) => {
       const view = renderWithProviders(
         <MarkdownView
+          source={null}
           slug="todou"
           issueNumber={7}
           preview={source === "preview bare"}
@@ -566,6 +576,7 @@ describe.each(sources)("%s comment display through MarkdownView", (source) => {
   ])("uses displayNameOf for '$displayName'", async ({ displayName, name }) => {
     const view = renderWithProviders(
       <MarkdownView
+        source={null}
         slug="todou"
         issueNumber={7}
         preview={source === "preview bare"}
@@ -582,7 +593,7 @@ describe.each(sources)("%s comment display through MarkdownView", (source) => {
 describe("comment reference source boundaries", () => {
   it("leaves an unresolved bare token in stored Markdown as text", async () => {
     const view = renderWithProviders(
-      <MarkdownView slug="todou">
+      <MarkdownView source={null} slug="todou">
         {`#comment-42 then ${commentSource("stored")}`}
       </MarkdownView>,
       seeded(),
@@ -597,7 +608,7 @@ describe("comment reference source boundaries", () => {
 
   it("does not tokenize inline code or an external link label, or count them as a first mention", async () => {
     const view = renderWithProviders(
-      <MarkdownView slug="todou" preview>
+      <MarkdownView source={null} slug="todou" preview>
         {"`#comment-42` then " +
           "[#comment-42](https://example.com/note) then #comment-42 then #comment-42"}
       </MarkdownView>,
@@ -620,7 +631,7 @@ describe("comment reference source boundaries", () => {
 
   it("takes a stored comment's identity from its href, not its formatted label", async () => {
     const view = renderWithProviders(
-      <MarkdownView slug="todou" issueNumber={7}>
+      <MarkdownView source={null} slug="todou" issueNumber={7}>
         {"[**T-99#comment-999**](/projects/todou/issues/7#comment-42)"}
       </MarkdownView>,
       seeded(),

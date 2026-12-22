@@ -101,6 +101,7 @@ async function renderSpec({
 }) {
   const view = renderWithProviders(
     <AnnotatedMarkdown
+      source={null}
       slug="p"
       issueNumber={1}
       body={body}

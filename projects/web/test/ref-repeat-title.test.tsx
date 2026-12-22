@@ -105,6 +105,8 @@ const PREFS: MePrefs = {
   project_icon_fallback: "colorful_text",
   user_avatar_fallback: "monochrome_text",
   board_column_tint: "header",
+  load_external_images: false,
+  html_network_access: false,
 };
 
 function seeded(overrides: Partial<MePrefs> = {}): QueryClient {
@@ -140,7 +142,9 @@ const THRICE =
 describe("repeated references in one document (T-371)", () => {
   it("keeps the title only on the first mention", async () => {
     const view = renderWithProviders(
-      <MarkdownView slug="todou">{THRICE}</MarkdownView>,
+      <MarkdownView source={null} slug="todou">
+        {THRICE}
+      </MarkdownView>,
       seeded(),
     );
     await waitFor(() => {
@@ -155,7 +159,7 @@ describe("repeated references in one document (T-371)", () => {
 
   it("counts a different card separately", async () => {
     const view = renderWithProviders(
-      <MarkdownView slug="todou">
+      <MarkdownView source={null} slug="todou">
         {"[T-7](/projects/todou/issues/7) then [T-8](/projects/todou/issues/8)"}
       </MarkdownView>,
       seeded(),
@@ -171,7 +175,7 @@ describe("repeated references in one document (T-371)", () => {
 
   it("drops a repeated comment's title but keeps its complete ref and author", async () => {
     const view = renderWithProviders(
-      <MarkdownView slug="todou">
+      <MarkdownView source={null} slug="todou">
         {"[T-7](/projects/todou/issues/7) and again " +
           "[T-7#comment-42](/projects/todou/issues/7#comment-42)"}
       </MarkdownView>,
@@ -203,7 +207,7 @@ describe("repeated references in one document (T-371)", () => {
   it("starts counting again in the next document", async () => {
     const client = seeded();
     const one = renderWithProviders(
-      <MarkdownView slug="todou">
+      <MarkdownView source={null} slug="todou">
         {"[T-7](/projects/todou/issues/7)"}
       </MarkdownView>,
       client,
@@ -212,7 +216,7 @@ describe("repeated references in one document (T-371)", () => {
       expect(titlesOfSeven(one.container)).toEqual(["Target"]);
     });
     const two = renderWithProviders(
-      <MarkdownView slug="todou">
+      <MarkdownView source={null} slug="todou">
         {"[T-7](/projects/todou/issues/7)"}
       </MarkdownView>,
       client,
@@ -224,7 +228,9 @@ describe("repeated references in one document (T-371)", () => {
 
   it("keeps every title when the reader asks for it", async () => {
     const view = renderWithProviders(
-      <MarkdownView slug="todou">{THRICE}</MarkdownView>,
+      <MarkdownView source={null} slug="todou">
+        {THRICE}
+      </MarkdownView>,
       seeded({ show_repeated_ref_title: true }),
     );
     await waitFor(() => {
@@ -241,7 +247,7 @@ describe("repeated references in one document (T-371)", () => {
 
   it("leaves refs inside code alone", async () => {
     const view = renderWithProviders(
-      <MarkdownView slug="todou">
+      <MarkdownView source={null} slug="todou">
         {"[T-7](/projects/todou/issues/7) then `T-7` and\n\n```\nT-7\n```\n"}
       </MarkdownView>,
       seeded(),
@@ -272,7 +278,7 @@ describe("a reference to the card being read (T-408, T-427)", () => {
     "keeps its ref, notes the page and drops the title when repeated titles=%s",
     async (show_repeated_ref_title) => {
       const view = renderWithProviders(
-        <MarkdownView slug="todou" issueNumber={7}>
+        <MarkdownView source={null} slug="todou" issueNumber={7}>
           {"see [T-7](/projects/todou/issues/7)"}
         </MarkdownView>,
         seeded({ show_repeated_ref_title }),
@@ -299,7 +305,7 @@ describe("a reference to the card being read (T-408, T-427)", () => {
 
   it("notes the page once, then spells the ref alone", async () => {
     const view = renderWithProviders(
-      <MarkdownView slug="todou" issueNumber={7}>
+      <MarkdownView source={null} slug="todou" issueNumber={7}>
         {THRICE}
       </MarkdownView>,
       seeded(),
@@ -325,7 +331,7 @@ describe("a reference to the card being read (T-408, T-427)", () => {
 
   it("leaves another card in the same document alone", async () => {
     const view = renderWithProviders(
-      <MarkdownView slug="todou" issueNumber={7}>
+      <MarkdownView source={null} slug="todou" issueNumber={7}>
         {"[T-7](/projects/todou/issues/7) then [T-8](/projects/todou/issues/8)"}
       </MarkdownView>,
       seeded(),
@@ -344,7 +350,7 @@ describe("a reference to the card being read (T-408, T-427)", () => {
     "shows only the short comment ref on the current card when repeated titles=%s",
     async (show_repeated_ref_title) => {
       const view = renderWithProviders(
-        <MarkdownView slug="todou" issueNumber={7}>
+        <MarkdownView source={null} slug="todou" issueNumber={7}>
           {"see [T-7#comment-42](/projects/todou/issues/7#comment-42)"}
         </MarkdownView>,
         seeded({ show_repeated_ref_title }),
@@ -383,7 +389,7 @@ describe("a reference to the card being read (T-408, T-427)", () => {
 
   it("stays out of a document that never said which card it is on", async () => {
     const view = renderWithProviders(
-      <MarkdownView slug="todou">
+      <MarkdownView source={null} slug="todou">
         {"see [T-7](/projects/todou/issues/7)"}
       </MarkdownView>,
       seeded(),
@@ -402,7 +408,7 @@ describe("a reference to the card being read (T-408, T-427)", () => {
     };
     client.setQueryData(issueRefQuery("todou", 9).queryKey, moved);
     const view = renderWithProviders(
-      <MarkdownView slug="todou" issueNumber={7}>
+      <MarkdownView source={null} slug="todou" issueNumber={7}>
         {"see [T-9](/projects/todou/issues/9)"}
       </MarkdownView>,
       client,

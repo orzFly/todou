@@ -216,6 +216,22 @@ export function requestHost(c: RequestLike, config: Config): string {
 }
 
 /**
+ * That host's bare name, for telling todou's hosts apart: lowercased, with
+ * no port and no trailing dot, since `uc.example.` is the same name as
+ * `uc.example`. Null when what was sent is not a host at all.
+ */
+export function requestHostname(c: RequestLike, config: Config): string | null {
+  try {
+    return new URL(`http://${requestHost(c, config)}`).hostname.replace(
+      /\.$/,
+      "",
+    );
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Every host this request may legitimately call its own: the declared
  * public origin, a trusted proxy's X-Forwarded-Host and the Host header,
  * all at once rather than requestOrigin's first match. A proxy that rewrites

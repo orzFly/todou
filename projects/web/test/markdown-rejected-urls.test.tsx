@@ -31,7 +31,7 @@ async function mount(
   { slug, preview = false }: { slug?: string; preview?: boolean } = {},
 ): Promise<HTMLElement> {
   const { container } = renderWithProviders(
-    <MarkdownView slug={slug} preview={preview}>
+    <MarkdownView source={null} slug={slug} preview={preview}>
       {source}
     </MarkdownView>,
     slug === undefined ? testQueryClient() : seededClient(slug),
@@ -114,6 +114,7 @@ describe("the segment index and the renderer agree about a rejected link", () =>
     const after = "前言 [a](javascript:alert(1)) 结论改写。\n";
     const view = renderWithProviders(
       <AnnotatedMarkdown
+        source={null}
         slug="p"
         issueNumber={1}
         body={after}

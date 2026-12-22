@@ -27,6 +27,7 @@ async function renderFold(
 ) {
   const view = renderWithProviders(
     <AnnotatedMarkdown
+      source={null}
       slug="p"
       issueNumber={1}
       body={after}
@@ -143,6 +144,7 @@ async function renderStaging() {
     setAnnotations = set;
     return (
       <AnnotatedMarkdown
+        source={null}
         slug="p"
         issueNumber={1}
         body={V2}

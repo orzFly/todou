@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { BATCH_MAX_REQUESTS } from "@todou/shared";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { cliAuthRequests } from "../src/db/system-schema.ts";
+import { imageProxyApp } from "../src/services/external-image/app.ts";
 import { usercontentApp } from "../src/usercontent/app.ts";
 import { makeTestApp, type TestApp } from "./helpers.ts";
 import { testTmpDir } from "./setup.ts";
@@ -180,6 +181,28 @@ describe("the user content site", () => {
       const routes = usercontentApp(t.ctx).routes;
       expect([...new Set(routes.map((r) => `${r.method} ${r.path}`))]).toEqual([
         "ALL /*",
+      ]);
+    } finally {
+      await t.cleanup();
+    }
+  });
+});
+
+describe("the image proxy's host", () => {
+  // The same reason: this app stands ahead of every guard. What its one route
+  // asks of a request is a valid signature; external-image.test.ts has what
+  // it answers without one.
+  it("has no route beside the one that checks a signature", async () => {
+    const t = await makeTestApp("shared", {
+      publicOrigin: "https://todou.example",
+      extraToml:
+        '[external_content.image_proxy]\norigin = "https://img.todou.example"',
+    });
+    try {
+      const routes = imageProxyApp(t.ctx).routes;
+      expect([...new Set(routes.map((r) => `${r.method} ${r.path}`))]).toEqual([
+        "ALL /*",
+        "GET /*",
       ]);
     } finally {
       await t.cleanup();

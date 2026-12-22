@@ -1,4 +1,3 @@
-import { USERCONTENT_SANDBOX } from "@todou/shared";
 import { type Context, Hono } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import { createMiddleware } from "hono/factory";
@@ -8,6 +7,11 @@ import { NotFoundError } from "../errors.ts";
 import { streamBlob } from "../http/blob-stream.ts";
 import { contentDisposition } from "../http/content-disposition.ts";
 import { usercontentType } from "../http/content-type.ts";
+import {
+  type FrameSite,
+  frameHeaders,
+  framePolicy,
+} from "../http/external-content.ts";
 import { compressMiddleware } from "../middleware/compress.ts";
 import { encodeNameSegment } from "../services/attachment-names.ts";
 import {
@@ -129,9 +133,12 @@ export function usercontentApp(ctx: AppContext) {
     // loadConfig refuses this already; the app cannot exist without it.
     throw new Error("http.usercontent_origin requires http.public_origin");
   }
-  const filePolicy = `sandbox ${USERCONTENT_SANDBOX.join(" ")}; frame-ancestors 'self' ${publicOrigin}`;
+  const site: FrameSite = { kind: "usercontent", parent: publicOrigin };
+  const trusted = config.external_content.trusted_origins;
+  const fenced = frameHeaders({ site, external: false, trusted });
+  const opened = frameHeaders({ site, external: true, trusted });
   // The pages this app writes itself carry no script and load nothing.
-  const pagePolicy = `${filePolicy}; default-src 'none'; style-src 'unsafe-inline'`;
+  const pagePolicy = `${framePolicy(site)}; default-src 'none'; style-src 'unsafe-inline'`;
 
   const app = new Hono<AppEnv>();
   app.use("*", async (c, next) => {
@@ -143,8 +150,12 @@ export function usercontentApp(ctx: AppContext) {
     createMiddleware<AppEnv>(async (c, next) => {
       await next();
       const headers = c.res.headers;
+      // Every answer that did not say otherwise is fenced, the scripts a page
+      // loads included: a worker runs under the policy of its own response.
       if (!headers.has("content-security-policy")) {
-        headers.set("content-security-policy", filePolicy);
+        for (const [name, value] of Object.entries(fenced)) {
+          headers.set(name, value);
+        }
       }
       // The same answer as todou's own attachments: no other site loads a
       // card's files, and only by what they declare.
@@ -255,6 +266,7 @@ export function usercontentApp(ctx: AppContext) {
     return streamBlob(c, row, {
       "content-type": usercontentType(row.contentType, row.filename),
       "content-disposition": contentDisposition("inline", row.filename),
+      ...(card.external ? opened : fenced),
     });
   });
 

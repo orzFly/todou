@@ -42,7 +42,7 @@ function renderMarkdown(body: string, issueNumber?: number) {
   const client = testQueryClient();
   client.setQueryData(attachmentsQuery("p", 1).queryKey, FILES);
   return renderWithProviders(
-    <MarkdownView slug="p" issueNumber={issueNumber}>
+    <MarkdownView source={null} slug="p" issueNumber={issueNumber}>
       {body}
     </MarkdownView>,
     client,
@@ -129,6 +129,7 @@ describe("an author's image pair (T-767)", () => {
     // the review draws as a comparison tagged with the two versions.
     const view = renderWithProviders(
       <AnnotatedMarkdown
+        source={null}
         slug="p"
         issueNumber={1}
         body={`${PAIR}\n![new](${FILES[3].url})\n`}
@@ -162,6 +163,7 @@ describe("a comparison before its pictures arrive (T-1022)", () => {
     client.setQueryData(attachmentsQuery("p", 1).queryKey, FILES);
     return renderWithProviders(
       <AnnotatedMarkdown
+        source={null}
         slug="p"
         issueNumber={1}
         body={`![now](${after.url})\n`}

@@ -31,6 +31,7 @@ import {
 import { commitDraftAttachments } from "./attachments.ts";
 import { loadReferenceInputs } from "./cross-references.ts";
 import { encodeTimelineCursor } from "./cursor.ts";
+import { componentTexts, signedImages } from "./external-image/read.ts";
 import {
   canonicalizeComponent,
   questionCount,
@@ -71,11 +72,15 @@ export async function toTimelineComment(
   const refs = await getProjectUserRefs(ctx.router.system(), [
     { projectId: row.projectId, userId: row.authorId },
   ]);
+  const elided = opts.elideHidden && row.hiddenAt !== null;
   return {
     type: "comment",
     id: row.id,
     author: refs(row.projectId, row.authorId),
-    body: opts.elideHidden && row.hiddenAt !== null ? "" : row.body,
+    body: elided ? "" : row.body,
+    ...(elided
+      ? {}
+      : await signedImages(ctx, row.body, ...componentTexts(row.component))),
     kind: row.kind,
     component: row.component ?? null,
     created_at: row.createdAt.toISOString(),

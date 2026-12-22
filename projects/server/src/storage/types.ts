@@ -33,6 +33,13 @@ export type StorageBackend = {
     },
   ): Promise<DirectUrl | null>;
   /**
+   * Where browsers reach the store itself, as a CSP source: null when every
+   * file comes through this server. On a store that puts the bucket in the
+   * path it names the bucket too, so the page's policy does not open every
+   * other bucket the same host serves (T-1021).
+   */
+  browserSource(): string | null;
+  /**
    * Every stored object, a page at a time; keys as the database stores them,
    * without the deployment's prefix. Costs one request per page, so only
    * the operator's `storage orphans` calls it — never a periodic pass.

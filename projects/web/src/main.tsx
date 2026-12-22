@@ -5,6 +5,7 @@ import { ThemeProvider } from "@orz/ui/theme";
 import { CodeWorkerProvider } from "@orz/ui-code";
 import { ContentRenderers } from "@orz/ui-content";
 import { CompareModeProvider } from "@orz/ui-content/compare";
+import { MermaidImageProvider } from "@orz/ui-mermaid";
 import PierreWorker from "@pierre/diffs/worker/worker.js?worker";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
@@ -25,6 +26,8 @@ function newPierreWorker(): Worker {
   return new PierreWorker();
 }
 
+const noImage = () => null;
+
 const root = document.getElementById("root");
 if (root) {
   createRoot(root).render(
@@ -37,9 +40,13 @@ if (root) {
             {/* One comparison mode for the whole app, as it has always
                 been: switching one comparison switches every other. */}
             <CompareModeProvider>
-              <QueryClientProvider client={queryClient}>
-                <RouterProvider router={router} />
-              </QueryClientProvider>
+              {/* A diagram drawn by any way but the renderer's or the spec
+                  comparison's has nobody to ask for its images (T-1021). */}
+              <MermaidImageProvider resolve={noImage}>
+                <QueryClientProvider client={queryClient}>
+                  <RouterProvider router={router} />
+                </QueryClientProvider>
+              </MermaidImageProvider>
             </CompareModeProvider>
           </ContentRenderers>
         </CodeWorkerProvider>

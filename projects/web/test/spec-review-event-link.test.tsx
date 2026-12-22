@@ -57,7 +57,10 @@ describe("review event permalinks", () => {
     client.setQueryData(issueRefQuery("p", 19).queryKey, issue);
     const href = `${window.location.origin}/projects/p/issues/19#event-901`;
     const view = renderWithProviders(
-      <MarkdownView slug="p">{`[review decision](${href})`}</MarkdownView>,
+      <MarkdownView
+        source={null}
+        slug="p"
+      >{`[review decision](${href})`}</MarkdownView>,
       client,
     );
     await waitFor(() => {

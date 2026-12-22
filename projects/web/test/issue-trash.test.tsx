@@ -148,7 +148,9 @@ describe("references to a card in the trash", () => {
     client.setQueryData(issueRefQuery("todou", 5).queryKey, null);
 
     const view = renderWithProviders(
-      <MarkdownView slug="todou">{STORED}</MarkdownView>,
+      <MarkdownView source={null} slug="todou">
+        {STORED}
+      </MarkdownView>,
       client,
     );
 
@@ -187,7 +189,9 @@ describe("references to a card in the trash", () => {
     const refKey = issueRefQuery("todou", 5).queryKey;
     const client = newClient();
     const view = renderWithProviders(
-      <MarkdownView slug="todou">{STORED}</MarkdownView>,
+      <MarkdownView source={null} slug="todou">
+        {STORED}
+      </MarkdownView>,
       client,
     );
 
@@ -265,7 +269,9 @@ describe("references to a card in the trash", () => {
     const refKey = issueRefQuery("todou", 5).queryKey;
     const client = newClient();
     const view = renderWithProviders(
-      <MarkdownView slug="todou">{STORED}</MarkdownView>,
+      <MarkdownView source={null} slug="todou">
+        {STORED}
+      </MarkdownView>,
       client,
     );
     const link = await waitFor(() => {

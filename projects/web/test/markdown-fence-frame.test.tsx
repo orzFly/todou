@@ -24,7 +24,11 @@ vi.mock("@pierre/diffs/react", () => ({
 
 async function mount(source: string, collapseLongFences?: boolean) {
   const { container } = renderWithProviders(
-    <MarkdownView host={QUOTE_HOST} collapseLongFences={collapseLongFences}>
+    <MarkdownView
+      source={null}
+      host={QUOTE_HOST}
+      collapseLongFences={collapseLongFences}
+    >
       {source}
     </MarkdownView>,
   );

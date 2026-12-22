@@ -131,6 +131,8 @@ const PREFS: MePrefs = {
   project_icon_fallback: "colorful_text",
   user_avatar_fallback: "monochrome_text",
   board_column_tint: "header",
+  load_external_images: false,
+  html_network_access: false,
 };
 
 const BODY = "the preview body, in full";
@@ -248,7 +250,7 @@ const pastTheDelay = () =>
 describe("comment hover card (T-371)", () => {
   it("previews the comment on hover", async () => {
     const view = renderWithProviders(
-      <MarkdownView slug="todou">
+      <MarkdownView source={null} slug="todou">
         {"see [T-7#comment-42](/projects/todou/issues/7#comment-42)"}
       </MarkdownView>,
       seeded(),
@@ -271,7 +273,7 @@ describe("comment hover card (T-371)", () => {
   // (T-391).
   it("links the previewed comment's author", async () => {
     const view = renderWithProviders(
-      <MarkdownView slug="todou">
+      <MarkdownView source={null} slug="todou">
         {"see [T-7#comment-42](/projects/todou/issues/7#comment-42)"}
       </MarkdownView>,
       seeded(),
@@ -294,7 +296,7 @@ describe("comment hover card (T-371)", () => {
   it("asks the server for nothing the link had not already fetched", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     const view = renderWithProviders(
-      <MarkdownView slug="todou">
+      <MarkdownView source={null} slug="todou">
         {"see [T-7#comment-42](/projects/todou/issues/7#comment-42)"}
       </MarkdownView>,
       seeded(),
@@ -316,7 +318,7 @@ describe("comment hover card (T-371)", () => {
 
   it("does not open for a touch pointer", async () => {
     const view = renderWithProviders(
-      <MarkdownView slug="todou">
+      <MarkdownView source={null} slug="todou">
         {"see [T-7#comment-42](/projects/todou/issues/7#comment-42)"}
       </MarkdownView>,
       seeded(),
@@ -346,7 +348,7 @@ describe("comment hover card (T-371)", () => {
       const client = seeded(note);
       const fetchSpy = vi.spyOn(globalThis, "fetch");
       const view = renderWithProviders(
-        <MarkdownView slug="todou">
+        <MarkdownView source={null} slug="todou">
           {"see [T-7#comment-42](/projects/todou/issues/7#comment-42)"}
         </MarkdownView>,
         client,
@@ -389,7 +391,7 @@ describe("comment hover card (T-371)", () => {
 
   it("stops at one level: the preview's own comment link is not a trigger", async () => {
     const view = renderWithProviders(
-      <MarkdownView slug="todou">
+      <MarkdownView source={null} slug="todou">
         {"see [T-7#comment-42](/projects/todou/issues/7#comment-42)"}
       </MarkdownView>,
       seeded(
@@ -458,7 +460,7 @@ describe("comment hover card (T-371)", () => {
       "![notes.txt](/api/projects/todou/attachments/9/download/notes.txt)";
     const client = seeded(commentOf(42, EMBED));
     const view = renderWithProviders(
-      <MarkdownView slug="todou">
+      <MarkdownView source={null} slug="todou">
         {"see [T-7#comment-42](/projects/todou/issues/7#comment-42)"}
       </MarkdownView>,
       client,
@@ -496,7 +498,7 @@ describe("comment hover card (T-371)", () => {
     ]);
     client.setQueryData(attachmentTextQuery(url).queryKey, "the document");
     const view = renderWithProviders(
-      <MarkdownView slug="todou" issueNumber={7}>
+      <MarkdownView source={null} slug="todou" issueNumber={7}>
         {EMBED}
       </MarkdownView>,
       client,
@@ -676,7 +678,7 @@ describe("a comment preview carries the agent pill (T-871)", () => {
 
   it("on a reference in a body", async () => {
     const view = renderWithProviders(
-      <MarkdownView slug="todou">
+      <MarkdownView source={null} slug="todou">
         {"see [T-7#comment-42](/projects/todou/issues/7#comment-42)"}
       </MarkdownView>,
       seeded(byAgent),

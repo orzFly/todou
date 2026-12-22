@@ -47,6 +47,7 @@ import {
 import { projectForRead, requireCapability, routeInfoOf } from "./access.ts";
 import { loadReferenceInputs } from "./cross-references.ts";
 import { encodeTimelineCursor } from "./cursor.ts";
+import { signedImages } from "./external-image/read.ts";
 import { resolveContent } from "./resolve-pass.ts";
 import { regionsInTurns } from "./spec-regions.ts";
 import { microIso } from "./timeline.ts";
@@ -646,7 +647,14 @@ export async function getSpecFiles(
   const files = await filesOfVersion(db, version.id);
   return {
     version: version.number,
-    files: files.map((f) => ({ path: f.path, body: f.body, size: f.size })),
+    files: await Promise.all(
+      files.map(async (f) => ({
+        path: f.path,
+        body: f.body,
+        ...(await signedImages(ctx, f.body)),
+        size: f.size,
+      })),
+    ),
   };
 }
 
@@ -1258,6 +1266,7 @@ export async function listSpecComments(
       author: refs(project.id, row.authorId),
       created_at: row.createdAt.toISOString(),
       body: row.body,
+      ...(await signedImages(ctx, row.body)),
       hidden_at: row.hiddenAt?.toISOString() ?? null,
       anchor,
       resolved,

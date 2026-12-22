@@ -67,7 +67,9 @@ describe("rehypeSourceLines", () => {
     const md = "# Title\n\nFirst paragraph.\n\n- item one\n- item two\n";
     const view = render(
       <QueryClientProvider client={testQueryClient()}>
-        <MarkdownView host={SOURCE_LINES}>{md}</MarkdownView>
+        <MarkdownView source={null} host={SOURCE_LINES}>
+          {md}
+        </MarkdownView>
       </QueryClientProvider>,
     );
     const h1 = view.container.querySelector("h1");
@@ -89,7 +91,9 @@ describe("rehypeSourceLines", () => {
     const md = "intro\n\n```ts\nconst a = 1;\nconst b = 2;\n```\n";
     const view = render(
       <QueryClientProvider client={testQueryClient()}>
-        <MarkdownView host={SOURCE_LINES}>{md}</MarkdownView>
+        <MarkdownView source={null} host={SOURCE_LINES}>
+          {md}
+        </MarkdownView>
       </QueryClientProvider>,
     );
     // The fence spans source lines 3-6; its contents begin after the ```.
@@ -100,7 +104,7 @@ describe("rehypeSourceLines", () => {
   it("wraps a fence even when the markdown has no source-line plugin", () => {
     const view = render(
       <QueryClientProvider client={testQueryClient()}>
-        <MarkdownView>
+        <MarkdownView source={null}>
           {"before\n\n```ts\nconst a = 1;\n```\n\nafter"}
         </MarkdownView>
       </QueryClientProvider>,
@@ -128,7 +132,9 @@ describe("rehypeSourceLines", () => {
       const source = of(CODE_LINES);
       const view = render(
         <QueryClientProvider client={testQueryClient()}>
-          <MarkdownView host={SOURCE_LINES}>{source}</MarkdownView>
+          <MarkdownView source={null} host={SOURCE_LINES}>
+            {source}
+          </MarkdownView>
         </QueryClientProvider>,
       );
       const wrapper = view.container.querySelector("[data-loc-content-start]");

@@ -122,7 +122,7 @@ async function rendersAfterData(markdown: string, code: string) {
     }, []);
     return (
       <>
-        <MarkdownView>{markdown}</MarkdownView>
+        <MarkdownView source={null}>{markdown}</MarkdownView>
         <ChunkLands />
       </>
     );

@@ -37,6 +37,7 @@ async function stageSelection(
   const onStage = vi.fn();
   const view = renderWithProviders(
     <AnnotatedMarkdown
+      source={null}
       slug="p"
       issueNumber={1}
       body={body}
@@ -94,7 +95,7 @@ describe("MarkdownView DOM stability (T-60 root cause A)", () => {
     const client = testQueryClient();
     const view = render(
       <QueryClientProvider client={client}>
-        <MarkdownView slug="p" issueNumber={1}>
+        <MarkdownView source={null} slug="p" issueNumber={1}>
           {md}
         </MarkdownView>
       </QueryClientProvider>,
@@ -104,7 +105,7 @@ describe("MarkdownView DOM stability (T-60 root cause A)", () => {
     // Same props, new parent render — overridden <p> must not remount.
     view.rerender(
       <QueryClientProvider client={client}>
-        <MarkdownView slug="p" issueNumber={1}>
+        <MarkdownView source={null} slug="p" issueNumber={1}>
           {md}
         </MarkdownView>
       </QueryClientProvider>,
@@ -130,6 +131,7 @@ describe("AnnotatedMarkdown floating button (T-60 root cause B)", () => {
     const onStage = vi.fn();
     const view = renderWithProviders(
       <AnnotatedMarkdown
+        source={null}
         slug="p"
         issueNumber={1}
         body={"Alpha beta gamma.\n\nDelta epsilon."}
@@ -171,6 +173,7 @@ describe("AnnotatedMarkdown floating button (T-60 root cause B)", () => {
   it("still clears the button once the selection genuinely goes", async () => {
     const view = renderWithProviders(
       <AnnotatedMarkdown
+        source={null}
         slug="p"
         issueNumber={1}
         body={"Alpha beta gamma."}
@@ -264,6 +267,7 @@ describe("AnnotatedMarkdown column anchors (T-142)", () => {
     const onStage = vi.fn();
     const view = renderWithProviders(
       <AnnotatedMarkdown
+        source={null}
         slug="p"
         issueNumber={1}
         body={"Alpha beta gamma.\n"}
@@ -396,6 +400,7 @@ describe("AnnotatedMarkdown line-end columns (T-169)", () => {
   it("offers no anchor at all for a collapsed selection", async () => {
     const view = renderWithProviders(
       <AnnotatedMarkdown
+        source={null}
         slug="p"
         issueNumber={1}
         body={SOFT_WRAP}
@@ -573,6 +578,7 @@ describe("AnnotatedMarkdown selection triggers (T-384)", () => {
     const onStage = vi.fn();
     const view = renderWithProviders(
       <AnnotatedMarkdown
+        source={null}
         slug="p"
         issueNumber={1}
         body={body}

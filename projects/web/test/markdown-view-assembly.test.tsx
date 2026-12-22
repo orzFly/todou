@@ -38,7 +38,7 @@ describe("the reference queries arriving (UI-236)", () => {
   it("leave a comment's paragraphs and fences mounted", async () => {
     const client = testQueryClient();
     const view = renderWithProviders(
-      <MarkdownView slug="p" issueNumber={7}>
+      <MarkdownView source={null} slug="p" issueNumber={7}>
         {"Filed as JIRA-12 upstream.\n\n```ts\nconst a = 1;\n```\n"}
       </MarkdownView>,
       client,
@@ -94,7 +94,10 @@ describe("a text attachment off a card", () => {
     // The comment hover card draws a body with no card to look files up on.
     const href = "/api/projects/p/attachments/9/download/notes.txt";
     const view = renderWithProviders(
-      <MarkdownView slug="p">{`![notes.txt](${href})`}</MarkdownView>,
+      <MarkdownView
+        source={null}
+        slug="p"
+      >{`![notes.txt](${href})`}</MarkdownView>,
     );
     // A tab shows a text file, so the link opens its /view (T-937).
     const tab = href.replace("/download/", "/view/");
@@ -133,6 +136,7 @@ describe("a document the spec embeds", () => {
     const after = "Intro, changed.\n\nNew words.\n\n![inner.md](" + url + ")\n";
     const view = renderWithProviders(
       <AnnotatedMarkdown
+        source={null}
         slug="p"
         issueNumber={1}
         body={after}

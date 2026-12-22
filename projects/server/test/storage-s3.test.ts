@@ -268,6 +268,27 @@ describe("S3Storage key prefix and public endpoint", () => {
   });
 });
 
+describe("S3Storage as a CSP source (T-1021)", () => {
+  it("names the bucket where it is in the path, on the endpoint browsers use", () => {
+    expect(
+      makeStorage("http://127.0.0.1:9000", {
+        public_endpoint: "'https://store.example/s3/'",
+      }).browserSource(),
+    ).toBe("https://store.example/s3/test-bucket/");
+    expect(makeStorage("http://127.0.0.1:9000").browserSource()).toBe(
+      "http://127.0.0.1:9000/test-bucket/",
+    );
+  });
+
+  it("is the bucket's own host where the bucket is in the name", () => {
+    expect(
+      makeStorage("https://s3.example:8443", {
+        force_path_style: "false",
+      }).browserSource(),
+    ).toBe("https://test-bucket.s3.example:8443");
+  });
+});
+
 describe("S3Storage download presigns aligned to a window (T-932)", () => {
   // 2026-01-01T00:00:00Z: a UTC midnight, so a multiple of 8 hours.
   const S = 1_767_225_600;

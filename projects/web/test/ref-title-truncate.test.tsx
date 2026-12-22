@@ -95,6 +95,8 @@ const PREFS: MePrefs = {
   project_icon_fallback: "colorful_text",
   user_avatar_fallback: "monochrome_text",
   board_column_tint: "header",
+  load_external_images: false,
+  html_network_access: false,
 };
 
 function seeded(overrides: Partial<MePrefs> = {}): QueryClient {
@@ -107,7 +109,7 @@ function seeded(overrides: Partial<MePrefs> = {}): QueryClient {
 
 const inBody = (prefs: Partial<MePrefs> = {}) =>
   renderWithProviders(
-    <MarkdownView slug="todou">
+    <MarkdownView source={null} slug="todou">
       {"see [T-7](/projects/todou/issues/7)"}
     </MarkdownView>,
     seeded(prefs),
@@ -178,7 +180,7 @@ describe("reference title cap (T-371)", () => {
         } satisfies ResolvedCommentRef,
       });
       const view = renderWithProviders(
-        <MarkdownView slug="todou">
+        <MarkdownView source={null} slug="todou">
           {"see [T-7#comment-42](/projects/todou/issues/7#comment-42)"}
         </MarkdownView>,
         client,

@@ -19,12 +19,14 @@ import { useRefPrefix } from "@/api/references.ts";
 import { PagePending } from "@/components/page-skeleton.tsx";
 import { CardLink } from "@/components/shared/card-link.tsx";
 import { IssueTitle } from "@/components/shared/issue-title.tsx";
+import { NetworkToggle } from "@/components/shared/network-toggle.tsx";
 import {
   isAudioOrVideo,
   isPdfType,
   parseAttachmentHref,
   variantHref,
 } from "@/lib/attachment-refs.ts";
+import { useHtmlNetwork, withNetwork } from "@/lib/external-content.ts";
 import { statusOf } from "@/lib/http-status.ts";
 import { NOT_CURRENT } from "@/lib/nav-current.ts";
 import { frameSandbox } from "@/lib/usercontent.ts";
@@ -227,10 +229,13 @@ function FramedFile({
   const prefix = useRefPrefix(slug);
   const version = useQuery(versionQuery);
   const src = variantHref(attachment.url, "view");
+  const page = !isPdfType(attachment.content_type);
+  const network = useHtmlNetwork(page ? attachment.url : undefined);
+  const open = network?.on ?? false;
   return (
     <>
       {/* Below `sm` the path takes the first line whole and the sentence
-      and Download wrap under it; nothing is hidden at any width, and only
+      and then the commands wrap under it; nothing is hidden at any width, and only
       the card's title and the file name give up room. */}
       <header className="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-0.5 border-b bg-card px-4 py-1.5 text-ui">
         <nav
@@ -292,27 +297,35 @@ function FramedFile({
           />
           The page below isn't part of todou.
         </p>
-        <Button asChild variant="ghost" size="xs">
-          <a href={attachment.url}>
-            <DownloadIcon aria-hidden />
-            Download
-          </a>
-        </Button>
+        <div className="flex items-center gap-1">
+          {network !== null && (
+            <NetworkToggle on={open} onToggle={network.toggle} />
+          )}
+          <Button asChild variant="ghost" size="xs">
+            <a href={attachment.url}>
+              <DownloadIcon aria-hidden />
+              Download
+            </a>
+          </Button>
+        </div>
       </header>
       <main className="flex min-h-0 flex-1">
         {/* Not before the deployment says whether it has a user content
         site: framed under `allow-scripts` and then sent there, the page
-        would run on an opaque origin and be refused every file it loads. */}
-        {!version.isPending && (
+        would run on an opaque origin and be refused every file it loads.
+        A frame of its own for each side of Network: one whose `src` changed
+        would take the browser's Back for itself. */}
+        {!version.isPending && network?.settled !== false && (
           <iframe
-            src={src}
+            key={open ? "open" : "closed"}
+            src={open ? withNetwork(src) : src}
             sandbox={
-              isPdfType(attachment.content_type)
-                ? undefined
-                : frameSandbox(
+              page
+                ? frameSandbox(
                     src,
                     version.data?.usercontent_origin !== undefined,
                   )
+                : undefined
             }
             title={attachment.filename}
             className="block min-h-0 w-full flex-1 border-0 bg-white"

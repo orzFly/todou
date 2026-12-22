@@ -82,6 +82,8 @@ const DEFAULT_PREFS: MePrefs = {
   project_icon_fallback: "colorful_text",
   user_avatar_fallback: "monochrome_text",
   board_column_tint: "header",
+  load_external_images: false,
+  html_network_access: false,
 };
 
 /**
@@ -233,6 +235,7 @@ describe("preferences split into categories (T-557)", () => {
       "Board",
       "References in text",
       "Icons without an image",
+      "External content",
       "Text editor",
     ]);
     expect(view.getAllByRole("radiogroup")).toHaveLength(8);
@@ -403,6 +406,8 @@ describe("board column colour (T-915)", () => {
     const spy = vi.spyOn(api, "patchMyPrefs").mockResolvedValue({
       ...DEFAULT_PREFS,
       board_column_tint: "column",
+      load_external_images: false,
+      html_network_access: false,
     });
     const view = renderSettings();
     await pick(view, "Column color", "Whole column");
@@ -927,4 +932,30 @@ describe("previews under issue number placement and references (T-710)", () => {
       document.querySelector("[data-appearance-preview].border"),
     ).toBeNull();
   });
+});
+
+describe("External content (T-1021)", () => {
+  it.each([
+    ["Load external images", "load_external_images"],
+    ["Network access for HTML pages", "html_network_access"],
+  ] as const)(
+    "stores %s under its own key, off until then",
+    async (name, key) => {
+      const patch = vi
+        .spyOn(api, "patchMyPrefs")
+        .mockImplementation(async (input) => ({ ...DEFAULT_PREFS, ...input }));
+      const view = renderSettings();
+      const section = (
+        await view.findByRole("heading", { name: "External content" })
+      ).closest("section") as HTMLElement;
+      expect(within(section).getAllByRole("switch")).toHaveLength(2);
+      // The names are all it says.
+      expect(within(section).queryByRole("button")).toBeNull();
+      const toggle = within(section).getByRole("switch", { name });
+      expect(toggle.dataset.state).toBe("unchecked");
+      fireEvent.click(toggle);
+      await waitFor(() => expect(patch).toHaveBeenCalledTimes(1));
+      expect(patch).toHaveBeenCalledWith({ [key]: true });
+    },
+  );
 });

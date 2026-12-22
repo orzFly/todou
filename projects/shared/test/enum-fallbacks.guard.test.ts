@@ -226,6 +226,12 @@ const DECLARED: Readonly<Record<string, string>> = {
     "Configuration dictionary: saveCliConfig JSON-clones CliConfig, iterates Object.values(doc.servers ?? {}) to delete empty tokens/instead_of properties, then serializes doc with stringify. No enum discriminator indexes this object.",
   "projects/server/src/services/insights-settings.ts :: mapping nextRoles #1":
     "Status-id dictionary: routes/insights validates PutSettings, then validateCompleteMapping checks every current status id. nextRoles is persisted as insightsSettings.roles; rolesOf later indexes by status id and applies storedRole's literal allowlist plus defaultInsightsRole fallback.",
+  "projects/server/src/services/external-image/source.ts :: switch source.kind #1":
+    "Parsed request: the route validates the body with ExternalImageUrlsInput, whose ExternalImageSource is a discriminated union over exactly these kinds; another kind is a 422 before this runs.",
+  "projects/server/src/usercontent/app.ts :: mapping fenced #1":
+    "Response headers: frameHeaders builds them from local literals and the operator's trusted origins. They are spread into a response or set one by one; nothing indexes them.",
+  "projects/server/src/usercontent/app.ts :: mapping opened #1":
+    "Response headers: frameHeaders builds them from local literals and the operator's trusted origins. They are spread into a response or set one by one; nothing indexes them.",
   "projects/server/src/services/insights/aggregate.ts :: mapping result #1":
     "Closed server metric catalog: finishFlow maps local FLOW_KEYS literals to measured counts. Its result is spread into the Flow response, not indexed by an incoming enum discriminator.",
   "projects/shared/src/permissions.ts :: read BY_ID[id] #1":

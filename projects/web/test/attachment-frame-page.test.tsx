@@ -4,7 +4,13 @@
  *
  * @vitest-environment-options {"settings":{"disableIframePageLoading":true}}
  */
-import { screen, waitFor, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import {
   type Attachment,
   type AttachmentDetail,
@@ -410,6 +416,87 @@ describe("the shell page's frame and the user content site (T-873)", () => {
     await screen.findByText(SENTENCE);
     await waitFor(() => expect(frame()).not.toBeNull());
     expect(frame()?.getAttribute("sandbox")).toBe("allow-scripts");
+  });
+});
+
+describe("the shell page's Network (T-1021)", () => {
+  const file = (id: number, overrides: Partial<AttachmentDetail> = {}) => ({
+    [`/projects/website/attachments/${id}`]: detail({
+      id,
+      url: `/api/projects/website/attachments/${id}/download/login.html`,
+      ...overrides,
+    }),
+  });
+  const HELD_BACK: VersionInfo = {
+    ...WITH_SITE,
+    external_content: { image_proxy: false, trusted_origins: [] },
+  };
+  const src = (id: number) =>
+    `/api/projects/website/attachments/${id}/view/login.html`;
+  const network = () => screen.findByRole("button", { name: "Network" });
+
+  it("frames the page again with its network on, in the same sandbox", async () => {
+    open("website", 50, { ...file(50), "/version": HELD_BACK });
+    const toggle = await network();
+    await waitFor(() => expect(frame()?.getAttribute("src")).toBe(src(50)));
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    const before = frame();
+    fireEvent.click(toggle);
+    await waitFor(() =>
+      expect(frame()?.getAttribute("src")).toBe(`${src(50)}?external=1`),
+    );
+    // Another frame, not this one sent elsewhere: that would be an entry in
+    // the history for Back to step through.
+    expect(frame()).not.toBe(before);
+    expect(before?.isConnected).toBe(false);
+    expect(frame()?.getAttribute("sandbox")).toBe(WIDE);
+    expect((await network()).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(await network());
+    await waitFor(() => expect(frame()?.getAttribute("src")).toBe(src(50)));
+  });
+
+  it("starts with it on for a reader who set it so", async () => {
+    open("website", 51, {
+      ...file(51),
+      "/version": HELD_BACK,
+      "/me/prefs": Response.json({ html_network_access: true }),
+    });
+    await waitFor(() =>
+      expect(frame()?.getAttribute("src")).toBe(`${src(51)}?external=1`),
+    );
+  });
+
+  it("frames nothing before the reader's setting is known", async () => {
+    open("website", 52, {
+      ...file(52),
+      "/version": HELD_BACK,
+      "/me/prefs": new Promise<never>(() => {}),
+    });
+    await network();
+    expect(frame()).toBeNull();
+  });
+
+  it("leaves it off when the setting cannot be read", async () => {
+    open("website", 53, {
+      ...file(53),
+      "/version": HELD_BACK,
+      "/me/prefs": 500,
+    });
+    await waitFor(() => expect(frame()?.getAttribute("src")).toBe(src(53)));
+  });
+
+  it("offers it for no PDF, and on no server that holds nothing back", async () => {
+    open("website", 54, {
+      ...file(54, { content_type: "application/pdf" }),
+      "/version": HELD_BACK,
+    });
+    await waitFor(() => expect(frame()).not.toBeNull());
+    expect(screen.queryByRole("button", { name: "Network" })).toBeNull();
+    expect(frame()?.hasAttribute("sandbox")).toBe(false);
+    cleanup();
+    open("website", 55, { ...file(55), "/version": WITH_SITE });
+    await waitFor(() => expect(frame()?.getAttribute("src")).toBe(src(55)));
+    expect(screen.queryByRole("button", { name: "Network" })).toBeNull();
   });
 });
 

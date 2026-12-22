@@ -40,6 +40,7 @@ export const pageUser = {
 export type PageCard = {
   assignees?: UserRef[];
   trashed?: boolean;
+  body?: string;
   /** The timeline's items, oldest first. */
   items?: TimelineItem[];
   /** What `/questions` answers. */
@@ -50,11 +51,15 @@ export type PageCard = {
 
 export const ISSUE_ID = 4207;
 
-export const pageIssue = ({ assignees = [], trashed = false }: PageCard) => ({
+export const pageIssue = ({
+  assignees = [],
+  trashed = false,
+  body = "",
+}: PageCard) => ({
   id: ISSUE_ID,
   number: 7,
   title: "Card 7",
-  body: "",
+  body,
   status: {
     id: 1,
     name: "Todo",

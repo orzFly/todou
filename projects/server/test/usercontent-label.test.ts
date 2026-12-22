@@ -12,7 +12,7 @@ import { makeTestApp, type TestApp } from "./helpers.ts";
 /** T-873 design 4.2: a card's subdomain on the user content site. */
 describe("user content labels", () => {
   let t: TestApp;
-  const card = { projectId: 2, slug: "parasol", number: 873 };
+  const card = { projectId: 2, slug: "parasol", number: 873, external: false };
 
   beforeAll(async () => {
     t = await makeTestApp("shared");
@@ -47,6 +47,7 @@ describe("user content labels", () => {
     expect(await parseLabel(t.ctx, label)).toEqual({
       projectId: 2,
       number: 873,
+      external: false,
     });
   });
 
@@ -61,6 +62,7 @@ describe("user content labels", () => {
       expect(await parseLabel(t.ctx, `${segment}-${tail}`)).toEqual({
         projectId: 2,
         number: 873,
+        external: false,
       });
     }
   });
@@ -85,6 +87,50 @@ describe("user content labels", () => {
     }
   });
 
+  it("spells a second host for pages with network access, and signs which (T-1021)", async () => {
+    const label = await labelFor(t.ctx, card);
+    const open = await labelFor(t.ctx, { ...card, external: true });
+    expect(open).toMatch(/^parasol-873-2x[a-z2-7]{12}$/);
+    expect(open.slice(-12)).not.toBe(label.slice(-12));
+    expect(await parseLabel(t.ctx, open)).toEqual({
+      projectId: 2,
+      number: 873,
+      external: true,
+    });
+    for (const respelled of [
+      label.replace("-873-2d", "-873-2x"),
+      open.replace("-873-2x", "-873-2d"),
+    ]) {
+      expect(await parseLabel(t.ctx, respelled)).toBeNull();
+    }
+  });
+
+  it("still knows a label minted before there was a second host (T-1021)", async () => {
+    const before = otherProcess();
+    const restore = await keyRows();
+    const setKey = (value: unknown) =>
+      t.ctx.router
+        .system()
+        .insert(systemSettings)
+        .values({ key: "usercontent_label_key", value })
+        .onConflictDoUpdate({ target: systemSettings.key, set: { value } });
+    // 32 bytes of 0x07; the label is what the code before T-1021 made of it.
+    await setKey(Buffer.alloc(32, 7).toString("base64"));
+    try {
+      const card = { projectId: 27, slug: "parasol", number: 873 };
+      const label = "parasol-873-27dx2nq3zfwlodt";
+      expect(await parseLabel(before, label)).toEqual({
+        projectId: 27,
+        number: 873,
+        external: false,
+      });
+      expect(await labelFor(before, { ...card, external: false })).toBe(label);
+    } finally {
+      const was = restore[0]?.value;
+      if (was !== undefined) await setKey(was);
+    }
+  });
+
   it("normalises the slug part into a DNS label", async () => {
     expect(await labelFor(t.ctx, { ...card, slug: "xn--abc" })).toMatch(
       /^xn-abc-873-2d/,
@@ -101,6 +147,7 @@ describe("user content labels", () => {
     expect(await parseLabel(t.ctx, long)).toEqual({
       projectId: 2,
       number: 873,
+      external: false,
     });
     // 44 characters of slug fit beside `-873-2d<signature>`; cut right
     // after a dash, the dash goes too.
@@ -112,17 +159,19 @@ describe("user content labels", () => {
   });
 
   it("reads a slug ending in digits, and a label with no slug part", async () => {
-    const app = { projectId: 12, slug: "app-2", number: 5 };
+    const app = { projectId: 12, slug: "app-2", number: 5, external: false };
     const label = await labelFor(t.ctx, app);
     expect(label).toMatch(/^app-2-5-12d/);
     expect(await parseLabel(t.ctx, label)).toEqual({
       projectId: 12,
       number: 5,
+      external: false,
     });
     const bare = label.replace(/^app-2-/, "");
     expect(await parseLabel(t.ctx, bare)).toEqual({
       projectId: 12,
       number: 5,
+      external: false,
     });
   });
 

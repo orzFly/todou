@@ -3,7 +3,8 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { inlineScriptHashes } from "../src/middleware/security-headers.ts";
-import { makeTestApp, type TestApp } from "./helpers.ts";
+import { startFakeS3 } from "./fake-s3.ts";
+import { type ConfigOverrides, makeTestApp, type TestApp } from "./helpers.ts";
 import { testTmpDir } from "./setup.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: test-side response poking
@@ -73,9 +74,14 @@ describe("security headers (T-633)", () => {
     expect(csp).toContain(
       `script-src 'self' 'wasm-unsafe-eval' ${sha256(THEME_GUARD)}`,
     );
-    expect(csp).not.toContain("unsafe-inline");
+    expect(csp).not.toMatch(/script-src[^;]*'unsafe-(inline|eval)'/);
     expect(csp).toContain("object-src 'none'");
     expect(csp).toContain("base-uri 'self'");
+  });
+
+  it("has no link's host looked up before it is followed (T-1021)", async () => {
+    const res = await t.app.request("/projects/x/issues/1");
+    expect(res.headers.get("x-dns-prefetch-control")).toBe("off");
   });
 
   it("covers assets, API answers and error answers alike", async () => {
@@ -131,11 +137,117 @@ describe("security headers (T-633)", () => {
     });
     expect(view.status).toBe(200);
     expect(view.headers.get("content-security-policy")).toBe(
-      "sandbox allow-scripts; frame-ancestors 'self'",
+      "sandbox allow-scripts; default-src data: blob:; " +
+        "script-src 'unsafe-inline' 'unsafe-eval' data: blob:; " +
+        "style-src 'unsafe-inline' data: blob:; " +
+        "form-action 'none'; base-uri 'none'; object-src 'none'; " +
+        "frame-ancestors 'self'",
     );
     expect(view.headers.get("x-frame-options")).toBe("SAMEORIGIN");
 
     const download = await t.app.request(url, { headers: { cookie } });
     expectUnframeable(download);
+  });
+});
+
+describe("the shell's policy, by deployment (T-1021)", () => {
+  /** Word for word, but for the directives a deployment changes. */
+  const policy = (part: {
+    img: string;
+    media: string;
+    connect: string;
+    frame: string;
+  }) =>
+    [
+      "default-src 'self'",
+      `script-src 'self' 'wasm-unsafe-eval' ${sha256(THEME_GUARD)}`,
+      "style-src 'self' 'unsafe-inline'",
+      "font-src 'self' data:",
+      `img-src 'self' data: blob:${part.img}`,
+      `media-src 'self' data: blob:${part.media}`,
+      `connect-src 'self' data: blob:${part.connect}`,
+      `frame-src 'self' blob:${part.frame}`,
+      "worker-src 'self'",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "frame-ancestors 'none'",
+    ].join("; ");
+
+  const shellOf = async (overrides: ConfigOverrides) => {
+    const t = await makeTestApp("shared", {
+      staticDir: fakeDist(),
+      ...overrides,
+    });
+    try {
+      const res = await t.app.request("/");
+      expect(res.status).toBe(200);
+      return res.headers.get("content-security-policy");
+    } finally {
+      await t.cleanup();
+    }
+  };
+
+  it("holds everything but images to todou on file storage", async () => {
+    expect(await shellOf({})).toBe(
+      policy({ img: " http: https:", media: "", connect: "", frame: "" }),
+    );
+  });
+
+  it("adds the bucket on S3", async () => {
+    const fake = await startFakeS3();
+    try {
+      const bucket = " https://store.example/test-bucket/";
+      expect(
+        await shellOf({
+          s3: { endpoint: fake.url, publicEndpoint: "https://store.example" },
+        }),
+      ).toBe(
+        policy({
+          img: `${bucket} http: https:`,
+          media: bucket,
+          connect: bucket,
+          frame: bucket,
+        }),
+      );
+    } finally {
+      await fake.close();
+    }
+  });
+
+  it("frames the user content site's cards", async () => {
+    expect(
+      await shellOf({
+        publicOrigin: "https://todou.test",
+        usercontentOrigin: "https://uc.test",
+      }),
+    ).toBe(
+      policy({
+        img: " http: https:",
+        media: "",
+        connect: "",
+        frame: " https://*.uc.test",
+      }),
+    );
+  });
+
+  it("takes outside images from the proxy and trusted origins alone", async () => {
+    expect(
+      await shellOf({
+        publicOrigin: "https://todou.test",
+        extraToml: [
+          "[external_content]",
+          'trusted_origins = ["https://*.cdn.example"]',
+          "[external_content.image_proxy]",
+          'origin = "https://img.todou.test"',
+        ].join("\n"),
+      }),
+    ).toBe(
+      policy({
+        img: " https://img.todou.test https://*.cdn.example",
+        media: "",
+        connect: "",
+        frame: "",
+      }),
+    );
   });
 });

@@ -37,6 +37,7 @@ describe("draft chip Edit affordance", () => {
   async function openChip(onEditDraft: (draft: SpecReviewDraft) => void) {
     const view = renderWithProviders(
       <AnnotatedMarkdown
+        source={null}
         slug="p"
         issueNumber={1}
         body={"Alpha beta gamma.\n"}

@@ -67,7 +67,7 @@ function seeded(items: Attachment[] = MOVED): QueryClient {
 const body = (markdown: string, client?: QueryClient, host?: MarkdownHost) =>
   renderWithProviders(
     <CardAttachmentViewer slug="b" issueNumber={7}>
-      <MarkdownView slug="b" issueNumber={7} host={host}>
+      <MarkdownView source={null} slug="b" issueNumber={7} host={host}>
         {markdown}
       </MarkdownView>
     </CardAttachmentViewer>,

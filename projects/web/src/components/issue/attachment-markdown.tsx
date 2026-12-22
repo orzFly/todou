@@ -435,6 +435,7 @@ function SwapImage({
       // Lazy only with a size to hold its place, and ahead of `src`: one
       // that took its room on arrival would push away what is being read.
       {...(held !== null && { ...held, loading: "lazy" })}
+      referrerPolicy="no-referrer"
       src={src}
       alt={alt}
       draggable={false}

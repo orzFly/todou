@@ -48,6 +48,7 @@ import {
 import {
   type MouseEvent,
   type ReactNode,
+  useContext,
   useEffect,
   useId,
   useRef,
@@ -57,6 +58,7 @@ import { createPortal } from "react-dom";
 import { api } from "@/api/queries.ts";
 import { questionsQuery } from "@/api/questions.ts";
 import { ActionFailure } from "@/components/shared/action-failure.tsx";
+import { ImageTextContext } from "@/components/shared/external-image.tsx";
 import { MarkdownEditor } from "@/components/shared/markdown-editor.tsx";
 import { MarkdownView } from "@/components/shared/markdown-view.tsx";
 import { UserChip } from "@/components/shared/user-chip.tsx";
@@ -194,9 +196,13 @@ function InlineMarkdown({
   children: string;
   className?: string;
 }) {
+  // The comment's: one Load lets in its body and everything asked under it.
+  const source = useContext(ImageTextContext);
   return (
-    <div className={`min-w-0 [&_.markdown-body>p]:m-0 ${className}`}>
-      <MarkdownView slug={slug} issueNumber={issueNumber}>
+    <div
+      className={`min-w-0 [&_.markdown-body>.markdown-paragraph]:m-0 [&_.markdown-body>p]:m-0 ${className}`}
+    >
+      <MarkdownView source={source} slug={slug} issueNumber={issueNumber}>
         {children}
       </MarkdownView>
     </div>

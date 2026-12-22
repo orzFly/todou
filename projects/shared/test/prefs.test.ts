@@ -27,3 +27,14 @@ describe("board preferences (T-915)", () => {
     expect(MePrefsPatch.parse({})).toEqual({});
   });
 });
+
+describe("outside content preferences (T-1021)", () => {
+  it("are off until stored, and absent from a patch that names neither", () => {
+    const prefs = MePrefs.parse({});
+    expect(prefs.load_external_images).toBe(false);
+    expect(prefs.html_network_access).toBe(false);
+    expect(MePrefsPatch.parse({ html_network_access: true })).toEqual({
+      html_network_access: true,
+    });
+  });
+});

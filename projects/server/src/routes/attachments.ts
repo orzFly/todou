@@ -20,6 +20,7 @@ import {
   isMediaType,
   servedContentType,
 } from "../http/content-type.ts";
+import { frameHeaders } from "../http/external-content.ts";
 import { requestProto } from "../http/proxy.ts";
 import { encodeNameSegment } from "../services/attachment-names.ts";
 import {
@@ -326,6 +327,21 @@ const viewShellRedirect = {
     "it inline.",
 };
 
+// Any other spelling is ignored rather than refused: an address that asks for
+// something this route does not do still names the file.
+const viewQuery = z.object({
+  external: z
+    .string()
+    .optional()
+    .openapi({
+      description:
+        "`1` serves an HTML, XML or SVG file without the headers that keep " +
+        "it off the network. Taken only from a page of todou's own " +
+        "(`Sec-Fetch-Site: same-origin`); from anywhere else, and with any " +
+        "other value, it is ignored. Other types never read it.",
+    }),
+});
+
 const viewRoute = createRoute({
   method: "get",
   path: "/{slug}/attachments/{id}/view",
@@ -337,6 +353,7 @@ const viewRoute = createRoute({
       slug: ProjectRef,
       id: z.coerce.number().int().positive(),
     }),
+    query: viewQuery,
   },
   responses: {
     200: { description: "Inline file stream" },
@@ -357,6 +374,7 @@ const viewNamedRoute = createRoute({
       id: z.coerce.number().int().positive(),
       name: z.string(),
     }),
+    query: viewQuery,
   },
   responses: {
     200: { description: "Inline file stream" },
@@ -431,6 +449,24 @@ function framedOrFetched(c: Context<AppEnv>): boolean {
     return requestProto(c, c.get("appCtx").config) !== "https";
   }
   return dest === "iframe" || dest === "frame" || dest === "empty";
+}
+
+/**
+ * Whether todou's own page made this request (T-1021), as `external=1` needs:
+ * the reader says so there, and a framed page may not say it for them by
+ * navigating itself to the address. A sandboxed page's requests are
+ * `cross-site` whatever they ask for, and no page can forge the header.
+ *
+ * Browsers send it to trustworthy origins only. Over plain HTTP the login
+ * cookie decides instead: `SameSite` keeps it off a sandboxed page's
+ * requests, so one never gets as far as here. A forward login has no cookie
+ * to withhold, and there the parameter does nothing.
+ */
+function askedByTodou(c: Context<AppEnv>): boolean {
+  const site = c.req.header("sec-fetch-site");
+  if (site !== undefined) return site === "same-origin";
+  const { config } = c.get("appCtx");
+  return requestProto(c, config) !== "https" && config.auth.mode !== "forward";
 }
 
 export function attachmentRoutes() {
@@ -540,9 +576,9 @@ export function attachmentRoutes() {
     c: Context<AppEnv>,
     row: AttachmentRow,
     disposition: "attachment" | "inline",
-    { cacheable }: { cacheable: boolean },
+    { cacheable, external }: { cacheable: boolean; external?: boolean },
   ) => {
-    const storage = c.get("appCtx").config.storage;
+    const { storage, external_content } = c.get("appCtx").config;
     // On s3 only /raw and a frame's HTML, XML or SVG are streamed; the first
     // is kept exactly as long as that deployment's redirects, and like them
     // not at all at 0.
@@ -583,13 +619,19 @@ export function attachmentRoutes() {
         // file's; the policy lets the document load its own media and nothing
         // else, so it still holds should some browser ever build a page out
         // of these bytes instead.
-        ...(disposition === "inline"
-          ? {
-              "content-security-policy": isMediaType(served)
-                ? "default-src 'none'; media-src 'self'"
-                : "sandbox allow-scripts",
-            }
-          : {}),
+        ...(disposition !== "inline"
+          ? {}
+          : isFrameOnly(served)
+            ? frameHeaders({
+                site: { kind: "todou" },
+                external: external ?? false,
+                trusted: external_content.trusted_origins,
+              })
+            : {
+                "content-security-policy": isMediaType(served)
+                  ? "default-src 'none'; media-src 'self'"
+                  : "sandbox allow-scripts",
+              }),
       },
       cacheable ? { maxAge } : undefined,
     );
@@ -670,7 +712,10 @@ export function attachmentRoutes() {
     c: Context<AppEnv>,
     slug: string,
     id: number,
-    name: string | null = null,
+    {
+      name = null,
+      external: asked,
+    }: { name?: string | null; external: boolean },
   ) => {
     const ctx = c.get("appCtx");
     // Permissions, drafts, deleted cards and moves answer first, so nobody
@@ -697,7 +742,8 @@ export function attachmentRoutes() {
     // bytes a frame loaded — or a prefetch did — could be replayed from the
     // cache to a later top-level visit, skipping the check below entirely.
     c.header("cache-control", "no-store");
-    c.header("vary", "Sec-Fetch-Dest", { append: true });
+    c.header("vary", "Sec-Fetch-Dest, Sec-Fetch-Site", { append: true });
+    const external = asked && askedByTodou(c);
     if (!framedOrFetched(c)) {
       return c.redirect(`/projects/${current}/attachments/${row.id}`, 302);
     }
@@ -718,7 +764,7 @@ export function attachmentRoutes() {
         userId: c.get("user").id,
         landingPath: `/${encodeNameSegment(row.filename)}`,
       });
-      const label = await labelFor(ctx, { ...card, slug: current });
+      const label = await labelFor(ctx, { ...card, slug: current, external });
       const site = new URL(usercontent);
       return c.redirect(
         `${site.protocol}//${label}.${site.host}/td-cgi/auth?ticket=${ticket}`,
@@ -726,7 +772,7 @@ export function attachmentRoutes() {
       );
     }
     // `no-store` above, so no ETag either: there is no kept copy to validate.
-    return streamAttachment(c, row, "inline", { cacheable: false });
+    return streamAttachment(c, row, "inline", { cacheable: false, external });
   };
 
   app.openapi(downloadRoute, (c) => {
@@ -741,12 +787,14 @@ export function attachmentRoutes() {
 
   app.openapi(viewRoute, (c) => {
     const { slug, id } = c.req.valid("param");
-    return viewAttachment(c, slug, id);
+    const { external } = c.req.valid("query");
+    return viewAttachment(c, slug, id, { external: external === "1" });
   });
 
   app.openapi(viewNamedRoute, (c) => {
     const { slug, id, name } = c.req.valid("param");
-    return viewAttachment(c, slug, id, name);
+    const { external } = c.req.valid("query");
+    return viewAttachment(c, slug, id, { name, external: external === "1" });
   });
 
   app.openapi(rawRoute, (c) => {

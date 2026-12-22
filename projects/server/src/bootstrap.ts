@@ -7,6 +7,7 @@ import { DbRouter, type DbTestHooks } from "./db/router.ts";
 import { userIdentities, users } from "./db/system-schema.ts";
 import { EventBus } from "./events/bus.ts";
 import { WatcherRegistry } from "./events/watchers.ts";
+import type { ImageNetwork } from "./services/external-image/fetch.ts";
 import { assignLegacyIdentities } from "./services/identities.ts";
 import { FsStorage } from "./storage/fs.ts";
 import { S3Storage } from "./storage/s3.ts";
@@ -73,6 +74,8 @@ export type TestHooks = DbTestHooks & {
    * here — `onQuery` already throws from the statement's call site.
    */
   beforeMirrorStep?(step: "history" | "unmark"): Promise<void>;
+  /** Stands in for the network the image proxy fetches from (T-1021). */
+  imageNetwork?: ImageNetwork;
   /** Shrinks the SSE stream's timers, which are tens of seconds in production. */
   sse?: { heartbeatMs?: number; writeDeadlineMs?: number };
   /** Likewise for the CLI downloads' line and stall limit (T-661). */

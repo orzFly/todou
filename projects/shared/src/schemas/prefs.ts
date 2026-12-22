@@ -107,6 +107,12 @@ export const MePrefs = lazySchema(() =>
      * an account that stored a value keeps it.
      */
     board_column_tint: BoardColumnTint.default("header"),
+    /*
+     * What a card loads from other hosts without asking (T-1021). Off, since
+     * the request itself tells the host's owner who opened the card and when.
+     */
+    load_external_images: z.boolean().default(false),
+    html_network_access: z.boolean().default(false),
   }),
 );
 export type MePrefs = z.infer<typeof MePrefs>;
@@ -130,6 +136,8 @@ export const MePrefsPatch = lazySchema(() =>
     project_icon_fallback: ProjectIconFallback.optional(),
     user_avatar_fallback: UserAvatarFallback.optional(),
     board_column_tint: BoardColumnTint.optional(),
+    load_external_images: z.boolean().optional(),
+    html_network_access: z.boolean().optional(),
   }),
 );
 export type MePrefsPatch = z.infer<typeof MePrefsPatch>;

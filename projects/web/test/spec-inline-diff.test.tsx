@@ -101,6 +101,7 @@ async function renderDiff(
   client.setQueryData(deletedAttachmentsQuery("p", 1).queryKey, []);
   const view = renderWithProviders(
     <AnnotatedMarkdown
+      source={null}
       slug="p"
       issueNumber={1}
       body={after}
@@ -228,6 +229,7 @@ describe("word-level diff in the rendered view (T-142)", () => {
   it("renders nothing extra without a baseline", async () => {
     const view = renderWithProviders(
       <AnnotatedMarkdown
+        source={null}
         slug="p"
         issueNumber={1}
         body={"这是一个中文段落，需要调整其中的措辞。\n"}
@@ -255,6 +257,7 @@ describe("word-level diff in the rendered view (T-142)", () => {
     const tree = (
       <QueryClientProvider client={client}>
         <AnnotatedMarkdown
+          source={null}
           slug="p"
           issueNumber={1}
           body={after}

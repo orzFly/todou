@@ -61,6 +61,7 @@ import {
   decodeTimelineCursor as decodeCursor,
   encodeTimelineCursor as encodeCursor,
 } from "./cursor.ts";
+import { componentTexts, signedImages } from "./external-image/read.ts";
 import { assertIssueReadable, gateColumns, live } from "./trash.ts";
 import { getProjectUserRefs, type ProjectUserRefs } from "./users.ts";
 
@@ -121,17 +122,27 @@ async function actorRefs(
  * rendered timeline. Asking for one comment by id goes through
  * `toTimelineComment` instead, which never elides.
  */
-function toItem(
+async function toItem(
+  ctx: AppContext,
   m: Raw,
   refs: ProjectUserRefs,
   elideHidden: boolean,
-): TimelineItem {
+): Promise<TimelineItem> {
+  const elided =
+    m.kind === KIND_COMMENT && elideHidden && m.row.hiddenAt !== null;
   return m.kind === KIND_COMMENT
     ? {
         type: "comment",
         id: m.row.id,
         author: refs(m.row.projectId, m.row.authorId),
-        body: elideHidden && m.row.hiddenAt !== null ? "" : m.row.body,
+        body: elided ? "" : m.row.body,
+        ...(elided
+          ? {}
+          : await signedImages(
+              ctx,
+              m.row.body,
+              ...componentTexts(m.row.component),
+            )),
         kind: m.row.kind,
         component: m.row.component ?? null,
         created_at: m.row.createdAt.toISOString(),
@@ -763,10 +774,12 @@ export async function getTimeline(
 
   const refs = await actorRefs(ctx, merged);
   const items: TimelinePageItem[] = redactEventPayloads(
-    merged.map((m) => ({
-      ...toItem(m, refs, !query.include_hidden),
-      cursor: encodeCursor(cursorOf(m)),
-    })),
+    await Promise.all(
+      merged.map(async (m) => ({
+        ...(await toItem(ctx, m, refs, !query.include_hidden)),
+        cursor: encodeCursor(cursorOf(m)),
+      })),
+    ),
     visible,
   );
 
@@ -1064,11 +1077,13 @@ export async function getProjectActivity(
 
   const refs = await actorRefs(ctx, page);
   const items = redactEventPayloads(
-    page.map((m) => ({
-      ...toItem(m, refs, !query.include_hidden),
-      issue_number: m.number,
-      cursor: encodeCursor(cursorOf(m)),
-    })),
+    await Promise.all(
+      page.map(async (m) => ({
+        ...(await toItem(ctx, m, refs, !query.include_hidden)),
+        issue_number: m.number,
+        cursor: encodeCursor(cursorOf(m)),
+      })),
+    ),
     visible,
   );
 
@@ -1300,12 +1315,14 @@ export async function getCrossActivity(
 
   const refs = await actorRefs(ctx, page);
   const items = redactEventPayloads(
-    page.map((m, i) => ({
-      ...toItem(m, refs, !query.include_hidden),
-      issue_number: m.number,
-      project: m.ref,
-      cursor: cursors[i],
-    })),
+    await Promise.all(
+      page.map(async (m, i) => ({
+        ...(await toItem(ctx, m, refs, !query.include_hidden)),
+        issue_number: m.number,
+        project: m.ref,
+        cursor: cursors[i],
+      })),
+    ),
     visible,
   );
   const next_cursor = cursors.at(-1) ?? null;

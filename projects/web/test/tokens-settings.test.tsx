@@ -63,6 +63,8 @@ const prefs: MePrefs = {
   project_icon_fallback: "colorful_text",
   user_avatar_fallback: "monochrome_text",
   board_column_tint: "header",
+  load_external_images: false,
+  html_network_access: false,
 };
 
 function agent(id: number, login: string, disabled = false): Agent {

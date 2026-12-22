@@ -5,6 +5,9 @@ import {
   type ContentRenderer,
   type ContentRendererProps,
   type ContentSource,
+  ContentTitleBarControls,
+  useContentStatusBar,
+  useContentTitleBar,
 } from "@orz/ui-content";
 import {
   attachmentCard,
@@ -22,9 +25,28 @@ import { emlContent } from "@orz/ui-mail";
 import { markdownContent } from "@orz/ui-markdown";
 import { mermaidContent } from "@orz/ui-mermaid";
 import { useQuery } from "@tanstack/react-query";
-import { type ComponentType, createElement } from "react";
+import {
+  type ComponentType,
+  createElement,
+  Fragment,
+  useContext,
+  useMemo,
+} from "react";
 import { versionQuery } from "@/api/queries.ts";
+import {
+  DiagramImages,
+  IMAGE_GATE,
+  IMAGE_GATE_PARAGRAPHS,
+  ImageTextContext,
+  ImageTextProvider,
+} from "@/components/shared/external-image.tsx";
+import { NetworkToggle } from "@/components/shared/network-toggle.tsx";
 import { variantHref } from "@/lib/attachment-refs.ts";
+import {
+  attachmentImages,
+  useHtmlNetwork,
+  withNetwork,
+} from "@/lib/external-content.ts";
 import { frameSandbox } from "@/lib/usercontent.ts";
 
 /** `renderer`, taking only what it takes and `also` agrees to. */
@@ -99,42 +121,132 @@ function componentOf(
 /**
  * HTML files in the viewer and in a body's card, under the sandbox this
  * deployment allows them (T-873): the user content site's where it has one,
- * `allow-scripts` alone otherwise. Two `htmlContent`s, so the sandbox option
- * reads no state of the app's, and this picks one by `/api/version`. Nothing
- * is framed before the answer: framed under `allow-scripts` and then sent to
+ * `allow-scripts` alone otherwise. One `htmlContent` per combination, so its
+ * options read no state of the app's, and this picks one by `/api/version`
+ * and by whether the reader opened the file's network (T-1021). Nothing is
+ * framed before those answers: framed under `allow-scripts` and then sent to
  * the site, the page would run there on an opaque origin and be refused every
  * file it loads.
  */
 export function deploymentHtmlContent(): ContentRenderer {
-  const opaque = htmlContent({ src: htmlSrc });
-  const own = htmlContent({
-    src: htmlSrc,
-    sandbox: (file) => frameSandbox(htmlSrc(file), true),
-  });
+  const variant = (usercontent: boolean, external: boolean) =>
+    htmlContent({
+      src: (file) =>
+        external ? withNetwork(htmlSrc(file)) : (htmlSrc(file) as string),
+      // By the address without the parameter: `frameSandbox` knows an
+      // attachment by its whole address.
+      sandbox: (file) => frameSandbox(htmlSrc(file), usercontent),
+    });
+  const variants = [
+    [variant(false, false), variant(false, true)],
+    [variant(true, false), variant(true, true)],
+  ] as const;
+  const [[plain]] = variants;
   return {
-    name: opaque.name,
-    accepts: (source, placement) => opaque.accepts(source, placement),
-    ...(opaque.display === undefined ? {} : { display: opaque.display }),
+    name: plain.name,
+    accepts: (source, placement) => plain.accepts(source, placement),
+    ...(plain.display === undefined ? {} : { display: plain.display }),
     loadComponent: async () => {
-      const [Opaque, Own] = await Promise.all([
-        componentOf(opaque),
-        componentOf(own),
-      ]);
+      const [opaque, own] = await Promise.all(
+        variants.map((pair) => Promise.all(pair.map(componentOf))),
+      );
       return function DeploymentHtml(props: ContentRendererProps) {
         const version = useQuery(versionQuery);
-        if (version.isPending) {
+        const { source } = props;
+        const titleBar = useContentTitleBar(source);
+        const network = useHtmlNetwork(
+          source.kind === "file" ? source.url : undefined,
+        );
+        if (version.isPending || network?.settled === false) {
           return createElement(ContentLoading, { className: props.className });
         }
+        const on = network?.on ?? false;
         const usercontent = version.data?.usercontent_origin !== undefined;
-        return createElement(usercontent ? Own : Opaque, props);
+        const Page = (usercontent ? own : opaque)?.[
+          on ? 1 : 0
+        ] as ComponentType<ContentRendererProps>;
+        return createElement(
+          Fragment,
+          null,
+          network !== null &&
+            titleBar !== undefined &&
+            createElement(
+              ContentTitleBarControls,
+              { slot: titleBar },
+              createElement(NetworkToggle, {
+                on,
+                onToggle: network.toggle,
+              }),
+            ),
+          // A frame of its own each way. One whose `src` changed would add
+          // to the history, and Back would step the frame and not the page.
+          createElement(Page, { key: on ? "open" : "closed", ...props }),
+        );
       };
+    },
+  };
+}
+
+/**
+ * An embedded or opened markdown file, its outside images let in apart from
+ * those of the text around it (T-1021): somebody else may have written it.
+ * With no document around, as in the viewer, it gets the gate from here.
+ */
+export function gatedMarkdownContent(): ContentRenderer {
+  const inner = markdownContent({
+    plugins: [IMAGE_GATE, IMAGE_GATE_PARAGRAPHS],
+  });
+  const Inner = inner.Component as ComponentType<ContentRendererProps>;
+  return {
+    name: inner.name,
+    accepts: (source, placement) => inner.accepts(source, placement),
+    ...(inner.display === undefined ? {} : { display: inner.display }),
+    Component: function MarkdownFile(props: ContentRendererProps) {
+      const { source } = props;
+      const url = source.kind === "file" ? source.url : undefined;
+      const text = useMemo(() => attachmentImages(url), [url]);
+      return createElement(
+        ImageTextProvider,
+        { text },
+        createElement(Inner, props),
+      );
+    },
+  };
+}
+
+/**
+ * A diagram whose outside images wait for the reader (T-1021): a fence's with
+ * those of the text it stands in, a file's apart, as an embedded document's.
+ */
+export function gatedMermaidContent(): ContentRenderer {
+  const inner = mermaidContent;
+  const Inner = inner.Component as ComponentType<ContentRendererProps>;
+  return {
+    name: inner.name,
+    accepts: (source, placement) => inner.accepts(source, placement),
+    ...(inner.display === undefined ? {} : { display: inner.display }),
+    Component: function MermaidDiagram(props: ContentRendererProps) {
+      const { source } = props;
+      const around = useContext(ImageTextContext);
+      const status = useContentStatusBar(source);
+      const url = source.kind === "file" ? source.url : undefined;
+      const own = useMemo(() => attachmentImages(url), [url]);
+      return createElement(
+        DiagramImages,
+        {
+          text: source.kind === "file" ? own : around,
+          drawing: source.kind === "file" ? (url ?? source.name) : source.text,
+          status,
+        },
+        createElement(Inner, props),
+      );
     },
   };
 }
 
 /** The first renderer that accepts a source draws it, so the narrow go first. */
 export const CONTENT_RENDERERS: readonly ContentRenderer[] = [
-  mermaidContent,
+  gatedMermaidContent(),
   attachmentCard(),
   imageContent(),
   videoContent(),
@@ -147,7 +259,7 @@ export const CONTENT_RENDERERS: readonly ContentRenderer[] = [
   tomlContent,
   filesOnly(ansiContent),
   filesOnly(logContent),
-  markdownContent(),
+  gatedMarkdownContent(),
   patchContent,
   codeContent,
 ];

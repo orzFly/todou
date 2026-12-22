@@ -4,6 +4,7 @@ import { AwsClient, AwsV4Signer } from "aws4fetch";
 import { type Config, ConfigError, type S3Credentials } from "../config.ts";
 import { NotFoundError, UpstreamError } from "../errors.ts";
 import { contentDisposition } from "../http/content-disposition.ts";
+import { signingWindow } from "../http/presign-window.ts";
 import type {
   ByteSpan,
   DirectUrl,
@@ -260,11 +261,16 @@ export class S3Storage implements StorageBackend {
     } while (token);
   }
 
+  browserSource(): string {
+    const base = this.#objectUrl("", this.#settings.public_endpoint);
+    if (!this.#settings.force_path_style) return base.origin;
+    // Ending in "/" is what makes a CSP source with a path match below it.
+    return `${this.#settings.public_endpoint}/${this.#settings.bucket}/`;
+  }
+
   /**
-   * With alignment on, the signature is dated at the start of the current
-   * window rather than now, so every request in the window gets the
-   * byte-identical URL: a browser caches by URL, and a URL dated at the
-   * current second would send every page view back to the store (T-932).
+   * With alignment on, a URL dated at the current second would send every
+   * page view back to the store (T-932); see `signingWindow`.
    */
   async urlFor(
     key: string,
@@ -291,11 +297,11 @@ export class S3Storage implements StorageBackend {
       url.searchParams.set("response-content-type", opts.contentType);
     }
     const align = this.#settings.presign_align_seconds;
-    if (align === 0) {
+    const window = signingWindow(align);
+    if (window === null) {
       const signed = await this.#presign(url, "GET");
       return { url: signed.toString(), cacheableUntil: null };
     }
-    const start = Math.floor(Date.now() / 1000 / align) * align;
     // Signed into the URL, so it cannot count down to the window's end
     // without changing the URL every second. A copy fetched late outlives the
     // window, but nothing hands out its URL after that. private: the URL is a
@@ -308,11 +314,11 @@ export class S3Storage implements StorageBackend {
       url,
       "GET",
       undefined,
-      new Date(start * 1000),
+      new Date(window.start * 1000),
     );
     return {
       url: signed.toString(),
-      cacheableUntil: new Date((start + align) * 1000),
+      cacheableUntil: new Date(window.end * 1000),
     };
   }
 

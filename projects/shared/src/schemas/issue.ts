@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.ts";
 import { Cursor, Id, Timestamp } from "./common.ts";
+import { ExternalImages } from "./external-image.ts";
 import { IssueMetadataEntry, MetadataNamespaceSelector } from "./metadata.ts";
 import { MuteReason } from "./mute.ts";
 import { Label, ProjectSlug, Status, StatusCategory } from "./project.ts";
@@ -76,6 +77,7 @@ export const Issue = lazySchema(() =>
      */
     body_preview: z.string().nullable().default(null),
     body: z.string(),
+    external_images: ExternalImages.optional(),
     status: Status,
     author: UserRef,
     assignees: z.array(UserRef),
@@ -197,8 +199,10 @@ export const Issue = lazySchema(() =>
 );
 export type Issue = z.infer<typeof Issue>;
 
-/** List rows exclude the (potentially huge) markdown body. */
-export const IssueListItem = lazySchema(() => Issue.omit({ body: true }));
+/** List rows exclude the (potentially huge) markdown body, and its images. */
+export const IssueListItem = lazySchema(() =>
+  Issue.omit({ body: true, external_images: true }),
+);
 export type IssueListItem = z.infer<typeof IssueListItem>;
 
 export const IssueListPage = lazySchema(() =>

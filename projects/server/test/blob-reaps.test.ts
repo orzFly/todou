@@ -201,6 +201,7 @@ describe("reapBlobs on fs", () => {
       head: (k) => inner.head(k),
       urlFor: (k, o) => inner.urlFor(k, o),
       list: (o) => inner.list(o),
+      browserSource: () => inner.browserSource(),
       delete: async (k) => {
         if (k === bad) throw new Error("storage said no");
         await inner.delete(k);

@@ -545,7 +545,16 @@ export async function respondRelocation(
           issueNumber: moved.number,
           commentId: moved.comment_id,
         });
-  c.header("Location", asked ?? `/api${destination.path}`);
+  // The one parameter a blob route reads (T-1021): dropped, a file whose card
+  // moved would stay cut off however often the reader opened its network. The
+  // new address decides for itself whether to honour it.
+  const external =
+    marker instanceof AttachmentMovedError &&
+    marker.variant === "view" &&
+    c.req.query("external") === "1"
+      ? "?external=1"
+      : "";
+  c.header("Location", asked ?? `/api${destination.path}${external}`);
   if (destination.body === null) return c.body(null, 301);
   return c.json(destination.body, 301);
 }

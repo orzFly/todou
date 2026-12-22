@@ -493,13 +493,15 @@ async function defaultStopChild(child) {
 /**
  * `hideScrollbars: false` keeps Chromium's classic scrollbars, for a case about
  * what their width does to the layout (T-821). Every other smoke was written
- * against hidden ones, so hidden stays the default.
+ * against hidden ones, so hidden stays the default. `args` are more of
+ * Chromium's own switches.
  */
 export async function startBrowser({
   dir,
   chromium = process.env.CHROMIUM ?? "/usr/bin/chromium",
   registerChild,
   hideScrollbars = true,
+  args = [],
 } = {}) {
   if (!dir) throw new Error("startBrowser requires dir");
   const child = spawn(
@@ -512,6 +514,7 @@ export async function startBrowser({
       "--disable-gpu",
       ...(hideScrollbars ? ["--hide-scrollbars"] : []),
       `--user-data-dir=${join(dir, "chrome")}`,
+      ...args,
       "about:blank",
     ],
     {

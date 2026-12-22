@@ -46,6 +46,7 @@ const wholly = (before: string, after: string): string[] =>
 async function renderDiff(before: string, after: string) {
   const view = renderWithProviders(
     <AnnotatedMarkdown
+      source={null}
       slug="p"
       issueNumber={1}
       body={after}

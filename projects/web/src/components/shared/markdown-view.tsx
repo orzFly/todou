@@ -26,11 +26,18 @@ import {
   referenceDirectoryQuery,
 } from "@/api/references.ts";
 import { useAttachmentResolver } from "@/components/issue/attachment-markdown.tsx";
+import {
+  IMAGE_GATE,
+  IMAGE_GATE_PARAGRAPHS,
+  ImageTextProvider,
+  InlineTextContext,
+} from "@/components/shared/external-image.tsx";
 import { MarkdownLink } from "@/components/shared/issue-link.tsx";
 import {
   parseAttachmentHref,
   plainAttachmentHref,
 } from "@/lib/attachment-refs.ts";
+import type { ImageText } from "@/lib/external-content.ts";
 import { remarkIssueRefs } from "@/lib/remark-issue-refs.ts";
 import {
   REF_REPEAT_ATTR,
@@ -72,6 +79,15 @@ export type MarkdownHost = {
 
 type MarkdownViewProps = {
   children: string;
+  /**
+   * Which stored text this is, for the reader to let its outside images in
+   * (T-1021), or null for a text that is stored nowhere: its images stay out,
+   * with nothing to press. Never left out, so that a new place to read a text
+   * cannot forget to say.
+   */
+  source: ImageText | null;
+  /** True where the text is one line of a row: an image in it is part of it. */
+  inline?: boolean;
   /** Enables #N → issue link rendering; omit where there is no project. */
   slug?: string;
   /**
@@ -261,6 +277,8 @@ const EXTERNAL_LINKS = externalLinks();
  */
 export const MarkdownView = memo(function MarkdownView({
   children,
+  source,
+  inline = false,
   slug,
   preview = false,
   document = false,
@@ -301,12 +319,14 @@ export const MarkdownView = memo(function MarkdownView({
   const plugins = useMemo(
     () =>
       [
+        IMAGE_GATE,
         host?.elements,
         ...files,
         refs,
         host?.passes,
         newTab ? EXTERNAL_LINKS : null,
         plain,
+        IMAGE_GATE_PARAGRAPHS,
       ].filter((plugin): plugin is MarkdownPlugin => plugin != null),
     [host, files, refs, newTab, plain],
   );
@@ -317,14 +337,18 @@ export const MarkdownView = memo(function MarkdownView({
 
   return (
     <MarkdownPageContext.Provider value={page}>
-      <Markdown
-        ref={rootRef}
-        plugins={plugins}
-        breaks={!document}
-        collapseLongFences={collapseLongFences}
-      >
-        {children}
-      </Markdown>
+      <ImageTextProvider text={source}>
+        <InlineTextContext.Provider value={inline}>
+          <Markdown
+            ref={rootRef}
+            plugins={plugins}
+            breaks={!document}
+            collapseLongFences={collapseLongFences}
+          >
+            {children}
+          </Markdown>
+        </InlineTextContext.Provider>
+      </ImageTextProvider>
     </MarkdownPageContext.Provider>
   );
 });

@@ -24,6 +24,7 @@ import {
 import { IssueTitle, untitledLine } from "@/components/shared/issue-title.tsx";
 import { MarkdownView } from "@/components/shared/markdown-view.tsx";
 import { UserChip } from "@/components/shared/user-chip.tsx";
+import { useIssueImages } from "@/lib/external-content.ts";
 
 /**
  * What a card is, for a reader who has not opened it: everything
@@ -119,6 +120,7 @@ function IssueBody({ slug, number }: { slug: string; number: number }) {
   // the detail page. This observer's freshness window avoids repeat reads
   // on quick rehovers without changing the detail page's own freshness.
   const issue = useQuery({ ...issueQuery(slug, number), staleTime: 60_000 });
+  const images = useIssueImages(slug, issue.data);
   if (issue.isPending) {
     return (
       <DelayedSkeleton className="space-y-1.5">
@@ -141,7 +143,9 @@ function IssueBody({ slug, number }: { slug: string; number: number }) {
     // attachment list, a second request behind the one the reader asked for.
     // Images keep rendering — a download URL serves the bytes either way.
     <div className="max-h-56 overflow-y-auto overscroll-contain">
-      <MarkdownView slug={slug}>{issue.data.body}</MarkdownView>
+      <MarkdownView source={images} slug={slug}>
+        {issue.data.body}
+      </MarkdownView>
     </div>
   );
 }

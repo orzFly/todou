@@ -395,6 +395,8 @@ function seedFlatRowContext(client: QueryClient) {
     truncate_ref_title: true,
     show_repeated_ref_title: false,
     board_column_tint: "header",
+    load_external_images: false,
+    html_network_access: false,
   });
   client.setQueryData(["reference-config", "todou"], {
     format: { prefix: "T", history: [] },

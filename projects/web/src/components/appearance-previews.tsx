@@ -322,7 +322,9 @@ export function ReferencePreview() {
 export function BodyReferencesPreview() {
   return (
     <PreviewSandbox>
-      <MarkdownView slug={SLUG}>{BODY}</MarkdownView>
+      <MarkdownView source={null} slug={SLUG}>
+        {BODY}
+      </MarkdownView>
     </PreviewSandbox>
   );
 }

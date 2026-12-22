@@ -215,6 +215,30 @@ const ConfigSchema = z.object({
         .prefault({}),
     })
     .prefault({}),
+  // What a card may load from other hosts (T-1021).
+  external_content: z
+    .object({
+      // Loaded without asking the reader, by the browser itself: images and
+      // embedded HTML pages alike.
+      trusted_origins: stringList.default([]),
+      image_proxy: z
+        .object({
+          // The host the proxy answers on. Unset is off: the server then
+          // requests no address a user wrote.
+          origin: z.string().optional(),
+          // Exempt from the public-address check, by exact host name.
+          allow_private_hosts: stringList.default([]),
+          // The same two settings as storage.s3's, with the same meaning.
+          presign_expiry_seconds: z.coerce
+            .number()
+            .int()
+            .positive()
+            .default(86_400),
+          presign_align_seconds: z.coerce.number().int().min(0).default(28_800),
+        })
+        .prefault({}),
+    })
+    .prefault({}),
 });
 
 export type Config = z.infer<typeof ConfigSchema> & {
@@ -361,6 +385,97 @@ function usercontentOrigin(
   return origin;
 }
 
+/**
+ * A trusted origin is written into three policies as it stands (T-1021), so
+ * the only spelling besides a bare origin is CSP's own leading `*.`. The URL
+ * parser takes a `*` anywhere in a host, which no policy reads as a wildcard.
+ */
+function trustedOrigin(value: string): string {
+  const key = "external_content.trusted_origins";
+  const origin = bareOrigin(value, key);
+  const host = new URL(origin).hostname;
+  if (host.replace(/^\*\./, "").includes("*")) {
+    throw new ConfigError(
+      `${key}: "*" is allowed only as a leading "*." (https://*.example.com)`,
+    );
+  }
+  return origin;
+}
+
+function imageProxyOrigin(
+  value: string,
+  publicOrigin: string | undefined,
+  usercontent: string | undefined,
+): string {
+  const key = "external_content.image_proxy.origin";
+  const origin = bareOrigin(value, key);
+  if (publicOrigin === undefined) {
+    throw new ConfigError(`${key} requires http.public_origin`);
+  }
+  const proxy = new URL(origin);
+  const todou = new URL(publicOrigin);
+  // By host name, not by origin: the server tells the two apart by the name,
+  // and cookies reach every port of a host.
+  if (proxy.hostname === todou.hostname) {
+    throw new ConfigError(
+      `${key} must be a different host from http.public_origin`,
+    );
+  }
+  // An https page does not load http images, and the other way round means
+  // one of the two addresses is wrong.
+  if (proxy.protocol !== todou.protocol) {
+    throw new ConfigError(
+      `${key} must use the same scheme as http.public_origin`,
+    );
+  }
+  if (usercontent !== undefined) {
+    const uc = new URL(usercontent).hostname;
+    if (proxy.hostname === uc || proxy.hostname.endsWith(`.${uc}`)) {
+      throw new ConfigError(
+        `${key} must not be under http.usercontent_origin, which answers for every host below it`,
+      );
+    }
+  }
+  return origin;
+}
+
+function privateHost(value: string): string {
+  const key = "external_content.image_proxy.allow_private_hosts";
+  let host: string;
+  try {
+    host = new URL(`http://${value}`).hostname;
+  } catch {
+    host = "";
+  }
+  // Spelled some other way than the URL parser would, it would never match.
+  if (host === "" || host !== value.toLowerCase() || host.includes("*")) {
+    throw new ConfigError(
+      `${key}: ${JSON.stringify(value)} must be a host name or an address, with no scheme, port or path`,
+    );
+  }
+  return host;
+}
+
+/**
+ * A link signed late in a window still carries the window's start as its
+ * date, so a window as long as the expiry would hand out dead links.
+ */
+function checkPresignWindow(
+  settings: { presign_expiry_seconds: number; presign_align_seconds: number },
+  prefix: string,
+): void {
+  if (
+    settings.presign_align_seconds > 0 &&
+    settings.presign_align_seconds >= settings.presign_expiry_seconds
+  ) {
+    throw new ConfigError(
+      `${prefix}.presign_align_seconds (${settings.presign_align_seconds}) must ` +
+        `be less than presign_expiry_seconds (${settings.presign_expiry_seconds}), ` +
+        "or 0 to sign at the current time",
+    );
+  }
+}
+
 function absoluteHttpUrl(value: string, key: string): void {
   let parsed: URL;
   try {
@@ -475,6 +590,26 @@ const ENV_MAP: Array<[string, string[]]> = [
     ["storage", "s3", "request_timeout_ms"],
   ],
   ["TODOU_STORAGE_S3_RETRIES", ["storage", "s3", "retries"]],
+  [
+    "TODOU_EXTERNAL_CONTENT_TRUSTED_ORIGINS",
+    ["external_content", "trusted_origins"],
+  ],
+  [
+    "TODOU_EXTERNAL_CONTENT_IMAGE_PROXY_ORIGIN",
+    ["external_content", "image_proxy", "origin"],
+  ],
+  [
+    "TODOU_EXTERNAL_CONTENT_IMAGE_PROXY_ALLOW_PRIVATE_HOSTS",
+    ["external_content", "image_proxy", "allow_private_hosts"],
+  ],
+  [
+    "TODOU_EXTERNAL_CONTENT_IMAGE_PROXY_PRESIGN_EXPIRY_SECONDS",
+    ["external_content", "image_proxy", "presign_expiry_seconds"],
+  ],
+  [
+    "TODOU_EXTERNAL_CONTENT_IMAGE_PROXY_PRESIGN_ALIGN_SECONDS",
+    ["external_content", "image_proxy", "presign_align_seconds"],
+  ],
 ];
 
 /**
@@ -617,6 +752,18 @@ export function loadConfig(options?: {
       config.http.public_origin,
     );
   }
+  const external = config.external_content;
+  external.trusted_origins = external.trusted_origins.map(trustedOrigin);
+  if (external.image_proxy.origin !== undefined) {
+    external.image_proxy.origin = imageProxyOrigin(
+      external.image_proxy.origin,
+      config.http.public_origin,
+      config.http.usercontent_origin,
+    );
+  }
+  external.image_proxy.allow_private_hosts =
+    external.image_proxy.allow_private_hosts.map(privateHost);
+  checkPresignWindow(external.image_proxy, "external_content.image_proxy");
   // Unconditional, like public_origin: whether a value parses has nothing to
   // do with which auth mode happens to be running.
   checkOidcAddresses(config.auth.oidc, "auth.oidc");
@@ -760,18 +907,7 @@ export function resolveS3Settings(
   if (s3.key_prefix !== "" && !s3.key_prefix.endsWith("/")) {
     s3.key_prefix += "/";
   }
-  // A link signed late in a window still carries the window's start as its
-  // date, so a window as long as the expiry would hand out dead links.
-  if (
-    s3.presign_align_seconds > 0 &&
-    s3.presign_align_seconds >= s3.presign_expiry_seconds
-  ) {
-    throw new ConfigError(
-      `storage.s3.presign_align_seconds (${s3.presign_align_seconds}) must ` +
-        `be less than presign_expiry_seconds (${s3.presign_expiry_seconds}), ` +
-        "or 0 to sign at the current time",
-    );
-  }
+  checkPresignWindow(s3, "storage.s3");
   return resolveS3Credentials(s3, env);
 }
 

@@ -30,10 +30,12 @@ const fence = (lang: string, body: string) =>
 describe("a comment's code fence after an edit", () => {
   it("drops a line removed from the fence", async () => {
     const { container, rerender } = renderWithClient(
-      <MarkdownView>{fence("txt", "alpha\nstale")}</MarkdownView>,
+      <MarkdownView source={null}>{fence("txt", "alpha\nstale")}</MarkdownView>,
     );
     await drawn(container, "stale");
-    rerender(<MarkdownView>{fence("txt", "alpha")}</MarkdownView>);
+    rerender(
+      <MarkdownView source={null}>{fence("txt", "alpha")}</MarkdownView>,
+    );
     await waitFor(() => expect(drawnText(container)).not.toContain("stale"));
     expect(drawnText(container)).toContain("alpha");
   });
@@ -53,11 +55,15 @@ function patchOf(added: string): string {
 describe("a comment's patch fence after an edit", () => {
   it("draws the edited patch rather than the one first shown", async () => {
     const { container, rerender } = renderWithClient(
-      <MarkdownView>{fence("diff", patchOf("first-addition"))}</MarkdownView>,
+      <MarkdownView source={null}>
+        {fence("diff", patchOf("first-addition"))}
+      </MarkdownView>,
     );
     await drawn(container, "first-addition");
     rerender(
-      <MarkdownView>{fence("diff", patchOf("second-addition"))}</MarkdownView>,
+      <MarkdownView source={null}>
+        {fence("diff", patchOf("second-addition"))}
+      </MarkdownView>,
     );
     await drawn(container, "second-addition");
   });

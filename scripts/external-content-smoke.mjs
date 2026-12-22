@@ -1,0 +1,853 @@
+#!/usr/bin/env node
+/**
+ * Manual real-Chromium smoke for what a card loads from other hosts (T-1021).
+ * Usage: node scripts/external-content-smoke.mjs [--only=<deployment>]
+ *   [--keep] [--help]
+ * Requires the devshell's Node 24+, installed dependencies, flock and
+ * CHROMIUM (default /usr/bin/chromium), as browser-layout-smoke.mjs does.
+ * Builds the web client and has the server serve it: the policy that keeps
+ * frames and fetches at home is a header of the server's, which Vite does not
+ * send. Pages open in the default profile, never in a context of their own:
+ * an incognito one does no `preconnect`, and would pass here without a fence.
+ * Exit: 0 every check passes; 1 a check fails; 2 infrastructure.
+ */
+import { createSocket } from "node:dgram";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { createServer as createTcpServer } from "node:net";
+import { networkInterfaces } from "node:os";
+import { join, resolve } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+import { evaluate, startBrowser } from "./lib/browser-cdp.mjs";
+import { createBuiltStack } from "./lib/browser-stack.mjs";
+
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
+const NAME = "external-content-smoke";
+const HELP = `${NAME} — a card calls no host of its author's, in real Chromium
+
+Usage: node scripts/${NAME}.mjs [--only=<deployment>] [--keep] [--help]
+
+One card holds every way in: images in the body, in a comparison, in a link,
+in two comments, in an embedded markdown file and in a mermaid diagram, a mail,
+and three HTML pages, which load an image, fetch, frame another host,
+preconnect, call a STUN server and navigate themselves away. A second card refers to it. The hosts they
+name are ports of this machine, which count what arrives, connections
+included: Chromium opens one for a frame before it refuses to load it. Three deployments,
+each with its own database, browser and hosts:
+
+  plain        closed   Opened, scrolled to its end, and then previewed from
+                        the other card: nothing arrives.
+               open     Both settings on and the page's policy bypassed: every
+                        way in arrives, the mail's apart (its own test is in
+                        @orz/ui-mail). Without this, "closed" proves nothing.
+               load     Load on one comment brings that comment's image, once
+                        and without a Referer; Load on the body, the body's.
+               network  Network on one HTML page lets that page out alone.
+               back     After Network on and off again, one Back leaves the
+                        card.
+  proxy        closed, then Load: the images are drawn from the proxy's
+                        origin, the browser never calls their host, and the
+                        requests to the proxy carry no cookie.
+  usercontent  closed, and network as above, each page on its card's origin.
+
+DNS prefetch cannot be counted here; the server's header tests hold it.
+Pictures of the placeholders and of Network are kept beside the report.
+`;
+
+const SETTLE_MS = 2_500;
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+  "base64",
+);
+/** 160 by 90, so that a picture of the page shows where an image is. */
+const SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90"><rect width="160" height="90" fill="#7aa2c8"/></svg>';
+
+const listen = (server) =>
+  new Promise((done, fail) => {
+    server.once("error", fail);
+    server.listen(0, "127.0.0.1", () => done(server.address().port));
+  });
+
+const lanAddress = () =>
+  Object.values(networkInterfaces())
+    .flat()
+    .find((entry) => entry?.family === "IPv4" && !entry.internal)?.address;
+
+/** The author's hosts: what reached them, by the name of the way in. */
+class Canary {
+  arrived = new Map();
+  requests = [];
+  connections = 0;
+  servers = [];
+
+  mark(name) {
+    this.arrived.set(name, (this.arrived.get(name) ?? 0) + 1);
+  }
+
+  reset() {
+    this.arrived.clear();
+    this.requests.length = 0;
+    this.connections = 0;
+  }
+
+  async http() {
+    const server = createServer((req, res) => {
+      const name = /^\/x\/([\w-]+)/.exec(req.url ?? "")?.[1] ?? req.url;
+      this.mark(name);
+      this.requests.push({ name, headers: req.headers });
+      res.writeHead(200, {
+        "content-type": /\.svg$/.test(req.url) ? "image/svg+xml" : "image/png",
+        "cache-control": "no-store",
+        "access-control-allow-origin": "*",
+      });
+      res.end(/\.svg$/.test(req.url) ? SVG : PNG);
+    });
+    server.on("connection", () => this.connections++);
+    this.servers.push(server);
+    return listen(server);
+  }
+
+  /** A host nothing is asked of: a connection to it is all there is. */
+  async tcp(name) {
+    const server = createTcpServer((socket) => {
+      this.mark(name);
+      socket.on("error", () => {});
+      socket.destroy();
+    });
+    this.servers.push(server);
+    return listen(server);
+  }
+
+  async udp(name) {
+    const socket = createSocket("udp4");
+    socket.on("message", () => this.mark(name));
+    await new Promise((done) => socket.bind(0, "0.0.0.0", done));
+    this.servers.push(socket);
+    return socket.address().port;
+  }
+
+  close() {
+    for (const server of this.servers) server.close();
+  }
+}
+
+const failures = [];
+const cases = [];
+function check(name, passed, detail) {
+  cases.push({ name, status: passed ? "pass" : "fail", detail });
+  if (!passed) failures.push(name);
+  console.log(
+    `${passed ? "PASS" : "FAIL"} ${name}${passed || detail === undefined ? "" : ` ${JSON.stringify(detail)}`}`,
+  );
+}
+
+const same = (actual, expected) => {
+  const [a, b] = [[...actual].sort(), [...expected].sort()];
+  return a.length === b.length && a.every((value, i) => value === b[i]);
+};
+
+const BODY = ["body", "pair-before", "pair-after", "linked", "mermaid"];
+const PAGE = (name) =>
+  ["img", "fetch", "frame", "preconnect", "webrtc"].map(
+    (way) => `${name}-${way}`,
+  );
+const EVERYTHING = [
+  ...BODY,
+  "comment-a",
+  "comment-b",
+  "notes",
+  ...PAGE("page1"),
+  ...PAGE("page2"),
+  "leaver",
+];
+
+/** One deployment, its hosts, its browser, and the two cards on it. */
+class Site {
+  constructor(label, stack, host, canary, ports) {
+    this.label = label;
+    this.stack = stack;
+    this.origin = `http://${label}.localhost:${stack.ports[label]}`;
+    this.host = host;
+    this.canary = canary;
+    this.ports = ports;
+  }
+
+  async call(method, path, body, form) {
+    const response = await fetch(
+      `http://127.0.0.1:${this.stack.ports[this.label]}/api${path}`,
+      {
+        method,
+        headers: {
+          ...(this.cookie ? { cookie: this.cookie } : {}),
+          ...(body === undefined ? {} : { "content-type": "application/json" }),
+        },
+        body: form ?? (body === undefined ? undefined : JSON.stringify(body)),
+      },
+    );
+    this.cookie ??= response.headers.get("set-cookie")?.split(";", 1)[0];
+    if (!response.ok) {
+      throw new Error(
+        `${method} ${path}: ${response.status} ${await response.text()}`,
+      );
+    }
+    const text = await response.text();
+    return text ? JSON.parse(text) : null;
+  }
+
+  async seed() {
+    await this.call("POST", "/auth/login");
+    await this.call("POST", "/projects", { slug: "alpha", name: "Alpha" });
+    await this.call("PUT", "/projects/alpha/references/format", {
+      prefix: "T",
+    });
+    await this.call("POST", "/projects/alpha/issues", { title: "Every way" });
+    const image = (name) => `http://${this.host}/x/${name}.svg`;
+    const page = (name) => `<!doctype html><meta charset=utf-8>
+<link rel=preconnect href="http://${name}.${this.host}/">
+<p>${name}</p><img src="${image(`${name}-img`)}">
+<iframe src="${image(`${name}-frame`)}" height=40></iframe>
+<script>
+fetch("${image(`${name}-fetch`)}", { mode: "no-cors" }).catch(() => {});
+const pc = new RTCPeerConnection({ iceServers: ${JSON.stringify(
+      ["127.0.0.1", lanAddress()]
+        .filter(Boolean)
+        .map((ip) => ({ urls: `stun:${ip}:${this.ports[`${name}-webrtc`]}` })),
+    )} });
+pc.createDataChannel("x");
+pc.createOffer().then((offer) => pc.setLocalDescription(offer));
+parent.postMessage({ ran: "${name}" }, "*");
+</script>`;
+    const files = {
+      "notes.md": ["text/markdown", `# Notes\n\n![notes](${image("notes")})\n`],
+      "mail.eml": [
+        "message/rfc822",
+        [
+          "From: a@example.com",
+          "To: b@example.com",
+          "Subject: mail",
+          "MIME-Version: 1.0",
+          "Content-Type: text/html; charset=utf-8",
+          "",
+          `<html><head><link rel="preconnect" href="http://mail.${this.host}/"></head>`,
+          "<body><p>mail body</p></body></html>",
+          "",
+        ].join("\r\n"),
+      ],
+      "page1.html": ["text/html", page("page1")],
+      "page2.html": ["text/html", page("page2")],
+      "leaver.html": [
+        "text/html",
+        `<!doctype html><p>leaver</p><script>parent.postMessage({ ran: "leaver" }, "*");
+setTimeout(() => { location.href = "${image("leaver")}"; }, 100);</script>`,
+      ],
+    };
+    const embed = async (issue, name) => {
+      const [type, text] = files[name];
+      const form = new FormData();
+      form.set("file", new File([text], name, { type }));
+      form.set("issue_number", String(issue));
+      const { url } = await this.call(
+        "POST",
+        "/projects/alpha/attachments",
+        undefined,
+        form,
+      );
+      return `![${name}](${url})`;
+    };
+    const embeds = [];
+    for (const name of Object.keys(files)) embeds.push(await embed(1, name));
+    await this.call("PATCH", "/projects/alpha/issues/1", {
+      body: [
+        `![body](${image("body")})`,
+        `![before](${image("pair-before")}) → ![after](${image("pair-after")})`,
+        `A [![linked](${image("linked")})](${this.origin}/projects) in a line.`,
+        `\`\`\`mermaid\nflowchart LR\n  A@{ img: "${image("mermaid")}", label: "Pictured", w: 80, h: 45 } --> B[Plain]\n\`\`\``,
+        ...embeds,
+      ].join("\n\n"),
+    });
+    for (const name of ["comment-a", "comment-b"]) {
+      await this.call("POST", "/projects/alpha/issues/1/comments", {
+        body: `${name}\n\n![${name}](${image(name)})`,
+      });
+    }
+    await this.call("POST", "/projects/alpha/issues", {
+      title: "Refers to it",
+      body: "It is all in T-1.",
+    });
+    await this.call("POST", "/projects/alpha/issues", { title: "One page" });
+    await this.call("PATCH", "/projects/alpha/issues/3", {
+      body: await embed(3, "page1.html"),
+    });
+  }
+
+  async start() {
+    const dir = join(this.stack.dir, this.label);
+    const map = (host, port) => `MAP ${host}:80 127.0.0.1:${port}`;
+    this.browser = await startBrowser({
+      dir,
+      chromium: this.stack.chromium,
+      registerChild: this.stack.registerChild,
+      args: [
+        // A mouse, which headless Chromium says it has not: previews open for
+        // nothing else.
+        "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4",
+        `--host-resolver-rules=${[
+          map(this.host, this.ports.browser),
+          ...["page1", "page2", "mail"].map((name) =>
+            map(`${name}.${this.host}`, this.ports[`${name}-preconnect`]),
+          ),
+        ].join(",")}`,
+      ],
+    });
+    this.stack.addCleanup(() => this.browser.close());
+  }
+
+  path(number) {
+    return `${this.origin}/projects/alpha/issues/${number}`;
+  }
+
+  async open(number = 1, { bypass = false } = {}) {
+    this.canary.reset();
+    const page = await this.browser.newPage({
+      viewport: { width: 1100, height: 900 },
+      cookie: this.cookie,
+      url: `${this.origin}/api/version`,
+      scripts: [
+        `window.ran = []; addEventListener("message", (e) => { if (e.data?.ran) ran.push(e.data.ran); });`,
+      ],
+    });
+    this.page = page;
+    if (bypass) await page.send("Page.setBypassCSP", { enabled: true });
+    await page.navigate(this.path(number));
+    return page;
+  }
+
+  /** The card drawn to its end, every page in it run. */
+  async whole(page) {
+    await until(
+      page,
+      "the card",
+      () =>
+        document.querySelectorAll("iframe").length >= 4 &&
+        document.querySelectorAll("[id^='comment-']").length >= 2 &&
+        [...document.querySelectorAll("svg")].some((svg) =>
+          svg.textContent.includes("Pictured"),
+        ),
+    );
+    // A frame loads once it is scrolled near.
+    for (let i = 0; i < 6; i++) {
+      await evaluate(
+        page,
+        (i) => document.querySelectorAll("iframe")[i]?.scrollIntoView(),
+        i,
+      );
+      await sleep(150);
+    }
+    await evaluate(page, () =>
+      document.querySelector("[id^='comment-']:last-of-type")?.scrollIntoView(),
+    );
+    await until(page, "every page in it", () =>
+      ["page1", "page2", "leaver"].every((name) => window.ran.includes(name)),
+    );
+    await sleep(SETTLE_MS);
+  }
+
+  names() {
+    return [...this.canary.arrived.keys()].filter((name) => name !== "mail");
+  }
+
+  check(name, passed, detail) {
+    check(`${this.label}: ${name}`, passed, detail);
+  }
+
+  /** Exactly `expected` arrived, whatever else was there to arrive. */
+  arrivals(name, expected) {
+    const names = this.names();
+    this.check(name, same(names, expected), {
+      missing: expected.filter((one) => !names.includes(one)),
+      unexpected: names.filter((one) => !expected.includes(one)),
+    });
+  }
+
+  async picture(page, name) {
+    const { data } = await page.send("Page.captureScreenshot", {
+      format: "png",
+      captureBeyondViewport: false,
+    });
+    writeFileSync(
+      join(this.stack.shots, `${this.label}-${name}.png`),
+      Buffer.from(data, "base64"),
+    );
+  }
+
+  async closed() {
+    const page = await this.open();
+    await this.whole(page);
+    this.check(
+      "closed, nothing arrives",
+      this.canary.arrived.size === 0 && this.canary.connections === 0,
+      {
+        arrived: [...this.canary.arrived.keys()],
+        connections: this.canary.connections,
+      },
+    );
+    this.check(
+      "closed, every image has a stand-in",
+      (await evaluate(
+        page,
+        () =>
+          document.querySelectorAll(
+            "[data-annotation-ui] :is([data-slot='empty-state'], [data-slot='link-chip'])",
+          ).length,
+        // The pair is one, and the file and the diagram have theirs.
+      )) >=
+        BODY.length + 2,
+    );
+    await evaluate(page, () => window.scrollTo(0, 0));
+    await sleep(200);
+    await this.picture(page, "closed");
+    await page.close();
+  }
+
+  async preview(expected) {
+    const page = await this.open(2);
+    // With its title: the link is drawn anew as that arrives, and one drawn
+    // under a pointer that rests does not know it is hovered.
+    await until(page, "the reference", () =>
+      document
+        .querySelector(".markdown-body a")
+        ?.textContent.includes("Every way"),
+    );
+    await sleep(500);
+    const at = await evaluate(page, () => {
+      const box = document
+        .querySelector(".markdown-body a")
+        .getBoundingClientRect();
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    });
+    await page.send("Input.dispatchMouseEvent", {
+      type: "mouseMoved",
+      x: 5,
+      y: 5,
+    });
+    for (const x of [at.x - 4, at.x]) {
+      await page.send("Input.dispatchMouseEvent", {
+        type: "mouseMoved",
+        x,
+        y: at.y,
+      });
+      await sleep(50);
+    }
+    await until(page, "the preview", () =>
+      document.querySelector(
+        "[data-slot='hover-card-content'] :is([data-annotation-ui], img)",
+      ),
+    );
+    await sleep(SETTLE_MS);
+    const names = this.names();
+    this.check(
+      expected ? "open, a preview asks as well" : "closed, nor for a preview",
+      expected ? names.includes("body") : this.canary.connections === 0,
+      names,
+    );
+    await page.close();
+  }
+
+  async everythingOpen() {
+    await this.settings(true);
+    const page = await this.open(1, { bypass: true });
+    await this.whole(page);
+    this.arrivals("open, every way in arrives", EVERYTHING);
+    await page.close();
+    await this.preview(true);
+    await this.settings(false);
+  }
+
+  settings(on) {
+    return this.call("PATCH", "/me/prefs", {
+      load_external_images: on,
+      html_network_access: on,
+    });
+  }
+
+  /** Presses the Load beside the image of that name. */
+  async load(page, name) {
+    await evaluate(
+      page,
+      (name) => {
+        const stand = [
+          ...document.querySelectorAll("[data-annotation-ui]"),
+        ].find((el) => el.textContent.startsWith(name));
+        stand.scrollIntoView({ block: "center" });
+        stand.querySelector("button").click();
+      },
+      name,
+    );
+    await sleep(SETTLE_MS);
+  }
+
+  async letIn() {
+    const page = await this.open();
+    await this.whole(page);
+    await this.load(page, "comment-a");
+    this.arrivals("Load on a comment brings that comment's", ["comment-a"]);
+    await this.load(page, "body");
+    this.arrivals("Load on the body brings the body's", ["comment-a", ...BODY]);
+    this.check(
+      "each is asked for once, and without a Referer",
+      [...this.canary.arrived.values()].every((times) => times === 1) &&
+        this.canary.requests.every(({ headers }) => !("referer" in headers)),
+      {
+        arrived: Object.fromEntries(this.canary.arrived),
+        referers: this.canary.requests.map(({ headers }) => headers.referer),
+      },
+    );
+    await page.close();
+  }
+
+  toggle(page, file) {
+    return evaluate(
+      page,
+      (file) => {
+        const frame = document.querySelector(`iframe[title="${file}"]`);
+        const card = frame.closest(
+          "[data-slot='content-frame'], [data-slot='frame']",
+        );
+        [...card.querySelectorAll("button")]
+          .find((button) => button.textContent === "Network")
+          .click();
+      },
+      file,
+    );
+  }
+
+  async network() {
+    const page = await this.open();
+    await this.whole(page);
+    await this.toggle(page, "page1.html");
+    await sleep(500);
+    await evaluate(page, () =>
+      document.querySelector('iframe[title="page1.html"]').scrollIntoView(),
+    );
+    await sleep(SETTLE_MS);
+    this.arrivals("Network lets out that page alone", PAGE("page1"));
+    await this.picture(page, "network");
+    await page.close();
+  }
+
+  // On a card of its own: a page that navigates itself adds to the history
+  // whatever becomes of it, and the first card has one.
+  async back() {
+    const page = await this.open(2);
+    await until(page, "a card", () => document.querySelector(".markdown-body"));
+    await page.navigate(this.path(3));
+    const ran = (times) =>
+      until(
+        page,
+        `the page to run ${times} times`,
+        new Function(`return window.ran.length === ${times}`),
+      );
+    await ran(1);
+    const before = await evaluate(page, () => history.length);
+    await this.toggle(page, "page1.html");
+    await ran(2);
+    await this.toggle(page, "page1.html");
+    await ran(3);
+    const after = await evaluate(page, () => history.length);
+    await evaluate(page, () => history.back());
+    await sleep(1_000);
+    const at = await evaluate(page, () => location.pathname);
+    this.check(
+      "after Network on and off, one Back leaves the card",
+      after === before && at.endsWith("/issues/2"),
+      { before, after, at },
+    );
+    await page.close();
+  }
+
+  async proxied() {
+    const page = await this.open();
+    const proxy = `http://img.localhost:${this.stack.ports[this.label]}`;
+    const asked = new Map();
+    page.on("Network.requestWillBeSent", ({ requestId, request }) => {
+      if (request.url.startsWith(proxy)) asked.set(requestId, null);
+    });
+    page.on("Network.requestWillBeSentExtraInfo", ({ requestId, headers }) => {
+      if (asked.has(requestId)) asked.set(requestId, headers);
+    });
+    await this.whole(page);
+    this.check("the proxy is not asked before the reader is", asked.size === 0);
+    for (const name of ["body", "notes"]) await this.load(page, name);
+    const wanted = [...BODY, "notes"];
+    const drawn = await evaluate(
+      page,
+      (proxy) =>
+        [
+          ...[...document.querySelectorAll(".markdown-body img")]
+            .filter((img) => img.naturalWidth > 0)
+            .map((img) => img.src),
+          ...[...document.querySelectorAll(".markdown-body svg image")].map(
+            (image) => image.href.baseVal,
+          ),
+        ]
+          .filter((url) => url.startsWith(proxy))
+          .map((url) => new URL(url).pathname.split("/").at(-1)),
+      proxy,
+    );
+    this.check(
+      "the images are drawn from the proxy",
+      same(
+        new Set(drawn),
+        wanted.map((name) => `${name}.svg`),
+      ),
+      drawn,
+    );
+    this.check(
+      "the browser never calls their host",
+      this.canary.connections === 0 && this.canary.arrived.size === 0,
+      [...this.canary.arrived.keys()],
+    );
+    const seen = this.upstream.requests;
+    this.check(
+      "the proxy does, telling it nothing",
+      same(new Set(seen.map(({ name }) => name)), [...BODY, "notes"]) &&
+        seen.every(({ headers }) =>
+          same(Object.keys(headers), [
+            "accept",
+            "connection",
+            "host",
+            "user-agent",
+          ]),
+        ),
+      seen,
+    );
+    const headers = [...asked.values()];
+    this.check(
+      "no request to the proxy carries a cookie",
+      headers.length > 0 &&
+        headers.every(
+          (sent) =>
+            sent !== null &&
+            !Object.keys(sent).some((name) => name.toLowerCase() === "cookie"),
+        ),
+      headers,
+    );
+    await page.close();
+  }
+}
+
+async function until(page, what, fn, budgetMs = 20_000) {
+  const deadline = Date.now() + budgetMs;
+  while (Date.now() < deadline) {
+    // As a boolean: an element does not come back by value.
+    const found = new Function(`return Boolean((${fn})())`);
+    if (await evaluate(page, found).catch(() => false)) return;
+    await sleep(100);
+  }
+  const text = await evaluate(page, () =>
+    document.body?.innerText.slice(0, 600),
+  ).catch(() => "(no page)");
+  throw new Error(`waited ${budgetMs}ms for ${what}\n${text}`);
+}
+
+/**
+ * Has the server find `host` at a public address, example.com's, on port 80
+ * and reach `port` of this machine there. Its checks run as they are; only
+ * what is past them is swapped, since a smoke has no public address to answer
+ * on.
+ */
+const dialLocally = (host, port) =>
+  `data:text/javascript,${encodeURIComponent(`
+import dns from "node:dns";
+import net from "node:net";
+import { syncBuiltinESMExports } from "node:module";
+const { lookup } = dns.promises;
+dns.promises.lookup = async (name, options) =>
+  name === ${JSON.stringify(host)}
+    ? [{ address: "93.184.216.34", family: 4 }]
+    : lookup(name, options);
+syncBuiltinESMExports();
+const { connect } = net.Socket.prototype;
+net.Socket.prototype.connect = function (...args) {
+  const options = Array.isArray(args[0]) ? args[0][0] : args[0];
+  if (options?.host === ${JSON.stringify(host)} && Number(options.port) === 80) {
+    Object.assign(options, { host: "127.0.0.1", port: ${port} });
+    delete options.lookup;
+  }
+  return connect.apply(this, args);
+};
+`)}`;
+
+const DEPLOYMENTS = ["plain", "proxy", "usercontent"];
+
+async function main() {
+  const flags = new Set(process.argv.slice(2));
+  if (flags.has("--help")) {
+    console.log(HELP);
+    return 0;
+  }
+  const only = DEPLOYMENTS.filter((label) => flags.has(`--only=${label}`));
+  const chosen = only.length > 0 ? only : DEPLOYMENTS;
+  const unknown = [...flags].filter(
+    (flag) =>
+      flag !== "--keep" &&
+      !DEPLOYMENTS.some((label) => flag === `--only=${label}`),
+  );
+  if (unknown.length > 0) {
+    console.error(`${NAME}: unknown option ${unknown.join(" ")}\n${HELP}`);
+    return 2;
+  }
+  let stack;
+  let exitCode = 0;
+  const canaries = [];
+  try {
+    const hosts = Object.fromEntries(
+      await Promise.all(
+        DEPLOYMENTS.map(async (label) => {
+          const canary = new Canary();
+          const upstream = new Canary();
+          canaries.push(canary, upstream);
+          const ports = {
+            browser: await canary.http(),
+            upstream: await upstream.http(),
+            "mail-preconnect": await canary.tcp("mail"),
+          };
+          for (const page of ["page1", "page2"]) {
+            ports[`${page}-preconnect`] = await canary.tcp(
+              `${page}-preconnect`,
+            );
+            ports[`${page}-webrtc`] = await canary.udp(`${page}-webrtc`);
+          }
+          return [
+            label,
+            { host: `pics-${label}.test`, canary, upstream, ports },
+          ];
+        }),
+      ),
+    );
+    const pick = (all) =>
+      Object.fromEntries(chosen.map((label) => [label, all[label]]));
+    const at = (label) => (port) => `http://${label}.localhost:${port}`;
+    stack = await createBuiltStack({
+      root: ROOT,
+      prefix: `${NAME}-`,
+      name: NAME,
+      keep: flags.has("--keep"),
+      deployments: pick({
+        plain: (port) => ({ http: [`public_origin = "${at("plain")(port)}"`] }),
+        proxy: (port) => ({
+          http: [`public_origin = "${at("proxy")(port)}"`],
+          more: [
+            "[external_content.image_proxy]",
+            `origin = "${at("img")(port)}"`,
+          ],
+          nodeArgs: [
+            "--import",
+            dialLocally(hosts.proxy.host, hosts.proxy.ports.upstream),
+          ],
+        }),
+        usercontent: (port) => ({
+          http: [
+            `public_origin = "${at("usercontent")(port)}"`,
+            `usercontent_origin = "${at("uc")(port)}"`,
+          ],
+        }),
+      }),
+    });
+    stack.shots = join(stack.dir, "shots");
+    mkdirSync(stack.shots);
+    const sites = Object.fromEntries(
+      chosen.map((label) => {
+        const { host, canary, upstream, ports } = hosts[label];
+        const site = new Site(label, stack, host, canary, ports);
+        site.upstream = upstream;
+        return [label, site];
+      }),
+    );
+    const runs = {
+      plain: async (site) => {
+        await site.closed();
+        await site.preview(false);
+        await site.everythingOpen();
+        await site.letIn();
+        await site.network();
+        await site.back();
+      },
+      proxy: async (site) => {
+        await site.closed();
+        await site.proxied();
+      },
+      usercontent: async (site) => {
+        await site.closed();
+        await site.network();
+      },
+    };
+    const outcomes = await Promise.allSettled(
+      Object.values(sites).map(async (site) => {
+        await site.seed();
+        await site.start();
+        await runs[site.label](site).catch(async (error) => {
+          if (site.page)
+            await site.picture(site.page, "failed").catch(() => {});
+          throw error;
+        });
+      }),
+    );
+    for (const [i, outcome] of outcomes.entries()) {
+      if (outcome.status === "rejected") {
+        exitCode = 2;
+        const error = outcome.reason?.stack ?? String(outcome.reason);
+        cases.push({
+          name: `${chosen[i]}: runner`,
+          status: "fail",
+          error,
+        });
+        console.error(`${NAME}: ${chosen[i]}: ${error}`);
+      }
+    }
+    if (exitCode === 0 && failures.length > 0) exitCode = 1;
+  } catch (error) {
+    exitCode = 2;
+    cases.push({
+      name: "runner",
+      status: "fail",
+      error: error.stack ?? String(error),
+    });
+    console.error(`${NAME}: ${error.stack ?? error}`);
+  } finally {
+    for (const canary of canaries) canary.close();
+    if (stack) {
+      const report = {
+        name: NAME,
+        status: exitCode === 0 ? "pass" : "fail",
+        exitCode,
+        versions: stack.versions,
+        cases,
+      };
+      if (existsSync(stack.dir)) {
+        writeFileSync(
+          resolve(stack.dir, `${NAME}-report.json`),
+          `${JSON.stringify(report, null, 2)}\n`,
+        );
+      }
+      if (exitCode !== 0 || flags.has("--keep")) {
+        stack.keep = {
+          remove: ["dist", ...DEPLOYMENTS],
+          message: `kept the report and pictures: ${stack.dir}`,
+        };
+      }
+      await stack.cleanup().catch((error) => {
+        exitCode = 2;
+        console.error(`${NAME}: cleanup: ${error.stack ?? error}`);
+      });
+    }
+  }
+  console.log(
+    `${NAME}: ${cases.filter(({ status }) => status === "pass").length} of ${cases.length} passed`,
+  );
+  return exitCode;
+}
+
+process.exitCode = await main();

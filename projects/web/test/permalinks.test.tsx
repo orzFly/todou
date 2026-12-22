@@ -231,7 +231,10 @@ describe("rich comment permalinks in markdown", () => {
     );
     const url = `${window.location.origin}/projects/todou/issues/38#comment-136`;
     const view = renderWithProviders(
-      <MarkdownView slug="todou">{`see ${url} here`}</MarkdownView>,
+      <MarkdownView
+        source={null}
+        slug="todou"
+      >{`see ${url} here`}</MarkdownView>,
       client,
     );
     const link = await waitFor(() => {
@@ -277,7 +280,7 @@ describe("rich comment permalinks in markdown", () => {
       );
       const url = `${window.location.origin}/projects/todou/issues/38#comment-136`;
       const view = renderWithProviders(
-        <MarkdownView slug="todou" issueNumber={38}>
+        <MarkdownView source={null} slug="todou" issueNumber={38}>
           {`see ${url} here`}
         </MarkdownView>,
         client,
@@ -321,7 +324,10 @@ describe("rich comment permalinks in markdown", () => {
     );
     const url = `${window.location.origin}/projects/todou/issues/38#comment-136`;
     const view = renderWithProviders(
-      <MarkdownView slug="todou">{`[read this](${url})`}</MarkdownView>,
+      <MarkdownView
+        source={null}
+        slug="todou"
+      >{`[read this](${url})`}</MarkdownView>,
       client,
     );
     const link = await waitFor(() => {
@@ -336,7 +342,7 @@ describe("rich comment permalinks in markdown", () => {
 
   it("leaves a link to somewhere else untouched", async () => {
     const view = renderWithProviders(
-      <MarkdownView slug="todou">
+      <MarkdownView source={null} slug="todou">
         {"[read this](https://example.com/projects/todou/issues/38)"}
       </MarkdownView>,
     );

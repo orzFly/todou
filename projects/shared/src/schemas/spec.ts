@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.ts";
 import { Cursor, Id, INT4_MAX, Timestamp } from "./common.ts";
+import { ExternalImages } from "./external-image.ts";
 import { UserRef } from "./user.ts";
 
 // Spec documents (T-23): a set of markdown files attached to an issue, where
@@ -184,6 +185,7 @@ export const SpecFile = lazySchema(() =>
   z.object({
     path: z.string(),
     body: z.string(),
+    external_images: ExternalImages.optional(),
     size: z.number().int().nonnegative(),
   }),
 );
@@ -535,6 +537,7 @@ export const SpecCommentItem = lazySchema(() =>
     created_at: Timestamp,
     /** Markdown body of the comment. */
     body: z.string(),
+    external_images: ExternalImages.optional(),
     /**
      * Ask `isHidden`, never `!== null`: a server predating this key sends none,
      * and every annotation of its would then read as hidden.

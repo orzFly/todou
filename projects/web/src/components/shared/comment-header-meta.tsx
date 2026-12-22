@@ -101,9 +101,11 @@ export const COMMENT_HEADER_ANCHOR =
  *
  * Below `md` the inset narrows and a fence reaches back out to the card's
  * edges: at 390px the column left a code block 265px, and the frame around
- * it is what says where it ends, not the card's padding.
+ * it is what says where it ends, not the card's padding. What a diagram has
+ * under its frame stays in line with the words.
  */
-export const COMMENT_BODY = "max-md:px-2 max-md:[&_.markdown-fence]:-mx-2";
+export const COMMENT_BODY =
+  "max-md:px-2 max-md:[&_.markdown-fence]:-mx-2 max-md:[&_.markdown-fence>[data-annotation-ui]]:mx-2";
 
 export function CommentHeaderIdentity({ children }: { children: ReactNode }) {
   return <span className={COMMENT_HEADER_IDENTITY}>{children}</span>;

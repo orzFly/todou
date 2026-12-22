@@ -21,7 +21,9 @@ vi.mock("@pierre/diffs/react", () => ({
  */
 async function html(source: string): Promise<string> {
   const { container } = renderWithProviders(
-    <MarkdownView document>{source}</MarkdownView>,
+    <MarkdownView source={null} document>
+      {source}
+    </MarkdownView>,
   );
   const body = await waitFor(() => {
     const el = container.querySelector(".markdown-body");
@@ -37,6 +39,7 @@ const CHANGED = ".spec-changed, .spec-ins-block";
 async function renderSpec(before: string, after: string) {
   const view = renderWithProviders(
     <AnnotatedMarkdown
+      source={null}
       slug="p"
       issueNumber={1}
       body={after}

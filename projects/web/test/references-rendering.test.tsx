@@ -235,7 +235,9 @@ describe("MarkdownView reading and preview", () => {
       refItem(34, "Never linked"),
     ]);
     const view = renderWithProviders(
-      <MarkdownView slug="todou">{"see #12 and T-34"}</MarkdownView>,
+      <MarkdownView source={null} slug="todou">
+        {"see #12 and T-34"}
+      </MarkdownView>,
       client,
     );
     // `#` belongs to the GitHub mirror, so it still expands at render time:
@@ -259,7 +261,7 @@ describe("MarkdownView reading and preview", () => {
       refItem(7, "New target"),
     ]);
     const view = renderWithProviders(
-      <MarkdownView slug="todou" preview>
+      <MarkdownView source={null} slug="todou" preview>
         {"T-7 closes #12"}
       </MarkdownView>,
       client,
@@ -377,7 +379,7 @@ function crossClient(opts: {
  */
 const crossView = (body: string, client: QueryClient) =>
   renderWithProviders(
-    <MarkdownView slug="todou" preview>
+    <MarkdownView source={null} slug="todou" preview>
       {body}
     </MarkdownView>,
     client,
@@ -548,6 +550,8 @@ describe("IssueLink ref placement (T-153, T-157)", () => {
       project_icon_fallback: "colorful_text",
       user_avatar_fallback: "monochrome_text",
       board_column_tint: "header",
+      load_external_images: false,
+      html_network_access: false,
     } satisfies MePrefs);
     return client;
   };

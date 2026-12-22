@@ -22,6 +22,22 @@ export const VersionInfo = lazySchema(() =>
      * then stay sandboxed on an opaque origin.
      */
     usercontent_origin: z.string().optional(),
+    /**
+     * Which content of other hosts a card may load without the reader's
+     * say-so, and how the rest is fetched once they give it (T-1021). A
+     * server from before it leaves this out.
+     */
+    external_content: z
+      .object({
+        /** Images the reader let in come through the deployment's proxy. */
+        image_proxy: z.boolean(),
+        /**
+         * Bare origins the operator vouches for; the host may start with
+         * `*.`, which covers every name below it but not the name itself.
+         */
+        trusted_origins: z.array(z.string()),
+      })
+      .optional(),
   }),
 );
 export type VersionInfo = z.infer<typeof VersionInfo>;

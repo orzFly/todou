@@ -181,6 +181,7 @@ export function AppearanceSettingsPage() {
       <BoardSection />
       <BodyReferencesSection />
       <FallbackAvatarsSection />
+      <ExternalContentSection />
       <TextEditorSection />
     </div>
   );
@@ -589,6 +590,38 @@ function FallbackAvatarsSection() {
           onChange={(value) => patch.mutate({ user_avatar_fallback: value })}
         />
       </PreviewRow>
+    </SettingsGroup>
+  );
+}
+
+/** What a card loads from other hosts without asking first (T-1021). */
+function ExternalContentSection() {
+  const prefs = useQuery(prefsQuery);
+  const patch = usePatchPrefs();
+  return (
+    <SettingsGroup id="external-content" title="External content">
+      <div className={PREVIEW_GRID}>
+        <div className="space-y-4">
+          <ToggleRow
+            id="load-external-images"
+            label="Load external images"
+            checked={prefs.data?.load_external_images ?? false}
+            disabled={prefs.isPending}
+            onChange={(checked) =>
+              patch.mutate({ load_external_images: checked })
+            }
+          />
+          <ToggleRow
+            id="html-network-access"
+            label="Network access for HTML pages"
+            checked={prefs.data?.html_network_access ?? false}
+            disabled={prefs.isPending}
+            onChange={(checked) =>
+              patch.mutate({ html_network_access: checked })
+            }
+          />
+        </div>
+      </div>
     </SettingsGroup>
   );
 }

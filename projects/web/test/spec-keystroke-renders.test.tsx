@@ -226,7 +226,9 @@ describe("MarkdownView (T-599)", () => {
       bump = () => setN((x) => x + 1);
       return (
         <div data-n={n}>
-          <MarkdownView slug="p">{"stable body"}</MarkdownView>
+          <MarkdownView source={null} slug="p">
+            {"stable body"}
+          </MarkdownView>
         </div>
       );
     }

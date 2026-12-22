@@ -125,6 +125,7 @@ import { StatNumbers } from "@/components/timeline/spec-version-card.tsx";
 import { LG_UP, MD_UP, SM_UP, XL_UP } from "@/lib/breakpoints.ts";
 import { useReportSettled } from "@/lib/card-transition.ts";
 import { useLayoutContext, useWidthQuery } from "@/lib/content-width.tsx";
+import type { ImageText } from "@/lib/external-content.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
 import { fileDiffOf } from "@/lib/file-diff.ts";
 import { useShellHeader } from "@/lib/shell-header.ts";
@@ -629,13 +630,27 @@ function SpecViewBody({
   // wash and the ↑↓ nav, and the word-level diff inside those blocks (T-142).
   // A renamed file takes it from the path it moved from, or every block of it
   // would wash up as new (T-203).
-  const baselineBody = useMemo(() => {
+  const baselineFile = useMemo(() => {
     if (!renderedCompare || selected === undefined || !baselineFiles) {
       return undefined;
     }
     const source = renamedFrom.get(selected.path) ?? selected.path;
-    return baselineFiles.files.find((f) => f.path === source)?.body;
+    return baselineFiles.files.find((f) => f.path === source);
   }, [renderedCompare, selected, baselineFiles, renamedFrom]);
+  const baselineBody = baselineFile?.body;
+  const images = useMemo<ImageText | null>(() => {
+    if (selected === undefined) return null;
+    const file = (version: number, path: string) =>
+      ({ kind: "spec", issue: issueNumber, version, path }) as const;
+    const own = file(version, selected.path);
+    return baselineFile === undefined || baseline === null
+      ? { slug, at: [own], signed: [selected.external_images] }
+      : {
+          slug,
+          at: [own, file(baseline, baselineFile.path)],
+          signed: [selected.external_images, baselineFile.external_images],
+        };
+  }, [slug, issueNumber, version, selected, baseline, baselineFile]);
   const changedRanges = useMemo(() => {
     if (baselineBody === undefined || selected === undefined) return [];
     return changedLineRanges(baselineBody, selected.body);
@@ -1501,6 +1516,7 @@ function SpecViewBody({
                     )
                   ) : (
                     <AnnotatedMarkdown
+                      source={images}
                       slug={slug}
                       issueNumber={issueNumber}
                       body={selected.body}

@@ -1,3 +1,6 @@
+import { finished, type Readable } from "node:stream";
+import type { HttpBindings } from "@hono/node-server";
+
 /** Gives the place back. Calling it again does nothing. */
 export type Release = () => void;
 
@@ -57,4 +60,49 @@ export class SlotQueue {
       else next();
     };
   }
+}
+
+/**
+ * How long a download may go without one byte leaving before its connection
+ * is cut, so that a few readers that stopped cannot keep everybody else out.
+ * It cannot be a few seconds: the kernel takes about a megabyte at once and
+ * then nothing until that has gone, which for a reader at 50 KB/s was
+ * measured as 19 s of silence.
+ */
+export const STALL_MS = 60_000;
+
+/**
+ * Holds a place for `body` until its last byte has left this process, the
+ * reader hangs up, or the reader stops reading. `body` ending is not enough:
+ * by then the last chunk is still queued on the socket, and a reader that
+ * stops there would hold those megabytes without a place.
+ */
+export function holdPlace(
+  body: Readable,
+  release: Release,
+  gone: AbortSignal,
+  outgoing: HttpBindings["outgoing"] | undefined,
+  stallMs: number,
+): void {
+  gone.addEventListener(
+    "abort",
+    () => {
+      body.destroy();
+      release();
+    },
+    { once: true },
+  );
+  // No listener for the timeout: node then destroys the socket itself.
+  outgoing?.setTimeout(stallMs);
+  finished(body, (error) => {
+    if (!error && outgoing !== undefined && !outgoing.writableFinished) {
+      outgoing.once("finish", release);
+      return;
+    }
+    // Dropped unread while the connection lives on, which is what a batch
+    // does with an answer that is not JSON; the connection is not ours to
+    // time any longer.
+    outgoing?.setTimeout(0);
+    release();
+  });
 }

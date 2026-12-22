@@ -115,7 +115,7 @@ describe("the shared attachment icon table", () => {
         `[${filename}](/api/projects/demo/attachments/${i + 1}/download/${filename})`,
     ).join(" ");
     const view = renderWithProviders(
-      <MarkdownView slug="demo" issueNumber={7}>
+      <MarkdownView source={null} slug="demo" issueNumber={7}>
         {markdown}
       </MarkdownView>,
       seeded(),

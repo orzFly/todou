@@ -352,6 +352,7 @@ describe("spec annotation headers carry the id and time (T-435)", () => {
     // the page above is built from.
     const view = renderWithProviders(
       <AnnotatedMarkdown
+        source={null}
         slug={SLUG}
         issueNumber={NUMBER}
         body={"Alpha beta gamma.\n"}

@@ -30,6 +30,7 @@ import {
   CommentHeaderLine,
   CommentHeaderMeta,
 } from "@/components/shared/comment-header-meta.tsx";
+import { ImageTextContext } from "@/components/shared/external-image.tsx";
 import {
   MarkdownEditor,
   type MarkdownEditorHandle,
@@ -47,6 +48,7 @@ import { useQuoteTarget } from "@/components/timeline/quote-reply.tsx";
 import { SpecCommentAnchorCard } from "@/components/timeline/spec-comment-card.tsx";
 import { useDiscardGuard } from "@/components/timeline/use-discard-guard.tsx";
 import { useRefCompletion } from "@/lib/editor/ref-completion.ts";
+import { useCommentImages } from "@/lib/external-content.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
 import { commentAnchor } from "@/lib/timeline-anchors.ts";
 
@@ -225,6 +227,8 @@ function PlainCommentItem({
   const menuTrigger = useRef<HTMLButtonElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const quoteRef = useQuoteTarget(comment.body, bodyRef);
+  // One still being sent has an id of this page's own making.
+  const images = useCommentImages(slug, issueNumber, pending ? null : comment);
   const editor = useRef<MarkdownEditorHandle>(null);
   const [uploading, setUploading] = useState(false);
   const staging = useStagedFiles();
@@ -500,6 +504,7 @@ function PlainCommentItem({
           ) : (
             <div ref={quoteRef}>
               <MarkdownView
+                source={images}
                 slug={slug}
                 issueNumber={issueNumber}
                 host={QUOTE_HOST}
@@ -511,12 +516,14 @@ function PlainCommentItem({
           {/* The component slot renders after the body and is immutable, so
             it stays put while the body above is edited. */}
           {!pending && !editing && comment.component?.type === "questions" && (
-            <QuestionsCard
-              slug={slug}
-              issueNumber={issueNumber}
-              commentId={comment.id}
-              component={comment.component}
-            />
+            <ImageTextContext.Provider value={images}>
+              <QuestionsCard
+                slug={slug}
+                issueNumber={issueNumber}
+                commentId={comment.id}
+                component={comment.component}
+              />
+            </ImageTextContext.Provider>
           )}
         </CardContent>
         <ConfirmDialog

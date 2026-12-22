@@ -20,14 +20,14 @@ describe("the gutter a document starts from", () => {
   // The property is inherited: written on a whole document, it makes the
   // browser work out the style of everything in it a second time (T-1033).
   it("is not written on a document that stands alone", async () => {
-    const ui = <MarkdownView>{"alone"}</MarkdownView>;
+    const ui = <MarkdownView source={null}>{"alone"}</MarkdownView>;
     expect(await gutterOf(ui, "alone")).toBe("");
   });
 
   it("is zero on one inside another, whose gutter it would inherit", async () => {
     const ui = (
       <div className="markdown-body" style={{ [GUTTER]: "5px" } as object}>
-        <MarkdownView>{"embedded"}</MarkdownView>
+        <MarkdownView source={null}>{"embedded"}</MarkdownView>
       </div>
     );
     expect(await gutterOf(ui, "embedded")).toBe("0px");

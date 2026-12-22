@@ -1,5 +1,5 @@
 import type { Config } from "../config.ts";
-import { type RequestLike, requestHost } from "../http/proxy.ts";
+import { type RequestLike, requestHostname } from "../http/proxy.ts";
 
 /**
  * Whether a request is for the user content site (T-873), and which card's
@@ -17,15 +17,8 @@ export function usercontentHostOf(
   const origin = config.http.usercontent_origin;
   if (origin === undefined) return null;
   const site = new URL(origin).hostname;
-  let host: string;
-  try {
-    host = new URL(`http://${requestHost(c, config)}`).hostname;
-  } catch {
-    return null;
-  }
-  // `uc.example.` is the same name as `uc.example`, and has to be the site
-  // just as surely.
-  host = host.replace(/\.$/, "");
+  const host = requestHostname(c, config);
+  if (host === null) return null;
   if (host === site) return "invalid";
   if (!host.endsWith(`.${site}`)) return null;
   const label = host.slice(0, -(site.length + 1));
