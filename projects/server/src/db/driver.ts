@@ -1,4 +1,6 @@
+import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
@@ -93,6 +95,9 @@ export async function openDb(
     // Worker host: PGlite lives in a worker thread and the proxy
     // satisfies drizzle's query surface, so per-project databases
     // execute on separate cores.
+    if (opts?.workerHost && !isMemory && !isInitialized(target)) {
+      await initInOwnWorker(target);
+    }
     const client = opts?.workerHost
       ? (new WorkerPgliteClient(
           isMemory ? undefined : target,
@@ -126,6 +131,29 @@ export async function openDb(
     migrate: (tier) => migrateNodePgQueued(pool, tier, opts?.logger),
     close: () => pool.end(),
   };
+}
+
+/** The file PGlite itself goes by when it decides whether to run initdb. */
+function isInitialized(dataDir: string): boolean {
+  return existsSync(join(dataDir, "PG_VERSION"));
+}
+
+/**
+ * PGlite runs initdb in a second, complete PGlite and then drops it. In a
+ * worker that stays, that garbage is never collected, because hosting an open
+ * database allocates too little to set off a collection: each database made
+ * since the server started held about 620 MB for as long as it was open,
+ * where an existing one holds about 280 MB (T-1031). A worker that ends gives
+ * all of it back. The main thread does collect it, so inline databases do
+ * without this.
+ */
+async function initInOwnWorker(dataDir: string): Promise<void> {
+  const client = new WorkerPgliteClient(dataDir);
+  try {
+    await client.query("SELECT 1");
+  } finally {
+    await client.close();
+  }
 }
 
 /** Runs `use` with a handle that stays open until it settles. */

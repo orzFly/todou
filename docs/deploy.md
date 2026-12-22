@@ -290,8 +290,12 @@ host; rerun it on yours):
   reads, and heavy ~100 ms queries keep a flat p50 where inline latency
   grows linearly with the number of busy projects.
 - Each worker adds a thread and V8 isolate on top of the WASM heap the
-  PGlite instance needs in either mode — budget roughly one thread per
-  open handle. `max_open` bounds the idle cache, not the peak: a database
+  PGlite instance needs in either mode — budget roughly one thread and
+  300 MB of memory per open handle (200 MB without workers), so about
+  10 GB at the default `max_open` of 32. Creating a project takes about
+  300 MB more for the few seconds it lasts, for at most eight at a time.
+  Lower `max_open` on a machine that cannot spare that.
+  `max_open` bounds the idle cache, not the peak: a database
   is never closed while a statement, a transaction or a cross-project
   request is using it, so a burst of concurrent requests holds a few extra
   handles open, and they are closed about a second after it. A database

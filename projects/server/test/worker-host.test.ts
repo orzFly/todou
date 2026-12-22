@@ -1,6 +1,10 @@
+import { join } from "node:path";
 import { performance } from "node:perf_hooks";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { openDb } from "../src/db/driver.ts";
+import { WorkerPgliteClient } from "../src/db/worker-client.ts";
 import { countStatements, makeTestApp, type TestApp } from "./helpers.ts";
+import { testTmpDir } from "./setup.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: test-side response poking
 const json = (res: Response): Promise<any> => res.json() as Promise<any>;
@@ -138,5 +142,23 @@ describe("worker-hosted pglite", () => {
     });
     expect(log.byUrl[projectUrl]).toBeGreaterThan(0);
     expect(projectUrl).not.toBe(t.ctx.config.database.system);
+  });
+});
+
+describe("a database made while the server runs", () => {
+  it("leaves nothing of initdb in the worker that keeps it open", async () => {
+    const query = vi.spyOn(WorkerPgliteClient.prototype, "query");
+    const dir = join(testTmpDir("todou-new-db-"), "db");
+    const handle = await openDb(`pglite://${dir}`, { workerHost: true });
+    try {
+      await handle.query("SELECT 1");
+      const host = query.mock.contexts.at(-1) as WorkerPgliteClient;
+      const { external_memory } = await host.thread.getHeapStatistics();
+      // 25 MB for an existing database, 140 to 190 MB with a dropped initdb.
+      expect(external_memory / 2 ** 20).toBeLessThan(64);
+    } finally {
+      query.mockRestore();
+      await handle.close();
+    }
   });
 });
