@@ -457,6 +457,67 @@ export function parseInternalHref(
 
 type Found = { link: MarkdownLink; next: number };
 
+const isSpace = (char: string | undefined): boolean =>
+  char === " " || char === "\t" || char === "\n";
+
+/** Where the searches the link scan makes end. Escaped characters are in none of it. */
+type Closers = {
+  /** At the index of a `[` or `(`: the bracket that balances it, 0 for none. */
+  partner: Int32Array;
+  /** Ascending positions of each character that can end part of a destination. */
+  spaces: number[];
+  /** `>` closes an `<…>` destination and a newline breaks it off. */
+  angles: number[];
+  doubleQuotes: number[];
+  singleQuotes: number[];
+  parens: number[];
+  /** The first character after each run of spaces. */
+  spaceEnds: number[];
+};
+
+/**
+ * Collected in one pass before the scan, because searching forward from every
+ * `[` rereads the rest of the text once per link that never closes, and once
+ * more for every link that ends on the same character. That is quadratic, and
+ * a 40 KB comment of `![` is enough to hold the whole server for seconds
+ * (T-1028).
+ */
+function closersIn(scan: string): Closers {
+  const closers: Closers = {
+    partner: new Int32Array(scan.length),
+    spaces: [],
+    angles: [],
+    doubleQuotes: [],
+    singleQuotes: [],
+    parens: [],
+    spaceEnds: [],
+  };
+  const openBrackets: number[] = [];
+  const openParens: number[] = [];
+  let inSpaces = false;
+  for (let at = 0; at < scan.length; at++) {
+    const char = scan[at] as string;
+    const space = isSpace(char);
+    if (space) closers.spaces.push(at);
+    else if (inSpaces) closers.spaceEnds.push(at);
+    inSpaces = space;
+    if (char === "\\") at++;
+    else if (char === "[") openBrackets.push(at);
+    else if (char === "(") openParens.push(at);
+    else if (char === "]") {
+      const open = openBrackets.pop();
+      if (open !== undefined) closers.partner[open] = at;
+    } else if (char === ")") {
+      const open = openParens.pop();
+      if (open !== undefined) closers.partner[open] = at;
+      closers.parens.push(at);
+    } else if (char === ">" || char === "\n") closers.angles.push(at);
+    else if (char === '"') closers.doubleQuotes.push(at);
+    else if (char === "'") closers.singleQuotes.push(at);
+  }
+  return closers;
+}
+
 /**
  * `scan` is the code-masked copy the shapes are found in; `source` is the
  * original the reported bytes come from. Slicing the mask instead would hand
@@ -468,6 +529,7 @@ function linksIn(
   options: FindLinksOptions,
 ): MarkdownLink[] {
   const found: MarkdownLink[] = [];
+  const closers = closersIn(scan);
   let at = 0;
   while (at < scan.length) {
     const char = scan[at] as string;
@@ -479,7 +541,7 @@ function linksIn(
       char === "<"
         ? autolinkAt(scan, source, at, options)
         : char === "[" || char === "!"
-          ? inlineLinkAt(scan, source, at, options)
+          ? inlineLinkAt(scan, source, at, closers, options)
           : char === "h" || char === "H"
             ? bareUrlAt(scan, source, at, options)
             : null;
@@ -497,29 +559,15 @@ function inlineLinkAt(
   scan: string,
   source: string,
   at: number,
+  closers: Closers,
   options: FindLinksOptions,
 ): Found | null {
-  let open = at;
-  if (scan[open] === "!") open++;
+  const open = scan[at] === "!" ? at + 1 : at;
   if (scan[open] !== "[") return null;
+  const close = closers.partner[open];
+  if (!close || scan[close + 1] !== "(") return null;
 
-  let depth = 0;
-  let close = open;
-  for (; close < scan.length; close++) {
-    const char = scan[close];
-    if (char === "\\") {
-      close++;
-      continue;
-    }
-    if (char === "[") depth++;
-    else if (char === "]") {
-      depth--;
-      if (depth === 0) break;
-    }
-  }
-  if (close >= scan.length || scan[close + 1] !== "(") return null;
-
-  const destination = destinationAt(scan, close + 2);
+  const destination = destinationAt(scan, close + 1, closers);
   if (destination === null) return null;
   const href = source.slice(destination.hrefStart, destination.hrefEnd);
   return {
@@ -536,61 +584,49 @@ function inlineLinkAt(
   };
 }
 
-const SPACE = /[ \t\n]/;
+function pastSpaces(scan: string, at: number, closers: Closers): number {
+  if (!isSpace(scan[at])) return at;
+  return firstAtOrAfter(closers.spaceEnds, at) ?? scan.length;
+}
 
+/** Reads `(href "title")`, `paren` being where its `(` stands. */
 function destinationAt(
   scan: string,
-  at: number,
+  paren: number,
+  closers: Closers,
 ): { hrefStart: number; hrefEnd: number; end: number } | null {
-  let cursor = at;
-  while (cursor < scan.length && SPACE.test(scan[cursor] as string)) cursor++;
-
-  let hrefStart: number;
+  let hrefStart = pastSpaces(scan, paren + 1, closers);
   let hrefEnd: number;
-  if (scan[cursor] === "<") {
-    hrefStart = cursor + 1;
-    let end = hrefStart;
-    while (end < scan.length && scan[end] !== ">" && scan[end] !== "\n") {
-      if (scan[end] === "\\") end++;
-      end++;
-    }
-    if (scan[end] !== ">") return null;
-    hrefEnd = end;
-    cursor = end + 1;
+  let cursor: number;
+  if (scan[hrefStart] === "<") {
+    hrefStart++;
+    const angle = firstAtOrAfter(closers.angles, hrefStart);
+    if (angle === undefined || scan[angle] !== ">") return null;
+    hrefEnd = angle;
+    cursor = angle + 1;
   } else {
-    hrefStart = cursor;
-    let depth = 0;
-    let end = cursor;
-    for (; end < scan.length; end++) {
-      const char = scan[end] as string;
-      if (char === "\\") {
-        end++;
-        continue;
-      }
-      if (char === "(") depth++;
-      else if (char === ")") {
-        if (depth === 0) break;
-        depth--;
-      } else if (SPACE.test(char)) break;
-    }
-    hrefEnd = end;
-    cursor = end;
+    const space = firstAtOrAfter(closers.spaces, hrefStart);
+    hrefEnd = Math.min(
+      space ?? scan.length,
+      closers.partner[paren] || scan.length,
+    );
+    cursor = hrefEnd;
   }
 
-  let after = cursor;
-  while (after < scan.length && SPACE.test(scan[after] as string)) after++;
+  let after = pastSpaces(scan, cursor, closers);
   if (after > cursor) {
-    const quote = scan[after];
-    if (quote === '"' || quote === "'" || quote === "(") {
-      const closer = quote === "(" ? ")" : quote;
-      let end = after + 1;
-      while (end < scan.length && scan[end] !== closer) {
-        if (scan[end] === "\\") end++;
-        end++;
-      }
-      if (scan[end] !== closer) return null;
-      after = end + 1;
-      while (after < scan.length && SPACE.test(scan[after] as string)) after++;
+    const titleEnds =
+      scan[after] === '"'
+        ? closers.doubleQuotes
+        : scan[after] === "'"
+          ? closers.singleQuotes
+          : scan[after] === "("
+            ? closers.parens
+            : null;
+    if (titleEnds !== null) {
+      const end = firstAtOrAfter(titleEnds, after + 1);
+      if (end === undefined) return null;
+      after = pastSpaces(scan, end + 1, closers);
     }
   }
   if (scan[after] !== ")") return null;
@@ -603,10 +639,12 @@ function autolinkAt(
   at: number,
   options: FindLinksOptions,
 ): Found | null {
-  const close = scan.indexOf(">", at + 1);
-  if (close === -1) return null;
-  const inner = scan.slice(at + 1, close);
-  if (!SCHEME.test(inner) || /[\s<]/.test(inner)) return null;
+  // Not `indexOf(">")`: that reads to the end of the text for every stray `<`.
+  let close = at + 1;
+  while (close < scan.length && !/[\s<>]/.test(scan[close] as string)) close++;
+  if (scan[close] !== ">" || !SCHEME.test(scan.slice(at + 1, close))) {
+    return null;
+  }
   const href = source.slice(at + 1, close);
   return {
     link: {
@@ -636,7 +674,11 @@ function bareUrlAt(
   if (at > 0 && !AUTOLINK_LEFT.test(scan[at - 1] as string)) return null;
 
   let end = at;
-  while (end < scan.length && !/[\s<]/.test(scan[end] as string)) end++;
+  let unopened = 0;
+  for (; end < scan.length && !/[\s<]/.test(scan[end] as string); end++) {
+    if (scan[end] === ")") unopened++;
+    else if (scan[end] === "(") unopened--;
+  }
   // Trailing punctuation belongs to the sentence, not to the URL; a closing
   // parenthesis only does when the URL has no opening one to match it.
   while (end > at) {
@@ -645,16 +687,9 @@ function bareUrlAt(
       end--;
       continue;
     }
-    if (char === ")") {
-      const segment = scan.slice(at, end);
-      const opens = segment.split("(").length - 1;
-      const closes = segment.split(")").length - 1;
-      if (closes > opens) {
-        end--;
-        continue;
-      }
-    }
-    break;
+    if (char !== ")" || unopened <= 0) break;
+    end--;
+    unopened--;
   }
   if (end <= at + 8) return null;
 

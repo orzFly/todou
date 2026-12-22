@@ -425,6 +425,65 @@ describe("findMarkdownLinks", () => {
   it("skips an escaped bracket", () => {
     expect(findMarkdownLinks("\\[a](/x)")).toEqual([]);
   });
+
+  const hrefs: Array<[string, string[]]> = [
+    ["![ [a](/x)", ["/x"]],
+    ["[a](/x [b](/y)", ["/y"]],
+    ["[a \\] b](/x)", ["/x"]],
+    ["[a](/x(1)) )", ["/x(1)"]],
+    ["[a](/x\\) )", ["/x\\)"]],
+    ["[a](</x y\\>> 'it\\'s')", ["/x y\\>"]],
+    ["[a](</x\n>)", []],
+    ["[a](  /x  (t)  )", ["/x"]],
+    ['[a](/x "t)', []],
+    ["(http://a.test/(b)))", ["http://a.test/(b)"]],
+    ["< <http://a.test>", ["http://a.test"]],
+  ];
+  for (const [text, expected] of hrefs) {
+    it(`finds ${JSON.stringify(expected)} in ${JSON.stringify(text)}`, () => {
+      expect(findMarkdownLinks(text).map((link) => link.href)).toEqual(
+        expected,
+      );
+    });
+  }
+
+  // Every row takes well over a second when a search starts over from each
+  // opener, and a few milliseconds when none does (T-1028).
+  const KB = 1024;
+  const fill = (unit: string, size: number) =>
+    unit.repeat(Math.ceil(size / unit.length));
+  const slow: Array<[string, string, string[]]> = [
+    ["images that never close", fill("![", 40 * KB), []],
+    ["links that never close", fill("[", 40 * KB), []],
+    ["brackets that close late", fill("![", 40 * KB) + fill("]", 40 * KB), []],
+    ["destinations that never close", fill("[a](", 40 * KB), []],
+    ["<…> destinations that never close", fill("[a](<", 128 * KB), []],
+    ["titles that never close", fill("[a](x (", 128 * KB), []],
+    [
+      "destinations that share the spaces after them",
+      `${fill("[a](<", 40 * KB)}>${fill(" ", 40 * KB)}`,
+      [],
+    ],
+    [
+      "destinations that share an unclosed title",
+      `${fill("[a](<", 128 * KB)}> "${fill("t", 128 * KB)}`,
+      [],
+    ],
+    [
+      "a URL with a run of closing parentheses",
+      `http://a.test/${fill(")", 40 * KB)}`,
+      ["http://a.test/"],
+    ],
+    ["stray <", fill("<", 1024 * KB), []],
+  ];
+  for (const [name, text, expected] of slow) {
+    it(`answers at once on ${name}`, () => {
+      const started = performance.now();
+      const links = findMarkdownLinks(text);
+      expect(performance.now() - started).toBeLessThan(1000);
+      expect(links.map((link) => link.href)).toEqual(expected);
+    });
+  }
 });
 
 describe("parseInternalHref", () => {
