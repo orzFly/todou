@@ -1,7 +1,11 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { AuthMode, Me } from "@todou/shared";
-import { deleteCookie, getCookie, setCookie } from "hono/cookie";
-import { sessionCookieAttrs } from "../auth/cookies.ts";
+import {
+  clearLoginCookie,
+  readLoginCookie,
+  SESSION_COOKIE,
+  startSession,
+} from "../auth/cookies.ts";
 import type { AppEnv } from "../auth/middleware.ts";
 import {
   markReauthRequired,
@@ -11,11 +15,7 @@ import {
   oidcLoginRedirect,
 } from "../auth/oidc.ts";
 import { findUserByIdentity } from "../auth/provision.ts";
-import {
-  createSession,
-  destroySession,
-  SESSION_COOKIE,
-} from "../auth/session.ts";
+import { destroySession } from "../auth/session.ts";
 import {
   type AppContext,
   BUILTIN_SUBJECT,
@@ -156,11 +156,7 @@ export function authRoutes(ctx: AppContext) {
     const user = await findUserByIdentity(db, SINGLE_PROVIDER, BUILTIN_SUBJECT);
     if (!user) throw new UnauthorizedError("built-in user missing");
 
-    const session = await createSession(db, user.id);
-    setCookie(c, SESSION_COOKIE, session.value, {
-      ...sessionCookieAttrs(c, ctx.config),
-      expires: session.expiresAt,
-    });
+    await startSession(c, ctx.config, db, user.id);
     return c.json(toMe(user, await ownerRefOf(db, user)), 200);
   });
 
@@ -193,11 +189,11 @@ export function authRoutes(ctx: AppContext) {
 
   app.openapi(logoutRoute, async (c) => {
     if (mode === "forward") return c.body(null, 204);
-    const cookie = getCookie(c, SESSION_COOKIE);
+    const cookie = readLoginCookie(c, ctx.config, SESSION_COOKIE);
     if (cookie) {
       const userId = await destroySession(ctx.router.system(), cookie);
       if (userId !== null) ctx.bus.publishCredentials(userId);
-      deleteCookie(c, SESSION_COOKIE, { path: "/" });
+      clearLoginCookie(c, ctx.config, SESSION_COOKIE);
     }
     // Even with no live session here: the IdP's may still be alive.
     if (mode === "oidc") markReauthRequired(c, ctx.config);

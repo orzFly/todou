@@ -16,7 +16,7 @@ const PUBLIC_ORIGIN = "https://todou.example";
 function sessionCookieOf(res: Response): string {
   const cookie = res.headers
     .getSetCookie()
-    .find((v) => v.startsWith("todou_session="));
+    .find((v) => v.startsWith("__Host-todou_session="));
   return (cookie ?? "").split(";")[0] as string;
 }
 
@@ -65,7 +65,7 @@ async function startLogin(redirect = "/projects", jar?: string) {
   expect(res.status).toBe(302);
   const location = new URL(res.headers.get("location") ?? "");
   const cookie = (res.headers.get("set-cookie") ?? "").split(";")[0] as string;
-  expect(cookie.startsWith("todou_oidc=")).toBe(true);
+  expect(cookie.startsWith("__Host-todou_oidc=")).toBe(true);
   return { location, cookie };
 }
 
@@ -132,7 +132,7 @@ describe("oidc login flow", () => {
     expect(res.headers.get("location")).toBe("/projects");
 
     const session = sessionCookieOf(res);
-    expect(session.startsWith("todou_session=")).toBe(true);
+    expect(session.startsWith("__Host-todou_session=")).toBe(true);
 
     const me = await t.app.request("/api/me", { headers: { cookie: session } });
     expect(me.status).toBe(200);
@@ -286,7 +286,7 @@ describe("oidc login flow", () => {
       `/api/auth/callback?code=stub-code&state=${encodeURIComponent(
         flow.location.searchParams.get("state") ?? "",
       )}`,
-      { headers: { cookie: `todou_oidc=${forged}` } },
+      { headers: { cookie: `__Host-todou_oidc=${forged}` } },
     );
     expect(done.headers.get("location")).toBe("/");
   });
@@ -353,7 +353,7 @@ describe("oidc login after logout", () => {
     expect(first.location.searchParams.has("prompt")).toBe(false);
     // Session expired rather than logged out: no marker, so the IdP may
     // still sign them straight back in.
-    const again = await startLogin("/projects", "todou_session=stale");
+    const again = await startLogin("/projects", "__Host-todou_session=stale");
     expect(again.location.searchParams.has("prompt")).toBe(false);
   });
 

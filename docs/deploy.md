@@ -561,11 +561,22 @@ http.trusted_proxies compiled to: Subnet: IPv6 ::/0 (also matches IPv4 0.0.0.0/0
 http.trusted_proxies: IPv6 entry "::/0" also trusts IPv4 0.0.0.0/0
 ```
 
-The session cookie is `HttpOnly; SameSite=Lax`; its `Secure` flag follows
-the request — set automatically when a trusted proxy says
-`X-Forwarded-Proto: https`, absent over plain HTTP, so one deployment can
-serve both a TLS domain and localhost. Pin it with `[auth] cookie_secure =
-true|false` if a proxy setup confuses the detection.
+The session cookie is `HttpOnly; SameSite=Lax`. It is also `Secure` when
+`http.public_origin` is `https`, whatever the proxy reports, or when a trusted
+proxy says `X-Forwarded-Proto: https`. A `Secure` cookie is named
+`__Host-todou_session`, a name browsers let no other host set. One without
+the flag is named `todou_session`, and is ignored wherever the cookie would be
+`Secure`.
+
+Browsers store a `Secure` cookie from a plain `http://` address only when that
+address is localhost, and some not even then. A deployment whose
+`public_origin` is `https` therefore cannot be signed in to at, say,
+`http://192.168.1.5:8637`. `[auth] cookie_secure = false` allows that, and
+costs the public address its protection: the session cookie then also travels
+over plain HTTP, and another host under the same domain can replace it.
+
+todou sends no `Strict-Transport-Security` header; have the reverse proxy
+that terminates TLS send it.
 
 For SSE (`/api/projects/:slug/events`), response buffering must be off.
 Traefik and Caddy stream by default; nginx needs `proxy_buffering off`.

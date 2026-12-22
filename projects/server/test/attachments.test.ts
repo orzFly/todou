@@ -2390,9 +2390,21 @@ describe("frame-only types on /view (T-652)", () => {
   it("treats a missing header as top-level over HTTPS only", async () => {
     const file = await upload(slug, HTML_NAME, HTML_TYPE, HTML_BODY);
     const url = viewOf(file.url);
-    const https = { headers: { "x-forwarded-proto": "https" } };
+    const https = { "x-forwarded-proto": "https" };
 
-    const tls = await view(url, null, https, fromPeer("127.0.0.1"));
+    // A session signed in to over https has a cookie name of its own.
+    const signedIn = await t.app.request(
+      "/api/auth/login",
+      { method: "POST", headers: https },
+      fromPeer("127.0.0.1"),
+    );
+    const secure = signedIn.headers.get("set-cookie")?.split(";")[0] ?? "";
+    const tls = await view(
+      url,
+      null,
+      { headers: { ...https, cookie: secure } },
+      fromPeer("127.0.0.1"),
+    );
     expect(tls.status).toBe(302);
     expectGuarded(tls);
 
@@ -2403,7 +2415,12 @@ describe("frame-only types on /view (T-652)", () => {
     expect(await plain.text()).toBe(HTML_BODY);
 
     // Only a trusted proxy may say the request came in over HTTPS.
-    const forged = await view(url, null, https, fromPeer("10.9.9.9"));
+    const forged = await view(
+      url,
+      null,
+      { headers: https },
+      fromPeer("10.9.9.9"),
+    );
     expect(forged.status).toBe(200);
     expect(await forged.text()).toBe(HTML_BODY);
   });

@@ -1,20 +1,94 @@
+import type { Context } from "hono";
+import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import type { Config } from "../config.ts";
+import type { Db } from "../db/driver.ts";
 import { type RequestLike, requestProto } from "../http/proxy.ts";
+import { createSession, destroySession } from "./session.ts";
 
+/** Who is signed in, and the oidc flow under way in this browser. */
+type LoginCookie = "todou_session" | "todou_oidc";
+
+export const SESSION_COOKIE = "todou_session" satisfies LoginCookie;
+
+// biome-ignore lint/suspicious/noExplicitAny: works for every route env
+type AnyContext = Context<any>;
+
+/**
+ * An https public_origin is enough on its own: a proxy that sends no
+ * X-Forwarded-Proto, or that trusted_proxies does not list, looks like plain
+ * http from here, and nothing else would show that the flag had gone.
+ */
 export function cookieSecure(c: RequestLike, config: Config): boolean {
-  return config.auth.cookie_secure ?? requestProto(c, config) === "https";
+  return (
+    config.auth.cookie_secure ??
+    (config.http.public_origin?.startsWith("https://") === true ||
+      requestProto(c, config) === "https")
+  );
 }
 
 /**
- * Shared attributes for the session cookie and the transient oidc cookie.
- * SameSite=Lax on purpose: it still rides top-level navigations, which the
- * oidc callback redirect is.
+ * A page on a sibling host can set a cookie for the whole domain, and the
+ * request does not say who set it. Browsers refuse that for a `__Host-` name,
+ * so that name is the only one read wherever it can be used. It needs Secure,
+ * which leaves plain http with the bare name.
  */
-export function sessionCookieAttrs(c: RequestLike, config: Config) {
-  return {
+function prefixOf(c: RequestLike, config: Config): "host" | undefined {
+  return cookieSecure(c, config) ? "host" : undefined;
+}
+
+export function readLoginCookie(
+  c: AnyContext,
+  config: Config,
+  name: LoginCookie,
+): string | undefined {
+  return getCookie(c, name, prefixOf(c, config));
+}
+
+export function writeLoginCookie(
+  c: AnyContext,
+  config: Config,
+  name: LoginCookie,
+  value: string,
+  lifetime: { expires: Date } | { maxAge: number },
+): void {
+  setCookie(c, name, value, {
+    prefix: prefixOf(c, config),
     httpOnly: true,
-    sameSite: "Lax" as const,
+    // Lax, not Strict: it still rides top-level navigations, which the oidc
+    // callback redirect is.
+    sameSite: "Lax",
     path: "/",
     secure: cookieSecure(c, config),
-  };
+    ...lifetime,
+  });
+}
+
+export function clearLoginCookie(
+  c: AnyContext,
+  config: Config,
+  name: LoginCookie,
+): void {
+  // With the prefix hono adds Secure, which a browser wants on the deletion
+  // of a `__Host-` cookie too.
+  deleteCookie(c, name, { prefix: prefixOf(c, config), path: "/" });
+}
+
+/** Signs this browser in as `userId`. */
+export async function startSession(
+  c: AnyContext,
+  config: Config,
+  db: Db,
+  userId: number,
+): Promise<void> {
+  const session = await createSession(db, userId);
+  writeLoginCookie(c, config, SESSION_COOKIE, session.value, {
+    expires: session.expiresAt,
+  });
+  if (prefixOf(c, config) === undefined) return;
+  // A session from before the prefix (T-635) is no longer read, but its row
+  // is still good, and its cookie may have been issued without Secure.
+  const unprefixed = getCookie(c, SESSION_COOKIE);
+  if (unprefixed === undefined) return;
+  await destroySession(db, unprefixed);
+  deleteCookie(c, SESSION_COOKIE, { path: "/", secure: true });
 }

@@ -1,11 +1,10 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Context } from "hono";
-import { getCookie } from "hono/cookie";
 import { canActAs, ownerDisabled } from "../auth/act-as.ts";
+import { readLoginCookie, SESSION_COOKIE } from "../auth/cookies.ts";
 import type { AppEnv } from "../auth/middleware.ts";
 import { hashToken, type UserRow } from "../auth/pat.ts";
-import { SESSION_COOKIE } from "../auth/session.ts";
 import type { Db } from "../db/driver.ts";
 import { sessions, tokens, users } from "../db/system-schema.ts";
 
@@ -41,12 +40,13 @@ export function streamCredentialOf(c: Context<AppEnv>): StreamCredential {
       actingAs: c.get("bearer") !== null,
     };
   }
-  if (c.get("appCtx").config.auth.mode === "forward") {
+  const { config } = c.get("appCtx");
+  if (config.auth.mode === "forward") {
     return { kind: "identity" };
   }
   return {
     kind: "session",
-    hash: hashToken(getCookie(c, SESSION_COOKIE) ?? ""),
+    hash: hashToken(readLoginCookie(c, config, SESSION_COOKIE) ?? ""),
   };
 }
 

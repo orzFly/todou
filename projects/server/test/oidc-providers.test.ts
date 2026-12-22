@@ -48,7 +48,7 @@ async function start(t: TestApp, path: string, jar?: string) {
   expect(res.status).toBe(302);
   return {
     location: new URL(res.headers.get("location") ?? "", PUBLIC_ORIGIN),
-    cookie: cookieOf(res, "todou_oidc"),
+    cookie: cookieOf(res, "__Host-todou_oidc"),
   };
 }
 
@@ -77,7 +77,7 @@ async function signIn(t: TestApp, provider: "oidc" | "b", redirect = "/") {
 
 async function meOf(t: TestApp, res: Response) {
   const me = await t.app.request("/api/me", {
-    headers: { cookie: cookieOf(res, "todou_session") },
+    headers: { cookie: cookieOf(res, "__Host-todou_session") },
   });
   expect(me.status).toBe(200);
   return json(me);
@@ -127,7 +127,7 @@ describe("two oidc providers", () => {
     const res = await t.app.request("/api/auth/login?redirect=/projects");
     expect(res.status).toBe(302);
     expect(res.headers.get("location")).toBe("/login?redirect=%2Fprojects");
-    expect(cookieOf(res, "todou_oidc")).toBe("");
+    expect(cookieOf(res, "__Host-todou_oidc")).toBe("");
     const home = await t.app.request("/api/auth/login");
     expect(home.headers.get("location")).toBe("/login");
   });
@@ -203,7 +203,7 @@ describe("two oidc providers", () => {
       t,
       "/api/auth/callback/b",
       state,
-      `todou_oidc=${legacy}`,
+      `__Host-todou_oidc=${legacy}`,
     );
     // Not decodable, so no resume path; the provider is the path's.
     expect(res.headers.get("location")).toBe(
@@ -310,7 +310,7 @@ describe("a provider whose IdP cannot be reached", () => {
       expect(res.headers.get("location")).toBe(
         "/login?error=provider_unavailable&provider=b&redirect=%2Fprojects",
       );
-      expect(cookieOf(res, "todou_oidc")).toBe("");
+      expect(cookieOf(res, "__Host-todou_oidc")).toBe("");
       // The other one still works.
       const a = await start(app, "/api/auth/login/oidc");
       expect(a.location.origin).toBe(live.origin);

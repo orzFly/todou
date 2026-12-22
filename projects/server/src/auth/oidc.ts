@@ -21,17 +21,22 @@ import {
   admissionRefusal,
   oidcAdmissionPolicy,
 } from "./admission.ts";
-import { cookieSecure } from "./cookies.ts";
+import {
+  clearLoginCookie,
+  cookieSecure,
+  readLoginCookie,
+  SESSION_COOKIE,
+  startSession,
+  writeLoginCookie,
+} from "./cookies.ts";
 import { hashToken } from "./pat.ts";
 import { findOidcProvider } from "./providers.ts";
 import { deriveLogin, ProvisionError, provisionUser } from "./provision.ts";
-import { createSession, SESSION_COOKIE, validateSession } from "./session.ts";
+import { validateSession } from "./session.ts";
 
 /** state + PKCE verifier + resume path, alive only for the IdP round-trip. */
 const TRANSIENT_COOKIE = "todou_oidc";
 const TRANSIENT_MAX_AGE_S = 300;
-// Narrow path: the browser only replays it to /api/auth/login|link|callback.
-const TRANSIENT_PATH = "/api/auth";
 
 /**
  * Left by an oidc logout so the next login makes the IdP ask for credentials
@@ -42,6 +47,10 @@ const TRANSIENT_PATH = "/api/auth";
  * only goes once a login actually completes.
  */
 const REAUTH_COOKIE = "todou_oidc_reauth";
+// Narrow, so it does not ride every request for as long as it lives. That
+// rules out a `__Host-` name; one planted by a sibling host only costs an
+// extra prompt at the IdP.
+const REAUTH_PATH = "/api/auth";
 // The cap browsers put on a cookie's lifetime anyway.
 const REAUTH_MAX_AGE_S = 400 * 24 * 60 * 60;
 
@@ -332,7 +341,7 @@ export async function oidcLinkRedirect(
     throw new CrossOriginRequestError();
   }
   const db = ctx.router.system();
-  const cookie = getCookie(c, SESSION_COOKIE);
+  const cookie = readLoginCookie(c, ctx.config, SESSION_COOKIE);
   const user = cookie ? await validateSession(db, cookie) : null;
   if (!cookie || !user) {
     return c.redirect(pageUrl("/login", { redirect: SIGN_IN_SETTINGS }), 302);
@@ -397,8 +406,9 @@ async function startAuthorization(
     ...(flow.promptLogin ? { prompt: "login" } : {}),
   });
 
-  setCookie(
+  writeLoginCookie(
     c,
+    ctx.config,
     TRANSIENT_COOKIE,
     encodeTransient({
       state,
@@ -408,13 +418,7 @@ async function startAuthorization(
       intent: flow.intent,
       ...(flow.session === undefined ? {} : { session: flow.session }),
     }),
-    {
-      httpOnly: true,
-      sameSite: "Lax",
-      secure: cookieSecure(c, ctx.config),
-      path: TRANSIENT_PATH,
-      maxAge: TRANSIENT_MAX_AGE_S,
-    },
+    { maxAge: TRANSIENT_MAX_AGE_S },
   );
   return c.redirect(authUrl.toString(), 302);
 }
@@ -430,8 +434,8 @@ export async function oidcCallback(
   ctx: AppContext,
   pathProviderId: string | null,
 ): Promise<Response> {
-  const transientRaw = getCookie(c, TRANSIENT_COOKIE);
-  deleteCookie(c, TRANSIENT_COOKIE, { path: TRANSIENT_PATH });
+  const transientRaw = readLoginCookie(c, ctx.config, TRANSIENT_COOKIE);
+  clearLoginCookie(c, ctx.config, TRANSIENT_COOKIE);
   const transient = transientRaw ? decodeTransient(transientRaw) : null;
 
   const fail = (code: OidcErrorCode, subject?: string) => {
@@ -482,13 +486,13 @@ export async function oidcCallback(
   }
 
   // Before the code is spent: the account to link is the one whose session
-  // started the flow. The cookie carrying that hash is unsigned and a
-  // sibling subdomain could plant one, but the session value is httpOnly,
-  // so nobody else can compute the hash of this browser's session.
+  // started the flow. The cookie carrying that hash is unsigned, and over
+  // plain http a sibling host could plant one, but the session value is
+  // httpOnly, so nobody else can compute the hash of this browser's session.
   const db = ctx.router.system();
   let linkTo: { id: number } | null = null;
   if (transient.intent === "link") {
-    const session = getCookie(c, SESSION_COOKIE);
+    const session = readLoginCookie(c, ctx.config, SESSION_COOKIE);
     const user =
       session && hashToken(session) === transient.session
         ? await validateSession(db, session)
@@ -616,15 +620,8 @@ export async function oidcCallback(
     throw cause;
   }
 
-  const session = await createSession(db, user.id);
-  setCookie(c, SESSION_COOKIE, session.value, {
-    httpOnly: true,
-    sameSite: "Lax",
-    path: "/",
-    secure: cookieSecure(c, ctx.config),
-    expires: session.expiresAt,
-  });
-  deleteCookie(c, REAUTH_COOKIE, { path: TRANSIENT_PATH });
+  await startSession(c, ctx.config, db, user.id);
+  deleteCookie(c, REAUTH_COOKIE, { path: REAUTH_PATH });
   return c.redirect(safeRedirect(transient.redirect), 302);
 }
 
@@ -633,7 +630,7 @@ export function markReauthRequired(c: AnyContext, config: Config): void {
     httpOnly: true,
     sameSite: "Lax",
     secure: cookieSecure(c, config),
-    path: TRANSIENT_PATH,
+    path: REAUTH_PATH,
     maxAge: REAUTH_MAX_AGE_S,
   });
 }

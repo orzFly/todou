@@ -82,10 +82,10 @@ async function signedInThroughA(name: string): Promise<string> {
   );
   const done = await t.app.request(
     `/api/auth/callback?code=c&state=${encodeURIComponent(state ?? "")}`,
-    { headers: { cookie: cookieOf(start, "todou_oidc") } },
+    { headers: { cookie: cookieOf(start, "__Host-todou_oidc") } },
   );
   expect(done.headers.get("location")).toBe("/");
-  return cookieOf(done, "todou_session");
+  return cookieOf(done, "__Host-todou_session");
 }
 
 /** GET /api/auth/link/<provider> as that session. */
@@ -103,7 +103,7 @@ async function startLink(
     res,
     location,
     state: location.searchParams.get("state") ?? "",
-    cookie: cookieOf(res, "todou_oidc"),
+    cookie: cookieOf(res, "__Host-todou_oidc"),
   };
 }
 
@@ -144,11 +144,11 @@ async function signInThroughB(subject: string) {
   );
   const done = await t.app.request(
     `/api/auth/callback/b?code=c&state=${encodeURIComponent(state ?? "")}`,
-    { headers: { cookie: cookieOf(start, "todou_oidc") } },
+    { headers: { cookie: cookieOf(start, "__Host-todou_oidc") } },
   );
   return {
     location: done.headers.get("location"),
-    session: cookieOf(done, "todou_session"),
+    session: cookieOf(done, "__Host-todou_session"),
   };
 }
 
@@ -168,7 +168,7 @@ describe("linking another provider", () => {
     expect(done.status).toBe(302);
     expect(done.headers.get("location")).toBe("/settings/sign-in");
     // The link leaves the session alone.
-    expect(cookieOf(done, "todou_session")).toBe("");
+    expect(cookieOf(done, "__Host-todou_session")).toBe("");
 
     expect(await identitiesOf(session)).toEqual([
       expect.objectContaining({
@@ -208,7 +208,7 @@ describe("linking another provider", () => {
     expect(again.headers.get("location")).toBe(
       "/settings/sign-in?error=already_linked&provider=b",
     );
-    expect(cookieOf(again, "todou_oidc")).toBe("");
+    expect(cookieOf(again, "__Host-todou_oidc")).toBe("");
   });
 
   it("refuses at the callback when another tab linked the provider first", async () => {
@@ -308,7 +308,7 @@ describe("linking another provider", () => {
   });
 
   it("sends a visitor without a session to sign in first", async () => {
-    for (const headers of [{}, { cookie: "todou_session=stale" }]) {
+    for (const headers of [{}, { cookie: "__Host-todou_session=stale" }]) {
       const res = await t.app.request("/api/auth/link/b", { headers });
       expect(res.status).toBe(302);
       expect(res.headers.get("location")).toBe(

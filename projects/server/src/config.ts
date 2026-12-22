@@ -95,7 +95,8 @@ const ConfigSchema = z.object({
   auth: z
     .object({
       mode: z.enum(["single", "oidc", "forward"]).default("single"),
-      // Tri-state: absent = per request (https carries Secure, http does not).
+      // Tri-state: absent = on where public_origin is https, else per request
+      // (https carries Secure, http does not).
       cookie_secure: flexibleBool.optional(),
       oidc: OidcClientSchema.extend({
         providers: z.record(z.string(), OidcClientSchema).default({}),

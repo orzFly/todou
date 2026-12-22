@@ -65,7 +65,7 @@ describe.each([
       });
     }
     const session = await createSession(db, row.id);
-    return { user: row, cookie: `todou_session=${session.value}` };
+    return { user: row, cookie: `__Host-todou_session=${session.value}` };
   }
 
   const list = (headers: Record<string, string>) =>

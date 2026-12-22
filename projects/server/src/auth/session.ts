@@ -5,7 +5,6 @@ import { sessions, users } from "../db/system-schema.ts";
 import type { UserRow } from "./pat.ts";
 import { hashToken } from "./pat.ts";
 
-export const SESSION_COOKIE = "todou_session";
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 /** Sliding renewal: extend when less than half the TTL remains. */
 const RENEW_BELOW_MS = SESSION_TTL_MS / 2;

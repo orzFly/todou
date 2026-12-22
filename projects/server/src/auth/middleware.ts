@@ -1,5 +1,4 @@
 import { ACT_AS_HEADER, type AgentContext } from "@todou/shared";
-import { getCookie } from "hono/cookie";
 import { createMiddleware } from "hono/factory";
 import type { AppContext } from "../bootstrap.ts";
 import type { Config } from "../config.ts";
@@ -7,9 +6,10 @@ import { ForbiddenError, UnauthorizedError } from "../errors.ts";
 import { peerTrust, type RequestLike } from "../http/proxy.ts";
 import { resolveActAs } from "./act-as.ts";
 import { admissionRefusal, forwardAdmissionPolicy } from "./admission.ts";
+import { readLoginCookie, SESSION_COOKIE } from "./cookies.ts";
 import { type PresentedToken, type UserRow, verifyPat } from "./pat.ts";
 import { deriveLogin, provisionUser, upstreamName } from "./provision.ts";
-import { SESSION_COOKIE, validateSession } from "./session.ts";
+import { validateSession } from "./session.ts";
 
 export type AppEnv = {
   Variables: {
@@ -85,7 +85,7 @@ export function authMiddleware(ctx: AppContext) {
       return next();
     }
 
-    const cookie = getCookie(c, SESSION_COOKIE);
+    const cookie = readLoginCookie(c, ctx.config, SESSION_COOKIE);
     if (cookie) {
       const user = await validateSession(ctx.router.system(), cookie);
       if (user) {
