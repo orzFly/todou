@@ -315,7 +315,8 @@ characters of the commit hash.
 One process serves both the SPA and the API: `pnpm build`, point
 `http.static_dir` at `projects/web/dist`, run the server. The full guide —
 systemd unit, reverse proxy, database placement and scaling — is
-[docs/deploy.md](docs/deploy.md).
+[docs/deploy.md](docs/deploy.md). What a deployment is defended against, and
+what it is not, is in [docs/threat-model.md](docs/threat-model.md).
 
 ## License
 

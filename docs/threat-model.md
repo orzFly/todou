@@ -1,0 +1,313 @@
+# Threat model
+
+This document says what todou defends, against whom, and what it leaves to others. A security
+finding is judged against it: whether the finding is a vulnerability, and how severe it is.
+
+A promise below is what todou is built to hold, and a way to break one is a vulnerability. A promise
+states what a finding is judged against. It does not claim that the code has no bug.
+
+## Scope
+
+The model covers the running system: the server, the web client and the `todou` CLI, deployed as
+[deploy.md](deploy.md) describes, with `auth.mode` set to `oidc` or `forward`.
+
+- **`single` mode is a demo.** It signs anyone in as the built-in administrator without
+  credentials, on purpose, and nothing about that is a finding. State that `single` mode leaves
+  behind in a deployment later moved to `oidc` or `forward` is covered.
+- **Accounts belong to people the operator knows**: a small team, a company, a group of friends. A
+  deployment where anyone can register, such as a public identity provider with no admission
+  settings, is not a supported posture. A finding that only matters there is rated as if the
+  attacker were a known member.
+- **Projects are isolated from each other all the same.** People who know each other still hold
+  projects the others must not read.
+
+These are outside this document:
+
+- compromised dependencies, and a compromised build or release pipeline;
+- how the code is written and reviewed;
+- private data entering the repository, which AGENTS.md covers under "Sanitization".
+
+## Who is trusted
+
+These parties are trusted completely. What they do, and what follows when one of them is
+compromised, is outside the model:
+
+- **The operator**: the host's shell, the configuration file, the database files and the backups.
+- **The reverse proxies** listed in `http.trusted_proxies`.
+- **The configured identity providers.**
+- **GitHub's release page and the CI that builds the releases.** `todou upgrade` accepts bytes from
+  no other source without asking.
+
+These roles are trusted within limits:
+
+- **An instance admin** is trusted with everything todou stores. They read and change every project,
+  act as any agent, and can rebind any account's sign-in. They are not the operator: an instance
+  admin who runs code on the host, reads or writes a file outside the storage directory, reads a
+  secret from the configuration, or obtains another account's token or session in plaintext has
+  found a vulnerability.
+- **A project admin** is trusted with everything inside their project, and is an adversary outside
+  it.
+
+## Adversaries
+
+- **The anonymous visitor**, who holds no credential. todou is defended against this adversary
+  first.
+- **An account holder outside the project.**
+- **A project member below the role an action needs.** The lowest role, guest, reaches only the
+  cards it opened.
+- **A compromised agent**: whoever holds exactly one agent's machine token, whether the token
+  leaked or the agent follows instructions in text it read.
+- **Content**: markdown, mermaid, file names, display names and attachments, written by anyone who
+  may write and shown in another person's browser or terminal.
+- **Another website** open in a signed-in person's browser, including one on a sibling host of the
+  same site, such as `other.corp.example` beside `todou.corp.example`.
+- **Around the CLI**: a checked-out directory, the responses of a server, other Unix users on the
+  machine, and an anonymous party who wants a CLI login approved.
+
+## Promises
+
+### The anonymous surface
+
+Without a credential, a visitor reaches the entries in this table and nothing else:
+
+| Entry | What it gives |
+|---|---|
+| `/api/auth/*` | The sign-in method and the provider labels; starting and completing a sign-in; creating a CLI login request and polling it |
+| `/api/version` | The version, and the addresses the deployment declares as its own: `http.public_origin` and `http.usercontent_origin` |
+| `/api/cli`, `/api/cli/{name}` | The CLI downloads, where `http.cli_dist_dir` is set |
+| `/api/openapi.json` | The API document |
+| `/api/batch` | Several of the entries above in one request; each one is authenticated separately |
+| Static files | The web client's shell and assets |
+| The user content domain, where `http.usercontent_origin` is set | For a host name that todou signed: a page that links to the card the name belongs to, and a redirect from a file's address to todou. Neither looks the card up, and the name itself already carries the project and the card number. A file's content needs the domain's own session. |
+
+- Any other endpoint that answers an anonymous caller is a vulnerability. In `forward` mode a
+  caller that reaches the backend port without passing a trusted proxy is anonymous too.
+- An anonymous visitor learns nothing about this instance beyond its version, the addresses it
+  declares as its own, and how to sign in. They cannot learn whether an account, a project or a
+  card exists, or how many accounts there are.
+- An anonymous visitor changes no lasting state. What they can leave behind is a CLI login request,
+  which expires in 15 minutes and is rate-limited per address, and the temporary state of a sign-in
+  in progress.
+- The sign-in flow cannot be misused. It does not sign a browser in to an attacker's account, it
+  does not deliver an authorization code to another host, and it does not redirect off the site
+  afterwards.
+- Every anonymous request has a bounded cost; see [Availability](#availability).
+
+### Confidentiality
+
+- A non-member reads nothing of a project and cannot tell whether a named project, card, account or
+  attachment exists. The answer is the one that a name which does not exist gets.
+- A member reads what the capability table in `projects/shared/src/permissions.ts` gives their
+  role, and no more. A guest reads the cards it opened. It does not see the member list, or any
+  figure that covers the whole project.
+- An account's login, display name and avatar are visible to the accounts that share a project with
+  it, to its owner when it is an agent, and to instance admins. Its email address is not part of
+  what other accounts see.
+- An account's inbox, read marks, mutes, preferences and token list are its own. No other member
+  reads them.
+- A leak is anything a caller can tell apart from response bodies and status codes.
+
+### Integrity and attribution
+
+- A role does what the capability table gives it, and no more.
+- The author shown on a card, a comment, an answer or a verdict is the account that was
+  authenticated when it was created. Nobody below instance admin can make it show another account.
+- Editing another person's text is allowed where the role allows it, and it leaves a record. Each
+  edit keeps the text it replaced and the account that replaced it. Deleting, restoring and moving
+  a card each leave an event that names who did it. Nobody below instance admin can remove these
+  records.
+- Timestamps come from the server. A client cannot choose the time of its own write.
+- Removing a member, or lowering their role, takes effect from that account's next request, and on
+  the event streams it already has open.
+- The harness, model and session shown beside a write are reported by the client and are not
+  verified. Whether the author is a person or an agent comes from the account, and no report
+  changes it.
+
+### Agents
+
+An agent is a machine account owned by a person. These hold for whoever has exactly an agent's own
+token:
+
+- In every project, the agent's role is at most its owner's.
+- It cannot create credentials. It cannot issue a token, create an agent, approve a CLI login or
+  change a sign-in.
+- It stops when its token is revoked, when it is disabled, and when its owner is disabled.
+- Its writes show the agent as their author, never a person.
+
+No action is reserved for people. An agent whose role allows it may answer a question, give a
+verdict on a spec or close a card. The defence is that the write shows the agent as its author.
+
+Where an agent can read its owner's token, the server cannot tell the two apart and they are one
+principal. This is the case when both run as the same Unix user, and when a CLI profile acts as the
+agent with the owner's token.
+
+### What an agent or a terminal is shown
+
+The CLI hands the text of a card to agents and terminals. todou is responsible for showing where
+that text came from:
+
+- Each piece of text is tied to one login. The output shows whether the author is a person or an
+  agent, and marks an author who is a guest.
+- Text on a card cannot pass for the CLI's own lines: an author line, an event line, or a hint the
+  CLI prints for agents.
+- The terminal does not execute control sequences found in the text.
+
+### The browser
+
+- No content runs script in todou's own origin, whatever the entry: markdown, mermaid, a file name,
+  an SVG or an attachment.
+- A page shown in the attachment sandbox reads neither todou's cookies, DOM and API, nor the files
+  of another card.
+- Another website cannot write through a signed-in browser, and cannot frame todou's pages.
+- **Opening a card sends no request to a host its authors chose, until the reader allows it.** This
+  covers markdown images, the HTML, XML and SVG attachments embedded in the text, and anything else
+  that loads by itself. An embedded page still runs when the card opens; it runs without network
+  access. Allowing is the reader's decision for their own browser, or the operator's for the whole
+  instance; an author or a project admin cannot allow it for the reader. Where a browser offers no
+  way to close a channel, that channel is listed by name under [Non-goals](#non-goals); any channel
+  not listed there is a vulnerability.
+- **The server sends no request to an address a user supplied.** Its outbound requests go to the
+  identity providers and the storage backend named in the configuration.
+
+### Availability
+
+These hold against anyone below instance admin, the anonymous visitor included:
+
+- One request does not stop other people's requests for more than 10 seconds, crash the process or
+  exhaust its memory. A `/api/batch` call counts as one request.
+- One tenant's ordinary use does not make another project's requests fail, and does not damage its
+  data.
+- On an endpoint an anonymous visitor reaches, one connection holds a bounded amount of the
+  server's resources.
+
+### Credentials
+
+- No usable credential can be read back. The database, the backups, the logs and the API responses
+  hold no token or session in plaintext, apart from the response that creates one. A stored
+  credential that is useless without a secret from the configuration file, such as an identity
+  provider's refresh token, is not usable on its own.
+- A stolen token does not outlive its revocation. A token without the `auth` scope, and every
+  agent's token, cannot create a credential. A web session can, because a session is the person.
+- Revocation is immediate. Revoking a token, signing out, disabling an agent and disabling an
+  account take effect from the next request, and end the event streams already open.
+- An account is matched to a sign-in by provider and subject. A matching username or email address
+  never joins two accounts.
+- todou stores no passwords.
+
+### Network and configuration
+
+- Encrypting the connection is the reverse proxy's job, and an eavesdropper on the path is outside
+  the model. todou does not weaken a TLS deployment: where `http.public_origin` is `https`, a
+  session cookie without `Secure` is a vulnerability.
+- A page on a sibling host of the same site is an adversary. It cannot write through the reader's
+  browser, and it cannot set or replace todou's session cookie.
+- The server refuses to start with a configuration that cannot be safe. With a configuration that
+  is risky and has a legitimate use, it starts with a warning, [deploy.md](deploy.md) describes the
+  risk, and the consequences are the operator's. A dangerous configuration that deploy.md does not
+  warn about is a defect in todou.
+
+### The CLI
+
+- A checked-out directory cannot take a credential or run code. Its configuration file chooses a
+  project and a server, and a token is never sent to a server that only such a file names.
+- A server's response cannot make the CLI run code, write a file outside the directory it was told
+  to write to, or send this server's token to another host, by a redirect or any other way.
+- `todou upgrade` installs only bytes whose checksum GitHub's release publishes, unless a person
+  explicitly chooses otherwise.
+- Other Unix users on the machine cannot read the stored token.
+- A CLI login is approved by a signed-in person, by hand, on todou's own page. The page shows
+  truthfully who is asking and which account the token will belong to. An approval cannot be
+  triggered from another site or inside a frame.
+
+## Non-goals
+
+A finding that amounts to one of these is not a vulnerability.
+
+Agents:
+
+- What an agent does after reading text whose author is shown correctly.
+- An agent that can read its owner's token acting as its owner.
+- A decision made by an agent where a person was expected.
+- A false harness, model or session beside a write.
+- The channel a harness uses to deliver messages into an agent's session.
+
+Confidentiality:
+
+- Sizes that sequential numbers reveal. A card's number shows roughly how many cards its project
+  holds, and project and account ids show the same about the instance.
+- Timing differences, unless what they reveal is a secret value: a token, a session, or the state
+  of a sign-in.
+- The version, which anonymous visitors can read.
+- What someone took while they had access: files already downloaded, and presigned storage links
+  until they expire.
+- A person with read access copying content elsewhere.
+- Erasure. An edit keeps the replaced text in the card's history, and a trashed card stays in the
+  database. Removing text for good is done by the operator, in the database.
+- An old project slug claimed by someone else after a rename.
+
+The browser:
+
+- A sandboxed page drawing a sign-in form, opening `prompt` dialogs, or starting a download after a
+  click. What it collects cannot leave until the reader allows network access.
+- What remote content and a sandboxed page do once the reader has allowed them, including sending
+  requests anywhere and learning the reader's address.
+- A link that leads to a malicious site.
+- On a user content domain: a page setting cookies that the pages of other cards can read, and a
+  card's storage staying in the browser after its attachment is deleted.
+
+Availability:
+
+- Request floods whose cost grows in step with the number of requests, anonymous ones included.
+  Limiting rates and connections is the reverse proxy's job.
+- An account filling the disk or the database with requests that each stay within the limits. The
+  remedies are admission at the identity provider, the project limit, and disabling the account.
+
+Credentials and accounts:
+
+- Expiry. A token without an expiry date stays valid, and a web session has no absolute lifetime.
+- A removal at the identity provider reaching todou by itself. An instance admin disables the
+  account.
+- What a stolen credential does before it is revoked.
+- The first person to sign in to a new deployment becoming instance admin.
+
+The CLI:
+
+- Another process of the same Unix user reading the CLI's token.
+- A person persuaded to approve a CLI login they did not start.
+- A compromised server directing agents through the text of cards. The server is where authorship
+  comes from.
+
+## Severity
+
+A level comes from who can carry the finding out, and what it crosses.
+
+| What is crossed | Anonymous | Needs an account |
+|---|---|---|
+| Reaching the host; a credential in plaintext or a configuration secret; taking over another account | Critical | High |
+| Reading or writing across a boundary: another project, beyond a role, an agent beyond its owner, script in todou's origin | Critical | High |
+| Forged records: a write shown as another account, a removed edit record, a chosen timestamp | Critical | High |
+| Impersonation in what is shown: text passing for the CLI's own lines or for another author, control of the terminal | High | Medium |
+| Stopping the instance with few requests; breaking another tenant's requests or data | High | Medium |
+| Telling whether something exists; exposing a reader's address and reading time | Medium | Low |
+| Hardening: the finding needs a configuration mistake first, or control of a sibling host | Low | Low |
+
+Adjustments:
+
+- A finding that needs its victim to take a deliberate step, such as allowing, running or
+  approving, drops one level. Opening a card is not such a step.
+- A finding only an instance admin can carry out counts only where it reaches the host, a
+  configuration secret or a credential in plaintext, and is Medium.
+- A finding that only matters where anyone can register is rated in the "Needs an account" column.
+
+## Changes that start here
+
+A change of one of these kinds updates this document first:
+
+- a new endpoint that an anonymous visitor reaches;
+- a new path by which the server requests an address a user supplied;
+- a new role, or a change to what a role or a capability reaches;
+- a new way of rendering content that loads or runs something by itself;
+- a new kind of credential, or a new trusted party.
+
+A finding the model does not cover is still reported, marked as not covered. Once it is ruled on,
+the ruling is added here.

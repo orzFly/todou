@@ -139,6 +139,37 @@ check, damage a copy of its input on purpose and confirm that it fails — that 
 above was found, and a check whose blind spot nobody has looked for is a check nobody has tested.
 This is the same mistake as judging a test run by a piped exit code; see "Reading a test run" above.
 
+## Security findings
+
+`docs/threat-model.md` decides whether a finding is a vulnerability and how severe it is. Read it
+before a security review, and before filing or rating a finding.
+
+- A finding the model lists under Non-goals is not filed.
+- A vulnerability is filed in the Security-Inbox status. Its body names the promise it breaks and
+  the cell of the severity table it falls in.
+- A finding the model does not cover is filed the same way and says that the model does not cover
+  it. The user rules on it, and the ruling goes into the model.
+- An unfixed vulnerability is described on the tracker only. How to reach it does not enter the
+  public repository before its fix does: not in a document, a code comment, a test name or a commit
+  message.
+
+The level says how soon a finding is worked on. It is a floor, and the user may move a finding up.
+
+| Level | What it asks for |
+|---|---|
+| Critical | Worked on at once, labelled `urgent`, shipped as soon as it is fixed |
+| High | Ahead of every feature card |
+| Medium | Scheduled as an ordinary bug |
+| Low | Collected, and done alongside related work |
+
+A change of one of these kinds updates `docs/threat-model.md` first, on the same card:
+
+- a new endpoint that an anonymous visitor reaches;
+- a new path by which the server requests an address a user supplied;
+- a new role, or a change to what a role or a capability reaches;
+- a new way of rendering content that loads or runs something by itself;
+- a new kind of credential, or a new trusted party.
+
 ## UI components
 
 The web client is built from `@orz/ui`: its components, hooks, theme store and stylesheet.
