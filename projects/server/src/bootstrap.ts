@@ -75,6 +75,12 @@ export type TestHooks = DbTestHooks & {
   beforeMirrorStep?(step: "history" | "unmark"): Promise<void>;
   /** Shrinks the SSE stream's timers, which are tens of seconds in production. */
   sse?: { heartbeatMs?: number; writeDeadlineMs?: number };
+  /** Likewise for the CLI downloads' line and stall limit (T-661). */
+  cliDownloads?: {
+    queueWaitMs?: number;
+    queueMax?: number;
+    stallMs?: number;
+  };
 };
 
 /**

@@ -168,7 +168,7 @@ export function createApp(ctx: AppContext) {
   api.route("/", versionRoutes());
   // Public for the same reason: bootstrapping a machine that has no todou
   // credentials yet is exactly what these downloads are for.
-  api.route("/", cliDistRoutes());
+  api.route("/", cliDistRoutes(ctx));
   // Before the auth guard on purpose: sub-requests re-enter the app and
   // are authorized individually, and an unauthenticated mixed batch (the
   // login page pairs /auth/mode with /me) must degrade per item — a 401

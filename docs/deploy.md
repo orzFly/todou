@@ -236,8 +236,12 @@ Unset — the default — turns both endpoints into a 404 carrying
 a missing or truncated artifact refuses the boot rather than failing a
 download weeks later.
 
-These are the largest public responses the server serves (~94 MB each). If
-that matters on your link, rate-limit `/api/cli/` at the reverse proxy.
+These are the largest public responses the server serves (~94 MB each), so it
+sends at most three at a time, over all clients together. A fourth waits up to
+30 seconds for one of them to end and is then answered 429 with `Retry-After`;
+a download whose client has taken nothing for 60 seconds is cut off. That
+bounds memory, not traffic: if the link matters, rate-limit `/api/cli/` at the
+reverse proxy.
 
 ## Database placement
 
