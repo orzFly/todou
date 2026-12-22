@@ -478,15 +478,43 @@ const LINE_TYPE_ATTR = "data-line-type";
 const DELETION_LINE_TYPE = "change-deletion";
 
 /**
+ * The 1-based line of a fence's plain text an endpoint is on, or null
+ * outside one. A block is drawn only as it nears the window, and one the
+ * reader selected or found text in stays plain until they let go of it
+ * (T-1033): after Ctrl+F and Escape the match far down the document is
+ * selected in plain text, which has no `data-line` rows to read.
+ */
+function plainCodeLine(node: Node, offset: number): number | null {
+  const code = elementNear(node)?.closest(
+    `[${CODE_CONTENT_START_ATTR}] pre > code`,
+  );
+  if (!code) return null;
+  // A line's text holds the newline that ends it, and an endpoint past that
+  // is still on this line, as it is on a drawn row.
+  const end =
+    node.nodeType === Node.TEXT_NODE &&
+    offset === node.nodeValue?.length &&
+    node.nodeValue.endsWith("\n")
+      ? offset - 1
+      : offset;
+  const before = document.createRange();
+  before.setStart(code, 0);
+  before.setEnd(node, end);
+  return before.toString().split("\n").length;
+}
+
+/**
  * Source-line range for the block a selection endpoint sits in (T-52).
  * pierre renders code blocks inside an open shadow root, so the walk hops
  * shadow boundaries host by host until a stamped ancestor appears. When
  * the endpoint is on one of pierre's line rows (`data-line`, 1-based
- * within the code contents), the whole-block range narrows down to that
- * exact source line via the stamped content start.
+ * within the code contents), or in the plain text of a block not drawn yet,
+ * the whole-block range narrows down to that exact source line via the
+ * stamped content start.
  */
 export function anchorRangeForNode(
   node: Node,
+  offset = 0,
 ): { start: number; end: number } | null {
   if (isOldEndpoint(node)) return null;
   let el = elementNear(node);
@@ -497,18 +525,21 @@ export function anchorRangeForNode(
     if (stamped !== null) {
       const loc = parseSourceLoc(stamped.getAttribute(SOURCE_LINE_ATTR));
       if (loc === null) return null;
-      if (row !== null) {
-        // A deletion row numbers itself on the OLD side, so the current
-        // source has no line for it and `contentStart + rowLine - 1` names
-        // an unrelated one — silently, and plausibly (T-343). The whole
-        // block is the honest answer; the other three line types pierre
-        // emits, `context-expanded` included, all number the new side and
-        // go down the formula below.
-        if (row.getAttribute(LINE_TYPE_ATTR) === DELETION_LINE_TYPE) return loc;
+      // A deletion row numbers itself on the OLD side, so the current
+      // source has no line for it and `contentStart + rowLine - 1` names
+      // an unrelated one — silently, and plausibly (T-343). The whole
+      // block is the honest answer; the other three line types pierre
+      // emits, `context-expanded` included, all number the new side and
+      // go down the formula below.
+      if (row?.getAttribute(LINE_TYPE_ATTR) === DELETION_LINE_TYPE) return loc;
+      const rowLine =
+        row !== null
+          ? Number(row.getAttribute("data-line"))
+          : plainCodeLine(node, offset);
+      if (rowLine !== null) {
         const contentStart = Number(
           stamped.getAttribute(CODE_CONTENT_START_ATTR),
         );
-        const rowLine = Number(row.getAttribute("data-line"));
         if (
           Number.isInteger(contentStart) &&
           Number.isInteger(rowLine) &&
@@ -562,11 +593,11 @@ function orderedRange(ends: SelectionEnds): Range | null {
 
 /** The block one endpoint anchors to, clamped to the container's edges. */
 function blockOfEndpoint(
-  node: Node,
+  { node, offset }: { node: Node; offset: number },
   side: Side,
   blocks: Element[],
 ): { start: number; end: number } | null {
-  if (side === "inside") return anchorRangeForNode(node);
+  if (side === "inside") return anchorRangeForNode(node, offset);
   const edge = side === "before" ? blocks[0] : blocks[blocks.length - 1];
   return edge === undefined
     ? null
@@ -595,8 +626,8 @@ export function anchorForSelection(
   const startSide: Side = ends.clamped?.start ? "before" : "inside";
   const endSide: Side = ends.clamped?.end ? "after" : "inside";
   const blocks = [...container.querySelectorAll(`[${SOURCE_LINE_ATTR}]`)];
-  const from = blockOfEndpoint(ends.start.node, startSide, blocks);
-  const to = blockOfEndpoint(ends.end.node, endSide, blocks);
+  const from = blockOfEndpoint(ends.start, startSide, blocks);
+  const to = blockOfEndpoint(ends.end, endSide, blocks);
   if (from === null || to === null) return null;
   // A clamped endpoint names a block, not a character in it, so columns are
   // only ever narrowed while both ends are in the rendered file.

@@ -42,4 +42,10 @@ beforeEach(() => {
 // cancels its running ones on every height change.
 Element.prototype.getAnimations ??= () => [];
 
+// happy-dom's IntersectionObserver never reports, and a code block waits for
+// one to say it is near before it is drawn (T-1033). With none at all it is
+// drawn as it mounts, and our own uses do nothing, as they did under one that
+// says nothing; a case that needs an observer stubs its own.
+Reflect.deleteProperty(globalThis, "IntersectionObserver");
+
 installBoardViewport();

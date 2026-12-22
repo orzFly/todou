@@ -1240,6 +1240,12 @@ describe("the whole document is one alignment (T-211)", () => {
       decorations.deletions.map((deletion) => [deletion.block, deletion.text]),
     ).toEqual([[false, "改"]]);
     const { container } = await renderDiff(LIST_TWO, LIST_ONE);
+    // A code block shows its plain text for two frames more once pierre has
+    // begun on it out of sight, and the page holds both until then (T-1033).
+    await waitFor(() => {
+      expect(container.querySelector("diffs-container")).not.toBeNull();
+      expect(container.querySelectorAll("pre")).toHaveLength(1);
+    });
     const removed = restoredBlock(container, "li");
     expect(container.querySelectorAll("ul > li")).toHaveLength(2);
     expect(removed.parentElement).toBe(container.querySelector("ul"));

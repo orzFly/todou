@@ -1,4 +1,5 @@
 import { formatTimestamp } from "@orz/ui/components/timestamp";
+import { CodeBlock } from "@orz/ui-code";
 import {
   parseSourceLoc,
   rehypeSourceLines,
@@ -19,6 +20,7 @@ import {
   MarkdownView,
 } from "../src/components/shared/markdown-view.tsx";
 import {
+  anchorForSelection,
   anchorRangeForNode,
   blockForLine,
   chipTop,
@@ -194,6 +196,59 @@ describe("anchorRangeForNode", () => {
       start: 5,
       end: 5,
     });
+  });
+
+  // A fence stays plain until it nears the window, and past that while the
+  // reader has text in it selected, a find match among it (T-1033).
+  const CODE = "const a = 1;\n\nconst b = 2;\nconst c = 3;";
+  it.each([
+    [
+      "one text",
+      <pre key="text">
+        <code>{CODE}</code>
+      </pre>,
+      false,
+    ],
+    [
+      "a text a line",
+      <CodeBlock key="block" filename="a.ts" contents={CODE} />,
+      true,
+    ],
+  ])("names the line in a fence's plain text, %s", (_name, fence, perLine) => {
+    const view = render(
+      <div data-loc="3-8" data-loc-content-start="4">
+        {fence}
+      </div>,
+    );
+    const plain = view.container.querySelector("pre > code");
+    if (plain === null) throw new Error("the fence rendered no plain text");
+    expect(plain.textContent).toBe(CODE);
+    const at = (text: string, offset: number) => {
+      const walker = document.createTreeWalker(plain, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n !== null; n = walker.nextNode()) {
+        const found = n.nodeValue?.indexOf(text) ?? -1;
+        if (found >= 0) return { node: n, offset: found + offset };
+      }
+      throw new Error(`no text ${text}`);
+    };
+    const lines = (from: ReturnType<typeof at>, to: ReturnType<typeof at>) => {
+      const range = anchorForSelection(view.container, buildSegmentIndex(""), {
+        start: from,
+        end: to,
+      });
+      return range && [range.lineStart, range.lineEnd, range.colStart];
+    };
+    expect(lines(at("const a", 6), at("const a", 7))).toEqual([4, 4, null]);
+    expect(lines(at("const b", 0), at("const b", 7))).toEqual([6, 6, null]);
+    expect(lines(at("const c", 3), at("const a", 3))).toEqual([4, 7, null]);
+    // Past the newline that ends a line's own text is still that line, as it
+    // is on a drawn row.
+    const b = at("const b", 0);
+    const length = b.node.nodeValue?.length ?? 0;
+    expect(b.node.nodeValue?.endsWith("\n")).toBe(perLine);
+    if (perLine) {
+      expect(lines(b, { ...b, offset: length })).toEqual([6, 6, null]);
+    }
   });
 
   it("gives a deletion row the whole block, not a line of the new version", () => {
