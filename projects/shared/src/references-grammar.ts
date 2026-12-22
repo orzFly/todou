@@ -408,9 +408,14 @@ function claimAt(
     }
   }
 
+  // Asked before a slug or a prefix is read, never after: both are read to
+  // the end of the word, and doing that from every character of a long one
+  // is quadratic — 20 KB of hex held the server for five seconds (T-1029).
+  const startsWord = boundaryOk(text, at, true);
+
   if (cross !== null) {
-    const qualified = qualifiedRefAt(text, at);
-    if (qualified !== null && boundaryOk(text, at, true)) {
+    const qualified = startsWord ? qualifiedRefAt(text, at) : null;
+    if (qualified !== null) {
       // After a `/` the shape is a path tail — `owner/repo#9`, a URL — and
       // it is swallowed whatever the slug, for the same reason as below:
       // left unclaimed, `a/cpp/T-12` would leak this project's T-12 (T-784).
@@ -499,9 +504,9 @@ function claimAt(
     };
   }
 
-  if (cross !== null && cross.directory !== undefined) {
+  if (cross !== null && cross.directory !== undefined && startsWord) {
     const bare = prefixedRefAt(text, at);
-    if (bare !== null && boundaryOk(text, at, true)) {
+    if (bare !== null) {
       const slug = resolveClaim(
         cross.directory.entries,
         cross.directory.contested,

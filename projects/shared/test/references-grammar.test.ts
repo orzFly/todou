@@ -378,6 +378,32 @@ describe("token stream integrity", () => {
   });
 });
 
+describe("a word with no end in sight", () => {
+  // Each row takes seconds when the word is read again from every character
+  // of it, and a few milliseconds when it is read once (T-1029).
+  const fill = (unit: string) => unit.repeat(Math.ceil(16_384 / unit.length));
+  const words: Array<[string, string]> = [
+    ["lower case", fill("a")],
+    ["digits", fill("1")],
+    ["hex", fill("deadbeef01")],
+    ["hyphens in it", fill("a-")],
+    ["upper case", fill("A")],
+    ["underscores in it", fill("A_")],
+    ["a slug's tail", `todou/${fill("1")}`],
+    ["a login", `@${fill("a")}`],
+  ];
+  for (const [name, word] of words) {
+    it(`is read once: ${name}`, () => {
+      const text = `${word} T-12 ${word}-T-14`;
+      const config = crossConfig({ internalPrefix: "T", mentions: true });
+      const started = performance.now();
+      const found = refs(text, config);
+      expect(performance.now() - started).toBeLessThan(1000);
+      expect(found).toEqual([{ slug: null, number: 12 }]);
+    });
+  }
+});
+
 describe("resolveClaim", () => {
   const entries = [
     {
