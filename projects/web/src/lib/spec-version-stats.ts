@@ -1,4 +1,8 @@
-import { detectRenames, type SpecPushedPayload } from "@todou/shared";
+import {
+  countChangedLines,
+  detectRenames,
+  type SpecPushedPayload,
+} from "@todou/shared";
 
 // Per-file git-stats for a spec version card (T-59). Line counts are
 // derived on demand from the immutable version snapshots — the
@@ -15,12 +19,6 @@ export type SpecFileStat = {
   minus: number;
 };
 
-/** jsdiff's diffLines, injected so the library loads lazily. */
-type DiffLines = (
-  a: string,
-  b: string,
-) => Array<{ count?: number; added?: boolean; removed?: boolean }>;
-
 function lineCount(body: string): number {
   if (body === "") return 0;
   return body.split("\n").length - (body.endsWith("\n") ? 1 : 0);
@@ -36,16 +34,10 @@ export function computeVersionStats(
   payload: Pick<SpecPushedPayload, "added" | "changed" | "removed">,
   before: Map<string, string>,
   after: Map<string, string>,
-  diffLines: DiffLines,
 ): SpecFileStat[] {
   const countDiff = (from: string, to: string) => {
-    let plus = 0;
-    let minus = 0;
-    for (const part of diffLines(from, to)) {
-      if (part.added) plus += part.count ?? 0;
-      else if (part.removed) minus += part.count ?? 0;
-    }
-    return { plus, minus };
+    const { added, removed } = countChangedLines(from, to);
+    return { plus: added, minus: removed };
   };
 
   // The payload decides what counts as added and removed; the snapshots only

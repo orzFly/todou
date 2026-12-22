@@ -31,7 +31,7 @@ import type { SelectedLineRange } from "@pierre/diffs";
 // (T-31), and the wrapper carries no line annotations.
 // `File` is aliased: unqualified it would shadow the DOM global for the whole
 // module.
-import { MultiFileDiff, File as PierreFile } from "@pierre/diffs/react";
+import { FileDiff, File as PierreFile } from "@pierre/diffs/react";
 import {
   useMutation,
   usePrefetchQuery,
@@ -47,7 +47,6 @@ import {
   type SpecFile,
   type SpecInfo,
 } from "@todou/shared";
-import { diffLines } from "diff";
 import {
   ArrowRightIcon,
   BookOpenTextIcon,
@@ -127,6 +126,7 @@ import { LG_UP, MD_UP, SM_UP, XL_UP } from "@/lib/breakpoints.ts";
 import { useReportSettled } from "@/lib/card-transition.ts";
 import { useLayoutContext, useWidthQuery } from "@/lib/content-width.tsx";
 import { toastFailure } from "@/lib/failure-toast.ts";
+import { fileDiffOf } from "@/lib/file-diff.ts";
 import { useShellHeader } from "@/lib/shell-header.ts";
 import {
   acceptsShortcut,
@@ -1832,7 +1832,7 @@ function SpecDiff({
     // Top-aligned whether or not the diff would fit: what the reader came for
     // is the path header under the toolbar (T-190 §5).
     revealBlock(el, { mode: "start" });
-    // The scroll just set is about to be pushed around: MultiFileDiff lays
+    // The scroll just set is about to be pushed around: FileDiff lays
     // out asynchronously, so at this point every diff above the target is
     // still ~0px tall and the viewport ends up back at the page top (T-188).
     return holdRevealed(el, el.parentElement ?? el, "start");
@@ -1861,7 +1861,6 @@ function SpecDiff({
         },
         before,
         after,
-        diffLines,
       ).map((stat) => [stat.path, stat]),
     );
   }, [from.data.files, toFiles]);
@@ -2174,6 +2173,10 @@ function AnnotatedFileDiff({
     () => ({ name: newPath, contents: newBody }),
     [newPath, newBody],
   );
+  const fileDiff = useMemo(
+    () => fileDiffOf(oldFile, newFile),
+    [oldFile, newFile],
+  );
   const syntaxTheme = usePierreSyntaxTheme();
   const options = useMemo(
     () => ({
@@ -2263,9 +2266,8 @@ function AnnotatedFileDiff({
           in pierre's own colours first, the whole file would be tokenized
           twice. */}
       {syntaxTheme !== null && (
-        <MultiFileDiff<SpecCommentItem>
-          oldFile={oldFile}
-          newFile={newFile}
+        <FileDiff<SpecCommentItem>
+          fileDiff={fileDiff}
           options={options}
           lineAnnotations={lineAnnotations}
           renderAnnotation={(annotation) => (
@@ -2287,7 +2289,7 @@ function AnnotatedFileDiff({
  * pure-rename blocks once unfolded (T-203).
  *
  * pierre's `File` rather than a diff of the file against itself: identical
- * sides produce zero hunks, and a hunkless `MultiFileDiff` renders its header
+ * sides produce zero hunks, and a hunkless `FileDiff` renders its header
  * and nothing else (`expandUnchanged` expands the context around hunks, so it
  * has nothing to work with either). `File` costs nothing in return — line
  * selection, annotations and wrapping all behave as they do in the diff.

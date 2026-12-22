@@ -25,6 +25,7 @@ import { renderWithProviders, testQueryClient } from "./render.tsx";
 // surfaces the one option this suite is about as an attribute instead. The
 // filename comes with it so a diff belonging to the spec page cannot be
 // mistaken for one belonging to an edit history.
+// The edit history draws the first of the two, the spec page the second.
 vi.mock("@pierre/diffs/react", () => ({
   MultiFileDiff: ({
     oldFile,
@@ -38,6 +39,19 @@ vi.mock("@pierre/diffs/react", () => ({
     <div
       data-testid="diff"
       data-file={newFile?.name ?? oldFile?.name ?? "unknown"}
+      data-overflow={options.overflow ?? "unset"}
+    />
+  ),
+  FileDiff: ({
+    fileDiff,
+    options,
+  }: {
+    fileDiff: { name: string };
+    options: { overflow?: string };
+  }) => (
+    <div
+      data-testid="diff"
+      data-file={fileDiff.name}
       data-overflow={options.overflow ?? "unset"}
     />
   ),

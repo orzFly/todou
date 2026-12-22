@@ -1,7 +1,6 @@
 import { formatTimestamp } from "@orz/ui/components/timestamp";
 import { fireEvent, waitFor } from "@testing-library/react";
 import type { SpecVersionInfo } from "@todou/shared";
-import { diffLines } from "diff";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SpecVersionCard } from "../src/components/timeline/spec-version-card.tsx";
 import {
@@ -26,7 +25,6 @@ describe("computeVersionStats", () => {
       { added: ["new.md"], changed: ["design.md"], removed: ["gone.md"] },
       before,
       after,
-      diffLines,
     );
     expect(stats).toEqual([
       { path: "new.md", change: "added", plus: 3, minus: 0 },
@@ -41,7 +39,6 @@ describe("computeVersionStats", () => {
         { added: ["docs/design.md"], changed: [], removed: ["design.md"] },
         new Map([["design.md", "a\nb\nc\n"]]),
         new Map([["docs/design.md", "a\nb\nc\n"]]),
-        diffLines,
       ),
     ).toEqual([
       {
@@ -60,7 +57,6 @@ describe("computeVersionStats", () => {
         { added: ["docs/design.md"], changed: [], removed: ["design.md"] },
         new Map([["design.md", "a\nb\nc\nd\n"]]),
         new Map([["docs/design.md", "a\nB\nc\nd\n"]]),
-        diffLines,
       ),
     ).toEqual([
       {

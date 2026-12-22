@@ -1,4 +1,5 @@
-import { bagWith, coalescedWordDiff } from "@orz/ui-code/word-diff";
+import { bagWith } from "@orz/ui-code/word-diff";
+import { boundedWordDiff } from "./bounded-word-diff.ts";
 import { type AlignGroup, alignGroups } from "./group-align.ts";
 import type {
   Decorations,
@@ -347,9 +348,10 @@ export function changeDecorations(
     }
   };
 
+  const compareWords = boundedWordDiff();
   /** Words in one cell, exactly as they are read in one paragraph. */
   const words = (from: string, to: string, at: number) => {
-    const result = coalescedWordDiff(from, to);
+    const result = compareWords(from, to);
     for (const range of result.ins) insert(at + range.start, at + range.end);
     for (const gone of result.del) {
       const text = from.slice(gone.from, gone.to);
@@ -415,7 +417,7 @@ export function changeDecorations(
         );
         for (const [old, nu] of matched.pairs) {
           // Byte for byte the same picture, so nothing is drawn on it. At
-          // document level `diffArrays` reached this outcome by itself —
+          // document level `alignGroups` reached this outcome by itself —
           // two identical image leaves are an anchor and `changeDecorations`
           // is never asked about them — and inside a cell there is no anchor
           // pass to reach it, so the same evidence is weighed here. Drop

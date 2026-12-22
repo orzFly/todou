@@ -33,7 +33,7 @@ import { partOf } from "./orz-part.ts";
 import { DOCUMENT_HEADER, testQueryClient } from "./render.tsx";
 
 vi.mock("@pierre/diffs/react", () => ({
-  MultiFileDiff: () => <div data-testid="diff" />,
+  FileDiff: () => <div data-testid="diff" />,
   File: () => <div data-testid="file-view" />,
   CodeView: () => null,
 }));

@@ -217,7 +217,7 @@ export const latestSpecPushQuery = (slug: string, issueNumber: number) =>
 
 /**
  * Per-file git stats of one push, computed from the immutable version
- * snapshots with lazily-loaded jsdiff (T-59). Shared between the timeline
+ * snapshots (T-59). Shared between the timeline
  * version card and the issue-page spec surfaces — one cache entry per
  * version.
  */
@@ -233,8 +233,7 @@ export const specVersionStatsQuery = (
     // specFilesQuery caches them forever): adjacent stats queries share
     // the versions they have in common — v2's "before" is v1's "after".
     queryFn: async ({ client }): Promise<SpecFileStat[]> => {
-      const [{ diffLines }, after, before] = await Promise.all([
-        import("diff"),
+      const [after, before] = await Promise.all([
         client.fetchQuery(specFilesQuery(slug, issueNumber, payload.version)),
         payload.version > 1
           ? client.fetchQuery(
@@ -246,7 +245,6 @@ export const specVersionStatsQuery = (
         payload,
         new Map(before?.files.map((f) => [f.path, f.body]) ?? []),
         new Map(after.files.map((f) => [f.path, f.body])),
-        diffLines,
       );
     },
   });

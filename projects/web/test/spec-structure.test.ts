@@ -219,6 +219,21 @@ describe("planStructuralDeletions", () => {
     ).toEqual({ planned: [], unplanned: ["- lost"] });
   });
 
+  it("does not cross them when the first of the two lost the item", () => {
+    expect(
+      triples(
+        "- same\n- lost\n\nbridge\n\n- same",
+        "- same\n\nbridge\n\n- same",
+        [
+          [0, 2],
+          [2, 1],
+          [3, 0],
+        ],
+        [1],
+      ),
+    ).toEqual({ planned: [], unplanned: ["- lost"] });
+  });
+
   it("leaves a container with conflicting leaf votes unplanned", () => {
     expect(
       triples(

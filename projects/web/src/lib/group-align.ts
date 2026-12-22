@@ -1,5 +1,5 @@
 import { type WordBag, wordBag } from "@orz/ui-code/word-diff";
-import { diffArrays } from "diff";
+import { alignItems } from "@todou/shared";
 import type { SourceBlockType } from "./spec-source-index.ts";
 
 /** One leaf block, as a candidate for alignment. */
@@ -358,12 +358,12 @@ export function alignGroups(olds: AlignGroup[], news: AlignGroup[]): Alignment {
     oldRun = [];
     newRun = [];
   };
-  const parts = diffArrays(
+  const parts = alignItems(
     olds.map((g) => g.text),
     news.map((g) => g.text),
   );
   for (const part of parts) {
-    const count = part.count ?? part.value.length;
+    const { count } = part;
     if (part.removed) {
       oldRun.push(...olds.slice(oldAt, oldAt + count));
       oldAt += count;

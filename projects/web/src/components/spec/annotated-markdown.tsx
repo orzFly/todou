@@ -916,19 +916,24 @@ function AnnotatedDocument({
     // Innermost wins: one edited cell lights its own row, not the table it
     // sits in (T-142). Ancestors that only contain a marked descendant stay
     // plain, so the ↑↓ navigation lands on rows rather than whole tables.
+    // Whatever is inside a block comes right after it in document order, so
+    // the next changed one is the only one to ask about.
     const changed = blocks.filter((block) =>
       changedRanges.some((range) =>
         rangesIntersect(range, { start: block.start, end: block.end }),
       ),
     );
+    const innermost = new Set(
+      changed.filter((block, at) => {
+        const next = changed[at + 1];
+        return next === undefined || !block.el.contains(next.el);
+      }),
+    );
     for (const block of blocks) {
       block.el.classList.remove("spec-annotated");
       block.el.classList.toggle(
         "spec-changed",
-        changed.includes(block) &&
-          !changed.some(
-            (other) => other !== block && block.el.contains(other.el),
-          ) &&
+        innermost.has(block) &&
           // A wholly-new block already says so, louder (T-158). Stacking
           // the "something here changed" wash under it only shifts the
           // padding and muddies the colour.

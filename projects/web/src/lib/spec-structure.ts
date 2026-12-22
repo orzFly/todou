@@ -215,40 +215,40 @@ function depthOf(index: SegmentIndex, blockIndex: number): number {
   return depth;
 }
 
-function ancestorsOf(index: SegmentIndex, leaf: StructuralGroupRef): number[] {
-  const contains = (block: SourceBlock): boolean =>
-    block.firstGroup <= leaf.group && leaf.group <= block.lastGroup;
-  let candidates: number[] = [];
+/** Which blocks start at each leaf group, by index, in document order. */
+function blocksByFirstGroup(index: SegmentIndex): Map<number, number[]> {
+  const starting = new Map<number, number[]>();
+  index.blocks.forEach((block, at) => {
+    const blocks = starting.get(block.firstGroup);
+    if (blocks === undefined) starting.set(block.firstGroup, [at]);
+    else blocks.push(at);
+  });
+  return starting;
+}
 
+function ancestorsOf(
+  index: SegmentIndex,
+  starting: ReadonlyMap<number, number[]>,
+  leaf: StructuralGroupRef,
+): number[] {
+  const here = starting.get(leaf.group) ?? [];
+  const lastOf = (type: SourceBlockType | null | undefined) =>
+    here.findLast((at) => {
+      const block = index.blocks[at];
+      return block?.type === type && leaf.group <= block.lastGroup;
+    });
+
+  let leafIndex: number | undefined;
   if (leaf.type !== undefined && leaf.type !== null) {
-    candidates = index.blocks.flatMap((block, at) =>
-      block.type === leaf.type &&
-      block.firstGroup === leaf.group &&
-      contains(block)
-        ? [at]
-        : [],
-    );
+    leafIndex = lastOf(leaf.type);
   } else {
     // A table/frontmatter is folded into one alignment leaf at its first group.
-    candidates = index.blocks.flatMap((block, at) =>
-      (block.type === "table" || block.type === "frontmatter") &&
-      block.firstGroup === leaf.group
-        ? [at]
-        : [],
-    );
-    if (candidates.length === 0) {
-      const type = index.groupTypes[leaf.group];
-      candidates = index.blocks.flatMap((block, at) =>
-        block.type === type &&
-        block.firstGroup === leaf.group &&
-        contains(block)
-          ? [at]
-          : [],
-      );
-    }
+    leafIndex =
+      here.findLast((at) => {
+        const type = index.blocks[at]?.type;
+        return type === "table" || type === "frontmatter";
+      }) ?? lastOf(index.groupTypes[leaf.group]);
   }
-
-  const leafIndex = candidates.at(-1);
   if (leafIndex === undefined) return [];
   const chain: number[] = [];
   for (let at: number | null = leafIndex; at !== null; ) {
@@ -271,9 +271,11 @@ function containerMappings(
 ): Map<number, number> {
   const oldCandidates = new Map<number, Set<number>>();
   const newCandidates = new Map<number, Set<number>>();
+  const oldStarting = blocksByFirstGroup(baseline);
+  const newStarting = blocksByFirstGroup(current);
   for (const pair of normalizePairs(baseline, current, evidence)) {
-    const olds = ancestorsOf(baseline, pair.old);
-    const news = ancestorsOf(current, pair.new);
+    const olds = ancestorsOf(baseline, oldStarting, pair.old);
+    const news = ancestorsOf(current, newStarting, pair.new);
     const newsByDepth = new Map(news.map((at) => [depthOf(current, at), at]));
     for (const old of olds) {
       const oldBlock = baseline.blocks[old];
@@ -304,26 +306,28 @@ function containerMappings(
 
   // Unique votes can still transpose two indistinguishable sibling lists.
   // Ordered alignment never licenses crossing mapped siblings.
-  const crossing = new Set<number>();
+  const siblings = new Map<string, Array<[old: number, nu: number]>>();
   for (const [old, nu] of mappings) {
-    const left = baseline.blocks[old];
-    const right = current.blocks[nu];
-    if (left === undefined || right === undefined) continue;
-    for (const [otherOld, otherNu] of mappings) {
-      if (otherOld <= old) continue;
-      const otherLeft = baseline.blocks[otherOld];
-      const otherRight = current.blocks[otherNu];
-      if (
-        otherLeft?.parent === left.parent &&
-        otherRight?.parent === right.parent &&
-        otherNu < nu
-      ) {
-        crossing.add(old);
-        crossing.add(otherOld);
-      }
+    const parents = `${baseline.blocks[old]?.parent}/${current.blocks[nu]?.parent}`;
+    const family = siblings.get(parents);
+    if (family === undefined) siblings.set(parents, [[old, nu]]);
+    else family.push([old, nu]);
+  }
+  for (const family of siblings.values()) {
+    family.sort((a, b) => a[0] - b[0]);
+    // One crosses another when some earlier sibling landed after it, or some
+    // later one before it.
+    let furthest = -1;
+    for (const [old, nu] of family) {
+      if (nu < furthest) mappings.delete(old);
+      furthest = Math.max(furthest, nu);
+    }
+    let nearest = Number.POSITIVE_INFINITY;
+    for (const [old, nu] of family.reverse()) {
+      if (nu > nearest) mappings.delete(old);
+      nearest = Math.min(nearest, nu);
     }
   }
-  for (const old of crossing) mappings.delete(old);
   return mappings;
 }
 

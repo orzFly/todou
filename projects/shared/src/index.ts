@@ -7,6 +7,7 @@ export * from "./events.ts";
 export * from "./hide-policy.ts";
 export * from "./label-order.ts";
 export * from "./lazy-schema.ts";
+export * from "./line-diff.ts";
 export * from "./list-invalidation.ts";
 export * from "./ownership.ts";
 export * from "./paginate.ts";

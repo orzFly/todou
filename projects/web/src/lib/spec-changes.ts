@@ -1,4 +1,4 @@
-import { diffLines } from "diff";
+import { alignLines } from "@todou/shared";
 import { canonicalForDiff } from "./spec-canonical.ts";
 
 export type LineRange = { start: number; end: number };
@@ -26,11 +26,11 @@ export function changedLineRanges(
   if (oldBody === newBody) return [];
   const ranges: LineRange[] = [];
   let newPos = 1;
-  for (const part of diffLines(
+  for (const part of alignLines(
     canonicalForDiff(oldBody),
     canonicalForDiff(newBody),
   )) {
-    const count = part.count ?? 0;
+    const { count } = part;
     if (part.added) {
       const range = { start: newPos, end: newPos + count - 1 };
       const last = ranges.at(-1);

@@ -17,7 +17,7 @@ import { testQueryClient } from "./render.tsx";
 // The real diff renders in a shadow root happy-dom cannot lay out; focus
 // anchoring only needs the wrapper divs SpecDiff itself renders.
 vi.mock("@pierre/diffs/react", () => ({
-  MultiFileDiff: () => <div data-testid="diff" />,
+  FileDiff: () => <div data-testid="diff" />,
   CodeView: () => null,
 }));
 

@@ -34,7 +34,7 @@ import { renderWithProviders, testQueryClient } from "./render.tsx";
  * the product uses rather than from a hand-built call.
  *
  * Both pierre renderers consume `lineAnnotations`/`renderAnnotation` here.
- * spec-source-stack's mock draws `MultiFileDiff` as an empty div, so a suite
+ * spec-source-stack's mock draws `FileDiff` as an empty div, so a suite
  * built on that one can never see the diff's own annotation header — the two
  * production paths into `DiffAnnotation` would look like one.
  */
@@ -58,7 +58,7 @@ vi.mock("@pierre/diffs/react", () => {
     </div>
   );
   return {
-    MultiFileDiff: ({
+    FileDiff: ({
       lineAnnotations,
       renderAnnotation,
     }: {

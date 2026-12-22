@@ -28,7 +28,7 @@ import { testQueryClient } from "./render.tsx";
 // of pierre's options. `File` does render its annotations, which is the one
 // thing about an unfolded block that is not visible from the outside.
 vi.mock("@pierre/diffs/react", () => ({
-  MultiFileDiff: ({
+  FileDiff: ({
     options,
   }: {
     options?: { disableFileHeader?: boolean; diffIndicators?: string };
