@@ -22,8 +22,10 @@ import { ProjectCommand } from "../api-command.ts";
 import { readBody } from "../body.ts";
 import { CliError } from "../errors.ts";
 import {
+  indented,
+  inline,
   makePainter,
-  personName,
+  personHandle,
   plural,
   table,
   titleText,
@@ -129,9 +131,9 @@ const changeLines = (result: {
   changed: string[];
   removed: string[];
 }): string[] => [
-  ...result.added.map((p) => `  + ${p}`),
-  ...result.changed.map((p) => `  ~ ${p}`),
-  ...result.removed.map((p) => `  - ${p}`),
+  ...result.added.map((p) => `  + ${inline(p)}`),
+  ...result.changed.map((p) => `  ~ ${inline(p)}`),
+  ...result.removed.map((p) => `  - ${inline(p)}`),
 ];
 
 export class SpecPushCommand extends ProjectCommand {
@@ -524,7 +526,7 @@ export class SpecPullCommand extends ProjectCommand {
     this.output(spec, () =>
       [
         `pulled spec v${spec.version} (${spec.files.length} files) into ${this.dir}`,
-        ...spec.files.map((f) => `  ${f.path}`),
+        ...spec.files.map((f) => `  ${inline(f.path)}`),
       ].join("\n"),
     );
   }
@@ -582,23 +584,21 @@ export class SpecCommentsCommand extends ProjectCommand {
       for (const item of items) {
         const anchor =
           item.anchor.line_start === null || item.anchor.line_end === null
-            ? `${item.anchor.path} (file)`
-            : `${item.anchor.path}:${at(item.anchor.line_start, item.anchor.col_start)}-${at(item.anchor.line_end, item.anchor.col_end)}`;
+            ? `${inline(item.anchor.path)} (file)`
+            : `${inline(item.anchor.path)}:${at(item.anchor.line_start, item.anchor.col_start)}-${at(item.anchor.line_end, item.anchor.col_end)}`;
         const flags = [
           item.resolved === null
             ? "unresolved"
-            : `resolved by ${personName(item.resolved.by)}`,
+            : `resolved by ${personHandle(item.resolved.by)}`,
           ...(item.outdated ? ["outdated"] : []),
         ].join(", ");
         lines.push(
-          `${commentRef(item.comment_id)} ${anchor} (v${item.anchor.version}) by ${personName(item.author)} · ${flags}`,
+          `${commentRef(item.comment_id)} ${anchor} (v${item.anchor.version}) by ${personHandle(item.author)} · ${flags}`,
         );
-        for (const quoted of item.anchor.quote.split("\n")) {
-          lines.push(`  > ${quoted}`);
-        }
-        for (const bodyLine of item.body.trimEnd().split("\n")) {
-          lines.push(`  ${bodyLine}`);
-        }
+        lines.push(
+          indented(item.anchor.quote, "  > "),
+          indented(item.body.trimEnd()),
+        );
       }
       return lines.join("\n");
     });
@@ -894,7 +894,7 @@ export class SpecListCommand extends ProjectCommand {
           specs.map((item) => [
             formatRef(refPrefix, item.number),
             titleText(item),
-            item.status.name,
+            inline(item.status.name),
             `v${item.spec_version}`,
             specVerdict(item.spec_review_status),
             // Zero is the quiet case and reads as a column of noughts;
@@ -1049,16 +1049,22 @@ export class SpecStatusCommand extends ProjectCommand {
       const status = specVerdict(info.review_status);
       const lines = [
         `spec v${info.current_version} · ${status} · ${info.unresolved_comments} unresolved comment(s)`,
-        ...info.files.map((f) => `  ${f.path} (${f.size} bytes)`),
+        ...info.files.map((f) => `  ${inline(f.path)} (${f.size} bytes)`),
         "versions:",
-        ...info.versions.map((v) => {
-          const note = v.message === null ? "" : ` — ${v.message}`;
+        ...info.versions.flatMap((v) => {
+          const said = (text: string | null) =>
+            text === null ? "" : ` — ${inline(text)}`;
           const withdrawal = v.withdrawal;
-          const withdrawn =
-            withdrawal === undefined
-              ? ""
-              : ` · withdrawn by ${personName(withdrawal.actor)} at ${withdrawal.created_at}${withdrawal.reason === null ? "" : ` — ${withdrawal.reason}`}`;
-          return `  v${v.number} by ${personName(v.author)} at ${v.created_at}${note}${withdrawn}`;
+          return [
+            `  v${v.number} by ${personHandle(v.author)} at ${v.created_at}${said(v.message)}`,
+            // A line of its own: after the push message, the message could
+            // name somebody else as the one who withdrew it (T-1025).
+            ...(withdrawal === undefined
+              ? []
+              : [
+                  `    withdrawn by ${personHandle(withdrawal.actor)} at ${withdrawal.created_at}${said(withdrawal.reason)}`,
+                ]),
+          ];
         }),
       ];
       return lines.join("\n");

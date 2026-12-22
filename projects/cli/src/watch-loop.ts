@@ -6,7 +6,7 @@ import {
 } from "@todou/shared";
 import { type Clock, systemClock } from "./clock.ts";
 import { CliError, RetriesExhaustedError } from "./errors.ts";
-import { formatDuration } from "./format.ts";
+import { formatDuration, inline } from "./format.ts";
 import type { LiveSession } from "./harness/types.ts";
 import { parseSeconds } from "./parse.ts";
 
@@ -47,7 +47,7 @@ export function describeError(error: unknown): string {
   if (error instanceof TodouError) {
     return error.message === String(error.status)
       ? `HTTP ${error.status}`
-      : `HTTP ${error.status} — ${error.message}`;
+      : `HTTP ${error.status} — ${inline(error.message)}`;
   }
   if (error instanceof TodouNetworkError || error instanceof TypeError) {
     const cause = error.cause;

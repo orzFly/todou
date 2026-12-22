@@ -9,7 +9,7 @@ import type {
 import { Command, Option } from "clipanion";
 import { ProjectCommand } from "../api-command.ts";
 import { CliError } from "../errors.ts";
-import { formatBytes, makePainter, table } from "../format.ts";
+import { formatBytes, inline, makePainter, table } from "../format.ts";
 import { confirm } from "../prompt.ts";
 import { pipeWebStream } from "../web-stream-sink.ts";
 
@@ -105,14 +105,14 @@ export class AttachCommand extends ProjectCommand {
       this.note(
         stored.filename === basename(path)
           ? `uploaded ${basename(path)}`
-          : `uploaded ${basename(path)} as ${stored.filename}`,
+          : `uploaded ${basename(path)} as ${inline(stored.filename)}`,
       );
     }
     const stored = uploaded.map((u) => u.stored);
     this.output(stored, () =>
       // `#id` first, the shape `attach list` prints and `attach download`
       // addresses — an upload otherwise had no way to name what it made.
-      stored.map((a) => `#${a.id} ${a.filename} → ${a.url}`).join("\n"),
+      stored.map((a) => `#${a.id} ${inline(a.filename)} → ${a.url}`).join("\n"),
     );
     // On stderr, beside the `uploaded` lines: stdout is what `$(…)`, a pipe
     // and `--json` read, and a hint in it would break all three.
@@ -152,7 +152,7 @@ export class AttachListCommand extends ProjectCommand {
         : table(
             attachments.map((a) => [
               `#${a.id}`,
-              a.filename,
+              inline(a.filename),
               formatBytes(a.size),
               a.url,
             ]),
@@ -193,7 +193,7 @@ function selectAttachment(list: Attachment[], key: string): Attachment {
     `no attachment "${key}" on this issue`,
     list.length === 0
       ? "the issue has no attachments"
-      : `attached: ${list.map((a) => `#${a.id} ${a.filename}`).join(", ")}`,
+      : `attached: ${list.map((a) => `#${a.id} ${inline(a.filename)}`).join(", ")}`,
   );
 }
 
@@ -246,7 +246,7 @@ export class AttachDeleteCommand extends ProjectCommand {
       const ok = await confirm(
         this.context.stdin,
         this.context.stderr,
-        `Delete #${attachment.id} ${attachment.filename} ` +
+        `Delete #${attachment.id} ${inline(attachment.filename)} ` +
           `(${formatBytes(attachment.size)})?${linked}`,
       );
       if (!ok) {
@@ -258,7 +258,7 @@ export class AttachDeleteCommand extends ProjectCommand {
     await client.deleteAttachment(project, attachment.id);
     this.output({ ...attachment, deleted: true, references }, () =>
       [
-        `deleted #${attachment.id} ${attachment.filename}`,
+        `deleted #${attachment.id} ${inline(attachment.filename)}`,
         ...(references.length === 0
           ? []
           : [`still linked from ${references.map(referenceLabel).join(", ")}`]),
@@ -342,7 +342,7 @@ export class AttachDownloadCommand extends ProjectCommand {
       "GET",
       `/projects/${project}/attachments/${attachment.id}/download`,
     );
-    const summary = `${attachment.filename} (${formatBytes(attachment.size)})`;
+    const summary = `#${attachment.id} ${inline(attachment.filename)} (${formatBytes(attachment.size)})`;
 
     if (path === null) {
       if (res.body !== null) await pipeWebStream(res.body, this.context.stdout);
@@ -357,7 +357,7 @@ export class AttachDownloadCommand extends ProjectCommand {
     }
     this.output(
       { ...attachment, saved_to: path },
-      () => `${summary} → ${path}`,
+      () => `${summary} → ${inline(path)}`,
     );
   }
 

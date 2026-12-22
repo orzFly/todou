@@ -150,7 +150,7 @@ describe("todou search", () => {
         /^T-141\s+issue\s+@alice \(codex\)\s+2d ago\s+增加项目内全文搜索功能$/,
       );
       expect(lines[1]).toMatch(
-        /^T-141\s+#comment-88\s+@claude \(claude-code\)\s+2d ago\s+实测：全文搜索走 GIN$/,
+        /^T-141\s+#comment-88\s+@claude \[agent\] \(claude-code\)\s+2d ago\s+实测：全文搜索走 GIN$/,
       );
       expect(lines[2]).toMatch(
         /^T-141\s+spec design\.md \(v3\)\s+@alice\s+2d ago\s+全文搜索的定稿$/,

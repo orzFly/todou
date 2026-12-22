@@ -175,10 +175,10 @@ describe("question list", () => {
     expect(result.stdout).toContain("#comment-42");
     expect(result.stdout).toContain("awaiting answer");
     expect(result.stdout).toContain("1) New entity");
-    expect(result.stdout).toContain("· User ");
+    expect(result.stdout).toContain("· @user (User) ");
   });
 
-  it("names the answerer by display name (T-149)", async () => {
+  it("names the answerer by login and display name (T-1024)", async () => {
     const { fetchImpl } = fakeFetch([
       ["GET", QUESTIONS_PATH, { items: [ANSWERED_ITEM], open: 0 }],
     ]);
@@ -187,7 +187,7 @@ describe("question list", () => {
       env: loggedInEnv("todou"),
     });
     expect(result.exitCode).toBe(0);
-    expect(result.stdout).toContain("answered by User");
+    expect(result.stdout).toContain("answered by @user (User)");
   });
 
   it("marks a withdrawn comment and gives its reason", async () => {
@@ -199,7 +199,7 @@ describe("question list", () => {
       env: loggedInEnv("todou"),
     });
     expect(result.exitCode).toBe(0);
-    expect(result.stdout).toContain("withdrawn by User");
+    expect(result.stdout).toContain("withdrawn by @user (User)");
     expect(result.stdout).toContain("  reason: answered by the code");
     expect(result.stdout).not.toContain("awaiting answer");
   });
@@ -300,7 +300,7 @@ describe("question wait", () => {
     });
     expect(text.exitCode).toBe(0);
     expect(text.stdout).toMatch(
-      /^User withdrew #comment-42 .+ — answered by the code\n$/,
+      /^@user \(User\) withdrew #comment-42 .+ — answered by the code\n$/,
     );
     const json = await runCli(["question", "wait", "19", "42", "--json"], {
       fetchImpl: routes(),

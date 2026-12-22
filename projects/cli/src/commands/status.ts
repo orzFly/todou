@@ -9,7 +9,7 @@ import { CANONICAL_STATUSES, TodouError } from "@todou/shared";
 import { Command, Option } from "clipanion";
 import { ProjectCommand } from "../api-command.ts";
 import { CliError } from "../errors.ts";
-import { table } from "../format.ts";
+import { inline, table } from "../format.ts";
 import { byName, resolveStatus } from "../resolve.ts";
 
 /** The board order the server uses everywhere: (position, id). */
@@ -84,7 +84,7 @@ export class StatusListCommand extends ProjectCommand {
     this.output(statuses, () =>
       table(
         boardOrder(statuses).map((s) => [
-          s.name,
+          `  ${inline(s.name)}`,
           s.category,
           s.color,
           s.is_default ? "default" : "",
@@ -151,7 +151,7 @@ export class StatusCreateCommand extends ProjectCommand {
       if (placement.shifts.length > 0) {
         this.note(
           `made room by moving ${placement.shifts
-            .map((s) => s.status.name)
+            .map((s) => inline(s.status.name))
             .join(", ")}`,
         );
       }
@@ -159,7 +159,7 @@ export class StatusCreateCommand extends ProjectCommand {
     this.output(
       status,
       () =>
-        `created status ${status.name} (${status.category}, ${status.color}) at position ${status.position}`,
+        `created status ${inline(status.name)} (${status.category}, ${status.color}) at position ${status.position}`,
     );
   }
 }
@@ -234,7 +234,7 @@ export class StatusEditCommand extends ProjectCommand {
     this.output(
       status,
       () =>
-        `updated status ${status.name} (${status.category}, ${status.color})${
+        `updated status ${inline(status.name)} (${status.category}, ${status.color})${
           status.is_default ? " — default" : ""
         }`,
     );
@@ -257,13 +257,13 @@ export class StatusDeleteCommand extends ProjectCommand {
     } catch (error) {
       if (error instanceof TodouError && error.status === 409) {
         throw new CliError(
-          error.message,
-          `find them with \`todou issue list --status "${target.name}"\`, then \`todou issue edit <n> --status <other>\``,
+          inline(error.message),
+          `find them with \`todou issue list --status "${inline(target.name)}"\`, then \`todou issue edit <n> --status <other>\``,
         );
       }
       throw error;
     }
-    this.note(`deleted status ${target.name}`);
+    this.note(`deleted status ${inline(target.name)}`);
   }
 }
 
@@ -297,7 +297,7 @@ export class StatusInitCommand extends ProjectCommand {
         // human decision.
         if (existing.category !== canonical.category) {
           this.note(
-            `${existing.name} is ${existing.category}, canonical is ${canonical.category} — left unchanged`,
+            `${inline(existing.name)} is ${existing.category}, canonical is ${canonical.category} — left unchanged`,
           );
         }
         previous = existing;
@@ -369,16 +369,18 @@ export class StatusInitCommand extends ProjectCommand {
         [
           created.length === 0
             ? "all canonical statuses already exist"
-            : `created ${created.map((s) => s.name).join(", ")}`,
+            : `created ${created.map((s) => inline(s.name)).join(", ")}`,
           ...(recolored.length === 0
             ? []
-            : [`synced colors on ${recolored.map((s) => s.name).join(", ")}`]),
+            : [
+                `synced colors on ${recolored.map((s) => inline(s.name)).join(", ")}`,
+              ]),
           ...(defaulted === undefined
             ? []
-            : [`made ${defaulted.name} the default status`]),
+            : [`made ${inline(defaulted.name)} the default status`]),
           ...(clearLine === undefined
             ? []
-            : [`blocks now clear at ${clearLine.name} or later`]),
+            : [`blocks now clear at ${inline(clearLine.name)} or later`]),
         ].join("\n"),
     );
   }

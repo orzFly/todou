@@ -36,6 +36,39 @@ function visible(match: string): string {
     : `\\u${code.toString(16).padStart(4, "0")}`;
 }
 
+/** `text` with every control character spelled out: `\x1b[2J`, `\u202e`. */
+function escaped(text: string): string {
+  return text.replace(CONTROLS, visible);
+}
+
+/**
+ * A field that shares its line with the CLI's own words: a title, a name, a
+ * reason. Whitespace holding a newline becomes one space, or what follows it
+ * would start a line, and only the CLI starts lines (T-1025).
+ */
+export function inline(text: string): string {
+  return escaped(
+    text.replace(/\s+/g, (run) => (run.includes("\n") ? " " : run)),
+  );
+}
+
+/**
+ * Text of several lines, each behind `indent`: an indented line is somebody's
+ * text, and a line that is not is the CLI's (T-1025). Blank lines carry no
+ * trailing space.
+ */
+export function indented(text: string, indent = "  "): string {
+  return escaped(text)
+    .split("\n")
+    .map((line) => (line.trim() === "" ? indent.trimEnd() : indent + line))
+    .join("\n");
+}
+
+/** `indented`, for text whose first line follows the CLI's own words. */
+export function continued(text: string): string {
+  return indented(text.trim()).trimStart();
+}
+
 /**
  * What may go to a terminal, or to an agent reading one: control characters
  * spelled out — `\x1b[2J`, `\u202e` — except in the colours this run's own
@@ -98,7 +131,7 @@ export function titleText(item: {
   title: string;
   body_preview?: string | null;
 }): string {
-  return displayTitle(item).untitled ? NO_TITLE : item.title;
+  return displayTitle(item).untitled ? NO_TITLE : inline(item.title);
 }
 
 /** `"title"`, or the bare placeholder so it can't be read as a literal title. */
@@ -106,7 +139,7 @@ export function quotedTitle(item: {
   title: string;
   body_preview?: string | null;
 }): string {
-  return displayTitle(item).untitled ? NO_TITLE : `"${item.title}"`;
+  return displayTitle(item).untitled ? NO_TITLE : `"${inline(item.title)}"`;
 }
 
 /**
@@ -147,31 +180,39 @@ export function table(rows: string[][]): string {
 }
 
 /**
- * How a person is named in human output. `?.` is not paranoia: responses are
- * cast, not parsed, so a server older than `display_name` would otherwise
- * print the string "undefined".
+ * An account as the CLI names one. All but the login are optional: an event's
+ * payload stored only that, and responses are cast rather than parsed, so an
+ * older server leaves out the fields it does not know.
  */
-export function personName(user: {
-  display_name?: string;
+export type Person = {
   login: string;
-}): string {
-  return user.display_name?.trim() || user.login;
+  display_name?: string;
+  kind?: "human" | "machine";
+  guest?: boolean;
+};
+
+/** ` [guest, agent]`: what the account is, in the CLI's words (T-1024). */
+export function personMarks(user: Person): string {
+  const marks = [
+    ...(user.guest ? ["guest"] : []),
+    ...(user.kind === "machine" ? ["agent"] : []),
+  ];
+  return marks.length === 0 ? "" : ` [${marks.join(", ")}]`;
 }
 
 /**
- * How a person is named where the reader may have to answer them: a watch
- * line is what an agent writes its next `@`-mention from, and a display name
- * alone left it guessing the login (T-697). The name is dropped when it says
- * nothing the login does not.
+ * How every line names a person: `@login [marks] (display name)`. The login
+ * leads because it is the only part an account cannot choose freely — display
+ * names are neither unique nor checked — so the first `@login` on a line is
+ * who the line is about, whatever the name after it says. The name is dropped
+ * when it says nothing the login does not.
  */
-export function personHandle(user: {
-  display_name?: string;
-  login: string;
-}): string {
-  const name = user.display_name?.trim();
-  return name && name !== user.login
-    ? `@${user.login} (${name})`
-    : `@${user.login}`;
+export function personHandle(user: Person): string {
+  const name = inline(user.display_name?.trim() ?? "");
+  return (
+    `@${user.login}${personMarks(user)}` +
+    (name === "" || name === user.login ? "" : ` (${name})`)
+  );
 }
 
 /** The noun a count takes: `plural(1, "comment")` is "comment". */

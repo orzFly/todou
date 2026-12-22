@@ -353,10 +353,10 @@ describe("issue view", () => {
       env: loggedInEnv("todou"),
     });
     expect(result.stdout).toContain("#3 Fix the potato");
-    expect(result.stdout).toContain("It sprouted.");
+    expect(result.stdout).toContain("\n  It sprouted.\n");
     expect(result.stdout).toContain("status_changed (Todo → Done)");
-    expect(result.stdout).toContain("assignees: Claude");
-    expect(result.stdout).toContain("opened by Claude");
+    expect(result.stdout).toContain("assignees: @claude [agent] (Claude)");
+    expect(result.stdout).toContain("opened by @claude [agent] (Claude)");
   });
 
   it.each([null, "reworking scope"])(
@@ -393,7 +393,7 @@ describe("issue view", () => {
         "spec: v3 · withdrawn · reworking · 2 unresolved comment(s)",
       );
       expect(human.stdout).toContain(
-        `User spec_withdrawn (v2${reason === null ? "" : ` — ${reason}`})`,
+        `@user [agent] (User) spec_withdrawn (v2${reason === null ? "" : ` — ${reason}`})`,
       );
       expect(human.stdout).not.toContain("awaiting review");
       const json = await runCli(["issue", "view", "3", "--json"], {
@@ -408,7 +408,7 @@ describe("issue view", () => {
     },
   );
 
-  it("names people by display name, falling back to the login (T-149)", async () => {
+  it("names people by login, then by display name where it adds one (T-1024)", async () => {
     const nameless = { ...me, id: 4, login: "newcomer", display_name: "   " };
     const { fetchImpl } = fakeFetch([
       ["GET", "/api/projects/todou/issues/3", issue],
@@ -443,8 +443,8 @@ describe("issue view", () => {
       fetchImpl,
       env: loggedInEnv("todou"),
     });
-    expect(result.stdout).toContain("Claude Agent commented");
-    expect(result.stdout).toContain("newcomer commented");
+    expect(result.stdout).toContain("@claude [agent] (Claude Agent) commented");
+    expect(result.stdout).toContain("@newcomer [agent] commented");
   });
 
   it("spells out event payloads and appends spec command hints", async () => {
@@ -953,7 +953,7 @@ describe("issue view slices", () => {
     expect(result.exitCode).toBe(0);
     expect(result.stdout).toContain("#3 Fix the potato");
     expect(result.stdout).toContain("status: Todo");
-    expect(result.stdout).toContain("opened by Claude");
+    expect(result.stdout).toContain("opened by @claude [agent] (Claude)");
     expect(result.stdout).not.toContain("It sprouted.");
     expect(result.stdout).not.toContain("── timeline ──");
     expect(result.stdout).not.toContain("cursor:");
@@ -1296,8 +1296,12 @@ describe("comment list", () => {
       env: loggedInEnv("todou"),
     });
     expect(result.exitCode).toBe(0);
-    expect(result.stdout).toContain("#comment-1 · Claude commented");
-    expect(result.stdout).toContain("#comment-2 · Bot One commented");
+    expect(result.stdout).toContain(
+      "#comment-1 · @claude [agent] (Claude) commented",
+    );
+    expect(result.stdout).toContain(
+      "#comment-2 · @bot-one [agent] (Bot One) commented",
+    );
     // The whole body, not the one-line summary a watch prints — the point
     // of the command is reading what was said without truncation.
     expect(result.stdout).toContain("second paragraph");
@@ -1444,7 +1448,9 @@ describe("comment view", () => {
         env: loggedInEnv("todou"),
       });
       expect(result.exitCode).toBe(0);
-      expect(result.stdout).toContain("#comment-123 · Claude commented");
+      expect(result.stdout).toContain(
+        "#comment-123 · @claude [agent] (Claude) commented",
+      );
       expect(result.stdout).toContain("the decision was to migrate");
     }
   });
@@ -1568,7 +1574,7 @@ describe("comment delete", () => {
     expect(result.stderr).toContain("cancelled");
     // The prompt names author, card and body, so the wrong id is caught here.
     expect(result.stderr).toContain(
-      'Delete #comment-123 by Claude on #3? "posted on the wrong card"',
+      'Delete #comment-123 by @claude [agent] (Claude) on #3? "posted on the wrong card"',
     );
     expect(calls.some((c) => c.init.method === "DELETE")).toBe(false);
   });
@@ -1620,11 +1626,13 @@ describe("issue events", () => {
     expect(result.exitCode).toBe(0);
     expect(result.stdout).not.toContain("chatter");
     expect(result.stdout).toContain(
-      "event 2 · Claude status_changed (Todo → Done)",
+      "event 2 · @claude [agent] (Claude) status_changed (Todo → Done)",
     );
-    expect(result.stdout).toContain("event 3 · Claude referenced (by #9)");
     expect(result.stdout).toContain(
-      "event 4 · Claude moon_phase_changed (phase=waxing)",
+      "event 3 · @claude [agent] (Claude) referenced (by #9)",
+    );
+    expect(result.stdout).toContain(
+      "event 4 · @claude [agent] (Claude) moon_phase_changed (phase=waxing)",
     );
     expect(result.stdout).toContain("cursor: c9");
     // Same rule as `--brief`: half a card is not a read card.
@@ -1656,7 +1664,9 @@ describe("issue events", () => {
         env: loggedInEnv("todou"),
       });
       expect(result.exitCode).toBe(0);
-      expect(result.stdout).toContain("event 3 · Claude referenced (by #9)");
+      expect(result.stdout).toContain(
+        "event 3 · @claude [agent] (Claude) referenced (by #9)",
+      );
       const unknownLines = result.stdout
         .split("\n")
         .filter((line) => line.includes("Unknown timeline item:"));
@@ -1686,7 +1696,9 @@ describe("issue events", () => {
     expect(calls.find((c) => c.url.includes("/timeline"))?.url).toContain(
       "types=referenced",
     );
-    expect(result.stdout).toContain("event 3 · Claude referenced (by #9)");
+    expect(result.stdout).toContain(
+      "event 3 · @claude [agent] (Claude) referenced (by #9)",
+    );
   });
 
   it("keeps the comment spelling when --type asks for comments", async () => {
@@ -1703,7 +1715,9 @@ describe("issue events", () => {
     });
     expect(result.exitCode).toBe(0);
     // Comment ids and event ids overlap, so the kind is always named.
-    expect(result.stdout).toContain("#comment-1 · Claude commented");
+    expect(result.stdout).toContain(
+      "#comment-1 · @claude [agent] (Claude) commented",
+    );
     expect(result.stdout).not.toContain("event 1 ·");
   });
 
@@ -1716,8 +1730,12 @@ describe("issue events", () => {
       env: loggedInEnv("todou"),
     });
     expect(result.stdout).toContain("… 2 earlier events");
-    expect(result.stdout).toContain("event 4 · Claude moon_phase_changed");
-    expect(result.stdout).not.toContain("event 2 · Claude status_changed");
+    expect(result.stdout).toContain(
+      "event 4 · @claude [agent] (Claude) moon_phase_changed",
+    );
+    expect(result.stdout).not.toContain(
+      "event 2 · @claude [agent] (Claude) status_changed",
+    );
   });
 
   it("--json emits one bounded document", async () => {
@@ -1942,9 +1960,11 @@ describe("block relationships in issue reads", () => {
       "blocked by: T-7, acme#9 (cleared), T-8 (in the trash), 1 card you cannot see, 1 card you cannot see (cleared)",
     );
     expect(result.stdout).toContain("blocks: D-5, T-10 (cleared)");
-    expect(result.stdout).toContain("Claude block_added (blocked by acme/9)");
     expect(result.stdout).toContain(
-      "Claude block_reblocked (block by 7/9 active again)",
+      "@claude [agent] (Claude) block_added (blocked by acme/9)",
+    );
+    expect(result.stdout).toContain(
+      "@claude [agent] (Claude) block_reblocked (block by 7/9 active again)",
     );
     expect(result.stdout).not.toContain("old-acme/12");
     expect(
@@ -1989,16 +2009,16 @@ describe("block relationships in issue reads", () => {
     });
     expect(human.exitCode).toBe(0);
     for (const line of [
-      "event 51 · Claude block_added (blocked by acme/9)",
-      "event 52 · Claude block_added (blocks todou/5)",
-      "event 53 · Claude block_removed (removed block by acme/9)",
-      "event 54 · Claude block_removed (removed block on todou/5)",
-      "event 55 · Claude block_cleared (block by 7/9 cleared)",
-      "event 56 · Claude block_reblocked (block by 7/9 active again)",
-      "event 57 · Claude block_added (blocked by a card you cannot see)",
-      "event 58 · Claude block_removed (details unavailable)",
-      "event 59 · Claude block_added (blocked by 7/11)",
-      "event 60 · Claude block_cleared (block by new-acme/12 cleared)",
+      "event 51 · @claude [agent] (Claude) block_added (blocked by acme/9)",
+      "event 52 · @claude [agent] (Claude) block_added (blocks todou/5)",
+      "event 53 · @claude [agent] (Claude) block_removed (removed block by acme/9)",
+      "event 54 · @claude [agent] (Claude) block_removed (removed block on todou/5)",
+      "event 55 · @claude [agent] (Claude) block_cleared (block by 7/9 cleared)",
+      "event 56 · @claude [agent] (Claude) block_reblocked (block by 7/9 active again)",
+      "event 57 · @claude [agent] (Claude) block_added (blocked by a card you cannot see)",
+      "event 58 · @claude [agent] (Claude) block_removed (details unavailable)",
+      "event 59 · @claude [agent] (Claude) block_added (blocked by 7/11)",
+      "event 60 · @claude [agent] (Claude) block_cleared (block by new-acme/12 cleared)",
     ]) {
       expect(human.stdout).toContain(line);
     }
@@ -2043,10 +2063,10 @@ describe("block relationships in issue reads", () => {
     });
     expect(result.exitCode).toBe(0);
     expect(result.stdout).toContain(
-      "event 51 · Claude block_added (blocked by acme/9)",
+      "event 51 · @claude [agent] (Claude) block_added (blocked by acme/9)",
     );
     expect(result.stdout).toContain(
-      "event 60 · Claude block_cleared (block by new-acme/12 cleared)",
+      "event 60 · @claude [agent] (Claude) block_cleared (block by new-acme/12 cleared)",
     );
     expect(
       calls.filter((c) => new URL(c.url).pathname === "/api/projects"),
@@ -2792,7 +2812,7 @@ describe("status/label list", () => {
     });
     const todoLine = result.stdout
       .split("\n")
-      .find((line) => line.startsWith("Todo"));
+      .find((line) => line.startsWith("  Todo"));
     expect(todoLine).toContain("default");
     expect(result.stdout).not.toContain("Done  closed  #22c55e  default");
   });
@@ -2805,7 +2825,7 @@ describe("status/label list", () => {
       fetchImpl,
       env: loggedInEnv("todou"),
     });
-    expect(result.stdout).toBe("bug  #ef4444\n");
+    expect(result.stdout).toBe("  bug  #ef4444\n");
   });
 });
 

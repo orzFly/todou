@@ -4,8 +4,10 @@ import { enumValue, formatRef, SEARCH_SCHEMA } from "@todou/shared";
 import { Command, Option } from "clipanion";
 import { ProjectCommand } from "../api-command.ts";
 import {
+  inline,
   makePainter,
   type Painter,
+  personMarks,
   plural,
   relativeTime,
   table,
@@ -61,18 +63,18 @@ export function paintSnippet(
     // Ranges arrive sorted, but two terms can overlap in the same run; the
     // second one's start is then behind the cursor and it is already painted.
     if (start < at) continue;
-    out += snippet.text.slice(at, start);
-    out += paint("yellow", snippet.text.slice(start, end));
+    out += inline(snippet.text.slice(at, start));
+    out += paint("yellow", inline(snippet.text.slice(start, end)));
     at = end;
   }
-  return out + snippet.text.slice(at);
+  return out + inline(snippet.text.slice(at));
 }
 
 /** The server's sentence, plus its suggestion when it has one. */
 function diagnosticLine(diagnostic: SearchDiagnostic): string {
   return diagnostic.suggestion === null
-    ? diagnostic.message
-    : `${diagnostic.message}; did you mean ${diagnostic.suggestion}?`;
+    ? inline(diagnostic.message)
+    : inline(`${diagnostic.message}; did you mean ${diagnostic.suggestion}?`);
 }
 
 /** The addressable handle for a hit: what you would read next to see it. */
@@ -93,22 +95,26 @@ function locator(item: SearchItem): string {
     // The version in parentheses, as a spec annotation's `(v2, resolved)`
     // is in the timeline.
     return typeof item.spec_version === "number"
-      ? `spec ${item.spec_path} (v${item.spec_version})`
-      : `spec ${item.spec_path}`;
+      ? `spec ${inline(item.spec_path ?? "")} (v${item.spec_version})`
+      : `spec ${inline(item.spec_path ?? "")}`;
   }
   if (kind === "issue") return "issue";
   return `unknown kind: ${kind}`;
 }
 
 /**
- * `@login`, and the harness when one was reported. No session id: at 36
- * characters it would be the widest cell in the row.
+ * `@login [marks]`, and the harness when one was reported. No display name and
+ * no session id: at 36 characters the latter would be the widest cell in the
+ * row.
  */
 function whoCell(item: SearchItem, paint: Painter): string {
   if (!item.author) return "";
-  const handle = paint("cyan", `@${item.author.login}`);
+  const handle = paint(
+    "cyan",
+    `@${item.author.login}${personMarks(item.author)}`,
+  );
   return item.agent_context
-    ? `${handle}${paint("dim", ` (${item.agent_context.agent})`)}`
+    ? `${handle}${paint("dim", ` (${inline(item.agent_context.agent)})`)}`
     : handle;
 }
 
@@ -132,8 +138,8 @@ export class SearchCommand extends ProjectCommand {
       Every line is \`<ref>  <where>  <who>  <when>  <snippet>\`, where
       \`<where>\` is the id to read next — \`#comment-<id>\`,
       \`spec <path> (v<n>)\`, or plain \`issue\`. \`<who>\` is the \`@login\`
-      that wrote the matched text, with the harness in parentheses when an
-      agent did: a comment's author, whoever pushed the spec version, and
+      that wrote the matched text, marked \`[agent]\` or \`[guest]\` where it
+      is one, with the harness in parentheses when an agent did: a comment's author, whoever pushed the spec version, and
       for an issue's title and body whoever opened the card. \`<when>\` is
       when that text was written — a comment's or a card's creation, a
       version's push — so an edit does not move it. A server too old to say

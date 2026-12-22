@@ -59,7 +59,7 @@ describe("todou me", () => {
     expect(result.exitCode).toBe(0);
     expect(seen.body).toEqual({ body: "is reviewing.", kind: "action" });
     expect(result.stdout.split("\n")[0]).toBe(
-      "#comment-31 on #7 · * Claude is reviewing.",
+      "#comment-31 on #7 · * @claude [agent] (Claude) is reviewing.",
     );
     expect(result.stdout).toContain("cursor: 3:abc.0.1");
   });
@@ -97,21 +97,23 @@ describe("rendering an action", () => {
 
   it("reads as one sentence in a timeline", () => {
     const line = renderTimelineItem(action(), paint, ctx);
-    expect(line).toMatch(/^#comment-757 · \* Claude is reviewing\. \S/);
+    expect(line).toMatch(
+      /^#comment-757 · \* @claude \[agent\] \(Claude\) is reviewing\. \S/,
+    );
     expect(line).not.toContain("commented");
     expect(line).not.toContain("\n");
   });
 
   it("reads as one sentence on a watch line", () => {
     expect(renderActivityLine(action(), paint, ctx)).toMatch(
-      /^T-7 #comment-757 \* @claude \(Claude\) is reviewing\. \S/,
+      /^T-7 #comment-757 \* @claude \[agent\] \(Claude\) is reviewing\. \S/,
     );
   });
 
   it("is a comment when the kind is absent or unknown", () => {
     for (const kind of [undefined, "comment", "shout"]) {
       expect(renderTimelineItem(action({ kind }), paint, ctx)).toContain(
-        "Claude commented",
+        "@claude [agent] (Claude) commented",
       );
     }
   });

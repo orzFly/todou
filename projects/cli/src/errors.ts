@@ -6,7 +6,7 @@ import {
   TodouNetworkError,
 } from "@todou/shared";
 import { ConfigError } from "@todou/shared/config";
-import { printable, writeText } from "./format.ts";
+import { continued, inline, writeText } from "./format.ts";
 
 /** A user-facing failure: printed as one line, optionally with a hint. */
 export class CliError extends Error {
@@ -77,7 +77,7 @@ function renderError(
     const title = error.body.title;
     writeText(
       stderr,
-      `error: ${title === undefined || title === "" ? "this issue" : `"${title}"`} moved to a project you cannot read`,
+      `error: ${title === undefined || title === "" ? "this issue" : `"${inline(title)}"`} moved to a project you cannot read`,
     );
   } else if (error instanceof MovedError) {
     writeText(
@@ -85,7 +85,7 @@ function renderError(
       `error: moved to ${error.movedTo.slug}/${error.movedTo.number}`,
     );
   } else if (error instanceof TodouError) {
-    writeText(stderr, `error: ${error.code} — ${hanging(error.message)}`);
+    writeText(stderr, `error: ${error.code} — ${continued(error.message)}`);
   } else if (error instanceof CliError) {
     writeText(stderr, `error: ${error.message}`);
     if (error.hint) writeText(stderr, error.hint);
@@ -103,7 +103,7 @@ function renderError(
     // txiki's messages end in a newline of their own.
     writeText(
       stderr,
-      `error: cannot reach ${serverHint ?? "the server"} — ${hanging(detail.trim())}`,
+      `error: cannot reach ${serverHint ?? "the server"} — ${detail.trim()}`,
     );
     if (isUntrustedIssuer(error)) {
       writeText(
@@ -117,14 +117,6 @@ function renderError(
   return 1;
 }
 
-/** A message the CLI did not word: only its first line may start one. */
-function hanging(message: string): string {
-  return message
-    .split(/\r?\n/)
-    .map((line, i) => (i === 0 || /^[ \t]|^$/.test(line) ? line : `  ${line}`))
-    .join("\n");
-}
-
 /**
  * Clipanion prints an error nobody handled, stack and all, straight to stdout.
  * The message can quote a response — `JSON.parse` does — so it is made
@@ -132,13 +124,12 @@ function hanging(message: string): string {
  */
 function uncaught(error: unknown): unknown {
   if (!(error instanceof Error)) return error;
-  const message = printable(hanging(error.message));
-  const stack = printable(hanging(error.stack ?? ""));
-  if (message === error.message && stack === (error.stack ?? "")) return error;
+  const message = continued(error.message);
+  if (message === error.message) return error;
   // A new error: `message` is read-only on some, DOMException among them.
   const shown = new Error(message, { cause: error });
   shown.name = error.name;
-  shown.stack = stack;
+  shown.stack = continued(error.stack ?? "");
   return shown;
 }
 

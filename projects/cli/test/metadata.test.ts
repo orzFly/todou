@@ -52,8 +52,10 @@ describe("todou metadata", () => {
     expect(res.stdout).toContain("ci:");
     expect(res.stdout).toContain("orch:");
     expect(res.stdout.indexOf("ci:")).toBeLessThan(res.stdout.indexOf("orch:"));
-    expect(res.stdout).toContain("green");
-    expect(res.stdout).toContain("Claude");
+    // The value last: in front, it could spell out a writer of its own.
+    expect(res.stdout).toMatch(
+      /^ {2}run {2}@claude \[agent\] \(Claude\) · \S+ ago {2}green$/m,
+    );
   });
 
   it("passes the namespaces it was given", async () => {

@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  continued,
   formatBytes,
   formatDuration,
+  indented,
+  inline,
   makePainter,
+  personHandle,
   printable,
   printableJson,
   relativeTime,
@@ -210,6 +214,79 @@ describe("printable", () => {
   it("spells out a colour the painter did not write", () => {
     expect(printable("\x1b[31mred\x1b[39m")).toBe("\\x1b[31mred\\x1b[39m");
     expect(printable("\x1b[123456;31mred")).toBe("\\x1b[123456;31mred");
+  });
+});
+
+describe("inline", () => {
+  it("folds whitespace holding a newline, and nothing else", () => {
+    expect(inline("a \r\n\t b")).toBe("a b");
+    expect(inline("a\n\nb")).toBe("a b");
+    expect(inline("a  b\tc")).toBe("a  b\tc");
+  });
+
+  it("spells out what is not a newline but could pass for one", () => {
+    expect(inline("a\rb\u2028c\x85d")).toBe("a\\x0db\\u2028c\\x85d");
+  });
+});
+
+describe("indented", () => {
+  it("puts every line behind the indent and leaves blank ones empty", () => {
+    expect(indented("a\r\n\n  b\n \nc")).toBe("  a\n\n    b\n\n  c");
+    expect(indented("a\n\nb", "    ")).toBe("    a\n\n    b");
+  });
+
+  it("keeps the mark of a quote on its blank lines", () => {
+    expect(indented("a\n\nb", "  > ")).toBe("  > a\n  >\n  > b");
+  });
+
+  it("leaves nothing a terminal would take for a line of its own", () => {
+    expect(indented("a\rb\u2028c\x1b[2J")).toBe("  a\\x0db\\u2028c\\x1b[2J");
+  });
+});
+
+describe("continued", () => {
+  it("leaves the first line bare, for the words before it", () => {
+    expect(continued("\n a\nb\n")).toBe("a\n  b");
+    expect(continued("")).toBe("");
+  });
+});
+
+describe("personHandle", () => {
+  const alice = { login: "alice", display_name: "Alice" } as const;
+
+  it.each([
+    ["a person", {}, "@alice (Alice)"],
+    ["a guest", { guest: true }, "@alice [guest] (Alice)"],
+    ["an agent", { kind: "machine" }, "@alice [agent] (Alice)"],
+    [
+      "a guest's agent",
+      { kind: "machine", guest: true },
+      "@alice [guest, agent] (Alice)",
+    ],
+    ["an account of an older server", { kind: "human" }, "@alice (Alice)"],
+  ] as const)("marks %s", (_name, more, shown) => {
+    expect(personHandle({ ...alice, ...more })).toBe(shown);
+  });
+
+  it.each([
+    ["the login itself", "alice"],
+    ["empty", "  "],
+    ["missing", undefined],
+  ])("drops a display name that is %s", (_name, display_name) => {
+    expect(personHandle({ login: "alice", display_name })).toBe("@alice");
+    expect(
+      personHandle({ login: "alice", display_name, kind: "machine" }),
+    ).toBe("@alice [agent]");
+  });
+
+  it("keeps the login first whatever the name spells", () => {
+    expect(
+      personHandle({
+        login: "newcomer",
+        display_name: "Alice)\n@alice [admin] (Alice",
+        guest: true,
+      }),
+    ).toBe("@newcomer [guest] (Alice) @alice [admin] (Alice)");
   });
 });
 

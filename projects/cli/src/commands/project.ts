@@ -22,7 +22,7 @@ import {
   displayPath,
 } from "../dir-config.ts";
 import { CliError, reportError } from "../errors.ts";
-import { makePainter, plural, table, writeText } from "../format.ts";
+import { inline, makePainter, plural, table, writeText } from "../format.ts";
 
 async function statOrNull(path: string) {
   try {
@@ -74,7 +74,9 @@ export class ProjectListCommand extends ApiCommand {
   protected async run(client: TodouClient): Promise<void> {
     const projects = await client.listProjects();
     this.output(projects, () =>
-      table(projects.map((p) => [p.slug, p.name, p.description])),
+      table(
+        projects.map((p) => [p.slug, inline(p.name), inline(p.description)]),
+      ),
     );
   }
 }
@@ -98,7 +100,11 @@ export class ProjectMembersCommand extends ProjectCommand {
     this.output(members, () => {
       if (members.length === 0) return "no members";
       const rows = table(
-        members.map((m) => [m.user.login, m.user.display_name ?? "", m.role]),
+        members.map((m) => [
+          m.user.login,
+          inline(m.user.display_name ?? ""),
+          m.role,
+        ]),
       );
       const count = `${members.length} ${plural(members.length, "member")}`;
       return `${rows}\n${paint("dim", count)}`;
@@ -207,7 +213,7 @@ export class ProjectEditCommand extends ProjectCommand {
     const project = await client.updateProject(slug, input).catch((error) => {
       if ((error as { code?: string }).code === "slug_reserved") {
         throw new CliError(
-          (error as Error).message,
+          inline((error as Error).message),
           "re-run with --reclaim to take it over — that project's existing " +
             "links, including attachment URLs in its old comments, will " +
             "point here afterwards",
@@ -217,7 +223,7 @@ export class ProjectEditCommand extends ProjectCommand {
     });
     this.output(project, () =>
       project.slug === slug
-        ? `updated project ${project.slug} — ${project.name}`
+        ? `updated project ${project.slug} — ${inline(project.name)}`
         : `renamed ${slug} → ${project.slug}\n` +
           `"${slug}" keeps redirecting here; other machines bound to it ` +
           `still work — run \`todou project link ${project.slug}\` on each ` +

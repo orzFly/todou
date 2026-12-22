@@ -688,9 +688,9 @@ describe("label order in human output (T-996)", () => {
     });
     expect(human.exitCode).toBe(0);
     expect(human.stdout.trimEnd().split("\n")).toEqual([
-      "urgent    #ef4444",
-      "area:web  #3b82f6",
-      "kind:bug  #f97316",
+      "  urgent    #ef4444",
+      "  area:web  #3b82f6",
+      "  kind:bug  #f97316",
     ]);
 
     const json = await runCli(["label", "list", "--json"], {

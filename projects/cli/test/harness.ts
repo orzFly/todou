@@ -135,6 +135,8 @@ export async function runCli(
     stdinText?: string;
     /** Marks the stub stdin as a terminal, for the prompt paths. */
     stdinIsTTY?: boolean;
+    /** Marks stdout and stderr as terminals, which turns colours on. */
+    tty?: boolean;
     clock?: Clock;
     openBrowser?: (url: string) => void;
     openPeerPush?: typeof openPeerPush;
@@ -148,6 +150,8 @@ export async function runCli(
 ): Promise<{ exitCode: number; stdout: string; stderr: string }> {
   const stdout = new PassThrough();
   const stderr = new PassThrough();
+  if (options.tty) Object.assign(stdout, { isTTY: true });
+  if (options.tty) Object.assign(stderr, { isTTY: true });
   const outChunks: Buffer[] = [];
   const errChunks: Buffer[] = [];
   stdout.on("data", (chunk) => outChunks.push(Buffer.from(chunk)));

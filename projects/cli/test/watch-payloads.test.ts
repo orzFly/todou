@@ -235,7 +235,7 @@ it("keeps all answer forms readable in the full timeline with added metadata", (
     issueNumber: 7,
     refPrefix: "D",
   });
-  expect(text).toContain("User answered #comment-17");
+  expect(text).toContain("@user (User) answered #comment-17");
   expect(text).toContain("q1: 3) Keep the reading order");
   expect(text).toContain("q1: declined");
   expect(text).toContain('q1: other: "Use another order\\nKeep the labels"');
