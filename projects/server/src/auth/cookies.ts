@@ -13,6 +13,10 @@ export const SESSION_COOKIE = "todou_session" satisfies LoginCookie;
 // biome-ignore lint/suspicious/noExplicitAny: works for every route env
 type AnyContext = Context<any>;
 
+function httpsOrigin(config: Config): boolean {
+  return config.http.public_origin?.startsWith("https://") === true;
+}
+
 /**
  * An https public_origin is enough on its own: a proxy that sends no
  * X-Forwarded-Proto, or that trusted_proxies does not list, looks like plain
@@ -21,9 +25,19 @@ type AnyContext = Context<any>;
 export function cookieSecure(c: RequestLike, config: Config): boolean {
   return (
     config.auth.cookie_secure ??
-    (config.http.public_origin?.startsWith("https://") === true ||
-      requestProto(c, config) === "https")
+    (httpsOrigin(config) || requestProto(c, config) === "https")
   );
+}
+
+export function cookieWarnings(config: Config): string[] {
+  const { mode, cookie_secure } = config.auth;
+  // Forward mode sets no session cookie.
+  if (mode === "forward" || cookie_secure !== false || !httpsOrigin(config)) {
+    return [];
+  }
+  return [
+    "auth.cookie_secure is false while http.public_origin is https: the session cookie also travels over plain http, and another host on the same domain can replace it — remove the setting unless people sign in at a plain http address",
+  ];
 }
 
 /**

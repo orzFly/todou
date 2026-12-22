@@ -573,7 +573,8 @@ address is localhost, and some not even then. A deployment whose
 `public_origin` is `https` therefore cannot be signed in to at, say,
 `http://192.168.1.5:8637`. `[auth] cookie_secure = false` allows that, and
 costs the public address its protection: the session cookie then also travels
-over plain HTTP, and another host under the same domain can replace it.
+over plain HTTP, and another host under the same domain can replace it. The
+server prints a warning at startup while it is set that way.
 
 todou sends no `Strict-Transport-Security` header; have the reverse proxy
 that terminates TLS send it.

@@ -2,6 +2,7 @@ import { serve } from "@hono/node-server";
 import { resolveVersion } from "@todou/shared/version";
 import { Builtins, Cli, Command, Option } from "clipanion";
 import { createApp } from "./app.ts";
+import { cookieWarnings } from "./auth/cookies.ts";
 import { configuredProviderIds } from "./auth/providers.ts";
 import { bootstrap, makeStorage } from "./bootstrap.ts";
 import {
@@ -77,7 +78,10 @@ class ServeCommand extends ConfiguredCommand {
     // storage backend kills startup — it is the one diagnostic that does
     // not require logging into the host.
     this.context.stdout.write(`${describeTrustedProxies(config)}\n`);
-    for (const line of trustedProxyWarnings(config)) {
+    for (const line of [
+      ...trustedProxyWarnings(config),
+      ...cookieWarnings(config),
+    ]) {
       this.context.stderr.write(`${line}\n`);
     }
     const context = await bootstrap(config);

@@ -1,7 +1,14 @@
+import { spawnSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { cookieWarnings } from "../src/auth/cookies.ts";
 import { createSession, validateSession } from "../src/auth/session.ts";
+import { loadConfig } from "../src/config.ts";
 import { addUserWithToken, makeTestApp, type TestApp } from "./helpers.ts";
+import { testTmpDir } from "./setup.ts";
 import { type StubIssuer, startStubIssuer } from "./stub-issuer.ts";
 
 const ORIGIN = "https://todou.example";
@@ -248,5 +255,63 @@ describe("the oidc flow cookie where public_origin is https (T-635)", () => {
       "/login?error=state_mismatch&provider=oidc",
     );
     expect(setCookieFor(done, "__Host-todou_session")).toBeUndefined();
+  });
+});
+
+describe("the startup warning about cookie_secure = false (T-1032)", () => {
+  const WARNING =
+    "auth.cookie_secure is false while http.public_origin is https: the session cookie also travels over plain http, and another host on the same domain can replace it — remove the setting unless people sign in at a plain http address";
+
+  const toml = (origin: string | null, ...auth: string[]) =>
+    [
+      "[auth]",
+      ...auth,
+      "[http]",
+      ...(origin === null ? [] : [`public_origin = "${origin}"`]),
+    ].join("\n");
+  const warningsFor = (tomlSource: string) =>
+    cookieWarnings(loadConfig({ tomlSource, env: {} }));
+
+  it("is given for an https public_origin, and only then", () => {
+    const off = "cookie_secure = false";
+    expect(warningsFor(toml(ORIGIN, off))).toEqual([WARNING]);
+    expect(warningsFor(toml("http://todou.example", off))).toEqual([]);
+    expect(warningsFor(toml(null, off))).toEqual([]);
+    expect(warningsFor(toml(ORIGIN))).toEqual([]);
+    expect(warningsFor(toml(ORIGIN, "cookie_secure = true"))).toEqual([]);
+  });
+
+  it("is not given in forward mode, which has no session cookie", () => {
+    expect(
+      warningsFor(
+        toml(
+          ORIGIN,
+          'mode = "forward"',
+          "cookie_secure = false",
+          "[auth.forward]",
+          'user_header = "Remote-User"',
+        ),
+      ),
+    ).toEqual([]);
+  });
+
+  it("reaches stderr before the server touches its database", () => {
+    const config = join(testTmpDir("todou-cookie-warning-"), "config.toml");
+    // Nothing listens on port 1, so `serve` ends by itself.
+    writeFileSync(
+      config,
+      `${toml(ORIGIN, "cookie_secure = false")}\n[database]\nsystem = "postgres://u@127.0.0.1:1/x"\n`,
+    );
+    const run = spawnSync(
+      process.execPath,
+      ["src/index.ts", "serve", "--config", config, "--port", "0"],
+      {
+        cwd: fileURLToPath(new URL("..", import.meta.url)),
+        encoding: "utf8",
+        timeout: 15_000,
+      },
+    );
+    expect(run.stderr.split("\n")).toContain(WARNING);
+    expect(run.status).toBe(1);
   });
 });
