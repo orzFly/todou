@@ -11,6 +11,8 @@ export type FakePush = {
     cursor: string | undefined;
     mode: string | undefined;
   }>;
+  /** Everything the watch said about itself, in order (T-1061). */
+  told: string[];
   /** The display name the channel was opened with; unset until it opens. */
   fromName: string | undefined;
   closed: () => boolean;
@@ -38,6 +40,7 @@ export function fakePeerPush(
   } = {},
 ): FakePush {
   const pushes: FakePush["pushes"] = [];
+  const told: string[] = [];
   let closed = false;
   let rejected: Rejection | null = null;
   let announce = () => {};
@@ -94,6 +97,9 @@ export function fakePeerPush(
           }, 0);
         }
       },
+      tell: async (text) => {
+        told.push(text);
+      },
       get rejected() {
         return rejected;
       },
@@ -116,6 +122,7 @@ export function fakePeerPush(
   return {
     open,
     pushes,
+    told,
     get fromName() {
       return state.fromName;
     },

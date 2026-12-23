@@ -1128,6 +1128,10 @@ export class IssueWatchCommand extends ProjectCommand {
       the sender \`todou-watch-<slug>-<number>\`, which is how a batch from
       this card is told apart from one a project-wide \`todou watch\` sent.
 
+      A server that gives no usable answer for five minutes is news too, and
+      stderr does not reach that session: one push says so and how long it
+      has been, and another says when the server is back.
+
       Delivery is confirmed, and an unconfirmable push degrades rather than
       going out blind. If the receiving session holds, refuses or drops a
       message — or its socket is gone — the watch writes the batches it
@@ -1437,6 +1441,7 @@ export class IssueWatchCommand extends ProjectCommand {
         baseline,
         intervalSec,
         wait: nudges?.wait,
+        lastAlive: nudges?.lastAlive,
         render: (items, since, cursor) =>
           renderHuman(items, since, cursor, plain),
         emit,
@@ -1456,7 +1461,7 @@ export class IssueWatchCommand extends ProjectCommand {
           intervalSec,
           batching: { debounceSec, deferSec, isMinor },
           baseline,
-          retry,
+          retry: { ...retry, outage: follow.outage },
           clock: this.clock,
           wait: follow.wait,
           afterItems: clearCardsAfterBatch(cards, follow.afterItems),

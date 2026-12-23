@@ -104,6 +104,13 @@ export type PeerPush<T> = {
     since: string | undefined,
     cursor: string | undefined,
   ): Promise<void>;
+  /**
+   * Pushes a line that is no batch: news about the watch itself. It covers no
+   * range, so one that cannot be written is dropped rather than sent again or
+   * handed over at the end. What it says about the channel counts all the
+   * same: a refusal of it is a refusal. Never throws either.
+   */
+  tell(text: string): Promise<void>;
   /** Set once the channel is known unusable; the caller then degrades. */
   readonly rejected: Rejection | null;
   /** Everything not known to have landed: unsent plus still-in-window. */
@@ -319,6 +326,8 @@ export async function openPeerPush<T>(
 
   const outstanding: Array<Batch<T> & { msgId: string; expiresAt: number }> =
     [];
+  /** `tell`s still inside their receipt window, by id. */
+  const told = new Map<string, number>();
   /** The batch not yet known to have been written; merged into the next. */
   let awaiting: Batch<T> | null = null;
   let rejected: Rejection | null = null;
@@ -345,6 +354,9 @@ export async function openPeerPush<T>(
     while ((outstanding[0]?.expiresAt ?? Number.POSITIVE_INFINITY) <= now) {
       outstanding.shift();
     }
+    for (const [msgId, expiresAt] of told) {
+      if (expiresAt <= now) told.delete(msgId);
+    }
   };
 
   const receipt = (frame: Inbound) => {
@@ -366,7 +378,12 @@ export async function openPeerPush<T>(
       frame.orig_msg_id,
       ...(Array.isArray(frame.dropped_msg_ids) ? frame.dropped_msg_ids : []),
     ]);
-    if (!outstanding.some((batch) => ids.has(batch.msgId))) return;
+    if (
+      !outstanding.some((batch) => ids.has(batch.msgId)) &&
+      ![...told.keys()].some((msgId) => ids.has(msgId))
+    ) {
+      return;
+    }
     reject({
       status,
       ...(typeof frame.reason === "string" ? { reason: frame.reason } : {}),
@@ -533,6 +550,76 @@ export async function openPeerPush<T>(
     process.on("exit", shutDown);
   }
 
+  /** The frame that carries a body, and the id its receipt comes back with. */
+  const envelope = async () => {
+    const msgId = randomUUID();
+    // Asked here rather than inside `build`, which runs a second time on the
+    // oversize path below: a batch's two renderings must not be able to
+    // disagree about who sent them. Only the Claude Code receiver has the
+    // field at all — extension receivers need no envelope.
+    const claudeCode =
+      opts.receiver === "omp" || opts.receiver === "pi" ? undefined : opts;
+    const fromMode = await claudeCode?.fromMode?.();
+    const build = (body: string) =>
+      `${auth}${JSON.stringify({
+        type: "user",
+        // Queued rather than interrupting: a batch of tracker activity is
+        // news the agent should see next, not mid-turn.
+        priority: "next",
+        from,
+        msg_id: msgId,
+        message: {
+          role: "user",
+          // omp's receiver hands this string to the session as it stands,
+          // so an envelope there would be two lines of noise in every
+          // batch; the envelope is the Claude Code side's admission
+          // contract, not this protocol's.
+          content:
+            claudeCode === undefined
+              ? body
+              : wrapEnvelope({
+                  from,
+                  fromName: claudeCode.fromName,
+                  fromMode,
+                  body,
+                }),
+        },
+      })}\n`;
+    return { msgId, build };
+  };
+
+  /** Whether it was written; a failure that is final closes the channel. */
+  const write = async (payload: string): Promise<boolean> => {
+    try {
+      await dial(opts.target, payload);
+    } catch (error) {
+      failures += 1;
+      const code = (error as NodeJS.ErrnoException).code;
+      // ENOENT / ECONNREFUSED: the session is gone, there is no recipient
+      // to queue for. EACCES / EPERM: a sandbox is refusing the socket,
+      // and no number of retries changes a setting.
+      const blocked = code === "EACCES" || code === "EPERM";
+      if (
+        code === "ENOENT" ||
+        code === "ECONNREFUSED" ||
+        blocked ||
+        failures >= MAX_FAILURES
+      ) {
+        reject({
+          status: "unreachable",
+          // describeError reports the error alone; the payload carries the
+          // token and never belongs in a diagnostic.
+          reason: blocked
+            ? `${describeError(error)} — a sandbox may be refusing unix sockets (sandbox.network.allowUnixSockets, sandbox.network.allowAllUnixSockets)`
+            : describeError(error),
+        });
+      }
+      return false;
+    }
+    failures = 0;
+    return true;
+  };
+
   return {
     send: async (items, since, cursor) => {
       const batch: Batch<T> =
@@ -544,89 +631,36 @@ export async function openPeerPush<T>(
               cursor,
             };
       awaiting = batch;
-      const msgId = randomUUID();
-      // Asked here rather than inside `build`, which runs a second time on
-      // the oversize path below: a batch's two renderings must not be able
-      // to disagree about who sent them. Only the Claude Code receiver has
-      // the field at all — extension receivers need no envelope.
-      const claudeCode =
-        opts.receiver === "omp" || opts.receiver === "pi" ? undefined : opts;
-      const fromMode = await claudeCode?.fromMode?.();
-      const build = (body: string) =>
-        JSON.stringify({
-          type: "user",
-          // Queued rather than interrupting: a batch of tracker activity is
-          // news the agent should see next, not mid-turn.
-          priority: "next",
-          from,
-          msg_id: msgId,
-          message: {
-            role: "user",
-            // omp's receiver hands this string to the session as it stands,
-            // so an envelope there would be two lines of noise in every
-            // batch; the envelope is the Claude Code side's admission
-            // contract, not this protocol's.
-            content:
-              claudeCode === undefined
-                ? body
-                : wrapEnvelope({
-                    from,
-                    fromName: claudeCode.fromName,
-                    fromMode,
-                    body,
-                  }),
-          },
-        });
-      let payload = `${auth}${build(
-        opts.render(batch.items, batch.since, batch.cursor),
-      )}\n`;
+      const { msgId, build } = await envelope();
+      let payload = build(opts.render(batch.items, batch.since, batch.cursor));
       if (payload.length > MAX_PAYLOAD_CHARS) {
         // Over the cap the receiver destroys the connection and sends no
         // receipt, which this channel would read as a delivery. The range
         // still goes out, so the reader can re-read the entries from the
         // tracker.
-        payload = `${auth}${build(
+        payload = build(
           [
             `This batch of ${batch.items.length} ${
               batch.items.length === 1 ? "entry" : "entries"
             } was too large to push — re-read it from the since cursor below`,
             opts.render([], batch.since, batch.cursor),
           ].join("\n"),
-        )}\n`;
+        );
       }
-      try {
-        await dial(opts.target, payload);
-      } catch (error) {
-        failures += 1;
-        const code = (error as NodeJS.ErrnoException).code;
-        // ENOENT / ECONNREFUSED: the session is gone, there is no recipient
-        // to queue for. EACCES / EPERM: a sandbox is refusing the socket,
-        // and no number of retries changes a setting.
-        const blocked = code === "EACCES" || code === "EPERM";
-        if (
-          code === "ENOENT" ||
-          code === "ECONNREFUSED" ||
-          blocked ||
-          failures >= MAX_FAILURES
-        ) {
-          reject({
-            status: "unreachable",
-            // describeError reports the error alone; the payload carries the
-            // token and never belongs in a diagnostic.
-            reason: blocked
-              ? `${describeError(error)} — a sandbox may be refusing unix sockets (sandbox.network.allowUnixSockets, sandbox.network.allowAllUnixSockets)`
-              : describeError(error),
-          });
-        }
-        return;
-      }
-      failures = 0;
+      if (!(await write(payload))) return;
       awaiting = null;
       outstanding.push({
         ...batch,
         msgId,
         expiresAt: clock.now() + receiptWindowMs,
       });
+    },
+    tell: async (text) => {
+      if (rejected !== null) return;
+      const { msgId, build } = await envelope();
+      if (await write(build(text))) {
+        told.set(msgId, clock.now() + receiptWindowMs);
+      }
     },
     get rejected() {
       return rejected;

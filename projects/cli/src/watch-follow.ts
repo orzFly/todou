@@ -2,12 +2,12 @@ import { Option } from "clipanion";
 import type { Clock } from "./clock.ts";
 import { type CodexTarget, openCodex, type QueueRunner } from "./codex-push.ts";
 import { CliError } from "./errors.ts";
-import { type makePainter, printable } from "./format.ts";
+import { formatDuration, type makePainter, printable } from "./format.ts";
 import { detectPermissionMode } from "./harness/claude-code.ts";
 import type { HarnessMessaging } from "./harness/messaging.ts";
 import { parseSeconds } from "./parse.ts";
 import { openPeerPush, type PeerPush } from "./peer-push.ts";
-import { describeError } from "./watch-loop.ts";
+import { describeError, type OutageNotice } from "./watch-loop.ts";
 import { DEFER_SEC } from "./watch-tiers.ts";
 
 /** Which channel a standing watch delivers each batch over. */
@@ -234,6 +234,56 @@ export function cursorLines(
 
 export type PushFrame = { header?: string; footer?: string };
 
+/**
+ * How long the server has to be gone before a push says so. The failures
+ * themselves go to stderr, which the session a push goes to never sees
+ * (T-1061); a deploy's restart is over in seconds and is not worth a message.
+ */
+const OUTAGE_AFTER_MS = 300_000;
+
+/**
+ * Tells of a long outage once, and once of its end.
+ *
+ * It lasts from the last sign of life, not from the first failure: a watch
+ * idling on a feed that went silent takes a minute and a half to ask again,
+ * and a request nobody answers takes another minute to fail.
+ */
+export function outageNotice(opts: {
+  clock: Clock;
+  /** When the change feed last carried anything; unset without a feed. */
+  lastAlive?: () => number;
+  tell: (lines: string[]) => Promise<void>;
+  label: string;
+}): OutageNotice {
+  let lastAnswer = opts.clock.now();
+  let since: number | undefined;
+  let told = false;
+  return {
+    failed: async (reason) => {
+      // Read once, at the first failure: a feed can go on beating while every
+      // request fails, and must not put the outage off for ever.
+      since ??= Math.max(lastAnswer, opts.lastAlive?.() ?? lastAnswer);
+      const lasted = opts.clock.now() - since;
+      if (told || lasted < OUTAGE_AFTER_MS) return;
+      told = true;
+      await opts.tell([
+        `${opts.label} — no usable answer from the server for ${formatDuration(lasted)} (${reason})`,
+        "This watch keeps trying and will say when the server is back. What happens meanwhile is not lost: it arrives then.",
+      ]);
+    },
+    answered: async () => {
+      const began = since;
+      since = undefined;
+      lastAnswer = opts.clock.now();
+      if (!told || began === undefined) return;
+      told = false;
+      await opts.tell([
+        `${opts.label} — the server answers again, after ${formatDuration(lastAnswer - began)}`,
+      ]);
+    },
+  };
+}
+
 /** The standing-mode plumbing a watch branch hands to `runWatchLoop`. */
 export type Follow<T> = {
   signal?: AbortSignal;
@@ -251,6 +301,8 @@ export type Follow<T> = {
   seen: (cursor: string | undefined) => void;
   /** Retain a collected batch for stdout when its native owner retires. */
   stopped: (items: T[], cursor: string | undefined) => void;
+  /** Pushes the news of a long outage and of its end; unset without a push. */
+  outage?: OutageNotice;
   /** Hands over what is not known to have landed, then closes. */
   finish: () => Promise<void>;
 };
@@ -329,6 +381,8 @@ export async function openFollow<T>(opts: {
   baseline: string | undefined;
   intervalSec: number;
   wait: ((maxMs: number) => Promise<void>) | undefined;
+  /** See `outageNotice`. */
+  lastAlive?: () => number;
   render: (
     items: T[],
     since: string | undefined,
@@ -386,27 +440,29 @@ export async function openFollow<T>(opts: {
   if (opts.transport === null) return oneShot;
 
   // Header and footer are the user's words, set per server; with neither
-  // set a push is the batch alone, the same on every channel.
-  const pushBody = (
-    items: T[],
-    since: string | undefined,
-    cursor: string | undefined,
-  ) =>
+  // set a push is what it says alone, the same on every channel.
+  const framed = (lines: string[]) =>
     // A push goes past stdout's own way out, so it is made printable here.
     printable(
       [
         // Trimmed because a TOML multi-line string ends in the newline
         // before its closing quotes.
         opts.frame?.header?.trim(),
-        [
-          `${opts.label} — ${items.length} new ${items.length === 1 ? "entry" : "entries"}`,
-          opts.render(items, since, cursor),
-        ].join("\n"),
+        lines.join("\n"),
         opts.frame?.footer?.trim(),
       ]
         .filter((part) => part !== undefined && part !== "")
         .join("\n\n"),
     );
+  const pushBody = (
+    items: T[],
+    since: string | undefined,
+    cursor: string | undefined,
+  ) =>
+    framed([
+      `${opts.label} — ${items.length} new ${items.length === 1 ? "entry" : "entries"}`,
+      opts.render(items, since, cursor),
+    ]);
 
   let opened: PeerPush<T> | null = null;
   if (opts.transport === "codex") {
@@ -512,6 +568,15 @@ export async function openFollow<T>(opts: {
       return push?.rejected ? "stop" : "continue";
     },
     shouldStop: push === null ? undefined : () => push.rejected !== null,
+    outage:
+      push === null
+        ? undefined
+        : outageNotice({
+            clock: opts.clock,
+            lastAlive: opts.lastAlive,
+            tell: (lines) => push.tell(framed(lines)),
+            label: opts.label,
+          }),
     finish: async () => {
       if (finished) return;
       finished = true;

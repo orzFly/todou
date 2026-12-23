@@ -39,6 +39,8 @@ export type ChangeNudges = {
    * poll would have been.
    */
   wait: (maxMs: number) => Promise<void>;
+  /** When the feed last carried anything, heartbeats included. */
+  lastAlive: () => number;
   close: () => void;
 };
 
@@ -343,6 +345,7 @@ export async function openChangeNudges(opts: {
         retryAt = 0; // a stall is not a failure to back off from
       }
     },
+    lastAlive: () => lastAlive,
     close: () => {
       disposed = true;
       stream?.close();

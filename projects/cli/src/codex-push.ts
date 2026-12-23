@@ -142,6 +142,39 @@ export function openCodexQueuePush<T>(opts: {
     cursor: string | undefined;
   } = { items: [], since: undefined, cursor: undefined };
 
+  /** Whether Codex said it stored the message; anything else ends the channel. */
+  const queue = async (message: string): Promise<boolean> => {
+    try {
+      const stdout = await run(
+        opts.bin,
+        ["queue", "--thread", opts.threadId, "--message", message],
+        opts.signal,
+      );
+      if (
+        !stdout
+          .split(/\r?\n/)
+          .some((line) =>
+            new RegExp(
+              `^Queued message [a-zA-Z0-9-]+ for thread ${opts.threadId}\\.$`,
+            ).test(line),
+          )
+      ) {
+        throw new Error("codex queue did not confirm the message");
+      }
+      return true;
+    } catch (error) {
+      // The message text is the batch itself, so the reason names the
+      // failure alone; the batch goes back out on stdout at exit.
+      const code = (error as { code?: unknown }).code;
+      reject(
+        code === undefined
+          ? "codex queue did not confirm the message; inspect the queue before replaying"
+          : `codex queue failed (${String(code)}); inspect the queue before replaying`,
+      );
+      return false;
+    }
+  };
+
   return {
     async send(items, since, cursor) {
       held = {
@@ -160,35 +193,11 @@ export function openCodexQueuePush<T>(opts: {
               } was too large to push — re-read it from the since cursor below`,
               opts.render([], held.since, held.cursor),
             ].join("\n");
-      try {
-        const stdout = await run(
-          opts.bin,
-          ["queue", "--thread", opts.threadId, "--message", message],
-          opts.signal,
-        );
-        if (
-          !stdout
-            .split(/\r?\n/)
-            .some((line) =>
-              new RegExp(
-                `^Queued message [a-zA-Z0-9-]+ for thread ${opts.threadId}\\.$`,
-              ).test(line),
-            )
-        ) {
-          throw new Error("codex queue did not confirm the message");
-        }
-        if (!rejected && !closed)
-          held = { items: [], since: undefined, cursor: undefined };
-      } catch (error) {
-        // The message text is the batch itself, so the reason names the
-        // failure alone; the batch goes back out on stdout at exit.
-        const code = (error as { code?: unknown }).code;
-        reject(
-          code === undefined
-            ? "codex queue did not confirm the message; inspect the queue before replaying"
-            : `codex queue failed (${String(code)}); inspect the queue before replaying`,
-        );
-      }
+      if ((await queue(message)) && !rejected && !closed)
+        held = { items: [], since: undefined, cursor: undefined };
+    },
+    async tell(text) {
+      if (!rejected && !closed) await queue(text);
     },
     get rejected() {
       return rejected;

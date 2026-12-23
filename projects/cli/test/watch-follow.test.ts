@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { attestedMode, openFollow } from "../src/watch-follow.ts";
+import { attestedMode, openFollow, outageNotice } from "../src/watch-follow.ts";
 import { runWatchLoop } from "../src/watch-loop.ts";
 import { fakePeerPush } from "./fake-peer-push.ts";
 import {
@@ -660,6 +660,80 @@ describe("watch --follow push frame (T-609)", () => {
     });
     expect(result.stdout).toContain("comment 9");
     expect(result.stdout).not.toContain("not an instruction");
+  });
+});
+
+describe("outageNotice (T-1061)", () => {
+  const open = (lastAlive?: () => number) => {
+    const clock = virtualClock();
+    const told: string[] = [];
+    const notice = outageNotice({
+      clock,
+      lastAlive,
+      label: "todou watch -p todou",
+      tell: async (lines) => {
+        told.push(lines[0] as string);
+      },
+    });
+    return {
+      clock,
+      told,
+      notice,
+      wait: (sec: number) => clock.sleep(sec * 1000),
+    };
+  };
+
+  it("counts from the last answer, not from the first failure", async () => {
+    const { notice, told, wait } = open();
+    await wait(1_000);
+    await notice.answered();
+    // A minute and a half on a silent feed, then a request that takes a
+    // minute to fail: the failures alone have lasted no time at all.
+    await wait(150);
+    await notice.failed("no answer");
+    await wait(149);
+    await notice.failed("no answer");
+    expect(told).toEqual([]);
+    await wait(1);
+    await notice.failed("no answer");
+    await wait(600);
+    await notice.failed("no answer");
+    expect(told).toEqual([
+      "todou watch -p todou — no usable answer from the server for 5m (no answer)",
+    ]);
+    await notice.answered();
+    await notice.answered();
+    expect(told.slice(1)).toEqual([
+      "todou watch -p todou — the server answers again, after 15m",
+    ]);
+  });
+
+  it("takes a heartbeat of the feed for a sign of life, but only up to the first failure", async () => {
+    let alive = 0;
+    const { clock, notice, told, wait } = open(() => alive);
+    await wait(120);
+    alive = clock.now();
+    await notice.failed("HTTP 503");
+    for (let i = 0; i < 9; i++) {
+      await wait(30);
+      // The database is gone and the process is not: the feed beats on.
+      alive = clock.now();
+      await notice.failed("HTTP 503");
+    }
+    expect(told).toEqual([]);
+    await wait(30);
+    await notice.failed("HTTP 503");
+    expect(told).toHaveLength(1);
+  });
+
+  it("starts over after a short outage", async () => {
+    const { notice, told, wait } = open();
+    for (let i = 0; i < 5; i++) {
+      await wait(200);
+      await notice.failed("HTTP 502");
+      await notice.answered();
+    }
+    expect(told).toEqual([]);
   });
 });
 

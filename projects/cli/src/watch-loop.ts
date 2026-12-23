@@ -77,8 +77,16 @@ export type RetryOptions = {
   now?: () => number;
   /** A verified native owner retired; never retry an aborted watch. */
   signal?: AbortSignal;
+  /** Who tells of failures that go on for long; unset tells nobody. */
+  outage?: OutageNotice;
   /** Test seam. */
   random?: () => number;
+};
+
+/** Hears of every attempt, to tell a long outage from a blip; neither throws. */
+export type OutageNotice = {
+  failed: (reason: string) => Promise<void>;
+  answered: () => Promise<void>;
 };
 
 /** Which waiting mode a command is in; picks the retry budget below. */
@@ -222,7 +230,9 @@ export async function retryTransient<T>(
   for (;;) {
     opts.signal?.throwIfAborted();
     try {
-      return await fn();
+      const result = await fn();
+      await opts.outage?.answered();
+      return result;
     } catch (error) {
       opts.signal?.throwIfAborted();
       if (!isTransientError(error)) throw error;
@@ -249,6 +259,7 @@ export async function retryTransient<T>(
       opts.onRetry?.(
         `transient failure ${budget} (${describeError(error)})${failing}; retrying in ${(delayMs / 1000).toFixed(1)}s`,
       );
+      await opts.outage?.failed(describeError(error));
       await wait(delayMs, opts.signal);
     }
   }

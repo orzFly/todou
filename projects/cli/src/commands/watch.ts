@@ -277,6 +277,10 @@ export class WatchCommand extends ProjectCommand {
       and one push's \`cursor\` is the next one's \`since\`, so a reader can
       see for itself that nothing went missing.
 
+      A server that gives no usable answer for five minutes is news too, and
+      stderr does not reach that session: one push says so and how long it
+      has been, and another says when the server is back.
+
       Delivery is confirmed, and an unconfirmable push degrades rather than
       going out blind. If the receiving session holds, refuses or drops a
       message — or its socket is gone — the watch writes the batches it
@@ -496,6 +500,7 @@ export class WatchCommand extends ProjectCommand {
         transport,
         messaging,
         wait: nudges?.wait,
+        lastAlive: nudges?.lastAlive,
       });
       // Under --print-cursor the cursor is the product, and an empty poll
       // produced it just as well as a busy one — so 3 ("nothing new") is not
@@ -523,6 +528,7 @@ export class WatchCommand extends ProjectCommand {
       transport: Transport | null;
       messaging: HarnessMessaging;
       wait: ((maxMs: number) => Promise<void>) | undefined;
+      lastAlive: (() => number) | undefined;
     },
   ): Promise<number> {
     const {
@@ -638,6 +644,7 @@ export class WatchCommand extends ProjectCommand {
         baseline,
         intervalSec,
         wait: opts.wait,
+        lastAlive: opts.lastAlive,
         render: (items, since, cursor) =>
           renderHuman(items, since, cursor, plain),
         emit,
@@ -657,7 +664,7 @@ export class WatchCommand extends ProjectCommand {
           intervalSec,
           batching: { debounceSec, deferSec, isMinor },
           baseline,
-          retry,
+          retry: { ...retry, outage: follow.outage },
           clock: this.clock,
           wait: follow.wait,
           afterItems: clearCardsAfterBatch(cards, follow.afterItems),
@@ -808,6 +815,7 @@ export class WatchCommand extends ProjectCommand {
       baseline,
       intervalSec,
       wait: opts.wait,
+      lastAlive: opts.lastAlive,
       render: (items, since, cursor) =>
         renderHuman(items, since, cursor, plain),
       emit,
@@ -827,7 +835,7 @@ export class WatchCommand extends ProjectCommand {
         intervalSec,
         batching: { debounceSec, deferSec, isMinor },
         baseline,
-        retry,
+        retry: { ...retry, outage: follow.outage },
         clock: this.clock,
         wait: follow.wait,
         afterItems: clearCardsAfterBatch(cards, follow.afterItems),

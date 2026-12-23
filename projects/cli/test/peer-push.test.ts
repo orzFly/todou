@@ -575,6 +575,49 @@ describe("openPeerPush attested mode (T-292)", () => {
 });
 
 describe("openPeerPush receipts (T-252)", () => {
+  it("tells the session something that is no batch, and holds it to the same receipt (T-1061)", async () => {
+    const peer = await fakePeer("tell");
+    const clock = virtualClock();
+    const push = await openPeerPush<string>({
+      target: peer.target,
+      fromName: "todou-watch-todou",
+      clock,
+      render: (items) => items.join("\n"),
+    });
+    await push.send(["one"], "c0", "c1");
+    await push.tell("the server is gone");
+    await peer.received(2);
+    expect(peer.frames[1]?.message.content).toBe(
+      `<cross-session-message from="${peer.frames[1]?.from}" from-name="todou-watch-todou">\nthe server is gone\n</cross-session-message>`,
+    );
+    // It is no entry and covers no range, so an exit hands over neither.
+    expect(push.unconfirmed()).toEqual({
+      items: ["one"],
+      since: "c0",
+      cursor: "c1",
+    });
+    await peer.reply(peer.frames[1] as Frame, "refused", "not now");
+    await push.whenRejected;
+    expect(push.rejected).toEqual({ status: "refused", reason: "not now" });
+    await push.close();
+    await peer.close();
+  });
+
+  it("drops what it could not tell, and counts the failure (T-1061)", async () => {
+    const peer = await fakePeer("tell-gone");
+    const push = await openPeerPush<string>({
+      target: peer.target,
+      fromName: "todou-watch-todou",
+      clock: virtualClock(),
+      render: (items) => items.join("\n"),
+    });
+    await peer.vanish();
+    await push.tell("the server is gone");
+    expect(push.rejected?.status).toBe("unreachable");
+    expect(push.unconfirmed().items).toEqual([]);
+    await push.close();
+  });
+
   for (const status of ["held", "refused", "denied", "dropped", "expired"]) {
     it(`treats a ${status} receipt as a rejection`, async () => {
       const peer = await fakePeer(status);

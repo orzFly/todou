@@ -330,49 +330,68 @@ describe("a command whose server takes the request and never answers (T-1018)", 
     },
   ];
 
-  it.each(
-    commands.flatMap((command) =>
-      modes.map((mode) => ({
-        ...command,
-        ...mode,
-        name: [...command.argv, mode.flag].join(" "),
-      })),
-    ),
-  )(
+  const cases = commands.flatMap((command) =>
+    modes.map((mode) => ({
+      ...command,
+      ...mode,
+      name: [...command.argv, mode.flag].join(" "),
+    })),
+  );
+  /** An answer, then an outage, then the news, and a 404 that ends the run. */
+  const through = async (
+    c: (typeof cases)[number],
+    outage: { requests: number; reply: () => unknown },
+  ) => {
+    rmSync(queued, { force: true });
+    const sse = sseStub();
+    const push = fakePeerPush();
+    const page = (items: unknown[], cursor: string | null) => ({
+      items,
+      prev_cursor: null,
+      next_cursor: cursor,
+    });
+    const news = [page([comment], "c1"), page([], null)];
+    let drains = 0;
+    const { fetchImpl } = fakeFetch([
+      ["GET", "/api/me", user],
+      ["GET", "/api/events", () => sse.reply()],
+      [
+        "GET",
+        c.path,
+        () => {
+          drains += 1;
+          if (drains === 1) return page([], null);
+          if (drains <= 1 + outage.requests) return outage.reply();
+          return news.shift() ?? FATAL;
+        },
+      ],
+    ]);
+    const result = await runCli(
+      [...c.argv, "-p", "todou", "--since", "c0", "--debounce", "0", c.flag],
+      {
+        fetchImpl,
+        clock: virtualClock(),
+        answerTimeoutMs: 20,
+        openPeerPush: push.open,
+        env: { ...loggedInEnv("todou"), ...c.env },
+      },
+    );
+    return {
+      result,
+      delivered: c.delivered(
+        result.stdout,
+        [...push.told, ...push.pushes.map((p) => p.body)].join("\n"),
+      ),
+    };
+  };
+
+  it.each(cases)(
     "$name says so while it lasts, and delivers what comes after",
     async (c) => {
-      rmSync(queued, { force: true });
-      const clock = virtualClock();
-      const sse = sseStub();
-      const push = fakePeerPush();
-      const page = (items: unknown[], cursor: string | null) => ({
-        items,
-        prev_cursor: null,
-        next_cursor: cursor,
+      const { result, delivered } = await through(c, {
+        requests: 10,
+        reply: silent,
       });
-      // An answer, ten requests nobody answers, then the news.
-      const replies = [
-        page([], null),
-        ...Array.from({ length: 10 }, silent),
-        page([comment], "c1"),
-        page([], null),
-      ];
-      let drains = 0;
-      const { fetchImpl } = fakeFetch([
-        ["GET", "/api/me", user],
-        ["GET", "/api/events", () => sse.reply()],
-        ["GET", c.path, () => replies[drains++] ?? FATAL],
-      ]);
-      const result = await runCli(
-        [...c.argv, "-p", "todou", "--since", "c0", "--debounce", "0", c.flag],
-        {
-          fetchImpl,
-          clock,
-          answerTimeoutMs: 20,
-          openPeerPush: push.open,
-          env: { ...loggedInEnv("todou"), ...c.env },
-        },
-      );
       const lines = result.stderr
         .split("\n")
         .filter((line) => /transient failure|nothing new/.test(line));
@@ -383,9 +402,37 @@ describe("a command whose server takes the request and never answers (T-1018)", 
       expect(lines[9]).toMatch(
         /^transient failure 10 \(no answer from the server in 0s\), failing for \dm; retrying/,
       );
-      expect(
-        c.delivered(result.stdout, push.pushes.map((p) => p.body).join("\n")),
-      ).toContain("back again");
+      expect(delivered).toContain("back again");
+      // Two or three minutes, by the backoff: too short to be worth a push.
+      expect(delivered).not.toContain("no usable answer");
+    },
+  );
+
+  it.each(cases)(
+    "$name tells the session of an outage past five minutes, once, and of its end (T-1061)",
+    async (c) => {
+      const { result, delivered } = await through(c, {
+        requests: 40,
+        reply: () => ({ __status: 503 }),
+      });
+      const said = delivered
+        .split("\n")
+        .filter((line) => /no usable answer|answers again/.test(line));
+      expect(delivered).toContain("back again");
+      if (c.env === undefined) {
+        expect(said).toEqual([]);
+        return;
+      }
+      expect(said).toHaveLength(2);
+      expect(said[0]).toMatch(
+        /todou (issue )?watch \S.* — no usable answer from the server for 5m \(HTTP 503\)$/,
+      );
+      expect(said[1]).toMatch(
+        /todou (issue )?watch \S.* — the server answers again, after 1\dm$/,
+      );
+      // The background task's stdout is handed over when it exits; the news
+      // has been delivered by then and must not come a second time.
+      expect(result.stdout).not.toMatch(/no usable answer|answers again/);
     },
   );
 
