@@ -105,6 +105,9 @@ Without a credential, a visitor reaches the entries in this table and nothing el
 - An account's login, display name and avatar are visible to the accounts that share a project with
   it, to its owner when it is an agent, and to instance admins. Its email address is not part of
   what other accounts see.
+- A project admin adds an account to their project by its exact login, without asking it, and from
+  then on the two share a project. The answer tells them whether that login exists. By id they add
+  only an account they can already see, and any other id is answered like one that nobody has.
 - An account's inbox, read marks, mutes, preferences and token list are its own. No other member
   reads them.
 - A leak is anything a caller can tell apart from response bodies and status codes.

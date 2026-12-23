@@ -60,15 +60,12 @@ describe.skipIf(!PG_URL)("membership writes serialize on the project", () => {
     // removed, proving nothing. An UPDATE that leaves `project_id` alone
     // touches no foreign key, so the only thing that can hold it up is the
     // lock this test is here to check.
-    const joined = await t.app.request(
-      `/api/projects/${slug}/members/${bob.user.id}`,
-      {
-        method: "PUT",
-        headers: sending(alice.headers),
-        body: JSON.stringify({ role: "writer" }),
-      },
-    );
-    expect(joined.status).toBe(204);
+    const joined = await t.app.request(`/api/projects/${slug}/members`, {
+      method: "POST",
+      headers: sending(alice.headers),
+      body: JSON.stringify({ login: bob.user.login, role: "writer" }),
+    });
+    expect(joined.status).toBe(201);
 
     const system = t.ctx.router.system();
     let release!: () => void;
@@ -137,18 +134,18 @@ describe.skipIf(!PG_URL)("membership writes serialize on the project", () => {
     expect(created.status).toBe(201);
     const projectId = (await json(created)).id as number;
 
-    for (const [who, role] of [
-      [bob.user.id, "admin"],
+    for (const [login, role] of [
+      [bob.user.login, "admin"],
       // Below what bob is about to be demoted to, so it is not collateral
       // when the demotion is planned and never enters that set.
-      [bot.user.id, "reader"],
+      [bot.user.login, "reader"],
     ] as const) {
-      const res = await t.app.request(`/api/projects/${slug}/members/${who}`, {
-        method: "PUT",
+      const res = await t.app.request(`/api/projects/${slug}/members`, {
+        method: "POST",
         headers: sending(alice.headers),
-        body: JSON.stringify({ role }),
+        body: JSON.stringify({ login, role }),
       });
-      expect(res.status).toBe(204);
+      expect(res.status).toBe(201);
     }
 
     const system = t.ctx.router.system();
@@ -223,16 +220,16 @@ describe.skipIf(!PG_URL)("membership writes serialize on the project", () => {
     expect(created.status).toBe(201);
     const projectId = (await json(created)).id as number;
 
-    for (const [who, role] of [
-      [bob.user.id, "admin"],
-      [bot.user.id, "admin"],
+    for (const [login, role] of [
+      [bob.user.login, "admin"],
+      [bot.user.login, "admin"],
     ] as const) {
-      const res = await t.app.request(`/api/projects/${slug}/members/${who}`, {
-        method: "PUT",
+      const res = await t.app.request(`/api/projects/${slug}/members`, {
+        method: "POST",
         headers: sending(alice.headers),
-        body: JSON.stringify({ role }),
+        body: JSON.stringify({ login, role }),
       });
-      expect(res.status).toBe(204);
+      expect(res.status).toBe(201);
     }
 
     const system = t.ctx.router.system();

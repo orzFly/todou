@@ -46,6 +46,7 @@ const BOB = user(2, "bob", "Bob");
 const CAROL = user(3, "carol", "Carol");
 const BOB_BOT = user(12, "bob-bot", "Bob Bot", BOB);
 const BOB_HELPER = user(13, "bob-helper", "Bob Helper", BOB);
+const ALICE_BOT = user(14, "alice-bot", "Alice Bot", ALICE);
 
 const at = "2026-01-01T00:00:00.000Z";
 const member = (u: UserRef, role: MemberRole, owner_role?: MemberRole) => ({
@@ -61,6 +62,7 @@ const ROWS: Member[] = [
   member(BOB_BOT, "reporter", "writer"),
   member(BOB_HELPER, "reader", "writer"),
   member(CAROL, "reporter"),
+  member(ALICE_BOT, "reporter", "admin"),
 ];
 
 const ME: Me = {
@@ -146,8 +148,9 @@ describe("removing a member (T-761)", () => {
     );
   });
 
-  it("removes an agent at once, and Undo puts it back at its role", async () => {
+  it("removes somebody else's agent at once, and Undo adds it back by login", async () => {
     const remove = vi.spyOn(api, "removeMember").mockResolvedValue(undefined);
+    const add = vi.spyOn(api, "addMember").mockResolvedValue(ROWS[3] as Member);
     const set = vi.spyOn(api, "setMember").mockResolvedValue(undefined);
     await renderSection();
 
@@ -155,8 +158,27 @@ describe("removing a member (T-761)", () => {
     await waitFor(() => expect(remove).toHaveBeenCalledWith("todou", 13));
     undoOfLastToast()();
     await waitFor(() =>
-      expect(set).toHaveBeenCalledWith("todou", 13, "reader"),
+      expect(add).toHaveBeenCalledWith("todou", {
+        login: "bob-helper",
+        role: "reader",
+      }),
     );
+    expect(set).not.toHaveBeenCalled();
+  });
+
+  it("removes my own agent at once, and Undo puts it back by id, which takes no admin", async () => {
+    const remove = vi.spyOn(api, "removeMember").mockResolvedValue(undefined);
+    const add = vi.spyOn(api, "addMember").mockResolvedValue(ROWS[5] as Member);
+    const set = vi.spyOn(api, "setMember").mockResolvedValue(undefined);
+    await renderSection();
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove Alice Bot" }));
+    await waitFor(() => expect(remove).toHaveBeenCalledWith("todou", 14));
+    undoOfLastToast()();
+    await waitFor(() =>
+      expect(set).toHaveBeenCalledWith("todou", 14, "reporter"),
+    );
+    expect(add).not.toHaveBeenCalled();
   });
 
   it("names each role control after its member and gives it no title", async () => {

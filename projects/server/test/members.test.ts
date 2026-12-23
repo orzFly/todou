@@ -81,6 +81,11 @@ describe("project members and the owner ceiling (T-340)", () => {
       body: JSON.stringify({ login, role }),
     });
 
+  /** How somebody the project has never seen gets in. */
+  async function join(who: Actor, slug: string, added: Actor, role: string) {
+    expect((await addByLogin(who, slug, added.login, role)).status).toBe(201);
+  }
+
   async function members(who: Actor, slug: string) {
     const res = await t.app.request(`/api/projects/${slug}/members`, {
       headers: who.headers,
@@ -139,15 +144,15 @@ describe("project members and the owner ceiling (T-340)", () => {
       const bob = await human("ceil-bob");
       const bot = await machineOf(bob, "ceil-bot");
       const slug = await project(alice);
-      await ok(await setRole(alice, slug, bob.id, "reporter"));
+      await join(alice, slug, bob, "reporter");
 
       await refused(
-        await setRole(alice, slug, bot.id, "writer"),
+        await addByLogin(alice, slug, bot.login, "writer"),
         409,
         "cannot outrank its owner",
       );
       // The owner's own level is fine, and so is anything under it.
-      await ok(await setRole(alice, slug, bot.id, "reporter"));
+      await join(alice, slug, bot, "reporter");
       await ok(await setRole(alice, slug, bot.id, "reader"));
     });
 
@@ -156,26 +161,35 @@ describe("project members and the owner ceiling (T-340)", () => {
       const bob = await human("ceil2-bob");
       const bot = await machineOf(bob, "ceil2-bot");
       const slug = await project(alice);
-      await ok(await setRole(alice, slug, bob.id, "reader"));
+      await join(alice, slug, bob, "reader");
 
       await refused(
-        await setRole(alice, slug, bot.id, "admin"),
+        await addByLogin(alice, slug, bot.login, "admin"),
         409,
         "cannot outrank its owner",
       );
     });
 
-    it("refuses a machine whose owner is not here, naming the owner", async () => {
+    it("refuses a machine whose owner is not here, naming the owner only to who can see one of them", async () => {
       const alice = await human("ceil3-alice");
       const bob = await human("ceil3-bob");
       const bot = await machineOf(bob, "ceil3-bot");
+      const root = await human("ceil3-root", { instanceAdmin: true });
       const slug = await project(alice);
+      const refusal = async (who: Actor) => {
+        const res = await addByLogin(who, slug, bot.login, "reader");
+        expect(res.status).toBe(409);
+        return (await json(res)).error.message;
+      };
+      const named =
+        "the owner of this machine, @ceil3-bob, is not a member of this project — add them first";
 
-      await refused(
-        await setRole(alice, slug, bot.id, "reader"),
-        409,
-        "@ceil3-bob",
+      expect(await refusal(alice)).toBe(
+        "the owner of this machine is not a member of this project — add them first",
       );
+      expect(await refusal(root)).toBe(named);
+      await join(alice, await project(alice), bob, "reader");
+      expect(await refusal(alice)).toBe(named);
     });
 
     it("lets an instance admin's machine in, all the way to admin", async () => {
@@ -186,7 +200,7 @@ describe("project members and the owner ceiling (T-340)", () => {
 
       // The owner holds no membership row anywhere; the ceiling still has to
       // come out as admin, because that is their effective role here.
-      await ok(await setRole(alice, slug, bot.id, "admin"));
+      await join(alice, slug, bot, "admin");
       expect(await roleOf(alice, slug, "ceil4-bot")).toBe("admin");
     });
 
@@ -201,9 +215,9 @@ describe("project members and the owner ceiling (T-340)", () => {
       const root = await human("ceil5-root", { instanceAdmin: true });
       const rootBot = await machineOf(root, "ceil5-root-bot");
       const slug = await project(alice);
-      await ok(await setRole(alice, slug, bob.id, "writer"));
-      await ok(await setRole(alice, slug, bot.id, "reader"));
-      await ok(await setRole(alice, slug, rootBot.id, "reader"));
+      await join(alice, slug, bob, "writer");
+      await join(alice, slug, bot, "reader");
+      await join(alice, slug, rootBot, "reader");
       await seedOrphan(slug, orphan.id);
 
       const rows = await members(alice, slug);
@@ -233,9 +247,9 @@ describe("project members and the owner ceiling (T-340)", () => {
       const high = await machineOf(bob, "clamp-high-bot");
       const low = await machineOf(bob, "clamp-low-bot");
       const slug = await project(alice);
-      await ok(await setRole(alice, slug, bob.id, "admin"));
-      await ok(await setRole(alice, slug, high.id, "admin"));
-      await ok(await setRole(alice, slug, low.id, "reader"));
+      await join(alice, slug, bob, "admin");
+      await join(alice, slug, high, "admin");
+      await join(alice, slug, low, "reader");
 
       // Proved before the clamp, not after: were the machine already at the
       // target role, the assertion below would pass without a clamp ever
@@ -258,8 +272,8 @@ describe("project members and the owner ceiling (T-340)", () => {
       const bob = await human("up-bob");
       const bot = await machineOf(bob, "up-bot");
       const slug = await project(alice);
-      await ok(await setRole(alice, slug, bob.id, "reader"));
-      await ok(await setRole(alice, slug, bot.id, "reader"));
+      await join(alice, slug, bob, "reader");
+      await join(alice, slug, bot, "reader");
 
       await ok(await setRole(alice, slug, bob.id, "admin"));
 
@@ -272,8 +286,8 @@ describe("project members and the owner ceiling (T-340)", () => {
       const bob = await human("evict-bob");
       const bot = await machineOf(bob, "evict-bot");
       const slug = await project(alice);
-      await ok(await setRole(alice, slug, bob.id, "writer"));
-      await ok(await setRole(alice, slug, bot.id, "writer"));
+      await join(alice, slug, bob, "writer");
+      await join(alice, slug, bot, "writer");
 
       await ok(await removeRole(alice, slug, bob.id));
 
@@ -290,8 +304,8 @@ describe("project members and the owner ceiling (T-340)", () => {
       const bob = await human("last-bob");
       const bot = await machineOf(bob, "last-bot");
       const slug = await project(alice);
-      await ok(await setRole(alice, slug, bob.id, "admin"));
-      await ok(await setRole(alice, slug, bot.id, "admin"));
+      await join(alice, slug, bob, "admin");
+      await join(alice, slug, bot, "admin");
       // The creator's own admin row has to go first, or there are three
       // admins here and the hole is never stepped on. Bob does the removing:
       // alice removing herself is SELF_MEMBERSHIP, a different refusal.
@@ -313,8 +327,8 @@ describe("project members and the owner ceiling (T-340)", () => {
       const bob = await human("last2-bob");
       const bot = await machineOf(bob, "last2-bot");
       const slug = await project(alice);
-      await ok(await setRole(alice, slug, bob.id, "admin"));
-      await ok(await setRole(alice, slug, bot.id, "admin"));
+      await join(alice, slug, bob, "admin");
+      await join(alice, slug, bot, "admin");
       await ok(await removeRole(bob, slug, alice.id));
 
       await refused(
@@ -333,8 +347,8 @@ describe("project members and the owner ceiling (T-340)", () => {
       const bob = await human("last3-bob");
       const bot = await machineOf(bob, "last3-bot");
       const slug = await project(alice);
-      await ok(await setRole(alice, slug, bob.id, "admin"));
-      await ok(await setRole(alice, slug, bot.id, "admin"));
+      await join(alice, slug, bob, "admin");
+      await join(alice, slug, bot, "admin");
 
       // Alice is the third admin, so bob and his machine may both go.
       await ok(await removeRole(alice, slug, bob.id));
@@ -348,7 +362,7 @@ describe("project members and the owner ceiling (T-340)", () => {
       const bob = await human("own-bob");
       const bot = await machineOf(bob, "own-bot");
       const slug = await project(alice);
-      await ok(await setRole(alice, slug, bob.id, "reporter"));
+      await join(alice, slug, bob, "reporter");
 
       await ok(await setRole(bob, slug, bot.id, "reporter"));
       await ok(await removeRole(bob, slug, bot.id));
@@ -360,9 +374,9 @@ describe("project members and the owner ceiling (T-340)", () => {
       const carol = await human("other-carol");
       const hers = await machineOf(carol, "other-bot");
       const slug = await project(alice);
-      await ok(await setRole(alice, slug, bob.id, "reporter"));
-      await ok(await setRole(alice, slug, carol.id, "writer"));
-      await ok(await setRole(alice, slug, hers.id, "reader"));
+      await join(alice, slug, bob, "reporter");
+      await join(alice, slug, carol, "writer");
+      await join(alice, slug, hers, "reader");
 
       // The message matters: a bare 403 would also be what a fixture that
       // never joined the project produces, and this has to be the other one
@@ -379,7 +393,7 @@ describe("project members and the owner ceiling (T-340)", () => {
       const alice = await human("self-alice");
       const bob = await human("self-bob");
       const slug = await project(alice);
-      await ok(await setRole(alice, slug, bob.id, "admin"));
+      await join(alice, slug, bob, "admin");
 
       await refused(
         await setRole(alice, slug, alice.id, "reader"),
@@ -410,6 +424,61 @@ describe("project members and the owner ceiling (T-340)", () => {
       );
       await ok(await removeRole(alice, slug, bot.id));
       expect(await rolesIn(alice, slug)).toEqual({ "orph-alice": "admin" });
+    });
+  });
+
+  describe("an id of an account the caller cannot see", () => {
+    const NOBODY = 9_999_999;
+
+    /** Everything a caller can tell one answer from another by. */
+    const answer = async (res: Response) => ({
+      status: res.status,
+      body: await res.text(),
+    });
+
+    it("is answered like an id nobody has, and adds nobody", async () => {
+      const alice = await human("unseen-alice");
+      const bob = await human("unseen-bob");
+      const bot = await machineOf(bob, "unseen-bot");
+      const slug = await project(alice);
+
+      const put = await answer(await setRole(alice, slug, NOBODY, "reader"));
+      expect(put.status).toBe(404);
+      const removed = await answer(await removeRole(alice, slug, NOBODY));
+      expect(removed.status).toBe(404);
+      for (const { id } of [bob, bot]) {
+        expect(await answer(await setRole(alice, slug, id, "reader"))).toEqual(
+          put,
+        );
+        expect(await answer(await removeRole(alice, slug, id))).toEqual(
+          removed,
+        );
+      }
+      expect(await rolesIn(alice, slug)).toEqual({ "unseen-alice": "admin" });
+    });
+
+    it("becomes usable once the two share a project where the caller sees the members", async () => {
+      const alice = await human("seen-alice");
+      const bob = await human("seen-bob");
+      const slug = await project(alice);
+      const shared = await project(bob);
+
+      // A guest does not see who else is there.
+      await join(bob, shared, alice, "guest");
+      expect((await setRole(alice, slug, bob.id, "reader")).status).toBe(404);
+
+      await ok(await setRole(bob, shared, alice.id, "reader"));
+      await ok(await setRole(alice, slug, bob.id, "reader"));
+      expect(await roleOf(alice, slug, "seen-bob")).toBe("reader");
+    });
+
+    it("is no obstacle to an instance admin", async () => {
+      const alice = await human("root-alice");
+      const bob = await human("root-bob");
+      const root = await human("root-root", { instanceAdmin: true });
+      const slug = await project(alice);
+      await ok(await setRole(root, slug, bob.id, "reader"));
+      expect(await roleOf(alice, slug, "root-bob")).toBe("reader");
     });
   });
 
@@ -444,7 +513,7 @@ describe("project members and the owner ceiling (T-340)", () => {
       const alice = await human("post3-alice");
       const bob = await human("post3-bob");
       const slug = await project(alice);
-      await ok(await setRole(alice, slug, bob.id, "admin"));
+      await join(alice, slug, bob, "admin");
 
       await refused(
         await addByLogin(alice, slug, "post3-bob", "reader"),
@@ -459,7 +528,7 @@ describe("project members and the owner ceiling (T-340)", () => {
       const bob = await human("post4-bob");
       await machineOf(bob, "post4-bot");
       const slug = await project(alice);
-      await ok(await setRole(alice, slug, bob.id, "reporter"));
+      await join(alice, slug, bob, "reporter");
 
       await refused(
         await addByLogin(alice, slug, "post4-bot", "writer"),

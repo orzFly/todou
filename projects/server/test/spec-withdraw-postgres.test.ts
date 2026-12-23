@@ -46,15 +46,12 @@ describe.skipIf(!PG_URL)("spec withdrawal issue-lock races", () => {
     });
     expect(created.status).toBe(201);
     projectId = (await json(created)).id;
-    const member = await t.app.request(
-      `/api/projects/${slug}/members/${reviewer.user.id}`,
-      {
-        method: "PUT",
-        headers: headers(),
-        body: JSON.stringify({ role: "writer" }),
-      },
-    );
-    expect(member.status).toBe(204);
+    const member = await t.app.request(`/api/projects/${slug}/members`, {
+      method: "POST",
+      headers: headers(),
+      body: JSON.stringify({ login: reviewer.user.login, role: "writer" }),
+    });
+    expect(member.status).toBe(201);
   });
 
   afterAll(async () => {

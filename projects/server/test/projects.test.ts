@@ -711,18 +711,15 @@ describe.each(PLACEMENTS)("projects domain (%s placement)", (placement) => {
     expect(asAdmin.get(mine)).toBe(true);
     expect(asAdmin.get(theirs)).toBe(false);
 
-    const adminId = (
-      await json(await t.app.request("/api/me", { headers: { cookie } }))
-    ).id;
-    const joined = await t.app.request(
-      `/api/projects/${theirs}/members/${adminId}`,
-      {
-        method: "PUT",
-        headers: { "content-type": "application/json", ...bob.headers },
-        body: JSON.stringify({ role: "reader" }),
-      },
+    const { login } = await json(
+      await t.app.request("/api/me", { headers: { cookie } }),
     );
-    expect(joined.status).toBe(204);
+    const joined = await t.app.request(`/api/projects/${theirs}/members`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...bob.headers },
+      body: JSON.stringify({ login, role: "reader" }),
+    });
+    expect(joined.status).toBe(201);
     expect((await listed({ cookie })).get(theirs)).toBe(true);
 
     const asBob = await listed(bob.headers);

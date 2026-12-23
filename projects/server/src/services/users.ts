@@ -85,14 +85,58 @@ export async function findUserByRef(db: Db, ref: string): Promise<UserRow> {
 }
 
 /**
+ * Whether `actor` may see `row`'s login, name and avatar: they share a
+ * project, or it is the caller themself, an agent of theirs, or anybody at
+ * all for an instance admin.
+ */
+export async function canSeeUser(
+  ctx: AppContext,
+  actor: UserRow,
+  row: UserRow,
+): Promise<boolean> {
+  // Widening to the owner exposes nothing: `GET /agents` already returns a
+  // superset of this row's fields. The `kind` guard holds that true —
+  // `owner_id` is bound to machine accounts by `createAgent`, not by schema.
+  const ownAgent = row.kind === "machine" && row.ownerId === actor.id;
+  if (row.id === actor.id || actor.isInstanceAdmin || ownAgent) return true;
+  const system = ctx.router.system();
+  // "Shares at least one project": two membership reads, no join needed —
+  // the caller's set is small and the question is only whether the two
+  // sets intersect at all.
+  // A card-scoped seat (T-788) does not count: that caller cannot list the
+  // project's members, so sharing it must not let them look one up.
+  const mine = (
+    await system
+      .select({
+        projectId: projectMembers.projectId,
+        role: projectMembers.role,
+      })
+      .from(projectMembers)
+      .where(eq(projectMembers.userId, actor.id))
+  )
+    .filter((m) => !cardScoped(m.role))
+    .map((m) => m.projectId);
+  if (mine.length === 0) return false;
+  const shared = await system
+    .select({ projectId: projectMembers.projectId })
+    .from(projectMembers)
+    .where(
+      and(
+        eq(projectMembers.userId, row.id),
+        inArray(projectMembers.projectId, mine),
+      ),
+    )
+    .limit(1);
+  return shared.length > 0;
+}
+
+/**
  * The account `{ref}` names, by id when all digits and by login otherwise
  * (T-373), or 404 — both for an account that does not exist and for one the
  * caller may not see, so the ref cannot be used to probe whether a login is
  * real.
  *
- * Visibility is "shares at least one project with the caller", plus the
- * caller themself, instance admins, and the machine accounts the caller
- * owns. Every `/users/{ref}/*` route resolves through here, so a subject the
+ * Every `/users/{ref}/*` route resolves through here, so a subject the
  * reader cannot see never reaches a handler that would go on to list
  * something about them.
  */
@@ -101,45 +145,11 @@ export async function resolveVisibleUser(
   actor: UserRow,
   ref: string,
 ): Promise<UserRow> {
-  const system = ctx.router.system();
-  const row = await findUserByRef(system, ref);
-  // Widening to the owner exposes nothing: `GET /agents` already returns a
-  // superset of this row's fields. The `kind` guard holds that true —
-  // `owner_id` is bound to machine accounts by `createAgent`, not by schema.
-  const ownAgent = row.kind === "machine" && row.ownerId === actor.id;
-  if (row.id !== actor.id && !actor.isInstanceAdmin && !ownAgent) {
-    // "Shares at least one project": two membership reads, no join needed —
-    // the caller's set is small and the question is only whether the two
-    // sets intersect at all.
-    // A card-scoped seat (T-788) does not count: that caller cannot list the
-    // project's members, so sharing it must not let them look one up.
-    const mine = (
-      await system
-        .select({
-          projectId: projectMembers.projectId,
-          role: projectMembers.role,
-        })
-        .from(projectMembers)
-        .where(eq(projectMembers.userId, actor.id))
-    )
-      .filter((m) => !cardScoped(m.role))
-      .map((m) => m.projectId);
-    const shared =
-      mine.length === 0
-        ? []
-        : await system
-            .select({ projectId: projectMembers.projectId })
-            .from(projectMembers)
-            .where(
-              and(
-                eq(projectMembers.userId, row.id),
-                inArray(projectMembers.projectId, mine),
-              ),
-            )
-            .limit(1);
-    // Same 404 for "cannot see" as for "does not exist": the endpoint must
-    // not be usable to probe whether a login is real.
-    if (shared.length === 0) throw new NotFoundError("user not found");
+  const row = await findUserByRef(ctx.router.system(), ref);
+  // Same 404 for "cannot see" as for "does not exist": the endpoint must
+  // not be usable to probe whether a login is real.
+  if (!(await canSeeUser(ctx, actor, row))) {
+    throw new NotFoundError("user not found");
   }
   return row;
 }

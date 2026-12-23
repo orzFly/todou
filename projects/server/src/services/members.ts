@@ -12,7 +12,7 @@ import type { Db } from "../db/driver.ts";
 import { projectMembers, projects, users } from "../db/system-schema.ts";
 import { ConflictError, ForbiddenError, NotFoundError } from "../errors.ts";
 import { type ProjectRow, projectRoleOf, requireCapability } from "./access.ts";
-import { getProjectUserRefs } from "./users.ts";
+import { canSeeUser, getProjectUserRefs } from "./users.ts";
 
 /**
  * Checked before `ensureAdminSurvives` so a sole admin hears the wall that
@@ -207,13 +207,18 @@ export async function setMember(
     slug,
     target.capability,
   );
-  if (target.row === null) throw new NotFoundError("user not found");
+  // Ids are handed out in order and anybody may open a project of their own,
+  // so adding whoever an id names would let its admin walk the instance's
+  // accounts. The caller sees every member here, so a role change passes.
+  if (target.row === null || !(await canSeeUser(ctx, actor, target.row))) {
+    throw new NotFoundError("user not found");
+  }
   if (userId === actor.id) throw new ForbiddenError(SELF_MEMBERSHIP);
 
   await writeMembership(
     ctx,
     project,
-    await plan(ctx, project, target.row, role),
+    await plan(ctx, actor, project, target.row, role),
   );
 }
 
@@ -237,7 +242,8 @@ export async function removeMember(
     slug,
     target.capability,
   );
-  if (target.row === null) throw new NotFoundError("user not found");
+  // One answer for no such account and for one that is not in here.
+  if (target.row === null) throw new NotFoundError("member not found");
   if (userId === actor.id) throw new ForbiddenError(SELF_MEMBERSHIP);
 
   const held = await system
@@ -264,9 +270,10 @@ export async function removeMember(
 }
 
 /**
- * Add by login (T-340). Separate from PUT because PUT needs a numeric id the
- * caller has no way to look up — there is no by-login lookup anywhere else in
- * the product, and this deliberately does not become one.
+ * Add by login (T-340), the only way in for somebody the caller cannot see
+ * yet: PUT needs a numeric id they have no way to look up. There is no
+ * by-login lookup anywhere else in the product, and this deliberately does
+ * not become one.
  */
 export async function addMemberByLogin(
   ctx: AppContext,
@@ -306,7 +313,7 @@ export async function addMemberByLogin(
   await writeMembership(
     ctx,
     project,
-    await plan(ctx, project, row, input.role),
+    await plan(ctx, actor, project, row, input.role),
   );
 
   const [refs, written, ceilings] = await Promise.all([
@@ -353,6 +360,7 @@ export async function addMemberByLogin(
  */
 async function plan(
   ctx: AppContext,
+  actor: UserRow,
   project: ProjectRow,
   target: UserRow,
   role: MemberRole,
@@ -371,8 +379,12 @@ async function plan(
   }
   const ceiling = await projectRoleOf(ctx, project, owner);
   if (ceiling === null) {
+    // An account that can be seen shows its owner with it.
+    const named =
+      (await canSeeUser(ctx, actor, target)) ||
+      (await canSeeUser(ctx, actor, owner));
     throw new ConflictError(
-      `the owner of this machine, @${owner.login}, is not a member of this project — add them first`,
+      `the owner of this machine${named ? `, @${owner.login},` : ""} is not a member of this project — add them first`,
     );
   }
   if (ROLE_RANK[role] > ROLE_RANK[ceiling]) {

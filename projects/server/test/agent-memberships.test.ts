@@ -68,6 +68,14 @@ describe("agent memberships (T-227)", () => {
     expect(res.status).toBe(204);
   }
 
+  /** For an account `who` cannot see, which an id does not add. */
+  const addByLogin = (who: Human, slug: string, login: string, role: string) =>
+    t.app.request(`/api/projects/${slug}/members`, {
+      method: "POST",
+      headers: sending(who.headers),
+      body: JSON.stringify({ login, role }),
+    });
+
   async function memberships(headers: Headers) {
     const res = await t.app.request("/api/me/agent-memberships", { headers });
     expect(res.status).toBe(200);
@@ -147,20 +155,15 @@ describe("agent memberships (T-227)", () => {
   it("refuses to put a machine where its owner holds nothing", async () => {
     const alice = await human("alice-ceiling");
     const bob = await human("bob-ceiling");
-    const agent = await createAgent(alice, "ceiling-bot");
+    await createAgent(alice, "ceiling-bot");
     await createProject(bob, "ceilingland");
 
-    const res = await t.app.request(
-      `/api/projects/ceilingland/members/${agent.id}`,
-      {
-        method: "PUT",
-        headers: sending(bob.headers),
-        body: JSON.stringify({ role: "writer" }),
-      },
-    );
+    const res = await addByLogin(bob, "ceilingland", "ceiling-bot", "writer");
 
     expect(res.status).toBe(409);
-    expect((await json(res)).error.message).toContain("@alice-ceiling");
+    expect((await json(res)).error.message).toContain(
+      "the owner of this machine is not a member",
+    );
   });
 
   it("never leaks another owner's agents", async () => {
@@ -185,7 +188,13 @@ describe("agent memberships (T-227)", () => {
     const bob = await human("bob-manage");
     await createProject(alice, "manage-mine");
     await createProject(bob, "manage-theirs");
-    await addMember(bob, "manage-theirs", alice.id, "writer");
+    const joined = await addByLogin(
+      bob,
+      "manage-theirs",
+      "alice-manage",
+      "writer",
+    );
+    expect(joined.status).toBe(201);
     await createProject(bob, "manage-hidden");
 
     const mine = (await memberships(alice.headers)).manageable_projects;

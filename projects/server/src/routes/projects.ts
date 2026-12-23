@@ -160,7 +160,7 @@ const addMemberRoute = createRoute({
 const setMemberRoute = createRoute({
   method: "put",
   path: "/{slug}/members/{userId}",
-  summary: `Add a member or change their role, never your own ${roleTag("member.set")}`,
+  summary: `Change a member's role, never your own, or add an account you can already see ${roleTag("member.set")}`,
   request: { params: memberParams, body: jsonBody(MemberSetInput) },
   responses: { 204: { description: "Member set" } },
 });

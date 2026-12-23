@@ -12,7 +12,7 @@ import {
 const json = (res: Response): Promise<any> => res.json() as Promise<any>;
 
 type Headers = Record<string, string>;
-type Account = { id: number; headers: Headers };
+type Account = { id: number; login: string; headers: Headers };
 
 /** Whose limit a project counts against once its creator is gone (T-660). */
 describe.each(PLACEMENTS)("project creators (%s)", (placement) => {
@@ -32,7 +32,7 @@ describe.each(PLACEMENTS)("project creators (%s)", (placement) => {
       owner === undefined ? login : `${login}-bot`,
       owner === undefined ? undefined : { kind: "machine", ownerId: owner.id },
     );
-    return { id: user.id, headers };
+    return { id: user.id, login: user.login, headers };
   };
 
   const create = async (by: Account): Promise<string> => {
@@ -44,6 +44,21 @@ describe.each(PLACEMENTS)("project creators (%s)", (placement) => {
     });
     expect(res.status).toBe(201);
     return slug;
+  };
+
+  /** The accounts here are strangers to each other, so they join by login. */
+  const join = async (
+    slug: string,
+    by: Account,
+    who: Account,
+    role: string,
+  ) => {
+    const res = await t.app.request(`/api/projects/${slug}/members`, {
+      method: "POST",
+      headers: sending(by.headers),
+      body: JSON.stringify({ login: who.login, role }),
+    });
+    expect(res.status).toBe(201);
   };
 
   const setRole = async (
@@ -110,9 +125,9 @@ describe.each(PLACEMENTS)("project creators (%s)", (placement) => {
     const x = await account();
     const y = await account();
     const slug = await create(h);
-    await setRole(slug, h, w, "writer");
-    await setRole(slug, h, x, "admin");
-    await setRole(slug, h, y, "admin");
+    await join(slug, h, w, "writer");
+    await join(slug, h, x, "admin");
+    await join(slug, h, y, "admin");
     expect([await used(h), await used(x)]).toEqual([1, 0]);
 
     await remove(slug, y, h);
@@ -134,7 +149,7 @@ describe.each(PLACEMENTS)("project creators (%s)", (placement) => {
     const a = await account(h);
     const x = await account();
     const slug = await create(a);
-    await setRole(slug, h, x, "admin");
+    await join(slug, h, x, "admin");
     await remove(slug, x, h);
     expect(await creatorOf(slug)).toBe(x.id);
   });
@@ -143,7 +158,7 @@ describe.each(PLACEMENTS)("project creators (%s)", (placement) => {
     const h = await account();
     const x = await account();
     const slug = await create(h);
-    await setRole(slug, h, x, "admin");
+    await join(slug, h, x, "admin");
     await setRole(slug, x, h, "writer");
     expect(await creatorOf(slug)).toBe(h.id);
   });
@@ -153,8 +168,8 @@ describe.each(PLACEMENTS)("project creators (%s)", (placement) => {
     const x = await account();
     const w = await account();
     const slug = await create(h);
-    await setRole(slug, h, x, "admin");
-    await setRole(slug, h, w, "writer");
+    await join(slug, h, x, "admin");
+    await join(slug, h, w, "writer");
     await remove(slug, h, w);
     expect(await creatorOf(slug)).toBe(h.id);
   });

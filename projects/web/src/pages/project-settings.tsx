@@ -761,11 +761,12 @@ export function MembersSection({ slug }: { slug: string }) {
     onSuccess: (_data, vars) => invalidate(vars.slug),
     onError: (error) => toastFailure("Couldn't change the role", error),
   });
-  // Back as they were: a person by login, which is how one joins; a machine
-  // through the same PUT that added it.
+  // Back as they were, by login: once out of here they may be an account I
+  // cannot see, which an id does not add. My own agent goes back by id,
+  // because adding by login takes an admin and removing it did not.
   const restore = useMutation({
     mutationFn: (vars: RemoveVars) =>
-      vars.member.user.kind === "machine"
+      vars.member.user.owner?.id === me.data.id
         ? api.setMember(vars.slug, vars.member.user.id, vars.member.role)
         : api
             .addMember(vars.slug, {
