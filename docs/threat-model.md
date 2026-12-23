@@ -341,6 +341,9 @@ Adjustments:
 - What is left over from an instance admin role since revoked is rated in the "Needs an account"
   column, whoever arranged it and when.
 - A finding that only matters where anyone can register is rated in the "Needs an account" column.
+- For a finding against the CLI, the host in the first row is the machine the CLI runs on. A finding
+  that only the server's operator, or whoever has compromised the server, can carry out is rated in
+  the "Needs an account" column.
 
 ## Changes that start here
 
