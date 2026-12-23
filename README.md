@@ -133,6 +133,12 @@ todou login https://todou.example
 # prints a one-time code to authorize from a browser anywhere, and waits.
 todou login https://todou.example --no-browser
 
+# The first server you log in to becomes default_server: the one commands use
+# where no git binding or directory config names a server. Logging in to
+# another server leaves it alone. To change it, edit config.toml; the key goes
+# above the first [section]:
+#   default_server = "https://todou.example"
+
 # Replace the stored token's secret — same name, scopes and expiry, the old
 # secret dead at once — and write the new one back to config.toml.
 todou token rotate

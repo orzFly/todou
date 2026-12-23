@@ -195,7 +195,7 @@ describe("todou login --manual", () => {
   const dir = mkdtempSync(join(tmpdir(), "todou-login-"));
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-  it("verifies the pasted token, then persists it as the default server", async () => {
+  it("verifies the pasted token, then stores it, the first server as the default", async () => {
     const { fetchImpl, calls } = fakeFetch([
       ["GET", "/api/me", me],
       bareVersion,
@@ -207,7 +207,9 @@ describe("todou login --manual", () => {
       stdinText: "todou_pat_pasted\n",
     });
     expect(result.exitCode).toBe(0);
-    expect(result.stderr).toContain("logged in to http://stub.test as claude");
+    expect(result.stderr).toContain(
+      "logged in to http://stub.test as claude; it is now the default server\n",
+    );
     expect(result.stderr).toContain(
       "Create a token under http://stub.test/settings/tokens",
     );
@@ -360,7 +362,9 @@ describe("todou login --manual", () => {
     expect(config.servers["http://stub.test"]?.instead_of).toEqual([
       "https://todou.example",
     ]);
-    expect(config.default_server).toBe("http://stub.test");
+    // Written at the alias, it already names this server.
+    expect(config.default_server).toBe("https://todou.example");
+    expect(result.stderr).not.toContain("default server");
   });
 
   it("changes only the token, keeping comments and keys it does not know", async () => {
@@ -711,6 +715,314 @@ describe("todou login fragment-token note (T-366 review)", () => {
     expect(
       (await loadCliConfig(env)).servers["internal-name"]?.token,
     ).toBeUndefined();
+  });
+});
+
+describe("todou login and the default server (T-1065)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "todou-login-default-"));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  const HOME_ENTRY = [
+    '[servers."https://todou.example"]',
+    'token = "todou_pat_fallback"',
+    "",
+  ];
+
+  /** A config directory of its own per case, holding the given files. */
+  function setup(name: string, files: Record<string, string[]>) {
+    const home = join(dir, name);
+    const env = { HOME: home, XDG_CONFIG_HOME: join(home, ".config") };
+    mkdirSync(join(env.XDG_CONFIG_HOME, "todou"), { recursive: true });
+    for (const [file, lines] of Object.entries(files)) {
+      writeFileSync(join(env.XDG_CONFIG_HOME, "todou", file), lines.join("\n"));
+    }
+    return env;
+  }
+
+  async function login(
+    env: Record<string, string>,
+    argv: string[],
+    token = "todou_pat_new",
+  ) {
+    const { fetchImpl } = fakeFetch([["GET", "/api/me", me], bareVersion]);
+    const result = await runCli(["login", ...argv, "--manual"], {
+      fetchImpl,
+      env,
+      stdinText: `${token}\n`,
+    });
+    expect(result.exitCode).toBe(0);
+    // What the command says once it is done, without the token prompt.
+    const said = result.stderr.slice(result.stderr.indexOf("logged in to"));
+    return { said, config: await loadCliConfig(env) };
+  }
+
+  it("a second server is stored and the default stays, by name in the result", async () => {
+    const env = setup("second", {
+      "config.toml": [
+        'default_server = "https://todou.example"',
+        "",
+        ...HOME_ENTRY,
+      ],
+    });
+    const { said, config } = await login(env, ["http://stub.test"]);
+    expect(said).toBe(
+      "logged in to http://stub.test as claude; the default server is still https://todou.example\n" +
+        "note: to change the default, set default_server in ~/.config/todou/config.toml, above the first [section]\n",
+    );
+    expect(config.default_server).toBe("https://todou.example");
+    expect(config.servers["http://stub.test"]?.token).toBe("todou_pat_new");
+    expect(config.servers["https://todou.example"]?.token).toBe(
+      "todou_pat_fallback",
+    );
+  });
+
+  it("after a second login, each directory's commands reach the server they did before", async () => {
+    const env = setup("routing", {
+      "config.toml": [
+        'default_server = "https://todou.example"',
+        "",
+        ...HOME_ENTRY,
+      ],
+    });
+    const plain = join(env.HOME, "notes");
+    const checkout = join(env.HOME, "checkout");
+    mkdirSync(plain);
+    mkdirSync(checkout);
+    writeFileSync(
+      join(checkout, ".todou.toml"),
+      'server = "http://stub.test"\nproject = "x"\n',
+    );
+    await login(env, ["http://stub.test"]);
+
+    const reached = async (cwd: string) => {
+      const { fetchImpl, calls } = fakeFetch([["GET", "/api/me", me]]);
+      const result = await runCli(["whoami"], { fetchImpl, env, cwd });
+      expect(result.exitCode).toBe(0);
+      return calls.map((call) => [
+        new URL(call.url).origin,
+        new Headers(call.init.headers).get("authorization"),
+      ]);
+    };
+    expect(await reached(plain)).toEqual([
+      ["https://todou.example", "Bearer todou_pat_fallback"],
+    ]);
+    expect(await reached(checkout)).toEqual([
+      ["http://stub.test", "Bearer todou_pat_new"],
+    ]);
+  });
+
+  it("logging in to the default server again changes the token and says nothing of the default", async () => {
+    const env = setup("again", {
+      "config.toml": [
+        'default_server = "https://todou.example/"',
+        "",
+        ...HOME_ENTRY,
+      ],
+    });
+    // Named, then taken from the default itself.
+    for (const argv of [["https://todou.example"], []]) {
+      const { said, config } = await login(env, argv, "todou_pat_renewed");
+      expect(said).toBe("logged in to https://todou.example as claude\n");
+      expect(config.default_server).toBe("https://todou.example/");
+      expect(config.servers["https://todou.example"]?.token).toBe(
+        "todou_pat_renewed",
+      );
+    }
+  });
+
+  it("a default written as a name stays that name, and the result shows its server", async () => {
+    const env = setup("named", {
+      "config.toml": [
+        'default_server = "home"',
+        "",
+        '[servers."https://todou.example"]',
+        'name = "home"',
+        'token = "todou_pat_fallback"',
+        "",
+      ],
+    });
+    const other = await login(env, ["http://stub.test"]);
+    expect(other.said).toContain(
+      "logged in to http://stub.test as claude; the default server is still https://todou.example\n",
+    );
+    expect(other.config.default_server).toBe("home");
+
+    const same = await login(env, ["https://todou.example"]);
+    expect(same.said).toBe("logged in to https://todou.example as claude\n");
+    expect(same.config.default_server).toBe("home");
+  });
+
+  it("logging in at an alias of another server leaves the default alone", async () => {
+    const env = setup("alias-of-other", {
+      "config.toml": [
+        'default_server = "https://todou.example"',
+        "",
+        ...HOME_ENTRY,
+        '[servers."http://stub.test"]',
+        'instead_of = ["https://public.test"]',
+        "",
+      ],
+    });
+    const { said, config } = await login(env, ["https://public.test"]);
+    expect(said).toContain(
+      "logged in to http://stub.test as claude; the default server is still https://todou.example\n",
+    );
+    expect(config.default_server).toBe("https://todou.example");
+  });
+
+  it("--profile follows the same rule: the first server only", async () => {
+    const taken = setup("profile-second", {
+      "config.toml": [
+        'default_server = "https://todou.example"',
+        "",
+        ...HOME_ENTRY,
+      ],
+    });
+    const second = await login(taken, [
+      "http://stub.test",
+      "--profile",
+      "claude-code",
+    ]);
+    expect(second.said).toContain(
+      'logged in to http://stub.test as claude (profile "claude-code"); the default server is still https://todou.example\n',
+    );
+    expect(second.config.default_server).toBe("https://todou.example");
+
+    const empty = setup("profile-first", {});
+    const first = await login(empty, [
+      "http://stub.test",
+      "--profile",
+      "claude-code",
+    ]);
+    expect(first.said).toBe(
+      'logged in to http://stub.test as claude (profile "claude-code"); it is now the default server\n',
+    );
+    expect(first.config.default_server).toBe("http://stub.test");
+  });
+
+  it("a default whose entry is gone from the config is still the default", async () => {
+    const env = setup("entry-gone", {
+      "config.toml": ['default_server = "https://todou.example"', ""],
+    });
+    const { said, config } = await login(env, ["http://stub.test"]);
+    expect(said).toContain("the default server is still https://todou.example");
+    expect(config.default_server).toBe("https://todou.example");
+  });
+
+  it("a default naming no server, or two, is kept and shown as written", async () => {
+    const none = setup("name-gone", {
+      "config.toml": ['default_server = "home"', ""],
+    });
+    const two = setup("name-twice", {
+      "config.toml": [
+        'default_server = "home"',
+        "",
+        '[servers."https://a.example"]',
+        'name = "home"',
+        '[servers."https://b.example"]',
+        'name = "home"',
+        "",
+      ],
+    });
+    for (const env of [none, two]) {
+      const { said, config } = await login(env, ["http://stub.test"]);
+      expect(said).toContain("the default server is still home\n");
+      expect(config.default_server).toBe("home");
+      expect(config.servers["http://stub.test"]?.token).toBe("todou_pat_new");
+    }
+  });
+
+  it("a default set in a config.*.toml fragment counts, and is not copied out of it", async () => {
+    const env = setup("fragment", {
+      "config.rn.toml": [
+        'default_server = "https://todou.example"',
+        "",
+        ...HOME_ENTRY,
+      ],
+    });
+    const { said, config } = await login(env, ["http://stub.test"]);
+    expect(said).toContain("the default server is still https://todou.example");
+    expect(config.default_server).toBe("https://todou.example");
+    expect(readFileSync(configPath(env), "utf8")).toBe(
+      ['[servers."http://stub.test"]', 'token = "todou_pat_new"', "", ""].join(
+        "\n",
+      ),
+    );
+  });
+
+  it("the way the note gives does change the default, a fragment's included", async () => {
+    const env = setup("by-hand", {
+      "config.rn.toml": [
+        'default_server = "https://todou.example"',
+        "",
+        ...HOME_ENTRY,
+      ],
+    });
+    await login(env, ["http://stub.test"]);
+    const own = readFileSync(configPath(env), "utf8");
+    writeFileSync(
+      configPath(env),
+      `default_server = "http://stub.test"\n${own}`,
+    );
+    const { said, config } = await login(env, ["https://todou.example"]);
+    expect(said).toContain("the default server is still http://stub.test");
+    expect(config.default_server).toBe("http://stub.test");
+  });
+
+  it("a default set while this login was waiting is kept, with what else was written", async () => {
+    const env = setup("meanwhile", {});
+    const { fetchImpl } = fakeFetch([
+      [
+        "POST",
+        "/api/auth/cli/requests",
+        {
+          id: 7,
+          code: "AB3DEFGH",
+          poll_secret: "poll-s3cret",
+          interval: 3,
+          expires_in: 900,
+        },
+      ],
+      [
+        "POST",
+        "/api/auth/cli/requests/7/poll",
+        () => {
+          writeFileSync(
+            configPath(env),
+            [
+              'default_server = "https://todou.example"',
+              "",
+              ...HOME_ENTRY,
+            ].join("\n"),
+          );
+          return { status: "approved", token: "todou_pat_device" };
+        },
+      ],
+      ["GET", "/api/me", me],
+      bareVersion,
+    ]);
+    const result = await runCli(["login", "http://stub.test", "--no-browser"], {
+      fetchImpl,
+      env,
+      clock: virtualClock(),
+    });
+    expect(result.exitCode).toBe(0);
+    const config = await loadCliConfig(env);
+    expect(config.default_server).toBe("https://todou.example");
+    expect(config.servers["https://todou.example"]?.token).toBe(
+      "todou_pat_fallback",
+    );
+    expect(config.servers["http://stub.test"]?.token).toBe("todou_pat_device");
+    expect(result.stderr).toContain(
+      "the default server is still https://todou.example",
+    );
+  });
+
+  it("an empty default_server is no default", async () => {
+    const env = setup("empty", { "config.toml": ['default_server = ""', ""] });
+    const { said, config } = await login(env, ["http://stub.test"]);
+    expect(said).toContain("; it is now the default server\n");
+    expect(config.default_server).toBe("http://stub.test");
   });
 });
 

@@ -228,7 +228,10 @@ These hold against anyone below instance admin, the anonymous visitor included:
 ### The CLI
 
 - A checked-out directory cannot take a credential or run code. Its configuration file chooses a
-  project and a server, and a token is never sent to a server that only such a file names.
+  project and a server, and a token is never sent to a server that only such a file names. The
+  server it chooses is the server of that directory. Logging in to it does not make it the server of
+  any other directory: `todou login` sets the default server only where none is set, and says which
+  server the default still is when that is another one.
 - A server's response cannot make the CLI run code, write a file outside the directory it was told
   to write to, or send this server's token to another host, by a redirect or any other way.
 - `todou upgrade` installs only bytes whose checksum GitHub's release publishes, unless a person
@@ -341,7 +344,8 @@ Adjustments:
 
 - A finding that needs its victim to take a deliberate step, such as allowing, running or
   approving, drops one level. Opening a card is not such a step, and neither is running `todou`
-  inside a directory that somebody else wrote.
+  inside a directory that somebody else wrote. Running `todou login` for the server such a directory
+  names is one.
 - A finding only an instance admin can carry out counts only where it reaches the host, a
   configuration secret or a credential in plaintext, and is Medium.
 - What is left over from an instance admin role since revoked is rated in the "Needs an account"

@@ -36,12 +36,32 @@ import {
   unknownServerError,
 } from "../server-alias.ts";
 
+/**
+ * The server `default_server` stands for, or undefined when there is none.
+ * A value that resolves to no server, or to two, comes back as written: by
+ * the time this is asked a token has been issued, and failing over somebody's
+ * default would lose it.
+ */
+function defaultServer(config: CliConfig): string | undefined {
+  const written = config.default_server;
+  if (!written) return undefined;
+  try {
+    const resolved = resolveServerInput(written, {
+      names: buildNameTable(config),
+      aliases: buildAliasTable(config),
+    });
+    return normalizeServer(resolved.server);
+  } catch {
+    return written;
+  }
+}
+
 export class LoginCommand extends Command<CliContext> {
   static paths = [["login"]];
   static usage = Command.Usage({
     description: "Log in to a todou server and store a token",
     details:
-      "Opens the browser to authorize the CLI; the token lands in ~/.config/todou/config.toml. Use --no-browser when the browser is on another machine: the CLI prints a one-time code and waits for you to authorize it there. Use --manual to paste a token instead.",
+      "Opens the browser to authorize the CLI; the token lands in ~/.config/todou/config.toml. Use --no-browser when the browser is on another machine: the CLI prints a one-time code and waits for you to authorize it there. Use --manual to paste a token instead. The first server logged in to becomes the default, which commands use where no directory config or git binding names a server; a later login leaves it as it is, and default_server in config.toml changes it.",
     examples: [
       [
         "Authorize this machine in a browser",
@@ -79,7 +99,7 @@ export class LoginCommand extends Command<CliContext> {
       const env = this.context.env;
       // Judged on the merged view, written to `config.toml` alone: a
       // fragment's profiles must not be flattened into the write target.
-      const { config, own, files } = await loadCliConfigSet(env);
+      const { config, own } = await loadCliConfigSet(env);
       const names = buildNameTable(config);
       const aliases = buildAliasTable(config);
       const given = this.server ?? config.default_server;
@@ -163,28 +183,49 @@ export class LoginCommand extends Command<CliContext> {
       });
       const me = await client.me();
 
-      const entry = own.servers[origin] ?? { tokens: {} };
+      // Read again: a browser approval takes minutes, and writing back what
+      // was read before it would undo whatever was stored in the meantime.
+      const latest = await loadCliConfigSet(env);
+      const entry = latest.own.servers[origin] ?? { tokens: {} };
       if (this.profile) {
         entry.tokens = { ...entry.tokens, [this.profile]: token };
       } else {
         entry.token = token;
       }
-      own.servers[origin] = entry;
-      own.default_server = origin;
-      await saveCliConfig(own, env);
+      latest.own.servers[origin] = entry;
+      // Only ever filled in, never replaced: logging in for one directory's
+      // server says nothing about where every other directory's commands go.
+      // Judged on the merged view, so a fragment's default counts.
+      const current = defaultServer(latest.config);
+      if (current === undefined) latest.own.default_server = origin;
+      await saveCliConfig(latest.own, env);
       writeText(
         this.context.stderr,
         `logged in to ${origin} as ${me.login}${
           this.profile ? ` (profile "${this.profile}")` : ""
+        }${
+          current === undefined
+            ? "; it is now the default server"
+            : current === origin
+              ? ""
+              : `; the default server is still ${current}`
         }`,
       );
+      if (current !== undefined && current !== origin) {
+        // The place is spelled out because TOML reads a key added at the end
+        // of the file as part of the last section, where nothing looks it up.
+        writeText(
+          this.context.stderr,
+          `note: to change the default, set default_server in ${tildePath(configPath(env), env)}, above the first [section]`,
+        );
+      }
       // A fragment holding the default token for this server keeps doing so
       // in the file, but stops being what a command uses — worth one line
       // so nobody wonders which of the two is live. Sought in the
       // fragments themselves: the merged view's token is whichever file
       // won, which says nothing about what the others still hold.
       if (this.profile === undefined) {
-        const fragment = [...files]
+        const fragment = [...latest.files]
           .reverse()
           .find(
             (f) =>
