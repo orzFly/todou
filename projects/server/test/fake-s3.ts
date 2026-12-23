@@ -23,6 +23,12 @@ export type FakeS3 = {
    */
   modified: Map<string, Date>;
   /**
+   * The `Content-Encoding` an object was written with, which S3 keeps as
+   * metadata and sends back on every GET and HEAD without looking at the
+   * bytes. A copy takes the source's, unless it replaces the metadata.
+   */
+  encodings: Map<string, string>;
+  /**
    * Every request observed, oldest first — for retry/traffic assertions.
    * `range` is present only on a request that carried the header.
    */
@@ -35,6 +41,7 @@ export type FakeS3 = {
 export async function startFakeS3(bucket = "test-bucket"): Promise<FakeS3> {
   const objects = new Map<string, Buffer>();
   const modified = new Map<string, Date>();
+  const encodings = new Map<string, string>();
   const requests: FakeS3["requests"] = [];
   let failures = 0;
   let failureStatus = 500;
@@ -79,13 +86,19 @@ export async function startFakeS3(bucket = "test-bucket"): Promise<FakeS3> {
         return;
       }
 
+      const encode = (encoding: string | undefined) => {
+        if (encoding === undefined) encodings.delete(key);
+        else encodings.set(key, encoding);
+      };
+
       switch (method) {
         case "PUT": {
           const copySource = req.headers["x-amz-copy-source"];
           if (typeof copySource === "string") {
             const source = decodeURIComponent(copySource).replace(/^\//, "");
+            const from = source.slice(bucket.length + 1);
             const data = source.startsWith(`${bucket}/`)
-              ? objects.get(source.slice(bucket.length + 1))
+              ? objects.get(from)
               : undefined;
             if (!data) {
               res.writeHead(404, { "content-type": "application/xml" });
@@ -94,6 +107,11 @@ export async function startFakeS3(bucket = "test-bucket"): Promise<FakeS3> {
             }
             objects.set(key, Buffer.from(data));
             modified.set(key, new Date());
+            encode(
+              req.headers["x-amz-metadata-directive"] === "REPLACE"
+                ? req.headers["content-encoding"]
+                : encodings.get(from),
+            );
             res.writeHead(200, { "content-type": "application/xml" });
             res.end("<CopyObjectResult></CopyObjectResult>");
             return;
@@ -111,6 +129,7 @@ export async function startFakeS3(bucket = "test-bucket"): Promise<FakeS3> {
           }
           objects.set(key, body);
           modified.set(key, new Date());
+          encode(req.headers["content-encoding"]);
           res.writeHead(200, {
             etag: `"${createHash("md5").update(body).digest("hex")}"`,
           });
@@ -136,6 +155,8 @@ export async function startFakeS3(bucket = "test-bucket"): Promise<FakeS3> {
           if (disposition) headers["content-disposition"] = disposition;
           const cacheControl = url.searchParams.get("response-cache-control");
           if (cacheControl) headers["cache-control"] = cacheControl;
+          const encoding = encodings.get(key);
+          if (encoding) headers["content-encoding"] = encoding;
           // Only the `bytes=S-E` shape S3Storage sends; S3 itself parses more.
           const span = /^bytes=(\d+)-(\d+)$/.exec(range ?? "");
           if (method === "GET" && span) {
@@ -155,6 +176,7 @@ export async function startFakeS3(bucket = "test-bucket"): Promise<FakeS3> {
         }
         case "DELETE": {
           modified.delete(key);
+          encodings.delete(key);
           if (!objects.delete(key)) {
             res.writeHead(404).end();
             return;
@@ -176,6 +198,7 @@ export async function startFakeS3(bucket = "test-bucket"): Promise<FakeS3> {
     bucket,
     objects,
     modified,
+    encodings,
     requests,
     failNext(n, status = 500) {
       failures = n;

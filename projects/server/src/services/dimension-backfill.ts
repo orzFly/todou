@@ -3,7 +3,7 @@ import type { AppContext } from "../bootstrap.ts";
 import type { Db } from "../db/driver.ts";
 import { attachments } from "../db/project-schema.ts";
 import { projects } from "../db/system-schema.ts";
-import { NotFoundError } from "../errors.ts";
+import { EncodedObjectError, NotFoundError } from "../errors.ts";
 import { type ProjectRow, routeInfoOf } from "./access.ts";
 import { mayBeImage, measureStored } from "./image-dimensions.ts";
 
@@ -12,7 +12,10 @@ const READERS = 4;
 
 export type BackfillReport = {
   measured: number;
-  /** Images whose size could not be read, or whose object is gone. */
+  /**
+   * Images whose size could not be read, and those whose object is gone or
+   * is stored in a way no later read will undo.
+   */
   unreadable: number;
   notImages: number;
   /** Left as they were, for the next start to try again. */
@@ -124,7 +127,9 @@ async function measureRow(
       return { id: row.id, ...size };
     }
   } catch (cause) {
-    if (!(cause instanceof NotFoundError)) {
+    if (
+      !(cause instanceof NotFoundError || cause instanceof EncodedObjectError)
+    ) {
       report.failed++;
       console.error(
         `attachment sizes: ${row.storageKey} (attachment ${row.id}) was not read`,

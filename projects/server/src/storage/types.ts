@@ -8,9 +8,11 @@ import type { Readable } from "node:stream";
 export type StorageBackend = {
   put(key: string, data: Uint8Array): Promise<void>;
   /**
-   * With `range`, the stream carries bytes `start` through `end` inclusive
-   * and `size` counts those bytes, not the object's. The caller has already
-   * resolved the range against the object's size; nothing here re-checks it.
+   * The bytes as they are stored, `size` of them; an object that cannot be
+   * read back that way is refused. With `range`, the stream carries bytes
+   * `start` through `end` inclusive and `size` counts those bytes, not the
+   * object's. The caller has already resolved the range against the object's
+   * size; nothing here re-checks it.
    */
   getStream(
     key: string,

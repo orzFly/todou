@@ -1,6 +1,7 @@
 import { EventEmitter } from "node:events";
 import { createServer, type RequestListener, type Server } from "node:http";
 import { type AddressInfo, createServer as createTcpServer } from "node:net";
+import { Readable } from "node:stream";
 import type { ExternalImages, ExternalImageUrls } from "@todou/shared";
 import {
   afterAll,
@@ -1016,6 +1017,31 @@ describe("POST /external-image-urls", () => {
       [A],
     );
     expect(res.status).toBe(404);
+  });
+
+  it("reads no more of an attached file than one may hold", async () => {
+    const attachment = await card.upload("n.md", "text/markdown", markdown(A));
+    const chunk = Buffer.from(markdown(A).padEnd(64 * 1024, " "));
+    let given = 0;
+    const stream = Readable.from(
+      (function* () {
+        while (given < 100) {
+          given++;
+          yield chunk;
+        }
+      })(),
+    );
+    const read = vi
+      .spyOn(t.ctx.storage, "getStream")
+      .mockResolvedValue({ stream, size: 10 });
+    try {
+      const res = await card.sign([{ kind: "attachment", attachment }], [A]);
+      expect(await urlsOf(res)).toEqual({ [A]: expect.any(String) });
+    } finally {
+      read.mockRestore();
+    }
+    // 16 chunks are the megabyte; the rest is what a stream reads ahead.
+    expect(given).toBeLessThan(60);
   });
 
   it("answers a stranger as if nothing were there, and nobody at all 401", async () => {

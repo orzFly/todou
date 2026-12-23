@@ -256,6 +256,16 @@ export class UpstreamError extends DomainError {
   }
 }
 
+/** The store holds the object under a coding it cannot be read back from. */
+export class EncodedObjectError extends UpstreamError {
+  constructor(encoding: string) {
+    super("storage get returned an encoded object", {
+      op: "get",
+      upstream: `content-encoding: ${encoding}`,
+    });
+  }
+}
+
 export class CliDistNotConfiguredError extends DomainError {
   constructor() {
     super(

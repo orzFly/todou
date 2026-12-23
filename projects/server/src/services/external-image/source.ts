@@ -1,4 +1,3 @@
-import { text as readText } from "node:stream/consumers";
 import {
   EXTERNAL_IMAGE_URL_MAX_LENGTH,
   type ExternalImageSource,
@@ -13,6 +12,7 @@ import {
   IssueMovedError,
   NotFoundError,
 } from "../../errors.ts";
+import { readStart } from "../../storage/read.ts";
 import { requireCapability } from "../access.ts";
 import { openAttachment } from "../attachments.ts";
 import { getComment } from "../comments.ts";
@@ -96,7 +96,9 @@ async function textsOf(
         throw new NotFoundError("not a text images are drawn from");
       }
       const { stream } = await ctx.storage.getStream(row.storageKey);
-      return [await readText(stream)];
+      return [
+        new TextDecoder().decode(await readStart(stream, MAX_FILE_BYTES)),
+      ];
     }
   }
 }

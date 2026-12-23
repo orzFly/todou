@@ -1,4 +1,5 @@
 import { disableTypes, imageSize, types } from "image-size";
+import { readStart } from "../storage/read.ts";
 import type { StorageBackend } from "../storage/types.ts";
 
 export type Dimensions = { width: number; height: number };
@@ -71,7 +72,5 @@ export async function measureStored(
     start: 0,
     end: Math.min(size, HEAD_BYTES) - 1,
   });
-  const chunks: Buffer[] = [];
-  for await (const chunk of stream) chunks.push(chunk as Buffer);
-  return measureImage(Buffer.concat(chunks));
+  return measureImage(await readStart(stream, HEAD_BYTES));
 }

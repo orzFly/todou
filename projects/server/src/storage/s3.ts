@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { Readable } from "node:stream";
 import { AwsClient, AwsV4Signer } from "aws4fetch";
 import { type Config, ConfigError, type S3Credentials } from "../config.ts";
-import { NotFoundError, UpstreamError } from "../errors.ts";
+import { EncodedObjectError, NotFoundError, UpstreamError } from "../errors.ts";
 import { contentDisposition } from "../http/content-disposition.ts";
 import { signingWindow } from "../http/presign-window.ts";
 import type {
@@ -17,6 +17,13 @@ type S3Settings = Config["storage"]["s3"];
 /** Grows 300ms → 600ms → 1.2s …; the cap keeps long retry runs sane. */
 const RETRY_BASE_MS = 300;
 const RETRY_CAP_MS = 5_000;
+
+/**
+ * The values of Content-Encoding that leave an object's bytes as they are.
+ * `aws-chunked` describes how an upload was framed, and some stores keep it
+ * as if it described the object.
+ */
+const NO_CODING = new Set(["", "identity", "aws-chunked"]);
 
 export class S3Storage implements StorageBackend {
   #settings: S3Settings;
@@ -173,12 +180,21 @@ export class S3Storage implements StorageBackend {
     });
   }
 
-  /** Server-side CopyObject; the bytes never pass through this process. */
+  /**
+   * Server-side CopyObject; the bytes never pass through this process.
+   *
+   * The bytes alone: a presigned PUT signs the length and the checksum, so
+   * every other header the source was stored with is the uploader's own. The
+   * URLs `urlFor` signs state the type and the disposition themselves.
+   */
   async copy(from: string, to: string): Promise<void> {
     const source = `/${this.#settings.bucket}/${this.#settings.key_prefix}${from}`;
     const res = await this.#call("copy", to, {
       method: "PUT",
-      headers: { "x-amz-copy-source": encodeURI(source) },
+      headers: {
+        "x-amz-copy-source": encodeURI(source),
+        "x-amz-metadata-directive": "REPLACE",
+      },
     });
     // CopyObject can fail after the 200 status line has gone out, in which
     // case the error only shows up in the body.
@@ -208,6 +224,17 @@ export class S3Storage implements StorageBackend {
         op: "get",
         upstream: `HTTP ${res.status}`,
       });
+    }
+    // `fetch` undoes the codings it knows and cannot be told not to, which
+    // gives other bytes than the stored ones, and any number of them.
+    const encoding = res.headers.get("content-encoding") ?? "";
+    if (
+      !encoding
+        .split(",")
+        .every((coding) => NO_CODING.has(coding.trim().toLowerCase()))
+    ) {
+      await res.body?.cancel();
+      throw new EncodedObjectError(encoding);
     }
     if (!res.body) throw new UpstreamError("storage get returned no body");
     return {
