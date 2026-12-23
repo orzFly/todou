@@ -270,6 +270,12 @@ Confidentiality:
   the owner can still read the project, until the owner deletes it or keeps it for another project.
   Nothing else of the project is shown there.
 
+Integrity and attribution:
+
+- What a project's shared macro sends. Any writer can change one, and the change leaves no record.
+  Whoever presses it is the author of the comment, the commands and the verdict it sends, and
+  answers for them: the writers of a project trust each other that far.
+
 The browser:
 
 - A sandboxed page drawing a sign-in form, opening `prompt` dialogs, or starting a download after a
