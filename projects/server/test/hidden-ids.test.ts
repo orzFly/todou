@@ -32,6 +32,7 @@ describe.each(PLACEMENTS)("hidden ids (%s placement)", (placement) => {
   let t: TestApp;
   let admin: Who;
   let guest: Who;
+  let outsider: Who;
   let reader: Who;
   let writer: Who;
   const P = "here";
@@ -134,7 +135,12 @@ describe.each(PLACEMENTS)("hidden ids (%s placement)", (placement) => {
   ];
 
   beforeAll(async () => {
-    t = await makeTestApp(placement);
+    // With the image proxy on, so that its route has something to refuse.
+    t = await makeTestApp(placement, {
+      publicOrigin: "https://todou.test",
+      extraToml:
+        '[external_content.image_proxy]\norigin = "https://img.todou.test"',
+    });
     admin = { cookie: await t.login() };
     for (const slug of [P, ELSEWHERE]) {
       const res = await send("POST", "/projects", admin, { slug, name: slug });
@@ -151,6 +157,7 @@ describe.each(PLACEMENTS)("hidden ids (%s placement)", (placement) => {
       expect(res.status).toBe(204);
       return added.headers;
     };
+    outsider = (await addUserWithToken(t.ctx, "an-outsider")).headers;
     guest = await seat("one-guest", "guest");
     reader = await seat("one-reader", "reader");
     writer = await seat("one-writer", "writer");
@@ -395,6 +402,102 @@ describe.each(PLACEMENTS)("hidden ids (%s placement)", (placement) => {
         expect(await naming(n), `blocked-by #${n}`).toEqual(baseline);
       }
     }
+  });
+
+  describe("a text whose outside images are asked for", () => {
+    type Source = Record<string, unknown>;
+    const sign = async (who: Who, project: string, ...sources: Source[]) =>
+      observe(
+        await send("POST", `/projects/${project}/external-image-urls`, who, {
+          in: sources,
+          urls: ["https://pics.example/a.png"],
+        }),
+      );
+    const issue = (n: number) => ({ kind: "issue", issue: n });
+    const comment = (n: number, id: number) => ({
+      kind: "comment",
+      issue: n,
+      comment: id,
+    });
+    const spec = (n: number) => ({
+      kind: "spec",
+      issue: n,
+      version: 1,
+      path: "design.md",
+    });
+    const attached = (id: number) => ({ kind: "attachment", attachment: id });
+
+    it("in a project the caller does not belong to", async () => {
+      const absent = await sign(outsider, "never-a-project", issue(1));
+      expect(absent.status).toBe(404);
+      expect(JSON.parse(absent.body).error.message).toBe("project not found");
+      for (const source of [
+        issue(live.number),
+        issue(moved.number),
+        issue(trashed.number),
+        issue(NEVER),
+        comment(live.number, live.comment),
+        comment(moved.number, moved.comment),
+        spec(live.number),
+        attached(live.attachment),
+        attached(moved.attachment),
+        attached(NEVER),
+      ]) {
+        for (const project of [P, ELSEWHERE]) {
+          expect(
+            await sign(outsider, project, source),
+            JSON.stringify(source),
+          ).toEqual(absent);
+        }
+      }
+    });
+
+    it("on a card the caller may not see", async () => {
+      for (const [who, hidden] of [
+        [guest, hiddenFromGuest()],
+        [writer, [trashed]],
+      ] as const) {
+        const like = async (never: Source[], ...asked: Source[][]) => {
+          const baseline = await sign(who, P, ...never);
+          expect(baseline.status).toBe(404);
+          for (const sources of asked) {
+            expect(
+              await sign(who, P, ...sources),
+              JSON.stringify(sources),
+            ).toEqual(baseline);
+          }
+        };
+        await like([issue(NEVER)], ...hidden.map((c) => [issue(c.number)]));
+        await like(
+          [comment(NEVER, NEVER)],
+          ...hidden.map((c) => [comment(c.number, c.comment)]),
+        );
+        await like([spec(NEVER)], ...hidden.map((c) => [spec(c.number)]));
+        await like(
+          [attached(NEVER)],
+          ...hidden.map((c) => [attached(c.attachment)]),
+        );
+        // Of two that are refused, the first named is the one spoken of.
+        await like(
+          [attached(NEVER), issue(NEVER)],
+          ...hidden.map((c) => [attached(c.attachment), issue(NEVER)]),
+        );
+        await like(
+          [issue(NEVER), attached(NEVER)],
+          ...hidden.map((c) => [issue(NEVER), attached(c.attachment)]),
+        );
+      }
+    });
+
+    it("still says what is missing to a member, and signs their own", async () => {
+      const said = async (source: Source) =>
+        JSON.parse((await sign(reader, P, source)).body).error.message;
+      expect(await said(issue(NEVER))).toBe("issue not found");
+      expect(await said(comment(live.number, NEVER))).toBe("comment not found");
+      expect(await said(attached(NEVER))).toBe("attachment not found");
+      expect((await sign(guest, P, issue(own.number))).status).toBe(200);
+      expect((await sign(reader, P, issue(live.number))).status).toBe(200);
+    });
   });
 
   it("a card in the trash named among several", async () => {

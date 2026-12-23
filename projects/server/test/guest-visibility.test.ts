@@ -135,7 +135,12 @@ describe("the guest role", () => {
   };
 
   beforeAll(async () => {
-    t = await makeTestApp("shared");
+    // With the image proxy on, or its route refuses everyone alike.
+    t = await makeTestApp("shared", {
+      publicOrigin: "https://todou.test",
+      extraToml:
+        '[external_content.image_proxy]\norigin = "https://img.todou.test"',
+    });
     cookie = await t.login();
     adminLogin = (await json(await get("/me", { cookie }))).login;
     for (const [slug, name] of [
@@ -317,6 +322,37 @@ describe("the guest role", () => {
           )
         ).status,
       ).toBe(200);
+    });
+
+    cover("addresses for the outside images of a text", async () => {
+      const sign = (source: Record<string, unknown>) =>
+        send("POST", `/projects/${P}/external-image-urls`, one, {
+          in: [source],
+          urls: ["https://pics.example/a.png"],
+        });
+      type Named = { number: number; comment: number };
+      const sources: Array<(card: Named) => Record<string, unknown>> = [
+        ({ number }) => ({ kind: "issue", issue: number }),
+        ({ number, comment }) => ({ kind: "comment", issue: number, comment }),
+        ({ number }) => ({
+          kind: "spec",
+          issue: number,
+          version: 1,
+          path: "design.md",
+        }),
+      ];
+      for (const source of sources) {
+        const never = await sign(source({ number: NEVER, comment: NEVER }));
+        const hidden = await sign(source(A));
+        expect(hidden.status).toBe(404);
+        expect(await hidden.text()).toBe(await never.text());
+        expect((await sign(source(G))).status).toBe(200);
+      }
+      const attached = (id: number) =>
+        sign({ kind: "attachment", attachment: id });
+      const hidden = await attached(A.attachment);
+      expect(hidden.status).toBe(404);
+      expect(await hidden.text()).toBe(await (await attached(NEVER)).text());
     });
 
     // T-873: a session on a card's subdomain reaches files through

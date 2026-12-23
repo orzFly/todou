@@ -578,7 +578,7 @@ export async function respondRelocation(
  * A comment under a card this reader cannot see is refused as the card is, as
  * it would be under a number never used.
  */
-function nothingHere(marker: RelocationMarker): NotFoundError {
+export function nothingHere(marker: RelocationMarker): NotFoundError {
   if (marker instanceof AttachmentMovedError) return nothingAt("attachment");
   if (marker instanceof IssueMovedError) return nothingAt("issue");
   return nothingAt(

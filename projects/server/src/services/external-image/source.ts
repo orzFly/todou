@@ -13,10 +13,12 @@ import {
   IssueMovedError,
   NotFoundError,
 } from "../../errors.ts";
+import { requireCapability } from "../access.ts";
 import { openAttachment } from "../attachments.ts";
 import { getComment } from "../comments.ts";
 import { getIssue } from "../issues.ts";
 import { listIssueQuestions } from "../questions.ts";
+import { nothingHere } from "../relocation.ts";
 import { getSpecFiles } from "../spec.ts";
 import { mentionsIn } from "./mentions.ts";
 import { componentTexts } from "./read.ts";
@@ -99,6 +101,15 @@ async function textsOf(
   }
 }
 
+/** A move is a redirect elsewhere, which a POST would follow as a GET. */
+function refusalOf(error: unknown): unknown {
+  return error instanceof IssueMovedError ||
+    error instanceof CommentMovedError ||
+    error instanceof AttachmentMovedError
+    ? nothingHere(error)
+    : error;
+}
+
 /** Signs those of `urls` that the texts named by `in` hold. */
 export async function signExternalImages(
   ctx: AppContext,
@@ -108,25 +119,18 @@ export async function signExternalImages(
 ): Promise<ExternalImageUrls> {
   const signer = await imageSigner(ctx);
   if (signer === null) throw new NotFoundError("the image proxy is off");
-  let texts: string[];
-  try {
-    texts = (
-      await Promise.all(
-        input.in.map((source) => textsOf(ctx, user, slug, source)),
-      )
-    ).flat();
-  } catch (error) {
-    // Elsewhere these become a redirect, which a POST would follow as a GET.
-    if (
-      error instanceof IssueMovedError ||
-      error instanceof CommentMovedError ||
-      error instanceof AttachmentMovedError
-    ) {
-      throw new NotFoundError("not found");
-    }
-    throw error;
-  }
-  const mentions = texts.map(mentionsIn);
+  // The services below let a caller with no role as far as the address book,
+  // for the sake of a redirect this route never answers with.
+  await requireCapability(ctx, user, slug, "project.read");
+  // Settled rather than raced, so that of two sources refused it is always
+  // the first one named that the answer is about.
+  const read = await Promise.allSettled(
+    input.in.map((source) => textsOf(ctx, user, slug, source)),
+  );
+  const mentions = read.flatMap((one) => {
+    if (one.status === "rejected") throw refusalOf(one.reason);
+    return one.value.map(mentionsIn);
+  });
   return {
     expires_at: signer.expiresAt.toISOString(),
     urls: Object.fromEntries(
