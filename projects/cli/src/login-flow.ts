@@ -9,7 +9,9 @@ import { createInterface } from "node:readline";
 import type { Readable, Writable } from "node:stream";
 import { type TodouClient, TodouError } from "@todou/shared";
 import { type Clock, systemClock } from "./clock.ts";
+import type { Env } from "./config.ts";
 import { CliError } from "./errors.ts";
+import { windowsSystemProgram } from "./programs.ts";
 
 /**
  * Tells the web page this listener takes the token as a form POST. A page
@@ -190,25 +192,30 @@ export async function pollForApproval(options: {
 /**
  * On win32, `cmd /c start` would truncate the URL at the first `&` (an
  * unquoted `&` is a command separator to cmd); rundll32 receives the URL as
- * a plain argument with no shell parsing at all.
+ * a plain argument with no shell parsing at all. Undefined where the
+ * environment does not say which directory Windows is in.
  */
 export function browserCommand(
   url: string,
   platform: NodeJS.Platform,
-): [string, string[]] {
-  return platform === "darwin"
-    ? ["open", [url]]
-    : platform === "win32"
-      ? ["rundll32", ["url.dll,FileProtocolHandler", url]]
-      : ["xdg-open", [url]];
+  env: Env = process.env,
+): [string, string[]] | undefined {
+  if (platform === "darwin") return ["open", [url]];
+  if (platform !== "win32") return ["xdg-open", [url]];
+  const rundll32 = windowsSystemProgram("rundll32.exe", env);
+  if (rundll32 === undefined) return undefined;
+  return [rundll32, ["url.dll,FileProtocolHandler", url]];
 }
 
 /** Best-effort; the auth URL is always printed as the fallback. */
 export function openBrowser(
   url: string,
   platform: NodeJS.Platform = process.platform,
+  env: Env = process.env,
 ): void {
-  const [cmd, args] = browserCommand(url, platform);
+  const command = browserCommand(url, platform, env);
+  if (command === undefined) return;
+  const [cmd, args] = command;
   try {
     const child = spawn(cmd, args, { stdio: "ignore", detached: true });
     child.on("error", () => {});

@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { type SpawnOptions, spawn } from "node:child_process";
 import { constants } from "node:fs";
 import {
   access,
@@ -12,6 +12,12 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { Readable } from "node:stream";
 import { CliError } from "./errors.ts";
+import {
+  findProgram,
+  type ProgramLookup,
+  programLookup,
+  windowsShell,
+} from "./programs.ts";
 
 export async function drain(stream: Readable): Promise<string> {
   const chunks: Buffer[] = [];
@@ -147,6 +153,8 @@ export async function readBody(options: {
   cwd: string;
   allowBodyPath?: boolean;
   note?: (line: string) => void;
+  /** Test seam for how the editor is found. */
+  lookup?: Partial<Omit<ProgramLookup, "env">>;
 }): Promise<string> {
   if (options.body !== undefined) {
     if (!options.allowBodyPath) {
@@ -168,18 +176,16 @@ export async function readBody(options: {
       "pass --body <text> or --body-file <path|->",
     );
   }
-  return editBody(options.env);
+  return editBody(programLookup({ ...options.lookup, env: options.env }));
 }
 
-async function editBody(
-  env: Record<string, string | undefined>,
-): Promise<string> {
-  const editor = env.EDITOR || env.VISUAL || "vi";
+async function editBody(lookup: ProgramLookup): Promise<string> {
+  const { editor, options } = await editorLaunch(lookup);
   const dir = await mkdtemp(join(tmpdir(), "todou-body-"));
   const file = join(dir, "BODY.md");
   try {
     await writeFile(file, "");
-    if ((await runEditor(editor, file)) !== 0) {
+    if ((await runEditor(editor, file, options)) !== 0) {
       throw new CliError(`editor ${editor} failed`);
     }
     const body = await readFile(file, "utf8");
@@ -193,16 +199,58 @@ async function editBody(
 }
 
 /**
- * Runs `$EDITOR` on one file on the terminal this process holds, and resolves
- * with its exit code — null when it could not be started or was killed by a
- * signal, which a caller reads the same as any other failure.
- *
  * Through a shell, so an `$EDITOR` carrying its own arguments (`code --wait`)
  * runs the way the user wrote it.
+ *
+ * `cmd.exe` looks for a bare name in the current directory before PATH, unless
+ * the variable set here exists. Without an `$EDITOR`, `vi` skips the shell and
+ * is found the way `git` is: few Windows machines have one, and where it is
+ * missing the user gets to read which variable to set.
  */
-function runEditor(editor: string, file: string): Promise<number | null> {
+async function editorLaunch(
+  lookup: ProgramLookup,
+): Promise<{ editor: string; options: SpawnOptions }> {
+  const { platform, env } = lookup;
+  const chosen = env.EDITOR || env.VISUAL;
+  if (platform !== "win32") {
+    return { editor: chosen || "vi", options: { shell: true } };
+  }
+  if (!chosen) {
+    const vi = await findProgram("vi", lookup);
+    if (vi !== undefined) return { editor: vi, options: {} };
+    throw new CliError(
+      "no editor is set",
+      "set EDITOR, or pass --body <text> or --body-file <path|->",
+    );
+  }
+  const shell = windowsShell(env);
+  if (shell === undefined) {
+    throw new CliError(
+      `cannot run editor ${chosen}: cmd.exe was not found`,
+      "set ComSpec to its full path, or pass --body <text> or --body-file <path|->",
+    );
+  }
+  return {
+    editor: chosen,
+    options: {
+      shell,
+      env: { ...env, NoDefaultCurrentDirectoryInExePath: "1" },
+    },
+  };
+}
+
+/**
+ * Runs the editor on one file on the terminal this process holds, and resolves
+ * with its exit code — null when it could not be started or was killed by a
+ * signal, which a caller reads the same as any other failure.
+ */
+function runEditor(
+  editor: string,
+  file: string,
+  options: SpawnOptions,
+): Promise<number | null> {
   return new Promise((resolve) => {
-    const child = spawn(editor, [file], { stdio: "inherit", shell: true });
+    const child = spawn(editor, [file], { ...options, stdio: "inherit" });
     child.on("error", () => resolve(null));
     child.on("exit", (code) => resolve(code));
   });

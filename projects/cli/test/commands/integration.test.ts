@@ -24,7 +24,7 @@ const V = integration("omp")?.version;
 // Fail during collection if Pi disappears from the registry; never skip its cases.
 const piIntegration = integration("pi");
 expect(piIntegration, "Pi must be registered").toBeDefined();
-expect(piIntegration?.version).toBe(2);
+expect(piIntegration?.version).toBe(3);
 const PV = piIntegration?.version;
 
 const scratch: string[] = [];

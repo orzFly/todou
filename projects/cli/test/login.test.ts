@@ -176,16 +176,18 @@ describe("browserCommand", () => {
   const url =
     "https://todou.example/cli-auth?port=1663&state=abc&name=cli+%40+x";
 
+  const windows = { SystemRoot: "C:\\Windows" };
+
   it("keeps the full URL as one argument on every platform", () => {
     for (const platform of ["darwin", "win32", "linux"] as const) {
-      const [, args] = browserCommand(url, platform);
-      expect(args).toContain(url);
+      expect(browserCommand(url, platform, windows)?.[1]).toContain(url);
     }
   });
 
   it("does not route through cmd on win32 (cmd splits unquoted & )", () => {
-    const [cmd] = browserCommand(url, "win32");
-    expect(cmd).toBe("rundll32");
+    expect(browserCommand(url, "win32", windows)?.[0]).toBe(
+      "C:\\Windows\\System32\\rundll32.exe",
+    );
   });
 });
 

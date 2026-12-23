@@ -32,6 +32,7 @@ import {
   mkdirSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { connect, createServer, type Socket } from "node:net";
@@ -206,6 +207,44 @@ function ompToolMount(pi: ExtensionHost): ToolMount | undefined {
   } catch {
     // A host package whose shape changed under us: same as not knowing.
     return undefined;
+  }
+}
+
+/**
+ * The file PATH holds for a program on Windows. Node looks for a bare name in
+ * the directory the child starts in before PATH, and that is the session's
+ * directory: a repository could carry the `todou.exe` that runs. Entries that
+ * depend on a current directory are skipped for the same reason.
+ *
+ * A copy of `findProgram` in `src/programs.ts`, because this file may import
+ * nothing from there; `programs.test.ts` holds the two to the same cases.
+ */
+export function windowsProgram(
+  name: string,
+  path: string | undefined,
+  isFile: (path: string) => boolean,
+  // What the host starts without a shell: Bun runs batch files as well.
+  extensions: readonly string[] = process.versions.bun === undefined
+    ? [".com", ".exe"]
+    : [".exe", ".cmd", ".bat"],
+): string | undefined {
+  const tries = name.includes(".") ? ["", ...extensions] : extensions;
+  for (const entry of path?.match(/(?:"[^"]*"?|[^";])+/g) ?? []) {
+    const dir = entry.replaceAll('"', "");
+    if (!/^(?:[a-z]:[\\/]|[\\/]{2})/i.test(dir)) continue;
+    for (const extension of tries) {
+      const file = `${dir}\\${name}${extension}`;
+      if (isFile(file)) return file;
+    }
+  }
+  return undefined;
+}
+
+function isFile(path: string): boolean {
+  try {
+    return statSync(path).isFile();
+  } catch {
+    return false;
   }
 }
 
@@ -695,6 +734,14 @@ export default function todou(
     return process.env.TODOU_BIN || "todou";
   }
 
+  /** What to spawn for it; undefined when Windows has no such program. */
+  function program(): string | undefined {
+    const name = binary();
+    return process.platform !== "win32" || /[\\/:]/.test(name)
+      ? name
+      : windowsProgram(name, process.env.PATH, isFile);
+  }
+
   /** The argv one start request turns into. */
   function argvFor(args: {
     issue?: unknown;
@@ -731,6 +778,11 @@ export default function todou(
         ? {}
         : { TODOU_MESSAGING_SOCKET: socketPath }),
       ...(token === undefined ? {} : { TODOU_MESSAGING_TOKEN: token }),
+      // A `todou.cmd` names its `node` bare, and `cmd.exe` would look for
+      // that in the session's directory first unless this exists.
+      ...(process.platform === "win32"
+        ? { NoDefaultCurrentDirectoryInExePath: "1" }
+        : {}),
     };
   }
 
@@ -960,9 +1012,11 @@ export default function todou(
     const id = `w${nextId}`;
     nextId += 1;
     const argv = argvFor(args);
+    const file = program();
+    if (file === undefined) return couldNotStart(argv, cwd, undefined);
     let child: ChildProcess;
     try {
-      child = spawn(binary(), argv, {
+      child = spawn(file, argv, {
         stdio: ["ignore", "pipe", "pipe"],
         cwd,
         env: childEnv(),

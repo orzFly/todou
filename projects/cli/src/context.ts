@@ -10,16 +10,23 @@ import { normalizeServer } from "./config.ts";
 import type { DirConfig } from "./dir-config.ts";
 import { CliError } from "./errors.ts";
 import { detectHarnessId } from "./harness/index.ts";
+import { findProgram, type ProgramLookup, programLookup } from "./programs.ts";
 import {
   buildAliasTable,
   buildNameTable,
   resolveServerInput,
 } from "./server-alias.ts";
 
-function git(cwd: string, args: string[]): Promise<string | null> {
+async function git(
+  cwd: string,
+  args: string[],
+  lookup?: Partial<ProgramLookup>,
+): Promise<string | null> {
+  const program = await findProgram("git", programLookup(lookup));
+  if (program === undefined) return null;
   return new Promise((resolve) => {
     execFile(
-      "git",
+      program,
       ["-C", cwd, ...args],
       { encoding: "utf8" },
       (error, stdout) => {
@@ -38,17 +45,24 @@ function git(cwd: string, args: string[]): Promise<string | null> {
  * no remotes, not a repository, git missing) resolves to null so commands
  * fall back to explicit flags instead of guessing.
  */
-export async function gitRemoteUrl(cwd: string): Promise<string | null> {
-  const origin = await git(cwd, ["remote", "get-url", "origin"]);
+export async function gitRemoteUrl(
+  cwd: string,
+  lookup?: Partial<ProgramLookup>,
+): Promise<string | null> {
+  const origin = await git(cwd, ["remote", "get-url", "origin"], lookup);
   if (origin) return origin;
-  const names = (await git(cwd, ["remote"]))?.split("\n").filter(Boolean) ?? [];
+  const names =
+    (await git(cwd, ["remote"], lookup))?.split("\n").filter(Boolean) ?? [];
   if (names.length !== 1) return null;
-  return git(cwd, ["remote", "get-url", names[0] as string]);
+  return git(cwd, ["remote", "get-url", names[0] as string], lookup);
 }
 
 /** Root of the working tree containing `cwd`; null outside any repository. */
-export function gitToplevel(cwd: string): Promise<string | null> {
-  return git(cwd, ["rev-parse", "--show-toplevel"]);
+export function gitToplevel(
+  cwd: string,
+  lookup?: Partial<ProgramLookup>,
+): Promise<string | null> {
+  return git(cwd, ["rev-parse", "--show-toplevel"], lookup);
 }
 
 export type TokenSource =
