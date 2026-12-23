@@ -301,6 +301,131 @@
         touch $out
       '';
 
+      # Redirects between two servers, as the receiving one sees them (T-1045).
+      # The unit tests run on Node, whose fetch sits under the same code but
+      # keeps its connections differently.
+      redirects = runCommand "todou-cli-test-redirects" { nativeBuildInputs = [ openssl ]; } ''
+        export HOME="$PWD/home" && mkdir -p "$HOME"
+        # stdenv sets it to /no-cert-file.crt.
+        unset SSL_CERT_FILE
+
+        openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+          -keyout key.pem -out cert.pem -days 2 -subj /CN=localhost \
+          -addext subjectAltName=DNS:localhost,IP:127.0.0.1
+
+        # Card N's attachment is stored where the Nth target says. Card 9 has
+        # moved. Every request is logged with the names of the headers that say
+        # who sent it.
+        cat > stub.mjs <<'EOF'
+        import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+        import { createServer } from "node:http";
+        import { createServer as createSecureServer } from "node:https";
+        const tls = { key: readFileSync("key.pem"), cert: readFileSync("cert.pem") };
+        const targets = [];
+        const answer = (name) => (req, res) => {
+          const who = Object.keys(req.headers)
+            .filter((header) => header === "authorization" || header.startsWith("x-todou-"))
+            .sort();
+          appendFileSync("requests.log", [name, req.method, req.url, ...who].join(" ") + "\n");
+          const json = (body) => {
+            res.writeHead(200, { "content-type": "application/json" });
+            res.end(JSON.stringify(body));
+          };
+          const go = (status, location) => {
+            res.writeHead(status, { location });
+            res.end("moved");
+          };
+          const url = new URL(req.url, "http://stub");
+          const card = Number(url.searchParams.get("issue_number"));
+          const id = /\/attachments\/(\d)\/download$/.exec(url.pathname)?.[1];
+          if (id !== undefined) go(302, targets[id] + "?signature=a%2Fb");
+          else if (url.pathname.startsWith("/stored")) res.end("stored bytes\n");
+          else if (url.pathname === "/api/written") json({ method: req.method });
+          else if (url.pathname === "/api/write") go(301, "/api/written");
+          else if (url.pathname === "/api/projects/p/attachments" && card === 9) {
+            go(301, "/api/projects/q/attachments?issue_number=4");
+          } else if (url.pathname.endsWith("/attachments")) {
+            json([{ id: card, filename: "f" + card, size: 13, content_type: "text/plain", url: "/x" }]);
+          } else {
+            res.writeHead(404).end();
+          }
+        };
+        const listen = (server) =>
+          new Promise((resolve) => server.listen(0, () => resolve(server.address().port)));
+        const home = await listen(createServer(answer("home")));
+        const secure = await listen(createSecureServer(tls, answer("secure")));
+        const store = await listen(createServer(answer("store")));
+        targets.push(
+          null,
+          "http://localhost:" + store + "/stored",
+          "http://127.0.0.1:" + store + "/stored",
+          "https://127.0.0.1:" + secure + "/stored",
+          "/stored",
+        );
+        writeFileSync("ports.txt", [home, secure].join(" ") + "\n");
+        EOF
+        ${common.nodejs}/bin/node stub.mjs &
+        stub=$!
+        trap 'kill $stub' EXIT
+        for _ in $(seq 1 100); do
+          [ -s ports.txt ] && break
+          sleep 0.1
+        done
+        read -r home secure < ports.txt
+
+        mkdir -p "$HOME/.config/todou"
+        for server in "http://127.0.0.1:$home" "https://127.0.0.1:$secure"; do
+          printf '[servers."%s"]\ntoken = "todou_pat_fallback"\n' "$server"
+          printf '[servers."%s".tokens]\nbot = { act_as = "bot-one" }\n' "$server"
+        done > "$HOME/.config/todou/config.toml"
+
+        failed=0
+        # asks SERVER WANT ARGS...: the last request ARGS lead to is WANT.
+        asks() {
+          server=$1 want=$2
+          shift 2
+          status=0
+          # A session id makes the command send an agent context.
+          CODEX_THREAD_ID=01900000-0000-7000-8000-000000000001 \
+            NODE_EXTRA_CA_CERTS="$PWD/cert.pem" \
+            ${todou} "$@" --server "$server" --profile bot > output.txt 2>&1 || status=$?
+          got=$(tail -n 1 requests.log)
+          if [ "$got" != "$want" ]; then
+            echo "FAIL: todou $* (exit $status)" >&2
+            echo "  asked: $got" >&2
+            echo "  want:  $want" >&2
+            sed 's/^/  output: /' output.txt >&2
+            failed=1
+          fi
+        }
+        # stored SERVER CARD WANT: its attachment arrives, and the store is asked WANT.
+        stored() {
+          asks "$1" "$3" attach download "$2" "$2" -p p
+          [ "$(cat "f$2")" = "stored bytes" ] || { echo "FAIL: f$2 is not what was stored" >&2; failed=1; }
+          rm -f "f$2"
+        }
+
+        plain=http://127.0.0.1:$home
+        who="authorization x-todou-act-as x-todou-agent-context"
+        # Another host, another port, http to https, and the same server.
+        stored "$plain" 1 "store GET /stored?signature=a%2Fb"
+        stored "$plain" 2 "store GET /stored?signature=a%2Fb"
+        stored "$plain" 3 "secure GET /stored?signature=a%2Fb"
+        stored "$plain" 4 "home GET /stored?signature=a%2Fb $who"
+        # https to http, and the same server over TLS.
+        stored "https://127.0.0.1:$secure" 1 "store GET /stored?signature=a%2Fb"
+        stored "https://127.0.0.1:$secure" 4 "secure GET /stored?signature=a%2Fb $who"
+
+        asks "$plain" "home DELETE /api/written $who" api delete /write
+        asks "$plain" "home GET /api/projects/q/attachments?issue_number=4 $who" \
+          attach list 9 -p p
+        grep -q '^error: moved to q/4$' output.txt \
+          || { echo "FAIL: a moved card was not told from the one asked for" >&2; failed=1; }
+
+        [ "$failed" = 0 ]
+        touch $out
+      '';
+
       # A request says why its connection failed when it was not the request
       # opening it (T-1006). `issue view` sends several at once and reports one
       # of the others, so without the patch the first four cases end at "Network

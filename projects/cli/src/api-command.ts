@@ -37,6 +37,7 @@ import {
 import type { DiagramParser } from "./mermaid/types.ts";
 import { parseIssueRef } from "./parse.ts";
 import type { openPeerPush } from "./peer-push.ts";
+import { followingRedirects } from "./redirects.ts";
 import type { RefFormat } from "./refs.ts";
 import {
   declaredPublicOrigin,
@@ -138,7 +139,7 @@ export type CliContext = BaseContext & {
 /** The `fetch` every request to a server goes through (T-1018). */
 export function serverFetch(context: CliContext): typeof fetch {
   return withAnswerTimeout(
-    context.fetchImpl ?? ((...args) => fetch(...args)),
+    followingRedirects(context.fetchImpl ?? ((...args) => fetch(...args))),
     context.answerTimeoutMs,
   );
 }
