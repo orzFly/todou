@@ -321,7 +321,8 @@ A level comes from who can carry the finding out, and what it crosses.
 Adjustments:
 
 - A finding that needs its victim to take a deliberate step, such as allowing, running or
-  approving, drops one level. Opening a card is not such a step.
+  approving, drops one level. Opening a card is not such a step, and neither is running `todou`
+  inside a directory that somebody else wrote.
 - A finding only an instance admin can carry out counts only where it reaches the host, a
   configuration secret or a credential in plaintext, and is Medium.
 - A finding that only matters where anyone can register is rated in the "Needs an account" column.
