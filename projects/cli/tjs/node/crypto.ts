@@ -35,7 +35,14 @@ class Hash {
   digest(encoding: "hex" | "base64" | "base64url"): string;
   digest(encoding?: "hex" | "base64" | "base64url"): Buffer | string {
     const bytes = Buffer.from(this.#hash.bytes());
-    return encoding === undefined ? bytes : bytes.toString(encoding);
+    if (encoding === undefined) return bytes;
+    if (encoding !== "base64url") return bytes.toString(encoding);
+    // The `buffer` package reads and writes every encoding of Node's but this.
+    return bytes
+      .toString("base64")
+      .replaceAll("+", "-")
+      .replaceAll("/", "_")
+      .replaceAll("=", "");
   }
 }
 

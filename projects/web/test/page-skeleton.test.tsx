@@ -454,8 +454,10 @@ describe("the CLI's sign-in and the access request's pending shapes (T-762)", ()
 
   it.each([
     ["/cli-auth?port=4000&state=s", false],
+    ["/cli-auth", true],
+    // A link's code is not read, so it is not what is coming.
     ["/cli-auth?code=ABCD2345", true],
-  ])("draws %s with the one-time code: %s", async (entry, code) => {
+  ])("draws %s with a field for the one-time code: %s", async (entry, code) => {
     const rootRoute = createRootRoute();
     const cliAuthRoute = createRoute({
       getParentRoute: () => rootRoute,
@@ -471,8 +473,9 @@ describe("the CLI's sign-in and the access request's pending shapes (T-762)", ()
     render(<RouterProvider router={pendingRouter} />);
     const root = await screen.findByTestId("page-skeleton");
     expect(root.getAttribute("data-kind")).toBe("cli-auth");
-    expect(screen.queryAllByTestId("cli-auth-skeleton-code")).toHaveLength(
+    expect(screen.queryAllByTestId("cli-auth-skeleton-entry")).toHaveLength(
       code ? 1 : 0,
     );
+    expect(screen.queryAllByTestId("cli-auth-skeleton-code")).toHaveLength(0);
   });
 });

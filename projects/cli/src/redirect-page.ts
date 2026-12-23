@@ -101,12 +101,16 @@ async function sweepStale(dir: string): Promise<void> {
   }
 }
 
-/** The server has a say in `url`, and this page runs as a local file. */
-function pageFor(url: string): string {
-  const href = url.replace(
+export function escapeHtml(text: string): string {
+  return text.replace(
     /[&<>"']/g,
     (character) => `&#${character.charCodeAt(0)};`,
   );
+}
+
+/** The server has a say in `url`, and this page runs as a local file. */
+function pageFor(url: string): string {
+  const href = escapeHtml(url);
   return (
     '<!doctype html><meta charset="utf-8"><title>todou</title>' +
     '<meta name="referrer" content="no-referrer">' +

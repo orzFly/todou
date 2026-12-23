@@ -93,17 +93,9 @@ function renderError(
   } else if (error instanceof ConfigError) {
     writeText(stderr, `error: ${error.message}`);
   } else if (error instanceof TodouNetworkError || error instanceof TypeError) {
-    const cause = error.cause;
-    const detail =
-      cause instanceof Error
-        ? cause.cause instanceof Error
-          ? cause.cause.message
-          : cause.message
-        : error.message;
-    // txiki's messages end in a newline of their own.
     writeText(
       stderr,
-      `error: cannot reach ${serverHint ?? "the server"} — ${detail.trim()}`,
+      `error: cannot reach ${serverHint ?? "the server"} — ${networkDetail(error)}`,
     );
     if (isUntrustedIssuer(error)) {
       writeText(
@@ -115,6 +107,19 @@ function renderError(
     throw uncaught(error);
   }
   return 1;
+}
+
+/** What went wrong, from under the runtime's own "fetch failed". */
+export function networkDetail(error: Error): string {
+  const cause = error.cause;
+  const detail =
+    cause instanceof Error
+      ? cause.cause instanceof Error
+        ? cause.cause.message
+        : cause.message
+      : error.message;
+  // txiki's messages end in a newline of their own.
+  return detail.trim();
 }
 
 /**

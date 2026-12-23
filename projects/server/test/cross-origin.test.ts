@@ -93,6 +93,20 @@ describe("cross-origin guard, cookie session (single mode)", () => {
     );
   });
 
+  it("refuses a cross-site approval of a CLI login", async () => {
+    await expectRefused(
+      await t.app.request("/api/auth/cli/grants", {
+        method: "POST",
+        headers: { cookie, "content-type": "application/json", ...CROSS_SITE },
+        body: JSON.stringify({
+          name: "cli",
+          target: { kind: "me" },
+          challenge: "A".repeat(43),
+        }),
+      }),
+    );
+  });
+
   it("refuses a cross-site login, which is a state change too", async () => {
     await expectRefused(
       await t.app.request("/api/auth/login", {

@@ -49,8 +49,11 @@ export type PageSkeletonKind =
 export type PageSkeletonParams = {
   /** `search`: a query is asked, so results are on their way under it. */
   query?: boolean;
-  /** `cli-auth`: the one-time-code flow, which shows the code it checks. */
-  code?: boolean;
+  /**
+   * `cli-auth`: the step of the one-time-code flow that is coming; without
+   * one, the card of a login on the same machine.
+   */
+  cliAuth?: "enter" | "approve";
 };
 
 /**
@@ -114,7 +117,7 @@ export function PageSkeleton({
     case "grant-access":
       return <GrantAccessSkeleton />;
     case "cli-auth":
-      return <CliAuthSkeleton code={params.code ?? false} />;
+      return <CliAuthSkeleton step={params.cliAuth} />;
   }
 }
 
@@ -148,7 +151,8 @@ function AttachmentFrameSkeleton() {
  * The list route serves the trash too (T-145), which has no toolbar to stand
  * in for, so `?deleted` picks the trash's shape over the list's (T-797). The
  * search page has results under its box only once `?q` asks for some, and
- * the CLI's sign-in page shows the code it checks only under `?code`.
+ * the CLI's sign-in page has a code to be typed unless `?port` says which
+ * process is waiting on this machine.
  *
  * One `select` per value, each returning a primitive: the store compares a
  * selection by identity, so an object built here would re-render this on
@@ -169,8 +173,9 @@ export function PagePending() {
   const query = useMatches({
     select: (matches) => present(searchOf(matches).q),
   });
-  const code = useMatches({
-    select: (matches) => present(searchOf(matches).code),
+  const cliAuth = useMatches({
+    select: (matches) =>
+      present(searchOf(matches).port) ? undefined : ("enter" as const),
   });
   // A collection the shell's pane holds leaves `<main>` empty, and the pane
   // draws the collection's own wait (T-936).
@@ -182,7 +187,9 @@ export function PagePending() {
       </Waits>
     );
   }
-  return <PageSkeleton kind={kind ?? DEFAULT_KIND} params={{ query, code }} />;
+  return (
+    <PageSkeleton kind={kind ?? DEFAULT_KIND} params={{ query, cliAuth }} />
+  );
 }
 
 function searchOf(matches: { search: unknown }[]): Record<string, unknown> {
@@ -1417,27 +1424,49 @@ function TextLinesSkeleton({
 }
 
 /**
- * The CLI's sign-in card: the centred mark, title and request line, the
- * account picker and the two buttons. The code flow adds the one-time code
- * over the line, and under it where the request came from and the warning
- * (measured 2026-11-30: the code block 58px, the warning four lines at
- * 1280px).
+ * The label, the field beside its button, and the three lines under them
+ * (measured 2026-12-23: 117px at 1280px, a line more at 390px).
  */
-function CliAuthSkeleton({ code }: { code: boolean }) {
+function CodeEntrySkeleton() {
+  return (
+    <div
+      className="flex w-full flex-col gap-2"
+      data-testid="cli-auth-skeleton-entry"
+    >
+      <Skeleton className="h-3.25 w-23" />
+      <div className="flex gap-2">
+        <Skeleton className="h-7 flex-1 touch:h-touch" />
+        <Skeleton className="h-7 w-19 touch:h-touch" />
+      </div>
+      <TextLinesSkeleton
+        lines={["w-2/3", "w-full", "w-1/12"]}
+        phoneLines={["w-1/12"]}
+      />
+    </div>
+  );
+}
+
+/**
+ * The CLI's sign-in card: the centred mark, title and request line, the
+ * account picker and the two buttons. The code flow first asks for the code,
+ * then adds it over the line, and under it where the request came from and
+ * the warning (measured 2026-11-30: the code block 58px, the warning four
+ * lines at 1280px).
+ */
+function CliAuthSkeleton({ step }: { step?: "enter" | "approve" }) {
   return (
     <Waits>
       <div
         className="mx-auto max-w-lg px-4 py-20"
         data-testid="page-skeleton"
         data-kind="cli-auth"
-        data-code={code || undefined}
       >
         <Card>
           <CardContent className="flex flex-col gap-5 pt-6">
             <div className="flex flex-col items-center gap-4">
               <Skeleton className="h-10 w-11" />
               <Skeleton className="h-5.5 w-40" />
-              {code ? (
+              {step === "approve" ? (
                 <>
                   <div
                     className="flex flex-col items-center gap-1"
@@ -1455,10 +1484,12 @@ function CliAuthSkeleton({ code }: { code: boolean }) {
                   <Skeleton className="h-4 w-1/2" />
                   <TextLinesSkeleton
                     lines={CLI_AUTH_WARNING}
-                    phoneLines={["w-1/3"]}
+                    phoneLines={["w-full", "w-1/3"]}
                     centred
                   />
                 </>
+              ) : step === "enter" ? (
+                <CodeEntrySkeleton />
               ) : (
                 <TextLinesSkeleton
                   lines={["w-full", "w-2/3"]}
@@ -1467,11 +1498,15 @@ function CliAuthSkeleton({ code }: { code: boolean }) {
                 />
               )}
             </div>
-            <AuthTargetSkeleton rows={["me", "a1"]} />
-            <div className="flex justify-center gap-2">
-              <Skeleton className="h-7 w-20" />
-              <Skeleton className="h-7 w-14" />
-            </div>
+            {step === "enter" ? null : (
+              <>
+                <AuthTargetSkeleton rows={["me", "a1"]} />
+                <div className="flex justify-center gap-2">
+                  <Skeleton className="h-7 w-20" />
+                  <Skeleton className="h-7 w-14" />
+                </div>
+              </>
+            )}
           </CardContent>
         </Card>
       </div>

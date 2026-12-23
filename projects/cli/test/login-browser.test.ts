@@ -149,6 +149,7 @@ posix(
       "://",
       "cli-auth",
       url.searchParams.get("state") ?? "?",
+      url.searchParams.get("challenge") ?? "?",
     ]) {
       expect(page).not.toContain(part);
     }

@@ -46,6 +46,7 @@ import {
   fetchReferenceDirectory,
   fetchResolvedRef,
   fetchWebOrigin,
+  shellArg,
 } from "./resolve.ts";
 import {
   type AliasRow,
@@ -267,13 +268,20 @@ export abstract class ApiCommand extends Command<CliContext> {
       if (this.ctx.serverUnknownName) {
         throw unknownServerError(this.ctx.server, buildNameTable(this.config));
       }
+      const dirFile = this.ctx.dirConfig
+        ? displayPath(this.ctx.dirConfig.path, this.context.cwd)
+        : "a directory config";
       if (this.ctx.tokenSource === "env-token-withheld") {
-        const file = this.ctx.dirConfig
-          ? displayPath(this.ctx.dirConfig.path, this.context.cwd)
-          : "a directory config";
         throw new CliError(
-          `TODOU_TOKEN is not sent to ${this.ctx.server}, which only ${file} names`,
+          `TODOU_TOKEN is not sent to ${this.ctx.server}, which only ${dirFile} names`,
           `if that server is the one TODOU_TOKEN belongs to, set TODOU_SERVER=${this.ctx.server} or pass --server ${this.ctx.server}`,
+        );
+      }
+      if (!this.ctx.token && this.ctx.serverOnlyInDirConfig) {
+        throw new CliError(
+          `not logged in to ${this.ctx.server}, which only ${dirFile} names`,
+          `that file came with this directory. If you know the server, run \`todou login ${shellArg(this.ctx.server)}\`; ` +
+            "run `todou config show` to see what is configured",
         );
       }
       if (!this.ctx.token) {

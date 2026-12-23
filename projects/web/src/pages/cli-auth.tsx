@@ -1,16 +1,26 @@
 import { Button } from "@orz/ui/components/button";
 import { Card, CardContent } from "@orz/ui/components/card";
+import { Field } from "@orz/ui/components/field";
 import { GroupHeading } from "@orz/ui/components/group-heading";
 import { InlineCode } from "@orz/ui/components/inline-code";
+import { Input } from "@orz/ui/components/input";
 import { LoadFailure, RefreshFailure } from "@orz/ui/components/load-failure";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import type { Agent, CliAuthRequestInfo, Me } from "@todou/shared";
+import type {
+  Agent,
+  CliAuthGrantCreated,
+  CliAuthGrantCreateInput,
+  CliAuthRequestInfo,
+  Me,
+} from "@todou/shared";
 import {
+  CliAuthChallenge,
   CliAuthCode,
   formatCliAuthCode,
   normalizeCliAuthCode,
 } from "@todou/shared";
+import { useRef, useState } from "react";
 import {
   agentsQuery,
   api,
@@ -33,35 +43,43 @@ export type CliAuthRequest = {
   port: number;
   state: string;
   name: string;
-  /** The CLI's listener takes a form POST; an older one only reads the query. */
-  post?: boolean;
+  /** What the CLI has to show the other half of to redeem the grant. */
+  challenge: string;
 };
 
 /**
  * Two ways in, and they never mix: the loopback link a same-machine login
- * prints, and the one-time code a `--no-browser` login prints (T-140).
+ * prints, and the one-time code a `--no-browser` login prints (T-140). The
+ * code is typed here and never read from the address: a link would then do
+ * the one thing that shows whose login it is (T-1041).
  */
 export type CliAuthSearch =
   | ({ kind: "loopback" } & CliAuthRequest)
-  | { kind: "code"; code: string };
+  /** A CLI that cannot redeem a grant, and would need the token itself. */
+  | { kind: "outdated" }
+  | { kind: "code" };
+
+const LOOPBACK_PARAMS = ["port", "state", "grant", "challenge"];
 
 /** Reject anything malformed up front; the page renders an error instead. */
 export function parseCliAuthSearch(
   search: Record<string, unknown>,
 ): CliAuthSearch | null {
-  const rawCode = typeof search.code === "string" ? search.code : "";
-  if (rawCode !== "") {
-    // Carrying both spellings is a broken link, not an order of preference.
-    if (search.port !== undefined || search.state !== undefined) return null;
-    const code = normalizeCliAuthCode(rawCode);
-    return CliAuthCode.safeParse(code).success ? { kind: "code", code } : null;
+  if (LOOPBACK_PARAMS.every((key) => search[key] === undefined)) {
+    return { kind: "code" };
   }
+  // Carrying both spellings is a broken link, not an order of preference.
+  if (search.code !== undefined) return null;
   const port =
     typeof search.port === "number" ? search.port : Number(search.port);
   const state = typeof search.state === "string" ? search.state : "";
   if (!Number.isInteger(port) || port < 1 || port > 65535 || state === "") {
     return null;
   }
+  // The router reads the `1` in an address as a number.
+  if (search.grant !== 1 && search.grant !== "1") return { kind: "outdated" };
+  const challenge = CliAuthChallenge.safeParse(search.challenge);
+  if (!challenge.success) return null;
   const name =
     typeof search.name === "string" && search.name.trim() !== ""
       ? search.name
@@ -71,40 +89,37 @@ export function parseCliAuthSearch(
     port,
     state,
     name: name.slice(0, 100),
-    post: search.delivery === "post",
+    challenge: challenge.data,
   };
 }
 
-export type CallbackDelivery =
-  | { method: "GET"; url: string }
-  | { method: "POST"; url: string; fields: { token: string; state: string } };
+export type CallbackDelivery = { url: string; fields: Record<string, string> };
 
 /**
- * A token in the query outlives the login in the browser's history and its
- * sync (T-634), so it travels there only to a CLI that cannot read a POST.
+ * What the CLI's listener is posted. `issuer` tells it which site approved
+ * the login: an https page's POST to http://127.0.0.1 carries no `Origin`
+ * that would.
  */
 export function callbackDelivery(
   request: CliAuthRequest,
-  token: string,
+  grant: CliAuthGrantCreated,
 ): CallbackDelivery {
-  const url = new URL(`http://127.0.0.1:${request.port}/callback`);
-  if (request.post) {
-    return {
-      method: "POST",
-      url: url.toString(),
-      fields: { token, state: request.state },
-    };
-  }
-  url.searchParams.set("token", token);
-  url.searchParams.set("state", request.state);
-  return { method: "GET", url: url.toString() };
+  return {
+    url: `http://127.0.0.1:${request.port}/callback`,
+    fields: {
+      state: request.state,
+      issuer: window.location.origin,
+      grant_id: String(grant.id),
+      grant_secret: grant.secret,
+    },
+  };
 }
 
+/**
+ * A top-level form POST, which leaves nothing in the browser's history
+ * (T-634). Browsers stop a public page's `fetch` to the loopback.
+ */
 export function deliverToLoopback(delivery: CallbackDelivery) {
-  if (delivery.method === "GET") {
-    window.location.assign(delivery.url);
-    return;
-  }
   const form = document.createElement("form");
   form.method = "POST";
   form.action = delivery.url;
@@ -117,26 +132,6 @@ export function deliverToLoopback(delivery: CallbackDelivery) {
   }
   document.body.append(form);
   form.submit();
-}
-
-async function mintToken(
-  target: AuthTarget,
-  tokenName: string,
-): Promise<{ token: string; agentId?: number }> {
-  switch (target.kind) {
-    case "me":
-      return api.createMyToken({ name: tokenName });
-    case "agent":
-      return api.issueAgentToken(target.id, { name: tokenName });
-    case "new": {
-      const agent = await api.createAgent({
-        login: target.login,
-        display_name: target.login,
-      });
-      const minted = await api.issueAgentToken(agent.id, { name: tokenName });
-      return { token: minted.token, agentId: agent.id };
-    }
-  }
 }
 
 function AuthShell({ children }: { children: React.ReactNode }) {
@@ -165,7 +160,7 @@ export function CliAuthCard({
   agents,
   lastAgentId = null,
   onCancel,
-  mint = mintToken,
+  grant = api.createCliAuthGrant,
   refreshFailure,
   deliver = deliverToLoopback,
 }: {
@@ -176,20 +171,17 @@ export function CliAuthCard({
   onCancel: () => void;
   /** Test seams; production uses the real API and a top-level navigation. */
   refreshFailure?: React.ReactNode;
-  mint?: (
-    target: AuthTarget,
-    tokenName: string,
-  ) => Promise<{ token: string; agentId?: number }>;
+  grant?: (input: CliAuthGrantCreateInput) => Promise<CliAuthGrantCreated>;
   deliver?: (delivery: CallbackDelivery) => void;
 }) {
   const picker = useTargetSelection(agents, lastAgentId);
 
   const authorize = useMutation({
-    mutationFn: (target: AuthTarget) => mint(target, request.name),
-    onSuccess: (minted, target) => {
-      const agentId = target.kind === "agent" ? target.id : minted.agentId;
-      if (agentId !== undefined) rememberLastAgent(agentId);
-      deliver(callbackDelivery(request, minted.token));
+    mutationFn: (target: AuthTarget) =>
+      grant({ name: request.name, target, challenge: request.challenge }),
+    onSuccess: (granted) => {
+      if (granted.agent_id !== null) rememberLastAgent(granted.agent_id);
+      deliver(callbackDelivery(request, granted));
     },
   });
 
@@ -277,10 +269,12 @@ function RequesterLine({
 }
 
 /**
- * The `--no-browser` half:this browser and the waiting terminal never talk
+ * The `--no-browser` half: this browser and the waiting terminal never talk
  * to each other, so the one-time code is the only thing tying them together
  * — shown large, because comparing it against the terminal is what stops a
- * stranger's authorization request from being approved here.
+ * stranger's authorization request from being approved here. The host is the
+ * other thing to compare: a request that another server opened here has a
+ * terminal whose link leads to that server (T-1041).
  */
 export function CliAuthCodeCard({
   request,
@@ -365,9 +359,9 @@ export function CliAuthCodeCard({
             <RequesterLine request={request} now={now} />
             <p className="text-sm font-medium text-warning">
               Approve only a login you started yourself, in a terminal showing
-              this same code. If someone sent you this link, deny it — approving
-              gives them a token that acts as the identity below until it is
-              revoked.
+              this same code and a link to {window.location.host}. If someone
+              sent you this link, deny it — approving gives them a token that
+              acts as the identity below until it is revoked.
             </p>
           </div>
           <AuthTargetFieldset me={me} picker={picker} />
@@ -492,7 +486,119 @@ function LoopbackFlow({
   );
 }
 
-function CodeFlow({ code }: { code: string }) {
+/**
+ * Where the code from the terminal is typed. `unknown` is one the server had
+ * no request for; it is said under the field for as long as it stands there.
+ */
+function CodeEntry({
+  typed,
+  onType,
+  unknown,
+  onContinue,
+}: {
+  typed: string;
+  onType: (typed: string) => void;
+  unknown?: string;
+  onContinue: (code: string) => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const [checked, setChecked] = useState(false);
+  const code = normalizeCliAuthCode(typed);
+  const valid = CliAuthCode.safeParse(code).success;
+
+  return (
+    <AuthShell>
+      <form
+        className="w-full text-left"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          setChecked(true);
+          if (valid) onContinue(code);
+          else input.current?.focus();
+        }}
+      >
+        <Field
+          label="One-time code"
+          description={
+            <>
+              Enter the code from the terminal where you ran{" "}
+              <InlineCode className="whitespace-nowrap">
+                todou login --no-browser
+              </InlineCode>
+              . A code that reached you any other way belongs to someone else's
+              login.
+            </>
+          }
+          error={
+            code === unknown ? (
+              <>
+                This authorization request is unknown or has expired. Re-run{" "}
+                <InlineCode className="whitespace-nowrap">
+                  todou login --no-browser
+                </InlineCode>{" "}
+                in your terminal for a fresh code.
+              </>
+            ) : undefined
+          }
+        >
+          {(control) => (
+            <div className="flex gap-2">
+              <Input
+                {...control}
+                ref={input}
+                className="font-mono uppercase"
+                placeholder="XXXX-XXXX"
+                autoComplete="off"
+                autoCapitalize="characters"
+                spellCheck={false}
+                enterKeyHint="go"
+                autoFocus
+                aria-invalid={
+                  (checked && !valid) || control["aria-invalid"] || undefined
+                }
+                value={typed}
+                onChange={(event) => onType(event.target.value)}
+              />
+              <Button type="submit">Continue</Button>
+            </div>
+          )}
+        </Field>
+      </form>
+    </AuthShell>
+  );
+}
+
+/** The code is held in this page alone, so reloading asks for it again. */
+function CodeFlow() {
+  const [typed, setTyped] = useState("");
+  const [asked, setAsked] = useState({ code: "", attempt: 0 });
+  const entry = (unknown?: string) => (
+    <CodeEntry
+      typed={typed}
+      onType={setTyped}
+      unknown={unknown}
+      onContinue={(code) => setAsked({ code, attempt: asked.attempt + 1 })}
+    />
+  );
+  if (asked.attempt === 0) return entry();
+  return (
+    // A new attempt asks the server again, for the same code too.
+    <CodeApproval
+      key={asked.attempt}
+      code={asked.code}
+      whenUnknown={() => entry(asked.code)}
+    />
+  );
+}
+
+function CodeApproval({
+  code,
+  whenUnknown,
+}: {
+  code: string;
+  whenUnknown: () => React.ReactNode;
+}) {
   const me = useQuery(meQuery);
   const agents = useQuery(agentsQuery);
   const request = useQuery(cliAuthRequestQuery(code));
@@ -519,13 +625,7 @@ function CodeFlow({ code }: { code: string }) {
     requestError !== null &&
     classifyReadFailure(requestError) === "refused"
   ) {
-    return (
-      <PageError>
-        This authorization request is unknown or has expired. Re-run{" "}
-        <InlineCode>todou login --no-browser</InlineCode> in your terminal for a
-        fresh code.
-      </PageError>
-    );
+    return whenUnknown();
   }
   if (requestFailure.replace) {
     return (
@@ -548,7 +648,7 @@ function CodeFlow({ code }: { code: string }) {
     );
   }
   if (!hasRequest || !hasAgents) {
-    return <PageSkeleton kind="cli-auth" params={{ code: true }} />;
+    return <PageSkeleton kind="cli-auth" params={{ cliAuth: "approve" }} />;
   }
   return (
     <CliAuthCodeCard
@@ -594,8 +694,17 @@ export function CliAuthPage() {
       </PageError>
     );
   }
+  if (parsed.kind === "outdated") {
+    return (
+      <PageError>
+        This todou CLI is too old to log in here. Run{" "}
+        <InlineCode>todou upgrade</InlineCode>, then{" "}
+        <InlineCode>todou login</InlineCode> again.
+      </PageError>
+    );
+  }
   return parsed.kind === "code" ? (
-    <CodeFlow code={parsed.code} />
+    <CodeFlow />
   ) : (
     <LoopbackFlow request={parsed} onCancel={() => navigate({ to: "/" })} />
   );

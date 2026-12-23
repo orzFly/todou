@@ -116,20 +116,39 @@ export async function fetchVersion(
 }
 
 /**
+ * Whether `text` is an http(s) origin and nothing else, written the way `URL`
+ * writes one. Comparing `URL.origin` alone would not do, for either of the
+ * things this guards: `blob:https://…` has the origin of the address inside
+ * it, and `URL` leaves a `$(…)` in a host name as it is, while these
+ * addresses are printed in commands a person may copy.
+ */
+export function isBareOrigin(text: string): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(text);
+  } catch {
+    return false;
+  }
+  return (
+    /^https?:$/.test(parsed.protocol) &&
+    parsed.origin === text &&
+    /^(?:[a-z0-9._-]+|\[[0-9a-f:.]+\])$/.test(parsed.hostname)
+  );
+}
+
+/**
  * The server's own `public_origin`, validated; undefined when it has none.
  *
- * The shape is all that is judged here — whether the host deserves trust
- * was settled when the user named the server — and anything that is not a
- * bare http(s) origin is refused, even though the server validates and
- * normalizes this very value when it loads its config: the two versions
- * need not be in step, and one of the two callers hands the answer to
- * someone being invited to open it in a browser. An old or lying server
- * does not get to hand us a path.
+ * The shape is all that is judged here; whether the server may speak for that
+ * address is for `todou login` to ask (`login-trust.ts`). Anything that is
+ * not a bare http(s) origin is refused, even though the server validates and
+ * normalizes this very value when it loads its config: the two versions need
+ * not be in step, and the answer goes to someone being invited to open it in
+ * a browser. An old or lying server does not get to hand us a path.
  *
- * Shared with `fetchWebOrigin` below, whose link has the same need, and —
- * since T-311 — with the reference resolver, which accepts a pasted URL
- * whose origin the server declares as its own. One validation, so the three
- * cannot answer differently.
+ * Shared by `fetchWebOrigin` below, `todou login` and the reference
+ * resolver, which accepts a pasted URL whose origin the server declares as
+ * its own (T-311). One validation, so the three cannot answer differently.
  */
 export async function declaredPublicOrigin(
   client: TodouClient,
@@ -154,7 +173,7 @@ export async function declaredPublicOrigin(
   }
   // `origin` rather than the string as given: a trailing slash and a default
   // port normalize away, so `${webOrigin}/cli-auth` cannot double its slash.
-  return parsed.origin;
+  return isBareOrigin(parsed.origin) ? parsed.origin : undefined;
 }
 
 /**
@@ -164,10 +183,8 @@ export async function declaredPublicOrigin(
  * whatever address the machine running the CLI happens to use, which on this
  * deployment is an internal forwarding address — fine for requests, useless
  * in a link someone else has to open. A server that declares no public origin
- * leaves nothing better to print.
- *
- * Shared with `todou login`, whose printed link has the same defect (T-295):
- * one function so the two cannot answer differently.
+ * leaves nothing better to print. `todou login` does not take the server's
+ * word for it; `webAddress` in `login-trust.ts` decides what it opens.
  */
 export async function fetchWebOrigin(
   client: TodouClient,

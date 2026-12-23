@@ -130,7 +130,7 @@ projects/cli/src/index.ts`); `pnpm --filter @todou/cli exec pnpm link
 todou login https://todou.example
 
 # On a machine with no browser of its own (SSH, container, headless VM):
-# prints a one-time code to authorize from a browser anywhere, and waits.
+# prints a one-time code to enter in a browser anywhere, and waits.
 todou login https://todou.example --no-browser
 
 # The first server you log in to becomes default_server: the one commands use
@@ -149,9 +149,18 @@ todou logout
 # Reached through a reverse proxy, or mounted under a path? Tell the CLI
 # which other addresses are the same deployment, and links copied from the
 # web UI paste straight in. (A server that declares its own public origin
-# needs no entry at all.)
+# needs no entry for that.)
 #   [servers."http://198.51.100.7/todou"]
 #   instead_of = ["https://todou.example"]
+#
+# Logging in there takes the entry either way: a token goes only to the server
+# that issued it, and which addresses are one server is yours to say, not the
+# server's. --same-as says it once and writes the entry:
+todou login http://198.51.100.7/todou --same-as https://todou.example
+#
+# Already stored both addresses, each as a server of its own? The login is
+# then refused. Delete one of the two sections, and list its address in the
+# other's instead_of.
 
 # Two servers in one CLI? Give each a short name — then --server work,
 # TODOU_SERVER=work, default_server = "work" and `todou login work` all

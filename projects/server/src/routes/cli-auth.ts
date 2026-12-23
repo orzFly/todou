@@ -2,6 +2,8 @@ import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import {
   CliAuthApproveInput,
   CliAuthApproveResult,
+  CliAuthGrantCreated,
+  CliAuthGrantCreateInput,
   CliAuthPollInput,
   CliAuthPollResult,
   CliAuthRequestCreated,
@@ -16,6 +18,7 @@ import { clientAddress } from "../http/proxy.ts";
 import { rateLimitKey, SlidingWindowLimiter } from "../http/rate-limit.ts";
 import {
   approveCliAuthRequest,
+  createCliAuthGrant,
   createCliAuthRequest,
   denyCliAuthRequest,
   pollCliAuthRequest,
@@ -57,9 +60,10 @@ const pollRequestRoute = createRoute({
   method: "post",
   path: "/cli/requests/{id}/poll",
   summary:
-    "Collect the outcome of a pending authorization (public; the poll " +
-    "secret is the credential). The token is minted here and the request " +
-    "consumed, so an outcome is collectable exactly once.",
+    "Collect the outcome of a pending authorization, or redeem a grant " +
+    "(public; the poll secret is the credential, for a grant together with " +
+    "the verifier). The token is minted here and the request consumed, so " +
+    "an outcome is collectable exactly once.",
   request: { params: idParam, body: jsonBody(CliAuthPollInput) },
   responses: {
     200: { description: "Current outcome", ...jsonBody(CliAuthPollResult) },
@@ -103,6 +107,20 @@ const denyRoute = createRoute({
   responses: { 204: { description: "Denied" } },
 });
 
+const createGrantRoute = createRoute({
+  method: "post",
+  path: "/cli/grants",
+  middleware: [requireAuthScope],
+  summary:
+    "Approve a browser login as myself, an agent I own, or a new agent " +
+    "created here. Returns a one-time grant for the page to deliver to the " +
+    "waiting CLI, which redeems it by polling; no token is in it.",
+  request: { body: jsonBody(CliAuthGrantCreateInput) },
+  responses: {
+    201: { description: "Grant created", ...jsonBody(CliAuthGrantCreated) },
+  },
+});
+
 /** Mounted before the auth guard: the caller is a CLI with no token yet. */
 export function cliAuthPublicRoutes(ctx: AppContext) {
   const app = new OpenAPIHono<AppEnv>();
@@ -131,8 +149,7 @@ export function cliAuthPublicRoutes(ctx: AppContext) {
 
   app.openapi(pollRequestRoute, async (c) => {
     const { id } = c.req.valid("param");
-    const { poll_secret } = c.req.valid("json");
-    return c.json(await pollCliAuthRequest(ctx, id, poll_secret), 200);
+    return c.json(await pollCliAuthRequest(ctx, id, c.req.valid("json")), 200);
   });
 
   return app;
@@ -158,6 +175,23 @@ export function cliAuthSessionRoutes() {
       target,
     );
     return c.json(approved, 200);
+  });
+
+  app.openapi(createGrantRoute, async (c) => {
+    const ctx = c.get("appCtx");
+    const requester = {
+      ip: clientAddress(c, ctx.config),
+      userAgent: c.req.header("user-agent") ?? null,
+    };
+    return c.json(
+      await createCliAuthGrant(
+        ctx,
+        c.get("user"),
+        c.req.valid("json"),
+        requester,
+      ),
+      201,
+    );
   });
 
   app.openapi(denyRoute, async (c) => {

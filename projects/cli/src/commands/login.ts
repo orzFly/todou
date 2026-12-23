@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { hostname } from "node:os";
 import {
   ACT_AS_HEADER,
@@ -19,8 +19,8 @@ import {
   saveCliConfig,
   tildePath,
 } from "../config.ts";
-import { CliError, reportError } from "../errors.ts";
-import { writeText } from "../format.ts";
+import { CliError, networkDetail, reportError } from "../errors.ts";
+import { inline, writeText } from "../format.ts";
 import { detectAgentContext } from "../harness/index.ts";
 import {
   openBrowser,
@@ -29,7 +29,17 @@ import {
   promptHidden,
   waitForCallback,
 } from "../login-flow.ts";
-import { fetchWebOrigin } from "../resolve.ts";
+import {
+  type Approval,
+  aliasesToStore,
+  isToken,
+  judgeDelivery,
+  type LoginTarget,
+  loginTarget,
+  notCompleted,
+  webAddress,
+} from "../login-trust.ts";
+import { declaredPublicOrigin, shellArg } from "../resolve.ts";
 import {
   buildAliasTable,
   buildNameTable,
@@ -58,14 +68,25 @@ function defaultServer(config: CliConfig): string | undefined {
 }
 
 /** A token and the account the server says it belongs to. */
-type Verified = { token: string; me: Me };
+type Verified = {
+  token: string;
+  me: Me;
+  /** Where a browser login was approved, as far as the page said. */
+  issuer?: string;
+};
+
+/** What a request came to, for a sentence that already names the server. */
+function reasonOf(error: unknown): string {
+  if (error instanceof TodouError) return `HTTP ${error.status}`;
+  return inline(error instanceof Error ? networkDetail(error) : String(error));
+}
 
 export class LoginCommand extends Command<CliContext> {
   static paths = [["login"]];
   static usage = Command.Usage({
     description: "Log in to a todou server and store a token",
     details:
-      "Opens the browser to authorize the CLI; the token lands in ~/.config/todou/config.toml. Use --no-browser when the browser is on another machine: the CLI prints a one-time code and waits for you to authorize it there. Use --manual to paste a token instead. The first server logged in to becomes the default, which commands use where no directory config or git binding names a server; a later login leaves it as it is, and default_server in config.toml changes it.",
+      "Opens the browser to authorize the CLI; the token lands in ~/.config/todou/config.toml. Use --no-browser when the browser is on another machine: the CLI prints a one-time code and waits for you to authorize it there. Use --manual to paste a token instead. Use --same-as when people open the server at another address than the one the CLI talks to; it is kept as that server's instead_of. The first server logged in to becomes the default, which commands use where no directory config or git binding names a server; a later login leaves it as it is, and default_server in config.toml changes it.",
     examples: [
       [
         "Authorize this machine in a browser",
@@ -78,6 +99,10 @@ export class LoginCommand extends Command<CliContext> {
       [
         "Let a profile act as one of your agents with your default token",
         "todou login https://todou.example --profile harness --act-as claude-agent",
+      ],
+      [
+        "Log in at an internal address of a server people open at another one",
+        "todou login http://198.51.100.7/todou --same-as https://todou.example",
       ],
     ],
   });
@@ -96,6 +121,10 @@ export class LoginCommand extends Command<CliContext> {
   actAs = Option.String("--act-as", {
     description:
       "Make --profile act as this agent with the default token; issues no token",
+  });
+  sameAs = Option.String("--same-as", {
+    description:
+      "Treat this address as the same server: the one people open in a browser when it differs from the one the CLI talks to",
   });
 
   async execute(): Promise<number | undefined> {
@@ -140,6 +169,7 @@ export class LoginCommand extends Command<CliContext> {
         return await this.storeActAs(origin, config, own);
       }
 
+      const target = loginTarget(config, origin, this.sameAs);
       const anon = new TodouClient({
         baseUrl: origin,
         fetch: serverFetch(this.context),
@@ -147,33 +177,32 @@ export class LoginCommand extends Command<CliContext> {
       /**
        * The pages below are opened by a person, whose browser need not be
        * able to reach the address the CLI talks to — that is the whole point
-       * of --no-browser (T-295). Started here rather than at each print site
-       * so the device flow's create call covers it, and after the checks
-       * above so a rejected argument leaves no request behind.
+       * of --no-browser (T-295). Decided before anything else is done, so a
+       * login that is refused here has opened nothing, asked the server for
+       * nothing and read no token.
        *
-       * Bounded, unlike the other caller of `fetchWebOrigin`, which runs
-       * after a request has already failed and so knows the server answers.
-       * Here it is the command's first contact, and on two of the three paths
-       * nothing was sent before it at all: a server that accepts the
-       * connection and then goes quiet would hold back the link, and the
-       * browser, with the flow's own 300s deadline not yet started. Five
-       * seconds is far above this hop's real RTT.
+       * Bounded, unlike the other callers of `declaredPublicOrigin`, which
+       * run once the server has answered something. Here it is the command's
+       * first contact: a server that accepts the connection and then goes
+       * quiet would hold back the link, and the browser, with the flow's own
+       * 300s deadline not yet started. Five seconds is far above this hop's
+       * real RTT.
        */
       const clock = this.context.clock ?? systemClock;
       const bound = new AbortController();
-      const webOrigin = Promise.race([
-        fetchWebOrigin(anon, origin),
-        clock.sleep(5000, bound.signal).then(() => origin),
-      ]);
-      // Whichever won: an uncancelled timer keeps the process alive for the
-      // rest of its five seconds after the command has printed its result.
-      void webOrigin.finally(() => bound.abort());
+      const declared = await Promise.race([
+        declaredPublicOrigin(anon),
+        clock.sleep(5000, bound.signal).then(() => undefined),
+        // Whichever wins: an uncancelled timer keeps the process alive for the
+        // rest of its five seconds after the command has printed its result.
+      ]).finally(() => bound.abort());
+      const web = webAddress(target, declared);
 
-      const { token, me } = this.manual
-        ? await this.verified(origin, await this.manualToken(webOrigin))
+      const { token, me, issuer } = this.manual
+        ? await this.verified(origin, await this.manualToken(origin, web))
         : this.noBrowser
-          ? await this.verified(origin, await this.deviceToken(anon, webOrigin))
-          : await this.browserToken(origin, webOrigin);
+          ? await this.verified(origin, await this.deviceToken(anon, web))
+          : await this.browserToken(target, web);
 
       // Read again: a browser approval takes minutes, and writing back what
       // was read before it would undo whatever was stored in the meantime.
@@ -184,6 +213,8 @@ export class LoginCommand extends Command<CliContext> {
       } else {
         entry.token = token;
       }
+      const insteadOf = aliasesToStore(latest.config, origin, this.sameAs);
+      if (insteadOf !== undefined) entry.instead_of = insteadOf;
       latest.own.servers[origin] = entry;
       // Only ever filled in, never replaced: logging in for one directory's
       // server says nothing about where every other directory's commands go.
@@ -195,6 +226,10 @@ export class LoginCommand extends Command<CliContext> {
         this.context.stderr,
         `logged in to ${origin} as ${me.login}${
           this.profile ? ` (profile "${this.profile}")` : ""
+        }${
+          issuer === undefined || issuer === new URL(origin).origin
+            ? ""
+            : `, approved at ${issuer}`
         }${
           current === undefined
             ? "; it is now the default server"
@@ -252,6 +287,12 @@ export class LoginCommand extends Command<CliContext> {
     if (this.manual || this.noBrowser) {
       throw new CliError(
         "--act-as cannot be combined with --manual or --no-browser",
+        "--act-as issues no token, so there is nothing to authorize",
+      );
+    }
+    if (this.sameAs !== undefined) {
+      throw new CliError(
+        "--act-as cannot be combined with --same-as",
         "--act-as issues no token, so there is nothing to authorize",
       );
     }
@@ -329,25 +370,32 @@ export class LoginCommand extends Command<CliContext> {
   }
 
   private async browserToken(
-    origin: string,
-    webOrigin: Promise<string>,
+    target: LoginTarget,
+    web: string,
   ): Promise<Verified> {
+    const { server } = target;
     const state = randomBytes(16).toString("hex");
-    const base = await webOrigin;
+    // Stays here until the grant is redeemed, so that whoever else may come
+    // to receive the delivery has nothing to redeem it with.
+    const verifier = randomBytes(32).toString("hex");
+    const challenge = createHash("sha256").update(verifier).digest("base64url");
     let opened: ReturnType<typeof openBrowser> | undefined;
     try {
       return await waitForCallback({
         state,
         timeoutMs: this.timeoutMs(),
         onListening: (port) => {
-          const url = new URL(`${base}/cli-auth`);
+          const url = new URL(`${web}/cli-auth`);
           url.searchParams.set("port", String(port));
           url.searchParams.set("state", state);
           url.searchParams.set("name", this.tokenName());
           url.searchParams.set(...POST_DELIVERY_PARAM);
+          url.searchParams.set("grant", "1");
+          url.searchParams.set("challenge", challenge);
           writeText(
             this.context.stderr,
-            `Authorize the CLI in your browser:\n  ${url}`,
+            `Authorize the CLI in your browser:\n  ${url}\n` +
+              "This login uses no one-time code. If a page asks you for one, close it.",
           );
           if (this.context.openBrowser) {
             this.context.openBrowser(url.toString());
@@ -364,19 +412,27 @@ export class LoginCommand extends Command<CliContext> {
             "Waiting for the browser… (Ctrl-C aborts; --manual pastes a token)",
           );
         },
-        accept: async (fields) => {
-          const token = fields.get("token");
-          // No token has other characters, and a header cannot carry them.
-          if (!token || !/^[\x21-\x7e]+$/.test(token)) return undefined;
+        accept: async (fields, origin) => {
+          const approval = judgeDelivery(target, fields, origin);
+          if (approval === undefined) return undefined;
+          const { issuer } = approval;
+          if (approval.kind === "grant") {
+            try {
+              const token = await this.redeem(server, approval, verifier);
+              return { ...(await this.verified(server, token)), issuer };
+            } catch (error) {
+              throw notCompleted(server, error);
+            }
+          }
           try {
-            return await this.verified(origin, token);
+            return { ...(await this.verified(server, approval.token)), issuer };
           } catch (error) {
             if (!(error instanceof TodouError && error.status === 401)) {
               throw error;
             }
             writeText(
               this.context.stderr,
-              `${origin} does not know the token that was delivered; still waiting for the browser…`,
+              `${server} does not know the token that was delivered; still waiting for the browser…`,
             );
             return undefined;
           }
@@ -387,16 +443,58 @@ export class LoginCommand extends Command<CliContext> {
     }
   }
 
+  /** Turns what the page delivered into the token it stands for, once. */
+  private async redeem(
+    server: string,
+    grant: Extract<Approval, { kind: "grant" }>,
+    verifier: string,
+  ): Promise<string> {
+    const follow = serverFetch(this.context);
+    const client = new TodouClient({
+      baseUrl: server,
+      // A 307 or a 308 would carry the body, and with it all that redeems
+      // the grant, to an address the server picked.
+      fetch: (input, init) => follow(input, { ...init, redirect: "manual" }),
+    });
+    const incomplete = (reason: string) =>
+      new CliError(
+        `${server} could not complete the login that ${grant.issuer} approved (${reason})`,
+        `if a proxy in front of ${server} turns away requests without a token, use \`todou login ${shellArg(server)} --manual\``,
+      );
+    let result: Awaited<ReturnType<typeof client.pollCliAuthRequest>>;
+    try {
+      result = await client.pollCliAuthRequest(grant.id, {
+        poll_secret: grant.secret,
+        verifier,
+      });
+    } catch (error) {
+      if (error instanceof TodouError && error.status === 404) {
+        throw new CliError(
+          `${server} did not accept the login that ${grant.issuer} approved`,
+          `an approval works once, within two minutes; re-run \`todou login\`. If this repeats, ${grant.issuer} and ${server} are not one server`,
+        );
+      }
+      throw incomplete(reasonOf(error));
+    }
+    if (result.status === "denied") {
+      throw new CliError(
+        "the approval was withdrawn before a token was issued",
+        "re-run `todou login`",
+      );
+    }
+    if (result.status !== "approved" || !isToken(result.token)) {
+      throw incomplete("no token in the answer");
+    }
+    return result.token;
+  }
+
   /**
    * Nothing listens locally here: the browser talks only to the server, so
    * it may live on another machine entirely. The code printed below is what
-   * ties the page the user opens to this terminal — it is shown on both
-   * ends precisely so they can be compared before authorizing.
+   * ties the page the user opens to this terminal, which is why they carry
+   * it over by hand.
    */
-  private async deviceToken(
-    client: TodouClient,
-    webOrigin: Promise<string>,
-  ): Promise<string> {
+  private async deviceToken(client: TodouClient, web: string): Promise<string> {
     let request: Awaited<ReturnType<typeof client.createCliAuthRequest>>;
     try {
       request = await client.createCliAuthRequest({ name: this.tokenName() });
@@ -414,12 +512,15 @@ export class LoginCommand extends Command<CliContext> {
     }
 
     const code = formatCliAuthCode(request.code);
-    const url = new URL(`${await webOrigin}/cli-auth`);
-    url.searchParams.set("code", code);
+    const url = new URL(`${web}/cli-auth`);
+    // A server that asks for the code reads none from the link; an older one
+    // has nowhere to type it.
+    const typed = request.enter_code === true;
+    if (!typed) url.searchParams.set("code", code);
     writeText(
       this.context.stderr,
       `First, copy your one-time code: ${code}\n` +
-        `Then open this page on any machine and authorize:\n  ${url}\n` +
+        `Then open this page on any machine${typed ? ", enter the code," : ""} and authorize:\n  ${url}\n` +
         "Waiting for approval… (Ctrl-C aborts; --manual pastes a token instead)",
     );
 
@@ -433,15 +534,15 @@ export class LoginCommand extends Command<CliContext> {
     });
   }
 
-  private async manualToken(webOrigin: Promise<string>): Promise<string> {
+  private async manualToken(server: string, web: string): Promise<string> {
     writeText(
       this.context.stderr,
-      `Create a token under ${await webOrigin}/settings/tokens, then paste it.`,
+      `Create a token under ${web}/settings/tokens, then paste it.`,
     );
     const token = await promptHidden(
       this.context.stdin,
       this.context.stderr,
-      "token: ",
+      `token to send to ${server}: `,
     );
     if (!token) throw new CliError("no token given");
     return token;

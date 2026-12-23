@@ -25,4 +25,19 @@ export const cases: Cases<typeof crypto> = {
       "sha256 in chunks",
     );
   },
+  "a digest in base64 and base64url": async (mod) => {
+    // One with all three characters the two spell differently.
+    const digest = (encoding: "base64" | "base64url") =>
+      mod.createHash("sha256").update("todou-0").digest(encoding);
+    equal(
+      digest("base64"),
+      "E5DAwdWYH+XlYizZ5Rz0t/bZUOeIyr/3jLnRnqpybhQ=",
+      "base64",
+    );
+    equal(
+      digest("base64url"),
+      "E5DAwdWYH-XlYizZ5Rz0t_bZUOeIyr_3jLnRnqpybhQ",
+      "base64url",
+    );
+  },
 };

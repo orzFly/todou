@@ -1,4 +1,6 @@
+import { createHash } from "node:crypto";
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -41,6 +43,19 @@ const publicVersion: Route = [
  * unreachable one, and reaches the fallback down a different branch.
  */
 const bareVersion: Route = ["GET", "/api/version", { version: "v0" }];
+
+/** Has the machine know `https://public.test` for another address of the server. */
+async function knowPublicAddress(env: Record<string, string>): Promise<void> {
+  await saveCliConfig(
+    {
+      servers: {
+        "http://stub.test": { tokens: {}, instead_of: ["https://public.test"] },
+      },
+      bindings: [],
+    },
+    env,
+  );
+}
 
 /** Which request a `calls` assertion means, now that /api/version is first. */
 const callTo = (calls: Captured[], path: string): Captured | undefined =>
@@ -368,6 +383,7 @@ describe("todou login --manual", () => {
   it("points at the public address, and stores the API base", async () => {
     const { fetchImpl } = fakeFetch([["GET", "/api/me", me], publicVersion]);
     const env = { XDG_CONFIG_HOME: join(dir, "public") };
+    await knowPublicAddress(env);
     const result = await runCli(["login", "http://stub.test", "--manual"], {
       fetchImpl,
       env,
@@ -383,7 +399,8 @@ describe("todou login --manual", () => {
     expect(result.stderr).toContain("logged in to http://stub.test as claude");
     const config = await loadCliConfig(env);
     expect(config.default_server).toBe("http://stub.test");
-    expect(JSON.stringify(config)).not.toContain("public.test");
+    expect(Object.keys(config.servers)).toEqual(["http://stub.test"]);
+    expect(config.servers["http://stub.test"]?.token).toBe("todou_pat_pasted");
   });
 
   it("ignores a public_origin that is not a bare origin", async () => {
@@ -615,12 +632,14 @@ describe("todou login --no-browser (device flow)", () => {
       ...routes({ status: "approved", token: "todou_pat_device" }),
       publicVersion,
     ]);
+    const env = {
+      XDG_CONFIG_HOME: join(dir, "public"),
+      TODOU_LOGIN_TIMEOUT_MS: "60000",
+    };
+    await knowPublicAddress(env);
     const result = await runCli(["login", "http://stub.test", "--no-browser"], {
       fetchImpl,
-      env: {
-        XDG_CONFIG_HOME: join(dir, "public"),
-        TODOU_LOGIN_TIMEOUT_MS: "60000",
-      },
+      env,
       clock: virtualClock(),
     });
     expect(result.exitCode).toBe(0);
@@ -1190,7 +1209,7 @@ describe("todou login (browser flow)", () => {
     expect(result.stderr).toContain("state=");
     expect(result.stderr).toContain("login timed out");
     expect(opened[0]).toContain("http://stub.test/cli-auth?port=");
-    // Tells the page this listener takes the token as a form POST (T-634).
+    // Asks a page older than grants to post the token (T-634).
     expect(
       new URL(opened[0] ?? "http://x.test").searchParams.get("delivery"),
     ).toBe("post");
@@ -1199,12 +1218,14 @@ describe("todou login (browser flow)", () => {
   it("prints and opens the public address, the same URL both times", async () => {
     const { fetchImpl } = fakeFetch([["GET", "/api/me", me], publicVersion]);
     const opened: string[] = [];
+    const env = {
+      XDG_CONFIG_HOME: join(dir, "public"),
+      TODOU_LOGIN_TIMEOUT_MS: "100",
+    };
+    await knowPublicAddress(env);
     const result = await runCli(["login", "http://stub.test"], {
       fetchImpl,
-      env: {
-        XDG_CONFIG_HOME: join(dir, "public"),
-        TODOU_LOGIN_TIMEOUT_MS: "100",
-      },
+      env,
       openBrowser: (url) => opened.push(url),
     });
     expect(result.exitCode).toBe(1);
@@ -1218,4 +1239,740 @@ describe("todou login (browser flow)", () => {
     // the same string: the callback checks `state`, and the port is live.
     expect(opened[0]).toBe(printed);
   });
+});
+
+describe("which server a login's token goes to (T-1041)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "todou-login-trust-"));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  const SERVER = "http://stub.test";
+  const PUBLIC = "https://public.test";
+  const OTHER = "https://todou.example";
+  const TOKEN = "todou_pat_new";
+  const GRANT = { grant_id: "42", grant_secret: "grant-s3cret" };
+  const POLL = "/api/auth/cli/requests/42/poll";
+  const redeemed: Route = ["POST", POLL, { status: "approved", token: TOKEN }];
+  const account: Route = ["GET", "/api/me", me];
+
+  let cases = 0;
+  /** A config directory of this case's own, holding the given files. */
+  function setup(files: Record<string, string[]> = {}) {
+    cases += 1;
+    const env = {
+      XDG_CONFIG_HOME: join(dir, String(cases)),
+      TODOU_LOGIN_TIMEOUT_MS: "10000",
+    };
+    mkdirSync(join(env.XDG_CONFIG_HOME, "todou"), { recursive: true });
+    for (const [file, lines] of Object.entries(files)) {
+      writeFileSync(join(env.XDG_CONFIG_HOME, "todou", file), lines.join("\n"));
+    }
+    return env;
+  }
+
+  /** The address of `url`'s server, which `instead_of` ties to `aliases`. */
+  const entry = (url: string, ...aliases: string[]) => [
+    `[servers."${url}"]`,
+    `instead_of = ${JSON.stringify(aliases)}`,
+    "",
+  ];
+
+  const KNOWS_OTHER = [`[servers."${OTHER}"]`, 'token = "todou_pat_home"', ""];
+
+  type Answer = { status: number; page: string };
+  type Browser = {
+    url: URL;
+    /** The form post an authorization page makes; the page it leads to. */
+    post: (
+      fields: Record<string, string>,
+      headers?: Record<string, string>,
+    ) => Promise<Answer>;
+    get: (fields: Record<string, string>) => Promise<Answer>;
+  };
+
+  /** `todou login`, with a browser that does `act` at the address it is given. */
+  async function login(
+    env: Record<string, string>,
+    argv: string[],
+    routes: Route[],
+    act: (browser: Browser) => Promise<unknown> = async () => {},
+  ) {
+    const { fetchImpl, calls } = fakeFetch(routes);
+    const opened: string[] = [];
+    let acted: Promise<unknown> = Promise.resolve();
+    const result = await runCli(["login", SERVER, ...argv], {
+      fetchImpl,
+      env,
+      openBrowser: (address) => {
+        opened.push(address);
+        const url = new URL(address);
+        const base = `http://127.0.0.1:${url.searchParams.get("port")}`;
+        const state = url.searchParams.get("state") ?? "";
+        const settle = async (res: Response): Promise<Answer> => {
+          const next = res.headers.get("location");
+          if (next === null) {
+            return { status: res.status, page: await res.text() };
+          }
+          expect(next).toBe("/done");
+          const page = await fetch(new URL(next, base));
+          return { status: res.status, page: await page.text() };
+        };
+        acted = act({
+          url,
+          post: async (fields, headers) =>
+            settle(
+              await fetch(`${base}/callback`, {
+                method: "POST",
+                redirect: "manual",
+                headers,
+                body: new URLSearchParams({ state, ...fields }),
+              }),
+            ),
+          get: async (fields) =>
+            settle(
+              await fetch(
+                `${base}/callback?${new URLSearchParams({ state, ...fields })}`,
+                { redirect: "manual" },
+              ),
+            ),
+        });
+      },
+    });
+    await acted;
+    return { ...result, calls, opened };
+  }
+
+  const pathsOf = (calls: Captured[]) =>
+    calls.map((call) => new URL(call.url).pathname);
+  const written = (env: Record<string, string>) =>
+    existsSync(configPath(env)) ? readFileSync(configPath(env), "utf8") : "";
+
+  describe("the address a person is sent to", () => {
+    const device: Route = [
+      "POST",
+      "/api/auth/cli/requests",
+      {
+        id: 7,
+        code: "AB3DEFGH",
+        poll_secret: "poll-s3cret",
+        interval: 3,
+        expires_in: 900,
+        enter_code: true,
+      },
+    ];
+
+    it.each([["the browser"], ["--manual"], ["--no-browser"]])(
+      "%s: an address only the server vouches for ends the login before it starts",
+      async (flow) => {
+        const env = setup();
+        const stdin = "todou_pat_pasted\n";
+        const { fetchImpl, calls } = fakeFetch([
+          publicVersion,
+          device,
+          account,
+        ]);
+        const opened: string[] = [];
+        const result = await runCli(
+          ["login", SERVER, ...(flow.startsWith("--") ? [flow] : [])],
+          {
+            fetchImpl,
+            env,
+            stdinText: stdin,
+            openBrowser: (url) => opened.push(url),
+          },
+        );
+        expect(result.exitCode).toBe(1);
+        expect(result.stderr).toBe(
+          `error: ${SERVER} gives ${PUBLIC} as the address people open it at, but nothing on this machine says they are one server\n` +
+            `a token approved at ${PUBLIC} would be sent to ${SERVER}. To log in to ${PUBLIC} itself, run \`todou login '${PUBLIC}'\`. If ${SERVER} is another address of that server, see --same-as in \`todou login --help\`\n`,
+        );
+        expect(opened).toEqual([]);
+        expect(pathsOf(calls)).toEqual(["/api/version"]);
+        expect(written(env)).toBe("");
+      },
+    );
+
+    it("says so where the address is another server of this machine", async () => {
+      const env = setup({
+        "config.toml": [
+          `[servers."${PUBLIC}"]`,
+          'name = "home"',
+          'token = "todou_pat_home"',
+          "",
+        ],
+      });
+      const result = await login(env, [], [publicVersion]);
+      expect(result.exitCode).toBe(1);
+      expect(result.stderr).toBe(
+        `error: ${SERVER} gives ${PUBLIC} as the address people open it at, and this machine has ${PUBLIC} as another server (home)\n` +
+          `a token approved at ${PUBLIC} would be sent to ${SERVER}; nothing was opened. \`todou config show\` lists both\n`,
+      );
+      expect(result.opened).toEqual([]);
+    });
+
+    it.each([
+      ["config.toml", SERVER],
+      ["config.work.toml", SERVER],
+      ["config.toml", `${SERVER}/`],
+    ])("follows an address %s has under %s", async (file, key) => {
+      const env = setup({ [file]: entry(key, PUBLIC) });
+      const result = await login(
+        env,
+        [],
+        [publicVersion, redeemed, account],
+        async ({ url, post }) => {
+          expect(url.origin).toBe(PUBLIC);
+          await post({ issuer: PUBLIC, ...GRANT });
+        },
+      );
+      expect(result.stderr).toContain(
+        `logged in to ${SERVER} as claude, approved at ${PUBLIC}; it is now the default server\n`,
+      );
+      expect((await loadCliConfig(env)).servers[SERVER]?.token).toBe(TOKEN);
+    });
+
+    it("takes a declared address with other characters in its host for none", async () => {
+      const env = setup();
+      const result = await login(
+        env,
+        [],
+        [
+          [
+            "GET",
+            "/api/version",
+            { version: "v0", public_origin: "https://a$(id).example" },
+          ],
+          redeemed,
+          account,
+        ],
+        async ({ url, post }) => {
+          expect(url.origin).toBe(SERVER);
+          await post({ issuer: SERVER, ...GRANT });
+        },
+      );
+      expect(result.exitCode).toBe(0);
+      expect(result.stderr).not.toContain("$(id)");
+    });
+  });
+
+  describe("--same-as", () => {
+    const deliver = ({ post }: Browser) => post({ issuer: PUBLIC, ...GRANT });
+    const routes = [publicVersion, redeemed, account];
+
+    it("logs in, and is remembered for the next login", async () => {
+      const env = setup();
+      const first = await login(env, ["--same-as", PUBLIC], routes, deliver);
+      expect(first.exitCode).toBe(0);
+      expect((await loadCliConfig(env)).servers[SERVER]).toMatchObject({
+        token: TOKEN,
+        instead_of: [PUBLIC],
+      });
+      const second = await login(env, [], routes, deliver);
+      expect(second.exitCode).toBe(0);
+      expect((await loadCliConfig(env)).servers[SERVER]?.instead_of).toEqual([
+        PUBLIC,
+      ]);
+    });
+
+    it("adds to the aliases a fragment has, and hides none of them", async () => {
+      const env = setup({
+        "config.work.toml": entry(SERVER, "https://second.test"),
+      });
+      expect(
+        (await login(env, ["--same-as", PUBLIC], routes, deliver)).exitCode,
+      ).toBe(0);
+      expect((await loadCliConfig(env)).servers[SERVER]?.instead_of).toEqual([
+        "https://second.test",
+        PUBLIC,
+      ]);
+    });
+
+    it("writes nothing where a fragment has the address, or it is the server's own", async () => {
+      const known = setup({ "config.work.toml": entry(SERVER, PUBLIC) });
+      expect(
+        (await login(known, ["--same-as", PUBLIC], routes, deliver)).exitCode,
+      ).toBe(0);
+      expect(written(known)).not.toContain("instead_of");
+
+      const own = setup();
+      const result = await login(
+        own,
+        ["--same-as", SERVER],
+        [bareVersion, redeemed, account],
+        ({ post }) => post({ issuer: SERVER, ...GRANT }),
+      );
+      expect(result.exitCode).toBe(0);
+      expect(written(own)).not.toContain("instead_of");
+    });
+
+    it("keeps the token and leaves the address to an entry made while it waited", async () => {
+      const env = setup();
+      const result = await login(
+        env,
+        ["--same-as", PUBLIC],
+        routes,
+        async (browser) => {
+          writeFileSync(
+            configPath(env),
+            `[servers."${PUBLIC}"]\ntoken = "todou_pat_home"\n`,
+          );
+          await deliver(browser);
+        },
+      );
+      expect(result.exitCode).toBe(0);
+      const { servers } = await loadCliConfig(env);
+      expect(servers[SERVER]?.token).toBe(TOKEN);
+      expect(servers[SERVER]?.instead_of).toEqual([]);
+      expect(servers[PUBLIC]?.token).toBe("todou_pat_home");
+    });
+
+    it.each([
+      ["its key", OTHER, [...KNOWS_OTHER]],
+      ["its key, with a final dot", `${OTHER}.`, [...KNOWS_OTHER]],
+      ["an alias of it", OTHER, entry("http://198.51.100.7/todou", OTHER)],
+    ])(
+      "cannot name another server of this machine by %s",
+      async (_by, value, config) => {
+        const env = setup({ "config.toml": config });
+        const before = written(env);
+        const result = await login(env, ["--same-as", value], routes);
+        expect(result.exitCode).toBe(1);
+        expect(result.stderr).toMatch(
+          /^error: --same-as \S+: this machine has it as another server \(\S+\)\none address cannot be two servers\n$/,
+        );
+        expect(result.calls).toEqual([]);
+        expect(written(env)).toBe(before);
+      },
+    );
+
+    it.each([
+      "https://public.test/todou",
+      "https://public.test/",
+      "https://public.test?a=1",
+      "https://user@public.test",
+      "ftp://public.test",
+      "public.test",
+      "https://a$(id).example",
+    ])("takes a bare origin only, not %s", async (value) => {
+      const result = await login(setup(), ["--same-as", value], routes);
+      expect(result.exitCode).toBe(1);
+      expect(result.stderr).toBe(
+        `error: --same-as takes a bare origin such as https://todou.example, got "${value}"\n`,
+      );
+      expect(result.calls).toEqual([]);
+    });
+
+    it("has no meaning for --act-as", async () => {
+      const result = await login(
+        setup(),
+        ["--same-as", PUBLIC, "--act-as", "bot-one", "--profile", "harness"],
+        routes,
+      );
+      expect(result.exitCode).toBe(1);
+      expect(result.stderr).toBe(
+        "error: --act-as cannot be combined with --same-as\n" +
+          "--act-as issues no token, so there is nothing to authorize\n",
+      );
+      expect(result.calls).toEqual([]);
+    });
+  });
+
+  describe("a grant", () => {
+    it("is redeemed once, with a verifier nobody else was shown", async () => {
+      const env = setup();
+      let answer: Answer | undefined;
+      let challenge: string | null = null;
+      const result = await login(
+        env,
+        [],
+        [bareVersion, redeemed, account],
+        async ({ url, post }) => {
+          expect(url.searchParams.get("grant")).toBe("1");
+          expect(url.searchParams.get("delivery")).toBe("post");
+          challenge = url.searchParams.get("challenge");
+          answer = await post({ issuer: SERVER, ...GRANT });
+        },
+      );
+      expect(result.exitCode).toBe(0);
+      expect(answer).toMatchObject({ status: 303 });
+      expect(answer?.page).toContain("Logged in</h1>");
+      expect(result.stderr).toContain(
+        `logged in to ${SERVER} as claude; it is now the default server\n`,
+      );
+
+      const polls = result.calls.filter((call) => call.url.endsWith(POLL));
+      expect(polls).toHaveLength(1);
+      const headers = new Headers(polls[0]?.init.headers);
+      expect(headers.get("authorization")).toBeNull();
+      const sent = JSON.parse(String(polls[0]?.init.body));
+      expect(sent).toEqual({
+        poll_secret: GRANT.grant_secret,
+        verifier: expect.stringMatching(/^[0-9a-f]{64}$/),
+      });
+      expect(
+        createHash("sha256").update(sent.verifier).digest("base64url"),
+      ).toBe(challenge);
+      expect(result.opened.join()).not.toContain(sent.verifier);
+      expect(result.stdout + result.stderr).not.toContain(sent.verifier);
+      expect((await loadCliConfig(env)).servers[SERVER]?.token).toBe(TOKEN);
+    });
+
+    it("is not shown as a login before the server has given a token for it", async () => {
+      let answered = false;
+      let redeemedFirst = false;
+      const result = await login(
+        setup(),
+        [],
+        [
+          bareVersion,
+          [
+            "POST",
+            POLL,
+            async () => {
+              await new Promise((resolve) => setTimeout(resolve, 50));
+              redeemedFirst = !answered;
+              return { status: "approved", token: TOKEN };
+            },
+          ],
+          account,
+        ],
+        async ({ post }) => {
+          await post({ issuer: SERVER, ...GRANT });
+          answered = true;
+        },
+      );
+      expect(result.exitCode).toBe(0);
+      expect(redeemedFirst).toBe(true);
+    });
+
+    it("approved elsewhere sends the server nothing, and both sides say where", async () => {
+      const env = setup();
+      let answer: Answer | undefined;
+      const result = await login(
+        env,
+        [],
+        [bareVersion, redeemed, account],
+        async ({ post }) => {
+          answer = await post({ issuer: OTHER, ...GRANT });
+        },
+      );
+      expect(result.exitCode).toBe(1);
+      expect(pathsOf(result.calls)).toEqual(["/api/version"]);
+      expect(answer?.status).toBe(303);
+      expect(answer?.page).toContain("Not logged in</h1>");
+      expect(answer?.page).toContain(
+        `This login was started for <code>${SERVER}</code>, and the page that answered it is <code>${OTHER}</code>. Nothing was sent to <code>${SERVER}</code>. You can close this page and return to the terminal.`,
+      );
+      expect(result.stderr).toContain(
+        `\nerror: this login was started for ${SERVER}, but the page that approved it is ${OTHER}\n` +
+          `nothing was sent to ${SERVER}, and no token was issued. To log in to ${OTHER} itself, run \`todou login '${OTHER}'\`. If ${SERVER} is another address of that server, see --same-as in \`todou login --help\`\n`,
+      );
+      expect(result.stderr).not.toMatch(/--same-as['" ]+http/);
+      expect(written(env)).toBe("");
+    });
+
+    it("approved at another server of this machine says that it is one", async () => {
+      const env = setup({ "config.toml": KNOWS_OTHER });
+      const before = written(env);
+      const result = await login(env, [], [bareVersion], ({ post }) =>
+        post({ issuer: OTHER, ...GRANT }),
+      );
+      expect(result.exitCode).toBe(1);
+      expect(result.stderr).toContain(
+        `nothing was sent to ${SERVER}, and no token was issued. This machine has ${OTHER} as another server (${OTHER})\n`,
+      );
+      expect(written(env)).toBe(before);
+    });
+
+    it.each([
+      "<script>alert(1)</script>",
+      `blob:${SERVER}`,
+      `blob:${SERVER}/x`,
+      `${SERVER}/`,
+      `${SERVER}/cli-auth`,
+      "http://user@stub.test",
+      "https://a$(id).example",
+      "null",
+      "",
+    ])("from %j has no address to compare or to show", async (issuer) => {
+      let answer: Answer | undefined;
+      const result = await login(
+        setup(),
+        [],
+        [bareVersion, redeemed, account],
+        async ({ post }) => {
+          answer = await post({ issuer, ...GRANT });
+        },
+      );
+      expect(result.exitCode).toBe(1);
+      expect(pathsOf(result.calls)).toEqual(["/api/version"]);
+      expect(result.stderr).toContain(
+        `error: this login was started for ${SERVER}, but the page that approved it gave no readable address\n` +
+          `nothing was sent to ${SERVER}, and no token was issued\n`,
+      );
+      expect(answer?.page).toContain(
+        "the page that answered it is an address that could not be read.",
+      );
+      if (issuer !== "" && issuer !== "null") {
+        expect(answer?.page).not.toContain(issuer);
+        // Past the link, which starts like some of these.
+        const report = result.stderr.slice(result.stderr.indexOf("error:"));
+        expect(report).not.toContain(issuer);
+      }
+    });
+
+    it("leaves the login waiting while the state or the grant is no such thing", async () => {
+      const statuses: number[] = [];
+      const result = await login(
+        setup(),
+        [],
+        [bareVersion, redeemed, account],
+        async ({ post }) => {
+          const none: Record<string, string>[] = [
+            { issuer: SERVER, ...GRANT, state: "evil" },
+            { issuer: SERVER },
+            { issuer: SERVER, ...GRANT, grant_id: "../7" },
+            { issuer: SERVER, ...GRANT, grant_secret: "" },
+            { issuer: SERVER, token: TOKEN },
+            GRANT,
+            {},
+          ];
+          for (const fields of none) {
+            statuses.push((await post(fields)).status);
+          }
+          await post({ issuer: SERVER, ...GRANT });
+        },
+      );
+      expect(statuses).toEqual([400, 400, 400, 400, 400, 400, 400]);
+      expect(result.exitCode).toBe(0);
+    });
+
+    const refusals: [string, unknown, string][] = [
+      [
+        "a 404",
+        { __status: 404, body: { error: { code: "not_found", message: "x" } } },
+        `error: ${SERVER} did not accept the login that ${SERVER} approved\n` +
+          `an approval works once, within two minutes; re-run \`todou login\`. If this repeats, ${SERVER} and ${SERVER} are not one server\n`,
+      ],
+      [
+        "denied",
+        { status: "denied" },
+        "error: the approval was withdrawn before a token was issued\nre-run `todou login`\n",
+      ],
+      [
+        "a redirect",
+        () =>
+          new Response(null, {
+            status: 307,
+            headers: { location: "https://elsewhere.test/api/x" },
+          }),
+        incomplete("HTTP 307"),
+      ],
+      [
+        "a proxy's page",
+        () => new Response("<h1>Sign in</h1>", { status: 403 }),
+        incomplete("HTTP 403"),
+      ],
+      ["pending", { status: "pending" }, incomplete("no token in the answer")],
+      [
+        "a token no header can carry",
+        { status: "approved", token: "a\nb" },
+        incomplete("no token in the answer"),
+      ],
+    ];
+    function incomplete(reason: string) {
+      return (
+        `error: ${SERVER} could not complete the login that ${SERVER} approved (${reason})\n` +
+        `if a proxy in front of ${SERVER} turns away requests without a token, use \`todou login '${SERVER}' --manual\`\n`
+      );
+    }
+
+    it.each(refusals)(
+      "the server answers with %s is no login",
+      async (_name, reply, said) => {
+        const env = setup();
+        let answer: Answer | undefined;
+        const result = await login(
+          env,
+          [],
+          [bareVersion, ["POST", POLL, reply], account],
+          async ({ post }) => {
+            answer = await post({ issuer: SERVER, ...GRANT });
+          },
+        );
+        expect(result.exitCode).toBe(1);
+        expect(result.stderr.endsWith(said)).toBe(true);
+        expect(pathsOf(result.calls)).toEqual(["/api/version", POLL]);
+        expect(result.calls.map((call) => new URL(call.url).origin)).toEqual([
+          SERVER,
+          SERVER,
+        ]);
+        expect(answer?.page).toContain("Not logged in</h1>");
+        expect(answer?.page).toContain(
+          `<code>${SERVER}</code> did not complete this login. You can close this page and return to the terminal.`,
+        );
+        expect(written(env)).toBe("");
+      },
+    );
+
+    it("whose token the server then turns down is no login either", async () => {
+      const env = setup();
+      let answer: Answer | undefined;
+      const result = await login(
+        env,
+        [],
+        [
+          bareVersion,
+          redeemed,
+          [
+            "GET",
+            "/api/me",
+            {
+              __status: 401,
+              body: { error: { code: "unauthorized", message: "bad token" } },
+            },
+          ],
+        ],
+        async ({ post }) => {
+          answer = await post({ issuer: SERVER, ...GRANT });
+        },
+      );
+      expect(result.exitCode).toBe(1);
+      expect(result.stderr).toContain("error: unauthorized — bad token\n");
+      expect(answer?.page).toContain("did not complete this login");
+      expect(written(env)).toBe("");
+    });
+  });
+
+  describe("a token, as a server older than grants delivers it", () => {
+    const routes = [bareVersion, account];
+
+    it.each([
+      ["no Origin", undefined],
+      ["Origin: null", "null"],
+      ["its own Origin", SERVER],
+    ])("is accepted with %s", async (_name, origin) => {
+      const env = setup();
+      const result = await login(env, [], routes, ({ post }) =>
+        post({ token: TOKEN }, origin === undefined ? undefined : { origin }),
+      );
+      expect(result.exitCode).toBe(0);
+      expect((await loadCliConfig(env)).servers[SERVER]?.token).toBe(TOKEN);
+    });
+
+    it("is accepted from an alias, and says where it was approved", async () => {
+      const env = setup({ "config.toml": entry(SERVER, PUBLIC) });
+      const result = await login(
+        env,
+        ["--profile", "bot"],
+        routes,
+        ({ post }) => post({ token: TOKEN }, { origin: PUBLIC }),
+      );
+      expect(result.stderr).toContain(
+        `logged in to ${SERVER} as claude (profile "bot"), approved at ${PUBLIC}; it is now the default server\n`,
+      );
+    });
+
+    it("is accepted in a query", async () => {
+      const result = await login(setup(), [], routes, ({ get }) =>
+        get({ token: TOKEN }),
+      );
+      expect(result.exitCode).toBe(0);
+    });
+
+    it.each([
+      [
+        "http://todou.example",
+        "is http://todou.example",
+        "revoke the newest token under http://todou.example/settings/tokens. To log in to http://todou.example itself, run `todou login 'http://todou.example'`",
+        "<code>http://todou.example</code>",
+      ],
+      [
+        "chrome-extension://abcdef",
+        "gave no readable address",
+        "revoke it on the server that issued it",
+        "an address that could not be read",
+      ],
+    ])("is not sent on from %s", async (origin, where, todo, shown) => {
+      const env = setup();
+      let answer: Answer | undefined;
+      const result = await login(env, [], routes, async ({ post }) => {
+        answer = await post({ token: TOKEN }, { origin });
+      });
+      expect(result.exitCode).toBe(1);
+      expect(result.stderr).toContain(
+        `error: this login was started for ${SERVER}, but the page that delivered the token ${where}\n` +
+          `the token was not sent to ${SERVER}; ${todo}\n`,
+      );
+      expect(answer?.page).toContain(shown);
+      expect(pathsOf(result.calls)).toEqual(["/api/version"]);
+      expect(written(env)).toBe("");
+    });
+  });
+
+  it("names the server before it asks for a token by hand", async () => {
+    const { fetchImpl } = fakeFetch([bareVersion, account]);
+    const result = await runCli(["login", SERVER, "--manual"], {
+      fetchImpl,
+      env: setup(),
+      stdinText: `${TOKEN}\n`,
+    });
+    expect(result.stderr).toContain(`\ntoken to send to ${SERVER}: `);
+  });
+
+  it("says that a browser login has no code", async () => {
+    const result = await login(
+      setup(),
+      [],
+      [bareVersion, redeemed, account],
+      ({ post }) => post({ issuer: SERVER, ...GRANT }),
+    );
+    const lines = result.stderr.split("\n");
+    const link = lines.findIndex((line) => line.includes("/cli-auth?"));
+    expect(lines[link + 1]).toBe(
+      "This login uses no one-time code. If a page asks you for one, close it.",
+    );
+  });
+
+  it.each([
+    [
+      "has it typed in",
+      { enter_code: true },
+      `Then open this page on any machine, enter the code, and authorize:\n  ${SERVER}/cli-auth\n`,
+    ],
+    [
+      "takes it from the link",
+      {},
+      `Then open this page on any machine and authorize:\n  ${SERVER}/cli-auth?code=AB3D-EFGH\n`,
+    ],
+  ])(
+    "--no-browser prints the link for a server that %s",
+    async (_how, extra, said) => {
+      const { fetchImpl } = fakeFetch([
+        bareVersion,
+        [
+          "POST",
+          "/api/auth/cli/requests",
+          {
+            id: 42,
+            code: "AB3DEFGH",
+            poll_secret: "poll-s3cret",
+            interval: 3,
+            expires_in: 900,
+            ...extra,
+          },
+        ],
+        redeemed,
+        account,
+      ]);
+      const result = await runCli(["login", SERVER, "--no-browser"], {
+        fetchImpl,
+        env: setup(),
+        clock: virtualClock(),
+      });
+      expect(result.exitCode).toBe(0);
+      expect(result.stderr).toContain(
+        `First, copy your one-time code: AB3D-EFGH\n${said}Waiting for approval… (Ctrl-C aborts; --manual pastes a token instead)\n`,
+      );
+    },
+  );
 });

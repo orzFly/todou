@@ -1,3 +1,4 @@
+import { createHash, randomBytes } from "node:crypto";
 import type { CliAuthTarget } from "@todou/shared";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -47,12 +48,42 @@ function createFrom(peer: string, headers: Record<string, string> = {}) {
   );
 }
 
-function poll(id: number, secret: string) {
+function poll(id: number, secret: string, verifier?: string) {
   return t.app.request(`/api/auth/cli/requests/${id}/poll`, {
     method: "POST",
     headers: jsonHeaders,
-    body: JSON.stringify({ poll_secret: secret }),
+    body: JSON.stringify({ poll_secret: secret, verifier }),
   });
+}
+
+/** What a CLI makes for one login: `verifier` stays with it. */
+function pkce() {
+  const verifier = randomBytes(32).toString("base64url");
+  const challenge = createHash("sha256").update(verifier).digest("base64url");
+  return { verifier, challenge };
+}
+
+function createGrant(
+  body: { target: CliAuthTarget; challenge: string; name?: string },
+  headers: Record<string, string> = {},
+) {
+  return t.app.request(
+    "/api/auth/cli/grants",
+    {
+      method: "POST",
+      headers: { ...jsonHeaders, ...headers },
+      body: JSON.stringify({ name: "cli @ bot-one", ...body }),
+    },
+    { incoming: { socket: { remoteAddress: "203.0.113.40" } } },
+  );
+}
+
+async function whoami(token: string) {
+  const res = await t.app.request("/api/me", {
+    headers: { authorization: `Bearer ${token}` },
+  });
+  expect(res.status).toBe(200);
+  return json(res);
 }
 
 function approve(code: string, target: CliAuthTarget, cookie?: string) {
@@ -109,6 +140,8 @@ describe("cli device authorization", () => {
     expect(created.code).toMatch(/^[0-9A-HJKMNP-TV-Z]{8}$/);
     expect(created.interval).toBeGreaterThan(0);
     expect(created.expires_in).toBe(900);
+    // The page takes no code from its address, so the CLI prints none there.
+    expect(created.enter_code).toBe(true);
 
     expect(await json(await poll(created.id, created.poll_secret))).toEqual({
       status: "pending",
@@ -498,12 +531,29 @@ describe("cli device authorization", () => {
     }
   });
 
+  it("answers a verifier no pending request was made with like a wrong secret", async () => {
+    const cookie = await t.login();
+    const created = await createRequest();
+    const { verifier } = pkce();
+    expect((await poll(created.id, created.poll_secret, verifier)).status).toBe(
+      404,
+    );
+    await approve(created.code, { kind: "me" }, cookie);
+    expect((await poll(created.id, created.poll_secret, verifier)).status).toBe(
+      404,
+    );
+    expect(
+      (await json(await poll(created.id, created.poll_secret))).status,
+    ).toBe("approved");
+  });
+
   it("keeps the OpenAPI document generatable", async () => {
     const res = await t.app.request("/api/openapi.json");
     expect(res.status).toBe(200);
     const doc = await json(res);
     expect(doc.paths["/api/auth/cli/requests"]).toBeDefined();
     expect(doc.paths["/api/auth/cli/requests/{id}/poll"]).toBeDefined();
+    expect(doc.paths["/api/auth/cli/grants"].post).toBeDefined();
     for (const verdict of ["approve", "deny"]) {
       expect(
         doc.paths[`/api/auth/cli/requests/by-code/{code}/${verdict}`],
@@ -512,5 +562,221 @@ describe("cli device authorization", () => {
         undefined,
       );
     }
+  });
+});
+
+describe("cli browser login grants", () => {
+  it("redeems a grant for the approver's token, once", async () => {
+    const cookie = await t.login();
+    const { verifier, challenge } = pkce();
+    const res = await createGrant(
+      { target: { kind: "me" }, challenge, name: "cli @ laptop" },
+      { cookie, "user-agent": "Browser/1.0" },
+    );
+    expect(res.status).toBe(201);
+    const grant = await json(res);
+    expect(grant).toEqual({
+      id: expect.any(Number),
+      secret: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/),
+      expires_in: 120,
+      agent_id: null,
+    });
+
+    const [row] = await t.ctx.router
+      .system()
+      .select()
+      .from(cliAuthRequests)
+      .where(eq(cliAuthRequests.id, grant.id));
+    expect(row).toMatchObject({
+      requesterIp: "203.0.113.40",
+      requesterUserAgent: "Browser/1.0",
+    });
+    // Nothing in the row, the code included, redeems it.
+    expect(JSON.stringify(row)).not.toContain(grant.secret);
+    expect(JSON.stringify(row)).not.toContain(challenge);
+
+    const redeemed = await json(await poll(grant.id, grant.secret, verifier));
+    expect(redeemed.status).toBe("approved");
+    expect((await whoami(redeemed.token)).login).toBe("user");
+    expect((await poll(grant.id, grant.secret, verifier)).status).toBe(404);
+  });
+
+  it("answers only the secret and the verifier together", async () => {
+    const cookie = await t.login();
+    const { verifier, challenge } = pkce();
+    const grant = await json(
+      await createGrant({ target: { kind: "me" }, challenge }, { cookie }),
+    );
+    const attempts: [string, string | undefined][] = [
+      [grant.secret, undefined],
+      [grant.secret, pkce().verifier],
+      [grant.secret, challenge],
+      ["not-the-secret", verifier],
+      // The address holds the challenge, so it cannot stand in for the
+      // verifier, however the two known parts are put together.
+      [`${grant.secret}.${challenge}`, undefined],
+      [`${grant.secret}${challenge}`, undefined],
+      [challenge, undefined],
+    ];
+    for (const [secret, presented] of attempts) {
+      expect(
+        (await poll(grant.id, secret, presented)).status,
+        `${secret} with ${presented}`,
+      ).toBe(404);
+    }
+    expect(
+      (await json(await poll(grant.id, grant.secret, verifier))).status,
+    ).toBe("approved");
+  });
+
+  it("does not redeem a grant that has expired", async () => {
+    const cookie = await t.login();
+    const { verifier, challenge } = pkce();
+    const before = Date.now();
+    const grant = await json(
+      await createGrant({ target: { kind: "me" }, challenge }, { cookie }),
+    );
+    const [row] = await t.ctx.router
+      .system()
+      .select()
+      .from(cliAuthRequests)
+      .where(eq(cliAuthRequests.id, grant.id));
+    const lifetime = (row?.expiresAt.getTime() ?? 0) - before;
+    expect(lifetime).toBeGreaterThanOrEqual(120_000);
+    expect(lifetime).toBeLessThan(150_000);
+
+    await expire(grant.id);
+    expect((await poll(grant.id, grant.secret, verifier)).status).toBe(404);
+  });
+
+  it("creates one only for a person who may issue credentials", async () => {
+    const { challenge } = pkce();
+    const body = { target: { kind: "me" }, challenge } as const;
+    const anonymous = await createGrant(body);
+    expect(anonymous.status).toBe(401);
+
+    const plain = await addUserWithToken(t.ctx, "grant-plain");
+    const unscoped = await createGrant(body, plain.headers);
+    expect(unscoped.status).toBe(403);
+    expect((await json(unscoped)).error.code).toBe("scope_required");
+
+    const owner = await addUserWithToken(t.ctx, "grant-owner", {
+      scopes: ["auth"],
+    });
+    expect((await createGrant(body, owner.headers)).status).toBe(201);
+
+    const bot = await addUserWithToken(t.ctx, "grant-bot", {
+      kind: "machine",
+      ownerId: owner.user.id,
+    });
+    expect((await createGrant(body, bot.headers)).status).toBe(403);
+  });
+
+  it("is for the account picked: an agent of one's own, a new one, nobody else's", async () => {
+    const cookie = await t.login();
+    const agent = await createAgent(cookie, "granted-bot");
+    const targets: [CliAuthTarget, string][] = [
+      [{ kind: "agent", id: agent.id }, "granted-bot"],
+      [{ kind: "new", login: "granted-newcomer" }, "granted-newcomer"],
+    ];
+    for (const [target, login] of targets) {
+      const { verifier, challenge } = pkce();
+      const grant = await json(
+        await createGrant({ target, challenge }, { cookie }),
+      );
+      const redeemed = await json(await poll(grant.id, grant.secret, verifier));
+      const holder = await whoami(redeemed.token);
+      expect(holder.login).toBe(login);
+      expect(grant.agent_id).toBe(holder.id);
+    }
+
+    // Refused just as approving a request by its code would be.
+    const stranger = await addUserWithToken(t.ctx, "grant-stranger", {
+      scopes: ["auth"],
+    });
+    const request = await createRequest();
+    const asked = { target: { kind: "agent", id: agent.id } } as const;
+    const byCodeStatus = (
+      await t.app.request(
+        `/api/auth/cli/requests/by-code/${request.code}/approve`,
+        {
+          method: "POST",
+          headers: { ...jsonHeaders, ...stranger.headers },
+          body: JSON.stringify(asked),
+        },
+      )
+    ).status;
+    const refused = await createGrant(
+      { ...asked, challenge: pkce().challenge },
+      stranger.headers,
+    );
+    expect(refused.status).toBe(byCodeStatus);
+    expect(refused.status).toBeGreaterThanOrEqual(400);
+  });
+
+  it("refuses a challenge that is no SHA-256", async () => {
+    const cookie = await t.login();
+    const { challenge } = pkce();
+    for (const bad of ["", "x", `${challenge}A`, `${challenge.slice(1)}=`]) {
+      const res = await createGrant(
+        { target: { kind: "me" }, challenge: bad },
+        { cookie },
+      );
+      expect(res.status, bad).toBe(422);
+    }
+  });
+
+  it("is not to be found, approved or denied by its code", async () => {
+    const cookie = await t.login();
+    const { verifier, challenge } = pkce();
+    const grant = await json(
+      await createGrant({ target: { kind: "me" }, challenge }, { cookie }),
+    );
+    const [row] = await t.ctx.router
+      .system()
+      .select()
+      .from(cliAuthRequests)
+      .where(eq(cliAuthRequests.id, grant.id));
+    const code = row?.code ?? "";
+    expect((await byCode(code, cookie)).status).toBe(404);
+    expect((await approve(code, { kind: "me" }, cookie)).status).toBe(409);
+    expect((await deny(code, cookie)).status).toBe(409);
+    expect(
+      (await json(await poll(grant.id, grant.secret, verifier))).status,
+    ).toBe("approved");
+  });
+
+  it("gives no working token once the approver is disabled", async () => {
+    const approver = await addUserWithToken(t.ctx, "grant-leaver", {
+      scopes: ["auth"],
+    });
+    const { verifier, challenge } = pkce();
+    const grant = await json(
+      await createGrant(
+        { target: { kind: "me" }, challenge },
+        approver.headers,
+      ),
+    );
+    await t.ctx.router
+      .system()
+      .update(users)
+      .set({ disabledAt: new Date() })
+      .where(eq(users.id, approver.user.id));
+
+    expect(await json(await poll(grant.id, grant.secret, verifier))).toEqual({
+      status: "denied",
+    });
+    const issued = await t.ctx.router
+      .system()
+      .select()
+      .from(tokens)
+      .where(
+        and(
+          eq(tokens.userId, approver.user.id),
+          eq(tokens.name, "cli @ bot-one"),
+          isNull(tokens.revokedAt),
+        ),
+      );
+    expect(issued).toEqual([]);
   });
 });

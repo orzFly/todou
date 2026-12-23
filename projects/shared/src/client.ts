@@ -34,6 +34,8 @@ import type {
   BurnResponse,
   CliAuthApproveInput,
   CliAuthApproveResult,
+  CliAuthGrantCreated,
+  CliAuthGrantCreateInput,
   CliAuthPollInput,
   CliAuthPollResult,
   CliAuthRequestCreated,
@@ -763,6 +765,10 @@ export class TodouClient {
       "POST",
       apiPath`/auth/cli/requests/by-code/${code}/deny`,
     );
+  createCliAuthGrant = (input: CliAuthGrantCreateInput) =>
+    this.request<CliAuthGrantCreated>("POST", "/auth/cli/grants", {
+      json: input,
+    });
   listMyTokens = (holder?: TokenListQuery["holder"]) =>
     this.request<TokenListItem[]>("GET", "/me/tokens", {
       query: holder ? { holder } : undefined,

@@ -15,16 +15,38 @@ import { windowsSystemProgram } from "./programs.ts";
 import { redirectPage } from "./redirect-page.ts";
 
 /**
- * Tells the web page this listener takes the token as a form POST. A page
- * that predates the flag ignores it and keeps navigating with the token in
- * the query, which is still accepted (T-634).
+ * Asks a page older than grants to deliver its token as a form POST rather
+ * than in the query (T-634). A page that hands out grants does not read it.
  */
 export const POST_DELIVERY_PARAM = ["delivery", "post"] as const;
 
-const LOGGED_IN_PAGE =
-  '<!doctype html><meta charset="utf-8"><title>todou</title>' +
-  '<body style="font-family: system-ui; text-align: center; padding-top: 4rem">' +
-  "<h1>🥔 Logged in</h1><p>You can close this page and return to the terminal.</p>";
+function resultPage(title: string, html: string): string {
+  return (
+    '<!doctype html><meta charset="utf-8"><title>todou</title>' +
+    '<body style="font-family: system-ui; text-align: center; padding-top: 4rem">' +
+    `<h1>🥔 ${title}</h1><p>${html}</p>`
+  );
+}
+
+const LOGGED_IN_PAGE = resultPage(
+  "Logged in",
+  "You can close this page and return to the terminal.",
+);
+
+/**
+ * What `accept` throws to end the login with a page that says so: `html` is
+ * for the browser, `reason` is the error the command reports.
+ */
+export class NotLoggedIn extends Error {
+  readonly reason: unknown;
+  readonly html: string;
+
+  constructor(reason: unknown, html: string) {
+    super("not logged in");
+    this.reason = reason;
+    this.html = html;
+  }
+}
 
 /** Far above any token and state; a local client must not make us buffer without end. */
 const MAX_FORM_BYTES = 8 * 1024;
@@ -57,8 +79,8 @@ function readForm(req: IncomingMessage): Promise<URLSearchParams | null> {
  * the wait goes on; only a failure that `accept` throws ends it.
  *
  * A delivery is answered with a redirect to `/done`, so the address the
- * browser settles on — and keeps in its history — carries no token (T-634).
- * The login completes once `/done` is served, or after `doneGraceMs` for a
+ * browser settles on — and keeps in its history — carries no secret (T-634).
+ * The login is over once `/done` is served, or after `doneGraceMs` for a
  * browser that never follows: closing the listener before then would leave
  * the browser on a connection error instead of the confirmation.
  */
@@ -67,11 +89,18 @@ export function waitForCallback<T>(options: {
   timeoutMs: number;
   doneGraceMs?: number;
   onListening: (port: number) => void;
-  /** What the login makes of a delivery's fields; undefined turns it down. */
-  accept: (fields: URLSearchParams) => Promise<T | undefined>;
+  /**
+   * What the login makes of a delivery: its fields, and the `Origin` header
+   * it came with. Undefined turns it down.
+   */
+  accept: (
+    fields: URLSearchParams,
+    origin: string | undefined,
+  ) => Promise<T | undefined>;
 }): Promise<T> {
   return new Promise((resolve, reject) => {
-    let accepted: { value: T } | undefined;
+    /** How the login ends, once a delivery has decided it. */
+    let outcome: { page: string; settle: () => void } | undefined;
     let judging = 0;
     let expired = false;
     let settled = false;
@@ -107,41 +136,56 @@ export function waitForCallback<T>(options: {
           ),
         ),
       );
+    const conclude = (
+      res: ServerResponse,
+      status: 302 | 303,
+      page: string,
+      settle: () => void,
+    ) => {
+      outcome = { page, settle };
+      clearTimeout(timer);
+      grace = setTimeout(() => finish(settle), options.doneGraceMs ?? 5_000);
+      res.writeHead(status, { location: "/done" });
+      res.end();
+    };
     const deliver = async (
+      req: IncomingMessage,
       res: ServerResponse,
       status: 302 | 303,
       fields: URLSearchParams,
     ) => {
-      if (accepted !== undefined || fields.get("state") !== options.state) {
+      if (outcome !== undefined || fields.get("state") !== options.state) {
         refuse(res);
         return;
       }
       let value: T | undefined;
+      let failure: { error: unknown } | undefined;
       judging += 1;
       try {
-        value = await options.accept(fields);
+        value = await options.accept(fields, req.headers.origin);
       } catch (error) {
+        failure = { error };
+      }
+      judging -= 1;
+      if (outcome !== undefined) {
+        refuse(res);
+      } else if (failure?.error instanceof NotLoggedIn) {
+        const { html, reason } = failure.error;
+        conclude(res, status, resultPage("Not logged in", html), () =>
+          reject(reason),
+        );
+      } else if (failure !== undefined) {
+        const { error } = failure;
         clearTimeout(timer);
         res.writeHead(500, { "content-type": "text/plain; charset=utf-8" });
         finishAfter(res, "login failed\n", () => reject(error));
-        return;
-      } finally {
-        judging -= 1;
-      }
-      if (value === undefined || accepted !== undefined) {
+      } else if (value === undefined) {
         refuse(res);
         if (expired && judging === 0) giveUp();
-        return;
+      } else {
+        const accepted = value;
+        conclude(res, status, LOGGED_IN_PAGE, () => resolve(accepted));
       }
-      const result = { value };
-      accepted = result;
-      clearTimeout(timer);
-      grace = setTimeout(
-        () => finish(() => resolve(result.value)),
-        options.doneGraceMs ?? 5_000,
-      );
-      res.writeHead(status, { location: "/done" });
-      res.end();
     };
     const server = createServer((req, res) => {
       // Split by hand: `new URL` throws on some targets, and the wait has to
@@ -151,23 +195,22 @@ export function waitForCallback<T>(options: {
       const path = mark === -1 ? target : target.slice(0, mark);
       if (path === "/callback" && req.method === "GET") {
         const query = mark === -1 ? "" : target.slice(mark + 1);
-        void deliver(res, 302, new URLSearchParams(query));
+        void deliver(req, res, 302, new URLSearchParams(query));
       } else if (path === "/callback" && req.method === "POST") {
         // 303, not 302: the follow-up must be a GET that cannot re-submit.
         void readForm(req).then((form) =>
-          form ? deliver(res, 303, form) : refuse(res),
+          form ? deliver(req, res, 303, form) : refuse(res),
         );
       } else if (
         path === "/done" &&
         req.method === "GET" &&
-        accepted !== undefined
+        outcome !== undefined
       ) {
-        const { value } = accepted;
         res.writeHead(200, {
           "content-type": "text/html; charset=utf-8",
           connection: "close",
         });
-        finishAfter(res, LOGGED_IN_PAGE, () => resolve(value));
+        finishAfter(res, outcome.page, outcome.settle);
       } else {
         refuse(res);
       }

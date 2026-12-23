@@ -1,6 +1,17 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, waitFor } from "@testing-library/react";
-import type { Agent, CliAuthRequestInfo, Me } from "@todou/shared";
+import {
+  act,
+  fireEvent,
+  type RenderResult,
+  render,
+  waitFor,
+} from "@testing-library/react";
+import type {
+  Agent,
+  CliAuthGrantCreated,
+  CliAuthRequestInfo,
+  Me,
+} from "@todou/shared";
 import type { ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -78,91 +89,89 @@ function agent(id: number, login: string, disabled = false): Agent {
   };
 }
 
+/** What a CLI puts in the address: 43 characters of base64url. */
+const CHALLENGE = "Xo6b_FHNZ8wq2sTC-mXqJm0XWcQ0N1n7tAk4y5fV3gE";
+
+function granted(agentId: number | null = null): CliAuthGrantCreated {
+  return { id: 42, secret: "grant-s3cret", expires_in: 120, agent_id: agentId };
+}
+
 describe("parseCliAuthSearch", () => {
+  const valid = { port: 4321, state: "abc", grant: 1, challenge: CHALLENGE };
+
   it("accepts a valid request and defaults the name", () => {
-    expect(parseCliAuthSearch({ port: 4321, state: "abc" })).toEqual({
+    expect(parseCliAuthSearch(valid)).toEqual({
       kind: "loopback",
       port: 4321,
       state: "abc",
       name: "todou CLI",
-      post: false,
+      challenge: CHALLENGE,
     });
     expect(
-      parseCliAuthSearch({ port: "4321", state: "abc", name: "cli @ bot-one" }),
+      parseCliAuthSearch({ ...valid, port: "4321", name: "cli @ bot-one" }),
     ).toEqual({
       kind: "loopback",
       port: 4321,
       state: "abc",
       name: "cli @ bot-one",
-      post: false,
+      challenge: CHALLENGE,
     });
   });
 
-  it("reads the POST flag only when the CLI announced it", () => {
-    expect(
-      parseCliAuthSearch({ port: 4321, state: "abc", delivery: "post" }),
-    ).toMatchObject({ kind: "loopback", post: true });
-    expect(
-      parseCliAuthSearch({ port: 4321, state: "abc", delivery: "get" }),
-    ).toMatchObject({ kind: "loopback", post: false });
+  // The router hands over the `1` of a real address as a number.
+  it("tells a CLI that takes a grant from one that does not", () => {
+    for (const grant of [1, "1"]) {
+      expect(parseCliAuthSearch({ ...valid, grant })?.kind).toBe("loopback");
+    }
+    for (const grant of [undefined, 0, 2, true, "", "yes", "01"]) {
+      expect(
+        parseCliAuthSearch({ ...valid, grant, delivery: "post" }),
+        String(grant),
+      ).toEqual({ kind: "outdated" });
+    }
+  });
+
+  it("rejects a challenge that is missing or of another shape", () => {
+    for (const challenge of [
+      undefined,
+      "",
+      1,
+      CHALLENGE.slice(1),
+      `${CHALLENGE}A`,
+      `${CHALLENGE.slice(1)}=`,
+    ]) {
+      expect(
+        parseCliAuthSearch({ ...valid, challenge }),
+        String(challenge),
+      ).toBeNull();
+    }
   });
 
   it("rejects bad ports and missing state", () => {
-    expect(parseCliAuthSearch({ port: 0, state: "abc" })).toBeNull();
-    expect(parseCliAuthSearch({ port: 70000, state: "abc" })).toBeNull();
-    expect(parseCliAuthSearch({ port: "x", state: "abc" })).toBeNull();
+    expect(parseCliAuthSearch({ ...valid, port: 0 })).toBeNull();
+    expect(parseCliAuthSearch({ ...valid, port: 70000 })).toBeNull();
+    expect(parseCliAuthSearch({ ...valid, port: "x" })).toBeNull();
+    expect(parseCliAuthSearch({ ...valid, port: undefined })).toBeNull();
+    expect(parseCliAuthSearch({ ...valid, state: undefined })).toBeNull();
     expect(parseCliAuthSearch({ port: 4321 })).toBeNull();
   });
 
-  it("takes a one-time code however the user typed it", () => {
-    expect(parseCliAuthSearch({ code: "AB3D-EFGH" })).toEqual({
-      kind: "code",
-      code: "AB3DEFGH",
-    });
-    expect(parseCliAuthSearch({ code: "ab3defgh" })).toEqual({
-      kind: "code",
-      code: "AB3DEFGH",
-    });
+  it("asks for a one-time code, whatever the address holds of one", () => {
+    expect(parseCliAuthSearch({})).toEqual({ kind: "code" });
+    for (const code of ["AB3D-EFGH", "ab3defgh", "AB3D", 12345678, ""]) {
+      expect(parseCliAuthSearch({ code })).toEqual({ kind: "code" });
+    }
   });
 
-  it("rejects codes of the wrong shape and mixed-up links", () => {
-    expect(parseCliAuthSearch({ code: "AB3D" })).toBeNull();
-    // I/L/O/U are not in the alphabet, so they cannot be a valid code.
-    expect(parseCliAuthSearch({ code: "ILOUABCD" })).toBeNull();
+  it("rejects a link that is both", () => {
     expect(parseCliAuthSearch({ code: "AB3DEFGH", port: 4321 })).toBeNull();
     expect(parseCliAuthSearch({ code: "AB3DEFGH", state: "abc" })).toBeNull();
-  });
-});
-
-describe("callbackDelivery", () => {
-  // An older CLI announces nothing and only reads the query.
-  it("puts the token in the query for a CLI without the flag", () => {
-    expect(
-      callbackDelivery(
-        { port: 4321, state: "a b", name: "n" },
-        "todou_pat_x/y",
-      ),
-    ).toEqual({
-      method: "GET",
-      url: "http://127.0.0.1:4321/callback?token=todou_pat_x%2Fy&state=a+b",
-    });
-  });
-
-  it("keeps the token out of the address for a CLI that takes a POST", () => {
-    const delivery = callbackDelivery(
-      { port: 4321, state: "a b", name: "n", post: true },
-      "todou_pat_x/y",
-    );
-    expect(delivery).toEqual({
-      method: "POST",
-      url: "http://127.0.0.1:4321/callback",
-      fields: { token: "todou_pat_x/y", state: "a b" },
-    });
+    expect(parseCliAuthSearch({ ...valid, code: "AB3DEFGH" })).toBeNull();
   });
 });
 
 describe("deliverToLoopback", () => {
-  it("submits a POST delivery as a form carrying token and state", () => {
+  it("submits the grant, the state and this site's address as a form", () => {
     const submitted: HTMLFormElement[] = [];
     const submit = vi
       .spyOn(HTMLFormElement.prototype, "submit")
@@ -170,11 +179,12 @@ describe("deliverToLoopback", () => {
         submitted.push(this);
       });
     try {
-      deliverToLoopback({
-        method: "POST",
-        url: "http://127.0.0.1:4321/callback",
-        fields: { token: "todou_pat_x", state: "s3cret" },
-      });
+      deliverToLoopback(
+        callbackDelivery(
+          { port: 4321, state: "a b", name: "n", challenge: CHALLENGE },
+          granted(),
+        ),
+      );
     } finally {
       submit.mockRestore();
     }
@@ -183,8 +193,10 @@ describe("deliverToLoopback", () => {
     expect(form.method.toUpperCase()).toBe("POST");
     expect(form.action).toBe("http://127.0.0.1:4321/callback");
     expect(Object.fromEntries(new FormData(form))).toEqual({
-      token: "todou_pat_x",
-      state: "s3cret",
+      state: "a b",
+      issuer: window.location.origin,
+      grant_id: "42",
+      grant_secret: "grant-s3cret",
     });
     form.remove();
   });
@@ -212,14 +224,19 @@ describe("defaultSelection", () => {
 });
 
 describe("CliAuthCard", () => {
-  const request = { port: 4321, state: "s3cret", name: "cli @ test" };
+  const request = {
+    port: 4321,
+    state: "s3cret",
+    name: "cli @ test",
+    challenge: CHALLENGE,
+  };
 
   beforeEach(() => {
     window.localStorage.clear();
   });
 
-  it("preselects the only agent, mints for it, and remembers it", async () => {
-    const mint = vi.fn().mockResolvedValue({ token: "todou_pat_minted" });
+  it("preselects the only agent, asks for a grant for it, and remembers it", async () => {
+    const grant = vi.fn().mockResolvedValue(granted(7));
     const deliver = vi.fn();
     const { getByRole } = renderWithQuery(
       <CliAuthCard
@@ -227,45 +244,32 @@ describe("CliAuthCard", () => {
         me={me}
         agents={[agent(7, "bot-one")]}
         onCancel={() => {}}
-        mint={mint}
+        grant={grant}
         deliver={deliver}
       />,
     );
     expect(isChecked(getByRole("radio", { name: "Agent 7 @bot-one" }))).toBe(
       true,
     );
-    expect(mint).not.toHaveBeenCalled();
+    expect(grant).not.toHaveBeenCalled();
 
     fireEvent.click(getByRole("button", { name: "Authorize" }));
     await waitFor(() => expect(deliver).toHaveBeenCalledTimes(1));
-    expect(mint).toHaveBeenCalledWith({ kind: "agent", id: 7 }, "cli @ test");
+    expect(grant).toHaveBeenCalledWith({
+      name: "cli @ test",
+      target: { kind: "agent", id: 7 },
+      challenge: CHALLENGE,
+    });
     expect(deliver).toHaveBeenCalledWith({
-      method: "GET",
-      url: "http://127.0.0.1:4321/callback?token=todou_pat_minted&state=s3cret",
+      url: "http://127.0.0.1:4321/callback",
+      fields: {
+        state: "s3cret",
+        issuer: window.location.origin,
+        grant_id: "42",
+        grant_secret: "grant-s3cret",
+      },
     });
     expect(readLastAgentId()).toBe(7);
-  });
-
-  it("posts the token to a CLI that announced it takes a POST", async () => {
-    const mint = vi.fn().mockResolvedValue({ token: "todou_pat_minted" });
-    const deliver = vi.fn();
-    const { getByRole } = renderWithQuery(
-      <CliAuthCard
-        request={{ ...request, post: true }}
-        me={me}
-        agents={[agent(7, "bot-one")]}
-        onCancel={() => {}}
-        mint={mint}
-        deliver={deliver}
-      />,
-    );
-    fireEvent.click(getByRole("button", { name: "Authorize" }));
-    await waitFor(() => expect(deliver).toHaveBeenCalledTimes(1));
-    expect(deliver).toHaveBeenCalledWith({
-      method: "POST",
-      url: "http://127.0.0.1:4321/callback",
-      fields: { token: "todou_pat_minted", state: "s3cret" },
-    });
   });
 
   it("preselects the remembered agent and hides disabled ones", () => {
@@ -280,7 +284,7 @@ describe("CliAuthCard", () => {
         ]}
         lastAgentId={8}
         onCancel={() => {}}
-        mint={vi.fn()}
+        grant={vi.fn()}
         deliver={() => {}}
       />,
     );
@@ -301,7 +305,7 @@ describe("CliAuthCard", () => {
         me={me}
         agents={[agent(7, "bot-one")]}
         onCancel={() => {}}
-        mint={vi.fn()}
+        grant={vi.fn()}
         deliver={() => {}}
       />,
     );
@@ -326,7 +330,7 @@ describe("CliAuthCard", () => {
         me={me}
         agents={[agent(7, "bot-one"), agent(8, "bot-two")]}
         onCancel={() => {}}
-        mint={vi.fn()}
+        grant={vi.fn()}
         deliver={() => {}}
       />,
     );
@@ -337,9 +341,7 @@ describe("CliAuthCard", () => {
   });
 
   it("creates a new agent inline when none exist", async () => {
-    const mint = vi
-      .fn()
-      .mockResolvedValue({ token: "todou_pat_new", agentId: 42 });
+    const grant = vi.fn().mockResolvedValue(granted(42));
     const deliver = vi.fn();
     const { getByRole } = renderWithQuery(
       <CliAuthCard
@@ -347,7 +349,7 @@ describe("CliAuthCard", () => {
         me={me}
         agents={[]}
         onCancel={() => {}}
-        mint={mint}
+        grant={grant}
         deliver={deliver}
       />,
     );
@@ -365,10 +367,11 @@ describe("CliAuthCard", () => {
 
     fireEvent.click(button);
     await waitFor(() => expect(deliver).toHaveBeenCalledTimes(1));
-    expect(mint).toHaveBeenCalledWith(
-      { kind: "new", login: "review-bot" },
-      "cli @ test",
-    );
+    expect(grant).toHaveBeenCalledWith({
+      name: "cli @ test",
+      target: { kind: "new", login: "review-bot" },
+      challenge: CHALLENGE,
+    });
     expect(readLastAgentId()).toBe(42);
   });
 
@@ -379,7 +382,7 @@ describe("CliAuthCard", () => {
         me={me}
         agents={[agent(7, "bot-one")]}
         onCancel={() => {}}
-        mint={vi.fn()}
+        grant={vi.fn()}
         deliver={() => {}}
       />,
     );
@@ -400,7 +403,7 @@ describe("CliAuthCard", () => {
   });
 
   it("still allows authorizing yourself", async () => {
-    const mint = vi.fn().mockResolvedValue({ token: "todou_pat_self" });
+    const grant = vi.fn().mockResolvedValue(granted());
     const deliver = vi.fn();
     const { getByRole } = renderWithQuery(
       <CliAuthCard
@@ -408,19 +411,24 @@ describe("CliAuthCard", () => {
         me={me}
         agents={[agent(7, "bot-one")]}
         onCancel={() => {}}
-        mint={mint}
+        grant={grant}
         deliver={deliver}
       />,
     );
     fireEvent.click(getByRole("radio", { name: "Orz (yourself)" }));
     fireEvent.click(getByRole("button", { name: "Authorize" }));
     await waitFor(() => expect(deliver).toHaveBeenCalledTimes(1));
-    expect(mint).toHaveBeenCalledWith({ kind: "me" }, "cli @ test");
+    expect(grant).toHaveBeenCalledWith({
+      name: "cli @ test",
+      target: { kind: "me" },
+      challenge: CHALLENGE,
+    });
     expect(readLastAgentId()).toBeNull();
   });
 
-  it("shows mint failures and cancels via the callback", async () => {
-    const mint = vi.fn().mockRejectedValue(new Error("nope"));
+  it("delivers nothing when there is no grant, and cancels via the callback", async () => {
+    const deliver = vi.fn();
+    const grant = vi.fn().mockRejectedValue(new Error("nope"));
     const onCancel = vi.fn();
     const { getByRole, getByText } = renderWithQuery(
       <CliAuthCard
@@ -428,14 +436,15 @@ describe("CliAuthCard", () => {
         me={me}
         agents={[agent(7, "bot-one")]}
         onCancel={onCancel}
-        mint={mint}
-        deliver={() => {}}
+        grant={grant}
+        deliver={deliver}
       />,
     );
     fireEvent.click(getByRole("button", { name: "Authorize" }));
     await waitFor(() =>
       expect(getByText("Couldn't issue the token.")).toBeTruthy(),
     );
+    expect(deliver).not.toHaveBeenCalled();
     fireEvent.click(getByRole("button", { name: "Cancel" }));
     expect(onCancel).toHaveBeenCalled();
   });
@@ -489,7 +498,9 @@ describe("CliAuthCodeCard", () => {
     expect(
       getByText("203.0.113.7 · curl/8.9.1 · started 7 minutes ago"),
     ).toBeTruthy();
-    expect(getByText(/If someone sent you this link, deny it/)).toBeTruthy();
+    expect(getByText(/^Approve only/).textContent).toBe(
+      `Approve only a login you started yourself, in a terminal showing this same code and a link to ${window.location.host}. If someone sent you this link, deny it — approving gives them a token that acts as the identity below until it is revoked.`,
+    );
   });
 
   it("leaves out what the server could not tell", () => {
@@ -612,6 +623,15 @@ const pageRequest: CliAuthRequestInfo = {
 };
 const requestKey = cliAuthRequestQuery(pageRequest.code).queryKey;
 
+const LOOPBACK_LINK = `/?port=4321&state=s3cret&name=cli%20%40%20test&delivery=post&grant=1&challenge=${CHALLENGE}`;
+
+/** Types a code and presses Continue, as somebody at their terminal would. */
+async function enterCode(view: RenderResult, code: string) {
+  const field = await view.findByRole("textbox", { name: "One-time code" });
+  fireEvent.change(field, { target: { value: code } });
+  fireEvent.click(view.getByRole("button", { name: "Continue" }));
+}
+
 function cliPage(entry: "loopback" | "code") {
   const client = testQueryClient();
   const meRead = vi.spyOn(api, "me").mockResolvedValue(me);
@@ -626,13 +646,13 @@ function cliPage(entry: "loopback" | "code") {
     meRead,
     agentsRead,
     requestRead,
-    render: () =>
-      renderWithProviders(<CliAuthPage />, client, {
-        initialEntry:
-          entry === "code"
-            ? "/?code=AB3DEFGH"
-            : "/?port=4321&state=s3cret&name=cli%20%40%20test",
-      }),
+    render: async () => {
+      const view = renderWithProviders(<CliAuthPage />, client, {
+        initialEntry: entry === "code" ? "/" : LOOPBACK_LINK,
+      });
+      if (entry === "code") await enterCode(view, "ab3d-efgh");
+      return view;
+    },
   };
 }
 
@@ -654,7 +674,7 @@ describe("CliAuthPage while its reads are on the way (T-762)", () => {
     async (entry, code) => {
       const page = cliPage(entry);
       page.agentsRead.mockReturnValue(new Promise(() => {}));
-      const view = page.render();
+      const view = await page.render();
       const skeleton = await view.findByTestId("page-skeleton");
       expect(skeleton.getAttribute("data-kind")).toBe("cli-auth");
       expect(view.queryAllByTestId("cli-auth-skeleton-code")).toHaveLength(
@@ -679,7 +699,7 @@ describe("CliAuthPage read failures", () => {
       page.client.setQueryData(meQuery.queryKey, me);
       page.client.setQueryData(agentsQuery.queryKey, [agent(7, "bot-one")]);
       if (entry === "code") page.client.setQueryData(requestKey, pageRequest);
-      const view = page.render();
+      const view = await page.render();
       await view.findByText(content);
       expect(
         view.getByRole("radio", { name: "Agent 7 @bot-one" }),
@@ -726,7 +746,7 @@ describe("CliAuthPage read failures", () => {
       page.client.setQueryData(meQuery.queryKey, me);
       if (entry === "code") page.client.setQueryData(requestKey, pageRequest);
       page.agentsRead.mockRejectedValue(httpError("agents unavailable", 500));
-      const view = page.render();
+      const view = await page.render();
       expect(await view.findByText("Couldn't load your agents")).toBeTruthy();
       // What failed is the title; the server's own words sit under it.
       expect(view.getByText("agents unavailable")).toBeTruthy();
@@ -762,7 +782,7 @@ describe("CliAuthPage read failures", () => {
       page.client.setQueryData(meQuery.queryKey, me);
       page.client.setQueryData(agentsQuery.queryKey, [agent(7, "bot-one")]);
       if (entry === "code") page.client.setQueryData(requestKey, pageRequest);
-      const view = page.render();
+      const view = await page.render();
       await view.findByText(content);
       page.meRead.mockRejectedValue(httpError("session lost", 401));
       await act(async () => {
@@ -788,7 +808,7 @@ describe("CliAuthPage read failures", () => {
     page.client.setQueryData(meQuery.queryKey, me);
     page.client.setQueryData(agentsQuery.queryKey, [agent(7, "bot-one")]);
     page.client.setQueryData(requestKey, pageRequest);
-    const view = page.render();
+    const view = await page.render();
     await view.findByText("AB3D-EFGH");
     await waitFor(() =>
       expect(page.client.getQueryState(requestKey)?.fetchStatus).toBe("idle"),
@@ -829,7 +849,7 @@ describe("CliAuthPage read failures", () => {
     page.client.setQueryData(meQuery.queryKey, me);
     page.client.setQueryData(agentsQuery.queryKey, [agent(7, "bot-one")]);
     page.requestRead.mockRejectedValue(httpError("request unavailable", 500));
-    const view = page.render();
+    const view = await page.render();
     expect(await view.findByText("Couldn't load this request")).toBeTruthy();
     expect(view.getByText("request unavailable")).toBeTruthy();
     expect(
@@ -867,7 +887,7 @@ describe("CliAuthPage read failures", () => {
       page.client.setQueryData(agentsQuery.queryKey, [agent(7, "bot-one")]);
       if (state === "cached") page.client.setQueryData(requestKey, pageRequest);
       else page.requestRead.mockRejectedValue(httpError("gone", 404));
-      const view = page.render();
+      const view = await page.render();
       if (state === "cached") {
         await view.findByText("AB3D-EFGH");
         await waitFor(() =>
@@ -888,6 +908,156 @@ describe("CliAuthPage read failures", () => {
       expect(view.queryByText(/Couldn't refresh|Couldn't load/)).toBeNull();
     },
   );
+});
+
+describe("CliAuthPage and what the address holds (T-1041)", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  const NOTE =
+    "Enter the code from the terminal where you ran todou login --no-browser. A code that reached you any other way belongs to someone else's login.";
+  const UNKNOWN =
+    "This authorization request is unknown or has expired. Re-run todou login --no-browser in your terminal for a fresh code.";
+
+  function open(initialEntry: string) {
+    const page = cliPage("loopback");
+    const grant = vi.spyOn(api, "createCliAuthGrant");
+    const mints = [
+      vi.spyOn(api, "createMyToken"),
+      vi.spyOn(api, "issueAgentToken"),
+    ];
+    const view = renderWithProviders(<CliAuthPage />, page.client, {
+      initialEntry,
+    });
+    return { ...page, view, grant, mints };
+  }
+  const field = async (view: RenderResult) =>
+    (await view.findByRole("textbox", {
+      name: "One-time code",
+    })) as HTMLInputElement;
+
+  it("tells a CLI that takes no grant to upgrade, and issues nothing", async () => {
+    const { view, grant, mints } = open(
+      "/?port=4321&state=s3cret&name=cli&delivery=post",
+    );
+    const said = await view.findByText(/too old to log in here/);
+    expect(said.textContent).toBe(
+      "This todou CLI is too old to log in here. Run todou upgrade, then todou login again.",
+    );
+    expect(view.queryByRole("button")).toBeNull();
+    for (const call of [grant, ...mints]) expect(call).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["without a challenge", "/?port=4321&state=s3cret&grant=1"],
+    ["with half a one", "/?port=4321&state=s3cret&grant=1&challenge=abc"],
+    ["with a code as well", `${LOOPBACK_LINK}&code=AB3D-EFGH`],
+  ])("calls a link %s invalid", async (_name, link) => {
+    const { view, grant } = open(link);
+    expect(
+      await view.findByText(/^Invalid CLI authorization request/),
+    ).toBeTruthy();
+    expect(view.queryByRole("button")).toBeNull();
+    expect(grant).not.toHaveBeenCalled();
+  });
+
+  it("reads grant=1 off a real address, and sends its challenge along", async () => {
+    const submitted: HTMLFormElement[] = [];
+    vi.spyOn(HTMLFormElement.prototype, "submit").mockImplementation(function (
+      this: HTMLFormElement,
+    ) {
+      submitted.push(this);
+    });
+    const { view, grant, mints } = open(LOOPBACK_LINK);
+    grant.mockResolvedValue(granted(7));
+    fireEvent.click(await view.findByRole("button", { name: "Authorize" }));
+    await waitFor(() => expect(submitted).toHaveLength(1));
+    expect(grant).toHaveBeenCalledWith({
+      name: "cli @ test",
+      target: { kind: "agent", id: 7 },
+      challenge: CHALLENGE,
+    });
+    const form = submitted[0] as HTMLFormElement;
+    expect([...new FormData(form).keys()].sort()).toEqual([
+      "grant_id",
+      "grant_secret",
+      "issuer",
+      "state",
+    ]);
+    for (const call of mints) expect(call).not.toHaveBeenCalled();
+    form.remove();
+  });
+
+  it.each(["/", "/?code=AB3D-EFGH", "/?code=AB3DEFGH"])(
+    "%s asks for the code, with none filled in or looked up",
+    async (entry) => {
+      const { view, requestRead } = open(entry);
+      const input = await field(view);
+      expect(input.value).toBe("");
+      expect(input.placeholder).toBe("XXXX-XXXX");
+      expect(view.container.textContent).toContain(NOTE);
+      expect(view.queryByText("AB3D-EFGH")).toBeNull();
+      expect(view.queryByRole("button", { name: "Authorize" })).toBeNull();
+      expect(requestRead).not.toHaveBeenCalled();
+    },
+  );
+
+  it("marks a code of the wrong shape and asks the server nothing", async () => {
+    const { view, requestRead } = open("/");
+    const input = await field(view);
+    expect(input.getAttribute("aria-invalid")).toBeNull();
+    // I, L, O and U are in no code.
+    for (const code of ["", "AB3D", "AB3D-EFGO", "AB3D-EFGH9"]) {
+      await enterCode(view, code);
+      expect(input.getAttribute("aria-invalid"), code).toBe("true");
+      expect(document.activeElement).toBe(input);
+    }
+    expect(requestRead).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: "ab3d efgh" } });
+    expect(input.getAttribute("aria-invalid")).toBeNull();
+  });
+
+  it("shows the card for the code that was typed, and keeps it out of the address", async () => {
+    const { view, requestRead } = open("/");
+    const before = window.location.href;
+    await enterCode(view, "ab3d-efgh");
+    expect(await view.findByText("AB3D-EFGH")).toBeTruthy();
+    expect(requestRead).toHaveBeenCalledWith("AB3DEFGH");
+    expect(view.getByRole("button", { name: "Authorize" })).toBeTruthy();
+    expect(view.queryByRole("textbox", { name: "One-time code" })).toBeNull();
+    expect(window.location.href).toBe(before);
+    expect(view.router.state.location.href).toBe("/");
+  });
+
+  it("says a code is unknown where it was typed, and takes the corrected one", async () => {
+    const { view, requestRead } = open("/");
+    requestRead.mockRejectedValue(httpError("gone", 404));
+    await enterCode(view, "AB3D-EFGJ");
+    await view.findByText(/unknown or has expired/);
+    expect(view.container.textContent).toContain(UNKNOWN);
+    const input = await field(view);
+    expect(input.value).toBe("AB3D-EFGJ");
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+
+    fireEvent.change(input, { target: { value: "AB3D-EFGH" } });
+    expect(view.container.textContent).not.toContain(UNKNOWN);
+    requestRead.mockResolvedValue(pageRequest);
+    fireEvent.click(view.getByRole("button", { name: "Continue" }));
+    expect(await view.findByRole("button", { name: "Authorize" })).toBeTruthy();
+  });
+
+  it("asks again for the same code when Continue is pressed again", async () => {
+    const { view, requestRead } = open("/");
+    requestRead.mockRejectedValue(httpError("gone", 404));
+    await enterCode(view, "AB3D-EFGH");
+    await view.findByText(/unknown or has expired/);
+    requestRead.mockResolvedValue(pageRequest);
+    fireEvent.click(view.getByRole("button", { name: "Continue" }));
+    expect(await view.findByRole("button", { name: "Authorize" })).toBeTruthy();
+    expect(requestRead).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe("safeRedirect", () => {

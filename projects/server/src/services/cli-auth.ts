@@ -1,6 +1,9 @@
-import { randomBytes, randomInt } from "node:crypto";
+import { createHash, randomBytes, randomInt } from "node:crypto";
 import type {
   CliAuthApproveResult,
+  CliAuthGrantCreated,
+  CliAuthGrantCreateInput,
+  CliAuthPollInput,
   CliAuthPollResult,
   CliAuthRequestCreated,
   CliAuthRequestCreateInput,
@@ -31,6 +34,9 @@ const CODE_ATTEMPTS = 5;
 export const CLI_AUTH_TTL_SECONDS = 900;
 export const CLI_AUTH_POLL_INTERVAL_SECONDS = 3;
 
+/** A grant is redeemed by a CLI that is waiting for it, so seconds suffice. */
+export const CLI_AUTH_GRANT_TTL_SECONDS = 120;
+
 export function generateCliAuthCode(): string {
   let code = "";
   for (let i = 0; i < CODE_LENGTH; i++) {
@@ -39,12 +45,6 @@ export function generateCliAuthCode(): string {
   return code;
 }
 
-/**
- * Creating a request needs no credentials — the caller is a CLI that has
- * none yet. What keeps that from being an open-ended store: rows expire
- * after 15 minutes, every create sweeps the expired ones out first, and a
- * row carries nothing but a name until someone authorizes it.
- */
 export type CliAuthRequester = {
   ip: string | null;
   userAgent: string | null;
@@ -53,25 +53,30 @@ export type CliAuthRequester = {
 /** A header is attacker-chosen text; the page needs a line, not a payload. */
 const USER_AGENT_MAX = 256;
 
-export async function createCliAuthRequest(
-  db: Db,
-  input: CliAuthRequestCreateInput,
-  requester: CliAuthRequester,
-): Promise<CliAuthRequestCreated> {
-  const now = new Date();
-  await db.delete(cliAuthRequests).where(lt(cliAuthRequests.expiresAt, now));
+type NewRequest = Pick<
+  typeof cliAuthRequests.$inferInsert,
+  "pollSecretHash" | "name" | "status" | "approvedUserId" | "approvedById"
+> & { requester: CliAuthRequester; ttlSeconds: number };
 
-  const secret = randomBytes(32).toString("base64url");
-  const expiresAt = new Date(now.getTime() + CLI_AUTH_TTL_SECONDS * 1000);
+async function sweepExpired(db: Db): Promise<void> {
+  await db
+    .delete(cliAuthRequests)
+    .where(lt(cliAuthRequests.expiresAt, new Date()));
+}
+
+async function insertRequest(
+  db: Db,
+  { requester, ttlSeconds, ...row }: NewRequest,
+): Promise<{ id: number; code: string }> {
+  const expiresAt = new Date(Date.now() + ttlSeconds * 1000);
   for (let attempt = 1; ; attempt++) {
     const code = generateCliAuthCode();
     try {
       const inserted = await db
         .insert(cliAuthRequests)
         .values({
+          ...row,
           code,
-          pollSecretHash: hashToken(secret),
-          name: input.name,
           requesterIp: requester.ip,
           requesterUserAgent:
             requester.userAgent?.slice(0, USER_AGENT_MAX) || null,
@@ -80,13 +85,7 @@ export async function createCliAuthRequest(
         .returning({ id: cliAuthRequests.id });
       const id = inserted[0]?.id;
       if (id === undefined) throw new Error("cli auth insert returned no id");
-      return {
-        id,
-        code,
-        poll_secret: secret,
-        interval: CLI_AUTH_POLL_INTERVAL_SECONDS,
-        expires_in: CLI_AUTH_TTL_SECONDS,
-      };
+      return { id, code };
     } catch (err) {
       const clash = uniqueViolation(err) === "cli_auth_requests_code_idx";
       if (!clash || attempt === CODE_ATTEMPTS) throw err;
@@ -94,7 +93,49 @@ export async function createCliAuthRequest(
   }
 }
 
+/**
+ * Creating a request needs no credentials — the caller is a CLI that has
+ * none yet. What keeps that from being an open-ended store: rows expire
+ * after 15 minutes, every create sweeps the expired ones out first, and a
+ * row carries nothing but a name until someone authorizes it.
+ */
+export async function createCliAuthRequest(
+  db: Db,
+  input: CliAuthRequestCreateInput,
+  requester: CliAuthRequester,
+): Promise<CliAuthRequestCreated> {
+  await sweepExpired(db);
+  const secret = randomBytes(32).toString("base64url");
+  const { id, code } = await insertRequest(db, {
+    pollSecretHash: hashToken(secret),
+    name: input.name,
+    requester,
+    ttlSeconds: CLI_AUTH_TTL_SECONDS,
+  });
+  return {
+    id,
+    code,
+    poll_secret: secret,
+    interval: CLI_AUTH_POLL_INTERVAL_SECONDS,
+    expires_in: CLI_AUTH_TTL_SECONDS,
+    enter_code: true,
+  };
+}
+
 type RequestRow = typeof cliAuthRequests.$inferSelect;
+
+function challengeOf(verifier: string): string {
+  return createHash("sha256").update(verifier).digest("base64url");
+}
+
+/**
+ * What a grant's row stores for its secret. The prefix keeps it apart from
+ * every value `hashToken` gives: a poll without a verifier is compared by the
+ * hash of whatever string it sent, and the challenge is no secret.
+ */
+function grantHash(secret: string, challenge: string): string {
+  return `grant:${hashToken(`${secret}.${challenge}`)}`;
+}
 
 /** Unknown, expired, and wrong-secret all answer alike: nothing to see. */
 async function loadLive(db: Db, id: number): Promise<RequestRow> {
@@ -143,11 +184,15 @@ async function stillEntitled(
 export async function pollCliAuthRequest(
   ctx: AppContext,
   id: number,
-  pollSecret: string,
+  input: CliAuthPollInput,
 ): Promise<CliAuthPollResult> {
   const db = ctx.router.system();
   const row = await loadLive(db, id);
-  if (row.pollSecretHash !== hashToken(pollSecret)) {
+  const presented =
+    input.verifier === undefined
+      ? hashToken(input.poll_secret)
+      : grantHash(input.poll_secret, challengeOf(input.verifier));
+  if (row.pollSecretHash !== presented) {
     throw new NotFoundError("cli auth request not found");
   }
   if (row.status === "pending") return { status: "pending" };
@@ -223,6 +268,30 @@ async function loadPending(db: Db, rawCode: string): Promise<RequestRow> {
   return row;
 }
 
+/** The account a token is approved for, created here when it is a new agent. */
+async function resolveTarget(
+  ctx: AppContext,
+  actor: UserRow,
+  target: CliAuthTarget,
+): Promise<{ userId: number; agentId: number | null }> {
+  switch (target.kind) {
+    case "me":
+      assertMayIssueOwnToken(actor);
+      return { userId: actor.id, agentId: null };
+    case "agent": {
+      const agent = await loadAgentForToken(ctx, actor, target.id);
+      return { userId: agent.id, agentId: agent.id };
+    }
+    case "new": {
+      const agent = await createAgent(ctx, actor, {
+        login: target.login,
+        display_name: target.login,
+      });
+      return { userId: agent.id, agentId: agent.id };
+    }
+  }
+}
+
 /**
  * Records who the token will belong to; the PAT itself is minted later, when
  * the CLI polls for it. Resolving the target before claiming the row keeps a
@@ -237,30 +306,7 @@ export async function approveCliAuthRequest(
   const db = ctx.router.system();
   const { id } = await loadPending(db, code);
 
-  let userId: number;
-  let agentId: number | null;
-  switch (target.kind) {
-    case "me":
-      assertMayIssueOwnToken(actor);
-      userId = actor.id;
-      agentId = null;
-      break;
-    case "agent": {
-      const agent = await loadAgentForToken(ctx, actor, target.id);
-      userId = agent.id;
-      agentId = agent.id;
-      break;
-    }
-    case "new": {
-      const agent = await createAgent(ctx, actor, {
-        login: target.login,
-        display_name: target.login,
-      });
-      userId = agent.id;
-      agentId = agent.id;
-      break;
-    }
-  }
+  const { userId, agentId } = await resolveTarget(ctx, actor, target);
 
   const updated = await db
     .update(cliAuthRequests)
@@ -273,6 +319,39 @@ export async function approveCliAuthRequest(
     throw new ConflictError("cli auth request is no longer pending");
   }
   return { agent_id: agentId };
+}
+
+/**
+ * A request that is approved from the start, for a browser login: the page
+ * delivers its id and secret to the CLI, which redeems them by polling. No
+ * token exists until then, and only the CLI whose challenge this is can
+ * redeem it. The row's code is given to nobody.
+ */
+export async function createCliAuthGrant(
+  ctx: AppContext,
+  actor: UserRow,
+  input: CliAuthGrantCreateInput,
+  requester: CliAuthRequester,
+): Promise<CliAuthGrantCreated> {
+  const db = ctx.router.system();
+  await sweepExpired(db);
+  const { userId, agentId } = await resolveTarget(ctx, actor, input.target);
+  const secret = randomBytes(32).toString("base64url");
+  const { id } = await insertRequest(db, {
+    pollSecretHash: grantHash(secret, input.challenge),
+    name: input.name,
+    status: "approved",
+    approvedUserId: userId,
+    approvedById: actor.id,
+    requester,
+    ttlSeconds: CLI_AUTH_GRANT_TTL_SECONDS,
+  });
+  return {
+    id,
+    secret,
+    expires_in: CLI_AUTH_GRANT_TTL_SECONDS,
+    agent_id: agentId,
+  };
 }
 
 export async function denyCliAuthRequest(db: Db, code: string): Promise<void> {

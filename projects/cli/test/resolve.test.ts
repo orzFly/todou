@@ -7,6 +7,7 @@ import {
   fetchRefPrefix,
   fetchResolvedRef,
   fetchWebOrigin,
+  isBareOrigin,
   resolveAssignees,
   resolveClosedStatus,
   resolveLabels,
@@ -190,6 +191,40 @@ describe("fetchWebOrigin", () => {
   });
 });
 
+describe("isBareOrigin", () => {
+  it.each([
+    "https://todou.example",
+    "http://todou.example:8080",
+    "http://198.51.100.7",
+    "http://[2001:db8::7]:3000",
+    "http://todou_web:3000",
+    "https://xn--gi8h42h.example",
+  ])("takes %s", (origin) => {
+    expect(isBareOrigin(origin)).toBe(true);
+  });
+
+  it.each([
+    "",
+    "null",
+    "todou.example",
+    "https://todou.example/",
+    "https://todou.example/todou",
+    "https://todou.example:443",
+    "HTTPS://todou.example",
+    "https://Todou.example",
+    " https://todou.example",
+    "https://user@todou.example",
+    "blob:https://todou.example",
+    "blob:https://todou.example/x",
+    "ftp://todou.example",
+    "https://a$(id).example",
+    "https://a`id`.example",
+    "https://a'b.example",
+  ])("does not take %j", (text) => {
+    expect(isBareOrigin(text)).toBe(false);
+  });
+});
+
 describe("declaredPublicOrigin (T-311)", () => {
   /** One client per case: `fetchVersion` memoizes per client instance. */
   const declaredOrigin = (version: unknown) => {
@@ -230,6 +265,15 @@ describe("declaredPublicOrigin (T-311)", () => {
       declaredOrigin({ version: "v0", public_origin: "not a url" }),
     ).resolves.toBeUndefined();
   });
+
+  it.each(["https://a$(id).example", "https://a`id`.example", "https://a;b"])(
+    "refuses a host with characters of a shell in it: %s",
+    async (value) => {
+      await expect(
+        declaredOrigin({ version: "v0", public_origin: value }),
+      ).resolves.toBeUndefined();
+    },
+  );
 
   it("shares the one read with fetchWebOrigin", async () => {
     // Two callers, one /api/version: the memoization is what makes the

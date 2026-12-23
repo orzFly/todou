@@ -25,6 +25,7 @@ const CREDENTIAL_ROUTES = [
   "GET /api/me/tokens",
   "PATCH /api/me/tokens/{id}",
   "POST /api/agents/{id}/tokens",
+  "POST /api/auth/cli/grants",
   "POST /api/auth/cli/requests/by-code/{code}/approve",
   "POST /api/me/tokens",
   "PUT /api/admin/users/{ref}/identities/{provider}",
@@ -33,6 +34,7 @@ const CREDENTIAL_ROUTES = [
 
 /** Named by path, since nothing in these paths says "token". */
 const NAMED_ROUTES = [
+  "/api/auth/cli/grants",
   "/api/auth/cli/requests/by-code/{code}/approve",
   "/api/admin/users/{ref}/instance-admin",
   "/api/admin/users/{ref}/identities/{provider}",
@@ -51,11 +53,11 @@ const MINTING_FILES = [
   "services/tokens.ts",
 ];
 const MINTING_IDENTIFIERS =
-  /\b(issueToken|revokeToken|rotateToken|updateTokenScopes|approveCliAuthRequest)\b/;
+  /\b(issueToken|revokeToken|rotateToken|updateTokenScopes|approveCliAuthRequest|createCliAuthGrant)\b/;
 
 // Blind spots, neither of which either test can see: a route that issues a
 // credential without `/tokens` in its path is invisible to the route list
-// unless NAMED_ROUTES names it (the CLI approval and the three
+// unless NAMED_ROUTES names it (the two CLI approvals and the three
 // Administration routes are in only because they are named), and a further
 // call from a file already in MINTING_FILES is invisible to the census.
 describe("credential routes need the auth capability (T-640)", () => {

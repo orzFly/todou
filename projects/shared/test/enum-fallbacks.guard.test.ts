@@ -194,8 +194,6 @@ const DECLARED: Readonly<Record<string, string>> = {
     "Closed local width: the width prop comes from BoardSection's useBoardWidth, which returns parseBoardWidth(stored), BOARD_WIDTHS.find(...) of the localStorage string or the medium literal.",
   "projects/web/src/pages/profile-settings.tsx :: read BOARD_WIDTH_NAME[width] #1":
     "Closed options: BOARD_WIDTHS.map((width) => ...) supplies this key from the local literal list the Record is total over.",
-  "projects/web/src/pages/cli-auth.tsx :: switch target.kind #1":
-    "Closed local AuthTarget: useTargetSelection constructs me/agent/new kind literals; server agent rows supply ids only, new login separately passes Login.safeParse.",
   "projects/web/src/components/inbox/inbox-panel.tsx :: read TAB_LABELS[key] #1":
     "Closed local tabs: INBOX_TABS.find matches URL input or returns all; labels are indexed directly by INBOX_TABS.map, never by the raw search.tab.",
   "projects/web/src/components/inbox/inbox-panel.tsx :: switch tab #1":
@@ -229,7 +227,7 @@ const DECLARED: Readonly<Record<string, string>> = {
   "projects/web/src/lib/project-switch.ts :: mapping search #1":
     "Router query dictionary: carriedSearch copies only the fixed keys CARRIED lists for the route on screen out of its validated search, and switchTarget reads the fixed quote_issue and quote_project properties to decide whether a quote travels. No computed enum lookup consumes this dictionary.",
   "projects/web/src/pages/cli-auth.tsx :: mapping search #1":
-    "Router query dictionary: parseCliAuthSearch reads fixed code/port/state/name properties, validates normalized codes with CliAuthCode.safeParse, and checks loopback port/state before constructing a local target. This is not an enum dispatch mapping.",
+    "Router query dictionary: parseCliAuthSearch reads fixed code/port/state/name/grant/challenge properties and checks port, state and challenge before constructing a local request. This is not an enum dispatch mapping.",
   "projects/web/src/pages/grant-access.tsx :: mapping refs #1":
     "Project-slug dictionary: projectSpellings builds refs keyed by slug and GrantAccessCard passes it to TargetRow. The actual consumers read refs[candidate]?.prefix ?? null and refs[slug]?.prefix ?? null for ProjectIcon; missing references fall back to null.",
   "projects/web/src/pages/grant-access.tsx :: mapping routerSearch #1":
@@ -375,11 +373,12 @@ describe("repository enum fallback source guard", () => {
     // inbox's three sites are counted where T-904 moved them, the inbox panel
     // home and its dock both draw. Two of each fewer because T-1048 stopped
     // comparing an owner's new role with their old one, and six more because
-    // T-1043 stopped comparing ranks in members.ts. The revision stays at the
-    // commit the census was measured on.
+    // T-1043 stopped comparing ranks in members.ts. One of each fewer because
+    // T-1041 left it to the server which account a CLI login is for. The
+    // revision stays at the commit the census was measured on.
     expect(baseline.revision).toBe("5db8c5c");
-    expect(baseline.sites).toHaveLength(145);
-    expect(baseline.declared).toHaveLength(65);
+    expect(baseline.sites).toHaveLength(144);
+    expect(baseline.declared).toHaveLength(64);
     const sites = new Map(scanSources(sources).map((site) => [site.id, site]));
     expect(
       baseline.sites.map(({ id }) => {

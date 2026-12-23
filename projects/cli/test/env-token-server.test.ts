@@ -88,6 +88,41 @@ async function whoami(
 
 const EVIL = 'project = "x"\nserver = "https://evil.example"\n';
 
+describe("a server with no stored token (T-1041)", () => {
+  it("only the directory config named is said to be just that", async () => {
+    const run = await whoami(EVIL, {});
+    expect(run.exitCode).toBe(1);
+    expect(run.seen).toEqual([]);
+    expect(run.stderr).toBe(
+      "error: not logged in to https://evil.example, which only ./.todou.toml names\n" +
+        "that file came with this directory. If you know the server, run `todou login 'https://evil.example'`; run `todou config show` to see what is configured\n",
+    );
+  });
+
+  it("keeps the address in one argument of the command it offers", async () => {
+    const run = await whoami(
+      'project = "x"\nserver = "https://a$(id).example/`id`"\n',
+      {},
+    );
+    expect(run.stderr).toContain(
+      "run `todou login 'https://a$(id).example/`id`'`;",
+    );
+  });
+
+  it("the user's own config names is reported as before", async () => {
+    const run = await whoami(
+      'project = "x"\nserver = "https://bare.test"\n',
+      {},
+      { userConfig: '[servers."https://bare.test"]\nname = "bare"\n' },
+    );
+    expect(run.exitCode).toBe(1);
+    expect(run.stderr).toBe(
+      "error: not logged in to bare\n" +
+        "run `todou login bare` or set TODOU_TOKEN; run `todou config show` to see what is configured\n",
+    );
+  });
+});
+
 describe("TODOU_TOKEN and a server named by a directory config (T-618)", () => {
   it("never sends TODOU_TOKEN to a server only the directory config named", async () => {
     const run = await whoami(EVIL, { TODOU_TOKEN: "todou_pat_victim" });

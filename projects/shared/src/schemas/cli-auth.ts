@@ -40,6 +40,11 @@ export const CliAuthRequestCreated = lazySchema(() =>
     poll_secret: z.string(),
     interval: z.number().int().positive(),
     expires_in: z.number().int().positive(),
+    /**
+     * The authorization page asks for the code and reads none from its
+     * address. Absent from a server whose page still takes it from the link.
+     */
+    enter_code: z.literal(true).optional(),
   }),
 );
 export type CliAuthRequestCreated = z.infer<typeof CliAuthRequestCreated>;
@@ -47,6 +52,8 @@ export type CliAuthRequestCreated = z.infer<typeof CliAuthRequestCreated>;
 export const CliAuthPollInput = lazySchema(() =>
   z.object({
     poll_secret: z.string().min(1),
+    /** What the `challenge` of a grant was made from; a request takes none. */
+    verifier: z.string().min(1).max(128).optional(),
   }),
 );
 export type CliAuthPollInput = z.infer<typeof CliAuthPollInput>;
@@ -99,3 +106,35 @@ export const CliAuthApproveResult = lazySchema(() =>
   z.object({ agent_id: Id.nullable() }),
 );
 export type CliAuthApproveResult = z.infer<typeof CliAuthApproveResult>;
+
+/** The SHA-256 of a CLI's `verifier`, in base64url: 32 bytes, 43 characters. */
+export const CliAuthChallenge = lazySchema(() =>
+  z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+);
+export type CliAuthChallenge = z.infer<typeof CliAuthChallenge>;
+
+/**
+ * A browser login approved before the CLI has anything to collect it with:
+ * the page hands `id` and `secret` to the loopback listener, and the CLI
+ * redeems them, with its `verifier`, through the poll route.
+ */
+export const CliAuthGrantCreateInput = lazySchema(() =>
+  z.object({
+    name: z.string().min(1).max(100),
+    target: CliAuthTarget,
+    challenge: CliAuthChallenge,
+  }),
+);
+export type CliAuthGrantCreateInput = z.infer<typeof CliAuthGrantCreateInput>;
+
+/** `secret` is returned exactly once — only its hash is stored. */
+export const CliAuthGrantCreated = lazySchema(() =>
+  z.object({
+    id: Id,
+    secret: z.string(),
+    expires_in: z.number().int().positive(),
+    /** As in `CliAuthApproveResult`. */
+    agent_id: Id.nullable(),
+  }),
+);
+export type CliAuthGrantCreated = z.infer<typeof CliAuthGrantCreated>;

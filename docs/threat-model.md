@@ -64,8 +64,9 @@ These roles are trusted within limits:
   may write and shown in another person's browser or terminal.
 - **Another website** open in a signed-in person's browser, including one on a sibling host of the
   same site, such as `other.corp.example` beside `todou.corp.example`.
-- **Around the CLI**: a checked-out directory, the responses of a server, other Unix users on the
-  machine, and an anonymous party who wants a CLI login approved.
+- **Around the CLI**: a checked-out directory, the responses of a server, a server a person was led
+  to log in to, other Unix users on the machine, and an anonymous party who wants a CLI login
+  approved.
 
 ## Promises
 
@@ -75,7 +76,7 @@ Without a credential, a visitor reaches the entries in this table and nothing el
 
 | Entry | What it gives |
 |---|---|
-| `/api/auth/*` | The sign-in method and the provider labels; starting and completing a sign-in; creating a CLI login request and polling it |
+| `/api/auth/*` | The sign-in method and the provider labels; starting and completing a sign-in; creating a CLI login request and polling it. The same poll redeems the one-time code of a browser login. |
 | `/api/version` | The version, the addresses the deployment declares as its own (`http.public_origin` and `http.usercontent_origin`), the origins in `external_content.trusted_origins`, and whether the image proxy is on |
 | `/api/cli`, `/api/cli/{name}` | The CLI downloads, where `http.cli_dist_dir` is set |
 | `/api/openapi.json` | The API document |
@@ -236,6 +237,15 @@ These hold against anyone below instance admin, the anonymous visitor included:
   that is another one.
 - A server's response cannot make the CLI run code, write a file outside the directory it was told
   to write to, or send this server's token to another host, by a redirect or any other way.
+- A token from a browser login reaches only the server whose page approved it. The page tells the CLI
+  its own address, and the CLI sends neither the code nor a token to the server it was asked to log
+  in to unless that address is the server's own, or the person's configuration or command line names
+  it as the same server. The address a server declares for itself is not followed on its word alone,
+  and neither is wherever its page sends the browser.
+- No token exists until the CLI has made that check. The page hands the CLI a one-time code, which
+  the issuing server redeems once, within two minutes, and only together with a secret that the CLI
+  keeps to itself until then. A server with this check gives no token through the browser to a CLI
+  without it.
 - `todou upgrade` installs only bytes whose checksum GitHub's release publishes, unless a person
   explicitly chooses otherwise. They choose by answering the question it asks, which shows the
   server's address and the directory's configuration file where such a file chose it, or by passing
@@ -245,7 +255,9 @@ These hold against anyone below instance admin, the anonymous visitor included:
   and its port, does not let them deliver to it themselves or make it give up the port.
 - A CLI login is approved by a signed-in person, by hand, on todou's own page. The page shows
   truthfully who is asking and which account the token will belong to. An approval cannot be
-  triggered from another site or inside a frame.
+  triggered from another site or inside a frame. A `--no-browser` login is approved only after the
+  person types the code their terminal printed; a link cannot fill it in. The page names the site it
+  is on, to be compared with the link the terminal printed.
 
 ## Non-goals
 
@@ -326,7 +338,15 @@ Credentials and accounts:
 The CLI:
 
 - Another process of the same Unix user reading the CLI's token.
-- A person persuaded to approve a CLI login they did not start.
+- A person persuaded to approve a CLI login they did not start. Typing into the approval page a code
+  that came from anywhere but their own terminal is such a login. So is a `--no-browser` request that
+  another server opened here, handing its code to the person's own terminal; the link in that
+  terminal does not lead to this site.
+- A person who tells the CLI, in their configuration or with `--same-as`, that two addresses are one
+  server.
+- A token pasted by hand into `todou login --manual` for a server that did not issue it.
+- A browser login approved on a server older than the check above. Its page does not name itself, and
+  over https the CLI has nothing else to go by.
 - A compromised server directing agents through the text of cards. The server is where authorship
   comes from.
 

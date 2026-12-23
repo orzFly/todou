@@ -648,6 +648,22 @@ configuration at all — a URL whose origin the server declares as its own
 addresses this deployment, so it needs no entry — and `instead_of` remains
 the answer for a server that declares nothing and for a second alias.
 
+Logging in asks for more than that. `todou login` sends a token only to the
+server that issued it, and compares origins to tell. A prefix on the public
+origin therefore needs nothing. Where the CLI is pointed at another origin,
+such as an internal forwarding address, a declared `public_origin` is not
+enough: whoever runs the CLI has to say that the two are one deployment,
+either in `instead_of` beforehand or once on the command line, which stores
+it there:
+
+```bash
+todou login http://198.51.100.7/todou --same-as https://todou.example
+```
+
+A server without `http.public_origin` declares nothing, so the CLI opens the
+authorization page at the address it was given, which has to be one that
+person's browser reaches.
+
 ## User content domain
 
 By default an HTML, XML or SVG attachment runs in a sandbox on an opaque
