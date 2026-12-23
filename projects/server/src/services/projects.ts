@@ -39,7 +39,12 @@ import {
   SlugReservedError,
   ValidationFailedError,
 } from "../errors.ts";
-import { type ProjectRow, requireCapability, routeInfoOf } from "./access.ts";
+import {
+  type ProjectRow,
+  requireCapability,
+  rolesByProject,
+  routeInfoOf,
+} from "./access.ts";
 import { announceBlockChanges, reevaluateProjectBlocks } from "./blocks.ts";
 import { markPendingMirror } from "./pending-mirror.ts";
 import { assertMayCreateProject } from "./project-creation.ts";
@@ -468,10 +473,12 @@ export async function listProjects(
  * check is allowed to give up — it is a guard rail, not a security boundary.
  * It asks every project in the registry rather than the ones the caller can
  * see, because an autolink in a project they cannot read is shadowed just
- * the same.
+ * the same. Such a caller is told that the slug is taken: which prefixes a
+ * project links is for those who can read it (T-1053).
  */
 async function assertNoAutolinkShadow(
   ctx: AppContext,
+  actor: UserRow,
   newSlug: string,
 ): Promise<void> {
   const rows = await ctx.router.system().select().from(projects);
@@ -479,7 +486,10 @@ async function assertNoAutolinkShadow(
     .perDatabase(rows, routeInfoOf, async (db, group) => {
       try {
         const hits = await db
-          .select({ prefix: autolinks.prefix })
+          .select({
+            prefix: autolinks.prefix,
+            projectId: autolinks.projectId,
+          })
           .from(autolinks)
           .where(
             and(
@@ -505,11 +515,10 @@ async function assertNoAutolinkShadow(
               ),
             ),
           );
-        const shadowed = hits.find((hit) => {
+        return hits.filter((hit) => {
           const locator = parseRefLocator(`${hit.prefix}1`);
           return locator?.kind === "qualified" && locator.slug === newSlug;
         });
-        return shadowed?.prefix ?? null;
       } catch (cause) {
         // With the default configuration a postgres project database that
         // cannot be reached does not fail in `openDb` — the pool is lazy —
@@ -520,7 +529,7 @@ async function assertNoAutolinkShadow(
           `autolink shadow check skipped for ${group.map((row) => row.slug).join(", ")}`,
           cause,
         );
-        return null;
+        return [];
       }
     })
     .catch((cause: unknown) => {
@@ -533,13 +542,20 @@ async function assertNoAutolinkShadow(
   // Outside both catches. Thrown from the callback it would be swallowed by
   // the one above; thrown inside the `.catch` chain it would be reported as
   // an unopenable database. Either way a real shadow would answer 200.
-  const prefix = verdicts.find((hit): hit is string => hit !== null);
-  if (prefix !== undefined) {
-    throw new ValidationFailedError(
-      `slug "${newSlug}" would shadow the autolink prefix "${prefix}" ` +
-        "configured in this deployment — remove that autolink first",
-    );
-  }
+  const shadowed = verdicts.flat();
+  if (shadowed.length === 0) return;
+  const roles = await rolesByProject(
+    ctx,
+    actor,
+    shadowed.map((hit) => hit.projectId),
+  );
+  const known = shadowed.find((hit) => roles.get(hit.projectId) != null);
+  if (known === undefined) throw slugTakenError(newSlug);
+  const holder = rows.find((row) => row.id === known.projectId);
+  throw new ValidationFailedError(
+    `slug "${newSlug}" would shadow the autolink prefix "${known.prefix}" ` +
+      `in project "${holder?.slug}" — remove that autolink first`,
+  );
 }
 
 /**
@@ -586,7 +602,7 @@ export async function updateProject(
       project.id,
       input.reclaim ?? false,
     );
-    await assertNoAutolinkShadow(ctx, rename);
+    await assertNoAutolinkShadow(ctx, actor, rename);
     pinnedUrl = databaseUrlToPin(ctx, project, rename);
   }
 

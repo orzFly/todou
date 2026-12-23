@@ -511,9 +511,10 @@ export async function completeDirectUpload(
       ),
     );
   const pending = rows[0];
-  if (!pending) throw new NotFoundError("upload not found");
-  if (pending.uploaderId !== actor.id) {
-    throw new ForbiddenError("only the requesting uploader may complete");
+  // Somebody else's upload is as absent as their draft is: the ticket went to
+  // the uploader alone, and nobody else has been told the id.
+  if (!pending || pending.uploaderId !== actor.id) {
+    throw new NotFoundError("upload not found");
   }
 
   // Read afresh, because a concurrent complete may have committed since
@@ -728,7 +729,7 @@ export async function openAttachment(
     }
     throw new NotFoundError("attachment not found");
   }
-  assertIssueReadable(found, actor, role);
+  assertIssueReadable(found, actor, role, "attachment");
   // The uploader's alone until a text links it: nobody else has been told
   // the id, and a sequential id is no secret.
   if (found.row.draft && found.row.uploaderId !== actor.id) {
@@ -1054,7 +1055,7 @@ export async function deleteAttachment(
   );
   // A card being copied to another project shares its objects with the
   // copy, so this refuses it with the 409 every other write gets.
-  if (issue !== null) assertIssueWritable(issue, actor, role);
+  if (issue !== null) assertIssueWritable(issue, actor, role, "attachment");
   if (row.uploaderId !== actor.id && !can(role, "attachment.delete_any")) {
     throw new ForbiddenError(
       `only the uploader or a ${minRoleOf("attachment.delete_any")} may delete this file`,
@@ -1133,7 +1134,7 @@ export async function listAttachmentReferences(
   );
   const db = await ctx.router.forProject(routeInfoOf(project));
   const { issue } = await loadForWrite(db, project.id, attachmentId, actor);
-  if (issue !== null) assertIssueReadable(issue, actor, role);
+  if (issue !== null) assertIssueReadable(issue, actor, role, "attachment");
 
   const owners = new Set([
     String(project.id),

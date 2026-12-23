@@ -43,6 +43,9 @@ export const GUEST_COVERED: Record<string, string[]> = {
   "services/comments.ts#locateComment": [
     "a comment, by its card or by id alone",
   ],
+  "services/external-image/source.ts#signExternalImages": [
+    "addresses for the outside images of a text",
+  ],
   "services/inbox.ts#getInbox": ["the inbox, scoped or not"],
   "services/issue-references.ts#getIssueReferences": [
     "reads of the card and everything hanging off it",

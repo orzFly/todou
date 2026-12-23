@@ -11,7 +11,7 @@ import type {
   SettledByHide,
   TimelineComment,
 } from "@todou/shared";
-import { actionTextProblem, formatRef } from "@todou/shared";
+import { actionTextProblem, cardScoped, formatRef } from "@todou/shared";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { UserRow } from "../auth/pat.ts";
 import type { AppContext } from "../bootstrap.ts";
@@ -319,6 +319,7 @@ export async function getComment(
       commentId,
       mayFollowAlias(role, issue, actor),
       issueNumber,
+      cardScoped(role),
     );
   }
   assertIssueReadable(issue, actor, role);
@@ -335,6 +336,7 @@ export async function getComment(
       commentId,
       mayFollowAlias(role, issue, actor),
       issueNumber,
+      cardScoped(role),
     );
   if (!row) throw new NotFoundError("comment not found");
   return toTimelineComment(ctx, row, { elideHidden: false });
@@ -376,7 +378,7 @@ export async function locateComment(
   // This endpoint reaches a comment by id alone, so the issue's own gate
   // never ran: without this, a bare `#comment-M` would hand out the body of
   // a comment on a deleted card.
-  assertIssueReadable(row, actor, role);
+  assertIssueReadable(row, actor, role, "comment");
   // The ref is a label for the reader, so it is spelled in the format in
   // force now — not the one the comment was written under (T-80).
   const prefix = await currentRefPrefix(db, project.id);

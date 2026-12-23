@@ -48,7 +48,7 @@ import {
   resolveContent,
 } from "./resolve-pass.ts";
 import { assertSpecReviewable } from "./spec.ts";
-import { assertIssueWritable, gateColumns } from "./trash.ts";
+import { assertIssueWritable, gateColumns, seesTrashed } from "./trash.ts";
 import { getUserRefs } from "./users.ts";
 
 /**
@@ -686,7 +686,15 @@ export async function executeBulkCommands(
       and(eq(issues.projectId, project.id), inArray(issues.number, numbers)),
     );
   const byNumber = new Map(rows.map((row) => [row.number, row]));
-  const missing = numbers.filter((n) => !byNumber.has(n));
+  // The trash the caller may not see is named here with the numbers nobody
+  // used, ahead of the gate below, which has words of its own.
+  const missing = numbers.filter((n) => {
+    const row = byNumber.get(n);
+    return (
+      row === undefined ||
+      (row.deletedAt !== null && !seesTrashed(row, actor, role))
+    );
+  });
   if (missing.length > 0) {
     throw new NotFoundError(`issues not found: ${missing.join(", ")}`);
   }

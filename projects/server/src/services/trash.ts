@@ -104,6 +104,16 @@ export function mayFollowAlias(
 }
 
 /**
+ * What the address a gate is protecting names. The gate refuses in the words
+ * the route uses for an id that names nothing (T-1052), so a route that
+ * reaches a card through its comment or its file has to pass which.
+ */
+export type Addressed = "issue" | "comment" | "attachment";
+
+export const nothingAt = (addressed: Addressed): NotFoundError =>
+  new NotFoundError(`${addressed} not found`);
+
+/**
  * Ahead of the tombstone on purpose: someone else's card that has moved
  * away must answer the same 404 as a number never used, not a redirect
  * naming where it went.
@@ -112,10 +122,9 @@ function assertCardInScope(
   row: Pick<TrashFields, "authorId">,
   actor: UserRow,
   role: MemberRole | null,
+  addressed: Addressed,
 ): void {
-  if (!cardInScope(row, actor, role)) {
-    throw new NotFoundError("issue not found");
-  }
+  if (!cardInScope(row, actor, role)) throw nothingAt(addressed);
 }
 
 /**
@@ -137,16 +146,16 @@ export function assertIssueReadable(
    * reach this gate before knowing whether the reader belongs here.
    */
   role: MemberRole | null,
+  addressed: Addressed = "issue",
 ): void {
-  assertCardInScope(row, actor, role);
+  assertCardInScope(row, actor, role, addressed);
   if (row.movedAt !== null)
     throw new IssueMovedError(row, false, role !== null);
   // The tombstone above is the only thing a reader without a role can be
   // answered with; a card still living here is not theirs to see.
-  if (role === null) throw new NotFoundError("issue not found");
+  if (role === null) throw nothingAt(addressed);
   if (row.deletedAt === null) return;
-  if (!seesTrashed(row, actor, role))
-    throw new NotFoundError("issue not found");
+  if (!seesTrashed(row, actor, role)) throw nothingAt(addressed);
 }
 
 /**
@@ -158,12 +167,13 @@ export function assertIssueWritable(
   row: TrashFields,
   actor: UserRow,
   role: MemberRole,
+  addressed: Addressed = "issue",
 ): void {
-  assertCardInScope(row, actor, role);
+  assertCardInScope(row, actor, role, addressed);
   // Always readable at the source: writing still demands a writer role there.
   if (row.movedAt !== null) throw new IssueMovedError(row, true, true);
   if (row.movingSince !== null) throw new IssueMovingError();
   if (row.deletedAt === null) return;
   if (seesTrashed(row, actor, role)) throw new IssueDeletedError();
-  throw new NotFoundError("issue not found");
+  throw nothingAt(addressed);
 }
