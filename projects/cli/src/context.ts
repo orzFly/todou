@@ -102,6 +102,11 @@ export type ResolvedContext = {
   serverName?: string;
   /** The winning input was neither a URL nor a known name (T-366). */
   serverUnknownName: boolean;
+  /**
+   * A directory config chose `server`, and nothing of the user's own names
+   * it. What the user gave without naming a server does not reach it.
+   */
+  serverOnlyInDirConfig: boolean;
   token?: string;
   tokenSource: TokenSource | null;
   /** Profile name when tokenSource is a profile (incl. both auto rules). */
@@ -282,19 +287,20 @@ export async function resolveContext(input: {
           : null;
   // A directory config travels with a checkout, so whoever wrote it — the
   // author of a PR an agent is reviewing — can name any server. TODOU_TOKEN
-  // carries no server of its own, so it only goes where the user's own word
-  // points: a flag, TODOU_SERVER, their config's binding or default_server,
-  // or a server they have an entry for in their config (T-618).
-  const envTokenFits =
-    serverSource !== "dir-config" ||
-    server === asBase(config.default_server)?.server ||
-    (server !== undefined && config.servers[server] !== undefined);
+  // (T-618) and `upgrade --yes` (T-1050) carry no server of their own, so
+  // they only reach where the user's own word points: a flag, TODOU_SERVER,
+  // their config's binding or default_server, or a server they have an entry
+  // for in their config.
+  const serverOnlyInDirConfig =
+    serverSource === "dir-config" &&
+    server !== asBase(config.default_server)?.server &&
+    (server === undefined || config.servers[server] === undefined);
   const picked = await pickToken(
     flags.profile,
     env,
     server,
     server ? config.servers[server] : undefined,
-    envTokenFits,
+    !serverOnlyInDirConfig,
   );
   // A local project pinned to a server belongs to that server; when
   // --server/TODOU_SERVER points elsewhere, silently reusing the slug
@@ -330,6 +336,7 @@ export async function resolveContext(input: {
     ...(serverInsteadOf === undefined ? {} : { serverInsteadOf }),
     ...(serverName === undefined ? {} : { serverName }),
     serverUnknownName,
+    serverOnlyInDirConfig,
     ...picked,
     project,
     projectSource,

@@ -212,6 +212,62 @@ describe("the T-570 decision table, --from auto", () => {
   });
 });
 
+describe("a server whose own builds may not be asked about (T-1050)", () => {
+  const barred = "WHY";
+  const own = { ...srv("v0.8.0", SHA_X), barred };
+  const passedOver = `${SRV} offers v0.8.0, which GitHub cannot vouch for; WHY`;
+
+  it("is passed over for GitHub's release, and the reason is a note", () => {
+    const p = plan({ server: own });
+    expect(steps(p)).toEqual(["github v0.7.0 G"]);
+    expect(p.kind === "install" && p.notes).toEqual([passedOver]);
+    expect(plan({ server: own, current: "v0.7.0" })).toEqual({
+      kind: "current",
+      notes: [passedOver],
+    });
+  });
+
+  it("under --force leaves what --force does with GitHub alone", () => {
+    for (const current of ["v0.7.0", "v0.7.1"]) {
+      expect(steps(plan({ server: own, current, force: true }))).toEqual(
+        steps(plan({ server: null, current, force: true })),
+      );
+    }
+  });
+
+  it("is an error where it was the only source", () => {
+    expect(plan({ server: own, github: DOWN })).toEqual({
+      kind: "unavailable",
+      reasons: ["GitHub unreachable (ECONNREFUSED)", passedOver],
+    });
+    expect(plan({ server: own, from: "server" })).toEqual({
+      kind: "unavailable",
+      reasons: [passedOver],
+    });
+  });
+
+  it("goes unmentioned when its build would not have been installed", () => {
+    expect(plan({ server: own, current: "v0.9.0" })).toEqual({
+      kind: "current",
+      notes: [],
+    });
+    expect(plan({ server: own, current: "v0.8.0", from: "server" }).kind).toBe(
+      "current",
+    );
+  });
+
+  it("still mirrors GitHub's release", () => {
+    const mirror = { ...srv("v0.7.0", SHA_G), barred };
+    expect(steps(plan({ server: mirror }))).toEqual([
+      "server v0.7.0 G",
+      "github v0.7.0 G",
+    ]);
+    expect(steps(plan({ server: mirror, from: "server" }))).toEqual([
+      "server v0.7.0 G",
+    ]);
+  });
+});
+
 describe("--from github", () => {
   it("installs GitHub's release and nothing else", () => {
     expect(

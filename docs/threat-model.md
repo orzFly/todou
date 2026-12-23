@@ -232,7 +232,9 @@ These hold against anyone below instance admin, the anonymous visitor included:
 - A server's response cannot make the CLI run code, write a file outside the directory it was told
   to write to, or send this server's token to another host, by a redirect or any other way.
 - `todou upgrade` installs only bytes whose checksum GitHub's release publishes, unless a person
-  explicitly chooses otherwise.
+  explicitly chooses otherwise. They choose by answering the question it asks, which shows the
+  server's address and the directory's configuration file where such a file chose it, or by passing
+  `--yes`. `--yes` does not extend to a server that only such a file names.
 - Other Unix users on the machine cannot read the stored token.
 - A CLI login is approved by a signed-in person, by hand, on todou's own page. The page shows
   truthfully who is asking and which account the token will belong to. An approval cannot be

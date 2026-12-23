@@ -31,7 +31,15 @@ export type PlanInput = {
   /** null when not consulted (`--from server` still consults it). */
   github: Probe | null;
   /** null when not consulted or no server is configured. */
-  server: { origin: string; probe: Probe } | null;
+  server: {
+    origin: string;
+    probe: Probe;
+    /**
+     * Why a build of this server's own cannot be asked about, when it cannot
+     * (T-1050). Such a build is passed over; one GitHub vouches for is not.
+     */
+    barred?: string;
+  } | null;
 };
 
 type Found = { version: string; artifact: Artifact };
@@ -62,6 +70,7 @@ export function planUpgrade(input: PlanInput): Plan {
 
   let s: Found | null = null;
   const origin = input.server?.origin;
+  const barred = input.server?.barred;
   if (input.server === null) {
     if (from === "server") skipped.push("no server is configured");
   } else if (!input.server.probe.ok) {
@@ -97,6 +106,8 @@ export function planUpgrade(input: PlanInput): Plan {
     steps.length === 0
       ? { kind: "current", notes: [...skipped, ...notes] }
       : { kind: "install", steps, notes: [...skipped, ...notes] };
+  const passedOver = (found: Found) =>
+    `${origin} offers ${found.version}, which GitHub cannot vouch for; ${barred}`;
   const mirrors = (a: Found, b: Found) =>
     a.version === b.version && a.artifact.sha256 === b.artifact.sha256;
 
@@ -114,6 +125,9 @@ export function planUpgrade(input: PlanInput): Plan {
       (s.version !== current && (compareVersions(s.version, current) ?? 1) > 0);
     if (!wanted) return install([]);
     if (g !== null && mirrors(s, g)) return install([server(s, null)]);
+    if (barred !== undefined) {
+      return { kind: "unavailable", reasons: [...skipped, passedOver(s)] };
+    }
     return install([server(s, distrust(s, g, input.github, artifact))]);
   }
 
@@ -131,6 +145,12 @@ export function planUpgrade(input: PlanInput): Plan {
     }
     const order = compareVersions(s.version, g.version);
     if (order !== null && order > 0) {
+      if (barred !== undefined) {
+        return install(
+          ahead(g.version) ? [github(g)] : [],
+          ahead(s.version) ? [passedOver(s)] : [],
+        );
+      }
       const steps: Step[] = [];
       if (ahead(s.version)) {
         steps.push(server(s, distrust(s, g, input.github, artifact)));
@@ -163,11 +183,11 @@ export function planUpgrade(input: PlanInput): Plan {
         ],
       };
     }
-    return install(
-      ahead(s.version)
-        ? [server(s, distrust(s, g, input.github, artifact))]
-        : [],
-    );
+    if (!ahead(s.version)) return install([]);
+    if (barred !== undefined) {
+      return { kind: "unavailable", reasons: [...skipped, passedOver(s)] };
+    }
+    return install([server(s, distrust(s, g, input.github, artifact))]);
   }
 
   return { kind: "unavailable", reasons: skipped };

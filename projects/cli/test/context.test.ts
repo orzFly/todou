@@ -94,6 +94,7 @@ describe("resolveContext", () => {
       dirConfig: null,
       remoteUrl: "git@example.com:me/repo.git",
       serverUnknownName: false,
+      serverOnlyInDirConfig: false,
     });
   });
 

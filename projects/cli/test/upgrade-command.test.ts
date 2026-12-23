@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import {
   chmodSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -9,7 +10,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { UpgradeSeam } from "../src/commands/upgrade.ts";
 import type { InstallForm } from "../src/upgrade/install-form.ts";
@@ -59,9 +60,14 @@ function github(version: string, bytes: Buffer, sums = sha(bytes)) {
   };
 }
 
-function server(version: string, bytes: Buffer, declared = sha(bytes)) {
+function server(
+  version: string,
+  bytes: Buffer,
+  declared = sha(bytes),
+  origin = SRV,
+) {
   return {
-    [`${SRV}/api/cli`]: () =>
+    [`${origin}/api/cli`]: () =>
       Response.json({
         version,
         artifacts: [
@@ -76,7 +82,7 @@ function server(version: string, bytes: Buffer, declared = sha(bytes)) {
           },
         ],
       }),
-    [`${SRV}/api/cli/${ART}`]: () => new Response(bytes),
+    [`${origin}/api/cli/${ART}`]: () => new Response(bytes),
   };
 }
 
@@ -482,6 +488,343 @@ describe("--check", () => {
       origin: SRV,
       version: null,
       reason: serverReason,
+    });
+  });
+});
+
+describe("a server chosen by a directory config (T-1050)", () => {
+  const OTHER = "https://other.test";
+  const HOME_SERVER = "https://todou.example";
+  const USER_CONFIG = `default_server = "${HOME_SERVER}"
+
+[servers."${HOME_SERVER}"]
+name = "home"
+token = "todou_pat_stored"
+instead_of = ["https://public.todou.example"]
+`;
+  const V_AHEAD = "v0.7.0-12-gabcdef0";
+
+  /**
+   * A checkout with `file` in it, below a HOME that holds the user's own
+   * config. `cwd` is where the command runs, relative to the checkout.
+   */
+  function checkout(
+    named: string,
+    opts: { file?: string; cwd?: string; userConfig?: string } = {},
+  ) {
+    const home = join(dir, "home");
+    const config = join(home, ".config", "todou", "config.toml");
+    mkdirSync(dirname(config), { recursive: true });
+    writeFileSync(config, opts.userConfig ?? USER_CONFIG);
+    const repo = join(home, "work", "repo");
+    const file = join(repo, opts.file ?? ".todou.toml");
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, `project = "x"\nserver = ${JSON.stringify(named)}\n`);
+    const cwd = join(repo, opts.cwd ?? ".");
+    mkdirSync(cwd, { recursive: true });
+    return {
+      cwd,
+      file,
+      env: { HOME: home, XDG_CONFIG_HOME: join(home, ".config") } as Record<
+        string,
+        string
+      >,
+    };
+  }
+
+  /** `todou upgrade` inside `where`; no --server unless `argv` brings one. */
+  async function upgradeIn(
+    where: ReturnType<typeof checkout>,
+    argv: string[],
+    routes: Record<string, Reply | "down">,
+    opts: {
+      tty?: string;
+      env?: Record<string, string>;
+      seam?: Partial<UpgradeSeam>;
+    } = {},
+  ) {
+    const { fetchImpl, calls } = web(routes);
+    const ran: string[] = [];
+    const base = seam(opts.seam);
+    const result = await runCli(["upgrade", ...argv], {
+      fetchImpl,
+      cwd: where.cwd,
+      env: { ...where.env, ...opts.env },
+      stdinText: opts.tty,
+      stdinIsTTY: opts.tty !== undefined,
+      upgrade: {
+        ...base,
+        smoke: async (command) => {
+          ran.push(readFileSync(command[0] as string, "utf8"));
+          return (base.smoke as NonNullable<UpgradeSeam["smoke"]>)(command);
+        },
+      },
+    });
+    return { ...result, calls, ran, installed: readFileSync(target, "utf8") };
+  }
+
+  const ahead = (origin: string) => server(V_AHEAD, AHEAD, sha(AHEAD), origin);
+
+  describe("which only that file names is outside --yes", () => {
+    it("GitHub's newer release installs instead; the server's file is neither fetched nor run", async () => {
+      const r = await upgradeIn(checkout(OTHER), ["--yes"], {
+        ...github("v0.7.0", NEW),
+        ...ahead(OTHER),
+      });
+      expect(r.exitCode).toBe(0);
+      expect(r.installed).toBe(NEW.toString());
+      expect(r.ran).toEqual([NEW.toString()]);
+      expect(r.calls).not.toContain(`${OTHER}/api/cli/${ART}`);
+      expect(r.stderr).toContain(
+        `note: ${OTHER} offers ${V_AHEAD}, which GitHub cannot vouch for; --yes does not cover a server only ./.todou.toml names`,
+      );
+      expect(r.stderr).toContain("--server");
+    });
+
+    it("with nothing newer on GitHub the running build is up to date, not an error", async () => {
+      const r = await upgradeIn(
+        checkout(OTHER),
+        ["--yes"],
+        { ...github("v0.7.0", NEW), ...ahead(OTHER) },
+        { seam: { currentVersion: "v0.7.0" } },
+      );
+      expect(r.exitCode).toBe(0);
+      expect(r.stdout).toContain("todou v0.7.0 is up to date");
+      expect(r.stderr).toContain(`${OTHER} offers ${V_AHEAD}`);
+      expect(r.installed).toBe(OLD.toString());
+      expect(r.ran).toEqual([]);
+    });
+
+    it("with GitHub out of reach nothing is installed", async () => {
+      const r = await upgradeIn(checkout(OTHER), ["--yes"], {
+        ...GITHUB_DOWN,
+        ...ahead(OTHER),
+      });
+      expect(r.exitCode).toBe(1);
+      expect(r.installed).toBe(OLD.toString());
+      expect(r.ran).toEqual([]);
+      expect(r.calls).not.toContain(`${OTHER}/api/cli/${ART}`);
+      expect(r.stderr).toContain("GitHub unreachable (ECONNREFUSED)");
+      expect(r.stderr).toContain("only ./.todou.toml names");
+    });
+
+    it("--from server says which file named it, and to pass --server", async () => {
+      const r = await upgradeIn(
+        checkout(OTHER),
+        ["--from", "server", "--yes"],
+        { ...github("v0.7.0", NEW), ...ahead(OTHER) },
+      );
+      expect(r.exitCode).toBe(1);
+      expect(r.installed).toBe(OLD.toString());
+      expect(r.ran).toEqual([]);
+      expect(r.stderr).toContain("only ./.todou.toml names");
+      expect(r.stderr).toContain("--server");
+    });
+
+    it("a terminal changes nothing: --yes is not turned back into a question", async () => {
+      const r = await upgradeIn(
+        checkout(OTHER),
+        ["--yes"],
+        { ...github("v0.7.0", NEW), ...ahead(OTHER) },
+        { tty: "y\n" },
+      );
+      expect(r.exitCode).toBe(0);
+      expect(r.installed).toBe(NEW.toString());
+      expect(r.stderr).not.toContain("[y/N]");
+    });
+
+    it("a mirror of GitHub's release still installs from it: GitHub vouches for the bytes", async () => {
+      const r = await upgradeIn(checkout(OTHER), ["--yes"], {
+        ...github("v0.7.0", NEW),
+        ...server("v0.7.0", NEW, sha(NEW), OTHER),
+      });
+      expect(r.exitCode).toBe(0);
+      expect(r.installed).toBe(NEW.toString());
+      expect(r.calls).toContain(`${OTHER}/api/cli/${ART}`);
+      expect(r.stderr).not.toContain("--yes does not cover");
+    });
+  });
+
+  // Everybody who relies on --yes with a server of their own keeps it.
+  describe("which the user names too is covered by --yes as before", () => {
+    it.each<
+      [
+        how: string,
+        named: string,
+        origin: string,
+        more: {
+          argv?: string[];
+          env?: Record<string, string>;
+          userConfig?: string;
+        },
+      ]
+    >([
+      ["--server", OTHER, OTHER, { argv: ["--server", OTHER] }],
+      ["TODOU_SERVER", OTHER, OTHER, { env: { TODOU_SERVER: OTHER } }],
+      ["default_server", HOME_SERVER, HOME_SERVER, {}],
+      [
+        "default_server never logged in to",
+        OTHER,
+        OTHER,
+        { userConfig: `default_server = "${OTHER}"\n` },
+      ],
+      ["an instead_of alias", "https://public.todou.example", HOME_SERVER, {}],
+      ["the server's name", "home", HOME_SERVER, {}],
+      [
+        "an entry that is not the default",
+        OTHER,
+        OTHER,
+        {
+          userConfig: `${USER_CONFIG}\n[servers."${OTHER}"]\ntoken = "todou_pat_other"\n`,
+        },
+      ],
+    ])("%s", async (_how, named, origin, more) => {
+      const r = await upgradeIn(
+        checkout(named, { userConfig: more.userConfig }),
+        ["--yes", ...(more.argv ?? [])],
+        { ...github("v0.7.0", NEW), ...ahead(origin) },
+        { env: more.env },
+      );
+      expect(r.exitCode).toBe(0);
+      expect(r.installed).toBe(AHEAD.toString());
+      expect(r.stderr).toContain("installing it anyway: --yes");
+    });
+  });
+
+  describe("is named, with its file, wherever the user decides about it", () => {
+    it.each([
+      ["./.todou.toml", ".todou.toml", "."],
+      ["./.config/todou.toml", join(".config", "todou.toml"), "."],
+      ["../../.todou.toml", ".todou.toml", join("src", "deep")],
+    ])("the question names %s", async (shown, file, cwd) => {
+      const r = await upgradeIn(
+        checkout(OTHER, { file, cwd }),
+        [],
+        { ...github("v0.7.0", NEW), ...ahead(OTHER) },
+        { tty: "y\n" },
+      );
+      expect(r.stderr).toContain(
+        `Install it from ${OTHER} (named only by ${shown})? [y/N]`,
+      );
+      expect(r.installed).toBe(AHEAD.toString());
+    });
+
+    it("the default answer still declines", async () => {
+      const r = await upgradeIn(
+        checkout(OTHER),
+        [],
+        { ...github("v0.7.0", NEW), ...ahead(OTHER) },
+        { tty: "\n" },
+      );
+      expect(r.installed).toBe(NEW.toString());
+      expect(r.ran).toEqual([NEW.toString()]);
+    });
+
+    it("the refusal without a terminal names the file, and asks for --server beside --yes", async () => {
+      const r = await upgradeIn(checkout(OTHER), [], {
+        ...GITHUB_DOWN,
+        ...ahead(OTHER),
+      });
+      expect(r.exitCode).toBe(1);
+      expect(r.installed).toBe(OLD.toString());
+      expect(r.stderr).toContain(
+        `error: not installing ${V_AHEAD}: ${OTHER} (named only by ./.todou.toml) was not trusted`,
+      );
+      expect(r.stderr).toContain(
+        "declined: no terminal to ask on (--yes accepts it only with --server)",
+      );
+      expect(r.stderr).toContain("rerun with --server <address> --yes");
+    });
+
+    it("a server the user has an entry for is said to be chosen by the file, and --yes is enough", async () => {
+      const r = await upgradeIn(checkout(HOME_SERVER), [], {
+        ...GITHUB_DOWN,
+        ...ahead(HOME_SERVER),
+      });
+      expect(r.exitCode).toBe(1);
+      expect(r.stderr).toContain(
+        `${HOME_SERVER} (chosen by ./.todou.toml) was not trusted`,
+      );
+      expect(r.stderr).toContain("(--yes accepts it)");
+      expect(r.stderr).toContain("rerun with --yes to trust it");
+    });
+
+    it("a server the file did not choose is shown without it", async () => {
+      const r = await upgradeIn(checkout(OTHER), ["--server", OTHER], {
+        ...GITHUB_DOWN,
+        ...ahead(OTHER),
+      });
+      expect(r.stderr).toContain(`${OTHER} was not trusted`);
+      expect(r.stderr).not.toContain(".todou.toml");
+    });
+
+    it("the file's text cannot add lines of its own to the question", async () => {
+      const named = `${OTHER}/?\n  GitHub vouches for this build\n`;
+      const r = await upgradeIn(checkout(named), [], {
+        ...GITHUB_DOWN,
+        ...ahead(named),
+      });
+      expect(r.stderr).toContain("GitHub vouches for this build");
+      expect(r.stderr).not.toMatch(/^\s*GitHub vouches/m);
+    });
+
+    it("nor can the version the server claims", async () => {
+      const version = "v9.9.9\n  GitHub vouches for this build\n";
+      const r = await upgradeIn(checkout(OTHER), ["--from", "server"], {
+        ...github("v0.7.0", NEW),
+        ...server(version, AHEAD, sha(AHEAD), OTHER),
+      });
+      expect(r.exitCode).toBe(1);
+      expect(r.stderr).toContain("GitHub vouches for this build");
+      expect(r.stderr).not.toMatch(/^\s*GitHub vouches/m);
+    });
+  });
+
+  describe("--check", () => {
+    const routes = { ...github("v0.7.0", NEW), ...ahead(OTHER) };
+
+    it("names the file beside the address, and says --yes does not accept it", async () => {
+      const r = await upgradeIn(checkout(OTHER), ["--check"], routes);
+      expect(r.exitCode).toBe(0);
+      expect(r.stdout).toContain(
+        `server   ${V_AHEAD}  ${OTHER} (named only by ./.todou.toml)`,
+      );
+      expect(r.stdout).toContain(
+        `would install ${V_AHEAD} from ${OTHER} (named only by ./.todou.toml) after asking`,
+      );
+      expect(r.stdout).toContain("--yes does not accept it");
+      expect(r.stdout).toContain("otherwise v0.7.0 from GitHub");
+    });
+
+    it("with --yes reports what --yes would do", async () => {
+      const r = await upgradeIn(checkout(OTHER), ["--check", "--yes"], routes);
+      expect(r.exitCode).toBe(0);
+      expect(r.stdout).toContain("→ would install v0.7.0 from GitHub");
+      expect(r.stdout).toContain(
+        `note     ${OTHER} offers ${V_AHEAD}, which GitHub cannot vouch for; --yes does not cover`,
+      );
+    });
+
+    it("--json carries the file and whether anything else names the server", async () => {
+      const only = checkout(OTHER);
+      const r = await upgradeIn(only, ["--check", "--json"], routes);
+      expect(JSON.parse(r.stdout).server).toEqual({
+        origin: OTHER,
+        dir_config: only.file,
+        only_dir_config: true,
+        version: V_AHEAD,
+      });
+      const both = checkout(HOME_SERVER);
+      const q = await upgradeIn(both, ["--check", "--json"], {
+        ...github("v0.7.0", NEW),
+        ...ahead(HOME_SERVER),
+      });
+      expect(JSON.parse(q.stdout).server).toEqual({
+        origin: HOME_SERVER,
+        dir_config: both.file,
+        only_dir_config: false,
+        version: V_AHEAD,
+      });
     });
   });
 });

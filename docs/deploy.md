@@ -185,10 +185,13 @@ transfer, and no decompression on the server.
 Once installed, `todou upgrade` reads this endpoint itself. A build the
 GitHub release also carries — same version, same sha256 — installs from the
 server without a question; anything else (a commit past the last tag, or
-GitHub out of reach) asks the user to trust the server first. Release tags
-built by the docker image, or by `push-cli.sh` on a Linux machine, are
-byte-identical to the GitHub release: every one of them assembles its
-executables from the txiki.js runtimes `.nix/txiki.nix` builds.
+GitHub out of reach) asks the user to trust the server first, or takes
+`--yes` for the answer. `--yes` does not reach a server that only the
+directory config of a checkout names: name it with `--server` or
+`TODOU_SERVER`, or log in to it once. Release tags built by the docker
+image, or by `push-cli.sh` on a Linux machine, are byte-identical to the
+GitHub release: every one of them assembles its executables from the
+txiki.js runtimes `.nix/txiki.nix` builds.
 
 The docker image ships all seven builds and enables this by default. A
 checkout deployment is handed them from a development machine instead:

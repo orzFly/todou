@@ -4,9 +4,9 @@ import { Command, Option } from "clipanion";
 import { type CliContext, serverFetch } from "../api-command.ts";
 import { loadCliConfig } from "../config.ts";
 import { gitRemoteUrl, resolveContext } from "../context.ts";
-import { discoverDirConfig } from "../dir-config.ts";
+import { discoverDirConfig, displayPath } from "../dir-config.ts";
 import { CliError, reportError } from "../errors.ts";
-import { printableJson, writeText } from "../format.ts";
+import { inline, printableJson, writeText } from "../format.ts";
 import { confirm } from "../prompt.ts";
 import { buildNameTable, unknownServerError } from "../server-alias.ts";
 import { currentInstall, type InstallForm } from "../upgrade/install-form.ts";
@@ -43,6 +43,28 @@ export type UpgradeSeam = {
 
 const FROM: readonly From[] = ["auto", "github", "server"];
 
+/** The server to consult, and the directory config that chose it, if one did. */
+type Consulted = {
+  origin: string;
+  dirConfig: {
+    path: string;
+    /** `path` as the user reads it. */
+    shown: string;
+    /** Nothing of the user's own names the server: `--yes` stops short of it. */
+    only: boolean;
+  } | null;
+};
+
+/** The server's address, and which file chose it when that was not the user. */
+function named({ origin, dirConfig }: Consulted): string {
+  if (dirConfig === null) return origin;
+  return `${origin} (${choice(dirConfig)})`;
+}
+
+function choice(dirConfig: NonNullable<Consulted["dirConfig"]>): string {
+  return `${dirConfig.only ? "named only" : "chosen"} by ${dirConfig.shown}`;
+}
+
 export class UpgradeCommand extends Command<CliContext> {
   static paths = [["upgrade"]];
   static usage = Command.Usage({
@@ -54,6 +76,11 @@ export class UpgradeCommand extends Command<CliContext> {
       "sha256; anything GitHub cannot vouch for asks first, and without a " +
       "terminal is declined unless `--yes` is given. A download that does " +
       "not hash to the expected sha256 is never installed.\n\n" +
+      "`--yes` does not cover a server that only a directory config names: " +
+      "whoever wrote the checkout chose it. Such a server's own builds are " +
+      "passed over for GitHub's release; pass `--server` or set " +
+      "`TODOU_SERVER` to name the server yourself. `default_server` and " +
+      "every server with an entry in your config are covered.\n\n" +
       "The new build replaces the running file in one rename, after it has " +
       "answered `--version` with the version it claims. Installs this " +
       "cannot replace — a nix store path, a source checkout, a directory " +
@@ -80,7 +107,8 @@ export class UpgradeCommand extends Command<CliContext> {
   });
   yes = Option.Boolean("-y,--yes", false, {
     description:
-      "Install a server build GitHub cannot vouch for without asking",
+      "Install a server build GitHub cannot vouch for without asking " +
+      "(not from a server only a directory config names)",
   });
   force = Option.Boolean("--force", false, {
     description: "Reinstall the same version, or install an older one",
@@ -126,18 +154,17 @@ export class UpgradeCommand extends Command<CliContext> {
         this.reserved = await reserve(install.path);
       }
 
-      const origin =
-        from === "github" ? undefined : await this.serverOrigin(from);
+      const consulted = from === "github" ? null : await this.consulted(from);
       const fetchImpl = this.context.fetchImpl ?? fetch;
       const [github, server] = await Promise.all([
         probeGithub(fetchImpl, GITHUB_REPO),
-        origin === undefined
+        consulted === null
           ? Promise.resolve(null)
-          : probeServer(fetchImpl, origin),
+          : probeServer(fetchImpl, consulted.origin),
       ]);
 
       if (install.kind === "refused" || install.artifact === null) {
-        return this.report(current, install, github, origin, server, null);
+        return this.report(current, install, github, consulted, server, null);
       }
       const plan = planUpgrade({
         current,
@@ -146,18 +173,29 @@ export class UpgradeCommand extends Command<CliContext> {
         force: this.force,
         github,
         server:
-          origin === undefined || server === null
+          consulted === null || server === null
             ? null
-            : { origin, probe: server },
+            : {
+                origin: consulted.origin,
+                probe: server,
+                ...(this.yes && consulted.dirConfig?.only
+                  ? {
+                      barred:
+                        "--yes does not cover a server only " +
+                        `${consulted.dirConfig.shown} names — pass --server ` +
+                        "<address> if you trust it",
+                    }
+                  : {}),
+              },
       });
       if (this.check) {
-        return this.report(current, install, github, origin, server, plan);
+        return this.report(current, install, github, consulted, server, plan);
       }
 
       if (plan.kind === "unavailable") {
         throw new CliError(
           "nothing to upgrade from:",
-          plan.reasons.map((r) => `  ${r}`).join("\n"),
+          plan.reasons.map((r) => `  ${inline(r)}`).join("\n"),
         );
       }
       for (const note of plan.notes) this.note(`note: ${note}`);
@@ -168,7 +206,7 @@ export class UpgradeCommand extends Command<CliContext> {
         );
         return 0;
       }
-      return await this.installSteps(plan.steps, install, current, origin);
+      return await this.installSteps(plan.steps, install, current, consulted);
     } catch (error) {
       return reportError(error, this.context.stderr);
     } finally {
@@ -180,14 +218,21 @@ export class UpgradeCommand extends Command<CliContext> {
     steps: Step[],
     install: Extract<InstallForm, { kind: "binary" | "script" }>,
     current: string,
-    origin: string | undefined,
+    consulted: Consulted | null,
   ): Promise<number> {
+    const origin = consulted?.origin;
+    // Read only where a server's step was declined, so there was a server.
+    const untrusted = () =>
+      `${inline(named(consulted as Consulted))} was not trusted`;
     let declined: Step | null = null;
     let failure: CliError | null = null;
     let failureNoted = false;
     for (const [i, step] of steps.entries()) {
       const where = step.source === "github" ? "GitHub" : (origin as string);
-      if (step.trust !== null && !(await this.trusts(step, where))) {
+      if (
+        step.trust !== null &&
+        !(await this.trusts(step, consulted as Consulted))
+      ) {
         declined = step;
         continue;
       }
@@ -255,13 +300,13 @@ export class UpgradeCommand extends Command<CliContext> {
     if (failure !== null) {
       throw failureNoted
         ? new CliError(
-            `nothing was installed: ${declined === null ? "every source failed" : `${origin} was not trusted`}`,
+            `nothing was installed: ${declined === null ? "every source failed" : untrusted()}`,
           )
         : failure;
     }
     throw new CliError(
-      `not installing ${declined?.version}: ${origin} was not trusted`,
-      "rerun with --yes to trust it, or --from github for GitHub's release",
+      `not installing ${inline(`${declined?.version}`)}: ${untrusted()}`,
+      `rerun with ${consulted?.dirConfig?.only ? "--server <address> --yes" : "--yes"} to trust it, or --from github for GitHub's release`,
     );
   }
 
@@ -275,11 +320,13 @@ export class UpgradeCommand extends Command<CliContext> {
   }
 
   /** The prompt is the whole of the trust decision: nothing is remembered. */
-  private async trusts(step: Step, where: string): Promise<boolean> {
+  private async trusts(step: Step, consulted: Consulted): Promise<boolean> {
+    const { origin, dirConfig } = consulted;
     const lines = [
-      `${where} offers todou ${step.version}, which GitHub cannot vouch for:`,
+      `${origin} offers todou ${step.version}, which GitHub cannot vouch for:`,
       `  ${step.trust}`,
       `  sha256 ${step.sha256}`,
+      ...(dirConfig === null ? [] : [`  this server is ${choice(dirConfig)}`]),
     ];
     if (this.yes) {
       for (const line of lines) this.note(line);
@@ -288,18 +335,20 @@ export class UpgradeCommand extends Command<CliContext> {
     }
     if (!(this.context.stdin as { isTTY?: boolean }).isTTY) {
       for (const line of lines) this.note(line);
-      this.note("declined: no terminal to ask on (--yes accepts it)");
+      this.note(
+        `declined: no terminal to ask on (--yes accepts it${dirConfig?.only ? " only with --server" : ""})`,
+      );
       return false;
     }
     for (const line of lines) this.note(line);
     return confirm(
       this.context.stdin,
       this.context.stderr,
-      `Install it from ${where}?`,
+      inline(`Install it from ${named(consulted)}?`),
     );
   }
 
-  private async serverOrigin(from: From): Promise<string | undefined> {
+  private async consulted(from: From): Promise<Consulted | null> {
     const env = this.context.env;
     const config = await loadCliConfig(env);
     const ctx = await resolveContext({
@@ -309,25 +358,37 @@ export class UpgradeCommand extends Command<CliContext> {
       remoteUrl: await gitRemoteUrl(this.context.cwd),
       dirConfig: await discoverDirConfig(this.context.cwd, env),
     });
+    if (ctx.server === undefined) return null;
+    const dirConfig =
+      ctx.serverSource === "dir-config" && ctx.dirConfig !== null
+        ? {
+            path: ctx.dirConfig.path,
+            shown: displayPath(ctx.dirConfig.path, this.context.cwd),
+            only: ctx.serverOnlyInDirConfig,
+          }
+        : null;
     if (ctx.serverUnknownName) {
       // Only fatal when the server is the point; otherwise GitHub still answers.
       if (from === "server" || this.serverFlag !== undefined) {
-        throw unknownServerError(ctx.server as string, buildNameTable(config));
+        throw unknownServerError(ctx.server, buildNameTable(config));
       }
-      this.note(`note: server "${ctx.server}" is not configured — skipped`);
-      return undefined;
+      this.note(
+        `note: server "${ctx.server}"${dirConfig === null ? "" : ` (${choice(dirConfig)})`} is not configured — skipped`,
+      );
+      return null;
     }
-    return ctx.server;
+    return { origin: ctx.server, dirConfig };
   }
 
   private report(
     current: string,
     install: InstallForm,
     github: Probe,
-    origin: string | undefined,
+    consulted: Consulted | null,
     server: Probe | null,
     plan: Plan | null,
   ): number {
+    const dirConfig = consulted?.dirConfig ?? null;
     const side = (probe: Probe | null) =>
       probe === null
         ? { version: null, reason: "not consulted" }
@@ -345,11 +406,15 @@ export class UpgradeCommand extends Command<CliContext> {
               ? "up to date"
               : plan.steps
                   .map((s, i) => {
-                    const where = s.source === "github" ? "GitHub" : origin;
                     const verb = i === 0 ? "would install" : "otherwise";
-                    return s.trust === null
-                      ? `${verb} ${s.version} from ${where}`
-                      : `${verb} ${s.version} from ${where} after asking (${s.trust})`;
+                    if (s.source === "github" || consulted === null) {
+                      return `${verb} ${s.version} from GitHub`;
+                    }
+                    if (s.trust === null) {
+                      return `${verb} ${s.version} from ${consulted.origin}`;
+                    }
+                    const why = `${s.trust}${dirConfig?.only ? "; --yes does not accept it" : ""}`;
+                    return `${verb} ${s.version} from ${named(consulted)} after asking (${why})`;
                   })
                   .join("; ");
     const record = {
@@ -363,7 +428,19 @@ export class UpgradeCommand extends Command<CliContext> {
               artifact: install.artifact,
             },
       github: side(github),
-      server: origin === undefined ? null : { origin, ...side(server) },
+      server:
+        consulted === null
+          ? null
+          : {
+              origin: consulted.origin,
+              ...(dirConfig === null
+                ? {}
+                : {
+                    dir_config: dirConfig.path,
+                    only_dir_config: dirConfig.only,
+                  }),
+              ...side(server),
+            },
       plan,
       outcome,
     };
@@ -375,7 +452,9 @@ export class UpgradeCommand extends Command<CliContext> {
         `github   ${show(record.github)}`,
         ...(record.server === null
           ? []
-          : [`server   ${show(record.server)}  ${record.server.origin}`]),
+          : [
+              `server   ${show(record.server)}  ${named(consulted as Consulted)}`,
+            ]),
         ...(plan !== null && plan.kind !== "unavailable"
           ? plan.notes.map((n) => `note     ${n}`)
           : []),
@@ -383,7 +462,9 @@ export class UpgradeCommand extends Command<CliContext> {
           ? plan.reasons.map((r) => `skipped  ${r}`)
           : []),
         `→ ${outcome}`,
-      ].join("\n"),
+      ]
+        .map(inline)
+        .join("\n"),
     );
     return 0;
   }
@@ -398,6 +479,8 @@ export class UpgradeCommand extends Command<CliContext> {
   }
 
   private note(line: string): void {
-    writeText(this.context.stderr, line);
+    // One line each, whatever a version or an address in it holds: the lines
+    // above the question are what the user decides by.
+    writeText(this.context.stderr, inline(line));
   }
 }
