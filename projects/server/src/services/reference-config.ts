@@ -12,7 +12,12 @@ import type { Db } from "../db/driver.ts";
 import { autolinks, refFormats } from "../db/project-schema.ts";
 import { projects, slugHistory } from "../db/system-schema.ts";
 import { NotFoundError, ValidationFailedError } from "../errors.ts";
-import { requireCapability, routeInfoOf } from "./access.ts";
+import {
+  type ProjectRow,
+  projectRoleOf,
+  requireCapability,
+  routeInfoOf,
+} from "./access.ts";
 import { markPendingMirror } from "./pending-mirror.ts";
 import { mirrorRefFormat } from "./reference-directory.ts";
 
@@ -31,31 +36,29 @@ function overlaps(a: string, b: string): boolean {
  * spelling it grows later is covered without a second list here.
  *
  * Retired slugs shadow just as hard, because they still resolve (T-156).
- * The name returned is always the holder's current one, so the message
- * points at a project the reader can actually go and look at.
  */
-async function shadowedProjectSlug(
+async function shadowedProject(
   ctx: AppContext,
   prefix: string,
-): Promise<string | null> {
+): Promise<{ slug: string; holder: ProjectRow } | null> {
   const locator = parseRefLocator(`${prefix}1`);
   if (locator?.kind !== "qualified") return null;
   const slug = locator.slug;
   const system = ctx.router.system();
   const rows = await system
-    .select({ slug: projects.slug })
+    .select()
     .from(projects)
     .where(eq(projects.slug, slug));
-  const current = rows[0]?.slug;
-  if (current !== undefined) return current;
+  if (rows[0] !== undefined) return { slug, holder: rows[0] };
   const historic = await system
-    .select({ slug: projects.slug })
+    .select({ project: projects })
     .from(slugHistory)
     .innerJoin(projects, eq(projects.id, slugHistory.projectId))
     .where(eq(slugHistory.slug, slug))
     .orderBy(desc(slugHistory.effectiveFrom), desc(slugHistory.id))
     .limit(1);
-  return historic[0]?.slug ?? null;
+  const last = historic[0]?.project;
+  return last === undefined ? null : { slug, holder: last };
 }
 
 async function loadConfig(db: Db, projectId: number): Promise<ReferenceConfig> {
@@ -190,11 +193,19 @@ export async function createAutolink(
       `autolink prefix "${input.prefix}" overlaps existing autolink prefix "${clash.prefix}"`,
     );
   }
-  const shadowed = await shadowedProjectSlug(ctx, input.prefix);
+  const shadowed = await shadowedProject(ctx, input.prefix);
   if (shadowed !== null) {
+    // The holder by its current name for whoever can go and look at it. To
+    // anyone else the slug is taken and no more is said, in the same words
+    // whether it is held now or only routes, as `slugTakenError` does (T-662).
+    const readable =
+      (await projectRoleOf(ctx, shadowed.holder, actor)) !== null;
     throw new ValidationFailedError(
       `autolink prefix "${input.prefix}" is the cross-project reference form ` +
-        `for project "${shadowed}" — see docs/external-trackers.md`,
+        (readable
+          ? `for project "${shadowed.holder.slug}"`
+          : `for slug "${shadowed.slug}", which is already taken`) +
+        " — see docs/external-trackers.md",
     );
   }
   const inserted = await db

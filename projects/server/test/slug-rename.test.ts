@@ -381,6 +381,95 @@ describe("slug refusals seen from outside the previous holder (T-662)", () => {
     expect((await create(owner, "keep-b", { reclaim: true })).status).toBe(201);
   });
 
+  /** An autolink rule in `slug`, created by `who`. */
+  const autolink = (
+    who: { authorization: string },
+    slug: string,
+    prefix: string,
+  ) =>
+    send(who, "POST", `/api/projects/${slug}/references/autolinks`, {
+      prefix,
+      url_template: "https://example.com/<num>",
+    });
+
+  it("refuses an autolink on such a slug in one way, and names no project (T-1053)", async () => {
+    await retire("veiled-old", "veiled-now");
+    expect((await create(stranger, "linker")).status).toBe(201);
+    for (const tail of ["#", "/", "/#", "/T-"]) {
+      const said = [];
+      for (const slug of ["veiled-now", "veiled-old"]) {
+        const res = await autolink(stranger, "linker", `${slug}${tail}`);
+        expect(res.status, `${slug}${tail}`).toBe(422);
+        said.push((await res.text()).replaceAll(slug, "<slug>"));
+      }
+      expect(said[1], tail).toBe(said[0]);
+      expect(said[0], tail).toContain("already taken");
+      expect(said[0], tail).not.toContain("veiled");
+    }
+    expect((await autolink(stranger, "linker", "unveiled#")).status).toBe(201);
+  });
+
+  it("still names the project to anyone in it (T-1053)", async () => {
+    await retire("known-old", "known-now");
+    const [known] = await t.ctx.router
+      .system()
+      .select({ id: projects.id })
+      .from(projects)
+      .where(eq(projects.slug, "known-now"));
+    for (const role of ["guest", "reader"] as const) {
+      const member = await addUserWithToken(t.ctx, `known-${role}`);
+      await t.ctx.router
+        .system()
+        .insert(projectMembers)
+        .values({
+          projectId: known?.id as number,
+          userId: member.user.id,
+          role,
+        });
+      const own = `own-of-${role}`;
+      expect((await create(member.headers, own)).status).toBe(201);
+      for (const prefix of ["known-now#", "known-old#"]) {
+        const res = await autolink(member.headers, own, prefix);
+        expect(res.status).toBe(422);
+        expect((await json(res)).error.message, `${role} ${prefix}`).toContain(
+          'project "known-now"',
+        );
+      }
+    }
+  });
+
+  it("refuses a rename onto somebody else's autolink as taken (T-1053)", async () => {
+    expect((await create(owner, "rules")).status).toBe(201);
+    expect((await create(owner, "owner-moves")).status).toBe(201);
+    expect((await create(stranger, "prober-moves")).status).toBe(201);
+    for (const [slug, prefix] of [
+      ["ruled-a", "ruled-a#"],
+      ["ruled-b", "ruled-b/T-"],
+    ] as const) {
+      expect((await autolink(owner, "rules", prefix)).status).toBe(201);
+      const refused = await rename(stranger, "prober-moves", slug);
+      expect(refused.status).toBe(409);
+      expect(await json(refused)).toEqual(taken(slug));
+
+      // Whoever can read the rule is told which one it is, and where.
+      const told = await rename(owner, "owner-moves", slug);
+      expect(told.status).toBe(422);
+      const { message } = (await json(told)).error;
+      expect(message).toContain(`"${prefix}"`);
+      expect(message).toContain('project "rules"');
+    }
+    // Their own rule is named even where a hidden one stands behind it.
+    expect((await autolink(stranger, "prober-moves", "ruled-c#")).status).toBe(
+      201,
+    );
+    expect((await autolink(owner, "rules", "ruled-c#")).status).toBe(201);
+    const both = await rename(stranger, "prober-moves", "ruled-c");
+    expect(both.status).toBe(422);
+    const { message } = (await json(both)).error;
+    expect(message).toContain('project "prober-moves"');
+    expect(message).not.toContain("rules");
+  });
+
   it("still lets anyone take a slug nobody has used", async () => {
     expect((await create(stranger, "free-a")).status).toBe(201);
     expect((await rename(stranger, "free-a", "free-b")).status).toBe(200);
