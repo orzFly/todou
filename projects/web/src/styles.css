@@ -312,13 +312,23 @@ diffs-container > [slot^="annotation-"] {
      cannot outrank for good: orz's rule for a body's links, whose specificity
      is orz's to change, and the `hover:underline` utility on a mention or a
      comment reference (T-1034). */
-  .markdown-body :is(.spec-del-structure, .spec-del-structure :where(*)) {
+  .markdown-body
+    :is(
+      .spec-del-structure,
+      .spec-del-structure :where(*),
+      .spec-del-img:not(img),
+      .spec-del-img:not(img) :where(*),
+      del:is(.spec-del, .spec-img-del) :where(*)
+    ) {
     color: color-mix(in oklab, var(--foreground) 55%, var(--diff-deletion));
     text-decoration-line: line-through !important;
     text-decoration-color: var(--diff-deletion) !important;
     text-decoration-thickness: 1px !important;
   }
-  .markdown-body .spec-del-structure {
+  /* The second is a file a table put back into a cell (T-1037): no picture,
+     so it goes the way a removed file does everywhere else. */
+  .markdown-body .spec-del-structure,
+  .markdown-body .spec-del-img:not(img) {
     border-left: 3px solid
       color-mix(in oklab, var(--diff-deletion) 60%, transparent);
     border-radius: var(--radius-sm);
@@ -360,11 +370,12 @@ diffs-container > [slot^="annotation-"] {
     margin-right: 0.75rem;
   }
 
-  /* A swapped image outside a table (T-722). Its sides' red and green tags
-     already say which is old and which new, so neither the 12% wash it would
-     wear as `.spec-ins-block` nor the paragraph's 6% wash is drawn — the same
-     reasoning as `.spec-fence-diff` above. The classes stay for the fold pass
-     and the ↑/↓ nav; an annotation's amber still shows. */
+  /* A swapped embed outside a table (T-722, T-1037). What it is drawn as
+     already says in red and green which is old and which new, so neither the
+     12% wash it would wear as `.spec-ins-block` nor the paragraph's 6% wash
+     is drawn — the same reasoning as `.spec-fence-diff` above. The classes
+     stay for the fold pass and the ↑/↓ nav; an annotation's amber still
+     shows. */
   .markdown-body .spec-ins-block.spec-img-compare {
     background: none;
     border-left: 0;

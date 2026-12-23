@@ -117,6 +117,18 @@ export const NO_DECORATIONS: Decorations = {
   structures: [],
 };
 
+/** Whether there is anything to paint. */
+export function hasDecorations(decorations: Decorations): boolean {
+  return (
+    decorations.spans.length > 0 ||
+    decorations.deletions.length > 0 ||
+    decorations.blocks.length > 0 ||
+    decorations.tables.length > 0 ||
+    decorations.images.length > 0 ||
+    decorations.structures.length > 0
+  );
+}
+
 /** Carries the annotation key so the popover can flash its exact mark. */
 export const MARK_KEY_ATTR = "data-mark-key";
 
@@ -141,15 +153,23 @@ export const IMG_DEL_CLASS = "spec-img-del";
 export const IMG_NEW_CLASS = "spec-img-new";
 
 /**
- * A swapped image outside a table (T-722): the new `<img>` keeps its place and
- * carries the old one's address, and `markdown-view.tsx` draws the two as one
- * comparison. Nothing is spliced in beside it, so the paragraph keeps the
- * children it was parsed with.
+ * A swapped embed outside a table (T-722): the new `<img>` keeps its place and
+ * carries the old one's address, and `spec-elements.tsx` draws the two, as
+ * pictures or as whatever files they are (T-1037). Nothing is spliced in
+ * beside it, so the paragraph keeps the children it was parsed with.
  */
 export const IMG_COMPARE_CLASS = "spec-img-compare";
 /** As React hands them to the `img` override; hast spells them `dataSwapSrc`/`dataSwapAlt`. */
 export const SWAP_SRC_ATTR = "data-swap-src";
 export const SWAP_ALT_ATTR = "data-swap-alt";
+/** Where the swap stands (`SwapPlace`), which decides what there is room for. */
+export const SWAP_PLACE_ATTR = "data-swap-place";
+/**
+ * `alone`: all its paragraph or list item holds. `beside`: a direct child of
+ * one, with words around it. `inside`: in emphasis or a heading, which hold
+ * no block.
+ */
+export type SwapPlace = "alone" | "beside" | "inside";
 
 const CLASS_OF: Record<SpanKind, string> = {
   ins: "spec-ins",
@@ -222,6 +242,18 @@ function fullyInside(
   return ranges(start, end).some(
     (range) => range.start <= start && range.end >= end,
   );
+}
+
+function placeOf(element: Element, parent: Root | Element): SwapPlace {
+  if (parent.type !== "element" || !/^(?:p|li)$/.test(parent.tagName)) {
+    return "inside";
+  }
+  return parent.children.every(
+    (child) =>
+      child === element || (child.type === "text" && child.value.trim() === ""),
+  )
+    ? "alone"
+    : "beside";
 }
 
 function inlineDeletion(deletion: DeletionDecoration): Element {
@@ -1174,16 +1206,7 @@ export function rehypeDecorations(options: Decorations = NO_DECORATIONS) {
   const tables = options.tables;
   const images = options.images;
   return (tree: Root) => {
-    if (
-      spans.length === 0 &&
-      deletions.length === 0 &&
-      blocks.length === 0 &&
-      tables.length === 0 &&
-      images.length === 0 &&
-      options.structures.length === 0
-    ) {
-      return;
-    }
+    if (!hasDecorations(options)) return;
     const spansAt = rangeLookup(
       spans,
       (span) => span.start,
@@ -1244,7 +1267,8 @@ export function rehypeDecorations(options: Decorations = NO_DECORATIONS) {
           // container in between would both break that test and produce a
           // `<div>` inside a `<p>`. In a table cell, side by side is two
           // `inline-block`s; elsewhere the `<img>` only carries the old
-          // address, and the comparison is drawn in React (T-722).
+          // address, and the two are drawn in React (T-722), which knows what
+          // the files are.
           // An author's pair (T-767) is a comparison already: a swap of
           // either of its images marks it changed and leaves its sides alone.
           if (child.tagName === "img" && isPairImage(child)) {
@@ -1273,6 +1297,7 @@ export function rehypeDecorations(options: Decorations = NO_DECORATIONS) {
               addClass(child, IMG_COMPARE_CLASS);
               child.properties.dataSwapSrc = swap.old.url;
               child.properties.dataSwapAlt = swap.old.alt;
+              child.properties.dataSwapPlace = placeOf(child, parent);
             } else if (swap.old !== null) {
               addClass(child, IMG_NEW_CLASS);
               next.push(swappedOutImage(swap.old));

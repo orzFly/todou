@@ -108,15 +108,25 @@ export function useIssueImages(
   );
 }
 
-/** An attached markdown or mermaid file, by any address it answers on. */
-export function attachmentImages(url: string | undefined): ImageText | null {
+/**
+ * An attached markdown or mermaid file, by any address it answers on.
+ * `replaced` is the file it took the place of, where that one's images are
+ * drawn into it as gone.
+ */
+export function attachmentImages(
+  url: string | undefined,
+  replaced?: string,
+): ImageText | null {
   const ref = parseAttachmentHref(url);
   if (ref === null) return null;
   const { project, id } = ref;
-  return {
-    slug: project.kind === "slug" ? project.slug : String(project.id),
-    at: [{ kind: "attachment", attachment: id }],
-  };
+  const slug = project.kind === "slug" ? project.slug : String(project.id);
+  const own = { kind: "attachment", attachment: id } as const;
+  const old = replaced === undefined ? null : attachmentImages(replaced);
+  // The two are asked for in one request, which is one project's.
+  return old?.slug === slug
+    ? { slug, at: [own, old.at[0]] }
+    : { slug, at: [own] };
 }
 
 const keyOf = (text: ImageText) => `${text.slug} ${JSON.stringify(text.at[0])}`;

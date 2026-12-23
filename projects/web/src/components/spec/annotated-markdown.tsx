@@ -18,23 +18,15 @@ import {
   useOwnHold,
 } from "@orz/ui/hooks/scroll-insets";
 import { POINTER_FINE, useMediaQuery } from "@orz/ui/hooks/use-media-query";
-import { CodeDiffBlock, FenceFrame, fenceFilename } from "@orz/ui-code";
 import { DEFAULT_COMPARE_LABELS } from "@orz/ui-content/compare";
-import {
-  type ElementProps,
-  type FenceProps,
-  fenceTitle,
-  type MarkdownPlugin,
-} from "@orz/ui-markdown";
+import type { MarkdownPlugin } from "@orz/ui-markdown";
 import { MARKDOWN_SYNTAX_PLUGINS } from "@orz/ui-markdown/lib/markdown-processor";
-import { PAIR_ATTR, pairLabel } from "@orz/ui-markdown/lib/rehype-image-pairs";
 import {
   CODE_CONTENT_START_ATTR,
   parseSourceLoc,
   rehypeSourceLines,
   SOURCE_LINE_ATTR,
 } from "@orz/ui-markdown/lib/rehype-source-lines";
-import { MermaidCompare } from "@orz/ui-mermaid";
 import { formatAnchorRange, type SpecCommentItem } from "@todou/shared";
 import type { Element as HastElement, Root as HastRoot } from "hast";
 import {
@@ -42,13 +34,10 @@ import {
   MessageSquarePlusIcon,
   MessageSquareTextIcon,
 } from "lucide-react";
-import type { ComponentType } from "react";
 import {
-  createContext,
   memo,
   type MouseEvent as ReactMouseEvent,
   useCallback,
-  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -56,7 +45,6 @@ import {
   useState,
 } from "react";
 import type { PluggableList } from "unified";
-import { ImageSwapCompare } from "@/components/issue/attachment-markdown.tsx";
 import {
   COMMENT_HEADER_ACTION,
   COMMENT_HEADER_ANCHOR,
@@ -67,26 +55,25 @@ import {
   CommentHeaderMeta,
 } from "@/components/shared/comment-header-meta.tsx";
 import {
-  DiagramImages,
-  ImageTextContext,
-} from "@/components/shared/external-image.tsx";
-import {
   FENCE_DIFF_CLASS,
   type MarkdownHost,
   MarkdownView,
-  useMarkdownPage,
   useRefRemarkPlugins,
 } from "@/components/shared/markdown-view.tsx";
 import { displayNameOf, UserChip } from "@/components/shared/user-chip.tsx";
-import { isSwapImgNode } from "@/lib/block-embeds.ts";
+import {
+  CompareLabelsContext,
+  FenceBaselinesContext,
+  FoldUnchangedContext,
+  SPEC_ELEMENTS,
+} from "@/components/spec/spec-elements.tsx";
+import { useDocumentChanges } from "@/components/spec/use-document-changes.ts";
 import type { ImageText } from "@/lib/external-content.ts";
 import {
+  hasDecorations,
   INS_BLOCK_CLASS,
   MARK_KEY_ATTR,
-  NO_DECORATIONS,
   rehypeDecorations,
-  SWAP_ALT_ATTR,
-  SWAP_SRC_ATTR,
 } from "@/lib/rehype-decorations.ts";
 import {
   FOLD_CLASS,
@@ -94,158 +81,18 @@ import {
   rehypeExpandDetails,
   rehypeFoldUnchanged,
 } from "@/lib/rehype-fold-unchanged.ts";
-import { buildBaselineTree } from "@/lib/spec-baseline-tree.ts";
 import { type LineRange, rangesIntersect } from "@/lib/spec-changes.ts";
 import {
   annotationDecorations,
-  changeDecorations,
   mergeDecorations,
-  pairedFences,
 } from "@/lib/spec-decorations.ts";
 import type { SpecReviewDraft } from "@/lib/spec-drafts.ts";
 import {
-  buildSegmentIndex,
   lineColAt,
   type SegmentIndex,
   segmentsInLines,
   sourceOffsetOfRendered,
 } from "@/lib/spec-source-index.ts";
-
-/**
- * The baseline body of each code block edited in place, by the source line
- * it opens on (T-343). A context rather than the plugin's closure, so the
- * baseline changing with the compared version leaves the fence wrapper — and
- * so every mounted fence — alone.
- */
-const FenceBaselinesContext = createContext<
-  ReadonlyMap<number, string> | undefined
->(undefined);
-
-/** What a swapped image's or diagram's two sides are called (T-722). */
-const CompareLabelsContext = createContext(DEFAULT_COMPARE_LABELS);
-
-/**
- * A fence the compared version edited in place, drawn as the diff of its two
- * versions; any other fence goes on to the registry.
- */
-function SpecFence({
-  Next,
-  ...fence
-}: FenceProps & { Next: ComponentType<FenceProps> }) {
-  const baselines = useContext(FenceBaselinesContext);
-  const labels = useContext(CompareLabelsContext);
-  const images = useContext(ImageTextContext);
-  const baseline =
-    fence.loc === null ? undefined : baselines?.get(fence.loc.start);
-  if (baseline === undefined) return <Next {...fence} />;
-  const title = fenceTitle(fence.meta);
-  // A changed diagram is drawn as its two versions side by side (T-724). A
-  // changed patch stays a source diff: a diff of a diff only reads as text.
-  if (fence.lang?.toLowerCase() === "mermaid") {
-    return (
-      <DiagramImages text={images} drawing={`${baseline}\n\n${fence.code}`}>
-        <MermaidCompare
-          before={baseline}
-          after={fence.code}
-          labels={labels}
-          title={title}
-        />
-      </DiagramImages>
-    );
-  }
-  return (
-    <FenceFrame text={fence.code} lang={fence.lang} title={title}>
-      <CodeDiffBlock
-        filename={fenceFilename(fence.lang)}
-        before={baseline}
-        after={fence.code}
-      />
-    </FenceFrame>
-  );
-}
-
-/**
- * An image the compared version replaced, drawn as the comparison of the two
- * (T-722). Where it is one side of a pair the author wrote, the pair's own
- * tags name the sides (T-767).
- */
-function SpecImage({
-  Next,
-  node,
-  ...props
-}: ElementProps<"img"> & { Next: ComponentType<ElementProps<"img">> }) {
-  const page = useMarkdownPage();
-  const pageLabels = useContext(CompareLabelsContext);
-  const marks = props as Record<string, unknown>;
-  const swapSrc = marks[SWAP_SRC_ATTR];
-  if (typeof swapSrc !== "string" || page?.issueNumber === undefined) {
-    return <Next node={node} {...props} />;
-  }
-  const swapAlt = marks[SWAP_ALT_ATTR];
-  const before = {
-    src: swapSrc,
-    alt: typeof swapAlt === "string" ? swapAlt : "",
-  };
-  const after = { src: props.src ?? "", alt: props.alt ?? "" };
-  const labels =
-    marks[PAIR_ATTR] === undefined
-      ? pageLabels
-      : {
-          before: pairLabel(
-            before.alt,
-            before.src,
-            DEFAULT_COMPARE_LABELS.before,
-          ),
-          after: pairLabel(after.alt, after.src, DEFAULT_COMPARE_LABELS.after),
-        };
-  return (
-    <ImageSwapCompare
-      slug={page.slug}
-      issueNumber={page.issueNumber}
-      before={before}
-      after={after}
-      labels={labels}
-      className={props.className}
-    />
-  );
-}
-
-/**
- * A comparison is block content, which HTML forbids inside `<p>`: a paragraph
- * holding a swapped image is a `<div>` with the paragraph's typography.
- */
-function SpecParagraph({
-  Next,
-  node,
-  ...props
-}: ElementProps<"p"> & { Next: ComponentType<ElementProps<"p">> }) {
-  if (!(node?.children ?? []).some(isSwapImgNode)) {
-    return <Next node={node} {...props} />;
-  }
-  const { children, className, ...rest } = props;
-  return (
-    // A decoration class on the paragraph (a wholly-new pair, T-767) joins
-    // this one rather than replacing it.
-    <div
-      {...rest}
-      className={["markdown-paragraph", className].filter(Boolean).join(" ")}
-    >
-      {children}
-    </div>
-  );
-}
-
-/**
- * The review's own elements, for the document under review alone: a file it
- * embeds is drawn without them. Module-level, so nothing the review does
- * remounts an element (T-60).
- */
-const SPEC_ELEMENTS: MarkdownPlugin = {
-  name: "spec-elements",
-  inherited: false,
-  components: { img: SpecImage, p: SpecParagraph },
-  fence: SpecFence,
-};
 
 /**
  * Marks the `<pre>` of each fence drawn as a diff: orz carries the class to
@@ -329,7 +176,10 @@ function elementNear(node: Node): Element | null {
 function isOldEndpoint(node: Node): boolean {
   let el = elementNear(node);
   while (el !== null) {
-    if (el.closest(".spec-del-structure, .spec-list-number") !== null) {
+    if (
+      el.closest(".spec-del-structure, .spec-del-img, .spec-list-number") !==
+      null
+    ) {
       return true;
     }
     const root = el.getRootNode();
@@ -372,6 +222,7 @@ function sourceTextWalker(block: Element): TreeWalker {
           el.classList.contains("spec-del") ||
           el.classList.contains("spec-del-block") ||
           el.classList.contains("spec-del-structure") ||
+          el.classList.contains("spec-del-img") ||
           el.classList.contains("spec-list-number")
           ? NodeFilter.FILTER_REJECT
           : NodeFilter.FILTER_SKIP;
@@ -808,30 +659,15 @@ function AnnotatedDocument({
     [refRemark],
   );
 
-  const index = useMemo(() => buildSegmentIndex(body), [body]);
-  const baselineIndex = useMemo(
-    () => (baselineBody === undefined ? null : buildSegmentIndex(baselineBody)),
-    [baselineBody],
-  );
-  const changes = useMemo(
-    () =>
-      baselineIndex === null
-        ? NO_DECORATIONS
-        : changeDecorations(baselineIndex, index),
-    [baselineIndex, index],
-  );
-  const hasStructures = changes.structures.length > 0;
-  const baselineTree = useMemo(
-    () =>
-      baselineBody === undefined || !hasStructures
-        ? undefined
-        : buildBaselineTree(baselineBody, { remarkPlugins }),
-    [baselineBody, hasStructures, remarkPlugins],
+  const { index, changes, fenceBaselines } = useDocumentChanges(
+    body,
+    baselineBody,
+    remarkPlugins,
   );
   const decorations = useMemo(
     () =>
       mergeDecorations(
-        { ...changes, baselineTree },
+        changes,
         annotationDecorations(
           index,
           annotations.map((a) => ({
@@ -844,12 +680,7 @@ function AnnotatedDocument({
           })),
         ),
       ),
-    [index, changes, baselineTree, annotations],
-  );
-  const fenceBaselines = useMemo(
-    () =>
-      baselineIndex === null ? undefined : pairedFences(baselineIndex, index),
-    [baselineIndex, index],
+    [index, changes, annotations],
   );
   const annotationRanges = useMemo(
     () => annotations.map((a) => ({ start: a.start, end: a.end })),
@@ -862,13 +693,7 @@ function AnnotatedDocument({
   // click, which no selection outlives anyway. Only passes change here; the
   // wrappers are SPEC_ELEMENTS', which never do.
   const passes = useMemo<MarkdownPlugin>(() => {
-    const decorated =
-      decorations.spans.length > 0 ||
-      decorations.deletions.length > 0 ||
-      decorations.blocks.length > 0 ||
-      decorations.tables.length > 0 ||
-      decorations.images.length > 0 ||
-      decorations.structures.length > 0;
+    const decorated = hasDecorations(decorations);
     const diffed = fenceBaselines !== undefined && fenceBaselines.size > 0;
     // Annotations alone used to take this exit: they always come with
     // decorations to paint. A `<details>` that has to be opened for them does
@@ -1105,18 +930,20 @@ function AnnotatedDocument({
       <CompareLabelsContext.Provider
         value={compareLabels ?? DEFAULT_COMPARE_LABELS}
       >
-        <FenceBaselinesContext.Provider value={fenceBaselines}>
-          <MarkdownView
-            source={source}
-            slug={slug}
-            issueNumber={issueNumber}
-            host={host}
-            collapseLongFences={false}
-            document
-          >
-            {body}
-          </MarkdownView>
-        </FenceBaselinesContext.Provider>
+        <FoldUnchangedContext.Provider value={foldUnchanged}>
+          <FenceBaselinesContext.Provider value={fenceBaselines}>
+            <MarkdownView
+              source={source}
+              slug={slug}
+              issueNumber={issueNumber}
+              host={host}
+              collapseLongFences={false}
+              document
+            >
+              {body}
+            </MarkdownView>
+          </FenceBaselinesContext.Provider>
+        </FoldUnchangedContext.Provider>
       </CompareLabelsContext.Provider>
 
       {chips.map((chip) => (

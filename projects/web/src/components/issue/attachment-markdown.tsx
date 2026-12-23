@@ -1,4 +1,8 @@
-import type { ContentSource, Dimensions } from "@orz/ui-content";
+import {
+  type ContentSource,
+  type Dimensions,
+  isImageFile,
+} from "@orz/ui-content";
 import {
   type AttachmentItem,
   AttachmentViewerProvider,
@@ -344,7 +348,23 @@ type SwapDrawn =
   | { state: "missing"; name: string }
   | { state: "deleted"; name: string };
 
-function useSwapSide(
+/** One side of any swapped embed, and whether an `<img>` draws it. */
+export type SwapSide = SwapDrawn & { picture: boolean };
+
+export function useSwapSide(
+  slug: string,
+  issueNumber: number,
+  image: { src: string; alt: string },
+): SwapSide {
+  const drawn = useSwapDrawn(slug, issueNumber, image);
+  const picture =
+    // An address that is no file of the project's is an `<img>` in any text.
+    resolveAttachmentHref(image.src, { slug }) === null ||
+    isImageFile("file" in drawn ? drawn.file : drawn);
+  return { ...drawn, picture };
+}
+
+function useSwapDrawn(
   slug: string,
   issueNumber: number,
   image: { src: string; alt: string },
@@ -467,8 +487,8 @@ export function ImageSwapCompare({
   labels?: { before: string; after: string };
   className?: string;
 }) {
-  const beforeSide = useSwapSide(slug, issueNumber, before);
-  const afterSide = useSwapSide(slug, issueNumber, after);
+  const beforeSide = useSwapDrawn(slug, issueNumber, before);
+  const afterSide = useSwapDrawn(slug, issueNumber, after);
   const [beforeReport, setBeforeReport] = useState<SwapReport>();
   const [afterReport, setAfterReport] = useState<SwapReport>();
   const beforeSrc = swapSrcOf(beforeSide, before.src);
