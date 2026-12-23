@@ -213,6 +213,40 @@ describe("macros", () => {
       await req("owner", `/me/macros/${macro.id}`, { method: "DELETE" });
     });
 
+    // T-1054: a non-goal of docs/threat-model.md.
+    it("goes on naming the project it is kept for once its owner has left", async () => {
+      const slug = "macro-left";
+      await createProject(slug);
+      await addMember(slug, "owner", "reader");
+      const macro = await json(
+        await req("owner", "/me/macros", {
+          method: "POST",
+          body: comment("left behind", { project_id: ids[slug] }),
+        }),
+      );
+      const removed = await req(
+        "admin",
+        `/projects/${slug}/members/${ids.owner}`,
+        { method: "DELETE" },
+      );
+      expect(removed.status).toBe(204);
+      const renamed = await req("admin", `/projects/${slug}`, {
+        method: "PATCH",
+        body: { slug: "macro-renamed", name: "Renamed since" },
+      });
+      expect(renamed.status).toBe(200);
+      expect((await req("owner", `/projects/${ids[slug]}`)).status).toBe(404);
+
+      const mine = await json(await req("owner", "/me/macros"));
+      const kept = mine.find((m: { id: number }) => m.id === macro.id);
+      expect(kept.project).toEqual({
+        id: ids[slug],
+        slug: "macro-renamed",
+        name: "Renamed since",
+      });
+      await req("owner", `/me/macros/${macro.id}`, { method: "DELETE" });
+    });
+
     it("keeps titles to issue macros and stores an empty one as null", async () => {
       const titled = await req("owner", "/me/macros", {
         method: "POST",

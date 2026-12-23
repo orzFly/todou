@@ -256,6 +256,10 @@ Confidentiality:
 - Erasure. An edit keeps the replaced text in the card's history, and a trashed card stays in the
   database. Removing text for good is done by the operator, in the database.
 - An old project slug claimed by someone else after a rename.
+- A removed member's own macros still naming the project. A personal macro kept for one project
+  carries that project's id, current slug and current name in its owner's macro list, whether or not
+  the owner can still read the project, until the owner deletes it or keeps it for another project.
+  Nothing else of the project is shown there.
 
 The browser:
 
