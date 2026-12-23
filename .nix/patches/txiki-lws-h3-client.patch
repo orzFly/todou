@@ -1,0 +1,228 @@
+Keep an h3 connection a request is quiet on, and get back to TCP from a failed
+one (T-1064).
+
+lws goes to h3 by itself once a server has advertised it in Alt-Svc, on the
+next connection it makes. It tells the server that 30s without a packet end the
+connection, and then neither counts them nor sees to it that they do not pass.
+An event stream the server pings every 30s was dropped on most first pings: the
+server closed it without a word, as QUIC has it, and the client went on waiting.
+With a request on the connection and nothing heard for 10s, the client now
+sends a PING.
+
+When h3 cannot be reached, the request starts over on TCP. By then the address
+it was made to can be gone, and lws took the Host: header for it, with the port
+in it unless that is 443: it looked up `todou.example:8443` in DNS and failed
+the request 10s later. It also failed to forget the h3 it had just not reached,
+under that same name, so that every new connection went the same way. The port
+now comes off first.
+
+Not from upstream, which was not checked for either.
+
+Delete this patch once a txiki.js release does both: take it out of txiki.nix
+and check that `nix build .#checks.<system>.cli-h3` still passes.
+
+--- a/deps/libwebsockets/lib/core-net/client/connect3.c
++++ b/deps/libwebsockets/lib/core-net/client/connect3.c
+@@ -155,8 +155,9 @@ lws_client_h3_grace_cb(lws_sorted_usec_l
+ 				: lws_hdr_simple_ptr(wsi, _WSI_TOKEN_CLIENT_URI);
+ 		const char *host = wsi->stash ? wsi->stash->cis[CIS_HOST]
+ 				: lws_hdr_simple_ptr(wsi, _WSI_TOKEN_CLIENT_HOST);
+-		const char *ads = wsi->stash ? wsi->stash->cis[CIS_ADDRESS]
+-				: wsi->cli_hostname_copy;
++		char adsbuf[256];
++		const char *ads = lws_client_origin_address(wsi, adsbuf,
++							    sizeof(adsbuf));
+ 
+ #if defined(LWS_WITH_TLS)
+ 		/*
+--- a/deps/libwebsockets/lib/core-net/close.c
++++ b/deps/libwebsockets/lib/core-net/close.c
+@@ -357,7 +357,8 @@ lws_inform_client_conn_fail(struct lws *
+ 	if (wsi->tried_quic && wsi->role_ops && !strcmp(wsi->role_ops->name, "quic")) {
+ 		const char *path = wsi->stash ? wsi->stash->cis[CIS_PATH] : lws_hdr_simple_ptr(wsi, _WSI_TOKEN_CLIENT_URI);
+ 		const char *host = wsi->stash ? wsi->stash->cis[CIS_HOST] : lws_hdr_simple_ptr(wsi, _WSI_TOKEN_CLIENT_HOST);
+-		const char *ads = wsi->stash ? wsi->stash->cis[CIS_ADDRESS] : wsi->cli_hostname_copy;
++		char adsbuf[256];
++		const char *ads = lws_client_origin_address(wsi, adsbuf, sizeof(adsbuf));
+ 		
+ 		if (wsi->dns_sorted_list.count) {
+ 			struct lws_dll2 *d = lws_dll2_get_head(&wsi->dns_sorted_list);
+--- a/deps/libwebsockets/lib/core-net/private-lib-core-net.h
++++ b/deps/libwebsockets/lib/core-net/private-lib-core-net.h
+@@ -1563,6 +1563,8 @@ lws_client_alt_svc_learn(struct lws *wsi
+ 
+ void
+ lws_client_alt_svc_forget(struct lws *wsi);
++const char *
++lws_client_origin_address(struct lws *wsi, char *buf, size_t len);
+ 
+ int LWS_WARN_UNUSED_RESULT
+ lws_http_transaction_completed_client(struct lws *wsi);
+--- a/deps/libwebsockets/lib/roles/http/client/altsvc.c
++++ b/deps/libwebsockets/lib/roles/http/client/altsvc.c
+@@ -241,6 +241,7 @@ lws_client_alt_svc_learn(struct lws *wsi
+ {
+ #if defined(LWS_WITH_CUSTOM_HEADERS)
+ 	char buf[192], key[256];
++	char adsbuf[256];
+ 	const char *ads;
+ 	struct lws_alt_svc alt;
+ 	uint8_t payload[2];
+@@ -286,8 +287,7 @@ lws_client_alt_svc_learn(struct lws *wsi
+ 
+ 	/* the connect path looks it up by address, matching the ALPN cache
+ 	 * key convention */
+-	ads = (nwsi->stash && nwsi->stash->cis[CIS_ADDRESS]) ?
+-			nwsi->stash->cis[CIS_ADDRESS] : nwsi->cli_hostname_copy;
++	ads = lws_client_origin_address(nwsi, adsbuf, sizeof(adsbuf));
+ 
+ 	lws_snprintf(key, sizeof(key), "altsvc_%s_%u", ads, nwsi->c_port);
+ 
+@@ -329,6 +329,43 @@ lws_client_alt_svc_learn(struct lws *wsi
+ }
+ 
+ /*
++ * The address this wsi was asked to connect to.  Once the stash is gone, what
++ * is left of it can be the Host: header alone, which has the port as well
++ * unless it is the default one, and an IPv6 address in brackets.
++ */
++const char *
++lws_client_origin_address(struct lws *wsi, char *buf, size_t len)
++{
++	const char *host = wsi->cli_hostname_copy;
++	char port[8];
++	size_t n, m;
++
++	if (wsi->stash && wsi->stash->cis[CIS_ADDRESS])
++		return wsi->stash->cis[CIS_ADDRESS];
++
++	if (!host)
++		/* closing drops the copy before it reports the failure */
++		host = lws_hdr_simple_ptr(wsi, _WSI_TOKEN_CLIENT_HOST);
++	if (!host)
++		return NULL;
++
++	lws_strncpy(buf, host, len);
++	n = strlen(buf);
++	m = (size_t)lws_snprintf(port, sizeof(port), ":%u",
++				 (unsigned int)wsi->c_port);
++	if (n > m && !strcmp(buf + n - m, port)) {
++		n -= m;
++		buf[n] = '\0';
++	}
++	if (n > 2 && buf[0] == '[' && buf[n - 1] == ']') {
++		memmove(buf, buf + 1, n - 2);
++		buf[n - 2] = '\0';
++	}
++
++	return buf;
++}
++
++/*
+  * Drop any learned h3 alternative for this wsi's origin, eg because the QUIC
+  * attempt against it timed out or failed.  RFC 7838 says clients should stop
+  * using an alternative that cannot be connected to, and return to the origin.
+@@ -337,14 +374,13 @@ lws_client_alt_svc_learn(struct lws *wsi
+ void
+ lws_client_alt_svc_forget(struct lws *wsi)
+ {
+-	char key[256];
++	char key[256], adsbuf[256];
+ 	const char *ads;
+ 
+ 	if (!wsi->a.context->altsvc_cache || !wsi->c_port)
+ 		return;
+ 
+-	ads = (wsi->stash && wsi->stash->cis[CIS_ADDRESS]) ?
+-			wsi->stash->cis[CIS_ADDRESS] : wsi->cli_hostname_copy;
++	ads = lws_client_origin_address(wsi, adsbuf, sizeof(adsbuf));
+ 
+ 	if (!ads)
+ 		return;
+--- a/deps/libwebsockets/lib/roles/quic/ops-quic.c
++++ b/deps/libwebsockets/lib/roles/quic/ops-quic.c
+@@ -403,6 +403,51 @@ lws_quic_ack_delay_cb(lws_sorted_usec_li
+ 	}
+ }
+ 
++/*
++ * Both ends drop a connection nothing was heard on for as long as either said
++ * it would wait, which is 30s for us, and do it without a word.  A request can
++ * well be quiet for that long, an event stream above all, so ask for a sign of
++ * life before then.  10s is also well below what a NAT keeps a UDP flow for.
++ */
++#define LWS_QUIC_CLIENT_QUIET_US (10 * LWS_US_PER_SEC)
++
++static void
++lws_quic_quiet_cb(lws_sorted_usec_list_t *sul)
++{
++	struct lws_quic_netconn *qn = lws_container_of(sul,
++					struct lws_quic_netconn, quiet_sul);
++	struct lws_quic_tx_frame *ping;
++	int requests = 0;
++
++	if (!qn->nwsi)
++		return;
++
++	lws_start_foreach_dll(struct lws_dll2 *, d,
++			      qn->nwsi->mux.child_list_owner.head) {
++		struct lws *w = lws_container_of(d, struct lws,
++						 mux.sibling_list);
++
++		/* h3's own streams are there for as long as the connection */
++		if (!w->quic.qs || !w->quic.qs->is_unidirectional)
++			requests = 1;
++	} lws_end_foreach_dll(d);
++
++	if (!requests)
++		/* leave it to run out */
++		return;
++
++	ping = lws_zalloc(sizeof(*ping), "quiet ping");
++	if (ping) {
++		ping->type = LWS_QUIC_FT_PING;
++		lws_dll2_add_tail(&ping->list,
++				  &qn->pending_tx[LWS_QUIC_LEVEL_APP]);
++		lws_callback_on_writable(qn->nwsi);
++	}
++
++	lws_sul_schedule(qn->nwsi->a.context, 0, &qn->quiet_sul,
++			 lws_quic_quiet_cb, LWS_QUIC_CLIENT_QUIET_US);
++}
++
+ static void
+ lws_quic_pto_cb(lws_sorted_usec_list_t *sul)
+ {
+@@ -1830,6 +1875,12 @@ tp_ok:
+ 				nwsi->quic.qn->rx_pn_bitmask[pn_space] |= 1ULL;
+ 				nwsi->quic.qn->highest_rx_pn[pn_space] = full_pn;
+ 			}
++
++			if (!nwsi->quic.qn->is_server)
++				lws_sul_schedule(nwsi->a.context, 0,
++						 &nwsi->quic.qn->quiet_sul,
++						 lws_quic_quiet_cb,
++						 LWS_QUIC_CLIENT_QUIET_US);
+ 			
+ 			/*
+ 			 * Connection Migration: Execute pending migration now that
+@@ -3867,6 +3918,7 @@ rops_close_kill_connection_quic(struct l
+ 	if (qn->nwsi == wsi) {
+ 		lws_sul_cancel(&qn->prefaddr_sul);
+ 		lws_sul_cancel(&qn->pto_sul);
++		lws_sul_cancel(&qn->quiet_sul);
+ 		lws_sul_cancel(&qn->pacer_sul);
+ 		lws_sul_cancel(&qn->ack_delay_sul);
+ 
+--- a/deps/libwebsockets/lib/roles/quic/private-lib-roles-quic.h
++++ b/deps/libwebsockets/lib/roles/quic/private-lib-roles-quic.h
+@@ -326,6 +326,9 @@ struct lws_quic_netconn {
+ 	/* Probe Timeout timer for packet loss detection */
+ 	lws_sorted_usec_list_t	pto_sul;
+ 
++	/* Client only: nothing has come for a while */
++	lws_sorted_usec_list_t	quiet_sul;
++
+ 	/* Congestion Control Ops */
+ 	const struct lws_cc_ops	*cc_ops;
+ 	void			*cc_state;         /* Algorithm-specific state (e.g., NewReno state) */

@@ -39,7 +39,7 @@
       '';
     };
 
-  cli = { todou-cli, openssl }:
+  cli = { todou-cli, openssl, nginxMainline }:
     let
       todou = "${todou-cli}/bin/todou";
     in
@@ -835,6 +835,138 @@
         # The drain on the dead connection fails, and the next one is not sent there.
         grep -A 1 'transient failure 1 (no answer from the server in 1m)' died.err \
           | tail -n 1 | grep -q 'still watching' || fail died "it did not go on over a new connection"
+
+        [ "$failed" = 0 ]
+        touch $out
+      '';
+
+      # Behind a server that advertises HTTP/3 a watch opens its event stream over
+      # it (T-1064). The stream has to outlast the 30 s of silence QUIC gives it,
+      # and where nothing answers on UDP it has to open over TCP at once, on a port
+      # that is not the default one.
+      h3 = runCommand "todou-cli-test-h3" { nativeBuildInputs = [ openssl nginxMainline ]; } ''
+        export HOME="$PWD/home" && mkdir -p "$HOME"
+        # stdenv sets it to /no-cert-file.crt.
+        unset SSL_CERT_FILE
+
+        openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+          -keyout key.pem -out cert.pem -days 2 -subj /CN=localhost \
+          -addext subjectAltName=IP:127.0.0.1
+
+        cat > stub.mjs <<'EOF'
+        import { appendFileSync, writeFileSync } from "node:fs";
+        import { createServer } from "node:http";
+        import { createServer as createTcp } from "node:net";
+        const started = Date.now();
+        const log = (line) =>
+          appendFileSync("events.log", line + " " + Math.round((Date.now() - started) / 1000) + "\n");
+        const listen = (server) =>
+          new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server.address().port)));
+        const server = createServer((req, res) => {
+          const url = new URL(req.url, "http://localhost");
+          const via = req.headers["x-case"] + " " + req.headers["x-protocol"];
+          const json = (body) => {
+            res.writeHead(200, { "content-type": "application/json" });
+            res.end(JSON.stringify(body));
+          };
+          if (url.pathname === "/api/events") {
+            log("open " + via);
+            res.on("close", () => log("closed " + via));
+            res.writeHead(200, { "content-type": "text/event-stream" });
+            res.write("event: hello\ndata: {}\n\n");
+          } else if (url.pathname === "/api/me") {
+            json({ id: 1, login: "user", display_name: "User", kind: "human" });
+          } else if (url.pathname === "/api/projects") {
+            json([{ id: 1, slug: "x", name: "X", viewer_role: "admin", viewer_is_member: true }]);
+          } else if (url.pathname.endsWith("/references/config")) {
+            json({ format: { prefix: null, history: [] }, autolinks: [] });
+          } else json({ items: [], next_cursor: "3:a.1.1", has_more: false });
+        });
+        const backend = await listen(server);
+        // Two ports free a moment ago, for nginx.
+        const free = [createTcp(), createTcp()];
+        const [quic, tcp] = await Promise.all(free.map(listen));
+        await Promise.all(free.map((one) => new Promise((resolve) => one.close(resolve))));
+        const site = (name, port, listen) => `
+          server {
+            listen 127.0.0.1:''${port} ssl;
+            ''${listen}
+            ssl_certificate cert.pem;
+            ssl_certificate_key key.pem;
+            location / {
+              add_header Alt-Svc 'h3=":''${port}"; ma=86400' always;
+              proxy_pass http://127.0.0.1:''${backend};
+              proxy_http_version 1.1;
+              proxy_buffering off;
+              proxy_read_timeout 1h;
+              proxy_set_header Connection "";
+              proxy_set_header X-Case ''${name};
+              proxy_set_header X-Protocol $server_protocol;
+            }
+          }`;
+        writeFileSync(
+          "nginx.conf",
+          `daemon off;
+          pid nginx.pid;
+          events {}
+          http {
+            access_log off;
+            client_body_temp_path tmp;
+            proxy_temp_path tmp;
+            fastcgi_temp_path tmp;
+            uwsgi_temp_path tmp;
+            scgi_temp_path tmp;
+            http2 on;
+            ''${site("quiet", quic, `listen 127.0.0.1:''${quic} quic reuseport; http3 on;`)}
+            ''${site("unreachable", tcp, "")}
+          }`,
+        );
+        writeFileSync("ports.txt", quic + " " + tcp + "\n");
+        EOF
+        ${common.nodejs}/bin/node stub.mjs &
+        stub=$!
+        nginx=
+        trap 'kill $stub $nginx' EXIT
+        for _ in $(seq 1 100); do
+          [ -s ports.txt ] && break
+          sleep 0.1
+        done
+        read -r quic tcp < ports.txt
+        nginx -p "$PWD" -e nginx.log -c nginx.conf &
+        nginx=$!
+        for _ in $(seq 1 100); do
+          [ -s nginx.pid ] && break
+          sleep 0.1
+        done
+
+        # Not localhost, which can be ::1 as well: nginx listens on 127.0.0.1.
+        run() {
+          status=0
+          NODE_EXTRA_CA_CERTS="$PWD/cert.pem" TODOU_TOKEN=todou_pat_fallback \
+            timeout "$2" ${todou} watch -p x --forever --server "https://127.0.0.1:$3" \
+            > "$1.txt" 2>&1 || status=$?
+          echo "exit $status" >> "$1.txt"
+        }
+        run quiet 45 "$quic" &
+        first=$!
+        run unreachable 8 "$tcp"
+        wait "$first"
+
+        failed=0
+        fail() {
+          echo "FAIL: $1" >&2
+          sed 's/^/  events: /' events.log >&2
+          sed 's/^/  output: /' quiet.txt unreachable.txt >&2
+          sed 's/^/  nginx: /' nginx.log >&2
+          failed=1
+        }
+        [ "$(grep -c '^open quiet HTTP/3.0 ' events.log)" = 1 ] \
+          || fail "the quiet event stream was not opened over HTTP/3, or more than once"
+        if grep -qE '^closed quiet HTTP/3.0 ([12]?[0-9]|3[0-9])$' events.log; then
+          fail "the quiet event stream was dropped"
+        fi
+        grep -qE '^open unreachable HTTP/2.0 [0-4]$' events.log \
+          || fail "without HTTP/3 the event stream was not opened over TCP"
 
         [ "$failed" = 0 ]
         touch $out

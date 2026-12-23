@@ -209,6 +209,7 @@ let
       ./patches/txiki-lws-failure-reasons.patch
       ./patches/txiki-lws-client-timeouts.patch
       ./patches/txiki-lws-h2-client-ping.patch
+      ./patches/txiki-lws-h3-client.patch
     ];
 
     # Replaced whole rather than patched, so an upstream edit to this file
