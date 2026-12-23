@@ -36,24 +36,34 @@ function cleanEnv(env: Env | undefined): Record<string, string> | undefined {
   return clean;
 }
 
+/** Holds one double quote while a line is on its way to cmd.exe. */
+const QUOTE = "TODOU_CMD_QUOTE";
+
 /**
  * Node's `shell: true`: the command line joined with spaces, handed to
- * /bin/sh or to cmd.exe. Node passes cmd its line verbatim; tjs has no
- * verbatim mode, so libuv quotes the one argument, and `/s` strips those
- * quotes again.
+ * /bin/sh or to cmd.exe. Node passes cmd its line verbatim. tjs has no
+ * verbatim mode: libuv puts the line in quotes, which `/s` strips again, and
+ * writes a quote inside it as `\"`, which cmd does not read as a quote. So
+ * the line carries `%TODOU_CMD_QUOTE%` in place of each quote: cmd replaces
+ * variables before it looks at quotes, and does so once, so a `%NAME%` of the
+ * line's own is replaced as it is under Node.
  */
 function shellCommand(
   file: string,
   args: readonly string[],
-  shell: boolean | string,
-): string[] {
+  { shell, env }: SpawnOptions,
+): { argv: string[]; env: Env | undefined } {
   const line = [file, ...args].join(" ");
-  if (platform === "win32") {
-    const cmd =
-      typeof shell === "string" ? shell : process.env.ComSpec || "cmd.exe";
-    return [cmd, "/d", "/s", "/c", line];
+  if (platform !== "win32") {
+    const sh = typeof shell === "string" ? shell : "/bin/sh";
+    return { argv: [sh, "-c", line], env };
   }
-  return [typeof shell === "string" ? shell : "/bin/sh", "-c", line];
+  const cmd =
+    typeof shell === "string" ? shell : process.env.ComSpec || "cmd.exe";
+  return {
+    argv: [cmd, "/d", "/s", "/c", line.replaceAll('"', `%${QUOTE}%`)],
+    env: line.includes('"') ? { ...(env ?? process.env), [QUOTE]: '"' } : env,
+  };
 }
 
 function spawnError(error: unknown, file: string, args: readonly string[]) {
@@ -271,11 +281,11 @@ export function spawn(
     (Array.isArray(argsOrOptions)
       ? maybeOptions
       : (argsOrOptions as SpawnOptions)) ?? {};
-  const argv = options.shell
-    ? shellCommand(file, args, options.shell)
-    : [file, ...args];
+  const { argv, env } = options.shell
+    ? shellCommand(file, args, options)
+    : { argv: [file, ...args], env: options.env };
   const child = new ChildProcess();
-  child.start(argv, options);
+  child.start(argv, { ...options, env });
   return child;
 }
 

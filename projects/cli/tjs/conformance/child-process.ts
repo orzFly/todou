@@ -80,6 +80,12 @@ export const cases: Cases<ChildProcess> = {
     equal(await exitOf(child), 7, "exit code");
   },
 
+  "spawn with a shell keeps the quotes in the line": async (mod) => {
+    const line = posix ? '"/bin/sh" -c "exit 7"' : '"%ComSpec%" /d /c "exit 7"';
+    const child = mod.spawn(line, [], { shell: true, stdio: "ignore" });
+    equal(await exitOf(child), 7, "exit code");
+  },
+
   "spawn of a missing program emits error, not a throw": async (mod) => {
     const child = mod.spawn("todou-no-such-program", [], { stdio: "ignore" });
     const error = await new Promise<Error & { code?: string }>((resolve) =>

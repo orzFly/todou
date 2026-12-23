@@ -185,7 +185,9 @@ async function editBody(lookup: ProgramLookup): Promise<string> {
   const file = join(dir, "BODY.md");
   try {
     await writeFile(file, "");
-    if ((await runEditor(editor, file, options)) !== 0) {
+    const throughCmd = lookup.platform === "win32" && options.shell;
+    const argument = throughCmd ? quoteForCmd(file) : file;
+    if ((await runEditor(editor, argument, options)) !== 0) {
       throw new CliError(`editor ${editor} failed`);
     }
     const body = await readFile(file, "utf8");
@@ -240,17 +242,26 @@ async function editorLaunch(
 }
 
 /**
+ * A temporary directory lies under the user's name, which may have a space in
+ * it. Only a path that needs the quotes gets them, because some commands read
+ * a quoted word differently: `start` takes its first one for a window title.
+ */
+function quoteForCmd(path: string): string {
+  return /[\s&()^,;=]/.test(path) ? `"${path}"` : path;
+}
+
+/**
  * Runs the editor on one file on the terminal this process holds, and resolves
  * with its exit code — null when it could not be started or was killed by a
  * signal, which a caller reads the same as any other failure.
  */
 function runEditor(
   editor: string,
-  file: string,
+  argument: string,
   options: SpawnOptions,
 ): Promise<number | null> {
   return new Promise((resolve) => {
-    const child = spawn(editor, [file], { ...options, stdio: "inherit" });
+    const child = spawn(editor, [argument], { ...options, stdio: "inherit" });
     child.on("error", () => resolve(null));
     child.on("exit", (code) => resolve(code));
   });

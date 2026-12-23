@@ -1,9 +1,25 @@
 import { EventEmitter } from "node:events";
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vitest";
 import { readBody } from "../src/body.ts";
 import { gitRemoteUrl, gitToplevel } from "../src/context.ts";
 import todou, { windowsProgram } from "../src/integrations/omp/extension.ts";
@@ -35,7 +51,7 @@ vi.mock("node:child_process", async (original) => ({
   },
   spawn(file: string, args: string[], options: Launch["options"]) {
     launches.push({ file, args, options });
-    const written = args.at(-1);
+    const written = args.at(-1)?.replaceAll('"', "");
     if (written?.endsWith("BODY.md")) writeFileSync(written, "edited");
     const child = Object.assign(new EventEmitter(), { unref() {} });
     queueMicrotask(() => child.emit("exit", 0));
@@ -219,6 +235,32 @@ describe("what the CLI starts on Windows", () => {
           },
         },
       ]);
+    }
+  });
+
+  it("quotes the file for $EDITOR only where cmd.exe would misread its path", async () => {
+    const ComSpec = "C:\\Windows\\System32\\cmd.exe";
+    const cases: [dir: string, quoted: boolean][] = [
+      ["plain", false],
+      ["RUNNER~1", false],
+      ["用户", false],
+      ["First Last", true],
+      ["R&D", true],
+      ["me(home)", true],
+      ["a^b", true],
+      ["a,b", true],
+    ];
+    const root = mkdtempSync(join(tmpdir(), "todou-programs-test-"));
+    onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+    for (const [dir, quoted] of cases) {
+      const temp = join(root, dir);
+      mkdirSync(temp);
+      vi.stubEnv("TMPDIR", temp);
+      launches.length = 0;
+      expect(await edit({ EDITOR: "code --wait", ComSpec })).toBe("edited");
+      const file = launches[0]?.args.at(-1);
+      expect([dir, file?.startsWith(`"${temp}`)]).toEqual([dir, quoted]);
+      expect([dir, file?.endsWith('BODY.md"')]).toEqual([dir, quoted]);
     }
   });
 
