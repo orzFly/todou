@@ -1,0 +1,41 @@
+Send no request header that nobody asked for (T-1068).
+
+fetch gave lws the bare host name as the request's origin, and over HTTP/1.1
+lws made `Origin: http://todou.example` of it. That is a browser's header, and
+it was wrong as well: an origin has the port in it unless that is the default
+one. A todou server takes a request with an Origin for a browser's, finds that
+it is not from its own address, and refuses it. So a todou executable could not
+log in with --no-browser to a server on another port, nor to one behind a proxy
+that rewrites Host. Requests with a token were let through.
+
+On the same connections lws added `Pragma: no-cache` and
+`Cache-Control: no-cache`, which has every cache on the way ask the server
+again. Neither these nor Origin went out over h2 and h3, and Node's fetch does
+not send any of them. An Origin the program sets itself is still sent.
+
+Not from upstream, whose main branch still gave an origin on 2026-12-23. The
+same line is in its WebSocket client and in `tjs run <url>`, which are as they
+were: the todou CLI uses neither.
+
+Delete this patch once a txiki.js release's fetch sends none of the three: take
+it out of txiki.nix and check that
+`nix build .#checks.<system>.cli-request-headers` still passes.
+
+--- a/src/httpclient.c
++++ b/src/httpclient.c
+@@ -930,7 +930,6 @@ static int tjs_httpclient_connect(TJSHt
+     cci.port = uri->port;
+     cci.path = full_path;
+     cci.host = host_hdr;
+-    cci.origin = uri->host;
+     /* LCCSCF_PIPELINE opts this connection into lws's client connection pool:
+      * requests to the same endpoint (address+port+tls, per vhost) reuse a warm
+      * connection instead of a fresh TCP+TLS handshake each time — h1 pipelines
+@@ -952,6 +951,7 @@ static int tjs_httpclient_connect(TJSHt
+      * "connection: close" on h1, and on h2 the dedicated connection carries no
+      * connection header at all (it would be malformed there). */
+     cci.ssl_connection = (use_ssl ? LCCSCF_USE_SSL : 0) | h->ssl_flags | LCCSCF_HTTP_NO_FOLLOW_REDIRECT |
++                         LCCSCF_HTTP_NO_CACHE_CONTROL |
+                          LCCSCF_H2_QUIRK_OVERFLOWS_TXCR | LCCSCF_H2_QUIRK_NGHTTP2_END_STREAM |
+                          (h->streaming || h->conn_close ? 0 : LCCSCF_PIPELINE);
+     cci.method = h->method;

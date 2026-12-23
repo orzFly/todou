@@ -39,7 +39,7 @@
       '';
     };
 
-  cli = { todou-cli, openssl, nginxMainline }:
+  cli = { todou-cli, todou-cli-cjs, openssl, nginxMainline }:
     let
       todou = "${todou-cli}/bin/todou";
     in
@@ -423,6 +423,103 @@
           || { echo "FAIL: a moved card was not told from the one asked for" >&2; failed=1; }
 
         [ "$failed" = 0 ]
+        touch $out
+      '';
+
+      # The executable sends no header that the Node build does not (T-1068). A
+      # server takes some for a browser's, `Origin` above all, and refuses the
+      # request over them. Both builds run the same commands, each against a stub
+      # of its own for each protocol, on ports that are not the default ones.
+      request-headers = runCommand "todou-cli-test-request-headers" { nativeBuildInputs = [ openssl ]; } ''
+        # stdenv sets it to /no-cert-file.crt.
+        unset SSL_CERT_FILE
+
+        openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+          -keyout key.pem -out cert.pem -days 2 -subj /CN=localhost \
+          -addext subjectAltName=IP:127.0.0.1
+        echo hello > file.txt
+
+        cat > compare.mjs <<'EOF'
+        import { execFile } from "node:child_process";
+        import { mkdirSync, readFileSync } from "node:fs";
+        import { createServer } from "node:http";
+        import { createSecureServer } from "node:http2";
+        import { createServer as createTlsServer } from "node:https";
+        const [executable, bundle] = process.argv.slice(2);
+        const tls = { key: readFileSync("key.pem"), cert: readFileSync("cert.pem") };
+        const protocols = {
+          h1: createServer,
+          "h1-tls": (answer) => createTlsServer(tls, answer),
+          h2: (answer) => createSecureServer(tls, answer),
+        };
+        const commands = [
+          ["login", "--no-browser"],
+          ["api", "GET", "/thing"],
+          ["api", "POST", "/thing", "-f", "a=b"],
+          ["attach", "1", "-p", "x", "file.txt"],
+        ];
+        const answers = {
+          "GET /api/version": { version: "0" },
+          "POST /api/auth/cli/requests": { id: 1, code: "ABCD2345", poll_secret: "s", interval: 1 },
+          "POST /api/auth/cli/requests/1/poll": { status: "approved", token: "todou_pat_fallback" },
+          "GET /api/me": { id: 1, login: "user", display_name: "User", kind: "human" },
+          "GET /api/thing": {},
+          "POST /api/thing": {},
+          "POST /api/projects/x/attachments": {
+            id: 1, filename: "file.txt", size: 6, content_type: "text/plain", url: "/x",
+          },
+        };
+
+        // The header names of every request NAME makes over PROTOCOL.
+        async function sent(name, program, protocol) {
+          const requests = new Map();
+          const server = protocols[protocol]((req, res) => {
+            const request = req.method + " " + req.url.split("?")[0];
+            requests.set(request, Object.keys(req.headers));
+            req.resume();
+            req.on("end", () => {
+              const known = Object.hasOwn(answers, request);
+              res.writeHead(known ? 200 : 409, { "content-type": "application/json" });
+              res.end(JSON.stringify(known ? answers[request] : { error: { code: "direct_upload_unavailable", message: "stub" } }));
+            });
+          });
+          await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+          const origin = (protocol === "h1" ? "http" : "https") + "://127.0.0.1:" + server.address().port;
+          const HOME = process.cwd() + "/" + name + "-" + protocol;
+          mkdirSync(HOME);
+          for (const command of commands) {
+            const args = [...program.slice(1), ...command, ...(command[0] === "login" ? [origin] : [])];
+            const env = { HOME, NODE_EXTRA_CA_CERTS: "cert.pem", CODEX_THREAD_ID: "01900000-0000-7000-8000-000000000001" };
+            await new Promise((resolve) =>
+              execFile(program[0], args, { env, timeout: 30000 }, (error, stdout, stderr) => {
+                if (error) {
+                  console.error("FAIL: " + name + " over " + protocol + ": todou " + command.join(" ") + "\n" + stderr);
+                  process.exitCode = 1;
+                }
+                resolve();
+              }),
+            );
+          }
+          return requests;
+        }
+
+        await Promise.all(
+          Object.keys(protocols).map(async (protocol) => {
+            const [ours, node] = await Promise.all([
+              sent("executable", [executable], protocol),
+              sent("node", [process.execPath, bundle], protocol),
+            ]);
+            for (const request of new Set([...Object.keys(answers), ...ours.keys(), ...node.keys()])) {
+              const extra = ours.get(request)?.filter((header) => !node.get(request)?.includes(header));
+              if (extra?.length === 0) continue;
+              console.error("FAIL: " + protocol + ": " + request + ": " + (extra ? "only the executable sends " + extra.join(", ") : "it was not made"));
+              process.exitCode = 1;
+            }
+          }),
+        );
+        process.exit();
+        EOF
+        ${common.nodejs}/bin/node compare.mjs ${todou} ${todou-cli-cjs}/lib/todou/todou.cjs
         touch $out
       '';
 
