@@ -34,7 +34,8 @@ export function RolePicker({
   ceiling?: MemberRole;
   /**
    * Written after each refused role ranked above `ceiling`, e.g. "— above the
-   * owner". Not after guest under a reader, which ranks below it.
+   * owner". Guest under a reader ranks below it, and says what it can do that
+   * a reader cannot.
    */
   ceilingSuffix?: string;
   disabled?: boolean;
@@ -64,6 +65,11 @@ export function RolePicker({
             ceilingRank !== undefined &&
             !roleCovers(ceiling, role);
           const above = refused && (roleRankOf(role) ?? 0) > ceilingRank;
+          const suffix = above
+            ? ceilingSuffix
+            : refused
+              ? "— can open issues"
+              : undefined;
           return (
             <SelectItem
               key={role}
@@ -74,7 +80,7 @@ export function RolePicker({
               // refuse.
               disabled={refused && role !== value}
             >
-              {above && ceilingSuffix ? `${role} ${ceilingSuffix}` : role}
+              {suffix ? `${role} ${suffix}` : role}
             </SelectItem>
           );
         })}

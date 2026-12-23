@@ -67,8 +67,13 @@ describe("RolePicker", () => {
       );
       open("Role of Bot");
       await screen.findByRole("listbox");
-      // Exactly the role: guest ranks below reader, so not "above" anything.
-      expect(option("guest").hasAttribute("data-disabled")).toBe(guestRefused);
+      // Guest ranks below reader, so it is not "above" anything; where it is
+      // refused it says what a reader cannot do.
+      expect(
+        option(guestRefused ? "guest — can open issues" : "guest").hasAttribute(
+          "data-disabled",
+        ),
+      ).toBe(guestRefused);
       expect(option(ceiling).hasAttribute("data-disabled")).toBe(false);
     },
   );

@@ -798,7 +798,7 @@ describe("agent projects column (T-227)", () => {
       "writer — above your role": "true",
       "reporter — above your role": "true",
       reader: null,
-      guest: "true",
+      "guest — can open issues": "true",
     });
     expect(
       screen.getByRole("combobox", { name: "Role in Alpha", hidden: true })
