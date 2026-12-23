@@ -380,5 +380,146 @@
         [ "$failed" = 0 ]
         touch $out
       '';
+
+      # Over h2 a connection stays while the server is only slow or quiet, and
+      # goes when it does not answer or nothing uses it (T-1060). Each case is a
+      # command against a stub of its own, all at once, for 40 s: lws' own limit
+      # is 15 s, and the point is what happens past it.
+      h2-timeouts = runCommand "todou-cli-test-h2-timeouts" { nativeBuildInputs = [ openssl ]; } ''
+        export HOME="$PWD/home" && mkdir -p "$HOME"
+        # stdenv sets it to /no-cert-file.crt.
+        unset SSL_CERT_FILE
+
+        openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+          -keyout key.pem -out cert.pem -days 2 -subj /CN=localhost \
+          -addext subjectAltName=DNS:localhost
+        head -c 200000 /dev/urandom > file.bin
+
+        # It answers only what these commands ask for. DRAIN is how it treats a watch's
+        # drain of new activity: `slow` takes 7 s, `once` answers the first one
+        # and no other. A download stops halfway for 20 s. Where drains are slow,
+        # the connection of the first request, which a watch makes no other use
+        # of, is sent PINGs. No other connection is: a PING is a frame, and with
+        # frames arriving a quiet connection is not quiet.
+        cat > stub.mjs <<'EOF'
+        import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+        import { createSecureServer } from "node:http2";
+        const [name, drain] = process.argv.slice(2);
+        const file = readFileSync("file.bin");
+        const log = (line) => appendFileSync(name + ".log", line + "\n");
+        const started = Date.now();
+        const user = { id: 1, login: "user", display_name: "User", kind: "human" };
+        const project = { id: 1, slug: "x", name: "X", viewer_role: "admin", viewer_is_member: true };
+        let connections = 0;
+        let drains = 0;
+        const server = createSecureServer({
+          key: readFileSync("key.pem"),
+          cert: readFileSync("cert.pem"),
+        });
+        server.on("session", (session) => {
+          const id = ++connections;
+          log("open " + id);
+          session.on("error", () => {});
+          if (drain === "slow" && id === 1) {
+            const pings = setInterval(() => session.destroyed || session.ping(() => {}), 5000);
+            session.on("close", () => clearInterval(pings));
+          }
+          session.on("close", () =>
+            log("closed " + id + " " + Math.round((Date.now() - started) / 1000)),
+          );
+        });
+        server.on("stream", (stream, headers) => {
+          const url = new URL(headers[":path"], "https://localhost");
+          const json = (body) => {
+            if (stream.destroyed) return;
+            stream.respond({ ":status": 200, "content-type": "application/json" });
+            stream.end(JSON.stringify(body));
+          };
+          stream.on("error", () => {});
+          if (url.pathname === "/api/events") {
+            log("events");
+            stream.respond({ ":status": 200, "content-type": "text/event-stream" });
+            stream.write("event: hello\ndata: {}\n\n");
+          } else if (url.pathname === "/api/me") json(user);
+          else if (url.pathname === "/api/projects") json([project]);
+          else if (url.pathname.endsWith("/references/config")) {
+            json({ format: { prefix: null, history: [] }, autolinks: [] });
+          } else if (url.pathname.endsWith("/attachments")) {
+            json([{ id: 1, filename: "file.bin", size: file.length }]);
+          } else if (url.pathname.includes("/download")) {
+            stream.respond({ ":status": 200, "content-length": file.length });
+            stream.write(file.subarray(0, file.length / 2));
+            setTimeout(() => stream.destroyed || stream.end(file.subarray(file.length / 2)), 20000);
+          } else if (url.pathname.endsWith("/activity")) {
+            const page = { items: [], next_cursor: "3:a.1.1", has_more: false };
+            if (url.searchParams.has("last")) json(page);
+            else if (drain === "once" && ++drains > 1) log("unanswered");
+            else setTimeout(json, drain === "slow" ? 7000 : 0, page);
+          } else {
+            log("unexpected " + url.pathname);
+            stream.respond({ ":status": 404 }, { endStream: true });
+          }
+        });
+        server.listen(0, () => writeFileSync(name + ".port", server.address().port + "\n"));
+        EOF
+
+        stubs=
+        trap 'kill $stubs' EXIT
+        # start NAME DRAIN ARGS...: the command against a stub of its own, its
+        # output in NAME.txt and its exit status in NAME.status.
+        start() {
+          name=$1
+          ${common.nodejs}/bin/node stub.mjs "$name" "$2" &
+          stubs="$stubs $!"
+          shift 2
+          for _ in $(seq 1 100); do
+            [ -s "$name.port" ] && break
+            sleep 0.1
+          done
+          (
+            status=0
+            NODE_EXTRA_CA_CERTS="$PWD/cert.pem" TODOU_TOKEN=todou_pat_fallback \
+              timeout 40 ${todou} "$@" --server "https://localhost:$(cat "$name.port")" \
+              > "$name.txt" 2>&1 || status=$?
+            echo "$status" > "$name.status"
+          ) &
+          commands="$commands $!"
+        }
+
+        commands=
+        start quiet slow watch -p x --forever
+        start joining slow watch -p x --forever --timeout 19
+        start silent once watch -p x --forever --timeout 5
+        start download none attach download 1 file.bin -p x -o got.bin
+        wait $commands
+
+        failed=0
+        fail() {
+          echo "FAIL: $1: $2" >&2
+          sed 's/^/  output: /' "$1.txt" >&2
+          sed 's/^/  stub: /' "$1.log" >&2
+          failed=1
+        }
+
+        # The first drain of `joining` is answered after 7 s, and its second starts
+        # at 19 s, 12 s after the last frame. What that frame left the connection,
+        # 3 s, is less than the answer takes.
+        for name in quiet joining; do
+          [ "$(cat $name.status)" = 124 ] || fail $name "the watch did not keep running"
+          if grep -q failure $name.txt; then fail $name "a slow answer was reported as a failure"; fi
+          [ "$(grep -c '^events$' $name.log)" = 1 ] || fail $name "the event stream was opened again"
+        done
+        # The connection of the first request has nothing to do after it.
+        grep -qE '^closed 1 1[0-9]$' quiet.log || fail quiet "the idle connection was kept open"
+
+        grep -q 'transient failure 1 (no answer from the server in 15s)' silent.txt \
+          || fail silent "a server that does not answer was not reported in 15s"
+
+        [ "$(cat download.status)" = 0 ] && cmp -s file.bin got.bin \
+          || fail download "the download did not survive the pause"
+
+        [ "$failed" = 0 ]
+        touch $out
+      '';
     };
 }

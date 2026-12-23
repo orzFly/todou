@@ -207,6 +207,7 @@ let
       ./patches/txiki-ca-certs.patch
       ./patches/txiki-lws-cert-error-buffer.patch
       ./patches/txiki-lws-failure-reasons.patch
+      ./patches/txiki-lws-h2-client-timeout.patch
     ];
 
     # Replaced whole rather than patched, so an upstream edit to this file
