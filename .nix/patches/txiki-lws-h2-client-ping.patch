@@ -1,0 +1,120 @@
+Do not take a slow h2 connection for a dead one (T-1064).
+
+An lws h2 client that has heard no PING answered for 40s sends one, and closes
+the connection, with every request on it, when the answer takes over 10s. On a
+slow link the answer waits its turn: behind the body the server is sending,
+which cut a download at 6 KB/s after 50s, or behind the request body lws has
+already handed to the socket, with a server that takes 1 MB at a time.
+
+Anything the server sends now shows it is there, not the answer to a PING
+alone. A PING that goes unanswered closes the connection only when no request
+on it waits for its response headers. When one does, how long to wait is up to
+whoever made it, and the connection takes no further requests until the server
+is heard again: a retry gets a new one, where joining this would have it wait
+on a connection that may well be dead.
+
+libwebsockets main (seen at e0229484455376d00c12d945e4f7ee8d12f62a79) counts
+DATA and WINDOW_UPDATE frames as well. That leaves out a server that takes more
+than 50s to consume what it lets us send, so it is not enough for an upload.
+
+Delete this patch once the libwebsockets a txiki.js release pins does the
+same: take it out of txiki.nix and check that
+`nix build .#checks.<system>.cli-slow-links` still passes.
+
+--- a/deps/libwebsockets/lib/core-net/private-lib-core-net.h
++++ b/deps/libwebsockets/lib/core-net/private-lib-core-net.h
+@@ -1045,6 +1045,7 @@ struct lws {
+ 	unsigned int			client_h2_alpn:1;
+ 	unsigned int			client_mux_substream:1;
+ 	unsigned int			client_mux_migrated:1;
++	unsigned int			peer_silent:1; /* h2: left our PING unanswered */
+ 	unsigned int			disable_h3_fallback:1;
+ 	unsigned int			client_subsequent_mime_part:1;
+ 	unsigned int                    client_no_follow_redirect:1;
+--- a/deps/libwebsockets/lib/core-net/vhost.c
++++ b/deps/libwebsockets/lib/core-net/vhost.c
+@@ -2088,6 +2088,8 @@ lws_vhost_active_conns(struct lws *wsi,
+ 				    wsi->c_port, w->c_port);
+ 
+ 		if (w != wsi &&
++		    /* it may be dead: let this one make its own connection */
++		    !w->peer_silent &&
+ 		    /*
+ 		     * "same internet protocol"... this is a bit tricky,
+ 		     * since h2 start out as h1, and may stay at h1.
+--- a/deps/libwebsockets/lib/core-net/wsi-timeout.c
++++ b/deps/libwebsockets/lib/core-net/wsi-timeout.c
+@@ -310,6 +310,19 @@ lws_validity_cb(lws_sorted_usec_list_t *
+ 
+ 	/* one of either the ping or hangup validity threshold was crossed */
+ 
++#if defined(LWS_WITH_CLIENT) && defined(LWS_ROLE_H2)
++	if (wsi->validity_hup && lwsi_role_h2(wsi) && lwsi_role_client(wsi) &&
++	    lws_h2_client_awaits_answer(wsi)) {
++		/*
++		 * Our PING may still be behind a request body on a slow link.
++		 * Whoever made the request decides how long to wait, but no
++		 * other is to join it here.
++		 */
++		wsi->peer_silent = 1;
++		_lws_validity_confirmed_role(wsi);
++		return;
++	}
++#endif
+ 	if (wsi->validity_hup) {
+ 		char buf[128];
+ 		buf[0] = '\0';
+--- a/deps/libwebsockets/lib/roles/h2/http2.c
++++ b/deps/libwebsockets/lib/roles/h2/http2.c
+@@ -1138,6 +1138,22 @@ bail:
+ static int
+ lws_h2_parse_end_of_frame(struct lws *wsi);
+ 
++/* Whether a request on this client connection has no response headers yet */
++int
++lws_h2_client_awaits_answer(struct lws *nwsi)
++{
++	lws_start_foreach_dll(struct lws_dll2 *, d,
++			      nwsi->mux.child_list_owner.head) {
++		struct lws *w = lws_container_of(d, struct lws,
++						 mux.sibling_list);
++
++		if (!w->hdr_parsing_completed)
++			return 1;
++	} lws_end_foreach_dll(d);
++
++	return 0;
++}
++
+ /*
+  * The network connection may live a bit longer: a frame came, or a request
+  * went out on it.
+--- a/deps/libwebsockets/lib/roles/h2/ops-h2.c
++++ b/deps/libwebsockets/lib/roles/h2/ops-h2.c
+@@ -310,6 +310,15 @@ post_pollout:
+ 			return LWS_HPI_RET_PLEASE_CLOSE_ME;
+ 		}
+ 
++		if (lwsi_role_client(wsi) && ebuf.len) {
++			/*
++			 * Anything it sends shows it is there.  The answer to a
++			 * PING can be a long time behind the body it is sending.
++			 */
++			wsi->peer_silent = 0;
++			lws_validity_confirmed(wsi);
++		}
++
+ 		if (wsi->pending_timeout && !lws_h2_client_nwsi_idle(wsi))
+ 			lws_set_timeout(wsi, (enum pending_timeout)wsi->pending_timeout,
+ 					wsi->pending_timeout == PENDING_TIMEOUT_HTTP_KEEPALIVE_IDLE ?
+--- a/deps/libwebsockets/lib/roles/h2/private-lib-roles-h2.h
++++ b/deps/libwebsockets/lib/roles/h2/private-lib-roles-h2.h
+@@ -388,6 +388,8 @@ struct lws *
+ lws_wsi_h2_adopt(struct lws *parent_wsi, struct lws *wsi);
+ void
+ lws_h2_nwsi_renew_timeout(struct lws *nwsi);
++int
++lws_h2_client_awaits_answer(struct lws *nwsi);
+ 
+ /* a client connection with no request on it: only its timeout closes it */
+ #define lws_h2_client_nwsi_idle(_nwsi) \

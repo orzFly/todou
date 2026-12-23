@@ -196,30 +196,86 @@ describe("withAnswerTimeout (T-1018)", () => {
     expect(call.error?.message).toContain("no answer from the server in 2m");
   });
 
-  it("puts the executables' own timeouts in the same words", async () => {
-    const lws = () =>
-      new TypeError("Network request failed: Timed out waiting server reply");
-    const headers = track(
-      withAnswerTimeout(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 15_000));
-        throw lws();
-      })(URL_),
+  it("gives a long JSON body the time it takes to send, too", async () => {
+    const call = track(
+      withAnswerTimeout(silent)(URL_, {
+        method: "POST",
+        // Two bytes a character on the wire.
+        body: "é".repeat(1_600_000),
+      }),
     );
-    // Over HTTP/2 lws closes a stream that stopped halfway, too (T-1006).
-    const res = await withAnswerTimeout(
-      async () =>
-        new Response(
-          new ReadableStream({
-            start: (c) => void setTimeout(() => c.error(lws()), 5_000),
-          }),
-        ),
-    )(URL_);
-    const text = track(res.text());
-    await vi.advanceTimersByTimeAsync(15_000);
-    expect(headers.error?.message).toBe("no answer from the server in 15s");
-    expect(text.error?.message).toBe(
-      "the server's answer broke off: nothing more in 5s",
-    );
+    await vi.advanceTimersByTimeAsync(LIMIT + 99_000);
+    expect(call.settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(call.error?.message).toContain("no answer from the server in 2m");
+  });
+
+  describe("requests the executables send one after another (T-1064)", () => {
+    /** One connection: a request is sent once the one before it is answered. */
+    function oneByOne(answerMs: number) {
+      let free: Promise<unknown> = Promise.resolve();
+      return withAnswerTimeout(() => {
+        const mine = free.then(
+          () =>
+            new Promise<Response>((resolve) =>
+              setTimeout(() => resolve(new Response("ok")), answerMs),
+            ),
+        );
+        free = mine;
+        return mine;
+      });
+    }
+
+    it("do not count the wait for the ones ahead as silence", async () => {
+      const fetchImpl = oneByOne(LIMIT / 4);
+      const calls = Array.from({ length: 12 }, () => track(fetchImpl(URL_)));
+      await vi.advanceTimersByTimeAsync(LIMIT * 3);
+      expect(calls.map((c) => c.error?.message)).toEqual(
+        calls.map(() => undefined),
+      );
+      expect(calls.every((c) => c.settled)).toBe(true);
+    });
+
+    it("count what arrives of a body ahead as well", async () => {
+      const ahead = fedResponse();
+      const replies = [async () => ahead.res, silent];
+      const fetchImpl = withAnswerTimeout(() =>
+        (replies.shift() as () => Promise<Response>)(),
+      );
+      const text = track((await fetchImpl(URL_)).text());
+      const behind = track(fetchImpl(URL_));
+      await vi.advanceTimersByTimeAsync(LIMIT - 1);
+      ahead.send("x");
+      await vi.advanceTimersByTimeAsync(LIMIT - 1);
+      expect(behind.settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(text.error?.message).toContain("nothing more in 1m");
+      expect(behind.error?.message).toBe("no answer from the server in 1m");
+    });
+
+    it("all fail at once when the server answers none", async () => {
+      const fetchImpl = withAnswerTimeout(silent);
+      const calls = Array.from({ length: 3 }, () => track(fetchImpl(URL_)));
+      await vi.advanceTimersByTimeAsync(LIMIT);
+      expect(calls.map((c) => c.error?.message)).toEqual(
+        calls.map(() => "no answer from the server in 1m"),
+      );
+    });
+
+    it("are not kept waiting by answers to later ones", async () => {
+      // A watch renews its lease every 30s, whatever its drain is doing.
+      let first = true;
+      const fetchImpl = withAnswerTimeout(() => {
+        if (!first) return Promise.resolve(new Response("ok"));
+        first = false;
+        return silent();
+      });
+      const stuck = track(fetchImpl(URL_));
+      await vi.advanceTimersByTimeAsync(LIMIT / 2);
+      await fetchImpl(URL_);
+      await vi.advanceTimersByTimeAsync(LIMIT / 2);
+      expect(stuck.error?.message).toBe("no answer from the server in 1m");
+    });
   });
 
   it("still ends on the caller's own signal", async () => {

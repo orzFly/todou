@@ -1,80 +1,48 @@
-Keep an h2 connection open while a stream on it is only quiet (T-1060).
+Leave the time a request takes to whoever made it (T-1060, T-1064).
 
-Of the timeouts lws has for an h2 client, one belongs to the connection, and
-every DATA frame set it to 5s: the vhost's keepalive_timeout, which is how
-long a server waits on an idle client. A todou executable talking h2 to its
-server therefore lost its connection, with every request on it, whenever
-nothing arrived for 5s after some DATA had. That cut an event stream between
-two pings, a request the server took longer than that to answer beside such a
-stream, and a download that paused.
+lws timed a client's request itself, at 15s: from the start of its body to the
+end of it, however steadily it went out, and then again to the response
+headers. A todou executable therefore broke off every upload that took longer,
+and gave up on every server that needed longer to answer. The CLI has limits of
+its own for both, which know how much there is to send. Those are now the only
+ones: a timeout lws would set for a request on its way is not set.
 
-The connection now gets timeout_secs (15s) for every frame, and again when a
-request joins it, which had been left with whatever remained. When that runs
-out while every stream on it already has its response headers, the connection
-stays: h1 has no timeout in that phase either, and the CLI has its own (60s
-for a body, 90s for an event stream). When a stream still waits for its
-headers, the connection closes as before, so a server that does not answer is
-reported in 15s and the retry gets a new connection.
+An h2 connection had one more, and every DATA frame set it to 5s: the vhost's
+keepalive_timeout, which is how long a server waits on an idle client. When
+nothing arrived for that long, the connection closed with every request on it:
+an event stream between two pings, a request beside it, a download that paused.
+It now gets timeout_secs (15s), which closes it only once no request is left on
+it. Frames no longer renew that: a server that sent PINGs kept such a
+connection open for good.
 
-A connection with no stream left still closes within 15s. Frames no longer
-renew that: a server that sent PINGs kept such a connection open for good.
-
-A stream that times out by itself, because others keep the connection alive,
-now says so in the words an h1 request gets.
+The phases before are as they were, each with its own limit: the DNS lookup,
+connecting, the TLS handshake, and sending the request's headers.
 
 The use of timeout_secs for DATA is libwebsockets
 d2ee6c76655d27d1ab3af149ab8a3125b590bb3a (main), and leaving an idle
 connection's timeout alone is from 0397a25802f96ab8319095b0a7d67b9168aeda8d.
-The rest is not upstream: with those two alone an event stream pinged every
-30s is still cut.
+The rest is not upstream, and is not a fix as such: a program that sets no
+limits of its own needs those of lws.
 
-Delete this patch once the libwebsockets a txiki.js release pins does the
-same: take it out of txiki.nix and check that `nix build .#checks.<system>.cli-h2-timeouts`
-still passes.
+Delete this patch once a txiki.js release lets fetch's caller turn lws' limits
+off: take it out of txiki.nix and check that
+`nix build .#checks.<system>.cli-h2-timeouts` and `….cli-slow-links` still pass.
 
 --- a/deps/libwebsockets/lib/core-net/wsi-timeout.c
 +++ b/deps/libwebsockets/lib/core-net/wsi-timeout.c
-@@ -94,6 +94,32 @@ lws_set_timer_usecs(struct lws *wsi, lws
-  * wsi timeout
-  */
- 
-+#if defined(LWS_WITH_CLIENT) && defined(LWS_ROLE_H2)
-+/*
-+ * Whether a client h2 connection has streams and each has its response headers.
-+ * A stream has a timeout of its own until those arrive.  From then on its body
-+ * may pause for as long as it likes, as on h1: an event stream does little else.
-+ */
-+static int
-+lws_h2_client_only_bodies(struct lws *nwsi)
-+{
-+	if (!lwsi_role_h2(nwsi) || !lwsi_role_client(nwsi) ||
-+	    nwsi->mux_substream || !nwsi->mux.child_list_owner.head)
-+		return 0;
-+
-+	lws_start_foreach_dll(struct lws_dll2 *, d,
-+			      nwsi->mux.child_list_owner.head) {
-+		struct lws *w = lws_container_of(d, struct lws,
-+						 mux.sibling_list);
-+
-+		if (!lws_dll2_is_detached(&w->sul_timeout.list))
-+			return 0;
-+	} lws_end_foreach_dll(d);
-+
-+	return 1;
-+}
-+#endif
-+
- static void
- lws_sul_wsitimeout_cb(lws_sorted_usec_list_t *sul)
- {
-@@ -135,6 +161,15 @@ lws_sul_wsitimeout_cb(lws_sorted_usec_li
+@@ -135,6 +135,20 @@ lws_sul_wsitimeout_cb(lws_sorted_usec_li
  		lwsl_wsi_info(wsi, "TIMEDOUT WAITING on %d ",
  				   wsi->pending_timeout);
  #endif
 +#if defined(LWS_WITH_CLIENT) && defined(LWS_ROLE_H2)
 +	if (wsi->pending_timeout == PENDING_TIMEOUT_HTTP_CONTENT &&
-+	    lws_h2_client_only_bodies(wsi)) {
-+		/* look again later: it is also what closes it once idle */
++	    lwsi_role_h2(wsi) && lwsi_role_client(wsi) &&
++	    wsi->mux.child_list_owner.head) {
++		/*
++		 * There are requests on this connection, and it is not for us
++		 * to say how long they may take.  Look again later, for it is
++		 * also this that closes the connection once it is idle.
++		 */
 +		lws_set_timeout(wsi, PENDING_TIMEOUT_HTTP_CONTENT,
 +				(int)cx->timeout_secs);
 +		return;
@@ -83,45 +51,56 @@ still passes.
  	/* cgi timeout */
  	if (wsi->pending_timeout != PENDING_TIMEOUT_HTTP_KEEPALIVE_IDLE)
  		/*
-@@ -153,9 +188,13 @@ lws_sul_wsitimeout_cb(lws_sorted_usec_li
- 		lws_inform_client_conn_fail(wsi,
- 			(void *)"Timed out waiting server reply", 30);
- #if defined(LWS_WITH_HTTP2) || defined(LWS_ROLE_H3)
-+	/* a stream timing out on its own, on a connection others keep alive */
-+	if (wsi->client_mux_substream &&
-+	    (wsi->pending_timeout == PENDING_TIMEOUT_HTTP_RESPONSE ||
-+	     wsi->pending_timeout == PENDING_TIMEOUT_AWAITING_SERVER_RESPONSE))
-+		wsi->close_why = "Timed out waiting server reply";
- 	/*
--	 * The streams of a client h2 / h3 connection have no timeout of their
--	 * own while they wait for a reply, and close with this one.
-+	 * The streams of a client h2 / h3 connection close with this one.
- 	 */
- 	if (lwsi_role_client(wsi) &&
- 	    wsi->pending_timeout != PENDING_TIMEOUT_USER_OK) {
+@@ -177,6 +191,22 @@ lws_sul_wsitimeout_cb(lws_sorted_usec_li
+ 	lws_context_unlock(cx);
+ }
+ 
++#if defined(LWS_WITH_CLIENT)
++/*
++ * Whether a timeout is for a client's request that is on its way: sending its
++ * body, or waiting for its response headers.  How long that may take is for
++ * whoever made the request to say, who knows how much there is to send.
++ */
++static int
++lws_times_client_request(struct lws *wsi, enum pending_timeout reason, int secs)
++{
++	return secs > 0 && lwsi_role_client(wsi) && lwsi_role_http(wsi) &&
++	       (reason == PENDING_TIMEOUT_CLIENT_ISSUE_PAYLOAD ||
++		reason == PENDING_TIMEOUT_AWAITING_SERVER_RESPONSE ||
++		reason == PENDING_TIMEOUT_HTTP_RESPONSE);
++}
++#endif
++
+ void
+ __lws_set_timeout(struct lws *wsi, enum pending_timeout reason, int secs)
+ {
+@@ -188,6 +218,14 @@ __lws_set_timeout(struct lws *wsi, enum
+ 			return;
+ 		}
+ 	}
++#if defined(LWS_WITH_CLIENT)
++	if (lws_times_client_request(wsi, reason, secs)) {
++		/* nor does the timeout of the phase before go on running */
++		lws_dll2_remove(&wsi->sul_timeout.list);
++		wsi->pending_timeout = NO_PENDING_TIMEOUT;
++		return;
++	}
++#endif
+ 	wsi->sul_timeout.cb = lws_sul_wsitimeout_cb;
+ 	__lws_sul_insert_us(&pt->pt_sul_owner[LWSSULLI_MISS_IF_SUSPENDED],
+ 			    &wsi->sul_timeout,
 --- a/deps/libwebsockets/lib/roles/h2/http2.c
 +++ b/deps/libwebsockets/lib/roles/h2/http2.c
-@@ -406,6 +406,9 @@ lws_wsi_h2_adopt(struct lws *parent_wsi,
- 
- 	lws_callback_on_writable(wsi);
- 
-+	/* what is left of the timeout was not meant for this request */
-+	lws_h2_nwsi_renew_timeout(nwsi);
-+
- 	return wsi;
- 
- bail1:
-@@ -1139,6 +1142,34 @@ static int
+@@ -1139,6 +1139,33 @@ static int
  lws_h2_parse_end_of_frame(struct lws *wsi);
  
  /*
 + * The network connection may live a bit longer: a frame came, or a request
 + * went out on it.
 + *
-+ * A client waits for the server with the context's timeout_secs, the same as
-+ * it does for anything else from the server.  The vhost keepalive_timeout is
-+ * how long a server waits on an idle client.  A client connection with no
-+ * request on it is left to run out, whatever a PING may say.
++ * The vhost keepalive_timeout is how long a server waits on an idle client.  A
++ * client's connection gets the context's timeout_secs, which only counts once
++ * no request is left on it, and is then left to run out whatever a PING may say.
 + *
 + * A short (5s) timeout on a server affects the reverse proxy if the onward
 + * box takes a long time to respond, eg to a POST.  The mount can override the
@@ -146,7 +125,7 @@ still passes.
   * The frame header part has just completely arrived.
   * Perform actions for header completion.
   */
-@@ -1165,26 +1196,8 @@ lws_h2_parse_frame_header(struct lws *ws
+@@ -1165,26 +1192,8 @@ lws_h2_parse_frame_header(struct lws *ws
  		return 0;
  	}
  
@@ -174,7 +153,7 @@ still passes.
  	if (h2n->sid)
  		h2n->swsi = lws_wsi_mux_from_id(wsi, h2n->sid);
  
-@@ -2419,17 +2432,8 @@ lws_h2_parser(struct lws *wsi, unsigned
+@@ -2419,17 +2428,8 @@ lws_h2_parser(struct lws *wsi, unsigned
  			//	lwsl_info("%s: LWS_H2_FRAME_TYPE_DATA: fl 0x%x\n",
  			//		  __func__, h2n->flags);
  
@@ -222,14 +201,6 @@ still passes.
  			lws_set_timeout(wsi, (enum pending_timeout)wsi->pending_timeout,
  					wsi->pending_timeout == PENDING_TIMEOUT_HTTP_KEEPALIVE_IDLE ?
  					(int)lws_wsi_keepalive_timeout_eff(wsi) : (int)wsi->a.context->timeout_secs);
-@@ -1528,6 +1528,7 @@ rops_perform_user_POLLOUT_h2(struct lws
- 				lws_set_timeout(w,
- 					PENDING_TIMEOUT_AWAITING_SERVER_RESPONSE,
- 					(int)w->a.context->timeout_secs);
-+				lws_h2_nwsi_renew_timeout(wsi);
- 			}
- #endif
- 		}
 --- a/deps/libwebsockets/lib/roles/h2/private-lib-roles-h2.h
 +++ b/deps/libwebsockets/lib/roles/h2/private-lib-roles-h2.h
 @@ -386,6 +386,13 @@ int

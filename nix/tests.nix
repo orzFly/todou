@@ -428,7 +428,7 @@
 
       # A request says why its connection failed when it was not the request
       # opening it (T-1006). `issue view` sends several at once and reports one
-      # of the others, so without the patch the first four cases end at "Network
+      # of the others, so without the patch the first three cases end at "Network
       # request failed". The last one died with a stack trace. It is the only
       # DNS failure the sandbox can show, having no nameserver to ask.
       failure-reasons = runCommand "todou-cli-test-failure-reasons" { nativeBuildInputs = [ openssl ]; } ''
@@ -449,18 +449,18 @@
         const listen = (server) =>
           new Promise((resolve) => server.listen(0, () => resolve(server.address().port)));
         const tls = { key: readFileSync("key.pem"), cert: readFileSync("cert.pem") };
-        const silent = createSecureServer(tls);
+        const untrusted = createSecureServer(tls);
         const closing = createSecureServer(tls);
         closing.on("session", (session) =>
           session.once("stream", () => setTimeout(() => session.destroy(), 200)),
         );
-        for (const server of [silent, closing]) {
+        for (const server of [untrusted, closing]) {
           server.on("stream", (stream) => stream.on("error", () => {}));
         }
         const gone = createServer();
         const refused = await listen(gone);
         gone.close();
-        const ports = [refused, await listen(silent), await listen(closing)];
+        const ports = [refused, await listen(untrusted), await listen(closing)];
         writeFileSync("ports.txt", ports.join(" ") + "\n");
         EOF
         ${common.nodejs}/bin/node stub.mjs &
@@ -470,7 +470,7 @@
           [ -s ports.txt ] && break
           sleep 0.1
         done
-        read -r refused silent closing < ports.txt
+        read -r refused untrusted closing < ports.txt
 
         failed=0
         # says WANT ORIGIN [VAR=value ...]: issue view against ORIGIN has to exit
@@ -492,9 +492,7 @@
 
         says "Network request failed: conn fail: ECONNREFUSED" "http://localhost:$refused"
         says "Network request failed:   ! The certificate is not correctly signed by the trusted CA" \
-          "https://localhost:$silent"
-        says "no answer from the server in 15s" \
-          "https://localhost:$silent" NODE_EXTRA_CA_CERTS="$PWD/cert.pem"
+          "https://localhost:$untrusted"
         says "Network request failed: the connection closed before the reply was complete" \
           "https://localhost:$closing" NODE_EXTRA_CA_CERTS="$PWD/cert.pem"
         if [ ! -e /etc/resolv.conf ]; then
@@ -507,9 +505,10 @@
       '';
 
       # Over h2 a connection stays while the server is only slow or quiet, and
-      # goes when it does not answer or nothing uses it (T-1060). Each case is a
-      # command against a stub of its own, all at once, for 40 s: lws' own limit
-      # is 15 s, and the point is what happens past it.
+      # goes when nothing uses it (T-1060); a server that does not answer is
+      # reported after the CLI's own minute. Each case is a command against a stub
+      # of its own, all at once. Most run for 40 s: lws gives a connection 15 s,
+      # and the point is what happens past that.
       h2-timeouts = runCommand "todou-cli-test-h2-timeouts" { nativeBuildInputs = [ openssl ]; } ''
         export HOME="$PWD/home" && mkdir -p "$HOME"
         # stdenv sets it to /no-cert-file.crt.
@@ -590,13 +589,15 @@
 
         stubs=
         trap 'kill $stubs' EXIT
-        # start NAME DRAIN ARGS...: the command against a stub of its own, its
-        # output in NAME.txt and its exit status in NAME.status.
+        # start NAME DRAIN SECONDS ARGS...: the command against a stub of its own,
+        # stopped after so long, its output in NAME.txt and its exit status in
+        # NAME.status.
         start() {
           name=$1
+          seconds=$3
           ${common.nodejs}/bin/node stub.mjs "$name" "$2" &
           stubs="$stubs $!"
-          shift 2
+          shift 3
           for _ in $(seq 1 100); do
             [ -s "$name.port" ] && break
             sleep 0.1
@@ -604,7 +605,7 @@
           (
             status=0
             NODE_EXTRA_CA_CERTS="$PWD/cert.pem" TODOU_TOKEN=todou_pat_fallback \
-              timeout 40 ${todou} "$@" --server "https://localhost:$(cat "$name.port")" \
+              timeout "$seconds" ${todou} "$@" --server "https://localhost:$(cat "$name.port")" \
               > "$name.txt" 2>&1 || status=$?
             echo "$status" > "$name.status"
           ) &
@@ -612,10 +613,10 @@
         }
 
         commands=
-        start quiet slow watch -p x --forever
-        start joining slow watch -p x --forever --timeout 19
-        start silent once watch -p x --forever --timeout 5
-        start download none attach download 1 file.bin -p x -o got.bin
+        start quiet slow 40 watch -p x --forever
+        start joining slow 40 watch -p x --forever --timeout 19
+        start silent once 70 watch -p x --forever --timeout 5
+        start download none 40 attach download 1 file.bin -p x -o got.bin
         wait $commands
 
         failed=0
@@ -637,11 +638,203 @@
         # The connection of the first request has nothing to do after it.
         grep -qE '^closed 1 1[0-9]$' quiet.log || fail quiet "the idle connection was kept open"
 
-        grep -q 'transient failure 1 (no answer from the server in 15s)' silent.txt \
-          || fail silent "a server that does not answer was not reported in 15s"
+        grep -q 'transient failure 1 (no answer from the server in 1m)' silent.txt \
+          || fail silent "a server that does not answer was not reported in 1m"
 
         [ "$(cat download.status)" = 0 ] && cmp -s file.bin got.bin \
           || fail download "the download did not survive the pause"
+
+        [ "$failed" = 0 ]
+        touch $out
+      '';
+
+      # A slow link, or a slow server, is not a dead one (T-1064), and a dead one
+      # is still reported. Each case is a command against a server of its own, all
+      # at once, most of them behind a relay that passes on so many bytes a second.
+      slow-links = runCommand "todou-cli-test-slow-links" { nativeBuildInputs = [ openssl ]; } ''
+        export HOME="$PWD/home" && mkdir -p "$HOME"
+        # stdenv sets it to /no-cert-file.crt.
+        unset SSL_CERT_FILE
+
+        openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+          -keyout key.pem -out cert.pem -days 2 -subj /CN=localhost \
+          -addext subjectAltName=DNS:localhost
+        head -c 1000000 /dev/urandom > 1m.bin
+        head -c 3000000 /dev/urandom > 3m.bin
+
+        # stub.mjs NAME h1|h2 BYTES-A-SECOND SECONDS. The relay reads all there is
+        # at once and hands it on at that rate, as the queue in front of a slow
+        # link does; 0 is no limit. The connections made within the first SECONDS
+        # go dead then, without either end hearing of it; 0 is never.
+        cat > stub.mjs <<'EOF'
+        import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+        import { createServer as createHttp } from "node:http";
+        import { createSecureServer } from "node:http2";
+        import { connect, createServer } from "node:net";
+        const [name, protocol, rateText, deadAfter] = process.argv.slice(2);
+        const rate = Number(rateText);
+        const started = Date.now();
+        const log = (line) => appendFileSync(name + ".log", line + "\n");
+        const answer = async (req, res) => {
+          const url = new URL(req.url, "http://localhost");
+          log(req.method + " " + url.pathname);
+          const json = (body, status = 200) => {
+            res.writeHead(status, { "content-type": "application/json" });
+            res.end(JSON.stringify(body));
+          };
+          let received = 0;
+          try {
+            for await (const chunk of req) received += chunk.length;
+          } catch {
+            return log("cut off after " + received);
+          }
+          if (url.pathname.endsWith("/direct-uploads")) {
+            json({ error: { code: "direct_upload_unavailable", message: "stub" } }, 409);
+          } else if (url.pathname.endsWith("/attachments")) {
+            log("received " + received);
+            json({ id: 1, filename: "f", size: received, content_type: "text/plain", url: "/f" });
+          } else if (url.pathname === "/api/file") {
+            res.writeHead(200, { "content-type": "application/octet-stream" });
+            res.end(Buffer.alloc(Number(url.searchParams.get("bytes"))));
+          } else if (url.pathname === "/api/late") setTimeout(json, 25000, { late: true });
+          else if (url.pathname === "/api/half") {
+            res.writeHead(200, { "content-type": "application/json" });
+            res.write("{");
+          } else if (url.pathname === "/api/events") {
+            res.writeHead(200, { "content-type": "text/event-stream" });
+            res.write("event: hello\ndata: {}\n\n");
+          } else if (url.pathname === "/api/me") {
+            json({ id: 1, login: "user", display_name: "User", kind: "human" });
+          } else if (url.pathname === "/api/projects") {
+            json([{ id: 1, slug: "x", name: "X", viewer_role: "admin", viewer_is_member: true }]);
+          } else if (url.pathname.endsWith("/references/config")) {
+            json({ format: { prefix: null, history: [] }, autolinks: [] });
+          } else if (url.pathname.endsWith("/activity")) {
+            json({ items: [], next_cursor: "3:a.1.1", has_more: false });
+          }
+        };
+        // With Node's own window, 64 KB, little is ever on its way to it. Proxies
+        // give 1 MB and more.
+        const window = 1000000;
+        const server =
+          protocol === "h1"
+            ? createHttp(answer)
+            : createSecureServer(
+                {
+                  key: readFileSync("key.pem"),
+                  cert: readFileSync("cert.pem"),
+                  settings: { initialWindowSize: window },
+                },
+                answer,
+              );
+        server.on("session", (session) => {
+          session.setLocalWindowSize(window);
+          session.on("error", () => {});
+        });
+        const pass = (from, to, dead) => {
+          let queue = Buffer.alloc(0);
+          const step = rate ? rate / 10 : Number.MAX_SAFE_INTEGER;
+          from.on("data", (chunk) => (queue = Buffer.concat([queue, chunk])));
+          const tick = setInterval(() => {
+            if (dead()) return clearInterval(tick);
+            if (!queue.length) return;
+            to.write(queue.subarray(0, step));
+            queue = queue.subarray(step);
+          }, 100);
+          from.on("close", () => {
+            clearInterval(tick);
+            if (!dead()) to.end(queue);
+          });
+          from.on("error", () => {});
+        };
+        server.listen(0, () => {
+          const relay = createServer((client) => {
+            const upstream = connect(server.address().port, "127.0.0.1");
+            const end = Number(deadAfter) * 1000 + started;
+            const mortal = Date.now() < end;
+            const dead = () => mortal && Date.now() >= end;
+            pass(client, upstream, dead);
+            pass(upstream, client, dead);
+          });
+          relay.listen(0, () => writeFileSync(name + ".port", relay.address().port + "\n"));
+        });
+        EOF
+
+        stubs=
+        trap 'kill $stubs' EXIT
+        commands=
+        # start NAME PROTOCOL RATE DEAD-AFTER ARGS...: the command against a stub of
+        # its own, its output in NAME.out and NAME.err, its exit status in
+        # NAME.status and the seconds it took in NAME.took.
+        start() {
+          name=$1
+          scheme=https
+          if [ "$2" = h1 ]; then scheme=http; fi
+          ${common.nodejs}/bin/node stub.mjs "$1" "$2" "$3" "$4" &
+          stubs="$stubs $!"
+          shift 4
+          for _ in $(seq 1 100); do
+            [ -s "$name.port" ] && break
+            sleep 0.1
+          done
+          (
+            status=0
+            SECONDS=0
+            NODE_EXTRA_CA_CERTS="$PWD/cert.pem" TODOU_TOKEN=todou_pat_fallback \
+              timeout 90 ${todou} "$@" --server "$scheme://localhost:$(cat "$name.port")" \
+              > "$name.out" 2> "$name.err" || status=$?
+            echo "$SECONDS" > "$name.took"
+            echo "$status" > "$name.status"
+          ) &
+          commands="$commands $!"
+        }
+
+        # lws timed the body and the answer at 15 s each. Over h2 it also sends a
+        # PING after 40 s and gives the answer 10 s, which here is behind 1 MB of
+        # the upload, or behind the 40 s of the download the client lets come.
+        start upload-h1 h1 40000 0 attach 1 -p x 1m.bin
+        start upload-h2 h2 50000 0 attach 1 -p x 3m.bin
+        start download h2 6000 0 api GET "/file?bytes=360000"
+        start late-h1 h1 0 0 api GET /late
+        start late-h2 h2 0 0 api GET /late
+        start silent-h1 h1 0 0 api GET /silent
+        start silent-h2 h2 0 0 api GET /silent
+        start half-h1 h1 0 0 api GET /half
+        start half-h2 h2 0 0 api GET /half
+        start died h2 0 8 watch -p x --forever --timeout 5
+        wait $commands
+
+        failed=0
+        fail() {
+          echo "FAIL: $1: $2 (exit $(cat "$1.status") after $(cat "$1.took")s)" >&2
+          sed 's/^/  stderr: /' "$1.err" >&2
+          sed 's/^/  stub: /' "$1.log" >&2
+          failed=1
+        }
+
+        for name in upload-h1 upload-h2; do
+          [ "$(cat $name.status)" = 0 ] || fail $name "the upload broke off"
+        done
+        [ "$(cat download.status)" = 0 ] && [ "$(wc -c < download.out)" = 360000 ] \
+          || fail download "it broke off after $(wc -c < download.out) bytes"
+        for name in late-h1 late-h2; do
+          grep -q '"late": true' $name.out || fail $name "the answer was not waited for"
+        done
+        # A case that ends early proves nothing about what comes later.
+        for took in upload-h1:25 upload-h2:55 download:55 late-h1:25 late-h2:25; do
+          [ "$(cat "''${took%:*}.took")" -ge "''${took#*:}" ] || fail "''${took%:*}" "it was not slow"
+        done
+
+        for name in silent-h1 silent-h2; do
+          grep -q 'no answer from the server in 1m$' $name.err || fail $name "it was not reported in 1m"
+        done
+        for name in half-h1 half-h2; do
+          grep -q 'broke off: nothing more in 1m$' $name.err || fail $name "it was not reported in 1m"
+        done
+
+        # The drain on the dead connection fails, and the next one is not sent there.
+        grep -A 1 'transient failure 1 (no answer from the server in 1m)' died.err \
+          | tail -n 1 | grep -q 'still watching' || fail died "it did not go on over a new connection"
 
         [ "$failed" = 0 ]
         touch $out
