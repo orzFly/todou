@@ -1,9 +1,10 @@
-import type {
-  AgentContext,
-  Revision,
-  RevisionPage,
-  RevisionQuery,
-  UserRef,
+import {
+  type AgentContext,
+  cardScoped,
+  type Revision,
+  type RevisionPage,
+  type RevisionQuery,
+  type UserRef,
 } from "@todou/shared";
 import { and, desc, eq } from "drizzle-orm";
 import type { UserRow } from "../auth/pat.ts";
@@ -179,6 +180,7 @@ export async function listCommentRevisions(
       commentId,
       mayFollowAlias(role, issue, actor),
       issueNumber,
+      cardScoped(role),
     );
   }
   assertIssueReadable(issue, actor, role);
@@ -197,6 +199,7 @@ export async function listCommentRevisions(
       commentId,
       mayFollowAlias(role, issue, actor),
       issueNumber,
+      cardScoped(role),
     );
   if (!comment) throw new NotFoundError("comment not found");
 

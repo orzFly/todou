@@ -16,10 +16,11 @@ import {
   AttachmentMovedError,
   CommentMovedError,
   IssueMovedError,
-  NotFoundError,
+  type NotFoundError,
   type RelocationMarker,
 } from "../errors.ts";
 import { type ProjectRow, projectRoleOf, routeInfoOf } from "./access.ts";
+import { nothingAt } from "./trash.ts";
 
 export type Address = { projectId: number; number: number };
 export type AliasKind = "comment" | "attachment";
@@ -180,6 +181,11 @@ export async function aliasAddressesOf(
  *
  * Consulted only on a miss or on a tombstone, so the common path never
  * touches the system database.
+ *
+ * `ofThisCardOnly` is for a card-scoped reader (T-788): an id that belonged to
+ * another card is passed over, and the address answers as it does for an id
+ * nobody used. Any other member may read every card here, so for them the
+ * marker is always raised and `respondRelocation` says what is wrong.
  */
 export async function throwIfCommentAliased(
   ctx: AppContext,
@@ -187,6 +193,7 @@ export async function throwIfCommentAliased(
   commentId: number,
   sourceReadable: boolean,
   issueNumber: number | null,
+  ofThisCardOnly = false,
 ): Promise<void> {
   const alias = await aliasOf(
     ctx.router.system(),
@@ -194,14 +201,19 @@ export async function throwIfCommentAliased(
     projectId,
     commentId,
   );
-  if (alias !== null) {
-    throw new CommentMovedError(
-      projectId,
-      commentId,
-      sourceReadable,
-      issueNumber,
-    );
+  if (alias === null) return;
+  if (ofThisCardOnly && issueNumber !== null) {
+    const now = await commentAt(ctx, alias);
+    if (now === null || !(await livesAt(ctx, projectId, issueNumber, now))) {
+      return;
+    }
   }
+  throw new CommentMovedError(
+    projectId,
+    commentId,
+    sourceReadable,
+    issueNumber,
+  );
 }
 
 /**
@@ -499,14 +511,15 @@ export async function respondRelocation(
   const ctx = c.get("appCtx");
   const actor = c.get("user");
   const destination = await resolve(ctx, marker);
-  // Unreachable by construction: `moved_at` is only set once the address
-  // book has the row. A missing row means the card is simply not here.
-  if (destination === null) throw new NotFoundError("not found");
+  // Never a card: `moved_at` is only set once the address book has the row.
+  // A comment deleted where it went leaves its alias behind, and is simply
+  // not here.
+  if (destination === null) throw nothingHere(marker);
 
   if (!(await destinationReadable(ctx, destination, actor))) {
     // Neither end is theirs to read, so there is nothing to admit: a 410
     // would tell a stranger that this address once held something (T-242).
-    if (!marker.sourceReadable) throw new NotFoundError("not found");
+    if (!marker.sourceReadable) throw nothingHere(marker);
     if (marker instanceof AttachmentMovedError) return c.body(null, 410);
     return c.json(
       {
@@ -557,6 +570,20 @@ export async function respondRelocation(
   c.header("Location", asked ?? `/api${destination.path}${external}`);
   if (destination.body === null) return c.body(null, 301);
   return c.json(destination.body, 301);
+}
+
+/**
+ * What the address answers when nothing was ever there, which is also the
+ * whole answer to a reader who may follow the marker to neither end (T-1052).
+ * A comment under a card this reader cannot see is refused as the card is, as
+ * it would be under a number never used.
+ */
+function nothingHere(marker: RelocationMarker): NotFoundError {
+  if (marker instanceof AttachmentMovedError) return nothingAt("attachment");
+  if (marker instanceof IssueMovedError) return nothingAt("issue");
+  return nothingAt(
+    marker.issueNumber === null || marker.sourceReadable ? "comment" : "issue",
+  );
 }
 
 /**
@@ -689,28 +716,19 @@ async function resolve(
       marker.commentId,
     );
     if (alias === null) return null;
-    const target = await projectById(system, alias.projectId);
-    if (target === undefined) return null;
-    const number = await issueNumberOfComment(ctx, target, alias.id);
-    if (number === null) return null;
+    const now = await commentAt(ctx, alias);
+    if (now === null) return null;
+    const { target, number } = now;
     // A card-scoped URL must name this comment's lineage, not merely a
     // project that once held the id. Check the resolved comment's parent
     // against the address book before destination permissions can produce
     // a redirect or a gone response. Final 404s still go through T-440's
     // non-member normalization; bare comment addresses have no parent.
-    if (marker.issueNumber !== null) {
-      const parent = await currentAddressOf(
-        system,
-        marker.projectId,
-        marker.issueNumber,
-      );
-      if (
-        parent === null ||
-        parent.projectId !== target.id ||
-        parent.number !== number
-      ) {
-        throw new NotFoundError("comment not found");
-      }
+    if (
+      marker.issueNumber !== null &&
+      !(await livesAt(ctx, marker.projectId, marker.issueNumber, now))
+    ) {
+      throw nothingHere(marker);
     }
     return {
       target,
@@ -759,6 +777,30 @@ async function tombstoneTitle(
     .from(issues)
     .where(eq(issues.id, marker.issue.id));
   return rows[0]?.title ?? null;
+}
+
+/** The card a comment hangs on now; null when either is no longer there. */
+type CommentHome = { target: ProjectRow; number: number };
+
+async function commentAt(
+  ctx: AppContext,
+  alias: { projectId: number; id: number },
+): Promise<CommentHome | null> {
+  const target = await projectById(ctx.router.system(), alias.projectId);
+  if (target === undefined) return null;
+  const number = await issueNumberOfComment(ctx, target, alias.id);
+  return number === null ? null : { target, number };
+}
+
+/** Whether the card once at `(projectId, number)` is the one at `home`. */
+async function livesAt(
+  ctx: AppContext,
+  projectId: number,
+  number: number,
+  home: CommentHome,
+): Promise<boolean> {
+  const card = await currentAddressOf(ctx.router.system(), projectId, number);
+  return card?.projectId === home.target.id && card.number === home.number;
 }
 
 async function issueNumberOfComment(

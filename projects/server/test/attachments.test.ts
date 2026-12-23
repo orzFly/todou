@@ -1793,8 +1793,13 @@ describe("attachments (s3 backend)", () => {
       }),
     );
     await fetch(ticket.url, { method: "PUT", body });
+    // The same answer as an id nobody used: the ticket was the uploader's.
     const res = await complete(ticket.upload_id, other.headers);
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
+    expect(await res.text()).toBe(
+      await (await complete(999_999, other.headers)).text(),
+    );
+    expect((await complete(ticket.upload_id)).status).toBe(201);
   });
 
   it("404s an unknown upload id", async () => {
