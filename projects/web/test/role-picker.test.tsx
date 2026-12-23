@@ -48,6 +48,31 @@ describe("RolePicker", () => {
     expect(option("writer").textContent).toBe("writer");
   });
 
+  it.each([
+    { ceiling: "reader", guestRefused: true },
+    { ceiling: "reporter", guestRefused: false },
+    { ceiling: "guest", guestRefused: false },
+  ] as const)(
+    "greys guest under a $ceiling: $guestRefused",
+    async ({ ceiling, guestRefused }) => {
+      const pick = vi.fn<(role: MemberRole) => void>();
+      render(
+        <RolePicker
+          value={ceiling}
+          onValueChange={pick}
+          ceiling={ceiling}
+          ceilingSuffix="— above the owner"
+          aria-label="Role of Bot"
+        />,
+      );
+      open("Role of Bot");
+      await screen.findByRole("listbox");
+      // Exactly the role: guest ranks below reader, so not "above" anything.
+      expect(option("guest").hasAttribute("data-disabled")).toBe(guestRefused);
+      expect(option(ceiling).hasAttribute("data-disabled")).toBe(false);
+    },
+  );
+
   it("keeps a stored role over the ceiling selectable, its trigger free of the suffix", async () => {
     render(
       <RolePicker

@@ -6,7 +6,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@orz/ui/components/select";
-import { MEMBER_ROLES, type MemberRole, roleRankOf } from "@todou/shared";
+import {
+  MEMBER_ROLES,
+  type MemberRole,
+  roleCovers,
+  roleRankOf,
+} from "@todou/shared";
 
 /**
  * The one role control on Members, Add person, an agent's projects and Grant
@@ -25,9 +30,12 @@ export function RolePicker({
 }: {
   value: MemberRole;
   onValueChange: (role: MemberRole) => void;
-  /** The highest role on offer; none means every role is. */
+  /** Only the roles this one covers are on offer; none means every role is. */
   ceiling?: MemberRole;
-  /** Written after each role above `ceiling`, e.g. "— above the owner". */
+  /**
+   * Written after each refused role ranked above `ceiling`, e.g. "— above the
+   * owner". Not after guest under a reader, which ranks below it.
+   */
   ceilingSuffix?: string;
   disabled?: boolean;
   className?: string;
@@ -51,19 +59,20 @@ export function RolePicker({
       </SelectTrigger>
       <SelectContent>
         {MEMBER_ROLES.map((role) => {
-          const rank = roleRankOf(role);
-          const above =
+          const refused =
+            ceiling !== undefined &&
             ceilingRank !== undefined &&
-            rank !== undefined &&
-            rank > ceilingRank;
+            !roleCovers(ceiling, role);
+          const above = refused && (roleRankOf(role) ?? 0) > ceilingRank;
           return (
             <SelectItem
               key={role}
               value={role}
-              // The stored role stays selectable even when it is already over
-              // the ceiling, or the control would show a role the project
-              // does not hold. Writing it back is the server's to refuse.
-              disabled={above && role !== value}
+              // The stored role stays selectable even when it is already
+              // beyond the ceiling, or the control would show a role the
+              // project does not hold. Writing it back is the server's to
+              // refuse.
+              disabled={refused && role !== value}
             >
               {above && ceilingSuffix ? `${role} ${ceilingSuffix}` : role}
             </SelectItem>

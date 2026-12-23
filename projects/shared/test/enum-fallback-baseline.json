@@ -234,30 +234,6 @@
       "guarded": false
     },
     {
-      "id": "projects/server/src/services/members.ts :: read ROLE_RANK[ceiling] #1",
-      "guarded": false
-    },
-    {
-      "id": "projects/server/src/services/members.ts :: read ROLE_RANK[ceiling] #2",
-      "guarded": false
-    },
-    {
-      "id": "projects/server/src/services/members.ts :: read ROLE_RANK[effect.role] #1",
-      "guarded": false
-    },
-    {
-      "id": "projects/server/src/services/members.ts :: read ROLE_RANK[effect.role] #2",
-      "guarded": false
-    },
-    {
-      "id": "projects/server/src/services/members.ts :: read ROLE_RANK[machine.role] #1",
-      "guarded": false
-    },
-    {
-      "id": "projects/server/src/services/members.ts :: read ROLE_RANK[role] #1",
-      "guarded": false
-    },
-    {
       "id": "projects/server/src/services/move/copy.ts :: switch type #1",
       "guarded": true
     },
@@ -634,12 +610,6 @@
     "projects/server/src/services/insights/buckets.ts :: read FIXED_MS[resolved] #2",
     "projects/server/src/services/issues.ts :: read { created: issues.createdAt, updated: issues.updatedAt, number: issues.number, }[query.sort] #1",
     "projects/server/src/services/issues.ts :: read counts[row.category] #1",
-    "projects/server/src/services/members.ts :: read ROLE_RANK[ceiling] #1",
-    "projects/server/src/services/members.ts :: read ROLE_RANK[ceiling] #2",
-    "projects/server/src/services/members.ts :: read ROLE_RANK[effect.role] #1",
-    "projects/server/src/services/members.ts :: read ROLE_RANK[effect.role] #2",
-    "projects/server/src/services/members.ts :: read ROLE_RANK[machine.role] #1",
-    "projects/server/src/services/members.ts :: read ROLE_RANK[role] #1",
     "projects/server/src/services/search.ts :: switch filter.key #1",
     "projects/server/src/services/users.ts :: read ROLE_RANK[a.role] #1",
     "projects/server/src/services/users.ts :: read ROLE_RANK[b.role] #1",

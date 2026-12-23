@@ -301,8 +301,8 @@ export async function listAgentMemberships(
   // hold a row in" would take their set from every project to none.
   //
   // Everyone else needs only *a* role, not admin (T-340): arranging your own
-  // machines is yours at any role, and the ceiling keeps what you may give
-  // them at or below what you hold. `my_role` is that ceiling.
+  // machines is yours at any role, and what you may give them is what your
+  // own role covers. `my_role` is that ceiling.
   const manageable: ManageableProject[] = actor.isInstanceAdmin
     ? (await system.select().from(projects)).map((p) => ({
         ...toProjectBrief(p),

@@ -4,7 +4,7 @@ import type {
   MemberAddInput,
   MemberRole,
 } from "@todou/shared";
-import { ROLE_RANK } from "@todou/shared";
+import { MEMBER_ROLES, roleCovers } from "@todou/shared";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import type { UserRow } from "../auth/pat.ts";
 import type { AppContext } from "../bootstrap.ts";
@@ -23,7 +23,8 @@ import { canSeeUser, getProjectUserRefs } from "./users.ts";
  * take the caller's own machines with them (T-340) — a machine's membership
  * hangs off its owner's, and following it is not the self-service identity
  * edit this forbids. Nor is an instance admin's own row going up with an
- * agent they place above it (`raiseOwner`): it gives them nothing they lack.
+ * agent whose role it does not cover (`raiseOwner`): it gives them nothing
+ * they lack.
  */
 const SELF_MEMBERSHIP =
   "you cannot change your own membership — ask another admin";
@@ -372,19 +373,29 @@ async function plan(
       `the owner of this machine${visible ? `, @${owner.login},` : ""} is not a member of this project — add them first`,
     );
   }
-  if (ROLE_RANK[role] > ROLE_RANK[ceiling]) {
-    throw new ConflictError(
-      `@${owner.login} is ${ceiling} in this project, and a machine cannot outrank its owner`,
-    );
+  if (!roleCovers(ceiling, role)) {
+    throw new ConflictError(beyondOwner(`@${owner.login}`, ceiling, role));
   }
   return [named];
 }
 
+/** Names both roles, because their order does not explain every refusal. */
+const beyondOwner = (owner: string, held: MemberRole, role: MemberRole) =>
+  `${owner} is ${held} in this project, and ${role} allows what ${held} does not — a machine can do no more than its owner`;
+
+/** The lowest role that covers each of these; none where one is unknown. */
+const lowestCovering = (roles: MemberRole[]): MemberRole | undefined =>
+  MEMBER_ROLES.findLast((candidate) =>
+    roles.every((role) => roleCovers(candidate, role)),
+  );
+
 /**
  * The owner's own row, where the agent they are placing needs it created or
  * raised. An instance admin works in any project without being a member of
- * it, so they alone can place an agent above what their row gives. This write
- * brings the row up to the role it hands out; it never lowers one.
+ * it, so they alone can place an agent beyond what their row gives. This
+ * write brings the row up to the lowest role that covers both the agent's and
+ * the one they held. It takes nothing from the owner, and leaves their other
+ * agents here covered.
  *
  * Whether they are still an instance admin is read under a lock held to the
  * end of the transaction. Otherwise this could write a row for somebody whose
@@ -399,15 +410,21 @@ async function raiseOwner(
   for (const { raisesOwner, ownerId, role } of effects) {
     if (raisesOwner !== true || ownerId == null || role === null) continue;
     const held = (await rolesHere(tx, projectId, [ownerId])).get(ownerId);
-    if (held !== undefined && ROLE_RANK[held] >= ROLE_RANK[role]) continue;
+    if (held !== undefined && roleCovers(held, role)) continue;
+    const covering = lowestCovering(held === undefined ? [role] : [role, held]);
     const [owner] = await tx
       .select({ isInstanceAdmin: users.isInstanceAdmin })
       .from(users)
       .where(eq(users.id, ownerId))
       .for("share");
     // Left to `ensureCeilingsHold`, which refuses as it would for anybody.
-    if (!owner?.isInstanceAdmin) continue;
-    raised.push({ userId: ownerId, role, kind: "human", raised: true });
+    if (!owner?.isInstanceAdmin || covering === undefined) continue;
+    raised.push({
+      userId: ownerId,
+      role: covering,
+      kind: "human",
+      raised: true,
+    });
   }
   return raised;
 }
@@ -417,11 +434,11 @@ async function raiseOwner(
  * carried in from planning.
  *
  * Enumerating it earlier leaves a hole that has nothing to do with the rows
- * it names and everything to do with the ones it does not: a machine already
- * below the owner's new role is not collateral, so it is absent from the set
- * — and a concurrent write can raise it above that role while this one waits
+ * it names and everything to do with the ones it does not: a machine the
+ * owner's new role covers is not collateral, so it is absent from the set —
+ * and a concurrent write can raise it beyond that role while this one waits
  * for the lock. `ensureCeilingsHold` only judges rows the set contains, so
- * the machine ends up outranking its owner with nothing left to correct it.
+ * the machine ends up beyond its owner with nothing left to correct it.
  * Re-reading here is the same move as re-reading the ceiling, applied to the
  * other half of the question.
  *
@@ -454,13 +471,15 @@ async function expandCollateral(
       continue;
     }
 
-    // Only machines above the owner's new role move, and only down to it. A
-    // promotion leaves them where they are: the invariant is a ceiling, and
-    // lifting it grants nothing by itself — carrying them up would hand out
-    // authority nobody asked for.
+    // Only machines the owner's new role does not cover move, and they get
+    // that role. The rest stay where they are: the invariant is a ceiling,
+    // and lifting it grants nothing by itself — carrying them up would hand
+    // out authority nobody asked for. A reader does not cover guest, so an
+    // owner who becomes a reader makes their guest agents readers, whichever
+    // side they came from.
     for (const machine of machines) {
       if (present.has(machine.userId)) continue;
-      if (ROLE_RANK[machine.role] <= ROLE_RANK[effect.role]) continue;
+      if (roleCovers(effect.role, machine.role)) continue;
       settled.push({
         userId: machine.userId,
         role: effect.role,
@@ -490,7 +509,7 @@ async function userById(system: Db, id: number): Promise<UserRow | null> {
  * only thing that takes this lock, and they are short.
  *
  * Everything the outcome depends on is settled here, under the lock: which
- * rows come along with the named one, whether any machine would end up above
+ * rows come along with the named one, whether any machine would end up beyond
  * its owner, and whether an admin is left. What arrives from outside is only
  * the row the caller asked for.
  *
@@ -637,7 +656,7 @@ async function reassignCreator(
 }
 
 /**
- * No machine outranks its owner, judged on the rows this transaction holds
+ * No machine goes beyond its owner, judged on the rows this transaction holds
  * rather than on the ones planning happened to read. The ceiling is looked up
  * before the lock, so between the two a concurrent write can demote or remove
  * the owner; without this the machine keeps the role the stale ceiling
@@ -681,10 +700,8 @@ async function ensureCeilingsHold(
         "the owner of this machine is not a member of this project — add them first",
       );
     }
-    if (ROLE_RANK[effect.role] > ROLE_RANK[ceiling]) {
-      throw new ConflictError(
-        `the owner is ${ceiling} in this project, and a machine cannot outrank its owner`,
-      );
+    if (!roleCovers(ceiling, effect.role)) {
+      throw new ConflictError(beyondOwner("the owner", ceiling, effect.role));
     }
   }
 }

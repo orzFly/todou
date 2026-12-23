@@ -39,8 +39,12 @@ describe("role values from newer servers", () => {
   it("preserves every known role cap", () => {
     for (const want of MEMBER_ROLES) {
       for (const ceiling of MEMBER_ROLES) {
-        expect(cappedRole(want, ceiling)).toBe(
-          ROLE_RANK[want] <= ROLE_RANK[ceiling] ? want : ceiling,
+        // Guest ranks below reader and is still not one a reader may give.
+        const allowed =
+          ROLE_RANK[want] <= ROLE_RANK[ceiling] &&
+          !(want === "guest" && ceiling === "reader");
+        expect(cappedRole(want, ceiling), `${want} under ${ceiling}`).toBe(
+          allowed ? want : ceiling,
         );
       }
       expect(cappedRole(want, null)).toBeNull();

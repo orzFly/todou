@@ -317,7 +317,7 @@ interface CandidateRow {
   project: ManageableProject;
   prefix: string | null;
   match: ProjectMatch | null;
-  /** `min(writer, my role there)`; null when no ceiling is known. */
+  /** `cappedRole("writer", my role there)`; null when no ceiling is known. */
   role: MemberRole | null;
   disabled: boolean;
 }
@@ -424,7 +424,7 @@ function MembershipRow({
   /** The project's REF, which the icon falls back to before initials. */
   prefix: string | null;
   manageable: boolean;
-  /** My role in this project: what the agent's role here may not exceed. */
+  /** My role in this project, which has to cover the agent's role here. */
   ceiling: MemberRole | undefined;
   onRole: (role: MemberRole) => void;
   onRemove: () => void;

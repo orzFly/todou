@@ -118,7 +118,7 @@ export const DISPLAY_ROWS: readonly DisplayRow[] = [
   {
     group: "Read",
     // In the Read group because that is what it costs (T-340), the same as the
-    // row above: a machine is held to its owner's own role, so arranging your
+    // row above: a machine's role is one its owner's covers, so arranging your
     // own reaches nothing you do not already hold. Grouped by what it costs
     // rather than by what it resembles — the members row further down is an
     // admin's, and putting this beside it would draw a reader's permission

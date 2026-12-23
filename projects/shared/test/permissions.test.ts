@@ -8,6 +8,7 @@ import {
   minRoleOf,
   ownOnly,
   ROLE_RANK,
+  roleCovers,
   roleRankOf,
 } from "../src/permissions.ts";
 import { MEMBER_ROLES, type MemberRole } from "../src/schemas/project.ts";
@@ -226,6 +227,49 @@ describe("can", () => {
       for (const role of MEMBER_ROLES.filter((r) => !cardScoped(r))) {
         expect(can(role, id)).toBe(ROLE_RANK[role] >= ROLE_RANK[min]);
       }
+    }
+  });
+});
+
+describe("roleCovers", () => {
+  it("covers guest from reporter up, and every other role by rank", () => {
+    const covered = Object.fromEntries(
+      MEMBER_ROLES.map((holder) => [
+        holder,
+        MEMBER_ROLES.filter((role) => roleCovers(holder, role)),
+      ]),
+    );
+    expect(covered).toEqual({
+      admin: ["admin", "writer", "reporter", "reader", "guest"],
+      writer: ["writer", "reporter", "reader", "guest"],
+      reporter: ["reporter", "reader", "guest"],
+      reader: ["reader"],
+      guest: ["guest"],
+    });
+  });
+
+  it("leaves nothing a covered role reaches that its holder does not", () => {
+    for (const holder of MEMBER_ROLES) {
+      for (const role of MEMBER_ROLES) {
+        const beyond = CAPABILITIES.filter(
+          ({ id }) =>
+            can(role, id) &&
+            (!can(holder, id) || (ownOnly(holder, id) && !ownOnly(role, id))),
+        );
+        expect(roleCovers(holder, role), `${holder} over ${role}`).toBe(
+          beyond.length === 0,
+        );
+      }
+    }
+  });
+
+  it("neither covers nor is covered by a role it does not know", () => {
+    for (const unknown of ["future-role", "constructor", "__proto__"]) {
+      for (const role of MEMBER_ROLES) {
+        expect(roleCovers(role, unknown)).toBe(false);
+        expect(roleCovers(unknown, role)).toBe(false);
+      }
+      expect(roleCovers(unknown, unknown)).toBe(false);
     }
   });
 });

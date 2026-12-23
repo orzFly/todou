@@ -44,7 +44,8 @@ export type AgentMembership = z.infer<typeof AgentMembership>;
 
 /**
  * A project the caller may put their own machines into, with their effective
- * role there — which is the ceiling any of those machines may be given.
+ * role there — which is the ceiling on what any of those machines may be
+ * given (`roleCovers`).
  *
  * Optional for the same reason as `Member.owner_role`, and it matters more
  * here: the client parses no schema at runtime (`client.ts` casts the decoded

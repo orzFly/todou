@@ -135,9 +135,10 @@ Without a credential, a visitor reaches the entries in this table and nothing el
 An agent is a machine account owned by a person. These hold for whoever has exactly an agent's own
 token:
 
-- The agent is in a project only while its owner is a member there, and its role is at most the one
-  its owner's membership gives. An owner who is an instance admin is no exception: what they reach
-  as one does not count.
+- The agent is in a project only while its owner is a member there, and its role allows nothing that
+  the role of its owner's membership does not. The order of the roles does not settle this: a guest
+  opens cards and a reader does not, so a reader's agent is never a guest. An owner who is an
+  instance admin is no exception: what they reach as one does not count.
 - It cannot create credentials. It cannot issue a token, create an agent, approve a CLI login or
   change a sign-in.
 - It stops when its token is revoked, when it is disabled, and when its owner is disabled.

@@ -2,17 +2,17 @@ import { enumLookup } from "./enum-fallback.ts";
 import type { MemberRole } from "./schemas/project.ts";
 
 /**
- * Roles are a total order, not a set of independent grants: every role holds
+ * The order of the roles. From reader up it is a ladder: each role holds
  * everything the one below it holds. `reporter` was added between reader and
  * writer because what it gains — opening issues, commenting, and fixing its
  * own — was already a subset of writer's, so nothing had to become a lattice.
  *
- * `guest` sits below reader although it can open issues, which reader cannot
- * (T-788). It still fits the order because everything it holds reaches only
- * the cards it authored: ranked lowest, every rank comparison — a machine's
- * ceiling, an `ownerOnly` lift — treats it as holding less than anyone, and
- * the handful of capabilities that let it in say so per entry with
- * `guest: "own"` rather than through the rank.
+ * `guest` is not on that ladder (T-788). It ranks lowest because everything
+ * it holds reaches only the cards it authored, but it can open issues, which
+ * reader cannot. A rank therefore says whether a role passes a `minRole`, and
+ * the capabilities that let guest in say so per entry with `guest: "own"`.
+ * Whether one role allows no more than another is not a comparison of ranks;
+ * ask `roleCovers`.
  */
 export const ROLE_RANK: Record<MemberRole, number> = {
   guest: 0,
@@ -96,8 +96,8 @@ export const CAPABILITIES = [
 
   // Arranging your own machines' membership is yours at any role (T-340), so
   // that a reporter who owns an agent is not left asking an admin to run its
-  // automation. It grants nothing new: the invariant holds a machine at or
-  // below its owner's own role, so a reader can only ever make a reader.
+  // automation. It grants nothing new: a machine's role has to be one its
+  // owner's covers (`roleCovers`), so a reader can only ever make a reader.
   //
   // Deliberately not `ownerOnly` on `member.set`. That flag means "your own
   // rows", and in this table your own row is your own membership — the one
@@ -411,4 +411,24 @@ export function can(role: string | null, id: CapabilityId): boolean {
   const min = minRoleOf(id);
   if (cardScoped(role)) return capabilityOf(id).guest === "own";
   return rank !== undefined && rank >= ROLE_RANK[min];
+}
+
+/**
+ * Whether `holder` allows everything `role` allows, over at least the same
+ * rows. This is the ceiling on a machine: its role has to be one its owner's
+ * covers (T-1043).
+ *
+ * Read off the catalog, so a capability given to guest alone moves the
+ * ceiling with it. A role this version does not know covers nothing and is
+ * covered by nothing.
+ */
+export function roleCovers(holder: string, role: string): boolean {
+  if (roleRankOf(holder) === undefined || roleRankOf(role) === undefined) {
+    return false;
+  }
+  return CAPABILITIES.every(
+    ({ id }) =>
+      !can(role, id) ||
+      (can(holder, id) && (ownOnly(role, id) || !ownOnly(holder, id))),
+  );
 }

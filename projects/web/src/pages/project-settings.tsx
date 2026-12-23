@@ -1068,7 +1068,7 @@ function RoleCell({
   name: string;
   isSelf: boolean;
   mayWrite: boolean;
-  /** The highest role a machine may be given; null for a person. */
+  /** The role that has to cover a machine's; null for a person. */
   ceiling: MemberRole | null | undefined;
   onPick: (role: MemberRole) => void;
 }) {

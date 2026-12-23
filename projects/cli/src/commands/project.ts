@@ -124,8 +124,9 @@ export class ProjectMembersAddCommand extends ProjectCommand {
       "back as `already a member`, so a role change stays a separate, " +
       "deliberate act.\n\n" +
       "A machine login works too, and is the only way to put an agent you " +
-      "do not own into a project. It is still held to its owner's role " +
-      "here, and refused when the owner has none.",
+      "do not own into a project. Its role may allow no more than its " +
+      "owner's does here — a reader's agent cannot be a guest, which opens " +
+      "issues — and it is refused when the owner has none.",
     examples: [
       [
         "Add a person as a reporter",

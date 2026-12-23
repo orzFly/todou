@@ -2,6 +2,7 @@ import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
+import { MEMBER_ROLES, roleCovers } from "@todou/shared";
 import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
 import { migrate as migratePg } from "drizzle-orm/node-postgres/migrator";
 import { drizzle } from "drizzle-orm/pglite";
@@ -12,9 +13,11 @@ import { createTestDatabase } from "./postgres-database.ts";
 import { testTmpDir } from "./setup.ts";
 
 /**
- * The migration that makes every agent's owner a member of the projects the
- * agent is in, at no lower a role (T-1048). The database is migrated to the
- * migration before it, given rows older versions could have left, then
+ * The two migrations that hold an agent to its owner's membership: 0025 makes
+ * every agent's owner a member of the projects the agent is in, at no lower a
+ * role (T-1048), and 0026 mends the one pair of roles whose order does not
+ * say which allows more (T-1043). The database is migrated to the migration
+ * before the one under test, given rows older versions could have left, then
  * migrated the rest of the way.
  *
  * PostgreSQL runs as well when TODOU_TEST_POSTGRES_URL points at a server, in
@@ -26,6 +29,7 @@ const SYSTEM_MIGRATIONS = fileURLToPath(
 );
 const MIGRATIONS_TABLE = "__drizzle_migrations_system";
 const TAG = "0025_agent-owners";
+const COVERAGE_TAG = "0026_agent-role-coverage";
 
 const JOINED = "2026-01-01T00:00:00.000Z";
 
@@ -71,16 +75,16 @@ async function openPostgres(): Promise<Client> {
   };
 }
 
-/** A copy of the system migrations that stops just before this one. */
-function migrationsBefore(): string {
+/** A copy of the system migrations that stops just before `tag`. */
+function migrationsBefore(tag: string): string {
   const dir = join(testTmpDir("todou-agent-owners-"), "system");
   cpSync(SYSTEM_MIGRATIONS, dir, { recursive: true });
   const path = join(dir, "meta", "_journal.json");
   const journal = JSON.parse(readFileSync(path, "utf8")) as {
     entries: { tag: string }[];
   };
-  const at = journal.entries.findIndex((entry) => entry.tag === TAG);
-  if (at < 1) throw new Error(`no migration ${TAG}`);
+  const at = journal.entries.findIndex((entry) => entry.tag === tag);
+  if (at < 1) throw new Error(`no migration ${tag}`);
   journal.entries = journal.entries.slice(0, at);
   writeFileSync(path, JSON.stringify(journal));
   return dir;
@@ -178,7 +182,7 @@ describe.each([
 
     beforeAll(async () => {
       client = await open();
-      await client.migrate(migrationsBefore());
+      await client.migrate(migrationsBefore(TAG));
 
       await user("alice");
       await user("root", { admin: true });
@@ -311,4 +315,142 @@ describe.each([
       await client.close();
     }
   });
+});
+
+describe.each([
+  { driver: "pglite", open: openPglite, skip: false },
+  { driver: "postgres", open: openPostgres, skip: !PG_URL },
+])("a reader's guest agents become readers ($driver)", ({ open, skip }) => {
+  /**
+   * One project per pair of roles the last migration could have left, named
+   * for it: an owner, their agent, and the same pair with both disabled.
+   */
+  const PAIRS = MEMBER_ROLES.flatMap((owner, rank) =>
+    MEMBER_ROLES.slice(rank).map((agent) => ({ owner, agent })),
+  );
+
+  const roles = async (client: Client) => {
+    const found: Record<string, Record<string, string>> = {};
+    for (const row of await client.query(
+      `SELECT p.slug, u.login, m.role FROM project_members m
+       JOIN projects p ON p.id = m.project_id
+       JOIN users u ON u.id = m.user_id`,
+    )) {
+      const slug = row.slug as string;
+      found[slug] = { ...found[slug], [row.login as string]: String(row.role) };
+    }
+    return found;
+  };
+
+  const seedUsers = (client: Client) =>
+    client.query(
+      `WITH people AS (
+         INSERT INTO users (kind, login, display_name, disabled_at) VALUES
+           ('human', 'bob', 'bob', NULL), ('human', 'off', 'off', now()),
+           ('human', 'carol', 'carol', NULL)
+         RETURNING id, login, disabled_at
+       )
+       INSERT INTO users (kind, login, display_name, owner_id, disabled_at)
+       SELECT 'machine', login || '-bot', login || '-bot', id, disabled_at
+       FROM people WHERE login <> 'carol'`,
+    );
+
+  const seedProject = async (
+    client: Client,
+    slug: string,
+    members: Record<string, string>,
+  ) => {
+    await client.query("INSERT INTO projects (slug, name) VALUES ($1, $1)", [
+      slug,
+    ]);
+    for (const [login, role] of Object.entries(members)) {
+      await client.query(
+        `INSERT INTO project_members (project_id, user_id, role)
+         SELECT p.id, u.id, $3 FROM projects p, users u
+         WHERE p.slug = $1 AND u.login = $2`,
+        [slug, login, role],
+      );
+    }
+  };
+
+  it.skipIf(skip)("changes that pair and no other", async () => {
+    const client = await open();
+    try {
+      await client.migrate(migrationsBefore(COVERAGE_TAG));
+      await seedUsers(client);
+      for (const { owner, agent } of PAIRS) {
+        await seedProject(client, `${owner}-${agent}`, {
+          // Somebody else's guest is no concern of a reader's.
+          carol: "guest",
+          bob: owner,
+          "bob-bot": agent,
+          off: owner,
+          "off-bot": agent,
+        });
+      }
+      const before = await roles(client);
+      expect(Object.keys(before)).toHaveLength(15);
+
+      await client.migrate(SYSTEM_MIGRATIONS);
+
+      const after = await roles(client);
+      expect(after).toEqual({
+        ...before,
+        "reader-guest": {
+          carol: "guest",
+          bob: "reader",
+          "bob-bot": "reader",
+          off: "reader",
+          "off-bot": "reader",
+        },
+      });
+      for (const [slug, held] of Object.entries(after)) {
+        for (const owner of ["bob", "off"]) {
+          expect(
+            roleCovers(held[owner] as string, held[`${owner}-bot`] as string),
+            slug,
+          ).toBe(true);
+        }
+      }
+
+      await client.query(
+        readFileSync(join(SYSTEM_MIGRATIONS, `${COVERAGE_TAG}.sql`), "utf8"),
+      );
+      expect(await roles(client)).toEqual(after);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it.skipIf(skip)(
+    "follows on from an owner the migration before it brought in",
+    async () => {
+      const client = await open();
+      try {
+        await client.migrate(migrationsBefore(TAG));
+        await seedUsers(client);
+        await client.query(
+          `INSERT INTO users (kind, login, display_name, owner_id)
+           SELECT 'machine', 'bob-second', 'bob-second', id FROM users
+           WHERE login = 'bob'`,
+        );
+        await seedProject(client, "absent", {
+          "bob-bot": "guest",
+          "bob-second": "reader",
+        });
+
+        await client.migrate(SYSTEM_MIGRATIONS);
+
+        expect(await roles(client)).toEqual({
+          absent: {
+            bob: "reader",
+            "bob-bot": "reader",
+            "bob-second": "reader",
+          },
+        });
+      } finally {
+        await client.close();
+      }
+    },
+  );
 });

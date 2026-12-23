@@ -257,6 +257,7 @@ describe("MembersSection as an indented tree (T-340)", () => {
       admin: true,
       writer: true,
       reader: false,
+      guest: true,
     });
   });
 
@@ -344,6 +345,7 @@ describe("MembersSection from a non-admin's chair", () => {
       writer: "true",
       reporter: null,
       reader: null,
+      guest: null,
     });
   });
 

@@ -1,3 +1,4 @@
+import { MEMBER_ROLES, type MemberRole } from "@todou/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { projectMembers } from "../src/db/system-schema.ts";
 import { findProjectByRef, projectRoleOf } from "../src/services/access.ts";
@@ -13,7 +14,7 @@ type Actor = { id: number; login: string; headers: Headers };
 
 /**
  * The membership rules a machine's owner brings with them (T-340): a machine
- * never outranks its owner, demoting or removing the owner carries the
+ * can do no more than its owner, demoting or removing the owner carries the
  * machines with them, and the project keeps an admin through all of it.
  */
 describe("project members and the owner ceiling (T-340)", () => {
@@ -149,7 +150,7 @@ describe("project members and the owner ceiling (T-340)", () => {
       await refused(
         await addByLogin(alice, slug, bot.login, "writer"),
         409,
-        "cannot outrank its owner",
+        "a machine can do no more than its owner",
       );
       // The owner's own level is fine, and so is anything under it.
       await join(alice, slug, bot, "reporter");
@@ -166,7 +167,7 @@ describe("project members and the owner ceiling (T-340)", () => {
       await refused(
         await addByLogin(alice, slug, bot.login, "admin"),
         409,
-        "cannot outrank its owner",
+        "a machine can do no more than its owner",
       );
     });
 
@@ -224,6 +225,131 @@ describe("project members and the owner ceiling (T-340)", () => {
       // The membership's own role: an instance admin is no exception.
       expect(ceiling["ceil5-root-bot"]).toBe("reader");
     });
+  });
+
+  describe("a role its owner's does not cover (T-1043)", () => {
+    const COVERED: Record<MemberRole, readonly MemberRole[]> = {
+      admin: ["admin", "writer", "reporter", "reader", "guest"],
+      writer: ["writer", "reporter", "reader", "guest"],
+      reporter: ["reporter", "reader", "guest"],
+      reader: ["reader"],
+      guest: ["guest"],
+    };
+
+    it.each(MEMBER_ROLES)(
+      "gives the agent of a %s what its owner has, and nothing else",
+      async (held) => {
+        const alice = await human(`cov-${held}-alice`);
+        const bob = await human(`cov-${held}-bob`);
+        const bot = await machineOf(bob, `cov-${held}-bot`);
+        const slug = await project(alice);
+        await join(alice, slug, bob, held);
+
+        const added: string[] = [];
+        const set: string[] = [];
+        for (const role of MEMBER_ROLES) {
+          const res = await addByLogin(alice, slug, bot.login, role);
+          if (res.status === 201) {
+            added.push(role);
+            await ok(await removeRole(alice, slug, bot.id));
+          } else {
+            await refused(
+              res,
+              409,
+              `@${bob.login} is ${held} in this project, and ${role} allows what ${held} does not`,
+            );
+          }
+        }
+        await join(alice, slug, bot, held);
+        for (const role of MEMBER_ROLES) {
+          const res = await setRole(alice, slug, bot.id, role);
+          if (res.status === 204) set.push(role);
+          else expect(res.status).toBe(409);
+        }
+        expect(added).toEqual(COVERED[held]);
+        expect(set).toEqual(COVERED[held]);
+      },
+    );
+
+    it("holds an owner arranging their own agent to the same", async () => {
+      const alice = await human("cov2-alice");
+      const bob = await human("cov2-bob");
+      const bot = await machineOf(bob, "cov2-bot");
+      const slug = await project(alice);
+      await join(alice, slug, bob, "reader");
+
+      expect((await setRole(bob, slug, bot.id, "guest")).status).toBe(409);
+      expect(await rolesIn(alice, slug)).toEqual({
+        "cov2-alice": "admin",
+        "cov2-bob": "reader",
+      });
+      await ok(await setRole(bob, slug, bot.id, "reader"));
+      expect((await setRole(bob, slug, bot.id, "guest")).status).toBe(409);
+      expect(await roleOf(alice, slug, "cov2-bot")).toBe("reader");
+    });
+
+    it.each(["admin", "guest"] as const)(
+      "makes a guest agent a reader when its owner goes from %s to reader",
+      async (from) => {
+        const alice = await human(`cov3-${from}-alice`);
+        const bob = await human(`cov3-${from}-bob`);
+        const bot = await machineOf(bob, `cov3-${from}-bot`);
+        const slug = await project(alice);
+        await join(alice, slug, bob, from);
+        await join(alice, slug, bot, "guest");
+
+        await ok(await setRole(alice, slug, bob.id, "reader"));
+
+        expect(await rolesIn(alice, slug)).toMatchObject({
+          [bob.login]: "reader",
+          [bot.login]: "reader",
+        });
+        const opened = await t.app.request(`/api/projects/${slug}/issues`, {
+          method: "POST",
+          headers: sending(bot.headers),
+          body: JSON.stringify({ title: "x" }),
+        });
+        expect(opened.status).toBe(403);
+      },
+    );
+
+    it("leaves a guest agent alone while its owner still covers it", async () => {
+      const alice = await human("cov4-alice");
+      const bob = await human("cov4-bob");
+      const bot = await machineOf(bob, "cov4-bot");
+      const slug = await project(alice);
+      await join(alice, slug, bob, "guest");
+      await join(alice, slug, bot, "guest");
+
+      for (const role of ["admin", "writer", "reporter", "guest"]) {
+        await ok(await setRole(alice, slug, bob.id, role));
+        expect(await roleOf(alice, slug, "cov4-bot"), role).toBe("guest");
+      }
+    });
+
+    it.each([
+      { held: "reader", placed: "guest" },
+      { held: "guest", placed: "reader" },
+    ] as const)(
+      "raises an instance admin who is $held to a role covering both when their agent becomes $placed",
+      async ({ held, placed }) => {
+        const alice = await human(`cov5-${held}-alice`);
+        const root = await human(`cov5-${held}-root`, { instanceAdmin: true });
+        const first = await machineOf(root, `cov5-${held}-first`);
+        const second = await machineOf(root, `cov5-${held}-second`);
+        const slug = await project(alice);
+        await join(alice, slug, root, held);
+        await join(root, slug, first, held);
+
+        await join(root, slug, second, placed);
+
+        expect(await rolesIn(alice, slug)).toMatchObject({
+          [root.login]: "reporter",
+          [first.login]: held,
+          [second.login]: placed,
+        });
+      },
+    );
   });
 
   describe("an instance admin's own agents (T-1048)", () => {
@@ -687,7 +813,7 @@ describe("project members and the owner ceiling (T-340)", () => {
       await refused(
         await addByLogin(alice, slug, "post4-bot", "writer"),
         409,
-        "cannot outrank its owner",
+        "a machine can do no more than its owner",
       );
       const added = await addByLogin(alice, slug, "post4-bot", "reporter");
       expect(added.status).toBe(201);

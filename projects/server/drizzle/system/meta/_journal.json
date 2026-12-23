@@ -183,6 +183,13 @@
       "when": 1798031899385,
       "tag": "0025_agent-owners",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798042416251,
+      "tag": "0026_agent-role-coverage",
+      "breakpoints": true
     }
   ]
 }
