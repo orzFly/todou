@@ -523,6 +523,180 @@
         touch $out
       '';
 
+      # A server may send any number of 1xx before it answers, and the answer is
+      # what comes after them (T-1066). The names of the cases are what is sent
+      # first, `+` for a packet of its own. Each command has a server to itself.
+      # HTTP/3 is left to nginx, where a watch opens its event stream over it.
+      interim-responses = runCommand "todou-cli-test-interim-responses" { nativeBuildInputs = [ openssl nginxMainline ]; } ''
+        export HOME="$PWD/home" && mkdir -p "$HOME" tmp
+        # stdenv sets it to /no-cert-file.crt.
+        unset SSL_CERT_FILE
+
+        openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+          -keyout key.pem -out cert.pem -days 2 -subj /CN=localhost \
+          -addext subjectAltName=IP:127.0.0.1
+        head -c 200000 /dev/urandom > file.bin
+
+        cat > run.mjs <<'EOF'
+        import { execFile, spawn } from "node:child_process";
+        import { existsSync, readFileSync, writeFileSync } from "node:fs";
+        import { createServer } from "node:http";
+        import { createSecureServer } from "node:http2";
+        import { createServer as createTlsServer } from "node:https";
+        import { createServer as createTcp } from "node:net";
+        import { setTimeout as sleep } from "node:timers/promises";
+        const [todou] = process.argv.slice(2);
+        const tls = { key: readFileSync("key.pem"), cert: readFileSync("cert.pem") };
+        const file = readFileSync("file.bin");
+        // Were it taken for a header of the answer, no body could be read.
+        const early = { link: "</a>; rel=preload", "content-encoding": "gzip" };
+        const say = (res, status) => {
+          const headers = status === 103 ? early : {};
+          if (res.stream) return res.stream.additionalHeaders({ ":status": status, ...headers });
+          const lines = Object.entries(headers).map(([name, value]) => name + ": " + value + "\r\n");
+          // Not res.socket: Node may still be done with the answer before this one.
+          res.req.socket.write("HTTP/1.1 " + status + " Interim\r\n" + lines.join("") + "\r\n");
+        };
+        const answer = (first) => async (req, res) => {
+          for (const status of first.split(" ")) {
+            if (status === "+") await sleep(50);
+            else if (res.stream?.destroyed) return;
+            else say(res, Number(status));
+          }
+          let received = 0;
+          try {
+            for await (const chunk of req) received += chunk.length;
+          } catch {
+            return;
+          }
+          const direct = req.url.endsWith("/direct-uploads");
+          const refusal = { error: { code: "direct_upload_unavailable", message: "stub" } };
+          res.writeHead(direct ? 409 : 200, { "content-type": "application/json" });
+          res.end(JSON.stringify(direct ? refusal : { id: 1, filename: "f", content_type: "text/plain", url: "/f", received }));
+        };
+        const listen = (server) =>
+          new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server.address().port)));
+        const run = (origin, args, timeout = 20000) =>
+          new Promise((resolve) => {
+            const env = { HOME: process.env.HOME, TODOU_TOKEN: "todou_pat_fallback", NODE_EXTRA_CA_CERTS: "cert.pem" };
+            const options = { env, timeout };
+            execFile(todou, [...args, "--server", origin], options, (error, stdout, stderr) =>
+              resolve({ code: error ? (error.code ?? error.signal) : 0, stdout, stderr }),
+            );
+          });
+        const fail = (what, got) => {
+          console.error("FAIL: " + what + ": " + JSON.stringify(got));
+          process.exitCode = 1;
+        };
+
+        const protocols = {
+          h1: ["http", (answer) => createServer(answer)],
+          "h1 over TLS": ["https", (answer) => createTlsServer(tls, answer)],
+          h2: ["https", (answer) => createSecureServer(tls, answer)],
+        };
+        // The last one is more than would fit in lws' header table together.
+        const firsts = ["103 +", "103", "103 + 103 + 103 +", "100 +", "100 + 102 103 +", "199 +", "103 ".repeat(6000) + "+"];
+        const checks = Object.entries(protocols).flatMap(([protocol, [scheme, create]]) => {
+          const against = async (first, args) =>
+            run(scheme + "://127.0.0.1:" + (await listen(create(answer(first)))), args);
+          return [
+            ...firsts.map(async (first) => {
+              const got = await against(first, ["api", "GET", "/thing"]);
+              if (got.code !== 0 || !got.stdout.includes('"received": 0')) fail(protocol + ", " + first.slice(0, 20), got);
+            }),
+            against("100 +", ["attach", "1", "-p", "x", "file.bin", "--json"]).then((got) => {
+              // The file in its multipart body, which is a little more.
+              const received = Number(/"received": (\d+)/.exec(got.stdout)?.[1]);
+              if (got.code !== 0 || !(received > file.length)) fail(protocol + ", 100 before an upload", got);
+            }),
+          ];
+        });
+        // The one 1xx nothing more comes after. h2 does not have it.
+        checks.push(
+          listen(createServer(answer("101 +")))
+            .then((port) => run("http://127.0.0.1:" + port, ["api", "GET", "/thing"]))
+            .then((got) => {
+              if (!got.stderr.includes("unexpected 101 Switching Protocols")) fail("h1, 101", got);
+            }),
+        );
+
+        const events = [];
+        const store = createServer(async (req, res) => {
+          const url = new URL(req.url, "http://localhost");
+          const json = (body) => {
+            res.writeHead(200, { "content-type": "application/json" });
+            res.end(JSON.stringify(body));
+          };
+          say(res, 103);
+          await sleep(50);
+          if (url.pathname === "/api/events") {
+            const protocol = req.headers["x-protocol"];
+            events.push("open " + protocol);
+            res.on("close", () => events.push("closed " + protocol));
+            res.writeHead(200, { "content-type": "text/event-stream" });
+            res.write("event: hello\ndata: {}\n\n");
+          } else if (url.pathname === "/api/me") {
+            json({ id: 1, login: "user", display_name: "User", kind: "human" });
+          } else if (url.pathname === "/api/projects") {
+            json([{ id: 1, slug: "x", name: "X", viewer_role: "admin", viewer_is_member: true }]);
+          } else if (url.pathname.endsWith("/references/config")) {
+            json({ format: { prefix: null, history: [] }, autolinks: [] });
+          } else json({ items: [], next_cursor: "3:a.1.1", has_more: false });
+        });
+        const behind = await listen(store);
+        // A port free a moment ago, for nginx.
+        const free = createTcp();
+        const quic = await listen(free);
+        await new Promise((resolve) => free.close(resolve));
+        writeFileSync(
+          "nginx.conf",
+          `daemon off;
+          pid nginx.pid;
+          events {}
+          http {
+            access_log off;
+            client_body_temp_path tmp;
+            proxy_temp_path tmp;
+            fastcgi_temp_path tmp;
+            uwsgi_temp_path tmp;
+            scgi_temp_path tmp;
+            server {
+              listen 127.0.0.1:''${quic} ssl;
+              listen 127.0.0.1:''${quic} quic reuseport;
+              http2 on;
+              http3 on;
+              ssl_certificate cert.pem;
+              ssl_certificate_key key.pem;
+              location / {
+                early_hints 1;
+                add_header Alt-Svc 'h3=":''${quic}"; ma=86400' always;
+                proxy_pass http://127.0.0.1:''${behind};
+                proxy_http_version 1.1;
+                proxy_buffering off;
+                proxy_set_header Connection "";
+                proxy_set_header X-Protocol $server_protocol;
+              }
+            }
+          }`,
+        );
+        const nginx = spawn("nginx", ["-p", process.cwd(), "-e", "nginx.log", "-c", "nginx.conf"], { stdio: "inherit" });
+        for (let i = 0; i < 100 && !existsSync("nginx.pid"); i++) await sleep(100);
+        // It would run on, and is stopped after 10 s.
+        checks.push(
+          run("https://127.0.0.1:" + quic, ["watch", "-p", "x", "--forever"], 10000).then((got) => {
+            if (events[0] !== "open HTTP/3.0" || events.length > 2 || got.stderr.includes("failure")) {
+              fail("a watch over h3", { events, ...got });
+            }
+          }),
+        );
+        await Promise.all(checks);
+        nginx.kill();
+        process.exit();
+        EOF
+        ${common.nodejs}/bin/node run.mjs ${todou}
+        touch $out
+      '';
+
       # A request says why its connection failed when it was not the request
       # opening it (T-1006). `issue view` sends several at once and reports one
       # of the others, so without the patch the first three cases end at "Network

@@ -1,0 +1,141 @@
+Wait for the answer that comes after a 1xx (T-1066).
+
+A server, or a proxy in front of it, may say `103 Early Hints`, `100 Continue`
+or another 1xx before it answers, as often as it likes. lws took the first one
+for the answer. Over HTTP/1.1 it then handed the real answer on as the body of
+the 1xx, which fetch does not tell anyone about, so a todou executable reported
+after a minute that the server had said nothing. Over h2 and h3 the headers of
+the real answer broke the rules for headers that follow an answer, and the
+connection was closed with every request on it.
+
+A 1xx is now read and forgotten, and the headers of what comes next are read
+as if it had not been there. The exception is 101, after which the connection
+speaks another protocol: nothing here asks for that, so it fails the request
+at once. So does a 1xx that ends its h2 stream.
+
+What fills the header table counts its fragments in two ways: the h1 parser
+has the last one used in ah->nfrag, hpack the next one to use. Hence the one
+that is added for h2.
+
+libwebsockets main does this for h1 since it was rearranged
+(lws_http_client_response_is_interim() in lib/sansio/http/client/client-http.c
+at e0229484455376d00c12d945e4f7ee8d12f62a79), on top of functions this version
+does not have, so it is not a backport. For h2, main still has the check that
+refuses the headers after a 1xx.
+
+Delete this patch once a txiki.js release does the same: take it out of
+txiki.nix and check that `nix build .#checks.<system>.cli-interim-responses`
+still passes.
+
+--- a/deps/libwebsockets/lib/roles/http/client/client-http.c
++++ b/deps/libwebsockets/lib/roles/http/client/client-http.c
+@@ -1033,6 +1033,80 @@ bail:
+ 
+ #if defined(LWS_ROLE_H1) || defined(LWS_ROLE_H2) || defined(LWS_ROLE_H3)
+ 
++/*
++ * A 1xx is not the answer, only word that there will be one, and any number of
++ * them can come before it (RFC 9110 15.2).  Take its headers off the ah and be
++ * ready for the next set.  What we keep on the ah about our own request, under
++ * the _WSI_TOKEN_CLIENT_ tokens, was put there first and stays.
++ *
++ * 101 is not one of them, nothing more comes in http after it.
++ *
++ * Returns nonzero if there is still an answer to wait for.
++ */
++static int
++lws_client_skip_interim_response(struct lws *wsi)
++{
++	struct allocated_headers *ah = wsi->http.ah;
++	const char *p;
++	int n;
++
++	p = lws_hdr_simple_ptr(wsi,
++#if defined(LWS_ROLE_H2)
++			wsi->client_mux_substream ? WSI_TOKEN_HTTP_COLON_STATUS :
++#endif
++						    WSI_TOKEN_HTTP);
++	n = p ? atoi(p) : 0;
++	if (n < 100 || n > 199 || n == 101)
++		return 0;
++
++	lwsl_wsi_info(wsi, "skipping interim response %d", n);
++
++	memset(ah->frag_index, 0, _WSI_TOKEN_CLIENT_SENT_PROTOCOLS);
++	ah->nfrag = 0;
++	ah->pos = 0;
++	for (n = _WSI_TOKEN_CLIENT_SENT_PROTOCOLS; n < WSI_TOKEN_COUNT; n++) {
++		uint8_t f = ah->frag_index[n];
++
++		while (f) {
++			const struct lws_fragments *fr = &ah->frags[f];
++			/* there is a NUL after it */
++			ah_data_idx_t end = (ah_data_idx_t)(fr->offset + fr->len + 1);
++
++			if (end > ah->pos)
++				ah->pos = end;
++			if (f > ah->nfrag)
++				ah->nfrag = f;
++			f = fr->nfrag;
++		}
++	}
++
++	ah->http_response = 0;
++	ah->parser_state = WSI_TOKEN_NAME_PART;
++	ah->lextable_pos = 0;
++	ah->ues = URIES_IDLE;
++	ah->unk_pos = 0;
++#if defined(LWS_WITH_CUSTOM_HEADERS)
++	ah->unk_value_pos = 0;
++	ah->unk_ll_head = 0;
++	ah->unk_ll_tail = 0;
++#endif
++	wsi->hdr_parsing_completed = 0;
++	wsi->seen_nonpseudoheader = 0;
++#if defined(LWS_ROLE_H2)
++	if (lwsi_role_h2(wsi)) {
++		wsi->h2.END_HEADERS = 0;
++		/* hpack has the next fragment to use here, not the last used */
++		ah->nfrag++;
++	}
++#endif
++#if defined(LWS_ROLE_H3)
++	wsi->h3.seen_regular_header = 0;
++	wsi->h3.seen_pseudo_status = 0;
++#endif
++
++	return 1;
++}
++
+ int
+ lws_http_is_redirected_to_get(struct lws *wsi)
+ {
+@@ -1054,6 +1128,16 @@ lws_client_interpret_server_handshake(s
+ 
+ 	// lws_free_set_NULL(wsi->stash);
+ 
++	if (lws_client_skip_interim_response(wsi)) {
++#if defined(LWS_ROLE_H2)
++		if (lwsi_role_h2(wsi) && wsi->h2.END_STREAM) {
++			cce = "the server ended the response with a 1xx";
++			goto bail3_l;
++		}
++#endif
++		return 0;
++	}
++
+ #if defined(LWS_WITH_CONMON)
+ 	wsi->conmon.ciu_txn_resp = (lws_conmon_interval_us_t)
+ 					(lws_now_usecs() - wsi->conmon_datum);
+@@ -1167,6 +1251,11 @@ lws_client_interpret_server_handshake(s
+ #endif
+ 	n = atoi(p);
+ 
++	if (n == 101 && !wsi->do_ws) {
++		cce = "unexpected 101 Switching Protocols";
++		goto bail3_l;
++	}
++
+ #if defined(LWS_WITH_HTTP_DIGEST_AUTH) && defined(LWS_WITH_TLS)
+ 	if (n == 401 && lws_hdr_simple_ptr(wsi, WSI_TOKEN_HTTP_WWW_AUTHENTICATE)) {
+ 		if (!(wsi->stash && wsi->stash->cis[CIS_USERNAME] &&

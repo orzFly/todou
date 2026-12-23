@@ -210,6 +210,7 @@ let
       ./patches/txiki-lws-client-timeouts.patch
       ./patches/txiki-lws-h2-client-ping.patch
       ./patches/txiki-lws-h3-client.patch
+      ./patches/txiki-lws-client-interim-responses.patch
       ./patches/txiki-fetch-request-headers.patch
     ];
 
