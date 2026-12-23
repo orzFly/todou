@@ -7,6 +7,7 @@ import { DbRouter, type DbTestHooks } from "./db/router.ts";
 import { userIdentities, users } from "./db/system-schema.ts";
 import { EventBus } from "./events/bus.ts";
 import { WatcherRegistry } from "./events/watchers.ts";
+import { settleAuthMode } from "./services/auth-mode.ts";
 import type { ImageNetwork } from "./services/external-image/fetch.ts";
 import { assignLegacyIdentities } from "./services/identities.ts";
 import { FsStorage } from "./storage/fs.ts";
@@ -99,6 +100,7 @@ export async function bootstrap(
 ): Promise<AppContext> {
   const router = await DbRouter.open(config, testHooks);
   await assignLegacyIdentities(router.system(), config);
+  await settleAuthMode(router.system(), config.auth.mode);
   if (config.auth.mode === "single") {
     await ensureBuiltinUser(router.system());
   }

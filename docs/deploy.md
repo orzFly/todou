@@ -62,6 +62,10 @@ system = "pglite://./data/system"
 path = "./data/attachments"
 ```
 
+This runs in [`single` mode](#single-default), where whoever can reach the
+port is the administrator. Choose another [auth mode](#auth-modes) before
+anyone else can.
+
 PGlite auto-migrates on open, so there is nothing to run for a fresh install.
 For PostgreSQL, set `database.system` to a `postgres://` URL and apply
 migrations explicitly: `todou-server migrate` applies pending migrations to
@@ -111,8 +115,13 @@ own bundle.
 The same server + built SPA, prepackaged:
 
 ```bash
-docker run -d -p 8637:8637 -v todou-data:/data ghcr.io/orzfly/todou:latest
+docker run -d -p 127.0.0.1:8637:8637 -v todou-data:/data ghcr.io/orzfly/todou:latest
 ```
+
+The port is published to this machine only, because the image starts in
+[`single` mode](#single-default), where whoever can reach it is the
+administrator. Choose another [auth mode](#auth-modes) before you publish it
+further.
 
 Tags: `latest` is the most recent release, `x.y.z` a specific one, `edge`
 the tip of master, and `sha-*` an exact commit. Every build also carries
@@ -831,6 +840,16 @@ public; the web login page branches on it.
 Zero-input login as the built-in `user` account. What this document
 described so far; nothing to configure.
 
+**It is for trying todou out, at an address only you can reach.** It asks
+nobody for a credential: everyone who can reach the server is signed in as its
+instance admin, reads and changes every project, and can issue tokens. The
+server listens on every network interface and has no setting for that, so what
+keeps others out is a firewall, or a container port published to `127.0.0.1`
+alone. The server prints a warning at every start in this mode. To let anyone
+else in, [move to another mode](#migrating-from-single-mode). That signs out
+every browser, but [the tokens](#tokens-issued-in-single-mode) issued in this
+mode stay valid until you revoke them.
+
 ### `oidc`
 
 Authorization-code + PKCE against any OpenID Connect provider
@@ -1188,8 +1207,9 @@ trips.
 The builtin account holds your history, and nothing adopts it
 automatically. Hand it your IdP identity explicitly:
 
-1. Switch `auth.mode` and sign in once — this creates a fresh account
-   bound to your IdP identity.
+1. Switch `auth.mode`, restart, and sign in once — this creates a fresh
+   account bound to your IdP identity. That first start signs out every
+   browser, since `single` mode signed in whoever asked.
 2. Stop the server if it runs on PGlite (the data directory is
    single-process; postgres deployments can stay up).
 3. `todou-server user adopt --into user --from <your-idp-username>` —
@@ -1198,6 +1218,8 @@ automatically. Hand it your IdP identity explicitly:
    disabled. Add `--keep-login` if the history account already has the
    login you want (the shell then carries a suffixed variant of it).
 4. Start the server and sign in again: you are your history.
+5. Decide what happens to [the tokens issued in `single`
+   mode](#tokens-issued-in-single-mode), which are still valid.
 
 `todou-server user list` shows every account's sign-ins as
 `provider:subject`;
@@ -1207,6 +1229,32 @@ one: `forward` in forward mode, `single` in single mode, the oidc
 provider when exactly one is configured. The history account keeps its
 `single:builtin` sign-in through the adopt, so switching back to single
 mode signs in that same account.
+
+#### Tokens issued in `single` mode
+
+They keep working after the switch, CLI logins and agents' tokens included.
+In `single` mode anyone who could reach the server could issue one, for the
+administrator or for an agent, so revoke them unless that was only you. Stop
+the server first on PGlite:
+
+```bash
+# Lists what was issued before the switch. Run it again without --dry-run to
+# revoke it; --all in place of --before takes everything.
+todou-server user revoke-credentials --before 2026-01-31T09:00:00Z --dry-run
+```
+
+A rotated token counts from when it was first issued. One that was issued
+after the switch, by somebody holding an older one, looks like any other, and
+only `--all` is sure to catch it. Afterwards, log the CLI in again
+(`todou login`) and issue each affected agent a new token.
+
+The command ends sessions as well. A server that left `single` mode on v0.6.8
+or earlier needs it for those too: the mode was not recorded then, so no start
+has ended them, and the same goes for upgrading from such a version and
+switching in one restart. Starting the new version once in `single` mode
+before the switch avoids that. `todou-server user list` shows when each
+account was created, which dates the switch where the first sign-in created
+one.
 
 Deployments that ran forward mode before subject keying existed carry
 humans with no subject binding — those accounts will not be matched

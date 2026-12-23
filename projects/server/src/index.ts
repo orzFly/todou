@@ -1,6 +1,7 @@
 import { serve } from "@hono/node-server";
 import { resolveVersion } from "@todou/shared/version";
 import { Builtins, Cli, Command, Option } from "clipanion";
+import { z } from "zod";
 import { createApp } from "./app.ts";
 import { cookieWarnings } from "./auth/cookies.ts";
 import { configuredProviderIds } from "./auth/providers.ts";
@@ -15,6 +16,8 @@ import { DbRouter } from "./db/router.ts";
 import { projects } from "./db/system-schema.ts";
 import { describeTrustedProxies, trustedProxyWarnings } from "./http/proxy.ts";
 import { relabelAttachments } from "./services/attachment-relabel.ts";
+import { authModeWarnings } from "./services/auth-mode.ts";
+import { endCredentials, listLiveCredentials } from "./services/credentials.ts";
 import { runDimensionBackfill } from "./services/dimension-backfill.ts";
 import {
   runStartupChores,
@@ -81,6 +84,7 @@ class ServeCommand extends ConfiguredCommand {
     for (const line of [
       ...trustedProxyWarnings(config),
       ...cookieWarnings(config),
+      ...authModeWarnings(config),
     ]) {
       this.context.stderr.write(`${line}\n`);
     }
@@ -467,7 +471,15 @@ class UserListCommand extends UserAdminCommand {
   async execute(): Promise<number | undefined> {
     return this.withSystemDb(async (db) => {
       const rows = await listUsers(db);
-      const header = ["id", "kind", "login", "identities", "admin", "disabled"];
+      const header = [
+        "id",
+        "kind",
+        "login",
+        "identities",
+        "admin",
+        "disabled",
+        "created",
+      ];
       const table = [
         header,
         ...rows.map((u) => [
@@ -477,19 +489,22 @@ class UserListCommand extends UserAdminCommand {
           u.identities.map((i) => `${i.provider}:${i.subject}`).join(", "),
           u.isInstanceAdmin ? "yes" : "",
           u.disabledAt ? "yes" : "",
+          u.createdAt.toISOString(),
         ]),
       ];
-      const widths = header.map((_, i) =>
-        table.reduce((w, r) => Math.max(w, (r[i] ?? "").length), 0),
-      );
-      for (const row of table) {
-        const line = row
-          .map((cell, i) => cell.padEnd(widths[i] ?? 0))
-          .join("  ");
-        this.context.stdout.write(`${line.trimEnd()}\n`);
-      }
+      writeTable(this.context.stdout, table);
       return 0;
     });
+  }
+}
+
+function writeTable(stdout: NodeJS.WritableStream, table: string[][]): void {
+  const widths = (table[0] ?? []).map((_, i) =>
+    table.reduce((w, r) => Math.max(w, (r[i] ?? "").length), 0),
+  );
+  for (const row of table) {
+    const line = row.map((cell, i) => cell.padEnd(widths[i] ?? 0)).join("  ");
+    stdout.write(`${line.trimEnd()}\n`);
   }
 }
 
@@ -742,6 +757,82 @@ class UserDemoteCommand extends UserAdminBitCommand {
   readonly admin = false;
 }
 
+/** A time without an offset would be read in whatever zone the shell is in. */
+const Instant = z.iso.datetime({ offset: true });
+
+class UserRevokeCredentialsCommand extends UserAdminCommand {
+  static paths = [["user", "revoke-credentials"]];
+
+  static usage = Command.Usage({
+    description: "End sessions and revoke tokens, everybody's at once",
+    details:
+      "Signs out every browser and revokes every token, agents' included: " +
+      "either all of them (--all) or those issued before a time (--before). " +
+      "A rotated token counts from when it was first issued. Accounts stay " +
+      "as they are: people sign in again, and CLI logins and agent tokens " +
+      "have to be issued again. --dry-run only lists what would end. " +
+      "PGlite deployments must stop the server first.",
+  });
+
+  before = Option.String("--before", {
+    description:
+      "Only what was issued before this time, e.g. 2026-01-31T09:00:00Z",
+  });
+
+  all = Option.Boolean("--all", false, {
+    description: "Everything, whenever it was issued",
+  });
+
+  dryRun = Option.Boolean("--dry-run", false, {
+    description: "List what would end without ending it",
+  });
+
+  async execute(): Promise<number | undefined> {
+    if (this.all === (this.before !== undefined)) {
+      this.context.stderr.write(
+        "pass exactly one of --before <time> or --all\n",
+      );
+      return 1;
+    }
+    if (this.before !== undefined && !Instant.safeParse(this.before).success) {
+      this.context.stderr.write(
+        "--before takes a time with its offset, such as 2026-01-31T09:00:00Z or 2026-01-31T17:00:00+08:00\n",
+      );
+      return 1;
+    }
+    const before = this.before === undefined ? null : new Date(this.before);
+    return this.withSystemDb(async (db) => {
+      const { sessions, tokens } = this.dryRun
+        ? await listLiveCredentials(db, before)
+        : await endCredentials(db, before);
+      if (sessions.length + tokens.length > 0) {
+        writeTable(this.context.stdout, [
+          ["kind", "login", "created", "last used", "name"],
+          ...sessions.map((s) => [
+            "session",
+            s.login,
+            s.createdAt.toISOString(),
+            "",
+            "",
+          ]),
+          ...tokens.map((t) => [
+            "token",
+            t.login,
+            t.createdAt.toISOString(),
+            t.lastUsedAt?.toISOString() ?? "never",
+            `${t.name} (${t.prefix}…)`,
+          ]),
+        ]);
+      }
+      this.context.stdout.write(
+        `${this.dryRun ? "[dry-run] would end" : "ended"} ${sessions.length} session(s), ` +
+          `${this.dryRun ? "revoke" : "revoked"} ${tokens.length} token(s)\n`,
+      );
+      return 0;
+    });
+  }
+}
+
 const cli = new Cli({
   binaryLabel: "todou server",
   binaryName: "todou-server",
@@ -760,6 +851,7 @@ cli.register(UserAdoptCommand);
 cli.register(UserMoveProviderCommand);
 cli.register(UserPromoteCommand);
 cli.register(UserDemoteCommand);
+cli.register(UserRevokeCredentialsCommand);
 cli.register(Builtins.HelpCommand);
 cli.register(Builtins.VersionCommand);
 cli.runExit(process.argv.slice(2));

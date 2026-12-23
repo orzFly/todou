@@ -4,6 +4,7 @@ import { userIdentities, users } from "../src/db/system-schema.ts";
 import { LastSignInError } from "../src/errors.ts";
 import { unlinkOwnIdentity } from "../src/services/identities.ts";
 import { addUserWithToken, makeTestApp, type TestApp } from "./helpers.ts";
+import { createTestDatabase, type TestDatabase } from "./postgres-database.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: test-side response poking
 const json = (res: Response): Promise<any> => res.json() as Promise<any>;
@@ -32,20 +33,26 @@ describe.each([
   ["postgres", PG_URL],
 ] as const)("my identities on %s", (driver, systemUrl) => {
   let t: TestApp;
-  // A PostgreSQL database outlives the run; a tag keeps logins apart.
+  let database: TestDatabase | undefined;
   const tag = `id${Date.now().toString(36)}`;
 
   beforeAll(async () => {
-    if (driver === "postgres" && !systemUrl) return;
+    if (driver === "postgres") {
+      if (!systemUrl) return;
+      // The other files share one database in single mode, and a start in
+      // oidc mode there would end their sessions and tokens.
+      database = await createTestDatabase(systemUrl, "identities");
+    }
     t = await makeTestApp("shared", {
       publicOrigin: "https://todou.example",
       extraToml: OIDC_TOML,
-      systemUrl,
+      systemUrl: database?.url,
     });
   });
 
   afterAll(async () => {
     await t?.cleanup();
+    await database?.drop();
   });
 
   /** An account with these identities (provider → subject), signed in. */

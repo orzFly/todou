@@ -95,6 +95,7 @@ it as missing rather than as untracked.
 
 ```bash
 # 1. Start the server on :8637 (single-user mode, embedded PGlite — zero setup).
+#    Whoever can reach the port is the administrator: docs/deploy.md, "Auth modes".
 node projects/server/src/index.ts serve
 #    Config: ./todou.toml or --config; every key has a TODOU_* env twin.
 

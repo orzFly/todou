@@ -13,7 +13,8 @@ The model covers the running system: the server, the web client and the `todou` 
 
 - **`single` mode is a demo.** It signs anyone in as the built-in administrator without
   credentials, on purpose, and nothing about that is a finding. State that `single` mode leaves
-  behind in a deployment later moved to `oidc` or `forward` is covered.
+  behind in a deployment later moved to `oidc` or `forward` is covered, except for the credentials
+  named under [Non-goals](#non-goals).
 - **Accounts belong to people the operator knows**: a small team, a company, a group of friends. A
   deployment where anyone can register, such as a public identity provider with no admission
   settings, is not a supported posture. A finding that only matters there is rated as if the
@@ -291,6 +292,10 @@ Credentials and accounts:
   account.
 - What a stolen credential does before it is revoked.
 - The first person to sign in to a new deployment becoming instance admin.
+- A token issued in `single` mode staying valid after the deployment leaves it, and a session too
+  where it left on v0.6.8 or earlier. Later versions end every session on the first start outside
+  `single` mode. The rest is the operator's to end, with the command that
+  [deploy.md](deploy.md#tokens-issued-in-single-mode) describes.
 
 The CLI:
 
