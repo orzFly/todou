@@ -12,7 +12,7 @@ const ANSWER_TIMEOUT_MS = 60_000;
 /** The slowest upload still given its time: the answer comes only after it. */
 const UPLOAD_BYTES_PER_MS = 32;
 
-/** lws' own bound on the headers, shorter than ours, in the words it uses. */
+/** lws' own bounds, shorter than ours, in the words it uses for them. */
 const LWS_NO_REPLY = "Timed out waiting server reply";
 
 /**
@@ -35,21 +35,16 @@ export function withAnswerTimeout(
     const signal = init?.signal
       ? AbortSignal.any([init.signal, abort.signal])
       : abort.signal;
-    const started = Date.now();
-    let res: Response;
-    try {
-      res = await within(
-        fetchImpl(input, { ...init, signal }),
-        limitMs + uploadBytes(init?.body) / UPLOAD_BYTES_PER_MS,
-        (waited) => noAnswer(method, waited),
-        abort,
-      );
-    } catch (error) {
-      if (error instanceof TypeError && error.message.includes(LWS_NO_REPLY)) {
-        throw noAnswer(method, Date.now() - started);
-      }
-      throw error;
-    }
+    const res = await within(
+      fetchImpl(input, { ...init, signal }),
+      limitMs + uploadBytes(init?.body) / UPLOAD_BYTES_PER_MS,
+      (waited) =>
+        silence(
+          method,
+          `no answer from the server in ${formatDuration(waited)}`,
+        ),
+      abort,
+    );
     if (
       res.body === null ||
       res.headers.get("content-type")?.includes("text/event-stream")
@@ -58,13 +53,6 @@ export function withAnswerTimeout(
     }
     return withBody(res, guarded(res.body, method, limitMs, abort));
   };
-}
-
-function noAnswer(method: string, waitedMs: number): TypeError {
-  return silence(
-    method,
-    `no answer from the server in ${formatDuration(waitedMs)}`,
-  );
 }
 
 /** A write that went unanswered may still have been made. */
@@ -82,6 +70,7 @@ async function within<T>(
   failure: (waitedMs: number) => Error,
   abort: AbortController,
 ): Promise<T> {
+  const started = Date.now();
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
@@ -95,6 +84,11 @@ async function within<T>(
         }, ms);
       }),
     ]);
+  } catch (error) {
+    if (error instanceof TypeError && error.message.includes(LWS_NO_REPLY)) {
+      throw failure(Date.now() - started);
+    }
+    throw error;
   } finally {
     clearTimeout(timer);
   }

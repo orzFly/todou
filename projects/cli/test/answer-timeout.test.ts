@@ -196,17 +196,30 @@ describe("withAnswerTimeout (T-1018)", () => {
     expect(call.error?.message).toContain("no answer from the server in 2m");
   });
 
-  it("puts the executables' own reply timeout in the same words", async () => {
-    const call = track(
+  it("puts the executables' own timeouts in the same words", async () => {
+    const lws = () =>
+      new TypeError("Network request failed: Timed out waiting server reply");
+    const headers = track(
       withAnswerTimeout(async () => {
         await new Promise((resolve) => setTimeout(resolve, 15_000));
-        throw new TypeError(
-          "Network request failed: Timed out waiting server reply",
-        );
+        throw lws();
       })(URL_),
     );
+    // Over HTTP/2 lws closes a stream that stopped halfway, too (T-1006).
+    const res = await withAnswerTimeout(
+      async () =>
+        new Response(
+          new ReadableStream({
+            start: (c) => void setTimeout(() => c.error(lws()), 5_000),
+          }),
+        ),
+    )(URL_);
+    const text = track(res.text());
     await vi.advanceTimersByTimeAsync(15_000);
-    expect(call.error?.message).toBe("no answer from the server in 15s");
+    expect(headers.error?.message).toBe("no answer from the server in 15s");
+    expect(text.error?.message).toBe(
+      "the server's answer broke off: nothing more in 5s",
+    );
   });
 
   it("still ends on the caller's own signal", async () => {

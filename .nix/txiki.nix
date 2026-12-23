@@ -206,6 +206,7 @@ let
       ./patches/txiki-standalone-ca-env.patch
       ./patches/txiki-ca-certs.patch
       ./patches/txiki-lws-cert-error-buffer.patch
+      ./patches/txiki-lws-failure-reasons.patch
     ];
 
     # Replaced whole rather than patched, so an upstream edit to this file

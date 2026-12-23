@@ -1,0 +1,175 @@
+Say why a request failed when it was not alone on its connection (T-1006).
+
+fetch only names the reason lws hands to CLIENT_CONNECTION_ERROR, and lws
+gives that to one request: the one opening the connection. Requests made at
+the same time queue behind it, and the streams of an h2 connection share it;
+when it fails they are only told CLOSED, so fetch says "Network request
+failed" and nothing else. `todou issue view` starts with several requests at
+once and waits for one of the others, so it printed no reason for a refused
+connection, a failed DNS lookup, an untrusted certificate or a server that
+does not answer.
+
+The queued requests now get the reason of the connection they were waiting
+for. The streams of an h2 connection that timed out waiting for the server
+are closed with the words an h1 request gets. A connection the server closed
+says that it did.
+
+A failed DNS lookup had no reason of its own either, also when the request was
+alone: it said "closed before established", which now names the lookup. With
+no nameserver configured lws refuses the request on the spot, and txiki threw
+a plain Error for it; it is now the TypeError fetch promises for a network
+failure, which is what callers look for.
+
+Delete this patch once a txiki.js release does the same: with that release's
+tjs, run `Promise.allSettled([fetch(u), fetch(u)])` for a u whose port refuses
+connections, one whose host does not resolve, one with an untrusted
+certificate, and an https one that takes the request and never answers, and
+check that both failures of each pair name the same reason.
+
+--- a/deps/libwebsockets/lib/core-net/close.c
++++ b/deps/libwebsockets/lib/core-net/close.c
+@@ -331,6 +331,22 @@ lws_remove_child_from_any_parent(struct lws *wsi)
+ }
+ 
+ #if defined(LWS_WITH_CLIENT)
++static void
++lws_client_conn_fail_cb(struct lws *wsi, void *arg, size_t len)
++{
++	lws_addrinfo_clean(wsi);
++
++	wsi->already_did_cce = 1;
++
++	if (!wsi->a.protocol || (wsi->a.context && wsi->a.context->being_destroyed))
++		return;
++
++	if (!wsi->client_suppress_CONNECTION_ERROR)
++		wsi->a.protocol->callback(wsi,
++					LWS_CALLBACK_CLIENT_CONNECTION_ERROR,
++					wsi->user_space, arg, len);
++}
++
+ void
+ lws_inform_client_conn_fail(struct lws *wsi, void *arg, size_t len)
+ {
+@@ -426,17 +442,24 @@ lws_inform_client_conn_fail(struct lws *wsi, void *arg, size_t len)
+ 	}
+ #endif
+ 
+-	lws_addrinfo_clean(wsi);
+-
+-	wsi->already_did_cce = 1;
++	lws_client_conn_fail_cb(wsi, arg, len);
+ 
+-	if (!wsi->a.protocol || (wsi->a.context && wsi->a.context->being_destroyed))
++	/* the user aborted this request, not the ones queued behind it */
++	if (wsi->pending_timeout == PENDING_TIMEOUT_USER_OK)
+ 		return;
+ 
+-	if (!wsi->client_suppress_CONNECTION_ERROR)
+-		wsi->a.protocol->callback(wsi,
+-					LWS_CALLBACK_CLIENT_CONNECTION_ERROR,
+-					wsi->user_space, arg, len);
++	/*
++	 * Requests queued on this connection are closed along with it, and
++	 * would only be told that: the reason is theirs as much as ours.
++	 */
++	lws_start_foreach_dll_safe(struct lws_dll2 *, d, d1,
++				   wsi->dll2_cli_txn_queue_owner.head) {
++		struct lws *w = lws_container_of(d, struct lws,
++						 dll2_cli_txn_queue);
++
++		if (!w->already_did_cce)
++			lws_client_conn_fail_cb(w, arg, len);
++	} lws_end_foreach_dll_safe(d, d1);
+ }
+ #endif
+ 
+@@ -815,14 +838,15 @@ just_kill_connection:
+ 	     (lwsi_role_client(wsi) && lwsi_state(wsi) == LRS_UNCONNECTED)) &&
+ 	     !wsi->already_did_cce && wsi->a.protocol &&
+ 	     !wsi->close_is_redirect) {
+-		static const char _reason[] = "closed before established";
++		const char *_reason = lwsi_state(wsi) == LRS_WAITING_DNS ?
++			"DNS lookup failed" : "closed before established";
+ 
+ 		lwsl_wsi_debug(wsi, "closing in unestablished state 0x%x",
+ 				lwsi_state(wsi));
+ 		wsi->socket_is_permanently_unusable = 1;
+ 
+ 		lws_inform_client_conn_fail(wsi,
+-			(void *)_reason, sizeof(_reason) - 1);
++			(void *)_reason, strlen(_reason));
+ 	}
+ #endif
+ 
+@@ -987,7 +1011,8 @@ just_kill_connection:
+ 		if (pro && pro->callback)
+ 			pro->callback(wsi,
+ 				wsi->role_ops->close_cb[lwsi_role_server(wsi)],
+-				wsi->user_space, NULL, 0);
++				wsi->user_space, (void *)wsi->close_why,
++				wsi->close_why ? strlen(wsi->close_why) : 0);
+ 		wsi->told_user_closed = 1;
+ 	}
+ 
+--- a/deps/libwebsockets/lib/core-net/private-lib-core-net.h
++++ b/deps/libwebsockets/lib/core-net/private-lib-core-net.h
+@@ -901,6 +901,7 @@ struct lws {
+ 	struct lws			*parent; /* points to parent, if any */
+ 	struct lws			*child_list; /* points to first child */
+ 	struct lws			*sibling_list; /* subsequent children at same level */
++	const char			*close_why; /* literal; passed to the CLOSED callback */
+ 	const struct lws_role_ops	*role_ops;
+ 	const lws_retry_bo_t		*retry_policy;
+ 
+--- a/deps/libwebsockets/lib/core-net/wsi-timeout.c
++++ b/deps/libwebsockets/lib/core-net/wsi-timeout.c
+@@ -152,6 +152,22 @@ lws_sul_wsitimeout_cb(lws_sorted_usec_list_t *sul)
+ 	if (lwsi_state(wsi) == LRS_WAITING_SERVER_REPLY)
+ 		lws_inform_client_conn_fail(wsi,
+ 			(void *)"Timed out waiting server reply", 30);
++#if defined(LWS_WITH_HTTP2) || defined(LWS_ROLE_H3)
++	/*
++	 * The streams of a client h2 / h3 connection have no timeout of their
++	 * own while they wait for a reply, and close with this one.
++	 */
++	if (lwsi_role_client(wsi) &&
++	    wsi->pending_timeout != PENDING_TIMEOUT_USER_OK) {
++		lws_start_foreach_dll(struct lws_dll2 *, d,
++				      wsi->mux.child_list_owner.head) {
++			struct lws *w = lws_container_of(d, struct lws,
++							 mux.sibling_list);
++
++			w->close_why = "Timed out waiting server reply";
++		} lws_end_foreach_dll(d);
++	}
++#endif
+ #endif
+ 
+ 	lws_context_lock(cx, __func__);
+--- a/src/httpclient.c
++++ b/src/httpclient.c
+@@ -736,8 +736,11 @@ static int tjs_lws_http_callback(struct lws *wsi, enum lws_callback_reasons reas
+                     args[1] = JS_NewString(h->ctx, in ? (const char *) in : "Connection error");
+                     maybe_invoke_callback(h, HC_CALLBACK_COMPLETE, 2, args);
+                 } else {
+-                    JSValue error = JS_NewString(h->ctx, "CONNECTION_CLOSED");
+-                    maybe_invoke_callback(h, HC_CALLBACK_COMPLETE, 1, &error);
++                    JSValue args[2];
++                    args[0] = JS_NewString(h->ctx, "CONNECTION_CLOSED");
++                    args[1] = JS_NewString(h->ctx,
++                                           in ? (const char *) in : "the connection closed before the reply was complete");
++                    maybe_invoke_callback(h, HC_CALLBACK_COMPLETE, 2, args);
+                 }
+             }
+ 
+@@ -1024,7 +1027,8 @@ static JSValue tjs_httpclient_open(JSContext *ctx, JSValue this_val, int argc, J
+     if (tjs_httpclient_connect(h)) {
+         h->sent = false;
+         tjs__handle_unpin(ctx, &h->pin);
+-        return JS_ThrowPlainError(ctx, "Connection failed");
++        return JS_ThrowTypeError(ctx,
++                                 "Network request failed: the connection could not be started (is a DNS server configured?)");
+     }
+ 
+     return JS_UNDEFINED;

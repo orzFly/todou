@@ -300,5 +300,85 @@
         [ "$failed" = 0 ]
         touch $out
       '';
+
+      # A request says why its connection failed when it was not the request
+      # opening it (T-1006). `issue view` sends several at once and reports one
+      # of the others, so without the patch the first four cases end at "Network
+      # request failed". The last one died with a stack trace. It is the only
+      # DNS failure the sandbox can show, having no nameserver to ask.
+      failure-reasons = runCommand "todou-cli-test-failure-reasons" { nativeBuildInputs = [ openssl ]; } ''
+        export HOME="$PWD/home" && mkdir -p "$HOME"
+        # stdenv sets it to /no-cert-file.crt.
+        unset SSL_CERT_FILE
+
+        openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+          -keyout key.pem -out cert.pem -days 2 -subj /CN=localhost \
+          -addext subjectAltName=DNS:localhost
+
+        # No address, so that `localhost` connects whichever family it
+        # resolves to.
+        cat > stub.mjs <<'EOF'
+        import { readFileSync, writeFileSync } from "node:fs";
+        import { createSecureServer } from "node:http2";
+        import { createServer } from "node:net";
+        const listen = (server) =>
+          new Promise((resolve) => server.listen(0, () => resolve(server.address().port)));
+        const tls = { key: readFileSync("key.pem"), cert: readFileSync("cert.pem") };
+        const silent = createSecureServer(tls);
+        const closing = createSecureServer(tls);
+        closing.on("session", (session) =>
+          session.once("stream", () => setTimeout(() => session.destroy(), 200)),
+        );
+        for (const server of [silent, closing]) {
+          server.on("stream", (stream) => stream.on("error", () => {}));
+        }
+        const gone = createServer();
+        const refused = await listen(gone);
+        gone.close();
+        const ports = [refused, await listen(silent), await listen(closing)];
+        writeFileSync("ports.txt", ports.join(" ") + "\n");
+        EOF
+        ${common.nodejs}/bin/node stub.mjs &
+        stub=$!
+        trap 'kill $stub' EXIT
+        for _ in $(seq 1 100); do
+          [ -s ports.txt ] && break
+          sleep 0.1
+        done
+        read -r refused silent closing < ports.txt
+
+        failed=0
+        # says WANT ORIGIN [VAR=value ...]: issue view against ORIGIN has to exit
+        # 1 with WANT as the reason on its first line.
+        says() {
+          want="error: cannot reach $2 — $1"
+          origin=$2
+          shift 2
+          status=0
+          env "$@" TODOU_TOKEN=todou_pat_fallback \
+            ${todou} issue view 1 -p x --server "$origin" > /dev/null 2> stderr.txt \
+            || status=$?
+          if [ "$status" != 1 ] || [ "$(head -n 1 stderr.txt)" != "$want" ]; then
+            echo "FAIL: exit $status, want 1 and: $want" >&2
+            sed 's/^/  stderr: /' stderr.txt >&2
+            failed=1
+          fi
+        }
+
+        says "Network request failed: conn fail: ECONNREFUSED" "http://localhost:$refused"
+        says "Network request failed:   ! The certificate is not correctly signed by the trusted CA" \
+          "https://localhost:$silent"
+        says "no answer from the server in 15s" \
+          "https://localhost:$silent" NODE_EXTRA_CA_CERTS="$PWD/cert.pem"
+        says "Network request failed: the connection closed before the reply was complete" \
+          "https://localhost:$closing" NODE_EXTRA_CA_CERTS="$PWD/cert.pem"
+        if [ ! -e /etc/resolv.conf ]; then
+          says "Network request failed: the connection could not be started (is a DNS server configured?)" \
+            http://nope.invalid
+        fi
+
+        [ "$failed" = 0 ]
+        touch $out
+      '';
     };
 }
