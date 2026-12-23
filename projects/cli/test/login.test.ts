@@ -5,6 +5,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -56,6 +57,9 @@ describe("waitForCallback", () => {
       body: new URLSearchParams(fields).toString(),
     });
 
+  const takesAnyToken = async (fields: URLSearchParams) =>
+    fields.get("token") || undefined;
+
   /**
    * Runs one listener through `script` and returns what it resolved with,
    * or the error it rejected with. Assertions inside `script` that fail
@@ -64,6 +68,8 @@ describe("waitForCallback", () => {
   async function listen(
     script: (base: string) => Promise<void>,
     doneGraceMs = 10_000,
+    accept = takesAnyToken,
+    timeoutMs = 10_000,
   ): Promise<string> {
     let scripted: Promise<void> = Promise.resolve();
     let fail: (error: unknown) => void = () => {};
@@ -73,8 +79,9 @@ describe("waitForCallback", () => {
     const token = await Promise.race([
       waitForCallback({
         state: "good-state",
-        timeoutMs: 10_000,
+        timeoutMs,
         doneGraceMs,
+        accept,
         onListening: (port) => {
           scripted = script(`http://127.0.0.1:${port}`);
           scripted.catch(fail);
@@ -167,8 +174,139 @@ describe("waitForCallback", () => {
 
   it("times out into a CliError", async () => {
     await expect(
-      waitForCallback({ state: "s", timeoutMs: 50, onListening: () => {} }),
+      waitForCallback({
+        state: "s",
+        timeoutMs: 50,
+        onListening: () => {},
+        accept: takesAnyToken,
+      }),
     ).rejects.toThrow(CliError);
+  });
+
+  it("waits on, on the same port, after a delivery that is turned down", async () => {
+    const token = await listen(
+      async (base) => {
+        for (const bad of ["todou_pat_unknown", ""]) {
+          const refused = await post(`${base}/callback`, {
+            token: bad,
+            state: "good-state",
+          });
+          expect(refused.status).toBe(400);
+          expect((await send(`${base}/done`)).status).toBe(400);
+        }
+        const good = await post(`${base}/callback`, {
+          token: "todou_pat_ok",
+          state: "good-state",
+        });
+        expect(good.status).toBe(303);
+        await send(`${base}/done`);
+      },
+      10_000,
+      async (fields) =>
+        fields.get("token") === "todou_pat_ok" ? "accepted" : undefined,
+    );
+    expect(token).toBe("accepted");
+  });
+
+  it("takes a delivery that arrives while another is still being judged", async () => {
+    let turnDown = () => {};
+    const judged = new Promise<undefined>((resolve) => {
+      turnDown = () => resolve(undefined);
+    });
+    const token = await listen(
+      async (base) => {
+        const slow = post(`${base}/callback`, {
+          token: "todou_pat_slow",
+          state: "good-state",
+        });
+        const good = await post(`${base}/callback`, {
+          token: "todou_pat_ok",
+          state: "good-state",
+        });
+        expect(good.status).toBe(303);
+        turnDown();
+        expect((await slow).status).toBe(400);
+        await send(`${base}/done`);
+      },
+      10_000,
+      async (fields) =>
+        fields.get("token") === "todou_pat_slow"
+          ? judged
+          : (fields.get("token") ?? undefined),
+    );
+    expect(token).toBe("todou_pat_ok");
+  });
+
+  it("counts a delivery that is being judged when the time is up", async () => {
+    const token = await listen(
+      async (base) => {
+        await post(`${base}/callback`, {
+          token: "todou_pat_ok",
+          state: "good-state",
+        });
+        await send(`${base}/done`);
+      },
+      10_000,
+      async (fields) => {
+        await new Promise((resolve) => setTimeout(resolve, 1_300));
+        return fields.get("token") ?? undefined;
+      },
+      1_000,
+    );
+    expect(token).toBe("todou_pat_ok");
+  });
+
+  it("ends with the error when judging a delivery fails, and tells the browser", async () => {
+    let status: number | undefined;
+    await expect(
+      listen(
+        async (base) => {
+          status = (
+            await post(`${base}/callback`, {
+              token: "todou_pat_ok",
+              state: "good-state",
+            })
+          ).status;
+        },
+        10_000,
+        async () => {
+          throw new Error("the server is away");
+        },
+      ),
+    ).rejects.toThrow("the server is away");
+    await expect.poll(() => status).toBe(500);
+  });
+
+  /** One request as written, for what `fetch` would not send. */
+  const raw = (port: number, target: string, method = "GET") =>
+    new Promise<string>((resolve, reject) => {
+      const socket = connect(port, "127.0.0.1", () =>
+        socket.write(
+          `${method} ${target} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n`,
+        ),
+      );
+      let answer = "";
+      socket.on("data", (chunk) => {
+        answer += chunk;
+      });
+      socket.on("error", reject);
+      socket.on("close", () => resolve(answer.split("\r\n")[0] ?? ""));
+    });
+
+  it("answers 400 to a target it cannot place, and waits on", async () => {
+    const token = await listen(async (base) => {
+      const port = Number(new URL(base).port);
+      for (const target of ["//", "//[/callback", "http://[", "/%", "*"]) {
+        for (const method of ["GET", "POST"]) {
+          expect(await raw(port, target, method)).toBe(
+            "HTTP/1.1 400 Bad Request",
+          );
+        }
+      }
+      await send(`${base}/callback?token=todou_pat_ok&state=good-state`);
+      await send(`${base}/done`);
+    });
+    expect(token).toBe("todou_pat_ok");
   });
 });
 

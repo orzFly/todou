@@ -4,6 +4,7 @@ import {
   ACT_AS_HEADER,
   AGENT_CONTEXT_HEADER,
   formatCliAuthCode,
+  type Me,
   TodouClient,
   TodouError,
 } from "@todou/shared";
@@ -55,6 +56,9 @@ function defaultServer(config: CliConfig): string | undefined {
     return written;
   }
 }
+
+/** A token and the account the server says it belongs to. */
+type Verified = { token: string; me: Me };
 
 export class LoginCommand extends Command<CliContext> {
   static paths = [["login"]];
@@ -165,23 +169,11 @@ export class LoginCommand extends Command<CliContext> {
       // rest of its five seconds after the command has printed its result.
       void webOrigin.finally(() => bound.abort());
 
-      const token = this.manual
-        ? await this.manualToken(webOrigin)
+      const { token, me } = this.manual
+        ? await this.verified(origin, await this.manualToken(webOrigin))
         : this.noBrowser
-          ? await this.deviceToken(anon, webOrigin)
-          : await this.browserToken(webOrigin);
-
-      // Verify before persisting so a mis-paste fails loudly, not later.
-      const agentContext = await detectAgentContext(this.context.env);
-      const client = new TodouClient({
-        baseUrl: origin,
-        token,
-        headers: agentContext
-          ? { [AGENT_CONTEXT_HEADER]: JSON.stringify(agentContext) }
-          : undefined,
-        fetch: serverFetch(this.context),
-      });
-      const me = await client.me();
+          ? await this.verified(origin, await this.deviceToken(anon, webOrigin))
+          : await this.browserToken(origin, webOrigin);
 
       // Read again: a browser approval takes minutes, and writing back what
       // was read before it would undo whatever was stored in the meantime.
@@ -322,29 +314,77 @@ export class LoginCommand extends Command<CliContext> {
     return Number(this.context.env.TODOU_LOGIN_TIMEOUT_MS ?? "") || 300_000;
   }
 
-  private async browserToken(webOrigin: Promise<string>): Promise<string> {
+  /** Checked before it is stored, so a mis-paste fails loudly, not later. */
+  private async verified(origin: string, token: string): Promise<Verified> {
+    const agentContext = await detectAgentContext(this.context.env);
+    const client = new TodouClient({
+      baseUrl: origin,
+      token,
+      headers: agentContext
+        ? { [AGENT_CONTEXT_HEADER]: JSON.stringify(agentContext) }
+        : undefined,
+      fetch: serverFetch(this.context),
+    });
+    return { token, me: await client.me() };
+  }
+
+  private async browserToken(
+    origin: string,
+    webOrigin: Promise<string>,
+  ): Promise<Verified> {
     const state = randomBytes(16).toString("hex");
     const base = await webOrigin;
-    return waitForCallback({
-      state,
-      timeoutMs: this.timeoutMs(),
-      onListening: (port) => {
-        const url = new URL(`${base}/cli-auth`);
-        url.searchParams.set("port", String(port));
-        url.searchParams.set("state", state);
-        url.searchParams.set("name", this.tokenName());
-        url.searchParams.set(...POST_DELIVERY_PARAM);
-        writeText(
-          this.context.stderr,
-          `Authorize the CLI in your browser:\n  ${url}`,
-        );
-        (this.context.openBrowser ?? openBrowser)(url.toString());
-        writeText(
-          this.context.stderr,
-          "Waiting for the browser… (Ctrl-C aborts; --manual pastes a token)",
-        );
-      },
-    });
+    let opened: ReturnType<typeof openBrowser> | undefined;
+    try {
+      return await waitForCallback({
+        state,
+        timeoutMs: this.timeoutMs(),
+        onListening: (port) => {
+          const url = new URL(`${base}/cli-auth`);
+          url.searchParams.set("port", String(port));
+          url.searchParams.set("state", state);
+          url.searchParams.set("name", this.tokenName());
+          url.searchParams.set(...POST_DELIVERY_PARAM);
+          writeText(
+            this.context.stderr,
+            `Authorize the CLI in your browser:\n  ${url}`,
+          );
+          if (this.context.openBrowser) {
+            this.context.openBrowser(url.toString());
+          } else {
+            opened = openBrowser(
+              url.toString(),
+              process.platform,
+              this.context.env,
+              (line) => writeText(this.context.stderr, line),
+            );
+          }
+          writeText(
+            this.context.stderr,
+            "Waiting for the browser… (Ctrl-C aborts; --manual pastes a token)",
+          );
+        },
+        accept: async (fields) => {
+          const token = fields.get("token");
+          // No token has other characters, and a header cannot carry them.
+          if (!token || !/^[\x21-\x7e]+$/.test(token)) return undefined;
+          try {
+            return await this.verified(origin, token);
+          } catch (error) {
+            if (!(error instanceof TodouError && error.status === 401)) {
+              throw error;
+            }
+            writeText(
+              this.context.stderr,
+              `${origin} does not know the token that was delivered; still waiting for the browser…`,
+            );
+            return undefined;
+          }
+        },
+      });
+    } finally {
+      await opened?.close();
+    }
   }
 
   /**
