@@ -358,6 +358,8 @@ Adjustments:
 - For a finding against the CLI, the host in the first row is the machine the CLI runs on. A finding
   that only the server's operator, or whoever has compromised the server, can carry out is rated in
   the "Needs an account" column.
+- A finding against the CLI that needs another account on the machine it runs on is rated in the
+  "Needs an account" column.
 
 ## Changes that start here
 
