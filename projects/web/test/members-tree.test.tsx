@@ -191,43 +191,73 @@ describe("MembersSection as an indented tree (T-340)", () => {
     },
   );
 
-  it("keeps a machine whose owner is an instance admin in the main list", async () => {
+  it("gives a machine whose owner is not in the list a row of its own", async () => {
     const container = await renderSection(
-      [member(ALICE, "admin"), member(ROOT_BOT, "admin", "admin")],
+      [
+        member(ORPHAN_BOT, "writer", null),
+        member(ALICE, "admin"),
+        member(ALICE_BOT, "reader", "admin"),
+      ],
       meFrom(ALICE),
     );
 
-    // The owner holds no membership row, so the group gets a display-only
-    // header — but the machine is an ordinary row with an ordinary ceiling.
-    expect(container.textContent).toContain("not a member of this project");
-    expect(container.textContent).not.toContain("Owner is not a member here");
-    expect(roleSelect(container, "root-bot")?.disabled).toBe(false);
-  });
-
-  it("splits out a machine whose owner holds nothing, and locks its role", async () => {
-    const container = await renderSection(
-      [member(ALICE, "admin"), member(ORPHAN_BOT, "writer", null)],
-      meFrom(ALICE),
-    );
-
-    expect(container.textContent).toContain("Owner is not a member here");
-    // Removable, but no role control at all: with no ceiling there is no
-    // role that could be judged legal.
+    expect(rowLogins(container)).toEqual(["alice", "alice-bot", "orphan-bot"]);
+    // Removable, but no role control: with no ceiling there is no role that
+    // could be judged legal.
     expect(roleSelect(container, "orphan-bot")).toBeNull();
-    expect(container.textContent).toContain("(locked)");
     expect(removeButton(container, "orphan-bot")?.disabled).toBe(false);
+    expect(screen.getAllByRole("heading")).toHaveLength(1);
   });
 
-  it("gives an owner header row no controls of its own", async () => {
+  /** Role name to whether the open menu refuses it. */
+  function refusedRoles(container: HTMLElement, login: string) {
+    fireEvent.keyDown(roleSelect(container, login) as HTMLElement, {
+      key: "ArrowDown",
+    });
+    return Object.fromEntries(
+      screen
+        .getAllByRole("option")
+        .map((o) => [
+          (o.textContent ?? "").split(" ")[0],
+          o.getAttribute("aria-disabled") === "true",
+        ]),
+    );
+  }
+
+  it("offers an instance admin every role for an agent of their own", async () => {
     const container = await renderSection(
-      [member(ALICE, "admin"), member(ROOT_BOT, "reader", "admin")],
-      meFrom(ALICE),
+      [
+        member(ALICE, "admin"),
+        member(ROOT, "reader"),
+        member(ROOT_BOT, "reader", "reader"),
+      ],
+      meFrom(ROOT, true),
     );
 
-    // A header stands for a membership that does not exist; a control there
-    // would aim a write at nothing.
-    expect(removeButton(container, "root-admin")).toBeNull();
-    expect(roleSelect(container, "root-admin")).toBeNull();
+    expect(refusedRoles(container, "root-bot")).toEqual({
+      admin: false,
+      writer: false,
+      reporter: false,
+      reader: false,
+      guest: false,
+    });
+  });
+
+  it("caps an instance admin at the owner's role for anybody else's agent", async () => {
+    const container = await renderSection(
+      [
+        member(ALICE, "admin"),
+        member(BOB, "reader"),
+        member(BOB_BOT, "reader", "reader"),
+      ],
+      meFrom(ROOT, true),
+    );
+
+    expect(refusedRoles(container, "bob-bot")).toMatchObject({
+      admin: true,
+      writer: true,
+      reader: false,
+    });
   });
 
   it("marks a row already above its ceiling instead of hiding the role", async () => {
@@ -351,10 +381,7 @@ describe("MembersSection against a server that never sends owner_role", () => {
 
     expect(roleSelect(container, "bob-bot")).toBeNull();
     expect(container.textContent).toContain("(locked)");
-    // Still removable, and still in the main list — an unknown ceiling is
-    // not the same claim as "the owner holds nothing".
     expect(removeButton(container, "bob-bot")?.disabled).toBe(false);
-    expect(container.textContent).not.toContain("Owner is not a member here");
   });
 });
 

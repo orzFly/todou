@@ -45,7 +45,9 @@ These roles are trusted within limits:
   act as any agent, and can rebind any account's sign-in. They are not the operator: an instance
   admin who runs code on the host, reads or writes a file outside the storage directory, reads a
   secret from the configuration, or obtains another account's token or session in plaintext has
-  found a vulnerability.
+  found a vulnerability. The trust ends when the role is revoked. From then on they are an ordinary
+  account holder, and it is a vulnerability if they or an agent of theirs still reach anything
+  beyond the project memberships they hold.
 - **A project admin** is trusted with everything inside their project, and is an adversary outside
   it.
 
@@ -133,7 +135,9 @@ Without a credential, a visitor reaches the entries in this table and nothing el
 An agent is a machine account owned by a person. These hold for whoever has exactly an agent's own
 token:
 
-- In every project, the agent's role is at most its owner's.
+- The agent is in a project only while its owner is a member there, and its role is at most the one
+  its owner's membership gives. An owner who is an instance admin is no exception: what they reach
+  as one does not count.
 - It cannot create credentials. It cannot issue a token, create an agent, approve a CLI login or
   change a sign-in.
 - It stops when its token is revoked, when it is disabled, and when its owner is disabled.
@@ -332,6 +336,8 @@ Adjustments:
   inside a directory that somebody else wrote.
 - A finding only an instance admin can carry out counts only where it reaches the host, a
   configuration secret or a credential in plaintext, and is Medium.
+- What is left over from an instance admin role since revoked is rated in the "Needs an account"
+  column, whoever arranged it and when.
 - A finding that only matters where anyone can register is rated in the "Needs an account" column.
 
 ## Changes that start here

@@ -11,7 +11,7 @@ import type { AppContext } from "../bootstrap.ts";
 import type { Db } from "../db/driver.ts";
 import { projectMembers, projects, users } from "../db/system-schema.ts";
 import { ConflictError, ForbiddenError, NotFoundError } from "../errors.ts";
-import { type ProjectRow, projectRoleOf, requireCapability } from "./access.ts";
+import { type ProjectRow, requireCapability } from "./access.ts";
 import { canSeeUser, getProjectUserRefs } from "./users.ts";
 
 /**
@@ -22,7 +22,8 @@ import { canSeeUser, getProjectUserRefs } from "./users.ts";
  * It reads the target only, never the collateral set, so removing a human does
  * take the caller's own machines with them (T-340) — a machine's membership
  * hangs off its owner's, and following it is not the self-service identity
- * edit this forbids.
+ * edit this forbids. Nor is an instance admin's own row going up with an
+ * agent they place above it (`raiseOwner`): it gives them nothing they lack.
  */
 const SELF_MEMBERSHIP =
   "you cannot change your own membership — ask another admin";
@@ -48,6 +49,10 @@ type Effect = {
   target?: true;
   /** Only for machines: whose ceiling this row answers to. */
   ownerId?: number | null;
+  /** On a named machine: its owner asked, as an instance admin (`raiseOwner`). */
+  raisesOwner?: true;
+  /** An owner's row written by `raiseOwner`, created when it is missing. */
+  raised?: true;
 };
 
 /** The target of a membership write, as far as picking the rules goes. */
@@ -68,7 +73,7 @@ export async function listMembers(
     // user id, which is unique within the project, to make the order total.
     .orderBy(asc(projectMembers.createdAt), asc(projectMembers.userId));
   const refs = await getProjectUserRefs(system, rows);
-  const ceilings = await ownerCeilings(
+  const ceilings = await rolesHere(
     system,
     project.id,
     rows
@@ -88,25 +93,21 @@ export async function listMembers(
 }
 
 /**
- * What these users hold here, batched: their membership role where they have
- * one, and separately whether they are an instance admin. Resolving it per row
- * would be an N+1 on a list that always renders in full.
+ * The role each of these users' membership rows gives them here, batched:
+ * resolving it per row would be an N+1 on a list that always renders in full.
  *
- * The two are kept apart rather than folded into one role because a caller
- * re-checking a ceiling mid-write has to know which of the two it is: a
- * membership role can be overridden by a role this same write is about to
- * hand out, and an instance admin's implicit admin cannot.
+ * Rows alone, unlike `projectRoleOf`. An instance admin is admin everywhere
+ * for as long as they are one, and a role measured against that would outlast
+ * it: revoking instance admin writes no membership.
  */
 async function rolesHere(
   db: Db,
   projectId: number,
   userIds: number[],
-): Promise<{ member: Map<number, MemberRole>; instanceAdmin: Set<number> }> {
-  const member = new Map<number, MemberRole>();
-  const instanceAdmin = new Set<number>();
+): Promise<Map<number, MemberRole>> {
   const unique = [...new Set(userIds)];
-  if (unique.length === 0) return { member, instanceAdmin };
-  for (const row of await db
+  if (unique.length === 0) return new Map();
+  const rows = await db
     .select({ userId: projectMembers.userId, role: projectMembers.role })
     .from(projectMembers)
     .where(
@@ -114,32 +115,8 @@ async function rolesHere(
         eq(projectMembers.projectId, projectId),
         inArray(projectMembers.userId, unique),
       ),
-    )) {
-    member.set(row.userId, row.role);
-  }
-  for (const row of await db
-    .select({ id: users.id })
-    .from(users)
-    .where(and(inArray(users.id, unique), eq(users.isInstanceAdmin, true)))) {
-    instanceAdmin.add(row.id);
-  }
-  return { member, instanceAdmin };
-}
-
-/**
- * The effective role each of these owners holds here — the ceiling on any
- * machine of theirs. The instance-admin override is the reason this is not
- * simply the membership row: an instance admin is admin everywhere while
- * holding a row nowhere, so their machines would otherwise read as orphans.
- */
-async function ownerCeilings(
-  db: Db,
-  projectId: number,
-  ownerIds: number[],
-): Promise<Map<number, MemberRole>> {
-  const { member, instanceAdmin } = await rolesHere(db, projectId, ownerIds);
-  for (const id of instanceAdmin) member.set(id, "admin");
-  return member;
+    );
+  return new Map(rows.map((row) => [row.userId, row.role]));
 }
 
 /** The membership rows of every machine this human owns in this project. */
@@ -327,11 +304,7 @@ export async function addMemberByLogin(
           eq(projectMembers.userId, row.id),
         ),
       ),
-    ownerCeilings(
-      system,
-      project.id,
-      row.ownerId === null ? [] : [row.ownerId],
-    ),
+    rolesHere(system, project.id, row.ownerId === null ? [] : [row.ownerId]),
   ]);
   return {
     user: refs(project.id, row.id),
@@ -377,14 +350,26 @@ async function plan(
       "this machine has no owner, so it has no ceiling here — it can only be removed",
     );
   }
-  const ceiling = await projectRoleOf(ctx, project, owner);
-  if (ceiling === null) {
+  const named: Effect = {
+    userId: target.id,
+    role,
+    kind: "machine",
+    ownerId: owner.id,
+    target: true,
+  };
+  if (owner.id === actor.id && actor.isInstanceAdmin) {
+    return [{ ...named, raisesOwner: true }];
+  }
+  const ceiling = (await rolesHere(system, project.id, [owner.id])).get(
+    owner.id,
+  );
+  if (ceiling === undefined) {
     // An account that can be seen shows its owner with it.
-    const named =
+    const visible =
       (await canSeeUser(ctx, actor, target)) ||
       (await canSeeUser(ctx, actor, owner));
     throw new ConflictError(
-      `the owner of this machine${named ? `, @${owner.login},` : ""} is not a member of this project — add them first`,
+      `the owner of this machine${visible ? `, @${owner.login},` : ""} is not a member of this project — add them first`,
     );
   }
   if (ROLE_RANK[role] > ROLE_RANK[ceiling]) {
@@ -392,15 +377,39 @@ async function plan(
       `@${owner.login} is ${ceiling} in this project, and a machine cannot outrank its owner`,
     );
   }
-  return [
-    {
-      userId: target.id,
-      role,
-      kind: "machine",
-      ownerId: target.ownerId,
-      target: true,
-    },
-  ];
+  return [named];
+}
+
+/**
+ * The owner's own row, where the agent they are placing needs it created or
+ * raised. An instance admin works in any project without being a member of
+ * it, so they alone can place an agent above what their row gives. This write
+ * brings the row up to the role it hands out; it never lowers one.
+ *
+ * Whether they are still an instance admin is read under a lock held to the
+ * end of the transaction. Otherwise this could write a row for somebody whose
+ * instance admin was revoked while the write waited for the project.
+ */
+async function raiseOwner(
+  tx: Db,
+  projectId: number,
+  effects: Effect[],
+): Promise<Effect[]> {
+  const raised: Effect[] = [];
+  for (const { raisesOwner, ownerId, role } of effects) {
+    if (raisesOwner !== true || ownerId == null || role === null) continue;
+    const held = (await rolesHere(tx, projectId, [ownerId])).get(ownerId);
+    if (held !== undefined && ROLE_RANK[held] >= ROLE_RANK[role]) continue;
+    const [owner] = await tx
+      .select({ isInstanceAdmin: users.isInstanceAdmin })
+      .from(users)
+      .where(eq(users.id, ownerId))
+      .for("share");
+    // Left to `ensureCeilingsHold`, which refuses as it would for anybody.
+    if (!owner?.isInstanceAdmin) continue;
+    raised.push({ userId: ownerId, role, kind: "human", raised: true });
+  }
+  return raised;
 }
 
 /**
@@ -445,24 +454,10 @@ async function expandCollateral(
       continue;
     }
 
-    const held = await tx
-      .select({ role: projectMembers.role })
-      .from(projectMembers)
-      .where(
-        and(
-          eq(projectMembers.projectId, projectId),
-          eq(projectMembers.userId, effect.userId),
-        ),
-      );
-    const before = held[0]?.role;
-    // Only a demotion pulls machines down, judged against the role the owner
-    // holds right now rather than the one planning saw. A promotion leaves
-    // them where they are: the invariant is a ceiling, and lifting it grants
-    // nothing by itself — carrying them up would hand out authority nobody
-    // asked for.
-    if (before === undefined || ROLE_RANK[effect.role] >= ROLE_RANK[before]) {
-      continue;
-    }
+    // Only machines above the owner's new role move, and only down to it. A
+    // promotion leaves them where they are: the invariant is a ceiling, and
+    // lifting it grants nothing by itself — carrying them up would hand out
+    // authority nobody asked for.
     for (const machine of machines) {
       if (present.has(machine.userId)) continue;
       if (ROLE_RANK[machine.role] <= ROLE_RANK[effect.role]) continue;
@@ -504,16 +499,15 @@ async function userById(system: Db, id: number): Promise<UserRow | null> {
  * machine that was legal when the set was built is simply absent from it, so
  * a later check has nothing to judge.
  *
- * Deadlock-free by shape rather than by counting: this transaction takes
- * exactly one explicit lock, always the same row, always first, and afterwards
- * writes only `projectMembers` — which nothing else writes while holding a
- * lock — and the project row it already holds, when a removal takes the
- * project's creator away (`reassignCreator`). That last write waits on no row
- * but the new creator's in `users`, and only for the key-share lock its
- * foreign key takes: no code takes `for update` on a `users` row, and the one
- * lock creating a project takes there, `for no key update`, does not conflict
- * with key-share. An argument from "no other lock site touches these tables"
- * would not survive the next one being added.
+ * Deadlock-free by order: the project's row first, and only then rows in
+ * `users` — the share lock `raiseOwner` takes on the owner, and the key-share
+ * locks foreign keys take on whoever becomes a member or, when a removal
+ * takes the project's creator away, its new creator (`reassignCreator`).
+ * Other transactions do hold a `users` row against those: changing or
+ * disabling an account as an instance admin and unlinking a sign-in take it
+ * `for update`, and creating a project takes it `for no key update`. None of
+ * them goes on to wait for the row of a project that already exists. A new
+ * lock site has to keep that order.
  */
 async function writeMembership(
   ctx: AppContext,
@@ -528,7 +522,10 @@ async function writeMembership(
       .from(projects)
       .where(eq(projects.id, project.id))
       .for("update");
-    settled = await expandCollateral(tx, project.id, effects);
+    settled = [
+      ...(await raiseOwner(tx, project.id, effects)),
+      ...(await expandCollateral(tx, project.id, effects)),
+    ];
     await ensureAdminSurvives(tx, project.id, settled);
     await ensureCeilingsHold(tx, project.id, settled);
     for (const effect of settled) {
@@ -543,7 +540,7 @@ async function writeMembership(
           );
         continue;
       }
-      if (effect.target !== true) {
+      if (effect.target !== true && effect.raised !== true) {
         // Collateral is updated, never upserted. The row was there when
         // `expandCollateral` read it a few statements ago, and it can still be
         // gone by the time this runs: deleting a child row takes no lock on
@@ -671,20 +668,14 @@ async function ensureCeilingsHold(
   const ownerIds = machines
     .map((e) => e.ownerId)
     .filter((id): id is number => id != null);
-  const { member, instanceAdmin } = await rolesHere(tx, projectId, ownerIds);
+  const held = await rolesHere(tx, projectId, ownerIds);
 
   for (const effect of machines) {
     const ownerId = effect.ownerId;
     const ceiling =
-      ownerId == null
+      ownerId == null || removed.has(ownerId)
         ? null
-        : // An instance admin's admin is not a membership row, so nothing in
-          // this batch can take it away.
-          instanceAdmin.has(ownerId)
-          ? "admin"
-          : removed.has(ownerId)
-            ? null
-            : (written.get(ownerId) ?? member.get(ownerId) ?? null);
+        : (written.get(ownerId) ?? held.get(ownerId) ?? null);
     if (ceiling === null) {
       throw new ConflictError(
         "the owner of this machine is not a member of this project — add them first",

@@ -187,12 +187,9 @@ export const Member = lazySchema(() =>
     role: MemberRole,
     created_at: Timestamp,
     /**
-     * A machine owner's **effective** role here, which is the ceiling on the
-     * machine's own role; always null for a human. Computed server-side the way
-     * `projectRoleOf` computes it, so an instance admin reads as admin rather
-     * than null — that is how the page tells "the owner is an instance admin"
-     * from "the owner really is not in this project" without re-deriving the
-     * rule for itself.
+     * The role a machine's owner has here as a member, which is the ceiling on
+     * the machine's own; null for a human. An owner who is an instance admin
+     * is no exception: what they reach as one does not count (T-1048).
      *
      * Optional for the same reason as `Project.viewer_role`: a server from
      * before this field omits it. A client reads missing as "ceiling unknown",

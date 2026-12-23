@@ -1,5 +1,4 @@
 import { cn } from "@orz/ui";
-import { Badge } from "@orz/ui/components/badge";
 import { Button } from "@orz/ui/components/button";
 import { ColorPickerPopover } from "@orz/ui/components/color-picker";
 import { ConfirmDialog } from "@orz/ui/components/confirm-dialog";
@@ -716,28 +715,16 @@ export function ReferencesSection({ slug }: { slug: string }) {
   );
 }
 
-const ORPHAN_NOTE =
-  "They rejoin the list above by themselves once their owner is a member again.";
-
-/**
- * One owner and the machines of theirs that are in this project. `owner` is
- * their membership row where they have one; an owner who holds no row still
- * heads a group, because their machines have to be filed under somebody.
- */
-type Group = {
-  key: number;
-  owner: Member | null;
-  ownerRef: Member["user"]["owner"] | Member["user"];
-  machines: Member[];
-};
+/** One membership row, and under a person the machines of theirs here. */
+type Group = { head: Member; machines: Member[] };
 
 type RemoveVars = { slug: string; member: Member };
 
 /**
  * Members as an indented tree: a human, then the machines they own here
  * beneath them (T-340). The grouping is computed here rather than served,
- * because `listMembers` already carries every fact it needs — who owns each
- * machine, and what its owner's role here is.
+ * because `listMembers` already carries every fact it needs: who owns each
+ * machine, and the owner's own row, which every machine's owner has (T-1048).
  */
 export function MembersSection({ slug }: { slug: string }) {
   const members = useSuspenseQuery(membersQuery(slug));
@@ -817,7 +804,7 @@ export function MembersSection({ slug }: { slug: string }) {
     : (rows.find((m) => m.user.id === me.data.id)?.role ?? null);
   const iAmAdmin = myRole === "admin";
 
-  const { groups, orphans } = groupByOwner(rows);
+  const groups = groupByOwner(rows);
   const memberIds = new Set(rows.map((m) => m.user.id));
   // A reporter who adds their agent as a writer would only meet the ceiling
   // as a 409; offer what they may actually grant instead.
@@ -875,17 +862,6 @@ export function MembersSection({ slug }: { slug: string }) {
           onAdd={(login, role) => addPerson.mutate({ slug, login, role })}
         />
       )}
-      {orphans.length > 0 && (
-        <div className="space-y-3 pt-5">
-          <GroupHeading asChild>
-            <h2>Owner is not a member here</h2>
-          </GroupHeading>
-          <p className="max-w-xl text-ui text-muted-foreground">
-            {ORPHAN_NOTE}
-          </p>
-          <MemberList groups={orphans} {...rowProps} />
-        </div>
-      )}
       <ConfirmDialog
         open={confirming !== null}
         onOpenChange={(open) => {
@@ -916,74 +892,42 @@ export function MembersSection({ slug }: { slug: string }) {
 }
 
 /**
- * Machines filed under their owner, and the ones whose owner has no role here
- * split off. The split is `owner_role`, not "is the owner in the list": an
- * instance admin owns machines in projects they hold no row in, and those are
- * ordinary rows with an ordinary ceiling.
- *
- * A missing `owner_role` — a server from before the field — stays in the main
- * list rather than being called an orphan, and reads as an unknown ceiling,
- * which `roleControl` renders read-only.
+ * Machines filed under their owner. A row whose owner is not in the list
+ * stands on its own rather than going missing.
  */
-function groupByOwner(rows: Member[]): { groups: Group[]; orphans: Group[] } {
+function groupByOwner(rows: Member[]): Group[] {
   // Only known machines join an owner's group. Future kinds retain a normal
   // membership row without being classified as a person or an agent.
-  const standalone = new Map<number, Member>();
-  for (const row of rows) {
-    if (enumValue(row.user.kind, "user kind") !== "machine") {
-      standalone.set(row.user.id, row);
-    }
-  }
-  const byOwner = new Map<number, Group>();
-  const orphanOwners = new Set<number>();
+  const people = new Set(
+    rows
+      .filter((row) => enumValue(row.user.kind, "user kind") !== "machine")
+      .map((row) => row.user.id),
+  );
+  const machinesOf = new Map<number, Member[]>();
+  const heads: Member[] = [];
   for (const row of rows) {
     const owner = row.user.owner;
-    if (row.user.kind !== "machine" || owner === null) continue;
-    let group = byOwner.get(owner.id);
-    if (!group) {
-      group = {
-        key: owner.id,
-        owner: standalone.get(owner.id) ?? null,
-        ownerRef: standalone.get(owner.id)?.user ?? owner,
-        machines: [],
-      };
-      byOwner.set(owner.id, group);
+    if (
+      row.user.kind !== "machine" ||
+      owner === null ||
+      !people.has(owner.id)
+    ) {
+      heads.push(row);
+      continue;
     }
-    group.machines.push(row);
-    if (row.owner_role === null) orphanOwners.add(owner.id);
+    machinesOf.set(owner.id, [...(machinesOf.get(owner.id) ?? []), row]);
   }
-  for (const [id, row] of standalone) {
-    if (!byOwner.has(id)) {
-      byOwner.set(id, {
-        key: id,
-        owner: row,
-        ownerRef: row.user,
-        machines: [],
-      });
-    }
-  }
-
-  const byName = (a: Group, b: Group) =>
-    nameOf(a.ownerRef).localeCompare(nameOf(b.ownerRef));
-  const all = [...byOwner.values()];
-  for (const group of all) {
-    group.machines.sort((a, b) =>
-      displayNameOf(a.user).localeCompare(displayNameOf(b.user)),
-    );
-  }
-  return {
-    groups: all.filter((g) => !orphanOwners.has(g.key)).sort(byName),
-    orphans: all.filter((g) => orphanOwners.has(g.key)).sort(byName),
-  };
+  const byName = (a: Member, b: Member) =>
+    displayNameOf(a.user).localeCompare(displayNameOf(b.user));
+  return heads.sort(byName).map((head) => ({
+    head,
+    machines: (machinesOf.get(head.user.id) ?? []).sort(byName),
+  }));
 }
 
-/** An owner reference carries no display name; its login has to stand in. */
-const nameOf = (ref: Group["ownerRef"]): string =>
-  ref === null ? "" : displayNameOf(ref);
-
-/** What every row in either list needs, carried as one bundle. */
+/** What every row needs, carried as one bundle. */
 type RowProps = {
-  me: { id: number };
+  me: { id: number; is_instance_admin: boolean };
   iAmAdmin: boolean;
   onRole: (member: Member, role: MemberRole) => void;
   /** `machines` are the member's own rows here, which leave with them. */
@@ -995,7 +939,7 @@ function MemberList({ groups, ...rowProps }: RowProps & { groups: Group[] }) {
     <List variant="collection" framed className="@container max-w-3xl">
       <ul>
         {groups.map((group) => (
-          <GroupRows key={group.key} group={group} {...rowProps} />
+          <GroupRows key={group.head.user.id} group={group} {...rowProps} />
         ))}
       </ul>
     </List>
@@ -1003,14 +947,9 @@ function MemberList({ groups, ...rowProps }: RowProps & { groups: Group[] }) {
 }
 
 function GroupRows({ group, ...rowProps }: RowProps & { group: Group }) {
-  const owner = group.owner;
   return (
     <>
-      {owner === null ? (
-        <OwnerHeaderRow group={group} />
-      ) : (
-        <MemberRow member={owner} machines={group.machines} {...rowProps} />
-      )}
+      <MemberRow member={group.head} machines={group.machines} {...rowProps} />
       {group.machines.map((machine) => (
         <MemberRow
           key={machine.user.id}
@@ -1060,32 +999,6 @@ function MemberRowFrame({
   );
 }
 
-/**
- * An owner with no membership row of their own. Display only: giving it the
- * member row's template would put a role control and a remove button on a
- * membership that does not exist.
- */
-function OwnerHeaderRow({ group }: { group: Group }) {
-  const ref = group.ownerRef;
-  const login = ref === null ? "?" : ref.login;
-  const orphaned = group.machines.some((m) => m.owner_role === null);
-  return (
-    <MemberRowFrame
-      who={
-        <span className="flex flex-wrap items-center gap-2">
-          <span className="font-medium">{login}</span>
-          <Badge intent="warning">not a member of this project</Badge>
-        </span>
-      }
-      controls={
-        <span className="w-28 text-muted-foreground">
-          {orphaned ? "—" : "admin"}
-        </span>
-      }
-    />
-  );
-}
-
 function MemberRow({
   member,
   machines,
@@ -1100,6 +1013,9 @@ function MemberRow({
     member.user.kind === "machine" && member.user.owner?.id === me.id;
   const mayWrite = isSelf ? false : iAmAdmin || isMine;
   const name = displayNameOf(member.user);
+  // An instance admin may give an agent of theirs any role: the server brings
+  // their own membership up to it.
+  const ceiling = isMine && me.is_instance_admin ? "admin" : member.owner_role;
 
   return (
     <MemberRowFrame
@@ -1112,6 +1028,7 @@ function MemberRow({
             name={name}
             isSelf={isSelf}
             mayWrite={mayWrite}
+            ceiling={ceiling}
             onPick={(role) => onRole(member, role)}
           />
           {mayWrite || isSelf ? (
@@ -1144,16 +1061,18 @@ function RoleCell({
   name,
   isSelf,
   mayWrite,
+  ceiling,
   onPick,
 }: {
   member: Member;
   name: string;
   isSelf: boolean;
   mayWrite: boolean;
+  /** The highest role a machine may be given; null for a person. */
+  ceiling: MemberRole | null | undefined;
   onPick: (role: MemberRole) => void;
 }) {
   const isMachine = member.user.kind === "machine";
-  const ceiling = isMachine ? member.owner_role : undefined;
   const rank = roleRankOf(member.role);
   const ceilingRank = ceiling == null ? undefined : roleRankOf(ceiling);
   // Missing or future ceilings cannot authorize a machine role. A future

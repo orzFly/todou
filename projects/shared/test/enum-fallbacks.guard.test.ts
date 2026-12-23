@@ -94,8 +94,6 @@ const DECLARED: Readonly<Record<string, string>> = {
     "Parsed request: IssueListQuery.sort is validated by the route before listIssues selects created/updated/number SQL columns using this inline object.",
   "projects/server/src/services/issues.ts :: read counts[row.category] #1":
     "Same-version internal statuses.category: server writes parsed open/closed categories; aggregation trusts those DB rows. Drizzle enum is compile-time only, not a runtime read check.",
-  "projects/server/src/services/members.ts :: read ROLE_RANK[before] #1":
-    "Same-version server role invariant: roles combine MemberSetInput parsed at routes/projects.ts with project_members rows written by this server. DB reads are not parsed; mixed-version DB writers/manual corruption are outside this exception.",
   "projects/server/src/services/members.ts :: read ROLE_RANK[ceiling] #1":
     "Same-version server role invariant: roles combine MemberSetInput parsed at routes/projects.ts with project_members rows written by this server. DB reads are not parsed; mixed-version DB writers/manual corruption are outside this exception.",
   "projects/server/src/services/members.ts :: read ROLE_RANK[ceiling] #2":
@@ -104,11 +102,13 @@ const DECLARED: Readonly<Record<string, string>> = {
     "Same-version server role invariant: roles combine MemberSetInput parsed at routes/projects.ts with project_members rows written by this server. DB reads are not parsed; mixed-version DB writers/manual corruption are outside this exception.",
   "projects/server/src/services/members.ts :: read ROLE_RANK[effect.role] #2":
     "Same-version server role invariant: roles combine MemberSetInput parsed at routes/projects.ts with project_members rows written by this server. DB reads are not parsed; mixed-version DB writers/manual corruption are outside this exception.",
-  "projects/server/src/services/members.ts :: read ROLE_RANK[effect.role] #3":
+  "projects/server/src/services/members.ts :: read ROLE_RANK[held] #1":
     "Same-version server role invariant: roles combine MemberSetInput parsed at routes/projects.ts with project_members rows written by this server. DB reads are not parsed; mixed-version DB writers/manual corruption are outside this exception.",
   "projects/server/src/services/members.ts :: read ROLE_RANK[machine.role] #1":
     "Same-version server role invariant: roles combine MemberSetInput parsed at routes/projects.ts with project_members rows written by this server. DB reads are not parsed; mixed-version DB writers/manual corruption are outside this exception.",
   "projects/server/src/services/members.ts :: read ROLE_RANK[role] #1":
+    "Same-version server role invariant: roles combine MemberSetInput parsed at routes/projects.ts with project_members rows written by this server. DB reads are not parsed; mixed-version DB writers/manual corruption are outside this exception.",
+  "projects/server/src/services/members.ts :: read ROLE_RANK[role] #2":
     "Same-version server role invariant: roles combine MemberSetInput parsed at routes/projects.ts with project_members rows written by this server. DB reads are not parsed; mixed-version DB writers/manual corruption are outside this exception.",
   "projects/server/src/services/search.ts :: switch filter.key #1":
     "Parsed search query: parseQuery(SEARCH_SCHEMA, q) gives filter.key only as a canonical key, looked up in the compiled schema's spellings Map; server planQualifiers gets the resulting closed qualifier set.",
@@ -389,11 +389,12 @@ describe("repository enum fallback source guard", () => {
     // of each fewer because T-805 took the editor's code-context from
     // @orz/ui-codemirror, and its two node tables went with the file. The
     // inbox's three sites are counted where T-904 moved them, the inbox panel
-    // home and its dock both draw. The revision stays at the commit the census
-    // was measured on.
+    // home and its dock both draw. Two of each fewer because T-1048 stopped
+    // comparing an owner's new role with their old one. The revision stays at
+    // the commit the census was measured on.
     expect(baseline.revision).toBe("5db8c5c");
-    expect(baseline.sites).toHaveLength(153);
-    expect(baseline.declared).toHaveLength(73);
+    expect(baseline.sites).toHaveLength(151);
+    expect(baseline.declared).toHaveLength(71);
     const sites = new Map(scanSources(sources).map((site) => [site.id, site]));
     expect(
       baseline.sites.map(({ id }) => {

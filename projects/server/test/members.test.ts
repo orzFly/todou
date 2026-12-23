@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { projectMembers } from "../src/db/system-schema.ts";
-import { findProjectByRef } from "../src/services/access.ts";
+import { findProjectByRef, projectRoleOf } from "../src/services/access.ts";
+import { setInstanceAdmin } from "../src/services/user-admin.ts";
+import { findUserByRef } from "../src/services/users.ts";
 import { addUserWithToken, makeTestApp, type TestApp } from "./helpers.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: test-side response poking
@@ -113,10 +115,8 @@ describe("project members and the owner ceiling (T-340)", () => {
 
   /**
    * A machine row whose owner holds nothing here. Written straight into the
-   * table because the API cannot produce one: putting it there needs a
-   * ceiling, and removing the owner takes the machine with them. What does
-   * produce one is an owner whose instance-admin flag was later cleared, and
-   * rows predating the ceiling — both of which the page still has to render.
+   * table because nothing in the app produces one, and a migration mended the
+   * ones older versions left (T-1048).
    */
   async function seedOrphan(slug: string, userId: number): Promise<void> {
     const found = await findProjectByRef(t.ctx, slug);
@@ -192,18 +192,6 @@ describe("project members and the owner ceiling (T-340)", () => {
       expect(await refusal(alice)).toBe(named);
     });
 
-    it("lets an instance admin's machine in, all the way to admin", async () => {
-      const alice = await human("ceil4-alice");
-      const root = await human("ceil4-root", { instanceAdmin: true });
-      const bot = await machineOf(root, "ceil4-bot");
-      const slug = await project(alice);
-
-      // The owner holds no membership row anywhere; the ceiling still has to
-      // come out as admin, because that is their effective role here.
-      await join(alice, slug, bot, "admin");
-      expect(await roleOf(alice, slug, "ceil4-bot")).toBe("admin");
-    });
-
     it("reports the owner's ceiling on the list, and null for a human", async () => {
       const alice = await human("ceil5-alice");
       const bob = await human("ceil5-bob");
@@ -217,7 +205,7 @@ describe("project members and the owner ceiling (T-340)", () => {
       const slug = await project(alice);
       await join(alice, slug, bob, "writer");
       await join(alice, slug, bot, "reader");
-      await join(alice, slug, rootBot, "reader");
+      await join(root, slug, rootBot, "reader");
       await seedOrphan(slug, orphan.id);
 
       const rows = await members(alice, slug);
@@ -232,12 +220,163 @@ describe("project members and the owner ceiling (T-340)", () => {
 
       expect(ceiling["ceil5-alice"]).toBe(null);
       expect(ceiling["ceil5-bot"]).toBe("writer");
-      // No ceiling at all, which is what puts this row in its own block.
       expect(ceiling["ceil5-orphan-bot"]).toBe(null);
-      // An instance admin owner reads as admin, not as "not a member" — that
-      // is the whole difference between the main list and the orphan block.
-      expect(ceiling["ceil5-root-bot"]).toBe("admin");
+      // The membership's own role: an instance admin is no exception.
+      expect(ceiling["ceil5-root-bot"]).toBe("reader");
     });
+  });
+
+  describe("an instance admin's own agents (T-1048)", () => {
+    it("brings the owner in with the agent, at the role the agent gets", async () => {
+      const alice = await human("ia1-alice");
+      const root = await human("ia1-root", { instanceAdmin: true });
+      const added = await machineOf(root, "ia1-added");
+      const put = await machineOf(root, "ia1-put");
+      const byLogin = await project(alice);
+      const byId = await project(alice);
+
+      await join(root, byLogin, added, "writer");
+      await ok(await setRole(root, byId, put.id, "admin"));
+
+      expect(await rolesIn(alice, byLogin)).toEqual({
+        "ia1-alice": "admin",
+        "ia1-root": "writer",
+        "ia1-added": "writer",
+      });
+      expect(await rolesIn(alice, byId)).toEqual({
+        "ia1-alice": "admin",
+        "ia1-root": "admin",
+        "ia1-put": "admin",
+      });
+    });
+
+    it("raises the owner's row when the agent goes above it, and never lowers it", async () => {
+      const alice = await human("ia2-alice");
+      const root = await human("ia2-root", { instanceAdmin: true });
+      const bot = await machineOf(root, "ia2-bot");
+      const slug = await project(alice);
+      await join(alice, slug, root, "reporter");
+
+      await join(root, slug, bot, "reader");
+      expect(await roleOf(alice, slug, "ia2-root")).toBe("reporter");
+      await ok(await setRole(root, slug, bot.id, "writer"));
+      expect(await rolesIn(alice, slug)).toMatchObject({
+        "ia2-root": "writer",
+        "ia2-bot": "writer",
+      });
+      await ok(await setRole(root, slug, bot.id, "guest"));
+      expect(await rolesIn(alice, slug)).toMatchObject({
+        "ia2-root": "writer",
+        "ia2-bot": "guest",
+      });
+    });
+
+    it("holds anybody else to the owner's membership", async () => {
+      const alice = await human("ia3-alice");
+      const root = await human("ia3-root", { instanceAdmin: true });
+      const other = await human("ia3-other", { instanceAdmin: true });
+      const bot = await machineOf(root, "ia3-bot");
+      const slug = await project(alice);
+
+      for (const who of [alice, other]) {
+        await refused(
+          await addByLogin(who, slug, bot.login, "reader"),
+          409,
+          "is not a member of this project — add them first",
+        );
+      }
+      expect(await rolesIn(alice, slug)).toEqual({ "ia3-alice": "admin" });
+
+      await join(alice, slug, root, "reader");
+      for (const who of [alice, other]) {
+        await refused(
+          await addByLogin(who, slug, bot.login, "writer"),
+          409,
+          "@ia3-root is reader in this project",
+        );
+      }
+      await join(alice, slug, bot, "reader");
+    });
+
+    it("lowers and removes them with the owner's membership", async () => {
+      const alice = await human("ia4-alice");
+      const root = await human("ia4-root", { instanceAdmin: true });
+      const bot = await machineOf(root, "ia4-bot");
+      const slug = await project(alice);
+      await join(root, slug, bot, "admin");
+
+      await ok(await setRole(alice, slug, root.id, "reader"));
+      expect(await rolesIn(alice, slug)).toMatchObject({
+        "ia4-root": "reader",
+        "ia4-bot": "reader",
+      });
+      await ok(await removeRole(alice, slug, root.id));
+      expect(await rolesIn(alice, slug)).toEqual({ "ia4-alice": "admin" });
+    });
+
+    it.each([
+      ["over HTTP", "http"],
+      ["on the server's command line", "cli"],
+    ] as const)(
+      "keeps them within the owner's role once it is revoked %s",
+      async (_name, via) => {
+        const tag = `ia5-${via}`;
+        const alice = await human(`${tag}-alice`);
+        const chief = await addUserWithToken(t.ctx, `${tag}-chief`, {
+          instanceAdmin: true,
+          scopes: ["auth"],
+        });
+        const root = await human(`${tag}-root`, { instanceAdmin: true });
+        const bot = await machineOf(root, `${tag}-bot`);
+        const absent = await project(alice);
+        const lower = await project(alice);
+        const own = await project(bot);
+        await join(alice, lower, root, "reader");
+        await join(root, absent, bot, "writer");
+        await join(root, lower, bot, "admin");
+
+        if (via === "http") {
+          const res = await t.app.request(
+            `/api/admin/users/${root.id}/instance-admin`,
+            {
+              method: "PUT",
+              headers: sending(chief.headers),
+              body: JSON.stringify({ instance_admin: false }),
+            },
+          );
+          expect(res.status).toBe(200);
+        } else {
+          await setInstanceAdmin(t.ctx.router.system(), root.login, false);
+        }
+
+        const system = t.ctx.router.system();
+        const roles = async (slug: string) => {
+          const found = await findProjectByRef(t.ctx, slug);
+          if (!found) throw new Error(`no project ${slug}`);
+          const of = async (login: string) =>
+            projectRoleOf(
+              t.ctx,
+              found.project,
+              await findUserByRef(system, login),
+            );
+          return { owner: await of(root.login), agent: await of(bot.login) };
+        };
+        expect(await roles(absent)).toEqual({
+          owner: "writer",
+          agent: "writer",
+        });
+        expect(await roles(lower)).toEqual({ owner: "admin", agent: "admin" });
+        expect(await roles(own)).toEqual({ owner: "admin", agent: "admin" });
+
+        // Placing it anywhere new takes a membership like anybody else's.
+        const later = await project(alice);
+        await refused(
+          await setRole(root, later, bot.id, "reader"),
+          404,
+          "project not found",
+        );
+      },
+    );
   });
 
   describe("collateral on the owner's own row", () => {
@@ -279,6 +418,21 @@ describe("project members and the owner ceiling (T-340)", () => {
 
       // Raising a ceiling grants nothing by itself.
       expect(await roleOf(alice, slug, "up-bot")).toBe("reader");
+    });
+
+    it("clamps a machine that was there before its owner", async () => {
+      const alice = await human("late-alice");
+      const bob = await human("late-bob");
+      const bot = await machineOf(bob, "late-bot");
+      const slug = await project(alice);
+      await seedOrphan(slug, bot.id);
+
+      await join(alice, slug, bob, "reader");
+
+      expect(await rolesIn(alice, slug)).toMatchObject({
+        "late-bob": "reader",
+        "late-bot": "reader",
+      });
     });
 
     it("takes the machines out with the owner", async () => {

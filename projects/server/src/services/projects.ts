@@ -247,12 +247,11 @@ async function seedProject(
   }
   // A machine creating a project brings its owner in as admin alongside it
   // (T-340). Creation is the one path that writes a membership row without
-  // going through the ceiling checks, so without this a machine holding a
-  // PAT could make itself an admin of a project its owner has no role in —
-  // the invariant broken at the moment of birth. Writing the owner's row
-  // instead of refusing the create keeps every existing caller working, and
-  // leaves the project with a human admin rather than a lone machine whose
-  // role nobody is left able to change.
+  // going through `writeMembership`, so it keeps the rule by itself: a machine
+  // is only in a project its owner is in, at no higher a role. Writing the
+  // owner's row instead of refusing the create keeps every existing caller
+  // working, and leaves the project with a human admin rather than a lone
+  // machine whose role nobody is left able to change.
   //
   // No guard on the actor's kind, deliberately: a machine has always been
   // able to create projects here, and taking that away belongs to a card

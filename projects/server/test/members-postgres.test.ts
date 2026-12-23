@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { projectMembers, projects } from "../src/db/system-schema.ts";
+import type { Db } from "../src/db/driver.ts";
+import { projectMembers, projects, users } from "../src/db/system-schema.ts";
 import { addUserWithToken, makeTestApp, type TestApp } from "./helpers.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: test-side response poking
@@ -291,5 +292,136 @@ describe.skipIf(!PG_URL)("membership writes serialize on the project", () => {
     expect(rows.map((r) => r.userId).sort()).toEqual(
       [alice.user.id, bob.user.id].sort(),
     );
+  });
+
+  /** Runs `write` in a transaction that stays open until `release`. */
+  async function holding(
+    write: (tx: Db) => Promise<unknown>,
+  ): Promise<{ release: () => Promise<void> }> {
+    let release!: () => void;
+    let acquired!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const locked = new Promise<void>((resolve) => {
+      acquired = resolve;
+    });
+    const holder = t.ctx.router.system().transaction(async (tx) => {
+      await write(tx);
+      acquired();
+      await held;
+    });
+    await locked;
+    return {
+      release: async () => {
+        release();
+        await holder;
+      },
+    };
+  }
+
+  const lockProject = (projectId: number) => (tx: Db) =>
+    tx
+      .select({ id: projects.id })
+      .from(projects)
+      .where(eq(projects.id, projectId))
+      .for("update");
+
+  /** An instance admin with an agent, and a project neither is in. */
+  async function placement(name: string) {
+    const alice = await addUserWithToken(t.ctx, `${tag}-${name}-alice`);
+    const root = await addUserWithToken(t.ctx, `${tag}-${name}-root`, {
+      instanceAdmin: true,
+      scopes: ["auth"],
+    });
+    const bot = await addUserWithToken(t.ctx, `${tag}-${name}-bot`, {
+      kind: "machine",
+      ownerId: root.user.id,
+    });
+    const slug = `${tag}-${name}`;
+    const created = await t.app.request("/api/projects", {
+      method: "POST",
+      headers: sending(alice.headers),
+      body: JSON.stringify({ slug, name: slug }),
+    });
+    expect(created.status).toBe(201);
+    const projectId = (await json(created)).id as number;
+    let settled = false;
+    return {
+      alice,
+      root,
+      bot,
+      projectId,
+      settled: () => settled,
+      place: () =>
+        Promise.resolve(
+          t.app.request(`/api/projects/${slug}/members/${bot.user.id}`, {
+            method: "PUT",
+            headers: sending(root.headers),
+            body: JSON.stringify({ role: "writer" }),
+          }),
+        ).then((res) => {
+          settled = true;
+          return res;
+        }),
+      members: async () =>
+        (
+          await t.ctx.router
+            .system()
+            .select({ userId: projectMembers.userId })
+            .from(projectMembers)
+            .where(eq(projectMembers.projectId, projectId))
+        ).map((row) => row.userId),
+    };
+  }
+
+  it("adds nobody for an owner whose instance admin goes while the write waits for their row", async () => {
+    const p = await placement("rev");
+    // Not `for update`: the key-share lock a new membership takes on its
+    // user would wait for that by itself, and this would pass without the
+    // lock it is here to check.
+    const { release } = await holding((tx) =>
+      tx
+        .update(users)
+        .set({ isInstanceAdmin: false })
+        .where(eq(users.id, p.root.user.id)),
+    );
+
+    const write = p.place();
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(p.settled()).toBe(false);
+
+    await release();
+    expect((await write).status).toBe(409);
+    expect(await p.members()).toEqual([p.alice.user.id]);
+  });
+
+  it("revokes instance admin while a placement waits for the project, which then adds nobody", async () => {
+    const p = await placement("order");
+    const chief = await addUserWithToken(t.ctx, `${tag}-order-chief`, {
+      instanceAdmin: true,
+      scopes: ["auth"],
+    });
+    const { release } = await holding(lockProject(p.projectId));
+
+    const write = p.place();
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(p.settled()).toBe(false);
+
+    // Finishes with the project still held: it never waits for one, which is
+    // what keeps the two from deadlocking.
+    const revoked = await t.app.request(
+      `/api/admin/users/${p.root.user.id}/instance-admin`,
+      {
+        method: "PUT",
+        headers: sending(chief.headers),
+        body: JSON.stringify({ instance_admin: false }),
+      },
+    );
+    expect(revoked.status).toBe(200);
+
+    await release();
+    expect((await write).status).toBe(409);
+    expect(await p.members()).toEqual([p.alice.user.id]);
   });
 });

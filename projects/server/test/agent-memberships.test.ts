@@ -129,10 +129,9 @@ describe("agent memberships (T-227)", () => {
     const bob = await human("bob-blind");
     const agent = await createAgent(alice, "blind-bot");
     const project = await createProject(bob, "bobland");
-    // Written straight into the table: the API refuses to put a machine
-    // where its owner holds nothing (T-340), so the only way this row comes
-    // about now is an owner who left or lost their instance-admin flag. That
-    // state still has to list, which is what this covers.
+    // Written straight into the table: nothing in the app puts a machine
+    // where its owner holds nothing (T-340, T-1048). The list does not lean
+    // on that, and still says where the agent is.
     await t.ctx.router.system().insert(projectMembers).values({
       projectId: project.id,
       userId: agent.id,

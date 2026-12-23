@@ -1097,8 +1097,9 @@ that token needs the `auth` scope. On the server,
 `todou-server user demote <login>` revokes it; stop the server first on
 PGlite. Either way it takes effect from that account's next request.
 Demoting keeps the project memberships the account holds in its own
-right. A deployment migrated from `single` mode already has its admin
-(the builtin account), so no sign-in becomes one.
+right, which includes every project one of its agents is in. A
+deployment migrated from `single` mode already has its admin (the
+builtin account), so no sign-in becomes one.
 
 Discovery publishes one set of addresses, but two different parties
 dial them. The browser is sent to `authorization_endpoint`, and

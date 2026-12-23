@@ -261,11 +261,9 @@ export async function revokeAgentToken(
 const roleOrder = (role: MemberRole): number => -ROLE_RANK[role];
 
 /**
- * Every membership of every agent I own, listed whole — including projects I
- * cannot read myself. That leaks nothing: as owner I may issue the agent a
- * PAT at will and enumerate its projects as the agent, so hiding them would
- * only make "how many projects is this agent in" answer wrongly here. Writes
- * get no such reprieve; they stay behind each project's own admin check.
+ * Every membership of every agent I own, listed whole, without checking what
+ * I can read. I am a member wherever they are (`writeMembership`), and as
+ * their owner I could enumerate their projects as the agent anyway.
  *
  * Sorted server-side because the column truncates to a few badges: the cut
  * has to be deterministic, with the most privileged rows above it.
@@ -296,8 +294,9 @@ export async function listAgentMemberships(
           .innerJoin(projects, eq(projects.id, projectMembers.projectId))
           .where(inArray(projectMembers.userId, agentIds));
 
-  // An instance admin is admin in every project without holding a membership
-  // row anywhere (projectRoleOf's rule), so the candidate set is the table.
+  // An instance admin is admin in every project whether or not they are a
+  // member (projectRoleOf's rule), and placing an agent makes them one
+  // (`raiseOwner` in members.ts), so the candidate set is the table.
   // This branch stays whole: reading the widened rule below as "projects I
   // hold a row in" would take their set from every project to none.
   //
