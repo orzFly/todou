@@ -1,10 +1,11 @@
 import { openAsBlob } from "node:fs";
 import { lstat, open, stat } from "node:fs/promises";
 import { basename, extname, join, resolve } from "node:path";
-import type {
-  Attachment,
-  AttachmentReference,
-  TodouClient,
+import {
+  type Attachment,
+  type AttachmentReference,
+  apiPath,
+  type TodouClient,
 } from "@todou/shared";
 import { Command, Option } from "clipanion";
 import { ProjectCommand } from "../api-command.ts";
@@ -332,7 +333,7 @@ export class AttachDownloadCommand extends ProjectCommand {
 
     const res = await client.requestRaw(
       "GET",
-      `/projects/${project}/attachments/${attachment.id}/download`,
+      apiPath`/projects/${project}/attachments/${attachment.id}/download`,
     );
     const summary = `#${attachment.id} ${inline(attachment.filename)} (${formatBytes(attachment.size)})`;
 

@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { discoverDirConfig } from "../src/dir-config.ts";
+import { CliError } from "../src/errors.ts";
 
 const base = realpathSync(mkdtempSync(join(tmpdir(), "todou-cli-dirconfig-")));
 afterAll(() => rmSync(base, { recursive: true, force: true }));
@@ -218,6 +219,55 @@ describe("discoverDirConfig bad files", () => {
       'no "project" key',
     );
   });
+
+  it.each(["a/b", "..", "a?b", "a#b", "A", "a b", "a\\nb", "aa,b/c"])(
+    "throws on project %j, naming the file and the value",
+    async (project) => {
+      const { work, env } = setup();
+      const file = writeToml(
+        work,
+        ".todou.toml",
+        `project = ${JSON.stringify(project)}\n`,
+      );
+      const error = await discoverDirConfig(work, env).catch((e) => e);
+      expect(error).toBeInstanceOf(CliError);
+      expect(error.message).toContain(file);
+      expect(error.message).toContain("project");
+      expect(error.message).not.toContain("\n");
+    },
+  );
+
+  // The list is what `todou watch` splits; the empty one selects no project.
+  it.each(["todou", "old-slug-2", "7", "aa,bb", "aa, bb", ""])(
+    "takes project %j",
+    async (project) => {
+      const { work, env } = setup();
+      writeToml(work, ".todou.toml", `project = "${project}"\n`);
+      expect((await discoverDirConfig(work, env))?.project).toBe(project);
+    },
+  );
+
+  it.each(["https://todou.example/?a=b", "https://todou.example/a#b"])(
+    "throws on server %s, which is more than an address",
+    async (server) => {
+      const { work, env } = setup();
+      const file = writeToml(
+        work,
+        ".todou.toml",
+        `project = "x"\nserver = "${server}"\n`,
+      );
+      await expect(discoverDirConfig(work, env)).rejects.toThrow(file);
+    },
+  );
+
+  it.each(["https://todou.example/mounted", "work"])(
+    "takes server %s",
+    async (server) => {
+      const { work, env } = setup();
+      writeToml(work, ".todou.toml", `project = "x"\nserver = "${server}"\n`);
+      expect((await discoverDirConfig(work, env))?.server).toBe(server);
+    },
+  );
 
   it("does not walk past a broken file", async () => {
     const { work, env } = setup();

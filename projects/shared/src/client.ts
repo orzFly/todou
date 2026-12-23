@@ -229,7 +229,42 @@ type Query = Record<
   string | number | boolean | Array<string | number> | undefined
 >;
 
-const enc = (part: string | number): string => encodeURIComponent(String(part));
+/**
+ * A request path in which each value stands for one segment, whatever it
+ * holds: a `/`, a `?` or a `#` in it is part of the value, never of the
+ * address. `.` and `..` are the two values encoding cannot carry, and
+ * `refuseDotSegments` stops those where the request is made.
+ */
+export function apiPath(
+  parts: TemplateStringsArray,
+  ...values: Array<string | number>
+): string {
+  return parts.reduce(
+    (path, part, i) =>
+      `${path}${encodeURIComponent(String(values[i - 1]))}${part}`,
+  );
+}
+
+/**
+ * Reading a URL drops a `.` or `..` segment, and the one before a `..`, so a
+ * path holding one is answered by an endpoint other than the one it spells.
+ * Judged decoded, because a proxy in front of the server may decode `%2F`
+ * before it reads the segments. The status is the one the server gives a
+ * segment that names nothing.
+ */
+function refuseDotSegments(path: string): void {
+  const spelled = path.replace(/[?#].*$/s, "");
+  const decoded = spelled.replace(/%(?:2e|2f|5c)/gi, decodeURIComponent);
+  if (decoded.split(/[\\/]/).some((part) => part === "." || part === "..")) {
+    throw new TodouError(
+      422,
+      "validation_failed",
+      `"." and ".." cannot be part of an address: ${spelled}`,
+      undefined,
+      path,
+    );
+  }
+}
 
 function queryString(query?: Query): string {
   if (!query) return "";
@@ -402,6 +437,8 @@ export class TodouClient {
     init?: { json?: unknown; form?: FormData; query?: Query },
   ): Promise<T> {
     if (method === "GET" && this.#batch && !this.#batchUnavailable) {
+      // Here as well as in `requestRaw`, or it would fail the whole envelope.
+      refuseDotSegments(path);
       return this.#enqueueBatch(
         `${path}${queryString(init?.query)}`,
       ) as Promise<T>;
@@ -430,6 +467,7 @@ export class TodouClient {
       headers?: Record<string, string>;
     },
   ): Promise<Response> {
+    refuseDotSegments(path);
     const headers: Record<string, string> = {
       ...this.#headers,
       ...init?.headers,
@@ -665,10 +703,7 @@ export class TodouClient {
   logout = () => this.request<void>("POST", "/auth/logout");
   listMyIdentities = () => this.request<IdentityList>("GET", "/me/identities");
   unlinkMyIdentity = (provider: string) =>
-    this.request<void>(
-      "DELETE",
-      `/me/identities/${encodeURIComponent(provider)}`,
-    );
+    this.request<void>("DELETE", apiPath`/me/identities/${provider}`);
   me = () => this.request<Me>("GET", "/me");
   updateMe = (input: MeUpdateInput) =>
     this.request<Me>("PATCH", "/me", { json: input });
@@ -705,30 +740,39 @@ export class TodouClient {
       json: input,
     });
   pollCliAuthRequest = (id: number, input: CliAuthPollInput) =>
-    this.request<CliAuthPollResult>("POST", `/auth/cli/requests/${id}/poll`, {
-      json: input,
-    });
+    this.request<CliAuthPollResult>(
+      "POST",
+      apiPath`/auth/cli/requests/${id}/poll`,
+      {
+        json: input,
+      },
+    );
   getCliAuthRequestByCode = (code: string) =>
     this.request<CliAuthRequestInfo>(
       "GET",
-      `/auth/cli/requests/by-code/${code}`,
+      apiPath`/auth/cli/requests/by-code/${code}`,
     );
   approveCliAuthRequest = (code: string, input: CliAuthApproveInput) =>
     this.request<CliAuthApproveResult>(
       "POST",
-      `/auth/cli/requests/by-code/${code}/approve`,
+      apiPath`/auth/cli/requests/by-code/${code}/approve`,
       { json: input },
     );
   denyCliAuthRequest = (code: string) =>
-    this.request<void>("POST", `/auth/cli/requests/by-code/${code}/deny`);
+    this.request<void>(
+      "POST",
+      apiPath`/auth/cli/requests/by-code/${code}/deny`,
+    );
   listMyTokens = (holder?: TokenListQuery["holder"]) =>
     this.request<TokenListItem[]>("GET", "/me/tokens", {
       query: holder ? { holder } : undefined,
     });
   revokeMyToken = (id: number) =>
-    this.request<void>("DELETE", `/me/tokens/${id}`);
+    this.request<void>("DELETE", apiPath`/me/tokens/${id}`);
   updateMyToken = (id: number, input: TokenUpdateInput) =>
-    this.request<TokenListItem>("PATCH", `/me/tokens/${id}`, { json: input });
+    this.request<TokenListItem>("PATCH", apiPath`/me/tokens/${id}`, {
+      json: input,
+    });
   // The token this client authenticates with (T-640); a web session has none.
   currentToken = () => this.request<TokenListItem>("GET", "/me/token");
   rotateCurrentToken = () =>
@@ -741,25 +785,26 @@ export class TodouClient {
   listAgents = (owner: "me" | "all" = "me") =>
     this.request<Agent[]>("GET", "/agents", { query: { owner } });
   updateAgent = (id: number, input: AgentUpdateInput) =>
-    this.request<Agent>("PATCH", `/agents/${id}`, { json: input });
+    this.request<Agent>("PATCH", apiPath`/agents/${id}`, { json: input });
   uploadAgentAvatar = (id: number, file: File) => {
     const form = new FormData();
     form.set("file", file);
-    return this.request<Agent>("POST", `/agents/${id}/avatar`, { form });
+    return this.request<Agent>("POST", apiPath`/agents/${id}/avatar`, { form });
   };
   deleteAgentAvatar = (id: number) =>
-    this.request<Agent>("DELETE", `/agents/${id}/avatar`);
-  disableAgent = (id: number) => this.request<void>("DELETE", `/agents/${id}`);
+    this.request<Agent>("DELETE", apiPath`/agents/${id}/avatar`);
+  disableAgent = (id: number) =>
+    this.request<void>("DELETE", apiPath`/agents/${id}`);
   enableAgent = (id: number) =>
-    this.request<Agent>("POST", `/agents/${id}/enable`);
+    this.request<Agent>("POST", apiPath`/agents/${id}/enable`);
   issueAgentToken = (id: number, input: TokenCreateInput) =>
-    this.request<TokenCreated>("POST", `/agents/${id}/tokens`, {
+    this.request<TokenCreated>("POST", apiPath`/agents/${id}/tokens`, {
       json: input,
     });
   listAgentTokens = (id: number) =>
-    this.request<TokenListItem[]>("GET", `/agents/${id}/tokens`);
+    this.request<TokenListItem[]>("GET", apiPath`/agents/${id}/tokens`);
   revokeAgentToken = (id: number, tokenId: number) =>
-    this.request<void>("DELETE", `/agents/${id}/tokens/${tokenId}`);
+    this.request<void>("DELETE", apiPath`/agents/${id}/tokens/${tokenId}`);
   listAgentMemberships = () =>
     this.request<AgentMemberships>("GET", "/me/agent-memberships");
 
@@ -778,36 +823,44 @@ export class TodouClient {
   getUserProjectLimit = (ref: string | number) =>
     this.request<UserProjectLimit>(
       "GET",
-      `/admin/users/${encodeURIComponent(String(ref))}/project-limit`,
+      apiPath`/admin/users/${ref}/project-limit`,
     );
   putUserProjectLimit = (ref: string | number, input: UserProjectLimit) =>
     this.request<UserProjectLimit>(
       "PUT",
-      `/admin/users/${encodeURIComponent(String(ref))}/project-limit`,
+      apiPath`/admin/users/${ref}/project-limit`,
       { json: input },
     );
   listAdminUsers = () => this.request<AdminUser[]>("GET", "/admin/users");
   updateAdminUser = (ref: string | number, input: AdminUserUpdateInput) =>
-    this.request<AdminUser>("PATCH", `/admin/users/${enc(ref)}`, {
+    this.request<AdminUser>("PATCH", apiPath`/admin/users/${ref}`, {
       json: input,
     });
   uploadAdminUserAvatar = (ref: string | number, file: File) => {
     const form = new FormData();
     form.set("file", file);
-    return this.request<AdminUser>("POST", `/admin/users/${enc(ref)}/avatar`, {
-      form,
-    });
+    return this.request<AdminUser>(
+      "POST",
+      apiPath`/admin/users/${ref}/avatar`,
+      {
+        form,
+      },
+    );
   };
   deleteAdminUserAvatar = (ref: string | number) =>
-    this.request<AdminUser>("DELETE", `/admin/users/${enc(ref)}/avatar`);
+    this.request<AdminUser>("DELETE", apiPath`/admin/users/${ref}/avatar`);
   setInstanceAdmin = (ref: string | number, instanceAdmin: boolean) =>
-    this.request<AdminUser>("PUT", `/admin/users/${enc(ref)}/instance-admin`, {
-      json: { instance_admin: instanceAdmin },
-    });
+    this.request<AdminUser>(
+      "PUT",
+      apiPath`/admin/users/${ref}/instance-admin`,
+      {
+        json: { instance_admin: instanceAdmin },
+      },
+    );
   disableAdminUser = (ref: string | number) =>
-    this.request<AdminUser>("POST", `/admin/users/${enc(ref)}/disable`);
+    this.request<AdminUser>("POST", apiPath`/admin/users/${ref}/disable`);
   enableAdminUser = (ref: string | number) =>
-    this.request<AdminUser>("POST", `/admin/users/${enc(ref)}/enable`);
+    this.request<AdminUser>("POST", apiPath`/admin/users/${ref}/enable`);
   bindAdminUserIdentity = (
     ref: string | number,
     provider: string,
@@ -815,51 +868,61 @@ export class TodouClient {
   ) =>
     this.request<AdminUser>(
       "PUT",
-      `/admin/users/${enc(ref)}/identities/${enc(provider)}`,
+      apiPath`/admin/users/${ref}/identities/${provider}`,
       { json: { subject } },
     );
   unbindAdminUserIdentity = (ref: string | number, provider: string) =>
     this.request<AdminUser>(
       "DELETE",
-      `/admin/users/${enc(ref)}/identities/${enc(provider)}`,
+      apiPath`/admin/users/${ref}/identities/${provider}`,
     );
   listAdminProjects = () =>
     this.request<AdminProject[]>("GET", "/admin/projects");
   getProject = (slug: string) =>
-    this.request<Project>("GET", `/projects/${slug}`);
+    this.request<Project>("GET", apiPath`/projects/${slug}`);
   updateProject = (slug: string, input: ProjectUpdateInput) =>
-    this.request<Project>("PATCH", `/projects/${slug}`, { json: input });
+    this.request<Project>("PATCH", apiPath`/projects/${slug}`, { json: input });
   uploadProjectIcon = (ref: string, file: File) => {
     const form = new FormData();
     form.set("file", file);
-    return this.request<Project>("POST", `/projects/${ref}/icon`, { form });
+    return this.request<Project>("POST", apiPath`/projects/${ref}/icon`, {
+      form,
+    });
   };
   deleteProjectIcon = (ref: string) =>
-    this.request<Project>("DELETE", `/projects/${ref}/icon`);
+    this.request<Project>("DELETE", apiPath`/projects/${ref}/icon`);
 
   getInsightsSettings = (slug: string) =>
-    this.request<Settings>("GET", `/projects/${slug}/insights/settings`);
+    this.request<Settings>("GET", apiPath`/projects/${slug}/insights/settings`);
   updateInsightsSettings = (slug: string, input: PutSettings) =>
-    this.request<Settings>("PUT", `/projects/${slug}/insights/settings`, {
-      json: input,
-    });
+    this.request<Settings>(
+      "PUT",
+      apiPath`/projects/${slug}/insights/settings`,
+      {
+        json: input,
+      },
+    );
   setInsightsRole = (slug: string, statusId: number, role: Role) =>
     this.request<Settings>(
       "PUT",
-      `/projects/${slug}/insights/settings/roles/${statusId}`,
+      apiPath`/projects/${slug}/insights/settings/roles/${statusId}`,
       { json: { role } },
     );
   getInsightsBurn = (slug: string, query: BurnQuery) =>
-    this.request<BurnResponse>("GET", `/projects/${slug}/insights/burn`, {
-      query: { ...query },
-    });
+    this.request<BurnResponse>(
+      "GET",
+      apiPath`/projects/${slug}/insights/burn`,
+      {
+        query: { ...query },
+      },
+    );
   getProjectActivityCalendar = (
     slug: string,
     query: ActivityCalendarQueryInput,
   ) =>
     this.request<ActivityCalendarResponse>(
       "GET",
-      `/projects/${encodeURIComponent(slug)}/insights/activity`,
+      apiPath`/projects/${slug}/insights/activity`,
       { query: { ...query } },
     );
 
@@ -868,74 +931,94 @@ export class TodouClient {
    * login otherwise — the same rule `/api/users/{ref}` reads.
    */
   getUser = (ref: string | number) =>
-    this.request<PublicUser>("GET", `/users/${ref}`);
+    this.request<PublicUser>("GET", apiPath`/users/${ref}`);
   /** Project-level agent watchers of every readable project (T-540). */
   watchers = () => this.request<WatchersOverview>("GET", "/watchers");
   projectWatchers = (slug: string) =>
-    this.request<ProjectWatchers>(
-      "GET",
-      `/projects/${encodeURIComponent(slug)}/watchers`,
-    );
+    this.request<ProjectWatchers>("GET", apiPath`/projects/${slug}/watchers`);
   /** Keeps a change-feed connection opened with `watch_ttl` listed (T-992). */
   renewWatchLease = (id: string) =>
-    this.request<WatchLease>("PUT", `/events/leases/${encodeURIComponent(id)}`);
+    this.request<WatchLease>("PUT", apiPath`/events/leases/${id}`);
   getUserActivityCalendar = (
     ref: string | number,
     query: ActivityCalendarQueryInput,
   ) =>
     this.request<ActivityCalendarResponse>(
       "GET",
-      `/users/${encodeURIComponent(String(ref))}/activity`,
+      apiPath`/users/${ref}/activity`,
       { query: { ...query } },
     );
 
   /** Both lists are scoped to what the CALLER can read, not the subject. */
   listUserIssues = (ref: string | number, query?: Query) =>
-    this.request<UserIssuesPage>("GET", `/users/${ref}/issues`, { query });
+    this.request<UserIssuesPage>("GET", apiPath`/users/${ref}/issues`, {
+      query,
+    });
   listUserProjects = (ref: string | number) =>
-    this.request<UserProjects>("GET", `/users/${ref}/projects`, {});
+    this.request<UserProjects>("GET", apiPath`/users/${ref}/projects`, {});
   deleteProject = (slug: string) =>
-    this.request<void>("DELETE", `/projects/${slug}`);
+    this.request<void>("DELETE", apiPath`/projects/${slug}`);
 
   listMembers = (slug: string) =>
-    this.request<Member[]>("GET", `/projects/${slug}/members`);
+    this.request<Member[]>("GET", apiPath`/projects/${slug}/members`);
   addMember = (slug: string, input: MemberAddInput) =>
-    this.request<Member>("POST", `/projects/${slug}/members`, { json: input });
+    this.request<Member>("POST", apiPath`/projects/${slug}/members`, {
+      json: input,
+    });
   setMember = (slug: string, userId: number, role: MemberRole) =>
-    this.request<void>("PUT", `/projects/${slug}/members/${userId}`, {
+    this.request<void>("PUT", apiPath`/projects/${slug}/members/${userId}`, {
       json: { role },
     });
   removeMember = (slug: string, userId: number) =>
-    this.request<void>("DELETE", `/projects/${slug}/members/${userId}`);
+    this.request<void>("DELETE", apiPath`/projects/${slug}/members/${userId}`);
 
   listAccessDenials = (slug: string) =>
-    this.request<AccessDenial[]>("GET", `/projects/${slug}/access-denials`);
+    this.request<AccessDenial[]>(
+      "GET",
+      apiPath`/projects/${slug}/access-denials`,
+    );
   denyAccess = (slug: string, userId: number) =>
-    this.request<void>("PUT", `/projects/${slug}/access-denials/${userId}`);
+    this.request<void>(
+      "PUT",
+      apiPath`/projects/${slug}/access-denials/${userId}`,
+    );
   allowAccess = (slug: string, userId: number) =>
-    this.request<void>("DELETE", `/projects/${slug}/access-denials/${userId}`);
+    this.request<void>(
+      "DELETE",
+      apiPath`/projects/${slug}/access-denials/${userId}`,
+    );
 
   listStatuses = (slug: string) =>
-    this.request<Status[]>("GET", `/projects/${slug}/statuses`);
+    this.request<Status[]>("GET", apiPath`/projects/${slug}/statuses`);
   createStatus = (slug: string, input: StatusCreateInput) =>
-    this.request<Status>("POST", `/projects/${slug}/statuses`, {
+    this.request<Status>("POST", apiPath`/projects/${slug}/statuses`, {
       json: input,
     });
   updateStatus = (slug: string, id: number, input: StatusUpdateInput) =>
-    this.request<Status>("PATCH", `/projects/${slug}/statuses/${id}`, {
+    this.request<Status>("PATCH", apiPath`/projects/${slug}/statuses/${id}`, {
       json: input,
     });
   deleteStatus = (slug: string, id: number) =>
-    this.request<void>("DELETE", `/projects/${slug}/statuses/${id}`);
+    this.request<void>("DELETE", apiPath`/projects/${slug}/statuses/${id}`);
   reorderStatuses = (slug: string, input: StatusOrderInput) =>
-    this.request<StatusOrder>("PUT", `/projects/${slug}/statuses/order`, {
-      json: input,
-    });
+    this.request<StatusOrder>(
+      "PUT",
+      apiPath`/projects/${slug}/statuses/order`,
+      {
+        json: input,
+      },
+    );
   statusUsage = (slug: string) =>
-    this.request<StatusUsage[]>("GET", `/projects/${slug}/statuses/usage`);
+    this.request<StatusUsage[]>(
+      "GET",
+      apiPath`/projects/${slug}/statuses/usage`,
+    );
 
   getReferenceConfig = (slug: string) =>
-    this.request<ReferenceConfig>("GET", `/projects/${slug}/references/config`);
+    this.request<ReferenceConfig>(
+      "GET",
+      apiPath`/projects/${slug}/references/config`,
+    );
   getReferenceDirectory = () =>
     this.request<ReferenceDirectory>("GET", "/me/reference-directory");
   resolveRef = (ref: string) =>
@@ -943,92 +1026,107 @@ export class TodouClient {
   setReferenceFormat = (slug: string, input: RefFormatSetInput) =>
     this.request<ReferenceConfig>(
       "PUT",
-      `/projects/${slug}/references/format`,
+      apiPath`/projects/${slug}/references/format`,
       { json: input },
     );
   createAutolink = (slug: string, input: AutolinkCreateInput) =>
-    this.request<Autolink>("POST", `/projects/${slug}/references/autolinks`, {
-      json: input,
-    });
+    this.request<Autolink>(
+      "POST",
+      apiPath`/projects/${slug}/references/autolinks`,
+      {
+        json: input,
+      },
+    );
   deleteAutolink = (slug: string, id: number) =>
     this.request<void>(
       "DELETE",
-      `/projects/${slug}/references/autolinks/${id}`,
+      apiPath`/projects/${slug}/references/autolinks/${id}`,
     );
 
   listLabels = (slug: string) =>
-    this.request<Label[]>("GET", `/projects/${slug}/labels`);
+    this.request<Label[]>("GET", apiPath`/projects/${slug}/labels`);
   labelUsage = (slug: string) =>
-    this.request<LabelUsage[]>("GET", `/projects/${slug}/labels/usage`);
+    this.request<LabelUsage[]>("GET", apiPath`/projects/${slug}/labels/usage`);
   createLabel = (slug: string, input: LabelCreateInput) =>
-    this.request<Label>("POST", `/projects/${slug}/labels`, { json: input });
+    this.request<Label>("POST", apiPath`/projects/${slug}/labels`, {
+      json: input,
+    });
   updateLabel = (slug: string, id: number, input: LabelUpdateInput) =>
-    this.request<Label>("PATCH", `/projects/${slug}/labels/${id}`, {
+    this.request<Label>("PATCH", apiPath`/projects/${slug}/labels/${id}`, {
       json: input,
     });
   deleteLabel = (slug: string, id: number) =>
-    this.request<void>("DELETE", `/projects/${slug}/labels/${id}`);
+    this.request<void>("DELETE", apiPath`/projects/${slug}/labels/${id}`);
 
   // — macros (T-1002) —
   listMyMacros = () => this.request<Macro[]>("GET", "/me/macros");
   createMyMacro = (input: MyMacroCreateInput) =>
     this.request<Macro>("POST", "/me/macros", { json: input });
   updateMyMacro = (id: number, input: MyMacroUpdateInput) =>
-    this.request<Macro>("PATCH", `/me/macros/${id}`, { json: input });
+    this.request<Macro>("PATCH", apiPath`/me/macros/${id}`, { json: input });
   deleteMyMacro = (id: number) =>
-    this.request<void>("DELETE", `/me/macros/${id}`);
+    this.request<void>("DELETE", apiPath`/me/macros/${id}`);
   orderMyMacros = (input: MacroOrderInput) =>
     this.request<Macro[]>("PUT", "/me/macros/order", { json: input });
   listProjectMacros = (slug: string) =>
-    this.request<Macro[]>("GET", `/projects/${slug}/macros`);
+    this.request<Macro[]>("GET", apiPath`/projects/${slug}/macros`);
   createProjectMacro = (slug: string, input: ProjectMacroCreateInput) =>
-    this.request<Macro>("POST", `/projects/${slug}/macros`, { json: input });
+    this.request<Macro>("POST", apiPath`/projects/${slug}/macros`, {
+      json: input,
+    });
   updateProjectMacro = (
     slug: string,
     id: number,
     input: ProjectMacroUpdateInput,
   ) =>
-    this.request<Macro>("PATCH", `/projects/${slug}/macros/${id}`, {
+    this.request<Macro>("PATCH", apiPath`/projects/${slug}/macros/${id}`, {
       json: input,
     });
   deleteProjectMacro = (slug: string, id: number) =>
-    this.request<void>("DELETE", `/projects/${slug}/macros/${id}`);
+    this.request<void>("DELETE", apiPath`/projects/${slug}/macros/${id}`);
   orderProjectMacros = (slug: string, input: MacroOrderInput) =>
-    this.request<Macro[]>("PUT", `/projects/${slug}/macros/order`, {
+    this.request<Macro[]>("PUT", apiPath`/projects/${slug}/macros/order`, {
       json: input,
     });
 
   // — issues —
   listIssues = (slug: string, query?: Query) =>
-    this.request<IssueListPage>("GET", `/projects/${slug}/issues`, { query });
+    this.request<IssueListPage>("GET", apiPath`/projects/${slug}/issues`, {
+      query,
+    });
   getIssueCounts = (slug: string, query?: Query) =>
-    this.request<IssueCounts>("GET", `/projects/${slug}/issues/counts`, {
+    this.request<IssueCounts>("GET", apiPath`/projects/${slug}/issues/counts`, {
       query,
     });
   createIssue = (slug: string, input: IssueCreateInput) =>
-    this.request<Issue>("POST", `/projects/${slug}/issues`, { json: input });
+    this.request<Issue>("POST", apiPath`/projects/${slug}/issues`, {
+      json: input,
+    });
   getIssue = (
     slug: string,
     number: number,
     /** `metadata` fetches those namespaces with the card (T-282). */
     opts?: { metadata?: MetadataNamespaceSelector },
   ) =>
-    this.request<Issue>("GET", `/projects/${slug}/issues/${number}`, {
+    this.request<Issue>("GET", apiPath`/projects/${slug}/issues/${number}`, {
       query: { metadata: opts?.metadata },
     });
   updateIssue = (slug: string, number: number, input: IssueUpdateInput) =>
-    this.request<Issue>("PATCH", `/projects/${slug}/issues/${number}`, {
+    this.request<Issue>("PATCH", apiPath`/projects/${slug}/issues/${number}`, {
       json: input,
     });
   /** Move an issue to the trash — reversible, see restoreIssue (T-145). */
   deleteIssue = (slug: string, number: number) =>
-    this.request<void>("DELETE", `/projects/${slug}/issues/${number}`);
+    this.request<void>("DELETE", apiPath`/projects/${slug}/issues/${number}`);
   restoreIssue = (slug: string, number: number) =>
-    this.request<Issue>("POST", `/projects/${slug}/issues/${number}/restore`);
+    this.request<Issue>(
+      "POST",
+      apiPath`/projects/${slug}/issues/${number}/restore`,
+    );
   moveIssue = (slug: string, number: number, input: MoveIssueInput) =>
     this.request<MoveIssueResult>(
       "POST",
-      `/projects/${slug}/issues/${number}/move`,
+      apiPath`/projects/${slug}/issues/${number}/move`,
       { json: input },
     );
   /**
@@ -1043,13 +1141,13 @@ export class TodouClient {
   ) =>
     this.request<IssueMetadataList>(
       "GET",
-      `/projects/${slug}/issues/${number}/metadata`,
+      apiPath`/projects/${slug}/issues/${number}/metadata`,
       { query: { namespace: namespaces } },
     );
   listIssueMetadataNamespaces = (slug: string, number: number) =>
     this.request<IssueMetadataNamespaceList>(
       "GET",
-      `/projects/${slug}/issues/${number}/metadata/namespaces`,
+      apiPath`/projects/${slug}/issues/${number}/metadata/namespaces`,
     );
   /** Answers with the whole new state of every namespace it touched. */
   writeIssueMetadata = (
@@ -1059,7 +1157,7 @@ export class TodouClient {
   ) =>
     this.request<IssueMetadataList>(
       "PATCH",
-      `/projects/${slug}/issues/${number}/metadata`,
+      apiPath`/projects/${slug}/issues/${number}/metadata`,
       { json: input },
     );
   /**
@@ -1071,64 +1169,80 @@ export class TodouClient {
   addIssueBlockedBy = (slug: string, number: number, ref: string) =>
     this.request<{ blocked_by: BlockRef[] }>(
       "POST",
-      `/projects/${slug}/issues/${number}/blocked-by`,
+      apiPath`/projects/${slug}/issues/${number}/blocked-by`,
       { json: { ref } },
     );
   removeIssueBlockedBy = (slug: string, number: number, edgeId: number) =>
     this.request<void>(
       "DELETE",
-      `/projects/${slug}/issues/${number}/blocked-by/${edgeId}`,
+      apiPath`/projects/${slug}/issues/${number}/blocked-by/${edgeId}`,
     );
   addIssueBlocks = (slug: string, number: number, ref: string) =>
     this.request<{ blocks: BlockRef[] }>(
       "POST",
-      `/projects/${slug}/issues/${number}/blocks`,
+      apiPath`/projects/${slug}/issues/${number}/blocks`,
       { json: { ref } },
     );
   removeIssueBlocks = (slug: string, number: number, edgeId: number) =>
     this.request<void>(
       "DELETE",
-      `/projects/${slug}/issues/${number}/blocks/${edgeId}`,
+      apiPath`/projects/${slug}/issues/${number}/blocks/${edgeId}`,
     );
 
   markIssueRead = (slug: string, number: number, input: IssueReadInput = {}) =>
-    this.request<void>("PUT", `/projects/${slug}/issues/${number}/read`, {
-      json: input,
-    });
+    this.request<void>(
+      "PUT",
+      apiPath`/projects/${slug}/issues/${number}/read`,
+      {
+        json: input,
+      },
+    );
 
   markIssuesRead = (slug: string, input: IssuesReadInput) =>
-    this.request<void>("PUT", `/projects/${slug}/issues/read`, {
+    this.request<void>("PUT", apiPath`/projects/${slug}/issues/read`, {
       json: input,
     });
 
   muteIssue = (slug: string, number: number, input: IssueMuteInput) =>
-    this.request<void>("PUT", `/projects/${slug}/issues/${number}/mute`, {
-      json: input,
-    });
+    this.request<void>(
+      "PUT",
+      apiPath`/projects/${slug}/issues/${number}/mute`,
+      {
+        json: input,
+      },
+    );
   unmuteIssue = (slug: string, number: number) =>
-    this.request<void>("DELETE", `/projects/${slug}/issues/${number}/mute`);
+    this.request<void>(
+      "DELETE",
+      apiPath`/projects/${slug}/issues/${number}/mute`,
+    );
   watchIssue = (slug: string, number: number, input: IssueWatchMarkInput) =>
     this.request<IssueWatchMark>(
       "PUT",
-      `/projects/${slug}/issues/${number}/watch`,
+      apiPath`/projects/${slug}/issues/${number}/watch`,
       {
         json: input,
       },
     );
   unwatchIssue = (slug: string, number: number) =>
-    this.request<void>("DELETE", `/projects/${slug}/issues/${number}/watch`);
+    this.request<void>(
+      "DELETE",
+      apiPath`/projects/${slug}/issues/${number}/watch`,
+    );
   muteProject = (slug: string) =>
-    this.request<void>("PUT", `/projects/${slug}/mute`);
+    this.request<void>("PUT", apiPath`/projects/${slug}/mute`);
   unmuteProject = (slug: string) =>
-    this.request<void>("DELETE", `/projects/${slug}/mute`);
+    this.request<void>("DELETE", apiPath`/projects/${slug}/mute`);
   getMutes = () => this.request<MuteList>("GET", "/me/mutes");
 
   // — search —
   search = (slug: string, query: Query) =>
-    this.request<SearchPage>("GET", `/projects/${slug}/search`, { query });
+    this.request<SearchPage>("GET", apiPath`/projects/${slug}/search`, {
+      query,
+    });
 
   searchFacets = (slug: string) =>
-    this.request<SearchFacets>("GET", `/projects/${slug}/search/facets`);
+    this.request<SearchFacets>("GET", apiPath`/projects/${slug}/search/facets`);
 
   // — timeline / comments —
   getTimeline = (
@@ -1147,13 +1261,13 @@ export class TodouClient {
   ) =>
     this.request<TimelinePage>(
       "GET",
-      `/projects/${slug}/issues/${number}/timeline`,
+      apiPath`/projects/${slug}/issues/${number}/timeline`,
       { query: query ? { ...query, last: query.last ? 1 : undefined } : {} },
     );
   getIssueReferences = (slug: string, number: number) =>
     this.request<IssueReferences>(
       "GET",
-      `/projects/${slug}/issues/${number}/references`,
+      apiPath`/projects/${slug}/issues/${number}/references`,
     );
   getActivity = (
     slug: string,
@@ -1168,7 +1282,7 @@ export class TodouClient {
       include_hidden?: boolean;
     },
   ) =>
-    this.request<ActivityPage>("GET", `/projects/${slug}/activity`, {
+    this.request<ActivityPage>("GET", apiPath`/projects/${slug}/activity`, {
       query: query ? { ...query, last: query.last ? 1 : undefined } : {},
     });
   getCrossActivity = (query?: {
@@ -1193,37 +1307,41 @@ export class TodouClient {
   ) =>
     this.request<CommentCreateResult>(
       "POST",
-      `/projects/${slug}/issues/${number}/comments`,
+      apiPath`/projects/${slug}/issues/${number}/comments`,
       { json: component === undefined ? { body } : { body, component } },
     );
   /** An IRC-style `/me` line (T-575); `text` follows the author's name. */
   createAction = (slug: string, number: number, text: string) =>
     this.request<CommentCreateResult>(
       "POST",
-      `/projects/${slug}/issues/${number}/comments`,
+      apiPath`/projects/${slug}/issues/${number}/comments`,
       { json: { body: text, kind: "action" } },
     );
   /** Incremental field commands on several cards, one transaction (T-775). */
   bulkIssueCommands = (slug: string, input: IssueBulkInput) =>
-    this.request<IssueBulkResult>("POST", `/projects/${slug}/issues/bulk`, {
-      json: input,
-    });
+    this.request<IssueBulkResult>(
+      "POST",
+      apiPath`/projects/${slug}/issues/bulk`,
+      {
+        json: input,
+      },
+    );
   /** Comment plus incremental commands, one transaction (T-161). */
   submitCommands = (slug: string, number: number, input: CommandSubmitInput) =>
     this.request<CommandSubmitResult>(
       "POST",
-      `/projects/${slug}/issues/${number}/commands`,
+      apiPath`/projects/${slug}/issues/${number}/commands`,
       { json: input },
     );
   locateComment = (slug: string, commentId: number) =>
     this.request<CommentLocation>(
       "GET",
-      `/projects/${slug}/comments/${commentId}`,
+      apiPath`/projects/${slug}/comments/${commentId}`,
     );
   getComment = (slug: string, number: number, commentId: number) =>
     this.request<TimelineComment>(
       "GET",
-      `/projects/${slug}/issues/${number}/comments/${commentId}`,
+      apiPath`/projects/${slug}/issues/${number}/comments/${commentId}`,
     );
   updateComment = (
     slug: string,
@@ -1233,13 +1351,13 @@ export class TodouClient {
   ) =>
     this.request<TimelineComment>(
       "PATCH",
-      `/projects/${slug}/issues/${number}/comments/${commentId}`,
+      apiPath`/projects/${slug}/issues/${number}/comments/${commentId}`,
       { json: { body } },
     );
   deleteComment = (slug: string, number: number, commentId: number) =>
     this.request<void>(
       "DELETE",
-      `/projects/${slug}/issues/${number}/comments/${commentId}`,
+      apiPath`/projects/${slug}/issues/${number}/comments/${commentId}`,
     );
   /** Hide or unhide comments, one transaction per call (T-281). */
   setCommentsHidden = (
@@ -1249,7 +1367,7 @@ export class TodouClient {
   ) =>
     this.request<CommentHideResult>(
       "POST",
-      `/projects/${slug}/issues/${number}/comments/hide`,
+      apiPath`/projects/${slug}/issues/${number}/comments/hide`,
       { json: input },
     );
 
@@ -1257,7 +1375,7 @@ export class TodouClient {
   getIssueQuestions = (slug: string, number: number) =>
     this.request<IssueQuestions>(
       "GET",
-      `/projects/${slug}/issues/${number}/questions`,
+      apiPath`/projects/${slug}/issues/${number}/questions`,
     );
   submitAnswers = (
     slug: string,
@@ -1267,7 +1385,7 @@ export class TodouClient {
   ) =>
     this.request<TimelineEvent>(
       "POST",
-      `/projects/${slug}/issues/${number}/comments/${commentId}/answers`,
+      apiPath`/projects/${slug}/issues/${number}/comments/${commentId}/answers`,
       { json: input },
     );
   withdrawQuestions = (
@@ -1278,35 +1396,38 @@ export class TodouClient {
   ) =>
     this.request<QuestionWithdrawResult>(
       "POST",
-      `/projects/${slug}/issues/${number}/comments/${commentId}/questions/withdraw`,
+      apiPath`/projects/${slug}/issues/${number}/comments/${commentId}/questions/withdraw`,
       { json: input },
     );
 
   // — spec (T-23) —
   getSpec = (slug: string, number: number) =>
-    this.request<SpecInfo>("GET", `/projects/${slug}/issues/${number}/spec`);
+    this.request<SpecInfo>(
+      "GET",
+      apiPath`/projects/${slug}/issues/${number}/spec`,
+    );
   signExternalImages = (slug: string, input: ExternalImageUrlsInput) =>
     this.request<ExternalImageUrls>(
       "POST",
-      `/projects/${slug}/external-image-urls`,
+      apiPath`/projects/${slug}/external-image-urls`,
       { json: input },
     );
   getSpecFiles = (slug: string, number: number, version?: number) =>
     this.request<SpecFiles>(
       "GET",
-      `/projects/${slug}/issues/${number}/spec/files`,
+      apiPath`/projects/${slug}/issues/${number}/spec/files`,
       { query: { version } },
     );
   pushSpec = (slug: string, number: number, input: SpecPushInput) =>
     this.request<SpecPushResult>(
       "POST",
-      `/projects/${slug}/issues/${number}/spec/push`,
+      apiPath`/projects/${slug}/issues/${number}/spec/push`,
       { json: input },
     );
   withdrawSpec = (slug: string, number: number, input: SpecWithdrawInput) =>
     this.request<SpecWithdrawResult>(
       "POST",
-      `/projects/${slug}/issues/${number}/spec/withdraw`,
+      apiPath`/projects/${slug}/issues/${number}/spec/withdraw`,
       { json: input },
     );
   submitSpecReview = (
@@ -1316,18 +1437,18 @@ export class TodouClient {
   ) =>
     this.request<SpecReviewResult>(
       "POST",
-      `/projects/${slug}/issues/${number}/spec/reviews`,
+      apiPath`/projects/${slug}/issues/${number}/spec/reviews`,
       { json: input },
     );
   getSpecComments = (slug: string, number: number) =>
     this.request<SpecComments>(
       "GET",
-      `/projects/${slug}/issues/${number}/spec/comments`,
+      apiPath`/projects/${slug}/issues/${number}/spec/comments`,
     );
   resolveSpecComments = (slug: string, number: number, commentIds: number[]) =>
     this.request<{ resolved: number[] }>(
       "POST",
-      `/projects/${slug}/issues/${number}/spec/comments/resolve`,
+      apiPath`/projects/${slug}/issues/${number}/spec/comments/resolve`,
       { json: { comment_ids: commentIds } },
     );
 
@@ -1335,7 +1456,7 @@ export class TodouClient {
   getIssueRevisions = (slug: string, number: number, query?: Query) =>
     this.request<RevisionPage>(
       "GET",
-      `/projects/${slug}/issues/${number}/revisions`,
+      apiPath`/projects/${slug}/issues/${number}/revisions`,
       { query },
     );
   getCommentRevisions = (
@@ -1346,13 +1467,13 @@ export class TodouClient {
   ) =>
     this.request<RevisionPage>(
       "GET",
-      `/projects/${slug}/issues/${number}/comments/${commentId}/revisions`,
+      apiPath`/projects/${slug}/issues/${number}/comments/${commentId}/revisions`,
       { query },
     );
 
   // — attachments —
   listAttachments = (slug: string, issueNumber: number) =>
-    this.request<Attachment[]>("GET", `/projects/${slug}/attachments`, {
+    this.request<Attachment[]>("GET", apiPath`/projects/${slug}/attachments`, {
       query: { issue_number: issueNumber },
     });
   /**
@@ -1362,7 +1483,7 @@ export class TodouClient {
   getAttachment = (slug: string, attachmentId: number) =>
     this.request<AttachmentDetail>(
       "GET",
-      `/projects/${slug}/attachments/${attachmentId}`,
+      apiPath`/projects/${slug}/attachments/${attachmentId}`,
     );
   /**
    * `issueNumber` null uploads a draft before its card exists; the card that
@@ -1391,25 +1512,29 @@ export class TodouClient {
     form.set("file", file);
     if (issueNumber !== null) form.set("issue_number", String(issueNumber));
     if (draft) form.set("draft", "true");
-    return this.request<Attachment>("POST", `/projects/${slug}/attachments`, {
-      form,
-    });
+    return this.request<Attachment>(
+      "POST",
+      apiPath`/projects/${slug}/attachments`,
+      {
+        form,
+      },
+    );
   };
 
   deleteAttachment = (slug: string, attachmentId: number) =>
     this.request<void>(
       "DELETE",
-      `/projects/${slug}/attachments/${attachmentId}`,
+      apiPath`/projects/${slug}/attachments/${attachmentId}`,
     );
   listAttachmentReferences = (slug: string, attachmentId: number) =>
     this.request<AttachmentReference[]>(
       "GET",
-      `/projects/${slug}/attachments/${attachmentId}/references`,
+      apiPath`/projects/${slug}/attachments/${attachmentId}/references`,
     );
   listDeletedAttachments = (slug: string, issueNumber: number) =>
     this.request<DeletedAttachment[]>(
       "GET",
-      `/projects/${slug}/attachments/deleted`,
+      apiPath`/projects/${slug}/attachments/deleted`,
       { query: { issue_number: issueNumber } },
     );
 
@@ -1436,7 +1561,7 @@ export class TodouClient {
     try {
       ticket = await this.request<DirectUploadTicket>(
         "POST",
-        `/projects/${slug}/attachments/direct-uploads`,
+        apiPath`/projects/${slug}/attachments/direct-uploads`,
         {
           json: {
             ...(issueNumber === null ? {} : { issue_number: issueNumber }),
@@ -1468,7 +1593,7 @@ export class TodouClient {
       if (!put.ok) return null;
       return await this.request<Attachment>(
         "POST",
-        `/projects/${slug}/attachments/direct-uploads/${ticket.upload_id}/complete`,
+        apiPath`/projects/${slug}/attachments/direct-uploads/${ticket.upload_id}/complete`,
       );
     } catch {
       return null;
@@ -1491,7 +1616,8 @@ export class TodouClient {
   };
 
   /** EventSource URL for the project change feed. */
-  eventsUrl = (slug: string) => `${this.#baseUrl}/api/projects/${slug}/events`;
+  eventsUrl = (slug: string) =>
+    `${this.#baseUrl}/api${apiPath`/projects/${slug}/events`}`;
 
   /**
    * EventSource URL for the user-level cross-project feed (T-122).

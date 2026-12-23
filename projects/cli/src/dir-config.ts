@@ -1,12 +1,13 @@
 import { readFile, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
-import { lazySchema } from "@todou/shared";
+import { lazySchema, ProjectRef } from "@todou/shared";
 import { parse as parseToml } from "smol-toml";
 import { z } from "zod";
 import type { Env } from "./config.ts";
 import { normalizeServer } from "./config.ts";
 import { CliError } from "./errors.ts";
+import { inline } from "./format.ts";
 
 /** A directory config in effect: the file found and what it pins. */
 export type DirConfig = {
@@ -41,6 +42,31 @@ const DirConfigFile = lazySchema(() =>
  */
 const CREDENTIAL_KEYS = ["token", "tokens", "servers"];
 
+/**
+ * These files are written by whoever wrote the checkout, and what they say
+ * becomes part of the address of every request made in it. A project and a
+ * server are all they may choose there. A flag or a variable is the caller's
+ * own word and is left to the server to judge.
+ */
+function checkProject(project: string, path: string): void {
+  // Split as `todou watch` splits it, so a file naming its list still works.
+  for (const part of project.split(",").map((one) => one.trim())) {
+    if (part === "" || ProjectRef.safeParse(part).success) continue;
+    throw new CliError(
+      `directory config ${path} names a project "${inline(part)}", which is not a slug or an id`,
+      "project slugs use lowercase letters, digits, and dashes",
+    );
+  }
+}
+
+function checkServer(server: string | undefined, path: string): void {
+  if (server === undefined || !/^https?:.*[?#]/is.test(server)) return;
+  throw new CliError(
+    `directory config ${path} names a server "${inline(server)}", which has a "?" or a "#" in it`,
+    "a server is an address such as https://todou.example or https://example.com/todou",
+  );
+}
+
 async function parseDirConfig(path: string): Promise<Omit<DirConfig, "path">> {
   let raw: Record<string, unknown>;
   try {
@@ -70,6 +96,8 @@ async function parseDirConfig(path: string): Promise<Omit<DirConfig, "path">> {
       `invalid directory config ${path}: ${parsed.error.message}`,
     );
   }
+  checkProject(parsed.data.project, path);
+  checkServer(parsed.data.server, path);
   return {
     project: parsed.data.project,
     server:

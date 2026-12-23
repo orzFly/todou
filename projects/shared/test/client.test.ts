@@ -411,6 +411,118 @@ describe("TodouClient", () => {
   });
 });
 
+describe("TodouClient addresses (T-1046)", () => {
+  const ODD = "a/b?c=d#e%2f f";
+
+  /** What `method` asked for when every argument it takes is `value`. */
+  async function pathsOf(method: string, value: string): Promise<string[]> {
+    // The address is what an upload's ticket has to answer with.
+    const { fetch, calls } = mockFetch(200, { url: "http://store.test/put" });
+    const client = new TodouClient({ fetch, baseUrl: "http://stub.test" });
+    const call = (client as unknown as Record<string, unknown>)[method] as (
+      ...args: unknown[]
+    ) => unknown;
+    const answer = await (async () =>
+      call(value, value, value, value, value))().catch(() => undefined);
+    const urls = calls.map((c) => c.url);
+    if (typeof answer === "string") urls.push(answer);
+    return urls.map((url) =>
+      new URL(url).pathname
+        .split("/")
+        .map(decodeURIComponent)
+        .map((segment) => (segment === value ? "<value>" : segment))
+        .join("/"),
+    );
+  }
+
+  // Read off an instance, so a method added later is covered by being one.
+  const methods = Object.entries(new TodouClient())
+    .filter(([, value]) => typeof value === "function")
+    .map(([name]) => name);
+
+  it("finds the endpoint methods", () => {
+    expect(methods).toEqual(
+      expect.arrayContaining(["getProject", "eventsUrl", "uploadAttachment"]),
+    );
+  });
+
+  it.each(methods)("%s puts a value in one path segment", async (method) => {
+    const plain = await pathsOf(method, "x");
+    expect(plain).not.toEqual([]);
+    expect(await pathsOf(method, ODD)).toEqual(plain);
+  });
+
+  it.each([".", "..", "a/../b", "a\\..\\b"])(
+    "sends nothing where a segment is %s",
+    async (value) => {
+      const { fetch, calls } = mockFetch(200, {});
+      const client = new TodouClient({ fetch });
+      const refused = { status: 422, code: "validation_failed" };
+      await expect(client.getProject(value)).rejects.toMatchObject(refused);
+      await expect(
+        client.updateIssue(value, 1, { title: "t" }),
+      ).rejects.toMatchObject(refused);
+      await expect(
+        client.requestRaw("GET", `/projects/${value}/issues`),
+      ).rejects.toMatchObject(refused);
+      expect(calls).toEqual([]);
+    },
+  );
+
+  it.each(["%2e%2E", "x%2F..%2Fy", "%zz/%2e."])(
+    "sends nothing for a path already spelled with %s",
+    async (part) => {
+      const { fetch, calls } = mockFetch(200, {});
+      await expect(
+        new TodouClient({ fetch }).requestRaw(
+          "GET",
+          `/projects/${part}/labels`,
+        ),
+      ).rejects.toMatchObject({ status: 422 });
+      expect(calls).toEqual([]);
+    },
+  );
+
+  it("refuses one address of a batch and still sends the rest", async () => {
+    const { fetch, calls } = envelopeFetch();
+    const client = new TodouClient({ fetch, batch: true });
+    const settled = await Promise.allSettled([
+      client.getProject("one"),
+      client.getProject(".."),
+      client.getProject("two"),
+    ]);
+    expect(settled.map((s) => s.status)).toEqual([
+      "fulfilled",
+      "rejected",
+      "fulfilled",
+    ]);
+    expect(calls).toHaveLength(1);
+    expect(JSON.parse(String(calls[0]?.init.body))).toEqual({
+      requests: [{ url: "/projects/one" }, { url: "/projects/two" }],
+    });
+  });
+
+  it("reads dots in the query, and in a longer segment, as text", async () => {
+    const { fetch, calls } = mockFetch(200, {});
+    const client = new TodouClient({ fetch });
+    await client.request("GET", "/projects/x/search?q=/../");
+    await client.request("GET", "/projects/x/files/a..b");
+    expect(calls.map((c) => c.url)).toEqual([
+      "/api/projects/x/search?q=/../",
+      "/api/projects/x/files/a..b",
+    ]);
+  });
+
+  it.each(["todou", "old-slug", "7", "0"])(
+    "spells project %s as it is written",
+    async (ref) => {
+      const { fetch, calls } = mockFetch(200, {});
+      await new TodouClient({ fetch }).getIssue(ref, 12);
+      expect(calls[0]?.url).toBe(`/api/projects/${ref}/issues/12`);
+    },
+  );
+});
+
 /** A batch-answering fetch that echoes URLs, 404s on /missing (T-91 suite). */
 const envelopeFetch = () => {
   const calls: Captured[] = [];

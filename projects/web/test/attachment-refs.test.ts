@@ -107,6 +107,12 @@ describe("attachmentHref", () => {
       name: "shot (1).png",
     });
   });
+
+  it("puts the project in one path segment (T-1046)", () => {
+    expect(attachmentHref("a/b?c", 7, "f")).toBe(
+      "/api/projects/a%2Fb%3Fc/attachments/7/download/f",
+    );
+  });
 });
 
 describe("attachmentAnchorHref (T-201)", () => {

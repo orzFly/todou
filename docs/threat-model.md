@@ -229,10 +229,11 @@ These hold against anyone below instance admin, the anonymous visitor included:
 ### The CLI
 
 - A checked-out directory cannot take a credential or run code. Its configuration file chooses a
-  project and a server, and a token is never sent to a server that only such a file names. The
-  server it chooses is the server of that directory. Logging in to it does not make it the server of
-  any other directory: `todou login` sets the default server only where none is set, and says which
-  server the default still is when that is another one.
+  project and a server and nothing else about the requests a command sends, and a token is never
+  sent to a server that only such a file names. The server it chooses is the server of that
+  directory. Logging in to it does not make it the server of any other directory: `todou login`
+  sets the default server only where none is set, and says which server the default still is when
+  that is another one.
 - A server's response cannot make the CLI run code, write a file outside the directory it was told
   to write to, or send this server's token to another host, by a redirect or any other way.
 - `todou upgrade` installs only bytes whose checksum GitHub's release publishes, unless a person

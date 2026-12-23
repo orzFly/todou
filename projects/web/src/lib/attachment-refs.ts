@@ -175,7 +175,7 @@ export function attachmentHref(
   id: number,
   filename: string,
 ): string {
-  return `/api/projects/${slug}/attachments/${id}/download/${encodeFilenameSegment(filename)}`;
+  return `/api/projects/${encodeURIComponent(slug)}/attachments/${id}/download/${encodeFilenameSegment(filename)}`;
 }
 
 /** An attachment address up to its use segment, and that segment. */
