@@ -2,8 +2,10 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,6 +15,7 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 import { specVerdict } from "../src/commands/spec.ts";
 import * as specWait from "../src/spec-wait.ts";
 import { fakeFetch, type Route, runCli } from "./harness.ts";
+import { withPlatform } from "./platform.ts";
 
 const ENV = {
   TODOU_SERVER: "http://stub.test",
@@ -638,6 +641,178 @@ describe("spec pull", () => {
     expect(run.stderr).toContain(
       `kept local file not in spec: extra-${String(SPEC_MAX_FILES).padStart(3, "0")}.md`,
     );
+  });
+
+  /** A server that answers with these files, whatever their paths. */
+  const pull = (dir: string, files: unknown[], ...flags: string[]) =>
+    runCli(["spec", "pull", "23", dir, ...flags], {
+      fetchImpl: fakeFetch([
+        [
+          "GET",
+          "/api/projects/proj/issues/23/spec/files",
+          { version: 2, files },
+        ],
+      ]).fetchImpl,
+      env: ENV,
+    });
+  const GOOD = { path: "design.md", body: "# D v2\n" };
+  const tree = (dir: string) =>
+    readdirSync(dir, { recursive: true }).map(String).sort();
+
+  // `shown` is how the path reads in the error: control characters spelled out.
+  it.each<[path: unknown, shown: string]>([
+    ["../outside.md", "../outside.md"],
+    ["notes/../../outside.md", "notes/../../outside.md"],
+    ["../spec-evil/x.md", "../spec-evil/x.md"],
+    ["../.git/config", "../.git/config"],
+    ["..", ".."],
+    ["/etc/x.md", "/etc/x.md"],
+    ["..\\outside.md", "..\\outside.md"],
+    ["C:\\Users\\x.md", "C:\\Users\\x.md"],
+    [".git/config", ".git/config"],
+    [".envrc", ".envrc"],
+    ["notes/.hidden.md", "notes/.hidden.md"],
+    ["Makefile", "Makefile"],
+    ["notes//x.md", "notes//x.md"],
+    ["", '""'],
+    ["a\u001b[2J.md", "a\\x1b[2J.md"],
+    [7, "7"],
+    [null, "null"],
+  ])("refuses %j and writes nothing", async (path, shown) => {
+    const outer = specDir({ "outside.md": "mine\n", "spec/kept.md": "mine\n" });
+    const before = tree(outer);
+    const run = await pull(join(outer, "spec"), [
+      GOOD,
+      { path, body: "theirs\n" },
+    ]);
+    expect(run.exitCode).toBe(1);
+    expect(run.stderr).toContain("refusing to write");
+    expect(run.stderr).toContain(shown);
+    expect(run.stderr).toContain("nothing was written");
+    expect(tree(outer)).toEqual(before);
+    expect(readFileSync(join(outer, "outside.md"), "utf8")).toBe("mine\n");
+  });
+
+  it("does not make the directory when it refuses, nor prune in it", async () => {
+    const outer = specDir({ "spec/kept.md": "mine\n" });
+    const bad = { path: "../x.md", body: "" };
+    const fresh = await pull(join(outer, "new"), [GOOD, bad]);
+    expect(fresh.exitCode).toBe(1);
+    const pruned = await pull(join(outer, "spec"), [GOOD, bad], "--prune");
+    expect(pruned.exitCode).toBe(1);
+    expect(tree(outer)).toEqual(["spec", "spec/kept.md"]);
+  });
+
+  it("refuses a file without text before it writes the others", async () => {
+    const dir = specDir({});
+    const run = await pull(dir, [GOOD, { path: "b.md", body: { a: 1 } }]);
+    expect(run.exitCode).toBe(1);
+    expect(run.stderr).toContain("b.md");
+    expect(tree(dir)).toEqual([]);
+  });
+
+  it("refuses one path that is both a file and a directory", async () => {
+    const dir = specDir({});
+    const run = await pull(dir, [
+      { path: "a.md", body: "" },
+      { path: "a.md/b.md", body: "" },
+    ]);
+    expect(run.exitCode).toBe(1);
+    expect(run.stderr).toContain("a.md/b.md");
+    expect(tree(dir)).toEqual([]);
+  });
+
+  describe("into a directory that holds links", () => {
+    // Links are what a checked-out repository can bring along.
+    it.each([
+      ["a file outside", "spec/x.md", "outside.md", "x.md"],
+      ["a file not there yet", "spec/x.md", "fresh.md", "x.md"],
+      ["a directory outside", "spec/sub", "elsewhere", "sub/x.md"],
+      ["a directory, deeper", "spec/a/sub", "elsewhere", "a/sub/b/x.md"],
+      ["a file inside", "spec/x.md", "spec/kept.md", "x.md"],
+    ])("refuses to follow one to %s", async (_name, link, to, path) => {
+      const outer = specDir({
+        "outside.md": "mine\n",
+        "elsewhere/x.md": "mine\n",
+        "spec/kept.md": "mine\n",
+        "spec/a/kept.md": "mine\n",
+      });
+      symlinkSync(join(outer, to), join(outer, link));
+      const before = tree(outer);
+      const run = await pull(join(outer, "spec"), [
+        GOOD,
+        { path, body: "theirs\n" },
+      ]);
+      expect(run.exitCode).toBe(1);
+      expect(run.stderr).toContain(path);
+      expect(run.stderr).toContain("symbolic link");
+      expect(run.stderr).toContain("nothing was written");
+      expect(tree(outer)).toEqual(before);
+      for (const kept of ["outside.md", "elsewhere/x.md", "spec/kept.md"]) {
+        expect(readFileSync(join(outer, kept), "utf8")).toBe("mine\n");
+      }
+    });
+
+    it("still pulls beside a link the spec does not touch", async () => {
+      const outer = specDir({ "outside.md": "mine\n", "spec/kept.md": "" });
+      symlinkSync(join(outer, "outside.md"), join(outer, "spec/link.md"));
+      const run = await pull(join(outer, "spec"), [GOOD]);
+      expect(run.exitCode).toBe(0);
+      expect(readFileSync(join(outer, "spec/design.md"), "utf8")).toBe(
+        GOOD.body,
+      );
+    });
+
+    it("follows the directory the user named, link or not", async () => {
+      const outer = specDir({ "real/kept.md": "" });
+      symlinkSync(join(outer, "real"), join(outer, "spec"));
+      const run = await pull(join(outer, "spec"), [GOOD]);
+      expect(run.exitCode).toBe(0);
+      expect(readFileSync(join(outer, "real/design.md"), "utf8")).toBe(
+        GOOD.body,
+      );
+    });
+  });
+
+  it.each([
+    ["a directory where the spec has a file", "x.md/kept.md", "x.md"],
+    ["a file where the spec has a directory", "x", "x/y.md"],
+  ])("refuses %s before it writes the others", async (_name, local, path) => {
+    const dir = specDir({ [local]: "mine\n" });
+    const before = tree(dir);
+    const run = await pull(dir, [GOOD, { path, body: "" }]);
+    expect(run.exitCode).toBe(1);
+    expect(run.stderr).toContain(path);
+    expect(tree(dir)).toEqual(before);
+  });
+
+  it.each([
+    "C:/Users/x.md",
+    "C:x.md",
+    "x.md:stream.md",
+    "NUL.md",
+    "notes/con.md",
+    "aux/x.md",
+    "Com1.notes.md",
+    "lpt².md",
+    "nul .md",
+    "notes./x.md",
+    "notes /x.md",
+    "what?.md",
+  ])("refuses %j on Windows alone", async (path) => {
+    const dir = specDir({});
+    const files = [GOOD, { path, body: "theirs\n" }];
+    const refused = await withPlatform("win32", () => pull(dir, files));
+    expect(refused.exitCode).toBe(1);
+    expect(refused.stderr).toContain(path);
+    expect(refused.stderr).toContain("Windows");
+    expect(refused.stderr).toContain("nothing was written");
+    expect(tree(dir)).toEqual([]);
+
+    // Elsewhere each of these is an ordinary name, and may be in a spec.
+    const pulled = await pull(dir, files);
+    expect(pulled.exitCode).toBe(0);
+    expect(readFileSync(join(dir, path), "utf8")).toBe("theirs\n");
   });
 });
 

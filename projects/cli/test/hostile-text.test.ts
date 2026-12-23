@@ -53,6 +53,14 @@ function say(key: string, value: string): string {
   return text;
 }
 
+/** As much of the attack on a spec path as a path may hold and be written. */
+function savedPath(): string {
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: the ones a spec path may not have
+  const path = say("path", "design.md").replace(/[\u0000-\u001f]/g, "");
+  poisoned.add(path);
+  return path;
+}
+
 /** Strings whose shape the server enforces, or that nobody types. */
 const NOT_FREE = new Set([
   "id",
@@ -761,7 +769,20 @@ const CASES: Record<string, Case[]> = {
   SpecWithdrawCommand: [
     { argv: ["spec", "withdraw", "2", "--if-version", "1"] },
   ],
-  SpecPullCommand: [{ argv: (cwd) => ["spec", "pull", "2", cwd] }],
+  SpecPullCommand: [
+    // The path is refused for its control characters, and quoted in saying so.
+    { argv: (cwd) => ["spec", "pull", "2", cwd], exit: 1, json: false },
+    {
+      argv: (cwd) => ["spec", "pull", "2", cwd],
+      routes: () => [
+        [
+          "GET",
+          `${I}/spec/files`,
+          { version: 1, files: [{ path: savedPath(), body: "# Design" }] },
+        ],
+      ],
+    },
+  ],
   SpecListCommand: [{ argv: ["spec", "list"] }],
   SpecStatusCommand: [{ argv: ["spec", "status", "2"] }],
   SpecWaitCommand: [

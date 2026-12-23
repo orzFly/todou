@@ -2,14 +2,17 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { fakeFetch, loggedInEnv, type Route, runCli } from "./harness.ts";
+import { withPlatform } from "./platform.ts";
 
 const me = {
   id: 2,
@@ -171,6 +174,68 @@ describe("attach download", () => {
     expect(result.stderr).toContain("-o <path>");
     expect(readFileSync(join(dir, "shot.png"), "utf8")).toBe("mine");
   });
+
+  it.each([
+    ["the working directory", []],
+    ["the directory given to -o", ["-o", "."]],
+  ])("does not write through a link in %s", async (_name, flags) => {
+    const dir = cwd();
+    // Nothing there yet, so the name looks free to whoever follows the link.
+    const outside = join(root, `outside-${seq}`);
+    symlinkSync(outside, join(dir, "shot.png"));
+    const { fetchImpl, calls } = fakeFetch(routes([file()]));
+    const result = await runCli(["attach", "download", "16", "42", ...flags], {
+      fetchImpl,
+      env,
+      cwd: dir,
+    });
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain(join(dir, "shot.png"));
+    expect(result.stderr).toContain("already exists");
+    expect(existsSync(outside)).toBe(false);
+    expect(calls.filter((c) => c.url.endsWith("/download"))).toEqual([]);
+  });
+
+  it.each([
+    ["../../escape.png", "escape.png"],
+    ["/etc/escape.png", "escape.png"],
+  ])("keeps only the last part of a server's %j", async (filename, saved) => {
+    const dir = cwd();
+    const { fetchImpl } = fakeFetch(routes([file({ filename })]));
+    const result = await runCli(["attach", "download", "16", "42"], {
+      fetchImpl,
+      env,
+      cwd: dir,
+    });
+    expect(result.exitCode).toBe(0);
+    expect(readdirSync(dir)).toEqual([saved]);
+  });
+
+  it.each(["NUL", "con.png", "shot.png:hidden", "shot.png."])(
+    "does not save under %j on Windows, but does under a name given to -o",
+    async (filename) => {
+      const dir = cwd();
+      const download = (...flags: string[]) => {
+        const { fetchImpl } = fakeFetch(routes([file({ filename })]));
+        return withPlatform("win32", () =>
+          runCli(["attach", "download", "16", "42", ...flags], {
+            fetchImpl,
+            env,
+            cwd: dir,
+          }),
+        );
+      };
+      const refused = await download();
+      expect(refused.exitCode).toBe(1);
+      expect(refused.stderr).toContain(filename);
+      expect(refused.stderr).toContain("Windows");
+      expect(refused.stderr).toContain("-o <path>");
+      expect(readdirSync(dir)).toEqual([]);
+
+      expect((await download("-o", "mine.png")).exitCode).toBe(0);
+      expect(readdirSync(dir)).toEqual(["mine.png"]);
+    },
+  );
 
   it("writes into an existing directory given to -o", async () => {
     const dir = cwd();

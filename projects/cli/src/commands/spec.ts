@@ -34,6 +34,7 @@ import { drainPaged } from "../paginate.ts";
 import { parseChoice, parseCommentId, parseSeconds } from "../parse.ts";
 import { refFormat, withRef } from "../refs.ts";
 import { fetchRefPrefix } from "../resolve.ts";
+import { targetsUnder } from "../server-paths.ts";
 import { waitForSpecReview } from "../spec-wait.ts";
 import { commentRef } from "../timeline.ts";
 import { watchTimeoutSec } from "../watch-loop.ts";
@@ -480,7 +481,9 @@ export class SpecPullCommand extends ProjectCommand {
       "Writes every file of the requested version (default: current) into " +
       "`<dir>`, overwriting what is there. Local .md files the spec does " +
       "not contain are listed but kept; pass `--prune` to delete them so " +
-      "the directory mirrors the spec exactly.",
+      "the directory mirrors the spec exactly. When one of the spec's " +
+      "paths would leave `<dir>`, or pass through a symbolic link inside " +
+      "it, the pull fails and writes nothing.",
     examples: [["Pull the current spec of issue 23", "$0 spec pull 23 ./spec"]],
   });
 
@@ -501,11 +504,11 @@ export class SpecPullCommand extends ProjectCommand {
       this.version === undefined ? undefined : Number(this.version),
     );
 
+    const targets = await targetsUnder(this.dir, spec.files);
     await mkdir(this.dir, { recursive: true });
-    for (const file of spec.files) {
-      const target = join(this.dir, file.path);
+    for (const { target, body } of targets) {
       await mkdir(dirname(target), { recursive: true });
-      await writeFile(target, file.body);
+      await writeFile(target, body);
     }
 
     const specPaths = new Set(spec.files.map((f) => f.path));

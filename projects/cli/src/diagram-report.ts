@@ -94,7 +94,7 @@ export async function reportDiagramProblems(args: {
     if (doc.location.kind === "scratch") {
       // Left behind on purpose: the file is the one the user is told to edit.
       scratchDir ??= await mkdtemp(join(tmpdir(), "todou-body-"));
-      path = join(scratchDir, doc.location.name);
+      path = join(scratchDir, scratchName(doc.location.name));
       await writeFile(path, doc.text);
     } else {
       path = doc.location.path;
@@ -136,6 +136,15 @@ export async function reportDiagramProblems(args: {
     );
   }
   return { broken };
+}
+
+/**
+ * The name carries an id out of the server's response, which nothing has
+ * checked to be a number. The write is done and its report must not fail, so
+ * a name that is anything but a plain one is replaced rather than refused.
+ */
+function scratchName(name: string): string {
+  return /^[\w-]{1,64}\.md$/.test(name) ? name : "body.md";
 }
 
 function shellQuote(value: string): string {

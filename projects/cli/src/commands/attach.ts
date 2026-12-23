@@ -1,5 +1,5 @@
 import { openAsBlob } from "node:fs";
-import { access, open, stat } from "node:fs/promises";
+import { lstat, open, stat } from "node:fs/promises";
 import { basename, extname, join, resolve } from "node:path";
 import type {
   Attachment,
@@ -11,6 +11,7 @@ import { ProjectCommand } from "../api-command.ts";
 import { CliError } from "../errors.ts";
 import { formatBytes, inline, makePainter, table } from "../format.ts";
 import { confirm } from "../prompt.ts";
+import { windowsNameProblem } from "../server-paths.ts";
 import { pipeWebStream } from "../web-stream-sink.ts";
 
 // openAsBlob never fills in a type, and the server stores whatever it gets —
@@ -274,15 +275,6 @@ function referenceLabel(ref: AttachmentReference): string {
     : `${ref.issue_ref}#comment-${ref.comment_id}`;
 }
 
-async function exists(path: string): Promise<boolean> {
-  try {
-    await access(path);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 function isTTY(stream: unknown): boolean {
   return Boolean((stream as { isTTY?: boolean })?.isTTY);
 }
@@ -335,7 +327,7 @@ export class AttachDownloadCommand extends ProjectCommand {
       await client.listAttachments(project, number),
       this.target,
     );
-    const path =
+    const save =
       this.destination === "-" ? null : await this.pathFor(attachment);
 
     const res = await client.requestRaw(
@@ -344,12 +336,16 @@ export class AttachDownloadCommand extends ProjectCommand {
     );
     const summary = `#${attachment.id} ${inline(attachment.filename)} (${formatBytes(attachment.size)})`;
 
-    if (path === null) {
+    if (save === null) {
       if (res.body !== null) await pipeWebStream(res.body, this.context.stdout);
       this.note(summary);
       return;
     }
-    const file = await open(path, "w");
+    const { path, derived } = save;
+    const file = await open(path, derived ? "wx" : "w").catch((error) => {
+      if (derived && error.code === "EEXIST") throw occupied(path);
+      throw error;
+    });
     try {
       if (res.body !== null) await pipeWebStream(res.body, file);
     } finally {
@@ -361,29 +357,45 @@ export class AttachDownloadCommand extends ProjectCommand {
     );
   }
 
-  private async pathFor(attachment: Attachment): Promise<string> {
+  /** `derived`: the name is the server's, not one the user typed. */
+  private async pathFor(
+    attachment: Attachment,
+  ): Promise<{ path: string; derived: boolean }> {
+    const { destination } = this;
+    const given =
+      destination === undefined
+        ? this.context.cwd
+        : resolve(this.context.cwd, destination);
+    if (
+      destination !== undefined &&
+      !(await stat(given).catch(() => null))?.isDirectory()
+    ) {
+      // A path the user typed is a target they chose, so it may be
+      // overwritten; only the paths we derived for them are protected.
+      return { path: given, derived: false };
+    }
     // basename() over a name the server already sanitized: one stale server
     // must not be enough to write outside the directory the user picked.
     const filename = basename(attachment.filename);
-    if (this.destination === undefined) {
-      return this.unoccupied(resolve(this.context.cwd, filename));
-    }
-    const given = resolve(this.context.cwd, this.destination);
-    if ((await stat(given).catch(() => null))?.isDirectory()) {
-      return this.unoccupied(join(given, filename));
-    }
-    // A path the user typed is a target they chose, so it may be
-    // overwritten; only the paths we derived for them are protected.
-    return given;
-  }
-
-  private async unoccupied(path: string): Promise<string> {
-    if (await exists(path)) {
+    const problem =
+      process.platform === "win32" ? windowsNameProblem(filename) : null;
+    if (problem !== null) {
       throw new CliError(
-        `${path} already exists`,
-        "pass -o <path> to write somewhere else",
+        `cannot save as ${inline(filename)}: ${problem}`,
+        "pass -o <path> to name the file yourself",
       );
     }
-    return path;
+    const path = join(given, filename);
+    // lstat, because a link to nowhere holds the name too, and writing
+    // through it creates a file wherever it points.
+    if ((await lstat(path).catch(() => null)) !== null) throw occupied(path);
+    return { path, derived: true };
   }
+}
+
+function occupied(path: string): CliError {
+  return new CliError(
+    `${inline(path)} already exists`,
+    "pass -o <path> to write somewhere else",
+  );
 }

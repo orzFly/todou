@@ -143,6 +143,26 @@ describe("reportDiagramProblems", () => {
     );
   });
 
+  // The name carries the id the server answered the write with.
+  it.each([
+    ["steps out of it", "comment-1/../../../escaped.md"],
+    ["does so the Windows way", "comment-1\\..\\..\\..\\escaped.md"],
+    ["is a stream on Windows", "comment-1:stream.md"],
+    ["starts outside", "../escaped.md"],
+    ["is longer than a file name", `comment-${"9".repeat(400)}.md`],
+  ])("keeps a scratch file whose name %s in its directory", async (_, name) => {
+    const out = await report([
+      { text: MIXED, location: { kind: "scratch", name } },
+    ]);
+    const [dir, ...others] = readdirSync(scratchRoot);
+    expect(others).toEqual([]);
+    expect(readdirSync(join(scratchRoot, dir))).toEqual(["body.md"]);
+    const path = join(scratchRoot, dir, "body.md");
+    expect(readFileSync(path, "utf8")).toBe(MIXED);
+    expect(out.lines[1]).toBe(`  ${path}:9`);
+    expect(readdirSync(root)).not.toContain("escaped.md");
+  });
+
   it("names spec files by their path in the set", async () => {
     const out = await report(
       [
