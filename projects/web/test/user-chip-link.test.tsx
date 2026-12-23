@@ -69,6 +69,22 @@ describe("UserChip link", () => {
     expect(queryByRole("link")).toBeNull();
   });
 
+  // T-1055: a writer the reader is not told of has no page to open.
+  it("renders no anchor for somebody the server does not name", async () => {
+    const { findByText, queryByRole } = renderWithProviders(
+      <UserChip
+        user={{
+          ...alice,
+          login: "(hidden)",
+          display_name: "Someone",
+          hidden: true,
+        }}
+      />,
+    );
+    expect(await findByText("Someone")).not.toBeNull();
+    expect(queryByRole("link")).toBeNull();
+  });
+
   // Red when the aria-label goes: a compact chip is an avatar alone, whose
   // `alt` is empty, so the accessible name falls back to the fallback's
   // initials ("AL") and no longer matches.

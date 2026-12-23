@@ -223,6 +223,21 @@ export async function listUserProjects(
   };
 }
 
+/**
+ * Whoever wrote a line whose author this reader may not be told (T-1055).
+ * Shaped like any account, because a client older than `hidden` reads the
+ * name off it: the login is one no account can hold, the id one none reaches.
+ */
+export const hiddenUserRef: UserRef = {
+  id: Number.MAX_SAFE_INTEGER,
+  login: "(hidden)",
+  display_name: "Someone",
+  kind: "human",
+  avatar_url: null,
+  owner: null,
+  hidden: true,
+};
+
 const ghostRef = (id: number): UserRef => ({
   id,
   login: "ghost",

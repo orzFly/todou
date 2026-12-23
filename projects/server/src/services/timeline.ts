@@ -51,8 +51,10 @@ import {
   routeInfoOf,
 } from "./access.ts";
 import {
-  cardVisibleIn,
+  authorHidden,
+  authorHiddenCondition,
   crossRefVisibleCondition,
+  endVisible,
   type VisibleProjects,
   visibleProjects,
 } from "./cross-references.ts";
@@ -63,7 +65,11 @@ import {
 } from "./cursor.ts";
 import { componentTexts, signedImages } from "./external-image/read.ts";
 import { assertIssueReadable, gateColumns, live } from "./trash.ts";
-import { getProjectUserRefs, type ProjectUserRefs } from "./users.ts";
+import {
+  getProjectUserRefs,
+  hiddenUserRef,
+  type ProjectUserRefs,
+} from "./users.ts";
 
 const KIND_COMMENT = 0 as const;
 const KIND_EVENT = 1 as const;
@@ -202,7 +208,11 @@ export function parseScope(raw: string | undefined): ActivityScope[] | null {
  *
  * It also strips `id_map` and `activity_imported_max_ids` from every
  * `moved_in`. Recovery needs the map and activity classification needs the
- * imported row boundaries, but both are internal metadata.
+ * imported row boundaries, but both are internal metadata. `from_here` goes
+ * from a block event the same way: it is what `authorHidden` reads.
+ *
+ * Where that hides the author, the actor is a stand-in and the agent context
+ * null (T-1055), except on the reader's own writes.
  *
  * Reference events are not redacted here at all since T-266: the SQL
  * predicate decides them whole, and a move no longer rewrites one, so there
@@ -211,13 +221,12 @@ export function parseScope(raw: string | undefined): ActivityScope[] | null {
 export function redactEventPayloads<T extends TimelineItem>(
   items: T[],
   visible: VisibleProjects,
+  viewerId: number,
 ): T[] {
   // Judged per card, not per project: in a card-scoped project (T-788) the
   // far end is readable only when it is one of the viewer's own cards.
   const seen = (id: unknown, number: unknown) =>
-    typeof id === "number" &&
-    (visible.ids.has(id) ||
-      (typeof number === "number" && cardVisibleIn(visible, id, number)));
+    endVisible(visible, id, number);
   const blank = (payload: Record<string, unknown>, keys: string[]) => {
     for (const key of keys) payload[key] = null;
   };
@@ -258,6 +267,7 @@ export function redactEventPayloads<T extends TimelineItem>(
       // fact about this card, and dropping the line would show it as free.
       case "block_added":
       case "block_removed":
+        delete payload.from_here;
         nameBlockEnd(
           payload,
           "other_project_id",
@@ -277,7 +287,9 @@ export function redactEventPayloads<T extends TimelineItem>(
       default:
         return item;
     }
-    return { ...item, payload };
+    return authorHidden(item, visible) && item.actor.id !== viewerId
+      ? { ...item, payload, actor: hiddenUserRef, agent_context: null }
+      : { ...item, payload };
   });
 }
 
@@ -298,6 +310,9 @@ export function redactEventPayloads<T extends TimelineItem>(
  * it. The reader rather than `exclude_actor` is the bound because the query
  * parameter is as freely chosen as the session it would vouch for.
  *
+ * `unnamed` holds for an event whose author the reader is not told (T-1055),
+ * which `exclude_actor` therefore leaves in whatever account it names.
+ *
  * The empty string is normalized to "no session": a harness that reports
  * `session_id: ""` has told us nothing to compare, and letting it match
  * would make every such entry look like everyone else's own writes.
@@ -306,6 +321,7 @@ function notSelfConditions(
   actorId: AnyPgColumn,
   agentContext: AnyPgColumn,
   filters: Filters,
+  unnamed?: SQL,
 ): SQL[] {
   const conditions: SQL[] = [];
   const session = sql`nullif(${agentContext} ->> 'session_id', '')`;
@@ -320,8 +336,12 @@ function notSelfConditions(
   if (filters.exclude_actor !== undefined) {
     conditions.push(
       filters.exclude_agent_session === undefined
-        ? ne(actorId, filters.exclude_actor)
-        : sql`(${session} is not null or ${actorId} <> ${filters.exclude_actor})`,
+        ? (or(ne(actorId, filters.exclude_actor), unnamed) as SQL)
+        : (or(
+            sql`${session} is not null`,
+            ne(actorId, filters.exclude_actor),
+            unnamed,
+          ) as SQL),
     );
   }
   return conditions;
@@ -517,7 +537,16 @@ function filterConditions(
     ...notSelfConditions(comments.authorId, comments.agentContext, query),
   );
   eventConditions.push(
-    ...notSelfConditions(issueEvents.actorId, issueEvents.agentContext, query),
+    ...notSelfConditions(
+      issueEvents.actorId,
+      issueEvents.agentContext,
+      query,
+      // A watch leaves out its own account, whose writes are never hidden
+      // from it, so the common case asks nothing more.
+      query.viewer === undefined || query.viewer === query.exclude_actor
+        ? undefined
+        : authorHiddenCondition(visible, query.viewer),
+    ),
     crossRefVisibleCondition(visible.slugs, visible.ids, visible.cardScoped),
   );
   const scoped = scopeConditions(query);
@@ -781,6 +810,7 @@ export async function getTimeline(
       })),
     ),
     visible,
+    actor.id,
   );
 
   const first = merged[0];
@@ -1085,6 +1115,7 @@ export async function getProjectActivity(
       })),
     ),
     visible,
+    actor.id,
   );
 
   const last = page.at(-1);
@@ -1324,6 +1355,7 @@ export async function getCrossActivity(
       })),
     ),
     visible,
+    actor.id,
   );
   const next_cursor = cursors.at(-1) ?? null;
   return { items, next_cursor, has_more: hasMore, ...appliedScope(query) };

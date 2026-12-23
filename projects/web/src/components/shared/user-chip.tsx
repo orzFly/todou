@@ -289,19 +289,21 @@ export function UserChip({
   // compact chip reaching for a name of its own has none to find.
   const label = compact ? `${displayNameOf(user)}${watching}` : undefined;
 
-  const chip = link ? (
-    <Link
-      to="/users/$ref"
-      params={{ ref: user.login }}
-      className={cn(box, "hover:underline")}
-      aria-label={label}
-      title={label}
-    >
-      {body}
-    </Link>
-  ) : (
-    <span className={box}>{body}</span>
-  );
+  // Somebody the reader may not be told of (T-1055): there is no page to open.
+  const chip =
+    link && user.hidden !== true ? (
+      <Link
+        to="/users/$ref"
+        params={{ ref: user.login }}
+        className={cn(box, "hover:underline")}
+        aria-label={label}
+        title={label}
+      >
+        {body}
+      </Link>
+    ) : (
+      <span className={box}>{body}</span>
+    );
 
   if (user.kind !== "machine") return chip;
   return (

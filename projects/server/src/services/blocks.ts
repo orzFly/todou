@@ -378,7 +378,14 @@ export async function removeBlock(
   // them apart would report which edge ids exist on other people's cards.
   if (edge === undefined)
     throw new NotFoundError("no such block on this issue");
-  await announceEdge(ctx, edge, "block_removed", actor.id, agentContext);
+  await announceEdge(
+    ctx,
+    edge,
+    "block_removed",
+    actor.id,
+    agentContext,
+    direction === "blocked_by" ? "blocked" : "blocker",
+  );
 }
 
 /** The card a route named, standing on the end `direction` says it is. */
@@ -800,6 +807,10 @@ export async function announceBlockChanges(
  * Best effort, and nothing repairs it: a lost entry costs one line of one
  * timeline, while the edge itself — and the clearing notification that hangs
  * off it — is already durable.
+ *
+ * `writtenOn` is the end the edge was dropped from, marked on that card's
+ * event alone: the other card's readers may not be told who did it (see
+ * `authorHidden`).
  */
 async function announceEdge(
   ctx: AppContext,
@@ -807,7 +818,10 @@ async function announceEdge(
   type: "block_added" | "block_removed",
   actorId: number,
   agentContext: AgentContext | null,
+  writtenOn?: "blocked" | "blocker",
 ): Promise<void> {
+  const mark = (role: "blocked" | "blocker") =>
+    role === writtenOn ? { from_here: true } : {};
   await landEvent(
     ctx,
     { projectId: edge.blockedProjectId, number: edge.blockedNumber },
@@ -817,6 +831,7 @@ async function announceEdge(
       role: "blocked",
       other_project_id: edge.blockerProjectId,
       other_number: edge.blockerNumber,
+      ...mark("blocked"),
     },
     actorId,
     agentContext,
@@ -830,6 +845,7 @@ async function announceEdge(
       role: "blocker",
       other_project_id: edge.blockedProjectId,
       other_number: edge.blockedNumber,
+      ...mark("blocker"),
     },
     actorId,
     agentContext,

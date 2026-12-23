@@ -51,6 +51,12 @@ export const UserRef = lazySchema(() =>
       .describe(
         "Present when the reference is read inside a project where this account is a guest",
       ),
+    hidden: z
+      .literal(true)
+      .optional()
+      .describe(
+        "Present when the reader may not be told who this is; every other field is then a placeholder",
+      ),
   }),
 );
 export type UserRef = z.infer<typeof UserRef>;

@@ -18,6 +18,7 @@ import {
 } from "../access.ts";
 import { PREVIEW_SOURCE_CHARS, previewOf } from "../body-preview.ts";
 import { localDateBoundarySql, rowsFrom } from "../calendar.ts";
+import { authorHiddenCondition } from "../cross-references.ts";
 import { currentPrefixes } from "../reference-directory.ts";
 import { microIso } from "../timeline.ts";
 import { resolveVisibleUser } from "../users.ts";
@@ -137,12 +138,14 @@ async function legacyMoves(
 function cardDayRelation(input: {
   projectIds: readonly number[];
   actorId?: number;
+  authorHidden: SQL;
   bornAt: string;
   cutoff: string;
   plan: ActivityBucketPlan;
   moves: LegacyMove[];
 }): SQL {
-  const { projectIds, actorId, bornAt, cutoff, plan, moves } = input;
+  const { projectIds, actorId, authorHidden, bornAt, cutoff, plan, moves } =
+    input;
   const membership = (
     source: ActivityEvidenceSource,
     id: SQL,
@@ -218,6 +221,7 @@ function cardDayRelation(input: {
         ${activityMalformedEventPredicate({ type: sql`e.type`, payload: sql`e.payload` })} as malformed
       from live_candidates i join issue_events e on e.issue_id = i.id and e.project_id = i.project_id
       where ${activityActorPredicate(sql`e.actor_id`, actorId)}
+        and not ${authorHidden}
         and ${membership("events", sql`e.id`, sql`e.created_at`)}
         and e.created_at >= ${localDateBoundarySql(sql`${plan.fromDate}`, plan.timezone, { earliest: true })}
         and e.created_at < ${localDateBoundarySql(sql`${plan.toDate}`, plan.timezone, { earliest: true })}
@@ -267,6 +271,7 @@ async function groupSnapshot(
   prefixes: Map<number, string | null>,
   input: {
     actorId?: number;
+    authorHidden: SQL;
     bornAt: string;
     cutoff: string;
     plan: ActivityBucketPlan;
@@ -460,6 +465,18 @@ async function calendar(
       ids.length > 0
         ? await currentPrefixes(system, ids)
         : new Map<number, string | null>();
+    // An event whose author the timeline keeps from this viewer cannot count
+    // as that author's here (T-1055). A project's own calendar names nobody.
+    // `readable` leaves a card-scoped project out, so nothing in one counts
+    // as readable, which is the stricter of the two answers.
+    const authorHidden =
+      scope.type === "user"
+        ? authorHiddenCondition({ ids: new Set(ids) }, viewer.id, {
+            type: sql`e.type`,
+            payload: sql`e.payload`,
+            actorId: sql`e.actor_id`,
+          })
+        : sql`false`;
     const counts = new Map<string, number>();
     const cards: Candidate[] = [];
     // Settle every group before surfacing the first failure. `perDatabase`
@@ -476,6 +493,7 @@ async function calendar(
             ok: true as const,
             value: await groupSnapshot(ctx, db, group, prefixes, {
               actorId: scope.type === "user" ? scope.id : undefined,
+              authorHidden,
               bornAt,
               cutoff,
               plan,

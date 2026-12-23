@@ -27,6 +27,9 @@ function fakeContext(history: { slug: string }[]) {
   };
 }
 
+/** Not the author of any event below. */
+const VIEWER = 2;
+
 describe("visibleProjects current slugs (T-419)", () => {
   beforeEach(() => {
     accessibleRows.mockReset();
@@ -99,7 +102,7 @@ describe("visibleProjects current slugs (T-419)", () => {
         created_at: "2026-08-11T12:00:00Z",
         agent_context: null,
       }));
-      const out = redactEventPayloads(items, visible);
+      const out = redactEventPayloads(items, visible, VIEWER);
       expect(out).toMatchObject(
         Array.from({ length: size }, () => ({
           payload: { other_project: "acme" },
@@ -155,7 +158,7 @@ describe("block payload read-time enrichment (T-419)", () => {
       slugs: ["old-slug"],
       currentSlugs: new Map([[1, "acme"]]),
     };
-    const out = redactEventPayloads([edge, cleared], visible);
+    const out = redactEventPayloads([edge, cleared], visible, VIEWER);
     expect(out.map((item) => item.payload)).toMatchObject([
       { other_project_id: 1, other_number: 366, other_project: "acme" },
       { blocker_project_id: 1, blocker_number: 366, blocker_project: "acme" },
@@ -170,7 +173,7 @@ describe("block payload read-time enrichment (T-419)", () => {
       slugs: [],
       currentSlugs: new Map<number, string>(),
     };
-    const out = redactEventPayloads([edge, cleared], visible);
+    const out = redactEventPayloads([edge, cleared], visible, VIEWER);
     expect(out.map((item) => item.payload)).toMatchObject([
       {
         edge_id: 9,
@@ -187,6 +190,8 @@ describe("block payload read-time enrichment (T-419)", () => {
       },
     ]);
     expect(out).toHaveLength(2);
+    // Declaring an edge takes a role on this side; clearing it does not.
+    expect(out.map((item) => item.actor.login)).toEqual(["user", "(hidden)"]);
   });
 
   it("keeps a numeric address if the visible ID has no current slug entry", () => {
@@ -195,7 +200,9 @@ describe("block payload read-time enrichment (T-419)", () => {
       slugs: [],
       currentSlugs: new Map<number, string>(),
     };
-    expect(redactEventPayloads([edge], visible)[0]?.payload).toMatchObject({
+    expect(
+      redactEventPayloads([edge], visible, VIEWER)[0]?.payload,
+    ).toMatchObject({
       other_project_id: 1,
       other_number: 366,
       other_project: null,

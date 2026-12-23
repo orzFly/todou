@@ -279,6 +279,17 @@ describe("personHandle", () => {
     ).toBe("@alice [agent]");
   });
 
+  it("names nobody where the server does not (T-1055)", () => {
+    expect(
+      personHandle({
+        login: "(hidden)",
+        display_name: "Someone",
+        kind: "human",
+        hidden: true,
+      }),
+    ).toBe("someone");
+  });
+
   it("keeps the login first whatever the name spells", () => {
     expect(
       personHandle({

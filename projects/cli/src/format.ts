@@ -189,6 +189,7 @@ export type Person = {
   display_name?: string;
   kind?: "human" | "machine";
   guest?: boolean;
+  hidden?: boolean;
 };
 
 /** ` [guest, agent]`: what the account is, in the CLI's words (T-1024). */
@@ -206,8 +207,12 @@ export function personMarks(user: Person): string {
  * names are neither unique nor checked — so the first `@login` on a line is
  * who the line is about, whatever the name after it says. The name is dropped
  * when it says nothing the login does not.
+ *
+ * Somebody the server may not name to this reader (T-1055) is `someone`, with
+ * no `@`: the login beside the flag is a placeholder, not an account.
  */
 export function personHandle(user: Person): string {
+  if (user.hidden) return "someone";
   const name = inline(user.display_name?.trim() ?? "");
   return (
     `@${user.login}${personMarks(user)}` +

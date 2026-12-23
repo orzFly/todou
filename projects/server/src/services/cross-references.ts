@@ -7,6 +7,7 @@ import {
   notInArray,
   or,
   type SQL,
+  type SQLWrapper,
   sql,
 } from "drizzle-orm";
 import type { UserRow } from "../auth/pat.ts";
@@ -149,6 +150,101 @@ export function cardVisibleIn(
 ): boolean {
   if (visible.ids.has(projectId)) return true;
   return visible.cardScoped?.get(projectId)?.has(number) ?? false;
+}
+
+/** The same, for an end as an event's payload names it. */
+export function endVisible(
+  visible: VisibleProjects,
+  projectId: unknown,
+  number: unknown,
+): boolean {
+  if (typeof projectId !== "number") return false;
+  if (visible.ids.has(projectId)) return true;
+  return (
+    typeof number === "number" && cardVisibleIn(visible, projectId, number)
+  );
+}
+
+/**
+ * Whether a block event was written on the card at the other end, by an
+ * author this reader is then not told (T-1055). A write on one card of an
+ * edge lands its line on the other card too, whose readers may share no
+ * project with whoever wrote it. The line stays, as its payload does (see
+ * `redactEventPayloads`); who wrote it is for those who can read the card it
+ * was written on.
+ *
+ * - A block clears and comes back by a write on the blocker, always.
+ * - An edge is dropped from either end, and `from_here` marks the event of
+ *   the card it was dropped from. Rows older than the mark do not say, and
+ *   count as dropped from the other end.
+ * - An edge is declared only by somebody with a role in both projects, so
+ *   `block_added` names its author to every reader of either card.
+ *
+ * `authorHiddenCondition` is this same rule in SQL.
+ */
+export function authorHidden(
+  event: { event_type: string; payload: Record<string, unknown> },
+  visible: VisibleProjects,
+): boolean {
+  const { event_type, payload } = event;
+  switch (event_type) {
+    case "block_cleared":
+    case "block_reblocked":
+      return !endVisible(
+        visible,
+        payload.blocker_project_id,
+        payload.blocker_number,
+      );
+    case "block_removed":
+      return (
+        payload.from_here !== true &&
+        !endVisible(visible, payload.other_project_id, payload.other_number)
+      );
+    default:
+      return false;
+  }
+}
+
+/**
+ * `authorHidden` for whatever filters, counts or lists events by who wrote
+ * them: an answer that depends on the author would name them all the same.
+ * The viewer's own writes are never hidden from them.
+ */
+export function authorHiddenCondition(
+  visible: Pick<VisibleProjects, "ids" | "cardScoped">,
+  viewerId: number,
+  /** The columns of `issue_events`, under the alias the query gives it. */
+  event: { type: SQLWrapper; payload: SQLWrapper; actorId: SQLWrapper } = {
+    type: issueEvents.type,
+    payload: issueEvents.payload,
+    actorId: issueEvents.actorId,
+  },
+): SQL {
+  const ids = [...visible.ids];
+  const readable = (projectId: SQL, number: SQL): SQL =>
+    or(
+      ids.length === 0 ? sql`false` : inArray(projectId, ids),
+      ...[...(visible.cardScoped ?? [])].map(([id, numbers]) =>
+        numbers.size === 0
+          ? sql`false`
+          : and(eq(projectId, id), inArray(number, [...numbers])),
+      ),
+    ) as SQL;
+  const blocker = readable(
+    sql`(${event.payload} ->> 'blocker_project_id')::bigint`,
+    sql`(${event.payload} ->> 'blocker_number')::bigint`,
+  );
+  const other = readable(
+    sql`(${event.payload} ->> 'other_project_id')::bigint`,
+    sql`(${event.payload} ->> 'other_number')::bigint`,
+  );
+  return sql`(${event.actorId} <> ${viewerId}::bigint and case
+    when ${event.type} in ('block_cleared', 'block_reblocked')
+      then not coalesce(${blocker}, false)
+    when ${event.type} = 'block_removed'
+        and ${event.payload} ->> 'from_here' is distinct from 'true'
+      then not coalesce(${other}, false)
+    else false end)`;
 }
 
 export async function visibleProjects(

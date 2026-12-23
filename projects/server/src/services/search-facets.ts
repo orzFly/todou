@@ -1,6 +1,6 @@
 import type { SearchFacets } from "@todou/shared";
 import { SEARCH_FACET_HARNESSES, SEARCH_FACET_SESSIONS } from "@todou/shared";
-import { and, eq, type SQL, sql } from "drizzle-orm";
+import { and, eq, not, type SQL, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { UserRow } from "../auth/pat.ts";
 import type { AppContext } from "../bootstrap.ts";
@@ -13,6 +13,7 @@ import {
 } from "../db/project-schema.ts";
 import { requireCapability, routeInfoOf } from "./access.ts";
 import {
+  authorHiddenCondition,
   crossRefVisibleCondition,
   visibleProjects,
 } from "./cross-references.ts";
@@ -21,7 +22,7 @@ import { live } from "./trash.ts";
 /** One table that records who wrote a row, and how to reach its card. */
 type Source = {
   table: typeof comments | typeof issueEvents | typeof specVersions;
-  /** Reference events carry the context of a write in another project. */
+  /** Some events carry the context of a write in another project. */
   crossProject?: true;
   agentContext: AnyPgColumn;
   issueId: AnyPgColumn;
@@ -90,7 +91,8 @@ export async function searchFacets(
   >();
 
   // T-658: a `referenced` row lives here but was written in the referring
-  // project, by its writer — the same rows the timeline hides.
+  // project, by its writer — the same rows the timeline hides. A block event
+  // the timeline shows without its author is left out as well (T-1055).
   const readable = await visibleProjects(ctx, actor);
 
   for (const source of SOURCES) {
@@ -102,6 +104,7 @@ export async function searchFacets(
             readable.ids,
             readable.cardScoped,
           ),
+          not(authorHiddenCondition(readable, actor.id)),
         ) as SQL)
       : visible(project.id);
 
