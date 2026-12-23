@@ -6,7 +6,7 @@
  * A backslash in the link text is only ever the start of an escape pair. Were
  * it also allowed as a plain character, every `\x` could be read two ways and
  * a failed match would retry 2^n splits: one escaped paste of a chat log
- * (`\[12:00\] …`) held the server's event loop for 16 hours.
+ * (`\[12:00\] …`) held the server's event loop until it was restarted.
  */
 export const ATTACHMENT_LINK =
   /(!?)\[((?:[^\][\\]|\\[\s\S])*)\]\((\/api\/projects\/[^)\s]*?attachments\/(\d+)\/(?:download|view)(?:\/([^)\s?#]+))?)\)/g;
