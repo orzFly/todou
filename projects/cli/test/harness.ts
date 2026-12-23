@@ -44,13 +44,15 @@ export function fakeFetch(routes: Route[]) {
     if (!route) {
       throw new Error(`unexpected fetch: ${method} ${url.pathname}`);
     }
-    const raw =
+    let raw =
       typeof route[2] === "function"
         ? (route[2] as (init: RequestInit, url: URL) => unknown)(
             init ?? {},
             url,
           )
         : route[2];
+    // One that never settles is a server that never answers.
+    if (raw instanceof Promise) raw = await raw;
     if (raw instanceof Response) return raw;
     const forced = raw as { __status?: number; body?: unknown };
     const status = forced?.__status ?? 200;
@@ -130,6 +132,8 @@ export async function runCli(
   argv: string[],
   options: {
     fetchImpl?: typeof fetch;
+    /** How long a stubbed server may stay silent; unset means a minute. */
+    answerTimeoutMs?: number;
     env?: Record<string, string | undefined>;
     cwd?: string;
     stdinText?: string;
@@ -184,6 +188,7 @@ export async function runCli(
     home: options.home ?? "/nonexistent-todou-home",
     processTree: options.processTree ?? NO_ANCESTORS,
     fetchImpl: options.fetchImpl,
+    answerTimeoutMs: options.answerTimeoutMs,
     clock: options.clock,
     // Unset would spawn a real browser on whoever runs the suite.
     openBrowser: options.openBrowser ?? (() => {}),

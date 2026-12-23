@@ -124,6 +124,51 @@ describe("retryTransient", () => {
     expect(notes[1]).toContain("transient failure 2/3");
   });
 
+  it("says how long the failures have gone on, once that passes a minute (T-1018)", async () => {
+    const clock = virtualClock();
+    const notes: string[] = [];
+    let calls = 0;
+    await retryTransient(
+      async () => {
+        calls += 1;
+        // A failure that took 40 seconds to come about, as a silent server's.
+        await clock.sleep(40_000);
+        if (calls < 4) throw http(504);
+      },
+      fastRetry({
+        maxAttempts: Number.POSITIVE_INFINITY,
+        onRetry: (line) => notes.push(line),
+        sleep: clock.sleep,
+        now: clock.now,
+      }),
+    );
+    expect(notes.map((note) => note.replace(/; retrying.*/, ""))).toEqual([
+      "transient failure 1 (HTTP 504)",
+      "transient failure 2 (HTTP 504), failing for 1m",
+      "transient failure 3 (HTTP 504), failing for 2m",
+    ]);
+  });
+
+  it("keeps the executables' many-line reason on the one line (T-1018)", async () => {
+    const notes: string[] = [];
+    let calls = 0;
+    await retryTransient(
+      async () => {
+        calls += 1;
+        if (calls > 1) return;
+        throw new TodouNetworkError(
+          new TypeError(
+            "Network request failed:   ! The certificate validity has expired\n  ! The certificate is not correctly signed by the trusted CA\n",
+          ),
+        );
+      },
+      fastRetry({ onRetry: (line) => notes.push(line) }),
+    );
+    expect(notes[0]).toContain(
+      "has expired ! The certificate is not correctly signed by the trusted CA); retrying",
+    );
+  });
+
   it("gives up after maxAttempts consecutive failures with exit code 4", async () => {
     let calls = 0;
     const error: unknown = await retryTransient(async () => {

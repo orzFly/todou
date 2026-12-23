@@ -1,7 +1,7 @@
 import { unlink } from "node:fs/promises";
 import { resolveVersion } from "@todou/shared/version";
 import { Command, Option } from "clipanion";
-import type { CliContext } from "../api-command.ts";
+import { type CliContext, serverFetch } from "../api-command.ts";
 import { loadCliConfig } from "../config.ts";
 import { gitRemoteUrl, resolveContext } from "../context.ts";
 import { discoverDirConfig } from "../dir-config.ts";
@@ -199,7 +199,7 @@ export class UpgradeCommand extends Command<CliContext> {
       const reserved = this.reserved;
       this.note(`downloading todou ${step.version} from ${step.url}`);
       try {
-        await download(this.context.fetchImpl ?? fetch, step, reserved.handle);
+        await download(serverFetch(this.context), step, reserved.handle);
         await reserved.handle.close();
         await adoptMode(reserved.path, install.path, install.platform);
         const argv =

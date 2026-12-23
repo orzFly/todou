@@ -8,6 +8,7 @@ import {
   TodouError,
 } from "@todou/shared";
 import { type BaseContext, Command, Option } from "clipanion";
+import { withAnswerTimeout } from "./answer-timeout.ts";
 import { type Clock, systemClock } from "./clock.ts";
 import type { UpgradeSeam } from "./commands/upgrade.ts";
 import { type CliConfig, configPath, loadCliConfig } from "./config.ts";
@@ -116,6 +117,8 @@ export type CliContext = BaseContext & {
   cwd: string;
   /** Test seam; production leaves it unset and TodouClient uses global fetch. */
   fetchImpl?: typeof fetch;
+  /** Test seam; production leaves it unset and waits a minute. */
+  answerTimeoutMs?: number;
   /** Test seam; production leaves it unset and time is the wall clock. */
   clock?: Clock;
   /** Test seam; production leaves it unset and spawns the real browser. */
@@ -132,7 +135,14 @@ export type CliContext = BaseContext & {
   diagramParser?: () => Promise<DiagramParser>;
 };
 
-/** Base for every command that talks to a server: context, client, --json. */
+/** The `fetch` every request to a server goes through (T-1018). */
+export function serverFetch(context: CliContext): typeof fetch {
+  return withAnswerTimeout(
+    context.fetchImpl ?? ((...args) => fetch(...args)),
+    context.answerTimeoutMs,
+  );
+}
+
 /** Headers every request of this run carries; undefined when there are none. */
 function requestHeaders(
   agentContext: AgentContext | null | undefined,
@@ -146,6 +156,7 @@ function requestHeaders(
   return Object.keys(headers).length > 0 ? headers : undefined;
 }
 
+/** Base for every command that talks to a server: context, client, --json. */
 export abstract class ApiCommand extends Command<CliContext> {
   serverFlag = Option.String("--server", {
     description: "Server origin, e.g. https://todou.example",
@@ -299,7 +310,7 @@ export abstract class ApiCommand extends Command<CliContext> {
         });
       }
       const signal = this.watchLifetime?.signal;
-      const fetchImpl = this.context.fetchImpl ?? globalThis.fetch;
+      const fetchImpl = serverFetch(this.context);
       const announced = new Set<string>();
       this.client = new TodouClient({
         baseUrl: this.ctx.server,
@@ -310,7 +321,7 @@ export abstract class ApiCommand extends Command<CliContext> {
         ),
         fetch:
           signal === undefined
-            ? this.context.fetchImpl
+            ? fetchImpl
             : (input, init) =>
                 fetchImpl(input, {
                   ...init,

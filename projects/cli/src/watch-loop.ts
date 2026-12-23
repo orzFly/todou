@@ -51,10 +51,15 @@ export function describeError(error: unknown): string {
   }
   if (error instanceof TodouNetworkError || error instanceof TypeError) {
     const cause = error.cause;
-    if (cause instanceof Error) {
-      return cause.cause instanceof Error ? cause.cause.message : cause.message;
-    }
-    return error.message;
+    const said =
+      cause instanceof Error
+        ? cause.cause instanceof Error
+          ? cause.cause.message
+          : cause.message
+        : error.message;
+    // txiki's reason ends in a newline, and holds one line per certificate
+    // check that failed.
+    return said.trim().replace(/\s*\n\s*/g, " ");
   }
   return String(error);
 }
@@ -68,6 +73,8 @@ export type RetryOptions = {
   onRetry?: (line: string) => void;
   /** Backoff waits; unset means the system clock. */
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
+  /** Times how long the failures have gone on; unset means the system clock. */
+  now?: () => number;
   /** A verified native owner retired; never retry an aborted watch. */
   signal?: AbortSignal;
   /** Test seam. */
@@ -185,8 +192,15 @@ export function watchRetryOptions(
     : mode.poll
       ? { maxAttempts: 3, baseDelayMs: 500, maxDelayMs: 1000 }
       : { maxAttempts: 14, baseDelayMs: 1000, maxDelayMs: 30_000 };
-  return { ...budget, onRetry, sleep: clock.sleep };
+  return { ...budget, onRetry, sleep: clock.sleep, now: clock.now };
 }
+
+/**
+ * Past this a repeated failure's line says how long they have gone on. The
+ * lines carry no time of day, so without it one read on its own cannot tell a
+ * restart from an outage of hours (T-1018).
+ */
+const SAY_FAILING_MS = 60_000;
 
 /**
  * Runs `fn`, retrying transient failures with exponential backoff and
@@ -201,7 +215,9 @@ export async function retryTransient<T>(
   opts: RetryOptions,
 ): Promise<T> {
   const wait = opts.sleep ?? systemClock.sleep;
+  const now = opts.now ?? systemClock.now;
   const random = opts.random ?? Math.random;
+  const started = now();
   let failures = 0;
   for (;;) {
     opts.signal?.throwIfAborted();
@@ -225,8 +241,13 @@ export async function retryTransient<T>(
       const budget = Number.isFinite(opts.maxAttempts)
         ? `${failures}/${opts.maxAttempts}`
         : `${failures}`;
+      const failingMs = now() - started;
+      const failing =
+        failures === 1 || failingMs < SAY_FAILING_MS
+          ? ""
+          : `, failing for ${formatDuration(failingMs)}`;
       opts.onRetry?.(
-        `transient failure ${budget} (${describeError(error)}); retrying in ${(delayMs / 1000).toFixed(1)}s`,
+        `transient failure ${budget} (${describeError(error)})${failing}; retrying in ${(delayMs / 1000).toFixed(1)}s`,
       );
       await wait(delayMs, opts.signal);
     }

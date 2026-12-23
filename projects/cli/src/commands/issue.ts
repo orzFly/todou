@@ -1061,12 +1061,14 @@ export class IssueWatchCommand extends ProjectCommand {
       becomes \`jq 'select(.type!="cursor")'\`; bootstrapping a cursor from
       an empty poll needs no change.
 
-      Transient failures (connection refused/reset, timeouts, 5xx) are
-      retried with exponential backoff and jitter: a blocking watch keeps
-      retrying for at least ~2 minutes (14 consecutive failures — enough
-      to ride out a slow deploy restart); \`--poll\` fails fast after 3.
-      Exhausting the budget exits 4 — unlike 1, just rerun with the same
-      \`--since\` cursor and nothing is missed or repeated.
+      Transient failures (connection refused/reset, a request left without
+      an answer for a minute, 5xx) are retried with exponential backoff and
+      jitter: a blocking watch keeps retrying for at least ~2 minutes (14
+      consecutive failures — enough to ride out a slow deploy restart);
+      \`--poll\` fails fast after 3. Each one is a line on stderr, saying how
+      long they have gone on once that passes a minute. Exhausting the budget
+      exits 4 — unlike 1, just rerun with the same \`--since\` cursor and
+      nothing is missed or repeated.
 
       \`--forever\` makes the wait one trustworthy call, with no re-run loop
       around it: it never exits on a timeout and never gives up on an

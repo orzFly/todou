@@ -8,7 +8,7 @@ import {
   TodouError,
 } from "@todou/shared";
 import { Command, Option } from "clipanion";
-import type { CliContext } from "../api-command.ts";
+import { type CliContext, serverFetch } from "../api-command.ts";
 import { systemClock } from "../clock.ts";
 import {
   type CliConfig,
@@ -118,7 +118,7 @@ export class LoginCommand extends Command<CliContext> {
 
       const anon = new TodouClient({
         baseUrl: origin,
-        fetch: this.context.fetchImpl,
+        fetch: serverFetch(this.context),
       });
       /**
        * The pages below are opened by a person, whose browser need not be
@@ -159,7 +159,7 @@ export class LoginCommand extends Command<CliContext> {
         headers: agentContext
           ? { [AGENT_CONTEXT_HEADER]: JSON.stringify(agentContext) }
           : undefined,
-        fetch: this.context.fetchImpl,
+        fetch: serverFetch(this.context),
       });
       const me = await client.me();
 
@@ -246,7 +246,7 @@ export class LoginCommand extends Command<CliContext> {
           : {}),
         [ACT_AS_HEADER]: this.actAs as string,
       },
-      fetch: this.context.fetchImpl,
+      fetch: serverFetch(this.context),
     }).me();
     // A server that predates act-as ignores the header and answers as the
     // token's owner; storing that would make every later write the human's.
