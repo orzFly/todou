@@ -305,9 +305,11 @@ export async function probeRefRowWidth(options = {}, fault = {}) {
  * drift rather than anything that overflows.
  *
  * The replica is the expectation, and nothing in it is computed by the code
- * under test. `itemsStart` is its red: the row's own `items-center` is what
- * keeps a single-line row where it was, and taking it away moves the text
- * against a status pill that stays put.
+ * under test. `itemsStart` is its red: the row centring its line is what
+ * keeps a single-line row where it was, and taking that away moves the text
+ * against a status pill that stays put. It is taken away inline, over
+ * whichever rule centres the row: the replica wears the row's classes, so a
+ * fault made of one would also have to know which class that is (T-1039).
  *
  * A row with a byline is graded on its first line alone, against the replica
  * of that line: the icon comes out of the slot that pins it there, the pill
@@ -366,7 +368,7 @@ export async function probeShortRowParity(options = {}, fault = {}) {
   if (row === null) {
     return { ok: false, failures, coverageErrors: ["row-link-missing"] };
   }
-  const pristine = row.className;
+  const alignItems = row.style.alignItems;
   const line = block.closest("[data-jump-line]");
   const byline =
     line?.parentElement?.querySelector(":scope > [data-jump-byline]") ?? null;
@@ -421,7 +423,7 @@ export async function probeShortRowParity(options = {}, fault = {}) {
   }
 
   const replica = document.createElement(row.tagName);
-  replica.className = pristine;
+  replica.className = row.className;
   const href = row.getAttribute("href");
   if (href !== null) replica.setAttribute("href", href);
   replica.append(icon.cloneNode(true));
@@ -444,7 +446,7 @@ export async function probeShortRowParity(options = {}, fault = {}) {
   const slotClasses = slots.map((slot) => slot.className);
   try {
     if (fault?.itemsStart) {
-      row.className = pristine.replace("items-center", "items-start");
+      row.style.alignItems = "flex-start";
       if (getComputedStyle(row).alignItems !== "flex-start") {
         coverageErrors.push("fault-not-confirmed");
       }
@@ -531,7 +533,7 @@ export async function probeShortRowParity(options = {}, fault = {}) {
     };
   } finally {
     replica.remove();
-    row.className = pristine;
+    row.style.alignItems = alignItems;
     for (const [index, slot] of slots.entries()) {
       slot.className = slotClasses[index];
     }

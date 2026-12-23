@@ -227,6 +227,10 @@ one at index 0 rather than a history one entry long.
   fault-root-restyle-in-update  close-restyle: each transition's update
                                 restyles the page from its root before it
                                 runs.
+  fault-font-missing            the wait every check starts with: a font with
+                                a file to download never arrives, and is the
+                                one named; a stand-in the machine lacks,
+                                declared beside it, is passed over.
 
              In the app's own modules, served to the page as it loads them.
              One that no longer finds the text it replaces fails its case
@@ -892,20 +896,64 @@ async function reload(page) {
   );
 }
 
+/**
+ * Ask for every font face the page declares, and once none is on its way
+ * return the ones that failed. One written with nothing but `local(…)` is not
+ * among them: it stands in for a font still downloading, and where the
+ * machine lacks it the browser goes on to the next (T-1039).
+ */
+function loadFonts() {
+  const rules = [];
+  const visit = (list) => {
+    for (const rule of list) {
+      if (rule instanceof CSSFontFaceRule) rules.push(rule.style);
+      else visit(rule.styleSheet?.cssRules ?? rule.cssRules ?? []);
+    }
+  };
+  for (const sheet of document.styleSheets) visit(sheet.cssRules);
+  const bare = (family) => family.replaceAll('"', "");
+  // A FontFace does not say where it comes from; its rule does.
+  const sourceOf = (face) =>
+    rules
+      .find((style) => {
+        const read = (name, initial) => style.getPropertyValue(name) || initial;
+        return (
+          bare(read("font-family", "")) === bare(face.family) &&
+          read("font-weight", "normal") === face.weight &&
+          read("font-style", "normal") === face.style &&
+          read("unicode-range", "U+0-10FFFF") === face.unicodeRange
+        );
+      })
+      ?.getPropertyValue("src") ?? "";
+  const loading = [];
+  const failed = [];
+  for (const face of document.fonts) {
+    face.load().catch(() => {});
+    if (face.status === "loaded") continue;
+    const source = sourceOf(face);
+    const file = /url\("?([^")]+)/.exec(source)?.[1].split("/").at(-1);
+    const name = `${bare(face.family)} ${face.weight} ${face.style} (${file ?? (source || "no rule found")})`;
+    if (face.status !== "error") loading.push(name);
+    else if (file !== undefined || source === "") failed.push(name);
+  }
+  // Thrown, so that a wait that runs out says which.
+  if (loading.length > 0) throw new Error(`loading ${loading.join(", ")}`);
+  return document.fonts.status === "loaded" && { failed };
+}
+
 /** Rows in the collection, every font face loaded, and nothing still growing. */
 async function collectionReady(page, where = "[data-pane-collection]") {
   await until(
     page,
     "the collection's rows",
-    async (selector) => {
-      if (document.querySelectorAll(`${selector} [data-return-id]`).length < 4)
-        return false;
-      await Promise.all([...document.fonts].map((face) => face.load()));
-      await new Promise((resolve) => requestAnimationFrame(resolve));
-      return document.fonts.status === "loaded";
-    },
+    (selector) =>
+      document.querySelectorAll(`${selector} [data-return-id]`).length >= 4,
     where,
   );
+  const { failed } = await until(page, "the page's fonts", loadFonts);
+  if (failed.length > 0) {
+    throw new Error(`fonts that failed to load: ${failed.join(", ")}`);
+  }
   const signature = (selector) =>
     JSON.stringify(
       [...document.querySelectorAll(`${selector} [data-return-id]`)].map(
@@ -5242,6 +5290,37 @@ async function checkInboxRow(context, fixture, { artifactDir } = {}) {
   return { failures, seen };
 }
 
+/**
+ * Two more font faces, neither of them there: one with a file to download,
+ * and one that only asks the machine for a font no machine has.
+ */
+const FONTS_MISSING = `addEventListener("DOMContentLoaded", () => {
+  const style = document.createElement("style");
+  style.textContent =
+    '@font-face { font-family: "Missing Download"; src: local("Missing Download"), url("/api/missing-download.woff2"); }' +
+    '@font-face { font-family: "Missing Stand-in"; src: local("Missing Stand-in"); }';
+  document.head.append(style);
+});`;
+
+/**
+ * The inbox under a fault in its fonts, for the self-test: what every check
+ * waits on has to stop at the font that failed, and name that one alone.
+ */
+async function checkFonts(context, fixture, { scripts = [] } = {}) {
+  const page = await openPage(context, fixture, 1600, "/", { scripts });
+  try {
+    await collectionReady(page);
+    return { failures: [] };
+  } catch (error) {
+    const named =
+      error.message ===
+      "fonts that failed to load: Missing Download normal normal (missing-download.woff2)";
+    return { failures: [error.message], coverage: !named };
+  } finally {
+    await page.close();
+  }
+}
+
 /** The gutter the root keeps beside it, measured once on a wide page. */
 async function measureGutter(context, fixture) {
   const equals = fixture.cookie.indexOf("=");
@@ -5537,6 +5616,15 @@ async function main() {
               checkCloseRestyle(context, fixture, {
                 scripts: [SELECTION_ON_ROOT],
               }),
+            ),
+          ),
+          { fault: true },
+        );
+        record(
+          "fault-font-missing",
+          caught(
+            await guard(() =>
+              checkFonts(context, fixture, { scripts: [FONTS_MISSING] }),
             ),
           ),
           { fault: true },

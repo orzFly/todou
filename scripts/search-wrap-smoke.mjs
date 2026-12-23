@@ -66,7 +66,7 @@ badge's wrap away is that check's required red.
 Finally four short refs (plain, comment, slug-qualified, and one typed at a
 moved card's old address) are compared child by child against a replica of the
 pre-fix markup built in the same row box, which must be identical; taking the
-row's \`items-center\` away is that check's required red. The comment row is
+row's centring away is that check's required red. The comment row is
 compared on its first line alone, and taking the one-line height off the
 slot that holds its icon is its required red.
 
