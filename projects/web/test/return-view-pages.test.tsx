@@ -2285,7 +2285,7 @@ function mountBoard({
  * tell the canvas's axis from a column's.
  */
 function placeBoard(container: HTMLElement) {
-  const canvas = container.querySelector<HTMLElement>(".overflow-x-auto");
+  const canvas = container.querySelector<HTMLElement>("[data-slot=board]");
   if (canvas === null) throw new Error("the board canvas is not on screen");
   canvas.getBoundingClientRect = () => ({ left: 0, top: 0 }) as DOMRect;
   const columns = [
@@ -2294,7 +2294,9 @@ function placeBoard(container: HTMLElement) {
   for (const [index, column] of columns.entries()) {
     column.getBoundingClientRect = () =>
       ({ left: index * 300, top: 0 }) as DOMRect;
-    const viewport = column.querySelector<HTMLElement>(".overflow-y-auto");
+    const viewport = column.querySelector<HTMLElement>(
+      "[data-slot=board-cards]",
+    );
     if (viewport === null) continue;
     viewport.getBoundingClientRect = () => ({ left: 0, top: 100 }) as DOMRect;
     const cards = [
@@ -2340,8 +2342,8 @@ function makeBoardScrollable(
     Object.defineProperty(proto, name, {
       configurable: true,
       get(this: HTMLElement) {
-        const horizontal = this.classList.contains("overflow-x-auto");
-        const vertical = this.classList.contains("overflow-y-auto");
+        const horizontal = this.dataset.slot === "board";
+        const vertical = this.dataset.slot === "board-cards";
         if (name.includes("Width") && !horizontal) return 0;
         if (name.includes("Height") && !vertical) return 0;
         return sizes[name] ?? 0;
@@ -2419,10 +2421,10 @@ describe("the board registers one region per column and one for its canvas", () 
       await settleUntil(settled(view.router));
 
       const canvas =
-        view.container.querySelector<HTMLElement>(".overflow-x-auto");
+        view.container.querySelector<HTMLElement>("[data-slot=board]");
       const column = view.container
         .querySelector<HTMLElement>('[data-return-id="5"]')
-        ?.querySelector<HTMLElement>(".overflow-y-auto");
+        ?.querySelector<HTMLElement>("[data-slot=board-cards]");
       // The column's own scrolling element, which is the div OverlayScrollbars
       // adopts — writing to the decorative shell one level up would leave this
       // at 0 while looking like a restore.
@@ -2513,7 +2515,7 @@ describe("the board remembers how deep each column was read (T-813)", () => {
       ).toBe(300);
       const viewport = view.container
         .querySelector<HTMLElement>(`[data-return-id="${next.id}"]`)
-        ?.querySelector<HTMLElement>(".overflow-y-auto");
+        ?.querySelector<HTMLElement>("[data-slot=board-cards]");
       expect(viewport?.scrollTop).toBe(180);
     } finally {
       undo();
@@ -2553,7 +2555,9 @@ describe("a column anchors on a card it has not drawn (T-840)", () => {
       const column = view.container.querySelector<HTMLElement>(
         `[data-return-id="${next.id}"]`,
       );
-      const viewport = column?.querySelector<HTMLElement>(".overflow-y-auto");
+      const viewport = column?.querySelector<HTMLElement>(
+        "[data-slot=board-cards]",
+      );
       const card = column?.querySelector<HTMLElement>(
         `[data-index][data-return-id="${anchor}"]`,
       );
@@ -2829,7 +2833,7 @@ describe("a restored place is held until the reader's first input (T-975)", () =
       await settleUntil(settled(view.router));
       const column = view.container
         .querySelector<HTMLElement>('[data-return-id="5"]')
-        ?.querySelector<HTMLElement>(".overflow-y-auto");
+        ?.querySelector<HTMLElement>("[data-slot=board-cards]");
       const content = column?.firstElementChild;
       if (column == null || content == null) {
         throw new Error("the column's scrolling element holds nothing");

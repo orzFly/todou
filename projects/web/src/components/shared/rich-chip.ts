@@ -13,10 +13,10 @@
 import "./rich-chip.css";
 
 /**
- * `.markdown-body a` underlines every link, and a border saying "clickable"
- * on top of an underline says it twice; hover takes over what the underline
- * was for. The utilities layer is emitted after the components layer that
- * rule lives in, so `no-underline` wins without a specificity fight.
+ * orz's Markdown underlines every link, and a border saying "clickable" on
+ * top of an underline says it twice; hover takes over what the underline was
+ * for. The utilities layer comes after orz's, so `no-underline` wins without a
+ * specificity fight.
  */
 export const RICH_CHIP_SKIN =
   "rounded-sm border bg-muted/40 px-[0.3em] py-px no-underline hover:border-ring hover:bg-muted focus-visible:outline-1 focus-visible:outline-offset-1 focus-visible:outline-ring";

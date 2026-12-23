@@ -37,7 +37,7 @@ async function mount(
     slug === undefined ? testQueryClient() : seededClient(slug),
   );
   await waitFor(() => {
-    expect(container.querySelector(".markdown-body")).not.toBeNull();
+    expect(container.querySelector(".orz-markdown")).not.toBeNull();
   });
   return container;
 }

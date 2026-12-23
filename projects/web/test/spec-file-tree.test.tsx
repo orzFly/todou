@@ -100,9 +100,10 @@ describe("the spec's file rail (T-801)", () => {
     expect(marks(/^implementation-plan\.md/)).toBe("R");
     expect(marks(/^rollout\.md/)).toBe("D");
     expect(marks(/^proposal\.md/)).toBeUndefined();
-    expect(
-      row(/^rollout\.md/).querySelector('[data-slot="tree-label"]')?.className,
-    ).toContain("line-through");
+    // What orz strikes the name of a removed file through by.
+    expect(row(/^rollout\.md/).getAttribute("data-file-status")).toBe(
+      "deleted",
+    );
   });
 
   it("names the path a renamed file moved from, after its own", async () => {

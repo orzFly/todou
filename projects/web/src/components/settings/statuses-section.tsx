@@ -712,7 +712,10 @@ function StatusRow({
   return (
     <ListItem asChild>
       <ReorderItem id={String(status.id)} name={status.name} asChild>
-        <li className={cn(isOpen && "bg-muted/45")}>
+        <li
+          // Lifted, it is a surface of its own, as every other row is.
+          className={cn(isOpen && "bg-muted/45 data-lifted:bg-popover")}
+        >
           <div className={cn(ROW, "min-h-row")}>
             <ReorderHandle />
             <button

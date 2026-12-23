@@ -293,7 +293,7 @@ async function mount(source: string, props: Surface): Promise<HTMLElement> {
     <MarkdownView {...props}>{source}</MarkdownView>,
   );
   await waitFor(() => {
-    expect(container.querySelector(".markdown-body")).not.toBeNull();
+    expect(container.querySelector(".orz-markdown")).not.toBeNull();
   });
   return container;
 }
@@ -341,7 +341,7 @@ it("builds no element the whitelist does not name", async () => {
       host: SPEC_HOST,
       document: true,
     });
-    for (const el of container.querySelectorAll(".markdown-body *")) {
+    for (const el of container.querySelectorAll(".orz-markdown *")) {
       seen.add(el.tagName.toLowerCase());
     }
   }

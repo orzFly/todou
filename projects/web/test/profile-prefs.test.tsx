@@ -423,13 +423,13 @@ describe("board column colour (T-915)", () => {
     const view = renderSettings();
     const column = await previewColumn(view);
     expect(column.getAttribute("data-color")).not.toBeNull();
-    expect(column.getAttribute("data-tint")).toBe("header");
+    const tint = () =>
+      partOf(column.closest("[data-slot=board]"), "board").tint;
+    expect(tint()).toBe("header");
     expect(column.textContent).toContain("In Progress");
 
     await pick(view, "Column color", "Whole column");
-    await waitFor(() =>
-      expect(column.getAttribute("data-tint")).toBe("column"),
-    );
+    await waitFor(() => expect(tint()).toBe("column"));
   });
 });
 
@@ -454,7 +454,7 @@ describe("board column width on Appearance (T-941)", () => {
         .map((each) => each.getAttribute("aria-labelledby")),
     ).toEqual(["board-column-tint-label", "board-column-width-label"]);
     expect(classes(await previewColumn(view, "Column width"))).toEqual(
-      expect.arrayContaining(["w-80", "md:w-80", "max-w-full"]),
+      expect.arrayContaining(["w-80", "max-w-full"]),
     );
   });
 
@@ -467,9 +467,7 @@ describe("board column width on Appearance (T-941)", () => {
 
     await waitFor(() => expect(localStorage.getItem(KEY)).toBe("wide"));
     expect(await chosen(view, "Column width")).toEqual(["Wide"]);
-    expect(classes(column)).toEqual(
-      expect.arrayContaining(["w-88", "md:w-88"]),
-    );
+    expect(classes(column)).toContain("w-88");
     expect(classes(column)).not.toContain("w-80");
     expect(patch).not.toHaveBeenCalled();
   });
@@ -486,8 +484,8 @@ describe("board column width on Appearance (T-941)", () => {
     await waitFor(async () =>
       expect(await chosen(view, "Column width")).toEqual(["Narrow"]),
     );
-    expect(classes(await previewColumn(view, "Column width"))).toEqual(
-      expect.arrayContaining(["w-72", "md:w-72"]),
+    expect(classes(await previewColumn(view, "Column width"))).toContain(
+      "w-72",
     );
   });
 });

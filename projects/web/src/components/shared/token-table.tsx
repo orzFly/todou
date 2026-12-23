@@ -41,6 +41,9 @@ const when = (iso: string | null) => (iso ? <Timestamp value={iso} /> : "—");
 const narrowRow =
   "@max-xl:grid @max-xl:grid-cols-[1fr_auto] @max-xl:gap-x-3 @max-xl:gap-y-1 @max-xl:px-3 @max-xl:py-2.5";
 const narrowCell = "@max-xl:col-start-1 @max-xl:p-0 @max-xl:whitespace-normal";
+/* On touch, the room orz's last cell leaves beside a small button. */
+const narrowAction =
+  "text-right @max-xl:col-start-2 @max-xl:row-start-1 @max-xl:p-0 touch:@max-xl:pr-[calc((var(--spacing-touch)-var(--spacing-control-xs))/2)]";
 const narrowMeta = `${narrowCell} @max-xl:before:mr-1.5 @max-xl:before:text-foreground/70`;
 
 /** The column heads, shared with the skeleton so the two cannot disagree. */
@@ -303,7 +306,7 @@ export function TokenTable({
               >
                 {when(token.expires_at)}
               </TableCell>
-              <TableCell className="text-right @max-xl:col-start-2 @max-xl:row-start-1 @max-xl:p-0">
+              <TableCell className={narrowAction}>
                 <div className="flex items-center justify-end gap-1">
                   {onEditScopes && canEditScopes?.(token) && (
                     <EditScopes

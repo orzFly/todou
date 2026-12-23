@@ -73,7 +73,7 @@ const placeholders = (container: HTMLElement) =>
 
 /** Top-level blocks the reader can actually see. */
 const shown = (container: HTMLElement) =>
-  [...(container.querySelector(".markdown-body")?.children ?? [])].filter(
+  [...(container.querySelector(".orz-markdown")?.children ?? [])].filter(
     (el) => el.tagName !== "BUTTON" && !el.classList.contains("spec-folded"),
   );
 

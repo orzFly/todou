@@ -5,6 +5,7 @@ import { attachmentsQuery } from "../src/api/attachments.ts";
 import { CardAttachmentViewer } from "../src/components/issue/attachment-markdown.tsx";
 import { AnnotatedMarkdown } from "../src/components/spec/annotated-markdown.tsx";
 import { changedLineRanges } from "../src/lib/spec-changes.ts";
+import { compareImage, type Side } from "./orz-part.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
 beforeEach(() => {
@@ -79,10 +80,8 @@ async function renderSwaps() {
   ];
 }
 
-function load(block: HTMLElement, side: string, width: number, height: number) {
-  const image = block.querySelector<HTMLImageElement>(
-    `[data-side="${side}"] img`,
-  );
+function load(block: HTMLElement, side: Side, width: number, height: number) {
+  const image = compareImage(block, side);
   if (image === null) throw new Error(`no ${side} image`);
   Object.defineProperty(image, "naturalWidth", { value: width });
   Object.defineProperty(image, "naturalHeight", { value: height });
@@ -108,7 +107,7 @@ describe("opening a swapped image in the viewer", () => {
     expect(openButtons(block)).toHaveLength(0);
     load(block, "after", 720, 460);
     await waitFor(() => expect(openButtons(block)).toHaveLength(2));
-    const after = block.querySelector('[data-side="after"] img');
+    const after = compareImage(block, "after");
     if (after === null) throw new Error("no after image");
     fireEvent.error(after);
     await waitFor(() => expect(openButtons(block)).toHaveLength(0));
@@ -144,7 +143,7 @@ describe("opening a swapped image in the viewer", () => {
     load(block, "before", 720, 400);
     load(block, "after", 720, 460);
     await waitFor(() => expect(openButtons(block)).toHaveLength(2));
-    const after = block.querySelector('[data-side="after"] img');
+    const after = compareImage(block, "after");
     if (after === null) throw new Error("no after image");
     fireEvent.click(after);
     const dialog = await screen.findByRole("dialog");

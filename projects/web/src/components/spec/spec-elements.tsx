@@ -7,6 +7,7 @@ import {
   type MarkdownPlugin,
 } from "@orz/ui-markdown";
 import { PAIR_ATTR, pairLabel } from "@orz/ui-markdown/lib/rehype-image-pairs";
+import { cls } from "@orz/ui-markdown/names";
 import { MermaidCompare } from "@orz/ui-mermaid";
 import { type ComponentType, createContext, useContext } from "react";
 import {
@@ -178,7 +179,9 @@ function SpecParagraph({
     // this one rather than replacing it.
     <div
       {...rest}
-      className={["markdown-paragraph", className].filter(Boolean).join(" ")}
+      className={[cls("orz-markdown-paragraph"), className]
+        .filter(Boolean)
+        .join(" ")}
     >
       {children}
     </div>

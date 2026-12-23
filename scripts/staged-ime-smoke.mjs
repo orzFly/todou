@@ -313,7 +313,7 @@ async function prepare(page, label, row) {
         selection: { anchor: r.at === "before" ? unitFrom : unitTo },
       });
       if (!r.dom) return { placed: null };
-      const chip = view.contentDOM.querySelector(".cm-staged-token");
+      const chip = view.contentDOM.querySelector(".orz-staged-token");
       if (!chip) return { missing: "chip-element-missing" };
       let element = chip;
       while (

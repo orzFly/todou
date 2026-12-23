@@ -200,7 +200,7 @@ function InlineMarkdown({
   const source = useContext(ImageTextContext);
   return (
     <div
-      className={`min-w-0 [&_.markdown-body>.markdown-paragraph]:m-0 [&_.markdown-body>p]:m-0 ${className}`}
+      className={`min-w-0 [&_.orz-markdown>.orz-markdown-paragraph]:m-0 [&_.orz-markdown>p]:m-0 ${className}`}
     >
       <MarkdownView source={source} slug={slug} issueNumber={issueNumber}>
         {children}

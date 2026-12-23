@@ -79,9 +79,9 @@ async function mountComment(source: string): Promise<HTMLElement> {
     </MarkdownView>,
   );
   await waitFor(() => {
-    expect(container.querySelector(".markdown-body")).not.toBeNull();
+    expect(container.querySelector(".orz-markdown")).not.toBeNull();
   });
-  return container.querySelector(".markdown-body") as HTMLElement;
+  return container.querySelector(".orz-markdown") as HTMLElement;
 }
 
 /** `textContent` runs paragraphs and broken lines together; lines are what a reader sees. */

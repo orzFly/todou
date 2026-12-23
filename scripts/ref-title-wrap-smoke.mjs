@@ -198,7 +198,7 @@ async function readChips(titles) {
     ),
   );
   const px = (value) => Number.parseFloat(value) || 0;
-  const root = document.querySelector(".markdown-body");
+  const root = document.querySelector(".orz-markdown");
   const paragraphs = root ? [...root.querySelectorAll(":scope > p")] : [];
   const textNodes = (element, skip) => {
     const out = [];
@@ -497,7 +497,7 @@ async function runPass(browser, context, fixture, stack, pass) {
         page,
         (rows) =>
           document.querySelectorAll(
-            ".markdown-body > p a[data-ref-chip], .markdown-body > p a.comment-link-body",
+            ".orz-markdown > p a[data-ref-chip], .orz-markdown > p a.comment-link-body",
           ).length === rows,
         fixture.rows,
       ).catch(() => false);

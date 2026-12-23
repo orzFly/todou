@@ -106,7 +106,7 @@ function samplerSource(fault) {
       for (const column of columns) {
         const name = column.getAttribute('data-testid').slice('column-'.length);
         const bar = column.querySelector('.os-scrollbar-vertical');
-        const viewport = column.querySelector('[data-overlayscrollbars-viewport], .overflow-y-auto');
+        const viewport = column.querySelector('[data-overlayscrollbars-viewport], [data-slot="board-cards"]');
         const computed = bar ? getComputedStyle(bar) : null;
         record.columns[name] = {
           bar: !!bar,
@@ -437,7 +437,7 @@ async function runPass({ browser, stack, fixture, fault, label }) {
       const column = document.querySelector('[data-testid="column-Todo"]');
       const bar = column.querySelector(".os-scrollbar-vertical");
       const viewport = column.querySelector(
-        "[data-overlayscrollbars-viewport], .overflow-y-auto",
+        '[data-overlayscrollbars-viewport], [data-slot="board-cards"]',
       );
       const barRect = bar.getBoundingClientRect();
       return {
@@ -506,7 +506,7 @@ async function runPass({ browser, stack, fixture, fault, label }) {
     );
     const scroll = await evaluate(page, () => {
       const viewport = document.querySelector(
-        '[data-testid="column-Todo"] [data-overlayscrollbars-viewport], [data-testid="column-Todo"] .overflow-y-auto',
+        '[data-testid="column-Todo"] [data-overlayscrollbars-viewport], [data-testid="column-Todo"] [data-slot="board-cards"]',
       );
       const before = viewport.scrollTop;
       viewport.scrollTop = Math.min(

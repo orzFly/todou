@@ -5,6 +5,7 @@ import { attachmentsQuery } from "../src/api/attachments.ts";
 import { CardAttachmentViewer } from "../src/components/issue/attachment-markdown.tsx";
 import { AnnotatedMarkdown } from "../src/components/spec/annotated-markdown.tsx";
 import { changedLineRanges } from "../src/lib/spec-changes.ts";
+import { compareImage } from "./orz-part.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
 // The app's one comparison mode (T-722) is the CompareModeProvider at its
@@ -79,10 +80,8 @@ async function renderSwaps() {
     return [...found];
   });
   for (const block of blocks) {
-    for (const side of ["before", "after"]) {
-      const image = block.querySelector<HTMLImageElement>(
-        `[data-side="${side}"] img`,
-      );
+    for (const side of ["before", "after"] as const) {
+      const image = compareImage(block, side);
       if (image === null) throw new Error(`no ${side} image`);
       Object.defineProperty(image, "naturalWidth", { value: 720 });
       Object.defineProperty(image, "naturalHeight", { value: 400 });

@@ -149,7 +149,7 @@ const FAULTS = {
     detects: ["chip-title-off-baseline"],
   },
   "paragraph-overflow": {
-    css: '.markdown-body p:has([data-ref-chip])::after { content: ""; display: inline-block; width: calc(100% + 10px); }',
+    css: '.orz-markdown p:has([data-ref-chip])::after { content: ""; display: inline-block; width: calc(100% + 10px); }',
     detects: ["paragraph-overflows-horizontally"],
   },
   // The token off the baseline, moved the way the title is. One pixel, the
@@ -386,11 +386,11 @@ function probeSource(fault) {
   const api = window.__t427;
 
   // The issue description, named by the one paragraph the fixture wrote to be
-  // recognisable: a comment's own body is a .markdown-body too, and indexing
+  // recognisable: a comment's own body is a .orz-markdown too, and indexing
   // across all of them moves every probe whenever the page gains a row.
   const CHIPLESS = 'carrying no rich link at all';
   const bodyParagraphs = () => {
-    const body = [...document.querySelectorAll('.markdown-body')].find(node =>
+    const body = [...document.querySelectorAll('.orz-markdown')].find(node =>
       (node.textContent || '').includes(CHIPLESS),
     );
     return body ? [...body.querySelectorAll(':scope > p')] : [];

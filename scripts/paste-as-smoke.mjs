@@ -571,7 +571,7 @@ async function send(page) {
           (el) =>
             /^comment-\d+$/.test(el.id) &&
             !before.includes(el.id) &&
-            el.querySelector(".markdown-body"),
+            el.querySelector(".orz-markdown"),
         )?.id ?? null,
       seen,
     );
@@ -586,7 +586,7 @@ async function commentShape(page, id) {
   return evaluate(
     page,
     (anchor) => {
-      const body = document.querySelector(`#${anchor} .markdown-body`);
+      const body = document.querySelector(`#${anchor} .orz-markdown`);
       if (!body) return null;
       const lines = (root) => {
         const copy = root.cloneNode(true);

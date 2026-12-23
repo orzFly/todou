@@ -26,7 +26,7 @@ async function html(source: string): Promise<string> {
     </MarkdownView>,
   );
   const body = await waitFor(() => {
-    const el = container.querySelector(".markdown-body");
+    const el = container.querySelector(".orz-markdown");
     if (el === null) throw new Error("not rendered yet");
     return el;
   });

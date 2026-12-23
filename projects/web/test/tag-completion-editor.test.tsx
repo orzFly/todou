@@ -127,7 +127,7 @@ async function preview(source: string) {
     <MarkdownView source={null}>{source}</MarkdownView>,
   );
   await waitFor(() =>
-    expect(result.container.querySelector(".markdown-body")).not.toBeNull(),
+    expect(result.container.querySelector(".orz-markdown")).not.toBeNull(),
   );
   return result.container;
 }

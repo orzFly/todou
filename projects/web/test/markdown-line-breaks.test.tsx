@@ -72,7 +72,7 @@ function renderMarkdown(
 async function paragraph(container: HTMLElement, selector = "p") {
   return await waitFor(() => {
     const el = container.querySelector<HTMLElement>(
-      `.markdown-body > ${selector}`,
+      `.orz-markdown > ${selector}`,
     );
     if (el === null) throw new Error("not rendered yet");
     return el;
@@ -129,7 +129,7 @@ describe("useRefRemarkPlugins (T-702)", () => {
 
 describe("a block embed in a message (T-702)", () => {
   const embedParagraph = (container: HTMLElement) =>
-    paragraph(container, ".markdown-paragraph");
+    paragraph(container, ".orz-markdown-paragraph");
 
   it("leaves no break between two cards on consecutive lines", async () => {
     const view = renderMarkdown(`${ONE}\n${TWO}\n`, {
@@ -191,7 +191,7 @@ describe("document surfaces (T-702)", () => {
       />,
     );
     const body = await waitFor(() => {
-      const el = view.container.querySelector(".markdown-body p");
+      const el = view.container.querySelector(".orz-markdown p");
       if (el === null) throw new Error("not rendered yet");
       return el;
     });
@@ -203,7 +203,7 @@ describe("document surfaces (T-702)", () => {
     const view = renderMarkdown(`${ONE}\n`, { slug: "p", issueNumber: 1 });
     const inner = await waitFor(() => {
       const el = view.container.querySelector(
-        ".markdown-paragraph .markdown-body p",
+        ".orz-markdown-paragraph .orz-markdown p",
       );
       if (el === null) throw new Error("not rendered yet");
       return el;

@@ -105,7 +105,7 @@ export const COMMENT_HEADER_ANCHOR =
  * under its frame stays in line with the words.
  */
 export const COMMENT_BODY =
-  "max-md:px-2 max-md:[&_.markdown-fence]:-mx-2 max-md:[&_.markdown-fence>[data-annotation-ui]]:mx-2";
+  "max-md:px-2 max-md:[&_.orz-markdown-fence]:-mx-2 max-md:[&_.orz-markdown-fence>[data-annotation-ui]]:mx-2";
 
 export function CommentHeaderIdentity({ children }: { children: ReactNode }) {
   return <span className={COMMENT_HEADER_IDENTITY}>{children}</span>;

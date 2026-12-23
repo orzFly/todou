@@ -8,6 +8,7 @@ import {
   type MarkdownHost,
   MarkdownView,
 } from "../src/components/shared/markdown-view.tsx";
+import { opensInViewer } from "./orz-part.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
 vi.mock("@pierre/diffs/react", () => ({
@@ -100,7 +101,7 @@ describe("an address left behind by a move", () => {
     );
     const img = await waitFor(() => {
       const el = view.container.querySelector("img");
-      expect(el?.className).toContain("cursor-zoom-in");
+      expect(opensInViewer(el)).toBe(true);
       return el as HTMLImageElement;
     });
     // The alias address would 301; the canonical one saves every reader a
@@ -117,7 +118,7 @@ describe("an address left behind by a move", () => {
     );
     await waitFor(() => {
       expect(
-        view.container.querySelector(".markdown-paragraph"),
+        view.container.querySelector(".orz-markdown-paragraph"),
       ).not.toBeNull();
     });
     // A document card is block content; HTML forbids it inside <p>, and a
@@ -204,7 +205,7 @@ describe("references to this project's own attachments", () => {
     );
     const img = await waitFor(() => {
       const el = view.container.querySelector("img");
-      expect(el?.className).toContain("cursor-zoom-in");
+      expect(opensInViewer(el)).toBe(true);
       return el as HTMLImageElement;
     });
     expect(img.getAttribute("src")).toBe(
@@ -242,7 +243,7 @@ describe("spec-diff decorations", () => {
     );
     const img = await waitFor(() => {
       const el = view.container.querySelector("img");
-      expect(el?.className).toContain("cursor-zoom-in");
+      expect(opensInViewer(el)).toBe(true);
       return el as HTMLImageElement;
     });
     // The mark is painted on the <img> itself rather than on a wrapper, so

@@ -111,7 +111,7 @@ describe("rehypeSourceLines", () => {
       </QueryClientProvider>,
     );
     // The fence spans source lines 3-6; its contents begin after the ```.
-    const wrapper = view.container.querySelector("div.markdown-fence");
+    const wrapper = view.container.querySelector("div.orz-markdown-fence");
     expect(wrapper?.getAttribute("data-loc")).toBe("3-6");
     expect(wrapper?.getAttribute("data-loc-content-start")).toBe("4");
   });
@@ -123,8 +123,8 @@ describe("rehypeSourceLines", () => {
         </MarkdownView>
       </QueryClientProvider>,
     );
-    const wrapper = view.container.querySelector("div.markdown-fence");
-    expect(wrapper?.parentElement?.classList.contains("markdown-body")).toBe(
+    const wrapper = view.container.querySelector("div.orz-markdown-fence");
+    expect(wrapper?.parentElement?.classList.contains("orz-markdown")).toBe(
       true,
     );
     expect(wrapper?.querySelector("pre code")?.textContent).toBe(
@@ -345,7 +345,7 @@ describe("anchorRangeForNode", () => {
       `# Plan\n\nA line.\n\n![](${NOTES_MD.url})\n`,
       5,
       5,
-      ".markdown-fence",
+      ".orz-markdown-fence",
     ],
   ])(
     "gives a row of an embedded file the block that embeds it, %s",
@@ -375,7 +375,9 @@ describe("anchorRangeForNode", () => {
         client,
       );
       const drawn = await waitFor(() => {
-        const el = view.container.querySelector(`.markdown-embed ${inside}`);
+        const el = view.container.querySelector(
+          `.orz-markdown-embed ${inside}`,
+        );
         if (el === null) throw new Error("the file is not drawn");
         return el;
       });

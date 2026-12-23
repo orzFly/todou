@@ -9,6 +9,7 @@ import {
 } from "@orz/ui-content";
 import { AttachmentViewerScope } from "@orz/ui-content/attachment";
 import type { ElementProps, MarkdownPlugin } from "@orz/ui-markdown";
+import { cls } from "@orz/ui-markdown/names";
 import { MermaidImageProvider } from "@orz/ui-mermaid";
 import type { Element, ElementContent } from "hast";
 import { ImageOffIcon } from "lucide-react";
@@ -164,7 +165,7 @@ function ImageParagraph({ Next, node, ...props }: Wrapped<"p">) {
   if (images.size === 0) return <Next node={node} {...props} />;
   const { children, className, ...rest } = props;
   return (
-    <div {...rest} className={cn("markdown-paragraph", className)}>
+    <div {...rest} className={cn(cls("orz-markdown-paragraph"), className)}>
       {children}
     </div>
   );
@@ -223,7 +224,10 @@ function ExternalImage({
     return (
       // The line break that ends the image's line would leave a blank one
       // under a box; it is the image's again once that is drawn.
-      <div data-annotation-ui="" className="markdown-embed [&+br]:hidden">
+      <div
+        data-annotation-ui=""
+        className={cn(cls("orz-markdown-embed"), "[&+br]:hidden")}
+      >
         <Frame inset className={props.className}>
           <EmptyState
             icon={ImageOffIcon}

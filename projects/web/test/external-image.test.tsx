@@ -572,7 +572,7 @@ describe("letting them in", () => {
     const box = boxOf(await placeholder());
     const paragraph = box.parentElement as HTMLElement;
     expect(paragraph.tagName).toBe("DIV");
-    expect(paragraph.className).toBe("markdown-paragraph");
+    expect(paragraph.className).toBe("orz-markdown-paragraph");
     expect(container.querySelector("p [data-slot='empty-state']")).toBeNull();
     await press();
     await answer();

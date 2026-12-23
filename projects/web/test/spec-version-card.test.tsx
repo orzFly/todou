@@ -287,9 +287,10 @@ describe("SpecVersionCard", () => {
     expect(badgeSlot?.textContent).toBe("M");
     // orz's mark, as the spec page's file tree draws it (T-910).
     expect(
-      badgeSlot
-        ?.querySelector("[data-slot=file-status-mark]")
-        ?.getAttribute("data-status"),
+      partOf(
+        badgeSlot?.querySelector("[data-slot=file-status-mark]"),
+        "file-status-mark",
+      ).status,
     ).toBe("modified");
 
     const diffSlot = view.getByRole("link", {
@@ -511,7 +512,7 @@ describe("SpecVersionCard", () => {
     expect(line?.textContent).toContain("docs/new.md");
     const marks = [
       ...view.container.querySelectorAll("[data-slot=file-status-mark]"),
-    ].map((mark) => mark.getAttribute("data-status"));
+    ].map((mark) => partOf(mark, "file-status-mark").status);
     expect(marks).toEqual(["renamed"]);
     expect(
       view.getByRole("link", { name: "docs/new.md" }).getAttribute("href"),

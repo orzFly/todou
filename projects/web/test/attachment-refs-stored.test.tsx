@@ -25,6 +25,7 @@ import {
 } from "../src/api/references.ts";
 import { CardAttachmentViewer } from "../src/components/issue/attachment-markdown.tsx";
 import { MarkdownView } from "../src/components/shared/markdown-view.tsx";
+import { opensInViewer } from "./orz-part.ts";
 import { AppContent } from "./render.tsx";
 
 // A `.txt` embed renders through CodeBlock, whose real pierre CodeView is
@@ -207,7 +208,7 @@ describe("stored id-anchored attachment references", () => {
       expect(el).not.toBeNull();
       return el as HTMLImageElement;
     });
-    expect(img.className).toContain("cursor-zoom-in");
+    expect(opensInViewer(img)).toBe(true);
   });
 
   it("enhances an id-anchored document embed", async () => {
@@ -257,7 +258,7 @@ describe("stored id-anchored attachment references", () => {
     expect(link?.querySelector("svg")).toBeNull();
     const img = view.container.querySelector("img");
     expect(img).not.toBeNull();
-    expect(img?.className).not.toContain("cursor-zoom-in");
+    expect(opensInViewer(img)).toBe(false);
     expect(img?.getAttribute("src")).toBe(
       "/api/projects/9/attachments/2/view/b.png",
     );

@@ -1,3 +1,4 @@
+import { readPart } from "@orz/ui-content/names";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, waitFor } from "@testing-library/react";
 import type { SpecCommentItem } from "@todou/shared";
@@ -21,6 +22,7 @@ import {
   type CellPart,
 } from "../src/lib/spec-source-index.ts";
 import { FENCE_SHAPES } from "./fence-shapes.ts";
+import { compareImage, type Side } from "./orz-part.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
 // Same pin as spec-review-web: fences go through pierre's lazy surfaces. The
@@ -1385,7 +1387,7 @@ describe("an edited fence renders as pierre's diff (T-343)", () => {
       `\`\`\`mermaid\nflowchart LR\n  ${node}\n\`\`\`\n`;
     const { container } = await renderDiff(diagram("A[旧]"), diagram("A[新]"));
     const fence = container.querySelector(
-      `.markdown-fence.${FENCE_DIFF_CLASS}`,
+      `.orz-markdown-fence.${FENCE_DIFF_CLASS}`,
     );
     expect(fence?.getAttribute("data-loc")).toBe("1-4");
     // pele draws here too, so the source diff shown until both versions are
@@ -1394,12 +1396,12 @@ describe("an edited fence renders as pierre's diff (T-343)", () => {
     await waitFor(() => {
       const sides = [
         ...(fence?.querySelectorAll(
-          "[data-slot='compare-sides'] > [data-side]",
+          "[data-slot='compare-sides'] > [data-slot='compare-cell']",
         ) ?? []),
       ];
       expect(
         sides.map((side) => [
-          side.getAttribute("data-side"),
+          readPart(side, "compare-cell")?.side,
           side.querySelector("svg[aria-roledescription]")?.textContent,
         ]),
       ).toEqual([
@@ -1675,16 +1677,17 @@ describe("how image edits render (T-223)", () => {
     expect([...(compare?.classList ?? [])]).toEqual(
       expect.arrayContaining(["spec-ins-block", "spec-img-compare"]),
     );
-    expect(
-      compare?.querySelector('[data-side="before"] img')?.getAttribute("src"),
-    ).toBe(shown(IMG_A));
-    expect(
-      compare?.querySelector('[data-side="after"] img')?.getAttribute("src"),
-    ).toBe(shown(IMG_B));
+    if (compare === null) throw new Error("no comparison");
+    expect(compareImage(compare, "before")?.getAttribute("src")).toBe(
+      shown(IMG_A),
+    );
+    expect(compareImage(compare, "after")?.getAttribute("src")).toBe(
+      shown(IMG_B),
+    );
     // Block content: the paragraph it sits in is a `<div>`, never a `<p>`.
     expect(compare?.parentElement?.tagName).toBe("DIV");
     expect(
-      compare?.parentElement?.classList.contains("markdown-paragraph"),
+      compare?.parentElement?.classList.contains("orz-markdown-paragraph"),
     ).toBe(true);
   });
 
@@ -1720,10 +1723,8 @@ describe("how image edits render (T-223)", () => {
     const swipe = () =>
       container.querySelector<HTMLButtonElement>('button[aria-label="Swipe"]');
     expect(swipe()?.disabled).toBe(true);
-    const load = (side: string, width: number, height: number) => {
-      const img = container.querySelector<HTMLImageElement>(
-        `[data-side="${side}"] img`,
-      );
+    const load = (side: Side, width: number, height: number) => {
+      const img = compareImage(container, side);
       if (img === null) throw new Error(`no ${side} image`);
       Object.defineProperty(img, "naturalWidth", { value: width });
       Object.defineProperty(img, "naturalHeight", { value: height });
@@ -1735,7 +1736,7 @@ describe("how image edits render (T-223)", () => {
     expect(swipe()?.disabled).toBe(false);
     expect(texts(container, "mark[data-changed]")).toEqual(["400", "460"]);
 
-    const img = container.querySelector('[data-side="after"] img');
+    const img = compareImage(container, "after");
     if (img === null) throw new Error("no after image");
     fireEvent.error(img);
     expect(swipe()?.disabled).toBe(true);
@@ -1766,7 +1767,7 @@ describe("how image edits render (T-223)", () => {
       `看这张 ![](${IMG_A}) 就懂了。\n`,
       `看这张 ![](${IMG_B}) 就懂了。\n`,
     );
-    const paragraph = container.querySelector(".markdown-paragraph");
+    const paragraph = container.querySelector(".orz-markdown-paragraph");
     expect(
       [...(paragraph?.childNodes ?? [])].map((node) =>
         node.nodeType === 1
@@ -2546,8 +2547,8 @@ describe("an author's image pair in the spec comparison (T-767)", () => {
     return blocks[0];
   };
   const srcs = (block: HTMLElement) =>
-    ["before", "after"].map((side) =>
-      block.querySelector(`[data-side="${side}"] img`)?.getAttribute("src"),
+    (["before", "after"] as const).map((side) =>
+      compareImage(block, side)?.getAttribute("src"),
     );
 
   it("draws the new version's pair, marked changed, when its second image was swapped", async () => {
@@ -2591,7 +2592,7 @@ describe("an author's image pair in the spec comparison (T-767)", () => {
     const block = pairBlock(container);
     expect(
       block
-        .closest(".markdown-paragraph")
+        .closest(".orz-markdown-paragraph")
         ?.classList.contains("spec-ins-block"),
     ).toBe(true);
     expect(srcs(block)).toEqual([shown(IMG_A), shown(IMG_C)]);

@@ -268,7 +268,7 @@ describe("the board's column width (T-941)", () => {
   it("stands every column at Medium when nothing is stored", async () => {
     mountBoard();
     await screen.findByText("card 10");
-    expectColumns("md:w-80");
+    expectColumns("md:not-data-folded:w-80");
     // The selection bar's idle state carries the ⋯ too.
     expect(screen.getByRole("checkbox", { name: "Select all" })).toBeTruthy();
     expect(moreButton()).not.toBeNull();
@@ -278,14 +278,14 @@ describe("the board's column width (T-941)", () => {
     stored.set(KEY, "wide");
     mountBoard();
     await screen.findByText("card 10");
-    expectColumns("md:w-88");
+    expectColumns("md:not-data-folded:w-88");
   });
 
   it("reads a width it does not know as Medium", async () => {
     stored.set(KEY, "huge");
     mountBoard();
     await screen.findByText("card 10");
-    expectColumns("md:w-80");
+    expectColumns("md:not-data-folded:w-80");
   });
 
   it("leaves a folded column orz's strip", async () => {
@@ -295,7 +295,11 @@ describe("the board's column width (T-941)", () => {
     await screen.findByText("card 10");
     const doneColumn = screen.getByTestId("column-Done");
     expect(doneColumn.hasAttribute("data-folded")).toBe(true);
-    expect(doneColumn.className.split(/\s+/)).toContain("data-folded:w-10");
+    // The width is orz's own there: the one the reader chose is written for an
+    // open column alone.
+    expect(
+      doneColumn.className.split(/\s+/).filter((c) => /(^|:)w-/.test(c)),
+    ).toEqual(["md:not-data-folded:w-88"]);
     expect(screen.getByTestId("column-Todo").hasAttribute("data-folded")).toBe(
       false,
     );
@@ -333,7 +337,7 @@ describe("Column width in the ⋯ (T-941)", () => {
 
     fireEvent.click(screen.getByRole("menuitemradio", { name: "Wide" }));
 
-    await waitFor(() => expectColumns("md:w-88"));
+    await waitFor(() => expectColumns("md:not-data-folded:w-88"));
     expect(stored.get(KEY)).toBe("wide");
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
     const item = await openMore();
@@ -353,7 +357,7 @@ describe("Column width in the ⋯ (T-941)", () => {
       window.dispatchEvent(new StorageEvent("storage", { key: KEY }));
     });
 
-    await waitFor(() => expectColumns("md:w-72"));
+    await waitFor(() => expectColumns("md:not-data-folded:w-72"));
     expect((await openMore()).textContent).toBe("Column widthNarrow");
   });
 

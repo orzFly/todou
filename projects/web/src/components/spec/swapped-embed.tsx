@@ -48,6 +48,7 @@ import {
   MarkdownPluginsContext,
 } from "@orz/ui-markdown";
 import { MARKDOWN_SYNTAX_PLUGINS } from "@orz/ui-markdown/lib/markdown-processor";
+import { cls } from "@orz/ui-markdown/names";
 import { MermaidCompare } from "@orz/ui-mermaid";
 import { FileDiff } from "@pierre/diffs/react";
 import { countChangedLines } from "@todou/shared";
@@ -88,6 +89,9 @@ import {
   rehypeFoldUnchanged,
 } from "@/lib/rehype-fold-unchanged.ts";
 import { changedLineRanges, type LineRange } from "@/lib/spec-changes.ts";
+
+const PARAGRAPH = cls("orz-markdown-paragraph");
+const EMBED = cls("orz-markdown-embed");
 
 type Embed = ElementProps<"img">;
 type Written = { src: string; alt: string };
@@ -239,7 +243,7 @@ function OldAndNew({
   }
   return (
     <div className={embed.className}>
-      <div className="markdown-paragraph spec-del-structure">{old}</div>
+      <div className={cn(PARAGRAPH, "spec-del-structure")}>{old}</div>
       {fresh}
     </div>
   );
@@ -326,7 +330,7 @@ function SwappedFile({
       : undefined;
   const Icon = fileIcon(after);
   return (
-    <div className={cn("markdown-embed", className)}>
+    <div className={cn(EMBED, className)}>
       <ContentFrame data-slot="swapped-file">
         <ContentHeader
           icon={<Icon />}
@@ -437,7 +441,7 @@ function SwappedDiagram({
     [after.url, before.url],
   );
   return (
-    <div className={cn("markdown-embed", className)}>
+    <div className={cn(EMBED, className)}>
       <DiagramImages text={images} drawing={`${from}\n\n${to}`}>
         <MermaidCompare
           before={from}

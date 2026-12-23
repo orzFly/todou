@@ -172,7 +172,9 @@ function mountBoard(
 
   const column = () => view.getByTestId("column-Done");
   const viewport = () =>
-    column().querySelector<HTMLElement>(".overflow-y-auto") as HTMLElement;
+    column().querySelector<HTMLElement>(
+      "[data-slot=board-cards]",
+    ) as HTMLElement;
   /** The issue numbers of the cards drawn in the column, in DOM order. */
   const drawn = () =>
     [

@@ -238,10 +238,7 @@ export function BoardPreview() {
         disabled
         className="p-0"
       >
-        <BoardColumn
-          id="preview"
-          className="w-72 md:w-72 md:flex-none md:basis-auto"
-        >
+        <BoardColumn id="preview" className="w-72 flex-none">
           <BoardCards>
             <BoardCard id={PREVIEW_CARD}>
               <BoardCardContent slug={SLUG} issue={SIGN_IN} />
@@ -278,7 +275,7 @@ function ColumnTintSample({ width }: { width: BoardWidth }) {
         exact
         // At most the frame's width, which a narrow window makes narrower
         // than Wide.
-        className={`${BOARD_WIDTH_SAMPLE_CLASS[width]} max-w-full md:max-w-full md:flex-none md:basis-auto`}
+        className={`${BOARD_WIDTH_SAMPLE_CLASS[width]} max-w-full flex-none`}
       >
         <BoardColumnHeader>
           <StatusHeading status={TINT_STATUS} />

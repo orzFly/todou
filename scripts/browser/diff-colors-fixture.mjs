@@ -522,28 +522,28 @@ async function prepareRendered(page, comparing) {
               ],
               [
                 "deleted table header",
-                "table:not(.markdown-frontmatter) th.spec-del-cell",
+                "table:not(.orz-markdown-frontmatter) th.spec-del-cell",
                 m.tableHeader,
               ],
               [
                 "deleted table cell",
-                "table:not(.markdown-frontmatter) td.spec-del-cell",
+                "table:not(.orz-markdown-frontmatter) td.spec-del-cell",
                 m.tableCell,
               ],
               [
                 "deleted table row",
-                "table:not(.markdown-frontmatter) tr.spec-del-row",
+                "table:not(.orz-markdown-frontmatter) tr.spec-del-row",
                 m.tableRow,
               ],
               // applyOverlay restores deleted frontmatter rows with two td cells.
               [
                 "frontmatter deleted key",
-                ".markdown-frontmatter tr.spec-del-row td:first-child",
+                ".orz-markdown-frontmatter tr.spec-del-row td:first-child",
                 m.frontmatterKey,
               ],
               [
                 "frontmatter deleted value",
-                ".markdown-frontmatter tr.spec-del-row td:last-child",
+                ".orz-markdown-frontmatter tr.spec-del-row td:last-child",
                 m.frontmatterValue,
               ],
             ]
@@ -557,7 +557,7 @@ async function prepareRendered(page, comparing) {
       if (comparing) {
         const cells = [
           ...document.querySelectorAll(
-            ".markdown-frontmatter tr.spec-del-row td",
+            ".orz-markdown-frontmatter tr.spec-del-row td",
           ),
         ];
         if (
@@ -583,8 +583,8 @@ async function prepareRendered(page, comparing) {
 async function prepareFences(page, comparing) {
   // Each fence must finish its real lazy/shadow render, even below the fold.
   await waitFor(page, "both fence wrappers mounted", () => ({
-    ready: document.querySelectorAll(".markdown-fence").length === 2,
-    count: document.querySelectorAll(".markdown-fence").length,
+    ready: document.querySelectorAll(".orz-markdown-fence").length === 2,
+    count: document.querySelectorAll(".orz-markdown-fence").length,
   }));
   const count = 2;
   for (let index = 0; index < count; index++) {
@@ -592,7 +592,7 @@ async function prepareFences(page, comparing) {
       page,
       (index) =>
         document
-          .querySelectorAll(".markdown-fence")
+          .querySelectorAll(".orz-markdown-fence")
           [index].scrollIntoView({ block: "center", behavior: "instant" }),
       index,
     );
@@ -601,7 +601,7 @@ async function prepareFences(page, comparing) {
       `fence ${index + 1} lazy host mounted`,
       (index) => ({
         ready: !!document
-          .querySelectorAll(".markdown-fence")
+          .querySelectorAll(".orz-markdown-fence")
           [index]?.querySelector("diffs-container"),
       }),
       index,
@@ -610,7 +610,7 @@ async function prepareFences(page, comparing) {
       page,
       async (index) => {
         const host = document
-          .querySelectorAll(".markdown-fence")
+          .querySelectorAll(".orz-markdown-fence")
           [index]?.querySelector("diffs-container");
         if (!host) throw new Error("fence host disappeared before scroll");
         host.scrollIntoView({ block: "center", behavior: "instant" });
@@ -624,7 +624,7 @@ async function prepareFences(page, comparing) {
       page,
       `fence ${index + 1} shadow lines`,
       (index, comparing) => {
-        const wrapper = document.querySelectorAll(".markdown-fence")[index];
+        const wrapper = document.querySelectorAll(".orz-markdown-fence")[index];
         if (!wrapper) return { error: "fence wrapper disappeared" };
         const shadow = wrapper.querySelector("diffs-container")?.shadowRoot;
         if (shadow?.querySelector("[data-error-wrapper]"))

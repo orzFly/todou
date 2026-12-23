@@ -207,7 +207,7 @@ describe("the embedded document past the preview size", () => {
     stubText([pdf]);
     mount(embed(1, "notes.txt"), [pdf]);
     await waitFor(() =>
-      expect(document.querySelector(".markdown-paragraph")).not.toBeNull(),
+      expect(document.querySelector(".orz-markdown-paragraph")).not.toBeNull(),
     );
     expect(screen.queryByText("This file is too large to preview.")).toBeNull();
     expect(screen.queryByRole("button", { name: "Preview anyway" })).toBeNull();

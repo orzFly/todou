@@ -1,4 +1,5 @@
 import { CodeWorkerProvider } from "@orz/ui-code";
+import { cls } from "@orz/ui-code/names";
 import { useAttachmentViewer } from "@orz/ui-content/attachment";
 import { MARKDOWN_RENDER_MAX_CHARS } from "@orz/ui-markdown";
 import { useQueryClient } from "@tanstack/react-query";
@@ -112,7 +113,9 @@ describe("a highlighted file in the viewer", () => {
     const code = await screen.findByTestId("code");
     expect(code.closest("[data-testid=worker-pool]")).not.toBeNull();
     expect(pools.map((pool) => pool.workerFactory)).toContain(newWorker);
-    expect(code.getAttribute("data-class")).toContain("max-h-");
+    expect(code.getAttribute("data-class")?.split(" ")).toContain(
+      cls("orz-code-block-box--fit-pane"),
+    );
   });
 });
 

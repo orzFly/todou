@@ -258,7 +258,7 @@ describe("an image in a body (T-1022)", () => {
   const image = (alt: string) =>
     waitFor(() => {
       const found = document.querySelector<HTMLImageElement>(
-        `.markdown-body img[alt="${alt}"]`,
+        `.orz-markdown img[alt="${alt}"]`,
       );
       expect(found).not.toBeNull();
       return found as HTMLImageElement;

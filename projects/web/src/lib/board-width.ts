@@ -24,26 +24,25 @@ export function parseBoardWidth(raw: string | null): BoardWidth {
 }
 
 /**
- * Passed as the column's `className`, where orz's `cn` lets these replace its
- * own `md:flex-1 md:basis-0 md:w-auto`. Below `md` the column stays orz's
- * swipe page, and a folded column stays orz's strip: `data-folded:` outranks
- * a media query.
+ * Passed as the column's `className`, which wins over the width orz draws a
+ * column at in every state it has. Below `md` the column stays orz's swipe
+ * page, and a folded one stays orz's strip, so the width says it is not for
+ * that one (T-1038).
  */
 export const BOARD_WIDTH_CLASS: Record<BoardWidth, string> = {
-  narrow: "md:w-72 md:flex-none",
-  medium: "md:w-80 md:flex-none",
-  wide: "md:w-88 md:flex-none",
+  narrow: "md:not-data-folded:w-72 md:flex-none",
+  medium: "md:not-data-folded:w-80 md:flex-none",
+  wide: "md:not-data-folded:w-88 md:flex-none",
 };
 
 /**
- * The Appearance sample's column at the width the board would draw. Both
- * prefixes: the sample stands alone at any window width, so it replaces
- * orz's `w-[85%]` as well as its `md:w-auto`.
+ * The Appearance sample's column at the width the board would draw, whatever
+ * the window's: the sample stands alone, never folded.
  */
 export const BOARD_WIDTH_SAMPLE_CLASS: Record<BoardWidth, string> = {
-  narrow: "w-72 md:w-72",
-  medium: "w-80 md:w-80",
-  wide: "w-88 md:w-88",
+  narrow: "w-72",
+  medium: "w-80",
+  wide: "w-88",
 };
 
 export const BOARD_WIDTH_NAME: Record<BoardWidth, string> = {

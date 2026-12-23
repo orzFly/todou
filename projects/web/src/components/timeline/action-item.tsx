@@ -202,7 +202,7 @@ export function ActionItem({
             ref={bodyRef}
             // The prose line height a markdown body brings along would make
             // this line taller than an event's.
-            className="inline min-w-0 flex-1 wrap-anywhere text-foreground [&_.markdown-body]:inline [&_.markdown-body]:leading-[inherit] [&_p]:inline"
+            className="inline min-w-0 flex-1 wrap-anywhere text-foreground [&_.orz-markdown]:inline [&_.orz-markdown]:leading-[inherit] [&_p]:inline"
           >
             <MarkdownView
               source={images}

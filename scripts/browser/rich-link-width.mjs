@@ -21,7 +21,7 @@ export async function probeRichLinkWidth() {
     ...document.querySelectorAll(".comment-link-body.border"),
   ].find((link) => !link.querySelector("[data-comment-title]"));
   if (!comment) return { coverageErrors: ["width-chips-missing"] };
-  const root = comment.closest(".markdown-body");
+  const root = comment.closest(".orz-markdown");
   const host = document.createElement("div");
   host.style.cssText =
     "position:fixed;left:0;top:0;visibility:hidden;width:380px";
@@ -250,7 +250,7 @@ export async function probeSummaryFlexWidth(wideFirst) {
     ...document.querySelectorAll(".comment-link-body.border"),
   ].find((link) => !link.querySelector("[data-comment-title]"));
   if (!comment) return { coverageErrors: ["width-chips-missing"] };
-  const root = comment.closest(".markdown-body");
+  const root = comment.closest(".orz-markdown");
   const host = document.createElement("div");
   host.style.cssText =
     "position:fixed;left:0;top:0;visibility:hidden;width:380px";

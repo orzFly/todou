@@ -18,10 +18,11 @@ const file = (
   id: number,
   filename: string,
   dimensions?: Attachment["dimensions"],
+  type = "image/png",
 ): Attachment => ({
   id,
   filename,
-  content_type: "image/png",
+  content_type: type,
   size: 1024,
   url: `/api/projects/p/attachments/${id}/download/${filename}`,
   uploader,
@@ -36,6 +37,12 @@ const FILES = [
   file(4, "new.png"),
   file(5, "was.png", { width: 1280, height: 800 }),
   file(6, "is.png", { width: 1280, height: 900 }),
+  file(7, "retry.ts", undefined, "text/plain"),
+  file(8, "retry-backoff.ts", undefined, "text/plain"),
+  file(9, "notes.md", undefined, "text/markdown"),
+  file(10, "plan.md", undefined, "text/markdown"),
+  file(11, "one.pdf", undefined, "application/pdf"),
+  file(12, "two.pdf", undefined, "application/pdf"),
 ];
 
 function renderMarkdown(body: string, issueNumber?: number) {
@@ -64,7 +71,9 @@ describe("an author's image pair (T-767)", () => {
       if (el === null) throw new Error("not rendered yet");
       return el;
     });
-    expect(block.parentElement?.closest(".markdown-paragraph")).not.toBeNull();
+    expect(
+      block.parentElement?.closest(".orz-markdown-paragraph"),
+    ).not.toBeNull();
     expect(view.container.querySelector("p")).toBeNull();
     expect(labels(view.container)).toEqual(["master", "T-767"]);
     // The author's arrow is not left standing as text; the block's own header
@@ -121,6 +130,34 @@ describe("an author's image pair (T-767)", () => {
     );
     expect(kept[0]?.closest("p")?.textContent).toContain("→");
   });
+
+  it.each([
+    ["two text files", "retry.ts", "retry-backoff.ts", 0],
+    ["two documents", "notes.md", "plan.md", 0],
+    ["two PDFs", "one.pdf", "two.pdf", 0],
+    ["a picture and a text file", "before.png", "retry.ts", 1],
+  ])(
+    "draws each of %s for itself, the arrow between them (T-1038)",
+    async (_, from, to, pictures) => {
+      const url = (name: string) => FILES.find((f) => f.filename === name)?.url;
+      const view = renderMarkdown(
+        `![a](${url(from)}) -> ![b](${url(to)})\n`,
+        1,
+      );
+      // A PDF has no text to show in a document: its name is a link.
+      const drawn = () =>
+        [...view.container.querySelectorAll("a[href]")].map(
+          (a) => a.textContent,
+        );
+      await waitFor(() => expect(drawn()).toContain(to));
+      if (pictures === 0) expect(drawn()).toContain(from);
+      expect(view.container.querySelectorAll("img")).toHaveLength(pictures);
+      expect(
+        view.container.querySelector('[data-slot="media-compare"]'),
+      ).toBeNull();
+      expect(view.container.textContent).toContain("->");
+    },
+  );
 
   it("keeps its alts on a page whose comparisons are versions", async () => {
     const client = testQueryClient();

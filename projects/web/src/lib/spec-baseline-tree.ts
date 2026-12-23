@@ -4,11 +4,15 @@ import {
   CODE_CONTENT_START_ATTR,
   SOURCE_LINE_ATTR,
 } from "@orz/ui-markdown/lib/rehype-source-lines";
+import { cls } from "@orz/ui-markdown/names";
 import type { Element, Root, RootContent } from "hast";
 import remarkParse from "remark-parse";
 import remarkRehype from "remark-rehype";
 import { type PluggableList, unified } from "unified";
 import type { SourceBlock } from "./spec-source-index.ts";
+
+/** What orz draws a document's frontmatter as: a table of this class. */
+export const FRONTMATTER_CLASS = cls("orz-markdown-frontmatter");
 
 /** The source identity shared with a structural block from `SegmentIndex`. */
 export type BaselineBlockRef = Pick<SourceBlock, "type" | "start" | "end">;
@@ -63,7 +67,7 @@ function semanticType(node: Element): SourceBlock["type"] | null {
       return "image";
     case "table":
       return Array.isArray(node.properties.className) &&
-        node.properties.className.includes("markdown-frontmatter")
+        node.properties.className.includes(FRONTMATTER_CLASS)
         ? "frontmatter"
         : "table";
     case "tr":

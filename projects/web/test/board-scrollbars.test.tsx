@@ -1,3 +1,4 @@
+import { readPart } from "@orz/ui/names";
 import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   createMemoryHistory,
@@ -146,7 +147,7 @@ function viewportOf(container: HTMLElement, statusName: string): HTMLElement {
   const column = container.querySelector(
     `[data-testid="column-${statusName}"]`,
   );
-  const viewport = column?.querySelector(".overflow-y-auto");
+  const viewport = column?.querySelector("[data-slot=board-cards]");
   if (!(viewport instanceof HTMLElement)) {
     throw new Error(`no scroll container in column ${statusName}`);
   }
@@ -171,10 +172,9 @@ describe("the board columns' overlay scrollbars", () => {
       // every card. The virtualizer places the cards (T-840) straight in the
       // scroll container — a library-inserted viewport in between would be
       // what scrolls instead of the element the virtualizer listens to, and
-      // would take `gap-2` off the Load more foot.
+      // would take the cards' gap off the Load more foot.
       const scroller = element.parentElement as HTMLElement;
-      expect(scroller.className).toContain("overflow-y-auto");
-      expect(scroller.className).toContain("gap-2");
+      expect(readPart(scroller, "board-cards")).not.toBeNull();
     }
   });
 

@@ -33,7 +33,7 @@ async function mount(source: string, collapseLongFences?: boolean) {
     </MarkdownView>,
   );
   await waitFor(() => {
-    expect(container.querySelector(".markdown-body")).not.toBeNull();
+    expect(container.querySelector(".orz-markdown")).not.toBeNull();
   });
   return container;
 }
@@ -49,7 +49,7 @@ describe("fence frames (T-706)", () => {
     const container = await mount("```ts\nconst a = 1;\n```\n");
     const frame = await waitFor(() => {
       const el = container.querySelector(
-        '.markdown-fence [data-slot="fence-frame"]',
+        '.orz-markdown-fence [data-slot="fence-frame"]',
       );
       expect(el).not.toBeNull();
       return el as HTMLElement;
@@ -126,7 +126,7 @@ describe("fence frames (T-706)", () => {
   it("keeps the wrapper's source-line stamp and content start", async () => {
     const md = "intro\n\n```ts title=x.ts\nconst a = 1;\nconst b = 2;\n```\n";
     const container = await mount(md);
-    const wrapper = container.querySelector("div.markdown-fence");
+    const wrapper = container.querySelector("div.orz-markdown-fence");
     expect(wrapper?.getAttribute("data-loc")).toBe("3-6");
     expect(wrapper?.getAttribute("data-loc-content-start")).toBe("4");
     await waitFor(() =>

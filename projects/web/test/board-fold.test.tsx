@@ -27,6 +27,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { boardFoldsKey } from "../src/lib/board-folds.ts";
 import { BoardRoute } from "../src/pages/board.tsx";
 import { layOutColumns } from "./board-layout.ts";
+import { partOf } from "./orz-part.ts";
 import { stubPointer } from "./pointer.ts";
 import { testQueryClient } from "./render.tsx";
 
@@ -222,6 +223,10 @@ function mountBoard(
 const column = (name: string) =>
   screen.getByTestId(`column-${name}`) as HTMLElement;
 
+/** What the board draws a column's colour on. */
+const boardTint = () =>
+  partOf(document.querySelector("[data-slot=board]"), "board").tint;
+
 const cardsIn = (name: string) =>
   [...column(name).querySelectorAll("[data-slot=board-card] a")].map(
     (a) => a.textContent,
@@ -348,7 +353,7 @@ describe("a board column's status colour (T-915)", () => {
     mountBoard(server());
     await screen.findByText("card 21");
     expect(column("Next").getAttribute("data-color")).not.toBeNull();
-    expect(column("Next").getAttribute("data-tint")).toBe("header");
+    expect(boardTint()).toBe("header");
     // The stored colour itself, which the header's dot is drawn in too.
     expect(column("Next").style.getPropertyValue("--board-column-color")).toBe(
       next.color,
@@ -358,6 +363,6 @@ describe("a board column's status colour (T-915)", () => {
   it("tints the whole column when the account chose it", async () => {
     mountBoard(server(), { board_column_tint: "column" });
     await screen.findByText("card 21");
-    expect(column("Next").getAttribute("data-tint")).toBe("column");
+    expect(boardTint()).toBe("column");
   });
 });

@@ -417,13 +417,13 @@ setTimeout(() => { location.href = "${image("leaver")}"; }, 100);</script>`,
     // under a pointer that rests does not know it is hovered.
     await until(page, "the reference", () =>
       document
-        .querySelector(".markdown-body a")
+        .querySelector("[data-slot='markdown'] a")
         ?.textContent.includes("Every way"),
     );
     await sleep(500);
     const at = await evaluate(page, () => {
       const box = document
-        .querySelector(".markdown-body a")
+        .querySelector("[data-slot='markdown'] a")
         .getBoundingClientRect();
       return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
     });
@@ -541,7 +541,9 @@ setTimeout(() => { location.href = "${image("leaver")}"; }, 100);</script>`,
   // whatever becomes of it, and the first card has one.
   async back() {
     const page = await this.open(2);
-    await until(page, "a card", () => document.querySelector(".markdown-body"));
+    await until(page, "a card", () =>
+      document.querySelector("[data-slot='markdown']"),
+    );
     await page.navigate(this.path(3));
     const ran = (times) =>
       until(
@@ -585,12 +587,12 @@ setTimeout(() => { location.href = "${image("leaver")}"; }, 100);</script>`,
       page,
       (proxy) =>
         [
-          ...[...document.querySelectorAll(".markdown-body img")]
+          ...[...document.querySelectorAll("[data-slot='markdown'] img")]
             .filter((img) => img.naturalWidth > 0)
             .map((img) => img.src),
-          ...[...document.querySelectorAll(".markdown-body svg image")].map(
-            (image) => image.href.baseVal,
-          ),
+          ...[
+            ...document.querySelectorAll("[data-slot='markdown'] svg image"),
+          ].map((image) => image.href.baseVal),
         ]
           .filter((url) => url.startsWith(proxy))
           .map((url) => new URL(url).pathname.split("/").at(-1)),

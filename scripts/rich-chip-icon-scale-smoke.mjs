@@ -266,7 +266,7 @@ function probeSource(fault) {
   };
   if (document.head) install();
   else document.addEventListener('DOMContentLoaded', install, { once: true });
-  window.__t495.root = () => document.querySelector('.markdown-body');
+  window.__t495.root = () => document.querySelector('.orz-markdown');
   window.__t495.rows = () => {
     const root = window.__t495.root();
     return root

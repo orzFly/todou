@@ -9,7 +9,7 @@ const GUTTER = "--ref-chip-gutter";
 async function gutterOf(ui: React.ReactElement, text: string) {
   const view = renderWithProviders(ui);
   const root = await waitFor(() => {
-    const el = view.getByText(text).closest<HTMLElement>(".markdown-body");
+    const el = view.getByText(text).closest<HTMLElement>(".orz-markdown");
     expect(el).not.toBeNull();
     return el as HTMLElement;
   });
@@ -26,7 +26,7 @@ describe("the gutter a document starts from", () => {
 
   it("is zero on one inside another, whose gutter it would inherit", async () => {
     const ui = (
-      <div className="markdown-body" style={{ [GUTTER]: "5px" } as object}>
+      <div className="orz-markdown" style={{ [GUTTER]: "5px" } as object}>
         <MarkdownView source={null}>{"embedded"}</MarkdownView>
       </div>
     );

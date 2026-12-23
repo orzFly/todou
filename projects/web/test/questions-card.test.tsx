@@ -122,14 +122,14 @@ function flexItem(md: Element): HTMLElement {
       return node as HTMLElement;
     node = node.parentElement;
   }
-  throw new Error("no flex row above this .markdown-body");
+  throw new Error("no flex row above this .orz-markdown");
 }
 
 const markdownBodyOf = (
   view: { getByText: (t: string) => HTMLElement },
   text: string,
 ): Element => {
-  const body = view.getByText(text).closest(".markdown-body");
+  const body = view.getByText(text).closest(".orz-markdown");
   expect(body).not.toBeNull();
   return body as Element;
 };

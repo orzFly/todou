@@ -1,6 +1,7 @@
+import { sel } from "@orz/ui-markdown/names";
 import { useLayoutEffect, useRef } from "react";
 
-const ROOT = ".markdown-body";
+const ROOT = sel("orz-markdown");
 /**
  * Boxed comment references only. An issue reference is orz's wrapping
  * LinkChip since T-800, which pays its own cloned edge (UI-277).

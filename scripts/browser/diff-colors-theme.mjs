@@ -34,11 +34,11 @@ export async function loadThemes(root) {
 export const themePreference = (theme) =>
   JSON.stringify({ ui: { theme: theme.value, mode: theme.kind } });
 
-// The renderer replaces deleted pre nodes with markdown-fence wrappers. Keep
+// The renderer replaces deleted pre nodes with orz-markdown-fence wrappers. Keep
 // this existing CSS branch checked without claiming a reachable browser sample.
 export function staticPreRule(source) {
   const body = source.match(
-    /\.markdown-body pre\.spec-del-structure\s*\{([^}]+)\}/,
+    /\.orz-markdown pre\.spec-del-structure\s*\{([^}]+)\}/,
   )?.[1];
   return (
     !!body &&

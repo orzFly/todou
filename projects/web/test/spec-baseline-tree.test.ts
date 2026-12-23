@@ -64,7 +64,7 @@ describe("spec baseline HAST", () => {
     }
     expect(
       extracted("---\ntitle: old\n---\n", "frontmatter").properties.className,
-    ).toContain("markdown-frontmatter");
+    ).toContain("orz-markdown-frontmatter");
   });
 
   it("resolves links and images from definitions in the complete old document", () => {

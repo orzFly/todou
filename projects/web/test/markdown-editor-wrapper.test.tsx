@@ -102,9 +102,9 @@ const offer = (root: ParentNode) =>
 
 describe("image pairs offered through the wrapper (T-767)", () => {
   /** A lone image in a paragraph of its own, the caret two lines under it. */
-  function underAnImage() {
+  function underAnImage(address = "https://example.com/a.png") {
     const mounted = mountStaging({
-      initialValue: "![before](https://example.com/a.png)\n\n",
+      initialValue: `![before](${address})\n\n`,
     });
     const end = mounted.cm().state.doc.length;
     act(() => {
@@ -135,5 +135,44 @@ describe("image pairs offered through the wrapper (T-767)", () => {
     expect(offer(mounted.root)?.textContent).toBe(
       "Compare with the image above",
     );
+  });
+
+  const staged = {
+    image: () => new File(["x"], "after.png", { type: "image/png" }),
+    text: () => new File(["x"], "after.ts", { type: "text/plain" }),
+  };
+  const attachment = (name: string) =>
+    `/api/projects/p/attachments/7/download/${name}`;
+
+  it.each([
+    ["an image under an attached one", "before.png", staged.image, true],
+    // Its name says nothing, and the reader draws one that turns out a picture.
+    ["an image under a nameless one", "before", staged.image, true],
+    ["an image under a text file", "before.ts", staged.image, false],
+    ["an image under a document", "before.md", staged.image, false],
+    ["an image under a PDF", "before.pdf", staged.image, false],
+    ["a text file under an image", "before.png", staged.text, false],
+  ])(
+    "offers to compare only two pictures: %s (T-1038)",
+    (_, above, file, offered) => {
+      const mounted = underAnImage(attachment(above));
+      pasteFiles(mounted, file());
+      expect(mounted.hook().staged).toHaveLength(1);
+      expect(offer(mounted.root) !== null).toBe(offered);
+    },
+  );
+
+  it("marks the arrow of a pair the reader draws as one (T-1038)", () => {
+    const arrows = (...names: [string, string]) => {
+      const { root } = mountStaging({
+        initialValue: names
+          .map((name) => `![](${attachment(name)})`)
+          .join(" -> "),
+      });
+      return root.querySelectorAll(".cm-image-pair-arrow").length;
+    };
+    expect(arrows("a.png", "b.png")).toBe(1);
+    expect(arrows("a.ts", "b.ts")).toBe(0);
+    expect(arrows("a.png", "b.pdf")).toBe(0);
   });
 });

@@ -1868,8 +1868,7 @@ describe("SearchBox · qualifier completion", () => {
     );
     const [completion, search] = optionsOf(utils.container);
     expect(completion?.tagName).toBe("BUTTON");
-    expect(completion?.className).toContain("w-full");
-    expect(search?.className).toContain("w-full");
+    for (const row of [completion, search]) partOf(row, "query-box-option");
   });
 
   it("keeps the browser's own drop-down out of the way", async () => {
@@ -2136,7 +2135,9 @@ describe("SearchBox · qualifier completion", () => {
     const mirror = utils.container.querySelector("[aria-hidden] span");
     await waitFor(() => expect(mirror?.textContent).toBe("label:不存在 慢"));
     // The label does not exist in this project, and the mirror says so.
-    expect(mirror?.innerHTML).toContain("decoration-wavy");
+    expect(mirror?.querySelector('[data-verdict="invalid"]')?.textContent).toBe(
+      "不存在",
+    );
   });
 });
 

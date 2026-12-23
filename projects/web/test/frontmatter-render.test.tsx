@@ -36,14 +36,14 @@ async function mount(
     client ?? testQueryClient(),
   );
   await waitFor(() => {
-    expect(container.querySelector(".markdown-body")).not.toBeNull();
+    expect(container.querySelector(".orz-markdown")).not.toBeNull();
   });
   return container;
 }
 
 /** The frontmatter grid, or null when nothing recognised one. */
 function gridOf(container: HTMLElement): HTMLTableElement | null {
-  return container.querySelector("table.markdown-frontmatter");
+  return container.querySelector("table.orz-markdown-frontmatter");
 }
 
 /** Each field row as `[key, value]`, read off the rendered DOM. */
@@ -138,7 +138,7 @@ describe("frontmatter rendering", () => {
 
   it("still parses the body's own emphasis", async () => {
     const container = await mount("---\nnote: *em*\n---\n\nBody with *em*.\n");
-    expect(container.querySelector(".markdown-frontmatter em")).toBeNull();
+    expect(container.querySelector(".orz-markdown-frontmatter em")).toBeNull();
     expect(container.querySelector("p em")?.textContent).toBe("em");
   });
 

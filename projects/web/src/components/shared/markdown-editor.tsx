@@ -3,6 +3,7 @@ import {
   MarkdownEditor as OrzMarkdownEditor,
 } from "@orz/ui-codemirror/components/markdown-editor";
 import { useState } from "react";
+import { isPairedPicture } from "@/components/issue/attachment-markdown.tsx";
 import { plainTextEditor } from "@/lib/plain-text-editor.ts";
 
 export type {
@@ -19,13 +20,19 @@ export type {
  *
  * Read once, at mount, as orz reads `plain`: switching under an open draft
  * would drop it. Image pairs are offered only for files staged here (T-767);
- * an image pasted as a line of Markdown stays as its author wrote it.
+ * an image pasted as a line of Markdown stays as its author wrote it. An
+ * embed that is no picture is never half of one (T-1038).
  */
 export function MarkdownEditor(
-  props: Omit<MarkdownEditorProps, "plain" | "imagePairOffers">,
+  props: Omit<MarkdownEditorProps, "plain" | "imagePairOffers" | "isImage">,
 ) {
   const [plain] = useState(plainTextEditor);
   return (
-    <OrzMarkdownEditor {...props} plain={plain} imagePairOffers="staged" />
+    <OrzMarkdownEditor
+      {...props}
+      plain={plain}
+      imagePairOffers="staged"
+      isImage={isPairedPicture}
+    />
   );
 }

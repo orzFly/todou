@@ -172,7 +172,7 @@ describe("frontmatter as a whole block", () => {
 
     const container = await renderDiff(before, after);
     const restored = container.querySelectorAll(
-      "table.markdown-frontmatter.spec-del-structure",
+      "table.orz-markdown-frontmatter.spec-del-structure",
     );
     expect(restored).toHaveLength(1);
     expect(container.querySelectorAll("table")).toHaveLength(1);
@@ -237,7 +237,7 @@ describe("the two parse chains stay in step", () => {
   it("points the index block and the rendered table at the same lines", async () => {
     const source = fm("title: Design", "status: draft");
     const container = await renderDiff(source, source);
-    const table = container.querySelector("table.markdown-frontmatter");
+    const table = container.querySelector("table.orz-markdown-frontmatter");
     const index = buildSegmentIndex(source);
     const block = index.blocks.find((b) => b.type === "frontmatter");
     // When these two disagree the decorations land on nodes that are not
@@ -258,7 +258,7 @@ describe("a removed row is spliced where it stood", () => {
       fm("title: Design", "status: draft", "owner: bot-one"),
       fm("status: draft", "owner: bot-one"),
     );
-    const grid = container.querySelector("table.markdown-frontmatter");
+    const grid = container.querySelector("table.orz-markdown-frontmatter");
     const rows = [...(grid?.querySelectorAll("tbody > tr") ?? [])];
     expect(rows[0]?.className).toContain("spec-del-row");
     expect(rows[0]?.textContent).toContain("title");

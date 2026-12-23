@@ -20,7 +20,11 @@ import {
   DEFAULT_COMPARE_LABELS,
   MediaCompare,
 } from "@orz/ui-content/compare";
-import type { FileResolver, SourceLookup } from "@orz/ui-markdown";
+import {
+  type FileResolver,
+  pairableImage,
+  type SourceLookup,
+} from "@orz/ui-markdown";
 import {
   type QueryClient,
   useQuery,
@@ -340,6 +344,18 @@ export function useAttachmentResolver(
     };
   }, [slug, issueNumber, refused]);
 }
+
+/**
+ * Whether an address written in an editor is one the reader pairs as a
+ * picture (UI-562), by the test the reader's `imagePairs` puts to it. No card
+ * is asked: an editor marks its text as it is typed, and one of a card not
+ * filed yet has none. `useSource` is what the reader has too, and never
+ * called here: it says a file whose name shows no kind may be a picture.
+ */
+export const isPairedPicture = pairableImage({
+  resolve: (href) => resolveAttachmentHref(href, { slug: "" }),
+  useSource: sourceLookupFor("", 0),
+});
 
 /** One side of a swap as drawn: its file once known, or why it is not drawn. */
 type SwapDrawn =

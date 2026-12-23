@@ -202,7 +202,7 @@ describe("a text file swapped for another (T-1037)", () => {
     );
     // The wash is taken off a block that holds the class as a child.
     expect(card.parentElement?.parentElement?.className).toContain(
-      "markdown-paragraph",
+      "orz-markdown-paragraph",
     );
   });
 

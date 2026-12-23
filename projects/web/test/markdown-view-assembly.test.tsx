@@ -152,13 +152,13 @@ describe("a document the spec embeds", () => {
       client,
     );
     const embedded = await waitFor(() => {
-      const el = view.container.querySelector(".markdown-body .markdown-body");
+      const el = view.container.querySelector(".orz-markdown .orz-markdown");
       expect(el?.textContent).toContain("changed words inside");
       return el as HTMLElement;
     });
     // The host really is marked, so the check below can fail.
     expect(
-      view.container.querySelector(".markdown-body > [class*='spec-']"),
+      view.container.querySelector(".orz-markdown > [class*='spec-']"),
     ).not.toBeNull();
     const marked = [...embedded.querySelectorAll("*")].filter((el) =>
       [...el.classList].some((name) => name.startsWith("spec-")),

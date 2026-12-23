@@ -450,7 +450,7 @@ function probeSource(fault) {
       style.dataset.t425Fault = FAULT;
       // The "just add global CSS" shortcut the design rejects, which reaches
       // the page's own prose and fences instead of the diff.
-      style.textContent = '.markdown-body,.markdown-body *{white-space:pre-wrap !important;overflow-x:hidden !important;word-break:break-all !important}';
+      style.textContent = '.orz-markdown,.orz-markdown *{white-space:pre-wrap !important;overflow-x:hidden !important;word-break:break-all !important}';
       document.head.appendChild(style);
       return { applied: !!document.head.querySelector('style[data-t425-fault]') };
     }
@@ -913,7 +913,7 @@ function probeSource(fault) {
     setTheme: mode => { localStorage.setItem('todou-theme', JSON.stringify({ ui: { theme: 'default', mode } })); },
     /** B5: the page's own prose and fences, which this card must not touch. */
     prose: () => {
-      const bodies = [...document.querySelectorAll('.markdown-body')];
+      const bodies = [...document.querySelectorAll('.orz-markdown')];
       if (!bodies.length) return { error: 'no markdown body' };
       const describe = element => {
         const cs = getComputedStyle(element);
@@ -927,7 +927,7 @@ function probeSource(fault) {
           text: b.textContent.replace(/\\s+/g, ' ').slice(0, 160),
           logicalLines: [...b.children].map(child => child.textContent.length),
         })),
-        fences: [...document.querySelectorAll('.markdown-body diffs-container')].map(node => {
+        fences: [...document.querySelectorAll('.orz-markdown diffs-container')].map(node => {
           const code = node.shadowRoot?.querySelector('[data-code]');
           const line = node.shadowRoot?.querySelector('[data-line]');
           return {
@@ -1815,10 +1815,10 @@ async function waitForIssuePage(page) {
   for (let attempt = 0; attempt < 150; attempt += 1) {
     const ready = await evaluate(page, () => {
       const fences = [
-        ...document.querySelectorAll(".markdown-body diffs-container"),
+        ...document.querySelectorAll(".orz-markdown diffs-container"),
       ];
       return {
-        bodies: document.querySelectorAll(".markdown-body").length,
+        bodies: document.querySelectorAll(".orz-markdown").length,
         markers: [...document.querySelectorAll("button")].filter(
           (button) => button.textContent === "(edited)",
         ).length,

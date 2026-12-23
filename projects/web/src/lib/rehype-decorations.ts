@@ -5,6 +5,7 @@ import {
   type BaselineTree,
   baselineAncestor,
   extractBaselineNode,
+  FRONTMATTER_CLASS,
 } from "./spec-baseline-tree.ts";
 import type {
   CellPart,
@@ -525,7 +526,7 @@ function matchesBlock(element: Element, ref: StructuralBlockRef): boolean {
       return element.tagName === "pre";
     case "frontmatter":
       return (
-        element.tagName === "table" && hasClass(element, "markdown-frontmatter")
+        element.tagName === "table" && hasClass(element, FRONTMATTER_CLASS)
       );
     case "tableCell":
       return element.tagName === "td" || element.tagName === "th";

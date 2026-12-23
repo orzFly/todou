@@ -38,7 +38,7 @@ export async function installRoles(page, config, base) {
       const deletion = { ...bg(D, 10), color: mix("var(--foreground)", 55, D) };
       const struck = { "text-decoration-line": "line-through" };
       const table = (selector) =>
-        all(`.markdown-body table:not(.markdown-frontmatter) ${selector}`);
+        all(`.orz-markdown table:not(.orz-markdown-frontmatter) ${selector}`);
       if (surface === "rendered") {
         add("word-ins", all("ins.spec-ins"), bg(A, 24));
         add("word-del", all("del.spec-del:not(.spec-del-block)"), {
@@ -71,7 +71,7 @@ export async function installRoles(page, config, base) {
           ...bg(A, 12),
           "border-left-color": mix("var(--color-amber-500)", 60, A),
         });
-        add("structure", all(".spec-del-structure:not(.markdown-fence)"), {
+        add("structure", all(".spec-del-structure:not(.orz-markdown-fence)"), {
           ...deletion,
           "border-left-color": mix(D, 60),
           "text-decoration-color": D,
@@ -104,12 +104,12 @@ export async function installRoles(page, config, base) {
         );
         add(
           "frontmatter-key",
-          all("table.markdown-frontmatter tr.spec-del-row td:first-child"),
+          all("table.orz-markdown-frontmatter tr.spec-del-row td:first-child"),
           { ...deletion, "text-decoration-color": deletion.color, ...struck },
         );
         add(
           "frontmatter-td",
-          all("table.markdown-frontmatter tr.spec-del-row td:last-child"),
+          all("table.orz-markdown-frontmatter tr.spec-del-row td:last-child"),
           { ...deletion, "text-decoration-color": deletion.color, ...struck },
         );
         add("fence-plain", all(".spec-fence-diff:not(.spec-annotated)"), {
