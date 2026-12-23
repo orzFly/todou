@@ -46,6 +46,7 @@ import {
   issues,
 } from "../db/project-schema.ts";
 import { projectMembers, projects, users } from "../db/system-schema.ts";
+import type { PublishedChange } from "../events/bus.ts";
 import { type ProjectRow, projectRoleOf, routeInfoOf } from "./access.ts";
 import type { ReferenceInputs } from "./cross-references.ts";
 import { currentRefPrefix } from "./references.ts";
@@ -877,7 +878,7 @@ export async function recordLocalReferences(
   source: ResolveSource,
   numbers: number[],
   agentContext: AgentContext | null,
-): Promise<Array<{ eventId: number; issueNumber: number }>> {
+): Promise<PublishedChange[]> {
   if (numbers.length === 0) return [];
   const targets = await tx
     .select({ id: issues.id, number: issues.number })
@@ -1002,14 +1003,7 @@ export async function recordCrossReferences(
         cards,
         agentContext,
       );
-      for (const event of created) {
-        ctx.bus.publish(target.id, {
-          entity: "timeline",
-          id: event.eventId,
-          action: "created",
-          issue_number: event.issueNumber,
-        });
-      }
+      for (const event of created) ctx.bus.publish(target.id, event);
     } catch (err) {
       console.error(`reference into project ${projectId} failed`, err);
     }
@@ -1018,7 +1012,8 @@ export async function recordCrossReferences(
 
 /**
  * Insert one `referenced` event per target that does not already carry this
- * one, and report what was written so the caller can announce it.
+ * one, and return the change each new one is, for the caller to publish once
+ * it has committed.
  *
  * The de-duplication key is read three ways because three generations of
  * payload are in the database at once: id-bearing rows, slug-only rows from
@@ -1036,7 +1031,7 @@ async function insertReferenceEvents(
   from: ResolveSource,
   cards: Array<{ id: number; number: number }>,
   agentContext: AgentContext | null,
-): Promise<Array<{ eventId: number; issueNumber: number }>> {
+): Promise<PublishedChange[]> {
   if (cards.length === 0) return [];
   const existing = await db
     .select({ issueId: issueEvents.issueId, payload: issueEvents.payload })
@@ -1074,7 +1069,7 @@ async function insertReferenceEvents(
     }
   }
 
-  const created: Array<{ eventId: number; issueNumber: number }> = [];
+  const created: PublishedChange[] = [];
   for (const card of cards) {
     const keys = [
       `${card.id}:id:${source.id}:${from.issueNumber}`,
@@ -1102,8 +1097,14 @@ async function insertReferenceEvents(
       })
       .returning({ id: issueEvents.id });
     const id = inserted[0]?.id;
-    if (id !== undefined)
-      created.push({ eventId: id, issueNumber: card.number });
+    if (id === undefined) continue;
+    created.push({
+      entity: "timeline",
+      id,
+      action: "created",
+      issue_number: card.number,
+      written_on: { project_id: source.id, number: from.issueNumber },
+    });
   }
   return created;
 }

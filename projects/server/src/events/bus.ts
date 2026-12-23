@@ -1,6 +1,17 @@
 import type { ChangeEvent, MeEvent } from "@todou/shared";
 
-export type Subscriber = (projectId: number, event: ChangeEvent) => void;
+/**
+ * A change as services publish it. `written_on` is the card a write was made
+ * on, where the change is about another one: a reference lands on the card it
+ * names, and a reader who cannot read the card it was written on has no such
+ * line on their timeline, so the stream does not announce it to them either
+ * (T-1058). For delivery only: it never goes out on the wire.
+ */
+export type PublishedChange = ChangeEvent & {
+  written_on?: { project_id: number; number: number };
+};
+
+export type Subscriber = (projectId: number, event: PublishedChange) => void;
 
 export type MeSubscriber = (event: MeEvent) => void;
 
@@ -25,7 +36,7 @@ export class EventBus {
     };
   }
 
-  publish(projectId: number, event: ChangeEvent): void {
+  publish(projectId: number, event: PublishedChange): void {
     for (const fn of this.#subscribers) {
       try {
         fn(projectId, event);

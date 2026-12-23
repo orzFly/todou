@@ -25,6 +25,7 @@ import type { UserRow } from "../auth/pat.ts";
 import type { AppContext } from "../bootstrap.ts";
 import { issues as issueTable } from "../db/project-schema.ts";
 import { DomainError, NotFoundError } from "../errors.ts";
+import type { PublishedChange } from "../events/bus.ts";
 import {
   recheckStreamCredential,
   type StreamCredential,
@@ -39,6 +40,7 @@ import {
   requireCapability,
   routeInfoOf,
 } from "../services/access.ts";
+import { cardReadable } from "../services/card-visibility.ts";
 import {
   type VisibleProjects,
   visibleProjects,
@@ -413,6 +415,27 @@ function streamChanges(
       return CARD_SCOPED_SHELL.has(event.entity);
     };
 
+    /**
+     * Whether the card a change was written on, when it is another one, is
+     * the caller's to read (T-1058): a change that is not shown on the
+     * timeline it names is not announced either.
+     */
+    const sourceReadable = async (event: PublishedChange): Promise<boolean> => {
+      const from = event.written_on;
+      if (from === undefined) return true;
+      const row = visible.get(from.project_id);
+      if (row !== undefined) {
+        return !row.cardScoped || ownCard(from.project_id, from.number);
+      }
+      if (scope.kind === "all") return false;
+      // `visible` holds a pinned stream's one project, and no event tells
+      // that stream of a membership anywhere else, so it is asked each time.
+      return cardReadable(ctx, user, {
+        projectId: from.project_id,
+        number: from.number,
+      });
+    };
+
     // Cross-reference visibility for the inbox judgement — the whole
     // readable set, which is wider than `visible` on a pinned stream.
     // Invalidated rather than recomputed, so a connection that never judges
@@ -475,7 +498,7 @@ function streamChanges(
       return namespace !== undefined && wantMetadata.includes(namespace);
     };
 
-    const queue: Array<{ projectId: number; event: ChangeEvent }> = [];
+    const queue: Array<{ projectId: number; event: PublishedChange }> = [];
     // Kept out of `queue` on purpose: INBOX_JUDGE_QUEUE_MAX measures how
     // many events are waiting to be judged, and a `me` event triggers no
     // judgement. Mixing the two would make that threshold read high for
@@ -579,8 +602,9 @@ function streamChanges(
       }
     };
 
-    const send = async (project: ProjectRow, event: ChangeEvent) => {
-      const payload: CrossChangeEvent = { ...event, project: project.slug };
+    const send = async (project: ProjectRow, event: PublishedChange) => {
+      const { written_on: _, ...change } = event;
+      const payload: CrossChangeEvent = { ...change, project: project.slug };
       if (wantInbox) {
         const row = await judge(project, event);
         // `null` is an answer and has to travel; only `undefined` omits the
@@ -780,7 +804,7 @@ function streamChanges(
           if (closed) break;
           const { projectId, event } = queue.shift() as {
             projectId: number;
-            event: ChangeEvent;
+            event: PublishedChange;
           };
           try {
             // My own membership changed: the visible set moved under us.
@@ -879,7 +903,11 @@ function streamChanges(
             }
 
             const row = visible.get(projectId);
-            if (row !== undefined && (await inCardScope(row, event))) {
+            if (
+              row !== undefined &&
+              (await inCardScope(row, event)) &&
+              (await sourceReadable(event))
+            ) {
               await send(row, event);
             }
           } finally {

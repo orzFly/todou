@@ -183,14 +183,7 @@ export async function insertCommentInTx(
     localRefs,
     agentContext,
   );
-  for (const ref of refs) {
-    timeline.push({
-      entity: "timeline",
-      id: ref.eventId,
-      action: "created",
-      issue_number: ref.issueNumber,
-    });
-  }
+  timeline.push(...refs);
   await recordIssueMentions(
     tx,
     project,
@@ -515,14 +508,7 @@ export async function updateComment(
     action: "updated",
     issue_number: issueNumber,
   });
-  for (const ref of refs) {
-    ctx.bus.publish(projectId, {
-      entity: "timeline",
-      id: ref.eventId,
-      action: "created",
-      issue_number: ref.issueNumber,
-    });
-  }
+  for (const ref of refs) ctx.bus.publish(projectId, ref);
   for (const event of drafts) ctx.bus.publish(projectId, event);
   await recordCrossReferences(
     ctx,

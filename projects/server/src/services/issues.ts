@@ -699,14 +699,7 @@ export async function createIssue(
         agentContext,
       )),
     );
-    for (const ref of refs) {
-      events.push({
-        entity: "timeline",
-        id: ref.eventId,
-        action: "created",
-        issue_number: ref.issueNumber,
-      });
-    }
+    events.push(...refs);
     return issue;
   });
 
@@ -1338,14 +1331,7 @@ export async function updateIssue(
           agentContext,
         )),
       );
-      for (const ref of refs) {
-        events.push({
-          entity: "timeline",
-          id: ref.eventId,
-          action: "created",
-          issue_number: ref.issueNumber,
-        });
-      }
+      events.push(...refs);
     }
   });
 

@@ -3,7 +3,12 @@ import { and, eq } from "drizzle-orm";
 import type { UserRow } from "../auth/pat.ts";
 import type { AppContext } from "../bootstrap.ts";
 import { issues } from "../db/project-schema.ts";
-import { type ProjectRow, routeInfoOf } from "./access.ts";
+import {
+  findProjectByRef,
+  type ProjectRow,
+  projectRoleOf,
+  routeInfoOf,
+} from "./access.ts";
 
 /**
  * Which of `project`'s cards `actor` may read, as a predicate over card
@@ -28,4 +33,17 @@ export async function cardVisibility(
     );
   const own = new Set(rows.map((row) => row.number));
   return (number) => own.has(number);
+}
+
+/** The same question about one card, wherever it is, from its address alone. */
+export async function cardReadable(
+  ctx: AppContext,
+  actor: UserRow,
+  card: { projectId: number; number: number },
+): Promise<boolean> {
+  const project = (await findProjectByRef(ctx, String(card.projectId)))
+    ?.project;
+  if (project === undefined) return false;
+  const role = await projectRoleOf(ctx, project, actor);
+  return (await cardVisibility(ctx, actor, role, project))(card.number);
 }
