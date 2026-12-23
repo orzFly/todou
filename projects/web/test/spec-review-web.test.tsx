@@ -16,6 +16,11 @@ import {
 import type { SpecReviewSubmitInput } from "@todou/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  attachmentsQuery,
+  attachmentTextQuery,
+} from "../src/api/attachments.ts";
+import {
+  FENCE_DIFF_CLASS,
   type MarkdownHost,
   MarkdownView,
 } from "../src/components/shared/markdown-view.tsx";
@@ -54,6 +59,13 @@ vi.mock("@pierre/diffs/react", () => ({
   ),
   MultiFileDiff: () => null,
 }));
+
+/**
+ * The root pierre draws in. Its element makes its own once the library is
+ * loaded, which an earlier test in this file may have done.
+ */
+const shadowOf = (host: Element): ShadowRoot =>
+  host.shadowRoot ?? host.attachShadow({ mode: "open" });
 
 /** The spec review's source-line stamps, alone. */
 const SOURCE_LINES: MarkdownHost = {
@@ -144,7 +156,7 @@ describe("rehypeSourceLines", () => {
       // pierre's own shape: one row per content line, in a shadow root.
       const pierreHost = document.createElement("diffs-container");
       wrapper.append(pierreHost);
-      const shadow = pierreHost.attachShadow({ mode: "open" });
+      const shadow = shadowOf(pierreHost);
       shadow.innerHTML = CODE_LINES.map(
         (line, i) => `<div data-line="${i + 1}"><span>${line}</span></div>`,
       ).join("");
@@ -184,7 +196,7 @@ describe("anchorRangeForNode", () => {
     wrapper.setAttribute("data-loc-content-start", "4");
     const pierreHost = document.createElement("diffs-container");
     wrapper.append(pierreHost);
-    const shadow = pierreHost.attachShadow({ mode: "open" });
+    const shadow = shadowOf(pierreHost);
     shadow.innerHTML = `
       <div data-line="1"><span>const a = 1;</span></div>
       <div data-line="2"><span>const b = 2;</span></div>`;
@@ -257,7 +269,7 @@ describe("anchorRangeForNode", () => {
     wrapper.setAttribute("data-loc-content-start", "6");
     const pierreHost = document.createElement("diffs-container");
     wrapper.append(pierreHost);
-    const shadow = pierreHost.attachShadow({ mode: "open" });
+    const shadow = shadowOf(pierreHost);
     // A deletion row numbers itself on the OLD side, so `data-line="3"` is
     // the baseline's third content line. Through the formula it would come
     // out as source line 8, which here holds an unrelated statement.
@@ -288,13 +300,128 @@ describe("anchorRangeForNode", () => {
     });
   });
 
+  /** Rows as pierre draws them, in a shadow root under `parent`. */
+  const drawIn = (parent: Element, html: string): ShadowRoot => {
+    const host = document.createElement("diffs-container");
+    parent.append(host);
+    const shadow = shadowOf(host);
+    shadow.innerHTML = html;
+    return shadow;
+  };
+  const rowOf = (shadow: ShadowRoot, line: number) => {
+    const text = shadow.querySelector(`[data-line="${line}"]`)?.firstChild;
+    if (!text) throw new Error(`no row ${line}`);
+    return anchorRangeForNode(text);
+  };
+
+  // An embedded file is drawn in rows too, and they number the file. Taken
+  // for lines of the document its first one was line 0, which the server
+  // refuses together with the rest of the review (T-1036).
+  const attachment = (id: number, filename: string, content_type: string) => ({
+    id,
+    filename,
+    content_type,
+    size: 64,
+    url: `/api/projects/p/attachments/${id}/download/${filename}`,
+    uploader: {
+      id: 1,
+      login: "user",
+      display_name: "User",
+      kind: "human" as const,
+      avatar_url: null,
+      owner: null,
+    },
+    created_at: "2026-12-23T00:00:00Z",
+    aliases: [],
+  });
+  const CARD_TS = attachment(1, "card.ts", "text/plain");
+  const NOTES_MD = attachment(2, "notes.md", "text/markdown");
+  it.each([
+    ["in a paragraph", `# Plan\n\nA line.\n\n![](${CARD_TS.url})\n`, 5, 5],
+    ["in a list item", `# Plan\n\n- one\n- ![](${CARD_TS.url})\n`, 4, 4],
+    ["among text", `# Plan\n\nBefore\n![](${CARD_TS.url})\nafter.\n`, 3, 5],
+    [
+      "holding a fence",
+      `# Plan\n\nA line.\n\n![](${NOTES_MD.url})\n`,
+      5,
+      5,
+      ".markdown-fence",
+    ],
+  ])(
+    "gives a row of an embedded file the block that embeds it, %s",
+    async (_name, source, start, end, inside = "pre") => {
+      const client = testQueryClient();
+      client.setQueryData(attachmentsQuery("p", 1).queryKey, [
+        CARD_TS,
+        NOTES_MD,
+      ]);
+      client.setQueryData(
+        attachmentTextQuery(CARD_TS.url).queryKey,
+        "one\ntwo\nthree\n",
+      );
+      client.setQueryData(
+        attachmentTextQuery(NOTES_MD.url).queryKey,
+        "Notes.\n\n```ts\none\ntwo\nthree\n```\n",
+      );
+      const view = renderWithProviders(
+        <MarkdownView
+          source={null}
+          slug="p"
+          issueNumber={1}
+          host={SOURCE_LINES}
+        >
+          {source}
+        </MarkdownView>,
+        client,
+      );
+      const drawn = await waitFor(() => {
+        const el = view.container.querySelector(`.markdown-embed ${inside}`);
+        if (el === null) throw new Error("the file is not drawn");
+        return el;
+      });
+      const rows = drawIn(
+        drawn.parentElement as Element,
+        `<div data-line="0">zero</div><div data-line="1">one</div><div data-line="3">three</div>`,
+      );
+      // A log numbers its rows from 0.
+      for (const line of [0, 1, 3]) {
+        expect(rowOf(rows, line)).toEqual({ start, end });
+      }
+    },
+  );
+
+  it("gives a row of a drawn patch the whole fence, whichever file it numbers", () => {
+    const fence = (className = "") => {
+      const el = document.createElement("div");
+      el.className = className;
+      el.setAttribute("data-loc", "7-30");
+      el.setAttribute("data-loc-content-start", "8");
+      return el;
+    };
+    const rows = `<div data-line="2">text</div>`;
+    const patch = fence();
+    const message = drawIn(patch, `<pre data-file="">${rows}</pre>`);
+    const file = drawIn(patch, `<pre data-diff="">${rows}</pre>`);
+    expect(rowOf(message, 2)).toEqual({ start: 7, end: 30 });
+    expect(rowOf(file, 2)).toEqual({ start: 7, end: 30 });
+    // Behind Source the same fence is its own text again.
+    const source = drawIn(fence(), `<pre data-file="">${rows}</pre>`);
+    expect(rowOf(source, 2)).toEqual({ start: 9, end: 9 });
+    // A fence compared with its baseline is a diff of its own lines.
+    const compared = drawIn(
+      fence(FENCE_DIFF_CLASS),
+      `<pre data-diff="">${rows}</pre>`,
+    );
+    expect(rowOf(compared, 2)).toEqual({ start: 9, end: 9 });
+  });
+
   it("clamps rows past the stamped end (unclosed fence)", () => {
     const wrapper = document.createElement("div");
     wrapper.setAttribute("data-loc", "3-4");
     wrapper.setAttribute("data-loc-content-start", "4");
     const pierreHost = document.createElement("diffs-container");
     wrapper.append(pierreHost);
-    const shadow = pierreHost.attachShadow({ mode: "open" });
+    const shadow = shadowOf(pierreHost);
     shadow.innerHTML = `<div data-line="9"><span>tail</span></div>`;
     const node = shadow.querySelector("span")?.firstChild;
     expect(node && anchorRangeForNode(node)).toEqual({ start: 4, end: 4 });

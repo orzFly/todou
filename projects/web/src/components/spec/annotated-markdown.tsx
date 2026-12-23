@@ -504,11 +504,24 @@ function plainCodeLine(node: Node, offset: number): number | null {
 }
 
 /**
+ * Whether a fence is drawn as the files its patch changes. Those rows number
+ * the files' own lines, and the rows of a commit message above them the
+ * message's; none of them is a line of the fence. A fence compared with its
+ * baseline is drawn as a diff too, but of its own lines.
+ */
+function drawnAsPatch(fence: Element): boolean {
+  if (fence.classList.contains(FENCE_DIFF_CLASS)) return false;
+  return [...fence.querySelectorAll("diffs-container")].some(
+    (host) => host.shadowRoot?.querySelector("pre[data-diff]") != null,
+  );
+}
+
+/**
  * Source-line range for the block a selection endpoint sits in (T-52).
  * pierre renders code blocks inside an open shadow root, so the walk hops
  * shadow boundaries host by host until a stamped ancestor appears. When
- * the endpoint is on one of pierre's line rows (`data-line`, 1-based
- * within the code contents), or in the plain text of a block not drawn yet,
+ * the endpoint is on one of a fence's line rows (`data-line`, 1-based
+ * within the code contents), or in the plain text of a fence not drawn yet,
  * the whole-block range narrows down to that exact source line via the
  * stamped content start.
  */
@@ -525,6 +538,11 @@ export function anchorRangeForNode(
     if (stamped !== null) {
       const loc = parseSourceLoc(stamped.getAttribute(SOURCE_LINE_ATTR));
       if (loc === null) return null;
+      // No contents of its own means the row belongs to a file the block
+      // embeds. It numbers that file, of which the document has nothing but
+      // the line that embeds it (T-1036).
+      if (!stamped.hasAttribute(CODE_CONTENT_START_ATTR)) return loc;
+      if (row !== null && drawnAsPatch(stamped)) return loc;
       // A deletion row numbers itself on the OLD side, so the current
       // source has no line for it and `contentStart + rowLine - 1` names
       // an unrelated one — silently, and plausibly (T-343). The whole
