@@ -1188,7 +1188,7 @@ async function runPass({ browser, stack, fixture, fault }) {
           notes.navigationsHeld[`${viewport.name}/${placement}`] =
             await evaluate(page, () => window.__t427.navigationsHeld);
           if (!fault && viewport.name === "narrow" && placement === "after") {
-            const width = await evaluate(page, probeRichLinkWidth);
+            const width = await probeRichLinkWidth(page);
             notes.width = width;
             for (const name of width.coverageErrors ?? [])
               failures.push(failure("fixture-missing-shapes", name));
@@ -1201,11 +1201,7 @@ async function runPass({ browser, stack, fixture, fault }) {
               failures.push(failure("paragraph-overflow-fault-unnoticed", ""));
             notes.summaryFlex = [];
             for (const wideFirst of [true, false]) {
-              const flex = await evaluate(
-                page,
-                probeSummaryFlexWidth,
-                wideFirst,
-              );
+              const flex = await probeSummaryFlexWidth(page, wideFirst);
               notes.summaryFlex.push(flex);
               for (const name of flex.coverageErrors ?? [])
                 failures.push(failure("fixture-missing-shapes", name));

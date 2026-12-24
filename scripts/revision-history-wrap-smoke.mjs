@@ -556,7 +556,7 @@ function probeSource(fault) {
         originalOrder, box: boxState(), codeScrollLeft: code?.scrollLeft ?? null };
     },
     faultApplied: null,
-    openEntry: async (which) => {
+    openHistory: async (which) => {
       const marks = [...document.querySelectorAll('button')].filter(b => b.textContent === '(edited)');
       const mark = which === 'description' ? marks[0] : marks[marks.length - 1];
       if (!mark) return { ok: false, reason: 'no (edited) marker', markers: marks.length };
@@ -567,24 +567,19 @@ function probeSource(fault) {
       window.__t425.unlockedPage = window.__t425.pageScroll();
       if (marks.length < 2) return { ok: false, reason: 'fixture has fewer than two edited markers', markers: marks.length };
       mark.click();
-      let row = null;
-      for (let i = 0; i < 100; i += 1) {
-        const rows = [...document.querySelectorAll('[data-slot="popover-content"] button')];
-        if (rows.length) { row = rows[0]; break; }
-        await new Promise(r => setTimeout(r, 50));
-      }
-      if (!row) return { ok: false, reason: 'revision list never filled' };
-      row.click();
-      for (let i = 0; i < 200; i += 1) {
-        if (shadow()?.querySelector('[data-line]')) {
-          await settle();
-          window.__t425.faultApplied = applyFault();
-          await settle();
-          return { ok: true, title: dialog()?.querySelector('[data-slot="dialog-title"]')?.textContent ?? null };
-        }
-        await new Promise(r => setTimeout(r, 50));
-      }
-      return { ok: false, reason: 'diff never rendered' };
+      return { ok: true };
+    },
+    pickRevision: () => {
+      const row = document.querySelector('[data-slot="popover-content"] button');
+      row?.click();
+      return !!row;
+    },
+    diffDrawn: async () => {
+      if (!shadow()?.querySelector('[data-line]')) return null;
+      await settle();
+      window.__t425.faultApplied = applyFault();
+      await settle();
+      return { ok: true, title: dialog()?.querySelector('[data-slot="dialog-title"]')?.textContent ?? null };
     },
     closeDialog: async () => {
       const close = closeButton();
@@ -804,7 +799,7 @@ function probeSource(fault) {
       max: Math.round(document.documentElement.scrollHeight - window.innerHeight),
       unlockedMax: window.__t425.unlockedPage?.max ?? null,
     }),
-    // Before opening, openEntry already parks at zero without a lock. Repeat
+    // Before opening, openHistory already parks at zero without a lock. Repeat
     // for every segment: the lock-removal fault lets the previous one move it.
     parkPageAtTop: async () => {
       window.scrollTo(0, 0);
@@ -1844,6 +1839,38 @@ async function waitForIssuePage(page) {
   return null;
 }
 
+async function pollPage(page, probe, budgetMs) {
+  const deadline = Date.now() + budgetMs;
+  for (;;) {
+    const answer = await evaluate(page, probe);
+    if (answer || Date.now() >= deadline) return answer;
+    await sleep(50);
+  }
+}
+
+/**
+ * Open an entry's edit history at its newest revision. The waits are here and
+ * not in the page: together they may take longer than the ten seconds a CDP
+ * command has, and the run would then end on that limit instead of on the
+ * reason (T-1073).
+ */
+async function openEntry(page, which) {
+  const opened = await evaluate(
+    page,
+    (entry) => window.__t425.openHistory(entry),
+    which,
+  );
+  if (!opened.ok) return opened;
+  if (!(await pollPage(page, () => window.__t425.pickRevision(), 5_000)))
+    return { ok: false, reason: "revision list never filled" };
+  return (
+    (await pollPage(page, () => window.__t425.diffDrawn(), 10_000)) ?? {
+      ok: false,
+      reason: "diff never rendered",
+    }
+  );
+}
+
 async function openPage(browser, context, stack, fixture, fault, viewport) {
   const page = await browser.newPage({
     context,
@@ -1904,11 +1931,7 @@ async function runPass({ browser, stack, fixture, fault, label }) {
           await evaluate(page, () => window.__t425.pageScroll())
         ).max;
         for (const entry of ["description", "comment"]) {
-          const opened = await evaluate(
-            page,
-            (which) => window.__t425.openEntry(which),
-            entry,
-          );
+          const opened = await openEntry(page, entry);
           if (!opened.ok) {
             failures.push(
               failure("dialog-never-opened", JSON.stringify(opened), {
@@ -2204,11 +2227,7 @@ async function checkPersistence(
     `${stack.webUrl}/projects/${fixture.slug}/issues/${fixture.number}`,
   );
   await waitForIssuePage(page);
-  const reopened = await evaluate(
-    page,
-    (which) => window.__t425.openEntry(which),
-    "description",
-  );
+  const reopened = await openEntry(page, "description");
   if (!reopened.ok)
     failures.push(failure("dialog-never-opened", JSON.stringify(reopened), at));
   else if ((await evaluate(page, () => window.__t425.pressed())) !== "false")
@@ -2224,11 +2243,7 @@ async function checkPersistence(
     viewport,
   );
   try {
-    const opened = await evaluate(
-      sibling,
-      (which) => window.__t425.openEntry(which),
-      "description",
-    );
+    const opened = await openEntry(sibling, "description");
     if (!opened.ok)
       failures.push(
         failure("dialog-never-opened", JSON.stringify(opened), {
@@ -2265,11 +2280,7 @@ async function checkPersistence(
         `${stack.webUrl}/projects/${fixture.slug}/issues/${fixture.number}`,
       );
       await waitForIssuePage(freshPage);
-      const opened = await evaluate(
-        freshPage,
-        (which) => window.__t425.openEntry(which),
-        "description",
-      );
+      const opened = await openEntry(freshPage, "description");
       if (!opened.ok)
         failures.push(
           failure("dialog-never-opened", JSON.stringify(opened), {
