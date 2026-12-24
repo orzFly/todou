@@ -6,14 +6,12 @@ import { CardLink } from "@/components/shared/card-link.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
 import { commentAnchor } from "@/lib/timeline-anchors.ts";
 
-const TEXT = "text-ui-sm whitespace-nowrap text-muted-foreground";
-
 /**
  * Whatever draws one whole comment — the timeline card, a preview, an
  * annotation bubble. Pointing anywhere inside it, or moving the focus into
  * it, is what brings the header's `#comment-N` out (T-696).
  */
-export const COMMENT_SURFACE = "group/comment";
+export const COMMENT_SURFACE = "todou-comment";
 
 /**
  * A comment header's narrow-screen shape, merged into the row of all seven
@@ -21,24 +19,25 @@ export const COMMENT_SURFACE = "group/comment";
  * may do takes the second, so the buttons hold the top-right corner however
  * the text wraps.
  *
- * Every class below the breakpoint and none above it, here and in the two
- * names under it. That is what makes "the desktop row is untouched" a
- * property of the code rather than a comparison somebody remembered to run —
- * T-426 let a narrow-screen concession reach the desktop, and T-443 had to
- * take it back.
+ * Every class below the breakpoint and none above it, here, in the two names
+ * under it and in what `src/css` draws on them. That is what makes "the
+ * desktop row is untouched" a property of the code rather than a comparison
+ * somebody remembered to run — T-426 let a narrow-screen concession reach the
+ * desktop, and T-443 had to take it back.
  */
 export const COMMENT_HEADER_ROW =
-  "max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:gap-x-2";
+  "max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto]";
 
 /**
  * A comment's and the description's `CardHeader` (T-883): both stand on the
  * page's ground, where orz draws a comment as a `Card` (its Styles guideline,
  * and its pull request demo). Over orz's header it keeps the row the names are
- * measured on — baseline-aligned, the UI text size, `py-1.5` — because
- * T-433/T-435/T-487 hold the author, the id and the time on that one baseline.
+ * measured on — baseline-aligned, and the size and the padding that
+ * `todou-comment-head` sets — because T-433/T-435/T-487 hold the author, the
+ * id and the time on that one baseline.
  */
 export const COMMENT_CARD_HEADER = clsx(
-  "items-baseline gap-2 py-1.5 text-ui",
+  "todou-comment-head items-baseline",
   COMMENT_HEADER_ROW,
 );
 
@@ -76,7 +75,7 @@ export const COMMENT_HEADER_ACTION =
  * wraps the way the time does.
  */
 export const COMMENT_HEADER_IDENTITY =
-  "contents max-sm:flex max-sm:min-w-0 max-sm:items-baseline max-sm:gap-x-2";
+  "todou-comment-identity contents max-sm:flex max-sm:min-w-0 max-sm:items-baseline";
 
 /**
  * A spec annotation's anchor — `file · v1`, `L3–8 · v2` — inside the
@@ -98,14 +97,8 @@ export const COMMENT_HEADER_ANCHOR =
 /**
  * The body region of a comment card and of the description card above them,
  * on a `CardContent`, which pads it as the card's spacing does.
- *
- * Below `md` the inset narrows and a fence reaches back out to the card's
- * edges: at 390px the column left a code block 265px, and the frame around
- * it is what says where it ends, not the card's padding. What a diagram has
- * under its frame stays in line with the words.
  */
-export const COMMENT_BODY =
-  "max-md:px-2 max-md:[&_.orz-markdown-fence]:-mx-2 max-md:[&_.orz-markdown-fence>[data-annotation-ui]]:mx-2";
+export const COMMENT_BODY = "todou-comment-body";
 
 export function CommentHeaderIdentity({ children }: { children: ReactNode }) {
   return <span className={COMMENT_HEADER_IDENTITY}>{children}</span>;
@@ -136,7 +129,7 @@ export function CommentHeaderIdentity({ children }: { children: ReactNode }) {
  * only when they do not — the narrow gap is the one between those two lines.
  */
 export const COMMENT_HEADER_LINE =
-  "flex min-w-0 grow flex-wrap items-baseline gap-2 self-center max-sm:col-start-1 max-sm:row-start-1 max-sm:gap-y-0.5";
+  "todou-comment-head-line flex min-w-0 grow flex-wrap items-baseline self-center max-sm:col-start-1 max-sm:row-start-1";
 
 export function CommentHeaderLine({
   className,
@@ -207,13 +200,13 @@ export function CommentHeaderMeta(
   // because the two spec rows push the meta right with a spacer of their
   // own, which is gone below the breakpoint.
   const box = clsx(
-    "flex flex-wrap items-baseline justify-end gap-x-2 max-sm:ml-auto",
+    "todou-comment-meta flex flex-wrap items-baseline justify-end whitespace-nowrap max-sm:ml-auto",
     props.className,
   );
 
   if (props.unlinked) {
     return (
-      <span className={clsx(box, TEXT)} data-testid="comment-header-meta">
+      <span className={box} data-testid="comment-header-meta">
         <Timestamp value={props.createdAt} />
       </span>
     );
@@ -256,7 +249,7 @@ function LinkedMeta({
       // useTimelineAnchor's job, and it has collapsed runs to open first.
       hashScrollIntoView={false}
       state={returnState}
-      className={clsx(box, TEXT, "group/meta")}
+      className={box}
       data-testid="comment-header-meta"
     >
       {/* The one span the reader can select on its own, so a drag across it
@@ -270,13 +263,10 @@ function LinkedMeta({
           back, every pixel of the first line is spoken for, and the menu's
           Copy reference is how a phone reaches it. */}
       <span
-        className={clsx(
-          "select-all max-sm:hidden",
-          !named &&
-            "opacity-0 transition-opacity duration-150 group-focus-within/comment:opacity-100 group-hover/comment:opacity-100 motion-reduce:transition-none",
-        )}
+        className="todou-comment-id select-all max-sm:hidden"
+        data-target={named ? "" : undefined}
       >{`#${anchor}`}</span>
-      <span className="group-hover/meta:underline">
+      <span className="todou-comment-meta-time">
         <Timestamp value={createdAt} />
       </span>
     </CardLink>

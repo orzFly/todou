@@ -5,6 +5,7 @@ import { AgentContextBadge } from "../src/components/shared/agent-badge.tsx";
 import { CommentItem } from "../src/components/timeline/comment-item.tsx";
 import { EventRow } from "../src/components/timeline/event-row.tsx";
 import { renderWithProviders } from "./render.tsx";
+import { todouLook } from "./todou-look.ts";
 
 vi.mock("sonner", async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -85,7 +86,7 @@ describe("AgentContextBadge in the timeline", () => {
       renderBadge({ agent: "claude-code", session_id: sessionId });
 
     const badge = await badgeIn("sess-123");
-    expect(badge.classList.contains("agent-session-badge")).toBe(true);
+    expect(badge.classList.contains("todou-agent-badge--session")).toBe(true);
     const hue = badge.style.getPropertyValue("--agent-h1");
     expect(hue).not.toBe("");
 
@@ -97,12 +98,32 @@ describe("AgentContextBadge in the timeline", () => {
     ).not.toBe(hue);
   });
 
+  // The words stand on the session's own ground, and the Badge under it has an
+  // ink of its own, in every state.
+  it("keeps the ink made for its ground over the Badge's", async () => {
+    const look = await todouLook({ orz: ["badge"] });
+    const badge = await renderBadge({
+      agent: "claude-code",
+      session_id: "sess-123",
+    });
+    const dark = document.createElement("div");
+    dark.className = "dark";
+    for (const state of ["", ":hover", ":focus-visible", ":active"]) {
+      const color = () => look.on(badge, { state }).color;
+      expect(color(), state).toBe("oklch(0.28 0.015 var(--agent-h1, 0))");
+      const parent = badge.parentElement as HTMLElement;
+      dark.append(badge);
+      expect(color(), state).toBe("oklch(0.96 0.01 var(--agent-h1, 0))");
+      parent.append(badge);
+    }
+  });
+
   it("stays neutral without a session id", async () => {
     const badge = await renderBadge({
       agent: "claude-code",
       model: "claude-fable-5",
     });
-    expect(badge.classList.contains("agent-session-badge")).toBe(false);
+    expect(badge.classList.contains("todou-agent-badge--session")).toBe(false);
     expect(badge.style.getPropertyValue("--agent-h1")).toBe("");
   });
 

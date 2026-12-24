@@ -299,6 +299,16 @@ export class Side {
       await page.send("Input.dispatchKeyEvent", { type: "keyUp", ...event });
       return;
     }
+    if (act.files !== undefined) {
+      const { root } = await page.send("DOM.getDocument", { depth: 0 });
+      const { nodeId } = await page.send("DOM.querySelector", {
+        nodeId: root.nodeId,
+        selector: act.into,
+      });
+      if (nodeId === 0) throw new PageFailed(`found nothing for ${act.into}`);
+      await page.send("DOM.setFileInputFiles", { nodeId, files: act.files });
+      return;
+    }
     const target = act.click ?? act.hover;
     if (target === undefined) {
       throw new Error(`cannot do ${JSON.stringify(act)}`);

@@ -59,6 +59,7 @@ import {
 } from "./cm.ts";
 import { commandVerdictCases } from "./command-verdict-cases.tsx";
 import { testQueryClient } from "./render.tsx";
+import { todouLook } from "./todou-look.ts";
 import { BOT, CLAUDE, watcher } from "./watcher-fixtures.ts";
 
 describe("submitLabel", () => {
@@ -920,7 +921,10 @@ describe("Composer buttons", () => {
     const view = mount();
     cmFocus(view.container);
     await waitFor(() => expect(maybeSubmit(view)).not.toBeNull());
-    expect(actionRow(view)?.className).toContain("composer-actions-in");
+    const row = actionRow(view) as Element;
+    const { on } = await todouLook();
+    expect(on(row).animation).toBe("composer-actions-in 120ms ease-out");
+    expect(on(row, { reducedMotion: true }).animation).toBe("none");
   });
 });
 

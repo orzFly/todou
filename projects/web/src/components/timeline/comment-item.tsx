@@ -304,8 +304,9 @@ function PlainCommentItem({
       // Anchor target for #comment-<id> permalinks; pending comments have
       // no server id yet, so they never claim an anchor.
       id={pending ? undefined : commentAnchor(comment.id)}
-      className={clsx(COMMENT_SURFACE, pending && "opacity-60")}
+      className={COMMENT_SURFACE}
       data-comment-id={comment.id}
+      data-pending={pending ? "" : undefined}
     >
       <Card>
         <CardHeader className={COMMENT_CARD_HEADER}>
@@ -357,13 +358,15 @@ function PlainCommentItem({
               />
             )}
             {pending && (
-              <span className="text-ui-sm text-muted-foreground">sending…</span>
+              <span className="todou-note todou-note--size-ui-sm">
+                sending…
+              </span>
             )}
           </CommentHeaderLine>
           {!pending && (
             <div
               className={clsx(
-                "flex shrink-0 self-center items-center gap-0.5",
+                "todou-comment-actions flex shrink-0 self-center items-center",
                 COMMENT_HEADER_ACTION,
               )}
             >
@@ -460,13 +463,13 @@ function PlainCommentItem({
             />
           )}
           {editing ? (
-            <div className="space-y-2">
+            <div className="todou-comment-editor">
               <MarkdownEditor
                 ref={editor}
                 autoFocus
                 initialValue={comment.body}
                 ariaLabel="Edit comment"
-                className="min-h-28"
+                className="todou-comment-editor-input"
                 placeholder="Edit comment… (paste or drop files)"
                 extensions={refCompletion}
                 staging={staging.editor}
@@ -478,7 +481,7 @@ function PlainCommentItem({
                 onRemove={staging.remove}
                 disabled={uploading}
               />
-              <div className="flex justify-end gap-2">
+              <div className="todou-comment-editor-actions flex justify-end">
                 <StagedFileUploadButton
                   onFiles={staging.stage}
                   disabled={uploading}

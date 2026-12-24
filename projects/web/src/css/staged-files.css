@@ -1,0 +1,49 @@
+@layer components {
+  @layer default {
+    .todou-staged-files {
+      @apply gap-2;
+    }
+    .todou-staged-file {
+      /* Drawn by what is in it. */
+    }
+
+    /* A picture; any other file is a card with its name and its size. */
+    .todou-staged-file-thumb {
+      @apply size-16 rounded-md border;
+    }
+    .todou-staged-file-card {
+      @apply h-16 gap-0.5 rounded-md border px-2.5 text-xs;
+    }
+    .todou-staged-file-name {
+      @apply gap-1 font-medium;
+    }
+    .todou-staged-file-size {
+      @apply pl-4.5 text-muted-foreground;
+    }
+
+    .todou-staged-file-view {
+      @apply cursor-zoom-in rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50;
+    }
+    .todou-staged-file-zoom {
+      @apply rounded-md bg-black/45 text-white opacity-0 transition-opacity;
+    }
+    .todou-staged-file-zoom > svg {
+      @apply size-4;
+    }
+    .todou-staged-file-view:focus-visible .todou-staged-file-zoom {
+      @apply opacity-100;
+    }
+    @media (hover: hover) {
+      .todou-staged-file-view:hover .todou-staged-file-zoom {
+        @apply opacity-100;
+      }
+    }
+
+    .todou-staged-file-remove {
+      @apply rounded-full border bg-background p-0.5 text-muted-foreground shadow-raised hover:text-foreground disabled:opacity-50;
+    }
+    .todou-staged-file-remove > svg {
+      @apply size-3;
+    }
+  }
+}

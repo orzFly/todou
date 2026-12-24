@@ -1749,11 +1749,8 @@ function UnplacedComment({
 }) {
   return (
     <div
-      className={clsx(
-        "py-2 text-sm",
-        COMMENT_SURFACE,
-        item.resolved !== null && "opacity-70",
-      )}
+      className={clsx("todou-spec-thread", COMMENT_SURFACE)}
+      data-resolved={item.resolved !== null ? "" : undefined}
     >
       <div
         className={clsx(
@@ -2475,7 +2472,7 @@ function DiffAnnotation({
   return (
     <div
       className={clsx(
-        "border-y bg-background px-3 py-2 text-sm",
+        "todou-spec-thread todou-spec-thread--place-source",
         COMMENT_SURFACE,
       )}
     >

@@ -1,0 +1,23 @@
+@layer components {
+  @layer default {
+    .todou-watcher-detail {
+      /* Drawn by what is in it. */
+    }
+    .todou-watcher-detail-heading {
+      @apply px-2 pt-1 pb-1.5 text-xs text-muted-foreground;
+    }
+    .todou-watcher-detail-list {
+      @apply space-y-0.5;
+    }
+    .todou-watcher-detail-row {
+      @apply gap-2 px-2 py-1 text-sm;
+    }
+    .todou-watcher-detail-scope {
+      @apply ps-2 text-xs text-muted-foreground;
+    }
+
+    .todou-watcher-detail-trigger {
+      @apply cursor-pointer rounded-md;
+    }
+  }
+}

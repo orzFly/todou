@@ -1,0 +1,20 @@
+@layer components {
+  @layer default {
+    /* A comment on a spec, as a row in a list of them. */
+    .todou-spec-thread {
+      @apply py-2 text-sm;
+    }
+    .todou-spec-thread[data-resolved] {
+      @apply opacity-70;
+    }
+    /* Between two lines of the source. */
+    .todou-spec-thread--place-source {
+      @apply border-y bg-background px-3;
+    }
+    /* One of those a block's button opens, in a list that brings its own
+       padding. */
+    .todou-spec-thread--place-popover {
+      @apply first:pt-0 last:pb-0;
+    }
+  }
+}

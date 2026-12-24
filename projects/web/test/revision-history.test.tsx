@@ -17,6 +17,7 @@ import {
 } from "../src/components/shared/revision-history.tsx";
 import { partOf } from "./orz-part.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
+import { todouLook } from "./todou-look.ts";
 import { expectVisible } from "./visibility.ts";
 
 vi.mock("@pierre/diffs/react", () => ({
@@ -720,6 +721,12 @@ describe("the revision list's rows highlight as every picker's rows do (T-766)",
       reference.container.querySelector("button") as HTMLElement,
     );
     expect(expected.length).toBeGreaterThan(0);
+    const { on } = await todouLook();
+    /** What our own sheets, and the page's, paint a row with. */
+    const paint = (el: Element, state: string) =>
+      Object.entries(on(el, { state })).filter(([property]) =>
+        /color|background/.test(property),
+      );
 
     for (const row of rows) {
       expect(row.getAttribute("data-slot")).toBe("list-item");
@@ -727,6 +734,11 @@ describe("the revision list's rows highlight as every picker's rows do (T-766)",
         "menu",
       );
       expect(highlight(row)).toEqual(expected);
+      for (const state of ["", ":hover", ":focus-visible", ":active"]) {
+        expect(paint(row, state), state).toEqual(
+          paint(reference.container.querySelector("button") as Element, state),
+        );
+      }
     }
   });
 });

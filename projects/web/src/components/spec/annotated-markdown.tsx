@@ -128,7 +128,7 @@ const PLAIN_PASSES: MarkdownPlugin = {
 const NO_RANGES: LineRange[] = [];
 
 /** One comment or draft in a block's popover. */
-const POPOVER_ROW = "py-2 text-sm first:pt-0 last:pb-0";
+const POPOVER_ROW = "todou-spec-thread todou-spec-thread--place-popover";
 const NO_FOLDS: ReadonlySet<string> = new Set();
 
 export type DisplayedAnnotation = {

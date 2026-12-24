@@ -114,8 +114,13 @@ export async function probeSplitHeader(options = {}) {
       name,
       tokens,
       valid: tokens.length > 0,
+      // What `src/css` draws on the one class of its own here is under the
+      // breakpoint too.
       unconditional: tokens.filter(
-        (token) => token !== "contents" && !token.startsWith("max-sm:"),
+        (token) =>
+          token !== "contents" &&
+          token !== "todou-comment-identity" &&
+          !token.startsWith("max-sm:"),
       ),
     };
   });
@@ -186,7 +191,7 @@ export async function probeSplitHeader(options = {}) {
       section?.id.replace(/^fixture-/, "") ??
       (row.closest("[data-slot='hover-card-content']")
         ? "hover-card"
-        : row.closest(".border-y.bg-background.px-3.py-2")
+        : row.closest(".todou-spec-thread--place-source")
           ? "diff-annotation"
           : row.closest("[data-slot='popover-content']")
             ? "spec-annotation-bubble"
@@ -661,27 +666,21 @@ export function assessSplitHeaders(measured, width, baseline = null) {
           "required desktop spacer is missing or has no in-flow box",
         );
       }
-      // CommentHeaderMeta's private `box` predates T-445 with these five
-      // tokens. All current callers add only ml-auto (or no className):
-      // comment-item, both hover cards, and spec-view's unplaced comments.
-      // T-696 made the box the link itself, so the text tokens the link
-      // always wore now sit on it, with `group/meta` (a hover scope, no
-      // style of its own). Do not derive this allowlist from current product
-      // source: doing so would silently bless an unconditional regression
-      // such as w-full. T-800 moved the text onto orz's type scale, so the
-      // size token is `text-ui-sm` where it was `text-xs`.
+      // CommentHeaderMeta's private `box` predates T-445 with these tokens;
+      // its gap and its text are drawn by `todou-comment-meta` (T-1077). All
+      // current callers add only ml-auto (or no className): comment-item,
+      // both hover cards, and spec-view's unplaced comments. Do not derive
+      // this allowlist from current product source: doing so would silently
+      // bless an unconditional regression such as w-full.
       const metaBaseTokens = new Set([
+        "todou-comment-meta",
         "flex",
         "flex-wrap",
         "items-baseline",
         "justify-end",
-        "gap-x-2",
         "ml-auto",
         "shrink-0",
-        "text-ui-sm",
         "whitespace-nowrap",
-        "text-muted-foreground",
-        "group/meta",
         // TanStack Link's default `activeProps`: the router stamps it on a
         // link to the page it is on, which the fixture now is, and nothing
         // in the stylesheet targets it.

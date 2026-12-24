@@ -1,6 +1,3 @@
-import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
-import { join } from "node:path";
 import {
   type Condition,
   classesIn,
@@ -417,12 +414,12 @@ export async function todouLook({
   /** CSS written after the app's, such as a skin's. */
   extra?: string;
 } = {}): Promise<TodouLook> {
-  const resolve = createRequire(join(web, "package.json")).resolve;
+  // Imported rather than read in: a sheet of orz's imports what is beside it.
   const looks = orz.flatMap((name) => {
     const files = name.startsWith("@")
       ? [name]
       : [`@orz/ui/css/${name}.base.css`, `@orz/ui/css/${name}.css`];
-    return files.map((file) => readFileSync(resolve(file), "utf8"));
+    return files.map((file) => `@import "${file}";`);
   });
   const compiler = await stylesCompiler(web, [...looks, extra].join("\n"));
   const asked = new Set<string>();

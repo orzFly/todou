@@ -1,0 +1,26 @@
+@layer components {
+  @layer default {
+    /* One whole comment, wherever it is drawn: on the timeline, in a preview,
+       as an annotation of a spec. */
+    .todou-comment[data-pending] {
+      @apply opacity-60;
+    }
+
+    .todou-comment-actions {
+      @apply gap-0.5;
+    }
+
+    .todou-comment-editor {
+      @apply space-y-2;
+    }
+    .todou-comment-editor-actions {
+      @apply gap-2;
+    }
+  }
+
+  @layer context {
+    .todou-comment-editor-input {
+      @apply min-h-28;
+    }
+  }
+}

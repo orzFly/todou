@@ -1,0 +1,38 @@
+@layer components {
+  @layer default {
+    /* The "(edited)" that opens it. */
+    .todou-revision-history {
+      @apply cursor-pointer text-ui-sm text-muted-foreground hover:underline;
+    }
+    .todou-revision-history-notice {
+      @apply px-2 py-1.5;
+    }
+    .todou-revision-history-empty {
+      @apply px-2 py-1.5 text-xs text-muted-foreground italic;
+    }
+    .todou-revision-history-body {
+      @apply rounded-md;
+    }
+  }
+
+  @layer context {
+    .todou-revision-history-row {
+      @apply min-h-row gap-2 px-1.5 py-1;
+    }
+    .todou-revision-history-name {
+      @apply text-sm font-medium text-foreground;
+    }
+    .todou-revision-history-time {
+      @apply text-ui-sm text-muted-foreground;
+    }
+
+    .todou-revision-history-head {
+      @apply gap-3;
+    }
+    /* The close button's height, so that the title bar's row keeps one centre
+       and one height (T-562). */
+    .todou-revision-history-wrap {
+      @apply h-control-sm;
+    }
+  }
+}

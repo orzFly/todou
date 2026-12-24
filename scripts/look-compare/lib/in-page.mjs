@@ -17,9 +17,11 @@ export function install(config) {
   const ahead = config.now - RealDate.now();
   function PageDate(...parts) {
     if (!new.target) return new PageDate().toString();
-    return parts.length
-      ? new RealDate(...parts)
-      : new RealDate(RealDate.now() + ahead);
+    if (parts.length) return new RealDate(...parts);
+    // To the minute: what a page writes down, as the time of a comment on its
+    // way, is a second apart on the two sides as often as not.
+    const at = RealDate.now() + ahead;
+    return new RealDate(at - (at % 60_000));
   }
   PageDate.prototype = RealDate.prototype;
   PageDate.now = () => RealDate.now() + ahead;

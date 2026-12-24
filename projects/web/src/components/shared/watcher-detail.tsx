@@ -56,19 +56,17 @@ export function WatcherDetail({
     (a, b) => Date.parse(a.since) - Date.parse(b.since),
   );
   return (
-    <div>
-      <p className="px-2 pt-1 pb-1.5 text-xs text-muted-foreground">
-        {heading}
-      </p>
-      <ul className="space-y-0.5">
+    <div className="todou-watcher-detail">
+      <p className="todou-watcher-detail-heading">{heading}</p>
+      <ul className="todou-watcher-detail-list">
         {rows.map((watcher) => (
           <li
             key={`${watcher.user.id}/${watcher.agent_context.session_id ?? watcher.since}/${watcher.kind}/${watcher.scope}`}
-            className="flex min-w-0 items-center gap-2 px-2 py-1 text-sm"
+            className="todou-watcher-detail-row flex min-w-0 items-center"
           >
             <UserChip user={watcher.user} />
             <AgentContextBadge context={watcher.agent_context} />
-            <span className="ms-auto shrink-0 ps-2 text-xs whitespace-nowrap text-muted-foreground">
+            <span className="todou-watcher-detail-scope ms-auto shrink-0 whitespace-nowrap">
               {watchingWhat(watcher)} ·{" "}
               {watcher.expires_at === undefined ? (
                 <Timestamp value={watcher.since} format="relative" />
@@ -143,7 +141,7 @@ export function WatcherPopover({
           aria-label={label}
           className={clsx(
             // A child of its own brings its own look; these would fight it.
-            !asChild && "inline-flex cursor-pointer items-center rounded-md",
+            !asChild && "todou-watcher-detail-trigger inline-flex items-center",
             className,
           )}
           onPointerEnter={hoverOnly(() => {

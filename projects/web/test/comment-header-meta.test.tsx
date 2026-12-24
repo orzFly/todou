@@ -24,6 +24,7 @@ import {
   metaLinks,
 } from "./header-meta.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
+import { todouLook } from "./todou-look.ts";
 
 /**
  * The `#comment-N` and creation time every comment's own header carries
@@ -220,13 +221,26 @@ describe("a timeline comment's own header (T-435)", () => {
     // a screen reader still reach it — and brought back by the whole
     // comment, not only the header.
     const token = id as HTMLElement;
-    expect(token.classList).toContain("opacity-0");
-    expect(token.classList).toContain("group-hover/comment:opacity-100");
-    expect(token.classList).toContain("group-focus-within/comment:opacity-100");
-    expect(token.classList).toContain("max-sm:hidden");
-    expect(token.closest(".group\\/comment")).toBe(
-      view.container.querySelector("[data-comment-id='12']"),
+    const comment = view.container.querySelector(
+      "[data-comment-id='12']",
+    ) as HTMLElement;
+    const { on } = await todouLook();
+    expect(on(token)).toMatchObject({
+      opacity: "0%",
+      "transition-property": "opacity",
+      "transition-duration": "150ms",
+    });
+    expect(on(token, { reducedMotion: true })["transition-property"]).toBe(
+      "none",
     );
+    for (const state of [":hover", ":focus-within"]) {
+      expect(on(token, { state, at: comment }).opacity, state).toBe("100%");
+    }
+    // Where nothing can point, only the focus brings it back.
+    expect(
+      on(token, { state: ":hover", at: comment, touch: true }).opacity,
+    ).toBe("0%");
+    expect(on(token, { width: 639 }).display).toBe("none");
   });
 
   it("shows the id outright on the comment the address names (T-696)", async () => {
@@ -260,15 +274,17 @@ describe("a timeline comment's own header (T-435)", () => {
       metaLinks(view.container, `/projects/p/issues/7#comment-${id}`)
         .id as HTMLElement;
     await waitFor(() => expect(token(12)).toBeDefined());
-    expect(token(12).classList).not.toContain("opacity-0");
+    const { on } = await todouLook();
+    const shown = (id: number) => on(token(id)).opacity !== "0%";
+    expect(shown(12)).toBe(true);
     // Never on a narrow screen, named or not.
-    expect(token(12).classList).toContain("max-sm:hidden");
-    expect(token(13).classList).toContain("opacity-0");
+    expect(on(token(12), { width: 639 }).display).toBe("none");
+    expect(shown(13)).toBe(false);
 
     // Followed to the other one, the first goes back to waiting.
     await router.navigate({ to: ".", hash: "comment-13" });
-    await waitFor(() => expect(token(13).classList).not.toContain("opacity-0"));
-    expect(token(12).classList).toContain("opacity-0");
+    await waitFor(() => expect(shown(13)).toBe(true));
+    expect(shown(12)).toBe(false);
   });
 
   it("keeps the id and time on a hidden comment a reader revealed", async () => {

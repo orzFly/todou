@@ -1,0 +1,97 @@
+@layer components {
+  @layer default {
+    .todou-composer-notice-error {
+      @apply text-destructive;
+    }
+
+    .todou-composer-field-row {
+      @apply gap-2;
+    }
+    .todou-composer-error {
+      @apply text-ui-sm text-destructive;
+    }
+    .todou-composer-summary {
+      @apply text-ui-sm text-muted-foreground;
+    }
+
+    .todou-composer-opener-layer {
+      @apply transition-opacity duration-150;
+    }
+    .todou-composer-opener-layer[data-state="hidden"] {
+      @apply opacity-0;
+    }
+    .todou-composer-opener-divider {
+      @apply h-4 bg-current/30;
+    }
+
+    .todou-composer-tools {
+      @apply gap-1;
+    }
+  }
+
+  @layer context {
+    .todou-composer {
+      @apply gap-0 py-0;
+    }
+
+    /* What the box reports about the draft, over the editor. */
+    .todou-composer-notices {
+      @apply space-y-2 p-2 pb-0;
+    }
+    .todou-composer-notice {
+      @apply px-3 py-1.5 text-ui;
+    }
+    .todou-composer-notice--kind-failed {
+      @apply gap-2;
+    }
+    .todou-composer-notice--kind-action {
+      @apply gap-x-2;
+    }
+    .todou-composer-notice--kind-hide {
+      @apply text-muted-foreground;
+    }
+    .todou-composer-notice-name {
+      @apply text-sm font-medium;
+    }
+
+    .todou-composer-field {
+      @apply p-2;
+    }
+    /* Folded, the box is as low as its editor lets it be. */
+    :not([data-collapsed]) > .todou-composer .todou-composer-input {
+      @apply min-h-16;
+    }
+
+    .todou-composer-opener {
+      @apply rounded-full shadow-overlay active:shadow-pressed;
+    }
+    .todou-composer-opener > svg {
+      @apply size-4;
+    }
+    .todou-composer-opener-ring {
+      @apply ring-primary;
+    }
+
+    /* The button row mounts as the box is entered (T-285), and those 36px grow
+       in rather than appear, so a composer stuck to the viewport bottom does
+       not read as a jump. The row stays transparent until it is nearly full
+       height: half a button poking out of a short box looks worse than the
+       jump did. That is also why nothing here clips: at rest both buttons need
+       to draw their focus ring outside the 28px row. */
+    .todou-composer-actions {
+      animation: composer-actions-in 120ms ease-out;
+      @apply gap-2 motion-reduce:animate-none;
+    }
+  }
+}
+
+@keyframes composer-actions-in {
+  from {
+    height: 0;
+    margin-top: 0;
+    opacity: 0;
+  }
+  60% {
+    opacity: 0;
+  }
+}

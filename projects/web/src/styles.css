@@ -54,43 +54,6 @@ diffs-container > [slot^="annotation-"] {
     font-family: var(--font-sans);
 }
 
-/* T-40 agent badge: deterministic per-session blurred-blob background.
-   Hues and blob anchors arrive as inline --agent-* custom properties
-   (hash of session_id, see agent-badge.tsx); L/C are clamped per theme so
-   text contrast is hue-independent — measured worst-stop ≥ 10.2:1 light /
-   7.9:1 dark for this 10px text. Deliberately unlayered: must override the
-   text-secondary-foreground utility from the Badge secondary variant. */
-.agent-session-badge {
-    --agent-badge-l: 0.92;
-    --agent-badge-c: 0.088;
-    --agent-badge-dl: 0.02;
-    position: relative;
-    isolation: isolate;
-    color: oklch(0.28 0.015 var(--agent-h1, 0));
-}
-.dark .agent-session-badge {
-    --agent-badge-l: 0.36;
-    --agent-badge-c: 0.105;
-    --agent-badge-dl: 0.03;
-    color: oklch(0.96 0.01 var(--agent-h1, 0));
-}
-.agent-session-badge > * {
-    position: relative;
-    z-index: 1;
-}
-.agent-session-badge::before {
-    content: "";
-    position: absolute;
-    inset: -35%; /* oversize so the blur has no hard edges inside the pill */
-    filter: blur(5px);
-    background:
-        radial-gradient(90% 130% at var(--agent-bx1, 30%) var(--agent-by1, 20%),
-            oklch(var(--agent-badge-l) var(--agent-badge-c) var(--agent-h2, 120)) 0%, transparent 70%),
-        radial-gradient(90% 130% at var(--agent-bx2, 70%) var(--agent-by2, 80%),
-            oklch(calc(var(--agent-badge-l) + var(--agent-badge-dl)) calc(var(--agent-badge-c) * 0.85) var(--agent-h3, 240)) 0%, transparent 70%),
-        oklch(calc(var(--agent-badge-l) - var(--agent-badge-dl)) calc(var(--agent-badge-c) * 0.85) var(--agent-h1, 0));
-}
-
 @layer base {
   /* Spec review view (T-23): blocks carrying comments, and blocks changed
      since the compare baseline (the ↑/↓ nav jumps between the latter). Here,
@@ -222,22 +185,6 @@ diffs-container > [slot^="annotation-"] {
     color: color-mix(in oklab, var(--orz-foreground) 55%, var(--orz-diff-deletion));
     text-decoration: line-through;
     text-decoration-thickness: 1px;
-  }
-
-  /* The comment composer's button row (T-285): it mounts when you enter the
-     box, and those 36px grow in rather than appear, so a composer stuck to
-     the viewport bottom does not read as a jump. The row stays transparent
-     until it is nearly full height — half a button poking out of a short box
-     looks worse than the jump did, and that is also why nothing here clips:
-     at rest both buttons need to draw their focus ring outside the 28px row. */
-  .composer-actions-in {
-    animation: composer-actions-in 120ms ease-out;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .composer-actions-in {
-      animation: none;
-    }
   }
 
   /* Both washes on one block (T-23): the amber over the green. */
@@ -559,52 +506,6 @@ diffs-container > [slot^="annotation-"] {
   }
   .orz-markdown .spec-folded {
     display: none;
-  }
-}
-
-@keyframes composer-actions-in {
-  from {
-    height: 0;
-    margin-top: 0;
-    opacity: 0;
-  }
-  60% {
-    opacity: 0;
-  }
-}
-
-/* "is watching this card …", the typing-indicator dots (T-540). */
-.watcher-dots {
-  display: inline-flex;
-  gap: 2px;
-}
-.watcher-dots > span {
-  width: 3px;
-  height: 3px;
-  border-radius: 9999px;
-  background-color: currentColor;
-  opacity: 0.6;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .watcher-dots > span {
-    animation: watcher-dot 1.4s ease-in-out infinite;
-  }
-  .watcher-dots > span:nth-child(2) {
-    animation-delay: 0.2s;
-  }
-  .watcher-dots > span:nth-child(3) {
-    animation-delay: 0.4s;
-  }
-}
-
-@keyframes watcher-dot {
-  0%,
-  60%,
-  100% {
-    opacity: 0.25;
-  }
-  30% {
-    opacity: 0.9;
   }
 }
 

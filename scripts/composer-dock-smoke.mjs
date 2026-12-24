@@ -140,7 +140,7 @@ function readState() {
     maxScroll: doc.scrollHeight - window.innerHeight,
     paddingBottom: getComputedStyle(doc).scrollPaddingBottom,
     focusedInside: dock.contains(document.activeElement),
-    actionsShown: dock.querySelector(".composer-actions-in") !== null,
+    actionsShown: dock.querySelector(".todou-composer-actions") !== null,
     headerBottom: document.querySelector("header").getBoundingClientRect()
       .bottom,
   };

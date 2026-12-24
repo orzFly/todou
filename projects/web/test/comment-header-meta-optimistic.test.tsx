@@ -25,6 +25,7 @@ import {
   headerRowOf,
 } from "./header-meta.ts";
 import { testQueryClient } from "./render.tsx";
+import { todouLook } from "./todou-look.ts";
 
 /**
  * What a comment's header shows before the server has given it an id
@@ -362,5 +363,7 @@ describe("an optimistic comment's narrow-screen shape (T-445)", () => {
     const row = headerRowOf(pending);
     expectSplitHeader(row, { identity: ["User"] });
     expectOnTextLine(row, "sending…");
+    const { on } = await todouLook();
+    expect(on(pending).opacity).toBe("60%");
   });
 });

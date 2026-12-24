@@ -19,7 +19,6 @@ components/issue/picker-row.ts
 components/issue/ref-picker.tsx
 components/issue/references-dialog.tsx
 components/issue/staged-blocks.tsx
-components/issue/staged-files.tsx
 components/layout/app-pane.tsx
 components/page-skeleton.tsx
 components/project-switcher.tsx
@@ -31,12 +30,10 @@ components/settings-layout.tsx
 components/settings/scope-checklist.tsx
 components/settings/statuses-section.tsx
 components/settings/token-created-dialog.tsx
-components/shared/agent-badge.tsx
 components/shared/agent-projects.tsx
 components/shared/auth-target-picker.tsx
 components/shared/avatar-editor.tsx
 components/shared/blocked-hover-card.tsx
-components/shared/comment-header-meta.tsx
 components/shared/comment-hover-card.tsx
 components/shared/comment-reference.tsx
 components/shared/external-image.tsx
@@ -46,14 +43,12 @@ components/shared/mention-link.tsx
 components/shared/project-card.tsx
 components/shared/project-row.tsx
 components/shared/ref-title.tsx
-components/shared/revision-history.tsx
 components/shared/rich-chip.ts
 components/shared/role-permissions-table.tsx
 components/shared/spec-annotation-hover-card.tsx
 components/shared/sticky-cap.ts
 components/shared/token-table.tsx
 components/shared/user-picker.tsx
-components/shared/watcher-detail.tsx
 components/shell.tsx
 components/spec/annotated-markdown.tsx
 components/spec/newer-version-toast.tsx
@@ -63,9 +58,6 @@ components/spec/spec-file-tree.tsx
 components/spec/spec-toolbar.tsx
 components/spec/spec-version-menu.tsx
 components/timeline/action-item.tsx
-components/timeline/comment-item.tsx
-components/timeline/composer-watchers.tsx
-components/timeline/composer.tsx
 components/timeline/event-group.tsx
 components/timeline/event-head-row.tsx
 components/timeline/event-row.tsx

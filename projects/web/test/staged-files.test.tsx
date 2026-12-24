@@ -28,6 +28,7 @@ import {
   pasteFiles,
   trayTitled,
 } from "./staging.tsx";
+import { todouLook } from "./todou-look.ts";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -737,6 +738,27 @@ describe("the tray's object URLs", () => {
     }
     observer.disconnect();
     expect([...faces].map((face) => face.tagName)).toEqual(["IMG"]);
+  });
+
+  it("fades the button that takes a file out while a send uploads", async () => {
+    renderWithClient(
+      <StagedFileTray
+        staged={[
+          {
+            key: "1-abcd",
+            file: image("shot.png"),
+            token: "staged:1-abcd",
+            renamed: false,
+          },
+        ]}
+        onRemove={() => undefined}
+        disabled
+      />,
+    );
+    const { on } = await todouLook();
+    const remove = screen.getByRole("button", { name: "remove shot.png" });
+    expect(remove).toHaveProperty("disabled", true);
+    expect(on(remove).opacity).toBe("50%");
   });
 
   it("shows no revoked URL under StrictMode, and leaves none behind", async () => {

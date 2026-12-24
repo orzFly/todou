@@ -1040,15 +1040,15 @@ export function Composer({
         What it reports about the draft sits inside it, over the editor, and
         outside the form: their buttons take no `type`, and in a form they
         would submit it. */}
-      <Card className="gap-0 py-0">
-        <CardContent className="space-y-2 p-2 pb-0 empty:hidden">
+      <Card className="todou-composer">
+        <CardContent className="todou-composer-notices empty:hidden">
           {failed.map((entry) => (
             <Frame
               key={entry.key}
               inset
-              className="flex items-center justify-between gap-2 px-3 py-1.5 text-ui"
+              className="todou-composer-notice todou-composer-notice--kind-failed flex items-center justify-between"
             >
-              <span className="truncate text-destructive">
+              <span className="todou-composer-notice-error truncate">
                 Couldn't send: {entry.comment.body}
               </span>
               <Button
@@ -1071,11 +1071,11 @@ export function Composer({
               inset
               role="status"
               aria-label="action preview"
-              className="flex flex-wrap items-baseline gap-x-2 px-3 py-1.5 text-ui"
+              className="todou-composer-notice todou-composer-notice--kind-action flex flex-wrap items-baseline"
             >
               <UserChip
                 user={me.data}
-                nameClassName="font-medium text-sm"
+                nameClassName="todou-composer-notice-name"
                 link={false}
               />
               <span className="min-w-0 wrap-anywhere">{action}</span>
@@ -1085,12 +1085,14 @@ export function Composer({
             <Frame
               inset
               role="status"
-              className="px-3 py-1.5 text-ui text-muted-foreground"
+              className="todou-composer-notice todou-composer-notice--kind-hide"
             >
-              <p className="font-medium text-foreground">{preview.headline}</p>
+              <p className="todou-emphasis todou-emphasis--tone-foreground">
+                {preview.headline}
+              </p>
               {preview.kept.map((entry) => (
                 <p key={entry.id} className="mt-0.5">
-                  <span className="font-mono">#comment-{entry.id}</span>{" "}
+                  <span className="todou-code">#comment-{entry.id}</span>{" "}
                   {entry.reason}
                 </p>
               ))}
@@ -1109,10 +1111,10 @@ export function Composer({
             void submit();
           }}
         >
-          <CardContent className="p-2">
+          <CardContent className="todou-composer-field">
             {/* One row in both states, so the editor keeps its place in the
             tree, and its document, when the ⚡ comes and goes. */}
-            <div className="flex items-start gap-2">
+            <div className="todou-composer-field-row flex items-start">
               <MarkdownEditor
                 ref={editor}
                 onView={(next) => {
@@ -1127,10 +1129,7 @@ export function Composer({
                 }
                 // Sticky at the viewport bottom: an auto-growing draft must
                 // not swallow the page, especially on small/mobile viewports.
-                className={clsx(
-                  "max-h-[40dvh] min-w-0 flex-1",
-                  expanded && "min-h-16",
-                )}
+                className="todou-composer-input max-h-[40dvh] min-w-0 flex-1"
                 extensions={extensions}
                 onChange={setDraft}
                 staging={staging.editor}
@@ -1161,7 +1160,7 @@ export function Composer({
               )}
             </div>
             {emptyPressed && (
-              <p role="alert" className="mt-1.5 text-ui-sm text-destructive">
+              <p role="alert" className="todou-composer-error mt-1.5">
                 Write a comment first.
               </p>
             )}
@@ -1170,7 +1169,7 @@ export function Composer({
             {expanded && summary !== null && (
               <p
                 id={summaryId}
-                className="mt-2 text-right text-ui-sm text-muted-foreground wrap-anywhere"
+                className="todou-composer-summary mt-2 text-right wrap-anywhere"
               >
                 {summary}
               </p>
@@ -1187,17 +1186,14 @@ export function Composer({
                 inert={openerHidden}
                 data-state={openerHidden ? "hidden" : "shown"}
                 data-vv-follow=""
-                className={clsx(
-                  "pointer-events-none fixed inset-x-0 z-20 flex justify-center transition-opacity duration-150 sm:hidden",
-                  openerHidden && "opacity-0",
-                )}
+                className="todou-composer-opener-layer pointer-events-none fixed inset-x-0 z-20 flex justify-center sm:hidden"
                 style={{ bottom: "calc(var(--orz-vv-bottom, 0px) + 1rem)" }}
               >
                 <Button
                   type="button"
                   data-composer-opener=""
                   className={clsx(
-                    "rounded-full shadow-overlay active:shadow-pressed",
+                    "todou-composer-opener",
                     !openerHidden && "pointer-events-auto",
                   )}
                   onClick={open}
@@ -1205,19 +1201,19 @@ export function Composer({
                     watchers.length > 0 ? openerLabel(watchers) : undefined
                   }
                 >
-                  <MessageSquarePlusIcon className="size-4" /> Comment
+                  <MessageSquarePlusIcon /> Comment
                   {/* Display only: the whole button still opens the editor, and
                   an interactive element inside a button is invalid. */}
                   {watchers.length > 0 && (
                     <>
                       <span
                         aria-hidden
-                        className="mx-1 h-4 w-px bg-current/30"
+                        className="todou-composer-opener-divider mx-1 w-px"
                       />
                       <WatcherStack
                         watchers={watchers}
                         aria-hidden
-                        ringClassName="ring-primary"
+                        ringClassName="todou-composer-opener-ring"
                       />
                     </>
                   )}
@@ -1230,8 +1226,8 @@ export function Composer({
             cannot sit in the tab order. */}
           </CardContent>
           {expanded && (
-            <CardFooter className="composer-actions-in justify-between gap-2">
-              <div className="flex items-center gap-1">
+            <CardFooter className="todou-composer-actions justify-between">
+              <div className="todou-composer-tools flex items-center">
                 <StagedFileUploadButton
                   onFiles={staging.stage}
                   disabled={uploading}

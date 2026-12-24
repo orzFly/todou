@@ -62,7 +62,7 @@ A page has a `name` no other page has (open it with the unit, `u5-`), a `path`, 
 
 | | |
 |---|---|
-| `acts` | What to do before it is read, in order. `{ click }` and `{ hover }` take a pattern for the accessible name, looked for `among` a selector (buttons, links, tabs and comboboxes unless said), or a selector by itself; orz's classes are written long (`.orz-list-item`). `{ type: "words" }` goes to what has the focus, `{ press: "Enter" }` too. `in: [names]` keeps an act to some environments. An act that finds nothing fails the page. |
+| `acts` | What to do before it is read, in order. `{ click }` and `{ hover }` take a pattern for the accessible name, looked for `among` a selector (buttons, links, tabs and comboboxes unless said), or a selector by itself; orz's classes are written long (`.orz-list-item`). `{ type: "words" }` goes to what has the focus, `{ press: "Enter" }` too. `{ files: [paths], into: selector }` picks files for an `<input type="file">`. `in: [names]` keeps an act to some environments. An act that finds nothing fails the page. |
 | `routes` | Answers in place of the server's, the first that fits: `url` is a pattern for the path after `/api`, `method` is `GET` unless said, and then one of `hold: true` (never answered: loading, sending), `status` and `json`, or `change: (json) => json` on what the server said. |
 | `env` | The environments it exists in, by name; all of them unless said. |
 | `loading` | `true` where the placeholders are what is compared. Without it a page is read once they are gone. |

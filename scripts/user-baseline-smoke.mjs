@@ -310,7 +310,7 @@ const CASES = [
     "revision-history",
     "author",
     "projects/web/src/components/shared/revision-history.tsx",
-    /items-baseline gap-2 px-1\.5 py-1/,
+    /todou-revision-history-row flex w-full items-baseline/,
   ),
   guard(
     "spec-version-menu-row",
@@ -377,7 +377,7 @@ const SOURCE_ONLY_GUARDS = [
   {
     id: "comment-header-meta",
     file: "projects/web/src/components/shared/comment-header-meta.tsx",
-    pattern: /flex flex-wrap items-baseline justify-end gap-x-2/,
+    pattern: /todou-comment-meta flex flex-wrap items-baseline justify-end/,
   },
   {
     id: "comment-header-meta-token",
@@ -385,7 +385,7 @@ const SOURCE_ONLY_GUARDS = [
     // The token alone in its span: never drawn below `sm`, and transparent
     // above it while the address does not name its comment (T-696).
     pattern:
-      /"select-all max-sm:hidden",\s*!named &&[\s\S]*?>\{`#\$\{anchor\}`\}<\/span>/,
+      /"todou-comment-id select-all max-sm:hidden"\s*data-target=\{named \? "" : undefined\}\s*>\{`#\$\{anchor\}`\}<\/span>/,
   },
   {
     id: "optimistic-split",
@@ -1531,7 +1531,7 @@ async function specRouteRun(
             }
             // Every other route case is a DiffAnnotation; which renderer put
             // it there is decided by the URL, not by the markup.
-            return !!row.closest(".border-y.bg-background.px-3.py-2");
+            return !!row.closest(".todou-spec-thread--place-source");
           });
           if (!candidate) {
             return {

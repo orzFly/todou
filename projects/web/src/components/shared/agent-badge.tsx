@@ -19,7 +19,8 @@ function fnv1a(str: string): number {
 
 /* Three independent 10-bit hash slices → hues, plus blob anchor positions.
    The second FNV stream (reversed input) keeps the third hue and the anchors
-   uncorrelated with the first two slices. L/C live in styles.css per theme. */
+   uncorrelated with the first two slices. L/C live in
+   css/agent-badge.css, per theme. */
 function sessionStyle(sessionId: string): CSSProperties {
   const h1 = fnv1a(sessionId);
   const h2 = fnv1a(`${[...sessionId].reverse().join("")}#2`);
@@ -76,7 +77,7 @@ export function AgentContextBadge({
   // author's name does: a header that keeps `claude-opus-5-5-…` and cuts
   // the name to `Us…` has kept the wrong half (T-696).
   const baseClass = clsx(
-    "min-w-0 px-1.5 py-0 font-normal max-sm:shrink-[999]",
+    "todou-agent-badge min-w-0 max-sm:shrink-[999]",
     className,
   );
 
@@ -100,7 +101,7 @@ export function AgentContextBadge({
     <Badge
       variant="secondary"
       asChild
-      className={clsx(baseClass, "agent-session-badge cursor-pointer")}
+      className={clsx(baseClass, "todou-agent-badge--session")}
     >
       <button
         type="button"

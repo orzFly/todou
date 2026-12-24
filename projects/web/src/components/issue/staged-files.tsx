@@ -344,7 +344,7 @@ export function StagedFileTray({
   };
 
   return (
-    <div className="flex flex-wrap items-end gap-2">
+    <div className="todou-staged-files flex flex-wrap items-end">
       {staged.map((item) => {
         const name = nameOf(item);
         const preview = previewOfItem(item);
@@ -355,38 +355,38 @@ export function StagedFileTray({
               alt={name}
               title={name}
               draggable={false}
-              className="h-16 w-16 rounded-md border object-cover"
+              className="todou-staged-file-thumb object-cover"
             />
           ) : (
             <div
               title={name}
-              className="flex h-16 max-w-48 min-w-32 flex-col justify-center gap-0.5 rounded-md border px-2.5 text-left text-xs"
+              className="todou-staged-file-card flex max-w-48 min-w-32 flex-col justify-center text-left"
             >
-              <span className="flex items-center gap-1 font-medium">
-                <FileIcon className="size-3.5 shrink-0 text-muted-foreground" />
+              <span className="todou-staged-file-name flex items-center">
+                <FileIcon className="todou-quiet-icon shrink-0" />
                 <span className="truncate">{name}</span>
               </span>
-              <span className="pl-4.5 text-muted-foreground">
+              <span className="todou-staged-file-size">
                 {formatSize(item.file.size)}
               </span>
             </div>
           );
         return (
-          <div key={item.key} className="group relative">
+          <div key={item.key} className="todou-staged-file relative">
             {preview !== null ? (
               <button
                 type="button"
                 aria-label={`view ${name}`}
-                className="group/view relative block cursor-zoom-in rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                className="todou-staged-file-view relative block"
                 onClick={() => setViewing(item.key)}
                 {...stagedFileDrag(item.key)}
               >
                 {face}
                 <span
                   aria-hidden
-                  className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-md bg-black/45 text-white opacity-0 transition-opacity group-hover/view:opacity-100 group-focus-visible/view:opacity-100"
+                  className="todou-staged-file-zoom pointer-events-none absolute inset-0 flex items-center justify-center"
                 >
-                  <Maximize2Icon className="size-4" />
+                  <Maximize2Icon />
                 </span>
               </button>
             ) : (
@@ -397,9 +397,9 @@ export function StagedFileTray({
               aria-label={`remove ${name}`}
               disabled={disabled}
               onClick={() => onRemove(item.key)}
-              className="absolute -top-1.5 -right-1.5 rounded-full border bg-background p-0.5 text-muted-foreground shadow-raised hover:text-foreground disabled:opacity-50"
+              className="todou-staged-file-remove absolute -top-1.5 -right-1.5"
             >
-              <XIcon className="size-3" />
+              <XIcon />
             </button>
           </div>
         );

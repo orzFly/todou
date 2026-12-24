@@ -51,20 +51,23 @@ export function ComposerWatchersLine({
       <WatcherPopover
         heading={
           <>
-            Watching <span className="font-mono">{ref}</span>
+            Watching <span className="todou-code">{ref}</span>
           </>
         }
         watchers={watchers}
         container={host}
         // Opaque to clicks over the see-through dock a folded phone composer
         // leaves behind, like the failed-send rows.
-        className="pointer-events-auto min-w-0 gap-2 px-0.5 py-0.5 text-xs text-muted-foreground"
+        className="todou-composer-watchers pointer-events-auto min-w-0"
       >
         <WatcherStack watchers={watchers} size={16} pulse aria-hidden />
         <span className="min-w-0 truncate">
           {watchingSentence(groupWatchers(watchers))}
         </span>
-        <span aria-hidden className="watcher-dots shrink-0">
+        <span
+          aria-hidden
+          className="todou-composer-watchers-dots inline-flex shrink-0"
+        >
           <span />
           <span />
           <span />

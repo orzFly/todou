@@ -118,14 +118,14 @@ function KeyedRevisionHistory({
       {/* Not the page's wait: see the shell's provider (T-877). */}
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger
-          className="shrink-0 cursor-pointer text-ui-sm whitespace-nowrap text-muted-foreground hover:underline"
+          className="todou-revision-history shrink-0 whitespace-nowrap"
           title={formatTimestamp(editedAt)}
         >
           (edited)
         </PopoverTrigger>
         <PopoverContent className="max-h-80 w-96 overflow-y-auto">
           {replace ? (
-            <div className="px-2 py-1.5">
+            <div className="todou-revision-history-notice">
               <LoadFailure
                 message="Couldn't load history."
                 detail={replace}
@@ -151,7 +151,8 @@ function KeyedRevisionHistory({
                     {HISTORY_SKELETON_ROWS.map((row) => (
                       <li
                         key={row}
-                        className="flex min-h-row items-center gap-2 px-1.5 py-1"
+                        className="todou-revision-history-row flex items-center"
+                        data-loading=""
                       >
                         <Skeleton className="h-5 w-28" />
                         <Skeleton className="ms-auto h-4 w-20" />
@@ -164,7 +165,7 @@ function KeyedRevisionHistory({
           ) : (
             <>
               {notice && (
-                <div className="px-2 py-1.5">
+                <div className="todou-revision-history-notice">
                   <RefreshFailure
                     what="this edit history"
                     detail={notice}
@@ -175,7 +176,7 @@ function KeyedRevisionHistory({
                 </div>
               )}
               {data.items.length === 0 ? (
-                <p className="px-2 py-1.5 text-xs text-muted-foreground italic">
+                <p className="todou-revision-history-empty">
                   This edit history predates tracking.
                 </p>
               ) : (
@@ -186,12 +187,12 @@ function KeyedRevisionHistory({
                         <ListItem asChild>
                           <button
                             type="button"
-                            className="flex min-h-row w-full items-baseline gap-2 px-1.5 py-1 text-left touch:min-h-touch"
+                            className="todou-revision-history-row flex w-full items-baseline text-left touch:min-h-touch"
                             onClick={() => setSelected(revision)}
                           >
                             <UserChip
                               user={revision.actor}
-                              nameClassName="font-medium text-foreground text-sm"
+                              nameClassName="todou-revision-history-name"
                               link={false}
                             />
                             {/* The row is already the button; a session's
@@ -204,7 +205,7 @@ function KeyedRevisionHistory({
                             />
                             <Timestamp
                               value={revision.created_at}
-                              className="ml-auto shrink-0 text-ui-sm text-muted-foreground"
+                              className="todou-revision-history-time ml-auto shrink-0"
                             />
                           </button>
                         </ListItem>
@@ -258,12 +259,10 @@ function RevisionDialog({
   const [wrap, setWrap] = useState(readHistoryWrap);
   return (
     <>
-      <DialogTitleBar className="gap-3">
+      <DialogTitleBar className="todou-revision-history-head">
         <DialogTitle className="min-w-0 flex-1">
           Edit history — {label}
         </DialogTitle>
-        {/* The close button's height, so the title bar's row keeps one
-            centre and one height (T-562). */}
         <Toggle
           pressed={wrap}
           aria-label="wrap long lines"
@@ -274,7 +273,7 @@ function RevisionDialog({
             setWrap(next);
             writeHistoryWrap(next);
           }}
-          className="h-control-sm shrink-0"
+          className="todou-revision-history-wrap shrink-0"
         >
           <WrapTextIcon />
           wrap
@@ -317,7 +316,7 @@ function RevisionDiff({
     [syntaxTheme, wrap],
   );
   return (
-    <div className="max-h-[70vh] overflow-auto rounded-md">
+    <div className="todou-revision-history-body max-h-[70vh] overflow-auto">
       <LazyMultiFileDiff
         fallback={
           <>
