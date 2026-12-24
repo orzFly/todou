@@ -1,0 +1,35 @@
+@layer components {
+  @layer default {
+    .todou-mark-read-button-group {
+      @apply gap-1;
+    }
+    .todou-mark-read-button {
+      @apply h-6 cursor-pointer rounded-full hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none;
+    }
+
+    /* The check lies over the marker, which turns invisible but stays in
+       flow: swapped for the icon, a 99+ badge left its button 4.5px narrower,
+       and the box lost the digit its baseline came from (T-928). */
+    .todou-mark-read-button-check {
+      @apply hidden size-3.5;
+    }
+    @media (hover: hover) {
+      .todou-mark-read-button:hover {
+        .todou-mark-read-button-marker {
+          @apply invisible;
+        }
+        .todou-mark-read-button-check {
+          @apply block;
+        }
+      }
+    }
+    .todou-mark-read-button:focus-visible {
+      .todou-mark-read-button-marker {
+        @apply invisible;
+      }
+      .todou-mark-read-button-check {
+        @apply block;
+      }
+    }
+  }
+}

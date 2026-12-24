@@ -1,0 +1,8 @@
+@layer components {
+  @layer context {
+    /* An orz button that stays grey until it is pointed at or open. */
+    .todou-quiet-button {
+      @apply text-muted-foreground hover:text-foreground aria-expanded:text-foreground;
+    }
+  }
+}

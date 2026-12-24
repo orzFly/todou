@@ -1,0 +1,17 @@
+@layer components {
+  @layer default {
+    .todou-status-pill {
+      @apply gap-1.5 text-ui-sm;
+    }
+    .todou-status-pill-dot {
+      @apply size-2 rounded-full;
+    }
+
+    .todou-status-heading-dot {
+      @apply size-2.5 rounded-full;
+    }
+    .todou-status-heading-name {
+      @apply font-medium;
+    }
+  }
+}

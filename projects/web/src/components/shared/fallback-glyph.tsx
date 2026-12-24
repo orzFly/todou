@@ -45,11 +45,8 @@ export function FallbackGlyph({
       aria-hidden={hidden}
       data-generator={generator}
       className={clsx(
-        tint === null
-          ? "font-medium"
-          : // A shadow under the letters rather than a darker gradient: the
-            // tint is the project's colour and stays as hashed.
-            "font-semibold text-white [text-shadow:0_1px_1px_rgb(0_0_0/0.25)]",
+        "todou-fallback-glyph",
+        tint !== null && "todou-fallback-glyph--generator-colorful",
         className,
       )}
       style={

@@ -18,6 +18,9 @@ import {
 import { hasEmptyStateIcon } from "./empty-state.ts";
 import { partOf } from "./orz-part.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
+import { todouLook } from "./todou-look.ts";
+
+const look = await todouLook();
 
 /**
  * The server states each cell's instants; fixtures spell out plain UTC ones so
@@ -360,7 +363,9 @@ describe("ActivityCardList cards", () => {
       expect(byline.firstElementChild?.textContent).toBe(ref);
       expect(byline.children[1]?.contains(status)).toBe(true);
       // Grey, as the project and the time are: this list only reports.
-      expect(byline.children[1]?.classList).toContain("text-muted-foreground");
+      expect(look.on(byline.children[1])).toMatchObject(
+        look.words("text-muted-foreground"),
+      );
       expect(trailing).not.toBeNull();
       expect(trailing?.contains(status)).toBe(false);
     }

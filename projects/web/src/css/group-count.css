@@ -1,0 +1,7 @@
+@layer components {
+  @layer default {
+    .todou-group-count {
+      @apply text-ui-sm text-muted-foreground tabular-nums;
+    }
+  }
+}

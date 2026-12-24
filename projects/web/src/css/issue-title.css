@@ -1,0 +1,9 @@
+@layer components {
+  @layer context {
+    /* An untitled card's stand-in, and the block it is in: the ellipsis
+       belongs to the block that overflows and takes that block's colour. */
+    .todou-issue-title-untitled {
+      @apply text-muted-foreground;
+    }
+  }
+}

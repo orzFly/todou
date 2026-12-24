@@ -51,10 +51,7 @@ export function MarkAllReadButton({
     <Button
       variant="ghost"
       size={compact ? "icon-sm" : "sm"}
-      className={clsx(
-        "text-muted-foreground hover:text-foreground aria-expanded:text-foreground",
-        className,
-      )}
+      className={clsx("todou-quiet-button", className)}
       disabled={pending}
       title={label}
       aria-label={label}

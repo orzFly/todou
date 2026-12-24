@@ -1,0 +1,12 @@
+@layer components {
+  @layer default {
+    .todou-fallback-glyph {
+      @apply font-medium;
+    }
+    /* A shadow under the letters rather than a darker gradient: the tint is
+       the project's colour and stays as hashed. */
+    .todou-fallback-glyph--generator-colorful {
+      @apply font-semibold text-white [text-shadow:0_1px_1px_rgb(0_0_0/0.25)];
+    }
+  }
+}

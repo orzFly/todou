@@ -29,7 +29,8 @@ export function UnreadBadge({
     <Badge
       {...(muted ? { variant: "secondary" as const } : {})}
       aria-hidden={props["aria-label"] === undefined ? true : undefined}
-      className={clsx("h-4 min-w-4 px-1 tabular-nums", className)}
+      data-muted={muted ? "" : undefined}
+      className={clsx("todou-unread-badge min-w-4", className)}
       {...props}
     >
       {count > 99 ? "99+" : count}

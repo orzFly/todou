@@ -2,6 +2,9 @@ import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { UnreadBadge } from "../src/components/unread-badge.tsx";
 import { partOf } from "./orz-part.ts";
+import { todouLook } from "./todou-look.ts";
+
+const look = await todouLook();
 
 describe("UnreadBadge", () => {
   it("shows nothing at zero", () => {
@@ -24,11 +27,11 @@ describe("UnreadBadge", () => {
   it("is the library's badge at the count's size, and merges the caller's placement", () => {
     const badge = render(
       <UnreadBadge count={3} className="ml-auto shrink-0" />,
-    ).container.querySelector("span");
-    expect(badge?.getAttribute("data-slot")).toBe("badge");
-    expect(badge?.classList.contains("h-4")).toBe(true);
-    expect(badge?.classList.contains("ml-auto")).toBe(true);
-    expect(badge?.classList.contains("shrink-0")).toBe(true);
+    ).container.querySelector("span") as HTMLElement;
+    expect(badge.getAttribute("data-slot")).toBe("badge");
+    expect(look.on(badge)).toMatchObject(look.words("h-4 px-1 tabular-nums"));
+    expect(badge.classList.contains("ml-auto")).toBe(true);
+    expect(badge.classList.contains("shrink-0")).toBe(true);
   });
 
   it("stays out of the accessibility tree", () => {

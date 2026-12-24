@@ -21,9 +21,9 @@ export function StatusPill({
   status: Pick<Status, "name" | "color">;
 }) {
   return (
-    <span className="inline-flex shrink-0 items-center gap-1.5 align-middle text-ui-sm whitespace-nowrap">
+    <span className="todou-status-pill inline-flex shrink-0 items-center align-middle whitespace-nowrap">
       <span
-        className="size-2 rounded-full"
+        className="todou-status-pill-dot"
         style={{ backgroundColor: status.color }}
         aria-hidden
       />
@@ -70,7 +70,7 @@ export function StatusHeading({
   const Name = as;
   const dot = (
     <span
-      className="size-2.5 shrink-0 rounded-full"
+      className="todou-status-heading-dot shrink-0"
       style={{ backgroundColor: status.color }}
       aria-hidden
     />
@@ -91,7 +91,7 @@ export function StatusHeading({
       ) : (
         dot
       )}
-      <Name id={id} className="min-w-0 truncate font-medium">
+      <Name id={id} className="todou-status-heading-name min-w-0 truncate">
         {status.name}
       </Name>
     </>

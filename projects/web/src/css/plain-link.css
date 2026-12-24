@@ -1,0 +1,7 @@
+@layer components {
+  @layer default {
+    .todou-plain-link {
+      @apply hover:underline;
+    }
+  }
+}

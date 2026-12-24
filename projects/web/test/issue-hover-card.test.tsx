@@ -21,6 +21,9 @@ import { BlockSection } from "../src/components/issue/blocks-section.tsx";
 import { MarkdownView } from "../src/components/shared/markdown-view.tsx";
 import { clippingAncestors } from "./clipping-ancestors.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
+import { todouLook } from "./todou-look.ts";
+
+const look = await todouLook();
 
 /**
  * The issue preview (T-408). Its whole cost model rests on the card's
@@ -223,7 +226,7 @@ describe("issue hover preview (T-408)", () => {
     expect(shown.textContent).toBe("(first line of the body)");
     const line = shown.parentElement as HTMLElement;
     expect(line.className).toContain("truncate");
-    expect(line.className).toContain("text-muted-foreground");
+    expect(look.on(line)).toMatchObject(look.words("text-muted-foreground"));
   });
 
   it("asks for nothing until the reader stops on the link", async () => {

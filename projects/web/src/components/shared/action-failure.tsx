@@ -18,7 +18,7 @@ export function ActionFailure({
   return (
     <div className={className}>
       <FieldError>{message}</FieldError>
-      <p className="text-ui text-muted-foreground">{detailText(detail)}</p>
+      <p className="todou-note todou-note--size-ui">{detailText(detail)}</p>
     </div>
   );
 }

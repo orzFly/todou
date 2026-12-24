@@ -1398,7 +1398,7 @@ export const BoardCardContent = memo(function BoardCardContent({
                 <IssueRef
                   slug={slug}
                   number={issue.number}
-                  className={clsx("font-normal", REF_IN_TITLE)}
+                  className={REF_IN_TITLE}
                 />{" "}
               </>
             )}

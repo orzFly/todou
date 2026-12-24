@@ -72,7 +72,7 @@ function LabelGroup({
     return (
       <span
         data-label-group=""
-        className="inline-flex min-w-0 items-center gap-1 align-middle"
+        className="todou-label-chip-group inline-flex min-w-0 items-center align-middle"
       >
         {chips}
       </span>
@@ -81,17 +81,17 @@ function LabelGroup({
   return (
     <span
       data-label-group=""
-      className="inline-flex min-w-0 items-start gap-1 align-middle"
+      className="todou-label-chip-group inline-flex min-w-0 items-start align-middle"
     >
       <span
         data-label-scope=""
-        className="flex h-chip shrink-0 items-center whitespace-nowrap text-ui-xs text-muted-foreground"
+        className="todou-label-chip-scope flex shrink-0 items-center whitespace-nowrap"
       >
         {prefix}
       </span>
       <span
         data-label-values=""
-        className="flex min-w-0 flex-wrap items-center gap-1"
+        className="todou-label-chip-values flex min-w-0 flex-wrap items-center"
       >
         {chips}
       </span>

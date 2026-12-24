@@ -1,0 +1,12 @@
+@layer components {
+  @layer default {
+    .todou-unread-marker {
+      @apply size-2 rounded-full bg-primary;
+    }
+    /* `primary` is for what asks for attention now, and a muted card has been
+       told to wait. */
+    .todou-unread-marker[data-muted] {
+      @apply bg-muted-foreground;
+    }
+  }
+}

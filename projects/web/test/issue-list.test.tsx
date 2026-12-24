@@ -27,6 +27,9 @@ import { splitLabelName } from "../src/lib/labels.ts";
 import { FlatIssueList, groupStickyTop } from "../src/pages/issue-list.tsx";
 import { partOf } from "./orz-part.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
+import { NO_BORDER, todouLook } from "./todou-look.ts";
+
+const look = await todouLook();
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -199,7 +202,10 @@ describe("presentational chips", () => {
     // orz's marker draws the colour from the theme's tag colours (T-812).
     expect(partOf(chip, "badge").variant).toBe("marker");
     expect(chip.style.getPropertyValue("--orz-tag-ink")).not.toBe("");
-    expect(chip.querySelector(".rounded-full")).toBeNull();
+    // A dot would be an element of its own beside the name.
+    expect([...chip.querySelectorAll("*")].map((el) => el.textContent)).toEqual(
+      ["bug"],
+    );
   });
 
   it("puts a single label's prefix outside the chip, full name in the title (T-715)", () => {
@@ -263,10 +269,15 @@ describe("presentational chips", () => {
   it("draws a status as its dot and name, with no box (T-798)", () => {
     const pill = render(
       <StatusPill status={{ name: "Todo", color: "#3b82f6" }} />,
-    ).container.firstElementChild;
-    const classes = pill?.className.split(" ") ?? [];
-    expect(classes).not.toContain("border");
-    expect(classes.some((c) => /^(px|rounded)-/.test(c))).toBe(false);
+    ).container.firstElementChild as Element;
+    const drawn = look.on(pill);
+    expect(drawn).toMatchObject({
+      ...NO_BORDER,
+      "padding-left": "0",
+      "padding-right": "0",
+    });
+    expect(drawn).not.toHaveProperty("border-top-left-radius");
+    expect(drawn).not.toHaveProperty("background-color");
   });
 
   it("draws a label chip as orz's Badge that can still truncate (T-798)", () => {

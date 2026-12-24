@@ -8,6 +8,9 @@ import {
   useRefColumnWidth,
 } from "../src/components/shared/issue-ref.tsx";
 import { testQueryClient } from "./render.tsx";
+import { todouLook } from "./todou-look.ts";
+
+const look = await todouLook();
 
 function mount(prefix: string | null, className?: string) {
   const client = testQueryClient();
@@ -32,20 +35,16 @@ describe("IssueRef (T-757)", () => {
     const ref = mount(prefix);
     expect(ref.tagName).toBe("SPAN");
     expect(ref.textContent).toBe(spelled);
-    for (const name of [
-      "font-mono",
-      "text-ui-sm",
-      "text-muted-foreground",
-      "whitespace-nowrap",
-    ]) {
-      expect(ref.classList).toContain(name);
-    }
+    expect(ref.classList).toContain("whitespace-nowrap");
+    expect(look.on(ref)).toMatchObject(
+      look.words("font-mono text-ui-sm text-muted-foreground"),
+    );
   });
 
   it("merges the host's classes", () => {
     const ref = mount("T", "shrink-0");
     expect(ref.classList).toContain("shrink-0");
-    expect(ref.classList).toContain("font-mono");
+    expect(look.on(ref)).toMatchObject(look.words("font-mono"));
   });
 });
 

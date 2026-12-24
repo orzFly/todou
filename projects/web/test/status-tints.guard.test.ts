@@ -10,7 +10,8 @@ import { describe, expect, it } from "vitest";
  * `--orz-success` is one of those drawn locally, and it drifts from the theme the
  * moment orz redraws its own.
  *
- * What this reads: the source text of every `.ts` and `.tsx` under `src`.
+ * What this reads: the source text of every `.ts` and `.tsx` under `src`, and
+ * of every sheet in `src/css`, where a tint stands in an `@apply` or a rule.
  * What it cannot see: a class assembled at run time, one passed in from
  * another package, and rules in `styles.css`. Status colour on text alone
  * (`text-warning`) and a solid dot (`bg-success`) are allowed by orz and not
@@ -44,7 +45,7 @@ function hits(file: string, source: string): Hit[] {
  */
 const EXEMPT: Array<{ file: string; match: string | null; why: string }> = [
   {
-    file: "components/shared/watcher-stack.tsx",
+    file: "css/watcher-stack.css",
     match: "ring-success/20",
     why: "the halo of the online dot, a pulsing indicator rather than a box",
   },
@@ -75,7 +76,7 @@ function sources(): Array<{ file: string; text: string }> {
   const walk = (path: string) => {
     if (statSync(path).isDirectory()) {
       for (const name of readdirSync(path)) walk(join(path, name));
-    } else if (/\.tsx?$/.test(path)) {
+    } else if (/\.tsx?$|\/css\/[^/]+\.css$/.test(path)) {
       out.push({
         file: relative(SRC, path).split(sep).join("/"),
         text: readFileSync(path, "utf8"),
@@ -129,6 +130,12 @@ describe("status colours drawn by orz, not by hand (T-910)", () => {
         ].join("\n"),
       ),
     ).toEqual([]);
+  });
+
+  it("reads the sheets as well", () => {
+    const files = sources().map(({ file }) => file);
+    expect(files).toContain("css/watcher-stack.css");
+    expect(hits("a.css", "@apply rounded-md bg-warning/10;")).toHaveLength(1);
   });
 
   it("finds none outside the exemptions", () => {

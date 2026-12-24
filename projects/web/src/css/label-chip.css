@@ -1,0 +1,13 @@
+@layer components {
+  @layer default {
+    .todou-label-chip-group,
+    .todou-label-chip-values {
+      @apply gap-1;
+    }
+    /* A chip's height with its text centred, so that it stands beside the
+       first line once the chips after it wrap. */
+    .todou-label-chip-scope {
+      @apply h-chip text-ui-xs text-muted-foreground;
+    }
+  }
+}

@@ -17,7 +17,7 @@ export function GroupHeader({
   return (
     <CardHeader
       data-slot="group-header"
-      className={clsx("flex-nowrap gap-2 px-3.5 py-2 text-sm", className)}
+      className={clsx("todou-group-header flex-nowrap", className)}
       {...props}
     />
   );

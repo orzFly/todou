@@ -117,7 +117,7 @@ describe("a status command's row in the / panel (T-926)", () => {
       expect(target?.classList).toContain("cm-completionDetail");
       expect(target?.textContent).toBe(`→\u00a0${status}`);
       // The pill's dot, in the status's own colour, however the DOM spells it.
-      const dot = target?.querySelector<HTMLElement>(".rounded-full");
+      const dot = target?.querySelector<HTMLElement>(".todou-status-pill-dot");
       const expected = document.createElement("span");
       expected.style.backgroundColor =
         STATUSES.find((s) => s.name === status)?.color ?? "";

@@ -3,6 +3,9 @@ import type { MuteReason } from "@todou/shared";
 import { afterEach, describe, expect, it } from "vitest";
 import { UnreadMarker } from "../src/components/issue/unread-marker.tsx";
 import { partOf } from "./orz-part.ts";
+import { todouLook } from "./todou-look.ts";
+
+const look = await todouLook();
 
 afterEach(() => cleanup());
 
@@ -29,11 +32,11 @@ describe("UnreadMarker mute reason compatibility", () => {
       view.rerender(
         <UnreadMarker unread unreadComments={0} muted={value as MuteReason} />,
       );
-      const dot = view.container.querySelector("span");
-      expect(dot?.title).toBe(
+      const dot = view.container.querySelector("span") as HTMLElement;
+      expect(dot.title).toBe(
         `new activity since you last viewed — mute reason: ${value}`,
       );
-      expect(dot?.classList).toContain("bg-muted-foreground");
+      expect(look.on(dot)).toMatchObject(look.words("bg-muted-foreground"));
     },
   );
 
@@ -66,9 +69,9 @@ describe("UnreadMarker mute reason compatibility", () => {
       expect(badge.textContent).toBe("99+");
       expect(partOf(badge, "badge").variant).not.toBe("secondary");
       view.rerender(<UnreadMarker unread unreadComments={0} {...props} />);
-      const dot = view.container.querySelector("span");
-      expect(dot?.title).toBe("new activity since you last viewed");
-      expect(dot?.classList).toContain("bg-primary");
+      const dot = view.container.querySelector("span") as HTMLElement;
+      expect(dot.title).toBe("new activity since you last viewed");
+      expect(look.on(dot)).toMatchObject(look.words("bg-primary"));
       view.rerender(
         <UnreadMarker unread={false} unreadComments={0} {...props} />,
       );

@@ -24,6 +24,9 @@ import { LabelChip, LabelChips } from "../src/components/issue/label-chip.tsx";
 import { Sidebar } from "../src/pages/issue-detail.tsx";
 import { NewIssuePage } from "../src/pages/new-issue.tsx";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
+import { todouLook } from "./todou-look.ts";
+
+const look = await todouLook();
 
 /* Wrapping is layout, and happy-dom has none, so these assert the structure
    the wrap depends on; `scripts/label-wrap-smoke.mjs` measures the wrap
@@ -66,7 +69,10 @@ function expectScoped(group: HTMLElement, prefix: string, names: string[]) {
     expect.arrayContaining(["min-w-0", "items-start"]),
   );
   expect(classes(scope ?? null)).toEqual(
-    expect.arrayContaining(["shrink-0", "whitespace-nowrap", "h-chip"]),
+    expect.arrayContaining(["shrink-0", "whitespace-nowrap"]),
+  );
+  expect(look.on(scope)).toMatchObject(
+    look.words("h-chip text-ui-xs text-muted-foreground"),
   );
   expect(classes(values ?? null)).toEqual(
     expect.arrayContaining(["flex-wrap", "min-w-0"]),
@@ -100,8 +106,9 @@ describe("a scope's chips wrap beside their prefix (T-1004)", () => {
       [...plain.children].map((chip) => chip.getAttribute("title")),
     ).toEqual(["needs-brainstorm"]);
     expect(plain.getAttribute("class")).toBe(
-      "inline-flex min-w-0 items-center gap-1 align-middle",
+      "todou-label-chip-group inline-flex min-w-0 items-center align-middle",
     );
+    expect(look.on(plain)).toMatchObject(look.words("gap-1"));
   });
 
   it("draws a single scoped label the same way", async () => {

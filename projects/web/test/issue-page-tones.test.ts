@@ -1,5 +1,5 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { basename, join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 /**
@@ -10,9 +10,10 @@ import { describe, expect, it } from "vitest";
  * `text-muted-foreground` itself. And a size written by hand, `text-[10px]`,
  * sits outside orz's type scale, whose smallest step is `text-ui-xs`.
  *
- * What this reads: the files below, as text. What it cannot see: a class
- * built from parts at run time, one passed in from a file not listed, and
- * opacity on a whole element, which fades its text as surely.
+ * What this reads: the files below, as text, and the sheet of `src/css` each
+ * of them has once its look has moved there (T-1077). What it cannot see: a
+ * class built from parts at run time, one passed in from a file not listed,
+ * and opacity on a whole element, which fades its text as surely.
  */
 const SRC = resolve(process.cwd(), "src");
 
@@ -46,6 +47,10 @@ function sources(): Array<{ file: string; text: string }> {
       for (const name of readdirSync(path)) walk(join(path, name));
     } else if (/\.tsx?$/.test(path)) {
       out.push({ file: relative(SRC, path), text: readFileSync(path, "utf8") });
+      const sheet = `css/${basename(path).replace(/\.tsx?$/, ".css")}`;
+      if (existsSync(join(SRC, sheet))) {
+        out.push({ file: sheet, text: readFileSync(join(SRC, sheet), "utf8") });
+      }
     }
   };
   for (const entry of FILES) walk(join(SRC, entry));

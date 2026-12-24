@@ -8,6 +8,9 @@ import type {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GroupedIssueList, groupStatuses } from "../src/pages/issue-list.tsx";
 import { renderWithProviders } from "./render.tsx";
+import { todouLook } from "./todou-look.ts";
+
+const look = await todouLook();
 
 const backlog: Status = {
   id: 1,
@@ -298,9 +301,10 @@ describe("GroupedIssueList", () => {
     );
     const heading = await view.findByRole("heading", { name: "Todo" });
     expect(heading.closest("[data-slot=group-header]")).not.toBeNull();
-    const count = heading.parentElement?.querySelector(".tabular-nums");
-    expect(count?.className).toContain("text-ui-sm");
-    expect(count?.className).toContain("text-muted-foreground");
+    const count = heading.parentElement?.querySelector(".todou-group-count");
+    expect(look.on(count as Element)).toMatchObject(
+      look.words("text-ui-sm text-muted-foreground tabular-nums"),
+    );
   });
 });
 

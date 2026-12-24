@@ -346,7 +346,7 @@ describe("InboxPage", () => {
     const name = await view.findByText("Project greenhouse");
     const head = name.closest("[data-slot=group-header]");
     expect(head).not.toBeNull();
-    expect(head?.querySelector(".tabular-nums")?.textContent).toBe("2");
+    expect(head?.querySelector(".todou-group-count")?.textContent).toBe("2");
   });
 
   it("keeps the reason badges out of the desktop-only meta group", async () => {

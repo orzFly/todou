@@ -24,7 +24,7 @@ export function issueTitleText(item: TitleSource): string {
  */
 export function untitledLine(item: TitleSource): string | undefined {
   return displayTitle(item).untitled
-    ? "truncate text-muted-foreground"
+    ? "todou-issue-title-untitled truncate"
     : undefined;
 }
 
@@ -43,7 +43,10 @@ export function IssueTitle({
   const { untitled } = displayTitle(item);
   if (!untitled) return <>{item.title}</>;
   return (
-    <span data-untitled className={clsx("text-muted-foreground", className)}>
+    <span
+      data-untitled
+      className={clsx("todou-issue-title-untitled", className)}
+    >
       {issueTitleText(item)}
     </span>
   );

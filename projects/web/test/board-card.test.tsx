@@ -33,6 +33,9 @@ import { BoardCardContent, BoardRoute } from "../src/pages/board.tsx";
 import { columnMiddle, layOutColumns } from "./board-layout.ts";
 import { partOf } from "./orz-part.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
+import { todouLook } from "./todou-look.ts";
+
+const look = await todouLook();
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -379,14 +382,14 @@ describe("BoardCardContent ref placement (T-153, T-157)", () => {
     expect(ref.parentElement).toBe(title);
     // As tall as the title's line and top-aligned in it, so it is centred
     // there rather than sat on the title's baseline (T-954).
-    expect(ref.classList).toContain("leading-[1lh]");
+    expect(look.on(ref)["line-height"]).toBe("1lh");
     expect(ref.classList).toContain("align-top");
   });
 
   it("leaves the title's line height to the title in the other two places", async () => {
     for (const placement of ["own_line", "after"] as const) {
       const { ref } = await renderCard(placement);
-      expect(ref.classList).not.toContain("leading-[1lh]");
+      expect(look.on(ref)["line-height"]).not.toBe("1lh");
       expect(ref.classList).not.toContain("align-top");
     }
   });

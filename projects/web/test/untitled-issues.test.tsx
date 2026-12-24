@@ -10,6 +10,9 @@ import { RefTitle } from "../src/components/shared/ref-title.tsx";
 import { TitleBlock } from "../src/pages/issue-detail.tsx";
 import { ProjectSection } from "../src/pages/project-settings.tsx";
 import { render, renderWithClient, testQueryClient } from "./render.tsx";
+import { todouLook } from "./todou-look.ts";
+
+const look = await todouLook();
 
 const SLUG = "todou";
 
@@ -98,14 +101,14 @@ describe("IssueTitle (T-785)", () => {
   it("renders an untitled card's preview muted and in parentheses", () => {
     render(<IssueTitle item={{ title: "", body_preview: "first line" }} />);
     const shown = screen.getByText("(first line)");
-    expect(shown.className).toContain("text-muted-foreground");
+    expect(look.on(shown)).toMatchObject(look.words("text-muted-foreground"));
     expect(shown.closest("a")).toBeNull();
   });
 
   it("falls back to (no title given) when the body has no text", () => {
     render(<IssueTitle item={{ title: "", body_preview: "" }} />);
-    expect(screen.getByText("(no title given)").className).toContain(
-      "text-muted-foreground",
+    expect(look.on(screen.getByText("(no title given)"))).toMatchObject(
+      look.words("text-muted-foreground"),
     );
   });
 

@@ -5,6 +5,9 @@ import { api } from "../src/api/queries.ts";
 import { IssueRow } from "../src/components/issue/issue-row.tsx";
 import { partOf } from "./orz-part.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
+import { NO_BORDER, todouLook } from "./todou-look.ts";
+
+const look = await todouLook();
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -75,8 +78,8 @@ describe("IssueRow unread marker (T-46, T-77)", () => {
     const dot = view.getByTitle("new activity since you last viewed");
     expect(clusterOf(view).contains(dot)).toBe(true);
     // Filled, in the count's colour: no ring (T-935).
-    expect(dot.classList).toContain("bg-primary");
-    expect(dot.className).not.toMatch(/\bborder/);
+    expect(look.on(dot)).toMatchObject(look.words("bg-primary"));
+    expect(look.on(dot)).toMatchObject(NO_BORDER);
   });
 
   it("puts nothing in the cluster once read", async () => {

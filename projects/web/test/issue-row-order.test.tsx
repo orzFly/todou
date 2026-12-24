@@ -19,6 +19,9 @@ import {
 import { ISSUE_REF_WIDTH } from "../src/components/shared/issue-ref.tsx";
 import { FakeResizeObserver } from "./fake-resize-observer.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
+import { todouLook } from "./todou-look.ts";
+
+const look = await todouLook();
 
 const SLUG = "p";
 const TITLE = "issue 1";
@@ -372,10 +375,12 @@ describe("IssueRow's box of blocks and labels (T-990)", () => {
         "basis-full",
         "flex-wrap",
         "items-center",
-        "gap-x-2",
-        "gap-y-1",
       ].map((name) => `data-above:${name}`),
     );
+    expect(look.on(box)).not.toHaveProperty("column-gap");
+    expect(look.on(box)).not.toHaveProperty("row-gap");
+    box.setAttribute("data-above", "");
+    expect(look.on(box)).toMatchObject(look.words("gap-x-2 gap-y-1"));
   });
 
   it("marks the label editor's icon, which never goes up alone", async () => {
@@ -409,7 +414,7 @@ describe("IssueRow ref placement (T-153, T-157, T-935)", () => {
     expect(link.contains(ref)).toBe(false);
     expect(ref.classList).toContain(ISSUE_REF_WIDTH);
     // The byline centres its items itself; the title's line is not its line.
-    expect(ref.classList).not.toContain("leading-[1lh]");
+    expect(look.on(ref)["line-height"]).not.toBe("1lh");
     expect(ref.classList).not.toContain("align-top");
   });
 
@@ -420,10 +425,10 @@ describe("IssueRow ref placement (T-153, T-157, T-935)", () => {
     expect(byline.contains(ref)).toBe(false);
     expect(ref.classList).toContain(ISSUE_REF_WIDTH);
     expect(ref.classList).toContain("inline-block");
-    expect(ref.classList).toContain("font-normal");
+    expect(look.on(ref)).toMatchObject(look.words("font-normal"));
     // As tall as the title's line and top-aligned in it, so it is centred
     // there rather than sat on the title's baseline (T-954).
-    expect(ref.classList).toContain("leading-[1lh]");
+    expect(look.on(ref)["line-height"]).toBe("1lh");
     expect(ref.classList).toContain("align-top");
   });
 
@@ -443,8 +448,11 @@ describe("IssueRow ref placement (T-153, T-157, T-935)", () => {
   it("sets the ref in IssueRef's monospace face in both orders (T-797)", async () => {
     for (const placement of ["before", "after"] as const) {
       const { ref } = await renderRow(placement);
-      expect(ref.className).toContain("font-mono");
-      expect(ref.className).toContain("text-ui-sm");
+      expect(look.on(ref)).toMatchObject({
+        ...look.words("font-mono text-ui-sm"),
+        // In the title it takes the title's line.
+        ...(placement === "before" && { "line-height": "1lh" }),
+      });
     }
   });
 });
@@ -488,17 +496,18 @@ describe("IssueRow's checkbox on the card's border (T-732, T-952)", () => {
   });
 
   it("shows the box only for the row's hover, the list's selecting, a check or focus", async () => {
-    const { view } = await renderRow("after", { select: select() });
+    const { view, row } = await renderRow("after", { select: select() });
     const box = view.getByRole("checkbox", { name: `select ${REF}` });
-    for (const name of [
-      "opacity-0",
-      "group-hover/row:opacity-100",
-      "in-data-selecting:opacity-100",
-      "data-[state=checked]:opacity-100",
-      "focus-visible:opacity-100",
-    ]) {
-      expect(box.classList).toContain(name);
-    }
+    const shown = (how = {}) => look.on(box, how).opacity;
+    expect(shown()).toBe("0%");
+    expect(shown({ state: ":hover", at: row })).toBe("100%");
+    expect(shown({ state: ":focus-visible" })).toBe("100%");
+    const list = row.parentElement as HTMLElement;
+    list.setAttribute("data-selecting", "");
+    expect(shown()).toBe("100%");
+    list.removeAttribute("data-selecting");
+    box.setAttribute("data-state", "checked");
+    expect(shown()).toBe("100%");
   });
 
   it("checks the box of a selected row", async () => {
@@ -508,7 +517,8 @@ describe("IssueRow's checkbox on the card's border (T-732, T-952)", () => {
     expect(
       view.getByRole("checkbox", { name: `select ${REF}` }).dataset.state,
     ).toBe("checked");
-    expect(row.className).toContain("bg-primary/10");
+    expect(row.hasAttribute("data-selected")).toBe(true);
+    expect(look.on(row)).toMatchObject(look.words("bg-primary/10"));
   });
 
   it("makes the label the sweep's start, the row its key", async () => {

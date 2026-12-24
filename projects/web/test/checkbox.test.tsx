@@ -1,6 +1,9 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { StatusHeading } from "../src/components/issue/status-pill.tsx";
+import { todouLook } from "./todou-look.ts";
+
+const look = await todouLook();
 
 describe("StatusHeading", () => {
   const status = { name: "Todo", color: "#123456" };
@@ -15,8 +18,11 @@ describe("StatusHeading", () => {
   it("draws what it drew before T-732 when nothing is selectable", () => {
     const { container } = render(<StatusHeading status={status} />);
     expect(container.innerHTML).toBe(
-      '<span class="size-2.5 shrink-0 rounded-full" style="background-color: #123456;" aria-hidden="true"></span><span class="min-w-0 truncate font-medium">Todo</span>',
+      '<span class="todou-status-heading-dot shrink-0" style="background-color: #123456;" aria-hidden="true"></span><span class="todou-status-heading-name min-w-0 truncate">Todo</span>',
     );
+    const [dot, name] = container.children;
+    expect(look.on(dot)).toMatchObject(look.words("size-2.5 rounded-full"));
+    expect(look.on(name)).toMatchObject(look.words("font-medium"));
   });
 
   it("puts the column's select-all box in the dot's cell", () => {

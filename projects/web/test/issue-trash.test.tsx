@@ -37,6 +37,9 @@ import { NO_ENTITIES } from "../src/components/timeline/use-event-entities.ts";
 import { TrashView } from "../src/pages/issue-list.tsx";
 import { happyDom, pageIssue, renderIssuePage } from "./issue-page.tsx";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
+import { todouLook } from "./todou-look.ts";
+
+const look = await todouLook();
 
 // The lazily-imported pierre CodeView (T-31) would make the DOM depend on
 // when its chunk resolves; MarkdownView pulls it in for fences.
@@ -493,7 +496,9 @@ describe("the trash page (T-797)", () => {
     // The ref opens it, and the far-edge group closes it, past the box the
     // block badges go up in (T-990). No status here, so no dot either: a
     // status's colour is never drawn without its name (T-952).
-    expect(byline.firstElementChild?.className).toContain("font-mono");
+    expect(look.on(byline.firstElementChild as Element)).toMatchObject(
+      look.words("font-mono"),
+    );
     expect(
       [...row.querySelectorAll<HTMLElement>("[style]")].filter(
         (el) => el.style.backgroundColor !== "",

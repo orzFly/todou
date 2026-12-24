@@ -188,10 +188,7 @@ export function RefPicker({
           ) : row.kind === "issue" ? (
             <>
               <span
-                className={clsx(
-                  ISSUE_REF_FACE,
-                  "shrink-0 text-muted-foreground",
-                )}
+                className="todou-issue-ref shrink-0"
                 style={{ minWidth: refColumn }}
               >
                 {row.ref}

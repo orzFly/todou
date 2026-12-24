@@ -5,9 +5,5 @@
  * It never gives ground: a long name truncates beside it instead (T-303).
  */
 export function GroupCount({ count }: { count: number }) {
-  return (
-    <span className="shrink-0 text-ui-sm text-muted-foreground tabular-nums">
-      {count}
-    </span>
-  );
+  return <span className="todou-group-count shrink-0">{count}</span>;
 }

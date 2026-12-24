@@ -1,0 +1,7 @@
+@layer components {
+  @layer default {
+    .todou-unread-badge {
+      @apply h-4 px-1 tabular-nums;
+    }
+  }
+}

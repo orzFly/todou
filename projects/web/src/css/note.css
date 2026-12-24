@@ -1,0 +1,20 @@
+@layer components {
+  @layer default {
+    /* Secondary words, at the size around them unless a size is named. */
+    .todou-note {
+      @apply text-muted-foreground;
+    }
+    .todou-note--size-xs {
+      @apply text-xs;
+    }
+    .todou-note--size-ui-sm {
+      @apply text-ui-sm;
+    }
+    .todou-note--size-sm {
+      @apply text-sm;
+    }
+    .todou-note--size-ui {
+      @apply text-ui;
+    }
+  }
+}

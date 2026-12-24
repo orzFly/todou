@@ -1,0 +1,7 @@
+@layer components {
+  @layer default {
+    .todou-group-header {
+      @apply gap-2 px-3.5 py-2 text-sm;
+    }
+  }
+}

@@ -1,5 +1,4 @@
 import { enumLookup, type MuteReason } from "@todou/shared";
-import { clsx } from "clsx";
 import { UnreadBadge } from "@/components/unread-badge.tsx";
 
 const muteSuffixes = {
@@ -57,10 +56,8 @@ export function UnreadMarker({
   if (unread) {
     return (
       <span
-        className={clsx(
-          "size-2 rounded-full",
-          muted === null ? "bg-primary" : "bg-muted-foreground",
-        )}
+        className="todou-unread-marker"
+        data-muted={muted === null ? undefined : ""}
         title={`new activity since you last viewed${suffix}`}
       />
     );

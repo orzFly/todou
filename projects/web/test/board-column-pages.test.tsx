@@ -153,7 +153,9 @@ function mountBoard({
   const count = () => {
     const heading = within(column()).getByRole("heading", { name: "Done" });
     const header = heading.parentElement as HTMLElement;
-    return header.querySelector(":scope > .tabular-nums")?.textContent ?? null;
+    return (
+      header.querySelector(":scope > .todou-group-count")?.textContent ?? null
+    );
   };
   /** The cards drawn in the column; the column carries the attribute too. */
   const cards = () => column().querySelectorAll("[data-return-id]").length;

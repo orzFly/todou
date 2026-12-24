@@ -425,11 +425,11 @@ export async function probeIssueHeaderWidth(options = {}, fault = {}) {
     }
     if (fault?.identityShrink0) {
       // The same, for the chip T-486 taught to give its name up: the box it
-      // carried before, with the `hover:underline` the call site adds. T-487's
-      // half of that box stays — `relative ps-5` is what reserves the avatar it
-      // positions, and taking it away would inject a second, different fault.
+      // carried before. T-487's half of that box stays — `relative` and
+      // `todou-user-chip--named` reserve the avatar it positions, and taking
+      // them away would inject a second, different fault.
       identity.className =
-        "inline-block shrink-0 whitespace-nowrap relative ps-5 text-sm hover:underline";
+        "todou-user-chip todou-user-chip--named inline-block shrink-0 whitespace-nowrap relative";
     }
     await new Promise((resolve) =>
       requestAnimationFrame(() => requestAnimationFrame(resolve)),

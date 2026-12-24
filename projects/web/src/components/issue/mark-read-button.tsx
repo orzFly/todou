@@ -70,7 +70,7 @@ export function MarkReadButton({
     mutate({ slug, number }, { onError: () => setMarked(false) });
   };
   return (
-    <span className="inline-flex shrink-0 items-center gap-1">
+    <span className="todou-mark-read-button-group inline-flex shrink-0 items-center">
       {unblocked && (
         <MarkReadSwitch label="unblocked — mark as read" onClick={markRead}>
           <UnblockedBadge muted={muted !== null} />
@@ -102,10 +102,8 @@ export function MarkReadButton({
  * One marker as a button. min-w, not a fixed width: a 99+ badge runs ~27px,
  * wider than the 24px hit target, and the hover circle should still wrap it.
  *
- * Hover changes paint, never layout (T-928): the marker turns invisible but
- * stays in flow, and the check lies over it. Swapped for the icon, a 99+
- * badge left its button 4.5px narrower, moving it sideways, and the box lost
- * the digit its baseline came from.
+ * Hover changes paint, never layout (T-928): the check lies over the marker,
+ * which stays in flow.
  */
 function MarkReadSwitch({
   label,
@@ -119,15 +117,15 @@ function MarkReadSwitch({
   return (
     <button
       type="button"
-      className="group relative inline-flex h-6 min-w-6 shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      className="todou-mark-read-button relative inline-flex min-w-6 shrink-0 items-center justify-center"
       title={label}
       aria-label={label}
       onClick={onClick}
     >
-      <span className="inline-flex group-hover:invisible group-focus-visible:invisible">
+      <span className="todou-mark-read-button-marker inline-flex">
         {children}
       </span>
-      <CheckIcon className="absolute inset-0 m-auto hidden size-3.5 group-hover:block group-focus-visible:block" />
+      <CheckIcon className="todou-mark-read-button-check absolute inset-0 m-auto" />
     </button>
   );
 }

@@ -23,6 +23,9 @@ import { searchIssueRefQuery as issueRefQuery } from "../src/api/search-refs.ts"
 import { BlockSection } from "../src/components/issue/blocks-section.tsx";
 import { RefPicker } from "../src/components/issue/ref-picker.tsx";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
+import { todouLook } from "./todou-look.ts";
+
+const look = await todouLook();
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -260,11 +263,11 @@ describe("block reference picker", () => {
     expect(document.querySelectorAll("a a")).toHaveLength(0);
     // Each card's ref in the monospace ref face, grey beside its title (T-757).
     for (const option of options) {
-      const ref = option.querySelector(".font-mono");
-      expect(ref?.textContent).toMatch(/^T-\d$/);
-      expect(ref?.classList).toContain("text-ui-sm");
-      expect(ref?.classList).toContain("text-muted-foreground");
-      expect(ref?.classList).not.toContain("text-xs");
+      const ref = option.querySelector(".todou-issue-ref") as Element;
+      expect(ref.textContent).toMatch(/^T-\d$/);
+      expect(look.on(ref)).toMatchObject(
+        look.words("font-mono text-ui-sm text-muted-foreground"),
+      );
     }
   });
 
@@ -313,7 +316,7 @@ describe("block reference picker", () => {
     );
     const refs = within(list)
       .getAllByRole("option")
-      .map((option) => option.querySelector<HTMLElement>(".font-mono"));
+      .map((option) => option.querySelector<HTMLElement>(".todou-issue-ref"));
     expect(refs.map((ref) => ref?.textContent)).toEqual(["T-9", "T-123"]);
     expect(refs.map((ref) => ref?.style.minWidth)).toEqual(["5ch", "5ch"]);
   });
@@ -398,11 +401,10 @@ describe("block reference picker", () => {
     // The typed ref is the row's content: monospace, in the text colour (T-757).
     const typed = screen
       .getByRole("option", { selected: true })
-      .querySelector(".font-mono");
-    expect(typed?.textContent).toBe("T-998");
-    expect(typed?.classList).toContain("text-ui-sm");
-    expect(typed?.classList).not.toContain("text-muted-foreground");
-    expect(typed?.classList).not.toContain("text-xs");
+      .querySelector(".todou-issue-ref-face") as Element;
+    expect(typed.textContent).toBe("T-998");
+    expect(look.on(typed)).toMatchObject(look.words("font-mono text-ui-sm"));
+    expect(look.on(typed)).not.toHaveProperty("color");
     fireEvent.change(input, { target: { value: "sidebar" } });
     await waitFor(() =>
       expect(

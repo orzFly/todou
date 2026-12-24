@@ -122,7 +122,7 @@ function rows(scope) {
       links.find((a) =>
         /\/issues\/\d+(\?from=\w+)?$/.test(a.getAttribute("href") ?? ""),
       ) ?? links[0];
-    const ref = [...row.querySelectorAll(".font-mono")].find(
+    const ref = [...row.querySelectorAll(".todou-issue-ref")].find(
       (el) => !el.closest("a"),
     );
     const centre = (el) => {

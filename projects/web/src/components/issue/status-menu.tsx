@@ -39,9 +39,11 @@ export function StatusMenu({
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         {trigger ?? (
-          // font-normal: the button's own weight would draw this status
-          // bolder than every other StatusPill.
-          <Button variant="ghost" size="xs" className="font-normal">
+          <Button
+            variant="ghost"
+            size="xs"
+            className="todou-status-menu-trigger"
+          >
             <StatusPill status={status} />
           </Button>
         )}

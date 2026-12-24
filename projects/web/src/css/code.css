@@ -1,0 +1,8 @@
+@layer components {
+  @layer default {
+    /* Set in monospace by nature, a path or a command, at the size around it. */
+    .todou-code {
+      @apply font-mono;
+    }
+  }
+}

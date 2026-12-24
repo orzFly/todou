@@ -36,13 +36,8 @@ export function findUserChipName(chip, expectedText) {
   ) {
     return fail("avatar belongs to a nested chip");
   }
-  const candidates = [...clip.children].filter(
-    (child) =>
-      child.matches("span.ml-1\\.5") &&
-      !(
-        child.classList.contains("text-muted-foreground") &&
-        child.textContent?.trim().startsWith("@")
-      ),
+  const candidates = [...clip.children].filter((child) =>
+    child.matches("span.todou-user-chip-name"),
   );
   if (candidates.length !== 1) {
     return fail(`expected one name candidate, found ${candidates.length}`);
@@ -142,11 +137,11 @@ export async function probeUserChipNameLookup(options = {}) {
   clip.className = "block overflow-x-clip text-ellipsis";
   clip.style.cssText = "display:block;overflow-x:clip;text-overflow:ellipsis";
   const name = document.createElement("span");
-  name.className = "ml-1.5";
+  name.className = "todou-user-chip-name ml-1.5";
   name.textContent = "Alice";
   const knownTextNode = name.firstChild;
   const login = document.createElement("span");
-  login.className = "ml-1.5 text-muted-foreground";
+  login.className = "todou-user-chip-login ml-1.5";
   login.textContent = "@alice";
   clip.append(name, login);
   chip.append(branch, clip);
@@ -174,7 +169,7 @@ export async function probeUserChipNameLookup(options = {}) {
   try {
     record("healthy", "ok");
     const decoy = document.createElement("span");
-    decoy.className = "ml-1.5";
+    decoy.className = "todou-user-chip-name ml-1.5";
     decoy.textContent = "Avatar Decoy";
     avatar.prepend(decoy);
     record("avatar-decoy", "ok", avatar.contains(decoy));

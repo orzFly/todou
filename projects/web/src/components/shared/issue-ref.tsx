@@ -9,17 +9,15 @@ import { referenceConfigQuery, useRefPrefix } from "@/api/references.ts";
  * copies or compares in `font-mono`, and a ref is copied into the CLI; a ref
  * inside text keeps the size around it and takes `font-mono` alone.
  */
-export const ISSUE_REF_FACE = "font-mono text-ui-sm";
+export const ISSUE_REF_FACE = "todou-issue-ref-face";
 
 /**
  * What a ref leading a title on its line wears, so it is centred in that line
  * rather than sat on the title's baseline, where the smaller face rides low
  * (T-954). As tall as the line, and top-aligned, so the two line boxes
- * coincide. `1lh`, because in `line-height` it reads the parent's line height
- * as a length; `inherit` would carry the title's unitless 1.5 over to the
- * ref's own 12px.
+ * coincide.
  */
-export const REF_IN_TITLE = "leading-[1lh] align-top";
+export const REF_IN_TITLE = "todou-issue-ref--place-title align-top";
 
 /**
  * A `min-width` for each ref in a list of cards: the longest ref's, so every
@@ -89,13 +87,7 @@ export function IssueRef({
   className?: string;
 }) {
   return (
-    <span
-      className={clsx(
-        ISSUE_REF_FACE,
-        "text-muted-foreground whitespace-nowrap",
-        className,
-      )}
-    >
+    <span className={clsx("todou-issue-ref whitespace-nowrap", className)}>
       {formatRef(useRefPrefix(slug), number)}
     </span>
   );

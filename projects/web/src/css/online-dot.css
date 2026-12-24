@@ -1,0 +1,7 @@
+@layer components {
+  @layer default {
+    .todou-online-dot {
+      @apply size-2 rounded-full bg-success;
+    }
+  }
+}

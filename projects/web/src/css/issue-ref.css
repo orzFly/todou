@@ -1,0 +1,16 @@
+@layer components {
+  @layer default {
+    .todou-issue-ref-face {
+      @apply font-mono text-ui-sm;
+    }
+    .todou-issue-ref {
+      @apply font-mono text-ui-sm text-muted-foreground;
+    }
+    /* `1lh`, because in `line-height` it reads the parent's line height as a
+       length; `inherit` would carry the title's unitless 1.5 over to the
+       ref's own 12px. */
+    .todou-issue-ref--place-title {
+      @apply leading-[1lh] font-normal;
+    }
+  }
+}

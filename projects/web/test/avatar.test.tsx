@@ -4,12 +4,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AvatarEditor } from "../src/components/shared/avatar-editor.tsx";
 import { initialsOf, UserChip } from "../src/components/shared/user-chip.tsx";
 import { renderWithClient as render, renderWithProviders } from "./render.tsx";
+import { todouLook } from "./todou-look.ts";
 
 vi.mock("sonner", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
 }));
 const { toast } = await import("sonner");
+const look = await todouLook();
 
 const human = {
   id: 1,
@@ -119,14 +121,11 @@ describe("UserChip names (T-149)", () => {
     );
     const root = (await findByText("SF")).closest("a");
     expect(root?.className).toContain("shrink-0");
-    for (const rule of [
-      "min-w-5",
-      "overflow-x-clip",
-      "text-ellipsis",
-      "ps-5",
-    ]) {
+    for (const rule of ["min-w-5", "overflow-x-clip", "text-ellipsis"]) {
       expect(root?.className).not.toContain(rule);
     }
+    // No room kept beside the avatar for a name that is not there.
+    expect(look.on(root as Element)["padding-left"]).toBe("0");
     expect(root?.querySelector(".overflow-x-clip")).toBeNull();
   });
 

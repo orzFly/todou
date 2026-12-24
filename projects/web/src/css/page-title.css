@@ -1,0 +1,7 @@
+@layer components {
+  @layer default {
+    .todou-page-title {
+      @apply font-heading text-title font-semibold;
+    }
+  }
+}

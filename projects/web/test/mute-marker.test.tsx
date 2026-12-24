@@ -2,6 +2,9 @@ import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { UnreadMarker } from "../src/components/issue/unread-marker.tsx";
 import { partOf } from "./orz-part.ts";
+import { NO_BORDER, todouLook } from "./todou-look.ts";
+
+const look = await todouLook();
 
 describe("UnreadMarker muted states (T-372)", () => {
   it.each(["forever", "until_activity", "project"] as const)(
@@ -31,10 +34,8 @@ describe("UnreadMarker muted states (T-372)", () => {
       const { container } = render(
         <UnreadMarker unread unreadComments={0} muted={muted} />,
       );
-      const dot = container.querySelector("span");
-      expect(dot).toBeTruthy();
-      expect(dot?.classList).toContain("bg-muted-foreground");
-      expect(dot?.classList).not.toContain("bg-primary");
+      const dot = container.querySelector("span") as HTMLElement;
+      expect(look.on(dot)).toMatchObject(look.words("bg-muted-foreground"));
     },
   );
 
@@ -56,7 +57,7 @@ describe("UnreadMarker's shapes (T-935)", () => {
     const { container } = render(<UnreadMarker unread unreadComments={120} />);
     const badge = container.querySelector("span") as HTMLElement;
     expect(badge.getAttribute("data-slot")).toBe("badge");
-    expect(badge.classList).toContain("h-4");
+    expect(look.on(badge)).toMatchObject(look.words("h-4"));
     expect(badge.textContent).toBe("99+");
     expect(badge.getAttribute("role")).toBe("img");
     expect(badge.getAttribute("aria-label")).toBe(
@@ -68,10 +69,10 @@ describe("UnreadMarker's shapes (T-935)", () => {
   it("draws event-only news as a filled dot in the count's colour, not a ring", () => {
     const { container } = render(<UnreadMarker unread unreadComments={0} />);
     const dot = container.querySelector("span") as HTMLElement;
-    expect(dot.classList).toContain("size-2");
-    expect(dot.classList).toContain("rounded-full");
-    expect(dot.classList).toContain("bg-primary");
-    expect(dot.className).not.toMatch(/\bborder/);
+    expect(look.on(dot)).toMatchObject(
+      look.words("size-2 rounded-full bg-primary"),
+    );
+    expect(look.on(dot)).toMatchObject(NO_BORDER);
     expect(dot.getAttribute("title")).toBe(
       "new activity since you last viewed",
     );

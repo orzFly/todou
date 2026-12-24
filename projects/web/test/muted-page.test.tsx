@@ -14,6 +14,9 @@ import { referenceConfigQuery } from "../src/api/references.ts";
 import { MutedPage } from "../src/pages/muted.tsx";
 import { partOf } from "./orz-part.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
+import { todouLook } from "./todou-look.ts";
+
+const look = await todouLook();
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -231,7 +234,7 @@ describe("muted page (T-380)", () => {
     expect(title.getAttribute("href")).toBe("/projects/p/issues/7");
     const row = title.closest("li") as HTMLElement;
     const fallback = within(row).getByText("#7");
-    expect(fallback.className).toContain("font-mono");
+    expect(look.on(fallback)).toMatchObject(look.words("font-mono"));
     expect(title.contains(fallback)).toBe(false);
     client.setQueryData(referenceConfigQuery("p").queryKey, {
       format: { prefix: "T", history: [] },

@@ -84,6 +84,9 @@ import {
   seedMovedComment,
   seedSearchCommentContext,
 } from "./search-comment-fixture.ts";
+import { todouLook } from "./todou-look.ts";
+
+const look = await todouLook();
 
 // The box remembers what it was asked to search (T-270), and one case's
 // searches would otherwise turn up as history rows in the next one's panel.
@@ -295,9 +298,9 @@ describe("search results", () => {
     expect(link?.textContent).toContain("Next");
     const token = link?.querySelector("[data-jump-part][title]");
     expect(token?.textContent).toBe("T-141");
-    expect(token?.classList).toContain("font-mono");
-    expect(token?.classList).toContain("text-ui-sm");
-    expect(token?.classList).not.toContain("text-[13px]");
+    expect(look.on(token as Element)).toMatchObject(
+      look.words("font-mono text-ui-sm"),
+    );
     expect(link?.textContent).not.toMatch(/#comment-|comment by/);
     expect(link?.querySelector("[data-jump-byline]")).toBeNull();
   });
@@ -2919,12 +2922,13 @@ describe("the results page · layout (T-796)", () => {
     // The card's ref and the comment's location label, both monospace (T-757).
     expect(
       [...container.querySelectorAll("li > a")].map(
-        (a) => a.querySelector(".font-mono")?.textContent ?? null,
+        (a) =>
+          a.querySelector(".font-mono, .todou-issue-ref")?.textContent ?? null,
       ),
     ).toEqual(["T-141", "#comment-88"]);
-    expect(first.querySelector(".font-mono")?.classList).toContain(
-      "text-ui-sm",
-    );
+    expect(
+      look.on(first.querySelector(".todou-issue-ref") as Element),
+    ).toMatchObject(look.words("font-mono text-ui-sm"));
   });
 
   it("keeps a windowed title hit on a row of its own", async () => {
@@ -3058,7 +3062,9 @@ describe("SearchBox · todou's own rows on QueryBox (T-796)", () => {
     );
     const [web] = optionsOf(utils.container);
     expect(web?.querySelector("svg")).toBeNull();
-    expect(web?.querySelector(".font-mono")).toBeNull();
+    expect(
+      web?.querySelector(".font-mono, .todou-issue-ref, .todou-issue-ref-face"),
+    ).toBeNull();
 
     fireEvent.change(input, { target: { value: "status:" } });
     input.setSelectionRange(7, 7);
@@ -3066,7 +3072,7 @@ describe("SearchBox · todou's own rows on QueryBox (T-796)", () => {
     await waitFor(() => expect(rowTexts(utils.container)[0]).toBe("Next"));
     const [next] = optionsOf(utils.container);
     expect(next?.querySelector("svg")).toBeNull();
-    expect(next?.querySelector(".rounded-full")).not.toBeNull();
+    expect(next?.querySelector(".todou-status-pill-dot")).not.toBeNull();
   });
 
   it("offers `@me` once, as the viewer, and a member with their avatar", async () => {

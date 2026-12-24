@@ -6,6 +6,9 @@ import { clearUnread } from "../src/api/reads.ts";
 import { MarkReadButton } from "../src/components/issue/mark-read-button.tsx";
 import { partOf } from "./orz-part.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
+import { todouLook } from "./todou-look.ts";
+
+const look = await todouLook();
 
 vi.mock("sonner", async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -251,6 +254,18 @@ describe("MarkReadButton (T-81)", () => {
     expect(outer).not.toHaveBeenCalled();
   });
 
+  /** Hover and focus show the check, and take the marker out of sight alone. */
+  function expectSwap(button: Element, marker: Element, check: Element) {
+    expect(look.on(marker).visibility).toBeUndefined();
+    expect(look.on(check).display).toBe("none");
+    for (const state of [":hover", ":focus-visible"]) {
+      const how = { state, at: button };
+      expect(look.on(marker, how).visibility).toBe("hidden");
+      expect(look.on(marker, how).display).toBe("inline-flex");
+      expect(look.on(check, how).display).toBe("block");
+    }
+  }
+
   it("keeps the marker in flow while the check shows (T-928)", async () => {
     // happy-dom lays nothing out, so this pins the mechanism instead of the
     // geometry. Taken out of flow on hover, the marker left the button the
@@ -262,9 +277,7 @@ describe("MarkReadButton (T-81)", () => {
     const marker = button.firstElementChild as HTMLElement;
     const check = button.querySelector("svg") as SVGElement;
     expect(marker.textContent).toBe("3");
-    expect(marker.className).not.toMatch(/group-[\w-]+:hidden/);
-    expect(marker.classList).toContain("group-hover:invisible");
-    expect(marker.classList).toContain("group-focus-visible:invisible");
+    expectSwap(button, marker, check);
     // Out of flow, and placed against the button rather than whatever
     // positioned ancestor lies further up.
     expect(check.classList).toContain("absolute");
@@ -289,15 +302,15 @@ describe("MarkReadButton (T-81)", () => {
       );
       const button = await view.findByRole("button", { name });
       const marker = button.firstElementChild as HTMLElement;
-      expect(marker.className).not.toMatch(/group-[\w-]+:hidden/);
-      expect(marker.classList).toContain("group-hover:invisible");
-      expect(marker.classList).toContain("group-focus-visible:invisible");
       const check = button.querySelector(":scope > svg") as SVGElement;
+      expectSwap(button, marker, check);
       expect(check.classList).toContain("absolute");
       expect(button.classList).toContain("relative");
       // The same box hovered or not: the swap is paint only.
       expect(button.classList).toContain("min-w-6");
-      expect(button.classList).toContain("h-6");
+      const height = look.words("h-6").height;
+      expect(look.on(button).height).toBe(height);
+      expect(look.on(button, { state: ":hover" }).height).toBe(height);
     },
   );
 });

@@ -12,6 +12,9 @@ import {
 import { UserAvatar } from "../src/components/shared/user-chip.tsx";
 import { projectTint } from "../src/lib/project-tint.ts";
 import { renderWithClient, testQueryClient } from "./render.tsx";
+import { todouLook } from "./todou-look.ts";
+
+const look = await todouLook();
 
 afterEach(cleanup);
 
@@ -38,15 +41,21 @@ function drawn(container: HTMLElement) {
     '[data-slot="avatar-fallback"]',
   );
   const text = fallback?.querySelector('[data-slot="avatar-fallback-glyph"]');
-  const fallbackClass = fallback?.className ?? "";
+  const drawnAs = fallback ? look.on(fallback) : {};
   return {
     generator: fallback?.getAttribute("data-generator"),
     label: fallback?.getAttribute("aria-label"),
     text: text?.textContent,
-    white: fallbackClass.includes("text-white"),
-    weight: fallbackClass.match(/\bfont-(medium|semibold)\b/)?.[1],
+    white: drawnAs.color === look.words("text-white").color,
+    weight: /--font-weight-(\w+)/.exec(drawnAs["font-weight"] ?? "")?.[1],
     stops: fallback?.style.backgroundImage.match(/#[0-9a-f]{6}/gi) ?? [],
-    fallbackClass,
+    fallbackClass: fallback?.className ?? "",
+    drawnInAnyState: ["", ":hover", ":focus-visible", ":active"].flatMap(
+      (state) =>
+        [false, true].map((dark) =>
+          fallback ? look.on(fallback, { state, dark }) : {},
+        ),
+    ),
   };
 }
 
@@ -62,7 +71,12 @@ function expectMonochrome(glyph: ReturnType<typeof drawn>, text: string) {
   // The theme's square or circle is the box's own, under a background-free
   // glyph that takes the box's colour: the pre-T-544 scheme.
   expect(glyph.fallbackClass).toContain(cls("orz-avatar-fallback"));
-  expect(glyph.fallbackClass).not.toMatch(/(^|[\s:])(bg|text)-/);
+  for (const drawnAs of glyph.drawnInAnyState) {
+    expect(drawnAs).not.toHaveProperty("color");
+    expect(drawnAs).not.toHaveProperty("background-color");
+    expect(drawnAs).not.toHaveProperty("background-image");
+    expect(drawnAs).not.toHaveProperty("font-size");
+  }
 }
 
 describe("project icon generators (T-555)", () => {

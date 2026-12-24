@@ -8,7 +8,10 @@ import { WatcherDetail } from "../src/components/shared/watcher-detail.tsx";
 import { AppShell } from "../src/components/shell.tsx";
 import { NewerVersionCard } from "../src/components/spec/newer-version-toast.tsx";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
+import { todouLook } from "./todou-look.ts";
 import { watcher } from "./watcher-fixtures.ts";
+
+const look = await todouLook();
 
 // An avatar beside a name is decoration: the name already says who it is.
 // The initials fallback is an image labelled with its own text, so an avatar
@@ -83,13 +86,13 @@ describe("UserChip's accessible name (T-817)", () => {
   });
 
   // The space is drawn at zero size so the margin alone still sets the gap.
-  // happy-dom lays nothing out, so only the classes carrying that are seen.
+  // happy-dom lays nothing out, so only the declarations are seen.
   it("leaves the gap to the login's margin", async () => {
     const view = renderWithProviders(<UserChip user={alice} showLogin />);
     const name = await view.findByText("Alice Liddell");
     const space = name.nextElementSibling;
     expect(space?.textContent).toBe(" ");
-    expect(space?.className).toContain("text-[0px]");
+    expect(look.on(space as Element)["font-size"]).toBe("0px");
     expect(view.getByText("@alice").className).toContain("ml-1.5");
   });
 

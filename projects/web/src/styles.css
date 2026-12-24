@@ -5,6 +5,7 @@
 @import "overlayscrollbars/overlayscrollbars.css";
 @import "@orz/ui/tailwind.css";
 @import "@orz/ui/fonts.css";
+@import "./css/index.css";
 
 /* While a menu or dialog locks scrolling (Radix, through
    react-remove-scroll-bar, marks the body), the scrollbar gutter that
@@ -569,30 +570,6 @@ diffs-container > [slot^="annotation-"] {
   }
   60% {
     opacity: 0;
-  }
-}
-
-/* The live watcher dot's ring (T-540). Only where motion is welcome; the
-   dot itself stays, static, for everyone else. */
-@media (prefers-reduced-motion: no-preference) {
-  .watcher-pulse::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: 9999px;
-    background-color: inherit;
-    animation: watcher-pulse 2s ease-out infinite;
-  }
-}
-
-@keyframes watcher-pulse {
-  from {
-    opacity: 0.6;
-    transform: scale(1);
-  }
-  to {
-    opacity: 0;
-    transform: scale(2.5);
   }
 }
 

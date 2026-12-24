@@ -1,0 +1,57 @@
+@layer components {
+  @layer default {
+    .todou-watcher-stack {
+      /* Drawn by what is in it. */
+    }
+    /* The ring that sets it off from the one it overlaps takes the colour of
+       the ground the stack is on. On another ground the caller hands in a ring
+       of its own, which wins from `context`. */
+    .todou-watcher-stack-avatar {
+      @apply ring-2 ring-background;
+    }
+    .todou-watcher-stack-avatar--size-16 {
+      @apply size-4;
+    }
+    .todou-watcher-stack-avatar--size-16 .orz-avatar-fallback {
+      @apply text-[7px];
+    }
+    .todou-watcher-stack-avatar--size-20 {
+      @apply size-5;
+    }
+    .todou-watcher-stack-count {
+      @apply h-3 rounded-full bg-foreground px-0.5 text-[8px] leading-none font-semibold text-background;
+    }
+    .todou-watcher-stack-more {
+      @apply text-[10px] font-medium text-muted-foreground;
+    }
+    .todou-watcher-stack-name {
+      @apply font-medium text-foreground;
+    }
+
+    .todou-pulse-dot {
+      @apply size-2 rounded-full bg-success ring-3 ring-success/20;
+    }
+    /* The dot itself stays, static, for whoever asked for less motion. */
+    @media (prefers-reduced-motion: no-preference) {
+      .todou-pulse-dot::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: 9999px;
+        background-color: inherit;
+        animation: watcher-pulse 2s ease-out infinite;
+      }
+    }
+  }
+}
+
+@keyframes watcher-pulse {
+  from {
+    opacity: 0.6;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(2.5);
+  }
+}

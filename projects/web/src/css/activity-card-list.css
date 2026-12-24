@@ -1,0 +1,16 @@
+@layer components {
+  @layer default {
+    .todou-activity-card-list-day {
+      @apply font-medium;
+    }
+  }
+
+  @layer context {
+    .todou-activity-card-list {
+      @apply gap-0 py-0;
+    }
+    .todou-activity-card-list-empty {
+      @apply px-3.5 py-2.5;
+    }
+  }
+}

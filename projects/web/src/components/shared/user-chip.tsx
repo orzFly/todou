@@ -68,7 +68,7 @@ export function LiveDot({ className }: { className?: string }) {
       aria-hidden
       data-live-dot=""
       className={clsx(
-        "pointer-events-none absolute -top-0.5 -right-0.5 size-2 rounded-full bg-success ring-2 ring-background",
+        "todou-user-chip-live pointer-events-none absolute -top-0.5 -right-0.5",
         className,
       )}
     />
@@ -155,7 +155,7 @@ export function UserAvatar({
       {avatar}
       <BotIcon
         aria-label="agent"
-        className="absolute -right-1.5 -bottom-1 size-3 rounded-full bg-background text-muted-foreground"
+        className="todou-user-chip-machine absolute -right-1.5 -bottom-1"
       />
       {live && <LiveDot />}
     </span>
@@ -170,7 +170,7 @@ export function UserChip({
   user,
   compact = false,
   showLogin = false,
-  nameClassName = "text-sm",
+  nameClassName,
   link = true,
   live = false,
 }: {
@@ -178,7 +178,7 @@ export function UserChip({
   compact?: boolean;
   /** Add the secondary `@login` — for places where two people may share a name. */
   showLogin?: boolean;
-  /** Replaces the name's size too, so it names one. */
+  /** Wins over the name's own size. */
   nameClassName?: string;
   /**
    * Defaults on: the user page was reachable from nothing but an @mention
@@ -226,7 +226,7 @@ export function UserChip({
         // sentence (the event row below `sm`), carried the name 5px above the
         // words beside it (T-574). The ellipsis only ever needed this axis.
         <span className="block overflow-x-clip text-ellipsis">
-          <span className={clsx("ml-1.5", nameClassName)}>
+          <span className={clsx("todou-user-chip-name ml-1.5", nameClassName)}>
             {displayNameOf(user)}
           </span>
           {/* A screen reader and the clipboard take the text alone, where a
@@ -235,8 +235,8 @@ export function UserChip({
           as before the name. */}
           {showLogin && (
             <>
-              <span className="text-[0px]"> </span>
-              <span className="ml-1.5 text-muted-foreground text-sm">
+              <span className="todou-user-chip-space"> </span>
+              <span className="todou-user-chip-login ml-1.5">
                 @{user.login}
               </span>
             </>
@@ -276,15 +276,12 @@ export function UserChip({
   // chip already fits it changes nothing — measured identical at 700px, where
   // the row is flex and the chip was never the thing overflowing.
   //
-  // `text-sm` restates the name's own size on the box the avatar is centred
-  // in. Inherited instead, a hover card's `text-base` would give the chip a
-  // 24px strut and hang the avatar 2px below the 14px name it belongs to.
-  // `ps-5` is the width the out-of-flow avatar no longer claims, and `min-w-5`
-  // is that same width as a floor: the avatar is positioned against this box,
-  // so a chip allowed past it would leave its own avatar hanging outside it.
+  // `min-w-5` is the avatar's width as a floor: the avatar is positioned
+  // against this box, so a chip allowed past it would leave its own avatar
+  // hanging outside it.
   const box = clsx(
-    "inline-block whitespace-nowrap",
-    compact ? "shrink-0" : "relative max-w-full min-w-5 ps-5 text-sm",
+    "todou-user-chip inline-block whitespace-nowrap",
+    compact ? "shrink-0" : "todou-user-chip--named relative max-w-full min-w-5",
   );
 
   // The avatar's `alt` is empty and the fallback only carries initials, so a
@@ -297,7 +294,7 @@ export function UserChip({
       <Link
         to="/users/$ref"
         params={{ ref: user.login }}
-        className={clsx(box, "hover:underline")}
+        className={box}
         aria-label={label}
         title={label}
       >

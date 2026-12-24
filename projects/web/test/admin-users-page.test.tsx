@@ -47,7 +47,7 @@ async function openList(
 const loginOf = (link: HTMLAnchorElement) =>
   link.getAttribute("href")?.slice("/admin/users/".length);
 const isIndented = (link: HTMLAnchorElement) =>
-  link.querySelector("span[aria-hidden].border-l") !== null;
+  link.querySelector(".todou-indent-elbow") !== null;
 
 describe("Administration → Users (T-909)", () => {
   it("lists people and owner-less agents by name, each person's agents indented under them", async () => {

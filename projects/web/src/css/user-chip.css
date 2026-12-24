@@ -1,0 +1,30 @@
+@layer components {
+  @layer default {
+    a.todou-user-chip {
+      @apply hover:underline;
+    }
+    /* The name's own size, said again on the box the avatar is centred in:
+       inherited, a hover card's `text-base` would give the chip a 24px strut
+       and hang the avatar 2px below its 14px name. The padding is the width
+       the avatar, out of flow, no longer claims. */
+    .todou-user-chip--named {
+      @apply ps-5 text-sm;
+    }
+    .todou-user-chip-name {
+      @apply text-sm;
+    }
+    /* For a screen reader and the clipboard, to which a margin is nothing. */
+    .todou-user-chip-space {
+      @apply text-[0px];
+    }
+    .todou-user-chip-login {
+      @apply text-sm text-muted-foreground;
+    }
+    .todou-user-chip-live {
+      @apply size-2 rounded-full bg-success ring-2 ring-background;
+    }
+    .todou-user-chip-machine {
+      @apply size-3 rounded-full bg-background text-muted-foreground;
+    }
+  }
+}

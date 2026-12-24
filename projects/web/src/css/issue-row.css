@@ -1,0 +1,87 @@
+@layer components {
+  @layer default {
+    /* Written in this order, each state over the ones before it: at rest,
+       under the pointer, ticked, open. Ticked and open keep their ground
+       under the pointer. */
+    .todou-issue-row {
+      @apply border-b px-3.5 py-2.5 last:border-0;
+    }
+    .todou-issue-row:not([data-loading]) {
+      @apply transition-colors hover:bg-muted/50;
+    }
+    .todou-issue-row[data-selected] {
+      @apply bg-primary/10 hover:bg-primary/10;
+    }
+    .todou-issue-row[data-current] {
+      @apply bg-accent text-accent-foreground state-cue hover:bg-accent;
+    }
+
+    /* The strip that ticks the row; the box hangs on the card's left border,
+       3.5px in from the strip's own edge. */
+    .todou-issue-row-select-area {
+      @apply cursor-pointer pl-[3.5px];
+    }
+
+    .todou-issue-row-cluster {
+      @apply gap-1;
+    }
+    .todou-issue-row-title {
+      @apply font-medium hover:underline;
+    }
+    .todou-issue-row-byline {
+      @apply gap-x-2 gap-y-1;
+    }
+    .todou-issue-row-above[data-above] {
+      @apply gap-x-2 gap-y-1;
+    }
+
+    .todou-issue-row-status {
+      /* Drawn by the pill or the menu in it. */
+    }
+    /* On a list that only reports. */
+    .todou-issue-row-status--tone-muted {
+      @apply text-muted-foreground;
+    }
+    .todou-issue-row-project {
+      @apply gap-2 text-xs text-muted-foreground;
+    }
+    .todou-issue-row-project-name {
+      @apply gap-2;
+    }
+    .todou-issue-row-project-time {
+      @apply tabular-nums;
+    }
+    .todou-issue-row-assignees {
+      @apply gap-1;
+    }
+
+    .todou-meta-edit {
+      @apply cursor-pointer text-muted-foreground hover:text-foreground;
+    }
+    .todou-meta-edit > svg {
+      @apply size-3.5;
+    }
+  }
+
+  @layer context {
+    /* The rows keep the page's reading size, where a card would set them in
+       its smaller UI text. */
+    .todou-issue-rows {
+      @apply gap-0 py-0 text-base;
+    }
+
+    /* `in-data-selecting` rather than a `group-data-[selecting]/…` group: a
+       group compiles to `:is(… *)`, which Chromium cannot narrow, so any
+       element on the page turning `data-selecting` on or off (the board's
+       root on every drop of ticked cards) restyles everything inside it
+       (T-969). */
+    .todou-issue-row-select {
+      @apply bg-background opacity-0 in-data-selecting:opacity-100 focus-visible:opacity-100 data-[state=checked]:bg-primary data-[state=checked]:opacity-100;
+    }
+    @media (hover: hover) {
+      .todou-issue-row:hover .todou-issue-row-select {
+        @apply opacity-100;
+      }
+    }
+  }
+}

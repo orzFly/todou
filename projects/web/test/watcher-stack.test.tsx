@@ -6,7 +6,10 @@ import {
   watchingSentence,
 } from "../src/components/shared/watcher-stack.tsx";
 import { renderWithClient as render } from "./render.tsx";
+import { todouLook } from "./todou-look.ts";
 import { agentUser, BOT, CLAUDE, watcher } from "./watcher-fixtures.ts";
+
+const look = await todouLook();
 
 const NEWCOMER = agentUser(4, "Newcomer");
 const ALICE = agentUser(5, "Alice");
@@ -66,8 +69,32 @@ describe("WatcherStack (T-540)", () => {
     const view = render(
       <WatcherStack watchers={[watcher(CLAUDE), watcher(BOT)]} pulse />,
     );
-    expect(view.container.querySelector(".watcher-pulse")).not.toBeNull();
+    const pulse = view.container.querySelector(".todou-pulse-dot");
+    expect(look.on(pulse as Element, {}, "::after").animation).toContain(
+      "watcher-pulse",
+    );
+    // Static for whoever asked for less motion.
+    expect(
+      look.on(pulse as Element, { reducedMotion: true }, "::after"),
+    ).not.toHaveProperty("animation");
     expect(view.container.querySelector("[data-live-dot]")).toBeNull();
+  });
+
+  // On another ground than the page's the caller hands in a ring of its own,
+  // from a sheet that may stand before this one (T-1077).
+  it("gives its avatars' ring up to one handed in, whatever that weighs", async () => {
+    const { of } = await todouLook({
+      extra: `@layer components {
+        @layer context { :where(.handed-in) { @apply ring-primary } }
+      }`,
+    });
+    const ring = (classes: string) => of(classes)["box-shadow"];
+    expect(ring("i.todou-watcher-stack-avatar")).toContain(
+      "calc(2px + 0px) var(--orz-background)",
+    );
+    expect(ring("i.todou-watcher-stack-avatar.handed-in")).toContain(
+      "calc(2px + 0px) var(--orz-primary)",
+    );
   });
 
   it("drops its own label when hidden inside a labelled control", () => {

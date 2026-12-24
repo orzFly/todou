@@ -12,7 +12,8 @@ import { describe, expect, it } from "vitest";
  * the line two regions meet on, `shadow-menu` a menu or a lifted row,
  * `shadow-overlay` what floats over the page.
  *
- * This reads the source as text, so no module graph reaches it and
+ * This reads the source as text, the sheets of `src/css` with it, where a
+ * shadow stands in an `@apply`. So no module graph reaches it and
  * `vitest related` never lists it: run it on purpose after touching `src/`.
  *
  * What it cannot see: a class assembled from parts at run time, a shadow
@@ -28,7 +29,8 @@ function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
     if (statSync(path).isDirectory()) return sources(path);
-    return /\.tsx?$/.test(name) ? [path] : [];
+    // `styles.css` writes no utility.
+    return /\.tsx?$|^(?!styles).*\.css$/.test(name) ? [path] : [];
   });
 }
 
@@ -42,6 +44,7 @@ describe("shadows from Tailwind's scale (T-856)", () => {
   it("reads the source tree", () => {
     // An empty walk would pass the check below without reading anything.
     expect(files.length).toBeGreaterThan(100);
+    expect(files.some((file) => file.endsWith("css/user-chip.css"))).toBe(true);
   });
 
   it("finds what it exists to find", () => {

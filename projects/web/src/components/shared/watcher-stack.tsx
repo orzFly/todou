@@ -48,7 +48,7 @@ export function watchingLabel(groups: readonly WatcherGroup[]): string {
 export function watchingSentence(groups: readonly WatcherGroup[]): ReactNode {
   const name = (group: WatcherGroup) => (
     <>
-      <span className="font-medium text-foreground">
+      <span className="todou-watcher-stack-name">
         {displayNameOf(group.user)}
       </span>
       {sessionsSuffix(group)}
@@ -78,7 +78,7 @@ export function PulseDot({ className }: { className?: string }) {
     <span
       aria-hidden
       className={clsx(
-        "watcher-pulse relative inline-flex size-2 shrink-0 rounded-full bg-success ring-3 ring-success/20",
+        "todou-pulse-dot relative inline-flex shrink-0",
         className,
       )}
     />
@@ -86,8 +86,8 @@ export function PulseDot({ className }: { className?: string }) {
 }
 
 const SIZES = {
-  16: { avatar: "size-4", text: "[&_.orz-avatar-fallback]:text-[7px]" },
-  20: { avatar: "size-5", text: "" },
+  16: "todou-watcher-stack-avatar--size-16",
+  20: "todou-watcher-stack-avatar--size-20",
 } as const;
 
 /**
@@ -100,7 +100,7 @@ export function WatcherStack({
   size = 20,
   pulse = false,
   max = 3,
-  ringClassName = "ring-background",
+  ringClassName,
   className,
   "aria-hidden": ariaHidden,
 }: {
@@ -108,7 +108,10 @@ export function WatcherStack({
   size?: 16 | 20;
   pulse?: boolean;
   max?: number;
-  /** The overlap ring takes the surface's colour; a dark button passes its own. */
+  /**
+   * The overlap ring takes the page's colour; on another ground, a dark
+   * button's, the caller passes that one's.
+   */
   ringClassName?: string;
   className?: string;
   "aria-hidden"?: boolean;
@@ -117,8 +120,10 @@ export function WatcherStack({
   if (groups.length === 0) return null;
   const shown = groups.slice(0, max);
   const hidden = groups.length - shown.length;
-  const dims = SIZES[size] ?? SIZES[20];
-  const box = clsx("inline-flex shrink-0 items-center", className);
+  const box = clsx(
+    "todou-watcher-stack inline-flex shrink-0 items-center",
+    className,
+  );
   const content = (
     <>
       {pulse && <PulseDot className="me-1.5" />}
@@ -137,12 +142,12 @@ export function WatcherStack({
           >
             <UserAvatar
               user={group.user}
-              className={`${dims.avatar} ${dims.text} ring-2 ${ringClassName}`}
+              className={`todou-watcher-stack-avatar ${clsx(SIZES[size] ?? SIZES[20], ringClassName)}`}
             />
             {sessions > 1 && (
               <span
                 data-session-count=""
-                className="absolute -right-1 -bottom-1 flex h-3 min-w-3 items-center justify-center rounded-full bg-foreground px-0.5 text-[8px] font-semibold leading-none text-background"
+                className="todou-watcher-stack-count absolute -right-1 -bottom-1 flex min-w-3 items-center justify-center"
               >
                 {sessions}
               </span>
@@ -151,9 +156,7 @@ export function WatcherStack({
         );
       })}
       {hidden > 0 && (
-        <span className="ms-1 text-[10px] font-medium text-muted-foreground">
-          +{hidden}
-        </span>
+        <span className="todou-watcher-stack-more ms-1">+{hidden}</span>
       )}
     </>
   );

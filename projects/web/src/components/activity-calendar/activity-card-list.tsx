@@ -104,7 +104,7 @@ export function ActivityCardList({
         />
       )}
       {!busy && !hasError && !selection && (
-        <p className="text-sm text-muted-foreground">Select a day.</p>
+        <p className="todou-note todou-note--size-sm">Select a day.</p>
       )}
       {/* Only with nothing to keep: a refresh over cards already on screen
           leaves them there, and swapping them for bars would take the list
@@ -112,16 +112,16 @@ export function ActivityCardList({
           the status line above already says what is happening. */}
       {busy && !selection && (
         <DelayedSkeleton>
-          <Card aria-hidden="true" className="max-w-full gap-0 py-0">
+          <Card
+            aria-hidden="true"
+            className="todou-activity-card-list max-w-full"
+          >
             <GroupHeader>
               <Skeleton className="h-5 w-20" />
               <Skeleton className="h-4 w-6" />
             </GroupHeader>
             {SKELETON_ROWS.map((row) => (
-              <div
-                key={row.id}
-                className="border-b px-3.5 py-2.5 last:border-0"
-              >
+              <div key={row.id} className="todou-issue-row" data-loading="">
                 <IssueRowBars width={row.width} dense />
               </div>
             ))}
@@ -131,9 +131,9 @@ export function ActivityCardList({
       {/* The group survives a failed refresh: its cards and total are the last
           good answer, and dropping them would punish the reader for the retry. */}
       {selection && (
-        <Card className="max-w-full gap-0 py-0">
+        <Card className="todou-activity-card-list max-w-full">
           <GroupHeader>
-            <h3 className="min-w-0 font-medium">
+            <h3 className="todou-activity-card-list-day min-w-0">
               {activityDateLabel(selection.date, today)}
             </h3>
             <GroupCount count={selection.total} />
@@ -144,7 +144,7 @@ export function ActivityCardList({
                 orientation="horizontal"
                 icon={ListTodoIcon}
                 title={`No active cards on ${activityDateLabel(selection.date, today)}`}
-                className="px-3.5 py-2.5"
+                className="todou-activity-card-list-empty"
               />
             )
           ) : (
@@ -169,7 +169,7 @@ export function ActivityCardList({
                     status={
                       <IssueRowStatus
                         status={card.status}
-                        className="text-muted-foreground"
+                        className="todou-issue-row-status--tone-muted"
                       />
                     }
                     trailing={

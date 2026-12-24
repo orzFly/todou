@@ -53,6 +53,7 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
+    "@tailwindcss/node": "^4.3.3",
     "@tailwindcss/vite": "^4.3.3",
     "@testing-library/react": "^16.3.2",
     "@types/hast": "^3.0.5",
@@ -61,6 +62,7 @@
     "@types/react-dom": "^19.2.4",
     "@vitejs/plugin-react": "^6.0.5",
     "happy-dom": "^20.11.2",
+    "postcss": "^8.5.35",
     "react-markdown": "^10.1.0",
     "react-scan": "0.5.3",
     "remark-gfm": "^4.0.1",

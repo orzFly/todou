@@ -43,10 +43,9 @@ import { pendingReminder } from "@/lib/remind-once.ts";
 
 /**
  * The card a list page's group of rows stands in (T-883): the rows run edge to
- * edge under its header, and keep the page's reading size, where a card would
- * set them in its smaller UI text.
+ * edge under its header.
  */
-export const ISSUE_ROWS_CARD = "gap-0 py-0 text-base";
+export const ISSUE_ROWS_CARD = "todou-issue-rows";
 
 /**
  * What a row cannot do without. Everything behind an affordance is optional,
@@ -188,15 +187,12 @@ export function IssueRow({
       data-return-id={returnAnchor ? String(issue.id) : undefined}
       data-sweep-key={select ? issue.number : undefined}
       data-current={current ? "" : undefined}
-      className={clsx(
-        "group/row relative border-b px-3.5 py-2.5 transition-colors last:border-0",
-        current
-          ? // The open item's look, as a table wears its current row.
-            "bg-accent text-accent-foreground state-cue hover:bg-accent"
-          : select?.checked
-            ? "bg-primary/10 hover:bg-primary/10"
-            : "hover:bg-muted/50",
-      )}
+      data-selected={select?.checked ? "" : undefined}
+      // For a skin: here the marker at the row's end says it.
+      data-unread={
+        issue.unread || (issue.unread_comments ?? 0) > 0 ? "" : undefined
+      }
+      className="todou-issue-row relative"
     >
       {select && (
         // Hung on the card's left border, centred on it, so an idle list keeps
@@ -211,7 +207,7 @@ export function IssueRow({
         <label
           htmlFor={`issue-select-${issue.id}`}
           data-sweep-start=""
-          className="absolute inset-y-0 -left-3 z-1 flex w-[26px] cursor-pointer items-center pl-[3.5px] touch:hidden"
+          className="todou-issue-row-select-area absolute inset-y-0 -left-3 z-1 flex w-[26px] items-center touch:hidden"
         >
           <Checkbox
             id={`issue-select-${issue.id}`}
@@ -220,12 +216,7 @@ export function IssueRow({
             // onClick rather than onCheckedChange: only the click carries
             // shiftKey, and it fires for Space as well.
             onClick={(e) => select.onToggle(e.shiftKey)}
-            // `in-data-selecting` rather than a `group-data-[selecting]/…` group:
-            // a group compiles to `:is(… *)`, which Chromium cannot narrow, so any
-            // element on the page turning `data-selecting` on or off — the board's
-            // root on every drop of ticked cards — restyles everything inside it
-            // (T-969).
-            className="bg-background opacity-0 group-hover/row:opacity-100 in-data-selecting:opacity-100 data-[state=checked]:bg-primary data-[state=checked]:opacity-100 focus-visible:opacity-100"
+            className="todou-issue-row-select"
           />
         </label>
       )}
@@ -242,7 +233,7 @@ export function IssueRow({
               reader or Tab reaches it first. As tall as the title's line,
               whatever text size the list sets, so it centres on that line and
               keeps to it. Empty, it is not drawn at all. */}
-          <span className="float-right ms-2 flex h-lh items-center gap-1 empty:hidden">
+          <span className="todou-issue-row-cluster float-right ms-2 flex h-lh items-center empty:hidden">
             {badges && (issue.open_questions ?? 0) > 0 && (
               <QuestionBadge
                 slug={slug}
@@ -284,10 +275,7 @@ export function IssueRow({
             from={from}
             state={returnState}
             aria-current={current ? "page" : undefined}
-            className={clsx(
-              "block font-medium hover:underline",
-              untitledLine(issue),
-            )}
+            className={clsx("todou-issue-row-title block", untitledLine(issue))}
           >
             {refLeads && (
               <>
@@ -296,7 +284,7 @@ export function IssueRow({
                   number={issue.number}
                   className={clsx(
                     ISSUE_REF_WIDTH,
-                    "inline-block font-normal",
+                    "inline-block",
                     REF_IN_TITLE,
                   )}
                 />{" "}
@@ -308,7 +296,7 @@ export function IssueRow({
       </div>
       <div
         ref={bylineRef}
-        className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 empty:hidden"
+        className="todou-issue-row-byline mt-1 flex flex-wrap items-center empty:hidden"
       >
         {!refLeads && (
           <IssueRef
@@ -327,7 +315,7 @@ export function IssueRow({
           // short as it is on the byline instead of running past the edge.
           <div
             ref={aboveRef}
-            className="contents data-above:order-first data-above:flex data-above:min-w-0 data-above:basis-full data-above:flex-wrap data-above:items-center data-above:gap-x-2 data-above:gap-y-1"
+            className="todou-issue-row-above contents data-above:order-first data-above:flex data-above:min-w-0 data-above:basis-full data-above:flex-wrap data-above:items-center"
           >
             {blocked && (
               <>
@@ -366,7 +354,10 @@ export function IssueRowStatus({
   className,
 }: {
   status: Status;
-  /** Grey on the user page and a calendar day, which only report. */
+  /**
+   * `todou-issue-row-status--tone-muted` on the user page and a calendar day,
+   * which only report.
+   */
   className?: string;
 } & (
   | { statuses?: undefined; onStatus?: undefined }
@@ -378,7 +369,13 @@ export function IssueRowStatus({
 )) {
   const menu = onStatus !== undefined && statuses !== undefined;
   return (
-    <span className={clsx("flex shrink-0", menu && MENU_LEADS, className)}>
+    <span
+      className={clsx(
+        "todou-issue-row-status flex shrink-0",
+        menu && MENU_LEADS,
+        className,
+      )}
+    >
       {menu ? (
         <StatusMenu status={status} statuses={statuses} onStatus={onStatus} />
       ) : (
@@ -427,8 +424,8 @@ export function IssueRowProjectTrailing({
   activeAt?: string;
 }) {
   return (
-    <span className="ml-auto flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
-      <span className="flex max-w-40 items-center gap-2 max-sm:hidden">
+    <span className="todou-issue-row-project ml-auto flex shrink-0 items-center">
+      <span className="todou-issue-row-project-name flex max-w-40 items-center max-sm:hidden">
         <ProjectIcon
           project={project}
           className="size-5 shrink-0"
@@ -449,7 +446,7 @@ export function IssueRowProjectTrailing({
         <span
           data-widest-am={formatTimestamp(WIDEST_TIMES[0], "time", UTC)}
           data-widest-pm={formatTimestamp(WIDEST_TIMES[1], "time", UTC)}
-          className="inline-grid shrink-0 justify-items-end tabular-nums before:invisible before:col-start-1 before:row-start-1 before:content-[attr(data-widest-am)] after:invisible after:col-start-1 after:row-start-1 after:content-[attr(data-widest-pm)] max-sm:hidden"
+          className="todou-issue-row-project-time inline-grid shrink-0 justify-items-end before:invisible before:col-start-1 before:row-start-1 before:content-[attr(data-widest-am)] after:invisible after:col-start-1 after:row-start-1 after:content-[attr(data-widest-pm)] max-sm:hidden"
         >
           <Timestamp
             value={activeAt}
@@ -493,7 +490,7 @@ export function IssueRowLabels({
         trigger={
           <MetaEditButton
             label="Edit labels"
-            icon={<TagIcon className="size-3.5" />}
+            icon={<TagIcon />}
             data-label-picker=""
           />
         }
@@ -528,7 +525,7 @@ export function IssueRowAssignees({
   return (
     // `ml-auto` rather than a spacer keeps the group on the right edge when
     // it wraps to its own line, as on a board card.
-    <span className="ml-auto flex items-center gap-1">
+    <span className="todou-issue-row-assignees ml-auto flex items-center">
       {onToggleAssignee && (
         <AssigneePicker
           members={members ?? []}
@@ -537,7 +534,7 @@ export function IssueRowAssignees({
           trigger={
             <MetaEditButton
               label="Edit assignees"
-              icon={<UserPlusIcon className="size-3.5" />}
+              icon={<UserPlusIcon />}
               className={clsx(hasAvatars && "mr-1")}
             />
           }
@@ -588,7 +585,7 @@ export function AssigneesAndWatchers({
           <EyeIcon
             aria-hidden
             className={clsx(
-              "size-3.5 shrink-0 text-muted-foreground",
+              "todou-quiet-icon shrink-0",
               issue.assignees.length > 0 && "ml-1",
             )}
           />
@@ -619,7 +616,7 @@ export function MetaEditButton({
       aria-label={label}
       title={label}
       className={clsx(
-        "relative flex cursor-pointer text-muted-foreground hover:text-foreground",
+        "todou-meta-edit relative flex",
         "after:absolute after:-inset-1.5 pointer-coarse:after:-inset-2.5",
         className,
       )}

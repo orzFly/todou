@@ -1,0 +1,11 @@
+@layer components {
+  @layer default {
+    .todou-emphasis {
+      @apply font-medium;
+    }
+    /* In a line of grey words, in the colour of the text around that line. */
+    .todou-emphasis--tone-foreground {
+      @apply text-foreground;
+    }
+  }
+}
