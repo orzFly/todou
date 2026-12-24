@@ -15,7 +15,6 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { formatAnchorRange, type SpecCommentComponent } from "@todou/shared";
-import { clsx } from "clsx";
 import { CheckIcon, FileTextIcon, UnfoldVerticalIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "@/api/queries.ts";
@@ -179,7 +178,7 @@ export function SpecCommentAnchorCard({
 
 function AnchorQuote({ quote }: { quote: string }) {
   return (
-    <pre className="bg-background px-3 py-2 font-mono text-xs whitespace-pre-wrap text-muted-foreground">
+    <pre className="todou-spec-anchor todou-spec-anchor-quote whitespace-pre-wrap">
       {quote}
     </pre>
   );
@@ -221,21 +220,17 @@ function ExpandedContext({
   useEffect(() => onLines(shown), [onLines, shown]);
   if (!lines) return <AnchorQuote quote={quote} />;
   return (
-    <div className="bg-background px-3 py-2 font-mono text-xs">
+    <div className="todou-spec-anchor">
       {lines.slice(from - 1, to).map((line, i) => {
         const number = from + i;
         const anchored = number >= lineStart && number <= lineEnd;
         return (
           <div
             key={number}
-            className={clsx(
-              "flex whitespace-pre-wrap",
-              anchored
-                ? "bg-warning/10 text-foreground"
-                : "text-muted-foreground",
-            )}
+            data-target={anchored ? "" : undefined}
+            className="todou-spec-anchor-line flex whitespace-pre-wrap"
           >
-            <span className="w-10 shrink-0 pr-2 text-right text-muted-foreground select-none">
+            <span className="todou-spec-anchor-number w-10 shrink-0 text-right select-none">
               {number}
             </span>
             <span className="min-w-0 flex-1">{line || " "}</span>

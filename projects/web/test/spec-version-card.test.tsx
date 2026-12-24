@@ -9,6 +9,9 @@ import {
 } from "../src/lib/spec-version-stats.ts";
 import { partOf } from "./orz-part.ts";
 import { renderWithProviders } from "./render.tsx";
+import { todouLook } from "./todou-look.ts";
+
+const look = await todouLook({ orz: ["@orz/ui/css/card.css"] });
 
 describe("computeVersionStats", () => {
   const before = new Map([
@@ -275,13 +278,13 @@ describe("SpecVersionCard", () => {
       .closest<HTMLElement>("[data-slot='card-header']");
     const row = view.getByText("design.md").closest("li");
     if (!header || !row) throw new Error("card header or row missing");
-    const padding = (el: Element) =>
-      [...el.classList].filter((c) => /^p[xlr]-/.test(c)).sort();
-    expect(padding(row)).toEqual(padding(header));
+    const ends = look.words("px-2");
+    expect(look.on(row)).toMatchObject(ends);
+    expect(look.on(header)).toMatchObject(ends);
 
     const chevron = view.getByRole("button", { name: "collapse file list" });
     const badgeSlot = row.firstElementChild;
-    expect(chevron.classList).toContain("size-6");
+    expect(look.on(chevron)).toMatchObject(look.words("size-6"));
     expect(badgeSlot?.classList).toContain("w-6");
     expect(badgeSlot?.classList).toContain("touch:mx-hit-sm");
     expect(badgeSlot?.textContent).toBe("M");
@@ -300,8 +303,9 @@ describe("SpecVersionCard", () => {
       row.querySelector("[aria-hidden] > i")?.parentElement?.parentElement;
     expect(diffSlot?.className).toBe(barSlot?.className);
     expect(diffSlot?.classList).toContain("w-9");
-    expect(header.classList).toContain("gap-2");
-    expect(barSlot?.parentElement?.classList).toContain("gap-2");
+    for (const parts of [header, barSlot?.parentElement as Element]) {
+      expect(look.on(parts)).toMatchObject(look.words("gap-2"));
+    }
   });
 
   // The mark is hidden from a screen reader; the row says the status in
@@ -331,11 +335,18 @@ describe("SpecVersionCard", () => {
       <SpecVersionCard slug="p" issueNumber={1} payload={PAYLOAD} />,
     );
     await view.findByText("new.md");
+    // The rule under the header parts it from the files.
+    const header = view
+      .getByText("Spec v2")
+      .closest("[data-slot='card-header']") as Element;
+    expect(look.on(header)["border-bottom-width"]).toBe("1px");
     fireEvent.click(view.getByLabelText("collapse file list"));
     expect(view.queryByText("new.md")).toBeNull();
     expect(view.getByText("Spec v2")).toBeTruthy();
+    expect(look.on(header)["border-bottom-width"]).toBe("0px");
     fireEvent.click(view.getByLabelText("expand file list"));
     expect(view.getByText("new.md")).toBeTruthy();
+    expect(look.on(header)["border-bottom-width"]).toBe("1px");
   });
 
   it("prompts for review on the latest unreviewed version (T-103)", async () => {

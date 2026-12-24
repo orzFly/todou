@@ -41,21 +41,10 @@ import {
   TIMELINE_TIME_NARROW,
 } from "@/lib/timeline-time.ts";
 
-/** EventRow's time, so the two cannot drift apart in size or colour. */
 const TIME = clsx(
-  "shrink-0 text-ui-sm whitespace-nowrap text-muted-foreground",
+  "todou-action-item-time shrink-0 whitespace-nowrap sm:order-last",
   TIMELINE_TIME_NARROW,
 );
-
-/**
- * From sm up the time shares a flex box with the `…`, and that box is aligned
- * to the sentence's first baseline (T-705). Set as a 12px line the time
- * carries a higher baseline than a 20px line of 13px text, and lining the two
- * up pushed the box, and with it the row, three pixels down. Set as the
- * sentence's line with only the timestamp drawn small, it sits on that line's
- * baseline, as `TIMELINE_TIME_NARROW` does for the float.
- */
-const TIME_ON_FIRST_LINE = "sm:text-ui sm:leading-5 sm:*:text-ui-sm";
 
 /**
  * A `/me` line (T-575): one sentence that starts with its author's name, laid
@@ -121,14 +110,14 @@ export function ActionItem({
       id={pending ? undefined : commentAnchor(comment.id)}
       data-comment-id={comment.id}
       data-comment-kind="action"
+      data-pending={pending ? "" : undefined}
       className={clsx(
-        "py-1.5 pl-1 text-ui text-muted-foreground sm:grid sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-baseline sm:gap-x-2",
+        "todou-action-item sm:grid sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-baseline",
         TIMELINE_ROW_NARROW,
-        pending && "opacity-60",
       )}
     >
-      <span className="inline-flex shrink-0 align-middle sm:h-5 sm:items-center sm:self-start">
-        <AsteriskIcon className="size-3.5" />
+      <span className="todou-action-item-icon inline-flex shrink-0 align-middle sm:items-center sm:self-start">
+        <AsteriskIcon className="todou-event-icon" />
       </span>{" "}
       <div className="max-sm:inline">
         {/* A space plus these margins comes to the gap-2 an event row puts
@@ -147,7 +136,7 @@ export function ActionItem({
           // sentence wraps in: a 500-character line has to be readable while
           // it is edited, which a one-line input scrolling sideways is not.
           <form
-            className="mt-1 flex min-w-0 flex-col gap-1"
+            className="todou-action-item-editor mt-1 flex min-w-0 flex-col"
             onSubmit={(e) => {
               e.preventDefault();
               submitEdit();
@@ -173,11 +162,11 @@ export function ActionItem({
                   submitEdit();
                 }
               }}
-              className="min-h-7 resize-none px-2.5 py-[3px] text-foreground md:leading-5"
+              className="todou-action-item-input resize-none"
             />
-            <div className="flex items-start gap-2">
+            <div className="todou-action-item-editor-foot flex items-start">
               {problem !== null && draft.trim() !== "" && (
-                <p className="py-1.5 text-xs text-destructive">{problem}</p>
+                <p className="todou-action-item-error">{problem}</p>
               )}
               <Button
                 type="button"
@@ -200,9 +189,7 @@ export function ActionItem({
         ) : (
           <div
             ref={bodyRef}
-            // The prose line height a markdown body brings along would make
-            // this line taller than an event's.
-            className="inline min-w-0 flex-1 wrap-anywhere text-foreground [&_.orz-markdown]:inline [&_.orz-markdown]:leading-[inherit] [&_p]:inline"
+            className="todou-action-item-body inline min-w-0 flex-1 wrap-anywhere [&_.orz-markdown]:inline [&_p]:inline"
           >
             <MarkdownView
               source={images}
@@ -232,13 +219,11 @@ export function ActionItem({
       {/* The time is last on a wide row, where every event's time lines up
           against the right edge, so the `…` sits before it there; below sm
           an event's time runs on from its sentence, and the `…` follows. */}
-      <span className="max-sm:contents sm:flex sm:items-baseline sm:gap-2">
+      <span className="todou-action-item-meta max-sm:contents sm:flex sm:items-baseline">
         {pending ? (
           <>
-            <span className={clsx(TIME, TIME_ON_FIRST_LINE, "sm:order-last")}>
-              {time}
-            </span>{" "}
-            <span className="text-xs">sending…</span>
+            <span className={TIME}>{time}</span>{" "}
+            <span className="todou-action-item-sending">sending…</span>
           </>
         ) : (
           <>
@@ -248,11 +233,7 @@ export function ActionItem({
               hash={commentAnchor(comment.id)}
               hashScrollIntoView={false}
               state={returnState}
-              className={clsx(
-                TIME,
-                TIME_ON_FIRST_LINE,
-                "hover:underline sm:order-last",
-              )}
+              className={TIME}
             >
               {time}
             </CardLink>{" "}
@@ -264,10 +245,9 @@ export function ActionItem({
               bodyRef={bodyRef}
               label="action actions"
               triggerRef={menuTrigger}
-              // One line tall, so the row is exactly as tall as an event's.
-              // Inline, a middle-aligned box that tall still pokes out of the
-              // line box; the negative margin keeps it from counting.
-              triggerClassName="-my-1 size-5 align-middle text-muted-foreground sm:my-0 sm:self-center"
+              // Inline, a middle-aligned box one line tall still pokes out of
+              // the line box; the negative margin keeps it from counting.
+              triggerClassName="todou-action-item-menu -my-1 align-middle sm:my-0 sm:self-center"
               onCloseAutoFocus={(e) => {
                 if (!openingEditor.current) return;
                 openingEditor.current = false;

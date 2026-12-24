@@ -401,12 +401,14 @@ function memberClient(): QueryClient {
  * Whether `el` sits in a group drawn as having changed nothing: the group
  * takes its foreground away, so everything in it reads in the muted colour.
  */
-const dimmed = (el: Element) =>
-  el.closest("[data-testid='event-group']")?.hasAttribute("data-dim") ===
-    true &&
-  (el.closest("[data-dim]")?.className ?? "").includes(
-    "[--orz-foreground:var(--orz-muted-foreground)]",
-  );
+const dimmed = (el: Element) => {
+  const group = el.closest("[data-testid='event-group']");
+  const drawn =
+    group !== null &&
+    look.on(group)["--orz-foreground"] === "var(--orz-muted-foreground)";
+  expect(group?.hasAttribute("data-dim")).toBe(drawn);
+  return drawn;
+};
 
 describe("EventGroup", () => {
   it("summarizes a mixed labels run GitHub-style", async () => {
@@ -1302,11 +1304,11 @@ describe("EventGroup", () => {
     fireEvent.click(await findByTestId("spec-hidden-toggle"));
     await waitFor(() => expect(group.querySelectorAll("li a")).toHaveLength(2));
     for (const link of group.querySelectorAll("li a")) {
-      const icon = link.parentElement?.firstElementChild;
+      const icon = link.parentElement?.firstElementChild as Element;
       expect(identityOf(icon)).toBe("lucide-message-square-text");
-      expect(icon?.getAttribute("aria-hidden")).toBe("true");
-      expect(icon?.classList.contains("size-3.5")).toBe(true);
-      expect(icon?.classList.contains("shrink-0")).toBe(true);
+      expect(icon.getAttribute("aria-hidden")).toBe("true");
+      expect(look.on(icon)).toMatchObject(look.words("size-3.5"));
+      expect(icon.classList.contains("shrink-0")).toBe(true);
       expect(link.parentElement?.classList.contains("items-center")).toBe(true);
     }
   });

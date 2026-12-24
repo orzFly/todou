@@ -1,0 +1,67 @@
+@layer components {
+  @layer default {
+    .todou-action-item {
+      @apply py-1.5 pl-1 text-ui text-muted-foreground sm:gap-x-2;
+    }
+    .todou-action-item[data-pending] {
+      @apply opacity-60;
+    }
+
+    /* As tall as the sentence's first line, which the icon is centred on. */
+    .todou-action-item-icon {
+      @apply sm:h-5;
+    }
+
+    .todou-action-item-body {
+      @apply text-foreground;
+    }
+    /* The prose line height a Markdown body brings along would make this line
+       taller than an event's. */
+    .todou-action-item-body .orz-markdown {
+      @apply leading-[inherit];
+    }
+
+    .todou-action-item-editor {
+      @apply gap-1;
+    }
+    .todou-action-item-editor-foot {
+      @apply gap-2;
+    }
+    .todou-action-item-error {
+      @apply py-1.5 text-xs text-destructive;
+    }
+
+    .todou-action-item-meta {
+      @apply sm:gap-2;
+    }
+    /* An event's time in size and colour, but at every width set as the
+       sentence's line with only the `<time>` in it drawn small. From `sm` up
+       it shares a flex box with the `…`, and that box is aligned to the
+       sentence's first baseline (T-705): set as a 12px line it carried a
+       higher baseline than a 20px line of 13px text, and lining the two up
+       pushed the box, and with it the row, three pixels down. Below, it is
+       the same float as an event's. */
+    .todou-action-item-time {
+      @apply text-ui leading-5 text-muted-foreground;
+    }
+    a.todou-action-item-time {
+      @apply hover:underline;
+    }
+    .todou-action-item-time > * {
+      @apply text-ui-sm;
+    }
+    .todou-action-item-sending {
+      @apply text-xs;
+    }
+  }
+
+  @layer context {
+    .todou-action-item-input {
+      @apply min-h-7 px-2.5 py-[3px] text-foreground md:leading-5;
+    }
+    /* One line tall, so the row is exactly as tall as an event's. */
+    .todou-action-item-menu {
+      @apply size-5 text-muted-foreground;
+    }
+  }
+}

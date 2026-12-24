@@ -1,0 +1,33 @@
+@layer components {
+  @layer default {
+    /* A group that changed nothing: a status chain back where it started, an
+       assignment undone. Every part of it reads in the muted colour, the
+       actor's name and the sentence's emphasis included, rather than fading
+       the muted text further: faded muted text fell to about 2.5:1 against
+       the page. */
+    .todou-event-group[data-dim] {
+      --orz-foreground: var(--orz-muted-foreground);
+    }
+
+    .todou-event-group-chips,
+    .todou-event-group-names {
+      @apply gap-1;
+    }
+
+    .todou-event-group-list {
+      @apply text-ui text-muted-foreground;
+    }
+    .todou-event-group-item {
+      @apply py-1;
+    }
+    .todou-event-group-run {
+      @apply border-l-2 pl-2;
+    }
+  }
+
+  @layer context {
+    .todou-event-group-toggle {
+      @apply font-normal;
+    }
+  }
+}

@@ -257,27 +257,27 @@ const CASES = [
     "event",
     // One head row for all three since T-800.
     "projects/web/src/components/timeline/event-head-row.tsx",
-    /sm:flex sm:items-baseline sm:gap-2/,
+    /"todou-event-head-row sm:flex sm:items-baseline"/,
   ),
   guard(
     "list-group",
     "event",
     // One head row for all three since T-800.
     "projects/web/src/components/timeline/event-head-row.tsx",
-    /sm:flex sm:items-baseline sm:gap-2/,
+    /"todou-event-head-row sm:flex sm:items-baseline"/,
   ),
   guard(
     "collapsed-group",
     "event",
     // One head row for all three since T-800.
     "projects/web/src/components/timeline/event-head-row.tsx",
-    /sm:flex sm:items-baseline sm:gap-2/,
+    /"todou-event-head-row sm:flex sm:items-baseline"/,
   ),
   guard(
     "assignee-row",
     "event",
     "projects/web/src/components/timeline/event-group.tsx",
-    /inline-flex flex-wrap items-baseline gap-1 align-baseline/,
+    /inline-flex flex-wrap items-baseline align-baseline/,
   ),
   guard(
     "body-block",

@@ -26,7 +26,7 @@ export function RevealAllEye() {
       // The name a screen reader reads, where the count alone said only "3".
       aria-label={name}
       title={name}
-      className="shrink-0 text-muted-foreground hover:text-foreground aria-expanded:text-foreground"
+      className="todou-quiet-button shrink-0"
       onClick={(event) => {
         // Kept from whatever holds the eye: the title bar's heading scrolls
         // the page to the top when pressed, and revealing a run is not a

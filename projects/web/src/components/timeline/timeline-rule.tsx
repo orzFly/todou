@@ -21,10 +21,7 @@ export function TimelineRule({
 } & React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={clsx(
-        "flex items-center gap-3 text-ui-sm text-muted-foreground",
-        className,
-      )}
+      className={clsx("todou-timeline-rule flex items-center", className)}
       {...rest}
     >
       <Separator className="flex-1" />

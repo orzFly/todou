@@ -11,6 +11,9 @@ import {
   useRevealedRuns,
 } from "../src/components/timeline/revealed-runs.tsx";
 import { renderWithProviders } from "./render.tsx";
+import { todouLook } from "./todou-look.ts";
+
+const look = await todouLook();
 
 const bot: UserRef = {
   id: 2,
@@ -39,7 +42,7 @@ const review = (verdict: string) =>
     payload: { verdict, version: 2, annotation_count: 0 },
   });
 
-/** The `svg` an event row leads with. */
+/** The `svg` an event row leads with: its classes, and its look. */
 async function iconOf(ev: TimelineEvent) {
   const view = renderWithProviders(
     <EventRow event={ev} slug="p" issueNumber={1} />,
@@ -49,11 +52,14 @@ async function iconOf(ev: TimelineEvent) {
     expect(found).not.toBeNull();
     return found as HTMLElement;
   });
-  const svg = row.querySelector("svg");
+  const svg = row.querySelector("svg") as SVGElement;
   expect(svg).not.toBeNull();
-  const classes = svg?.getAttribute("class") ?? "";
+  const icon = {
+    classes: svg.getAttribute("class") ?? "",
+    look: look.on(svg),
+  };
   view.unmount();
-  return classes;
+  return icon;
 }
 
 describe("a spec review's icon", () => {
@@ -63,16 +69,16 @@ describe("a spec review's icon", () => {
     ["approve", "lucide-file-check", "text-success"],
     ["request_changes", "lucide-file-x", "text-destructive"],
     ["comment", "lucide-file-text", "text-muted-foreground"],
-  ])("tells %s apart by icon and colour", async (verdict, icon, colour) => {
-    const classes = await iconOf(review(verdict));
-    expect(classes).toContain(icon);
-    expect(classes).toContain(colour);
+  ])("tells %s apart by icon and colour", async (verdict, name, colour) => {
+    const icon = await iconOf(review(verdict));
+    expect(icon.classes).toContain(name);
+    expect(icon.look).toMatchObject(look.words(`size-3.5 ${colour}`));
   });
 
   it("gives a verdict from a newer server the comment-only face", async () => {
-    const classes = await iconOf(review("abstain"));
-    expect(classes).toContain("lucide-file-text");
-    expect(classes).toContain("text-muted-foreground");
+    const icon = await iconOf(review("abstain"));
+    expect(icon.classes).toContain("lucide-file-text");
+    expect(icon.look).toMatchObject(look.words("text-muted-foreground"));
   });
 });
 

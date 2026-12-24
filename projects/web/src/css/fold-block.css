@@ -1,0 +1,13 @@
+@layer components {
+  @layer default {
+    .todou-timeline-fold {
+      @apply gap-5;
+    }
+    .todou-timeline-fold-body {
+      @apply gap-2;
+    }
+    .todou-timeline-fold-count {
+      @apply text-ui font-medium text-muted-foreground;
+    }
+  }
+}

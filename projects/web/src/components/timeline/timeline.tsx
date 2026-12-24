@@ -73,7 +73,7 @@ const IDLE_BUDGET_MS = 50;
  * taking no height.
  */
 const unitClass = (behind?: boolean) =>
-  behind ? "invisible h-0 overflow-clip" : "pb-2";
+  behind ? "invisible h-0 overflow-clip" : "todou-timeline-unit";
 
 /** Null while the skeleton or a whole-timeline failure stands in for the list. */
 function endOnScreen(list: HTMLElement | null): boolean | null {
@@ -588,7 +588,7 @@ export function Timeline({
             )}
           </>
         ) : (
-          <div className="py-1.5 pl-1 text-sm text-muted-foreground">
+          <div className="todou-timeline-unknown">
             {`Unknown timeline item: ${type}`}
           </div>
         )}
@@ -606,7 +606,7 @@ export function Timeline({
   // everything drawn as one — an event, a merged run, a folded run of hidden
   // comments, a `/me` line.
   const placeholder = (unit: RenderUnit, key: string) => (
-    <div key={key} className="pb-2" data-unfilled>
+    <div key={key} className="todou-timeline-unit" data-unfilled>
       {unit.kind === "item" &&
       unit.item.type === "comment" &&
       !isAction(unit.item) ? (
@@ -705,7 +705,7 @@ export function Timeline({
         {headEnabled && head.isPending && <TimelineSkeleton />}
         {unitsAbove.flatMap(renderUnit)}
         {gap && (
-          <div ref={blockRef} className="pb-2">
+          <div ref={blockRef} className="todou-timeline-unit">
             <FoldBlock
               remaining={remaining}
               loading={head.isFetchingNextPage}
@@ -715,7 +715,7 @@ export function Timeline({
         )}
         {unitsBelow.flatMap(renderUnit)}
         {pendingComments.map((pending) => (
-          <div key={`pending-${pending.key}`} className="pb-2">
+          <div key={`pending-${pending.key}`} className="todou-timeline-unit">
             <CommentItem
               slug={slug}
               issueNumber={issueNumber}
@@ -728,7 +728,7 @@ export function Timeline({
           <div className="sticky bottom-36 z-10 flex h-0 items-end justify-center">
             <Button
               size="sm"
-              className="shadow-overlay active:shadow-pressed"
+              className="todou-timeline-new-messages"
               onClick={() => {
                 scrollToBottom();
                 setNewBelow(false);

@@ -43,6 +43,9 @@ import {
   renderWithProviders as renderWithRouter,
   testQueryClient,
 } from "./render.tsx";
+import { todouLook } from "./todou-look.ts";
+
+const look = await todouLook();
 
 /**
  * For units well above the bottom: the first load renders the bottom few and
@@ -677,8 +680,10 @@ describe("timeline entities render like the rest of the app (T-171)", () => {
   it("strikes the old title and emphasizes the new one", async () => {
     const { findByText } = row("title_changed", { from: "old", to: "new" });
     const before = await findByText("old");
-    expect(before.className).toContain("line-through");
-    expect((await findByText("new")).className).toContain("font-medium");
+    expect(look.on(before)).toMatchObject(look.words("line-through"));
+    expect(look.on(await findByText("new"))).toMatchObject(
+      look.words("font-medium text-foreground"),
+    );
   });
 
   it.each([
@@ -689,7 +694,9 @@ describe("timeline entities render like the rest of the app (T-171)", () => {
     async (_side, payload, named) => {
       const { findByText, container } = row("title_changed", payload);
       const placeholder = await findByText("(no title given)");
-      expect(placeholder.className).toContain("text-muted-foreground");
+      expect(look.on(placeholder)).toMatchObject(
+        look.words("text-muted-foreground"),
+      );
       expect(await findByText(named)).toBeTruthy();
       expect(container.textContent).not.toContain('""');
     },

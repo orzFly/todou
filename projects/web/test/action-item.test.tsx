@@ -5,6 +5,9 @@ import { api } from "../src/api/queries.ts";
 import { CommentItem } from "../src/components/timeline/comment-item.tsx";
 import { inlineActionSource } from "../src/lib/action-text.ts";
 import { renderWithProviders } from "./render.tsx";
+import { NO_BORDER, todouLook } from "./todou-look.ts";
+
+const look = await todouLook();
 
 /** `/me` lines on the timeline (T-575). */
 
@@ -63,7 +66,8 @@ describe("an action on the timeline", () => {
     expect(el.textContent).toMatch(/^\s*AAlice\s+is reviewing the diff\./);
     expect(el.querySelector("code")?.textContent).toBe("the diff");
     // No card: a comment's border and header are what an action is not.
-    expect(el.className).not.toContain("border");
+    expect(look.on(el)).toMatchObject(NO_BORDER);
+    expect(look.on(el)).not.toHaveProperty("background-color");
     expect(el.querySelector("p")?.closest("[class*='[&_p]:inline']")).not.toBe(
       null,
     );

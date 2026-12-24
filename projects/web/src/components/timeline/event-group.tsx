@@ -1,7 +1,6 @@
 import { Button } from "@orz/ui/components/button";
 import { formatTimestamp } from "@orz/ui/components/timestamp";
 import { type Label, sortLabels, type TimelineEvent } from "@todou/shared";
-import { clsx } from "clsx";
 import {
   ChevronDownIcon,
   ChevronRightIcon,
@@ -48,14 +47,6 @@ import {
 import { eventAnchor } from "@/lib/timeline-anchors.ts";
 
 /**
- * A group that changed nothing — a status chain back where it started, an
- * assignment undone. Every part of it reads in the muted colour, the actor's
- * name and the sentence's emphasis included, rather than fading the muted
- * text further: faded muted text fell to about 2.5:1 against the page.
- */
-const DIM = "[--orz-foreground:var(--orz-muted-foreground)]";
-
-/**
  * Opens and closes what a group header holds: its rows, its folded
  * references, its hidden spec comments. A button, with the chevron saying
  * which way it goes, sized and given its touch target by orz.
@@ -78,7 +69,7 @@ function GroupToggle({
       size="xs"
       aria-expanded={open}
       onClick={onToggle}
-      className="-my-1 font-normal text-muted-foreground hover:text-foreground aria-expanded:text-foreground align-middle sm:my-0 sm:self-center"
+      className="todou-quiet-button todou-event-group-toggle -my-1 align-middle sm:my-0 sm:self-center"
       data-testid={testId}
     >
       {children}
@@ -109,14 +100,14 @@ type Summary = {
 /** Chips carry their own gaps only inside a flex box; the summary row is
     inline text flow, so the list needs one of its own. */
 const ChipRow = ({ children }: { children: ReactNode }) => (
-  <span className="inline-flex flex-wrap items-center gap-1 align-middle">
+  <span className="todou-event-group-chips inline-flex flex-wrap items-center align-middle">
     {children}
   </span>
 );
 
 /** Names follow the sentence baseline; badge-like status and label chips stay centered. */
 const AssigneeRow = ({ children }: { children: ReactNode }) => (
-  <span className="inline-flex flex-wrap items-baseline gap-1 align-baseline">
+  <span className="todou-event-group-names inline-flex flex-wrap items-baseline align-baseline">
     {children}
   </span>
 );
@@ -241,7 +232,7 @@ function summarize(
               </>
             ),
             text: `reassigned ${from.text} → ${to.text}`,
-            icon: <UserPlusIcon className="size-3.5" />,
+            icon: <UserPlusIcon className="todou-event-icon" />,
           };
         }
       }
@@ -261,9 +252,9 @@ function summarize(
         list.map((face) => face.text).join(", ");
       const netIcon =
         added.length > 0 ? (
-          <UserPlusIcon className="size-3.5" />
+          <UserPlusIcon className="todou-event-icon" />
         ) : (
-          <UserMinusIcon className="size-3.5" />
+          <UserMinusIcon className="todou-event-icon" />
         );
       return {
         node: (
@@ -415,7 +406,7 @@ function ListGroup({
     <div
       data-testid="event-group"
       data-dim={dim ? "" : undefined}
-      className={clsx(dim && DIM)}
+      className="todou-event-group"
     >
       <EventHeadRow
         icon={iconForEvent(first)}
@@ -428,13 +419,13 @@ function ListGroup({
       >
         {headline}
       </EventHeadRow>
-      <ul className="ml-7 text-ui text-muted-foreground">
+      <ul className="todou-event-group-list ml-7">
         {rows.map((row) => (
           <li
             key={row.key}
             id={row.id}
             title={row.title}
-            className="py-1 wrap-anywhere"
+            className="todou-event-group-item wrap-anywhere"
           >
             {row.node}
           </li>
@@ -703,10 +694,10 @@ function DeletedAttachmentsGroup({
           id: eventAnchor(event.id),
           title: formatTimestamp(event.created_at),
           node: (
-            <span className="text-muted-foreground">
+            <span className="todou-note">
               <Icon
                 aria-hidden
-                className="mr-0.5 inline size-3.5 align-middle"
+                className="todou-event-icon mr-0.5 inline align-middle"
               />
               {filename}
             </span>
@@ -847,7 +838,7 @@ function CollapsedGroup({
     <div
       data-testid="event-group"
       data-dim={summary.dim ? "" : undefined}
-      className={clsx(summary.dim && DIM)}
+      className="todou-event-group"
     >
       <EventHeadRow
         icon={summary.icon ?? iconForEvent(first)}
@@ -870,7 +861,7 @@ function CollapsedGroup({
         {summary.node}
       </EventHeadRow>
       {open && (
-        <div className="ml-7 border-l-2 pl-2">
+        <div className="todou-event-group-run ml-7">
           {events.map((event) => (
             <EventRow
               key={event.id}

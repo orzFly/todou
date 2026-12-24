@@ -1,0 +1,7 @@
+@layer components {
+  @layer default {
+    .todou-timeline-rule {
+      @apply gap-3 text-ui-sm text-muted-foreground;
+    }
+  }
+}

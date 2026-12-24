@@ -21,6 +21,7 @@
   @layer default, context;
 }
 
+@import "./action-item.css";
 @import "./activity-card-list.css";
 @import "./agent-badge.css";
 @import "./attachment-bulk.css";
@@ -33,7 +34,11 @@
 @import "./composer.css";
 @import "./composer-watchers.css";
 @import "./emphasis.css";
+@import "./event-group.css";
+@import "./event-head-row.css";
+@import "./event-row.css";
 @import "./fallback-glyph.css";
+@import "./fold-block.css";
 @import "./group-count.css";
 @import "./group-header.css";
 @import "./indent-elbow.css";
@@ -54,11 +59,15 @@
 @import "./return-link.css";
 @import "./revision-history.css";
 @import "./sidebar-section.css";
+@import "./spec-comment-card.css";
 @import "./spec-entry.css";
 @import "./spec-thread.css";
+@import "./spec-version-card.css";
 @import "./staged-files.css";
 @import "./status-menu.css";
 @import "./status-pill.css";
+@import "./timeline.css";
+@import "./timeline-rule.css";
 @import "./trashed-blocker.css";
 @import "./unread-badge.css";
 @import "./unread-marker.css";

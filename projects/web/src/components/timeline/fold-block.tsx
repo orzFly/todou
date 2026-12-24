@@ -16,10 +16,10 @@ export function FoldBlock({
   onLoadMore: () => void;
 }) {
   return (
-    <div className="flex flex-col gap-5" data-testid="fold-block">
+    <div className="todou-timeline-fold flex flex-col" data-testid="fold-block">
       <Separator />
-      <div className="flex flex-col items-center gap-2">
-        <span className="text-ui font-medium text-muted-foreground">
+      <div className="todou-timeline-fold-body flex flex-col items-center">
+        <span className="todou-timeline-fold-count">
           {remaining} remaining item{remaining === 1 ? "" : "s"}
         </span>
         <Button

@@ -26,6 +26,9 @@ import {
   TIMELINE_TIME_NARROW,
 } from "../src/lib/timeline-time.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
+import { todouLook } from "./todou-look.ts";
+
+const look = await todouLook();
 
 const author = {
   id: 1,
@@ -163,10 +166,23 @@ describe("comment permalinks in the timeline", () => {
     // when it wraps (T-696), and the row contains the float.
     const time = view.container.querySelector(
       "a[href='/projects/p/issues/7#event-9']",
-    );
+    ) as Element;
     for (const token of TIMELINE_TIME_NARROW.split(" ")) {
-      expect(time?.classList).toContain(token);
+      expect(time.classList).toContain(token);
     }
+    // Set as the row is, and only the `<time>` in it drawn small, so that the
+    // two share a baseline; from sm up the whole link is small.
+    const stamp = time.querySelector(":scope > time") as Element;
+    expect(look.on(time, { width: 639 })).toMatchObject(
+      look.words("text-ui leading-5"),
+    );
+    expect(look.on(stamp, { width: 639 })).toMatchObject(
+      look.words("text-ui-sm"),
+    );
+    expect(look.on(time, { width: 640 })).toMatchObject(
+      look.words("text-ui-sm"),
+    );
+    expect(look.on(stamp, { width: 640 })).not.toHaveProperty("font-size");
     expect(view.container.querySelector("#event-9")?.classList).toContain(
       TIMELINE_ROW_NARROW,
     );

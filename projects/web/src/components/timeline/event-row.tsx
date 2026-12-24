@@ -68,12 +68,8 @@ import { type RefConfig, splitIssueRefs } from "@/lib/issue-refs.ts";
 import type { ReturnLinkState } from "@/lib/return-view-history.ts";
 import { commentAnchor, eventAnchor } from "@/lib/timeline-anchors.ts";
 
-/**
- * Entity emphasis inside an event sentence: as the actor's name is, and at
- * the row's size, where a UserChip's own name would otherwise come out a
- * size larger than the words around it.
- */
-export const IN_SENTENCE = "font-medium text-foreground text-ui";
+/** Entity emphasis inside an event sentence: as the actor's name is. */
+export const IN_SENTENCE = "todou-event-head-row-name";
 
 export type EventRenderContext = {
   /** Enables #N → issue link rendering; omit where there is no project. */
@@ -208,7 +204,7 @@ function annotationRow(
       hash={commentAnchor(id)}
       hashScrollIntoView={false}
       state={ctx.returnState}
-      className="min-w-0 max-w-1/2 shrink-0 hover:underline"
+      className="todou-plain-link min-w-0 max-w-1/2 shrink-0"
     >
       <span className="block truncate">{where}</span>
     </CardLink>
@@ -218,8 +214,8 @@ function annotationRow(
     hidden,
     node: (
       // Clip text leaves only: the icon and hover trigger keep their full boxes.
-      <span className="flex min-w-0 items-center gap-2">
-        <MessageSquareTextIcon className="size-3.5 shrink-0 text-muted-foreground" />
+      <span className="todou-event-row-annotation flex min-w-0 items-center">
+        <MessageSquareTextIcon className="todou-event-icon todou-event-icon--tone-muted shrink-0" />
         {item === undefined ? (
           link
         ) : (
@@ -232,9 +228,7 @@ function annotationRow(
           </SpecAnnotationHoverCard>
         )}
         {snippet !== null && (
-          <span className="min-w-0 truncate text-muted-foreground">
-            “{snippet}”
-          </span>
+          <span className="todou-note min-w-0 truncate">“{snippet}”</span>
         )}
       </span>
     ),
@@ -323,7 +317,7 @@ export function renderEvent(
       const to = String(payload.to);
       // Either side may be empty (T-785); bare, so it is not read as a title.
       const untitled = (
-        <span data-untitled className="text-muted-foreground">
+        <span data-untitled className="todou-issue-title-untitled">
           {NO_TITLE}
         </span>
       );
@@ -332,7 +326,7 @@ export function renderEvent(
         node: (
           <>
             {"renamed "}
-            <span className="text-muted-foreground line-through">
+            <span className="todou-event-row-old-title">
               {from === "" ? untitled : seg(from)}
             </span>{" "}
             {to === "" ? (
@@ -447,7 +441,7 @@ export function renderEvent(
             hash={commentAnchor(commentId)}
             hashScrollIntoView={false}
             state={ctx.returnState}
-            className="hover:underline"
+            className="todou-plain-link"
           >
             {text}
           </CardLink>
@@ -479,7 +473,7 @@ export function renderEvent(
               hash={commentAnchor(commentId)}
               hashScrollIntoView={false}
               state={ctx.returnState}
-              className="hover:underline"
+              className="todou-plain-link"
             >
               {label}
             </CardLink>
@@ -811,41 +805,57 @@ export function referenceSource(
 }
 
 const UNKNOWN_EVENT_ICON = (
-  <CircleHelpIcon className="size-3.5 text-muted-foreground" />
+  <CircleHelpIcon className="todou-event-icon todou-event-icon--tone-muted" />
 );
 
 export const ICONS: Record<TimelineEvent["event_type"], ReactNode> = {
-  opened: <CircleDotIcon className="size-3.5 text-success" />,
-  closed: <CircleSlashIcon className="size-3.5 text-muted-foreground" />,
-  reopened: <CircleDotIcon className="size-3.5 text-success" />,
-  status_changed: <RefreshCwIcon className="size-3.5" />,
-  title_changed: <PencilIcon className="size-3.5" />,
-  label_added: <TagIcon className="size-3.5" />,
-  label_removed: <TagIcon className="size-3.5" />,
-  assigned: <UserPlusIcon className="size-3.5" />,
-  unassigned: <UserMinusIcon className="size-3.5" />,
-  referenced: <LinkIcon className="size-3.5" />,
-  cross_referenced: <LinkIcon className="size-3.5" />,
-  attachment_added: <PaperclipIcon className="size-3.5" />,
-  attachment_deleted: (
-    <PaperclipIcon className="size-3.5 text-muted-foreground" />
+  opened: (
+    <CircleDotIcon className="todou-event-icon todou-event-icon--tone-success" />
   ),
-  question_answered: <ListChecksIcon className="size-3.5 text-success" />,
-  question_withdrawn: <CirclePauseIcon className="size-3.5" />,
-  spec_pushed: <BookOpenTextIcon className="size-3.5" />,
-  spec_withdrawn: <CirclePauseIcon className="size-3.5" />,
+  closed: (
+    <CircleSlashIcon className="todou-event-icon todou-event-icon--tone-muted" />
+  ),
+  reopened: (
+    <CircleDotIcon className="todou-event-icon todou-event-icon--tone-success" />
+  ),
+  status_changed: <RefreshCwIcon className="todou-event-icon" />,
+  title_changed: <PencilIcon className="todou-event-icon" />,
+  label_added: <TagIcon className="todou-event-icon" />,
+  label_removed: <TagIcon className="todou-event-icon" />,
+  assigned: <UserPlusIcon className="todou-event-icon" />,
+  unassigned: <UserMinusIcon className="todou-event-icon" />,
+  referenced: <LinkIcon className="todou-event-icon" />,
+  cross_referenced: <LinkIcon className="todou-event-icon" />,
+  attachment_added: <PaperclipIcon className="todou-event-icon" />,
+  attachment_deleted: (
+    <PaperclipIcon className="todou-event-icon todou-event-icon--tone-muted" />
+  ),
+  question_answered: (
+    <ListChecksIcon className="todou-event-icon todou-event-icon--tone-success" />
+  ),
+  question_withdrawn: <CirclePauseIcon className="todou-event-icon" />,
+  spec_pushed: <BookOpenTextIcon className="todou-event-icon" />,
+  spec_withdrawn: <CirclePauseIcon className="todou-event-icon" />,
   // Drawn per verdict by `iconForEvent`; this is the one an unknown verdict
   // falls back to.
-  spec_review: <FileTextIcon className="size-3.5 text-muted-foreground" />,
-  spec_comments_resolved: <CheckIcon className="size-3.5 text-success" />,
-  deleted: <Trash2Icon className="size-3.5 text-destructive" />,
-  restored: <ArchiveRestoreIcon className="size-3.5" />,
-  moved_out: <LogOutIcon className="size-3.5" />,
-  moved_in: <LogInIcon className="size-3.5" />,
-  block_added: <CirclePauseIcon className="size-3.5" />,
-  block_removed: <CirclePauseIcon className="size-3.5" />,
-  block_cleared: <CirclePlayIcon className="size-3.5 text-success" />,
-  block_reblocked: <CirclePauseIcon className="size-3.5" />,
+  spec_review: (
+    <FileTextIcon className="todou-event-icon todou-event-icon--tone-muted" />
+  ),
+  spec_comments_resolved: (
+    <CheckIcon className="todou-event-icon todou-event-icon--tone-success" />
+  ),
+  deleted: (
+    <Trash2Icon className="todou-event-icon todou-event-icon--tone-destructive" />
+  ),
+  restored: <ArchiveRestoreIcon className="todou-event-icon" />,
+  moved_out: <LogOutIcon className="todou-event-icon" />,
+  moved_in: <LogInIcon className="todou-event-icon" />,
+  block_added: <CirclePauseIcon className="todou-event-icon" />,
+  block_removed: <CirclePauseIcon className="todou-event-icon" />,
+  block_cleared: (
+    <CirclePlayIcon className="todou-event-icon todou-event-icon--tone-success" />
+  ),
+  block_reblocked: <CirclePauseIcon className="todou-event-icon" />,
 };
 
 /**
@@ -854,9 +864,15 @@ export const ICONS: Record<TimelineEvent["event_type"], ReactNode> = {
  * sentence to find the one that sent the spec back.
  */
 const REVIEW_ICONS: Record<SpecReviewVerdict, ReactNode> = {
-  approve: <FileCheck2Icon className="size-3.5 text-success" />,
-  request_changes: <FileX2Icon className="size-3.5 text-destructive" />,
-  comment: <FileTextIcon className="size-3.5 text-muted-foreground" />,
+  approve: (
+    <FileCheck2Icon className="todou-event-icon todou-event-icon--tone-success" />
+  ),
+  request_changes: (
+    <FileX2Icon className="todou-event-icon todou-event-icon--tone-destructive" />
+  ),
+  comment: (
+    <FileTextIcon className="todou-event-icon todou-event-icon--tone-muted" />
+  ),
 };
 
 export function iconForEvent(

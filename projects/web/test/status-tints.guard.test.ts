@@ -50,7 +50,7 @@ const EXEMPT: Array<{ file: string; match: string | null; why: string }> = [
     why: "the halo of the online dot, a pulsing indicator rather than a box",
   },
   {
-    file: "components/timeline/spec-comment-card.tsx",
+    file: "css/spec-comment-card.css",
     match: "bg-warning/10",
     why: "marks which lines a comment anchors to, as the spec page's annotated blocks do",
   },

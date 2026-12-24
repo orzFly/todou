@@ -136,61 +136,59 @@ function SpecVersionCardBody({
     // version waiting on the reader's review is orz's warning card (T-910).
     <Card
       intent={awaitingReview ? "warning" : undefined}
-      className="mt-1 mb-2 ml-6.5 max-w-xl gap-0 py-0 max-sm:ml-5.5"
+      className="todou-spec-version-card mt-1 mb-2 ml-6.5 max-w-xl max-sm:ml-5.5"
     >
       <CardHeader
-        className={clsx(
-          "flex-nowrap gap-2 px-2 py-1 text-ui",
-          !expanded && "border-b-0",
-        )}
+        data-collapsed={expanded ? undefined : ""}
+        className="todou-spec-version-card-head flex-nowrap"
       >
         <Button
           size="icon-sm"
           variant="ghost"
-          className="size-6 text-muted-foreground hover:text-foreground aria-expanded:text-foreground touch:size-field-touch"
+          className="todou-quiet-button todou-spec-version-card-button touch:size-field-touch"
           aria-label={expanded ? "collapse file list" : "expand file list"}
           onClick={() => setExpanded(!expanded)}
         >
           {expanded ? <ChevronDownIcon /> : <ChevronRightIcon />}
         </Button>
-        <BookOpenTextIcon className="size-4 shrink-0 text-muted-foreground" />
+        <BookOpenTextIcon className="todou-spec-version-card-icon shrink-0" />
         <SpecLink
           slug={params.slug}
           number={params.number}
           search={{ v: version }}
           state={returnState}
-          className="shrink-0 font-medium hover:underline"
+          className="todou-spec-version-card-title shrink-0"
         >
           Spec v{version}
         </SpecLink>
         {(currentlyWithdrawn || withdrawal) && (
-          <span className="text-ui-sm text-muted-foreground">
+          <span className="todou-note todou-note--size-ui-sm">
             {currentlyWithdrawn
               ? "withdrawn · reworking"
               : "previously withdrawn"}
           </span>
         )}
         {payload.message !== null && (
-          <span className="truncate text-ui-sm text-muted-foreground">
+          <span className="todou-note todou-note--size-ui-sm truncate">
             {payload.message}
           </span>
         )}
-        <span className="ml-auto shrink-0 space-x-1 font-mono text-ui-sm">
+        <span className="todou-spec-version-card-totals ml-auto shrink-0">
           {stats.data ? (
             <>
               {totals.plus > 0 && (
-                <span className="diff-addition-text font-semibold">
+                <span className="todou-spec-version-card-total diff-addition-text">
                   +{totals.plus}
                 </span>
               )}
               {totals.minus > 0 && (
-                <span className="diff-deletion-text font-semibold">
+                <span className="todou-spec-version-card-total diff-deletion-text">
                   −{totals.minus}
                 </span>
               )}
             </>
           ) : (
-            <span className="text-muted-foreground">…</span>
+            <span className="todou-note">…</span>
           )}
         </span>
         {version > 1 && (
@@ -199,7 +197,7 @@ function SpecVersionCardBody({
               asChild
               size="icon-sm"
               variant="ghost"
-              className="size-6 text-muted-foreground hover:text-foreground aria-expanded:text-foreground touch:size-field-touch"
+              className="todou-quiet-button todou-spec-version-card-button touch:size-field-touch"
             >
               <SpecLink
                 slug={params.slug}
@@ -234,18 +232,16 @@ function SpecVersionCardBody({
                 : { file: row.path, v: version };
               return (
                 <ListItem asChild key={row.path}>
-                  <li className="flex items-center gap-2 px-2 py-1 text-ui-sm hover:bg-muted/40">
+                  <li className="todou-spec-version-card-file flex items-center">
                     <span className={BADGE_SLOT}>
                       <FileStatusMark status={mark.status} />
                     </span>
                     {row.from !== undefined && (
                       <>
-                        <span className="truncate font-mono text-muted-foreground">
+                        <span className="todou-spec-version-card-from truncate">
                           {row.from}
                         </span>
-                        <span className="shrink-0 text-muted-foreground">
-                          →
-                        </span>
+                        <span className="todou-note shrink-0">→</span>
                       </>
                     )}
                     {nameSearch ? (
@@ -254,19 +250,15 @@ function SpecVersionCardBody({
                         number={params.number}
                         search={nameSearch}
                         state={returnState}
-                        className={clsx(
-                          "truncate font-mono hover:underline",
-                          removed && "text-muted-foreground line-through",
-                        )}
+                        data-deleted={removed ? "" : undefined}
+                        className="todou-spec-version-card-path truncate"
                       >
                         {row.path}
                       </SpecLink>
                     ) : (
                       <span
-                        className={clsx(
-                          "truncate font-mono",
-                          removed && "text-muted-foreground line-through",
-                        )}
+                        data-deleted={removed ? "" : undefined}
+                        className="todou-spec-version-card-path truncate"
                       >
                         {row.path}
                       </span>
@@ -280,7 +272,7 @@ function SpecVersionCardBody({
                             number={params.number}
                             search={diffSearch}
                             state={returnState}
-                            className="group inline-flex items-center gap-2"
+                            className="todou-spec-version-card-stat inline-flex items-center"
                             title={`diff v${version - 1}…v${version} · ${row.path}`}
                           >
                             <StatNumbers stat={stat} />
@@ -289,7 +281,7 @@ function SpecVersionCardBody({
                             </span>
                           </SpecLink>
                         ) : (
-                          <span className="inline-flex items-center gap-1.5">
+                          <span className="todou-spec-version-card-stat inline-flex items-center">
                             <StatNumbers stat={stat} />
                           </span>
                         ))}
@@ -305,29 +297,32 @@ function SpecVersionCardBody({
       {expanded && anchoredHere.length > 0 && (
         // On a phone the two do not fit side by side (T-885): the row breaks
         // between them, because a pill broken across lines is an ellipse.
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t bg-muted/30 px-2.5 py-1 text-ui-sm text-muted-foreground">
+        <div className="todou-spec-version-card-verdicts flex flex-wrap items-center">
           <SpecLink
             slug={params.slug}
             number={params.number}
             search={{ v: version }}
             state={returnState}
-            className="hover:underline"
+            className="todou-plain-link"
           >
             {anchoredHere.length} review comment
             {anchoredHere.length === 1 ? "" : "s"} anchored at v{version}
           </SpecLink>
           {outdatedHere.length > 0 && (
-            <span className="rounded-full border px-1.5 whitespace-nowrap">
+            <span className="todou-spec-version-card-outdated whitespace-nowrap">
               {outdatedHere.length} outdated by later pushes
             </span>
           )}
         </div>
       )}
       {withdrawal && (
-        <div className="flex items-center gap-2 border-t bg-muted/30 px-2.5 py-1 text-ui-sm text-muted-foreground">
+        <div className="todou-spec-version-card-withdrawal flex items-center">
           <span>
             {"Withdrawn by "}
-            <UserChip user={withdrawal.actor} nameClassName="text-ui-sm" />
+            <UserChip
+              user={withdrawal.actor}
+              nameClassName="todou-spec-version-card-actor"
+            />
             {" · "}
             <Timestamp value={withdrawal.created_at} />
             {withdrawal.reason !== null && (
@@ -364,10 +359,12 @@ function ReviewCallToAction({
   const returnState = useReturnLinkState();
   return (
     <CardFooter
-      className="flex-wrap gap-x-3 gap-y-2 px-2.5 py-2"
+      className="todou-spec-version-card-review flex-wrap"
       data-testid="spec-review-cta"
     >
-      <p className="min-w-0 flex-1 font-medium text-ui">Awaiting your review</p>
+      <p className="todou-spec-version-card-review-title min-w-0 flex-1">
+        Awaiting your review
+      </p>
       <Button asChild>
         <SpecLink
           slug={params.slug}
@@ -385,7 +382,7 @@ function ReviewCallToAction({
 
 export function StatNumbers({ stat }: { stat: SpecFileStat }) {
   return (
-    <span className="font-mono group-hover:underline">
+    <span className="todou-spec-version-card-counts">
       {stat.plus > 0 && (
         <span className="diff-addition-text">+{stat.plus}</span>
       )}
@@ -394,7 +391,7 @@ export function StatNumbers({ stat }: { stat: SpecFileStat }) {
         <span className="diff-deletion-text">−{stat.minus}</span>
       )}
       {stat.plus === 0 && stat.minus === 0 && (
-        <span className="text-muted-foreground">±0</span>
+        <span className="todou-note">±0</span>
       )}
     </span>
   );
@@ -402,16 +399,16 @@ export function StatNumbers({ stat }: { stat: SpecFileStat }) {
 
 export function DiffstatBar({ stat }: { stat: SpecFileStat }) {
   return (
-    <span className="inline-flex gap-[1.5px]" aria-hidden>
+    <span className="todou-spec-version-card-bar inline-flex" aria-hidden>
       {diffstatCells(stat.plus, stat.minus).map((cell, i) => (
         <i
           // biome-ignore lint/suspicious/noArrayIndexKey: fixed-length decorative cells
           key={i}
           className={clsx(
-            "size-1.5 rounded-[1.5px]",
+            "todou-spec-version-card-bar-cell",
             cell === "plus" && "diff-addition-cell",
             cell === "minus" && "diff-deletion-cell",
-            cell === "none" && "bg-border",
+            cell === "none" && "todou-spec-version-card-bar-cell--kind-none",
           )}
         />
       ))}

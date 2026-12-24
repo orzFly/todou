@@ -1,0 +1,21 @@
+@layer components {
+  @layer default {
+    /* The lines of a document that a comment is about: the quote it keeps, or
+       those lines among the ones around them. */
+    .todou-spec-anchor {
+      @apply bg-background px-3 py-2 font-mono text-xs;
+    }
+    .todou-spec-anchor-quote {
+      @apply text-muted-foreground;
+    }
+    .todou-spec-anchor-line {
+      @apply text-muted-foreground;
+    }
+    .todou-spec-anchor-line[data-target] {
+      @apply bg-warning/10 text-foreground;
+    }
+    .todou-spec-anchor-number {
+      @apply pr-2 text-muted-foreground;
+    }
+  }
+}

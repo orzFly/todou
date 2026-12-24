@@ -1,0 +1,20 @@
+@layer components {
+  @layer default {
+    /* Everything the timeline stacks: a comment, an event, a group of them, a
+       run of hidden comments, a placeholder, the fold. */
+    .todou-timeline-unit {
+      @apply pb-2;
+    }
+    /* An item of a kind only a newer server knows. */
+    .todou-timeline-unknown {
+      @apply py-1.5 pl-1 text-sm text-muted-foreground;
+    }
+  }
+
+  @layer context {
+    /* It floats over the page, so its shadow is that of what does. */
+    .todou-timeline-new-messages {
+      @apply shadow-overlay active:shadow-pressed;
+    }
+  }
+}

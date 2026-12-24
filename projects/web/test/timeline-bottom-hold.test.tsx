@@ -6,6 +6,9 @@ import { Timeline } from "../src/components/timeline/timeline.tsx";
 import { FakeResizeObserver, resizePage } from "./fake-resize-observer.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 import { stubTimelineEnd } from "./timeline-end.ts";
+import { todouLook } from "./todou-look.ts";
+
+const look = await todouLook({ orz: ["@orz/ui/css/button.css"] });
 
 // Every report the timeline makes, without the once-per-mount guard, so a
 // second one would show (T-962).
@@ -257,6 +260,11 @@ describe("landings on the end of the timeline (T-527)", () => {
     page.readerAt(0);
     await page.arrive(104);
     const button = page.view.getByRole("button", { name: "New messages" });
+    // Its shadow is that of what floats over the page, not of a button.
+    expect(look.on(button)).toMatchObject(look.words("shadow-overlay"));
+    expect(look.on(button, { state: ":hover:active" })).toMatchObject(
+      look.words("active:shadow-pressed", {}, ":active"),
+    );
     fireEvent.pointerDown(button);
     fireEvent.click(button);
     expect(page.bottoms()).toBe(2);

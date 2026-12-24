@@ -1,0 +1,99 @@
+@layer components {
+  @layer default {
+    .todou-spec-version-card-icon {
+      @apply size-4 text-muted-foreground;
+    }
+    .todou-spec-version-card-title {
+      @apply font-medium hover:underline;
+    }
+    .todou-spec-version-card-totals {
+      @apply space-x-1 font-mono text-ui-sm;
+    }
+    .todou-spec-version-card-total {
+      @apply font-semibold;
+    }
+
+    .todou-spec-version-card-path {
+      @apply font-mono;
+    }
+    .todou-spec-version-card-path[data-deleted] {
+      @apply text-muted-foreground line-through;
+    }
+    /* Under the pointer this line takes the place of a deleted file's strike. */
+    a.todou-spec-version-card-path {
+      @apply hover:underline;
+    }
+    /* What a renamed file was called. */
+    .todou-spec-version-card-from {
+      @apply font-mono text-muted-foreground;
+    }
+
+    /* A file's numbers, and from the second version on one link to its diff
+       with a bar beside them. The numbers alone are underlined, wherever in
+       the link the pointer is. */
+    .todou-spec-version-card-stat {
+      @apply gap-1.5;
+    }
+    a.todou-spec-version-card-stat {
+      @apply gap-2;
+    }
+    .todou-spec-version-card-counts {
+      @apply font-mono;
+    }
+    @media (hover: hover) {
+      a.todou-spec-version-card-stat:hover .todou-spec-version-card-counts {
+        @apply underline;
+      }
+    }
+
+    .todou-spec-version-card-bar {
+      @apply gap-[1.5px];
+    }
+    .todou-spec-version-card-bar-cell {
+      @apply size-1.5 rounded-[1.5px];
+    }
+    .todou-spec-version-card-bar-cell--kind-none {
+      @apply bg-border;
+    }
+
+    .todou-spec-version-card-verdicts,
+    .todou-spec-version-card-withdrawal {
+      @apply gap-2 border-t bg-muted/30 px-2.5 py-1 text-ui-sm text-muted-foreground;
+    }
+    .todou-spec-version-card-verdicts {
+      @apply gap-y-1;
+    }
+    .todou-spec-version-card-outdated {
+      @apply rounded-full border px-1.5;
+    }
+
+    .todou-spec-version-card-review-title {
+      @apply text-ui font-medium;
+    }
+  }
+
+  @layer context {
+    .todou-spec-version-card {
+      @apply gap-0 py-0;
+    }
+    .todou-spec-version-card-head {
+      @apply gap-2 px-2 py-1 text-ui;
+    }
+    /* With the file list folded away there is nothing to rule it off from. */
+    .todou-spec-version-card-head[data-collapsed] {
+      @apply border-b-0;
+    }
+    .todou-spec-version-card-button {
+      @apply size-6;
+    }
+    .todou-spec-version-card-file {
+      @apply gap-2 px-2 py-1 text-ui-sm hover:bg-muted/40;
+    }
+    .todou-spec-version-card-review {
+      @apply gap-x-3 gap-y-2 px-2.5 py-2;
+    }
+    .todou-spec-version-card-actor {
+      @apply text-ui-sm;
+    }
+  }
+}

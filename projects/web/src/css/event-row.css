@@ -1,0 +1,24 @@
+@layer components {
+  @layer default {
+    .todou-event-icon {
+      @apply size-3.5;
+    }
+    .todou-event-icon--tone-success {
+      @apply text-success;
+    }
+    .todou-event-icon--tone-destructive {
+      @apply text-destructive;
+    }
+    .todou-event-icon--tone-muted {
+      @apply text-muted-foreground;
+    }
+
+    /* An annotation that a review round settled: icon, place, first words. */
+    .todou-event-row-annotation {
+      @apply gap-2;
+    }
+    .todou-event-row-old-title {
+      @apply text-muted-foreground line-through;
+    }
+  }
+}

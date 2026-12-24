@@ -78,6 +78,11 @@ describe("SpecCommentAnchorCard renders", () => {
     expect(toggle.getAttribute("aria-pressed")).toBe("true");
     expect(await view.findByText("line one")).toBeTruthy();
     expect(view.getByText("line four")).toBeTruthy();
+    // The lines it is about stand out from the ones around them.
+    const target = (line: string) =>
+      view.getByText(line).closest(".todou-spec-anchor-line[data-target]");
+    expect(target("line three")).not.toBeNull();
+    expect(target("line four")).toBeNull();
     fireEvent.click(toggle);
     expect(toggle.getAttribute("aria-pressed")).toBe("false");
     expect(view.queryByText("line one")).toBeNull();

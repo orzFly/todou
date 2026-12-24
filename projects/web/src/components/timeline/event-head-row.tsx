@@ -12,7 +12,7 @@ import {
 } from "@/lib/timeline-time.ts";
 
 /** The actor's name: one notch above the sentence it starts. */
-export const EVENT_ACTOR_NAME = "font-medium text-foreground text-ui";
+export const EVENT_ACTOR_NAME = "todou-event-head-row-name";
 
 /**
  * The first line of an event, of a group of them and of a collapsed run:
@@ -58,7 +58,7 @@ export function EventHeadRow({
   const returnState = useReturnLinkState();
   const stamp = <Timestamp value={time.at} />;
   const timeClass = clsx(
-    "shrink-0 text-ui-sm whitespace-nowrap text-muted-foreground",
+    "todou-event-head-row-time shrink-0 whitespace-nowrap",
     TIMELINE_TIME_NARROW,
   );
   return (
@@ -66,7 +66,7 @@ export function EventHeadRow({
       id={id}
       data-slot="event-head-row"
       className={clsx(
-        "py-1.5 pl-1 text-ui text-muted-foreground sm:flex sm:items-baseline sm:gap-2",
+        "todou-event-head-row sm:flex sm:items-baseline",
         TIMELINE_ROW_NARROW,
       )}
     >
@@ -109,7 +109,7 @@ export function EventHeadRow({
           // useTimelineAnchor's job, and a group may have to open first.
           hashScrollIntoView={false}
           state={returnState}
-          className={clsx(timeClass, "hover:underline")}
+          className={timeClass}
         >
           {stamp}
         </CardLink>
