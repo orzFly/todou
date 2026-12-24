@@ -9,6 +9,7 @@
 , todou-cli-cjs
 , openssl
 , nginxMainline
+, python3
 }:
 
 let
@@ -16,7 +17,7 @@ let
 
   self = runCommand "todou-cli-${version}"
     {
-      passthru.tests = tests.cli { todou-cli = self; inherit todou-cli-cjs openssl nginxMainline; };
+      passthru.tests = tests.cli { todou-cli = self; inherit todou-cli-cjs openssl nginxMainline python3; };
 
       meta = {
         description = "todou CLI, a single-file txiki.js executable";

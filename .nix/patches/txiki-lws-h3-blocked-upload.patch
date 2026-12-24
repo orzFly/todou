@@ -1,0 +1,107 @@
+Sleep while an HTTP/3 upload waits for the server (T-1072).
+
+QUIC sends only so much ahead of the server's acknowledgements, and only as much
+as the server has given credit for. The rest of a body waits. lws meant to stop
+asking whether the UDP socket can be written then, but not while a request still
+had something to write, which an upload always has. A UDP socket can always be
+written, so the event loop never slept, and the upload took a whole CPU until
+the server let it go on.
+
+What ends the wait asks again itself: an acknowledgement, more credit, the
+pacing timer and the retransmission timer.
+
+lws also keeps the credit in 31 bits and added to it without looking. From a
+server that gives 2 GiB or more for a connection, as nginx does with a large
+http3_stream_buffer_size, it came out negative, and no upload got through.
+
+Delete this patch once a txiki.js release has an lws that does all of this: take
+it out of txiki.nix and check that
+`nix build .#checks.<system>.cli-early-answers` still passes.
+
+--- a/deps/libwebsockets/lib/roles/quic/ops-quic.c
++++ b/deps/libwebsockets/lib/roles/quic/ops-quic.c
+@@ -3259,7 +3259,13 @@ end_children:
+ 					wsi->mux.child_list_owner.head) {
+ 				struct lws *w_child = lws_container_of(d,
+ 						struct lws, mux.sibling_list);
+-				if (w_child->mux.requested_POLLOUT) {
++				/*
++				 * One whose credit from the peer is used up has
++				 * to wait for more, not for the socket
++				 */
++				if (w_child->mux.requested_POLLOUT &&
++				    (lwsi_state(w_child) == LRS_FLUSHING_BEFORE_CLOSE ||
++				     lws_wsi_tx_credit(w_child, LWSTXCR_US_TO_PEER, 0) > 0)) {
+ 					children_need_POLLOUT = 1;
+ 					break;
+ 				}
+@@ -3267,10 +3273,12 @@ end_children:
+ 			lws_end_foreach_dll(d);
+ 		}
+ 
+-		if (((blocked && !eagain_blocked) || !have_pending_tx) && !children_need_POLLOUT) {
++		if ((blocked && !eagain_blocked) ||
++		    (!have_pending_tx && !children_need_POLLOUT)) {
+ 			/* We are blocked by QUIC limits, or have nothing to send right now.
+-			 * Stop asking the OS for POLLOUT. We will re-enable it if children
+-			 * need to write. */
++			 * Stop asking the OS for POLLOUT: the UDP socket always has it.
++			 * An ACK, more credit, the pacer or the PTO timer ends the
++			 * block and asks again, for the children too. */
+ 			if (lws_change_pollfd(wsi, LWS_POLLOUT, 0))
+ 				return LWS_HP_RET_BAIL_DIE;
+ 		}
+--- a/deps/libwebsockets/lib/roles/quic/parse-quic.c
++++ b/deps/libwebsockets/lib/roles/quic/parse-quic.c
+@@ -25,6 +25,19 @@
+ #include "private-lib-core.h"
+ #include "roles/quic/private-lib-roles-quic.h"
+ 
++/*
++ * How much of "add" fits on top of the tx credit wsi has.  The peer may allow
++ * far more than the 31 bits we keep it in, and sending waits once it is below 0.
++ */
++static int32_t
++lws_quic_credit_fits(struct lws *wsi, int64_t add)
++{
++	int64_t room = (int64_t)INT32_MAX -
++			(wsi->txc.tx_cr > 0 ? wsi->txc.tx_cr : 0);
++
++	return (int32_t)(add > room ? room : add);
++}
++
+ /*
+  * Safely parse a QUIC Variable-Length Integer (RFC 9000, Section 16).
+  * Returns the number of bytes consumed (1, 2, 4, or 8), or 0 if the buffer
+@@ -1473,8 +1486,8 @@ lws_quic_parse_frames(struct lws *nwsi,
+ 					int64_t current_max = (int64_t)nwsi->quic.qn->tx_conn_offset + nwsi->txc.tx_cr;
+ 					if ((int64_t)max_data > current_max) {
+ 						int64_t delta64 = (int64_t)max_data - current_max;
+-						int32_t delta = (delta64 > (int64_t)INT32_MAX) ? INT32_MAX : (int32_t)delta64;
+-						lws_wsi_tx_credit(nwsi, LWSTXCR_US_TO_PEER, delta);
++						lws_wsi_tx_credit(nwsi, LWSTXCR_US_TO_PEER,
++								  lws_quic_credit_fits(nwsi, delta64));
+ 					}
+ 				}
+ 				break;
+@@ -1540,8 +1553,8 @@ lws_quic_parse_frames(struct lws *nwsi,
+ 						int64_t current_max = (int64_t)(child->quic.qs ? child->quic.qs->tx_offset : 0) + child->txc.tx_cr;
+ 						if ((int64_t)max_stream_data > current_max) {
+ 							int64_t delta64 = (int64_t)max_stream_data - current_max;
+-							int32_t delta = (delta64 > (int64_t)INT32_MAX) ? INT32_MAX : (int32_t)delta64;
+-							lws_wsi_tx_credit(child, LWSTXCR_US_TO_PEER, delta);
++							lws_wsi_tx_credit(child, LWSTXCR_US_TO_PEER,
++									  lws_quic_credit_fits(child, delta64));
+ 						}
+ 					}
+ 				}
+@@ -1656,7 +1669,8 @@ lws_quic_parse_transport_parameters(str
+ 				struct lws *nwsi = qn->nwsi ? qn->nwsi : wsi;
+ 				int64_t diff = (int64_t)val - 65535;
+ 				if (diff > 0) {
+-					int32_t clamped = (diff > INT32_MAX) ? INT32_MAX : (int32_t)diff;
++					int32_t clamped = lws_quic_credit_fits(nwsi, diff);
++
+ 					nwsi->txc.peer_tx_cr_est += clamped;
+ 					nwsi->txc.tx_cr += clamped;
+ 				}

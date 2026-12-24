@@ -39,7 +39,7 @@
       '';
     };
 
-  cli = { todou-cli, todou-cli-cjs, openssl, nginxMainline }:
+  cli = { todou-cli, todou-cli-cjs, openssl, nginxMainline, python3 }:
     let
       todou = "${todou-cli}/bin/todou";
     in
@@ -691,6 +691,404 @@
         );
         await Promise.all(checks);
         nginx.kill();
+        process.exit();
+        EOF
+        ${common.nodejs}/bin/node run.mjs ${todou}
+        touch $out
+      '';
+
+      # A server need not wait for the whole body before it says something
+      # (T-1072). Without txiki-lws-client-early-answers.patch the first four
+      # uploads below use a CPU for as long as the server makes them wait, and
+      # the refusals hang or lose their reason. Without
+      # txiki-lws-h3-blocked-upload.patch the two over HTTP/3 use one, and the
+      # upload they are compared with does not get through.
+      #
+      # How much CPU a wait takes is measured against a thread that does nothing
+      # but use it: the wait lasts until that thread has had `WAIT`, and what the
+      # same command uses without a wait is taken off. A busy machine makes the
+      # wait longer and leaves the proportion as it is.
+      early-answers = runCommand "todou-cli-test-early-answers"
+        { nativeBuildInputs = [ openssl (python3.withPackages (ps: [ ps.aioquic ])) ]; } ''
+        export HOME="$PWD/home" && mkdir -p "$HOME"
+        # stdenv sets it to /no-cert-file.crt.
+        unset SSL_CERT_FILE
+
+        openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+          -keyout key.pem -out cert.pem -days 2 -subj /CN=localhost \
+          -addext subjectAltName=IP:127.0.0.1
+        # More than the sockets of both ends hold, so that a server which does
+        # not read stops the upload.
+        head -c 24000000 /dev/zero > file.bin
+        head -c 3000000 /dev/zero > quic.bin
+
+        # Three HTTP/3 servers, on ports it is given. Two grant more credit than
+        # fits in 31 bits. Two stop at the first data until they are told to go on:
+        # one hears nothing meanwhile, so it acknowledges nothing, and answers
+        # without the rest; one gives no more credit for its connection.
+        cat > quic.py <<'EOF'
+        import asyncio, sys
+        from aioquic.asyncio import QuicConnectionProtocol, serve
+        from aioquic.h3.connection import H3_ALPN, H3Connection
+        from aioquic.h3.events import DataReceived
+        from aioquic.quic.configuration import QuicConfiguration
+
+        def protocol(kind, go):
+            class Server(QuicConnectionProtocol):
+                http = None
+                held = False
+                received = 0
+
+                def answer(self, stream_id):
+                    print("received", kind, self.received, flush=True)
+                    self.http.send_headers(stream_id, [(b":status", b"200")], True)
+                    self.transmit()
+
+                async def hold(self, stream_id):
+                    self.held = True
+                    print("holds", kind, flush=True)
+                    await go.wait()
+                    self.held = False
+                    if kind == "silence":
+                        return self.answer(stream_id)
+                    del self._quic._write_connection_limits
+                    self.transmit()
+
+                def datagram_received(self, data, addr):
+                    if not (self.held and kind == "silence"):
+                        super().datagram_received(data, addr)
+
+                def quic_event_received(self, event):
+                    if self.http is None:
+                        self.http = H3Connection(self._quic)
+                        if kind == "credit":
+                            self._quic._write_connection_limits = lambda *args, **kwargs: None
+                    for event in self.http.handle_event(event):
+                        if isinstance(event, DataReceived):
+                            if not self.received and kind != "plenty":
+                                asyncio.ensure_future(self.hold(event.stream_id))
+                            self.received += len(event.data)
+                        if event.stream_ended and kind != "silence":
+                            self.answer(event.stream_id)
+            return Server
+
+        async def main():
+            loop = asyncio.get_running_loop()
+            go = {kind: asyncio.Event() for kind in ("silence", "credit", "plenty")}
+            loop.add_reader(sys.stdin, lambda: go[sys.stdin.readline().strip() or "plenty"].set())
+            for kind, port in zip(go, sys.argv[1:]):
+                config = QuicConfiguration(
+                    is_client=False, alpn_protocols=H3_ALPN, max_stream_data=2**40,
+                    max_data=500000 if kind == "credit" else 2**40)
+                config.load_cert_chain("cert.pem", "key.pem")
+                await serve("127.0.0.1", int(port), configuration=config, create_protocol=protocol(kind, go[kind]))
+            print("ready", flush=True)
+            await asyncio.Event().wait()
+
+        asyncio.run(main())
+        EOF
+
+        cat > run.mjs <<'EOF'
+        import { spawn } from "node:child_process";
+        import { readFileSync } from "node:fs";
+        import { createServer } from "node:http";
+        import { createSecureServer } from "node:http2";
+        import { createServer as createTlsServer } from "node:https";
+        import { createServer as createTcp } from "node:net";
+        import { createInterface } from "node:readline";
+        import { setTimeout as sleep } from "node:timers/promises";
+        import { createServer as createTls } from "node:tls";
+        import { Worker } from "node:worker_threads";
+        const [todou] = process.argv.slice(2);
+        const tls = { key: readFileSync("key.pem"), cert: readFileSync("cert.pem") };
+        const size = readFileSync("file.bin").length;
+        const fail = (what, got) => {
+          console.error("FAIL: " + what + ": " + JSON.stringify(got));
+          process.exitCode = 1;
+        };
+
+        const WAIT = 1500;
+        const used = new Int32Array(new SharedArrayBuffer(4));
+        new Worker(
+          `const { workerData } = require("node:worker_threads");
+          for (;;) {
+            const { user, system } = process.threadCpuUsage();
+            Atomics.store(workerData, 0, (user + system) / 1000);
+          }`,
+          { eval: true, workerData: used },
+        );
+        const wait = async () => {
+          const end = Atomics.load(used, 0) + WAIT;
+          while (Atomics.load(used, 0) < end) await sleep(20);
+        };
+
+        const listen = (server) =>
+          new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server.address().port)));
+        // A few at a time. The time limit is the command's own, so none outlives this.
+        let free = 4;
+        const queue = [];
+        /** The process group of the command for a server. */
+        const groups = new Map();
+        process.on("SIGTERM", () => process.exit(1));
+        process.on("exit", () => {
+          for (const group of groups.values()) {
+            try {
+              process.kill(-group, "SIGKILL");
+            } catch {
+              // It has ended.
+            }
+          }
+        });
+        const attach = async (origin, ...files) => {
+          if (free > 0) free--;
+          else await new Promise((resolve) => queue.push(resolve));
+          const env = {
+            PATH: process.env.PATH,
+            HOME: process.env.HOME,
+            TODOU_TOKEN: "todou_pat_fallback",
+            NODE_EXTRA_CA_CERTS: "cert.pem",
+          };
+          const command = [todou, "attach", "1", "-p", "x", ...files, "--json", "--server", origin];
+          const timed = 'TIMEFORMAT="cpu %U %S"; time timeout --foreground -k 5 30 "$@"';
+          const child = spawn("bash", ["-c", timed, "bash", ...command], { env, detached: true });
+          groups.set(origin, child.pid);
+          const got = { stdout: "", stderr: "" };
+          child.stdout.on("data", (chunk) => (got.stdout += chunk));
+          child.stderr.on("data", (chunk) => (got.stderr += chunk));
+          got.code = await new Promise((resolve) => child.on("close", resolve));
+          const [, user, system] = /cpu ([\d.]+) ([\d.]+)\s*$/.exec(got.stderr);
+          got.cpu = Math.round((Number(user) + Number(system)) * 1000);
+          if (queue.length) queue.shift()();
+          else free++;
+          return got;
+        };
+
+        const json = (res, body, status = 200) => {
+          res.writeHead(status, { "content-type": "application/json" });
+          res.end(JSON.stringify(body));
+        };
+        const receive = async (req) => {
+          let received = 0;
+          try {
+            for await (const chunk of req) received += chunk.length;
+          } catch {}
+          return received;
+        };
+        const stored = { id: 1, filename: "f", content_type: "text/plain", url: "/f" };
+        const here = JSON.stringify({ error: { code: "direct_upload_unavailable", message: "stub" } });
+        const tooLarge = JSON.stringify({ error: { code: "too_large", message: "the file is too large" } });
+        // `upload` gets the file, on a connection of its own, unless `store` has a URL for it.
+        const api = (upload, store) => async (req, res) => {
+          if (req.url.endsWith("/attachments")) return upload(req, res);
+          await receive(req);
+          if (req.url.endsWith("/complete")) return json(res, stored);
+          if (store) return json(res, { upload_id: "u", url: await store(), headers: {} });
+          res.writeHead(409, { "content-type": "application/json", connection: "close" });
+          res.end(here);
+        };
+
+        const compare = (what, waited, straight) => {
+          const cpu = waited.cpu - straight.cpu;
+          console.log(what + ": " + cpu + " ms of CPU in a wait of " + WAIT);
+          if (waited.code !== 0 || straight.code !== 0) fail(what, { waited, straight });
+          else if (cpu > WAIT / 2) fail(what, "it used the CPU while it waited");
+        };
+        const slow = (pause, first) => async (req, res) => {
+          if (first) req.socket.write("HTTP/1.1 " + first + " Interim\r\n\r\n");
+          await pause();
+          const received = await receive(req);
+          json(res, { ...stored, received }, received >= size ? 200 : 400);
+        };
+        const uploads = {
+          "a first request over https": async (pause) =>
+            attach("https://127.0.0.1:" + (await listen(createTlsServer(tls, api(slow(pause))))), "file.bin"),
+          "a direct upload to an https store": async (pause) => {
+            const store = "https://127.0.0.1:" + (await listen(createTlsServer(tls, slow(pause)))) + "/put";
+            // Were that to fail, the file would come here.
+            const refuse = (req, res) => json(res, {}, 400);
+            return attach("http://127.0.0.1:" + (await listen(createServer(api(refuse, () => store)))), "file.bin");
+          },
+        };
+        for (const first of [100, 103]) {
+          uploads["an upload that gets a " + first] = async (pause) =>
+            attach("http://127.0.0.1:" + (await listen(createServer(api(slow(pause, first))))), "file.bin");
+        }
+        const checks = Object.entries(uploads).map(async ([what, upload]) =>
+          compare(what, ...(await Promise.all([upload(wait), upload(async () => {})]))),
+        );
+
+        // The second file goes to the store over HTTP/3. The first one went there
+        // over TCP, which advertised that and closed.
+        const kinds = ["silence", "credit", "plenty"];
+        const stores = await Promise.all(
+          kinds.map(async () => {
+            const server = createSecureServer(tls);
+            const store = { port: await listen(server), files: 0 };
+            store.closed = new Promise((resolve) => {
+              server.on("session", (session) => session.on("close", resolve));
+            });
+            server.on("stream", (stream) => {
+              stream.on("error", () => {});
+              stream.resume();
+              stream.on("end", () => {
+                stream.respond({ ":status": 200, "alt-svc": 'h3=":' + store.port + '"; ma=600' });
+                stream.end("{}");
+                setTimeout(() => stream.session?.destroy(), 50);
+              });
+            });
+            return store;
+          }),
+        );
+        const quic = spawn("python3", ["quic.py", ...stores.map(({ port }) => port)], {
+          stdio: ["pipe", "pipe", "inherit"],
+        });
+        process.on("exit", () => quic.kill("SIGKILL"));
+        const said = [];
+        await new Promise((ready) =>
+          createInterface({ input: quic.stdout }).on("line", async (line) => {
+            said.push(line);
+            if (line === "ready") ready();
+            if (!line.startsWith("holds ")) return;
+            await wait();
+            quic.stdin.write(line.slice(6) + "\n");
+          }),
+        );
+        checks.push(
+          Promise.all(
+            stores.map(async (store, i) => {
+              const kind = kinds[i];
+              const url = async () => {
+                if (++store.files === 2) await store.closed;
+                return "https://127.0.0.1:" + store.port + "/put";
+              };
+              // On a busy machine the silence can get too long for QUIC, and the
+              // file then comes here.
+              const upload = async (req, res) =>
+                json(res, stored, kind === "silence" && (await receive(req)) > size ? 200 : 400);
+              const origin = "http://127.0.0.1:" + (await listen(createServer(api(upload, url))));
+              return attach(origin, "quic.bin", kind === "silence" ? "file.bin" : "quic.bin");
+            }),
+          ).then(([silence, credit, plenty]) => {
+            compare("an upload over HTTP/3 that is not acknowledged", silence, plenty);
+            compare("an upload over HTTP/3 with its credit used up", credit, plenty);
+            const whole = ["received credit 3000000", "received plenty 3000000"];
+            for (const line of ["holds silence", "holds credit", ...whole]) {
+              if (!said.includes(line)) fail("HTTP/3, no " + line, said);
+            }
+          }),
+        );
+
+        // A server that refuses the file as soon as it has the headers.
+        // The client is stopped for the one that closes: the answer and the end of
+        // the connection are there together when it goes on. At once that is most
+        // likely while it writes, later while it waits to write more.
+        const stopped = (after) => async (say, socket, group) => {
+          await sleep(after);
+          process.kill(-group(), "SIGSTOP");
+          await sleep(100);
+          say();
+          // Over TLS its callback can come before the bytes are out.
+          await sleep(100);
+          socket.destroy();
+          await sleep(100);
+          process.kill(-group(), "SIGCONT");
+        };
+        const refuses = (then, group) => (socket) => {
+          let head = "";
+          socket.on("error", () => {});
+          socket.on("data", function read(chunk) {
+            head += chunk.toString("latin1");
+            if (!head.includes("\r\n\r\n")) return;
+            const say = (status, body) =>
+              socket.write(
+                "HTTP/1.1 " + status + " Stub\r\ncontent-type: application/json\r\nconnection: close\r\n" +
+                  "content-length: " + body.length + "\r\n\r\n" + body,
+              );
+            if (head.includes("/direct-uploads ")) {
+              if (head.endsWith("}")) {
+                say(409, here);
+                socket.end();
+              }
+              return;
+            }
+            socket.off("data", read);
+            socket.pause();
+            then(() => say(413, tooLarge), socket, group);
+          });
+        };
+        const endings = {
+          "reads no more": (say) => say(),
+          "closes at once": stopped(0),
+          "closes in the middle": stopped(300),
+        };
+        const schemes = { http: createTcp, https: (serve) => createTls(tls, serve) };
+        for (const [ending, then] of Object.entries(endings)) {
+          for (const [scheme, create] of Object.entries(schemes)) {
+            let origin;
+            checks.push(
+              listen(create(refuses(then, () => groups.get(origin))))
+                .then((port) => attach((origin = scheme + "://127.0.0.1:" + port), "file.bin"))
+                .then((got) => {
+                  if (got.code !== 1 || !got.stderr.includes("the file is too large")) {
+                    fail(scheme + ", a refusal from a server that " + ending, got);
+                  }
+                }),
+            );
+          }
+        }
+        const bare = createSecureServer(tls);
+        bare.on("stream", (stream, headers) => {
+          stream.on("error", () => {});
+          stream.resume();
+          if (headers[":path"].endsWith("/attachments")) return stream.respond({ ":status": 413 }, { endStream: true });
+          stream.respond({ ":status": 409, "content-type": "application/json" });
+          stream.end(here);
+        });
+        checks.push(
+          listen(bare)
+            .then((port) => attach("https://127.0.0.1:" + port, "file.bin"))
+            .then((got) => {
+              if (got.code !== 1 || !got.stderr.includes("413")) fail("h2, a refusal with no body", got);
+            }),
+        );
+
+        // An answer that begins before the body is in, and ends with what was in it.
+        const count = async (req, res) => {
+          res.writeHead(200, { "content-type": "application/json" });
+          res.write(JSON.stringify(stored).replace("}", ',"received":'));
+          res.end((await receive(req)) + "}");
+        };
+        checks.push(
+          listen(createServer(api(count)))
+            .then((port) => attach("http://127.0.0.1:" + port, "file.bin"))
+            .then((got) => {
+              if (!(Number(/"received": (\d+)/.exec(got.stdout)?.[1]) > size)) fail("an answer to the whole body", got);
+            }),
+        );
+
+        // The rest of a file that is answered already is not sent: its connection
+        // is closed, and the next request gets another.
+        const files = [];
+        const early = async (req, res) => {
+          const closed = new Promise((resolve) => req.socket.on("close", () => resolve(true)));
+          if (files.push(closed) === 1) return json(res, stored);
+          const [ended, received] = await Promise.all([Promise.race([files[0], sleep(3000)]), receive(req)]);
+          json(res, stored, ended && received > size ? 200 : 400);
+        };
+        const kept = createServer((req, res) => {
+          if (req.url.endsWith("/attachments")) return early(req, res);
+          req.resume();
+          json(res, JSON.parse(here), 409);
+        });
+        checks.push(
+          listen(kept)
+            .then((port) => attach("http://127.0.0.1:" + port, "file.bin", "file.bin"))
+            .then((got) => {
+              if (got.code !== 0 || files.length !== 2) fail("a request after an early answer", got);
+            }),
+        );
+
+        await Promise.all(checks);
         process.exit();
         EOF
         ${common.nodejs}/bin/node run.mjs ${todou}

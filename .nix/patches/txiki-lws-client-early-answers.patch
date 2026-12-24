@@ -1,0 +1,217 @@
+Read what a server says while a request's body is still going out (T-1072).
+
+Over HTTP/1.1 lws read nothing until the body was out, yet went on asking
+whether there was something to read. A single unread byte then answered at once,
+every time: the event loop never slept, and the upload took a whole CPU for as
+long as the server took to read it. On a new TLS connection that byte is always
+there, for the server sends session tickets after the handshake. A server can
+also send a 1xx meanwhile. And it can refuse the request: with one that then
+read no more, the upload hung, where the Node build reports the answer.
+
+lws now parses the answer as it comes. The body goes on meanwhile, as in the
+Node build, for a server may read all of it before it finishes its answer. Once
+the answer is complete the connection is closed, whatever is left of the body,
+and requests waiting for it get their own.
+
+A server may also close right after its answer. libuv then reports an error on
+the socket and nothing else, which closed the connection with the answer unread.
+txiki's glue between the two (lws-evlib.c) now has lws read it first.
+
+Over HTTP/2 the answer was read, but one with no body was never taken as
+complete when it came before the request was.
+
+Delete this patch once a txiki.js release brings all of that: take it out of
+txiki.nix and check that `nix build .#checks.<system>.cli-early-answers` still
+passes.
+
+--- a/deps/libwebsockets/lib/roles/h2/http2.c
++++ b/deps/libwebsockets/lib/roles/h2/http2.c
+@@ -2007,9 +2007,15 @@ lws_h2_parse_end_of_frame(struct lws *w
+ 		 * finalize the stream for the peer
+ 		 */
+ 
+-		if (h2n->swsi->h2.h2_state == LWS_H2_STATE_CLOSED &&
++		if ((h2n->swsi->h2.h2_state == LWS_H2_STATE_CLOSED ||
++		     h2n->swsi->h2.END_STREAM) &&
+ 			h2n->swsi->client_mux_substream) {
+ 
++			/*
++			 * The request may still be going out: as with an
++			 * END_STREAM on DATA, that is over too then
++			 */
++			lws_h2_state(h2n->swsi, LWS_H2_STATE_CLOSED);
+ 			lws_h2_rst_stream(h2n->swsi, H2_ERR_NO_ERROR,
+ 				"client done");
+ 
+--- a/deps/libwebsockets/lib/roles/http/client/client-http.c
++++ b/deps/libwebsockets/lib/roles/http/client/client-http.c
+@@ -307,6 +307,15 @@ hs2:
+ 			break;
+ 		}
+ 
++		/* be ready for the answer, which need not wait for the body */
++		wsi->hdr_parsing_completed = 0;
++#if defined(LWS_ROLE_H1) || defined(LWS_ROLE_H2) || defined(LWS_ROLE_H3)
++		wsi->http.ah->parser_state = WSI_TOKEN_NAME_PART;
++		wsi->http.ah->lextable_pos = 0;
++		wsi->http.ah->unk_pos = 0;
++		wsi->http.ah->ues = URIES_IDLE;
++#endif
++
+ 		if (wsi->client_http_body_pending || lws_has_buffered_out(wsi)) {
+ 			lwsl_debug("body pending\n");
+ 			lwsi_set_state(wsi, LRS_ISSUE_HTTP_BODY);
+@@ -358,15 +367,17 @@ hs2:
+ 			//		PENDING_TIMEOUT_CLIENT_ISSUE_PAYLOAD,
+ 			//		context->timeout_secs);
+ 			/* user code must ask for writable callback */
+-			break;
++			if (!(pollfd->revents & LWS_POLLIN))
++				break;
++			/*
++			 * Something has come before the body is out: the
++			 * answer, a 1xx, or only a session ticket.  Left
++			 * unread it would wake the event loop again at once,
++			 * for as long as the body takes.
++			 */
++			goto parse_l;
+ 		}
+ client_http_body_sent:
+-#if defined(LWS_ROLE_H1) || defined(LWS_ROLE_H2) || defined(LWS_ROLE_H3)
+-		/* prepare ourselves to do the parsing */
+-		wsi->http.ah->parser_state = WSI_TOKEN_NAME_PART;
+-		wsi->http.ah->lextable_pos = 0;
+-		wsi->http.ah->unk_pos = 0;
+-#endif
+ 		lwsi_set_state(wsi, LRS_WAITING_SERVER_REPLY);
+ 		lws_set_timeout(wsi, PENDING_TIMEOUT_AWAITING_SERVER_RESPONSE,
+ 				(int)context->timeout_secs);
+@@ -416,6 +427,7 @@ client_http_body_sent:
+ 		 * in one packet, since at that point the connection is
+ 		 * definitively ready from browser pov.
+ 		 */
++parse_l:
+ 		while (wsi->http.ah->parser_state != WSI_PARSING_COMPLETE) {
+ 			struct lws_tokens eb;
+ 			int n, m, buffered;
+@@ -537,6 +549,18 @@ lws_http_transaction_completed_client(s
+ 
+ 	wsi->http.rx_content_length = 0;
+ 
++	if (!wsi->client_mux_substream &&
++	    (wsi->client_http_body_pending || lws_has_buffered_out(wsi))) {
++		/*
++		 * h1: the answer is complete before the request is.  Close, and
++		 * do not hold that up to flush the rest of the request.
++		 */
++		wsi->client_http_body_pending = 0;
++		lws_buflist_destroy_all_segments(&wsi->buflist_out);
++		wsi->socket_is_permanently_unusable = 1;
++		return -1;
++	}
++
+ 	/*
+ 	 * For h1, wsi may pass some assets on to a queued child and be
+ 	 * destroyed during this.
+@@ -1125,6 +1149,7 @@ lws_client_interpret_server_handshake(s
+ 	char new_path[300];
+ 	void *opaque;
+ 	lws_parse_uri_t *puri = NULL;
++	int early;
+ 
+ 	// lws_free_set_NULL(wsi->stash);
+ 
+@@ -1138,6 +1163,9 @@ lws_client_interpret_server_handshake(s
+ 		return 0;
+ 	}
+ 
++	early = !wsi->client_mux_substream &&
++		lwsi_state(wsi) == LRS_ISSUE_HTTP_BODY;
++
+ #if defined(LWS_WITH_CONMON)
+ 	wsi->conmon.ciu_txn_resp = (lws_conmon_interval_us_t)
+ 					(lws_now_usecs() - wsi->conmon_datum);
+@@ -1320,6 +1348,15 @@ lws_client_interpret_server_handshake(s
+ 	if (ah)
+ 		ah->http_response = (unsigned int)n;
+ 
++	if (early)
++		/*
++		 * The answer came before the request was out.  The rest still
++		 * goes out, for the server may read it before it says more, but
++		 * only until the answer is complete, so the next request cannot
++		 * follow on this connection.
++		 */
++		wsi->http.conn_type = HTTP_CONNECTION_CLOSE;
++
+ 	if (!wsi->client_no_follow_redirect &&
+ #if defined(LWS_WITH_HTTP_PROXY)
+ 	    !wsi->http.proxy_clientside &&
+@@ -1696,8 +1733,14 @@ lws_client_interpret_server_handshake(s
+ 			(204 == lws_http_client_http_response(wsi) ||
+ 			 (lws_hdr_total_length(wsi, WSI_TOKEN_HTTP_CONTENT_LENGTH) &&
+ 				(!wsi->http.rx_content_length ||
+-				(simp && !strcmp(simp,"HEAD"))))))
+-				return !!lws_http_transaction_completed_client(wsi);
++				(simp && !strcmp(simp,"HEAD")))))) {
++			if (!lws_http_transaction_completed_client(wsi))
++				return 0;
++			/* the caller takes nonzero for closed already */
++			lws_close_free_wsi(wsi, LWS_CLOSE_STATUS_NOSTATUS,
++					   "no content");
++			return LWS_HPI_RET_WSI_ALREADY_DIED;
++		}
+ 
+ 		/*
+ 		 * We can also get a case where it's http/1 and there's no
+--- a/src/lws-evlib.c
++++ b/src/lws-evlib.c
+@@ -82,6 +82,8 @@
+ 
+ #include <string.h>
+ #ifndef _WIN32
++#include <sys/ioctl.h>
++#include <sys/socket.h>
+ #include <unistd.h>
+ #endif
+ 
+@@ -171,6 +173,23 @@ static void tjs__evlib_watcher_close_cb
+     tjs__free(watcher);
+ }
+ 
++/* Whether something the peer sent is still to be read from a TCP socket.  Not
++ * found out with recv(), which would take the socket's pending error: lws wants
++ * that itself to say why a connect failed. */
++static bool tjs__evlib_has_unread(lws_sockfd_type fd) {
++#ifdef _WIN32
++    /* libuv reports a reset connection as readable there, not as an error. */
++    return false;
++#else
++    int type = 0;
++    int unread = 0;
++    socklen_t len = sizeof(type);
++
++    return getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &len) == 0 && type == SOCK_STREAM &&
++           ioctl(fd, FIONREAD, &unread) == 0 && unread > 0;
++#endif
++}
++
+ static void tjs__evlib_poll_cb(uv_poll_t *handle, int status, int events) {
+     TJSEvlibWatcher *watcher = handle->data;
+     CHECK_NOT_NULL(watcher);
+@@ -186,6 +205,15 @@ static void tjs__evlib_poll_cb(uv_poll_
+         }
+         pfd.events = LWS_POLLHUP;
+         pfd.revents = LWS_POLLHUP;
++
++        /* libuv has stopped the watcher and says nothing but that there was an
++         * error.  A server can have answered before it reset the connection;
++         * with POLLIN lws reads that first and closes once there is no more. */
++        if (tjs__evlib_has_unread(watcher->fd)) {
++            pfd.events |= LWS_POLLIN;
++            pfd.revents |= LWS_POLLIN;
++            uv_poll_start(handle, watcher->events, tjs__evlib_poll_cb);
++        }
+     } else {
+         if (events & UV_READABLE) {
+             pfd.events |= LWS_POLLIN;
