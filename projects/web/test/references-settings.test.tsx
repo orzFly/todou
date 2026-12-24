@@ -8,6 +8,7 @@ import { referenceConfigQuery } from "../src/api/references.ts";
 import { ReferencesSection } from "../src/pages/project-settings.tsx";
 import { hasEmptyStateIcon } from "./empty-state.ts";
 import { partOf } from "./orz-part.ts";
+import { todouLook } from "./todou-look.ts";
 
 vi.mock("sonner", async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -67,7 +68,14 @@ function stubFetch(): Call[] {
   return calls;
 }
 
+const look = await todouLook();
+
 const preview = () => screen.getByTestId("ref-format-preview").textContent;
+/** A ref, so monospace like every other one on screen (T-757). */
+const expectMonospacePreview = () =>
+  expect(look.on(screen.getByTestId("ref-format-preview"))).toMatchObject(
+    look.words("font-mono"),
+  );
 const prefixInput = () =>
   screen.getByRole("textbox", {
     name: "Issue reference format",
@@ -85,10 +93,7 @@ describe("ReferencesSection", () => {
       "References",
     );
     expect(preview()).toBe("#76");
-    // A ref, so monospace like every other one on screen (T-757).
-    expect(screen.getByTestId("ref-format-preview").classList).toContain(
-      "font-mono",
-    );
+    expectMonospacePreview();
     expect(view.container.textContent).toContain("JIRA-");
     expect(view.container.textContent).toContain("https://jira.example/<num>");
 
@@ -191,9 +196,7 @@ describe("ReferencesSection", () => {
       "writer",
     );
     expect(preview()).toBe("GAR-76");
-    expect(screen.getByTestId("ref-format-preview").classList).toContain(
-      "font-mono",
-    );
+    expectMonospacePreview();
     expect(view.container.textContent).toContain("https://jira.example/<num>");
     expect(view.container.querySelector("input, button")).toBeNull();
   });

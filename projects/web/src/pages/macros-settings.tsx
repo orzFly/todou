@@ -45,7 +45,7 @@ export function MacrosSettingsPage() {
   const mutations = useMacroMutations();
   return (
     <div className="space-y-10">
-      <h1 className="font-heading text-title font-semibold">Macros</h1>
+      <h1 className="todou-page-title">Macros</h1>
       {SECTIONS.map(({ kind, heading }) => (
         <MacroList
           key={kind}
@@ -75,7 +75,7 @@ export function MacrosSection({ slug }: { slug: string }) {
   const mutations = useMacroMutations();
   return (
     <div className="space-y-10">
-      <h1 className="font-heading text-title font-semibold">Macros</h1>
+      <h1 className="todou-page-title">Macros</h1>
       {SECTIONS.map(({ kind, heading }) => (
         <MacroList
           key={kind}
@@ -134,7 +134,10 @@ function MacroList({
   ));
 
   return (
-    <section className="space-y-4" aria-labelledby={headingId}>
+    <section
+      className="todou-settings-group todou-settings-group--list-macro"
+      aria-labelledby={headingId}
+    >
       <GroupHeading asChild>
         <h2 id={headingId}>{heading}</h2>
       </GroupHeading>
@@ -207,14 +210,14 @@ function MacroRow({
   onDelete: () => void;
 }) {
   const body = (
-    <div className="flex min-w-0 flex-1 items-baseline gap-x-3 py-1.5">
-      <span className="shrink-0 font-medium">{macro.name}</span>
+    <div className="todou-setting-row-body flex min-w-0 flex-1 items-baseline">
+      <span className="todou-setting-row-name shrink-0">{macro.name}</span>
       {personal && (
-        <span className="shrink-0 text-ui-sm text-muted-foreground">
+        <span className="todou-setting-row-note shrink-0">
           {macro.project === null ? "All projects" : macro.project.name}
         </span>
       )}
-      <span className="min-w-0 truncate text-ui-sm text-muted-foreground">
+      <span className="todou-setting-row-note min-w-0 truncate">
         {firstLine(macro.body)}
       </span>
     </div>
@@ -222,7 +225,10 @@ function MacroRow({
   if (!mayManage) {
     return (
       <ListItem asChild>
-        <li className="flex min-h-row items-center gap-1.5 pr-1.5 pl-3">
+        <li
+          data-readonly=""
+          className="todou-setting-row todou-setting-row--list-macro flex items-center"
+        >
           {body}
         </li>
       </ListItem>
@@ -231,7 +237,7 @@ function MacroRow({
   return (
     <ListItem asChild>
       <ReorderItem id={String(macro.id)} name={macro.name} asChild>
-        <li className="flex min-h-row items-center gap-1.5 pr-1.5 pl-1 touch:min-h-touch">
+        <li className="todou-setting-row todou-setting-row--list-macro flex items-center touch:min-h-touch">
           <ReorderHandle />
           {body}
           <ReorderButtons />

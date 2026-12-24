@@ -1,0 +1,27 @@
+@layer components {
+  @layer default {
+    /* The name and the description, to whom they are not fields: a name drawn
+       as orz draws a field's `Label`, and what it holds. */
+    .todou-project-settings-term {
+      @apply text-ui leading-none font-medium;
+    }
+    .todou-project-settings-value {
+      @apply text-ui;
+    }
+
+    .todou-project-settings-add-person-line {
+      @apply gap-2;
+    }
+    /* A picker row's height without its inset: the avatar starts on the form's
+       own left edge, under the `@`, not 8px in from it. */
+    .todou-project-settings-add-person-found {
+      @apply min-h-7.5 gap-2 py-1 text-ui;
+    }
+  }
+
+  @layer context {
+    .todou-project-settings-add-person {
+      @apply gap-2 p-3;
+    }
+  }
+}

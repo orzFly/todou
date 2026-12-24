@@ -12,6 +12,7 @@ import {
 } from "../src/api/queries.ts";
 import { StatusesSection } from "../src/components/settings/statuses-section.tsx";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
+import { todouLook } from "./todou-look.ts";
 
 // `toast(...)` itself is a call to watch, its methods (`toast.error`) stay
 // spy-able as they were.
@@ -199,7 +200,7 @@ describe("Statuses settings (T-712)", () => {
     await renderSection();
     const heading = screen.getByRole("heading", { level: 1 });
     expect(heading.textContent).toBe("Statuses");
-    expect(heading.className).toBe("font-heading text-title font-semibold");
+    expect(heading.className).toBe("todou-page-title");
   });
 
   it("draws the line directly above the status it names", async () => {
@@ -377,6 +378,20 @@ describe("Statuses settings (T-712)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(moveButton("Next", "up").disabled).toBe(false);
     expect(hasUnsavedWork()).toBe(false);
+  });
+
+  it("draws the open row opaque while it is carried over the others", async () => {
+    stubFetch();
+    await renderSection();
+    const look = await todouLook();
+    const button = screen.getByLabelText("edit status Next");
+    fireEvent.click(button);
+    const row = button.closest("li") as HTMLElement;
+    const ground = () => look.on(row)["background-color"];
+    expect(ground()).toBe(look.words("bg-muted/45")["background-color"]);
+    // `Reorder` writes it on the row while a drag has it.
+    row.setAttribute("data-lifted", "");
+    expect(ground()).toBe(look.words("bg-popover")["background-color"]);
   });
 
   it("links each count to the status's issues, closed ones included", async () => {

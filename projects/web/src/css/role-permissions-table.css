@@ -1,0 +1,28 @@
+@layer components {
+  @layer default {
+    /* What limits a grant, after its check. */
+    .todou-role-permissions-limit {
+      @apply text-muted-foreground;
+    }
+  }
+
+  @layer context {
+    .todou-role-permissions {
+      /* Drawn by orz's table. */
+    }
+    .todou-role-permissions-role {
+      @apply capitalize;
+    }
+    /* The row that names a group heads the rows under it and is none itself. */
+    .todou-role-permissions-section {
+      @apply hover:bg-transparent;
+    }
+    .todou-role-permissions-section-name {
+      @apply bg-transparent pt-4 pb-1;
+    }
+    /* Among the buttons of a bar, its words end where the bar does. */
+    .todou-role-permissions-trigger {
+      @apply px-0;
+    }
+  }
+}

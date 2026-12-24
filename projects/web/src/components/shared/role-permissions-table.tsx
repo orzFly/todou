@@ -269,12 +269,15 @@ const GROUPS: readonly { name: string; rows: readonly DisplayRow[] }[] =
 
 export function RolePermissionsTable() {
   return (
-    <Table>
+    <Table className="todou-role-permissions">
       <TableHeader>
         <TableRow>
           <TableHead>Can</TableHead>
           {COLUMNS.map((role) => (
-            <TableHead key={role} className="w-24 text-center capitalize">
+            <TableHead
+              key={role}
+              className="todou-role-permissions-role w-24 text-center"
+            >
               {role}
             </TableHead>
           ))}
@@ -284,11 +287,11 @@ export function RolePermissionsTable() {
           screen reader too (scope="rowgroup") rather than only to the eye. */}
       {GROUPS.map((group) => (
         <TableBody key={group.name}>
-          <TableRow className="hover:bg-transparent">
+          <TableRow className="todou-role-permissions-section">
             <TableHead
               scope="rowgroup"
               colSpan={COLUMNS.length + 1}
-              className="h-auto bg-transparent pt-4 pb-1"
+              className="todou-role-permissions-section-name h-auto"
             >
               <GroupHeading>{group.name}</GroupHeading>
             </TableHead>
@@ -304,7 +307,7 @@ export function RolePermissionsTable() {
                 >
                   {grants(role, row) ? "✓" : "—"}
                   {grants(role, row) && ownerOnly(role, row) && (
-                    <span className="text-muted-foreground">
+                    <span className="todou-role-permissions-limit">
                       {cardScoped(role) ? " †" : " *"}
                     </span>
                   )}
@@ -322,7 +325,11 @@ export function RolePermissionsDialog() {
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <Button variant="link" size="sm" className="px-0">
+        <Button
+          variant="link"
+          size="sm"
+          className="todou-role-permissions-trigger"
+        >
           What can each role do?
         </Button>
       </DialogTrigger>

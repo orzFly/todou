@@ -1,0 +1,209 @@
+@layer components {
+  @layer default {
+    /* One line of a list in the settings, with a measure of its own in each.
+       A row that opens is the line above its editor, and the list's item
+       around the two is `todou-setting-row-item`; one that does not is the
+       item itself. */
+    .todou-setting-row--list-status,
+    .todou-setting-row--list-label,
+    .todou-setting-row--list-macro,
+    .todou-setting-row--list-link {
+      @apply min-h-row;
+    }
+
+    /* Where the rows are put in order, a handle takes the first step of the
+       padding on the left. */
+    .todou-setting-row--list-status {
+      @apply gap-1.5 pr-1.5 pl-1;
+    }
+    .todou-setting-row--list-status[data-readonly] {
+      @apply pl-3;
+    }
+    .todou-setting-row--list-status.todou-setting-row--new {
+      @apply py-1 pl-3;
+    }
+    .todou-setting-row--list-macro {
+      @apply gap-1.5 pr-1.5 pl-1;
+    }
+    .todou-setting-row--list-macro[data-readonly] {
+      @apply pl-3;
+    }
+
+    .todou-setting-row--list-label {
+      @apply py-1 pr-1.5 pl-3;
+    }
+    .todou-setting-row--list-label:not(.todou-setting-row--new) {
+      @apply gap-3;
+    }
+    .todou-setting-row--list-label[data-readonly] {
+      @apply pr-3;
+    }
+    .todou-setting-row--list-label:not(
+        [data-open],
+        [data-readonly],
+        [data-loading]
+      ) {
+      @apply hover:bg-muted/60;
+    }
+
+    .todou-setting-row--list-link {
+      @apply gap-3 py-1 pr-1 pl-2.5;
+    }
+
+    /* No height of their own: a finger's room, which orz gives an item with a
+       button in it, would lose to one. */
+    .todou-setting-row--list-member {
+      @apply gap-x-3 gap-y-1 py-1.5 pr-1.5 pl-2.5;
+    }
+    .todou-setting-row--list-member.todou-setting-row--indented {
+      @apply pl-8;
+    }
+    .todou-setting-row--list-denial {
+      @apply gap-3 py-1.5 pr-1.5 pl-2.5;
+    }
+
+    /* What the row is of, and the button that opens it where one does. */
+    button.todou-setting-row-name {
+      @apply cursor-pointer rounded-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50;
+    }
+    .todou-setting-row--list-status .todou-setting-row-name {
+      @apply gap-x-2 gap-y-1 py-1;
+    }
+    .todou-setting-row--list-member .todou-setting-row-name {
+      @apply min-h-7 gap-2;
+    }
+    .todou-setting-row--list-macro .todou-setting-row-name {
+      @apply font-medium;
+    }
+    .todou-setting-row--list-link .todou-setting-row-name {
+      @apply font-mono;
+    }
+    /* Where the name of a new one will be. */
+    .todou-setting-row-unnamed {
+      @apply text-muted-foreground;
+    }
+    .todou-setting-row--list-status .todou-setting-row-unnamed {
+      @apply text-ui;
+    }
+
+    /* The name with what is said of it. */
+    .todou-setting-row--list-macro .todou-setting-row-body {
+      @apply gap-x-3 py-1.5;
+    }
+    .todou-setting-row--list-denial .todou-setting-row-body {
+      @apply gap-0.5;
+    }
+    .todou-setting-row-note {
+      @apply text-ui-sm text-muted-foreground;
+    }
+    .todou-setting-row--list-link .todou-setting-row-note {
+      @apply font-mono;
+    }
+    .todou-setting-row--list-denial .todou-setting-row-note {
+      @apply gap-x-1;
+    }
+
+    /* A link to the issues it counts. In the editor's foot it is part of a
+       note, and has the note's colour until it is pointed at. */
+    .todou-setting-row .todou-setting-row-count {
+      @apply text-muted-foreground;
+    }
+    .todou-setting-row-count {
+      @apply tabular-nums underline-offset-3 hover:text-foreground hover:underline;
+    }
+    .todou-setting-row--list-status .todou-setting-row-count {
+      @apply px-1 text-ui-sm;
+    }
+    .todou-setting-row--list-label .todou-setting-row-count {
+      @apply text-ui;
+    }
+
+    .todou-setting-row-controls {
+      @apply gap-1;
+    }
+    /* Dropped under the name, they start where the name does. */
+    .todou-setting-row--indented .todou-setting-row-controls {
+      @apply pl-5 @md:pl-0;
+    }
+    /* One that nobody can change from here: it, or the owner's it has to stay
+       under, is not known to this client. */
+    .todou-setting-row-role[data-locked] {
+      @apply text-muted-foreground;
+    }
+    .todou-setting-row-role-locked {
+      @apply opacity-70;
+    }
+
+    .todou-setting-row-chevron {
+      @apply text-muted-foreground transition-transform;
+    }
+    .todou-setting-row[data-open] .todou-setting-row-chevron {
+      @apply rotate-180;
+    }
+
+    .todou-setting-row-editor {
+      @apply gap-4 px-3 pt-1 pb-3 @xl:gap-x-8;
+    }
+    /* Under the name, past the handle. */
+    .todou-setting-row-editor--list-status {
+      @apply sm:pl-9;
+    }
+    .todou-setting-row-editor-fields {
+      @apply space-y-4;
+    }
+    .todou-setting-row-editor--list-status .todou-setting-row-editor-field {
+      @apply space-y-1.5;
+    }
+    .todou-setting-row-editor--list-label .todou-setting-row-editor-field {
+      @apply gap-2;
+    }
+    /* As orz draws a `Label`, over a control that takes none. */
+    .todou-setting-row-editor-label {
+      @apply text-ui leading-none font-medium;
+    }
+    /* A label with its ⓘ. */
+    .todou-setting-row-editor-label-line {
+      @apply gap-1;
+    }
+    /* The choices, and beside them the one the status has where this client
+       does not know it. */
+    .todou-setting-row-editor-role {
+      @apply gap-x-4 gap-y-2;
+    }
+    .todou-setting-row-editor-note {
+      @apply text-ui-sm text-muted-foreground;
+    }
+    .todou-setting-row-editor-note--with-status {
+      @apply gap-1;
+    }
+    .todou-setting-row-editor-foot {
+      @apply gap-2 border-t pt-3;
+    }
+  }
+
+  @layer context {
+    .todou-setting-row-item[data-open] {
+      @apply bg-muted/45;
+    }
+    /* Lifted, it is a surface of its own, as every other row is: what it is
+       carried over must not show through (T-1038). */
+    .todou-setting-row-item[data-open][data-lifted] {
+      @apply bg-popover;
+    }
+    /* In a list of its own above the ordered one, it draws the line that the
+       rows of one list draw between them. */
+    .todou-setting-row-item--edge-bottom {
+      @apply border-b;
+    }
+
+    .todou-setting-row-editor-options {
+      @apply gap-x-4 gap-y-2;
+    }
+    .todou-setting-row-editor-option {
+      @apply gap-2;
+    }
+    .todou-setting-row-editor-option-label {
+      @apply font-normal;
+    }
+  }
+}

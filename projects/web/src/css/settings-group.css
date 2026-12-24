@@ -1,0 +1,17 @@
+@layer components {
+  @layer default {
+    /* A heading and what it heads, a list or a few fields. */
+    .todou-settings-group {
+      @apply space-y-3;
+    }
+    .todou-settings-group--list-status,
+    .todou-settings-group--list-label,
+    .todou-settings-group--list-macro {
+      @apply space-y-4;
+    }
+    /* As high as the button beside some headings, so that all start alike. */
+    .todou-settings-group-head {
+      @apply min-h-8 gap-3;
+    }
+  }
+}

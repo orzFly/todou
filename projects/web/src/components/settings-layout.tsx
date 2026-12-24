@@ -53,7 +53,7 @@ export function SettingsLayout({
   // as a card; below it the whole is one sheet, run out to the screen's
   // edges through the page's gutter as orz's own apps are.
   return (
-    <PaneGroup className="flex flex-col gap-6 max-md:-mx-4 max-md:p-4 md:flex-row md:gap-px">
+    <PaneGroup className="todou-settings-layout flex flex-col max-md:-mx-4 md:flex-row">
       {wide ? (
         <Pane variant="sidebar" asChild>
           <nav aria-label={label} className="w-52 shrink-0 self-start">
@@ -63,7 +63,7 @@ export function SettingsLayout({
       ) : (
         <CategorySheet label={label} categories={categories} marks={marks} />
       )}
-      <Pane className="min-w-0 flex-1 md:p-6">
+      <Pane className="todou-settings-layout-pane min-w-0 flex-1">
         <Suspense fallback={<PagePending />}>{children}</Suspense>
       </Pane>
     </PaneGroup>
@@ -88,14 +88,14 @@ function CategorySheet({
         <Button variant="outline" className="self-start">
           {Icon && <Icon />}
           {here?.label ?? label}
-          <ChevronDownIcon className="text-muted-foreground" />
+          <ChevronDownIcon className="todou-settings-layout-chevron" />
         </Button>
       </SheetTrigger>
       <SheetContent side="left" aria-describedby={undefined}>
         <SheetHeader>
           <SheetTitle>{label}</SheetTitle>
         </SheetHeader>
-        <nav aria-label={label} className="px-2 pb-4">
+        <nav aria-label={label} className="todou-settings-layout-sheet-nav">
           <CategoryLists
             categories={categories}
             marks={marks}

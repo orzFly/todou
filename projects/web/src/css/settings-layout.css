@@ -1,0 +1,21 @@
+@layer components {
+  @layer default {
+    /* In the sheet that holds the categories on a narrow window. */
+    .todou-settings-layout-sheet-nav {
+      @apply px-2 pb-4;
+    }
+    .todou-settings-layout-chevron {
+      @apply text-muted-foreground;
+    }
+  }
+
+  @layer context {
+    /* From `md` up two panes a hairline apart, below it one sheet. */
+    .todou-settings-layout {
+      @apply gap-6 max-md:p-4 md:gap-px;
+    }
+    .todou-settings-layout-pane {
+      @apply md:p-6;
+    }
+  }
+}

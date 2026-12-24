@@ -94,8 +94,8 @@ function Group({
   children: ReactNode;
 }) {
   return (
-    <section className="space-y-3">
-      <div className="flex min-h-8 items-center justify-between gap-3">
+    <section className="todou-settings-group">
+      <div className="todou-settings-group-head flex items-center justify-between">
         <GroupHeading asChild>
           <h2>{title}</h2>
         </GroupHeading>
@@ -125,7 +125,7 @@ export function ProjectGeneralSettingsPage() {
   const slug = useSettingsSlug();
   return (
     <div className="space-y-8">
-      <h1 className="font-heading text-title font-semibold">General</h1>
+      <h1 className="todou-page-title">General</h1>
       <ProjectSection slug={slug} />
       <SlugSection slug={slug} />
     </div>
@@ -217,7 +217,7 @@ export function SlugSection({ slug }: { slug: string }) {
   });
 
   const alsoReachable = formerSlugs.length > 0 && (
-    <p className="text-ui text-muted-foreground">
+    <p className="todou-note todou-note--size-ui">
       Also reachable as{" "}
       {formerSlugs.map((former, i) => (
         <span key={former}>
@@ -242,7 +242,7 @@ export function SlugSection({ slug }: { slug: string }) {
 
   return (
     <Group title="Slug">
-      <p className="max-w-xl text-ui text-pretty text-muted-foreground">
+      <p className="todou-note todou-note--size-ui max-w-xl text-pretty">
         Renaming keeps the old slug working — it redirects here until some other
         project takes it over.
       </p>
@@ -260,7 +260,7 @@ export function SlugSection({ slug }: { slug: string }) {
             autoCapitalize="none"
             aria-label="Slug"
             aria-describedby="project-slug-rules"
-            className="min-w-0 flex-1 font-mono"
+            className="todou-code min-w-0 flex-1"
           />
           <Button
             type="submit"
@@ -395,13 +395,13 @@ export function ProjectSection({ slug }: { slug: string }) {
     return (
       <dl className="grid max-w-xl gap-5">
         <div className="grid gap-2">
-          <dt className="text-ui leading-none font-medium">Name</dt>
-          <dd className="text-ui">{current.name}</dd>
+          <dt className="todou-project-settings-term">Name</dt>
+          <dd className="todou-project-settings-value">{current.name}</dd>
         </div>
         {current.description && (
           <div className="grid gap-2">
-            <dt className="text-ui leading-none font-medium">Description</dt>
-            <dd className="text-ui whitespace-pre-wrap">
+            <dt className="todou-project-settings-term">Description</dt>
+            <dd className="todou-project-settings-value whitespace-pre-wrap">
               {current.description}
             </dd>
           </div>
@@ -572,7 +572,7 @@ export function ReferencesSection({ slug }: { slug: string }) {
 
   return (
     <div className="space-y-8">
-      <h1 className="font-heading text-title font-semibold">References</h1>
+      <h1 className="todou-page-title">References</h1>
       <Group title="Issue reference format">
         {mayManage ? (
           <form
@@ -592,10 +592,10 @@ export function ReferencesSection({ slug }: { slug: string }) {
                 placeholder="#"
                 aria-label="Issue reference format"
                 aria-describedby="ref-format-rules"
-                className="w-32 font-mono"
+                className="todou-code w-32"
               />
               <span
-                className="font-mono text-ui text-muted-foreground"
+                className="todou-code todou-note todou-note--size-ui"
                 data-testid="ref-format-preview"
               >
                 {formatRef(draft.trim() || null, 76)}
@@ -609,7 +609,7 @@ export function ReferencesSection({ slug }: { slug: string }) {
             </FieldDescription>
           </form>
         ) : (
-          <p className="font-mono" data-testid="ref-format-preview">
+          <p className="todou-code" data-testid="ref-format-preview">
             {formatRef(current, 76)}
           </p>
         )}
@@ -626,11 +626,11 @@ export function ReferencesSection({ slug }: { slug: string }) {
             <ul>
               {autolinks.map((rule) => (
                 <ListItem key={rule.id} asChild>
-                  <li className="flex min-h-row items-center gap-3 py-1 pr-1 pl-2.5 touch:has-[button]:min-h-touch">
-                    <span className="min-w-16 shrink-0 font-mono">
+                  <li className="todou-setting-row todou-setting-row--list-link flex items-center touch:has-[button]:min-h-touch">
+                    <span className="todou-setting-row-name min-w-16 shrink-0">
                       {rule.prefix}
                     </span>
-                    <span className="min-w-0 flex-1 font-mono text-ui-sm break-all text-muted-foreground">
+                    <span className="todou-setting-row-note min-w-0 flex-1 break-all">
                       {rule.url_template}
                     </span>
                     {mayManage && (
@@ -677,7 +677,7 @@ export function ReferencesSection({ slug }: { slug: string }) {
               {...VERBATIM_FIELD}
               autoCapitalize="none"
               placeholder="#"
-              className="font-mono sm:col-start-1 sm:row-start-2"
+              className="todou-code sm:col-start-1 sm:row-start-2"
             />
             <Label
               htmlFor="autolink-template"
@@ -692,7 +692,7 @@ export function ReferencesSection({ slug }: { slug: string }) {
               autoCapitalize="none"
               placeholder="https://tracker.example/issues/<num>"
               aria-describedby="autolink-template-rules"
-              className="font-mono sm:col-start-2 sm:row-start-2"
+              className="todou-code sm:col-start-2 sm:row-start-2"
             />
             <FieldDescription
               id="autolink-template-rules"
@@ -822,8 +822,8 @@ export function MembersSection({ slug }: { slug: string }) {
   };
 
   return (
-    <section className="space-y-3">
-      <h1 className="font-heading text-title font-semibold">Members</h1>
+    <section className="todou-settings-group">
+      <h1 className="todou-page-title">Members</h1>
       <MemberList groups={groups} {...rowProps} />
       <div className="flex max-w-3xl flex-wrap items-center gap-2">
         <AddAgentPicker
@@ -981,20 +981,15 @@ function MemberRowFrame({
     <ListItem asChild>
       <li
         className={clsx(
-          "flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 pr-1.5",
-          indented ? "pl-8" : "pl-2.5",
+          "todou-setting-row todou-setting-row--list-member flex flex-wrap items-center",
+          indented && "todou-setting-row--indented",
         )}
       >
-        <span className="flex min-h-7 min-w-0 flex-1 basis-full items-center gap-2 @md:basis-0">
+        <span className="todou-setting-row-name flex min-w-0 flex-1 basis-full items-center @md:basis-0">
           {indented && <IndentElbow />}
           {who}
         </span>
-        <span
-          className={clsx(
-            "flex items-center gap-1",
-            indented && "pl-5 @md:pl-0",
-          )}
-        >
+        <span className="todou-setting-row-controls flex items-center">
           {controls}
         </span>
       </li>
@@ -1084,13 +1079,14 @@ function RoleCell({
 
   if (locked) {
     return (
-      <span className="w-28 text-muted-foreground">
-        {member.role} <span className="opacity-70">(locked)</span>
+      <span data-locked="" className="todou-setting-row-role w-28">
+        {member.role}{" "}
+        <span className="todou-setting-row-role-locked">(locked)</span>
       </span>
     );
   }
   if (!mayWrite && !isSelf) {
-    return <span className="w-28">{member.role}</span>;
+    return <span className="todou-setting-row-role w-28">{member.role}</span>;
   }
   return (
     <RolePicker
@@ -1155,14 +1151,14 @@ function AddPersonForm({
     // A box set in the settings pane's flow is orz's frame (T-883).
     <Frame inset asChild>
       <form
-        className="grid max-w-xl gap-2 p-3"
+        className="todou-project-settings-add-person grid max-w-xl"
         onSubmit={(e) => {
           e.preventDefault();
           if (login.trim()) onAdd(login.trim(), role);
         }}
       >
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-muted-foreground">@</span>
+        <div className="todou-project-settings-add-person-line flex flex-wrap items-center">
+          <span className="todou-note">@</span>
           <Input
             {...loginInput}
             {...VERBATIM_FIELD}
@@ -1193,9 +1189,7 @@ function AddPersonForm({
         {current && found.data !== undefined && (
           <div
             aria-live="polite"
-            // A picker row's height without its inset: the avatar starts on the
-            // form's own left edge, under the `@`, not 8px in from it.
-            className="flex min-h-7.5 w-fit max-w-full items-center gap-2 py-1 text-ui"
+            className="todou-project-settings-add-person-found flex w-fit max-w-full items-center"
           >
             <UserOption user={found.data} />
           </div>
@@ -1237,10 +1231,10 @@ export function AccessDenialsSection({ slug }: { slug: string }) {
         <ul>
           {denials.data.map((denial: AccessDenial) => (
             <ListItem key={denial.user.id} asChild>
-              <li className="flex items-center gap-3 py-1.5 pr-1.5 pl-2.5">
-                <span className="grid min-w-0 flex-1 gap-0.5">
+              <li className="todou-setting-row todou-setting-row--list-denial flex items-center">
+                <span className="todou-setting-row-body grid min-w-0 flex-1">
                   <UserChip user={denial.user} showLogin />
-                  <span className="flex flex-wrap items-center gap-x-1 text-ui-sm text-muted-foreground">
+                  <span className="todou-setting-row-note flex flex-wrap items-center">
                     Declined by <UserChip user={denial.denied_by} /> ·{" "}
                     <Timestamp value={denial.created_at} />
                   </span>
@@ -1364,9 +1358,9 @@ export function LabelsSection({ slug }: { slug: string }) {
   const deletingUses = deleting ? usageById.get(deleting.id)?.issues : 0;
 
   return (
-    <section className="space-y-4">
-      <div className="flex min-h-8 items-center justify-between gap-3">
-        <h1 className="font-heading text-title font-semibold">Labels</h1>
+    <section className="todou-settings-group todou-settings-group--list-label">
+      <div className="todou-settings-group-head flex items-center justify-between">
+        <h1 className="todou-page-title">Labels</h1>
         {mayCreate && open !== "new" && (
           <Button variant="outline" onClick={startNew}>
             <PlusIcon /> New label
@@ -1380,12 +1374,17 @@ export function LabelsSection({ slug }: { slug: string }) {
           <ul>
             {open === "new" && (
               <ListItem asChild>
-                <li className="bg-muted/45">
-                  <div className="flex min-h-row items-center py-1 pr-1.5 pl-3">
+                <li data-open="" className="todou-setting-row-item">
+                  <div
+                    data-open=""
+                    className="todou-setting-row todou-setting-row--list-label todou-setting-row--new flex items-center"
+                  >
                     {trimmed ? (
                       <LabelChip label={{ id: 0, name: trimmed, color }} />
                     ) : (
-                      <span className="text-muted-foreground">New label</span>
+                      <span className="todou-setting-row-unnamed">
+                        New label
+                      </span>
                     )}
                   </div>
                   <LabelEditor
@@ -1420,26 +1419,27 @@ export function LabelsSection({ slug }: { slug: string }) {
                   to="/projects/$slug"
                   params={{ slug }}
                   search={{ label: String(label.id) }}
-                  className="text-ui whitespace-nowrap text-muted-foreground tabular-nums underline-offset-3 hover:text-foreground hover:underline"
+                  className="todou-setting-row-count whitespace-nowrap"
                 >
                   {uses.open_issues} open
                 </Link>
               );
               return (
                 <ListItem key={label.id} asChild>
-                  <li className={clsx(isOpen && "bg-muted/45")}>
+                  <li
+                    data-open={isOpen ? "" : undefined}
+                    className="todou-setting-row-item"
+                  >
                     {mayUpdate ? (
                       <div
-                        className={clsx(
-                          "flex min-h-row items-center gap-3 py-1 pr-1.5 pl-3",
-                          !isOpen && "hover:bg-muted/60",
-                        )}
+                        data-open={isOpen ? "" : undefined}
+                        className="todou-setting-row todou-setting-row--list-label flex items-center"
                       >
                         <button
                           type="button"
                           aria-expanded={isOpen}
                           aria-label={`edit label ${label.name}`}
-                          className="flex min-w-0 flex-1 cursor-pointer items-center self-stretch rounded-sm text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                          className="todou-setting-row-name flex min-w-0 flex-1 items-center self-stretch text-left"
                           onClick={() => toggle(label)}
                         >
                           <LabelChip
@@ -1458,17 +1458,15 @@ export function LabelsSection({ slug }: { slug: string }) {
                           aria-hidden
                           onClick={() => toggle(label)}
                         >
-                          <ChevronDownIcon
-                            className={clsx(
-                              "text-muted-foreground transition-transform",
-                              isOpen && "rotate-180",
-                            )}
-                          />
+                          <ChevronDownIcon className="todou-setting-row-chevron" />
                         </Button>
                       </div>
                     ) : (
-                      <div className="flex min-h-row items-center gap-3 py-1 pr-3 pl-3">
-                        <span className="flex min-w-0 flex-1 items-center">
+                      <div
+                        data-readonly=""
+                        className="todou-setting-row todou-setting-row--list-label flex items-center"
+                      >
+                        <span className="todou-setting-row-name flex min-w-0 flex-1 items-center">
                           <LabelChip label={label} />
                         </span>
                         {count}
@@ -1563,7 +1561,7 @@ function LabelEditor({
 }) {
   return (
     <form
-      className="grid gap-4 px-3 pt-1 pb-3 @xl:grid-cols-[minmax(0,18rem)_auto] @xl:gap-x-8"
+      className="todou-setting-row-editor todou-setting-row-editor--list-label grid @xl:grid-cols-[minmax(0,18rem)_auto]"
       onSubmit={(e) => {
         e.preventDefault();
         if (canSubmit) onSubmit();
@@ -1572,7 +1570,7 @@ function LabelEditor({
         if (e.key === "Escape" && !e.defaultPrevented) onCancel();
       }}
     >
-      <div className="grid gap-2">
+      <div className="todou-setting-row-editor-field grid">
         <Label htmlFor="label-editor-name">Name</Label>
         <Input
           id="label-editor-name"
@@ -1583,8 +1581,8 @@ function LabelEditor({
           autoFocus
         />
       </div>
-      <div className="grid content-start gap-2">
-        <div className="text-ui leading-none font-medium">Color</div>
+      <div className="todou-setting-row-editor-field grid content-start">
+        <div className="todou-setting-row-editor-label">Color</div>
         <ColorPickerPopover
           value={color}
           onValueChange={onColor}
@@ -1594,7 +1592,7 @@ function LabelEditor({
           aria-label={`Color of ${name.trim() || "new label"}`}
         />
       </div>
-      <div className="flex items-center gap-2 border-t pt-3 @xl:col-span-2">
+      <div className="todou-setting-row-editor-foot flex items-center @xl:col-span-2">
         {onDelete && (
           <Button type="button" variant="destructive" onClick={onDelete}>
             <Trash2Icon /> Delete…

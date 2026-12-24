@@ -26,9 +26,7 @@ components/search-box.tsx
 components/search-highlight.tsx
 components/search-toggle.tsx
 components/search/byline.tsx
-components/settings-layout.tsx
 components/settings/scope-checklist.tsx
-components/settings/statuses-section.tsx
 components/settings/token-created-dialog.tsx
 components/shared/agent-projects.tsx
 components/shared/auth-target-picker.tsx
@@ -44,7 +42,6 @@ components/shared/project-card.tsx
 components/shared/project-row.tsx
 components/shared/ref-title.tsx
 components/shared/rich-chip.ts
-components/shared/role-permissions-table.tsx
 components/shared/spec-annotation-hover-card.tsx
 components/shared/sticky-cap.ts
 components/shared/token-table.tsx
@@ -71,11 +68,9 @@ pages/grant-access.tsx
 pages/insights.tsx
 pages/issue-list.tsx
 pages/login.tsx
-pages/macros-settings.tsx
 pages/muted.tsx
 pages/new-issue.tsx
 pages/profile-settings.tsx
-pages/project-settings.tsx
 pages/projects.tsx
 pages/search.tsx
 pages/sign-in-settings.tsx

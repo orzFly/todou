@@ -32,7 +32,6 @@ import {
   type StatusUpdateInput,
   type StatusUsage,
 } from "@todou/shared";
-import { clsx } from "clsx";
 import { ChevronDownIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
@@ -83,9 +82,6 @@ const ROLE_LABELS: Record<Role, string> = {
 };
 
 const isRole = (role: string): role is Role => Role.safeParse(role).success;
-
-/** The handle, the body and the trailing buttons sit in the same columns on every row and on the line. */
-const ROW = "flex items-center pr-1.5";
 
 type OrderVars = {
   slug: string;
@@ -466,9 +462,9 @@ export function StatusesSection({ slug }: { slug: string }) {
   });
 
   return (
-    <section className="space-y-4">
-      <div className="flex min-h-8 items-center justify-between gap-3">
-        <h1 className="font-heading text-title font-semibold">Statuses</h1>
+    <section className="todou-settings-group todou-settings-group--list-status">
+      <div className="todou-settings-group-head flex items-center justify-between">
+        <h1 className="todou-page-title">Statuses</h1>
         {canManage && open !== "new" && (
           <Button variant="outline" onClick={startNew}>
             <PlusIcon /> New status
@@ -481,14 +477,20 @@ export function StatusesSection({ slug }: { slug: string }) {
             <ListItem asChild>
               {/* Its own list above the ordered one, which `Reorder` owns
                   whole; the rule the rows draw between them it draws itself. */}
-              <li className="border-b bg-muted/45">
-                <div className={clsx(ROW, "min-h-row gap-1.5 py-1 pl-3")}>
+              <li
+                data-open=""
+                className="todou-setting-row-item todou-setting-row-item--edge-bottom"
+              >
+                <div
+                  data-open=""
+                  className="todou-setting-row todou-setting-row--list-status todou-setting-row--new flex items-center"
+                >
                   {draft.name.trim() ? (
                     <StatusPill
                       status={{ name: draft.name.trim(), color: draft.color }}
                     />
                   ) : (
-                    <span className="text-ui text-muted-foreground">
+                    <span className="todou-setting-row-unnamed">
                       New status
                     </span>
                   )}
@@ -544,7 +546,7 @@ export function StatusesSection({ slug }: { slug: string }) {
         )}
       </List>
       {lineStatusId === null && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+        <div className="todou-statuses-section-no-line flex flex-wrap items-center">
           <span>Blocks clear at any closed status.</span>
           {canManage && (
             <Button
@@ -598,9 +600,6 @@ const issuesLink = (slug: string, statusId: number) =>
     search: { status: String(statusId), category: "all" },
   }) as const;
 
-const countLinkClass =
-  "whitespace-nowrap tabular-nums underline-offset-3 hover:text-foreground hover:underline";
-
 /** Why the server would refuse a delete, first reason first; null if it would not. */
 function deleteBlock(
   slug: string,
@@ -611,7 +610,10 @@ function deleteBlock(
   if (uses && uses.issues > 0) {
     return (
       <>
-        <Link {...issuesLink(slug, status.id)} className={countLinkClass}>
+        <Link
+          {...issuesLink(slug, status.id)}
+          className="todou-setting-row-count whitespace-nowrap"
+        >
           {plural(uses.issues, "issue")} {uses.issues === 1 ? "is" : "are"} in
           it
         </Link>{" "}
@@ -682,15 +684,15 @@ function StatusRow({
     <>
       <StatusPill status={{ name: pillName, color: shown.color }} />
       {shown.isDefault && <Badge variant="outline">default</Badge>}
-      {tags && <span className="text-ui-sm text-muted-foreground">{tags}</span>}
+      {tags && <span className="todou-setting-row-note">{tags}</span>}
     </>
   );
   const bodyClass =
-    "flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 self-stretch py-1 text-left";
+    "todou-setting-row-name flex min-w-0 flex-1 flex-wrap items-center self-stretch text-left";
   const count = uses && (
     <Link
       {...issuesLink(slug, status.id)}
-      className={clsx(countLinkClass, "px-1 text-ui-sm text-muted-foreground")}
+      className="todou-setting-row-count whitespace-nowrap"
     >
       {plural(uses.issues, "issue")}
     </Link>
@@ -700,10 +702,8 @@ function StatusRow({
     return (
       <ListItem asChild>
         <li
-          className={clsx(
-            ROW,
-            "min-h-row gap-1.5 pl-3 touch:has-[a[href]]:min-h-touch",
-          )}
+          data-readonly=""
+          className="todou-setting-row todou-setting-row--list-status flex items-center touch:has-[a[href]]:min-h-touch"
         >
           <div className={bodyClass}>{body}</div>
           {count}
@@ -716,19 +716,19 @@ function StatusRow({
     <ListItem asChild>
       <ReorderItem id={String(status.id)} name={status.name} asChild>
         <li
-          // Lifted, it is a surface of its own, as every other row is.
-          className={clsx(isOpen && "bg-muted/45 data-lifted:bg-popover")}
+          data-open={isOpen ? "" : undefined}
+          className="todou-setting-row-item"
         >
-          <div className={clsx(ROW, "min-h-row gap-1.5 pl-1")}>
+          <div
+            data-open={isOpen ? "" : undefined}
+            className="todou-setting-row todou-setting-row--list-status flex items-center"
+          >
             <ReorderHandle />
             <button
               type="button"
               aria-expanded={isOpen}
               aria-label={`edit status ${status.name}`}
-              className={clsx(
-                bodyClass,
-                "cursor-pointer rounded-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-              )}
+              className={bodyClass}
               onClick={onToggle}
             >
               {body}
@@ -742,12 +742,7 @@ function StatusRow({
               aria-hidden
               onClick={onToggle}
             >
-              <ChevronDownIcon
-                className={clsx(
-                  "text-muted-foreground transition-transform",
-                  isOpen && "rotate-180",
-                )}
-              />
+              <ChevronDownIcon className="todou-setting-row-chevron" />
             </Button>
           </div>
           {children}
@@ -770,7 +765,7 @@ function ClearLine({
   onRemove: () => void;
 }) {
   const label = (
-    <span className="flex shrink-0 items-center gap-1 text-ui-xs font-medium text-muted-foreground">
+    <span className="todou-statuses-section-clear-line-label flex shrink-0 items-center">
       Blocks clear below
       <InfoPopover label="About the block clear line">
         A card stops blocking others once it reaches a status below this line.
@@ -778,12 +773,18 @@ function ClearLine({
     </span>
   );
   const rule = (
-    <span aria-hidden className="h-px min-w-4 flex-1 bg-muted-foreground" />
+    <span
+      aria-hidden
+      className="todou-statuses-section-clear-line-rule min-w-4 flex-1"
+    />
   );
   if (!canManage) {
     return (
       <ListItem asChild>
-        <li className={clsx(ROW, "gap-2 py-0.5 pl-3")}>
+        <li
+          data-readonly=""
+          className="todou-statuses-section-clear-line flex items-center"
+        >
           {label}
           {rule}
         </li>
@@ -793,7 +794,7 @@ function ClearLine({
   return (
     <ListItem asChild>
       <ReorderItem id={LINE_ID} name="the block clear line" asChild>
-        <li className={clsx(ROW, "gap-1.5 py-0.5 pl-1")}>
+        <li className="todou-statuses-section-clear-line flex items-center">
           <ReorderHandle />
           {label}
           {rule}
@@ -842,7 +843,7 @@ function StatusEditor({
   const unknownRole = isRole(draft.role) ? null : draft.role;
   return (
     <form
-      className="grid gap-4 px-3 pt-1 pb-3 @xl:grid-cols-[minmax(0,24rem)_auto] @xl:gap-x-8 sm:pl-9"
+      className="todou-setting-row-editor todou-setting-row-editor--list-status grid @xl:grid-cols-[minmax(0,24rem)_auto]"
       onSubmit={(e) => {
         e.preventDefault();
         if (canSubmit) onSubmit();
@@ -851,8 +852,8 @@ function StatusEditor({
         if (e.key === "Escape" && !e.defaultPrevented) onCancel();
       }}
     >
-      <div className="space-y-4">
-        <div className="space-y-1.5">
+      <div className="todou-setting-row-editor-fields">
+        <div className="todou-setting-row-editor-field">
           <Label htmlFor={`${id}-name`}>Name</Label>
           <Input
             id={`${id}-name`}
@@ -864,7 +865,7 @@ function StatusEditor({
             autoFocus
           />
         </div>
-        <div className="space-y-1.5">
+        <div className="todou-setting-row-editor-field">
           <Label id={`${id}-category`}>Category</Label>
           <RadioGroup
             aria-labelledby={`${id}-category`}
@@ -872,7 +873,7 @@ function StatusEditor({
             onValueChange={(category) =>
               onDraft({ ...draft, category: category as Category })
             }
-            className="flex flex-wrap gap-x-4 gap-y-2 touch:gap-y-[calc(var(--orz-spacing-touch)-1rem)]"
+            className="todou-setting-row-editor-options flex flex-wrap touch:gap-y-[calc(var(--orz-spacing-touch)-1rem)]"
           >
             {(
               [
@@ -880,11 +881,14 @@ function StatusEditor({
                 ["closed", "Closed"],
               ] as const
             ).map(([value, text]) => (
-              <div key={value} className="flex items-center gap-2">
+              <div
+                key={value}
+                className="todou-setting-row-editor-option flex items-center"
+              >
                 <RadioGroupItem value={value} id={`${id}-category-${value}`} />
                 <Label
                   htmlFor={`${id}-category-${value}`}
-                  className="font-normal"
+                  className="todou-setting-row-editor-option-label"
                 >
                   {text}
                 </Label>
@@ -892,41 +896,47 @@ function StatusEditor({
             ))}
           </RadioGroup>
         </div>
-        <div className="space-y-1.5">
-          <div className="flex items-center gap-1">
+        <div className="todou-setting-row-editor-field">
+          <div className="todou-setting-row-editor-label-line flex items-center">
             <Label id={`${id}-role`}>In burn charts</Label>
             <InfoPopover label="About In burn charts">
               Charts recount their whole history with it, not only from today.
             </InfoPopover>
           </div>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div className="todou-setting-row-editor-role flex flex-wrap items-center">
             <RadioGroup
               aria-labelledby={`${id}-role`}
               value={draft.role}
               onValueChange={(role) => onDraft({ ...draft, role }, "role")}
-              className="flex flex-wrap gap-x-4 gap-y-2 touch:gap-y-[calc(var(--orz-spacing-touch)-1rem)]"
+              className="todou-setting-row-editor-options flex flex-wrap touch:gap-y-[calc(var(--orz-spacing-touch)-1rem)]"
             >
               {Role.options.map((role) => (
-                <div key={role} className="flex items-center gap-2">
+                <div
+                  key={role}
+                  className="todou-setting-row-editor-option flex items-center"
+                >
                   <RadioGroupItem value={role} id={`${id}-role-${role}`} />
-                  <Label htmlFor={`${id}-role-${role}`} className="font-normal">
+                  <Label
+                    htmlFor={`${id}-role-${role}`}
+                    className="todou-setting-row-editor-option-label"
+                  >
                     {ROLE_LABELS[role]}
                   </Label>
                 </div>
               ))}
             </RadioGroup>
             {unknownRole && (
-              <span className="text-ui-sm text-muted-foreground">
+              <span className="todou-setting-row-editor-note">
                 {unknownRole}
               </span>
             )}
           </div>
         </div>
         {(saved !== null || draft.category === "open") && (
-          <div className="space-y-1.5">
+          <div className="todou-setting-row-editor-field">
             {saved !== null && (
               <>
-                <Label className="flex items-center gap-2 font-normal">
+                <Label className="todou-setting-row-editor-option todou-setting-row-editor-option-label flex items-center">
                   <Checkbox
                     checked={draft.isDefault}
                     onCheckedChange={(checked) =>
@@ -936,7 +946,7 @@ function StatusEditor({
                   New issues start here
                 </Label>
                 {saved.isDefault && !draft.isDefault && firstStatus && (
-                  <p className="flex flex-wrap items-center gap-1 text-ui-sm text-muted-foreground">
+                  <p className="todou-setting-row-editor-note todou-setting-row-editor-note--with-status flex flex-wrap items-center">
                     Without a default they start in{" "}
                     <StatusPill status={firstStatus} />.
                   </p>
@@ -944,7 +954,7 @@ function StatusEditor({
               </>
             )}
             {draft.category === "open" && (
-              <Label className="flex items-center gap-2 font-normal">
+              <Label className="todou-setting-row-editor-option todou-setting-row-editor-option-label flex items-center">
                 <Checkbox
                   checked={draft.remindOnce}
                   onCheckedChange={(checked) =>
@@ -957,7 +967,7 @@ function StatusEditor({
           </div>
         )}
       </div>
-      <div className="space-y-1.5">
+      <div className="todou-setting-row-editor-field">
         <Label id={`${id}-color`}>Color</Label>
         <div>
           <ColorPickerPopover
@@ -971,7 +981,7 @@ function StatusEditor({
           />
         </div>
       </div>
-      <div className="flex flex-wrap items-center gap-2 border-t pt-3 @xl:col-span-2">
+      <div className="todou-setting-row-editor-foot flex flex-wrap items-center @xl:col-span-2">
         {onDelete && (
           <>
             <Button
@@ -983,7 +993,7 @@ function StatusEditor({
               <Trash2Icon /> Delete…
             </Button>
             {deleteBlock && (
-              <span className="text-ui-sm text-muted-foreground">
+              <span className="todou-setting-row-editor-note">
                 {deleteBlock}
               </span>
             )}

@@ -1,0 +1,23 @@
+@layer components {
+  @layer default {
+    /* The block clear line, a seam between two rows. Its handle, its words and
+       its buttons stand in the columns of `todou-setting-row--list-status`. */
+    .todou-statuses-section-clear-line {
+      @apply gap-1.5 py-0.5 pr-1.5 pl-1;
+    }
+    .todou-statuses-section-clear-line[data-readonly] {
+      @apply gap-2 pl-3;
+    }
+    .todou-statuses-section-clear-line-label {
+      @apply gap-1 text-ui-xs font-medium text-muted-foreground;
+    }
+    .todou-statuses-section-clear-line-rule {
+      @apply h-px bg-muted-foreground;
+    }
+
+    /* Said under a list without the line. */
+    .todou-statuses-section-no-line {
+      @apply gap-x-3 gap-y-1 text-sm text-muted-foreground;
+    }
+  }
+}
