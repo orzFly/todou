@@ -37,6 +37,16 @@ const VIEWPORTS = [
   { name: "narrow", width: 390, height: 844 },
 ];
 const EPSILON = 1;
+// Measured over 48 drags: a glide moves from the first frame on, never pauses
+// for more than one frame, and is over within a third of a second.
+const PARK_STILL_FRAMES = 10;
+const PARK_LIMIT_MS = 5000;
+/** What `parkForGesture` holds in place, as its failure names them. */
+const PARKED_POSITIONS = {
+  page: "page scrollY",
+  code: "diff scrollLeft",
+  box: "dialog scrollTop",
+};
 
 const HELP = `revision-history-wrap-smoke — real-browser checks for T-425
 
@@ -101,6 +111,7 @@ const COVERAGE_FAILURES = new Set([
   "page-not-at-top",
   "page-no-downward-room",
   "scroll-box-not-at-bottom",
+  "gesture-start-never-settled",
   "gesture-fixture-not-confirmed",
   "self-test-baseline-not-clean",
   "self-test-no-new-failure",
@@ -454,6 +465,27 @@ function probeSource(fault) {
       document.head.appendChild(style);
       return { applied: !!document.head.querySelector('style[data-t425-fault]') };
     }
+    if (FAULT === 'gesture-start-keeps-moving') {
+      // A glide that never ends. It pushes only a scroller standing near its
+      // start, so the scripted trip to the far end stays gradable.
+      if (!s) return { applied: false, reason: 'no shadow root' };
+      const push = () => {
+        const code = shadow()?.querySelector('[data-code]');
+        if (code && code.scrollLeft < 7) code.scrollLeft = 7;
+      };
+      if (!window.__t425.pushing) {
+        window.__t425.pushing = true;
+        const tick = () => { push(); requestAnimationFrame(tick); };
+        requestAnimationFrame(tick);
+      }
+      const code = s.querySelector('[data-code]');
+      // With wrapping on there is nothing to push sideways.
+      if (code.scrollWidth - code.clientWidth < 7)
+        return { applied: false, deferred: true, reason: 'no sideways room while wrapped' };
+      code.scrollLeft = 0;
+      push();
+      return { applied: code.scrollLeft === 7, scrollLeft: code.scrollLeft };
+    }
     if (hasFault('touch-short-vertical') || hasFault('wheel-not-retargeted') ||
         hasFault('touch-not-retargeted'))
       return { applied: false, deferred: true, reason: 'measured during gesture stage' };
@@ -799,12 +831,46 @@ function probeSource(fault) {
       max: Math.round(document.documentElement.scrollHeight - window.innerHeight),
       unlockedMax: window.__t425.unlockedPage?.max ?? null,
     }),
-    // Before opening, openHistory already parks at zero without a lock. Repeat
-    // for every segment: the lock-removal fault lets the previous one move it.
-    parkPageAtTop: async () => {
-      window.scrollTo(0, 0);
-      await settle();
-      return window.__t425.pageScroll();
+    /**
+     * Put the three scrollers where a gesture starts from: the page at its
+     * top (the lock-removal fault lets the previous gesture move it), the code
+     * at its left edge, the dialog's box at its bottom.
+     *
+     * Assigning a position does not stop a scroll that is under way. A finger
+     * lifted while moving leaves the scroller gliding, and the glide goes on
+     * from wherever the script put it: the position reads 0 straight after the
+     * assignment and 28 a few frames later, and a drag the page blocked is
+     * then graded as one that scrolled (T-1074). So every frame that finds a
+     * scroller away from its place puts it back, and the gesture may start
+     * only after PARK_STILL_FRAMES frames in a row that found all three there.
+     */
+    parkForGesture: async () => {
+      const places = {
+        page: { at: () => window.scrollY, away: () => window.scrollY !== 0,
+          put: () => window.scrollTo(0, 0) },
+        code: { at: () => shadow()?.querySelector('[data-code]')?.scrollLeft,
+          away: () => shadow()?.querySelector('[data-code]')?.scrollLeft !== 0,
+          put: () => { const code = shadow()?.querySelector('[data-code]'); if (code) code.scrollLeft = 0; } },
+        box: { at: () => boxState().scrollTop, away: () => boxState().atBottom !== true,
+          put: () => { const box = scrollBox(); if (box) box.scrollTop = box.scrollHeight; } },
+      };
+      const startedAt = performance.now();
+      const moved = {};
+      for (const place of Object.values(places)) place.put();
+      let frames = 0, still = 0;
+      while (still < ${PARK_STILL_FRAMES} && performance.now() - startedAt < ${PARK_LIMIT_MS}) {
+        await new Promise(r => requestAnimationFrame(r));
+        frames += 1;
+        still += 1;
+        for (const [name, place] of Object.entries(places)) {
+          if (!place.away()) continue;
+          still = 0;
+          moved[name] = { frames: (moved[name]?.frames ?? 0) + 1, last: round(place.at()) };
+          place.put();
+        }
+      }
+      return { settled: still >= ${PARK_STILL_FRAMES}, frames, still,
+        ms: Math.round(performance.now() - startedAt), moved, box: boxState() };
     },
     pointTarget: (x, y) => {
       const top = document.elementFromPoint(x, y);
@@ -836,11 +902,6 @@ function probeSource(fault) {
         codeRight: round(box.right),
         endReached: widest ? widest.right <= box.right + 1 : null,
       };
-    },
-    resetCodeScroll: () => {
-      const code = shadow()?.querySelector('[data-code]');
-      if (code) code.scrollLeft = 0;
-      return code ? round(code.scrollLeft) : null;
     },
     scrollCodeToMax: async () => {
       const code = shadow()?.querySelector('[data-code]');
@@ -1103,9 +1164,9 @@ async function probeTouch(page) {
 }
 
 async function probeGestureSegment(page, gesture, phase) {
-  await evaluate(page, () => window.__t425.parkPageAtTop());
-  await evaluate(page, () => window.__t425.resetCodeScroll());
-  const box = await evaluate(page, () => window.__t425.scrollBoxToBottom());
+  const park = await evaluate(page, () => window.__t425.parkForGesture());
+  // No gesture from a moving start: its own travel could not be told apart.
+  if (!park.settled) return { park };
   const start = await evaluate(page, () => window.__t425.codeScroll());
   const path = await evaluate(
     page,
@@ -1153,7 +1214,8 @@ async function probeGestureSegment(page, gesture, phase) {
       events.arrived.every((event) => event.retargeted === false),
     cancelled: events.settled.filter((event) => event.defaultPrevented).length,
     events,
-    box,
+    park,
+    box: park.box,
     boxAfter,
     page: {
       before: pageBefore.y,
@@ -1221,6 +1283,17 @@ function checkTouch(result, viewport, entry, baselineHeight) {
   return checkGesturePhases(result, viewport, entry, baselineHeight, "touch");
 }
 
+/** Which position would not hold, for the failure that has to name it. */
+function describePark({ moved, frames, ms }) {
+  const positions = Object.entries(moved).map(
+    ([name, { frames: times, last }]) =>
+      `${PARKED_POSITIONS[name]} had moved in ${times} of ${frames} frames, last to ${last}`,
+  );
+  return positions.length > 0
+    ? `after ${ms}ms ${positions.join("; ")}`
+    : `nothing moved, but the page drew only ${frames} frames in ${ms}ms`;
+}
+
 /** Coverage gates only their own phase; missing vertical input cannot hide h/regrip. */
 function checkGesturePhases(result, viewport, entry, baselineHeight, gesture) {
   const failures = [];
@@ -1235,6 +1308,13 @@ function checkGesturePhases(result, viewport, entry, baselineHeight, gesture) {
     const coverage = (name, detail) =>
       failures.push(failure(name, detail, { ...where, coverage: true }));
     const before = failures.length;
+    if (sample?.park?.settled === false) {
+      coverage(
+        "gesture-start-never-settled",
+        `${phase} not started: ${describePark(sample.park)}`,
+      );
+      continue;
+    }
     if (!sample || sample.error || result.error) {
       coverage(
         "no-scrolling-line",
@@ -2353,6 +2433,14 @@ const TOUCH_LIGHT = [
   ["touch-target-not-retargeted", "touch", "vertical"],
 ];
 
+const NEVER_SETTLED = [
+  ["wheel", "horizontal"],
+  ["wheel", "vertical"],
+  ["touch", "vertical"],
+  ["touch", "horizontal"],
+  ["touch", "regrip"],
+].map((where) => ["gesture-start-never-settled", ...where]);
+
 const FAULTS = [
   {
     fault: "gutter-unshared-rows",
@@ -2445,6 +2533,12 @@ const FAULTS = [
     allowedCoverage: TOUCH_LIGHT,
     forbidden: GESTURE_BEHAVIOR,
     light: "touch",
+  },
+  {
+    fault: "gesture-start-keeps-moving",
+    expected: NEVER_SETTLED,
+    allowedCoverage: NEVER_SETTLED,
+    forbidden: GESTURE_BEHAVIOR,
   },
 ];
 
@@ -2767,6 +2861,12 @@ function runFixedCheckerSelfTests() {
   const shortRegrip = ["no-drag-room", "touch", "regrip"];
   const noRegripRoom = ["no-scrolling-line", "touch", "regrip"];
   const blockedBoth = { horizontal: { to: 0 }, regrip: { to: 0 } };
+  const unsettled = {
+    settled: false,
+    frames: 300,
+    ms: 5000,
+    moved: { code: { frames: 300, last: 7 } },
+  };
   const cases = [
     { name: "healthy", expected: [] },
     {
@@ -2859,6 +2959,18 @@ function runFixedCheckerSelfTests() {
       name: "regrip-isolation",
       touch: { regrip: { to: 0 } },
       expected: [REGRIP_BLOCKED],
+    },
+    {
+      name: "regrip-never-settled-keeps-plain-failure",
+      touch: { horizontal: { to: 0 }, regrip: { to: 0, park: unsettled } },
+      expected: [TOUCH_BLOCKED],
+      coverage: [["gesture-start-never-settled", "touch", "regrip"]],
+    },
+    {
+      name: "vertical-never-settled-keeps-both-horizontal-failures",
+      touch: { ...blockedBoth, vertical: { cancelled: 0, park: unsettled } },
+      expected: [TOUCH_BLOCKED, REGRIP_BLOCKED],
+      coverage: [["gesture-start-never-settled", "touch", "vertical"]],
     },
     {
       name: "wheel-isolation",
