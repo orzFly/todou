@@ -7,7 +7,6 @@ import {
   ModuleGrid,
 } from "@orz/ui/components/card";
 import { Link } from "@tanstack/react-router";
-import { clsx } from "clsx";
 import type { ReactNode } from "react";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
 
@@ -61,20 +60,18 @@ export function ProjectCard({
     // `h-full` is not redundant beside `auto-rows-fr` — it is what passes the
     // row's height down to the card. `relative` is what the name's stretched
     // click area covers.
-    <Card className="relative h-full transition-colors hover:bg-accent/50 has-[a:focus-visible]:focus-ring">
+    <Card className="todou-project-card relative h-full">
       <CardHeader>
         <CardTitle
-          className={clsx(
-            "flex min-w-0 flex-1 items-center gap-2",
-            muted && "text-muted-foreground",
-          )}
+          className="todou-project-card-title flex min-w-0 flex-1 items-center"
+          data-never-visited={muted ? "" : undefined}
         >
           {/* Lifted over the icon, which positions itself to draw and would
               otherwise take the clicks on it; the badge sits higher still. */}
           <Link
             to="/projects/$slug"
             params={{ slug: project.slug }}
-            className="min-w-0 truncate outline-none after:absolute after:inset-0 after:z-1"
+            className="todou-project-card-name min-w-0 truncate after:absolute after:inset-0 after:z-1"
           >
             {project.name}
             {/* The REF for a screen reader, which the drawn one never
@@ -92,7 +89,7 @@ export function ProjectCard({
             <span
               aria-hidden
               data-online-dot=""
-              className="size-2 shrink-0 rounded-full bg-success"
+              className="todou-online-dot shrink-0"
             />
           )}
         </CardTitle>
@@ -100,7 +97,7 @@ export function ProjectCard({
           <CardAction className="relative z-10">{action}</CardAction>
         )}
       </CardHeader>
-      <CardContent className="flex flex-1 items-start gap-3">
+      <CardContent className="todou-project-card-body flex flex-1 items-start">
         <ProjectIcon
           aria-hidden="true"
           project={{
@@ -115,7 +112,7 @@ export function ProjectCard({
             height. */}
         <p
           data-slot="project-card-description"
-          className="line-clamp-2 min-w-0 flex-1 text-muted-foreground"
+          className="todou-project-card-description line-clamp-2 min-w-0 flex-1"
         >
           {children}
         </p>

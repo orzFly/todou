@@ -35,6 +35,7 @@ import { recordVisit } from "../src/lib/project-visits.ts";
 import { router as appRouter } from "../src/router.tsx";
 import { partOf } from "./orz-part.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
+import { todouLook } from "./todou-look.ts";
 import { expectVisible } from "./visibility.ts";
 import { BOT, CLAUDE, watcher } from "./watcher-fixtures.ts";
 
@@ -440,8 +441,10 @@ describe("home beside the pane (T-904, T-936)", () => {
     await findHomeNav();
     await waitFor(() => expect(projectLink("busy")).not.toBeNull());
     expect(projectOrder()).toEqual(["busy", "newer-never", "old-never"]);
-    expect(projectLink("busy")?.className).not.toContain("opacity-60");
-    expect(projectLink("old-never")?.className).toContain("opacity-60");
+    const look = await todouLook();
+    const drawn = (slug: string) => look.on(projectLink(slug) as HTMLElement);
+    expect(drawn("busy").opacity).toBeUndefined();
+    expect(drawn("old-never")).toMatchObject(look.words("opacity-60"));
   });
 
   it("floats a project born days ago up by its creation, with no badge (T-87)", async () => {

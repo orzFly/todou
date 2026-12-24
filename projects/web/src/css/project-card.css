@@ -1,0 +1,26 @@
+@layer components {
+  @layer default {
+    /* The ring is the card's, which the link's area is stretched over. */
+    .todou-project-card-name {
+      @apply outline-none;
+    }
+    .todou-project-card-description {
+      @apply text-muted-foreground;
+    }
+  }
+
+  @layer context {
+    .todou-project-card {
+      @apply transition-colors hover:bg-accent/50 has-[a:focus-visible]:focus-ring;
+    }
+    .todou-project-card-title {
+      @apply gap-2;
+    }
+    .todou-project-card-title[data-never-visited] {
+      @apply text-muted-foreground;
+    }
+    .todou-project-card-body {
+      @apply gap-3;
+    }
+  }
+}

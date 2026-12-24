@@ -52,7 +52,7 @@ export function AllProjectsPage() {
     <>
       <div className="space-y-6">
         <div className="flex min-h-11 items-center justify-between gap-2">
-          <h1 className="font-heading text-title font-semibold">Projects</h1>
+          <h1 className="todou-page-title">Projects</h1>
           {!empty && create}
         </div>
         {empty ? (

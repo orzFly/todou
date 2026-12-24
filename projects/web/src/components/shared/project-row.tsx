@@ -1,4 +1,3 @@
-import { clsx } from "clsx";
 import type { ReactNode } from "react";
 import { MatchHighlight } from "@/components/shared/match-highlight.tsx";
 import type { ProjectMatch } from "@/lib/project-match.ts";
@@ -55,7 +54,10 @@ export function ProjectRow({
   return (
     <>
       {icon}
-      <span className={clsx("truncate", muted && "text-muted-foreground")}>
+      <span
+        className="todou-project-row-name truncate"
+        data-never-visited={muted ? "" : undefined}
+      >
         {match?.field === "name" ? (
           <MatchHighlight text={project.name} range={match.range} />
         ) : (
@@ -64,13 +66,13 @@ export function ProjectRow({
       </span>
       {note}
       {slugSegment && (
-        <span className="shrink-0 text-muted-foreground text-xs">
+        <span className="todou-project-row-slug shrink-0">
           <MatchHighlight text={project.slug} range={match.range} />
         </span>
       )}
       <span
         data-slot="project-spelling"
-        className="ml-auto shrink-0 text-muted-foreground text-xs"
+        className="todou-project-row-spelling ml-auto shrink-0"
       >
         {markToken ? (
           <MatchHighlight text={token} range={match.range} />

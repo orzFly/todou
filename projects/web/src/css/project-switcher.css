@@ -1,0 +1,13 @@
+@layer components {
+  @layer default {
+    .todou-project-switcher {
+      @apply gap-1.5 font-semibold hover:underline;
+    }
+    .todou-project-switcher-name {
+      /* Drawn as the link it is in, which underlines the icon's letters too. */
+    }
+    .todou-project-switcher-foot {
+      @apply gap-1 border-t p-1;
+    }
+  }
+}

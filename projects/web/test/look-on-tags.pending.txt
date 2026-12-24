@@ -4,10 +4,6 @@ components/admin/account-header.tsx
 components/admin/account-row.tsx
 components/admin/sign-in-section.tsx
 components/appearance-previews.tsx
-components/connection-banner.tsx
-components/create-project-dialog.tsx
-components/footer.tsx
-components/home/home-sidebar.tsx
 components/inbox/inbox-panel.tsx
 components/insights/chart-frame.tsx
 components/issue/filter-bar.tsx
@@ -19,9 +15,7 @@ components/issue/picker-row.ts
 components/issue/ref-picker.tsx
 components/issue/references-dialog.tsx
 components/issue/staged-blocks.tsx
-components/layout/app-pane.tsx
 components/page-skeleton.tsx
-components/project-switcher.tsx
 components/search-box.tsx
 components/search-highlight.tsx
 components/search-toggle.tsx
@@ -38,15 +32,11 @@ components/shared/external-image.tsx
 components/shared/issue-hover-card.tsx
 components/shared/issue-link.tsx
 components/shared/mention-link.tsx
-components/shared/project-card.tsx
-components/shared/project-row.tsx
 components/shared/ref-title.tsx
 components/shared/rich-chip.ts
 components/shared/spec-annotation-hover-card.tsx
-components/shared/sticky-cap.ts
 components/shared/token-table.tsx
 components/shared/user-picker.tsx
-components/shell.tsx
 components/spec/annotated-markdown.tsx
 components/spec/newer-version-toast.tsx
 components/spec/review-submit.tsx
@@ -71,7 +61,6 @@ pages/login.tsx
 pages/muted.tsx
 pages/new-issue.tsx
 pages/profile-settings.tsx
-pages/projects.tsx
 pages/search.tsx
 pages/sign-in-settings.tsx
 pages/spec-view.tsx

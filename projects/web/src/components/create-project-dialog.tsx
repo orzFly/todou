@@ -230,7 +230,7 @@ export function CreateProjectDialog({ at = "/" }: { at?: "/" | "/projects" }) {
                 {...field("ref_prefix", "project-ref-prefix-rule")}
               />
               <span
-                className="font-mono text-ui text-muted-foreground"
+                className="todou-note todou-note--size-ui todou-code"
                 data-testid="ref-format-preview"
               >
                 {formatRef(refPrefix.trim() || null, 1)}

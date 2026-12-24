@@ -1,0 +1,11 @@
+@layer components {
+  @layer default {
+    .todou-project-row-name[data-never-visited] {
+      @apply text-muted-foreground;
+    }
+    .todou-project-row-slug,
+    .todou-project-row-spelling {
+      @apply text-xs text-muted-foreground;
+    }
+  }
+}

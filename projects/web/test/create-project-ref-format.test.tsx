@@ -23,6 +23,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../src/api/queries.ts";
 import { CreateProjectDialog } from "../src/components/create-project-dialog.tsx";
 import { testQueryClient } from "./render.tsx";
+import { todouLook } from "./todou-look.ts";
+
+const look = await todouLook();
 
 const created: Project = {
   id: 7,
@@ -105,8 +108,8 @@ describe("create-project reference format (T-148)", () => {
     await fillRequiredFields();
     expect(preview()).toBe("#1");
     // A ref, so monospace like every other one on screen (T-757).
-    expect(screen.getByTestId("ref-format-preview").classList).toContain(
-      "font-mono",
+    expect(look.on(screen.getByTestId("ref-format-preview"))).toMatchObject(
+      look.words("font-mono"),
     );
 
     fireEvent.change(prefixInput(), { target: { value: "t" } });

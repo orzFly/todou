@@ -364,7 +364,7 @@ export function SpecToolbar({
           data-header-follow=""
           style={{ top }}
           className={clsx(
-            "sticky z-30 -mx-2 space-y-1 bg-background px-2 py-1.5",
+            "todou-spec-toolbar todou-spec-toolbar--layout-wide sticky z-30 -mx-2",
             STICKY_CAP,
           )}
         >
@@ -429,7 +429,7 @@ export function SpecToolbar({
         edge="bottom"
         data-header-follow=""
         style={{ top }}
-        className={clsx("sticky z-30 -mx-2 bg-background px-1", STICKY_CAP)}
+        className={clsx("todou-spec-toolbar sticky z-30 -mx-2", STICKY_CAP)}
       >
         <ToolbarItem flex minWidth={TITLE_MIN_WIDTH} className="gap-2 px-1">
           {back}

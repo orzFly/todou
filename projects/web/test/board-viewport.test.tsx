@@ -18,6 +18,12 @@ import { PageSkeleton } from "../src/components/page-skeleton.tsx";
 import { AppShell } from "../src/components/shell.tsx";
 import { BoardRoute } from "../src/pages/board.tsx";
 import { pageOnItsOwn, testQueryClient } from "./render.tsx";
+import { todouLook } from "./todou-look.ts";
+
+const look = await todouLook();
+/** The card's colours, handed on to what draws on the ground it names. */
+const SURFACE =
+  "bg-card text-card-foreground [--orz-background:var(--orz-card)]";
 
 /**
  * happy-dom performs no layout, so nothing here can see a scrollbar. What it
@@ -206,9 +212,11 @@ describe("the shell's box follows the route", () => {
     const view = renderShell(true);
     await screen.findByText("page");
     const main = view.container.querySelector("main") as HTMLElement;
-    const classes = main.className.split(" ");
-    expect(classes).toContain("bg-card");
-    expect(classes.filter((c) => /^p[trblxy]?-/.test(c))).toEqual([]);
+    expect(look.on(main)).toMatchObject(look.words(SURFACE));
+    // What Tailwind's reset leaves an element with.
+    for (const side of ["top", "right", "bottom", "left"]) {
+      expect(look.on(main)[`padding-${side}`]).toBe("0");
+    }
     // What `styles.css` paints the scrollbar gutter beside it by.
     expect(main.hasAttribute("data-fills-viewport")).toBe(true);
   });
@@ -242,9 +250,8 @@ describe("the shell's box follows the route", () => {
     const column = view.container.querySelector(
       '[data-pane] [data-pane-collection="board"]',
     ) as HTMLElement;
-    const classes = column.className.split(" ");
-    expect(classes).toContain("bg-card");
-    expect(classes).toContain("flex-1");
+    expect(look.on(column)).toMatchObject(look.words(`${SURFACE} p-0`));
+    expect(column.className.split(" ")).toContain("flex-1");
     // What `styles.css` paints the scrollbar gutter beside it by.
     expect(
       view.container

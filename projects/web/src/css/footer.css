@@ -1,0 +1,13 @@
+@layer components {
+  @layer default {
+    .todou-footer {
+      @apply px-4 pb-6 text-xs;
+    }
+    .todou-footer-version {
+      @apply text-muted-foreground hover:underline;
+    }
+    .todou-footer-version[data-mismatch] {
+      @apply text-warning;
+    }
+  }
+}

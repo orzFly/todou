@@ -96,9 +96,9 @@ export function AppPane({
               <>
                 <HomeSidebar
                   className="flex min-h-0 flex-1 flex-col"
-                  scrollerClassName="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pt-6 pb-4"
+                  scrollerClassName="todou-home-sidebar-places min-h-0 flex-1 overflow-y-auto overscroll-contain"
                 />
-                <VersionFooter className="shrink-0 px-2 pb-3" />
+                <VersionFooter className="todou-app-pane-footer shrink-0" />
               </>
             ) : (
               <SidebarSkeleton />
@@ -172,10 +172,10 @@ function CollectionColumn({
       data-pane-collection={collection.kind}
       data-vt="collection"
       className={clsx(
-        "min-w-0 overscroll-contain",
+        "todou-app-pane min-w-0 overscroll-contain",
         board
-          ? "flex flex-col overflow-auto bg-card text-card-foreground [--orz-background:var(--orz-card)]"
-          : "overflow-y-auto px-4 pb-6",
+          ? "todou-app-pane--collection-board flex flex-col overflow-auto"
+          : "overflow-y-auto",
         beside ? "shrink-0" : "flex-1",
       )}
       style={beside ? { width: COLUMN_W } : undefined}
@@ -192,7 +192,7 @@ function CollectionColumn({
         // toolbar would pin that far below the column's top edge, and the
         // rows scrolled past would show above it (T-979).
         <div
-          className="mx-auto w-full pt-4"
+          className="todou-app-pane-content mx-auto w-full"
           style={beside ? undefined : { maxWidth: CONTENT_MAX_W - 32 }}
         >
           {content}
@@ -354,8 +354,9 @@ function rowOpen(root: HTMLElement): HTMLElement | null {
 }
 
 // Lands the title where the settings page's lands: the list's content layer
-// has `pt-4` against `<main>`'s `pt-6`; the board's column has no padding,
-// like `<main>` under a page that fills the viewport.
+// has `pt-4` in `app-pane.css` against `<main>`'s `pt-6` in `shell.css`; the
+// board's column has no padding, like `<main>` under a page that fills the
+// viewport.
 const LIST_PADDING = "pt-2";
 const BOARD_PADDING = "px-4 pt-6";
 
@@ -445,9 +446,12 @@ const SIDEBAR_ROWS = ["a", "b", "c", "d", "e", "f"];
 
 function SidebarSkeleton() {
   return (
-    <DelayedSkeleton className="shrink-0 space-y-3 px-5 pt-6">
+    <DelayedSkeleton className="todou-app-pane-loading shrink-0">
       {SIDEBAR_ROWS.map((id) => (
-        <div key={id} className="flex h-5 items-center gap-2">
+        <div
+          key={id}
+          className="todou-home-sidebar-loading-row flex items-center"
+        >
           <Skeleton className="size-5 shrink-0" />
           <Skeleton className="h-4 flex-1" />
         </div>

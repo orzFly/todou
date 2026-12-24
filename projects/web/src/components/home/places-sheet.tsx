@@ -33,7 +33,7 @@ export function PlacesSheet() {
           <SheetTitle className="sr-only">Projects</SheetTitle>
           <HomeSidebar
             onNavigate={close}
-            className="min-h-0 flex-1 overflow-y-auto px-2 pt-12 pb-4"
+            className="todou-home-sidebar-places todou-home-sidebar-places--host-sheet min-h-0 flex-1 overflow-y-auto"
           />
         </SheetContent>
       </Sheet>

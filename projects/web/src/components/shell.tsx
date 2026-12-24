@@ -217,7 +217,7 @@ export function AppShell({
             {chromeless ? (
               <div
                 data-chromeless=""
-                className="flex h-dvh flex-col bg-background"
+                className="todou-page flex h-dvh flex-col"
               >
                 {/* Kept: with no header to ride in, it is still the one
                 thing saying why the page stopped. */}
@@ -230,7 +230,7 @@ export function AppShell({
             ) : (
               <div
                 className={clsx(
-                  "bg-background",
+                  "todou-page",
                   fillsViewport
                     ? "flex h-dvh flex-col"
                     : alone
@@ -265,9 +265,9 @@ export function AppShell({
                   the collapsed search expands against. */}
                     <div
                       data-shell-row="primary"
-                      className="relative flex h-11 items-stretch gap-2 px-4"
+                      className="todou-masthead-row relative flex items-stretch"
                     >
-                      <div className="flex min-w-0 shrink-[1000] items-center gap-2 self-center overflow-x-clip">
+                      <div className="todou-masthead-breadcrumb flex min-w-0 shrink-[1000] items-center self-center overflow-x-clip">
                         <Link
                           to="/"
                           // Only home itself: elsewhere this is the
@@ -275,7 +275,7 @@ export function AppShell({
                           // the reader is.
                           activeOptions={{ exact: true, includeSearch: false }}
                           aria-label="todou"
-                          className="relative flex shrink-0 items-center gap-2 font-semibold touch:hit-area"
+                          className="todou-masthead-brand relative flex shrink-0 items-center touch:hit-area"
                         >
                           <span aria-hidden>🥔</span>
                           {slug == null && <span>todou</span>}
@@ -284,7 +284,7 @@ export function AppShell({
                           <>
                             <span
                               aria-hidden
-                              className="text-muted-foreground/50"
+                              className="todou-masthead-separator"
                             >
                               /
                             </span>
@@ -309,7 +309,7 @@ export function AppShell({
                     `shrink-0`. */}
                       <div
                         className={clsx(
-                          "flex min-w-0 items-center gap-1 self-center",
+                          "todou-masthead-actions flex min-w-0 items-center self-center",
                           !searchBox && "ml-auto",
                         )}
                       >
@@ -334,14 +334,14 @@ export function AppShell({
                     {projectRow && (
                       <div
                         data-shell-row="project"
-                        className="relative flex min-h-9 items-stretch gap-2 px-4"
+                        className="todou-masthead-project-row relative flex items-stretch"
                       >
                         {/* Mounted rather than hidden by a class, because "exactly
                       one back control on screen" is the rule this and the
                       page's own copy have to keep between them, and a copy CSS
                       has hidden is still a copy (T-461). */}
                         {backControl !== undefined && (
-                          <div className="flex shrink-0 items-center gap-1 self-center">
+                          <div className="todou-masthead-back flex shrink-0 items-center self-center">
                             <NavBackControl
                               kind={backControl}
                               slug={slug}
@@ -352,14 +352,14 @@ export function AppShell({
                             />
                             <span
                               aria-hidden
-                              className="text-muted-foreground/50"
+                              className="todou-masthead-separator"
                             >
                               |
                             </span>
                           </div>
                         )}
                         <ProjectNav slug={slug} viewerRole={viewerRole} />
-                        <div className="ml-auto flex shrink-0 items-center gap-1 self-center">
+                        <div className="todou-masthead-actions ml-auto flex shrink-0 items-center self-center">
                           {maySearch && <SearchToggle slug={slug} />}
                           <NewIssueButton slug={slug} iconOnly />
                         </div>
@@ -422,7 +422,7 @@ export function AppShell({
                       }
                       className={clsx(
                         alone
-                          ? "flex-1 bg-background"
+                          ? "todou-page flex-1"
                           : !paned
                             ? "contents"
                             : browsing
@@ -442,13 +442,14 @@ export function AppShell({
                         data-vt={!paned && !alone ? "card" : undefined}
                         data-fills-viewport={fillsViewport ? "" : undefined}
                         className={clsx(
+                          "todou-page-main",
                           fillsViewport
-                            ? "flex min-h-0 flex-1 flex-col bg-card text-card-foreground [--orz-background:var(--orz-card)]"
+                            ? "todou-page flex min-h-0 flex-1 flex-col"
                             : browsing
-                              ? "flex-1 px-4 pt-6 pb-6"
+                              ? "flex-1"
                               : paneShown
-                                ? "mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-6"
-                                : "mx-auto max-w-6xl px-4 pt-6 pb-6",
+                                ? "mx-auto w-full max-w-6xl flex-1"
+                                : "mx-auto max-w-6xl",
                         )}
                       >
                         <LayoutContext.Provider value={layout}>
@@ -516,7 +517,7 @@ function ProjectLink({ slug, project }: { slug: string; project?: Project }) {
   return (
     <a
       {...link}
-      className="relative flex min-w-5 items-center gap-1.5 font-semibold hover:underline touch:hit-area"
+      className="todou-project-switcher relative flex min-w-5 items-center touch:hit-area"
     >
       <ProjectIcon
         aria-hidden="true"
@@ -528,7 +529,7 @@ function ProjectLink({ slug, project }: { slug: string; project?: Project }) {
         }}
         className="size-5 shrink-0"
       />
-      <span className="truncate">{name}</span>
+      <span className="todou-project-switcher-name truncate">{name}</span>
     </a>
   );
 }
@@ -562,15 +563,15 @@ function AccountMenu({
       /* No result is coming: say so, in the skeleton's own footprint, rather
       than spin. The text is the assertion contract — a bare div would be
       indistinguishable from "nothing was rendered at all". */
-      <span className="text-muted-foreground flex h-7 items-center px-2.5 text-sm">
+      <span className="todou-account-button-unavailable flex items-center">
         Account unavailable
       </span>
     ) : (
       /* The account button's own footprint (`size="sm"` is h-7 px-2.5), so
       the row does not reshuffle when /api/me lands. No menu hangs off it:
       there is no account to act on yet. */
-      <DelayedSkeleton className="flex h-7 items-center gap-1 px-2.5">
-        <Skeleton className="size-5 rounded-full" />
+      <DelayedSkeleton className="todou-account-button-loading flex items-center">
+        <Skeleton className="todou-account-button-loading-avatar" />
         <Skeleton className="h-4 w-16" />
       </DelayedSkeleton>
     );
@@ -583,7 +584,7 @@ function AccountMenu({
         <Button
           variant="ghost"
           size="sm"
-          className="min-w-0 shrink touch:min-w-touch"
+          className="todou-account-button min-w-0 shrink touch:min-w-touch"
         >
           <UserChip user={me} link={false} />
         </Button>
@@ -592,8 +593,8 @@ function AccountMenu({
       trigger's width, the menu's default, they wrap. */}
       <DropdownMenuContent className="w-auto" align="end">
         <DropdownMenuLabel className="flex flex-col">
-          <span className="text-foreground">{displayNameOf(me)}</span>
-          <span className="text-muted-foreground font-normal">@{me.login}</span>
+          <span className="todou-account-menu-name">{displayNameOf(me)}</span>
+          <span className="todou-account-menu-login">@{me.login}</span>
         </DropdownMenuLabel>
         {groupCategories(settings).map((run) => (
           <Fragment key={run.items[0]?.to}>

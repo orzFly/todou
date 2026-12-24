@@ -1,0 +1,11 @@
+@layer components {
+  @layer context {
+    .todou-spec-toolbar {
+      @apply bg-background px-1;
+    }
+    /* Two rows, the title's above the commands'. */
+    .todou-spec-toolbar--layout-wide {
+      @apply space-y-1 px-2 py-1.5;
+    }
+  }
+}

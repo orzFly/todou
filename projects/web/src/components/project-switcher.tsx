@@ -146,7 +146,7 @@ export function ProjectSwitcher({ slug }: { slug: string }) {
           // Exact, or every project's page would mark All projects as the
           // page the reader is on: `/projects` is a prefix of all of them. It
           // lists every project in the order this menu has them (T-936).
-          <div className="flex gap-1 border-t p-1">
+          <div className="todou-project-switcher-foot flex">
             <Button variant="ghost" size="sm" asChild className="flex-1">
               <Link
                 to="/projects"
@@ -176,7 +176,7 @@ export function ProjectSwitcher({ slug }: { slug: string }) {
           <Button
             variant="ghost"
             size="icon-sm"
-            className="shrink-0 text-muted-foreground hover:text-foreground aria-expanded:text-foreground"
+            className="todou-quiet-button shrink-0"
             aria-label="Switch project"
           >
             <ChevronsUpDownIcon />

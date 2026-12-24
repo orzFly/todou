@@ -34,7 +34,7 @@ export function ConnectionBanner({
   return (
     <div
       role="status"
-      className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-t px-4 py-1.5 text-ui-sm text-warning touch:items-center"
+      className="todou-connection-banner flex flex-wrap items-baseline justify-between touch:items-center"
     >
       <span>
         Couldn't reach the todou server ({message}) — showing saved data until

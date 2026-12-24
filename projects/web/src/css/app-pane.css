@@ -1,0 +1,23 @@
+@layer components {
+  @layer default {
+    .todou-app-pane {
+      @apply px-4 pb-6;
+    }
+    .todou-app-pane--collection-board {
+      @apply bg-card p-0 text-card-foreground [--orz-background:var(--orz-card)];
+    }
+    .todou-app-pane-content {
+      @apply pt-4;
+    }
+  }
+
+  @layer context {
+    /* The version at the foot of the sidebar, not of a page. */
+    .todou-app-pane-footer {
+      @apply px-2 pb-3;
+    }
+    .todou-app-pane-loading {
+      @apply space-y-3 px-5 pt-6;
+    }
+  }
+}

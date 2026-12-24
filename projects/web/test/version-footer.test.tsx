@@ -4,6 +4,9 @@ import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { VersionFooter } from "../src/components/footer.tsx";
 import { router } from "../src/router.tsx";
+import { todouLook } from "./todou-look.ts";
+
+const look = await todouLook();
 
 vi.mock("../src/lib/version.ts", () => ({
   WEB_VERSION: "v0.2.0",
@@ -31,7 +34,7 @@ describe("VersionFooter", () => {
     render(wrap(<VersionFooter />));
     const link = await screen.findByText("todou v0.2.0");
     expect(link.getAttribute("href")).toBe("https://github.com/orzFly/todou");
-    expect(link.className).toContain("text-muted-foreground");
+    expect(look.on(link)).toMatchObject(look.words("text-muted-foreground"));
     expect(link.getAttribute("title")).toBeNull();
     vi.unstubAllGlobals();
   });
@@ -40,7 +43,7 @@ describe("VersionFooter", () => {
     vi.stubGlobal("fetch", versionServer("v0.2.1"));
     render(wrap(<VersionFooter />));
     const link = await screen.findByText("todou web v0.2.0 · server v0.2.1");
-    expect(link.className).toContain("text-warning");
+    expect(look.on(link)).toMatchObject(look.words("text-warning"));
     // No explanation, neither a title nor an (i) beside the link: T-809.
     expect(link.getAttribute("title")).toBeNull();
     expect(screen.queryAllByRole("button")).toHaveLength(0);
@@ -51,7 +54,7 @@ describe("VersionFooter", () => {
     // No stub: the suite's offline fetch 404s /api/version like an old server.
     render(wrap(<VersionFooter />));
     const link = await screen.findByText("todou v0.2.0");
-    expect(link.className).toContain("text-muted-foreground");
+    expect(look.on(link)).toMatchObject(look.words("text-muted-foreground"));
   });
 });
 

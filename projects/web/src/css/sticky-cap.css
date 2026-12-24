@@ -1,0 +1,7 @@
+@layer components {
+  @layer default {
+    .todou-sticky-cap::after {
+      @apply bg-background;
+    }
+  }
+}

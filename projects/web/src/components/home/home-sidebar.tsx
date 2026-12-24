@@ -10,7 +10,6 @@ import { Skeleton } from "@orz/ui/components/skeleton";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { Link, useRouterState } from "@tanstack/react-router";
 import type { Project } from "@todou/shared";
-import { clsx } from "clsx";
 import {
   BellOffIcon,
   FolderIcon,
@@ -206,7 +205,7 @@ function Place({
     <span
       aria-hidden
       data-online-dot=""
-      className="size-2 shrink-0 rounded-full bg-success"
+      className="todou-online-dot shrink-0"
     />
   );
   const shownCount =
@@ -225,7 +224,8 @@ function Place({
       <NavListLink
         asChild
         current={current}
-        className={clsx(muted && "opacity-60")}
+        className="todou-home-sidebar-place"
+        data-never-visited={muted ? "" : undefined}
         onClick={onNavigate}
       >
         {cloneElement(
@@ -279,14 +279,17 @@ function Projects({
           detail={projects.error.message}
           onRetry={() => projects.refetch()}
           retrying={projects.isFetching}
-          className="py-4"
+          className="todou-home-sidebar-failure"
         />
       );
     }
     return (
-      <ul aria-hidden className="space-y-2 px-3 py-1">
+      <ul aria-hidden className="todou-home-sidebar-loading">
         {SKELETON_ROWS.map((id) => (
-          <li key={id} className="flex h-5 items-center gap-2">
+          <li
+            key={id}
+            className="todou-home-sidebar-loading-row flex items-center"
+          >
             <Skeleton className="size-5 shrink-0" />
             <Skeleton className="h-4 flex-1" />
           </li>

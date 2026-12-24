@@ -11,4 +11,4 @@
  * layer, and under the header, which stands higher.
  */
 export const STICKY_CAP =
-  "after:pointer-events-none after:absolute after:inset-x-0 after:bottom-full after:h-screen after:bg-background after:content-['']";
+  "todou-sticky-cap after:pointer-events-none after:absolute after:inset-x-0 after:bottom-full after:h-screen after:content-['']";

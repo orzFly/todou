@@ -14,7 +14,7 @@ import { REPO_URL, WEB_VERSION } from "@/lib/version.ts";
  * both down (T-809). AGENTS.md, "Interface text says what the screen cannot".
  */
 export function VersionFooter({
-  className = "mx-auto max-w-6xl px-4 pb-6",
+  className = "mx-auto max-w-6xl",
 }: {
   /** Where it stands: under `<main>`, or at the foot of the sidebar (T-936). */
   className?: string;
@@ -23,15 +23,13 @@ export function VersionFooter({
   const serverVersion = server.data?.version;
   const mismatch = serverVersion !== undefined && serverVersion !== WEB_VERSION;
   return (
-    <footer className={clsx("text-center text-xs", className)}>
+    <footer className={clsx("todou-footer text-center", className)}>
       <a
         href={REPO_URL}
         target="_blank"
         rel="noreferrer"
-        className={clsx(
-          "hover:underline",
-          mismatch ? "text-warning" : "text-muted-foreground",
-        )}
+        data-mismatch={mismatch ? "" : undefined}
+        className="todou-footer-version"
       >
         {mismatch
           ? `todou web ${WEB_VERSION} · server ${serverVersion}`

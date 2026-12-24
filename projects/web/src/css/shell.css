@@ -1,0 +1,62 @@
+@layer components {
+  @layer default {
+    /* The page's ground: under everything, under the card that slides in over
+       its collection, and on a page that is one surface to the window's
+       edges. */
+    .todou-page {
+      @apply bg-background;
+    }
+    .todou-page[data-fills-viewport] {
+      @apply bg-card text-card-foreground [--orz-background:var(--orz-card)];
+    }
+    .todou-page-main:not([data-fills-viewport]) {
+      @apply px-4 pt-6 pb-6;
+    }
+
+    .todou-masthead-row {
+      @apply h-11 gap-2 px-4;
+    }
+    /* The project's own tabs and buttons, on a line of their own where the
+       window is too narrow for one. */
+    .todou-masthead-project-row {
+      @apply min-h-9 gap-2 px-4;
+    }
+    .todou-masthead-breadcrumb {
+      @apply gap-2;
+    }
+    .todou-masthead-brand {
+      @apply gap-2 font-semibold;
+    }
+    .todou-masthead-separator {
+      @apply text-muted-foreground/50;
+    }
+    .todou-masthead-back,
+    .todou-masthead-actions {
+      @apply gap-1;
+    }
+
+    .todou-account-button-unavailable {
+      @apply h-7 px-2.5 text-sm text-muted-foreground;
+    }
+    .todou-account-menu-name {
+      @apply text-foreground;
+    }
+    .todou-account-menu-login {
+      @apply font-normal text-muted-foreground;
+    }
+  }
+
+  @layer context {
+    .todou-account-button {
+      /* An orz button round a user chip, which draw it. */
+    }
+    /* As high and as padded as the button, so that the row keeps its place
+       when the account comes in. */
+    .todou-account-button-loading {
+      @apply h-7 gap-1 px-2.5;
+    }
+    .todou-account-button-loading-avatar {
+      @apply size-5 rounded-full;
+    }
+  }
+}
