@@ -116,7 +116,7 @@ export function StatusFlowChart(props: InsightsBucketProps) {
             fill={status.color}
             // Opaque, so a band is the colour of its legend swatch; a card-
             // coloured hairline keeps two bands apart at any scale.
-            stroke="var(--card)"
+            stroke="var(--orz-card)"
             strokeWidth={1}
             strokeLinejoin="round"
             vectorEffect="non-scaling-stroke"

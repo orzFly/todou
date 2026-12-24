@@ -1,4 +1,3 @@
-import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
 import { ModuleMarker } from "@orz/ui/components/card";
 import { Checkbox } from "@orz/ui/components/checkbox";
@@ -26,6 +25,7 @@ import {
 } from "@orz/ui/hooks/scroll-insets";
 import { PortalContainerContext } from "@orz/ui/lib/portal-container";
 import { useDirtySource } from "@orz/ui/lib/unsaved-guard";
+import { sel } from "@orz/ui/names";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
   AnsweredComment,
@@ -37,6 +37,7 @@ import type {
   QuestionsComponent,
 } from "@todou/shared";
 import { answerRecordOf } from "@todou/shared";
+import { clsx } from "clsx";
 import {
   CheckIcon,
   ChevronDownIcon,
@@ -413,7 +414,7 @@ function SettledCard({
             {settlement.kind === "answered" ? "Answered by" : "Withdrawn by"}
           </span>{" "}
           <span
-            className={cn(
+            className={clsx(
               "inline-flex h-lh items-center align-top",
               actor.kind === "machine" && "me-1.5",
             )}
@@ -1004,7 +1005,7 @@ function OptionRow({
         const target = event.target as Element;
         if (
           target.closest(
-            "[data-slot=checkbox], [data-slot=radio-group-item], label, a",
+            `${sel("orz-checkbox")}, ${sel("orz-radio-group-item")}, label, a`,
           )
         ) {
           return;

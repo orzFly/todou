@@ -1,4 +1,3 @@
-import { cn } from "@orz/ui";
 import { Badge } from "@orz/ui/components/badge";
 import { Button } from "@orz/ui/components/button";
 import {
@@ -28,6 +27,7 @@ import {
   SOURCE_LINE_ATTR,
 } from "@orz/ui-markdown/lib/rehype-source-lines";
 import { formatAnchorRange, type SpecCommentItem } from "@todou/shared";
+import { clsx } from "clsx";
 import type { Element as HastElement, Root as HastRoot } from "hast";
 import {
   CheckIcon,
@@ -1089,9 +1089,9 @@ const AnnotationChip = memo(function AnnotationChip({
               <p className="whitespace-pre-wrap">{item.draft.body}</p>
             </div>
           ) : (
-            <div key={item.key} className={cn(POPOVER_ROW, COMMENT_SURFACE)}>
+            <div key={item.key} className={clsx(POPOVER_ROW, COMMENT_SURFACE)}>
               <div
-                className={cn(
+                className={clsx(
                   "mb-1 flex flex-wrap items-baseline gap-2 text-xs text-muted-foreground",
                   COMMENT_HEADER_ROW,
                 )}
@@ -1132,7 +1132,7 @@ const AnnotationChip = memo(function AnnotationChip({
                   <Button
                     size="sm"
                     variant="outline"
-                    className={cn(
+                    className={clsx(
                       "h-6 self-center px-2 text-xs touch:h-field-touch",
                       COMMENT_HEADER_ACTION,
                     )}

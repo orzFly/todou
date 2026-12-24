@@ -1,8 +1,8 @@
-import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
 import { isPlainClick } from "@orz/ui/lib/link";
 import { Link, useRouter } from "@tanstack/react-router";
 import { formatRef } from "@todou/shared";
+import { clsx } from "clsx";
 import { ArrowLeftIcon, XIcon } from "lucide-react";
 import { Slot } from "radix-ui";
 import type { ComponentProps, MouseEvent, ReactNode } from "react";
@@ -105,7 +105,7 @@ function BackButton({
       asChild
       size={BOX[scale]}
       variant="ghost"
-      className={cn(
+      className={clsx(
         "pointer-events-auto shrink-0",
         floating && "absolute right-full mr-2",
       )}
@@ -329,7 +329,7 @@ export function SpecIssueReturnLink({
       // control with nothing to say (WCAG 2.5.3).
       aria-label={`Back to ${reference}`}
       data-toolbar-slot={slot}
-      className={cn(
+      className={clsx(
         "-my-1 inline-flex shrink-0 items-center gap-2 rounded-md py-1 font-mono text-sm text-muted-foreground tabular-nums hover:bg-muted hover:text-foreground",
         // 36px is the gutter the arrow was hung in, counted out: 12px from the
         // icon's right edge to the column, the 16px icon itself, and the 8px
@@ -342,7 +342,7 @@ export function SpecIssueReturnLink({
       {/* The same 4px of slack the icon buttons give a `size-4` arrow, so the
           gutter offset is one number for every host that hangs one (T-470). */}
       <span
-        className={cn(
+        className={clsx(
           "inline-flex shrink-0 items-center justify-center",
           floating && "absolute right-full mr-2 size-6",
         )}
@@ -649,11 +649,11 @@ export function CompactIssueIdentity({
     <span
       {...span}
       data-toolbar-slot={slot}
-      className={cn("inline-flex min-w-0 items-center gap-2", className)}
+      className={clsx("inline-flex min-w-0 items-center gap-2", className)}
     >
       {refLeads && reference}
       <span
-        className={cn(
+        className={clsx(
           "min-w-0 truncate text-[0.9375rem] font-semibold",
           untitled && "text-muted-foreground",
         )}

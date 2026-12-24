@@ -1,4 +1,3 @@
-import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
 import { Pane } from "@orz/ui/components/pane";
 import {
@@ -24,6 +23,7 @@ import {
   ToolbarSpacer,
 } from "@orz/ui/components/toolbar";
 import type { SpecVersionInfo } from "@todou/shared";
+import { clsx } from "clsx";
 import {
   ArrowDownIcon,
   ArrowUpIcon,
@@ -363,7 +363,7 @@ export function SpecToolbar({
           ref={barRef}
           data-header-follow=""
           style={{ top }}
-          className={cn(
+          className={clsx(
             "sticky z-30 -mx-2 space-y-1 bg-background px-2 py-1.5",
             STICKY_CAP,
           )}
@@ -429,7 +429,7 @@ export function SpecToolbar({
         edge="bottom"
         data-header-follow=""
         style={{ top }}
-        className={cn("sticky z-30 -mx-2 bg-background px-1", STICKY_CAP)}
+        className={clsx("sticky z-30 -mx-2 bg-background px-1", STICKY_CAP)}
       >
         <ToolbarItem flex minWidth={TITLE_MIN_WIDTH} className="gap-2 px-1">
           {back}

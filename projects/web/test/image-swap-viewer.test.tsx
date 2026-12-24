@@ -89,15 +89,16 @@ function load(block: HTMLElement, side: Side, width: number, height: number) {
 }
 
 /**
- * Each picture of a comparison that can open is the button that opens it.
- * The block's header carries a ⤢ of the same name, which is not a picture.
+ * Each picture of a comparison that can open is the button that opens it, and
+ * one that cannot yet is that button disabled (orzui UI-563). The block's
+ * header carries a ⤢ of the same name, which is not a picture.
  */
 const openButtons = (block: HTMLElement) =>
   within(block)
     .queryAllByRole<HTMLButtonElement>("button", {
       name: "Open in the viewer",
     })
-    .filter((button) => button.dataset.slot === "compare-box");
+    .filter((b) => b.dataset.slot === "compare-box" && !b.disabled);
 
 describe("opening a swapped image in the viewer", () => {
   it("waits for both sizes, and stays off when a side fails", async () => {

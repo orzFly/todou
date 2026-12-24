@@ -1,10 +1,10 @@
-import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
 import { EmptyState } from "@orz/ui/components/empty-state";
 import { LoadFailure } from "@orz/ui/components/load-failure";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { type AttachmentDetail, formatRef, MovedError } from "@todou/shared";
+import { clsx } from "clsx";
 import {
   DownloadIcon,
   FileIcon,
@@ -245,7 +245,7 @@ function FramedFile({
           <Link
             to="/"
             activeOptions={NOT_CURRENT}
-            className={cn(
+            className={clsx(
               CRUMB,
               "flex shrink-0 items-center gap-1.5 font-semibold",
             )}
@@ -257,7 +257,7 @@ function FramedFile({
             to="/projects/$slug"
             params={{ slug }}
             activeOptions={NOT_CURRENT}
-            className={cn(CRUMB, "shrink-0")}
+            className={clsx(CRUMB, "shrink-0")}
           >
             {project.data?.name ?? slug}
           </Link>
@@ -268,7 +268,7 @@ function FramedFile({
                 slug={slug}
                 number={issueNumber}
                 activeOptions={NOT_CURRENT}
-                className={cn(CRUMB, "min-w-0 truncate")}
+                className={clsx(CRUMB, "min-w-0 truncate")}
               >
                 {formatRef(prefix, issueNumber)}
                 {issue.data && (

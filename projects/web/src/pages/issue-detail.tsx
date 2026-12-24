@@ -1,4 +1,3 @@
-import { cn } from "@orz/ui";
 import { AvatarGroup } from "@orz/ui/components/avatar";
 import { Button } from "@orz/ui/components/button";
 import { Card, CardContent, CardHeader } from "@orz/ui/components/card";
@@ -27,6 +26,7 @@ import {
   type Member,
   type Status,
 } from "@todou/shared";
+import { clsx } from "clsx";
 import {
   CheckIcon,
   PanelRightIcon,
@@ -96,7 +96,6 @@ import {
 } from "@/components/issue/more-actions-menu.tsx";
 import { MuteMenu } from "@/components/issue/mute-menu.tsx";
 import {
-  FIELD_VALUE_BEFORE_CONTROLS,
   FieldValue,
   SidebarSection,
 } from "@/components/issue/sidebar-section.tsx";
@@ -294,7 +293,7 @@ function IssueDetail() {
     <IssueActionsHost slug={slug} issue={issue.data} canMove={canMove}>
       {/* The column is `wide`'s, not a breakpoint's: a class asking the window
       would disagree with the details it is laid out for beside the pane. */}
-      <div className={cn("grid gap-6", wide && "grid-cols-[1fr_240px]")}>
+      <div className={clsx("grid gap-6", wide && "grid-cols-[1fr_240px]")}>
         {/* Nothing in the trash is ever unread, so there is no position to
         advance while looking at one — the endpoint would 404. */}
         {!trashed && <MarkReadOnView slug={slug} number={issueNumber} />}
@@ -442,11 +441,11 @@ function IssueDetail() {
                       // bottom keeps clear of where a phone's edge swipes start,
                       // and rides the visual viewport's edge rather than the
                       // layout's, so the box an on-screen keyboard opened stays
-                      // above it. orz writes `--vv-bottom` only on an element
+                      // above it. orz writes `--orz-vv-bottom` only on an element
                       // marked `data-vv-follow` (UI-521).
                       data-vv-follow=""
-                      style={{ bottom: "var(--vv-bottom, 0px)" }}
-                      className={cn(
+                      style={{ bottom: "var(--orz-vv-bottom, 0px)" }}
+                      className={clsx(
                         "sticky z-10 bg-background pt-3 pb-4",
                         "has-[[data-collapsed]]:py-2 max-sm:has-[[data-collapsed]]:static max-sm:has-[[data-collapsed]]:pb-4",
                       )}
@@ -511,7 +510,7 @@ function DetailsColumn({ children }: { children: ReactNode }) {
       <aside
         aria-label="Details"
         data-header-follow=""
-        className={cn(
+        className={clsx(
           "sticky min-w-0 self-start overflow-y-auto",
           DETAILS_COLUMN_ROOM,
         )}
@@ -926,7 +925,7 @@ export function BodyBlock({
             />
           </CommentHeaderLine>
           <div
-            className={cn(
+            className={clsx(
               "flex shrink-0 self-center items-center gap-0.5",
               COMMENT_HEADER_ACTION,
             )}
@@ -1185,7 +1184,7 @@ export function Sidebar({
             className="min-w-0 flex-1"
           >
             {trashed ? (
-              <FieldValue readOnly className={FIELD_VALUE_BEFORE_CONTROLS}>
+              <FieldValue readOnly beforeControls>
                 <StatusPill status={issue.status} />
               </FieldValue>
             ) : (
@@ -1200,7 +1199,7 @@ export function Sidebar({
                   })
                 }
                 trigger={
-                  <FieldValue className={FIELD_VALUE_BEFORE_CONTROLS}>
+                  <FieldValue beforeControls>
                     <StatusPill status={issue.status} />
                   </FieldValue>
                 }

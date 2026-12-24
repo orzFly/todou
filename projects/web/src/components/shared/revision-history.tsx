@@ -191,7 +191,7 @@ function KeyedRevisionHistory({
                           >
                             <UserChip
                               user={revision.actor}
-                              nameClassName="font-medium text-foreground"
+                              nameClassName="font-medium text-foreground text-sm"
                               link={false}
                             />
                             {/* The row is already the button; a session's

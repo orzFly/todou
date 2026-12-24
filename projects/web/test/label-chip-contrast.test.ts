@@ -134,7 +134,7 @@ function splitArgs(inner: string): string[] {
 }
 
 /**
- * Evaluates a colour as the marker writes it — `var(--tag-…)`, or
+ * Evaluates a colour as the marker writes it — `var(--orz-tag-…)`, or
  * `color-mix()` over those — in one palette's tokens, by CSS Color 5's rules:
  * a missing share is the other's complement; Oklab mixes L, a and b straight,
  * Oklch mixes L and C straight and the hue the shorter way round. Anything
@@ -145,10 +145,10 @@ function evaluateColor(
   tokens: Record<string, string>,
 ): Lab {
   const text = expression.trim();
-  const variable = /^var\(--([\w-]+)\)$/.exec(text);
+  const variable = /^var\(--orz-([\w-]+)\)$/.exec(text);
   if (variable) {
     const token = tokens[variable[1] as string];
-    if (token === undefined) throw new Error(`no token --${variable[1]}`);
+    if (token === undefined) throw new Error(`no token --orz-${variable[1]}`);
     return parseToken(token);
   }
   const mix = /^color-mix\((.*)\)$/s.exec(text);
@@ -228,7 +228,7 @@ const CHIPS = COLORS.map((color) => {
   const chip = {
     color,
     variant: partOf(badge, "badge").variant,
-    ink: badge.style.getPropertyValue("--tag-ink"),
+    ink: badge.style.getPropertyValue("--orz-tag-ink"),
     inline: ["color", "background-color", "border-color"].filter(
       (property) => badge.style.getPropertyValue(property) !== "",
     ),
@@ -295,13 +295,16 @@ describe("label chip text contrast (T-798, T-812)", () => {
     };
     // 20% of the way from 350° to 10° is 354°, not 282°.
     const mixed = toLch(
-      evaluateColor("color-mix(in oklch, var(--a), var(--b) 20%)", tokens),
+      evaluateColor(
+        "color-mix(in oklch, var(--orz-a), var(--orz-b) 20%)",
+        tokens,
+      ),
     );
     expect(mixed[0]).toBeCloseTo(0.54, 6);
     expect(mixed[1]).toBeCloseTo(0.12, 6);
     expect(mixed[2]).toBeCloseTo(354, 6);
     const quarter = evaluateColor(
-      "color-mix(in oklab, var(--c) 25%, var(--a))",
+      "color-mix(in oklab, var(--orz-c) 25%, var(--orz-a))",
       tokens,
     );
     const [white, a] = [parseToken("#ffffff"), parseToken(tokens.a)];
@@ -310,9 +313,9 @@ describe("label chip text contrast (T-798, T-812)", () => {
         (white[i] as number) * 0.25 + (a[i] as number) * 0.75,
         9,
       );
-    expect(() => evaluateColor("var(--missing)", tokens)).toThrow();
+    expect(() => evaluateColor("var(--orz-missing)", tokens)).toThrow();
     expect(() =>
-      evaluateColor("color-mix(in srgb, var(--a), var(--b))", tokens),
+      evaluateColor("color-mix(in srgb, var(--orz-a), var(--orz-b))", tokens),
     ).toThrow();
     expect(() => evaluateColor("rgb(0 0 0)", tokens)).toThrow();
   });

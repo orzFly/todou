@@ -1,4 +1,4 @@
-import { cn } from "@orz/ui";
+import { clsx } from "clsx";
 import { Fragment, useLayoutEffect, useRef, useState } from "react";
 import { type Byline, StackedByline } from "@/components/search/byline.tsx";
 import { ISSUE_REF_FACE } from "@/components/shared/issue-ref.tsx";
@@ -217,7 +217,7 @@ export function JumpRowBody({
     <span
       ref={block}
       data-jump-row
-      className={cn(
+      className={clsx(
         "flex min-w-0 flex-1 items-center gap-x-2",
         wrap && "flex-wrap",
       )}
@@ -226,7 +226,7 @@ export function JumpRowBody({
         ref={token}
         data-jump-part
         title={spelled}
-        className={cn(
+        className={clsx(
           ISSUE_REF_FACE,
           // What `shrink-0` used to buy, without refusing to shrink: a ref
           // is full of hyphens and slashes, every one of them a break
@@ -266,7 +266,7 @@ export function JumpRowBody({
           : spelled}
       </span>
       {lead}
-      <span data-jump-part className={cn("truncate", textClassName)}>
+      <span data-jump-part className={clsx("truncate", textClassName)}>
         {text}
       </span>
     </span>

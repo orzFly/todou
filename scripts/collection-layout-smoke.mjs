@@ -4899,7 +4899,7 @@ async function checkCloseRestyle(context, fixture, { scripts = [] } = {}) {
 
 /** A `::selection` rule that reaches the root, as orz's did before orzui UI-519. */
 const SELECTION_ON_ROOT = injectStyle(
-  "::selection { color: var(--selection-foreground); }",
+  "::selection { color: var(--orz-selection-foreground); }",
 );
 
 /**

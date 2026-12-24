@@ -1,6 +1,6 @@
-import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
 import { GroupHeading } from "@orz/ui/components/group-heading";
+import { clsx } from "clsx";
 import { PlusIcon } from "lucide-react";
 import {
   type ComponentProps,
@@ -53,7 +53,7 @@ export function SidebarSection({
   const headingId = useId();
   return (
     <section
-      className={cn("space-y-1.5", className)}
+      className={clsx("space-y-1.5", className)}
       data-sidebar-section={name}
       data-testid={testId}
     >
@@ -87,14 +87,10 @@ export function SidebarSection({
  * its Add (T-746).
  */
 const FIELD_VALUE =
-  "-mx-2 flex h-auto min-h-control-sm w-[calc(100%+1rem)] flex-wrap items-center justify-start gap-1.5 px-[calc(--spacing(2)-1px)] py-1 text-left text-ui font-normal whitespace-normal";
+  "-mx-2 flex h-auto min-h-control-sm flex-wrap items-center justify-start gap-1.5 px-[calc(--spacing(2)-1px)] py-1 text-left text-ui font-normal whitespace-normal";
 
-/**
- * For a value with controls after it on its row, as Status has the bell and
- * the ⋯: it stops at its own edge on the right rather than reaching under
- * them as a full-width value does.
- */
-export const FIELD_VALUE_BEFORE_CONTROLS = "w-[calc(100%+0.5rem)]";
+const FIELD_VALUE_WIDTH = "w-[calc(100%+1rem)]";
+const FIELD_VALUE_WIDTH_BEFORE_CONTROLS = "w-[calc(100%+0.5rem)]";
 
 /**
  * A sidebar field's value, which is also what opens its picker or menu
@@ -110,6 +106,10 @@ export const FIELD_VALUE_BEFORE_CONTROLS = "w-[calc(100%+0.5rem)]";
  * right to change it, the value is still shown and nothing offers to change
  * it. A read-only field that holds nothing is the caller's to leave out.
  *
+ * `beforeControls` is for a value with controls after it on its row, as
+ * Status has the bell and the ⋯: it stops at its own edge on the right rather
+ * than reaching under them as a full-width value does.
+ *
  * `empty` stands in for a value the field does not hold (T-891): a plus and
  * the field's name, where the heading that would have said it is hidden.
  * Empty or not it is one `Button` with other children, so the picker it
@@ -117,18 +117,29 @@ export const FIELD_VALUE_BEFORE_CONTROLS = "w-[calc(100%+0.5rem)]";
  */
 export function FieldValue({
   readOnly = false,
+  beforeControls = false,
   empty,
   className,
   children,
   ...props
-}: ComponentProps<typeof Button> &
-  ({ readOnly: true; empty?: never } | { readOnly?: false; empty?: string })) {
+}: ComponentProps<typeof Button> & { beforeControls?: boolean } & (
+    | { readOnly: true; empty?: never }
+    | { readOnly?: false; empty?: string }
+  )) {
   const heading = useContext(SectionHeading);
   const ownId = useId();
+  const width = beforeControls
+    ? FIELD_VALUE_WIDTH_BEFORE_CONTROLS
+    : FIELD_VALUE_WIDTH;
   if (readOnly) {
     return (
       <div
-        className={cn(FIELD_VALUE, "border border-transparent", className)}
+        className={clsx(
+          FIELD_VALUE,
+          width,
+          "border border-transparent",
+          className,
+        )}
         data-field-value=""
       >
         {children}
@@ -151,8 +162,9 @@ export function FieldValue({
           ? undefined
           : `${heading} ${id}`
       }
-      className={cn(
+      className={clsx(
         FIELD_VALUE,
+        width,
         // At least a touch target, not exactly one: a value that wraps
         // grows past it.
         "hover:text-foreground aria-expanded:text-foreground touch:min-h-field-touch",

@@ -1,4 +1,3 @@
-import { cn } from "@orz/ui";
 import {
   Select,
   SelectContent,
@@ -12,6 +11,7 @@ import {
   roleCovers,
   roleRankOf,
 } from "@todou/shared";
+import { clsx } from "clsx";
 
 /**
  * The one role control on Members, Add person, an agent's projects and Grant
@@ -51,7 +51,7 @@ export function RolePicker({
     >
       <SelectTrigger
         size="sm"
-        className={cn("w-28", className)}
+        className={clsx("w-28", className)}
         aria-label={label}
       >
         {/* The role alone: a stored role over the ceiling would otherwise

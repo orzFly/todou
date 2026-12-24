@@ -35,7 +35,10 @@ export async function installRoles(page, config, base) {
       const bg = (color, percentage) => ({
         "background-color": mix(color, percentage),
       });
-      const deletion = { ...bg(D, 10), color: mix("var(--foreground)", 55, D) };
+      const deletion = {
+        ...bg(D, 10),
+        color: mix("var(--orz-foreground)", 55, D),
+      };
       const struck = { "text-decoration-line": "line-through" };
       const table = (selector) =>
         all(`.orz-markdown table:not(.orz-markdown-frontmatter) ${selector}`);
@@ -43,7 +46,7 @@ export async function installRoles(page, config, base) {
         add("word-ins", all("ins.spec-ins"), bg(A, 24));
         add("word-del", all("del.spec-del:not(.spec-del-block)"), {
           ...bg(D, 16),
-          color: mix("var(--foreground)", 65, D),
+          color: mix("var(--orz-foreground)", 65, D),
           ...struck,
         });
         add(
@@ -89,7 +92,7 @@ export async function installRoles(page, config, base) {
         });
         add("table-th", table("th.spec-del-cell"), {
           ...deletion,
-          "background-color": mix(D, 14, "var(--muted)"),
+          "background-color": mix(D, 14, "var(--orz-muted)"),
         });
         add("table-td", table("td.spec-del-cell"), deletion);
         add(

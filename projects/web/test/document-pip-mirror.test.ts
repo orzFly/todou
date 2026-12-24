@@ -26,24 +26,30 @@ const copyIn = (target: Document) =>
 
 describe("mirrorDocument", () => {
   it("rewrites a copied style when the theme store rewrites the original", async () => {
-    const style = themed(":root { --background: white; }");
+    const style = themed(":root { --orz-background: white; }");
     const target = document.implementation.createHTMLDocument("pip");
     stop = mirrorDocument(target);
-    expect(copyIn(target)?.textContent).toBe(":root { --background: white; }");
+    expect(copyIn(target)?.textContent).toBe(
+      ":root { --orz-background: white; }",
+    );
 
     // How the store repaints: the same element, its text replaced.
-    style.textContent = ":root { --background: black; }";
+    style.textContent = ":root { --orz-background: black; }";
     await settle();
-    expect(copyIn(target)?.textContent).toBe(":root { --background: black; }");
+    expect(copyIn(target)?.textContent).toBe(
+      ":root { --orz-background: black; }",
+    );
 
     // An edit to the text node itself, rather than a replacement.
-    (style.firstChild as Text).data = ":root { --background: gray; }";
+    (style.firstChild as Text).data = ":root { --orz-background: gray; }";
     await settle();
-    expect(copyIn(target)?.textContent).toBe(":root { --background: gray; }");
+    expect(copyIn(target)?.textContent).toBe(
+      ":root { --orz-background: gray; }",
+    );
   });
 
   it("drops the copy when the original goes", async () => {
-    const style = themed(":root { --background: white; }");
+    const style = themed(":root { --orz-background: white; }");
     const target = document.implementation.createHTMLDocument("pip");
     stop = mirrorDocument(target);
     expect(copyIn(target)).not.toBeNull();
@@ -56,7 +62,7 @@ describe("mirrorDocument", () => {
   it("copies a stylesheet added after the window opened, once", async () => {
     const target = document.implementation.createHTMLDocument("pip");
     stop = mirrorDocument(target);
-    const style = themed(":root { --background: white; }");
+    const style = themed(":root { --orz-background: white; }");
     await settle();
     expect(target.head.querySelectorAll("style[data-orz-theme]")).toHaveLength(
       1,

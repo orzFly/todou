@@ -325,7 +325,7 @@ describe("labels and statuses are drawn only by their components (T-715)", () =>
  *   30px is `IN_ROW`'s 18px slot, which is asserted by text, not measured;
  *   a pill or chip that outgrows the slot is not seen.
  * - A row is recognised as narrow by naming `PICKER_ROW` in its opening tag.
- *   A class placed after it in `cn()` that overrides the height is not seen;
+ *   A class placed after it in `clsx()` that overrides the height is not seen;
  *   `picker-row-geometry.test.tsx` covers that for the rendered pickers.
  * - Counted per file, not per row: a picker with an exception may skip
  *   `PICKER_ROW` on rows that hold no status, so a wide status row added
@@ -488,14 +488,14 @@ describe("the T-739 scanner catches the drawings it exists for", () => {
   it("does not end a row's tag at an arrow function", () => {
     const [row] = rows(
       "x.tsx",
-      `<DropdownMenuItem onSelect={() => go()} className={cn(PICKER_ROW)}>`,
+      `<DropdownMenuItem onSelect={() => go()} className={clsx(PICKER_ROW)}>`,
     );
     expect(row && narrow(row)).toBe(true);
   });
 
   it("flags a header search option not built from PICKER_ROW", () => {
     expect(BEFORE_T739.searchOption).not.toMatch(
-      /const OPTION = cn\([^)]*PICKER_ROW/,
+      /const OPTION = (?:cn|clsx)\([^)]*PICKER_ROW/,
     );
   });
 });
@@ -508,7 +508,7 @@ describe("the FilterMenu status pickers leave the row to it (T-798)", () => {
     expect(
       sizesFilterMenuRow(`renderRow={(row) => <span className="min-h-8" />}`),
     ).toBe(true);
-    expect(sizesFilterMenuRow("className={cn(PICKER_ROW)}")).toBe(true);
+    expect(sizesFilterMenuRow("className={clsx(PICKER_ROW)}")).toBe(true);
   });
 });
 
@@ -527,7 +527,7 @@ describe("the radio menu scan catches what it exists for (T-800)", () => {
   it("flags the menu T-800 replaced: plain items in PICKER_ROW, a hand-drawn check", () => {
     const before = `<DropdownMenuItem
             key={s.id}
-            className={cn(PICKER_ROW, "cursor-pointer")}
+            className={clsx(PICKER_ROW, "cursor-pointer")}
             onSelect={() => onStatus(s)}
           >
             <StatusPill status={s} />
@@ -540,7 +540,7 @@ describe("the radio menu scan catches what it exists for (T-800)", () => {
 
   it("flags a radio item given a height of its own", () => {
     for (const sized of [
-      `<DropdownMenuRadioItem value="1" className={cn(PICKER_ROW)}>`,
+      `<DropdownMenuRadioItem value="1" className={clsx(PICKER_ROW)}>`,
       `<DropdownMenuRadioItem value="1" className="min-h-8">`,
       `<DropdownMenuRadioItem value="1" className="py-2">`,
     ]) {

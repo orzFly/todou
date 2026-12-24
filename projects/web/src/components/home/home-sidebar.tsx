@@ -1,4 +1,3 @@
-import { cn } from "@orz/ui";
 import { LoadFailure } from "@orz/ui/components/load-failure";
 import {
   NavList,
@@ -11,6 +10,7 @@ import { Skeleton } from "@orz/ui/components/skeleton";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { Link, useRouterState } from "@tanstack/react-router";
 import type { Project } from "@todou/shared";
+import { clsx } from "clsx";
 import {
   BellOffIcon,
   FolderIcon,
@@ -225,7 +225,7 @@ function Place({
       <NavListLink
         asChild
         current={current}
-        className={cn(muted && "opacity-60")}
+        className={clsx(muted && "opacity-60")}
         onClick={onNavigate}
       >
         {cloneElement(

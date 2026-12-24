@@ -1,6 +1,6 @@
-import { cn } from "@orz/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { clsx } from "clsx";
 import { membersQuery } from "@/api/queries.ts";
 import { MENTION_CHIP_STRUCTURE } from "@/components/shared/rich-chip.ts";
 import { displayNameOf, UserAvatar } from "@/components/shared/user-chip.tsx";
@@ -44,18 +44,13 @@ export function MentionLink({
       to="/users/$ref"
       params={{ ref: user.login }}
       data-mention-link={user.id}
-      className={cn("font-medium hover:underline", MENTION_CHIP_STRUCTURE)}
+      className={clsx("font-medium hover:underline", MENTION_CHIP_STRUCTURE)}
       title={displayNameOf(user)}
     >
       {/* The avatar's fallback is the reader's initials as real text, and the
           badge is a second box beside it — both are picture, not identity. */}
       <span data-mention-decoration>
-        <UserAvatar
-          user={user}
-          badge
-          className="mr-0.5 inline-flex"
-          aria-hidden
-        />
+        <UserAvatar user={user} badge className="size-5 mr-0.5" aria-hidden />
       </span>
       <span data-mention-token>{`@${user.login}`}</span>
     </Link>

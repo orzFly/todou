@@ -404,7 +404,7 @@ const dimmed = (el: Element) =>
   el.closest("[data-testid='event-group']")?.hasAttribute("data-dim") ===
     true &&
   (el.closest("[data-dim]")?.className ?? "").includes(
-    "[--foreground:var(--muted-foreground)]",
+    "[--orz-foreground:var(--orz-muted-foreground)]",
   );
 
 describe("EventGroup", () => {

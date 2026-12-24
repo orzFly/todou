@@ -1,4 +1,3 @@
-import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
 import { Card, CardContent, CardHeader } from "@orz/ui/components/card";
 import { ConfirmDialog } from "@orz/ui/components/confirm-dialog";
@@ -6,6 +5,7 @@ import { DropdownMenuItem } from "@orz/ui/components/dropdown-menu";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { MemberRole, TimelineComment } from "@todou/shared";
 import { can, isAction, isHidden } from "@todou/shared";
+import { clsx } from "clsx";
 import { EyeOffIcon, PencilIcon, Trash2Icon } from "lucide-react";
 import { memo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -304,7 +304,7 @@ function PlainCommentItem({
       // Anchor target for #comment-<id> permalinks; pending comments have
       // no server id yet, so they never claim an anchor.
       id={pending ? undefined : commentAnchor(comment.id)}
-      className={cn(COMMENT_SURFACE, pending && "opacity-60")}
+      className={clsx(COMMENT_SURFACE, pending && "opacity-60")}
       data-comment-id={comment.id}
     >
       <Card>
@@ -362,7 +362,7 @@ function PlainCommentItem({
           </CommentHeaderLine>
           {!pending && (
             <div
-              className={cn(
+              className={clsx(
                 "flex shrink-0 self-center items-center gap-0.5",
                 COMMENT_HEADER_ACTION,
               )}

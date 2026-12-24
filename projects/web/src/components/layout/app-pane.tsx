@@ -1,4 +1,3 @@
-import { cn } from "@orz/ui";
 import { Pane } from "@orz/ui/components/pane";
 import {
   DelayedSkeleton,
@@ -8,6 +7,7 @@ import {
 import { belowHeader } from "@orz/ui/hooks/viewport-chrome";
 import { useQuery } from "@tanstack/react-query";
 import { CatchBoundary, useRouter } from "@tanstack/react-router";
+import { clsx } from "clsx";
 import {
   type ReactNode,
   type RefObject,
@@ -52,11 +52,11 @@ import { ProjectMissing } from "@/pages/project-layout.tsx";
 export function AppPane({
   ready,
   layout,
-  className,
+  hidden = false,
 }: {
   ready: boolean;
   layout: Layout;
-  className?: string;
+  hidden?: boolean;
 }) {
   const headerHeight = useHeaderHeight();
   // The board runs to the window's right edge here as it does in `<main>`
@@ -69,7 +69,7 @@ export function AppPane({
       data-header-follow=""
       data-pane=""
       data-fills-viewport={fillsViewport ? "" : undefined}
-      className={cn("sticky flex self-start", className)}
+      className={clsx("sticky self-start", hidden ? "hidden" : "flex")}
       style={{
         top: belowHeader(headerHeight),
         // Tucked under the header's border at rest as well as pinned. Resting
@@ -171,10 +171,10 @@ function CollectionColumn({
       ref={scroller}
       data-pane-collection={collection.kind}
       data-vt="collection"
-      className={cn(
+      className={clsx(
         "min-w-0 overscroll-contain",
         board
-          ? "flex flex-col overflow-auto bg-card text-card-foreground [--background:var(--card)]"
+          ? "flex flex-col overflow-auto bg-card text-card-foreground [--orz-background:var(--orz-card)]"
           : "overflow-y-auto px-4 pb-6",
         beside ? "shrink-0" : "flex-1",
       )}

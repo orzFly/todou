@@ -1,4 +1,3 @@
-import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
 import { Card, CardFooter, CardHeader } from "@orz/ui/components/card";
 import { FileStatusMark } from "@orz/ui/components/file-tree";
@@ -6,6 +5,7 @@ import { List, ListItem } from "@orz/ui/components/list";
 import { Timestamp } from "@orz/ui/components/timestamp";
 import { useQuery } from "@tanstack/react-query";
 import { SpecPushedPayload } from "@todou/shared";
+import { clsx } from "clsx";
 import {
   BookOpenTextIcon,
   ChevronDownIcon,
@@ -139,7 +139,7 @@ function SpecVersionCardBody({
       className="mt-1 mb-2 ml-6.5 max-w-xl gap-0 py-0 max-sm:ml-5.5"
     >
       <CardHeader
-        className={cn(
+        className={clsx(
           "flex-nowrap gap-2 px-2 py-1 text-ui",
           !expanded && "border-b-0",
         )}
@@ -254,7 +254,7 @@ function SpecVersionCardBody({
                         number={params.number}
                         search={nameSearch}
                         state={returnState}
-                        className={cn(
+                        className={clsx(
                           "truncate font-mono hover:underline",
                           removed && "text-muted-foreground line-through",
                         )}
@@ -263,7 +263,7 @@ function SpecVersionCardBody({
                       </SpecLink>
                     ) : (
                       <span
-                        className={cn(
+                        className={clsx(
                           "truncate font-mono",
                           removed && "text-muted-foreground line-through",
                         )}
@@ -407,7 +407,7 @@ export function DiffstatBar({ stat }: { stat: SpecFileStat }) {
         <i
           // biome-ignore lint/suspicious/noArrayIndexKey: fixed-length decorative cells
           key={i}
-          className={cn(
+          className={clsx(
             "size-1.5 rounded-[1.5px]",
             cell === "plus" && "diff-addition-cell",
             cell === "minus" && "diff-deletion-cell",

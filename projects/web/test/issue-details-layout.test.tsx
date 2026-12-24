@@ -94,7 +94,7 @@ describe("the details of a card from lg up", () => {
   });
 });
 
-// orz writes `--vv-bottom` only on an element marked to read it (UI-521),
+// orz writes `--orz-vv-bottom` only on an element marked to read it (UI-521),
 // and both of these stand on it, clear of an on-screen keyboard.
 describe("what rides the keyboard's edge on a card", () => {
   it("is the comment box", async () => {

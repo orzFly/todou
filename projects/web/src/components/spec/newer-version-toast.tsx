@@ -86,7 +86,10 @@ export function NewerVersionCard({
     <div className="grid w-full gap-2 px-3.5 pt-3 pb-3.5 text-sm">
       <div className="flex min-w-0 items-center gap-2">
         <p className="min-w-0 flex-1 truncate">
-          <UserChip user={version.author} nameClassName="font-semibold" />
+          <UserChip
+            user={version.author}
+            nameClassName="font-semibold text-sm"
+          />
           {" pushed "}
           <span className="font-semibold">
             <VersionNumber version={version.number} />

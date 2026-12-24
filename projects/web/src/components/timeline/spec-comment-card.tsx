@@ -1,4 +1,3 @@
-import { cn } from "@orz/ui";
 import { Badge } from "@orz/ui/components/badge";
 import { formatTimestamp } from "@orz/ui/components/timestamp";
 import {
@@ -16,6 +15,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { formatAnchorRange, type SpecCommentComponent } from "@todou/shared";
+import { clsx } from "clsx";
 import { CheckIcon, FileTextIcon, UnfoldVerticalIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "@/api/queries.ts";
@@ -228,7 +228,7 @@ function ExpandedContext({
         return (
           <div
             key={number}
-            className={cn(
+            className={clsx(
               "flex whitespace-pre-wrap",
               anchored
                 ? "bg-warning/10 text-foreground"

@@ -1,10 +1,10 @@
-import { cn } from "@orz/ui";
 import {
   HoverCard,
   HoverCardContent,
   HoverCardTrigger,
 } from "@orz/ui/components/hover-card";
 import { isHidden, type TimelineComment } from "@todou/shared";
+import { clsx } from "clsx";
 import type { ReactNode } from "react";
 import { AgentContextBadge } from "@/components/shared/agent-badge.tsx";
 import {
@@ -42,7 +42,7 @@ export function CommentHoverCard({
       <HoverCardContent className={COMMENT_SURFACE}>
         <HoverDepth.Provider value={1}>
           <div
-            className={cn(
+            className={clsx(
               "mb-2 flex flex-wrap items-baseline gap-2",
               COMMENT_HEADER_ROW,
             )}

@@ -1,8 +1,8 @@
-import { cn } from "@orz/ui";
 import { FilterMenu, type FilterMenuRow } from "@orz/ui/components/filter-menu";
 import { DelayedSkeletonProvider } from "@orz/ui/components/skeleton";
 import { useQuery } from "@tanstack/react-query";
 import type { IssueListItem } from "@todou/shared";
+import { clsx } from "clsx";
 import { type ReactElement, type ReactNode, useRef, useState } from "react";
 import { projectsQuery } from "@/api/queries.ts";
 import { useRefCandidates } from "@/api/ref-candidates.ts";
@@ -188,7 +188,10 @@ export function RefPicker({
           ) : row.kind === "issue" ? (
             <>
               <span
-                className={cn(ISSUE_REF_FACE, "shrink-0 text-muted-foreground")}
+                className={clsx(
+                  ISSUE_REF_FACE,
+                  "shrink-0 text-muted-foreground",
+                )}
                 style={{ minWidth: refColumn }}
               >
                 {row.ref}
@@ -201,7 +204,7 @@ export function RefPicker({
           ) : (
             <>
               <span className="text-muted-foreground">+</span>
-              <span className={cn(ISSUE_REF_FACE, "min-w-0 flex-1 truncate")}>
+              <span className={clsx(ISSUE_REF_FACE, "min-w-0 flex-1 truncate")}>
                 {row.ref}
               </span>
               <span className="shrink-0 text-xs text-muted-foreground">

@@ -14,6 +14,7 @@
 import { createSocket } from "node:dgram";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { createRequire } from "node:module";
 import { createServer as createTcpServer } from "node:net";
 import { networkInterfaces } from "node:os";
 import { join, resolve } from "node:path";
@@ -23,6 +24,22 @@ import { evaluate, startBrowser } from "./lib/browser-cdp.mjs";
 import { createBuiltStack } from "./lib/browser-stack.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
+
+/**
+ * A selector for a part of orz's. A production build writes no `data-slot`
+ * and shortens the classes, and `sel()` of a package's `names` gives the short
+ * one only to code built with it: a script reads it off the contract.
+ */
+const part = (name, from = "@orz/ui") => {
+  const web = createRequire(join(ROOT, "projects/web/package.json"));
+  const short = web(`${from}/contract.json`).names[name];
+  if (short === undefined) throw new Error(`${from} has no ${name}`);
+  return `.${short}`;
+};
+const STAND_IN = `:is(${part("orz-empty-state")}, ${part("orz-link-chip")})`;
+const HOVER_CARD = part("orz-hover-card-content");
+const FRAME = part("orz-frame");
+const MARKDOWN = part("orz-markdown", "@orz/ui-markdown");
 const NAME = "external-content-smoke";
 const HELP = `${NAME} — a card calls no host of its author's, in real Chromium
 
@@ -397,10 +414,9 @@ setTimeout(() => { location.href = "${image("leaver")}"; }, 100);</script>`,
       "closed, every image has a stand-in",
       (await evaluate(
         page,
-        () =>
-          document.querySelectorAll(
-            "[data-annotation-ui] :is([data-slot='empty-state'], [data-slot='link-chip'])",
-          ).length,
+        (standIn) =>
+          document.querySelectorAll(`[data-annotation-ui] ${standIn}`).length,
+        STAND_IN,
         // The pair is one, and the file and the diagram have theirs.
       )) >=
         BODY.length + 2,
@@ -415,18 +431,26 @@ setTimeout(() => { location.href = "${image("leaver")}"; }, 100);</script>`,
     const page = await this.open(2);
     // With its title: the link is drawn anew as that arrives, and one drawn
     // under a pointer that rests does not know it is hovered.
-    await until(page, "the reference", () =>
-      document
-        .querySelector("[data-slot='markdown'] a")
-        ?.textContent.includes("Every way"),
+    await until(
+      page,
+      "the reference",
+      (markdown) =>
+        document
+          .querySelector(`${markdown} a`)
+          ?.textContent.includes("Every way"),
+      MARKDOWN,
     );
     await sleep(500);
-    const at = await evaluate(page, () => {
-      const box = document
-        .querySelector("[data-slot='markdown'] a")
-        .getBoundingClientRect();
-      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-    });
+    const at = await evaluate(
+      page,
+      (markdown) => {
+        const box = document
+          .querySelector(`${markdown} a`)
+          .getBoundingClientRect();
+        return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      },
+      MARKDOWN,
+    );
     await page.send("Input.dispatchMouseEvent", {
       type: "mouseMoved",
       x: 5,
@@ -440,10 +464,12 @@ setTimeout(() => { location.href = "${image("leaver")}"; }, 100);</script>`,
       });
       await sleep(50);
     }
-    await until(page, "the preview", () =>
-      document.querySelector(
-        "[data-slot='hover-card-content'] :is([data-annotation-ui], img)",
-      ),
+    await until(
+      page,
+      "the preview",
+      (card) =>
+        document.querySelector(`${card} :is([data-annotation-ui], img)`),
+      HOVER_CARD,
     );
     await sleep(SETTLE_MS);
     const names = this.names();
@@ -510,16 +536,16 @@ setTimeout(() => { location.href = "${image("leaver")}"; }, 100);</script>`,
   toggle(page, file) {
     return evaluate(
       page,
-      (file) => {
-        const frame = document.querySelector(`iframe[title="${file}"]`);
-        const card = frame.closest(
-          "[data-slot='content-frame'], [data-slot='frame']",
-        );
+      (file, orzFrame) => {
+        const card = document
+          .querySelector(`iframe[title="${file}"]`)
+          .closest(orzFrame);
         [...card.querySelectorAll("button")]
           .find((button) => button.textContent === "Network")
           .click();
       },
       file,
+      FRAME,
     );
   }
 
@@ -541,8 +567,11 @@ setTimeout(() => { location.href = "${image("leaver")}"; }, 100);</script>`,
   // whatever becomes of it, and the first card has one.
   async back() {
     const page = await this.open(2);
-    await until(page, "a card", () =>
-      document.querySelector("[data-slot='markdown']"),
+    await until(
+      page,
+      "a card",
+      (markdown) => document.querySelector(markdown),
+      MARKDOWN,
     );
     await page.navigate(this.path(3));
     const ran = (times) =>
@@ -585,18 +614,19 @@ setTimeout(() => { location.href = "${image("leaver")}"; }, 100);</script>`,
     const wanted = [...BODY, "notes"];
     const drawn = await evaluate(
       page,
-      (proxy) =>
+      (proxy, markdown) =>
         [
-          ...[...document.querySelectorAll("[data-slot='markdown'] img")]
+          ...[...document.querySelectorAll(`${markdown} img`)]
             .filter((img) => img.naturalWidth > 0)
             .map((img) => img.src),
-          ...[
-            ...document.querySelectorAll("[data-slot='markdown'] svg image"),
-          ].map((image) => image.href.baseVal),
+          ...[...document.querySelectorAll(`${markdown} svg image`)].map(
+            (image) => image.href.baseVal,
+          ),
         ]
           .filter((url) => url.startsWith(proxy))
           .map((url) => new URL(url).pathname.split("/").at(-1)),
       proxy,
+      MARKDOWN,
     );
     this.check(
       "the images are drawn from the proxy",
@@ -640,11 +670,14 @@ setTimeout(() => { location.href = "${image("leaver")}"; }, 100);</script>`,
   }
 }
 
-async function until(page, what, fn, budgetMs = 20_000) {
+async function until(page, what, fn, ...args) {
+  const budgetMs = 20_000;
   const deadline = Date.now() + budgetMs;
   while (Date.now() < deadline) {
     // As a boolean: an element does not come back by value.
-    const found = new Function(`return Boolean((${fn})())`);
+    const found = new Function(
+      `return Boolean((${fn})(...${JSON.stringify(args)}))`,
+    );
     if (await evaluate(page, found).catch(() => false)) return;
     await sleep(100);
   }

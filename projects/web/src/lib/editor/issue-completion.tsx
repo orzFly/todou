@@ -92,13 +92,13 @@ export const issueRefColumn = EditorView.editorAttributes.of((view) => {
  */
 export const issueRowTheme = EditorView.theme({
   ".cm-completion-issue .cm-completionLabel": {
-    color: "var(--muted-foreground)",
+    color: "var(--orz-muted-foreground)",
     minWidth: `var(${REF_COLUMN}, auto)`,
   },
   ".cm-completion-issue .cm-completionDetail": {
     color: "inherit",
   },
   ".cm-completion-issue.cm-completion-untitled .cm-completionDetail": {
-    color: "var(--muted-foreground)",
+    color: "var(--orz-muted-foreground)",
   },
 });

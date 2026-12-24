@@ -8,7 +8,7 @@ import {
 
 export { LiveDot };
 
-import { cn } from "@orz/ui";
+import { clsx } from "clsx";
 
 /** One account and every session it watches with. */
 export type WatcherGroup = { user: UserRef; sessions: Watcher[] };
@@ -77,7 +77,7 @@ export function PulseDot({ className }: { className?: string }) {
   return (
     <span
       aria-hidden
-      className={cn(
+      className={clsx(
         "watcher-pulse relative inline-flex size-2 shrink-0 rounded-full bg-success ring-3 ring-success/20",
         className,
       )}
@@ -86,7 +86,7 @@ export function PulseDot({ className }: { className?: string }) {
 }
 
 const SIZES = {
-  16: { avatar: "size-4", text: "[&_[data-slot=avatar-fallback]]:text-[7px]" },
+  16: { avatar: "size-4", text: "[&_.orz-avatar-fallback]:text-[7px]" },
   20: { avatar: "size-5", text: "" },
 } as const;
 
@@ -118,7 +118,7 @@ export function WatcherStack({
   const shown = groups.slice(0, max);
   const hidden = groups.length - shown.length;
   const dims = SIZES[size] ?? SIZES[20];
-  const box = cn("inline-flex shrink-0 items-center", className);
+  const box = clsx("inline-flex shrink-0 items-center", className);
   const content = (
     <>
       {pulse && <PulseDot className="me-1.5" />}
@@ -130,14 +130,14 @@ export function WatcherStack({
         return (
           <span
             key={group.user.id}
-            className={cn(
+            className={clsx(
               "relative inline-flex",
               index > 0 && (afterPill ? "ms-1.5" : "-ms-1"),
             )}
           >
             <UserAvatar
               user={group.user}
-              className={cn(dims.avatar, dims.text, "ring-2", ringClassName)}
+              className={`${dims.avatar} ${dims.text} ring-2 ${ringClassName}`}
             />
             {sessions > 1 && (
               <span

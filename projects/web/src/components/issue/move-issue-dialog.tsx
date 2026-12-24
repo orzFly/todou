@@ -20,7 +20,10 @@ import { labelsQuery, projectsQuery } from "@/api/queries.ts";
 import { useProjectOrder } from "@/api/useProjectOrder.ts";
 import { LabelChips } from "@/components/issue/label-chip.tsx";
 import { CARD_ROUTE, useCardSearch } from "@/components/shared/card-link.tsx";
-import { ProjectIcon } from "@/components/shared/project-icon.tsx";
+import {
+  ProjectIcon,
+  type SizedClassName,
+} from "@/components/shared/project-icon.tsx";
 import { ProjectRow } from "@/components/shared/project-row.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
 import { matchProject, type ProjectMatch } from "@/lib/project-match.ts";
@@ -130,7 +133,7 @@ export function MoveIssueDialog({
   const icon = (
     project: Project,
     prefix: string | null,
-    className = "size-5",
+    className: SizedClassName = "size-5",
   ) => (
     <ProjectIcon
       aria-hidden="true"

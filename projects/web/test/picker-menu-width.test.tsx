@@ -105,7 +105,7 @@ describe("a picker menu's width (T-750)", () => {
     };
     const dropdown = floor(
       orzCss("dropdown-menu.base"),
-      /--dropdown-menu-min-width:\s*max\(var\(--radix-dropdown-menu-trigger-width, 0px\),\s*([\d.]+rem)\)/g,
+      /--orz-dropdown-menu-min-width:\s*max\(var\(--radix-dropdown-menu-trigger-width, 0px\),\s*([\d.]+rem)\)/g,
     );
     expect(
       floor(

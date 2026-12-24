@@ -1,5 +1,5 @@
-import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
+import { clsx } from "clsx";
 import { CheckCheckIcon } from "lucide-react";
 import { useMarkAllReadAction } from "@/api/reads.ts";
 
@@ -51,7 +51,7 @@ export function MarkAllReadButton({
     <Button
       variant="ghost"
       size={compact ? "icon-sm" : "sm"}
-      className={cn(
+      className={clsx(
         "text-muted-foreground hover:text-foreground aria-expanded:text-foreground",
         className,
       )}

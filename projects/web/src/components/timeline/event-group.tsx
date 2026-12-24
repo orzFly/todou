@@ -1,7 +1,7 @@
-import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
 import { formatTimestamp } from "@orz/ui/components/timestamp";
 import { type Label, sortLabels, type TimelineEvent } from "@todou/shared";
+import { clsx } from "clsx";
 import {
   ChevronDownIcon,
   ChevronRightIcon,
@@ -53,7 +53,7 @@ import { eventAnchor } from "@/lib/timeline-anchors.ts";
  * name and the sentence's emphasis included, rather than fading the muted
  * text further: faded muted text fell to about 2.5:1 against the page.
  */
-const DIM = "[--foreground:var(--muted-foreground)]";
+const DIM = "[--orz-foreground:var(--orz-muted-foreground)]";
 
 /**
  * Opens and closes what a group header holds: its rows, its folded
@@ -415,7 +415,7 @@ function ListGroup({
     <div
       data-testid="event-group"
       data-dim={dim ? "" : undefined}
-      className={cn(dim && DIM)}
+      className={clsx(dim && DIM)}
     >
       <EventHeadRow
         icon={iconForEvent(first)}
@@ -847,7 +847,7 @@ function CollapsedGroup({
     <div
       data-testid="event-group"
       data-dim={summary.dim ? "" : undefined}
-      className={cn(summary.dim && DIM)}
+      className={clsx(summary.dim && DIM)}
     >
       <EventHeadRow
         icon={summary.icon ?? iconForEvent(first)}

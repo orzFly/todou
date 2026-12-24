@@ -1,4 +1,3 @@
-import { cn } from "@orz/ui";
 import { Avatar, AvatarBadge, AvatarImage } from "@orz/ui/components/avatar";
 import {
   Tooltip,
@@ -8,9 +7,11 @@ import {
 } from "@orz/ui/components/tooltip";
 import { Link } from "@tanstack/react-router";
 import type { UserKind, UserRef } from "@todou/shared";
+import { clsx } from "clsx";
 import { BotIcon } from "lucide-react";
 import { useUserAvatarFallback } from "@/api/prefs.ts";
 import { FallbackGlyph } from "@/components/shared/fallback-glyph.tsx";
+import type { SizedClassName } from "@/components/shared/project-icon.tsx";
 
 /**
  * The name to show a human for a user. `?.` is not paranoia: the client casts
@@ -66,7 +67,7 @@ export function LiveDot({ className }: { className?: string }) {
     <span
       aria-hidden
       data-live-dot=""
-      className={cn(
+      className={clsx(
         "pointer-events-none absolute -top-0.5 -right-0.5 size-2 rounded-full bg-success ring-2 ring-background",
         className,
       )}
@@ -112,15 +113,15 @@ export function UserAvatar({
   badge?: boolean | "inset";
   /** This account is watching what the avatar sits on (T-540). */
   live?: boolean;
-} & React.ComponentProps<typeof Avatar>) {
+  className?: SizedClassName;
+} & Omit<React.ComponentProps<typeof Avatar>, "className">) {
   const machine = badge !== false && user.kind === "machine";
   const inset = machine && badge === "inset";
   const avatar = (
     <Avatar
-      className={cn(
+      className={clsx(
         "inline-flex align-middle",
-        badge !== "inset" && "size-5",
-        className,
+        className ?? (badge !== "inset" && "size-5"),
       )}
       aria-hidden={inset ? undefined : hidden}
       {...props}
@@ -169,7 +170,7 @@ export function UserChip({
   user,
   compact = false,
   showLogin = false,
-  nameClassName,
+  nameClassName = "text-sm",
   link = true,
   live = false,
 }: {
@@ -177,6 +178,7 @@ export function UserChip({
   compact?: boolean;
   /** Add the secondary `@login` — for places where two people may share a name. */
   showLogin?: boolean;
+  /** Replaces the name's size too, so it names one. */
   nameClassName?: string;
   /**
    * Defaults on: the user page was reachable from nothing but an @mention
@@ -224,7 +226,7 @@ export function UserChip({
         // sentence (the event row below `sm`), carried the name 5px above the
         // words beside it (T-574). The ellipsis only ever needed this axis.
         <span className="block overflow-x-clip text-ellipsis">
-          <span className={cn("ml-1.5 text-sm", nameClassName)}>
+          <span className={clsx("ml-1.5", nameClassName)}>
             {displayNameOf(user)}
           </span>
           {/* A screen reader and the clipboard take the text alone, where a
@@ -280,7 +282,7 @@ export function UserChip({
   // `ps-5` is the width the out-of-flow avatar no longer claims, and `min-w-5`
   // is that same width as a floor: the avatar is positioned against this box,
   // so a chip allowed past it would leave its own avatar hanging outside it.
-  const box = cn(
+  const box = clsx(
     "inline-block whitespace-nowrap",
     compact ? "shrink-0" : "relative max-w-full min-w-5 ps-5 text-sm",
   );
@@ -295,7 +297,7 @@ export function UserChip({
       <Link
         to="/users/$ref"
         params={{ ref: user.login }}
-        className={cn(box, "hover:underline")}
+        className={clsx(box, "hover:underline")}
         aria-label={label}
         title={label}
       >

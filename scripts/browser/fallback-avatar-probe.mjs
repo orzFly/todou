@@ -66,8 +66,8 @@ export async function probeFallbacks({
   };
   const token = (name, property, host) =>
     resolve(`var(${name})`, property, host);
-  const muted = token("--muted", "background-color");
-  const mutedForeground = token("--muted-foreground", "color");
+  const muted = token("--orz-muted", "background-color");
+  const mutedForeground = token("--orz-muted-foreground", "color");
 
   if (faults.unfit) {
     // A stylesheet rather than the element's own style: the glyph refits
@@ -96,7 +96,7 @@ export async function probeFallbacks({
     for (const text of glyphs()) text.style.color = "#fff";
   }
   if (faults.pageColoursOnFrame) {
-    // The page's pair as read here rather than orz's `--masthead-page-*`:
+    // The page's pair as read here rather than orz's `--orz-masthead-page-*`:
     // renamed, those would quietly paint this fault another colour.
     for (const avatar of avatars) {
       if (surfaceOf(avatar) !== "frame") continue;
@@ -264,12 +264,12 @@ export async function probeFallbacks({
         entry.surface === "frame"
           ? {
               fill: token(
-                "--masthead-band-foreground",
+                "--orz-masthead-band-foreground",
                 "color",
                 avatar.parentElement,
               ),
               background: resolve(
-                "oklch(from var(--masthead-band) calc(l + 0.1) calc(c * 0.4) h)",
+                "oklch(from var(--orz-masthead-band) calc(l + 0.1) calc(c * 0.4) h)",
                 "background-color",
                 avatar.parentElement,
               ),

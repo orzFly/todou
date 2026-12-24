@@ -1,4 +1,4 @@
-import { cn } from "@orz/ui";
+import { clsx } from "clsx";
 import { type ComponentProps, useLayoutEffect, useRef, useState } from "react";
 import { REF_TITLE_CAP_EM } from "@/components/shared/rich-chip.ts";
 import { canvasMeasurer, pixels } from "@/lib/ref-text-metrics.ts";
@@ -62,7 +62,7 @@ export function RefTitle({
       ref={root}
       data-ref-title-cap={cap || undefined}
       data-untitled={untitled || undefined}
-      className={cn(className, untitled && "text-muted-foreground")}
+      className={clsx(className, untitled && "text-muted-foreground")}
       {...props}
     >
       {cut ? (

@@ -1,5 +1,5 @@
-import { cn } from "@orz/ui";
 import { formatRef, type Watcher } from "@todou/shared";
+import { clsx } from "clsx";
 import { useState } from "react";
 import { useRefPrefix } from "@/api/references.ts";
 import { displayNameOf } from "@/components/shared/user-chip.tsx";
@@ -45,7 +45,7 @@ export function ComposerWatchersLine({
   return (
     <div
       ref={setHost}
-      className={cn("flex", className)}
+      className={clsx("flex", className)}
       data-composer-watchers=""
     >
       <WatcherPopover

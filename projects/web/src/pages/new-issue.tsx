@@ -1,6 +1,5 @@
 import { isolateHistory } from "@codemirror/commands";
 import type { EditorView } from "@codemirror/view";
-import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
 import { Input } from "@orz/ui/components/input";
 import { Label } from "@orz/ui/components/label";
@@ -22,6 +21,7 @@ import type {
   IssueUpdateInput,
   Status,
 } from "@todou/shared";
+import { clsx } from "clsx";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { issueQuery } from "@/api/issues.ts";
 import { macrosQuery, pickMacros, projectMacrosQuery } from "@/api/macros.ts";
@@ -53,7 +53,6 @@ import {
 } from "@/components/issue/more-actions-menu.tsx";
 import { MuteControl } from "@/components/issue/mute-menu.tsx";
 import {
-  FIELD_VALUE_BEFORE_CONTROLS,
   FieldValue,
   SidebarSection,
 } from "@/components/issue/sidebar-section.tsx";
@@ -597,7 +596,7 @@ function NewIssueForm({
                     setStatusId(String(s.id));
                   }}
                   trigger={
-                    <FieldValue className={FIELD_VALUE_BEFORE_CONTROLS}>
+                    <FieldValue beforeControls>
                       <StatusPill status={shownStatus} />
                     </FieldValue>
                   }
@@ -683,7 +682,7 @@ function NewIssueForm({
     // otherwise they come between the description and the buttons, where they
     // are filled in on the way to Create issue rather than after it.
     <div
-      className={cn(
+      className={clsx(
         "grid gap-x-6 gap-y-4",
         showSidebar && wide && "grid-cols-[1fr_240px] grid-rows-[auto_1fr]",
       )}
@@ -691,7 +690,7 @@ function NewIssueForm({
     >
       <form
         id={FORM_ID}
-        className={cn("min-w-0 space-y-4", wide && "col-start-1 row-start-1")}
+        className={clsx("min-w-0 space-y-4", wide && "col-start-1 row-start-1")}
         onSubmit={(e) => {
           e.preventDefault();
           void submit();
@@ -771,7 +770,7 @@ function NewIssueForm({
         // chips never shrink; and unlike issue-detail's sidebar there is no
         // `overflow-y-auto` here to clip them — they paint over the form.
         <aside
-          className={cn(
+          className={clsx(
             "min-w-0 space-y-3 text-ui",
             wide && "col-start-2 row-span-2 row-start-1",
           )}
@@ -781,7 +780,7 @@ function NewIssueForm({
       )}
 
       <div
-        className={cn(
+        className={clsx(
           "flex gap-2 self-start",
           wide && "col-start-1 row-start-2",
         )}

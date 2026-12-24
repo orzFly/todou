@@ -43,7 +43,7 @@ const narrowRow =
 const narrowCell = "@max-xl:col-start-1 @max-xl:p-0 @max-xl:whitespace-normal";
 /* On touch, the room orz's last cell leaves beside a small button. */
 const narrowAction =
-  "text-right @max-xl:col-start-2 @max-xl:row-start-1 @max-xl:p-0 touch:@max-xl:pr-[calc((var(--spacing-touch)-var(--spacing-control-xs))/2)]";
+  "text-right @max-xl:col-start-2 @max-xl:row-start-1 @max-xl:p-0 touch:@max-xl:pr-[calc((var(--orz-spacing-touch)-var(--orz-spacing-control-xs))/2)]";
 const narrowMeta = `${narrowCell} @max-xl:before:mr-1.5 @max-xl:before:text-foreground/70`;
 
 /** The column heads, shared with the skeleton so the two cannot disagree. */

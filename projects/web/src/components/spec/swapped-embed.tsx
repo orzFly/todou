@@ -1,4 +1,3 @@
-import { cn } from "@orz/ui";
 import { stripAnsi } from "@orz/ui-ansi/parse";
 import {
   FENCE_COLLAPSE_LINES,
@@ -52,6 +51,7 @@ import { cls } from "@orz/ui-markdown/names";
 import { MermaidCompare } from "@orz/ui-mermaid";
 import { FileDiff } from "@pierre/diffs/react";
 import { countChangedLines } from "@todou/shared";
+import { clsx } from "clsx";
 import {
   type ComponentType,
   type MouseEvent,
@@ -243,7 +243,7 @@ function OldAndNew({
   }
   return (
     <div className={embed.className}>
-      <div className={cn(PARAGRAPH, "spec-del-structure")}>{old}</div>
+      <div className={clsx(PARAGRAPH, "spec-del-structure")}>{old}</div>
       {fresh}
     </div>
   );
@@ -330,7 +330,7 @@ function SwappedFile({
       : undefined;
   const Icon = fileIcon(after);
   return (
-    <div className={cn(EMBED, className)}>
+    <div className={clsx(EMBED, className)}>
       <ContentFrame data-slot="swapped-file">
         <ContentHeader
           icon={<Icon />}
@@ -441,7 +441,7 @@ function SwappedDiagram({
     [after.url, before.url],
   );
   return (
-    <div className={cn(EMBED, className)}>
+    <div className={clsx(EMBED, className)}>
       <DiagramImages text={images} drawing={`${from}\n\n${to}`}>
         <MermaidCompare
           before={from}

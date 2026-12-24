@@ -1,4 +1,3 @@
-import { cn } from "@orz/ui";
 import { Card } from "@orz/ui/components/card";
 import { EmptyState } from "@orz/ui/components/empty-state";
 import { FieldDescription, FieldError } from "@orz/ui/components/field";
@@ -29,6 +28,7 @@ import {
   type SearchQualifier,
   type UserRef,
 } from "@todou/shared";
+import { clsx } from "clsx";
 import {
   ArrowRightIcon,
   ExternalLinkIcon,
@@ -396,7 +396,7 @@ function IssueHits({
       )}
       {/* Pushed right by the wide byline where it shows, by itself where not. */}
       <span
-        className={cn(
+        className={clsx(
           "ml-auto flex shrink-0",
           byline !== null && "@3xl/hits:ml-0",
         )}
@@ -425,7 +425,7 @@ function IssueHits({
                 slug={slug}
                 number={group.issue.number}
                 state={linkState}
-                className={cn(
+                className={clsx(
                   headClass,
                   byline === null ? "flex items-baseline gap-x-2" : "block",
                 )}
@@ -797,7 +797,7 @@ function HitRow({ slug, hit }: { slug: string; hit: SearchItem }) {
         />
       </>
     );
-  const className = cn(
+  const className = clsx(
     "px-4 py-2 hover:bg-accent",
     byline === null
       ? "flex items-baseline gap-3"

@@ -1,4 +1,4 @@
-import { cn } from "@orz/ui";
+import { clsx } from "clsx";
 import type { ReactNode } from "react";
 import { MatchHighlight } from "@/components/shared/match-highlight.tsx";
 import type { ProjectMatch } from "@/lib/project-match.ts";
@@ -55,7 +55,7 @@ export function ProjectRow({
   return (
     <>
       {icon}
-      <span className={cn("truncate", muted && "text-muted-foreground")}>
+      <span className={clsx("truncate", muted && "text-muted-foreground")}>
         {match?.field === "name" ? (
           <MatchHighlight text={project.name} range={match.range} />
         ) : (

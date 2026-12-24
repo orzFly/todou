@@ -1,4 +1,3 @@
-import { cn } from "@orz/ui";
 import {
   HoverCard,
   HoverCardContent,
@@ -12,6 +11,7 @@ import {
 import { Timestamp } from "@orz/ui/components/timestamp";
 import { useQuery } from "@tanstack/react-query";
 import type { IssueListItem } from "@todou/shared";
+import { clsx } from "clsx";
 import type { ReactNode } from "react";
 import { issueQuery } from "@/api/issues.ts";
 import { LabelChips } from "@/components/issue/label-chip.tsx";
@@ -83,7 +83,7 @@ export function IssueHoverCard({
             </div>
             {/* In full: the link's own title may have been cut to the chip's
               width cap, or dropped as a repeat. */}
-            <p className={cn("mb-2 text-sm font-medium", untitledLine(item))}>
+            <p className={clsx("mb-2 text-sm font-medium", untitledLine(item))}>
               <IssueTitle item={item} />
             </p>
             {item.labels.length > 0 && (

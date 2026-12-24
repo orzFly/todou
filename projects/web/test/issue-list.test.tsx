@@ -198,7 +198,7 @@ describe("presentational chips", () => {
     ).getByTitle("bug");
     // orz's marker draws the colour from the theme's tag colours (T-812).
     expect(partOf(chip, "badge").variant).toBe("marker");
-    expect(chip.style.getPropertyValue("--tag-ink")).not.toBe("");
+    expect(chip.style.getPropertyValue("--orz-tag-ink")).not.toBe("");
     expect(chip.querySelector(".rounded-full")).toBeNull();
   });
 

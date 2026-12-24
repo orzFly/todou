@@ -1,4 +1,3 @@
-import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
 import {
   Card,
@@ -14,6 +13,7 @@ import {
   type ActivitySelection,
   enumLookup,
 } from "@todou/shared";
+import { clsx } from "clsx";
 import { CalendarIcon, XIcon } from "lucide-react";
 import {
   type KeyboardEvent,
@@ -127,7 +127,7 @@ export function activityLevels(counts: readonly number[]): ActivityLevel[] {
     if (bound !== undefined && bound !== bounds.at(-1)) bounds.push(bound);
   }
   return [
-    { label: "0", className: "bg-transparent", bound: 0 },
+    { label: "0", className: "border-border bg-transparent", bound: 0 },
     ...bounds.map((bound, index) => {
       const lower = (bounds[index - 1] ?? 0) + 1;
       return {
@@ -709,16 +709,16 @@ export function ActivityCalendar({
                           data-date={date}
                           data-state={day?.state ?? "unavailable"}
                           data-level={intensity}
-                          className={cn(
-                            "relative aspect-square w-full min-w-0 rounded-xs border border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                          className={clsx(
+                            "relative aspect-square w-full min-w-0 rounded-xs border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                             intensity !== undefined
                               ? levels[intensity]?.className
-                              : "bg-transparent",
+                              : // Before the project existed: nothing drawn, the place kept.
+                                day?.state === "not_applicable"
+                                ? "border-transparent bg-transparent"
+                                : "border-border bg-transparent",
                             day?.state === "future" &&
                               "border-dashed opacity-50",
-                            // Before the project existed: nothing drawn, the place kept.
-                            day?.state === "not_applicable" &&
-                              "border-transparent bg-transparent",
                             enabled &&
                               selectedDate === date &&
                               "outline-2 outline-offset-2 outline-primary",
@@ -790,7 +790,7 @@ export function ActivityCalendar({
                   >
                     <span
                       aria-hidden="true"
-                      className={cn(
+                      className={clsx(
                         "size-3 rounded-xs border",
                         entry.className,
                       )}

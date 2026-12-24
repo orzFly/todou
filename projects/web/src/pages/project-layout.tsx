@@ -1,4 +1,3 @@
-import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
 import { EmptyState } from "@orz/ui/components/empty-state";
 import { useQuery } from "@tanstack/react-query";
@@ -10,6 +9,7 @@ import {
   useParams,
   useRouterState,
 } from "@tanstack/react-router";
+import { clsx } from "clsx";
 import { FolderXIcon } from "lucide-react";
 import { useEffect } from "react";
 import { projectQuery } from "@/api/queries.ts";
@@ -85,7 +85,7 @@ export function ProjectRouteError({ error }: { error: Error }) {
     select: (matches) => matches.some((m) => m.staticData.fillsViewport),
   });
   if (statusOf(error) !== 404) throw error;
-  return <ProjectMissing className={cn(fills && "px-4 pt-6")} />;
+  return <ProjectMissing className={clsx(fills && "px-4 pt-6")} />;
 }
 
 export function ProjectMissing({ className }: { className?: string }) {

@@ -1,6 +1,6 @@
-import { cn } from "@orz/ui";
 import { Timestamp } from "@orz/ui/components/timestamp";
 import type { AgentContext, UserRef } from "@todou/shared";
+import { clsx } from "clsx";
 import { AgentContextBadge } from "@/components/shared/agent-badge.tsx";
 import { UserChip } from "@/components/shared/user-chip.tsx";
 
@@ -52,7 +52,7 @@ export function StackedByline({
   return (
     <span
       {...rest}
-      className={cn(
+      className={clsx(
         "flex min-w-0 items-baseline justify-between gap-2",
         className,
       )}
@@ -71,12 +71,12 @@ export function StackedByline({
             Under 2em, room for the widest first letter and the `…`, the text
             wraps to a second line inside the badge, which its fixed height
             and `overflow-hidden` keep out of sight. The icon's margins make
-            its line the chip's height (`--spacing-chip` less the 1px border
+            its line the chip's height (`--orz-spacing-chip` less the 1px border
             above and below), so it stays centred once it is alone. */}
         <AgentContextBadge
           context={byline.context}
           interactive={false}
-          className="max-w-max grow basis-0 flex-wrap self-center [&>span]:grow [&>span]:basis-[2em] [&>svg]:my-[calc((var(--spacing-chip)-0.75rem)/2-1px)]"
+          className="max-w-max grow basis-0 flex-wrap self-center [&>span]:grow [&>span]:basis-[2em] [&>svg]:my-[calc((var(--orz-spacing-chip)-0.75rem)/2-1px)]"
         />
       </span>
       <span className="flex shrink-0 items-baseline gap-2">

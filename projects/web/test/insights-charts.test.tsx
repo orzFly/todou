@@ -396,19 +396,19 @@ describe("insights charts", () => {
       container
         .querySelector('[data-series="remaining"]')!
         .getAttribute("fill"),
-    ).toBe("var(--chart-1)");
+    ).toBe("var(--orz-chart-1)");
     expect(
       container
         .querySelector('[data-series="completed"]')!
         .getAttribute("stroke"),
-    ).toBe("var(--chart-2)");
+    ).toBe("var(--orz-chart-2)");
     const swatches = within(getByRole("list", { name: "Burn chart legend" }))
       .getAllByRole("listitem")
       .map((item) => item.querySelector("span")!.style.backgroundColor);
     expect(swatches).toEqual([
-      "var(--muted-foreground)",
-      "var(--chart-2)",
-      "var(--chart-1)",
+      "var(--orz-muted-foreground)",
+      "var(--orz-chart-2)",
+      "var(--orz-chart-1)",
     ]);
   });
 
@@ -442,7 +442,7 @@ describe("insights charts", () => {
     expect(bands).toHaveLength(2);
     bands.forEach((band, index) => {
       expect(band.hasAttribute("fill-opacity")).toBe(false);
-      expect(band.getAttribute("stroke")).toBe("var(--card)");
+      expect(band.getAttribute("stroke")).toBe("var(--orz-card)");
       expect(band.getAttribute("vector-effect")).toBe("non-scaling-stroke");
       expect(swatches[index]!.style.opacity).toBe("");
       // happy-dom keeps a swatch's colour as written, so the two compare.

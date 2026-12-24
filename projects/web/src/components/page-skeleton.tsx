@@ -1,4 +1,3 @@
-import { cn } from "@orz/ui";
 import {
   Card,
   CardAction,
@@ -10,6 +9,7 @@ import { List, ListItem } from "@orz/ui/components/list";
 import { Separator } from "@orz/ui/components/separator";
 import { DelayedSkeleton, Skeleton } from "@orz/ui/components/skeleton";
 import { useMatches } from "@tanstack/react-router";
+import { clsx } from "clsx";
 import {
   createContext,
   type ReactElement,
@@ -261,12 +261,12 @@ function ToolbarSkeleton({
   bleed?: boolean;
 }) {
   return (
-    <div className={cn(bleed && "-mx-4 px-4")} data-testid="toolbar-skeleton">
+    <div className={clsx(bleed && "-mx-4 px-4")} data-testid="toolbar-skeleton">
       <div className="flex h-11 items-center gap-2 overflow-hidden px-1.5 touch:h-touch">
         {controls.map((control) => (
           <Skeleton
             key={control.id}
-            className={cn("h-control-sm min-w-0 shrink", control.width)}
+            className={clsx("h-control-sm min-w-0 shrink", control.width)}
           />
         ))}
         <Skeleton className="ml-auto h-control-sm w-28 min-w-0 shrink" />
@@ -323,9 +323,9 @@ export function IssueRowBars({
 }) {
   return (
     <>
-      <Skeleton className={cn(dense ? "h-5" : "h-6", width)} />
+      <Skeleton className={clsx(dense ? "h-5" : "h-6", width)} />
       <div
-        className={cn(
+        className={clsx(
           "mt-1 flex items-center gap-2",
           dense ? "h-5" : "h-control-xs",
         )}
@@ -357,7 +357,7 @@ export function IssueListRowSkeleton({
       <li
         aria-hidden
         data-testid="issue-list-row-skeleton"
-        className={cn("border-b px-3.5 py-2.5 last:border-0", className)}
+        className={clsx("border-b px-3.5 py-2.5 last:border-0", className)}
       >
         <IssueRowBars width={width} />
       </li>
@@ -418,7 +418,7 @@ export function CommentSkeleton({ lines = 2 }: { lines?: number }) {
                 className="flex h-[22.4px] items-center"
                 data-testid="comment-skeleton-line"
               >
-                <Skeleton className={cn("h-3.5", width)} />
+                <Skeleton className={clsx("h-3.5", width)} />
               </div>
             ))}
           </CardContent>
@@ -463,7 +463,7 @@ function DetailSkeleton() {
   return (
     <Waits>
       <div
-        className={cn("grid gap-6", wide && "grid-cols-[1fr_240px]")}
+        className={clsx("grid gap-6", wide && "grid-cols-[1fr_240px]")}
         data-testid="page-skeleton"
         data-kind="detail"
       >
@@ -496,7 +496,7 @@ function DetailSkeleton() {
             {SIDEBAR_FIELDS.map((field) => (
               <div key={field.id} className="space-y-2">
                 <Skeleton className="h-3 w-16" />
-                <Skeleton className={cn("h-4", field.width)} />
+                <Skeleton className={clsx("h-4", field.width)} />
               </div>
             ))}
           </div>
@@ -627,11 +627,11 @@ function SpecToolbarRows({ rows }: { rows: SpecToolbarRow[] }) {
       data-testid="spec-skeleton-toolbar-row"
     >
       {row.left.map((slot) => (
-        <Skeleton key={slot.id} className={cn("h-7", slot.className)} />
+        <Skeleton key={slot.id} className={clsx("h-7", slot.className)} />
       ))}
       <span className="ml-auto" />
       {row.right.map((slot) => (
-        <Skeleton key={slot.id} className={cn("h-7", slot.className)} />
+        <Skeleton key={slot.id} className={clsx("h-7", slot.className)} />
       ))}
     </div>
   ));
@@ -667,12 +667,12 @@ export function FileTreeSkeleton({
           <div
             // biome-ignore lint/suspicious/noArrayIndexKey: placeholders with no identity
             key={i}
-            className="flex h-row items-center gap-2 pr-3 pl-7 touch:h-touch touch:pl-[calc(var(--spacing)*2+var(--spacing-touch))]"
+            className="flex h-row items-center gap-2 pr-3 pl-7 touch:h-touch touch:pl-[calc(var(--spacing)*2+var(--orz-spacing-touch))]"
             data-testid={rowTestId}
           >
             <Skeleton className="size-4 shrink-0" />
             <Skeleton
-              className={cn(
+              className={clsx(
                 "h-3.5 min-w-0",
                 FILE_NAME_WIDTHS[i % FILE_NAME_WIDTHS.length],
               )}
@@ -709,7 +709,7 @@ function SpecSkeleton() {
           81px with its border (measured 2026-11-30), and the rail and the
           document start under it. */}
         <div
-          className={cn(
+          className={clsx(
             "relative -mx-2 border-b px-2",
             rail ? "py-1.5" : "py-2",
           )}
@@ -729,7 +729,7 @@ function SpecSkeleton() {
             </div>
           )}
         </div>
-        <div className={cn("grid gap-6", rail && "grid-cols-[260px_1fr]")}>
+        <div className={clsx("grid gap-6", rail && "grid-cols-[260px_1fr]")}>
           {rail && (
             <aside>
               <FileTreeSkeleton
@@ -744,7 +744,7 @@ function SpecSkeleton() {
               <div className="my-4 h-px bg-border" />
               <div className="space-y-2">
                 {SPEC_DOC_LINES.map((line) => (
-                  <Skeleton key={line.id} className={cn("h-4", line.width)} />
+                  <Skeleton key={line.id} className={clsx("h-4", line.width)} />
                 ))}
               </div>
             </Card>
@@ -825,7 +825,7 @@ export function ActivityCalendarSkeleton({
         <Card
           aria-hidden
           data-testid="activity-calendar-skeleton"
-          className={cn("w-full", className)}
+          className={clsx("w-full", className)}
         >
           <CardHeader className="touch:min-h-touch">
             <Skeleton className="h-4 w-16" />
@@ -834,7 +834,7 @@ export function ActivityCalendarSkeleton({
             </CardAction>
           </CardHeader>
           <CardContent className="space-y-3">
-            <Skeleton className={cn("w-full", column ? "h-34" : "h-41")} />
+            <Skeleton className={clsx("w-full", column ? "h-34" : "h-41")} />
             <div className="flex h-4.5 items-center gap-3">
               {ACTIVITY_LEGEND.map((id) => (
                 <Skeleton key={id} className="h-3 w-8" />
@@ -1014,7 +1014,10 @@ function NewIssueSkeleton() {
   return (
     <Waits>
       <div
-        className={cn("grid gap-x-6 gap-y-4", wide && "grid-cols-[1fr_240px]")}
+        className={clsx(
+          "grid gap-x-6 gap-y-4",
+          wide && "grid-cols-[1fr_240px]",
+        )}
         data-testid="page-skeleton"
         data-kind="new-issue"
       >
@@ -1034,7 +1037,7 @@ function NewIssueSkeleton() {
             {SIDEBAR_FIELDS.map((field) => (
               <div key={field.id} className="space-y-2">
                 <Skeleton className="h-3 w-16" />
-                <Skeleton className={cn("h-4", field.width)} />
+                <Skeleton className={clsx("h-4", field.width)} />
               </div>
             ))}
           </div>
@@ -1057,7 +1060,7 @@ function SectionsSkeleton() {
             <Skeleton className="h-6 w-32" />
             <div className="space-y-2 rounded-lg border p-4">
               <Skeleton className="h-4 w-full" />
-              <Skeleton className={cn("h-4", section.width)} />
+              <Skeleton className={clsx("h-4", section.width)} />
             </div>
           </section>
         ))}
@@ -1078,7 +1081,7 @@ function TitleRowSkeleton({
   children?: ReactNode;
 }) {
   return (
-    <div className={cn("flex h-11 items-center gap-3", className)}>
+    <div className={clsx("flex h-11 items-center gap-3", className)}>
       <Skeleton className="h-5 w-16" />
       {children}
     </div>
@@ -1166,7 +1169,7 @@ function MutedSkeleton() {
                   className="flex items-center gap-4 border-b px-3 py-2 last:border-0"
                 >
                   <div className="flex-1 space-y-1.5">
-                    <Skeleton className={cn("h-5", row.width)} />
+                    <Skeleton className={clsx("h-5", row.width)} />
                     <Skeleton className="h-3.5 w-1/4" />
                   </div>
                   <Skeleton className="h-7 w-16" />
@@ -1199,7 +1202,7 @@ function TrashSkeleton() {
             {/* A row's two bands (T-935), the byline as tall as Restore. */}
             {TRASH_ROWS.map((row) => (
               <li key={row.id} className="border-b px-3.5 py-2.5 last:border-0">
-                <Skeleton className={cn("h-6", row.width)} />
+                <Skeleton className={clsx("h-6", row.width)} />
                 <div className="mt-1 flex h-control-sm items-center gap-2">
                   <Skeleton className="h-4 w-12" />
                   <Skeleton className="ml-auto h-control-sm w-16" />
@@ -1239,7 +1242,7 @@ function SearchSkeleton({ query }: { query: boolean }) {
               {SEARCH_DOMAINS.map((domain) => (
                 <Skeleton
                   key={domain.id}
-                  className={cn("h-full", domain.width)}
+                  className={clsx("h-full", domain.width)}
                 />
               ))}
             </div>
@@ -1287,7 +1290,9 @@ export function SearchResultsSkeleton() {
                     <li>
                       <div className="flex h-10 items-center gap-x-2 bg-muted/40 px-4">
                         <Skeleton className="h-4 w-8 shrink-0" />
-                        <Skeleton className={cn("h-5 min-w-0", group.title)} />
+                        <Skeleton
+                          className={clsx("h-5 min-w-0", group.title)}
+                        />
                         <Skeleton className="ms-auto h-4.5 w-12 shrink-0" />
                       </div>
                     </li>
@@ -1298,7 +1303,9 @@ export function SearchResultsSkeleton() {
                         <div className="flex h-9 items-center gap-3 px-4">
                           <Skeleton className="hidden size-5 shrink-0 rounded-full @3xl/hits:block" />
                           <Skeleton className="h-3.5 w-20 shrink-0" />
-                          <Skeleton className={cn("h-4 min-w-0", hit.width)} />
+                          <Skeleton
+                            className={clsx("h-4 min-w-0", hit.width)}
+                          />
                           <Skeleton className="ms-auto hidden h-3.5 w-24 shrink-0 @3xl/hits:block" />
                         </div>
                       </li>
@@ -1401,22 +1408,25 @@ function TextLinesSkeleton({
   phoneLines?: string[];
   centred?: boolean;
 }) {
-  const line = cn("flex h-5 w-full items-center", centred && "justify-center");
+  const line = clsx(
+    "flex h-5 w-full items-center",
+    centred && "justify-center",
+  );
   return (
     <div className="w-full">
       {lines.map((width, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: widths repeat; the order is the identity
         <div key={i} className={line}>
-          <Skeleton className={cn("h-4", width)} />
+          <Skeleton className={clsx("h-4", width)} />
         </div>
       ))}
       {phoneLines.map((width, i) => (
         <div
           // biome-ignore lint/suspicious/noArrayIndexKey: as above
           key={`phone-${i}`}
-          className={cn(line, "sm:hidden")}
+          className={clsx(line, "sm:hidden")}
         >
-          <Skeleton className={cn("h-4", width)} />
+          <Skeleton className={clsx("h-4", width)} />
         </div>
       ))}
     </div>

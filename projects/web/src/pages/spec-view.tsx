@@ -1,4 +1,3 @@
-import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
 import {
   Card,
@@ -47,6 +46,7 @@ import {
   type SpecFile,
   type SpecInfo,
 } from "@todou/shared";
+import { clsx } from "clsx";
 import {
   ArrowRightIcon,
   BookOpenTextIcon,
@@ -1374,7 +1374,7 @@ function SpecViewBody({
 
       {/* One skeleton behind both presentations: the rail stays put across a
           rendered↔source switch, only its contents change (T-192). */}
-      <div className={cn("grid gap-6", rail && "grid-cols-[260px_1fr]")}>
+      <div className={clsx("grid gap-6", rail && "grid-cols-[260px_1fr]")}>
         {rail && (
           // self-start, or the grid would stretch the rail to the row's
           // height and leave sticky nothing to travel through.
@@ -1749,14 +1749,14 @@ function UnplacedComment({
 }) {
   return (
     <div
-      className={cn(
+      className={clsx(
         "py-2 text-sm",
         COMMENT_SURFACE,
         item.resolved !== null && "opacity-70",
       )}
     >
       <div
-        className={cn(
+        className={clsx(
           "mb-1 flex flex-wrap items-baseline gap-2 text-xs text-muted-foreground",
           COMMENT_HEADER_ROW,
         )}
@@ -1797,7 +1797,7 @@ function UnplacedComment({
           <Button
             size="sm"
             variant="outline"
-            className={cn(
+            className={clsx(
               "h-6 self-center px-2 text-xs touch:h-field-touch",
               COMMENT_HEADER_ACTION,
             )}
@@ -2129,7 +2129,7 @@ function SpecUnfoldableFile({
         className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-muted-foreground hover:bg-muted/40"
       >
         <ChevronRightIcon
-          className={cn(
+          className={clsx(
             "size-3.5 shrink-0 transition-transform",
             open && "rotate-90",
           )}
@@ -2474,13 +2474,13 @@ function DiffAnnotation({
 }) {
   return (
     <div
-      className={cn(
+      className={clsx(
         "border-y bg-background px-3 py-2 text-sm",
         COMMENT_SURFACE,
       )}
     >
       <div
-        className={cn(
+        className={clsx(
           "mb-1 flex flex-wrap items-baseline gap-2 text-xs text-muted-foreground",
           COMMENT_HEADER_ROW,
         )}

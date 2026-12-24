@@ -80,7 +80,7 @@
 /* Inline text, breaking with the prose (T-541); see rich-chip.css. */
 .comment-reference-body .comment-reference-title {
   font-weight: 500;
-  color: var(--foreground);
+  color: var(--orz-foreground);
 }
 
 /* A CJK name offers a break between every two characters, so the chip's end

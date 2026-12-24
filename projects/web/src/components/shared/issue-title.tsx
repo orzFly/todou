@@ -1,5 +1,5 @@
-import { cn } from "@orz/ui";
 import { displayTitle } from "@todou/shared";
+import { clsx } from "clsx";
 
 type TitleSource = { title: string; body_preview?: string | null };
 
@@ -43,7 +43,7 @@ export function IssueTitle({
   const { untitled } = displayTitle(item);
   if (!untitled) return <>{item.title}</>;
   return (
-    <span data-untitled className={cn("text-muted-foreground", className)}>
+    <span data-untitled className={clsx("text-muted-foreground", className)}>
       {issueTitleText(item)}
     </span>
   );

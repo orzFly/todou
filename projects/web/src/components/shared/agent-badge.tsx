@@ -1,6 +1,6 @@
-import { cn } from "@orz/ui";
 import { Badge } from "@orz/ui/components/badge";
 import type { AgentContext } from "@todou/shared";
+import { clsx } from "clsx";
 import { Bot } from "lucide-react";
 import type { CSSProperties } from "react";
 import { toast } from "sonner";
@@ -75,7 +75,7 @@ export function AgentContextBadge({
   // the whole page gains a horizontal scrollbar. It gives way before the
   // author's name does: a header that keeps `claude-opus-5-5-…` and cuts
   // the name to `Us…` has kept the wrong half (T-696).
-  const baseClass = cn(
+  const baseClass = clsx(
     "min-w-0 px-1.5 py-0 font-normal max-sm:shrink-[999]",
     className,
   );
@@ -100,7 +100,7 @@ export function AgentContextBadge({
     <Badge
       variant="secondary"
       asChild
-      className={cn(baseClass, "agent-session-badge cursor-pointer")}
+      className={clsx(baseClass, "agent-session-badge cursor-pointer")}
     >
       <button
         type="button"

@@ -1,6 +1,6 @@
-import { cn } from "@orz/ui";
 import { useQueries } from "@tanstack/react-query";
 import { formatRef } from "@todou/shared";
+import { clsx } from "clsx";
 import type { CSSProperties } from "react";
 import { referenceConfigQuery, useRefPrefix } from "@/api/references.ts";
 
@@ -90,7 +90,7 @@ export function IssueRef({
 }) {
   return (
     <span
-      className={cn(
+      className={clsx(
         ISSUE_REF_FACE,
         "text-muted-foreground whitespace-nowrap",
         className,

@@ -72,17 +72,17 @@ describe("visual viewport insets (T-585)", () => {
         return null;
       }),
     );
-    expect(marked.style.getPropertyValue("--vv-bottom")).toBe("");
+    expect(marked.style.getPropertyValue("--orz-vv-bottom")).toBe("");
 
     move({ height: 377 });
-    expect(marked.style.getPropertyValue("--vv-bottom")).toBe("337px");
+    expect(marked.style.getPropertyValue("--orz-vv-bottom")).toBe("337px");
     move({ offsetTop: 300 });
-    expect(marked.style.getPropertyValue("--vv-top")).toBe("300px");
-    expect(marked.style.getPropertyValue("--vv-bottom")).toBe("37px");
+    expect(marked.style.getPropertyValue("--orz-vv-top")).toBe("300px");
+    expect(marked.style.getPropertyValue("--orz-vv-bottom")).toBe("37px");
 
     view.unmount();
-    expect(marked.style.getPropertyValue("--vv-top")).toBe("");
-    expect(marked.style.getPropertyValue("--vv-bottom")).toBe("");
+    expect(marked.style.getPropertyValue("--orz-vv-top")).toBe("");
+    expect(marked.style.getPropertyValue("--orz-vv-bottom")).toBe("");
   });
 
   it("leaves an unmarked element without the keyboard's edge", () => {
@@ -96,8 +96,8 @@ describe("visual viewport insets (T-585)", () => {
       }),
     );
     move({ height: 377 });
-    expect(unmarked.style.getPropertyValue("--vv-bottom")).toBe("");
-    expect(root.style.getPropertyValue("--vv-bottom")).toBe("");
+    expect(unmarked.style.getPropertyValue("--orz-vv-bottom")).toBe("");
+    expect(root.style.getPropertyValue("--orz-vv-bottom")).toBe("");
   });
 });
 

@@ -1,6 +1,6 @@
-import { cn } from "@orz/ui";
 import { Timestamp } from "@orz/ui/components/timestamp";
 import type { AgentContext, UserRef } from "@todou/shared";
+import { clsx } from "clsx";
 import type { ReactNode } from "react";
 import { AgentContextBadge } from "@/components/shared/agent-badge.tsx";
 import { CardLink } from "@/components/shared/card-link.tsx";
@@ -57,7 +57,7 @@ export function EventHeadRow({
 }) {
   const returnState = useReturnLinkState();
   const stamp = <Timestamp value={time.at} />;
-  const timeClass = cn(
+  const timeClass = clsx(
     "shrink-0 text-ui-sm whitespace-nowrap text-muted-foreground",
     TIMELINE_TIME_NARROW,
   );
@@ -65,7 +65,7 @@ export function EventHeadRow({
     <div
       id={id}
       data-slot="event-head-row"
-      className={cn(
+      className={clsx(
         "py-1.5 pl-1 text-ui text-muted-foreground sm:flex sm:items-baseline sm:gap-2",
         TIMELINE_ROW_NARROW,
       )}
@@ -109,7 +109,7 @@ export function EventHeadRow({
           // useTimelineAnchor's job, and a group may have to open first.
           hashScrollIntoView={false}
           state={returnState}
-          className={cn(timeClass, "hover:underline")}
+          className={clsx(timeClass, "hover:underline")}
         >
           {stamp}
         </CardLink>

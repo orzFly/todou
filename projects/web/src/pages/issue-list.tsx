@@ -1,4 +1,3 @@
-import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
 import { Card } from "@orz/ui/components/card";
 import { EmptyState } from "@orz/ui/components/empty-state";
@@ -32,6 +31,7 @@ import type {
   Watcher,
 } from "@todou/shared";
 import { displayTitle } from "@todou/shared";
+import { clsx } from "clsx";
 import { ArrowLeftIcon, ListTodoIcon, Trash2Icon } from "lucide-react";
 import {
   createContext,
@@ -1123,7 +1123,7 @@ function IssueGroup({
     <section aria-labelledby={headingId}>
       {/* A card on the page's ground (orz's Surfaces, T-883). Not clipped:
           the rows' boxes hang over its left edge (T-732). */}
-      <Card className={cn(ISSUE_ROWS_CARD, "overflow-visible")}>
+      <Card className={clsx(ISSUE_ROWS_CARD, "overflow-visible")}>
         {/* Outside the header's rounded top corners sit two transparent notches;
           rows passing behind a pinned header show their own border and
           background through them. The square-cornered shell carries the pin so
@@ -1138,7 +1138,7 @@ function IssueGroup({
           data-header-follow=""
           className="sticky z-20 -mt-px -mr-px -ml-[13px] bg-ground pl-3"
           style={{
-            top: "calc(var(--group-sticky-top, 56px) + var(--vv-top, 0px) - var(--header-hide, 0px))",
+            top: "calc(var(--group-sticky-top, 56px) + var(--orz-vv-top, 0px) - var(--orz-header-hide, 0px))",
           }}
         >
           <GroupHeader
@@ -1332,7 +1332,7 @@ export function IssueList({
     <div className="space-y-3">
       {/* Not clipped, as a status group's card is not: the rows' boxes hang
           over its left edge (T-732). */}
-      <Card className={cn(ISSUE_ROWS_CARD, "overflow-visible")}>
+      <Card className={clsx(ISSUE_ROWS_CARD, "overflow-visible")}>
         <ul style={refWidthStyle(refWidth)}>
           {narrowing && shown.length === 0 && (
             <li className="p-3 text-sm text-muted-foreground">

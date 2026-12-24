@@ -1,4 +1,3 @@
-import { cn } from "@orz/ui";
 import {
   Card,
   CardContent,
@@ -6,6 +5,7 @@ import {
   CardTitle,
 } from "@orz/ui/components/card";
 import type { Bucket, BurnResponse, Measure } from "@todou/shared";
+import { clsx } from "clsx";
 import {
   type ReactNode,
   useId,
@@ -75,7 +75,7 @@ export function LegendSwatch({ entry }: { entry: ChartLegendEntry }) {
   return (
     <span
       aria-hidden="true"
-      className={cn(
+      className={clsx(
         "inline-block shrink-0",
         entry.line ? "h-0.5 w-3" : "size-2 rounded-xs",
       )}
@@ -579,7 +579,7 @@ export function ChartFrame({
     <Card
       role="figure"
       aria-labelledby={`${id}-title`}
-      className={cn("min-w-0", className)}
+      className={clsx("min-w-0", className)}
     >
       <CardHeader>
         <CardTitle>

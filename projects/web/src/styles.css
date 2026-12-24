@@ -3,7 +3,7 @@
    variables, which `.os-theme-orz` then has to override on equal
    specificity, so the theme has to come later. */
 @import "overlayscrollbars/overlayscrollbars.css";
-@import "@orz/ui/styles.css";
+@import "@orz/ui/tailwind.css";
 @import "@orz/ui/fonts.css";
 
 /* While a menu or dialog locks scrolling (Radix, through
@@ -37,7 +37,7 @@ html:has([data-chromeless]) {
    scrolls; it shows the canvas, which takes the body's colour, and the
    body's own would leave a strip of the page's ground beside the surface. */
 body:has([data-fills-viewport]) {
-    background-color: var(--card);
+    background-color: var(--orz-card);
 }
 
 /* An annotation is light DOM slot content, and slot content inherits from
@@ -108,11 +108,11 @@ diffs-container > [slot^="annotation-"] {
   }
   .spec-changed {
     border-left: 3px solid
-      color-mix(in oklab, var(--diff-addition) 60%, transparent);
+      color-mix(in oklab, var(--orz-diff-addition) 60%, transparent);
     padding-left: 0.5rem;
     background-color: color-mix(
       in oklab,
-      var(--diff-addition) 6%,
+      var(--orz-diff-addition) 6%,
       transparent
     );
   }
@@ -135,9 +135,9 @@ diffs-container > [slot^="annotation-"] {
       .spec-del-img:not(img) :where(*),
       del:is(.spec-del, .spec-img-del) :where(*)
     ) {
-    color: color-mix(in oklab, var(--foreground) 55%, var(--diff-deletion));
+    color: color-mix(in oklab, var(--orz-foreground) 55%, var(--orz-diff-deletion));
     text-decoration-line: line-through !important;
-    text-decoration-color: var(--diff-deletion) !important;
+    text-decoration-color: var(--orz-diff-deletion) !important;
     text-decoration-thickness: 1px !important;
   }
 }
@@ -147,16 +147,16 @@ diffs-container > [slot^="annotation-"] {
      are separate roles. The counts are mixed toward the foreground, as orz's
      `PatchCounts` draws its own, so small text stays legible. */
   .diff-addition-text {
-    color: color-mix(in oklab, var(--foreground) 75%, var(--diff-addition));
+    color: color-mix(in oklab, var(--orz-foreground) 75%, var(--orz-diff-addition));
   }
   .diff-deletion-text {
-    color: color-mix(in oklab, var(--foreground) 75%, var(--diff-deletion));
+    color: color-mix(in oklab, var(--orz-foreground) 75%, var(--orz-diff-deletion));
   }
   .diff-addition-cell {
-    background-color: var(--diff-addition);
+    background-color: var(--orz-diff-addition);
   }
   .diff-deletion-cell {
-    background-color: var(--diff-deletion);
+    background-color: var(--orz-diff-deletion);
   }
 
   /* Compared ordered lists draw both versions' independent numerals. A
@@ -184,10 +184,10 @@ diffs-container > [slot^="annotation-"] {
      struck through would make the column read as ragged. Only a stand-in row
      can match it: a live row's key is always the `<th>`. */
   .orz-markdown table.orz-markdown-frontmatter tr.spec-del-row td:first-child {
-    font-family: var(--font-mono);
+    font-family: var(--orz-font-mono);
     font-size: 0.8125em;
     line-height: 1.7;
-    color: var(--muted-foreground);
+    color: var(--orz-muted-foreground);
     white-space: nowrap;
   }
   /* A field with no key at all — TOML's `[section]`, or a line ahead of the
@@ -215,10 +215,10 @@ diffs-container > [slot^="annotation-"] {
   .orz-markdown table.orz-markdown-frontmatter tr.spec-del-row td {
     background-color: color-mix(
       in oklab,
-      var(--diff-deletion) 10%,
+      var(--orz-diff-deletion) 10%,
       transparent
     );
-    color: color-mix(in oklab, var(--foreground) 55%, var(--diff-deletion));
+    color: color-mix(in oklab, var(--orz-foreground) 55%, var(--orz-diff-deletion));
     text-decoration: line-through;
     text-decoration-thickness: 1px;
   }
@@ -244,7 +244,7 @@ diffs-container > [slot^="annotation-"] {
     border-left-color: color-mix(
       in oklab,
       var(--color-amber-500) 60%,
-      var(--diff-addition)
+      var(--orz-diff-addition)
     );
   }
   /* A fence drawn as a diff says which of its lines moved, in red and green
@@ -268,11 +268,11 @@ diffs-container > [slot^="annotation-"] {
      bar alone. */
   .orz-markdown .spec-ins-block:where(:not(.orz-markdown-frontmatter)) {
     border-left: 3px solid
-      color-mix(in oklab, var(--diff-addition) 60%, transparent);
+      color-mix(in oklab, var(--orz-diff-addition) 60%, transparent);
     border-radius: var(--radius-sm);
     background-color: color-mix(
       in oklab,
-      var(--diff-addition) 12%,
+      var(--orz-diff-addition) 12%,
       transparent
     );
   }
@@ -289,7 +289,7 @@ diffs-container > [slot^="annotation-"] {
     border-left-color: color-mix(
       in oklab,
       var(--color-amber-500) 60%,
-      var(--diff-addition)
+      var(--orz-diff-addition)
     );
   }
 
@@ -303,7 +303,7 @@ diffs-container > [slot^="annotation-"] {
     padding: 0 0.1em;
     background-color: color-mix(
       in oklab,
-      var(--diff-addition) 24%,
+      var(--orz-diff-addition) 24%,
       transparent
     );
   }
@@ -313,10 +313,10 @@ diffs-container > [slot^="annotation-"] {
     text-decoration-thickness: 1px;
     background-color: color-mix(
       in oklab,
-      var(--diff-deletion) 16%,
+      var(--orz-diff-deletion) 16%,
       transparent
     );
-    color: color-mix(in oklab, var(--foreground) 65%, var(--diff-deletion));
+    color: color-mix(in oklab, var(--orz-foreground) 65%, var(--orz-diff-deletion));
   }
   /* Structural removals — a paragraph, a table row, a whole table — have no
      line left to strike through, so they degrade to a marker that shows the
@@ -329,14 +329,14 @@ diffs-container > [slot^="annotation-"] {
     margin: 0.35rem 0;
     padding: 0.1rem 0.5rem;
     border-left: 3px solid
-      color-mix(in oklab, var(--diff-deletion) 60%, transparent);
+      color-mix(in oklab, var(--orz-diff-deletion) 60%, transparent);
     border-radius: var(--radius-sm);
     background-color: color-mix(
       in oklab,
-      var(--diff-deletion) 10%,
+      var(--orz-diff-deletion) 10%,
       transparent
     );
-    color: color-mix(in oklab, var(--foreground) 55%, var(--diff-deletion));
+    color: color-mix(in oklab, var(--orz-foreground) 55%, var(--orz-diff-deletion));
     font-size: 0.85em;
     text-decoration-thickness: 1px;
   }
@@ -345,11 +345,11 @@ diffs-container > [slot^="annotation-"] {
   .orz-markdown .spec-del-structure:where(:not(.orz-markdown-frontmatter)),
   .orz-markdown .spec-del-img:not(img) {
     border-left: 3px solid
-      color-mix(in oklab, var(--diff-deletion) 60%, transparent);
+      color-mix(in oklab, var(--orz-diff-deletion) 60%, transparent);
     border-radius: var(--radius-sm);
     background-color: color-mix(
       in oklab,
-      var(--diff-deletion) 10%,
+      var(--orz-diff-deletion) 10%,
       transparent
     );
   }
@@ -360,8 +360,8 @@ diffs-container > [slot^="annotation-"] {
   .orz-markdown pre.spec-del-structure {
     background-color: color-mix(
       in oklab,
-      var(--diff-deletion) 12%,
-      var(--muted)
+      var(--orz-diff-deletion) 12%,
+      var(--orz-muted)
     );
   }
   /* A swapped image and the one it replaced, side by side in the table cell
@@ -420,13 +420,13 @@ diffs-container > [slot^="annotation-"] {
   .orz-markdown tr.spec-del-row td {
     background-color: color-mix(
       in oklab,
-      var(--diff-deletion) 10%,
+      var(--orz-diff-deletion) 10%,
       transparent
     );
-    color: color-mix(in oklab, var(--foreground) 55%, var(--diff-deletion));
+    color: color-mix(in oklab, var(--orz-foreground) 55%, var(--orz-diff-deletion));
   }
   .orz-markdown th.spec-del-cell {
-    background-color: color-mix(in oklab, var(--diff-deletion) 14%, var(--muted));
+    background-color: color-mix(in oklab, var(--orz-diff-deletion) 14%, var(--orz-muted));
   }
   /* An old image the table put back into a cell (T-229). The height cap is the
      whole rule: `.orz-markdown table` is `width: max-content`, so a screenshot
@@ -525,15 +525,15 @@ diffs-container > [slot^="annotation-"] {
     border: 0;
     border-radius: 6px;
     overflow: hidden;
-    background-color: color-mix(in oklab, var(--background) 96%, black);
-    color: color-mix(in oklab, var(--foreground) 65%, var(--background));
+    background-color: color-mix(in oklab, var(--orz-background) 96%, black);
+    color: color-mix(in oklab, var(--orz-foreground) 65%, var(--orz-background));
     font: 13px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     text-align: left;
     cursor: pointer;
     user-select: none;
   }
   .dark .orz-markdown .spec-fold {
-    background-color: color-mix(in oklab, var(--background) 85%, white);
+    background-color: color-mix(in oklab, var(--orz-background) 85%, white);
   }
   /* pierre's `expand-all` glyph, painted through a mask so that it brightens
      with the label on hover instead of needing a second asset. */
@@ -541,7 +541,7 @@ diffs-container > [slot^="annotation-"] {
     content: "";
     justify-self: stretch;
     height: 100%;
-    border-right: 2px solid var(--background);
+    border-right: 2px solid var(--orz-background);
     background-color: currentColor;
     mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M11.47 9.47a.75.75 0 1 1 1.06 1.06l-4 4a.75.75 0 0 1-1.06 0l-4-4a.75.75 0 1 1 1.06-1.06L8 12.94zM7.526 1.418a.75.75 0 0 1 1.004.052l4 4a.75.75 0 1 1-1.06 1.06L8 3.06 4.53 6.53a.75.75 0 1 1-1.06-1.06l4-4z'/%3E%3C/svg%3E")
       center / 16px 16px no-repeat;
@@ -550,10 +550,10 @@ diffs-container > [slot^="annotation-"] {
     text-decoration: underline;
   }
   .orz-markdown .spec-fold:hover::before {
-    background-color: var(--foreground);
+    background-color: var(--orz-foreground);
   }
   .orz-markdown .spec-fold:focus-visible {
-    outline: 2px solid var(--ring);
+    outline: 2px solid var(--orz-ring);
     outline-offset: 2px;
   }
   .orz-markdown .spec-folded {
@@ -735,7 +735,7 @@ html:active-view-transition-type(card-slide-in)::view-transition-new(
 html:active-view-transition-type(card-slide-out)::view-transition-old(
     todou-card
   ) {
-  box-shadow: var(--shadow-overlay);
+  box-shadow: var(--orz-shadow-overlay);
 }
 
 @media (prefers-reduced-motion: no-preference) {

@@ -54,12 +54,12 @@ const FAULTS = {
   },
   // The body's own colour, which the canvas takes and the gutter shows.
   "gutter-page-ground": {
-    css: "body { background-color: var(--background) !important; }",
+    css: "body { background-color: var(--orz-background) !important; }",
     samples: ["board", "board-alone"],
     red: ["gutter-ground:board", "gutter-ground:board-alone"],
   },
   "composer-above-window-foot": {
-    css: 'main [data-slot="pane"][data-vv-follow] { bottom: max(var(--vv-bottom, 0px), 8px) !important; }',
+    css: 'main [data-slot="pane"][data-vv-follow] { bottom: max(var(--orz-vv-bottom, 0px), 8px) !important; }',
     samples: ["card"],
     red: ["composer-foot:card"],
   },

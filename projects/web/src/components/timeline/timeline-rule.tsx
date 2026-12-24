@@ -1,6 +1,6 @@
-import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
 import { Separator } from "@orz/ui/components/separator";
+import { clsx } from "clsx";
 import type { ReactNode } from "react";
 
 /**
@@ -21,7 +21,7 @@ export function TimelineRule({
 } & React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn(
+      className={clsx(
         "flex items-center gap-3 text-ui-sm text-muted-foreground",
         className,
       )}

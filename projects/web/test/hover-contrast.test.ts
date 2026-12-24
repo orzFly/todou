@@ -127,7 +127,7 @@ const measured = builtinThemes.flatMap((theme) =>
       if (palette === null || palette.variant !== id) return [];
       const tokens: Record<string, string> = {};
       for (const [name, value] of Object.entries(palette.tokens))
-        tokens[`--${name}`] = value;
+        tokens[`--orz-${name}`] = value;
       const label = `${theme.id}/${scheme}${id === "default" ? "" : `/${id}`}`;
       return [{ label, scheme, tokens }];
     }),
@@ -155,7 +155,7 @@ const RULES = [
 }));
 
 /**
- * A share such as `--share-tint`, as it stands under the palette's scheme:
+ * A share such as `--orz-share-tint`, as it stands under the palette's scheme:
  * the theme root's, unless the `.dark` block sets its own.
  */
 function shareOf(name: string, scheme: string): number {
@@ -243,13 +243,13 @@ type Paint =
   | { kind: "mix"; mix: Mix };
 
 const ALPHA_TOKENS: Record<string, string> = {
-  foreground: "--foreground",
-  primary: "--primary",
-  destructive: "--destructive",
-  muted: "--muted",
-  card: "--card",
-  accent: "--accent",
-  secondary: "--secondary",
+  foreground: "--orz-foreground",
+  primary: "--orz-primary",
+  destructive: "--orz-destructive",
+  muted: "--orz-muted",
+  card: "--orz-card",
+  accent: "--orz-accent",
+  secondary: "--orz-secondary",
 };
 const MIX_TOKENS: Record<string, Mix> = {
   tint: mixOf("--color-tint"),
@@ -375,7 +375,7 @@ const ACCEPTED_ON_TINT = new Set([
   "prohibitorum/dark/nord",
 ]);
 
-const TEXTS = ["--foreground", "--muted-foreground"] as const;
+const TEXTS = ["--orz-foreground", "--orz-muted-foreground"] as const;
 
 // Words that already fall short on the wash itself, which no row can be
 // blamed for. Each palette's text is judged on a row only where it reads on
@@ -458,10 +458,10 @@ describe("question row hover contrast", () => {
     // Judged nowhere below. A palette joining them would drop out of every
     // text check silently; this names it instead.
     expect(SHORT_ON_GROUND).toEqual([
-      "catppuccin/light --muted-foreground",
-      "catppuccin/light/mocha-gray --muted-foreground",
-      "catppuccin/light/frappe-gray --muted-foreground",
-      "catppuccin/light/macchiato-gray --muted-foreground",
+      "catppuccin/light --orz-muted-foreground",
+      "catppuccin/light/mocha-gray --orz-muted-foreground",
+      "catppuccin/light/frappe-gray --orz-muted-foreground",
+      "catppuccin/light/macchiato-gray --orz-muted-foreground",
     ]);
   });
 
@@ -484,7 +484,7 @@ describe("question row hover contrast", () => {
       ...textShortfalls(
         "declined",
         classesOf(decline.base, decline.marked),
-        ["--foreground"],
+        ["--orz-foreground"],
         ["rest", "hover"],
       ),
     ];
@@ -519,7 +519,8 @@ describe("question row hover contrast", () => {
       TEXTS,
       ["rest"],
       (palette, text) =>
-        text === "--muted-foreground" && ACCEPTED_ON_TINT.has(palette.label),
+        text === "--orz-muted-foreground" &&
+        ACCEPTED_ON_TINT.has(palette.label),
     );
     expect(worstFirst(found), skipped()).toEqual([]);
   });

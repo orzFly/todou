@@ -1,4 +1,3 @@
-import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
 import {
   DropdownMenu,
@@ -31,6 +30,7 @@ import {
   useParams,
 } from "@tanstack/react-router";
 import { can, type Me, type Project } from "@todou/shared";
+import { clsx } from "clsx";
 import { ShieldIcon } from "lucide-react";
 import {
   Fragment,
@@ -229,7 +229,7 @@ export function AppShell({
               </div>
             ) : (
               <div
-                className={cn(
+                className={clsx(
                   "bg-background",
                   fillsViewport
                     ? "flex h-dvh flex-col"
@@ -240,7 +240,7 @@ export function AppShell({
               >
                 <UnsavedChangesGuard />
                 {/* Pinned to the visual viewport's top rather than the layout's, so a
-              keyboard-panned page keeps it on screen; `--header-hide` is
+              keyboard-panned page keeps it on screen; `--orz-header-hide` is
               the share it has slid away on a phone (T-585, T-594). Full width,
               as the pages that fill the viewport are: a header centred over a
               board starting at the window's edge put the two out of line. */}
@@ -251,7 +251,7 @@ export function AppShell({
                     data-vt="header"
                     className="sticky z-40"
                     style={{
-                      top: "calc(var(--vv-top, 0px) - var(--header-hide, 0px))",
+                      top: "calc(var(--orz-vv-top, 0px) - var(--orz-header-hide, 0px))",
                     }}
                   >
                     {/* How the row gives way as it narrows: the search box down to
@@ -308,7 +308,7 @@ export function AppShell({
                     are icons with nothing to give, and every `Button` is
                     `shrink-0`. */}
                       <div
-                        className={cn(
+                        className={clsx(
                           "flex min-w-0 items-center gap-1 self-center",
                           !searchBox && "ml-auto",
                         )}
@@ -390,7 +390,7 @@ export function AppShell({
             the page out again without mounting it again. */}
                 <CollectionMemoryProvider>
                   <div
-                    className={cn(
+                    className={clsx(
                       !paneShown
                         ? "contents"
                         : browsing
@@ -405,7 +405,7 @@ export function AppShell({
                       <AppPane
                         ready={me !== undefined}
                         layout={layout}
-                        className={alone ? "hidden" : undefined}
+                        hidden={alone}
                       />
                     ) : null}
                     {/* As tall as the pane at least, so the footer stays at the
@@ -420,7 +420,7 @@ export function AppShell({
                       data-vt={
                         layout.card === "beside" || alone ? "card" : undefined
                       }
-                      className={cn(
+                      className={clsx(
                         alone
                           ? "flex-1 bg-background"
                           : !paned
@@ -441,9 +441,9 @@ export function AppShell({
                         // around it holds the name wherever there is one.
                         data-vt={!paned && !alone ? "card" : undefined}
                         data-fills-viewport={fillsViewport ? "" : undefined}
-                        className={cn(
+                        className={clsx(
                           fillsViewport
-                            ? "flex min-h-0 flex-1 flex-col bg-card text-card-foreground [--background:var(--card)]"
+                            ? "flex min-h-0 flex-1 flex-col bg-card text-card-foreground [--orz-background:var(--orz-card)]"
                             : browsing
                               ? "flex-1 px-4 pt-6 pb-6"
                               : paneShown

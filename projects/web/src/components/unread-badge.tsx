@@ -1,5 +1,5 @@
-import { cn } from "@orz/ui";
 import { Badge } from "@orz/ui/components/badge";
+import { clsx } from "clsx";
 import type { ComponentProps } from "react";
 
 /**
@@ -29,7 +29,7 @@ export function UnreadBadge({
     <Badge
       {...(muted ? { variant: "secondary" as const } : {})}
       aria-hidden={props["aria-label"] === undefined ? true : undefined}
-      className={cn("h-4 min-w-4 px-1 tabular-nums", className)}
+      className={clsx("h-4 min-w-4 px-1 tabular-nums", className)}
       {...props}
     >
       {count > 99 ? "99+" : count}

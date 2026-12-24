@@ -49,12 +49,12 @@
   --mention-avatar: 1em;
 }
 
-.mention-chip-body [data-mention-decoration] [data-slot="avatar"] {
+.mention-chip-body [data-mention-decoration] .orz-avatar {
   width: var(--mention-avatar);
   height: var(--mention-avatar);
 }
 
-.mention-chip-body [data-mention-decoration] [data-slot="avatar-fallback"] {
+.mention-chip-body [data-mention-decoration] .orz-avatar-fallback {
   /* Half the avatar for the glyphs, which is `text-[10px]` at 20px, and the
      avatar's own height for the line they centre on. */
   font-size: calc(var(--mention-avatar) * 0.5);

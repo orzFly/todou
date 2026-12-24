@@ -136,7 +136,7 @@ function VersionLinks({
           aria-current={active ? "true" : undefined}
           // The row runs to two or three lines; a mark one line tall centres
           // on the version's own line, not on the whole row.
-          className="items-start gap-2 py-1.5 [&>[data-slot=spec-version-menu-mark]]:h-lh"
+          className="items-start gap-2 py-1.5 [&>.orz-dropdown-menu-mark-place]:h-lh"
         >
           {active && (
             <MarkPlace slot="spec-version-menu-mark">

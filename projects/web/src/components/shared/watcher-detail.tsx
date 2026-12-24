@@ -1,4 +1,3 @@
-import { cn } from "@orz/ui";
 import {
   Popover,
   PopoverContent,
@@ -6,6 +5,7 @@ import {
 } from "@orz/ui/components/popover";
 import { Timestamp } from "@orz/ui/components/timestamp";
 import type { Watcher } from "@todou/shared";
+import { clsx } from "clsx";
 import { Slot } from "radix-ui";
 import {
   type ComponentProps,
@@ -141,7 +141,7 @@ export function WatcherPopover({
         <Trigger
           type="button"
           aria-label={label}
-          className={cn(
+          className={clsx(
             // A child of its own brings its own look; these would fight it.
             !asChild && "inline-flex cursor-pointer items-center rounded-md",
             className,

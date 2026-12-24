@@ -1,5 +1,5 @@
-import { cn } from "@orz/ui";
 import { useQuery } from "@tanstack/react-query";
+import { clsx } from "clsx";
 import { versionQuery } from "@/api/queries.ts";
 import { REPO_URL, WEB_VERSION } from "@/lib/version.ts";
 
@@ -23,12 +23,12 @@ export function VersionFooter({
   const serverVersion = server.data?.version;
   const mismatch = serverVersion !== undefined && serverVersion !== WEB_VERSION;
   return (
-    <footer className={cn("text-center text-xs", className)}>
+    <footer className={clsx("text-center text-xs", className)}>
       <a
         href={REPO_URL}
         target="_blank"
         rel="noreferrer"
-        className={cn(
+        className={clsx(
           "hover:underline",
           mismatch ? "text-warning" : "text-muted-foreground",
         )}

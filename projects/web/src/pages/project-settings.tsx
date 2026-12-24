@@ -1,4 +1,3 @@
-import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
 import { ColorPickerPopover } from "@orz/ui/components/color-picker";
 import { ConfirmDialog } from "@orz/ui/components/confirm-dialog";
@@ -37,6 +36,7 @@ import {
   roleRankOf,
   type TodouError,
 } from "@todou/shared";
+import { clsx } from "clsx";
 import {
   ChevronDownIcon,
   HashIcon,
@@ -980,9 +980,9 @@ function MemberRowFrame({
   return (
     <ListItem asChild>
       <li
-        className={cn(
-          "flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 pr-1.5 pl-2.5",
-          indented && "pl-8",
+        className={clsx(
+          "flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 pr-1.5",
+          indented ? "pl-8" : "pl-2.5",
         )}
       >
         <span className="flex min-h-7 min-w-0 flex-1 basis-full items-center gap-2 @md:basis-0">
@@ -990,7 +990,10 @@ function MemberRowFrame({
           {who}
         </span>
         <span
-          className={cn("flex items-center gap-1", indented && "pl-5 @md:pl-0")}
+          className={clsx(
+            "flex items-center gap-1",
+            indented && "pl-5 @md:pl-0",
+          )}
         >
           {controls}
         </span>
@@ -1424,10 +1427,10 @@ export function LabelsSection({ slug }: { slug: string }) {
               );
               return (
                 <ListItem key={label.id} asChild>
-                  <li className={cn(isOpen && "bg-muted/45")}>
+                  <li className={clsx(isOpen && "bg-muted/45")}>
                     {mayUpdate ? (
                       <div
-                        className={cn(
+                        className={clsx(
                           "flex min-h-row items-center gap-3 py-1 pr-1.5 pl-3",
                           !isOpen && "hover:bg-muted/60",
                         )}
@@ -1456,7 +1459,7 @@ export function LabelsSection({ slug }: { slug: string }) {
                           onClick={() => toggle(label)}
                         >
                           <ChevronDownIcon
-                            className={cn(
+                            className={clsx(
                               "text-muted-foreground transition-transform",
                               isOpen && "rotate-180",
                             )}

@@ -1,6 +1,6 @@
-import { cn } from "@orz/ui";
 import { AvatarFallback } from "@orz/ui/components/avatar";
 import type { ProjectIconFallback } from "@todou/shared";
+import { clsx } from "clsx";
 import { projectTint } from "@/lib/project-tint.ts";
 
 /**
@@ -44,7 +44,7 @@ export function FallbackGlyph({
       aria-label={text}
       aria-hidden={hidden}
       data-generator={generator}
-      className={cn(
+      className={clsx(
         tint === null
           ? "font-medium"
           : // A shadow under the letters rather than a darker gradient: the

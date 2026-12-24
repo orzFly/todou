@@ -74,7 +74,7 @@ describe("the issue page's text tones (T-800)", () => {
     // And leaves alone what it is not about.
     expect(
       fadedOrHandSized(
-        "text-muted-foreground text-ui-xs bg-muted/40 border-foreground/45 text-[color-mix(in_oklab,var(--warning),var(--foreground)_65%)]",
+        "text-muted-foreground text-ui-xs bg-muted/40 border-foreground/45 text-[color-mix(in_oklab,var(--orz-warning),var(--orz-foreground)_65%)]",
       ),
     ).toEqual([]);
   });

@@ -1,10 +1,10 @@
-import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
 import { ConfirmDialog } from "@orz/ui/components/confirm-dialog";
 import { DropdownMenuItem } from "@orz/ui/components/dropdown-menu";
 import { Textarea } from "@orz/ui/components/textarea";
 import { Timestamp } from "@orz/ui/components/timestamp";
 import { actionTextProblem, isHidden } from "@todou/shared";
+import { clsx } from "clsx";
 import {
   AsteriskIcon,
   EyeIcon,
@@ -42,7 +42,7 @@ import {
 } from "@/lib/timeline-time.ts";
 
 /** EventRow's time, so the two cannot drift apart in size or colour. */
-const TIME = cn(
+const TIME = clsx(
   "shrink-0 text-ui-sm whitespace-nowrap text-muted-foreground",
   TIMELINE_TIME_NARROW,
 );
@@ -121,7 +121,7 @@ export function ActionItem({
       id={pending ? undefined : commentAnchor(comment.id)}
       data-comment-id={comment.id}
       data-comment-kind="action"
-      className={cn(
+      className={clsx(
         "py-1.5 pl-1 text-ui text-muted-foreground sm:grid sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-baseline sm:gap-x-2",
         TIMELINE_ROW_NARROW,
         pending && "opacity-60",
@@ -235,7 +235,7 @@ export function ActionItem({
       <span className="max-sm:contents sm:flex sm:items-baseline sm:gap-2">
         {pending ? (
           <>
-            <span className={cn(TIME, TIME_ON_FIRST_LINE, "sm:order-last")}>
+            <span className={clsx(TIME, TIME_ON_FIRST_LINE, "sm:order-last")}>
               {time}
             </span>{" "}
             <span className="text-xs">sending…</span>
@@ -248,7 +248,7 @@ export function ActionItem({
               hash={commentAnchor(comment.id)}
               hashScrollIntoView={false}
               state={returnState}
-              className={cn(
+              className={clsx(
                 TIME,
                 TIME_ON_FIRST_LINE,
                 "hover:underline sm:order-last",

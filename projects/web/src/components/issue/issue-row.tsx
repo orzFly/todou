@@ -1,4 +1,3 @@
-import { cn } from "@orz/ui";
 import { Checkbox } from "@orz/ui/components/checkbox";
 import { formatTimestamp, Timestamp } from "@orz/ui/components/timestamp";
 import {
@@ -9,6 +8,7 @@ import {
   type Status,
   type Watcher,
 } from "@todou/shared";
+import { clsx } from "clsx";
 import { EyeIcon, TagIcon, UserPlusIcon } from "lucide-react";
 import { type ComponentProps, type ReactNode, useRef } from "react";
 import { useRefPlacement } from "@/api/prefs.ts";
@@ -188,11 +188,14 @@ export function IssueRow({
       data-return-id={returnAnchor ? String(issue.id) : undefined}
       data-sweep-key={select ? issue.number : undefined}
       data-current={current ? "" : undefined}
-      className={cn(
-        "group/row relative border-b px-3.5 py-2.5 transition-colors last:border-0 hover:bg-muted/50",
-        select?.checked && "bg-primary/10 hover:bg-primary/10",
-        // The open item's look, as a table wears its current row.
-        current && "bg-accent text-accent-foreground state-cue hover:bg-accent",
+      className={clsx(
+        "group/row relative border-b px-3.5 py-2.5 transition-colors last:border-0",
+        current
+          ? // The open item's look, as a table wears its current row.
+            "bg-accent text-accent-foreground state-cue hover:bg-accent"
+          : select?.checked
+            ? "bg-primary/10 hover:bg-primary/10"
+            : "hover:bg-muted/50",
       )}
     >
       {select && (
@@ -281,7 +284,7 @@ export function IssueRow({
             from={from}
             state={returnState}
             aria-current={current ? "page" : undefined}
-            className={cn(
+            className={clsx(
               "block font-medium hover:underline",
               untitledLine(issue),
             )}
@@ -291,7 +294,7 @@ export function IssueRow({
                 <IssueRef
                   slug={slug}
                   number={issue.number}
-                  className={cn(
+                  className={clsx(
                     ISSUE_REF_WIDTH,
                     "inline-block font-normal",
                     REF_IN_TITLE,
@@ -375,7 +378,7 @@ export function IssueRowStatus({
 )) {
   const menu = onStatus !== undefined && statuses !== undefined;
   return (
-    <span className={cn("flex shrink-0", menu && MENU_LEADS, className)}>
+    <span className={clsx("flex shrink-0", menu && MENU_LEADS, className)}>
       {menu ? (
         <StatusMenu status={status} statuses={statuses} onStatus={onStatus} />
       ) : (
@@ -535,7 +538,7 @@ export function IssueRowAssignees({
             <MetaEditButton
               label="Edit assignees"
               icon={<UserPlusIcon className="size-3.5" />}
-              className={cn(hasAvatars && "mr-1")}
+              className={clsx(hasAvatars && "mr-1")}
             />
           }
         />
@@ -584,7 +587,7 @@ export function AssigneesAndWatchers({
         <>
           <EyeIcon
             aria-hidden
-            className={cn(
+            className={clsx(
               "size-3.5 shrink-0 text-muted-foreground",
               issue.assignees.length > 0 && "ml-1",
             )}
@@ -615,7 +618,7 @@ export function MetaEditButton({
       type="button"
       aria-label={label}
       title={label}
-      className={cn(
+      className={clsx(
         "relative flex cursor-pointer text-muted-foreground hover:text-foreground",
         "after:absolute after:-inset-1.5 pointer-coarse:after:-inset-2.5",
         className,

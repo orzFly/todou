@@ -1,4 +1,3 @@
-import { cn } from "@orz/ui";
 import {
   Card,
   CardAction,
@@ -8,6 +7,7 @@ import {
   ModuleGrid,
 } from "@orz/ui/components/card";
 import { Link } from "@tanstack/react-router";
+import { clsx } from "clsx";
 import type { ReactNode } from "react";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
 
@@ -64,7 +64,7 @@ export function ProjectCard({
     <Card className="relative h-full transition-colors hover:bg-accent/50 has-[a:focus-visible]:focus-ring">
       <CardHeader>
         <CardTitle
-          className={cn(
+          className={clsx(
             "flex min-w-0 flex-1 items-center gap-2",
             muted && "text-muted-foreground",
           )}

@@ -42,7 +42,7 @@ export function staticPreRule(source) {
   )?.[1];
   return (
     !!body &&
-    /background-color:\s*color-mix\(\s*in oklab,\s*var\(--diff-deletion\) 12%,\s*var\(--muted\)\s*\)/.test(
+    /background-color:\s*color-mix\(\s*in oklab,\s*var\(--orz-diff-deletion\) 12%,\s*var\(--orz-muted\)\s*\)/.test(
       body,
     )
   );

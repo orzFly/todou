@@ -108,7 +108,7 @@ export function AgentProjectsSummary({ agent }: { agent: Agent }) {
             }}
             // A phone-width column holds one icon and the count; the rest
             // would push the count under the chevron.
-            className={i > 0 ? "@max-lg:hidden" : undefined}
+            className={i > 0 ? "size-5 @max-lg:hidden" : undefined}
           />
         ))}
       </span>

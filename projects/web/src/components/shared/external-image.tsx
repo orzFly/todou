@@ -1,4 +1,3 @@
-import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
 import { EmptyState } from "@orz/ui/components/empty-state";
 import { Frame } from "@orz/ui/components/frame";
@@ -11,6 +10,7 @@ import { AttachmentViewerScope } from "@orz/ui-content/attachment";
 import type { ElementProps, MarkdownPlugin } from "@orz/ui-markdown";
 import { cls } from "@orz/ui-markdown/names";
 import { MermaidImageProvider } from "@orz/ui-mermaid";
+import { clsx } from "clsx";
 import type { Element, ElementContent } from "hast";
 import { ImageOffIcon } from "lucide-react";
 import {
@@ -165,7 +165,7 @@ function ImageParagraph({ Next, node, ...props }: Wrapped<"p">) {
   if (images.size === 0) return <Next node={node} {...props} />;
   const { children, className, ...rest } = props;
   return (
-    <div {...rest} className={cn(cls("orz-markdown-paragraph"), className)}>
+    <div {...rest} className={clsx(cls("orz-markdown-paragraph"), className)}>
       {children}
     </div>
   );
@@ -226,7 +226,7 @@ function ExternalImage({
       // under a box; it is the image's again once that is drawn.
       <div
         data-annotation-ui=""
-        className={cn(cls("orz-markdown-embed"), "[&+br]:hidden")}
+        className={clsx(cls("orz-markdown-embed"), "[&+br]:hidden")}
       >
         <Frame inset className={props.className}>
           <EmptyState
@@ -248,7 +248,7 @@ function ExternalImage({
         boxed={!inLink}
         icon={ImageOffIcon}
         // A link's underline does not reach into the chip, a box of its own.
-        className={cn(inLink && "underline", props.className)}
+        className={clsx(inLink && "underline", props.className)}
       >
         <span>{labels.name || labels.host}</span>
       </LinkChip>
@@ -427,7 +427,7 @@ function LeftOut({
   return (
     <span
       data-annotation-ui=""
-      className={cn("flex-wrap items-center gap-x-1.5 gap-y-1", className)}
+      className={clsx("flex-wrap items-center gap-x-1.5 gap-y-1", className)}
     >
       {hrefs.map((href) => (
         <LeftOutImage key={href} text={text} href={href} />

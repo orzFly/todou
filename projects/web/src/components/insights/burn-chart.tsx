@@ -14,9 +14,9 @@ import {
   timeScale,
 } from "./chart-frame.tsx";
 
-const SCOPE = "var(--muted-foreground)";
-const COMPLETED = "var(--chart-2)";
-const REMAINING = "var(--chart-1)";
+const SCOPE = "var(--orz-muted-foreground)";
+const COMPLETED = "var(--orz-chart-2)";
+const REMAINING = "var(--orz-chart-1)";
 const REMAINING_OPACITY = 0.35;
 
 const SCOPE_ENTRY = { label: "Scope", color: SCOPE, line: true };

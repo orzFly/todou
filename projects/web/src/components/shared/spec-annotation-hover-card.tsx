@@ -1,4 +1,3 @@
-import { cn } from "@orz/ui";
 import { Frame } from "@orz/ui/components/frame";
 import {
   HoverCard,
@@ -10,6 +9,7 @@ import {
   isHidden,
   type SpecCommentItem,
 } from "@todou/shared";
+import { clsx } from "clsx";
 import { FileTextIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import {
@@ -64,7 +64,7 @@ export function SpecAnnotationHoverCard({
       <HoverCardContent className={COMMENT_SURFACE}>
         <HoverDepth.Provider value={1}>
           <div
-            className={cn(
+            className={clsx(
               "mb-2 flex flex-wrap items-baseline gap-2",
               COMMENT_HEADER_ROW,
             )}

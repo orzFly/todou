@@ -1,5 +1,5 @@
-import { cn } from "@orz/ui";
 import { Avatar, AvatarImage } from "@orz/ui/components/avatar";
+import { clsx } from "clsx";
 import { useProjectIconFallback } from "@/api/prefs.ts";
 import { FallbackGlyph } from "@/components/shared/fallback-glyph.tsx";
 import { initialsOf } from "@/components/shared/user-chip.tsx";
@@ -45,17 +45,24 @@ export function projectIconFallback(project: FallbackSubject) {
   return <ProjectGlyph slug={project.slug} text={text} />;
 }
 
+/**
+ * A caller's class for an avatar box. It stands in for the default `size-5`
+ * rather than beside it, so it has to open with a size of its own.
+ */
+export type SizedClassName = `size-${string}`;
+
 export function ProjectIcon({
   project,
-  className,
+  className = "size-5",
   ...props
 }: {
   project: FallbackSubject & { icon_url?: string | null };
-} & React.ComponentProps<typeof Avatar>) {
+  className?: SizedClassName;
+} & Omit<React.ComponentProps<typeof Avatar>, "className">) {
   return (
     <Avatar
       shape="square"
-      className={cn("inline-flex size-5 align-middle", className)}
+      className={clsx("inline-flex align-middle", className)}
       {...props}
     >
       {/* Absent rather than empty: an <AvatarImage> with no src would cost a

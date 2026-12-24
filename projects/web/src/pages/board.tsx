@@ -1,4 +1,3 @@
-import { cn } from "@orz/ui";
 import {
   Board,
   BoardCard,
@@ -55,6 +54,7 @@ import {
   type Status,
   type Watcher,
 } from "@todou/shared";
+import { clsx } from "clsx";
 import { MoveHorizontalIcon, TagIcon, UserPlusIcon } from "lucide-react";
 import {
   createContext,
@@ -1341,7 +1341,7 @@ export const BoardCardContent = memo(function BoardCardContent({
             because a float sits beside the text that follows it. As tall as
             that line, so it centres on it; empty, not drawn. */}
         <span
-          className={cn(
+          className={clsx(
             "float-right ms-1.5 flex h-lh items-center gap-1 empty:hidden",
             ABOVE_LINK,
           )}
@@ -1386,7 +1386,7 @@ export const BoardCardContent = memo(function BoardCardContent({
             from="board"
             state={returnState}
             aria-current={current ? "page" : undefined}
-            className={cn(
+            className={clsx(
               // `anywhere` rather than `break-word`, which stops taking
               // effect in a shrink-to-fit box (T-303).
               "block wrap-anywhere",
@@ -1398,7 +1398,7 @@ export const BoardCardContent = memo(function BoardCardContent({
                 <IssueRef
                   slug={slug}
                   number={issue.number}
-                  className={cn("font-normal", REF_IN_TITLE)}
+                  className={clsx("font-normal", REF_IN_TITLE)}
                 />{" "}
               </>
             )}
@@ -1450,7 +1450,7 @@ export const BoardCardContent = memo(function BoardCardContent({
               because on an empty span those 6px still count as width and can
               push a label chip onto the next line (T-361). */}
           <span
-            className={cn(
+            className={clsx(
               "ml-auto flex items-center gap-1",
               ABOVE_LINK,
               hasAvatars && "pr-1.5",
@@ -1537,7 +1537,7 @@ function CardAssigneeEdit({
         <MetaEditButton
           label="Edit assignees"
           icon={<UserPlusIcon className="size-3.5" />}
-          className={cn("self-center", CARD_EDIT_VISIBILITY)}
+          className={clsx("self-center", CARD_EDIT_VISIBILITY)}
         />
       }
     />

@@ -184,7 +184,9 @@ describe("the user page's seats (T-374)", () => {
     const row = await seatRow(container, "homelab");
 
     expect(row.querySelector('[data-slot="card"]')).toBeNull();
-    expect(row.querySelector('[data-slot="card-description"]')).toBeNull();
+    expect(
+      row.querySelector('[data-slot="project-card-description"]'),
+    ).toBeNull();
     expect(row.textContent).not.toContain("Every machine under the sink");
   });
 

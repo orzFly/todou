@@ -6,7 +6,6 @@ import {
   type ValueOption,
   type ValueProviders,
 } from "@orz/query";
-import { cn } from "@orz/ui";
 import { Kbd } from "@orz/ui/components/kbd";
 import {
   type OptionProps,
@@ -22,6 +21,7 @@ import { isPlainClick } from "@orz/ui/lib/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { type Label, SEARCH_SCHEMA, type Status } from "@todou/shared";
+import { clsx } from "clsx";
 import { ArrowRightIcon, ExternalLinkIcon, SearchIcon } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import {
@@ -781,7 +781,7 @@ export function SearchBox({
   return (
     <div
       ref={slot}
-      className={cn(
+      className={clsx(
         "relative",
         // In the header the slot is the row's height and the box floats in
         // it, so the box stands as tall as it likes on any pointer.
@@ -828,11 +828,11 @@ export function SearchBox({
               // than a width on the slot, so nothing beside it moves; it is
               // also what the offer panel hangs off, which keeps the panel
               // under the box it grew out of.
-              cn(
+              clsx(
                 "absolute top-1/2 right-0 -translate-y-1/2 transition-[width] duration-150",
                 focused
                   ? // Opaque and above: it is standing on the nav's text.
-                    cn("z-30 rounded-control bg-background", focusWidth)
+                    clsx("z-30 rounded-control bg-background", focusWidth)
                   : "w-full",
               )
         }

@@ -1,5 +1,5 @@
-import { cn } from "@orz/ui";
 import { CardHeader } from "@orz/ui/components/card";
+import { clsx } from "clsx";
 import type * as React from "react";
 
 /**
@@ -17,7 +17,7 @@ export function GroupHeader({
   return (
     <CardHeader
       data-slot="group-header"
-      className={cn("flex-nowrap gap-2 px-3.5 py-2 text-sm", className)}
+      className={clsx("flex-nowrap gap-2 px-3.5 py-2 text-sm", className)}
       {...props}
     />
   );

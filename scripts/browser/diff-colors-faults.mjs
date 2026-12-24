@@ -62,7 +62,7 @@ for (const role of [
     mix(
       oldRed,
       role === "table-th" ? 14 : 10,
-      role === "table-th" ? "var(--muted)" : "transparent",
+      role === "table-th" ? "var(--orz-muted)" : "transparent",
     ),
     { planRow: 98 },
   );
@@ -71,7 +71,7 @@ fault(
   "table-th-old-red-foreground",
   "table-th",
   "color",
-  mix("var(--foreground)", 55, oldRed),
+  mix("var(--orz-foreground)", 55, oldRed),
   { planRow: 98 },
 );
 fault(
@@ -112,12 +112,12 @@ for (const { name, prefix, surface, width } of fileSurfaces) {
 
 // The default theme's palettes in @orz/themes.
 const defaultLight = Object.freeze({
-  "--diff-addition": "#18a46c",
-  "--diff-deletion": "#d52c36",
+  "--orz-diff-addition": "#18a46c",
+  "--orz-diff-deletion": "#d52c36",
 });
 const defaultDark = Object.freeze({
-  "--diff-addition": "#07c480",
-  "--diff-deletion": "#ff2e3f",
+  "--orz-diff-addition": "#07c480",
+  "--orz-diff-deletion": "#ff2e3f",
 });
 const themedRoles = [
   {
@@ -181,7 +181,7 @@ for (const kind of ["light", "dark"]) {
       surface,
       planRow: 102,
       tokenOverride: Object.freeze({
-        "--diff-addition": oldPalette.emerald500,
+        "--orz-diff-addition": oldPalette.emerald500,
       }),
     });
   }
@@ -191,7 +191,7 @@ fault(
   "plain-fence-addition-wash",
   "fence-plain",
   "background-color",
-  mix("var(--diff-addition)", 6),
+  mix("var(--orz-diff-addition)", 6),
   { planRow: 107 },
 );
 fault(
@@ -294,7 +294,7 @@ export async function injectFault(page, fault) {
         if (!Object.keys(spec.tokenOverride).length)
           fail("empty token mutation");
         for (const [token, value] of Object.entries(spec.tokenOverride)) {
-          if (!["--diff-addition", "--diff-deletion"].includes(token))
+          if (!["--orz-diff-addition", "--orz-diff-deletion"].includes(token))
             fail(`unsupported semantic token ${token}`);
           document.documentElement.style.setProperty(token, value, "important");
         }

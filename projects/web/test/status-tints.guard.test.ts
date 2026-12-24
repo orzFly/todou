@@ -6,8 +6,8 @@ import { describe, expect, it } from "vitest";
  * No status colour painted on a box by hand (T-910). orz draws a frame or a
  * card that waits on the reader, failed or finished with `intent`, a status
  * label with `Badge intent`, a form's error with `FieldError`; a box that
- * mixes its own edge, fill or ink from `--warning`, `--destructive` or
- * `--success` is one of those drawn locally, and it drifts from the theme the
+ * mixes its own edge, fill or ink from `--orz-warning`, `--orz-destructive` or
+ * `--orz-success` is one of those drawn locally, and it drifts from the theme the
  * moment orz redraws its own.
  *
  * What this reads: the source text of every `.ts` and `.tsx` under `src`.
@@ -22,7 +22,7 @@ const SHAPES = [
   // A translucent status tint on an edge, a fill, a ring or a gradient stop.
   /\b(?:bg|border(?:-[trblxy])?|ring|outline|from|via|to|shadow|fill|stroke|decoration|divide)-(?:warning|destructive|success)\/\d+/g,
   // A colour mixed by hand from a status token.
-  /var\(--(?:warning|destructive|success)\)/g,
+  /var\(--orz-(?:warning|destructive|success)\)/g,
 ];
 
 type Hit = { file: string; line: number; match: string };
@@ -93,11 +93,11 @@ describe("status colours drawn by orz, not by hand (T-910)", () => {
     // The shapes it was written for, as the files held them before.
     const sample = [
       'className="border-warning/35 bg-warning/10 px-2.5 py-2 dark:bg-warning/20"',
-      '"inline-flex rounded-full border px-1.5 border-warning/40 text-[color-mix(in_oklab,var(--warning),var(--foreground)_65%)]"',
+      '"inline-flex rounded-full border px-1.5 border-warning/40 text-[color-mix(in_oklab,var(--orz-warning),var(--orz-foreground)_65%)]"',
       '<div className="rounded-md bg-destructive/10 p-2 text-xs text-destructive">',
       'className="rounded-md border border-destructive/40 px-3"',
-      '"border-success/40 bg-success/10 text-[color-mix(in_oklab,var(--success),var(--foreground)_65%)]"',
-      '"border-[color-mix(in_oklab,var(--warning)_35%,var(--border))] border-b"',
+      '"border-success/40 bg-success/10 text-[color-mix(in_oklab,var(--orz-success),var(--orz-foreground)_65%)]"',
+      '"border-[color-mix(in_oklab,var(--orz-warning)_35%,var(--orz-border))] border-b"',
       '"size-2 rounded-full bg-success ring-3 ring-destructive/20"',
     ].join("\n");
     expect(hits("sample.tsx", sample).map(format)).toEqual([
@@ -105,13 +105,13 @@ describe("status colours drawn by orz, not by hand (T-910)", () => {
       "sample.tsx:1 bg-warning/10",
       "sample.tsx:1 bg-warning/20",
       "sample.tsx:2 border-warning/40",
-      "sample.tsx:2 var(--warning)",
+      "sample.tsx:2 var(--orz-warning)",
       "sample.tsx:3 bg-destructive/10",
       "sample.tsx:4 border-destructive/40",
       "sample.tsx:5 border-success/40",
       "sample.tsx:5 bg-success/10",
-      "sample.tsx:5 var(--success)",
-      "sample.tsx:6 var(--warning)",
+      "sample.tsx:5 var(--orz-success)",
+      "sample.tsx:6 var(--orz-warning)",
       "sample.tsx:7 ring-destructive/20",
     ]);
   });
@@ -124,7 +124,7 @@ describe("status colours drawn by orz, not by hand (T-910)", () => {
           '"text-warning text-destructive text-success"',
           '"size-2 rounded-full bg-success ring-2 ring-background"',
           '"bg-warning hover:text-destructive"',
-          '"border-primary/40 bg-primary/10 text-[color-mix(in_oklab,var(--primary),var(--foreground)_65%)]"',
+          '"border-primary/40 bg-primary/10 text-[color-mix(in_oklab,var(--orz-primary),var(--orz-foreground)_65%)]"',
           '"diff-addition-text bg-muted/30 border-border/60"',
         ].join("\n"),
       ),

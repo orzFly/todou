@@ -1105,7 +1105,7 @@ describe("real review rows, MarkdownView permalinks and highlight lifetime", () 
     // The flash is @orz/ui's, which the app's stylesheet imports.
     const css = readFileSync(
       createRequire(resolve(process.cwd(), "package.json")).resolve(
-        "@orz/ui/styles.css",
+        "@orz/ui/tailwind.css",
       ),
       "utf8",
     );

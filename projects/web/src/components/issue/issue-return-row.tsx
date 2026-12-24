@@ -1,6 +1,6 @@
-import { cn } from "@orz/ui";
 import { useMediaQuery } from "@orz/ui/hooks/use-media-query";
 import type { Issue } from "@todou/shared";
+import { clsx } from "clsx";
 import {
   type CSSProperties,
   type ReactNode,
@@ -97,8 +97,8 @@ export function IssueReturnRow({
     // viewport's top and, on a phone, slides away on scroll (T-585).
     <div
       data-header-follow=""
-      className={cn(
-        "sticky top-[calc(var(--row-top)+var(--vv-top,0px)-var(--header-hide,0px))] z-30 -mx-2 h-0",
+      className={clsx(
+        "sticky top-[calc(var(--row-top)+var(--orz-vv-top,0px)-var(--orz-header-hide,0px))] z-30 -mx-2 h-0",
         STICKY_CAP,
       )}
       style={{ "--row-top": `${headerHeight}px` } as CSSProperties}
@@ -106,7 +106,7 @@ export function IssueReturnRow({
       <div
         ref={rowRef}
         data-testid="issue-return-row"
-        className={cn(
+        className={clsx(
           "pointer-events-none relative flex h-10 items-center gap-2 px-2",
           shown && "border-b bg-background/95 backdrop-blur",
         )}
@@ -130,7 +130,7 @@ export function IssueReturnRow({
           // arrow 8px further out. The hidden state's `-translate-y-1` makes a
           // containing block of its own, so without this the arrow would
           // measure from a different box in each of the two states.
-          className={cn(
+          className={clsx(
             "relative flex min-w-0 flex-1 items-center gap-2 transition-all duration-150",
             shown
               ? "pointer-events-auto cursor-pointer"
@@ -169,7 +169,7 @@ export function IssueReturnRow({
             inert={!shown}
             data-testid="issue-return-row-controls"
             data-vt-instant=""
-            className={cn(
+            className={clsx(
               "flex shrink-0 items-center gap-1 transition-all duration-150",
               shown
                 ? "pointer-events-auto"

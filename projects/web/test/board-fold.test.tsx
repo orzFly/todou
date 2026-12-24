@@ -355,9 +355,9 @@ describe("a board column's status colour (T-915)", () => {
     expect(column("Next").getAttribute("data-color")).not.toBeNull();
     expect(boardTint()).toBe("header");
     // The stored colour itself, which the header's dot is drawn in too.
-    expect(column("Next").style.getPropertyValue("--board-column-color")).toBe(
-      next.color,
-    );
+    expect(
+      column("Next").style.getPropertyValue("--orz-board-column-color"),
+    ).toBe(next.color);
   });
 
   it("tints the whole column when the account chose it", async () => {

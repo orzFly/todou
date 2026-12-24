@@ -121,9 +121,17 @@ const bulkLanguage = StreamLanguage.define<BulkState>({
 });
 
 export const metadataBulkHighlighting = HighlightStyle.define([
-  { tag: tags.comment, color: "var(--muted-foreground)", fontStyle: "italic" },
-  { tag: tags.namespace, color: "var(--primary)", fontWeight: "600" },
-  { tag: tags.labelName, fontFamily: "var(--font-mono)", fontWeight: "600" },
+  {
+    tag: tags.comment,
+    color: "var(--orz-muted-foreground)",
+    fontStyle: "italic",
+  },
+  { tag: tags.namespace, color: "var(--orz-primary)", fontWeight: "600" },
+  {
+    tag: tags.labelName,
+    fontFamily: "var(--orz-font-mono)",
+    fontWeight: "600",
+  },
 ]);
 
 /**

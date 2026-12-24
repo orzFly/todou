@@ -1,6 +1,5 @@
 import type { EditorView } from "@codemirror/view";
 import { summarizeCommands } from "@orz/query";
-import { cn } from "@orz/ui";
 import { Button } from "@orz/ui/components/button";
 import { Card, CardContent, CardFooter } from "@orz/ui/components/card";
 import {
@@ -37,6 +36,7 @@ import {
   MACRO_NAME_MAX,
   TodouError,
 } from "@todou/shared";
+import { clsx } from "clsx";
 import { MessageSquarePlusIcon, SendIcon, ZapIcon } from "lucide-react";
 import {
   type ReactNode,
@@ -1075,7 +1075,7 @@ export function Composer({
             >
               <UserChip
                 user={me.data}
-                nameClassName="font-medium"
+                nameClassName="font-medium text-sm"
                 link={false}
               />
               <span className="min-w-0 wrap-anywhere">{action}</span>
@@ -1127,7 +1127,7 @@ export function Composer({
                 }
                 // Sticky at the viewport bottom: an auto-growing draft must
                 // not swallow the page, especially on small/mobile viewports.
-                className={cn(
+                className={clsx(
                   "max-h-[40dvh] min-w-0 flex-1",
                   expanded && "min-h-16",
                 )}
@@ -1187,16 +1187,16 @@ export function Composer({
                 inert={openerHidden}
                 data-state={openerHidden ? "hidden" : "shown"}
                 data-vv-follow=""
-                className={cn(
+                className={clsx(
                   "pointer-events-none fixed inset-x-0 z-20 flex justify-center transition-opacity duration-150 sm:hidden",
                   openerHidden && "opacity-0",
                 )}
-                style={{ bottom: "calc(var(--vv-bottom, 0px) + 1rem)" }}
+                style={{ bottom: "calc(var(--orz-vv-bottom, 0px) + 1rem)" }}
               >
                 <Button
                   type="button"
                   data-composer-opener=""
-                  className={cn(
+                  className={clsx(
                     "rounded-full shadow-overlay active:shadow-pressed",
                     !openerHidden && "pointer-events-auto",
                   )}

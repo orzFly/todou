@@ -194,7 +194,7 @@ function AdminProjectRow({ project }: { project: AdminProject }) {
           className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 outline-none focus-visible:focus-ring-inset"
         >
           <span className="flex min-w-0 flex-1 basis-full items-center gap-2 @md:basis-0">
-            <ProjectIcon project={project} className="shrink-0" />
+            <ProjectIcon project={project} className="size-5 shrink-0" />
             <span className="truncate">{project.name}</span>
             <span className="shrink-0 text-muted-foreground text-ui-sm">
               {project.slug}

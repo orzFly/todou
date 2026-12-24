@@ -1,4 +1,3 @@
-import { cn } from "@orz/ui";
 import { LinkChip } from "@orz/ui/components/link-chip";
 import type { ElementProps } from "@orz/ui-markdown";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -9,6 +8,7 @@ import {
   parseInternalHref,
   type Status,
 } from "@todou/shared";
+import { clsx } from "clsx";
 import { CircleDotIcon, CircleIcon, CircleSlashIcon } from "lucide-react";
 import {
   type ComponentProps,
@@ -317,7 +317,7 @@ export function IssueLink({
         chip
           ? "font-medium"
           : inBody
-            ? cn(
+            ? clsx(
                 "font-medium comment-link-body",
                 boxed ? RICH_CHIP_SKIN : "hover:underline",
               )
@@ -464,7 +464,7 @@ export function IssueStatusIcon({
     () => (
       <CircleIcon
         aria-hidden
-        className={cn(className, "text-muted-foreground")}
+        className={clsx(className, "text-muted-foreground")}
       />
     ),
     "issue status category",

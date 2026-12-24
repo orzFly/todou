@@ -1,6 +1,6 @@
-import { cn } from "@orz/ui";
 import { Timestamp } from "@orz/ui/components/timestamp";
 import { useRouterState } from "@tanstack/react-router";
+import { clsx } from "clsx";
 import type { ReactNode } from "react";
 import { CardLink } from "@/components/shared/card-link.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
@@ -37,7 +37,7 @@ export const COMMENT_HEADER_ROW =
  * measured on — baseline-aligned, the UI text size, `py-1.5` — because
  * T-433/T-435/T-487 hold the author, the id and the time on that one baseline.
  */
-export const COMMENT_CARD_HEADER = cn(
+export const COMMENT_CARD_HEADER = clsx(
   "items-baseline gap-2 py-1.5 text-ui",
   COMMENT_HEADER_ROW,
 );
@@ -145,7 +145,9 @@ export function CommentHeaderLine({
   className?: string;
   children: ReactNode;
 }) {
-  return <span className={cn(COMMENT_HEADER_LINE, className)}>{children}</span>;
+  return (
+    <span className={clsx(COMMENT_HEADER_LINE, className)}>{children}</span>
+  );
 }
 
 /**
@@ -204,14 +206,14 @@ export function CommentHeaderMeta(
   // second line stays against the same edge as the first. `max-sm:ml-auto`
   // because the two spec rows push the meta right with a spacer of their
   // own, which is gone below the breakpoint.
-  const box = cn(
+  const box = clsx(
     "flex flex-wrap items-baseline justify-end gap-x-2 max-sm:ml-auto",
     props.className,
   );
 
   if (props.unlinked) {
     return (
-      <span className={cn(box, TEXT)} data-testid="comment-header-meta">
+      <span className={clsx(box, TEXT)} data-testid="comment-header-meta">
         <Timestamp value={props.createdAt} />
       </span>
     );
@@ -254,7 +256,7 @@ function LinkedMeta({
       // useTimelineAnchor's job, and it has collapsed runs to open first.
       hashScrollIntoView={false}
       state={returnState}
-      className={cn(box, TEXT, "group/meta")}
+      className={clsx(box, TEXT, "group/meta")}
       data-testid="comment-header-meta"
     >
       {/* The one span the reader can select on its own, so a drag across it
@@ -268,7 +270,7 @@ function LinkedMeta({
           back, every pixel of the first line is spoken for, and the menu's
           Copy reference is how a phone reaches it. */}
       <span
-        className={cn(
+        className={clsx(
           "select-all max-sm:hidden",
           !named &&
             "opacity-0 transition-opacity duration-150 group-focus-within/comment:opacity-100 group-hover/comment:opacity-100 motion-reduce:transition-none",

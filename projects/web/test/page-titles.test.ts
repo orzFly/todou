@@ -117,7 +117,7 @@ describe("page titles (T-760)", () => {
       '<h1 className="text-lg">Authorize the CLI</h1>',
       '<h1 className="font-heading text-title font-semibold lg:text-2xl">',
       '<h1 className="font-heading text-title font-semibold font-medium">',
-      '<h1 className={cn("font-heading text-title", bold)}>',
+      '<h1 className={clsx("font-heading text-title", bold)}>',
     ].join("\n");
     expect(strays("pages/sample.tsx", stale)).toEqual([
       "pages/sample.tsx:1 text-2xl font-semibold",
