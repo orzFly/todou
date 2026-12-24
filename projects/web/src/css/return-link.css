@@ -1,0 +1,41 @@
+@layer components {
+  @layer default {
+    .todou-return-link {
+      /* An orz button, but for the two below. */
+    }
+    /* As large as the type of the title it stands beside. */
+    .todou-return-link-arrow {
+      @apply size-4;
+    }
+    .todou-return-link--scale-heading .todou-return-link-arrow {
+      @apply size-6;
+    }
+
+    /* In a phone's header, among its tabs. */
+    .todou-return-link--scale-nav {
+      @apply rounded-md px-1 py-1 text-muted-foreground hover:text-foreground;
+    }
+
+    /* The arrow and the card's ref as one, for which each margin on the tag
+       is a padding here with its sign turned (T-470). Floating, the arrow is
+       out of flow in the gutter and the padding passes under it, so that one
+       ground spans the two (T-484): 12px from the icon's right edge to the
+       column, the 16px icon, and 8px as beside the ref. */
+    .todou-return-link--with-ref {
+      @apply gap-2 rounded-md px-2 py-1 font-mono text-sm text-muted-foreground tabular-nums hover:bg-muted hover:text-foreground;
+    }
+    .todou-return-link--with-ref.todou-return-link--floating {
+      @apply pl-9;
+    }
+
+    .todou-compact-issue-identity {
+      @apply gap-2;
+    }
+    .todou-compact-issue-identity-ref {
+      @apply font-mono text-sm text-muted-foreground tabular-nums;
+    }
+    .todou-compact-issue-identity-title {
+      @apply text-[0.9375rem] font-semibold;
+    }
+  }
+}

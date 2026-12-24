@@ -170,18 +170,18 @@ export function MetadataSection({
                 clicked.current = event.currentTarget;
                 setOpen(true);
               }}
-              className="w-full space-y-1 rounded-md px-1.5 py-1 text-left hover:bg-muted"
+              className="todou-sidebar-file todou-sidebar-file--kind-metadata w-full text-left"
               title="Show every key"
             >
               {groups.map((group) => (
                 <span
                   key={group.namespace}
-                  className="flex items-baseline gap-1.5"
+                  className="todou-sidebar-file-line flex items-baseline"
                 >
-                  <span className="truncate font-mono text-xs">
+                  <span className="todou-sidebar-file-name truncate">
                     {group.namespace}
                   </span>
-                  <span className="shrink-0 text-xs text-muted-foreground">
+                  <span className="todou-sidebar-file-count shrink-0">
                     {group.entries.length}
                   </span>
                   {/* Relative, because the column is 240px wide and a date
@@ -189,7 +189,7 @@ export function MetadataSection({
                   <Timestamp
                     value={group.updatedAt}
                     format="relative"
-                    className="ml-auto shrink-0 text-ui-xs text-muted-foreground"
+                    className="todou-sidebar-file-time ml-auto shrink-0"
                   />
                 </span>
               ))}

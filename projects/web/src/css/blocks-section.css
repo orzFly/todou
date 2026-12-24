@@ -1,0 +1,36 @@
+@layer components {
+  @layer default {
+    .todou-blocks-list {
+      @apply space-y-2;
+    }
+    .todou-blocks-row {
+      @apply gap-1;
+    }
+    /* The hanging indent is the leading status glyph's width (its 14px and
+       the 2px after it), so a wrapped title continues under its own text
+       rather than under the glyph. */
+    .todou-blocks-row-text {
+      @apply space-y-0.5 pl-4 -indent-4;
+    }
+    .todou-blocks-row-title {
+      /* Drawn by the link in it. */
+    }
+    .todou-blocks-row-note {
+      @apply text-ui-sm text-muted-foreground;
+    }
+    /* Stands for a card the reader may not be told of. */
+    .todou-blocks-row-unseen {
+      @apply text-muted-foreground italic;
+    }
+    .todou-blocks-row-status {
+      @apply indent-0 text-muted-foreground;
+    }
+  }
+
+  @layer context {
+    /* The line that unfolds the edges that no longer hold. */
+    .todou-blocks-cleared {
+      @apply font-normal;
+    }
+  }
+}

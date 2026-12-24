@@ -56,9 +56,37 @@ function decode(png) {
 }
 
 /**
+ * Per pixel and channel, the least and the most there is in the three by three
+ * around it.
+ */
+function around({ width, height, depth, pixels }) {
+  const row = width * depth;
+  const wide = [Buffer.from(pixels), Buffer.from(pixels)];
+  for (let y = 0; y < height; y++) {
+    for (let at = y * row; at < (y + 1) * row; at++) {
+      const left = at - depth >= y * row ? pixels[at - depth] : pixels[at];
+      const right =
+        at + depth < (y + 1) * row ? pixels[at + depth] : pixels[at];
+      wide[0][at] = Math.min(left, pixels[at], right);
+      wide[1][at] = Math.max(left, pixels[at], right);
+    }
+  }
+  const [least, most] = wide.map((line) => Buffer.from(line));
+  for (let at = 0; at < pixels.length; at++) {
+    const up = at - row >= 0 ? at - row : at;
+    const down = at + row < pixels.length ? at + row : at;
+    least[at] = Math.min(wide[0][up], wide[0][at], wide[0][down]);
+    most[at] = Math.max(wide[1][up], wide[1][at], wide[1][down]);
+  }
+  return { least, most };
+}
+
+/**
  * How many pixels of two base64 PNGs a person could tell apart, those in
- * `boxes` left out: words that lie a fraction of a pixel over are drawn anew,
- * and whatever really moved is found by its box.
+ * `boxes` left out. A pixel is told apart by what the other picture has in it
+ * and next to it: words after a chip that is a tenth of a pixel wider are
+ * drawn that much over, in a line whose own box is where it was. Whatever
+ * really moved is found by its box.
  */
 export function pixelsApart(a, b, boxes) {
   if (a === b) return 0;
@@ -78,10 +106,17 @@ export function pixelsApart(a, b, boxes) {
         top <= by + height + 2,
     );
   };
+  const [nearX, nearY] = [around(x), around(y)];
+  const beyond = (value, { least, most }, at) =>
+    value < least[at] - FAINT || value > most[at] + FAINT;
   let apart = 0;
   for (let at = 0; at < x.pixels.length; at += x.depth) {
-    for (let channel = 0; channel < 3; channel++) {
-      if (Math.abs(x.pixels[at + channel] - y.pixels[at + channel]) > FAINT) {
+    for (let channel = at; channel < at + 3; channel++) {
+      if (x.pixels[channel] === y.pixels[channel]) continue;
+      if (
+        beyond(x.pixels[channel], nearY, channel) ||
+        beyond(y.pixels[channel], nearX, channel)
+      ) {
         if (!leftOut(at)) apart++;
         break;
       }

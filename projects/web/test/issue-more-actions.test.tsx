@@ -8,6 +8,9 @@ import {
 } from "../src/components/issue/more-actions-menu.tsx";
 import { partOf } from "./orz-part.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
+import { todouLook } from "./todou-look.ts";
+
+const look = await todouLook();
 
 const SLUG = "p";
 
@@ -284,7 +287,13 @@ describe("IssueMoreActions", () => {
     );
     // The ref in monospace, the title in the sentence's own face (T-757).
     expect(
-      [...named.querySelectorAll(".font-mono")].map((el) => el.textContent),
+      [...named.querySelectorAll("*")]
+        .filter(
+          (el) =>
+            look.on(el)["font-family"] ===
+            look.words("font-mono")["font-family"],
+        )
+        .map((el) => el.textContent),
     ).toEqual(["T-16"]);
     expect(
       within(dialog).getByRole("button", { name: "Move to trash" }),

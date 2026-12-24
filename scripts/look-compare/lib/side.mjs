@@ -209,8 +209,17 @@ export class Side {
       ],
     });
     await this.#pointer("mouseMoved", NOWHERE);
-    const { errorText } = await page.navigate(this.url + spec.path);
+    const { errorText, loaderId } = await page.navigate(this.url + spec.path);
     if (errorText) throw new PageFailed(`did not load: ${errorText}`);
+    if (loaderId === undefined) {
+      // An address with a hash, of the page that is open: Chromium stays on
+      // it, with what the last comparison wrote into it and without the
+      // routes of this one. Until the reload is under way it still answers.
+      await page.send("Runtime.evaluate", {
+        expression: "delete window.__look",
+      });
+      await page.send("Page.reload");
+    }
     this.#quietSince = Date.now();
     await this.#rest(REST_MS, !spec.loading);
     // A block is drawn once it nears the window, so the window grows until it
@@ -360,11 +369,18 @@ export class Side {
     return nodeIds;
   }
 
-  force(nodeId, forcedPseudoClasses) {
-    return this.page.send("CSS.forcePseudoState", {
-      nodeId,
-      forcedPseudoClasses,
-    });
+  async force(nodeId, forcedPseudoClasses) {
+    try {
+      await this.page.send("CSS.forcePseudoState", {
+        nodeId,
+        forcedPseudoClasses,
+      });
+    } catch (error) {
+      if (!/Invalid parameters|Could not find node/.test(String(error))) {
+        throw error;
+      }
+      throw new PageFailed("an element left the page while it was being read");
+    }
   }
 
   async screenshot() {

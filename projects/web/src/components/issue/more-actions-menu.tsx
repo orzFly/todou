@@ -127,7 +127,7 @@ export function IssueActionsHost({
         description={
           <>
             <strong>
-              <span className="font-mono">
+              <span className="todou-code">
                 {formatRef(refPrefix, issue.number)}
               </span>{" "}
               <IssueTitle item={issue} />

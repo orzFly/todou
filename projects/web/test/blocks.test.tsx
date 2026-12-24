@@ -9,6 +9,9 @@ import { BlockSection } from "../src/components/issue/blocks-section.tsx";
 import { IssueRow } from "../src/components/issue/issue-row.tsx";
 import { renderEvent } from "../src/components/timeline/event-row.tsx";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
+import { todouLook } from "./todou-look.ts";
+
+const look = await todouLook();
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -20,6 +23,13 @@ const user = {
   avatar_url: null,
   owner: null,
 };
+
+/** The elements in `root` that are set in monospace of their own. */
+const monospace = (root: Element) =>
+  [...root.querySelectorAll("*")].filter(
+    (el) =>
+      look.on(el)["font-family"] === look.words("font-mono")["font-family"],
+  );
 
 const blockRef = (over: Partial<BlockRef> = {}): BlockRef => ({
   edge_id: 5,
@@ -264,11 +274,13 @@ describe("BlocksSection (T-377)", () => {
 
   it("keeps no strikethrough anywhere in the section's source", () => {
     // The drawing T-701 retired: a column of crossed-out cards.
-    const source = readFileSync(
-      resolve(process.cwd(), "src/components/issue/blocks-section.tsx"),
-      "utf8",
-    );
-    expect(source).not.toMatch(/line-through/);
+    for (const file of [
+      "src/components/issue/blocks-section.tsx",
+      "src/css/blocks-section.css",
+    ]) {
+      const source = readFileSync(resolve(process.cwd(), file), "utf8");
+      expect(source).not.toMatch(/line-through/);
+    }
   });
 
   it("keeps a redacted edge on the card without naming it", async () => {
@@ -320,11 +332,9 @@ describe("BlocksSection (T-377)", () => {
     expect(section.textContent).toContain("(in the trash)");
     const link = section.querySelector("a[data-issue-link='372']");
     expect(link?.getAttribute("href")).toBe("/projects/p/issues/372");
-    expect(
-      [...(link?.querySelectorAll(".font-mono") ?? [])].map(
-        (el) => el.textContent,
-      ),
-    ).toEqual(["P-372"]);
+    expect(monospace(link as Element).map((el) => el.textContent)).toEqual([
+      "P-372",
+    ]);
     // In the title's own text box, so it follows the last word of a wrapped
     // title instead of sitting beside the box's first line.
     expect(link?.nextElementSibling?.textContent?.trim()).toBe(
@@ -349,9 +359,9 @@ describe("BlocksSection (T-377)", () => {
     );
     const section = await view.findByTestId("blocks-blocked_by");
     const ref = await waitFor(() => {
-      const el = section.querySelector(".font-mono");
-      expect(el).not.toBeNull();
-      return el as HTMLElement;
+      const [el] = monospace(section);
+      expect(el).toBeDefined();
+      return el;
     });
     expect(ref.textContent).toBe("P-372");
     expect(section.querySelector("a[data-issue-link='372']")).toBeNull();

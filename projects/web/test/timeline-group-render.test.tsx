@@ -38,6 +38,9 @@ import { EventGroup } from "../src/components/timeline/event-group.tsx";
 import { EventRow } from "../src/components/timeline/event-row.tsx";
 import type { GroupFold } from "../src/components/timeline/group-events.ts";
 import { renderWithProviders } from "./render.tsx";
+import { todouLook } from "./todou-look.ts";
+
+const look = await todouLook();
 
 const bot: UserRef = {
   id: 2,
@@ -138,17 +141,15 @@ const file = (filename: string) =>
   });
 
 /**
- * lucide puts the icon's identity in its own `lucide-*` class and everything
- * else we asked for beside it, so one split separates "which icon" from
- * "where it sits". Read off `classList`, never off the joined string:
- * `lucide-file-text` contains `lucide-file`, and a substring test would let
- * the fallback icon's assertion pass on a text file.
+ * lucide puts the icon's identity in its own `lucide-*` class, and "where it
+ * sits" is what the rest declare. Read off `classList`, never off the joined
+ * string: `lucide-file-text` contains `lucide-file`, and a substring test
+ * would let the fallback icon's assertion pass on a text file.
  */
 const identityOf = (icon: Element | null | undefined) =>
   [...(icon?.classList ?? [])].find((c) => c.startsWith("lucide-")) ?? null;
 
-const geometryOf = (icon: Element) =>
-  [...icon.classList].filter((c) => !c.startsWith("lucide")).sort();
+const geometryOf = (icon: Element) => look.on(icon);
 
 const refItem = (number: number, title: string): IssueListItem => ({
   id: number,
@@ -1158,12 +1159,15 @@ describe("EventGroup", () => {
       // what a copied link visually belongs to.
       const icons = [...row.querySelectorAll("a svg")];
       expect(icons).toHaveLength(1);
-      expect(geometryOf(icons[0] as Element)).toEqual([
-        "align-middle",
-        "inline",
-        "mr-0.5",
-        "size-3.5",
-      ]);
+      const plain = document.createElementNS(
+        "http://www.w3.org/2000/svg",
+        "svg",
+      );
+      plain.setAttribute("class", "mr-0.5 inline size-3.5 align-middle");
+      // Alone it would be the root, which has rules of its own.
+      document.createElement("a").append(plain);
+      expect(geometryOf(icons[0] as Element)).toEqual(geometryOf(plain));
+      expect(geometryOf(plain)).toHaveProperty("width");
     }
   });
 
@@ -1253,7 +1257,7 @@ describe("EventGroup", () => {
     const onAttachments = await rowIconOf(1);
     // Two icons carrying no geometry at all would also be "equal", and the
     // absolute values are pinned one test above.
-    expect(onReferences).not.toHaveLength(0);
+    expect(onReferences).toHaveProperty("width");
     expect(onAttachments).toEqual(onReferences);
   });
 

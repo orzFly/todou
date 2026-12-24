@@ -1,0 +1,18 @@
+@layer components {
+  @layer default {
+    /* A `todou-attachment-delete-list` for several files, which names them
+       before it says what links them. */
+    .todou-attachment-bulk-list {
+      @apply space-y-2;
+    }
+    .todou-attachment-bulk-places {
+      @apply space-y-0.5;
+    }
+  }
+
+  @layer context {
+    .todou-attachment-bulk-delete {
+      @apply hover:text-destructive;
+    }
+  }
+}

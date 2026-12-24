@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { todouLook } from "./todou-look.ts";
 
 /**
  * Every page title in orz's page-title tier (T-760).
@@ -37,7 +38,7 @@ const WEIGHT =
 const DECLARED: Array<{ file: string; className: string; reason: string }> = [
   {
     file: "pages/issue-detail.tsx",
-    className: "text-xl font-semibold wrap-anywhere",
+    className: "todou-issue-title wrap-anywhere",
     reason:
       "the issue's own title is the page's content; the user chose 20px for " +
       "it (T-800, question 4)",
@@ -141,11 +142,11 @@ describe("page titles (T-760)", () => {
       ">",
       '<h1 className="todou-page-title truncate">Tokens</h1>',
       '<h2 className="text-lg font-semibold">Their cards</h2>',
-      '<h1 className="text-xl font-semibold wrap-anywhere">A card</h1>',
+      '<h1 className="todou-issue-title wrap-anywhere">A card</h1>',
     ].join("\n");
     expect(strays("pages/issue-detail.tsx", fine)).toEqual([]);
     expect(strays("pages/search.tsx", fine)).toEqual([
-      "pages/search.tsx:7 text-xl font-semibold wrap-anywhere",
+      "pages/search.tsx:7 todou-issue-title wrap-anywhere",
     ]);
   });
 
@@ -158,6 +159,13 @@ describe("page titles (T-760)", () => {
   it("puts every h1 in the page-title tier or declares why not", () => {
     expect(sources().flatMap(({ file, text }) => strays(file, text))).toEqual(
       [],
+    );
+  });
+
+  it("draws an issue's title at the size chosen for it", async () => {
+    const look = await todouLook();
+    expect(look.of("h1.todou-issue-title")).toMatchObject(
+      look.words("text-xl font-semibold"),
     );
   });
 

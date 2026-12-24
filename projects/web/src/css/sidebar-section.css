@@ -1,0 +1,65 @@
+@layer components {
+  @layer default {
+    .todou-sidebar-section {
+      @apply space-y-1.5;
+    }
+    .todou-sidebar-section-head {
+      @apply min-h-6 gap-2;
+    }
+    /* A figure in a heading is written as it is, whatever case the heading
+       is drawn in. */
+    .todou-sidebar-section-count {
+      @apply normal-case;
+    }
+    .todou-sidebar-section-version {
+      @apply font-mono normal-case;
+    }
+
+    /* A pixel short of the 8px the box reaches out by at the sides, which its
+       edge makes up for: a value starts where its heading does (T-746). */
+    .todou-field-value {
+      @apply min-h-control-sm gap-1.5 px-[calc(--spacing(2)-1px)] py-1 text-ui font-normal;
+    }
+    /* What stands for a value that is not there. */
+    .todou-field-value[data-empty] {
+      @apply text-muted-foreground;
+    }
+    /* The edge every `Button` has. Said of the box that is none alone: said of
+       the button too, it would outrank the edge orz draws under the pointer. */
+    .todou-field-value[data-readonly] {
+      @apply border border-transparent;
+    }
+    .todou-field-value:not([data-readonly]) {
+      @apply hover:text-foreground aria-expanded:text-foreground;
+    }
+
+    /* A row that opens what it names: a file, a document of the spec, the
+       metadata. */
+    .todou-sidebar-file {
+      @apply rounded-item px-1.5 py-1 hover:bg-muted;
+    }
+    /* All of the metadata is one button, with a line for each namespace. */
+    .todou-sidebar-file--kind-metadata {
+      @apply space-y-1 rounded-md;
+    }
+    .todou-sidebar-file:not(.todou-sidebar-file--kind-metadata),
+    .todou-sidebar-file-line {
+      @apply gap-1.5;
+    }
+    .todou-sidebar-file-name {
+      @apply text-ui-sm;
+    }
+    .todou-sidebar-file-line .todou-sidebar-file-name {
+      @apply font-mono text-xs;
+    }
+    .todou-sidebar-file-stat {
+      @apply gap-1 text-ui-xs;
+    }
+    .todou-sidebar-file-count {
+      @apply text-xs text-muted-foreground;
+    }
+    .todou-sidebar-file-time {
+      @apply text-ui-xs text-muted-foreground;
+    }
+  }
+}

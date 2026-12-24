@@ -1,0 +1,17 @@
+@layer components {
+  @layer default {
+    /* A file named in a sentence of the timeline. */
+    .todou-attachment-link {
+      @apply font-medium;
+    }
+    .todou-attachment-link:not([data-deleted]) {
+      @apply text-foreground/80 hover:underline;
+    }
+    .todou-attachment-link[data-deleted] {
+      @apply text-muted-foreground line-through;
+    }
+    .todou-attachment-link-icon {
+      @apply size-3.5;
+    }
+  }
+}

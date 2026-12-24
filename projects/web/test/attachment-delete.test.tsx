@@ -17,6 +17,9 @@ import { MarkdownView } from "../src/components/shared/markdown-view.tsx";
 import { openAttachmentCard } from "./attachment-card.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 import { mountStaging } from "./staging.tsx";
+import { todouLook } from "./todou-look.ts";
+
+const look = await todouLook();
 
 vi.mock("@pierre/diffs/react", () => ({
   CodeView: () => null,
@@ -168,11 +171,15 @@ describe("a file deleted from this card (T-567)", () => {
       />,
       seeded([], [gone(9, "shot.png")]),
     );
-    await waitFor(() => {
-      expect(
-        view.container.querySelector("[data-attachment-deleted]"),
-      ).not.toBeNull();
+    const name = await waitFor(() => {
+      const el = view.container.querySelector("[data-deleted]");
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
     });
+    expect(name.textContent).toBe("shot.png");
+    expect(look.on(name)).toMatchObject(
+      look.words("font-medium text-muted-foreground line-through"),
+    );
     expect(view.container.querySelector("a")).toBeNull();
   });
 });

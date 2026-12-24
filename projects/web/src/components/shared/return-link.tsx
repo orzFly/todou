@@ -53,12 +53,6 @@ export type BackScale = "nav" | "heading" | "compact";
 /** Which back control a route wears; the destination is resolved at render. */
 export type BackControlKind = "issue" | "spec" | "project" | "projects";
 
-const ARROW: Record<BackScale, string> = {
-  nav: "size-4",
-  heading: "size-6",
-  compact: "size-4",
-};
-
 const BOX = { heading: "icon", compact: "icon-xs" } as const;
 
 /**
@@ -93,7 +87,7 @@ function BackButton({
     return (
       <Slot.Root
         data-toolbar-slot={slot}
-        className="shrink-0 rounded-md px-1 py-1 text-muted-foreground hover:text-foreground"
+        className="todou-return-link todou-return-link--scale-nav shrink-0"
         onClick={onClick}
       >
         {children}
@@ -106,7 +100,8 @@ function BackButton({
       size={BOX[scale]}
       variant="ghost"
       className={clsx(
-        "pointer-events-auto shrink-0",
+        "todou-return-link pointer-events-auto shrink-0",
+        scale === "heading" && "todou-return-link--scale-heading",
         floating && "absolute right-full mr-2",
       )}
       data-toolbar-slot={slot}
@@ -149,7 +144,7 @@ export function IssueReturnLink({
   collection?: Collection | null;
 }) {
   const origin = useReturnOrigin();
-  const arrow = <ArrowLeftIcon className={ARROW[back.scale]} />;
+  const arrow = <ArrowLeftIcon className="todou-return-link-arrow" />;
   if (collection !== null) {
     return (
       <BackButton {...back}>
@@ -181,7 +176,7 @@ function CollectionLink({ view, ...back }: BackProps & { view: ReturnView }) {
   // The snapshot travels as state on this navigation, which is what the
   // collection page reads to rebuild its pages and its reading position.
   const state = restoreLinkState(view);
-  const body = <ArrowLeftIcon className={ARROW[back.scale]} />;
+  const body = <ArrowLeftIcon className="todou-return-link-arrow" />;
   // Slot props must reach the actual anchor, not stop at this component.
   const link = (() => {
     switch (view.target.kind) {
@@ -277,7 +272,7 @@ export function SpecReturnLink({
         activeOptions={NOT_CURRENT}
         aria-label="Back to Issue"
       >
-        <ArrowLeftIcon className={ARROW[back.scale]} />
+        <ArrowLeftIcon className="todou-return-link-arrow" />
       </CardLink>
     </BackButton>
   );
@@ -330,13 +325,10 @@ export function SpecIssueReturnLink({
       aria-label={`Back to ${reference}`}
       data-toolbar-slot={slot}
       className={clsx(
-        "-my-1 inline-flex shrink-0 items-center gap-2 rounded-md py-1 font-mono text-sm text-muted-foreground tabular-nums hover:bg-muted hover:text-foreground",
-        // 36px is the gutter the arrow was hung in, counted out: 12px from the
-        // icon's right edge to the column, the 16px icon itself, and the 8px
-        // of breathing room the in-row shape gives it on the other side of
-        // 1440. Every one of those is the same number twice — change one and
-        // the tint stops meeting the arrow.
-        floating ? "-mr-2 -ml-9 pr-2 pl-9" : "-mx-2 px-2",
+        "todou-return-link todou-return-link--with-ref -my-1 inline-flex shrink-0 items-center",
+        // Each the padding of its side with the sign turned, so that the ref
+        // keeps its pixel: change one and the tint stops meeting the arrow.
+        floating ? "todou-return-link--floating -mr-2 -ml-9" : "-mx-2",
       )}
     >
       {/* The same 4px of slack the icon buttons give a `size-4` arrow, so the
@@ -347,7 +339,7 @@ export function SpecIssueReturnLink({
           floating && "absolute right-full mr-2 size-6",
         )}
       >
-        <ArrowLeftIcon className="size-4" />
+        <ArrowLeftIcon className="todou-return-link-arrow" />
       </span>
       {reference}
     </CardLink>
@@ -380,7 +372,7 @@ export function SpecEmptyReturnButton({
         activeOptions={NOT_CURRENT}
       >
         <ArrowLeftIcon />
-        Back to <span className="font-mono">{formatRef(prefix, number)}</span>
+        Back to <span className="todou-code">{formatRef(prefix, number)}</span>
       </CardLink>
     </Button>
   );
@@ -399,7 +391,7 @@ export function ProjectReturnLink({
         activeOptions={NOT_CURRENT}
         aria-label="Back to Issues"
       >
-        <ArrowLeftIcon className={ARROW[back.scale]} />
+        <ArrowLeftIcon className="todou-return-link-arrow" />
       </Link>
     </BackButton>
   );
@@ -413,7 +405,7 @@ export function ProjectsReturnLink({ ...back }: BackProps) {
   return (
     <BackButton {...back}>
       <Link to="/" activeOptions={NOT_CURRENT} aria-label="Back to Home">
-        <ArrowLeftIcon className={ARROW[back.scale]} />
+        <ArrowLeftIcon className="todou-return-link-arrow" />
       </Link>
     </BackButton>
   );
@@ -641,7 +633,7 @@ export function CompactIssueIdentity({
   const prefix = useRefPrefix(slug);
   const refLeads = useRefPlacement("detail") === "before";
   const reference = omitRef ? null : (
-    <span className="shrink-0 font-mono text-sm text-muted-foreground tabular-nums">
+    <span className="todou-compact-issue-identity-ref shrink-0">
       {formatRef(prefix, number)}
     </span>
   );
@@ -649,13 +641,16 @@ export function CompactIssueIdentity({
     <span
       {...span}
       data-toolbar-slot={slot}
-      className={clsx("inline-flex min-w-0 items-center gap-2", className)}
+      className={clsx(
+        "todou-compact-issue-identity inline-flex min-w-0 items-center",
+        className,
+      )}
     >
       {refLeads && reference}
       <span
         className={clsx(
-          "min-w-0 truncate text-[0.9375rem] font-semibold",
-          untitled && "text-muted-foreground",
+          "todou-compact-issue-identity-title min-w-0 truncate",
+          untitled && "todou-issue-title-untitled",
         )}
         title={title}
       >

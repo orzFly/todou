@@ -199,7 +199,7 @@ export function StagedBlockSection({
         trigger={
           <FieldValue
             aria-label={`Add a ${title.toLowerCase()} entry`}
-            className="text-muted-foreground"
+            className="todou-quiet-button"
           >
             <PlusIcon />
             Add

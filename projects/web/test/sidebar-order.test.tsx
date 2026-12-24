@@ -32,6 +32,9 @@ import {
 } from "../src/components/issue/sidebar-section.tsx";
 import { Sidebar } from "../src/pages/issue-detail.tsx";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
+import { todouLook } from "./todou-look.ts";
+
+const look = await todouLook();
 
 /**
  * The sidebar's shape after T-891: a first group of status, labels and
@@ -608,7 +611,13 @@ describe("FieldValue (T-746)", () => {
     const value = screen.getByRole("button", { name: "Add labels" });
     expect(value.textContent).toBe("Labels");
     expect(value.querySelector("svg.lucide-plus")).not.toBeNull();
-    expect(value.className).toContain("text-muted-foreground");
+    expect(look.on(value)).toMatchObject(look.words("text-muted-foreground"));
+    for (const open of [false, true]) {
+      value.setAttribute("aria-expanded", String(open));
+      expect(look.on(value, { state: open ? "" : ":hover" })).toMatchObject(
+        look.words("text-foreground"),
+      );
+    }
   });
 
   it("keeps a hidden heading for a screen reader, still naming the value", () => {
@@ -658,6 +667,30 @@ describe("FieldValue (T-746)", () => {
     expect(screen.queryByRole("button")).toBeNull();
     const value = screen.getByText("Todo");
     expect(value.hasAttribute("data-field-value")).toBe(true);
+    expect(look.on(value)).toMatchObject(
+      look.words("border border-transparent"),
+    );
+  });
+
+  // Said by a class of ours in any layer over orz's, a border's colour would
+  // stand in place of the one orz draws under the pointer.
+  it("leaves the edge of the button to orz", () => {
+    render(
+      <SidebarSection name="labels" title="Labels" titleHidden>
+        <FieldValue empty="Labels" />
+      </SidebarSection>,
+    );
+    const value = screen.getByRole("button");
+    const plain = document.createElement("button");
+    value.after(plain);
+    for (const state of ["", ":hover", ":active"]) {
+      const edgeOf = (el: Element) =>
+        Object.entries(look.on(el, { state })).filter(([name]) =>
+          /^border-.*(?:color|style|width)$/.test(name),
+        );
+      expect(edgeOf(plain)).not.toEqual([]);
+      expect(edgeOf(value)).toEqual(edgeOf(plain));
+    }
   });
 });
 

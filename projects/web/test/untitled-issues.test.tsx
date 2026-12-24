@@ -153,7 +153,9 @@ describe("TitleBlock on an untitled card (T-785)", () => {
     const heading = screen.getByRole("heading", { level: 1 });
     const placeholder = screen.getByText("(no title given)");
     expect(heading.contains(placeholder)).toBe(true);
-    expect(placeholder.className).toContain("text-muted-foreground");
+    expect(look.on(placeholder)).toMatchObject(
+      look.words("font-normal text-muted-foreground"),
+    );
     expect(heading.textContent).not.toContain("Crash on save");
   });
 

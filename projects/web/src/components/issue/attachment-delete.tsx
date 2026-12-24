@@ -85,7 +85,7 @@ export function AttachmentDeleteButton({
         size="icon-sm"
         aria-label={`delete ${attachment.filename}`}
         onClick={() => setOpen(true)}
-        className="-ml-1 mr-2 shrink-0 text-muted-foreground hover:text-destructive"
+        className="todou-attachment-delete -ml-1 mr-2 shrink-0"
       >
         <Trash2Icon />
       </Button>
@@ -143,11 +143,14 @@ function ReferenceList({
   }
   if (references.data.length === 0) return null;
   return (
-    <div className="text-sm" data-testid="attachment-references">
-      <p className="text-muted-foreground">
+    <div
+      className="todou-attachment-delete-list"
+      data-testid="attachment-references"
+    >
+      <p className="todou-note">
         These still link it, and will show it as deleted:
       </p>
-      <ul className="mt-1 flex flex-wrap gap-x-3">
+      <ul className="todou-attachment-delete-links mt-1 flex flex-wrap">
         {references.data.map((ref) => (
           <li key={`${ref.issue_number}/${ref.comment_id ?? "body"}`}>
             <CardLink
@@ -158,7 +161,7 @@ function ReferenceList({
                   ? undefined
                   : commentAnchor(ref.comment_id)
               }
-              className="font-medium hover:underline"
+              className="todou-emphasis todou-plain-link"
             >
               {referenceLabel(ref, issueNumber)}
             </CardLink>

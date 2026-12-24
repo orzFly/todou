@@ -31,6 +31,9 @@ import { SpecViewPage } from "../src/pages/spec-view.tsx";
 import { FakeResizeObserver, resizePage } from "./fake-resize-observer.ts";
 import { partOf } from "./orz-part.ts";
 import { DOCUMENT_HEADER, testQueryClient } from "./render.tsx";
+import { todouLook } from "./todou-look.ts";
+
+const look = await todouLook();
 
 vi.mock("@pierre/diffs/react", () => ({
   FileDiff: () => <div data-testid="diff" />,
@@ -1046,24 +1049,26 @@ describe("the toolbar's two layouts (T-801)", () => {
   });
 });
 
+/** A declared length, in Tailwind's quarter-rem steps. */
+function steps(value: string | undefined): number {
+  if (value === undefined || value === "0") return 0;
+  const match = /^calc\(var\(--spacing\) \* (-?[\d.]+)\)$/.exec(value);
+  if (match === null) throw new Error(`no number of steps: ${value}`);
+  return Number(match[1]);
+}
+
 /**
- * What a class list adds to each horizontal edge, in Tailwind's quarter-rem
- * steps — padding as written, margin against it. happy-dom runs no CSS, so a
- * suite cannot measure where a box lands; what it can read is whether the two
- * declarations cancel, which is the whole of what "the ref does not move"
- * comes to.
+ * What an element declares for each horizontal edge, padding as written and
+ * margin against it. happy-dom lays nothing out, so a suite cannot measure
+ * where a box lands; what it can read is whether the two declarations cancel,
+ * which is the whole of what "the ref does not move" comes to.
  */
-function horizontalInset(className: string): { left: number; right: number } {
-  const inset = { left: 0, right: 0 };
-  for (const token of className.split(/\s+/)) {
-    const match = /^(-?)[pm](x|l|r)-(\d+(?:\.\d+)?)$/.exec(token);
-    if (match === null) continue;
-    const [, negative, edge, size] = match;
-    const value = Number(size) * (negative === "-" ? -1 : 1);
-    if (edge !== "r") inset.left += value;
-    if (edge !== "l") inset.right += value;
-  }
-  return inset;
+function horizontalInset(el: Element): { left: number; right: number } {
+  const drawn = look.on(el);
+  return {
+    left: steps(drawn["padding-left"]) + steps(drawn["margin-left"]),
+    right: steps(drawn["padding-right"]) + steps(drawn["margin-right"]),
+  };
 }
 
 const backOf = (view: View) => view.getByRole("link", { name: /^Back to/ });
@@ -1092,7 +1097,8 @@ describe("the way back and the identity beside it (T-407)", () => {
     // T-470 asks for needs somewhere to sit — so what the case holds is the
     // net inset rather than the absence of a declaration.
     expect(back.dataset.slot).toBeUndefined();
-    expect(horizontalInset(back.className)).toEqual({ left: 0, right: 0 });
+    expect(horizontalInset(back)).toEqual({ left: 0, right: 0 });
+    expect(steps(look.on(back)["padding-left"])).toBeGreaterThan(0);
   });
 
   it("says the number once, and in the control that goes there", async () => {
@@ -1147,13 +1153,16 @@ describe("the way back and the identity beside it (T-407)", () => {
     async (width) => {
       const view = await toolbarAt(width, "?v=2&file=design.md");
       const back = backOf(view);
-      // Any spelling of "paint a background while hovered" counts, the
-      // `group-hover/…:` one included — that was the second box.
-      const tinted = [back, ...back.querySelectorAll("*")].filter((node) =>
-        /(^|\s)(group-)?hover(\/[\w-]+)?:bg-/.test(
-          node.getAttribute("class") ?? "",
-        ),
-      );
+      // Whatever takes another ground while the control is hovered counts,
+      // what is in it included: that was the second box.
+      const tinted = [back, ...back.querySelectorAll("*")].filter((node) => {
+        const pointed = look.on(node, { state: ":hover", at: back });
+        const itself = look.on(node, { state: ":hover" });
+        return [pointed, itself].some(
+          (drawn) =>
+            drawn["background-color"] !== look.on(node)["background-color"],
+        );
+      });
       // One control, one highlight. A second box that lights up alongside
       // reads as two buttons that happen to sit near each other — and in
       // the gutter, where the column's edge runs between the arrow and the
@@ -1167,17 +1176,16 @@ describe("the way back and the identity beside it (T-407)", () => {
       // row by `right-full mr-2` at `size-6`, so it stands that far left of
       // the box's content edge; the box's own padding has to cover at least
       // as much, or the single tint stops short of the arrow it is meant to
-      // include. Both numbers are read off the markup, so moving either one
+      // include. Both numbers are what the two declare, so moving either one
       // alone breaks the comparison.
       if (width >= 1441) {
         const arrow = back.querySelector("svg")?.parentElement;
-        const step = (className: string, pattern: RegExp) =>
-          Number(pattern.exec(className)?.[1] ?? 0);
-        const arrowClass = arrow?.getAttribute("class") ?? "";
-        const reach =
-          step(arrowClass, /\bmr-(\d+)\b/) + step(arrowClass, /\bsize-(\d+)\b/);
-        const padding = step(back.getAttribute("class") ?? "", /\bpl-(\d+)\b/);
+        const drawn = look.on(arrow as Element);
+        const reach = steps(drawn["margin-right"]) + steps(drawn.width);
+        expect(reach).toBeGreaterThan(0);
+        const padding = steps(look.on(back)["padding-left"]);
         expect(padding).toBeGreaterThanOrEqual(reach);
+        expect(horizontalInset(back)).toEqual({ left: 0, right: 0 });
       }
     },
   );

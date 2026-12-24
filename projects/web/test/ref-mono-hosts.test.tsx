@@ -17,7 +17,10 @@ import {
   renderWithProviders,
   testQueryClient,
 } from "./render.tsx";
+import { todouLook } from "./todou-look.ts";
 import { CLAUDE, watcher } from "./watcher-fixtures.ts";
+
+const look = await todouLook();
 
 /**
  * Every host that draws a card's ref outside a link chip sets it in
@@ -100,7 +103,10 @@ function client(detail: "before" | "after" = "before") {
 
 /** The text of every monospace element under `root`. */
 const mono = (root: Element) =>
-  [...root.querySelectorAll(".font-mono")].map((el) => el.textContent);
+  [...root.querySelectorAll("*")]
+    .filter((el) => look.on(el)["font-family"] === MONO["font-family"])
+    .map((el) => el.textContent);
+const MONO = look.words("font-mono");
 
 async function routed(ui: ReactElement) {
   const view = renderWithProviders(ui, client());
@@ -128,7 +134,7 @@ describe("monospace refs outside link chips (T-757)", () => {
     const view = await routed(<SpecIssueReturnLink slug={SLUG} number={7} />);
     // The ref is the control's whole text, so the control itself is mono.
     const link = view.container.querySelector("a") as HTMLAnchorElement;
-    expect(link.classList).toContain("font-mono");
+    expect(look.on(link)).toMatchObject(MONO);
     expect(link.textContent).toBe("T-7");
     expect(link.getAttribute("aria-label")).toBe("Back to T-7");
   });

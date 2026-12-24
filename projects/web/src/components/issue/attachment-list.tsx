@@ -147,7 +147,8 @@ export function AttachmentSidebarSection({
       testId="attachment-sidebar"
       title={
         <a href="#attachments">
-          Attachments <span className="normal-case">{items.length}</span>
+          Attachments{" "}
+          <span className="todou-sidebar-section-count">{items.length}</span>
         </a>
       }
     >
@@ -173,7 +174,7 @@ export function AttachmentSidebarSection({
       {hiddenBefore > 0 && (
         <a
           href="#attachments"
-          className="text-ui-sm text-muted-foreground hover:underline"
+          className="todou-note todou-note--size-ui-sm todou-plain-link"
         >
           All {items.length} ↓
         </a>
@@ -193,7 +194,7 @@ function SidebarRow({ attachment }: { attachment: Attachment }) {
     <a
       href={attachmentAnchorHref(attachment)}
       title={attachment.filename}
-      className="flex items-center gap-1.5 rounded-item px-1.5 py-1 hover:bg-muted"
+      className="todou-sidebar-file flex items-center"
       onClick={(e) => {
         if (viewer !== null && viewable && isPlainClick(e)) {
           e.preventDefault();
@@ -201,8 +202,10 @@ function SidebarRow({ attachment }: { attachment: Attachment }) {
         }
       }}
     >
-      <Icon className="size-3.5 shrink-0 text-muted-foreground" />
-      <span className="truncate text-ui-sm">{attachment.filename}</span>
+      <Icon className="todou-quiet-icon shrink-0" />
+      <span className="todou-sidebar-file-name truncate">
+        {attachment.filename}
+      </span>
     </a>
   );
 }
@@ -254,11 +257,11 @@ export function AttachmentEventLink({
 
   if (deleted) {
     return (
-      <span
-        className="font-medium text-muted-foreground line-through"
-        data-attachment-deleted=""
-      >
-        <Icon aria-hidden className="mr-0.5 inline size-3.5 align-middle" />
+      <span className="todou-attachment-link" data-deleted="">
+        <Icon
+          aria-hidden
+          className="todou-attachment-link-icon mr-0.5 inline align-middle"
+        />
         {filename}
       </span>
     );
@@ -266,7 +269,7 @@ export function AttachmentEventLink({
   return (
     <a
       href={url}
-      className="font-medium text-foreground/80 hover:underline"
+      className="todou-attachment-link"
       onClick={(e) => {
         if (viewer !== null && viewable && isPlainClick(e)) {
           e.preventDefault();
@@ -277,9 +280,12 @@ export function AttachmentEventLink({
       {/* Written out rather than shared with the `IssueLink` beside it:
           `rich-chip.ts` is fenced off from timeline rows (T-359), and a
           constant read from both ends would turn "the two row kinds line
-          up" into an assertion that cannot fail. The test pins the two
-          literals equal instead. */}
-      <Icon aria-hidden className="mr-0.5 inline size-3.5 align-middle" />
+          up" into an assertion that cannot fail. The test holds the look
+          of the one to that of the other instead. */}
+      <Icon
+        aria-hidden
+        className="todou-attachment-link-icon mr-0.5 inline align-middle"
+      />
       {filename}
     </a>
   );

@@ -327,13 +327,17 @@ async function readMotion(sides, told) {
  * the page returned them; the rules of `probes` that hit are added to `hits`.
  */
 export async function comparePage(sides, spec, options) {
-  const { environment, seen, given, wants, probes, hits, insert } = options;
   try {
-    await Promise.all(sides.map((side) => side.visit(spec)));
+    return await compareStates(sides, spec, options);
   } catch (error) {
     if (error instanceof PageFailed) return { failed: error.message };
     throw error;
   }
+}
+
+async function compareStates(sides, spec, options) {
+  const { environment, seen, given, wants, probes, hits, insert } = options;
+  await Promise.all(sides.map((side) => side.visit(spec)));
   await Promise.all(sides.map((side) => side.call("tellColoursApart")));
   if (insert) await sides[1].call("insert", insert);
   let rest = await readBoth(sides, "rest", { state: "" });

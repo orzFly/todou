@@ -343,7 +343,7 @@ function IssueDetail() {
                   <div
                     ref={titleRef}
                     data-testid="issue-title-block"
-                    className="relative flex items-start gap-2"
+                    className="todou-issue-header relative flex items-start"
                   >
                     {headingCarriesBack && (
                       <IssueReturnLink
@@ -353,7 +353,7 @@ function IssueDetail() {
                         floating={backFloats}
                       />
                     )}
-                    <div className="min-w-0 flex-1 space-y-2">
+                    <div className="todou-issue-header-body min-w-0 flex-1">
                       <TitleBlock
                         slug={slug}
                         issue={issue.data}
@@ -361,7 +361,7 @@ function IssueDetail() {
                       />
                       {!wide && (
                         <div
-                          className="flex items-center gap-1"
+                          className="todou-issue-header-controls flex items-center"
                           data-testid="issue-title-controls"
                         >
                           {statusControl}
@@ -378,7 +378,7 @@ function IssueDetail() {
                     </div>
                     {withCollection !== null && (
                       // On the heading's first line, as tall as it.
-                      <span className="flex h-lh shrink-0 items-center text-xl">
+                      <span className="todou-issue-header-close flex h-lh shrink-0 items-center">
                         <CollectionCloseLink collection={withCollection} />
                       </span>
                     )}
@@ -434,21 +434,18 @@ function IssueDetail() {
                     <Pane
                       edge="top"
                       ref={composerRef}
-                      // A folded composer (T-532) is one line on a wide screen. On
-                      // a phone it does not float at all: it waits at the end of
-                      // the timeline as ordinary content, and a floating button
-                      // of its own stands in for it everywhere else (T-585). Its
-                      // bottom keeps clear of where a phone's edge swipes start,
-                      // and rides the visual viewport's edge rather than the
-                      // layout's, so the box an on-screen keyboard opened stays
-                      // above it. orz writes `--orz-vv-bottom` only on an element
-                      // marked `data-vv-follow` (UI-521).
+                      // A folded composer (T-532) does not float at all on a
+                      // phone: it waits at the end of the timeline as ordinary
+                      // content, and a floating button of its own stands in for
+                      // it everywhere else (T-585). The dock's bottom keeps
+                      // clear of where a phone's edge swipes start, and rides
+                      // the visual viewport's edge rather than the layout's, so
+                      // the box an on-screen keyboard opened stays above it.
+                      // orz writes `--orz-vv-bottom` only on an element marked
+                      // `data-vv-follow` (UI-521).
                       data-vv-follow=""
                       style={{ bottom: "var(--orz-vv-bottom, 0px)" }}
-                      className={clsx(
-                        "sticky z-10 bg-background pt-3 pb-4",
-                        "has-[[data-collapsed]]:py-2 max-sm:has-[[data-collapsed]]:static max-sm:has-[[data-collapsed]]:pb-4",
-                      )}
+                      className="todou-issue-dock sticky z-10 max-sm:has-[[data-collapsed]]:static"
                     >
                       <Composer
                         // `/issues/7 → /issues/8` is one route with a changed param,
@@ -632,9 +629,9 @@ function TrashBanner({ slug, issue }: { slug: string; issue: Issue }) {
     // what waits on the reader, failed or finished; red is the icon's (T-910).
     <Card
       size="sm"
-      className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2 px-3 py-2 sm:flex sm:flex-row"
+      className="todou-issue-trash-banner grid grid-cols-[auto_minmax(0,1fr)] items-center sm:flex sm:flex-row"
     >
-      <Trash2Icon className="size-4 shrink-0 text-destructive" />
+      <Trash2Icon className="todou-issue-trash-banner-icon shrink-0" />
       <span>
         In the trash — deleted by{" "}
         {issue.deleted_by ? <UserChip user={issue.deleted_by} /> : "someone"}
@@ -706,7 +703,7 @@ export function TitleBlock({
   // thing on this page, so its first line would be said twice.
   const heading =
     issue.title === "" ? (
-      <span data-untitled className="font-normal text-muted-foreground">
+      <span data-untitled className="todou-issue-title-untitled">
         {NO_TITLE}
       </span>
     ) : (
@@ -716,7 +713,7 @@ export function TitleBlock({
   if (editing) {
     return (
       <form
-        className="flex items-center gap-2"
+        className="todou-issue-title-form flex items-center"
         onSubmit={(e) => {
           e.preventDefault();
           rename.mutate({ slug, number: issue.number, title });
@@ -725,7 +722,7 @@ export function TitleBlock({
         <Input
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          className="h-auto py-1 text-xl font-semibold"
+          className="todou-issue-title-input h-auto"
         />
         <Button
           type="submit"
@@ -751,16 +748,16 @@ export function TitleBlock({
     );
   }
   return (
-    <div className="flex items-start justify-between gap-2">
+    <div className="todou-issue-title-row flex items-start justify-between">
       {/* `wrap-break-word` is not enough here: `min-width: auto` still sizes
           this flex item to its longest word, so a title carrying one long
           unbroken token stretches the box past the viewport and the whole page
           scrolls sideways. `anywhere` is the variant that also folds the
           soft-wrap opportunities into the min-content width. */}
-      <h1 className="text-xl font-semibold wrap-anywhere">
+      <h1 className="todou-issue-title wrap-anywhere">
         {refLeads ? (
           <>
-            <span className="font-mono font-normal text-muted-foreground">
+            <span className="todou-issue-title-ref">
               {formatRef(refPrefix, issue.number)}
             </span>{" "}
             {heading}
@@ -768,7 +765,7 @@ export function TitleBlock({
         ) : (
           <>
             {heading}{" "}
-            <span className="font-mono font-normal text-muted-foreground">
+            <span className="todou-issue-title-ref">
               {formatRef(refPrefix, issue.number)}
             </span>
           </>
@@ -872,7 +869,7 @@ export function BodyBlock({
 
   return (
     <article>
-      <Card>
+      <Card className="todou-issue-description">
         {/* The comment header, to the class: this block is the first entry on
           the card and drifting from the ones under it made the description
           look like a different kind of thing. Everything that decides the
@@ -902,7 +899,7 @@ export function BodyBlock({
                     aria-hidden="true"
                     className="shrink-0 self-center"
                   >
-                    <Skeleton className="h-4 w-24 rounded-md" />
+                    <Skeleton className="todou-issue-description-badge-loading w-24" />
                   </DelayedSkeleton>
                 )
               )}
@@ -926,7 +923,7 @@ export function BodyBlock({
           </CommentHeaderLine>
           <div
             className={clsx(
-              "flex shrink-0 self-center items-center gap-0.5",
+              "todou-issue-description-actions flex shrink-0 self-center items-center",
               COMMENT_HEADER_ACTION,
             )}
           >
@@ -959,13 +956,13 @@ export function BodyBlock({
         </CardHeader>
         <CardContent className={COMMENT_BODY}>
           {editing ? (
-            <div className="space-y-2">
+            <div className="todou-issue-description-editor">
               <MarkdownEditor
                 ref={editor}
                 autoFocus
                 initialValue={issue.body}
                 ariaLabel="Issue description"
-                className="min-h-44"
+                className="todou-issue-description-field"
                 placeholder="Describe the issue… (paste or drop files)"
                 extensions={refCompletion}
                 onSubmit={() => void handleSave()}
@@ -977,7 +974,7 @@ export function BodyBlock({
                 onRemove={staging.remove}
                 disabled={uploading}
               />
-              <div className="flex justify-end gap-2">
+              <div className="todou-issue-description-buttons flex justify-end">
                 <StagedFileUploadButton
                   onFiles={staging.stage}
                   disabled={uploading}
@@ -1001,9 +998,7 @@ export function BodyBlock({
               </div>
             </div>
           ) : issue.body.trim() === "" ? (
-            <p className="text-ui text-muted-foreground italic">
-              No description.
-            </p>
+            <p className="todou-issue-description-empty">No description.</p>
           ) : (
             <div ref={quoteRef}>
               <MarkdownView
@@ -1172,11 +1167,11 @@ export function Sidebar({
     <div
       ref={root}
       tabIndex={-1}
-      className="min-w-0 space-y-3 text-ui outline-none"
+      className="todou-issue-sidebar min-w-0"
       data-testid="issue-sidebar"
     >
-      <div className="space-y-1">
-        <div className="flex items-center gap-1">
+      <div className="todou-issue-sidebar-fields">
+        <div className="todou-issue-sidebar-status flex items-center">
           <SidebarSection
             name="status"
             title="Status"
@@ -1322,7 +1317,7 @@ const DETAILS_COLUMN_RISE = 4;
  */
 function AssigneeChips({ assignees }: { assignees: Issue["assignees"] }) {
   return (
-    <span className="flex min-w-0 flex-wrap gap-x-2 gap-y-1">
+    <span className="todou-issue-sidebar-assignees flex min-w-0 flex-wrap">
       {assignees.map((user) => (
         <UserChip key={user.id} user={user} link={false} />
       ))}

@@ -53,7 +53,7 @@ export function SidebarSection({
   const headingId = useId();
   return (
     <section
-      className={clsx("space-y-1.5", className)}
+      className={clsx("todou-sidebar-section", className)}
       data-sidebar-section={name}
       data-testid={testId}
     >
@@ -62,7 +62,7 @@ export function SidebarSection({
           {title}
         </h2>
       ) : (
-        <div className="flex min-h-6 items-center justify-between gap-2">
+        <div className="todou-sidebar-section-head flex items-center justify-between">
           <GroupHeading asChild>
             <h2 id={headingId}>{title}</h2>
           </GroupHeading>
@@ -76,18 +76,9 @@ export function SidebarSection({
   );
 }
 
-/**
- * The value's box, the same whether it opens something or only shows.
- *
- * Its edge is the 1px transparent border every `Button` draws. The read-only
- * box writes one to match; the button leaves orz's alone, because a border
- * colour written in a class outranks the one orz gives it on hover. The
- * padding is that pixel short of the 8px the box reaches out by, or every
- * value would start a pixel right of its heading and of the Blocks rows above
- * its Add (T-746).
- */
+/** The value's box, the same whether it opens something or only shows. */
 const FIELD_VALUE =
-  "-mx-2 flex h-auto min-h-control-sm flex-wrap items-center justify-start gap-1.5 px-[calc(--spacing(2)-1px)] py-1 text-left text-ui font-normal whitespace-normal";
+  "todou-field-value -mx-2 flex h-auto flex-wrap items-center justify-start text-left whitespace-normal";
 
 const FIELD_VALUE_WIDTH = "w-[calc(100%+1rem)]";
 const FIELD_VALUE_WIDTH_BEFORE_CONTROLS = "w-[calc(100%+0.5rem)]";
@@ -134,13 +125,9 @@ export function FieldValue({
   if (readOnly) {
     return (
       <div
-        className={clsx(
-          FIELD_VALUE,
-          width,
-          "border border-transparent",
-          className,
-        )}
+        className={clsx(FIELD_VALUE, width, className)}
         data-field-value=""
+        data-readonly=""
       >
         {children}
       </div>
@@ -167,11 +154,11 @@ export function FieldValue({
         width,
         // At least a touch target, not exactly one: a value that wraps
         // grows past it.
-        "hover:text-foreground aria-expanded:text-foreground touch:min-h-field-touch",
-        empty !== undefined && "text-muted-foreground",
+        "touch:min-h-field-touch",
         className,
       )}
       data-field-value=""
+      data-empty={empty === undefined ? undefined : ""}
     >
       {empty === undefined ? (
         children

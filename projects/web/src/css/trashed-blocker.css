@@ -1,0 +1,13 @@
+@layer components {
+  @layer default {
+    .todou-trashed-blocker {
+      @apply font-medium hover:underline;
+    }
+    .todou-trashed-blocker-icon {
+      @apply size-3.5;
+    }
+    .todou-trashed-blocker-ref {
+      @apply font-mono font-normal text-muted-foreground;
+    }
+  }
+}

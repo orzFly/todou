@@ -1,0 +1,25 @@
+@layer components {
+  @layer default {
+    .todou-issue-return-row {
+      @apply h-10 gap-2 px-2;
+    }
+    .todou-issue-return-row[data-state="shown"] {
+      @apply border-b bg-background/95 backdrop-blur;
+    }
+
+    /* The mirror of the heading, a press on which scrolls to the top. */
+    .todou-issue-return-row-title {
+      @apply gap-2 transition-all duration-150;
+    }
+    .todou-issue-return-row-title[data-state="shown"] {
+      @apply cursor-pointer;
+    }
+    .todou-issue-return-row-controls {
+      @apply gap-1 transition-all duration-150;
+    }
+    .todou-issue-return-row-title[data-state="hidden"],
+    .todou-issue-return-row-controls[data-state="hidden"] {
+      @apply -translate-y-1 opacity-0;
+    }
+  }
+}

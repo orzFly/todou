@@ -1,0 +1,91 @@
+@layer components {
+  @layer default {
+    .todou-issue-header {
+      @apply gap-2;
+    }
+    .todou-issue-header-body {
+      @apply space-y-2;
+    }
+    /* Under the title while the sidebar is behind a button: the status, the
+       people and that button. */
+    .todou-issue-header-controls {
+      @apply gap-1;
+    }
+    /* The title's size, for a box as tall as the title's first line. */
+    .todou-issue-header-close {
+      @apply text-xl;
+    }
+
+    .todou-issue-title-row,
+    .todou-issue-title-form {
+      @apply gap-2;
+    }
+    .todou-issue-title {
+      @apply text-xl font-semibold;
+    }
+    .todou-issue-title-ref {
+      @apply font-mono font-normal text-muted-foreground;
+    }
+
+    .todou-issue-description-actions {
+      @apply gap-0.5;
+    }
+    .todou-issue-description-empty {
+      @apply text-ui text-muted-foreground italic;
+    }
+    .todou-issue-description-editor {
+      @apply space-y-2;
+    }
+    .todou-issue-description-buttons {
+      @apply gap-2;
+    }
+
+    .todou-issue-trash-banner-icon {
+      @apply size-4 text-destructive;
+    }
+
+    .todou-issue-sidebar {
+      @apply space-y-3 text-ui outline-none;
+    }
+    .todou-issue-sidebar-fields {
+      @apply space-y-1;
+    }
+    .todou-issue-sidebar-status {
+      @apply gap-1;
+    }
+    .todou-issue-sidebar-assignees {
+      @apply gap-x-2 gap-y-1;
+    }
+  }
+
+  @layer context {
+    .todou-issue-title .todou-issue-title-untitled {
+      @apply font-normal;
+    }
+    .todou-issue-title-input {
+      @apply py-1 text-xl font-semibold;
+    }
+
+    .todou-issue-description {
+      /* An orz card. */
+    }
+    .todou-issue-description-field {
+      @apply min-h-44;
+    }
+    /* Holds the place of the agent's badge. */
+    .todou-issue-description-badge-loading {
+      @apply h-4 rounded-md;
+    }
+
+    .todou-issue-trash-banner {
+      @apply gap-2 px-3 py-2;
+    }
+
+    /* A folded composer is one line on a wide screen. On a phone it waits at
+       the end of the timeline as ordinary content, and keeps the room below
+       it. */
+    .todou-issue-dock {
+      @apply bg-background pt-3 pb-4 has-[[data-collapsed]]:py-2 max-sm:has-[[data-collapsed]]:pb-4;
+    }
+  }
+}

@@ -1,0 +1,29 @@
+@layer components {
+  @layer default {
+    .todou-spec-entry-icon {
+      @apply size-4;
+    }
+    .todou-spec-entry-count {
+      @apply text-xs;
+    }
+    .todou-spec-entry-stat {
+      @apply space-x-1 font-mono text-xs;
+    }
+    .todou-spec-entry-jump {
+      @apply gap-1 text-xs;
+    }
+    .todou-spec-entry-jump > svg {
+      @apply size-3.5;
+    }
+  }
+
+  @layer context {
+    /* A card that is a link, its row laid out across rather than down. */
+    .todou-spec-entry {
+      @apply gap-2 text-muted-foreground;
+    }
+    .todou-spec-entry-title {
+      @apply text-foreground;
+    }
+  }
+}

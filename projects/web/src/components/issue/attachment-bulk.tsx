@@ -221,7 +221,7 @@ export function AttachmentSelectionActions({
       </ToolbarButton>
       {deletable.length > 0 && (
         <ToolbarButton
-          className="hover:text-destructive"
+          className="todou-attachment-bulk-delete"
           disabled={deletable.length < chosen.length}
           onClick={() => setConfirming(true)}
           data-testid="attachment-bulk-delete"
@@ -282,10 +282,10 @@ function BulkReferenceList({
   });
   const failed = references.filter((r) => r.isError);
   return (
-    <div className="min-w-0 space-y-2 text-sm">
+    <div className="todou-attachment-delete-list todou-attachment-bulk-list min-w-0">
       <ul className="max-h-40 overflow-y-auto">
         {files.map((f) => (
-          <li key={f.id} title={f.filename} className="truncate font-medium">
+          <li key={f.id} title={f.filename} className="todou-emphasis truncate">
             {f.filename}
           </li>
         ))}
@@ -302,10 +302,10 @@ function BulkReferenceList({
       )}
       {places.size > 0 && (
         <div data-testid="attachment-references">
-          <p className="text-muted-foreground">
+          <p className="todou-note">
             These still link them, and will show them as deleted:
           </p>
-          <ul className="mt-1 space-y-0.5">
+          <ul className="todou-attachment-bulk-places mt-1">
             {[...places].map(([key, { ref, names }]) => (
               <li key={key} className="[overflow-wrap:anywhere]">
                 <CardLink
@@ -316,13 +316,11 @@ function BulkReferenceList({
                       ? undefined
                       : commentAnchor(ref.comment_id)
                   }
-                  className="font-medium hover:underline"
+                  className="todou-emphasis todou-plain-link"
                 >
                   {referenceLabel(ref, issueNumber)}
                 </CardLink>{" "}
-                <span className="text-muted-foreground">
-                  {names.join(", ")}
-                </span>
+                <span className="todou-note">{names.join(", ")}</span>
               </li>
             ))}
           </ul>

@@ -210,7 +210,10 @@ async function main() {
     console.log(HELP);
     return 0;
   }
-  if (!args.list && (!args.before || (!args.after && !args.self))) {
+  // The pages are named after what the server was seeded with, whatever the
+  // builds are, and one is enough to serve it.
+  if (args.list) args.self = true;
+  if (!args.before || (!args.after && !args.self)) {
     console.error(HELP);
     return 2;
   }

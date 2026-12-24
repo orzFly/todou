@@ -27,7 +27,7 @@ export function TrashedBlocker({
   const refLeads = useRefPlacement("reference") === "before";
   const returnState = useReturnLinkState();
   const spelled = `${slug === pageSlug ? "" : `${slug}/`}${spelling ?? `#${number}`}`;
-  if (!issue.data) return <span className="font-mono">{spelled}</span>;
+  if (!issue.data) return <span className="todou-code">{spelled}</span>;
   const { title, status } = issue.data;
   return (
     <CardLink
@@ -36,7 +36,7 @@ export function TrashedBlocker({
       state={returnState}
       data-issue-link={number}
       data-issue-project={slug === pageSlug ? undefined : slug}
-      className="font-medium hover:underline"
+      className="todou-trashed-blocker"
       title={
         refLeads
           ? `${spelled} ${title} (${status.name})`
@@ -45,23 +45,19 @@ export function TrashedBlocker({
     >
       <IssueStatusIcon
         status={status}
-        className="mr-0.5 inline size-3.5 align-middle"
+        className="todou-trashed-blocker-icon mr-0.5 inline align-middle"
       />
       {/* Spaces outside the ref, as in IssueLink. */}
       {refLeads && (
         <>
-          <span className="font-mono font-normal text-muted-foreground">
-            {spelled}
-          </span>{" "}
+          <span className="todou-trashed-blocker-ref">{spelled}</span>{" "}
         </>
       )}
       {title}
       {!refLeads && (
         <>
           {" "}
-          <span className="font-mono font-normal text-muted-foreground">
-            {spelled}
-          </span>
+          <span className="todou-trashed-blocker-ref">{spelled}</span>
         </>
       )}
     </CardLink>

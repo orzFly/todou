@@ -91,7 +91,7 @@ export function BlockSection({
             variant="ghost"
             size="icon-xs"
             aria-label={`Remove this ${title.toLowerCase()} entry`}
-            className="shrink-0 text-muted-foreground hover:text-foreground aria-expanded:text-foreground"
+            className="todou-quiet-button shrink-0"
             disabled={remove.isPending}
             onClick={() =>
               remove.mutate({
@@ -111,7 +111,9 @@ export function BlockSection({
 
   return (
     <SidebarSection name={name} title={title} testId={`blocks-${direction}`}>
-      {holding.length > 0 && <ul className="space-y-2">{holding.map(row)}</ul>}
+      {holding.length > 0 && (
+        <ul className="todou-blocks-list">{holding.map(row)}</ul>
+      )}
       {released.length > 0 && (
         <>
           <Button
@@ -119,13 +121,15 @@ export function BlockSection({
             size="xs"
             aria-expanded={showCleared}
             onClick={() => setShowCleared((open) => !open)}
-            className="-mx-2 font-normal text-muted-foreground hover:text-foreground aria-expanded:text-foreground"
+            className="todou-quiet-button todou-blocks-cleared -mx-2"
             data-testid={`blocks-${direction}-cleared`}
           >
             {showCleared ? <ChevronDownIcon /> : <ChevronRightIcon />}
             {clearedLine(direction, released.length)}
           </Button>
-          {showCleared && <ul className="space-y-2">{released.map(row)}</ul>}
+          {showCleared && (
+            <ul className="todou-blocks-list">{released.map(row)}</ul>
+          )}
         </>
       )}
       {editable && (
@@ -158,7 +162,7 @@ export function BlockSection({
               // Not plain "Add": both sections carry one, and a list of the
               // page's controls does not say which section each sits in.
               aria-label={`Add a ${title.toLowerCase()} entry`}
-              className="text-muted-foreground"
+              className="todou-quiet-button"
             >
               <PlusIcon />
               Add
@@ -193,14 +197,11 @@ function BlockRow({
     enabled: visible,
   }).data;
   return (
-    <li className="flex items-start gap-1">
-      {/* The hanging indent is the leading status glyph's width (size-3.5 +
-          mr-0.5), so a wrapped title continues under its own text rather
-          than under the glyph. */}
-      <span className="min-w-0 flex-1 space-y-0.5 pl-4 -indent-4">
-        <span className="block">
+    <li className="todou-blocks-row flex items-start">
+      <span className="todou-blocks-row-text min-w-0 flex-1">
+        <span className="todou-blocks-row-title block">
           {!visible || ref.project === null || ref.number === null ? (
-            <span className="text-muted-foreground italic">
+            <span className="todou-blocks-row-unseen">
               a card you cannot see
             </span>
           ) : direction === "blocked_by" && ref.blocker_deleted ? (
@@ -214,14 +215,14 @@ function BlockRow({
             <IssueLink slug={ref.project} number={ref.number} pageSlug={slug} />
           )}
           {direction === "blocked_by" && ref.blocker_deleted && holds(ref) && (
-            <span className="text-ui-sm whitespace-nowrap text-muted-foreground">
+            <span className="todou-blocks-row-note whitespace-nowrap">
               {" "}
               (in the trash)
             </span>
           )}
         </span>
         {resolved != null && (
-          <span className="block indent-0 text-muted-foreground">
+          <span className="todou-blocks-row-status block">
             <StatusPill status={resolved.status} />
           </span>
         )}

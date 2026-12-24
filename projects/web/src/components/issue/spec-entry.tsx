@@ -112,7 +112,7 @@ export function SpecEntryRow({
     <LinkCard
       asChild
       size="sm"
-      className="flex-row items-center gap-2 text-muted-foreground"
+      className="todou-spec-entry flex-row items-center"
     >
       <CardLink
         slug={slug}
@@ -122,16 +122,16 @@ export function SpecEntryRow({
         state={returnState}
         data-testid="spec-entry"
       >
-        <BookOpenTextIcon className="size-4 shrink-0" />
-        <LinkCardTitle className="text-foreground">
+        <BookOpenTextIcon className="todou-spec-entry-icon shrink-0" />
+        <LinkCardTitle className="todou-spec-entry-title">
           Spec v{spec.data.current_version}
         </LinkCardTitle>
         <SpecStatusBadge status={spec.data.review_status} />
-        <span className="text-xs">
+        <span className="todou-spec-entry-count">
           {spec.data.files.length} file{spec.data.files.length === 1 ? "" : "s"}
         </span>
         {stats.data && (totals.plus > 0 || totals.minus > 0) && (
-          <span className="space-x-1 font-mono text-xs">
+          <span className="todou-spec-entry-stat">
             {totals.plus > 0 && (
               <span className="diff-addition-text">+{totals.plus}</span>
             )}
@@ -140,8 +140,8 @@ export function SpecEntryRow({
             )}
           </span>
         )}
-        <span className="ml-auto inline-flex shrink-0 items-center gap-1 text-xs">
-          <ArrowDownIcon className="size-3.5" />
+        <span className="todou-spec-entry-jump ml-auto inline-flex shrink-0 items-center">
+          <ArrowDownIcon />
           latest push
         </span>
       </CardLink>
@@ -183,7 +183,7 @@ export function SpecSidebarSection({
   const heading = (
     <>
       Latest spec{" "}
-      <span className="font-mono normal-case">
+      <span className="todou-sidebar-section-version">
         v{spec.data.current_version}
       </span>
     </>
@@ -238,14 +238,14 @@ export function SpecSidebarSection({
                     number={params.number}
                     search={{ file: file.path }}
                     state={returnState}
-                    className="flex items-center gap-1.5 rounded-item px-1.5 py-1 hover:bg-muted"
+                    className="todou-sidebar-file flex items-center"
                   >
-                    <FileTextIcon className="size-3.5 shrink-0 text-muted-foreground" />
-                    <span className="truncate font-mono text-ui-sm">
+                    <FileTextIcon className="todou-quiet-icon shrink-0" />
+                    <span className="todou-sidebar-file-name todou-code truncate">
                       {file.path}
                     </span>
                     {stat && (
-                      <span className="ml-auto inline-flex shrink-0 items-center gap-1 text-ui-xs">
+                      <span className="todou-sidebar-file-stat ml-auto inline-flex shrink-0 items-center">
                         <StatNumbers stat={stat} />
                         <DiffstatBar stat={stat} />
                       </span>
@@ -261,7 +261,7 @@ export function SpecSidebarSection({
         slug={params.slug}
         number={params.number}
         state={returnState}
-        className="text-ui-sm text-muted-foreground hover:underline"
+        className="todou-note todou-note--size-ui-sm todou-plain-link"
       >
         {spec.data.review_status === "withdrawn"
           ? "Read spec →"

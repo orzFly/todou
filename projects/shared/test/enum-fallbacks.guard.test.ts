@@ -128,18 +128,8 @@ const DECLARED: Readonly<Record<string, string>> = {
     "Closed client producer: a Collection is built only in lib/layout.ts — layoutIn and collectionAt from the router's own route ids, collectionOf from a `from` that parseCardFrom has already narrowed to its three literals; the address never supplies `kind` directly.",
   "projects/web/src/components/page-skeleton.tsx :: switch kind #1":
     "Closed router metadata: PagePending reads route staticData.pageSkeleton authored in this client, falling back to DEFAULT_KIND; it is not a server value.",
-  "projects/web/src/components/shared/return-link.tsx :: read ARROW[back.scale] #1":
-    "Closed client prop: BackScale is a local union and ARROW is a total Record of it; every render site writes the scale as a literal — nav inside NavBackControl, heading at issue-detail.tsx, compact at issue-return-row.tsx and spec-view.tsx. IssueReturnLink hands its own prop through unchanged to the arrow it draws toward a collection (T-936) or, with no origin, toward the project's list.",
-  "projects/web/src/components/shared/return-link.tsx :: read ARROW[back.scale] #2":
-    "Closed client prop: BackScale is a local union and ARROW is a total Record of it; every render site writes the scale as a literal — nav inside NavBackControl, heading at issue-detail.tsx, compact at issue-return-row.tsx and spec-view.tsx. CollectionLink is reached only by spread from IssueReturnLink, carrying that same prop.",
-  "projects/web/src/components/shared/return-link.tsx :: read ARROW[back.scale] #3":
-    "Closed client prop: BackScale is a local union and ARROW is a total Record of it; every render site writes the scale as a literal — nav inside NavBackControl, heading at issue-detail.tsx, compact at issue-return-row.tsx and spec-view.tsx. SpecReturnLink is rendered by NavBackControl and by spec-view.tsx, each with one of those literals.",
-  "projects/web/src/components/shared/return-link.tsx :: read ARROW[back.scale] #4":
-    "Closed client prop: BackScale is a local union and ARROW is a total Record of it; every render site writes the scale as a literal — nav inside NavBackControl, heading at issue-detail.tsx, compact at issue-return-row.tsx and spec-view.tsx. ProjectReturnLink is rendered only by NavBackControl, with the nav literal.",
-  "projects/web/src/components/shared/return-link.tsx :: read ARROW[back.scale] #5":
-    "Closed client prop: BackScale is a local union and ARROW is a total Record of it; every render site writes the scale as a literal — nav inside NavBackControl, heading at issue-detail.tsx, compact at issue-return-row.tsx and spec-view.tsx. ProjectsReturnLink is rendered only by NavBackControl, with the nav literal.",
   "projects/web/src/components/shared/return-link.tsx :: read BOX[scale] #1":
-    "Closed client prop, narrowed: the same literal-written BackScale, minus nav — BackButton returns the tab-strip form before this line, leaving heading and compact, which BOX declares in full.",
+    "Closed client prop, narrowed: BackScale is a local union that every render site writes as a literal — nav inside NavBackControl, heading at issue-detail.tsx, compact at issue-return-row.tsx and spec-view.tsx — minus nav: BackButton returns the tab-strip form before this line, leaving heading and compact, which BOX declares in full.",
   "projects/web/src/components/shared/return-link.tsx :: switch kind #1":
     "Closed router metadata: shell.tsx reads staticData.backControl, which router.tsx authors as one of the four BackControlKind literals; it is not a server value, and every member returns an element.",
   "projects/web/src/components/shared/return-link.tsx :: switch collection.kind #1":

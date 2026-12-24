@@ -409,7 +409,7 @@ function QuoteTargets({
               match={match}
               note={
                 project.slug === slug ? (
-                  <span className="shrink-0 text-muted-foreground text-xs">
+                  <span className="todou-note todou-note--size-xs shrink-0">
                     (current)
                   </span>
                 ) : undefined

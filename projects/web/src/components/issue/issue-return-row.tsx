@@ -89,6 +89,7 @@ export function IssueReturnRow({
     return () => observer.disconnect();
   }, [headerHeight, watchTarget]);
 
+  const state = shown ? "shown" : "hidden";
   return (
     // Zero-height at every width since T-461 moved the back control out: with
     // nothing left that is visible before the heading scrolls, a reserved row
@@ -106,10 +107,8 @@ export function IssueReturnRow({
       <div
         ref={rowRef}
         data-testid="issue-return-row"
-        className={clsx(
-          "pointer-events-none relative flex h-10 items-center gap-2 px-2",
-          shown && "border-b bg-background/95 backdrop-blur",
-        )}
+        data-state={state}
+        className="todou-issue-return-row pointer-events-none relative flex items-center"
       >
         <div
           aria-hidden
@@ -122,19 +121,17 @@ export function IssueReturnRow({
           // whether or not it is in view.
           inert={!shown}
           data-testid="floating-title-bar"
-          data-state={shown ? "shown" : "hidden"}
+          data-state={state}
           data-vt-instant=""
           // `relative` is what the gutter copy hangs off, and it has to be
           // written rather than inherited: this half's left edge is the text
           // column's, while the row around it is `-mx-2` and would put the
-          // arrow 8px further out. The hidden state's `-translate-y-1` makes a
-          // containing block of its own, so without this the arrow would
+          // arrow 8px further out. Hidden, the half is moved up, which makes
+          // a containing block of its own, so without this the arrow would
           // measure from a different box in each of the two states.
           className={clsx(
-            "relative flex min-w-0 flex-1 items-center gap-2 transition-all duration-150",
-            shown
-              ? "pointer-events-auto cursor-pointer"
-              : "pointer-events-none -translate-y-1 opacity-0",
+            "todou-issue-return-row-title relative flex min-w-0 flex-1 items-center",
+            shown ? "pointer-events-auto" : "pointer-events-none",
           )}
           // On the half, never on the row: scroll-to-top is what this mirror
           // offers in place of the heading it replaced. The two controls it
@@ -168,12 +165,11 @@ export function IssueReturnRow({
             // half, so a press here is never the row's scroll to the top.
             inert={!shown}
             data-testid="issue-return-row-controls"
+            data-state={state}
             data-vt-instant=""
             className={clsx(
-              "flex shrink-0 items-center gap-1 transition-all duration-150",
-              shown
-                ? "pointer-events-auto"
-                : "pointer-events-none -translate-y-1 opacity-0",
+              "todou-issue-return-row-controls flex shrink-0 items-center",
+              shown ? "pointer-events-auto" : "pointer-events-none",
             )}
           >
             {mirror}
