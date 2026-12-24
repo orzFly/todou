@@ -15,6 +15,7 @@ import { cmPressKey, cmSetValue } from "./cm.ts";
 import { FakeResizeObserver, resizePage } from "./fake-resize-observer.ts";
 import { partOf } from "./orz-part.ts";
 import { renderWithProviders } from "./render.tsx";
+import { todouLook } from "./todou-look.ts";
 
 // A fence in an answer reaches the real pierre CodeView through MarkdownView,
 // and the highlighter has no business starting under happy-dom.
@@ -265,6 +266,10 @@ const declineButton = (view: Finder) =>
     '[role="radio"], [role="checkbox"]',
   ) as HTMLButtonElement;
 
+/** The row a settled card, or one not known to be, names an option in. */
+const answerRow = (view: Finder, label: string) =>
+  view.getByText(label).closest(".todou-question-answer") as HTMLElement;
+
 /**
  * The gated submit, found by its label. Since T-517 it carries aria-disabled
  * rather than the native attribute — a disabled control cannot take the
@@ -506,40 +511,100 @@ describe("QuestionsCard (unanswered)", () => {
     const view = renderCard();
     await view.findByText("Awaiting your answer");
 
-    const unselected = optionRow(view, "New entity").className;
-    expect(unselected).toContain(
-      "not-data-disabled:hover:border-foreground/45",
-    );
-    expect(unselected).toContain("not-data-disabled:hover:bg-foreground/4");
+    const look = await todouLook();
+    const { words } = look;
+    const resting = "border border-transparent rounded-md";
+    const pointed = "border border-foreground/45 rounded-md bg-foreground/4";
+    /** A row at rest and under the pointer, and what it says of itself. */
+    const read = (row: HTMLElement) => ({
+      selected: row.hasAttribute("data-selected"),
+      rest: look.on(row),
+      hover: look.on(row, { state: ":hover" }),
+      touched: look.on(row, { state: ":hover", touch: true }),
+    });
+    const isUnpicked = (row: HTMLElement) => {
+      const { selected, rest, hover, touched } = read(row);
+      expect(selected).toBe(false);
+      expect(rest).toMatchObject(words(resting));
+      expect(rest["background-color"]).toBeUndefined();
+      expect(hover).toMatchObject(words(pointed));
+      // Where nothing can hover, a tap leaves none behind.
+      expect(touched).toEqual(rest);
+    };
+    const isPicked = (row: HTMLElement, ground: string, edges: string[]) => {
+      const { selected, rest, hover, touched } = read(row);
+      expect(selected).toBe(true);
+      expect(rest).toMatchObject(words(`border ${edges[0]} ${ground}`));
+      // Hover steps the edge and leaves the fill alone, so the words on it
+      // read the same under the pointer as at rest (T-889).
+      expect(hover).toEqual({ ...rest, ...words(`border ${edges[1]}`) });
+      expect(touched).toEqual(rest);
+    };
 
+    isUnpicked(optionRow(view, "New entity"));
+    isUnpicked(declineRow(view));
     fireEvent.click(optionButton(view, "New entity"));
-    const selected = optionRow(view, "New entity").className;
-    expect(selected).toContain("border-tint-edge bg-tint");
-    // Hover steps the edge to the primary and leaves the fill alone, so the
-    // words on it read the same under the pointer as at rest (T-889).
-    expect(selected).toContain("not-data-disabled:hover:border-primary");
-    expect(selected).not.toContain("hover:bg-");
+    isPicked(optionRow(view, "New entity"), "bg-tint", [
+      "border-tint-edge",
+      "border-primary",
+    ]);
+    isUnpicked(optionRow(view, "Inline"));
+    isUnpicked(declineRow(view));
 
-    const undeclared = declineRow(view).className;
-    expect(undeclared).toContain(
-      "not-data-disabled:hover:border-foreground/45",
-    );
-    expect(undeclared).toContain("not-data-disabled:hover:bg-foreground/4");
-
-    // Exclusive with the selection above, which is why `selected` is read first.
+    // Exclusive with the selection above, which is why that is read first.
     fireEvent.click(declineButton(view));
-    const declared = declineRow(view).className;
-    expect(declared).toContain("not-data-disabled:hover:border-destructive");
-    expect(declared).not.toContain("hover:bg-");
+    isPicked(declineRow(view), "bg-destructive/10", [
+      "border-destructive/60",
+      "border-destructive",
+    ]);
+    isUnpicked(optionRow(view, "New entity"));
+
+    // Its icon turns red and its words leave the grey they had.
+    const icon = "svg.lucide-circle-slash";
+    const inkOf = (row: HTMLElement) => {
+      const drawn = row.querySelector(icon) as SVGElement;
+      const label = drawn.parentElement as HTMLElement;
+      return [look.on(drawn).color, look.on(label).color];
+    };
+    expect(inkOf(declineRow(view))).toEqual([
+      "var(--orz-destructive)",
+      undefined,
+    ]);
+    fireEvent.click(declineButton(view));
+    expect(inkOf(declineRow(view))).toEqual([
+      undefined,
+      "var(--orz-muted-foreground)",
+    ]);
+  });
+
+  it("draws no hover on any row while the answers are being sent", async () => {
+    const stub = deferredFetch();
+    const view = renderCard();
+    await act(async () => stub.resolveGet(null));
+    await view.findByText("Awaiting your answer");
+    fireEvent.click(declineButton(view));
+    fireEvent.click(optionButton(view, "dev"));
+    fireEvent.click(submitButton(view));
+    await view.findByText("Submitting…");
 
     // The row is no button, so nothing stops `:hover` while the answer is in
-    // flight but the row's own `data-disabled`. The lookbehind is the whole
-    // assertion: `not-data-disabled:hover:bg-` contains `hover:bg-`, so a
-    // plain substring test here could never fail.
-    for (const className of [unselected, selected, undeclared, declared]) {
-      expect(className).not.toMatch(
-        /(?<!not-data-disabled:)hover:(bg|border)-/,
-      );
+    // flight but the row's own `data-disabled`.
+    const look = await todouLook();
+    const rows = [
+      ...view.container.querySelectorAll<HTMLElement>("[data-option-row]"),
+    ];
+    expect(rows).toHaveLength(6);
+    expect(rows.map((row) => row.hasAttribute("data-selected"))).toEqual([
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+    ]);
+    for (const row of rows) {
+      expect(row.hasAttribute("data-disabled")).toBe(true);
+      expect(look.on(row, { state: ":hover" })).toEqual(look.on(row));
     }
   });
 
@@ -879,16 +944,26 @@ describe("QuestionsCard controls (T-800)", () => {
     await view.findByText("Answered by");
 
     fireEvent.click(descriptionsToggle(view));
-    const unpicked = view.getByText("New entity").closest(".rounded-md");
-    expect(unpicked?.className).toContain("text-muted-foreground");
+    const look = await todouLook();
+    const unpicked = answerRow(view, "New entity");
+    expect(unpicked.hasAttribute("data-selected")).toBe(false);
+    expect(look.on(unpicked).color).toBe("var(--orz-muted-foreground)");
     // Faded on top of the muted colour, these fell to about 3.5:1.
-    for (const node of [
-      unpicked,
-      ...(unpicked?.querySelectorAll("*") ?? []),
-    ] as Element[]) {
-      expect(node.getAttribute("class") ?? "").not.toMatch(
-        /\bopacity-\d|text-muted-foreground\/\d/,
-      );
+    const inside = [...unpicked.querySelectorAll("*")];
+    expect(inside.length).toBeGreaterThan(4);
+    for (const node of [unpicked, ...inside]) {
+      const { color, opacity } = look.on(node);
+      expect(opacity).toBeUndefined();
+      expect([undefined, "var(--orz-muted-foreground)"]).toContain(color);
+    }
+    // The picked one takes the page's own ink, its description with it.
+    const picked = answerRow(view, "Inline");
+    const words = [...picked.querySelectorAll("*")].filter(
+      (node) => node.closest("svg") === null,
+    );
+    expect(words.length).toBeGreaterThan(4);
+    for (const node of [picked, ...words]) {
+      expect(look.on(node).color).toBeUndefined();
     }
   });
 });
@@ -934,11 +1009,23 @@ describe("QuestionsCard (answered)", () => {
     const view = renderCard();
 
     await view.findByText("Answered by");
+    const look = await todouLook();
     const picked = () =>
-      view.container.querySelector(".bg-primary\\/10") as HTMLElement;
-    const checks = () =>
-      view.container.querySelectorAll("svg.text-primary").length;
-    const before = checks();
+      [...view.container.querySelectorAll("[data-selected]")] as HTMLElement[];
+    const checks = () => [
+      ...view.container.querySelectorAll("svg.lucide-check"),
+    ];
+    const isMarked = () => {
+      expect(picked()).toHaveLength(1);
+      expect(picked()[0].textContent).toContain("Inline");
+      expect(look.on(picked()[0])).toMatchObject(look.words("bg-primary/10"));
+      expect(checks()).toHaveLength(1);
+      expect(picked()[0].contains(checks()[0])).toBe(true);
+      expect(look.on(checks()[0])).toMatchObject(
+        look.words("size-4 text-primary"),
+      );
+    };
+    isMarked();
 
     fireEvent.click(descriptionsToggle(view));
     expect(
@@ -948,8 +1035,7 @@ describe("QuestionsCard (answered)", () => {
     expect(
       view.getByText("A clean row per record, plus a migration."),
     ).toBeTruthy();
-    expect(checks()).toBe(before);
-    expect(picked().textContent).toContain("Inline");
+    isMarked();
     const toggle = descriptionsToggle(view);
     expect(toggle.textContent).toBe("Hide option descriptions");
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
@@ -1055,8 +1141,13 @@ describe("QuestionsCard (withdrawn)", () => {
       }),
     ).toBeNull();
     expect(view.getByText("Inline").closest("button")).toBeNull();
-    // Nobody picked anything, so no option is marked picked.
-    expect(view.container.querySelector(".bg-primary\\/10")).toBeNull();
+    // Nobody picked anything, so no option is marked picked, or dimmed for
+    // not having been.
+    for (const label of ["New entity", "Inline", "dev", "prod"]) {
+      const row = answerRow(view, label);
+      expect(row.hasAttribute("data-known")).toBe(false);
+      expect(row.hasAttribute("data-selected")).toBe(false);
+    }
     expect(descriptionsToggle(view).textContent).toBe(
       "Show option descriptions",
     );
@@ -1291,9 +1382,15 @@ describe("QuestionsCard (floating window)", () => {
     fireEvent.click(view.getByRole("button", { name: POP_OUT }));
     await within(pip.doc.body).findByText("Awaiting your answer");
     const note = view.getByText("Answering in a floating window");
-    expect(partOf(note.closest('[data-slot="frame"]'), "frame").intent).toBe(
-      "warning",
-    );
+    const box = note.closest('[data-slot="frame"]') as HTMLElement;
+    expect(partOf(box, "frame").intent).toBe("warning");
+    // It and the form in the window are both the card, to whoever draws one.
+    const form = pip.doc.querySelector('[data-slot="frame"]');
+    for (const card of [box, form]) {
+      expect(card?.classList).toContain("todou-questions-card");
+    }
+    const look = await todouLook();
+    expect(look.on(note)).toMatchObject(look.words("font-medium"));
     const lid = note.closest('[data-slot="frame-bar"]') as HTMLElement;
     fireEvent.click(within(lid).getByRole("button", { name: "Bring back" }));
     await view.findByText("Awaiting your answer");

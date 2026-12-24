@@ -81,6 +81,13 @@ export class Side {
         ).split("\n")[0],
       );
     });
+    // A page with something unsent on it asks before it is left, and going to
+    // the next one waits behind the question.
+    page.on("Page.javascriptDialogOpening", () => {
+      page
+        .send("Page.handleJavaScriptDialog", { accept: true })
+        .catch((error) => this.#errors.push(String(error)));
+    });
     page.on("Fetch.requestPaused", (event) => {
       this.#answer(event).catch((error) => {
         // The page has dropped the request in the meantime.

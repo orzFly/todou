@@ -8,6 +8,7 @@ import {
   variantsOf,
 } from "@orz/themes";
 import { describe, expect, it } from "vitest";
+import { type Look, todouLook } from "./todou-look.ts";
 
 // Not `import.meta.url`: under this setup that is not a `file:` URL.
 const CARD = readFileSync(
@@ -175,27 +176,6 @@ function shareOf(name: string, scheme: string): number {
 
 type Mix = { colour: string; share: string | number; into: string };
 
-/** A `--color-*` orz works out as one token mixed into another in oklab. */
-function mixOf(name: string): Mix {
-  const values = RULES.flatMap((r) => {
-    const value = r.declared.get(name);
-    return value?.startsWith("color-mix(") ? [value] : [];
-  });
-  if (values.length !== 1) {
-    throw new Error(`orz's theme.css mixes ${name} ${values.length} times`);
-  }
-  const m =
-    /^color-mix\( ?in oklab, ?var\((--[\w-]+)\) (?:var\((--[\w-]+)\)|(\d+(?:\.\d+)?)%), ?var\((--[\w-]+)\) ?\)$/.exec(
-      values[0],
-    );
-  if (!m) throw new Error(`${name} is not a two-token oklab mix: ${values[0]}`);
-  return {
-    colour: m[1],
-    share: m[2] ?? Number(m[3]) / 100,
-    into: m[4],
-  };
-}
-
 // The status colour a warning frame sets, as the variable its mixes read.
 const WARNING = (() => {
   const m =
@@ -242,113 +222,81 @@ type Paint =
   | { kind: "alpha"; token: string; alpha: number }
   | { kind: "mix"; mix: Mix };
 
-const ALPHA_TOKENS: Record<string, string> = {
-  foreground: "--orz-foreground",
-  primary: "--orz-primary",
-  destructive: "--orz-destructive",
-  muted: "--orz-muted",
-  card: "--orz-card",
-  accent: "--orz-accent",
-  secondary: "--orz-secondary",
-};
-const MIX_TOKENS: Record<string, Mix> = {
-  tint: mixOf("--color-tint"),
-  "tint-edge": mixOf("--color-tint-edge"),
-};
-
 /**
- * The last `bg-`/`border-` utility that applies in the given state wins, which
- * is why these are walked in order rather than searched for; `undefined` when
- * the state declares none. Only the palette spellings this card uses are
+ * A colour as the compiled sheet writes it. Only the shapes this card uses are
  * understood: an unrecognised one throws instead of scoring as transparent,
  * because a colour that silently measures as "nothing painted" is
  * indistinguishable from the bug being guarded here.
  */
-function paint(
-  classes: string[],
-  property: string,
-  hovered: boolean,
-): Paint | undefined {
-  let found: Paint | undefined;
-  for (const raw of classes) {
-    const parts = raw.split(":");
-    const utility = parts.pop() as string;
-    if (parts.includes("hover") !== hovered) continue;
-    if (!utility.startsWith(`${property}-`)) continue;
-    const [name, alpha] = utility.slice(property.length + 1).split("/");
-    if (name === "transparent") {
-      found = { kind: "none" };
-      continue;
-    }
-    const mix = MIX_TOKENS[name];
-    if (mix !== undefined && alpha === undefined) {
-      found = { kind: "mix", mix };
-      continue;
-    }
-    const token = ALPHA_TOKENS[name];
-    if (token === undefined) throw new Error(`unmapped colour utility: ${raw}`);
-    found = {
-      kind: "alpha",
-      token,
-      alpha: alpha === undefined ? 1 : Number(alpha) / 100,
-    };
+function paint(value: string | undefined): Paint {
+  if (value === undefined || value === "transparent") return { kind: "none" };
+  const token = /^var\((--orz-[\w-]+)\)$/.exec(value);
+  if (token) return { kind: "alpha", token: token[1], alpha: 1 };
+  const m =
+    /^color-mix\(\s*in oklab,\s*var\((--orz-[\w-]+)\) (?:var\((--[\w-]+)\)|(\d+(?:\.\d+)?)%),\s*(?:(transparent)|var\((--orz-[\w-]+)\))\s*\)$/.exec(
+      value,
+    );
+  if (!m) throw new Error(`unmapped colour: ${value}`);
+  const [, colour, named, percent, clear, into] = m;
+  const share = named ?? Number(percent) / 100;
+  if (clear === undefined) return { kind: "mix", mix: { colour, share, into } };
+  if (typeof share === "string") throw new Error(`unmapped colour: ${value}`);
+  return { kind: "alpha", token: colour, alpha: share };
+}
+
+const look = await todouLook();
+const OPTION = ".todou-question-option";
+const DECLINE = `${OPTION}.todou-question-option--kind-decline`;
+const ROWS = [
+  { kind: "option", part: OPTION },
+  { kind: "decline", part: DECLINE },
+];
+type Faces = { rest: Look; hover: Look };
+/** A row at rest and under the pointer, as `src/css` draws it. */
+const facesOf = (part: string): Faces => ({
+  rest: look.of(part),
+  hover: look.of(`${part}:hover`),
+});
+const picked = (part: string) => facesOf(`${part}[data-selected]`);
+
+/** A row's edge, which is one colour on every side. */
+function edgeOf(face: Look): Paint {
+  const sides = ["top", "right", "bottom", "left"].map(
+    (side) => face[`border-${side}-color`],
+  );
+  if (new Set(sides).size !== 1) {
+    throw new Error(`an edge of several colours: ${sides.join(", ")}`);
   }
-  return found;
+  return paint(sides[0]);
 }
-
-const ROW_TEMPLATE =
-  /className=\{`([^`]*?)\$\{\s*([\w.]+)\s*\?\s*"([^"]*)"\s*:\s*"([^"]*)"/g;
-const ROWS = [...CARD.matchAll(ROW_TEMPLATE)]
-  .filter((m) => m[1].includes("rounded-md border"))
-  .map((m) => ({
-    kind: /declined/.test(m[2]) ? ("decline" as const) : ("option" as const),
-    base: m[1],
-    marked: m[3],
-    plain: m[4],
-  }));
-/** One row template; throws where the structure check below fails. */
-function rowOf(kind: "option" | "decline") {
-  const row = ROWS.find((r) => r.kind === kind);
-  if (row === undefined) throw new Error(`no ${kind} row template found`);
-  return row;
-}
-
-const classesOf = (base: string, branch: string) =>
-  `${base} ${branch}`.trim().split(/\s+/);
 
 /** The box's own ground: the warning frame's wash. */
 const groundOf = (palette: Palette) => mixed(WASH, palette);
 
-function surfaces(palette: Palette, classes: string[]) {
+function surfaces(palette: Palette, faces: Faces) {
   const ground = groundOf(palette);
-  const fill = (p: Paint | undefined, under: Rgb): Rgb =>
-    p === undefined || p.kind === "none"
+  const fill = (p: Paint, under: Rgb): Rgb =>
+    p.kind === "none"
       ? under
       : p.kind === "mix"
         ? mixed(p.mix, palette)
         : over(rgbOf(palette, p.token), under, p.alpha);
-  const restBg = paint(classes, "bg", false);
-  const restBorder = paint(classes, "border", false);
-  const hoverBorder = paint(classes, "border", true);
-  // A hover utility replaces the resting one rather than stacking on it;
-  // where the row declares none, hovering leaves the resting one standing.
-  const rest = fill(restBg, ground);
-  const hover = fill(paint(classes, "bg", true) ?? restBg, ground);
+  const rest = fill(paint(faces.rest["background-color"]), ground);
+  const hover = fill(paint(faces.hover["background-color"]), ground);
+  const hoverEdge = edgeOf(faces.hover);
   return {
     ground,
     rest,
     hover,
     // An edge is painted over the row's own fill, as the browser draws it.
-    restEdge: fill(restBorder, rest),
-    hoverEdge: fill(hoverBorder ?? restBorder, hover),
+    restEdge: fill(edgeOf(faces.rest), rest),
+    hoverEdge: fill(hoverEdge, hover),
     // Composited over the ground rather than over the row's own hover fill:
     // the real border paints on top of that fill, which pushes it further from
     // the neighbouring resting row, so measuring against the ground
     // under-reports.
     hoverEdgeOnGround:
-      hoverBorder === undefined || hoverBorder.kind === "none"
-        ? null
-        : fill(hoverBorder, ground),
+      hoverEdge.kind === "none" ? null : fill(hoverEdge, ground),
   };
 }
 
@@ -397,14 +345,14 @@ const worstFirst = (rows: Finding[]) =>
 /** Each text, at rest and under the pointer, below MIN_TEXT on its row. */
 function textShortfalls(
   row: string,
-  classes: string[],
+  drawn: Faces,
   texts: readonly string[],
   states: readonly ("rest" | "hover")[],
   exempt: (palette: Palette, text: string) => boolean = () => false,
 ): Finding[] {
   const found: Finding[] = [];
   for (const palette of measured) {
-    const faces = surfaces(palette, classes);
+    const faces = surfaces(palette, drawn);
     for (const text of texts) {
       if (shortOnGround(palette, text) || exempt(palette, text)) continue;
       for (const state of states) {
@@ -431,20 +379,20 @@ describe("question row hover contrast", () => {
     // mistyped this is the assertion that says so.
     const painted = (label: string) => {
       const palette = measured.find((m) => m.label === label) as Palette;
-      return [
-        hex(groundOf(palette)),
-        hex(mixed(MIX_TOKENS.tint, palette)),
-        hex(mixed(MIX_TOKENS["tint-edge"], palette)),
-      ];
+      const { rest, restEdge } = surfaces(palette, picked(OPTION));
+      return [hex(groundOf(palette)), hex(rest), hex(restEdge)];
     };
     expect(painted("default/light")).toEqual(["#f9f6f3", "#e1e1e1", "#a1a1a0"]);
     expect(painted("default/dark")).toEqual(["#22201f", "#333336", "#5f5f62"]);
   });
 
   it("measures both rows the card actually renders", () => {
-    // Nothing else in this file fails if the templates stop being found — the
-    // per-theme loops would simply iterate over an empty set and pass.
-    expect(ROWS.map((r) => r.kind)).toEqual(["option", "decline"]);
+    // Nothing else in this file fails if the card draws its rows on another
+    // class: these would be measured all the same, and seen by nobody.
+    for (const name of DECLINE.split(".").filter(Boolean)) {
+      expect(CARD).toMatch(new RegExp(`"(?:[^"]* )?${name}[ "]`));
+    }
+    expect(CARD.match(/<OptionRow$/gm)).toHaveLength(ROWS.length);
     // Nor if the open box stopped being orz's warning frame the ground is
     // read from: the rows would be measured against a surface nobody draws.
     const form = [...CARD.matchAll(/<Frame\s(?:=>|[^<>])*>/g)]
@@ -466,24 +414,15 @@ describe("question row hover contrast", () => {
   });
 
   it("keeps an unselected or declined row's words readable, at rest and hovered", () => {
-    const option = rowOf("option");
-    const decline = rowOf("decline");
     const found = [
-      ...textShortfalls("option", classesOf(option.base, option.plain), TEXTS, [
-        "rest",
-        "hover",
-      ]),
-      ...textShortfalls(
-        "decline",
-        classesOf(decline.base, decline.plain),
-        TEXTS,
-        ["rest", "hover"],
+      ...ROWS.flatMap(({ kind, part }) =>
+        textShortfalls(kind, facesOf(part), TEXTS, ["rest", "hover"]),
       ),
       // Declined, its label is no longer grey and the row holds no
       // description: grey never lands on the red.
       ...textShortfalls(
         "declined",
-        classesOf(decline.base, decline.marked),
+        picked(DECLINE),
         ["--orz-foreground"],
         ["rest", "hover"],
       ),
@@ -492,10 +431,10 @@ describe("question row hover contrast", () => {
   });
 
   it("never lowers a picked option's words under the pointer", () => {
-    const { marked, base } = rowOf("option");
+    const option = picked(OPTION);
     const found: Finding[] = [];
     for (const palette of measured) {
-      const { rest, hover } = surfaces(palette, classesOf(base, marked));
+      const { rest, hover } = surfaces(palette, option);
       for (const text of TEXTS) {
         const colour = rgbOf(palette, text);
         const atRest = contrast(colour, rest);
@@ -512,10 +451,9 @@ describe("question row hover contrast", () => {
   });
 
   it("keeps a picked option's words readable at rest", () => {
-    const { marked, base } = rowOf("option");
     const found = textShortfalls(
       "picked",
-      classesOf(base, marked),
+      picked(OPTION),
       TEXTS,
       ["rest"],
       (palette, text) =>
@@ -531,7 +469,7 @@ describe("question row hover contrast", () => {
       for (const row of ROWS) {
         const { ground, hoverEdgeOnGround } = surfaces(
           palette,
-          classesOf(row.base, row.plain),
+          facesOf(row.part),
         );
         if (hoverEdgeOnGround === null) {
           found.push({
@@ -557,10 +495,7 @@ describe("question row hover contrast", () => {
           row.kind === "decline"
             ? MIN_DECLINE_EDGE_STEP
             : MIN_SELECTED_EDGE_STEP;
-        const { restEdge, hoverEdge } = surfaces(
-          palette,
-          classesOf(row.base, row.marked),
-        );
+        const { restEdge, hoverEdge } = surfaces(palette, picked(row.part));
         const ratio = contrast(hoverEdge, restEdge);
         if (ratio < least) {
           found.push({ what: `${palette.label} ${row.kind}`, ratio });

@@ -1,0 +1,130 @@
+@layer components {
+  @layer default {
+    .todou-questions-card-body {
+      @apply space-y-3 p-3;
+    }
+    .todou-questions-card-body--kind-form {
+      @apply space-y-4;
+    }
+    /* Why the questions were taken back. */
+    .todou-questions-card-note {
+      @apply text-ui-sm text-muted-foreground;
+    }
+
+    .todou-question {
+      @apply space-y-1.5;
+    }
+    .todou-question-prompt {
+      @apply space-y-1;
+    }
+    .todou-question-options {
+      /* Its gap is a margin in a plain box and a real one in orz's grid. */
+    }
+    .todou-question-options--pick-several {
+      @apply space-y-1;
+    }
+
+    /* Written in this order: at rest, under the pointer, picked. A picked
+       option steps its edge under the pointer and leaves its ground alone, so
+       that the words on it read as they do at rest (T-889). While the answers
+       are being sent the pointer changes nothing: the row is no button, and
+       only `data-disabled` keeps it still. */
+    .todou-question-option {
+      @apply gap-2 rounded-md border border-transparent px-2 py-1.5 text-ui transition-colors;
+    }
+    .todou-question-option:not([data-selected]):not([data-disabled]) {
+      @apply hover:border-foreground/45 hover:bg-foreground/4;
+    }
+    .todou-question-option[data-selected] {
+      @apply border-tint-edge bg-tint;
+    }
+    .todou-question-option[data-selected]:not([data-disabled]) {
+      @apply hover:border-primary;
+    }
+    .todou-question-option--kind-decline[data-selected] {
+      @apply border-destructive/60 bg-destructive/10;
+    }
+    .todou-question-option--kind-decline[data-selected]:not([data-disabled]) {
+      @apply hover:border-destructive;
+    }
+
+    /* An option's label, and its hint below that. */
+    .todou-question-option-text {
+      @apply space-y-0.5;
+    }
+    .todou-question-option-hint {
+      @apply text-ui-sm text-muted-foreground;
+    }
+    /* What stands in the label of the option to decline: an icon and words. */
+    .todou-question-option-decline {
+      @apply gap-1.5;
+    }
+    .todou-question-option:not([data-selected]) .todou-question-option-decline {
+      @apply text-muted-foreground;
+    }
+    .todou-question-option-decline-icon {
+      @apply size-4;
+    }
+    .todou-question-option[data-selected] .todou-question-option-decline-icon {
+      @apply text-destructive;
+    }
+
+    /* Answered, or not known to be. */
+    .todou-question-answers {
+      @apply space-y-0.5;
+    }
+    .todou-question-answer {
+      @apply gap-2 rounded-md px-2 py-1 text-ui;
+    }
+    .todou-question-answer[data-known]:not([data-selected]) {
+      @apply text-muted-foreground;
+    }
+    .todou-question-answer[data-selected] {
+      @apply bg-primary/10;
+    }
+    .todou-question-answer-check {
+      @apply size-4 text-primary;
+    }
+    .todou-question-answer-text {
+      @apply space-y-0.5;
+    }
+    /* No colour of its own: grey here as well, the hint of the option that was
+       not picked would be as bright as the hint of the one that was. */
+    .todou-question-answer-hint {
+      @apply text-ui-sm;
+    }
+    .todou-question-declined {
+      @apply gap-2 px-2 py-1 text-ui text-destructive;
+    }
+    .todou-question-declined-icon {
+      @apply size-4;
+    }
+    .todou-question-other {
+      @apply gap-2 px-2 py-1 text-ui;
+    }
+    .todou-question-other-label {
+      @apply text-ui-sm text-muted-foreground;
+    }
+  }
+
+  @layer context {
+    .todou-questions-card {
+      /* Drawn by orz's frame. */
+    }
+    /* Not orz's own `disabled`: the button is pressed to be shown the first
+       question without an answer. */
+    .todou-questions-card-submit {
+      @apply aria-disabled:opacity-50;
+    }
+
+    .todou-question-options--pick-one {
+      @apply gap-1;
+    }
+    .todou-question-option-label {
+      @apply cursor-pointer leading-normal font-normal;
+    }
+    .todou-question-editor {
+      @apply min-h-14;
+    }
+  }
+}

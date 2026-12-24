@@ -70,7 +70,6 @@ components/timeline/event-group.tsx
 components/timeline/event-head-row.tsx
 components/timeline/event-row.tsx
 components/timeline/fold-block.tsx
-components/timeline/questions-card.tsx
 components/timeline/reveal-all-eye.tsx
 components/timeline/spec-comment-card.tsx
 components/timeline/spec-version-card.tsx

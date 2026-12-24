@@ -308,7 +308,7 @@ export function QuestionsCard({
   // lid's words — the one cell whose content the verdict decides — wait as
   // a skeleton, and the failure is named below when /questions failed.
   return (
-    <Frame className="mt-1">
+    <Frame className="todou-questions-card mt-1">
       <QuestionsLid>
         {!status.isError && (
           <DelayedSkeleton>
@@ -316,7 +316,7 @@ export function QuestionsCard({
           </DelayedSkeleton>
         )}
       </QuestionsLid>
-      <div className="space-y-3 p-3">
+      <div className="todou-questions-card-body">
         {component.questions.map((q) => (
           <AnsweredQuestion
             key={q.key}
@@ -384,7 +384,7 @@ function SettledCard({
   const reason =
     settlement.kind === "withdrawn" ? settlement.withdrawal.reason : null;
   return (
-    <Frame className="mt-1">
+    <Frame className="todou-questions-card mt-1">
       <QuestionsLid
         action={
           hasDescriptions && (
@@ -410,7 +410,7 @@ function SettledCard({
             past both, `-my-1.5` gives the 6px back so the lid keeps its
             height, and `me-1.5` keeps the badge off the time. */}
         <ToolbarItemText className="-my-1.5 py-1.5">
-          <span className="font-medium">
+          <span className="todou-emphasis">
             {settlement.kind === "answered" ? "Answered by" : "Withdrawn by"}
           </span>{" "}
           <span
@@ -424,7 +424,7 @@ function SettledCard({
           <SettledAt at={created_at} />
         </ToolbarItemText>
       </QuestionsLid>
-      <div className="space-y-3 p-3">
+      <div className="todou-questions-card-body">
         {component.questions.map((q) => (
           <AnsweredQuestion
             key={q.key}
@@ -438,9 +438,7 @@ function SettledCard({
         ))}
         {/* Literal text, as the reason was written: no refs, no markdown. */}
         {reason !== null && (
-          <p className="text-ui-sm text-muted-foreground wrap-anywhere">
-            — {reason}
-          </p>
+          <p className="todou-questions-card-note wrap-anywhere">— {reason}</p>
         )}
       </div>
     </Frame>
@@ -607,7 +605,7 @@ function AnswerForm({
         if (!pip.window) setOnPage(element);
       }}
       intent="warning"
-      className="@container mt-1"
+      className="todou-questions-card @container mt-1"
     >
       <QuestionsLid
         action={
@@ -623,11 +621,11 @@ function AnswerForm({
         }
       >
         <ToolbarItemText>
-          <span className="font-medium">Awaiting your answer</span>
+          <span className="todou-emphasis">Awaiting your answer</span>
           {` · ${component.questions.length} ${component.questions.length === 1 ? "question" : "questions"}`}
         </ToolbarItemText>
       </QuestionsLid>
-      <div className="space-y-4 p-3">
+      <div className="todou-questions-card-body todou-questions-card-body--kind-form">
         {component.questions.map((q) => (
           <QuestionForm
             key={q.key}
@@ -675,7 +673,7 @@ function AnswerForm({
             <Button
               size="sm"
               aria-disabled={blocked}
-              className="aria-disabled:opacity-50"
+              className="todou-questions-card-submit"
               onClick={() => {
                 if (blocked) {
                   firstOpen();
@@ -720,12 +718,16 @@ function AnswerForm({
   if (!pip.window) return form;
   return (
     <>
-      <Frame ref={setOnPage} intent="warning" className="mt-1">
+      <Frame
+        ref={setOnPage}
+        intent="warning"
+        className="todou-questions-card mt-1"
+      >
         <FrameBar aria-label="Questions">
           <ToolbarItem flex keepChars={TITLE_KEEP_CHARS} className="gap-2">
             <ModuleMarker icon={<PictureInPicture2Icon />} />
             <ToolbarItemText>
-              <span className="font-medium">
+              <span className="todou-emphasis">
                 Answering in a floating window
               </span>
             </ToolbarItemText>
@@ -811,11 +813,7 @@ function QuestionForm({
             controlId={controlId}
             disabled={disabled}
             onPress={() => toggleOption(index)}
-            className={`flex w-full items-start gap-2 rounded-md border px-2 py-1.5 text-left text-ui transition-colors ${
-              active
-                ? "border-tint-edge bg-tint not-data-disabled:hover:border-primary"
-                : "border-transparent not-data-disabled:hover:border-foreground/45 not-data-disabled:hover:bg-foreground/4"
-            }`}
+            selected={active}
             control={
               question.multiple ? (
                 <Checkbox
@@ -847,7 +845,7 @@ function QuestionForm({
                 <InlineMarkdown
                   slug={slug}
                   issueNumber={issueNumber}
-                  className="text-ui-sm text-muted-foreground"
+                  className="todou-question-option-hint"
                 >
                   {option.description}
                 </InlineMarkdown>
@@ -860,11 +858,8 @@ function QuestionForm({
         controlId={`${id}-decline`}
         disabled={disabled}
         onPress={toggleDecline}
-        className={`flex w-full items-start gap-2 rounded-md border px-2 py-1.5 text-left text-ui transition-colors ${
-          draft.declined
-            ? "border-destructive/60 bg-destructive/10 not-data-disabled:hover:border-destructive"
-            : "border-transparent not-data-disabled:hover:border-foreground/45 not-data-disabled:hover:bg-foreground/4"
-        }`}
+        selected={draft.declined}
+        className="todou-question-option--kind-decline"
         control={
           question.multiple ? (
             <Checkbox
@@ -890,12 +885,10 @@ function QuestionForm({
           // Not `inline-flex`: inline, the box would sit on the label's line
           // by the icon's bottom edge, rise above that line and leave an empty
           // band beneath itself, lifting the row off centre in its box (T-925).
-          <span
-            className={`flex items-center gap-1.5 ${draft.declined ? "" : "text-muted-foreground"}`}
-          >
+          <span className="todou-question-option-decline flex items-center">
             <CircleSlashIcon
               aria-hidden
-              className={`size-4 shrink-0 ${draft.declined ? "text-destructive" : ""}`}
+              className="todou-question-option-decline-icon shrink-0"
             />
             Decline to answer
           </span>
@@ -905,8 +898,8 @@ function QuestionForm({
   );
 
   return (
-    <fieldset className="space-y-1.5" data-question-key={question.key}>
-      <legend className="w-full space-y-1">
+    <fieldset className="todou-question" data-question-key={question.key}>
+      <legend className="todou-question-prompt w-full">
         {question.header !== undefined && (
           <GroupHeading>
             <InlineMarkdown slug={slug} issueNumber={issueNumber}>
@@ -921,7 +914,9 @@ function QuestionForm({
         </div>
       </legend>
       {question.multiple ? (
-        <div className="space-y-1">{rows}</div>
+        <div className="todou-question-options todou-question-options--pick-several">
+          {rows}
+        </div>
       ) : (
         <RadioGroup
           aria-labelledby={legendId}
@@ -934,7 +929,7 @@ function QuestionForm({
           }
           onValueChange={pick}
           disabled={disabled}
-          className="gap-1 touch:gap-1"
+          className="todou-question-options todou-question-options--pick-one"
         >
           {rows}
         </RadioGroup>
@@ -951,7 +946,7 @@ function QuestionForm({
             ? "Why not? (optional, markdown)"
             : "Other / additional thoughts… (optional, markdown; combines with selections)"
         }
-        className="min-h-14"
+        className="todou-question-editor"
         extensions={refCompletion}
         onSubmit={onSubmit}
       />
@@ -971,6 +966,7 @@ const DECLINE = "decline";
 function OptionRow({
   controlId,
   disabled,
+  selected,
   onPress,
   className,
   control,
@@ -979,8 +975,9 @@ function OptionRow({
 }: {
   controlId: string;
   disabled: boolean;
+  selected: boolean;
   onPress: () => void;
-  className: string;
+  className?: string;
   control: ReactNode;
   label: ReactNode;
   description?: ReactNode;
@@ -999,7 +996,11 @@ function OptionRow({
       ref={row}
       data-option-row=""
       data-disabled={disabled ? "" : undefined}
-      className={className}
+      data-selected={selected ? "" : undefined}
+      className={clsx(
+        "todou-question-option flex w-full items-start text-left",
+        className,
+      )}
       onClick={(event) => {
         if (disabled || selectingInside(event.currentTarget)) return;
         const target = event.target as Element;
@@ -1014,7 +1015,7 @@ function OptionRow({
       }}
     >
       {control}
-      <span className="min-w-0 flex-1 space-y-0.5">
+      <span className="todou-question-option-text min-w-0 flex-1">
         <Label
           htmlFor={controlId}
           // In the capture phase. A browser activates the control only once
@@ -1022,7 +1023,7 @@ function OptionRow({
           // the label, before React's handler at the root could cancel it;
           // cancelled on the way down, it holds in both.
           onClickCapture={guardLabel}
-          className="block cursor-pointer leading-normal font-normal select-text"
+          className="todou-question-option-label block select-text"
         >
           {label}
         </Label>
@@ -1055,8 +1056,8 @@ function AnsweredQuestion({
 }) {
   const chosen = new Set(record?.selected.map((s) => s.index) ?? []);
   return (
-    <div className="space-y-1.5" data-question-key={question.key}>
-      <div className="space-y-1">
+    <div className="todou-question" data-question-key={question.key}>
+      <div className="todou-question-prompt">
         {question.header !== undefined && (
           <GroupHeading>
             <InlineMarkdown slug={slug} issueNumber={issueNumber}>
@@ -1068,37 +1069,30 @@ function AnsweredQuestion({
           {question.question}
         </InlineMarkdown>
       </div>
-      <div className="space-y-0.5">
+      <div className="todou-question-answers">
         {question.options.map((option, index) => {
           const active = chosen.has(index);
           return (
             <div
               key={option.label}
-              className={`flex items-start gap-2 rounded-md px-2 py-1 text-ui ${
-                known
-                  ? active
-                    ? "bg-primary/10"
-                    : "text-muted-foreground"
-                  : ""
-              }`}
+              data-known={known ? "" : undefined}
+              data-selected={known && active ? "" : undefined}
+              className="todou-question-answer flex items-start"
             >
               <span className="mt-0.5 w-4 shrink-0">
                 {known && active && (
-                  <CheckIcon className="size-4 text-primary" />
+                  <CheckIcon className="todou-question-answer-check" />
                 )}
               </span>
-              <div className="min-w-0 flex-1 space-y-0.5">
+              <div className="todou-question-answer-text min-w-0 flex-1">
                 <InlineMarkdown slug={slug} issueNumber={issueNumber}>
                   {option.label}
                 </InlineMarkdown>
                 {showDescriptions && option.description !== undefined && (
-                  // No `text-muted-foreground`: the description inherits the
-                  // row's own color, so an unpicked option stays dimmer than
-                  // the picked one instead of outshining its own label.
                   <InlineMarkdown
                     slug={slug}
                     issueNumber={issueNumber}
-                    className="text-ui-sm"
+                    className="todou-question-answer-hint"
                   >
                     {option.description}
                   </InlineMarkdown>
@@ -1108,13 +1102,14 @@ function AnsweredQuestion({
           );
         })}
         {record?.declined && (
-          <div className="flex items-center gap-2 px-2 py-1 text-ui text-destructive">
-            <CircleSlashIcon className="size-4 shrink-0" /> declined to answer
+          <div className="todou-question-declined flex items-center">
+            <CircleSlashIcon className="todou-question-declined-icon shrink-0" />{" "}
+            declined to answer
           </div>
         )}
         {record?.other != null && (
-          <div className="flex items-start gap-2 px-2 py-1 text-ui">
-            <span className="mt-0.5 shrink-0 text-ui-sm text-muted-foreground">
+          <div className="todou-question-other flex items-start">
+            <span className="todou-question-other-label mt-0.5 shrink-0">
               other:
             </span>
             <InlineMarkdown
