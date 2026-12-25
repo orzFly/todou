@@ -20,8 +20,13 @@ import {
   isMediaType,
   servedContentType,
 } from "../http/content-type.ts";
-import { frameHeaders } from "../http/external-content.ts";
+import { frameHeaders, ownAddresses } from "../http/external-content.ts";
 import { requestProto } from "../http/proxy.ts";
+import {
+  askedByFramedPage,
+  frameReloadResponse,
+  reloadFromAround,
+} from "../middleware/frame-reload.ts";
 import { encodeNameSegment } from "../services/attachment-names.ts";
 import {
   completeDirectUpload,
@@ -337,8 +342,10 @@ const viewQuery = z.object({
       description:
         "`1` serves an HTML, XML or SVG file without the headers that keep " +
         "it off the network. Taken only from a page of todou's own " +
-        "(`Sec-Fetch-Site: same-origin`); from anywhere else, and with any " +
-        "other value, it is ignored. Other types never read it.",
+        "(`Sec-Fetch-Site: same-origin`). A framed page that asks for it " +
+        "itself gets the page described under 401 instead; from anywhere " +
+        "else, and with any other value, it is ignored. Other types never " +
+        "read it.",
     }),
 });
 
@@ -359,6 +366,7 @@ const viewRoute = createRoute({
     200: { description: "Inline file stream" },
     302: viewShellRedirect,
     ...blobResponses,
+    401: frameReloadResponse,
   },
 });
 
@@ -380,6 +388,7 @@ const viewNamedRoute = createRoute({
     200: { description: "Inline file stream" },
     302: viewShellRedirect,
     ...blobResponses,
+    401: frameReloadResponse,
   },
 });
 
@@ -578,7 +587,8 @@ export function attachmentRoutes() {
     disposition: "attachment" | "inline",
     { cacheable, external }: { cacheable: boolean; external?: boolean },
   ) => {
-    const { storage, external_content } = c.get("appCtx").config;
+    const { config } = c.get("appCtx");
+    const { storage, external_content } = config;
     // On s3 only /raw and a frame's HTML, XML or SVG are streamed; the first
     // is kept exactly as long as that deployment's redirects, and like them
     // not at all at 0.
@@ -623,7 +633,16 @@ export function attachmentRoutes() {
           ? {}
           : isFrameOnly(served)
             ? frameHeaders({
-                site: { kind: "todou" },
+                site: {
+                  kind: "todou",
+                  // As asked, by a former slug or an id too. The name after
+                  // it is cosmetic, so all of these are the one file.
+                  own: ownAddresses(
+                    c,
+                    config,
+                    `/api/projects/${c.req.param("slug")}/attachments/${c.req.param("id")}/view*`,
+                  ),
+                },
                 external: external ?? false,
                 trusted: external_content.trusted_origins,
               })
@@ -770,6 +789,11 @@ export function attachmentRoutes() {
         `${site.protocol}//${label}.${site.host}/td-cgi/auth?ticket=${ticket}`,
         302,
       );
+    }
+    // A page whose network is on and that reloads itself: signed in without a
+    // cookie, it gets this far, and would come back with its network off.
+    if (asked && !external && askedByFramedPage(c)) {
+      return reloadFromAround(c, 200);
     }
     // `no-store` above, so no ETag either: there is no kept copy to validate.
     return streamAttachment(c, row, "inline", { cacheable: false, external });

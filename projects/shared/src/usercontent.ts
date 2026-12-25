@@ -46,3 +46,12 @@ export const PREVIEW_FRAME_READY = "todou:preview-frame";
 
 /** What the client posts that page: an HTML file's text, or any other file. */
 export type PreviewedFile = { html: string } | { file: Blob };
+
+/**
+ * What the server's stand-in for a framed page posts to the page around it,
+ * which then loads the frame again (T-1082).
+ */
+export const FRAME_RELOAD = "todou:frame-reload";
+
+/** The whole message: `hash` is the `#` the framed page was at. */
+export type FrameReload = { type: typeof FRAME_RELOAD; hash: string };

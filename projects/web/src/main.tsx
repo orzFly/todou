@@ -13,11 +13,13 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { queryClient } from "@/api/queries.ts";
 import { CONTENT_RENDERERS } from "@/lib/content-renderers.ts";
+import { reloadFramesWhenAsked } from "@/lib/frame-reload.ts";
 import { trackPageScrollbarWidth } from "@/lib/page-scrollbar.ts";
 import { themeStore } from "@/lib/theme-store.ts";
 import { router } from "@/router.tsx";
 
 trackPageScrollbarWidth();
+reloadFramesWhenAsked();
 
 // The first fence in a language compiles its grammar, 520 ms for TypeScript
 // at 4× CPU throttling: in a worker that stays off the page's first load

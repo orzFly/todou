@@ -75,13 +75,16 @@ and hosts:
                staged   A page still in the composer runs in its preview and
                         in a new tab, and nothing it tries arrives, its forms
                         pressed; with every policy off, all of it does.
+               reload   A page that reloads itself runs again, sent or still
+                        in the composer; what it then fetches does not arrive,
+                        and the history is no longer for it.
                part     An HTML part of a mail, with the policy bypassed: its
                         script does not run and its forms send nothing.
   proxy        closed, then Load: the images are drawn from the proxy's
                         origin, the browser never calls their host, and the
                         requests to the proxy carry no cookie.
-  usercontent  closed, network, works, staged and part as above, each page
-                        on its card's origin.
+  usercontent  closed, network, works, staged, reload and part as above,
+                        each page on its card's origin.
 
 DNS prefetch cannot be counted here; the server's header tests hold it.
 Pictures of the placeholders and of Network are kept beside the report.
@@ -357,6 +360,14 @@ parent.postMessage({ ran: "works" }, "*");</script>`;
     });
     await this.call("POST", "/projects/alpha/issues", { title: "It works" });
     this.works = await upload(4, "works.html", ["text/html", works]);
+    // Its name is all that is left to a page of the time before.
+    this.again = `<!doctype html><p>again</p><script>
+const time = Number(window.name) + 1;
+window.name = String(time);
+parent.postMessage({ ran: "again " + time }, "*");
+if (time === 1) setTimeout(() => location.reload(), 300);
+else fetch("${image("again")}", { mode: "no-cors" }).catch(() => {});</script>`;
+    await upload(4, "again.html", ["text/html", this.again]);
     await this.call("POST", "/projects/alpha/issues", { title: "A mail" });
     await upload(5, "parts.eml", [
       "message/rfc822",
@@ -760,14 +771,14 @@ parent.postMessage({ ran: "works" }, "*");</script>`;
     );
   }
 
-  /** The composer with the page in its tray, open in the viewer. */
-  async composing(options) {
+  /** The composer with a page in its tray, open in the viewer. */
+  async composing({ text = this.staged, ...options } = {}) {
     const page = await this.open("/projects/alpha/issues/new", options);
     await until(page, "the composer", () =>
       document.querySelector("input[type=file]"),
     );
     const file = join(this.stack.dir, this.label, "staged.html");
-    writeFileSync(file, this.staged);
+    writeFileSync(file, text);
     const { root } = await page.send("DOM.getDocument");
     const { nodeId } = await page.send("DOM.querySelector", {
       nodeId: root.nodeId,
@@ -867,6 +878,32 @@ parent.postMessage({ ran: "works" }, "*");</script>`;
     await page.close();
   }
 
+  async reloading() {
+    const places = {
+      "a sent page": () =>
+        this.open("/projects/alpha/issues/4?attachment=again.html"),
+      "a staged page": () => this.composing({ text: this.again }),
+    };
+    for (const [what, open] of Object.entries(places)) {
+      const page = await open();
+      await until(page, `${what} to run`, () => window.ran.includes("again 1"));
+      const before = await evaluate(page, () => history.length);
+      await sleep(SETTLE_MS);
+      const [ran, after] = await evaluate(page, () => [
+        window.ran,
+        history.length,
+      ]);
+      this.check(
+        `${what} that reloads itself runs again, and nothing arrives`,
+        same(ran, ["again 1", "again 2"]) &&
+          after === before &&
+          this.canary.connections === 0,
+        { ran, before, after, connections: this.canary.connections },
+      );
+      await page.close();
+    }
+  }
+
   async mailPart() {
     const page = await this.open(
       "/projects/alpha/issues/5?attachment=parts.eml",
@@ -914,6 +951,7 @@ parent.postMessage({ ran: "works" }, "*");</script>`;
 
   async preparing() {
     await this.staging();
+    await this.reloading();
     await this.mailPart();
   }
 

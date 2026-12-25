@@ -2397,12 +2397,17 @@ describe("frame-only types on /view (T-652)", () => {
         prefetch: res.headers.get("x-dns-prefetch-control"),
       };
     };
-    const closed = { policy: FENCED, allowlist: "()", prefetch: "off" };
+    // The page's own address, which it reloads itself from (T-1082).
+    const closed = (file: { url: string }) => ({
+      policy: FENCED,
+      allowlist: `("http://localhost${viewOf(file.url)}*")`,
+      prefetch: "off",
+    });
     const open = { policy: OPENED, allowlist: null, prefetch: null };
 
     it.each(FRAME_ONLY)("is closed for %s (%s)", async (name, type, body) => {
       const file = await upload(slug, name, type, body);
-      expect(await asked(viewOf(file.url), {})).toEqual(closed);
+      expect(await asked(viewOf(file.url), {})).toEqual(closed(file));
     });
 
     it("opens for external=1 from todou's own page, on both addresses", async () => {
@@ -2417,12 +2422,12 @@ describe("frame-only types on /view (T-652)", () => {
               "sec-fetch-site": "same-origin",
             }),
             value,
-          ).toEqual(closed);
+          ).toEqual(closed(file));
         }
       }
     });
 
-    it.each(["cross-site", "same-site", "none"])(
+    it.each(["same-site", "none"])(
       "stays closed for external=1 asked from %s",
       async (site) => {
         const file = await upload(slug, HTML_NAME, HTML_TYPE, HTML_BODY);
@@ -2430,7 +2435,7 @@ describe("frame-only types on /view (T-652)", () => {
           await asked(`${viewOf(file.url)}?external=1`, {
             "sec-fetch-site": site,
           }),
-        ).toEqual(closed);
+        ).toEqual(closed(file));
       },
     );
 
@@ -2440,7 +2445,10 @@ describe("frame-only types on /view (T-652)", () => {
       expect(await asked(url, {}, fromPeer("127.0.0.1"))).toEqual(open);
       expect(
         await asked(url, await signedInOverHttps(), fromPeer("127.0.0.1")),
-      ).toEqual(closed);
+      ).toEqual({
+        ...closed(file),
+        allowlist: closed(file).allowlist.replace("http:", "https:"),
+      });
     });
 
     it("carries external=1 to where the file moved, and nothing else", async () => {
@@ -2668,11 +2676,15 @@ describe("a page's network, by deployment (T-1021)", () => {
     });
     expect(uploaded.status).toBe(201);
     const url = (await json(uploaded)).url.replace("/download/", "/view/");
-    return { t, view: (search = "") => ask(`${url}${search}`) };
+    return {
+      t,
+      address: url.replace(/\/view\/.*/, "/view"),
+      view: (search = "") => ask(`${url}${search}`),
+    };
   }
 
   it("lets a page reach the origins the operator trusts, spelled bare", async () => {
-    const { t, view } = await pageOn({
+    const { t, address, view } = await pageOn({
       extraToml: [
         "[external_content]",
         'trusted_origins = ["https://fonts.example", "https://*.cdn.example"]',
@@ -2690,7 +2702,7 @@ describe("a page's network, by deployment (T-1021)", () => {
           "frame-ancestors 'self'",
       );
       expect(res.headers.get("connection-allowlist")).toBe(
-        '("https://fonts.example" "https://*.cdn.example")',
+        `("http://localhost${address}*" "https://fonts.example" "https://*.cdn.example")`,
       );
     } finally {
       await t.cleanup();
@@ -2698,7 +2710,7 @@ describe("a page's network, by deployment (T-1021)", () => {
   });
 
   it("ignores external=1 on a forward login with no Fetch Metadata to judge by", async () => {
-    const { t, view } = await pageOn(
+    const { t, address, view } = await pageOn(
       {
         extraToml: [
           "[auth]",
@@ -2716,7 +2728,9 @@ describe("a page's network, by deployment (T-1021)", () => {
       const res = await view("?external=1");
       expect(res.status).toBe(200);
       expect(res.headers.get("content-security-policy")).toBe(FENCED);
-      expect(res.headers.get("connection-allowlist")).toBe("()");
+      expect(res.headers.get("connection-allowlist")).toBe(
+        `("http://localhost${address}*")`,
+      );
     } finally {
       await t.cleanup();
     }

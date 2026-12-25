@@ -16,6 +16,7 @@ import {
 import { canonicalSlugMiddleware } from "./middleware/canonical-slug.ts";
 import { compressMiddleware } from "./middleware/compress.ts";
 import { crossOriginGuard } from "./middleware/cross-origin.ts";
+import { frameReload } from "./middleware/frame-reload.ts";
 import { jsonContentType } from "./middleware/json-content-type.ts";
 import { forwardedHeaderTrace } from "./middleware/proxy-trace.ts";
 import { securityHeaders } from "./middleware/security-headers.ts";
@@ -221,6 +222,9 @@ export function createApp(ctx: AppContext) {
       await next();
     });
   }
+  // Around the guard, whose refusal they answer.
+  api.use("/projects/:slug/attachments/:id/view/*", frameReload());
+  api.use("/preview-frame", frameReload());
   api.use("*", authMiddleware(ctx));
   api.use("*", agentContextMiddleware());
   // Both shapes: the bare project endpoints and everything nested under one.

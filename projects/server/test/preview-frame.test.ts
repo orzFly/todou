@@ -73,7 +73,19 @@ describe("the frame a file is previewed in before it is sent (T-1080)", () => {
       const res = await t.app.request(PREVIEW_FRAME_PATH, { headers: framed });
       expect(res.status).toBe(200);
       expect(res.headers.get("content-type")).toMatch(/^text\/html\b/);
-      expect(policyOf(res)).toEqual(policyOf(view));
+      // Each may load itself again, and that is all the two differ in.
+      const own = (policy: Record<string, string | null>, address: string) => ({
+        ...policy,
+        "connection-allowlist": policy["connection-allowlist"]?.replace(
+          `"http://localhost${address}"`,
+          '"itself"',
+        ),
+      });
+      const held = own(policyOf(res), PREVIEW_FRAME_PATH);
+      expect(held["connection-allowlist"]).toContain('"itself"');
+      expect(held).toEqual(
+        own(policyOf(view), `/api/projects/p/attachments/${sent.id}/view*`),
+      );
       expect(res.headers.get("content-security-policy")).toContain(
         `sandbox ${OPAQUE_SANDBOX.join(" ")};`,
       );
@@ -129,6 +141,7 @@ describe("the frame a file is previewed in before it is sent (T-1080)", () => {
         { replaceState },
         {
           pathname: PREVIEW_FRAME_PATH,
+          hash: "#blob:http://localhost/1",
           replace: (to: string) => shown.push(to),
         },
         { createObjectURL: (blob: Blob) => `blob:of ${blob.type}` },
@@ -159,6 +172,25 @@ describe("the frame a file is previewed in before it is sent (T-1080)", () => {
       hear({ source: parent, data: { html: "<p>hi</p>" } });
       hear({ source: parent, data: drawing });
       expect(shown).toEqual(["<p>hi</p>", "blob:of image/svg+xml"]);
+    });
+  });
+
+  it("leaves the page a # of its own when it loads again (T-1082)", async () => {
+    await withApp({}, async (t, cookie) => {
+      const page = await (
+        await t.app.request(PREVIEW_FRAME_PATH, { headers: { cookie } })
+      ).text();
+      const script = /<script>([\s\S]*)<\/script>/.exec(page)?.[1] ?? "";
+      const replaceState = vi.fn();
+      const run = (hash: string) =>
+        new Function(
+          ...["parent", "addEventListener", "history", "location", script],
+        )({ postMessage: () => {} }, () => {}, { replaceState }, { hash });
+      run("#part-2");
+      run("");
+      expect(replaceState).not.toHaveBeenCalled();
+      run("#blob:http://localhost/1");
+      expect(replaceState).toHaveBeenCalledTimes(1);
     });
   });
 });

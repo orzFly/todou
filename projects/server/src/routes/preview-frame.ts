@@ -1,7 +1,8 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
-import { PREVIEW_FRAME_READY } from "@todou/shared";
+import { PREVIEW_FRAME_PATH, PREVIEW_FRAME_READY } from "@todou/shared";
 import type { AppEnv } from "../auth/middleware.ts";
-import { frameHeaders } from "../http/external-content.ts";
+import { frameHeaders, ownAddresses } from "../http/external-content.ts";
+import { frameReloadResponse } from "../middleware/frame-reload.ts";
 
 const previewFrameRoute = createRoute({
   method: "get",
@@ -17,6 +18,7 @@ const previewFrameRoute = createRoute({
       description: "The page",
       content: { "text/html": { schema: z.string() } },
     },
+    401: frameReloadResponse,
   },
 });
 
@@ -31,7 +33,8 @@ const previewFrameRoute = createRoute({
  * that made the URL, so it is made here, where that is a sent file's.
  *
  * What the client put after the `#` goes before the file arrives, since a
- * page may read its own address.
+ * page may read its own address. A `#` of the page's own stays, as it does
+ * when a sent file reloads itself.
  *
  * Only the page around it may post. Any site can open this address in a
  * window of its own and post to that, and would have a page of its own shown
@@ -40,7 +43,8 @@ const previewFrameRoute = createRoute({
 const PAGE = `<!doctype html>
 <title>todou</title>
 <script>
-history.replaceState(null, "", location.pathname);
+if (location.hash.startsWith("#blob:"))
+  history.replaceState(null, "", location.pathname);
 addEventListener("message", ({ source, data }) => {
   if (source !== parent) return;
   if (typeof data.html === "string") {
@@ -58,13 +62,16 @@ parent.postMessage(${JSON.stringify(PREVIEW_FRAME_READY)}, "*");
 export function previewFrameRoutes() {
   const app = new OpenAPIHono<AppEnv>();
   app.openapi(previewFrameRoute, (c) => {
-    const { trusted_origins } = c.get("appCtx").config.external_content;
+    const { config } = c.get("appCtx");
     return c.html(PAGE, 200, {
       "cache-control": "no-store",
       ...frameHeaders({
-        site: { kind: "todou" },
+        site: {
+          kind: "todou",
+          own: ownAddresses(c, config, PREVIEW_FRAME_PATH),
+        },
         external: false,
-        trusted: trusted_origins,
+        trusted: config.external_content.trusted_origins,
       }),
     });
   });

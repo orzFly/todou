@@ -1,13 +1,33 @@
 import { OPAQUE_SANDBOX, USERCONTENT_SANDBOX } from "@todou/shared";
+import type { Config } from "../config.ts";
+import { type RequestLike, requestHost, requestProto } from "./proxy.ts";
 
 /**
  * Where an attachment that is a document of its own runs (T-652, T-873):
  * sandboxed to an opaque origin on todou's address, or on its card's origin
- * on the user content site, under todou's pages at `parent`.
+ * on the user content site, under todou's pages at `parent`. `own` is where
+ * the document itself is on todou, from `ownAddresses`.
  */
 export type FrameSite =
-  | { kind: "todou" }
+  | { kind: "todou"; own: readonly string[] }
   | { kind: "usercontent"; parent: string };
+
+/**
+ * `path` at each origin a browser may have asked this server by, as
+ * `Connection-Allowlist` spells an address: `*` in it stands for any rest.
+ */
+export function ownAddresses(
+  c: RequestLike,
+  config: Config,
+  path: string,
+): string[] {
+  const { public_origin } = config.http;
+  const origins = new Set([
+    ...(public_origin === undefined ? [] : [new URL(public_origin).origin]),
+    `${requestProto(c, config)}://${requestHost(c, config)}`,
+  ]);
+  return [...origins].map((origin) => origin + path);
+}
 
 /** The part of the policy that holds whether or not the page may connect. */
 export function framePolicy(site: FrameSite): string {
@@ -30,6 +50,10 @@ export function framePolicy(site: FrameSite): string {
  * the connection Chromium opens for a frame before it asks either policy;
  * `Connection-Allowlist` does, in Chromium alone, and where it is ignored
  * those stay open (docs/deploy.md lists them).
+ *
+ * `Connection-Allowlist` also decides whether the page may load itself again
+ * (T-1082). On todou it leaves the page its own address and nothing else of
+ * todou's; the user content site holds only the files of the page's card.
  *
  * `trusted` are the origins the operator vouches for, spelled as bare origins
  * in both headers: `Connection-Allowlist` lets nothing through for
@@ -66,7 +90,9 @@ export function frameHeaders({
     ].join("; "),
     "connection-allowlist": `(${[
       ...(site.kind === "usercontent" ? ["response-origin"] : []),
-      ...trusted.map((origin) => JSON.stringify(origin)),
+      ...[...(site.kind === "todou" ? site.own : []), ...trusted].map(
+        (address) => JSON.stringify(address),
+      ),
     ].join(" ")})`,
     "x-dns-prefetch-control": "off",
     ...referrer,
