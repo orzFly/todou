@@ -13,6 +13,11 @@
       @apply px-4 pt-6 pb-6;
     }
 
+    /* A page of its own, or beside the pane: no wider than reads well. */
+    .todou-page-main--reading {
+      @apply max-w-6xl;
+    }
+
     .todou-masthead-row {
       @apply h-11 gap-2 px-4;
     }
@@ -22,7 +27,7 @@
       @apply min-h-9 gap-2 px-4;
     }
     .todou-masthead-breadcrumb {
-      @apply gap-2;
+      @apply gap-2 self-center;
     }
     .todou-masthead-brand {
       @apply gap-2 font-semibold;
@@ -30,9 +35,11 @@
     .todou-masthead-separator {
       @apply text-muted-foreground/50;
     }
-    .todou-masthead-back,
-    .todou-masthead-actions {
+    .todou-masthead-back {
       @apply gap-1;
+    }
+    .todou-masthead-actions {
+      @apply gap-1 self-center;
     }
 
     .todou-account-button-unavailable {
@@ -47,6 +54,14 @@
   }
 
   @layer context {
+    .todou-masthead-search {
+      @apply max-w-80;
+    }
+    /* The inbox's count, on the corner of its button. */
+    .todou-masthead-unread {
+      @apply -top-1 -right-1;
+    }
+
     .todou-account-button {
       /* An orz button round a user chip, which draw it. */
     }

@@ -536,7 +536,7 @@ function TargetRow({
                         prefix: refs[candidate]?.prefix ?? null,
                         icon_url: candidateProject?.icon_url,
                       }}
-                      className="size-5"
+                      className="todou-project-icon"
                       aria-hidden
                     />
                     {candidate}
@@ -571,7 +571,7 @@ function TargetRow({
               prefix: refs[slug]?.prefix ?? null,
               icon_url: project?.icon_url,
             }}
-            className="size-5"
+            className="todou-project-icon"
             aria-hidden
           />
           <div>

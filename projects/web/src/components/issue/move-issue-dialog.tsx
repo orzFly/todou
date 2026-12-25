@@ -133,7 +133,7 @@ export function MoveIssueDialog({
   const icon = (
     project: Project,
     prefix: string | null,
-    className: SizedClassName = "size-5",
+    className: SizedClassName = "todou-project-icon",
   ) => (
     <ProjectIcon
       aria-hidden="true"

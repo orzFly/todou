@@ -56,7 +56,7 @@ export function CommentHoverCard({
                 />
               </CommentHeaderIdentity>
               <CommentHeaderMeta
-                className="ml-auto"
+                className="todou-comment-meta--at-end"
                 slug={slug}
                 issueNumber={issueNumber}
                 commentId={comment.id}

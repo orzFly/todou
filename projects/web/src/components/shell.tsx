@@ -68,7 +68,12 @@ import { SpecReviewSessionProvider } from "@/components/spec/spec-review-session
 import { MD_UP, SM_UP } from "@/lib/breakpoints.ts";
 import { CollectionMemoryProvider } from "@/lib/collection-view.ts";
 import { ContentWidthProvider, LayoutContext } from "@/lib/content-width.tsx";
-import { type Layout, useCardCollection, useLayout } from "@/lib/layout.ts";
+import {
+  coversCollection,
+  type Layout,
+  useCardCollection,
+  useLayout,
+} from "@/lib/layout.ts";
 import { useScrollRestoration } from "@/lib/scroll-restoration.ts";
 import { ShellHeaderContext } from "@/lib/shell-header.ts";
 import { useProjectRefs } from "@/lib/use-project-refs.ts";
@@ -121,6 +126,7 @@ export function AppShell({
   // The card is the whole window under the header, and the pane, still
   // holding the collection it was opened from, is not drawn.
   const alone = layout.card === "alone";
+  const covers = coversCollection(layout);
   const paneShown = paned && !alone;
   // This route takes `<main>` as a flex child of a viewport-tall root, so the
   // space under the header is what flex leaves rather than a constant that can
@@ -267,7 +273,7 @@ export function AppShell({
                       data-shell-row="primary"
                       className="todou-masthead-row relative flex items-stretch"
                     >
-                      <div className="todou-masthead-breadcrumb flex min-w-0 shrink-[1000] items-center self-center overflow-x-clip">
+                      <div className="todou-masthead-breadcrumb flex min-w-0 shrink-[1000] items-center overflow-x-clip">
                         <Link
                           to="/"
                           // Only home itself: elsewhere this is the
@@ -299,7 +305,7 @@ export function AppShell({
                       {searchBox && (
                         <SearchBox
                           slug={slug}
-                          className="ml-auto max-w-80 min-w-32 shrink-0 grow basis-32"
+                          className="todou-masthead-search ml-auto min-w-32 shrink-0 grow basis-32"
                           focusWidth="w-80"
                         />
                       )}
@@ -309,7 +315,7 @@ export function AppShell({
                     `shrink-0`. */}
                       <div
                         className={clsx(
-                          "todou-masthead-actions flex min-w-0 items-center self-center",
+                          "todou-masthead-actions flex min-w-0 items-center",
                           !searchBox && "ml-auto",
                         )}
                       >
@@ -346,9 +352,7 @@ export function AppShell({
                               kind={backControl}
                               slug={slug}
                               number={number}
-                              collection={
-                                layout.card === "alone" ? cardCollection : null
-                              }
+                              collection={covers ? cardCollection : null}
                             />
                             <span
                               aria-hidden
@@ -359,7 +363,7 @@ export function AppShell({
                           </div>
                         )}
                         <ProjectNav slug={slug} viewerRole={viewerRole} />
-                        <div className="todou-masthead-actions ml-auto flex shrink-0 items-center self-center">
+                        <div className="todou-masthead-actions ml-auto flex shrink-0 items-center">
                           {maySearch && <SearchToggle slug={slug} />}
                           <NewIssueButton slug={slug} iconOnly />
                         </div>
@@ -418,7 +422,7 @@ export function AppShell({
                       // The card's group in a view transition (T-936), as
                       // `<main>` is where there is no pane.
                       data-vt={
-                        layout.card === "beside" || alone ? "card" : undefined
+                        layout.card === "beside" || covers ? "card" : undefined
                       }
                       className={clsx(
                         alone
@@ -448,8 +452,8 @@ export function AppShell({
                             : browsing
                               ? "flex-1"
                               : paneShown
-                                ? "mx-auto w-full max-w-6xl flex-1"
-                                : "mx-auto max-w-6xl",
+                                ? "todou-page-main--reading mx-auto w-full flex-1"
+                                : "todou-page-main--reading mx-auto",
                         )}
                       >
                         <LayoutContext.Provider value={layout}>
@@ -527,7 +531,7 @@ function ProjectLink({ slug, project }: { slug: string; project?: Project }) {
           prefix: refs.get(slug)?.prefix ?? null,
           icon_url: project?.icon_url,
         }}
-        className="size-5 shrink-0"
+        className="todou-project-icon shrink-0"
       />
       <span className="todou-project-switcher-name truncate">{name}</span>
     </a>

@@ -431,9 +431,8 @@ export function ProjectIssueListPage({
   };
 
   return (
-    <div ref={rootRef} className="space-y-4">
-      {/* The toolbar floats over the list on desktop (T-88); -mx/px let its
-          backdrop bleed into the shell's horizontal padding. One bar, which
+    <div ref={rootRef} className="todou-issue-list">
+      {/* The toolbar floats over the list on desktop (T-88). One bar, which
           is the selection's alone while anything is selected (T-778): the
           filters would act on a list the selection is about to leave, and
           the project's Mark all read would sit beside the selection's Mark
@@ -443,7 +442,7 @@ export function ProjectIssueListPage({
       <div
         ref={toolbarRef}
         style={{ top: headerHeight }}
-        className="todou-issue-list-bar -mx-4 sm:sticky sm:z-30"
+        className="todou-issue-list-bar sm:sticky sm:z-30"
       >
         {bulk ? (
           <SelectionBar
@@ -609,7 +608,7 @@ export function TrashView({
   };
 
   return (
-    <div ref={rootRef} className="space-y-4">
+    <div ref={rootRef} className="todou-issue-list">
       <div className="flex h-11 items-center justify-between gap-2">
         <h1 className="todou-page-title">Trash</h1>
         <Button variant="ghost" asChild>
@@ -848,7 +847,7 @@ export function GroupedIssueList({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="todou-issue-list">
       {groups.map((status) => (
         <IssueGroup
           key={status.id}
@@ -1145,14 +1144,9 @@ function IssueGroup({
           background through them. The square-cornered shell carries the pin so
           those notches always fall back to the page colour, the same backdrop
           the gaps between groups have (T-167). */}
-        {/* It reaches 12px left of the card too, over the boxes that hang
-          off the rows' left edge, which would otherwise show beside a pinned
-          header as the rows scroll under it. A pixel further on three sides,
-          so the header's own edge lies on the card's: pinned, the card's edge
-          has scrolled away with its top and the header has to draw its own. */}
         <div
           data-header-follow=""
-          className="todou-issue-list-head sticky z-20 -mt-px -mr-px -ml-[13px]"
+          className="todou-issue-list-head sticky z-20"
           style={{
             top: "calc(var(--group-sticky-top, 56px) + var(--orz-vv-top, 0px) - var(--orz-header-hide, 0px))",
           }}

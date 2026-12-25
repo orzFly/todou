@@ -205,7 +205,7 @@ describe("the shell's box follows the route", () => {
     await screen.findByText("page");
     const main = view.container.querySelector("main") as HTMLElement;
     expect(main.className).toContain("flex-1");
-    expect(main.className).not.toContain("max-w-6xl");
+    expect(look.on(main)).not.toHaveProperty("max-width");
   });
 
   it("hands a filling route one surface to the window's edges (T-914)", async () => {
@@ -225,7 +225,7 @@ describe("the shell's box follows the route", () => {
     const view = renderShell(false);
     await screen.findByText("page");
     const main = view.container.querySelector("main") as HTMLElement;
-    expect(main.className).toContain("max-w-6xl");
+    expect(look.on(main)).toMatchObject(look.words("mx-auto max-w-6xl"));
     expect(main.hasAttribute("data-fills-viewport")).toBe(false);
   });
 

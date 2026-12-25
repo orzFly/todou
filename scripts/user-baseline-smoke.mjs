@@ -377,7 +377,8 @@ const SOURCE_ONLY_GUARDS = [
   {
     id: "comment-header-meta",
     file: "projects/web/src/components/shared/comment-header-meta.tsx",
-    pattern: /todou-comment-meta flex flex-wrap items-baseline justify-end/,
+    pattern:
+      /todou-comment-meta flex flex-wrap items-baseline whitespace-nowrap/,
   },
   {
     id: "comment-header-meta-token",

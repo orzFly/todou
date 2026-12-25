@@ -1,7 +1,7 @@
 @layer components {
   @layer default {
     .todou-footer {
-      @apply px-4 pb-6 text-xs;
+      @apply px-4 pb-6 text-center text-xs;
     }
     .todou-footer-version {
       @apply text-muted-foreground hover:underline;

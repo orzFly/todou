@@ -1,0 +1,60 @@
+import { useSyncExternalStore } from "react";
+
+/**
+ * What a look asks of the shell's layout (T-1075). Most of a look is its
+ * stylesheet, but which panes stand where is worked out here from the
+ * window's width (`layout.ts`), so these are numbers a stylesheet cannot give.
+ */
+export type SkinShell = {
+  /** The sidebar's, in pixels. */
+  sidebarWidth: number;
+  /**
+   * The widest a collection standing alone is drawn, padding included
+   * (T-962). `Infinity` runs it to the window's edge.
+   */
+  contentMaxWidth: number;
+  /**
+   * Whether the sidebar stays beside a card that has the window to itself,
+   * where the card still gets the width it needs.
+   */
+  cardKeepsSidebar: boolean;
+};
+
+export const DEFAULT_SHELL: SkinShell = {
+  sidebarWidth: 240,
+  // As wide as a card opened on its own (`todou-page-main--reading`).
+  contentMaxWidth: 1152,
+  cardKeepsSidebar: false,
+};
+
+/**
+ * By the name of a theme's skin, which an orz that has skins writes on the root
+ * while the theme shows.
+ */
+const SHELLS: ReadonlyMap<string, SkinShell> = new Map();
+
+export function shellOf(skin: string | undefined): SkinShell {
+  return SHELLS.get(skin ?? "") ?? DEFAULT_SHELL;
+}
+
+export function readSkinShell(): SkinShell {
+  if (typeof document === "undefined") return DEFAULT_SHELL;
+  return shellOf(document.documentElement.dataset.skin);
+}
+
+export function subscribeSkinShell(onChange: () => void): () => void {
+  if (typeof MutationObserver === "undefined") return () => {};
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, {
+    attributeFilter: ["data-skin"],
+  });
+  return () => observer.disconnect();
+}
+
+export function useSkinShell(): SkinShell {
+  return useSyncExternalStore(
+    subscribeSkinShell,
+    readSkinShell,
+    () => DEFAULT_SHELL,
+  );
+}

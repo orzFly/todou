@@ -423,7 +423,7 @@ export function InboxPanel({
   // tabs filter this one list, as the list's Open and Closed do (T-754),
   // and give way to a dropdown before the page can scroll sideways.
   const bar = (
-    <Toolbar size="sm" aria-label="Inbox" className="todou-inbox-bar -mx-1">
+    <Toolbar size="sm" aria-label="Inbox" className="todou-inbox-bar">
       {lead}
       <ToolbarItem>
         <h1 className="todou-page-title me-2">Inbox</h1>
@@ -470,7 +470,7 @@ export function InboxPanel({
 
   if (replace) {
     return (
-      <div className="space-y-4">
+      <div className="todou-inbox">
         {bar}
         <LoadFailure
           orientation="vertical"
@@ -490,7 +490,7 @@ export function InboxPanel({
   const emptyTab = EMPTY_TABS.find((each) => each.tab === tab);
 
   return (
-    <div ref={rootRef} className="space-y-4">
+    <div ref={rootRef} className="todou-inbox">
       {bar}
 
       {notice && (
@@ -522,7 +522,7 @@ export function InboxPanel({
           />
         )
       ) : (
-        <div className="space-y-6">
+        <div className="todou-inbox-groups">
           {groups.map((group) => (
             <InboxGroupSection
               key={group.project.slug}
@@ -635,7 +635,7 @@ function InboxGroupSection({
                 prefix: refs.get(group.project.slug)?.prefix ?? null,
                 icon_url: group.project.icon_url,
               }}
-              className="size-5"
+              className="todou-project-icon"
               aria-hidden
             />
             {group.project.name}

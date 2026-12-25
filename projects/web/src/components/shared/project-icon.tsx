@@ -46,15 +46,16 @@ export function projectIconFallback(project: FallbackSubject) {
 }
 
 /**
- * A caller's class for an avatar box. It stands in for the default `size-5`
- * rather than beside it, so it has to open with a size of its own, or with a
- * class of ours whose rule states one.
+ * A caller's class for an avatar box. It stands in for the default
+ * (`todou-project-icon`, `todou-user-avatar`) rather than beside it, so it has
+ * to open with a size of its own, or with a class of ours whose rule states
+ * one.
  */
 export type SizedClassName = `size-${string}` | `todou-${string}`;
 
 export function ProjectIcon({
   project,
-  className = "size-5",
+  className = "todou-project-icon",
   ...props
 }: {
   project: FallbackSubject & { icon_url?: string | null };

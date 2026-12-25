@@ -1,7 +1,7 @@
 @layer components {
   @layer default {
     .todou-issue-header {
-      @apply gap-2;
+      @apply items-start gap-2;
     }
     .todou-issue-header-body {
       @apply space-y-2;
@@ -19,6 +19,9 @@
     .todou-issue-title-row,
     .todou-issue-title-form {
       @apply gap-2;
+    }
+    .todou-issue-title-row {
+      @apply items-start;
     }
     .todou-issue-title {
       @apply text-xl font-semibold;

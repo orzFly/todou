@@ -53,6 +53,7 @@ import {
 } from "@/lib/layout.ts";
 import { readLayoutWidth } from "@/lib/layout-width.ts";
 import { INBOX_TABS, type InboxTab } from "@/lib/return-view.ts";
+import { readSkinShell } from "@/lib/skin-shell.ts";
 import { parseSpecSearch } from "@/lib/spec-search.ts";
 import { parseViewerSearch } from "@/lib/viewer-history.ts";
 import { AdminLayout } from "@/pages/admin-layout.tsx";
@@ -878,7 +879,8 @@ function cardTransitions(): { types: TypesOf } | undefined {
       const previous = placeAt(fromLocation);
       const next = placeAt(toLocation);
       const width = readLayoutWidth();
-      const tier = tierOf(width);
+      const shell = readSkinShell();
+      const tier = tierOf(width, shell);
       const types = transitionTypes(previous, next, tier);
       if (types !== false) {
         playing = move;
@@ -904,7 +906,7 @@ function cardTransitions(): { types: TypesOf } | undefined {
           );
           document.documentElement.style.setProperty(
             "--vt-collection-shift",
-            `${collectionShift(width, tier)}px`,
+            `${collectionShift(width, tier, shell)}px`,
           );
         }
       }

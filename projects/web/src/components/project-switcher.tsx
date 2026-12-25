@@ -130,7 +130,7 @@ export function ProjectSwitcher({ slug }: { slug: string }) {
                   prefix: row.prefix,
                   icon_url: row.project.icon_url,
                 }}
-                className="size-5"
+                className="todou-project-icon"
               />
             }
             // The spelling token ahead of it already takes the free space.

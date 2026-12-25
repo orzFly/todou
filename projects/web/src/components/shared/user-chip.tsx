@@ -121,9 +121,10 @@ export function UserAvatar({
     <Avatar
       className={clsx(
         "inline-flex align-middle",
-        className ?? (badge !== "inset" && "size-5"),
+        className ?? (badge !== "inset" && "todou-user-avatar"),
       )}
       aria-hidden={inset ? undefined : hidden}
+      data-machine={user.kind === "machine" ? "" : undefined}
       {...props}
     >
       {user.avatar_url && <AvatarImage src={user.avatar_url} alt="" />}

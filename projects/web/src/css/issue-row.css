@@ -16,27 +16,47 @@
       @apply bg-accent text-accent-foreground state-cue hover:bg-accent;
     }
 
-    /* The strip that ticks the row; the box hangs on the card's left border,
-       3.5px in from the strip's own edge. */
+    /* The strip that ticks the row, from the box's outer edge to the end of
+       the row's padding, at full row height. The box hangs on the card's left
+       border, centred on it, 3.5px in from the strip's own edge: the row's
+       left edge is the card's inner edge, so the 1px border is at x -1..0 and
+       the box at -8.5..7.5. The card does not clip, and the 11.5px the box
+       reaches out with its focus ring fits inside the page's 16px gutter.
+       `z-1`: a status menu opening the byline reaches back into the row's
+       padding, and the box keeps the strip the two share. */
     .todou-issue-row-select-area {
-      @apply cursor-pointer pl-[3.5px];
+      @apply absolute inset-y-0 -left-3 z-1 w-[26px] cursor-pointer pl-[3.5px];
     }
 
+    .todou-issue-row-band {
+      @apply line-clamp-2;
+    }
     .todou-issue-row-cluster {
-      @apply gap-1;
+      @apply float-right ms-2 h-lh gap-1;
     }
     .todou-issue-row-title {
-      @apply font-medium hover:underline;
+      @apply block font-medium hover:underline;
     }
-    .todou-issue-row-byline {
-      @apply gap-x-2 gap-y-1;
+    .todou-issue-row-line {
+      /* The clamp's one child. */
+    }
+    /* Empty, it is not drawn at all. */
+    .todou-issue-row-byline:not(:empty) {
+      @apply mt-1 flex flex-wrap gap-x-2 gap-y-1;
+    }
+    /* No box until the line is too short, so that a row that fits lays out as
+       if it were not there. Up, `min-w-0` holds it to the line, so a label
+       wider than the line is cut short as it is on the byline instead of
+       running past the edge. */
+    .todou-issue-row-above:not([data-above]) {
+      @apply contents;
     }
     .todou-issue-row-above[data-above] {
-      @apply gap-x-2 gap-y-1;
+      @apply order-first flex min-w-0 basis-full flex-wrap items-center gap-x-2 gap-y-1;
     }
 
     .todou-issue-row-status {
-      /* Drawn by the pill or the menu in it. */
+      @apply flex;
     }
     /* On a list that only reports. */
     .todou-issue-row-status--tone-muted {

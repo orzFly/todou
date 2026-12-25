@@ -315,7 +315,7 @@ function Projects({
                   prefix,
                   icon_url: project.icon_url,
                 }}
-                className="size-5 shrink-0"
+                className="todou-project-icon shrink-0"
               />
             }
             current={current === projectPlace(project.slug)}

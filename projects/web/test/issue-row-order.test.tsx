@@ -260,22 +260,22 @@ describe("IssueRow's two bands (T-935)", () => {
     });
     // Floated, one line tall: only the first line gives way to it, with the
     // 8px the band's gap used to keep.
-    for (const name of ["float-right", "ms-2", "h-lh", "items-center"]) {
-      expect(cluster.classList).toContain(name);
-    }
+    expect(look.on(cluster)).toMatchObject(
+      look.words("float-right ms-2 flex h-lh items-center"),
+    );
     expect(cluster.classList).not.toContain("shrink-0");
   });
 
   it("clamps the band to two lines, around a title link that is a plain block", async () => {
     const { titleBand, link } = await renderRow("after");
-    expect(titleBand.classList).toContain("line-clamp-2");
-    expect(titleBand.classList).toContain("wrap-anywhere");
-    expect(titleBand.classList).not.toContain("flex");
+    expect(look.on(titleBand)).toMatchObject(
+      look.words("line-clamp-2 wrap-anywhere"),
+    );
     // A block that is no formatting context of its own, so the float reaches
     // into its first line and its hit area stays the band's width.
-    expect(link.classList).toContain("block");
-    for (const name of ["line-clamp-2", "flex-1", "truncate"]) {
-      expect(link.classList).not.toContain(name);
+    expect(look.on(link)).toMatchObject(look.words("block"));
+    for (const property of ["-webkit-line-clamp", "flex", "overflow-x"]) {
+      expect(look.on(link)).not.toHaveProperty(property);
     }
   });
 
@@ -307,7 +307,7 @@ describe("IssueRow's box of blocks and labels (T-990)", () => {
     expect(statusPart?.textContent).toBe(status.name);
     expect(box).toBe(boxOf(byline));
     expect(box?.tagName).toBe("DIV");
-    expect(box?.classList).toContain("contents");
+    expect(look.on(box as Element)).toMatchObject(look.words("contents"));
     expect([...(box?.children ?? [])]).toEqual([
       view.getByRole("img", { name: "waiting for 1 other issue(s)" }),
       view.getByRole("img", { name: "blocking 1 other issue(s)" }),
@@ -365,22 +365,15 @@ describe("IssueRow's box of blocks and labels (T-990)", () => {
     // rather than widening the box past the row's edge.
     const { byline } = await renderRow("after", { issue: blocked, labels });
     const box = boxOf(byline) as HTMLElement;
-    expect(
-      [...box.classList].filter((name) => name.startsWith("data-above:")),
-    ).toEqual(
-      [
-        "order-first",
-        "flex",
-        "min-w-0",
-        "basis-full",
-        "flex-wrap",
-        "items-center",
-      ].map((name) => `data-above:${name}`),
-    );
-    expect(look.on(box)).not.toHaveProperty("column-gap");
-    expect(look.on(box)).not.toHaveProperty("row-gap");
+    for (const property of ["order", "flex-basis", "column-gap", "row-gap"]) {
+      expect(look.on(box)).not.toHaveProperty(property);
+    }
     box.setAttribute("data-above", "");
-    expect(look.on(box)).toMatchObject(look.words("gap-x-2 gap-y-1"));
+    expect(look.on(box)).toMatchObject(
+      look.words(
+        "order-first flex min-w-0 basis-full flex-wrap items-center gap-x-2 gap-y-1",
+      ),
+    );
   });
 
   it("marks the label editor's icon, which never goes up alone", async () => {
@@ -483,16 +476,10 @@ describe("IssueRow's checkbox on the card's border (T-732, T-952)", () => {
     // From 12px out past the row's left edge, the card's border, to the end
     // of its 14px padding, at full height; none on touch.
     // Over a status menu that reaches back into the padding (T-981).
-    for (const name of [
-      "absolute",
-      "inset-y-0",
-      "-left-3",
-      "w-[26px]",
-      "touch:hidden",
-      "z-1",
-    ]) {
-      expect(label.classList).toContain(name);
-    }
+    expect(look.on(label)).toMatchObject(
+      look.words("absolute inset-y-0 -left-3 z-1 w-[26px]"),
+    );
+    expect(look.on(label, { touch: true })).toMatchObject(look.words("hidden"));
   });
 
   it("shows the box only for the row's hover, the list's selecting, a check or focus", async () => {
@@ -590,8 +577,7 @@ describe("IssueRowStatus (T-981)", () => {
       { status, statuses, onStatus: vi.fn() },
     ] satisfies ComponentProps<typeof IssueRowStatus>[]) {
       const { outer } = renderStatus(props);
-      expect(outer.classList).toContain("flex");
-      expect(outer.classList).toContain("shrink-0");
+      expect(look.on(outer)).toMatchObject(look.words("flex shrink-0"));
       const dots = painted(outer);
       expect(dots).toHaveLength(1);
       expect(dots[0]?.nextSibling?.textContent).toBe(status.name);

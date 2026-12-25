@@ -5672,7 +5672,7 @@ async function main() {
           "fault-content-unbounded",
           await rewritten(checkCentred, {
             module: "app-pane.tsx",
-            from: "maxWidth: CONTENT_MAX_W - 32",
+            from: "maxWidth: contentMaxWidth - 32",
             to: 'maxWidth: "none"',
           }),
           { fault: true },
@@ -5682,7 +5682,7 @@ async function main() {
           await rewritten(checkMotion, {
             module: "router.tsx",
             // biome-ignore lint/suspicious/noTemplateCurlyInString: the router's source, as served.
-            from: "`${collectionShift(width, tier)}px`",
+            from: "`${collectionShift(width, tier, shell)}px`",
             to: '"0px"',
           }),
           { fault: true },

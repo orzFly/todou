@@ -25,14 +25,12 @@ export function parseBoardWidth(raw: string | null): BoardWidth {
 
 /**
  * Passed as the column's `className`, which wins over the width orz draws a
- * column at in every state it has. Below `md` the column stays orz's swipe
- * page, and a folded one stays orz's strip, so the width says it is not for
- * that one (T-1038).
+ * column at in every state it has (T-1038). The widths are `board.css`'s.
  */
 export const BOARD_WIDTH_CLASS: Record<BoardWidth, string> = {
-  narrow: "md:not-data-folded:w-72 md:flex-none",
-  medium: "md:not-data-folded:w-80 md:flex-none",
-  wide: "md:not-data-folded:w-88 md:flex-none",
+  narrow: "todou-board-column todou-board-column--width-narrow",
+  medium: "todou-board-column todou-board-column--width-medium",
+  wide: "todou-board-column todou-board-column--width-wide",
 };
 
 /**

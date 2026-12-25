@@ -35,9 +35,15 @@ import {
   useWaitingListSearch,
 } from "@/lib/collection-view.ts";
 import { statusOf } from "@/lib/http-status.ts";
-import { type Collection, type Layout, useOpenCard } from "@/lib/layout.ts";
-import { COLUMN_W, CONTENT_MAX_W, SIDEBAR_W } from "@/lib/layout-width.ts";
+import {
+  type Collection,
+  coversCollection,
+  type Layout,
+  useOpenCard,
+} from "@/lib/layout.ts";
+import { COLUMN_W } from "@/lib/layout-width.ts";
 import type { PaneHost } from "@/lib/pane-host.ts";
+import { useSkinShell } from "@/lib/skin-shell.ts";
 import { BORDER_OVERLAP, useHeaderHeight } from "@/lib/use-header-height.ts";
 import { BoardPage } from "@/pages/board.tsx";
 import { ProjectIssueListPage, TrashView } from "@/pages/issue-list.tsx";
@@ -67,11 +73,12 @@ export function AppPane({
   hidden?: boolean;
 }) {
   const headerHeight = useHeaderHeight();
+  const shell = useSkinShell();
   // The board runs to the window's right edge here as it does in `<main>`
   // on its own, so `styles.css` gives the gutter beside it its colour too.
-  // Not under a card alone, which hides the pane.
+  // Not under a card in its place, which hides it.
   const fillsViewport =
-    layout.collection?.kind === "board" && layout.card !== "alone";
+    layout.collection?.kind === "board" && !coversCollection(layout);
   return (
     <div
       data-header-follow=""
@@ -98,7 +105,7 @@ export function AppPane({
             variant="sidebar"
             data-vt="sidebar"
             className="flex shrink-0 flex-col"
-            style={{ width: SIDEBAR_W }}
+            style={{ width: shell.sidebarWidth }}
           >
             {ready ? (
               <>
@@ -149,8 +156,9 @@ function CollectionColumn({
   const scroller = useRef<HTMLDivElement>(null);
   const current = useOpenCard();
   const beside = layout.card === "beside";
+  const { contentMaxWidth } = useSkinShell();
   usePinnedRow(scroller, beside);
-  useReportUncovered(layout.card === "alone");
+  useReportUncovered(coversCollection(layout));
   const pane = useMemo<PaneHost>(() => ({ scroller, current }), [current]);
   // The places are a sheet away where the card has taken their room.
   const lead = layout.sidebar ? undefined : <PlacesSheet />;
@@ -182,9 +190,11 @@ function CollectionColumn({
       className={clsx(
         "todou-app-pane min-w-0 overscroll-contain",
         board
-          ? "todou-app-pane--collection-board flex flex-col overflow-auto"
+          ? "todou-app-pane--collection-board flex-col overflow-auto"
           : "overflow-y-auto",
         beside ? "shrink-0" : "flex-1",
+        // The sidebar stays beside such a card, so only the collection goes.
+        layout.card === "framed" ? "hidden" : board && "flex",
       )}
       style={beside ? { width: COLUMN_W } : undefined}
     >
@@ -201,7 +211,11 @@ function CollectionColumn({
         // rows scrolled past would show above it (T-979).
         <div
           className="todou-app-pane-content mx-auto w-full"
-          style={beside ? undefined : { maxWidth: CONTENT_MAX_W - 32 }}
+          style={
+            beside || contentMaxWidth === Number.POSITIVE_INFINITY
+              ? undefined
+              : { maxWidth: contentMaxWidth - 32 }
+          }
         >
           {content}
         </div>

@@ -152,7 +152,9 @@ describe("BoardCardContent watchers (T-540)", () => {
     expect(meta).not.toBeNull();
     expect(arrangement(meta as Element)).toEqual(["eye", "bot-one•"]);
     // The clip room the bot badge needs on the right holds for watchers too.
-    const assignees = meta?.querySelector(".ml-auto") as Element;
+    const assignees = meta?.querySelector(
+      ".todou-board-card-assignees",
+    ) as Element;
     expect(look.on(assignees)).toMatchObject(look.words("pr-1.5"));
   });
 

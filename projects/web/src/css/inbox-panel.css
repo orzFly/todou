@@ -1,5 +1,12 @@
 @layer components {
   @layer default {
+    /* The bar and what it filters. */
+    .todou-inbox {
+      @apply space-y-4;
+    }
+    .todou-inbox-groups {
+      @apply space-y-6;
+    }
     /* The name a group of rows goes by, a link, and the line it shares with
        the count. */
     .todou-inbox-project {
@@ -16,6 +23,9 @@
   @layer context {
     .todou-inbox-bar {
       @apply min-h-11 py-1.5;
+    }
+    .todou-inbox-bar:not([data-loading]) {
+      @apply -mx-1;
     }
     /* What orz's toolbar has of its own, and a placeholder has not. */
     .todou-inbox-bar[data-loading] {

@@ -3,11 +3,14 @@ import {
   type Collection,
   cardMove,
   collectionShift,
+  coversCollection,
   type Layout,
   layoutOf,
   type Tier,
+  tierOf,
   transitionTypes,
 } from "../src/lib/layout.ts";
+import type { SkinShell } from "../src/lib/skin-shell.ts";
 
 /**
  * The two tables of T-936's design, "where the card goes" and "which pages
@@ -352,5 +355,62 @@ describe("collectionShift (T-962)", () => {
   it("does not move where the collection never stood centred", () => {
     expect(collectionShift(1300, "float")).toBe(0);
     expect(collectionShift(900, "narrow")).toBe(0);
+  });
+});
+
+describe("a look that keeps the sidebar beside a card (T-1075)", () => {
+  const shell: SkinShell = {
+    sidebarWidth: 200,
+    contentMaxWidth: Number.POSITIVE_INFINITY,
+    cardKeepsSidebar: true,
+  };
+  const under = (routeId: string, from: string | undefined, width: number) =>
+    layoutOf({
+      routeId,
+      params: { slug: "alpha" },
+      search: from === undefined ? {} : { from },
+      width,
+      shell,
+    });
+  /** The sidebar and the least a card is laid out for. */
+  const ROOM = 200 + 1056;
+
+  it("draws a card of its own beside the sidebar where both fit", () => {
+    expect(under(CARD, undefined, ROOM)).toEqual({
+      sidebar: true,
+      collection: null,
+      card: null,
+      tier: "float",
+    });
+    expect(under(CARD, undefined, ROOM - 1).sidebar).toBe(false);
+  });
+
+  it("frames a card that covers its collection", () => {
+    const covering = under(CARD, "list", ROOM);
+    expect(covering).toEqual({
+      sidebar: true,
+      collection: { kind: "list", slug: "alpha" },
+      card: "framed",
+      tier: "float",
+    });
+    expect(coversCollection(covering)).toBe(true);
+    expect(under(CARD, "board", 2000).card).toBe("framed");
+    expect(under(CARD, "list", ROOM - 1).card).toBe("alone");
+  });
+
+  it("leaves a card beside its collection, and a spec, as they are", () => {
+    expect(under(CARD, "list", 2000).card).toBe("beside");
+    expect(under(SPEC, undefined, 2000).sidebar).toBe(false);
+    expect(under(SPEC, "board", 2000).card).toBe("alone");
+  });
+
+  it("has three panes as soon as its own sidebar leaves the room", () => {
+    expect(tierOf(200 + 416 + 1056, shell)).toBe("three");
+    expect(tierOf(200 + 416 + 1056 - 1, shell)).toBe("two");
+  });
+
+  it("moves a collection that fills the window by nothing but the sidebar", () => {
+    expect(collectionShift(1800, "three", shell)).toBe(0);
+    expect(collectionShift(1600, "two", shell)).toBe(200);
   });
 });

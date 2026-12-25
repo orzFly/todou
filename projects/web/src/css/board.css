@@ -17,12 +17,13 @@
     }
     /* The row clips at the edge of its padding: 4px below, which is how far
        the bot badge hangs out of its avatar (T-361), and 4px above for the
-       live dot with its ring (T-540). The margins on the tag go with them. */
+       live dot with its ring (T-540). The margins are 4px less for them, so
+       the card is no higher. */
     .todou-board-card-meta {
-      @apply gap-1.5 py-1;
+      @apply mt-0.5 -mb-1 gap-1.5 py-1;
     }
     .todou-board-card-assignees {
-      @apply gap-1;
+      @apply ml-auto gap-1;
     }
     /* As far as the bot badge reaches past its avatar on the right. Not on a
        group without one: empty, it would still take those 6px, which can
@@ -33,6 +34,21 @@
   }
 
   @layer context {
+    /* The reader's own width (`board-width.ts`). Below `md` a column stays
+       orz's swipe page and a folded one orz's strip, at any width. */
+    .todou-board-column:not([data-folded]) {
+      @apply md:flex-none;
+    }
+    .todou-board-column--width-narrow:not([data-folded]) {
+      @apply md:w-72;
+    }
+    .todou-board-column--width-medium:not([data-folded]) {
+      @apply md:w-80;
+    }
+    .todou-board-column--width-wide:not([data-folded]) {
+      @apply md:w-88;
+    }
+
     /* As tall and as padded as the `SelectionBar` that stands here where the
        reader may select. */
     .todou-board-toolbar {

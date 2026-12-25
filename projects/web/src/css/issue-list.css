@@ -1,10 +1,14 @@
 @layer components {
   @layer default {
-    /* What the filters stand on. The padding is the margin its tag reaches
-       out by at both sides, so that the rows blur behind all of it. None
-       pass behind a placeholder. */
+    /* The toolbar and what it filters, and the groups among themselves. */
+    .todou-issue-list {
+      @apply space-y-4;
+    }
+    /* What the filters stand on. It reaches out into the page's own padding
+       at both sides, and pads itself by as much, so that the rows blur behind
+       all of it. None pass behind a placeholder. */
     .todou-issue-list-bar {
-      @apply px-4;
+      @apply -mx-4 px-4;
     }
     .todou-issue-list-bar:not([data-loading]) {
       @apply sm:bg-background/95 sm:backdrop-blur;
@@ -12,9 +16,12 @@
 
     /* The square box that pins a group's head: the page's ground, which
        shows at the head's round corners in place of the rows that pass
-       behind them (T-167), and to its left in place of their boxes. */
+       behind them (T-167), and to its left in place of their boxes, which
+       hang 12px out of the card. A pixel further on three sides, so the
+       head's own edge lies on the card's: pinned, the card's edge has
+       scrolled away with its top. */
     .todou-issue-list-head {
-      @apply bg-ground pl-3;
+      @apply -mt-px -mr-px -ml-[13px] bg-ground pl-3;
     }
 
     /* A line in place of rows: none that is loaded has the word looked for,

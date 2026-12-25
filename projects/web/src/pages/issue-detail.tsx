@@ -161,7 +161,7 @@ import { useLayoutContext, useWidthQuery } from "@/lib/content-width.tsx";
 import { useRefCompletion } from "@/lib/editor/ref-completion.ts";
 import { useIssueImages } from "@/lib/external-content.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
-import { useCardCollection } from "@/lib/layout.ts";
+import { coversCollection, useCardCollection } from "@/lib/layout.ts";
 import { useShellHeader } from "@/lib/shell-header.ts";
 import { useHeaderHeight } from "@/lib/use-header-height.ts";
 
@@ -222,7 +222,7 @@ function IssueDetail() {
   const headingCarriesBack = useMediaQuery(SM_UP) && withCollection === null;
   // Alone in the collection's place, the collection is where back goes.
   const cardCollection = useCardCollection();
-  const backTo = layout.card === "alone" ? cardCollection : null;
+  const backTo = coversCollection(layout) ? cardCollection : null;
   const backFloats = useMediaQuery(XL_UP);
   // Where the details live (T-800): the column beside the timeline from
   // `lg` up, a sheet from the bottom edge under it. One `Sidebar` either way.
@@ -350,7 +350,7 @@ function IssueDetail() {
                   <div
                     ref={titleRef}
                     data-testid="issue-title-block"
-                    className="todou-issue-header relative flex items-start"
+                    className="todou-issue-header relative flex"
                   >
                     {headingCarriesBack && (
                       <IssueReturnLink
@@ -521,13 +521,14 @@ function DetailsColumn({ children }: { children: ReactNode }) {
         )}
         style={{
           // Raised by the room above its first row, so its text pins where
-          // it always has.
-          top: belowHeader(top - DETAILS_COLUMN_RISE),
+          // it always has. A look whose title bar runs over the column too
+          // drops it by that bar's height.
+          top: `calc(${belowHeader(top - DETAILS_COLUMN_RISE)} + ${DETAILS_DROP})`,
           // The column ends where the grid does, `SHELL_FOOT` above the end
           // of the page; any taller and the sticky box is pushed back up
           // under the header there. The room above and below is outside
           // that: the negative margins give it back.
-          maxHeight: `calc(100dvh - ${top}px - ${SHELL_FOOT} + ${2 * DETAILS_COLUMN_RISE}px)`,
+          maxHeight: `calc(100dvh - ${top}px - ${SHELL_FOOT} + ${2 * DETAILS_COLUMN_RISE}px - ${DETAILS_DROP})`,
         }}
       >
         {children}
@@ -778,7 +779,7 @@ export function TitleBlock({
   return (
     // As high as the pencil makes it whoever reads it, as its placeholder is:
     // under a finger the pencil is higher than a line of the title.
-    <div className="todou-issue-title-row flex items-start justify-between touch:min-h-field-touch">
+    <div className="todou-issue-title-row flex justify-between touch:min-h-field-touch">
       {/* `wrap-break-word` is not enough here: `min-width: auto` still sizes
           this flex item to its longest word, so a title carrying one long
           unbroken token stretches the box past the viewport and the whole page
@@ -947,7 +948,7 @@ export function BodyBlock({
             </CommentHeaderIdentity>
             <CommentHeaderMeta
               unlinked
-              className="ml-auto"
+              className="todou-comment-meta--at-end"
               createdAt={issue.created_at}
             />
           </CommentHeaderLine>
@@ -1340,6 +1341,9 @@ const DETAILS_COLUMN_ROOM = "-mx-3 px-3 -my-1 py-1";
 
 /** The room above, in pixels: `-my-1`. */
 const DETAILS_COLUMN_RISE = 4;
+
+/** How much lower a look wants the column (T-1075). */
+const DETAILS_DROP = "var(--todou-details-drop, 0px)";
 
 /**
  * The people on a card, inside the field that opens their picker: chips

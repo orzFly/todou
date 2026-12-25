@@ -1,0 +1,9 @@
+@layer components {
+  @layer default {
+    /* Beside a name. A caller that wants another size hands over a class of
+       its own in place of this one. */
+    .todou-project-icon {
+      @apply size-5;
+    }
+  }
+}

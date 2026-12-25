@@ -4,10 +4,16 @@ import {
   BOARD_WIDTH_NAME,
   BOARD_WIDTH_SAMPLE_CLASS,
   BOARD_WIDTHS,
+  type BoardWidth,
   boardWidthKey,
   DEFAULT_BOARD_WIDTH,
   parseBoardWidth,
 } from "../src/lib/board-width.ts";
+import { todouLook } from "./todou-look.ts";
+
+const look = await todouLook();
+const columnOf = (width: BoardWidth) =>
+  `.${BOARD_WIDTH_CLASS[width].replace(" ", ".")}`;
 
 describe("the board's column width (T-941)", () => {
   it("is kept per account, across every project", () => {
@@ -28,11 +34,16 @@ describe("the board's column width (T-941)", () => {
   });
 
   it("stands every column at 288, 320 or 352px from md up", () => {
-    expect(BOARD_WIDTH_CLASS).toEqual({
-      narrow: "md:not-data-folded:w-72 md:flex-none",
-      medium: "md:not-data-folded:w-80 md:flex-none",
-      wide: "md:not-data-folded:w-88 md:flex-none",
-    });
+    const words = { narrow: "w-72", medium: "w-80", wide: "w-88" };
+    for (const width of BOARD_WIDTHS) {
+      const column = columnOf(width);
+      expect(look.of(column)).toMatchObject(
+        look.words(`flex-none ${words[width]}`),
+      );
+      // Orz's swipe page below it.
+      expect(look.of(column, { width: 767 })).not.toHaveProperty("width");
+      expect(look.of(column, { width: 767 })).not.toHaveProperty("flex");
+    }
     expect(BOARD_WIDTHS.map((width) => BOARD_WIDTH_NAME[width])).toEqual([
       "Narrow",
       "Medium",
@@ -41,14 +52,13 @@ describe("the board's column width (T-941)", () => {
   });
 
   it("says nothing of a folded column's width, which orz draws as a strip", () => {
-    // A class passed to orz's column wins over the strip's own width too, so
-    // one that names no state would open the strip up (T-1038).
+    // A rule of ours wins over the strip's own width too, so one that names
+    // no state would open the strip up (T-1038).
     for (const width of BOARD_WIDTHS) {
-      const sizes = BOARD_WIDTH_CLASS[width]
-        .split(" ")
-        .filter((name) => /(^|:)(min-|max-)?w-/.test(name));
-      expect(sizes).toHaveLength(1);
-      expect(sizes[0]).toContain("not-data-folded:");
+      const folded = look.of(`${columnOf(width)}[data-folded]`);
+      for (const property of ["width", "min-width", "max-width"]) {
+        expect(folded).not.toHaveProperty(property);
+      }
     }
   });
 });

@@ -181,7 +181,7 @@ export function RefPicker({
                       (p) => p.slug === row.project.slug,
                     )?.icon_url,
                   }}
-                  className="size-5"
+                  className="todou-project-icon"
                 />
               }
             />

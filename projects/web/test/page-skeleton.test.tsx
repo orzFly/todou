@@ -399,7 +399,7 @@ describe("the shared skeletons (T-762)", () => {
     // The real header: orz's card header with the timeline's own classes,
     // the narrow-screen grid included.
     expect(header.getAttribute("data-slot")).toBe("card-header");
-    expect(header.className).toContain("items-baseline");
+    expect(look.on(header)).toMatchObject(look.words("items-baseline"));
     expect(header.className).toContain("max-sm:grid");
     expect(two.getAllByTestId("comment-skeleton-line")).toHaveLength(2);
     two.unmount();

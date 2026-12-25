@@ -186,6 +186,12 @@ export function pages({ 0: { me, agent, cards, labels }, 11: { macro } }) {
     }),
 
     page("board-wide", BOARD, { wide: true, env: ["mouse-1280-light"] }),
+    ...["narrow", "wide"].map((width) =>
+      page(`board-columns-${width}`, BOARD, {
+        storage: { "todou:board-width:v1:1": width },
+        env: ["mouse-1280-light"],
+      }),
+    ),
     page("board-crowded", BOARD, { routes: [crowded] }),
     page("board-own-line", BOARD, {
       env: TWO,

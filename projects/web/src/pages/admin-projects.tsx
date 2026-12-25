@@ -200,7 +200,10 @@ function AdminProjectRow({ project }: { project: AdminProject }) {
           className="todou-account-row todou-account-row--list-project flex flex-wrap items-center"
         >
           <span className="todou-account-row-body flex min-w-0 flex-1 basis-full items-center @md:basis-0">
-            <ProjectIcon project={project} className="size-5 shrink-0" />
+            <ProjectIcon
+              project={project}
+              className="todou-project-icon shrink-0"
+            />
             <span className="todou-account-row-name truncate">
               {project.name}
             </span>

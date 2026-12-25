@@ -339,12 +339,12 @@ function PlainCommentItem({
             {pending ? (
               <CommentHeaderMeta
                 unlinked
-                className="ml-auto"
+                className="todou-comment-meta--at-end"
                 createdAt={comment.created_at}
               />
             ) : (
               <CommentHeaderMeta
-                className="ml-auto"
+                className="todou-comment-meta--at-end"
                 slug={slug}
                 issueNumber={issueNumber}
                 commentId={comment.id}

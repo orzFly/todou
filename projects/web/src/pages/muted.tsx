@@ -142,7 +142,7 @@ export function MutedProjectRow({ project }: { project: MutedProject }) {
                 icon_url: project.icon_url,
               }}
               aria-hidden="true"
-              className="size-5 shrink-0"
+              className="todou-project-icon shrink-0"
             />
             <span className="truncate">{project.name}</span>
           </Link>

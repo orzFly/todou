@@ -667,9 +667,10 @@ export function assessSplitHeaders(measured, width, baseline = null) {
         );
       }
       // CommentHeaderMeta's private `box` predates T-445 with these tokens;
-      // its gap and its text are drawn by `todou-comment-meta` (T-1077). All
-      // current callers add only ml-auto (or no className): comment-item,
-      // both hover cards, and spec-view's unplaced comments. Do not derive
+      // its gap, its text and the end it stands at are drawn by
+      // `todou-comment-meta` (T-1077). All current callers add only
+      // `todou-comment-meta--at-end` (or no className): comment-item, both
+      // hover cards, and spec-view's unplaced comments. Do not derive
       // this allowlist from current product source: doing so would silently
       // bless an unconditional regression such as w-full.
       const metaBaseTokens = new Set([
@@ -677,8 +678,7 @@ export function assessSplitHeaders(measured, width, baseline = null) {
         "flex",
         "flex-wrap",
         "items-baseline",
-        "justify-end",
-        "ml-auto",
+        "todou-comment-meta--at-end",
         "shrink-0",
         "whitespace-nowrap",
         // TanStack Link's default `activeProps`: the router stamps it on a

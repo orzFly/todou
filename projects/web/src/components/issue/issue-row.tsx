@@ -202,19 +202,13 @@ export function IssueRow({
       className="todou-issue-row relative"
     >
       {select && (
-        // Hung on the card's left border, centred on it, so an idle list keeps
-        // no column for a box nobody is using (T-732). The row's left edge is
-        // the card's inner edge, so the 1px border is at x -1..0 and the box
-        // at -8.5..7.5. The label is the hit area, from the box's outer edge
-        // to the end of the row's padding, at full row height. The card does
-        // not clip, and the 11.5px the box reaches out with its focus ring
-        // fits inside the page's 16px gutter. `z-1`: a status menu opening
-        // the byline reaches back into the row's padding (`IssueRowStatus`),
-        // and the box keeps the strip the two share.
+        // Hung on the card's left border, so an idle list keeps no column for
+        // a box nobody is using (T-732). The label is the hit area; where it
+        // stands is `issue-row.css`'s.
         <label
           htmlFor={`issue-select-${issue.id}`}
           data-sweep-start=""
-          className="todou-issue-row-select-area absolute inset-y-0 -left-3 z-1 flex w-[26px] items-center touch:hidden"
+          className="todou-issue-row-select-area flex items-center touch:hidden"
         >
           <Checkbox
             id={`issue-select-${issue.id}`}
@@ -227,12 +221,12 @@ export function IssueRow({
           />
         </label>
       )}
-      <div className="line-clamp-2 wrap-anywhere">
+      <div className="todou-issue-row-band wrap-anywhere">
         {/* The clamp's one child, so the float is a child of a plain block
             whatever an engine makes of a `-webkit-box`'s children: an
             implementation that lays each of them out as a box of its own
             would give the cluster a line to itself. */}
-        <div>
+        <div className="todou-issue-row-line">
           {/* Floated, so only the line it stands on gives way to it: the
               title's second line runs on beneath it to the row's edge
               (T-954). A float sits beside the text that follows it, so the
@@ -240,7 +234,7 @@ export function IssueRow({
               reader or Tab reaches it first. As tall as the title's line,
               whatever text size the list sets, so it centres on that line and
               keeps to it. Empty, it is not drawn at all. */}
-          <span className="todou-issue-row-cluster float-right ms-2 flex h-lh items-center empty:hidden">
+          <span className="todou-issue-row-cluster flex items-center empty:hidden">
             {badges && (issue.open_questions ?? 0) > 0 && (
               <QuestionBadge
                 slug={slug}
@@ -282,7 +276,7 @@ export function IssueRow({
             from={from}
             state={returnState}
             aria-current={current ? "page" : undefined}
-            className={clsx("todou-issue-row-title block", untitledLine(issue))}
+            className={clsx("todou-issue-row-title", untitledLine(issue))}
           >
             {refLeads && (
               <>
@@ -304,7 +298,7 @@ export function IssueRow({
       </div>
       <div
         ref={bylineRef}
-        className="todou-issue-row-byline mt-1 flex flex-wrap items-center empty:hidden"
+        className="todou-issue-row-byline items-center empty:hidden"
       >
         {!refLeads && (
           <IssueRef
@@ -316,16 +310,10 @@ export function IssueRow({
         )}
         {status}
         {(blocked || labels !== undefined) && (
-          // `contents` until `above-line.ts` finds the line too short, so a
-          // row that fits lays out as if the box were not there. After the
-          // status in the document, so a status that opens the byline is
-          // still its first child and keeps its pull-back. Up, `min-w-0`
-          // holds it to the line, so a label wider than the line is cut
-          // short as it is on the byline instead of running past the edge.
-          <div
-            ref={aboveRef}
-            className="todou-issue-row-above contents data-above:order-first data-above:flex data-above:min-w-0 data-above:basis-full data-above:flex-wrap data-above:items-center"
-          >
+          // After the status in the document, so a status that opens the
+          // byline is still its first child and keeps its pull-back.
+          // `above-line.ts` says when it goes up.
+          <div ref={aboveRef} className="todou-issue-row-above">
             {blocked && (
               <>
                 <BlockedBadge slug={slug} blockedBy={issue.blocked_by ?? []} />
@@ -380,7 +368,7 @@ export function IssueRowStatus({
   return (
     <span
       className={clsx(
-        "todou-issue-row-status flex shrink-0",
+        "todou-issue-row-status shrink-0",
         menu && MENU_LEADS,
         className,
       )}
@@ -437,7 +425,7 @@ export function IssueRowProjectTrailing({
       <span className="todou-issue-row-project-name flex max-w-40 items-center max-sm:hidden">
         <ProjectIcon
           project={project}
-          className="size-5 shrink-0"
+          className="todou-project-icon shrink-0"
           aria-hidden
         />
         {/* No `min-w-0`: `truncate` brings `overflow-hidden`, which already

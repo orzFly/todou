@@ -4,17 +4,11 @@ import { useSyncExternalStore } from "react";
  * The widths the shell's layout is worked out from (T-936). The card's is
  * what the card page needs to keep its details beside the timeline (the page
  * moves them into a sheet below a content width of 1024, `LG_UP` in
- * `issue-detail.tsx`) plus `<main>`'s 16px of padding either side.
+ * `issue-detail.tsx`) plus `<main>`'s 16px of padding either side. The
+ * sidebar's is the look's (`skin-shell.ts`).
  */
-export const SIDEBAR_W = 240;
 export const COLUMN_W = 416;
 export const CARD_MIN_W = 1056;
-/**
- * The widest a collection standing alone or a card beside one is drawn
- * (T-962), padding included: as wide as a card opened on its own
- * (`max-w-6xl`).
- */
-export const CONTENT_MAX_W = 1152;
 
 /**
  * The page's layout width: the window less the scrollbar's gutter, which the

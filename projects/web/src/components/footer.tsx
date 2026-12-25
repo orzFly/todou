@@ -23,7 +23,7 @@ export function VersionFooter({
   const serverVersion = server.data?.version;
   const mismatch = serverVersion !== undefined && serverVersion !== WEB_VERSION;
   return (
-    <footer className={clsx("todou-footer text-center", className)}>
+    <footer className={clsx("todou-footer", className)}>
       <a
         href={REPO_URL}
         target="_blank"

@@ -9,7 +9,11 @@
     }
 
     .todou-comment-meta {
-      @apply gap-x-2 text-ui-sm text-muted-foreground;
+      @apply justify-end gap-x-2 text-ui-sm text-muted-foreground;
+    }
+    /* Where the header has no spacer of its own. */
+    .todou-comment-meta--at-end {
+      @apply ml-auto;
     }
     @media (hover: hover) {
       .todou-comment-meta:hover .todou-comment-meta-time {
@@ -34,7 +38,7 @@
 
   @layer context {
     .todou-comment-head {
-      @apply gap-2 py-1.5 text-ui;
+      @apply items-baseline gap-2 py-1.5 text-ui;
     }
 
     /* Below `md` the inset narrows and a fence reaches back out to the card's

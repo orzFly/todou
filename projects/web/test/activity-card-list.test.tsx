@@ -680,12 +680,12 @@ describe("ActivityCardList selection and request states", () => {
     // and breaks a word with no break point anywhere (T-935, T-954); the
     // byline wraps.
     const band = link.parentElement?.parentElement as HTMLElement;
-    expect(band.className).toContain("line-clamp-2");
-    expect(band.className).toContain("wrap-anywhere");
-    expect(link.className).toContain("block");
-    expect(link.closest("li")?.lastElementChild?.className).toContain(
-      "flex-wrap",
+    expect(look.on(band)).toMatchObject(
+      look.words("line-clamp-2 wrap-anywhere"),
     );
+    expect(look.on(link)).toMatchObject(look.words("block"));
+    const byline = link.closest("li")?.lastElementChild as Element;
+    expect(look.on(byline)).toMatchObject(look.words("flex flex-wrap"));
     // The project is capped rather than shrunk. A trailing group that gave way
     // with the title divided the flexible track between them in proportion,
     // and on a long title that cut `Refract Engine` down to `F`. No `min-w-0`

@@ -37,7 +37,7 @@ export const COMMENT_HEADER_ROW =
  * id and the time on that one baseline.
  */
 export const COMMENT_CARD_HEADER = clsx(
-  "todou-comment-head items-baseline",
+  "todou-comment-head",
   COMMENT_HEADER_ROW,
 );
 
@@ -200,7 +200,7 @@ export function CommentHeaderMeta(
   // because the two spec rows push the meta right with a spacer of their
   // own, which is gone below the breakpoint.
   const box = clsx(
-    "todou-comment-meta flex flex-wrap items-baseline justify-end whitespace-nowrap max-sm:ml-auto",
+    "todou-comment-meta flex flex-wrap items-baseline whitespace-nowrap max-sm:ml-auto",
     props.className,
   );
 

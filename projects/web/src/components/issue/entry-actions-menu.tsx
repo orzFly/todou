@@ -423,7 +423,7 @@ function QuoteTargets({
                     prefix,
                     icon_url: project.icon_url,
                   }}
-                  className="size-5"
+                  className="todou-project-icon"
                 />
               }
             />

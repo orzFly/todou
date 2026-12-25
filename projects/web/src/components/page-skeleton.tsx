@@ -286,7 +286,7 @@ function ListSkeleton({ flat = false }: { flat?: boolean }) {
   return (
     <Waits>
       <div
-        className="space-y-4"
+        className="todou-issue-list"
         data-testid="page-skeleton"
         data-kind={flat ? "flat-list" : "list"}
       >
@@ -313,7 +313,7 @@ function ToolbarSkeleton({
 }) {
   return (
     <div
-      className={clsx(!board && "todou-issue-list-bar -mx-4")}
+      className={clsx(!board && "todou-issue-list-bar")}
       data-loading=""
       data-testid="toolbar-skeleton"
     >
@@ -351,7 +351,7 @@ export function IssueListBodySkeleton({
 }) {
   return (
     <Waits>
-      <div className="space-y-4" data-testid="issue-list-body-skeleton">
+      <div className="todou-issue-list" data-testid="issue-list-body-skeleton">
         {(flat ? FLAT_LIST : LIST_GROUPS).map((group) => (
           <Card key={group.id} className={ISSUE_ROWS_CARD} data-loading="">
             {flat ? null : (
@@ -1192,7 +1192,7 @@ export function InboxSkeleton({ page = false }: { page?: boolean }) {
   return (
     <Waits>
       <div
-        className="space-y-4"
+        className="todou-inbox"
         data-testid={page ? "page-skeleton" : "inbox-skeleton"}
         data-kind={page ? "home" : undefined}
       >

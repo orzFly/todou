@@ -29,6 +29,9 @@ import { boardWidthKey } from "../src/lib/board-width.ts";
 import { MD_UP } from "../src/lib/breakpoints.ts";
 import { BoardRoute } from "../src/pages/board.tsx";
 import { testQueryClient } from "./render.tsx";
+import { todouLook } from "./todou-look.ts";
+
+const look = await todouLook();
 
 const ME = 7;
 const PROJECT = 1;
@@ -209,17 +212,12 @@ function mountBoard({
   );
 }
 
-const columnClasses = () =>
-  statuses.map((s) => screen.getByTestId(`column-${s.name}`).className);
-
 /** Every column stands at this width, and none shares out the row. */
 function expectColumns(width: string) {
-  for (const className of columnClasses()) {
-    const classes = className.split(/\s+/);
-    expect(classes).toContain(width);
-    expect(classes).toContain("md:flex-none");
-    expect(classes).not.toContain("md:flex-1");
-    expect(classes).not.toContain("md:basis-0");
+  for (const { name } of statuses) {
+    expect(look.on(screen.getByTestId(`column-${name}`))).toMatchObject(
+      look.words(`flex-none ${width}`),
+    );
   }
 }
 
@@ -268,7 +266,7 @@ describe("the board's column width (T-941)", () => {
   it("stands every column at Medium when nothing is stored", async () => {
     mountBoard();
     await screen.findByText("card 10");
-    expectColumns("md:not-data-folded:w-80");
+    expectColumns("w-80");
     // The selection bar's idle state carries the ⋯ too.
     expect(screen.getByRole("checkbox", { name: "Select all" })).toBeTruthy();
     expect(moreButton()).not.toBeNull();
@@ -278,14 +276,14 @@ describe("the board's column width (T-941)", () => {
     stored.set(KEY, "wide");
     mountBoard();
     await screen.findByText("card 10");
-    expectColumns("md:not-data-folded:w-88");
+    expectColumns("w-88");
   });
 
   it("reads a width it does not know as Medium", async () => {
     stored.set(KEY, "huge");
     mountBoard();
     await screen.findByText("card 10");
-    expectColumns("md:not-data-folded:w-80");
+    expectColumns("w-80");
   });
 
   it("leaves a folded column orz's strip", async () => {
@@ -297,9 +295,7 @@ describe("the board's column width (T-941)", () => {
     expect(doneColumn.hasAttribute("data-folded")).toBe(true);
     // The width is orz's own there: the one the reader chose is written for an
     // open column alone.
-    expect(
-      doneColumn.className.split(/\s+/).filter((c) => /(^|:)w-/.test(c)),
-    ).toEqual(["md:not-data-folded:w-88"]);
+    expect(look.on(doneColumn)).not.toHaveProperty("width");
     expect(screen.getByTestId("column-Todo").hasAttribute("data-folded")).toBe(
       false,
     );
@@ -337,7 +333,7 @@ describe("Column width in the ⋯ (T-941)", () => {
 
     fireEvent.click(screen.getByRole("menuitemradio", { name: "Wide" }));
 
-    await waitFor(() => expectColumns("md:not-data-folded:w-88"));
+    await waitFor(() => expectColumns("w-88"));
     expect(stored.get(KEY)).toBe("wide");
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
     const item = await openMore();
@@ -357,7 +353,7 @@ describe("Column width in the ⋯ (T-941)", () => {
       window.dispatchEvent(new StorageEvent("storage", { key: KEY }));
     });
 
-    await waitFor(() => expectColumns("md:not-data-folded:w-72"));
+    await waitFor(() => expectColumns("w-72"));
     expect((await openMore()).textContent).toBe("Column widthNarrow");
   });
 

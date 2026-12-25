@@ -655,7 +655,7 @@ function JumpBanner({ rows }: { rows: JumpRow[] }) {
                         prefix: row.prefix,
                         icon_url: row.icon_url,
                       }}
-                      className="size-5 shrink-0"
+                      className="todou-project-icon shrink-0"
                       aria-hidden
                     />
                   }

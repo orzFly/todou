@@ -1,6 +1,8 @@
 /* What todou's own parts look like, one sheet for each component module, on
-   classes that open with `todou-`. A tag keeps how its part is laid out;
-   `test/look-on-tags.guard.test.ts` holds the line between the two.
+   classes that open with `todou-`. A tag keeps how its part is laid out, but
+   for what a skin has to change, which stands here too: a skin never wins over
+   a utility on a tag. `test/look-on-tags.guard.test.ts` holds the line between
+   the two.
 
    Two sublayers, as orz has them. `default` is a part's look by itself.
    `context` is what a part looks like in or on another one: a class on an orz
@@ -91,6 +93,7 @@
 @import "./plain-link.css";
 @import "./profile-settings.css";
 @import "./project-card.css";
+@import "./project-icon.css";
 @import "./project-row.css";
 @import "./project-settings.css";
 @import "./project-switcher.css";

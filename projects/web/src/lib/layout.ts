@@ -1,14 +1,23 @@
 import { useRouterState } from "@tanstack/react-router";
 import { useMemo, useSyncExternalStore } from "react";
-import { type CardFrom, isCardRoute, parseCardFrom } from "@/lib/card-from.ts";
+import {
+  CARD_ROUTE_ID,
+  type CardFrom,
+  isCardRoute,
+  parseCardFrom,
+} from "@/lib/card-from.ts";
 import {
   CARD_MIN_W,
   COLUMN_W,
-  CONTENT_MAX_W,
   readLayoutWidth,
-  SIDEBAR_W,
   subscribeLayoutWidth,
 } from "@/lib/layout-width.ts";
+import {
+  DEFAULT_SHELL,
+  readSkinShell,
+  type SkinShell,
+  subscribeSkinShell,
+} from "@/lib/skin-shell.ts";
 
 /**
  * Where the shell puts the sidebar, the collection and the card (T-936).
@@ -38,12 +47,18 @@ export type Collection =
   | { kind: "board"; slug: string };
 
 /**
- * How the card is drawn: in the column the collection leaves (`beside`), or
- * as the whole window under the header (`alone`). `null` where there is no
- * card, or the card was not opened from a collection and is drawn as a page
- * like any other.
+ * How the card is drawn: in the column the collection leaves (`beside`), as
+ * the whole window under the header (`alone`), or as that less the sidebar,
+ * which a look may keep (`framed`, T-1075). `null` where there is no card, or
+ * the card was not opened from a collection and is drawn as a page like any
+ * other.
  */
-export type CardMode = "beside" | "alone";
+export type CardMode = "beside" | "alone" | "framed";
+
+/** Whether the card stands in its collection's place, which waits under it. */
+export function coversCollection({ card }: Pick<Layout, "card">): boolean {
+  return card === "alone" || card === "framed";
+}
 
 /**
  * How much room the window has, from the widths a card needs beside the
@@ -61,11 +76,12 @@ export type Layout = {
 
 /** Below this the window shows one thing at a time, as it always has. */
 export const PANE_MIN_W = 1024;
-export const THREE_MIN_W = SIDEBAR_W + COLUMN_W + CARD_MIN_W;
 export const TWO_MIN_W = COLUMN_W + CARD_MIN_W;
+const threeMinWidth = (shell: SkinShell) => shell.sidebarWidth + TWO_MIN_W;
+export const THREE_MIN_W = threeMinWidth(DEFAULT_SHELL);
 
-export function tierOf(width: number): Tier {
-  if (width >= THREE_MIN_W) return "three";
+export function tierOf(width: number, shell: SkinShell = DEFAULT_SHELL): Tier {
+  if (width >= threeMinWidth(shell)) return "three";
   if (width >= TWO_MIN_W) return "two";
   if (width >= PANE_MIN_W) return "float";
   return "narrow";
@@ -97,6 +113,10 @@ function collectionOf(
   return slug === undefined ? null : { kind: from, slug };
 }
 
+/** Whether a card alone leaves the sidebar where it is. */
+const keepsSidebar = (width: number, shell: SkinShell) =>
+  shell.cardKeepsSidebar && width >= shell.sidebarWidth + CARD_MIN_W;
+
 const NOTHING = { sidebar: false, collection: null, card: null };
 
 export function layoutOf({
@@ -104,14 +124,22 @@ export function layoutOf({
   params,
   search,
   width,
+  shell = DEFAULT_SHELL,
 }: {
   routeId: string | undefined;
   params: { slug?: string };
   search: { from?: unknown };
   width: number;
+  shell?: SkinShell;
 }): Layout {
   const from = isCardRoute(routeId) ? parseCardFrom(search.from) : undefined;
-  return layoutIn(routeId, params.slug, from, tierOf(width));
+  return layoutIn(
+    routeId,
+    params.slug,
+    from,
+    tierOf(width, shell),
+    keepsSidebar(width, shell),
+  );
 }
 
 function layoutIn(
@@ -119,6 +147,7 @@ function layoutIn(
   slug: string | undefined,
   from: CardFrom | undefined,
   tier: Tier,
+  framed: boolean,
 ): Layout {
   if (tier === "narrow") {
     return { ...NOTHING, card: from === undefined ? null : "alone", tier };
@@ -130,7 +159,9 @@ function layoutIn(
     // under a card. The pane keeps holding the collection under a card
     // alone, so it comes back as it was left.
     if (from === "board" || tier === "float") {
-      return { sidebar: true, collection, card: "alone", tier };
+      // Its spec asks for all the width there is, whatever the look.
+      const card = framed && routeId === CARD_ROUTE_ID ? "framed" : "alone";
+      return { sidebar: true, collection, card, tier };
     }
     return { sidebar: tier === "three", collection, card: "beside", tier };
   }
@@ -150,6 +181,8 @@ function layoutIn(
             card: null,
             tier,
           };
+    case CARD_ROUTE_ID:
+      return { ...NOTHING, sidebar: framed, tier };
     default:
       return routeId !== undefined && besideSidebar(routeId)
         ? { sidebar: true, collection: null, card: null, tier }
@@ -220,10 +253,14 @@ export function cardMove(
  * sidebar, to the left edge of its column — which is the window's own left
  * edge at `two`, where the sidebar makes way too.
  */
-export function collectionShift(width: number, tier: Tier): number {
-  const margin = Math.max(0, (width - SIDEBAR_W - CONTENT_MAX_W) / 2);
+export function collectionShift(
+  width: number,
+  tier: Tier,
+  { sidebarWidth, contentMaxWidth }: SkinShell = DEFAULT_SHELL,
+): number {
+  const margin = Math.max(0, (width - sidebarWidth - contentMaxWidth) / 2);
   if (tier === "three") return margin;
-  if (tier === "two") return SIDEBAR_W + margin;
+  if (tier === "two") return sidebarWidth + margin;
   return 0;
 }
 
@@ -267,14 +304,23 @@ function widthOf(tier: Tier): number {
 
 const KEY_SEP = "\n";
 
-const readTier = () => tierOf(readLayoutWidth());
+const readTier = () => tierOf(readLayoutWidth(), readSkinShell());
+const readFramed = () => keepsSidebar(readLayoutWidth(), readSkinShell());
+
+/** Both the window's width and the look that is on decide the layout. */
+function subscribeLayout(onChange: () => void): () => void {
+  const stops = [subscribeLayoutWidth(onChange), subscribeSkinShell(onChange)];
+  return () => {
+    for (const stop of stops) stop();
+  };
+}
 
 /**
  * The tier rather than the width, so dragging the window through the widths
  * of one tier re-renders nothing.
  */
 export function useTier(): Tier {
-  return useSyncExternalStore(subscribeLayoutWidth, readTier, () => "narrow");
+  return useSyncExternalStore(subscribeLayout, readTier, () => "narrow");
 }
 
 /**
@@ -299,6 +345,7 @@ export function useLayout(): Layout {
     },
   });
   const tier = useTier();
+  const framed = useSyncExternalStore(subscribeLayout, readFramed, () => false);
   return useMemo(() => {
     const [routeId = "", slug = "", from = ""] = key.split(KEY_SEP);
     return layoutIn(
@@ -306,8 +353,9 @@ export function useLayout(): Layout {
       slug === "" ? undefined : slug,
       parseCardFrom(from),
       tier,
+      framed,
     );
-  }, [key, tier]);
+  }, [key, tier, framed]);
 }
 
 /**

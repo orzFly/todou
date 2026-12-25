@@ -603,7 +603,9 @@ describe("board reserves room for the bot badge (T-361)", () => {
     await view.findByText("issue 1");
     const meta = view.container.querySelector("[data-card-meta]") as Element;
     expect(look.on(meta)).toMatchObject(look.words("pt-1 pb-1"));
-    const assignees = meta.querySelector(".ml-auto") as Element;
+    const assignees = meta.querySelector(
+      ".todou-board-card-assignees",
+    ) as Element;
     expect(look.on(assignees)).toMatchObject(look.words("pr-1.5"));
   });
 
@@ -613,7 +615,9 @@ describe("board reserves room for the bot badge (T-361)", () => {
     );
     await view.findByText("issue 1");
     const meta = view.container.querySelector("[data-card-meta]") as Element;
-    const assignees = meta.querySelector(".ml-auto") as Element;
+    const assignees = meta.querySelector(
+      ".todou-board-card-assignees",
+    ) as Element;
     expect(look.on(assignees)).toMatchObject({ "padding-right": "0" });
   });
 });

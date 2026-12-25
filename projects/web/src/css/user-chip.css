@@ -1,5 +1,10 @@
 @layer components {
   @layer default {
+    /* Unless the caller hands over another class. An inset badge leaves this
+       one off, and the orz part it sits in says the size. */
+    .todou-user-avatar {
+      @apply size-5;
+    }
     a.todou-user-chip {
       @apply hover:underline;
     }

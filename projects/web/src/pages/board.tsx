@@ -1423,8 +1423,7 @@ export const BoardCardContent = memo(function BoardCardContent({
       {/* Clipped, not wrapped: everything on this row is a nowrap chip that
           reads worse broken mid-token than cut at the card edge (T-303).
           `overflow-hidden` clips at the padding box, and `board.css` pads the
-          row by 4px above and below, for what hangs out of an avatar. The
-          margins are 4px less for it, so the card is no higher (T-361,
+          row by 4px above and below, for what hangs out of an avatar (T-361,
           T-540).
 
           The column names the status, so the card draws none: a dot here
@@ -1432,7 +1431,7 @@ export const BoardCardContent = memo(function BoardCardContent({
       {showMeta && (
         <div
           data-card-meta=""
-          className="todou-board-card-meta mt-0.5 -mb-1 flex flex-wrap items-center overflow-hidden"
+          className="todou-board-card-meta flex flex-wrap items-center overflow-hidden"
         >
           {placement === "after" && (
             <IssueRef slug={slug} number={issue.number} />
@@ -1451,7 +1450,7 @@ export const BoardCardContent = memo(function BoardCardContent({
           {editable && <CardLabelEdit issue={issue} edit={editable} />}
           <span
             className={clsx(
-              "todou-board-card-assignees ml-auto flex items-center",
+              "todou-board-card-assignees flex items-center",
               ABOVE_LINK,
               hasAvatars && "todou-board-card-assignees--with-avatars",
             )}

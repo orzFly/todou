@@ -2483,7 +2483,7 @@ function DiffAnnotation({
             <span className="todou-spec-thread-resolved-mark">resolved</span>
           )}
           <CommentHeaderMeta
-            className="ml-auto"
+            className="todou-comment-meta--at-end"
             slug={slug}
             issueNumber={issueNumber}
             commentId={item.comment_id}

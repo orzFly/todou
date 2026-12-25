@@ -39,7 +39,10 @@ export function InboxButton() {
         >
           <a {...link}>
             <InboxIcon />
-            <UnreadBadge count={count} className="absolute -top-1 -right-1" />
+            <UnreadBadge
+              count={count}
+              className="todou-masthead-unread absolute"
+            />
           </a>
         </Button>
       </TooltipTrigger>

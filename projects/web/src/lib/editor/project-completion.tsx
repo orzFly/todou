@@ -47,7 +47,11 @@ export function projectIconOption(queryClient: QueryClient) {
     if (project === undefined) return null;
     return (
       <QueryClientProvider client={queryClient}>
-        <ProjectIcon project={project} className="size-5" aria-hidden />
+        <ProjectIcon
+          project={project}
+          className="todou-project-icon"
+          aria-hidden
+        />
       </QueryClientProvider>
     );
   });
