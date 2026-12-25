@@ -576,10 +576,10 @@ function NewIssueForm({
 
   const sidebar = (
     <>
-      <div className="space-y-1">
+      <div className="todou-new-issue-side-fields">
         {/* The card page's first row: the bell and the ⋯ stand at its end
             whether or not the status before them is the reader's to set. */}
-        <div className="flex items-center justify-end gap-1">
+        <div className="todou-new-issue-side-status flex items-center justify-end">
           {canTriage && (
             <SidebarSection
               name="status"
@@ -647,7 +647,7 @@ function NewIssueForm({
                   >
                     {/* `min-w-0`, as `AssigneeChips` on the card: a long
                         name is cut short instead of widening the column. */}
-                    <span className="flex min-w-0 flex-wrap gap-x-2 gap-y-1">
+                    <span className="todou-new-issue-side-assignees flex min-w-0 flex-wrap">
                       {members.data
                         .filter((member) =>
                           shown.assigneeIds.includes(member.user.id),
@@ -696,7 +696,7 @@ function NewIssueForm({
           void submit();
         }}
       >
-        <h1 className="font-heading text-title font-semibold">New issue</h1>
+        <h1 className="todou-page-title">New issue</h1>
         <div className="space-y-2">
           <Label htmlFor="new-issue-title">Title</Label>
           {/* No `required`: the browser's own bubble would answer the press
@@ -719,7 +719,7 @@ function NewIssueForm({
             <p
               id={TITLE_ERROR_ID}
               role="alert"
-              className="text-ui-sm text-destructive"
+              className="todou-new-issue-error"
             >
               Add a title.
             </p>
@@ -730,7 +730,7 @@ function NewIssueForm({
               stands on its own and the editor carries its own name. */}
           <Label>Description</Label>
           {quoteMissing && (
-            <p className="text-sm text-muted-foreground">
+            <p className="todou-note todou-note--size-sm">
               The text this was opened to quote could not be read — it may have
               been deleted, or be in a project you cannot see.
             </p>
@@ -749,7 +749,7 @@ function NewIssueForm({
                   ? `Markdown supported. ${spelling} references other issues, / runs a command.`
                   : `Markdown supported. Reference other issues with ${spelling}.`
             }
-            className="min-h-56"
+            className="todou-new-issue-field"
             extensions={extensions}
             readOnly={submitting}
             onChange={setDraft}
@@ -771,7 +771,7 @@ function NewIssueForm({
         // `overflow-y-auto` here to clip them — they paint over the form.
         <aside
           className={clsx(
-            "min-w-0 space-y-3 text-ui",
+            "todou-new-issue-side min-w-0",
             wide && "col-start-2 row-span-2 row-start-1",
           )}
         >
@@ -781,7 +781,7 @@ function NewIssueForm({
 
       <div
         className={clsx(
-          "flex gap-2 self-start",
+          "todou-new-issue-actions flex self-start",
           wide && "col-start-1 row-start-2",
         )}
       >
@@ -791,7 +791,7 @@ function NewIssueForm({
           size="sm"
           pane={false}
           aria-label="Description tools"
-          className="flex-1 gap-1 p-0"
+          className="todou-new-issue-tools flex-1"
         >
           <StagedFileUploadButton
             onFiles={staging.stage}

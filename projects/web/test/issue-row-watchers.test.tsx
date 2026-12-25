@@ -10,7 +10,10 @@ import { prefsQuery } from "../src/api/prefs.ts";
 import { IssueRowAssignees } from "../src/components/issue/issue-row.tsx";
 import { BoardCardContent } from "../src/pages/board.tsx";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
+import { todouLook } from "./todou-look.ts";
 import { BOT, CLAUDE, watcher } from "./watcher-fixtures.ts";
+
+const look = await todouLook();
 
 const status: Status = {
   id: 1,
@@ -149,7 +152,8 @@ describe("BoardCardContent watchers (T-540)", () => {
     expect(meta).not.toBeNull();
     expect(arrangement(meta as Element)).toEqual(["eye", "bot-one•"]);
     // The clip room the bot badge needs on the right holds for watchers too.
-    expect(meta?.querySelector(".ml-auto")?.className).toContain("pr-1.5");
+    const assignees = meta?.querySelector(".ml-auto") as Element;
+    expect(look.on(assignees)).toMatchObject(look.words("pr-1.5"));
   });
 
   it("drops the meta row again with no watchers", async () => {

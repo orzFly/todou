@@ -145,12 +145,12 @@ export function StagedBlockSection({
       testId={`staged-blocks-${direction}`}
     >
       {rows.length > 0 && (
-        <ul className="space-y-1">
+        <ul className="todou-staged-blocks">
           {rows.map((row) => (
-            <li key={row.key} className="flex items-start gap-1">
+            <li key={row.key} className="todou-staged-block flex items-start">
               <span className="min-w-0 flex-1">
                 {row.target === null ? (
-                  <span className="font-mono">{row.ref}</span>
+                  <span className="todou-staged-block-ref">{row.ref}</span>
                 ) : (
                   <IssueLink
                     slug={row.target.slug}
@@ -163,7 +163,7 @@ export function StagedBlockSection({
                 variant="ghost"
                 size="icon-xs"
                 aria-label={`Remove this ${title.toLowerCase()} entry`}
-                className="shrink-0 text-muted-foreground hover:text-foreground aria-expanded:text-foreground"
+                className="todou-quiet-button shrink-0"
                 disabled={disabled}
                 onClick={() => blocks.remove(row.key)}
               >

@@ -1,0 +1,21 @@
+@layer components {
+  @layer default {
+    /* The name a group of rows goes by, a link, and the line it shares with
+       the count. */
+    .todou-inbox-project {
+      @apply gap-1.5 font-medium hover:underline;
+    }
+    .todou-inbox-project-line {
+      @apply gap-2;
+    }
+    .todou-inbox-time {
+      @apply text-xs text-muted-foreground;
+    }
+  }
+
+  @layer context {
+    .todou-inbox-bar {
+      @apply min-h-11 py-1.5;
+    }
+  }
+}

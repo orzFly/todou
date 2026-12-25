@@ -1,0 +1,26 @@
+@layer components {
+  @layer default {
+    /* What a filter goes by in the ⋯, led by its icon as the menus beside it
+       are. */
+    .todou-filter-bar-overflow-name {
+      @apply gap-1.5;
+    }
+  }
+
+  @layer context {
+    /* As tall and as padded as the `SelectionBar` that holds the same parts
+       where the reader may select. */
+    .todou-filter-bar {
+      @apply min-h-11 px-1.5 py-1.5;
+    }
+
+    /* The button's own name steps back behind the word it filters by, as
+       orz's menus on the bar do behind their value. */
+    .todou-filter-bar-keyword[data-valued] .todou-filter-bar-keyword-name {
+      @apply text-muted-foreground;
+    }
+    .todou-filter-bar-popover {
+      @apply gap-1 p-1.5;
+    }
+  }
+}

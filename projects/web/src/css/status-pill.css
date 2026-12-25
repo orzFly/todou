@@ -7,6 +7,11 @@
       @apply size-2 rounded-full;
     }
 
+    /* The row that a status heads its cards from: the head of a list's group,
+       of a board's column. */
+    .todou-status-heading {
+      /* Drawn by the header it stands on and by what is in it. */
+    }
     .todou-status-heading-dot {
       @apply size-2.5 rounded-full;
     }

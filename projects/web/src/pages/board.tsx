@@ -482,7 +482,7 @@ export function BoardPage({
           nothing is selected, and the selection's alone once anything is
           (T-778). Its select-all box is the one way into selecting that
           needs no hover, and it selects every card on the board. */}
-        <div className="shrink-0 px-3 pt-3">
+        <div className="todou-board-bar shrink-0">
           {bulk ? (
             <SelectionBar
               size="sm"
@@ -510,7 +510,7 @@ export function BoardPage({
             <Toolbar
               size="sm"
               aria-label="Board"
-              className="min-h-11 px-1.5 py-1.5"
+              className="todou-board-toolbar"
             >
               <ToolbarSpacer />
               <ProjectCommands slug={slug} />
@@ -711,13 +711,13 @@ const StatusColumn = memo(function StatusColumn({
         detail={column.error?.message}
         onRetry={() => column.refetch()}
         retrying={column.isFetching}
-        className="px-1"
+        className="todou-board-failure"
       />
     ) : null;
   // A Load more that failed answers at the foot, where it was asked; the
   // same error is the query's too.
   const footer = showMore ? (
-    <BoardCardsFooter className="flex shrink-0 items-center justify-center gap-2 py-1">
+    <BoardCardsFooter className="todou-board-more flex shrink-0 items-center justify-center">
       <LoadMoreFooter
         pending={more.pending}
         error={more.error}
@@ -725,9 +725,7 @@ const StatusColumn = memo(function StatusColumn({
         focusRequested={more.focusRequested}
       />
       {more.error === null && total !== undefined && (
-        <span className="text-ui-sm text-muted-foreground tabular-nums">
-          {remaining} more
-        </span>
+        <span className="todou-board-more-count">{remaining} more</span>
       )}
     </BoardCardsFooter>
   ) : null;
@@ -748,6 +746,7 @@ const StatusColumn = memo(function StatusColumn({
       className={widthClass}
     >
       <BoardColumnHeader
+        className="todou-status-heading"
         onPointerEnter={(e) => setHeadHover(e.pointerType !== "touch")}
         onPointerLeave={() => setHeadHover(false)}
       >
@@ -867,12 +866,10 @@ function ColumnCards({
     <BoardCards
       ref={scroller}
       scrollToRow={cards.scrollToRow}
-      // `pt-2`: the unread marker reaches 8px above a card and the box 6px
-      // with its focus ring, where orz leaves room for the ring alone. The
-      // native bar is hidden from the start rather than once the overlay
+      // The native bar is hidden from the start rather than once the overlay
       // arrives, which is an idle callback later: on a platform whose bars
       // take room, the cards would otherwise narrow and widen again.
-      className="relative pt-2 [scrollbar-width:none]"
+      className="todou-board-cards relative [scrollbar-width:none]"
     >
       {/* Not once the board has rows here. The page reads every column's
           answer for them, and can render with this one's before the column
@@ -881,7 +878,7 @@ function ColumnCards({
           move them back (T-914). */}
       {pending && rows.length === 0 && (
         <DelayedSkeleton asChild>
-          <li className="flex shrink-0 flex-col gap-2">
+          <li className="todou-board-loading flex shrink-0 flex-col">
             {COLUMN_SKELETON.map((id) => (
               <Skeleton key={id} className="h-20 w-full" />
             ))}
@@ -1342,7 +1339,7 @@ export const BoardCardContent = memo(function BoardCardContent({
             that line, so it centres on it; empty, not drawn. */}
         <span
           className={clsx(
-            "float-right ms-1.5 flex h-lh items-center gap-1 empty:hidden",
+            "todou-board-card-cluster float-right ms-1.5 flex h-lh items-center empty:hidden",
             ABOVE_LINK,
           )}
         >
@@ -1413,20 +1410,17 @@ export const BoardCardContent = memo(function BoardCardContent({
       )}
       {/* Clipped, not wrapped: everything on this row is a nowrap chip that
           reads worse broken mid-token than cut at the card edge (T-303).
-          `overflow-hidden` clips at the padding box, so `pb-1` moves the
-          lower clip edge down by the distance UserAvatar's bot badge extends
-          below the avatar (`-bottom-1` there). `-mb-1` takes those 4px back
-          out of the parent's flow, so the card height is unchanged (T-361).
-          The top edge does the same for the live dot and its ring, which
-          reach 4px above a watching avatar (T-540): `pt-1` moves the clip
-          up and `mt-0.5` is the `mt-1.5` that was there, less those 4px.
+          `overflow-hidden` clips at the padding box, and `board.css` pads the
+          row by 4px above and below, for what hangs out of an avatar. The
+          margins are 4px less for it, so the card is no higher (T-361,
+          T-540).
 
           The column names the status, so the card draws none: a dot here
           would be its colour parted from its name (T-952). */}
       {showMeta && (
         <div
           data-card-meta=""
-          className="mt-0.5 flex flex-wrap items-center gap-1.5 overflow-hidden pt-1 pb-1 -mb-1"
+          className="todou-board-card-meta mt-0.5 -mb-1 flex flex-wrap items-center overflow-hidden"
         >
           {placement === "after" && (
             <IssueRef slug={slug} number={issue.number} />
@@ -1443,17 +1437,11 @@ export const BoardCardContent = memo(function BoardCardContent({
           />
           <LabelChips labels={issue.labels} />
           {editable && <CardLabelEdit issue={issue} edit={editable} />}
-          {/* `pr-1.5` equals the distance the bot badge extends past its
-              avatar (`-right-1.5` on UserAvatar), so `ml-auto` stops the
-              last avatar 6px earlier and the badge stays inside the clip.
-              Applied only when the group holds an avatar, watchers included,
-              because on an empty span those 6px still count as width and can
-              push a label chip onto the next line (T-361). */}
           <span
             className={clsx(
-              "ml-auto flex items-center gap-1",
+              "todou-board-card-assignees ml-auto flex items-center",
               ABOVE_LINK,
-              hasAvatars && "pr-1.5",
+              hasAvatars && "todou-board-card-assignees--with-avatars",
             )}
           >
             {/* Ahead of the avatars, so the hidden icon's room does not
@@ -1469,15 +1457,8 @@ export const BoardCardContent = memo(function BoardCardContent({
 
 const NO_WATCHERS: readonly Watcher[] = [];
 
-/**
- * The card's edit icons wait for the pointer (T-533), so a board of cards is
- * not a board of icons. Hidden by opacity rather than removed, so the card
- * does not change height under the pointer that arrives. A device that cannot
- * hover never gets the pointer there, so it always sees them; neither does a
- * keyboard, which gets them once focus is anywhere on the card.
- */
-const CARD_EDIT_VISIBILITY =
-  "z-1 opacity-0 group-hover/board-card:opacity-100 group-focus-within/board-card:opacity-100 data-[state=open]:opacity-100 [@media(hover:none)]:opacity-100";
+/** The card's edit icons, `ABOVE_LINK` as well: the button is `relative`. */
+const CARD_EDIT = "todou-board-card-edit z-1";
 
 function CardLabelEdit({
   issue,
@@ -1502,8 +1483,8 @@ function CardLabelEdit({
       trigger={
         <MetaEditButton
           label="Edit labels"
-          icon={<TagIcon className="size-3.5" />}
-          className={CARD_EDIT_VISIBILITY}
+          icon={<TagIcon />}
+          className={CARD_EDIT}
         />
       }
     />
@@ -1536,8 +1517,8 @@ function CardAssigneeEdit({
       trigger={
         <MetaEditButton
           label="Edit assignees"
-          icon={<UserPlusIcon className="size-3.5" />}
-          className={clsx("self-center", CARD_EDIT_VISIBILITY)}
+          icon={<UserPlusIcon />}
+          className={clsx("self-center", CARD_EDIT)}
         />
       }
     />

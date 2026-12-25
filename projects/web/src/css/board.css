@@ -1,0 +1,64 @@
+@layer components {
+  @layer default {
+    .todou-board-bar {
+      @apply px-3 pt-3;
+    }
+
+    .todou-board-loading {
+      @apply gap-2;
+    }
+    .todou-board-more-count {
+      @apply text-ui-sm text-muted-foreground tabular-nums;
+    }
+
+    /* At the end of the title's first line: what waits on the reader. */
+    .todou-board-card-cluster {
+      @apply gap-1;
+    }
+    /* The row clips at the edge of its padding: 4px below, which is how far
+       the bot badge hangs out of its avatar (T-361), and 4px above for the
+       live dot with its ring (T-540). The margins on the tag go with them. */
+    .todou-board-card-meta {
+      @apply gap-1.5 py-1;
+    }
+    .todou-board-card-assignees {
+      @apply gap-1;
+    }
+    /* As far as the bot badge reaches past its avatar on the right. Not on a
+       group without one: empty, it would still take those 6px, which can
+       push a label onto the next line (T-361). */
+    .todou-board-card-assignees--with-avatars {
+      @apply pr-1.5;
+    }
+  }
+
+  @layer context {
+    /* As tall and as padded as the `SelectionBar` that stands here where the
+       reader may select. */
+    .todou-board-toolbar {
+      @apply min-h-11 px-1.5 py-1.5;
+    }
+
+    /* The unread marker reaches 8px above a card and the box 6px with its
+       focus ring, where orz leaves room for the ring alone. */
+    .todou-board-cards {
+      @apply pt-2;
+    }
+    .todou-board-failure {
+      @apply px-1;
+    }
+    .todou-board-more {
+      @apply gap-2 py-1;
+    }
+
+    /* The icons that edit a card's labels and people, hidden so that a board
+       of cards is not a board of icons (T-533), and by opacity, so that the
+       card is as high with them as without. An open menu shows its own icon,
+       a device that cannot hover shows them all. The pointer and the focus on
+       the card should as well, and do not: `group/board-card`, which they were
+       read off, is a class that orz's `BoardCard` no longer has. */
+    .todou-board-card-edit {
+      @apply opacity-0 data-[state=open]:opacity-100 [@media(hover:none)]:opacity-100;
+    }
+  }
+}

@@ -91,13 +91,11 @@ export type FilterBarProps = {
 /**
  * The list's toolbar on its own, where nothing can be selected: as padded
  * and as tall as the `SelectionBar` that holds the same parts elsewhere, so
- * the page skeleton has one height to stand in for under a mouse. On a touch
- * screen the toolbar pane's own `touch:min-h-touch` outranks `min-h-11`, and
- * the skeleton follows that instead.
+ * the page skeleton has one height to stand in for.
  */
 export function FilterBar(props: FilterBarProps) {
   return (
-    <Toolbar size="sm" aria-label="Issues" className="min-h-11 px-1.5 py-1.5">
+    <Toolbar size="sm" aria-label="Issues" className="todou-filter-bar">
       <FilterBarParts {...props} />
     </Toolbar>
   );
@@ -213,7 +211,7 @@ export function FilterBarParts({
         priority={3}
         toolbarActive={selectedLabels.length > 0}
         toolbarLabel={
-          <span className="flex items-center gap-1.5">
+          <span className="todou-filter-bar-overflow-name flex items-center">
             <TagIcon />
             Labels
           </span>
@@ -239,7 +237,7 @@ export function FilterBarParts({
         toolbarActive={selectedAssignee !== undefined}
         toolbarLabel={
           // Its row in the ⋯ leads with its icon, as the menus beside it do.
-          <span className="flex items-center gap-1.5">
+          <span className="todou-filter-bar-overflow-name flex items-center">
             <UserIcon />
             Assignee
           </span>
@@ -455,11 +453,12 @@ function TextFilter({
             fromMore.current = false;
           }}
         >
-          <ToolbarButton>
+          <ToolbarButton
+            className="todou-filter-bar-keyword"
+            data-valued={value === "" ? undefined : ""}
+          >
             <FilterIcon />
-            <ToolbarLabel
-              className={value === "" ? undefined : "text-muted-foreground"}
-            >
+            <ToolbarLabel className="todou-filter-bar-keyword-name">
               Keyword
             </ToolbarLabel>
             {value !== "" && <span>{quoted(value)}</span>}
@@ -469,7 +468,7 @@ function TextFilter({
       <PopoverAnchor virtualRef={anchor} />
       <PopoverContent
         align="start"
-        className="flex w-72 items-center gap-1 p-1.5"
+        className="todou-filter-bar-popover flex w-72 items-center"
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           input.current?.focus();

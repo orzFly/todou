@@ -7,6 +7,7 @@ import { Timestamp } from "@orz/ui/components/timestamp";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { MutedIssue, MutedProject } from "@todou/shared";
+import { clsx } from "clsx";
 import { ArrowLeftIcon, BellOffIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import {
@@ -39,7 +40,7 @@ export function MutedPage() {
   return (
     <div className="space-y-4">
       <div className="flex h-11 items-center justify-between gap-2">
-        <h1 className="font-heading text-title font-semibold">Muted</h1>
+        <h1 className="todou-page-title">Muted</h1>
         <Button variant="ghost" asChild>
           {/* Exact: the inbox's path is a prefix of this page's, and a way
               back is not where the reader already is. */}
@@ -106,7 +107,7 @@ function MutedSection({
   children: ReactNode;
 }) {
   return (
-    <Card className="gap-0 py-0">
+    <Card className="todou-muted-rows">
       <CardHeader>
         <CardTitle>
           <h2>{title}</h2>
@@ -119,19 +120,19 @@ function MutedSection({
   );
 }
 
-const ROW = "flex items-center justify-between gap-4 px-3 py-2";
+const ROW = "todou-muted-row flex items-center justify-between";
 
 export function MutedProjectRow({ project }: { project: MutedProject }) {
   const unmute = useUnmuteProject();
   const prefix = useRefPrefix(project.slug);
   return (
     <ListItem asChild>
-      <li className={ROW}>
-        <div className="min-w-0 space-y-1">
+      <li className={clsx(ROW, "todou-muted-row--kind-project")}>
+        <div className="todou-muted-row-body min-w-0">
           <Link
             to="/projects/$slug"
             params={{ slug: project.slug }}
-            className="flex min-w-0 items-center gap-2 text-sm underline-offset-2 hover:underline"
+            className="todou-muted-row-name flex min-w-0 items-center"
           >
             <ProjectIcon
               project={{
@@ -147,12 +148,12 @@ export function MutedProjectRow({ project }: { project: MutedProject }) {
           </Link>
           <Timestamp
             value={project.muted_at}
-            className="block text-xs text-muted-foreground"
+            className="todou-muted-row-note block"
           />
         </div>
         <Button
           variant="ghost"
-          className="shrink-0 text-muted-foreground hover:text-foreground aria-expanded:text-foreground"
+          className="todou-quiet-button shrink-0"
           disabled={unmute.isPending}
           onClick={() => unmute.mutate({ slug: project.slug })}
         >
@@ -191,21 +192,21 @@ export function MutedIssueRow({ issue }: { issue: MutedIssue }) {
   );
   return (
     <ListItem asChild>
-      <li className={ROW}>
-        <div className="min-w-0 space-y-1">
-          <div className="flex min-w-0 items-baseline gap-2">
+      <li className={clsx(ROW, "todou-muted-row--kind-issue")}>
+        <div className="todou-muted-row-body min-w-0">
+          <div className="todou-muted-row-line flex min-w-0 items-baseline">
             {refLeads && ref}
             <CardLink
               slug={issue.project.slug}
               number={issue.number}
               state={returnState}
-              className="min-w-0 truncate text-sm underline-offset-2 hover:underline"
+              className="todou-muted-row-name min-w-0 truncate"
             >
               <IssueTitle item={issue} />
             </CardLink>
             {!refLeads && ref}
           </div>
-          <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+          <div className="todou-muted-row-note flex flex-wrap">
             <span>{issue.project.name}</span>
             <span>{muteLabelOf(issue.mode)}</span>
             <Timestamp value={issue.muted_at} />
@@ -213,7 +214,7 @@ export function MutedIssueRow({ issue }: { issue: MutedIssue }) {
         </div>
         <Button
           variant="ghost"
-          className="shrink-0 text-muted-foreground hover:text-foreground aria-expanded:text-foreground"
+          className="todou-quiet-button shrink-0"
           disabled={unmute.isPending}
           onClick={() =>
             unmute.mutate({ slug: issue.project.slug, number: issue.number })

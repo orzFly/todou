@@ -1,0 +1,32 @@
+@layer components {
+  @layer default {
+    .todou-new-issue-error {
+      @apply text-ui-sm text-destructive;
+    }
+    .todou-new-issue-actions {
+      @apply gap-2;
+    }
+
+    .todou-new-issue-side {
+      @apply space-y-3 text-ui;
+    }
+    .todou-new-issue-side-fields {
+      @apply space-y-1;
+    }
+    .todou-new-issue-side-status {
+      @apply gap-1;
+    }
+    .todou-new-issue-side-assignees {
+      @apply gap-x-2 gap-y-1;
+    }
+  }
+
+  @layer context {
+    .todou-new-issue-field {
+      @apply min-h-56;
+    }
+    .todou-new-issue-tools {
+      @apply gap-1 p-0;
+    }
+  }
+}

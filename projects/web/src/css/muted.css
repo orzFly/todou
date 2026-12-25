@@ -1,0 +1,33 @@
+@layer components {
+  @layer default {
+    .todou-muted-row-body {
+      @apply space-y-1;
+    }
+    /* An issue's title with its ref. */
+    .todou-muted-row-line {
+      @apply gap-2;
+    }
+    .todou-muted-row-name {
+      @apply text-sm underline-offset-2 hover:underline;
+    }
+    .todou-muted-row--kind-project .todou-muted-row-name {
+      @apply gap-2;
+    }
+    .todou-muted-row-note {
+      @apply text-xs text-muted-foreground;
+    }
+    .todou-muted-row--kind-issue .todou-muted-row-note {
+      @apply gap-x-3 gap-y-1;
+    }
+  }
+
+  @layer context {
+    /* The card of a section, its rows edge to edge under its header. */
+    .todou-muted-rows {
+      @apply gap-0 py-0;
+    }
+    .todou-muted-row {
+      @apply gap-4 px-3 py-2;
+    }
+  }
+}

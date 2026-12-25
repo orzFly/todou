@@ -441,7 +441,7 @@ export function ProjectIssueListPage({
       <div
         ref={toolbarRef}
         style={{ top: headerHeight }}
-        className="-mx-4 px-4 sm:sticky sm:z-30 sm:bg-background/95 sm:backdrop-blur"
+        className="todou-issue-list-bar -mx-4 sm:sticky sm:z-30"
       >
         {bulk ? (
           <SelectionBar
@@ -597,7 +597,7 @@ export function TrashView({
   return (
     <div ref={rootRef} className="space-y-4">
       <div className="flex h-11 items-center justify-between gap-2">
-        <h1 className="font-heading text-title font-semibold">Trash</h1>
+        <h1 className="todou-page-title">Trash</h1>
         <Button variant="ghost" asChild>
           {/* Exact: the list is this route with no search, and a way back is
               not the page the reader is on. */}
@@ -645,9 +645,9 @@ export function TrashView({
                 // No read state to offer in here (T-797).
                 readMarker={false}
                 trailing={
-                  <span className="ml-auto flex shrink-0 items-center gap-2">
+                  <span className="todou-issue-list-trashed ml-auto flex shrink-0 items-center">
                     {issue.deleted_at && (
-                      <span className="text-xs whitespace-nowrap text-muted-foreground">
+                      <span className="todou-issue-list-trashed-time whitespace-nowrap">
                         deleted{" "}
                         <Timestamp value={issue.deleted_at} format="date" />
                       </span>
@@ -1136,13 +1136,13 @@ function IssueGroup({
           has scrolled away with its top and the header has to draw its own. */}
         <div
           data-header-follow=""
-          className="sticky z-20 -mt-px -mr-px -ml-[13px] bg-ground pl-3"
+          className="todou-issue-list-head sticky z-20 -mt-px -mr-px -ml-[13px]"
           style={{
             top: "calc(var(--group-sticky-top, 56px) + var(--orz-vv-top, 0px) - var(--orz-header-hide, 0px))",
           }}
         >
           <GroupHeader
-            className="rounded-t-surface border border-border bg-card"
+            className="todou-status-heading"
             onPointerEnter={(e) => setHeadHover(e.pointerType !== "touch")}
             onPointerLeave={() => setHeadHover(false)}
           >
@@ -1167,7 +1167,7 @@ function IssueGroup({
         <ul style={refWidthStyle(refWidth)}>
           {group.isPending && <IssueListRowSkeleton />}
           {group.isError && (
-            <li className="p-3">
+            <li className="todou-issue-list-failure">
               <LoadFailure
                 message="Couldn't load this group."
                 detail={group.error.message}
@@ -1177,9 +1177,7 @@ function IssueGroup({
             </li>
           )}
           {narrowing && shown.length === 0 && (
-            <li className="p-3 text-sm text-muted-foreground">
-              {SEARCHING_ROW}
-            </li>
+            <li className="todou-issue-list-empty">{SEARCHING_ROW}</li>
           )}
           <ProjectIssueRows
             slug={slug}
@@ -1192,7 +1190,7 @@ function IssueGroup({
             the query for the previous search word, and the count beside it is
             counting that word's matches. Both come back with the answer. */}
           {!narrowing && lastCursor && remaining > 0 && (
-            <li className="flex items-center justify-center gap-2 p-2">
+            <li className="todou-issue-list-more flex items-center justify-center">
               <LoadMoreFooter
                 pending={paged.pending}
                 error={paged.error}
@@ -1200,7 +1198,7 @@ function IssueGroup({
                 focusRequested={focusRequested}
               />
               {paged.error === null && (
-                <span className="text-ui-sm text-muted-foreground tabular-nums">
+                <span className="todou-issue-list-more-count">
                   {remaining} more
                 </span>
               )}
@@ -1335,9 +1333,7 @@ export function IssueList({
       <Card className={clsx(ISSUE_ROWS_CARD, "overflow-visible")}>
         <ul style={refWidthStyle(refWidth)}>
           {narrowing && shown.length === 0 && (
-            <li className="p-3 text-sm text-muted-foreground">
-              {SEARCHING_ROW}
-            </li>
+            <li className="todou-issue-list-empty">{SEARCHING_ROW}</li>
           )}
           <ProjectIssueRows
             slug={slug}

@@ -601,8 +601,9 @@ describe("board reserves room for the bot badge (T-361)", () => {
     );
     await view.findByText("issue 1");
     const meta = view.container.querySelector("[data-card-meta]") as Element;
-    expect(meta.className).toContain("pb-1");
-    expect(meta.querySelector(".ml-auto")?.className).toContain("pr-1.5");
+    expect(look.on(meta)).toMatchObject(look.words("pt-1 pb-1"));
+    const assignees = meta.querySelector(".ml-auto") as Element;
+    expect(look.on(assignees)).toMatchObject(look.words("pr-1.5"));
   });
 
   it("leaves the empty assignee cell at zero width", async () => {
@@ -611,7 +612,8 @@ describe("board reserves room for the bot badge (T-361)", () => {
     );
     await view.findByText("issue 1");
     const meta = view.container.querySelector("[data-card-meta]") as Element;
-    expect(meta.querySelector(".ml-auto")?.className).not.toContain("pr-1.5");
+    const assignees = meta.querySelector(".ml-auto") as Element;
+    expect(look.on(assignees)).toMatchObject({ "padding-right": "0" });
   });
 });
 

@@ -4,9 +4,7 @@ components/admin/account-header.tsx
 components/admin/account-row.tsx
 components/admin/sign-in-section.tsx
 components/appearance-previews.tsx
-components/inbox/inbox-panel.tsx
 components/insights/chart-frame.tsx
-components/issue/filter-bar.tsx
 components/issue/metadata-browse.tsx
 components/issue/metadata-dialog.tsx
 components/issue/metadata-editor-tab.tsx
@@ -14,7 +12,6 @@ components/issue/move-issue-dialog.tsx
 components/issue/picker-row.ts
 components/issue/ref-picker.tsx
 components/issue/references-dialog.tsx
-components/issue/staged-blocks.tsx
 components/page-skeleton.tsx
 components/search-box.tsx
 components/search-highlight.tsx
@@ -38,14 +35,10 @@ pages/admin-user.tsx
 pages/admin-users.tsx
 pages/agent-settings.tsx
 pages/agents-settings.tsx
-pages/board.tsx
 pages/cli-auth.tsx
 pages/grant-access.tsx
 pages/insights.tsx
-pages/issue-list.tsx
 pages/login.tsx
-pages/muted.tsx
-pages/new-issue.tsx
 pages/profile-settings.tsx
 pages/search.tsx
 pages/sign-in-settings.tsx

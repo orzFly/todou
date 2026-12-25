@@ -53,6 +53,7 @@ import {
 import { commandVerdictCases } from "./command-verdict-cases.tsx";
 import { testQueryClient } from "./render.tsx";
 import { trayTitled } from "./staging.tsx";
+import { todouLook } from "./todou-look.ts";
 
 const SLUG = "todou";
 
@@ -660,8 +661,10 @@ describe("the new-issue sidebar's staged edges and mute", () => {
     const ref = [...section.querySelectorAll("li span")].find(
       (el) => el.textContent === "#404" && el.children.length === 0,
     );
-    expect(ref?.classList).toContain("font-mono");
-    expect(ref?.classList).not.toContain("text-xs");
+    const look = await todouLook();
+    const drawn = look.on(ref as Element);
+    expect(drawn).toMatchObject(look.words("font-mono"));
+    expect(drawn).not.toHaveProperty("font-size");
   });
 
   it("hangs a staged edge on the card it just created", async () => {

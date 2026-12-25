@@ -423,10 +423,10 @@ export function InboxPanel({
   // tabs filter this one list, as the list's Open and Closed do (T-754),
   // and give way to a dropdown before the page can scroll sideways.
   const bar = (
-    <Toolbar size="sm" aria-label="Inbox" className="-mx-1 min-h-11 py-1.5">
+    <Toolbar size="sm" aria-label="Inbox" className="todou-inbox-bar -mx-1">
       {lead}
       <ToolbarItem>
-        <h1 className="me-2 font-heading text-title font-semibold">Inbox</h1>
+        <h1 className="todou-page-title me-2">Inbox</h1>
       </ToolbarItem>
       <SegmentedControl
         aria-label="Show"
@@ -536,7 +536,7 @@ export function InboxPanel({
       )}
 
       {data.truncated && (
-        <p className="text-center text-ui-sm text-muted-foreground">
+        <p className="todou-note todou-note--size-ui-sm text-center">
           Some projects have more unread than shown.
         </p>
       )}
@@ -609,14 +609,14 @@ function InboxGroupSection({
   return (
     <Card className={ISSUE_ROWS_CARD}>
       <GroupHeader className="justify-between">
-        <div className="flex items-center gap-2">
+        <div className="todou-inbox-project-line flex items-center">
           <Link
             to="/projects/$slug"
             params={{ slug: group.project.slug }}
             // The project's own list only: beside the inbox one of its cards
             // may be on screen, and it is the card's row that is current.
             activeOptions={{ exact: true }}
-            className="flex items-center gap-1.5 font-medium hover:underline"
+            className="todou-inbox-project flex items-center"
           >
             <ProjectIcon
               project={{
@@ -732,7 +732,7 @@ const InboxRow = memo(function InboxRow({
           after={
             <Timestamp
               value={item.last_activity_at}
-              className="text-xs text-muted-foreground"
+              className="todou-inbox-time"
             />
           }
         />

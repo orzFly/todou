@@ -1,0 +1,48 @@
+@layer components {
+  @layer default {
+    /* What the filters stand on. The padding is the margin its tag reaches
+       out by at both sides, so that the rows blur behind all of it. */
+    .todou-issue-list-bar {
+      @apply px-4 sm:bg-background/95 sm:backdrop-blur;
+    }
+
+    /* The square box that pins a group's head: the page's ground, which
+       shows at the head's round corners in place of the rows that pass
+       behind them (T-167), and to its left in place of their boxes. */
+    .todou-issue-list-head {
+      @apply bg-ground pl-3;
+    }
+
+    /* A line in place of rows: none that is loaded has the word looked for,
+       or the group could not be read. */
+    .todou-issue-list-empty {
+      @apply p-3 text-sm text-muted-foreground;
+    }
+    .todou-issue-list-failure {
+      @apply p-3;
+    }
+
+    .todou-issue-list-more {
+      @apply gap-2 p-2;
+    }
+    .todou-issue-list-more-count {
+      @apply text-ui-sm text-muted-foreground tabular-nums;
+    }
+
+    /* In the trash, what a row ends in: when it was deleted, and Restore. */
+    .todou-issue-list-trashed {
+      @apply gap-2;
+    }
+    .todou-issue-list-trashed-time {
+      @apply text-xs text-muted-foreground;
+    }
+  }
+
+  @layer context {
+    /* Pinned, the card's own edge has scrolled away with its top, so the head
+       draws one, on the card's. */
+    .todou-issue-list-head .todou-group-header {
+      @apply rounded-t-surface border border-border bg-card;
+    }
+  }
+}

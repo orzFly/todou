@@ -1,0 +1,14 @@
+@layer components {
+  @layer default {
+    .todou-staged-blocks {
+      @apply space-y-1;
+    }
+    .todou-staged-block {
+      @apply gap-1;
+    }
+    /* A ref that names no card known here, as it was typed. */
+    .todou-staged-block-ref {
+      @apply font-mono;
+    }
+  }
+}
