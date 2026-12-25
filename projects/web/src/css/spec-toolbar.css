@@ -1,4 +1,18 @@
 @layer components {
+  @layer default {
+    .todou-spec-toolbar-row {
+      @apply min-h-8 gap-2;
+    }
+    /* Where the reader stands among the changes. */
+    .todou-spec-toolbar-count {
+      @apply text-xs text-muted-foreground tabular-nums;
+    }
+    /* On the button that finishes the review: how many comments go with it. */
+    .todou-spec-toolbar-staged {
+      @apply rounded-full bg-primary-foreground/20 px-1 tabular-nums;
+    }
+  }
+
   @layer context {
     .todou-spec-toolbar {
       @apply bg-background px-1;
@@ -6,6 +20,19 @@
     /* Two rows, the title's above the commands'. */
     .todou-spec-toolbar--layout-wide {
       @apply space-y-1 px-2 py-1.5;
+    }
+    /* The title, on the one row there is below that. */
+    .todou-spec-toolbar-title {
+      @apply gap-2 px-1;
+    }
+    .todou-spec-toolbar-message-item {
+      @apply px-1;
+    }
+    .todou-spec-toolbar-message {
+      @apply text-ui-sm text-muted-foreground;
+    }
+    .todou-spec-toolbar-count-item {
+      @apply px-0.5;
     }
   }
 }

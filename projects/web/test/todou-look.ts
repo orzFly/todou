@@ -135,9 +135,17 @@ const HELD =
 
 /**
  * `el` for the matcher. The states in `held` stand on `at`, and `hover`,
- * `active` and `focus-within` on what it is in too, as in a page.
+ * `active` and `focus-within` on what it is in too, as in a page. One subject
+ * an element, kept in `made`: `:has(> …)` looks for the one it started from.
  */
-function drawn(el: Element, at: Element, held: ReadonlySet<string>): Subject {
+function drawn(
+  el: Element,
+  at: Element,
+  held: ReadonlySet<string>,
+  made = new Map<Element, Subject>(),
+): Subject {
+  const known = made.get(el);
+  if (known) return known;
   const is = (state: string) => {
     if (el === at) return held.has(state);
     if (!el.contains(at)) return false;
@@ -146,8 +154,8 @@ function drawn(el: Element, at: Element, held: ReadonlySet<string>): Subject {
       : (state === "hover" || state === "active") && held.has(state);
   };
   const other = (next: Element | null) =>
-    next === null ? null : drawn(next, at, held);
-  return {
+    next === null ? null : drawn(next, at, held, made);
+  const subject: Subject = {
     tag: el.tagName.toLowerCase(),
     hasClass: (name) => el.classList.contains(name),
     attribute: (name) => el.getAttribute(name),
@@ -159,8 +167,12 @@ function drawn(el: Element, at: Element, held: ReadonlySet<string>): Subject {
       return other(el.previousElementSibling);
     },
     descendants: () =>
-      [...el.querySelectorAll("*")].map((inner) => drawn(inner, at, held)),
+      [...el.querySelectorAll("*")].map((inner) =>
+        drawn(inner, at, held, made),
+      ),
   };
+  made.set(el, subject);
+  return subject;
 }
 
 function lengthOf(text: string): number {

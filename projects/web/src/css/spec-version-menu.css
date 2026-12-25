@@ -1,0 +1,30 @@
+@layer components {
+  @layer default {
+    /* Digits of one width, so that the numbers of a long history line up down
+       the menu. */
+    .todou-spec-version-menu-number {
+      @apply font-medium tabular-nums;
+    }
+    .todou-spec-version-menu-no-message {
+      @apply text-muted-foreground italic;
+    }
+    .todou-spec-version-menu-byline {
+      @apply gap-1.5 text-xs text-muted-foreground;
+    }
+    .todou-spec-version-menu-withdrawal {
+      @apply text-xs text-muted-foreground;
+    }
+    .todou-spec-version-menu-tag {
+      @apply text-xs text-muted-foreground;
+    }
+  }
+
+  @layer context {
+    .todou-spec-version-menu-item {
+      @apply gap-2 py-1.5;
+    }
+    .todou-spec-version-menu-actor {
+      @apply text-xs;
+    }
+  }
+}

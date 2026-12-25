@@ -476,7 +476,7 @@ describe("the spec toolbar's controls (T-190, T-801)", () => {
     const view = await toolbar("?v=2&file=design.md");
     const finish = button(view, /^Finish review/);
     expect(finish.textContent).toBe("Finish review");
-    expect(finish.querySelector(".tabular-nums")).toBeNull();
+    expect(finish.querySelector(".todou-spec-toolbar-staged")).toBeNull();
   });
 
   it("disables Finish review on an older version, and drops the status there", async () => {

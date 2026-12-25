@@ -19,7 +19,9 @@ const MENU_WIDTH = "max-h-[60vh] w-[min(26rem,calc(100vw-2rem))]";
 
 export function MessageText({ message }: { message: string | null }) {
   if (message === null) {
-    return <span className="text-muted-foreground italic">no message</span>;
+    return (
+      <span className="todou-spec-version-menu-no-message">no message</span>
+    );
   }
   return <>{message}</>;
 }
@@ -47,24 +49,28 @@ export function SpecVersionMenuRow({
 }) {
   return (
     <>
-      {/* tabular-nums, so the numbers of a long history line up down the
-          menu. */}
-      <span className="shrink-0 font-medium tabular-nums">v{version}</span>
+      <span className="todou-spec-version-menu-number shrink-0">
+        v{version}
+      </span>
       <span className="min-w-0 flex-1">
         <span className="line-clamp-2">
           <MessageText message={shownMessage(message, version)} />
         </span>
-        <span className="mt-1 flex items-baseline gap-1.5 text-xs text-muted-foreground">
-          <UserChip user={author} nameClassName="text-xs" link={false} />
+        <span className="todou-spec-version-menu-byline mt-1 flex items-baseline">
+          <UserChip
+            user={author}
+            nameClassName="todou-spec-version-menu-actor"
+            link={false}
+          />
           <span aria-hidden>·</span>
           <Timestamp value={createdAt} className="truncate" />
         </span>
         {withdrawal && (
-          <span className="text-xs text-muted-foreground">
+          <span className="todou-spec-version-menu-withdrawal">
             {"Previously withdrawn by "}
             <UserChip
               user={withdrawal.actor}
-              nameClassName="text-xs"
+              nameClassName="todou-spec-version-menu-actor"
               link={false}
             />
             {" · "}
@@ -79,7 +85,7 @@ export function SpecVersionMenuRow({
         )}
       </span>
       {tag !== undefined && (
-        <span className="mt-0.5 shrink-0 text-muted-foreground text-xs">
+        <span className="todou-spec-version-menu-tag mt-0.5 shrink-0">
           {tag}
         </span>
       )}
@@ -136,7 +142,7 @@ function VersionLinks({
           aria-current={active ? "true" : undefined}
           // The row runs to two or three lines; a mark one line tall centres
           // on the version's own line, not on the whole row.
-          className="items-start gap-2 py-1.5 [&>.orz-dropdown-menu-mark-place]:h-lh"
+          className="todou-spec-version-menu-item items-start [&>.orz-dropdown-menu-mark-place]:h-lh"
         >
           {active && (
             <MarkPlace slot="spec-version-menu-mark">

@@ -77,14 +77,12 @@ export function SpecComposer({
     <div
       ref={hostRef}
       data-testid="spec-composer"
-      className="sticky bottom-0 z-20 bg-background pt-2 pb-3"
+      className="todou-spec-composer sticky bottom-0 z-20"
     >
-      {/* A reply box on the page's ground is a card (orz's Surfaces, T-883);
-          the shadow is its own, as it floats over the stack scrolling by. */}
-      <Card className="gap-0 py-0 shadow-overlay">
-        <CardHeader className="flex-nowrap gap-2 py-1.5 text-xs text-muted-foreground">
-          <FileTextIcon className="size-3.5 shrink-0" />
-          <span className="truncate font-mono">{staging.path}</span>
+      <Card className="todou-spec-composer-card">
+        <CardHeader className="todou-spec-composer-anchor flex-nowrap">
+          <FileTextIcon className="todou-spec-composer-icon shrink-0" />
+          <span className="todou-code truncate">{staging.path}</span>
           <span className="shrink-0">
             {lines} · v{staging.version}
           </span>
@@ -92,7 +90,7 @@ export function SpecComposer({
           <Button
             size="icon-sm"
             variant="ghost"
-            className="size-6 touch:size-field-touch"
+            className="todou-spec-composer-close touch:size-field-touch"
             aria-label="cancel comment"
             onClick={onCancel}
           >
@@ -100,20 +98,20 @@ export function SpecComposer({
           </Button>
         </CardHeader>
         {shown.length > 0 && (
-          <div className="border-b border-l-2 border-l-primary bg-muted/30 px-3 py-1.5 font-mono text-xs whitespace-pre-wrap text-muted-foreground">
+          <div className="todou-spec-composer-quote whitespace-pre-wrap">
             {shown.join("\n")}
             {hidden > 0 && (
-              <div className="pt-0.5 text-[11px] italic">
+              <div className="todou-spec-composer-quote-more">
                 … +{hidden} more line{hidden === 1 ? "" : "s"}
               </div>
             )}
           </div>
         )}
-        <CardContent className="space-y-2 p-2">
+        <CardContent className="todou-spec-composer-body">
           <MarkdownEditor
             autoFocus
             ariaLabel="Spec comment"
-            className="min-h-16"
+            className="todou-spec-composer-input"
             initialValue={body}
             ownerManagedDirty={ownedBody !== undefined}
             onChange={(value) => {
@@ -131,8 +129,8 @@ export function SpecComposer({
               if (value.trim() !== "") onStage(value);
             }}
           />
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-muted-foreground">
+          <div className="todou-spec-composer-actions flex items-center">
+            <span className="todou-note todou-note--size-xs">
               ⌘↵ to {editing ? "update" : "stage"} · esc to cancel
             </span>
             <span className="ml-auto" />

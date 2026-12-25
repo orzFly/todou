@@ -73,10 +73,17 @@
 @import "./shell.css";
 @import "./sidebar-section.css";
 @import "./spec-comment-card.css";
+@import "./spec-composer.css";
+@import "./spec-document.css";
 @import "./spec-entry.css";
+@import "./spec-file.css";
+@import "./spec-file-tree.css";
+@import "./spec-tag.css";
 @import "./spec-thread.css";
 @import "./spec-toolbar.css";
 @import "./spec-version-card.css";
+@import "./spec-version-menu.css";
+@import "./spec-view.css";
 @import "./staged-files.css";
 @import "./status-menu.css";
 @import "./status-pill.css";

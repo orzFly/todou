@@ -40,10 +40,6 @@ components/shared/user-picker.tsx
 components/spec/annotated-markdown.tsx
 components/spec/newer-version-toast.tsx
 components/spec/review-submit.tsx
-components/spec/spec-composer.tsx
-components/spec/spec-file-tree.tsx
-components/spec/spec-toolbar.tsx
-components/spec/spec-version-menu.tsx
 components/user/user-issues-section.tsx
 components/user/user-projects-section.tsx
 pages/admin-projects.tsx
@@ -63,6 +59,5 @@ pages/new-issue.tsx
 pages/profile-settings.tsx
 pages/search.tsx
 pages/sign-in-settings.tsx
-pages/spec-view.tsx
 pages/tokens-settings.tsx
 pages/user-profile.tsx

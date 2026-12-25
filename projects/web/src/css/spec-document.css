@@ -1,0 +1,458 @@
+/* What a comparison and the comments mark in a spec's document. The marks that
+   have to lose to orz's own drawing of a block are not here but in `styles.css`,
+   in the layers they lose by: the wash of `.spec-annotated` and `.spec-changed`,
+   and the strike through what was removed. */
+@layer components {
+  @layer default {
+    /* Diff statistics share the code palette. Review verdicts and neutral cells
+       are separate roles. The counts are mixed toward the foreground, as orz's
+       `PatchCounts` draws its own, so small text stays legible. */
+    .diff-addition-text {
+      color: color-mix(
+        in oklab,
+        var(--orz-foreground) 75%,
+        var(--orz-diff-addition)
+      );
+    }
+    .diff-deletion-text {
+      color: color-mix(
+        in oklab,
+        var(--orz-foreground) 75%,
+        var(--orz-diff-deletion)
+      );
+    }
+    .diff-addition-cell {
+      background-color: var(--orz-diff-addition);
+    }
+    .diff-deletion-cell {
+      background-color: var(--orz-diff-deletion);
+    }
+
+    /* Compared ordered lists draw both versions' independent numerals. A
+       deleted item from an old ol inside a current ul keeps its old number in
+       that slot, without acquiring an unrelated new bullet as well. */
+    .orz-markdown ol.spec-numbered-ol > li,
+    .orz-markdown ul > li.spec-old-ordered-item {
+      position: relative;
+      list-style-type: none;
+    }
+    .orz-markdown ol.spec-numbered-ol > li > .spec-list-number,
+    .orz-markdown ul > li.spec-old-ordered-item > .spec-list-number {
+      position: absolute;
+      left: -2em;
+      width: 1.7em;
+      text-align: right;
+      white-space: nowrap;
+    }
+    .orz-markdown ol.spec-numbered-ol > li.spec-old-unordered-item {
+      list-style-type: disc;
+    }
+    /* The key column. `td:first-child` is in here because a removed field's
+       stand-in row is built out of `<td>`s — the shared builder has no header to
+       know about — and a key that switched to body type in the one row that is
+       struck through would make the column read as ragged. Only a stand-in row
+       can match it: a live row's key is always the `<th>`. */
+    .orz-markdown
+      table.orz-markdown-frontmatter
+      tr.spec-del-row
+      td:first-child {
+      font-family: var(--orz-font-mono);
+      font-size: 0.8125em;
+      line-height: 1.7;
+      color: var(--orz-muted-foreground);
+      white-space: nowrap;
+    }
+    /* A field with no key at all — TOML's `[section]`, or a line ahead of the
+       first field. Its key cell exists so the table stays two columns wide for
+       the diff, and spans away here so the row reads as the full-width line it
+       is. Both spellings of that cell, for `td:first-child`'s reason above. */
+    .orz-markdown
+      table.orz-markdown-frontmatter
+      tr.spec-del-row
+      td:first-child:empty {
+      display: none;
+    }
+    .orz-markdown
+      table.orz-markdown-frontmatter
+      tr.spec-del-row
+      td:first-child:empty
+      + td {
+      grid-column: 1 / -1;
+    }
+    /* A field the new version no longer has, put back where it stood. orz's
+       grid sets every cell's `background` to transparent, so the row's own wash
+       and its strike-through have to be spelled out here rather than inherited
+       from the table rules `tr.spec-del-row td` carries elsewhere. Match the
+       deleted key's typography selector so its muted color cannot override
+       the deletion mix; live keys keep their normal muted color. */
+    .orz-markdown table.orz-markdown-frontmatter tr.spec-del-row th,
+    .orz-markdown table.orz-markdown-frontmatter tr.spec-del-row td:first-child,
+    .orz-markdown table.orz-markdown-frontmatter tr.spec-del-row td {
+      background-color: color-mix(
+        in oklab,
+        var(--orz-diff-deletion) 10%,
+        transparent
+      );
+      color: color-mix(
+        in oklab,
+        var(--orz-foreground) 55%,
+        var(--orz-diff-deletion)
+      );
+      text-decoration: line-through;
+      text-decoration-thickness: 1px;
+    }
+
+    /* Both washes on one block (T-23): the amber over the green. */
+    .spec-annotated.spec-changed {
+      border-left-color: color-mix(
+        in oklab,
+        var(--color-amber-500) 60%,
+        var(--orz-diff-addition)
+      );
+    }
+    /* A fence drawn as a diff says which of its lines moved, in red and green
+       per line, so the wash over the whole of it only muddies that (T-343). The
+       class stays for the ↑/↓ nav; `padding-left` stays so the lines don't
+       shift. Written to miss an annotated block on purpose: both amber signals,
+       the wash in `styles.css` and the edge above, lose to a flat `transparent`
+       — the first by its layer, the second on order — and a block both changed
+       and commented on is the commonest one in this view. */
+    .spec-changed.spec-fence-diff:not(.spec-annotated) {
+      background-color: transparent;
+      border-left-color: transparent;
+    }
+
+    /* Blocks that are new in their entirety (T-158) — the middle of three
+       layers. The 6% wash of `.spec-changed` says "something here changed"; the
+       24% marks below say which words. This says "all of it is new", so it sits
+       between them: deeper than a wash the reader must look inside, lighter than
+       a mark that has to shout from inside an otherwise unchanged block. The
+       frontmatter keeps the box orz draws it in, and a field of it takes the
+       bar alone. */
+    .orz-markdown .spec-ins-block:where(:not(.orz-markdown-frontmatter)) {
+      border-left: 3px solid
+        color-mix(in oklab, var(--orz-diff-addition) 60%, transparent);
+      border-radius: var(--radius-sm);
+      background-color: color-mix(
+        in oklab,
+        var(--orz-diff-addition) 12%,
+        transparent
+      );
+    }
+    .orz-markdown .orz-markdown-frontmatter tr.spec-ins-block {
+      background-color: transparent;
+    }
+    /* A wholly-new list keeps its own indent (T-531): its markers hang in that
+       padding, and the rule above outranks `.orz-markdown ol`, so a 0.5rem
+       there pulls every number back onto the bar. */
+    .orz-markdown .spec-ins-block:not(ul, ol) {
+      padding-left: 0.5rem;
+    }
+    .orz-markdown .spec-annotated.spec-ins-block {
+      border-left-color: color-mix(
+        in oklab,
+        var(--color-amber-500) 60%,
+        var(--orz-diff-addition)
+      );
+    }
+
+    /* Word-level marks inside those blocks (T-142). The block wash says
+       "something here changed"; these say what. Denser mixes than the block
+       colours so they read on top of them, and all derived from the same
+       tokens, so light and dark follow along without a second ruleset. */
+    .orz-markdown ins.spec-ins {
+      text-decoration: none;
+      border-radius: var(--radius-sm);
+      padding: 0 0.1em;
+      background-color: color-mix(
+        in oklab,
+        var(--orz-diff-addition) 24%,
+        transparent
+      );
+    }
+    .orz-markdown del.spec-del {
+      border-radius: var(--radius-sm);
+      padding: 0 0.1em;
+      text-decoration-thickness: 1px;
+      background-color: color-mix(
+        in oklab,
+        var(--orz-diff-deletion) 16%,
+        transparent
+      );
+      color: color-mix(
+        in oklab,
+        var(--orz-foreground) 65%,
+        var(--orz-diff-deletion)
+      );
+    }
+    /* Structural removals — a paragraph, a table row, a whole table — have no
+       line left to strike through, so they degrade to a marker that shows the
+       removed source in full. `pre-wrap` is what makes the multi-line cases
+       readable (T-209): the rows of a removed table keep their line breaks, and
+       `overflow-wrap` from .orz-markdown still breaks a line too long to fit. */
+    .orz-markdown del.spec-del-block {
+      display: block;
+      white-space: pre-wrap;
+      margin: 0.35rem 0;
+      padding: 0.1rem 0.5rem;
+      border-left: 3px solid
+        color-mix(in oklab, var(--orz-diff-deletion) 60%, transparent);
+      border-radius: var(--radius-sm);
+      background-color: color-mix(
+        in oklab,
+        var(--orz-diff-deletion) 10%,
+        transparent
+      );
+      color: color-mix(
+        in oklab,
+        var(--orz-foreground) 55%,
+        var(--orz-diff-deletion)
+      );
+      font-size: 0.85em;
+      text-decoration-thickness: 1px;
+    }
+    /* The second is a file a table put back into a cell (T-1037): no picture,
+       so it goes the way a removed file does everywhere else. */
+    .orz-markdown .spec-del-structure:where(:not(.orz-markdown-frontmatter)),
+    .orz-markdown .spec-del-img:not(img) {
+      border-left: 3px solid
+        color-mix(in oklab, var(--orz-diff-deletion) 60%, transparent);
+      border-radius: var(--radius-sm);
+      background-color: color-mix(
+        in oklab,
+        var(--orz-diff-deletion) 10%,
+        transparent
+      );
+    }
+    .orz-markdown .spec-del-structure img {
+      filter: grayscale(0.85);
+      opacity: 0.65;
+    }
+    .orz-markdown pre.spec-del-structure {
+      background-color: color-mix(
+        in oklab,
+        var(--orz-diff-deletion) 12%,
+        var(--orz-muted)
+      );
+    }
+    /* A swapped image and the one it replaced, side by side in the table cell
+       the swap happened in (T-223). Everywhere else `MediaCompare` draws the
+       swap (T-722); a table is `width: max-content`, and that component in a
+       cell would push the columns to its right out of view. Two
+       `inline-block`s rather than a flex container, because the two `<img>`s
+       have to stay direct children of their parent: a wrapper would put a
+       `<div>` inside a `<p>` wherever the cell holds one. `min-width` is the
+       whole narrow-column story — once two halves no longer fit, inline-block
+       wrapping stacks them, with no media query to keep in sync. */
+    .orz-markdown :is(td, th) del.spec-img-del,
+    .orz-markdown :is(td, th) img.spec-img-new {
+      display: inline-block;
+      vertical-align: top;
+      width: calc(50% - 0.6rem);
+      min-width: 15rem;
+      margin: 0.35rem 0;
+    }
+    .orz-markdown :is(td, th) del.spec-img-del {
+      margin-right: 0.75rem;
+    }
+
+    /* A swapped embed outside a table (T-722, T-1037). What it is drawn as
+       already says in red and green which is old and which new, so neither the
+       12% wash it would wear as `.spec-ins-block` nor the paragraph's 6% wash
+       is drawn — the same reasoning as `.spec-fence-diff` above. The classes
+       stay for the fold pass and the ↑/↓ nav; an annotation's amber still
+       shows. */
+    .orz-markdown .spec-ins-block.spec-img-compare {
+      background: none;
+      border-left: 0;
+      padding-left: 0;
+      border-radius: 0;
+    }
+    .orz-markdown .spec-changed:not(.spec-annotated):has(> .spec-img-compare) {
+      background-color: transparent;
+      border-left-color: transparent;
+    }
+    /* An author's pair that is new as a whole (T-767): the paragraph rather
+       than the `<img>` is the range's outermost element. */
+    .orz-markdown
+      .spec-ins-block:not(.spec-annotated):has(> .spec-img-compare) {
+      background-color: transparent;
+      border-left-color: transparent;
+      padding-left: 0;
+    }
+
+    /* A column or a row the new version no longer has, put back where it stood
+       (T-221). Same tokens as the marker above, at the wash's weight rather than
+       the marker's: the content is in its own cell, in its own column, so the
+       colour only has to say "this went" — the position already says what. */
+    .orz-markdown th.spec-del-cell,
+    .orz-markdown td.spec-del-cell,
+    .orz-markdown tr.spec-del-row td {
+      background-color: color-mix(
+        in oklab,
+        var(--orz-diff-deletion) 10%,
+        transparent
+      );
+      color: color-mix(
+        in oklab,
+        var(--orz-foreground) 55%,
+        var(--orz-diff-deletion)
+      );
+    }
+    .orz-markdown th.spec-del-cell {
+      background-color: color-mix(
+        in oklab,
+        var(--orz-diff-deletion) 14%,
+        var(--orz-muted)
+      );
+    }
+    /* An old image the table put back into a cell (T-229). The height cap is the
+       whole rule: `.orz-markdown table` is `width: max-content`, so a screenshot
+       at its own size stretches the table to that width and pushes the columns to
+       its right out of view — and dropping the column is what the new version did
+       to make the table readable in the first place. The image stays clickable,
+       so the detail is one click away. Desaturated because a removed image is
+       otherwise indistinguishable from a live one, the cell's 10% wash being all
+       that says the column is gone. */
+    .orz-markdown img.spec-del-img {
+      max-height: 96px;
+      width: auto;
+      filter: grayscale(0.85);
+      opacity: 0.65;
+    }
+    .orz-markdown mark.spec-mark-comment,
+    .orz-markdown mark.spec-mark-draft {
+      color: inherit;
+      border-radius: var(--radius-sm);
+      padding: 0 0.1em;
+    }
+    .orz-markdown mark.spec-mark-comment {
+      background-color: color-mix(
+        in oklab,
+        var(--color-amber-500) 30%,
+        transparent
+      );
+    }
+    .orz-markdown mark.spec-mark-draft {
+      background-color: color-mix(
+        in oklab,
+        var(--color-indigo-500) 26%,
+        transparent
+      );
+    }
+
+    /* The same two marks worn by a whole block, for the one element that
+       cannot carry them inside: pierre owns a code block's contents (T-164),
+       so a comment reaching into a fence lands on the fence. Sized like the
+       block layer rather than the mark layer — a 30% amber over a whole
+       listing would bury the syntax colours under it — and specific enough to
+       outrank the .spec-annotated wash, which says less about the same block. */
+    .orz-markdown .spec-mark-comment-block,
+    .orz-markdown .spec-mark-draft-block {
+      border-left: 3px solid transparent;
+      padding-left: 0.5rem;
+      border-radius: var(--radius-sm);
+    }
+    .orz-markdown .spec-mark-comment-block {
+      border-left-color: color-mix(
+        in oklab,
+        var(--color-amber-500) 60%,
+        transparent
+      );
+      background-color: color-mix(
+        in oklab,
+        var(--color-amber-500) 12%,
+        transparent
+      );
+    }
+    .orz-markdown .spec-mark-draft-block {
+      border-left-color: color-mix(
+        in oklab,
+        var(--color-indigo-500) 60%,
+        transparent
+      );
+      background-color: color-mix(
+        in oklab,
+        var(--color-indigo-500) 12%,
+        transparent
+      );
+    }
+    .orz-markdown .spec-annotated.spec-mark-draft-block {
+      border-left-color: color-mix(
+        in oklab,
+        var(--color-indigo-500) 60%,
+        var(--color-amber-500)
+      );
+    }
+
+    /* The stand-in for a folded run of blocks (T-222). Both colours are the
+       formula behind pierre's --diffs-bg-separator and --diffs-fg-number, so the
+       rendered comparison and the source diff of the same versions fold behind
+       the same-looking control. The bottom margin is a paragraph's rather than
+       pierre's 8px: this one stands in the rhythm of prose. */
+    .orz-markdown .spec-fold {
+      display: grid;
+      grid-template-columns: 32px auto;
+      column-gap: 1ch;
+      align-items: center;
+      width: 100%;
+      height: 32px;
+      margin: 0 0 1rem;
+      padding: 0;
+      padding-inline-end: 1ch;
+      border: 0;
+      border-radius: 6px;
+      overflow: hidden;
+      background-color: color-mix(in oklab, var(--orz-background) 96%, black);
+      color: color-mix(
+        in oklab,
+        var(--orz-foreground) 65%,
+        var(--orz-background)
+      );
+      font:
+        13px system-ui,
+        -apple-system,
+        "Segoe UI",
+        Roboto,
+        sans-serif;
+      text-align: left;
+      cursor: pointer;
+      user-select: none;
+    }
+    .dark .orz-markdown .spec-fold {
+      background-color: color-mix(in oklab, var(--orz-background) 85%, white);
+    }
+    /* pierre's `expand-all` glyph, painted through a mask so that it brightens
+       with the label on hover instead of needing a second asset. */
+    .orz-markdown .spec-fold::before {
+      content: "";
+      justify-self: stretch;
+      height: 100%;
+      border-right: 2px solid var(--orz-background);
+      background-color: currentColor;
+      mask:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M11.47 9.47a.75.75 0 1 1 1.06 1.06l-4 4a.75.75 0 0 1-1.06 0l-4-4a.75.75 0 1 1 1.06-1.06L8 12.94zM7.526 1.418a.75.75 0 0 1 1.004.052l4 4a.75.75 0 1 1-1.06 1.06L8 3.06 4.53 6.53a.75.75 0 1 1-1.06-1.06l4-4z'/%3E%3C/svg%3E")
+        center / 16px 16px no-repeat;
+    }
+    .orz-markdown .spec-fold:hover {
+      text-decoration: underline;
+    }
+    .orz-markdown .spec-fold:hover::before {
+      background-color: var(--orz-foreground);
+    }
+    .orz-markdown .spec-fold:focus-visible {
+      outline: 2px solid var(--orz-ring);
+      outline-offset: 2px;
+    }
+    .orz-markdown .spec-folded {
+      display: none;
+    }
+  }
+
+  @layer context {
+    /* The sheet a document is read on. */
+    .todou-spec-document {
+      @apply px-5 py-4;
+    }
+  }
+}

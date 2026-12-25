@@ -236,7 +236,10 @@ try {
   if (
     !options.probe &&
     !staticPreRule(
-      readFileSync(join(ROOT, "projects/web/src/styles.css"), "utf8"),
+      readFileSync(
+        join(ROOT, "projects/web/src/css/spec-document.css"),
+        "utf8",
+      ),
     )
   )
     throw new Error("static-only pre.spec-del-structure recipe mismatch");

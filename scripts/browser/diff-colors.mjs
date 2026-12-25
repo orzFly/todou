@@ -6,7 +6,7 @@ import { browserColorTools, colorsEqual } from "./diff-colors-color.mjs";
 const LINE = "text-decoration-line";
 
 // Fixed design recipes over the palette's own diff tokens (diff-colors-theme).
-// Only roles whose colour todou's styles.css still produces are measured: the
+// Only roles whose colour todou's own sheets still produce are measured: the
 // prose decorations of the spec review and the statistics' bars.
 export async function installRoles(page, config, base) {
   if (!base?.addition || !base?.deletion)

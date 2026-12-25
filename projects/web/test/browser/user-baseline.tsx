@@ -273,7 +273,7 @@ function markRows(commentId?: number, annotationId?: number) {
     );
   }
   const version = document.querySelector(
-    "#fixture-spec-version-menu-row [class*='items-baseline']",
+    "#fixture-spec-version-menu-row .todou-spec-version-menu-byline",
   );
   if (version) {
     mark(

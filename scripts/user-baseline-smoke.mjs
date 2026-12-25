@@ -316,7 +316,7 @@ const CASES = [
     "spec-version-menu-row",
     "author",
     "projects/web/src/components/spec/spec-version-menu.tsx",
-    /mt-1 flex items-baseline gap-1\.5/,
+    /todou-spec-version-menu-byline mt-1 flex items-baseline/,
   ),
   guard(
     "comment-hover-card",
@@ -336,14 +336,14 @@ const CASES = [
     "unplaced-comment",
     "author",
     "projects/web/src/pages/spec-view.tsx",
-    /function UnplacedComment[\s\S]*?mb-1 flex flex-wrap items-baseline gap-2/,
+    /function UnplacedComment[\s\S]*?todou-spec-thread-head mb-1 flex flex-wrap items-baseline/,
     ["author", "peer", "id", "time"],
   ),
   guard(
     "diff-annotation",
     "author",
     "projects/web/src/pages/spec-view.tsx",
-    /function DiffAnnotation[\s\S]*?mb-1 flex flex-wrap items-baseline gap-2/,
+    /function DiffAnnotation[\s\S]*?todou-spec-thread-head mb-1 flex flex-wrap items-baseline/,
     ["author", "peer", "id", "time"],
   ),
   guard(
@@ -1510,7 +1510,7 @@ async function specRouteRun(
             }
           }
           const deepRows = (host = document) => {
-            const rows = [...host.querySelectorAll(".mb-1.flex")];
+            const rows = [...host.querySelectorAll(".todou-spec-thread-head")];
             for (const element of host.querySelectorAll("*")) {
               if (element.shadowRoot)
                 rows.push(...deepRows(element.shadowRoot));

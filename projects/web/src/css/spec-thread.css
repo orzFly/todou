@@ -1,20 +1,60 @@
 @layer components {
   @layer default {
-    /* A comment on a spec, as a row in a list of them. */
+    /* One comment on a spec, or a draft of one, wherever it is drawn: in a list
+       on the page, between two lines of the source, in a block's popover. */
     .todou-spec-thread {
       @apply py-2 text-sm;
     }
-    .todou-spec-thread[data-resolved] {
-      @apply opacity-70;
-    }
-    /* Between two lines of the source. */
     .todou-spec-thread--place-source {
       @apply border-y bg-background px-3;
     }
-    /* One of those a block's button opens, in a list that brings its own
-       padding. */
+    /* In a list that brings its own padding. */
     .todou-spec-thread--place-popover {
       @apply first:pt-0 last:pb-0;
+    }
+
+    .todou-spec-thread-head {
+      @apply gap-2 text-xs text-muted-foreground;
+    }
+    .todou-spec-thread-draft-mark {
+      @apply font-medium text-primary;
+    }
+    .todou-spec-thread-resolved-mark {
+      @apply text-success;
+    }
+
+    /* The lines it was about, kept once they have no place of their own: as
+       source in a comment, as a plain quote in a draft. */
+    .todou-spec-thread-quote {
+      @apply border-l-2 pl-2 text-xs text-muted-foreground;
+    }
+    .todou-spec-thread:not([data-draft]) .todou-spec-thread-quote {
+      @apply rounded bg-muted/40 px-2 py-1 font-mono;
+    }
+    .todou-spec-thread-body {
+      /* As large as the comment around it. */
+    }
+  }
+
+  @layer context {
+    .todou-spec-thread-card {
+      @apply gap-0 py-0;
+    }
+    /* In what holds them comments are rows, ruled off from each other, never
+       boxes of their own (T-883). */
+    .todou-spec-thread-list {
+      @apply divide-y;
+    }
+    .todou-spec-thread-card .todou-spec-thread-list {
+      @apply py-0;
+    }
+    /* Beside the ones that still wait. Where one stands on its own lines it is
+       as clear as any other. */
+    .todou-spec-thread-card .todou-spec-thread[data-resolved] {
+      @apply opacity-70;
+    }
+    .todou-spec-thread-button {
+      @apply h-6 px-2 text-xs;
     }
   }
 }

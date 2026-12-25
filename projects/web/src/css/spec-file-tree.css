@@ -1,0 +1,15 @@
+@layer components {
+  @layer default {
+    /* What a renamed file was called. */
+    .todou-spec-tree-from {
+      @apply text-ui-sm text-muted-foreground;
+    }
+  }
+
+  @layer context {
+    /* Comments that wait for an answer. */
+    .todou-spec-tree-count {
+      /* Drawn by orz's count. */
+    }
+  }
+}

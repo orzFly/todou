@@ -1,0 +1,8 @@
+@layer components {
+  @layer default {
+    /* A word about a comment or a version, in a pill: "outdated". */
+    .todou-spec-tag {
+      @apply rounded-full border px-1.5 text-muted-foreground;
+    }
+  }
+}

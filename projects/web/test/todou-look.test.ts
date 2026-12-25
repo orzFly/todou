@@ -27,6 +27,7 @@ describe("which declaration wins", () => {
             }
             @media (width < 40rem) { .z { order: 1 } }
             @container pane (width >= 30rem) { .z { order: 2 } }
+            .w:has(> i) { order: 3 }
           }
           @layer context { .y { color: context } }
           .skin { color: skin }
@@ -64,6 +65,16 @@ describe("which declaration wins", () => {
     expect(look.of(".p i .x:last-child")["margin-top"]).toBe("0");
     expect(look.of(".x::after").color).toBe("after");
     expect(look.of(".x::after").opacity).toBeUndefined();
+  });
+
+  it("asks what a drawn element holds, and how deep", () => {
+    const order = (inside: string) => {
+      const host = document.createElement("div");
+      host.innerHTML = `<p class="w">${inside}</p>`;
+      return look.on(host.firstElementChild as Element).order;
+    };
+    expect(order("<i></i>")).toBe("3");
+    expect(order("<b><i></i></b>")).toBeUndefined();
   });
 
   it("asks the window, the container and the pointer", () => {

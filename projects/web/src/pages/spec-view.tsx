@@ -169,12 +169,6 @@ const CHANGED_SELECTOR = ".spec-changed, .spec-ins-block";
 const FILE_DIFF_SELECTOR = "[data-file-diff]";
 
 /**
- * The comments a card of them holds, one row each and ruled off from the next
- * (T-883): inside a card they are rows, never boxes of their own.
- */
-const COMMENT_ROWS = "divide-y py-0";
-
-/**
  * The stops inside `root`, in document order and never one inside another.
  *
  * ↑↓ have always stepped over blocks — a paragraph with three edited words is
@@ -1255,7 +1249,7 @@ function SpecViewBody({
       number={params.number}
       search={newerSearch}
       state={returnState}
-      className="font-medium text-foreground underline underline-offset-2"
+      className="todou-spec-view-newer"
     >
       Review v{spec.current_version}
       <span aria-hidden> →</span>
@@ -1405,13 +1399,13 @@ function SpecViewBody({
           ) : (
             <>
               {(fileLevel.length > 0 || fileLevelDrafts.length > 0) && (
-                <Card className="gap-0 py-0">
+                <Card className="todou-spec-thread-card">
                   <CardHeader>
                     <CardTitle>
                       <h3>File comments</h3>
                     </CardTitle>
                   </CardHeader>
-                  <CardContent className={COMMENT_ROWS}>
+                  <CardContent className="todou-spec-thread-list">
                     {fileLevel.map((item) => (
                       <UnplacedComment
                         key={item.comment_id}
@@ -1425,9 +1419,13 @@ function SpecViewBody({
                       />
                     ))}
                     {fileLevelDrafts.map((draft) => (
-                      <div key={draft.id} className="py-2 text-sm">
-                        <div className="mb-1 flex items-center gap-2 text-xs text-muted-foreground">
-                          <span className="font-medium text-primary">
+                      <div
+                        key={draft.id}
+                        className="todou-spec-thread"
+                        data-draft=""
+                      >
+                        <div className="todou-spec-thread-head mb-1 flex items-center">
+                          <span className="todou-spec-thread-draft-mark">
                             draft
                           </span>
                           file comment
@@ -1435,7 +1433,7 @@ function SpecViewBody({
                           <Button
                             size="sm"
                             variant="ghost"
-                            className="h-6 px-2 text-xs touch:h-field-touch"
+                            className="todou-spec-thread-button touch:h-field-touch"
                             onClick={() => editDraft(draft)}
                           >
                             Edit
@@ -1443,13 +1441,15 @@ function SpecViewBody({
                           <Button
                             size="sm"
                             variant="ghost"
-                            className="h-6 px-2 text-xs touch:h-field-touch"
+                            className="todou-spec-thread-button touch:h-field-touch"
                             onClick={() => drafts.remove(draft.id)}
                           >
                             Discard
                           </Button>
                         </div>
-                        <p className="whitespace-pre-wrap">{draft.body}</p>
+                        <p className="todou-spec-thread-body whitespace-pre-wrap">
+                          {draft.body}
+                        </p>
                       </div>
                     ))}
                   </CardContent>
@@ -1458,7 +1458,7 @@ function SpecViewBody({
               {onlySourceChanged &&
                 selected !== undefined &&
                 baseline !== null && (
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted-foreground">
+                  <div className="todou-spec-view-notice todou-spec-view-notice--kind-source-only flex flex-wrap items-center">
                     <p>Only the markdown source changed since v{baseline}.</p>
                     <Button asChild size="sm" variant="outline">
                       <SpecLink
@@ -1493,7 +1493,7 @@ function SpecViewBody({
               ) : (
                 // The sheet the document is read on: a card on the page's
                 // ground (orz's Surfaces, T-883).
-                <Card className="block px-5 py-4">
+                <Card className="todou-spec-document block">
                   {selected === undefined ? (
                     selectedPath !== undefined &&
                     baseline !== null &&
@@ -1510,7 +1510,7 @@ function SpecViewBody({
                         })}
                       />
                     ) : (
-                      <p className="text-sm text-muted-foreground italic">
+                      <p className="todou-spec-view-missing">
                         File not found in v{version}.
                       </p>
                     )
@@ -1535,13 +1535,13 @@ function SpecViewBody({
                 </Card>
               )}
               {(unplaced.length > 0 || unplacedDrafts.length > 0) && (
-                <Card className="gap-0 py-0">
+                <Card className="todou-spec-thread-card">
                   <CardHeader>
                     <CardTitle>
                       <h3>Comments without a place in v{version}</h3>
                     </CardTitle>
                   </CardHeader>
-                  <CardContent className={COMMENT_ROWS}>
+                  <CardContent className="todou-spec-thread-list">
                     {unplaced.map((item) => (
                       <UnplacedComment
                         key={item.comment_id}
@@ -1663,9 +1663,9 @@ function RemovedFileNotice({
 }) {
   const returnState = useReturnLinkState();
   return (
-    <div className="space-y-3 py-2 text-sm">
+    <div className="todou-spec-view-notice todou-spec-view-notice--kind-removed">
       <p>
-        <span className="font-mono">{path}</span> was removed in v{version}.
+        <span className="todou-code">{path}</span> was removed in v{version}.
       </p>
       <Button asChild size="sm" variant="outline">
         <SpecLink
@@ -1692,20 +1692,18 @@ function UnplacedDraft({
   onDiscard: () => void;
 }) {
   return (
-    <div className="py-2 text-sm">
-      <div className="mb-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        <span className="font-medium text-primary">draft</span>
+    <div className="todou-spec-thread" data-draft="">
+      <div className="todou-spec-thread-head mb-1 flex flex-wrap items-center">
+        <span className="todou-spec-thread-draft-mark">draft</span>
         <span>
           {formatAnchorRange(draft.anchor)} · v{draft.anchor.version}
         </span>
-        <span className="rounded-full border px-1.5 text-muted-foreground">
-          outdated
-        </span>
+        <span className="todou-spec-tag">outdated</span>
         <span className="ml-auto" />
         <Button
           size="sm"
           variant="ghost"
-          className="h-6 px-2 text-xs touch:h-field-touch"
+          className="todou-spec-thread-button touch:h-field-touch"
           onClick={onEdit}
         >
           Edit
@@ -1713,18 +1711,18 @@ function UnplacedDraft({
         <Button
           size="sm"
           variant="ghost"
-          className="h-6 px-2 text-xs touch:h-field-touch"
+          className="todou-spec-thread-button touch:h-field-touch"
           onClick={onDiscard}
         >
           Discard
         </Button>
       </div>
       {draft.quote !== "" && (
-        <blockquote className="mb-1 border-l-2 pl-2 text-xs whitespace-pre-wrap text-muted-foreground">
+        <blockquote className="todou-spec-thread-quote mb-1 whitespace-pre-wrap">
           {draft.quote}
         </blockquote>
       )}
-      <p className="whitespace-pre-wrap">{draft.body}</p>
+      <p className="todou-spec-thread-body whitespace-pre-wrap">{draft.body}</p>
     </div>
   );
 }
@@ -1754,7 +1752,7 @@ function UnplacedComment({
     >
       <div
         className={clsx(
-          "mb-1 flex flex-wrap items-baseline gap-2 text-xs text-muted-foreground",
+          "todou-spec-thread-head mb-1 flex flex-wrap items-baseline",
           COMMENT_HEADER_ROW,
         )}
       >
@@ -1766,9 +1764,7 @@ function UnplacedComment({
             </span>
           </CommentHeaderIdentity>
           {item.outdated && (
-            <span className="self-center rounded-full border px-1.5 text-muted-foreground">
-              outdated
-            </span>
+            <span className="todou-spec-tag self-center">outdated</span>
           )}
           {/* Stays, against every instinct to sweep it up: it is what pushes
               the meta right on the desktop row, and replacing it with an
@@ -1787,7 +1783,7 @@ function UnplacedComment({
               which is the whole of why the ternary is split across the line's
               edge (T-487). */}
           {item.resolved !== null && (
-            <span className="text-success">resolved</span>
+            <span className="todou-spec-thread-resolved-mark">resolved</span>
           )}
         </CommentHeaderLine>
         {item.resolved === null && (
@@ -1795,7 +1791,7 @@ function UnplacedComment({
             size="sm"
             variant="outline"
             className={clsx(
-              "h-6 self-center px-2 text-xs touch:h-field-touch",
+              "todou-spec-thread-button self-center touch:h-field-touch",
               COMMENT_HEADER_ACTION,
             )}
             disabled={resolving}
@@ -1806,11 +1802,11 @@ function UnplacedComment({
         )}
       </div>
       {item.anchor.quote !== "" && (
-        <div className="mb-1 rounded border-l-2 bg-muted/40 px-2 py-1 font-mono text-xs whitespace-pre-wrap text-muted-foreground">
+        <div className="todou-spec-thread-quote mb-1 whitespace-pre-wrap">
           {item.anchor.quote}
         </div>
       )}
-      <p className="whitespace-pre-wrap">{item.body}</p>
+      <p className="todou-spec-thread-body whitespace-pre-wrap">{item.body}</p>
     </div>
   );
 }
@@ -1892,7 +1888,7 @@ function SpecDiff({
           title={`v${fromVersion} and v${toVersion} are identical`}
         />
       ) : (
-        <p className="text-xs text-muted-foreground">
+        <p className="todou-note todou-note--size-xs">
           Drag across line numbers to comment on a range (old side anchors to v
           {fromVersion}, new side to v{toVersion}).
         </p>
@@ -1986,7 +1982,7 @@ function SpecStackEntry({
     // instead of vanishing into an empty box (T-203).
     return (
       <SpecStackFrame header={path} stickyTop={stickyTop}>
-        <p className="px-3 py-2 text-xs text-muted-foreground italic">
+        <p className="todou-spec-file-empty">
           Empty file — {kind === "added" ? "added" : "removed"} in v{toVersion}.
         </p>
       </SpecStackFrame>
@@ -2030,14 +2026,12 @@ function SpecStackFrame({
   stickyTop: number;
   children: ReactNode;
 }) {
-  // A file of the stack stands on the page's ground on its own, so it is a
-  // card, its path the card's head (orz's Surfaces, T-883).
   return (
-    <Card className="gap-0 py-0">
+    <Card className="todou-spec-file">
       <CardHeader
         data-header-follow=""
         style={{ top: belowHeader(stickyTop) }}
-        className="sticky z-20 flex-nowrap items-baseline gap-3 bg-background/95 py-1.5 font-mono text-xs backdrop-blur"
+        className="todou-spec-file-head sticky z-20 flex-nowrap items-baseline"
       >
         <span className="min-w-0 break-words">{header}</span>
         {aside !== undefined && (
@@ -2113,7 +2107,7 @@ function SpecUnfoldableFile({
           path
         ) : (
           <>
-            <span className="text-muted-foreground">{oldPath}</span> → {path}
+            <span className="todou-spec-file-from">{oldPath}</span> → {path}
           </>
         )
       }
@@ -2123,16 +2117,11 @@ function SpecUnfoldableFile({
         type="button"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-muted-foreground hover:bg-muted/40"
+        className="todou-spec-unchanged flex w-full items-center text-left"
       >
-        <ChevronRightIcon
-          className={clsx(
-            "size-3.5 shrink-0 transition-transform",
-            open && "rotate-90",
-          )}
-        />
-        <span className="truncate italic">{note}</span>
-        <span className="ml-auto shrink-0 underline">
+        <ChevronRightIcon className="todou-spec-unchanged-chevron shrink-0" />
+        <span className="todou-spec-unchanged-note truncate">{note}</span>
+        <span className="todou-spec-unchanged-toggle ml-auto shrink-0">
           {open ? "hide file" : "show file"}
         </span>
       </button>
@@ -2273,7 +2262,7 @@ function AnnotatedFileDiff({
           newPath
         ) : (
           <>
-            <span className="text-muted-foreground">{oldPath}</span> → {newPath}
+            <span className="todou-spec-file-from">{oldPath}</span> → {newPath}
           </>
         )
       }
@@ -2440,7 +2429,7 @@ function SpecSourceFile({
 
   return (
     <div className="space-y-4">
-      <p className="text-xs text-muted-foreground">
+      <p className="todou-note todou-note--size-xs">
         Drag across line numbers to comment on a range (anchors to v{version}).
       </p>
       <SpecStackFrame header={path} stickyTop={stickyTop}>
@@ -2475,10 +2464,11 @@ function DiffAnnotation({
         "todou-spec-thread todou-spec-thread--place-source",
         COMMENT_SURFACE,
       )}
+      data-resolved={item.resolved !== null ? "" : undefined}
     >
       <div
         className={clsx(
-          "mb-1 flex flex-wrap items-baseline gap-2 text-xs text-muted-foreground",
+          "todou-spec-thread-head mb-1 flex flex-wrap items-baseline",
           COMMENT_HEADER_ROW,
         )}
       >
@@ -2490,7 +2480,7 @@ function DiffAnnotation({
             </span>
           </CommentHeaderIdentity>
           {item.resolved !== null && (
-            <span className="text-success">resolved</span>
+            <span className="todou-spec-thread-resolved-mark">resolved</span>
           )}
           <CommentHeaderMeta
             className="ml-auto"
@@ -2501,7 +2491,7 @@ function DiffAnnotation({
           />
         </CommentHeaderLine>
       </div>
-      <p className="whitespace-pre-wrap">{item.body}</p>
+      <p className="todou-spec-thread-body whitespace-pre-wrap">{item.body}</p>
     </div>
   );
 }

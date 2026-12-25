@@ -1,0 +1,22 @@
+@layer components {
+  @layer default {
+    /* Why the document is not here, or shows no change, with a link to the view
+       that does. */
+    .todou-spec-view-notice {
+      @apply text-sm;
+    }
+    .todou-spec-view-notice--kind-removed {
+      @apply space-y-3 py-2;
+    }
+    .todou-spec-view-notice--kind-source-only {
+      @apply gap-x-3 gap-y-2 text-muted-foreground;
+    }
+    .todou-spec-view-missing {
+      @apply text-sm text-muted-foreground italic;
+    }
+    /* In the review of a version that is no longer the latest. */
+    .todou-spec-view-newer {
+      @apply font-medium text-foreground underline underline-offset-2;
+    }
+  }
+}

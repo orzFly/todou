@@ -146,7 +146,7 @@ export function SpecFileTree({
                   {from !== undefined && (
                     // Gives way before the file's own name does: the old
                     // path is the one the reader already knows less well.
-                    <span className="min-w-0 shrink-[4] truncate text-ui-sm text-muted-foreground">
+                    <span className="todou-spec-tree-from min-w-0 shrink-[4] truncate">
                       ← {from}
                     </span>
                   )}
@@ -155,7 +155,7 @@ export function SpecFileTree({
                     // letter after it is pushed that way too, and two auto
                     // margins would split the room and strand the count
                     // halfway along the row.
-                    <TreeCount className="grow text-right">
+                    <TreeCount className="todou-spec-tree-count grow text-right">
                       {count}
                       <span className="sr-only">
                         {count === 1

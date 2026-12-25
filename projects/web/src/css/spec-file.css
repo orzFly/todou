@@ -1,0 +1,40 @@
+@layer components {
+  @layer default {
+    /* What a renamed file was called. */
+    .todou-spec-file-from {
+      @apply text-muted-foreground;
+    }
+    .todou-spec-file-empty {
+      @apply px-3 py-2 text-xs text-muted-foreground italic;
+    }
+
+    /* A file with nothing to compare, folded to the button that opens it. */
+    .todou-spec-unchanged {
+      @apply gap-2 px-3 py-2 text-xs text-muted-foreground hover:bg-muted/40;
+    }
+    .todou-spec-unchanged-chevron {
+      @apply size-3.5 transition-transform;
+    }
+    .todou-spec-unchanged[aria-expanded="true"] .todou-spec-unchanged-chevron {
+      @apply rotate-90;
+    }
+    .todou-spec-unchanged-note {
+      @apply italic;
+    }
+    .todou-spec-unchanged-toggle {
+      @apply underline;
+    }
+  }
+
+  @layer context {
+    /* A file of the stack stands on the page's ground on its own, so it is a
+       card, its path the card's head (orz's Surfaces, T-883). */
+    .todou-spec-file {
+      @apply gap-0 py-0;
+    }
+    /* Seen through as the source scrolls by under it. */
+    .todou-spec-file-head {
+      @apply gap-3 bg-background/95 py-1.5 font-mono text-xs backdrop-blur;
+    }
+  }
+}

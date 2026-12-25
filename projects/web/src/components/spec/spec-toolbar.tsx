@@ -110,8 +110,11 @@ function ChangeCount({
   }, [measure, contentRef, fold, stepped]);
 
   return (
-    <ToolbarItem data-testid="change-count" className="px-0.5">
-      <span className="text-xs tabular-nums text-muted-foreground">
+    <ToolbarItem
+      data-testid="change-count"
+      className="todou-spec-toolbar-count-item"
+    >
+      <span className="todou-spec-toolbar-count">
         {position === null ? (
           "–"
         ) : (
@@ -335,7 +338,7 @@ export function SpecToolbar({
       {finish.staged > 0 && (
         <span
           aria-hidden
-          className="inline-flex min-w-6 justify-center rounded-full bg-primary-foreground/20 px-1 tabular-nums"
+          className="todou-spec-toolbar-staged inline-flex min-w-6 justify-center"
         >
           {finish.staged}
         </span>
@@ -372,7 +375,7 @@ export function SpecToolbar({
               push the actions around: nothing right of the gap moves, in any
               state (T-190). `relative` so the gutter arrow past 1440px
               measures from the text column (T-470). */}
-          <div className="relative flex min-h-8 items-center gap-2">
+          <div className="todou-spec-toolbar-row relative flex items-center">
             {back}
             {identity}
             {reviewStatus}
@@ -404,8 +407,12 @@ export function SpecToolbar({
             {message !== null && (
               // Its own width while it fits, rather than all the room the
               // row has: Compare belongs beside the version it compares.
-              <ToolbarItem flex minWidth={0} className="flex-initial px-1">
-                <ToolbarItemText className="text-ui-sm text-muted-foreground">
+              <ToolbarItem
+                flex
+                minWidth={0}
+                className="todou-spec-toolbar-message-item flex-initial"
+              >
+                <ToolbarItemText className="todou-spec-toolbar-message">
                   {message}
                 </ToolbarItemText>
               </ToolbarItem>
@@ -431,7 +438,11 @@ export function SpecToolbar({
         style={{ top }}
         className={clsx("todou-spec-toolbar sticky z-30 -mx-2", STICKY_CAP)}
       >
-        <ToolbarItem flex minWidth={TITLE_MIN_WIDTH} className="gap-2 px-1">
+        <ToolbarItem
+          flex
+          minWidth={TITLE_MIN_WIDTH}
+          className="todou-spec-toolbar-title"
+        >
           {back}
           {identity}
         </ToolbarItem>

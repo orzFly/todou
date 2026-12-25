@@ -25,6 +25,9 @@ import {
 import { cmGetValue, cmSetValue } from "./cm.ts";
 import { testQueryClient } from "./render.tsx";
 import { reviewViewport } from "./review-viewport.ts";
+import { todouLook } from "./todou-look.ts";
+
+const look = await todouLook();
 
 const ME: Me = {
   id: 9,
@@ -930,6 +933,9 @@ describe("a push under an open review", () => {
     await expectRefreshed(page, before, 2, "unreviewed");
     const status = within(dialog).getByRole("status");
     const link = within(status).getByRole("link", { name: "Review v2" });
+    expect(look.on(link)).toMatchObject(
+      look.words("font-medium text-foreground underline underline-offset-2"),
+    );
 
     fireEvent.click(link);
     await waitFor(() => expect(router.state.location.search.v).toBe(2));
