@@ -8,6 +8,11 @@ const CALL_MS = 60_000;
 const REST_WITHIN_MS = 45_000;
 const REST_MS = 1_000;
 const REST_AFTER_ACT_MS = 400;
+/**
+ * Longer than the 600 ms in which orz's header takes any scrolling for the
+ * finger's own and slides away: the next act scrolls to what it presses.
+ */
+const REST_AFTER_TOUCH_MS = 700;
 /** The window of a page that says `wide`, and the most one `tall` grows to. */
 const WIDE = 1_800;
 const TALLEST = 14_000;
@@ -241,7 +246,10 @@ export class Side {
     for (const act of spec.acts ?? []) {
       if (act.in !== undefined && !act.in.includes(environment.name)) continue;
       await this.#act(act);
-      await this.#rest(REST_AFTER_ACT_MS, !spec.loading);
+      await this.#rest(
+        environment.touch ? REST_AFTER_TOUCH_MS : REST_AFTER_ACT_MS,
+        !spec.loading,
+      );
     }
     if (this.#errors.length > 0 && !spec.throws) {
       throw new PageFailed(`the page threw: ${this.#errors[0]}`);
@@ -282,21 +290,26 @@ export class Side {
   }
 
   #pointer(type, { x, y }, more = {}) {
-    return this.page.send("Input.dispatchMouseEvent", { type, x, y, ...more });
+    return this.page.send(
+      "Input.dispatchMouseEvent",
+      { type, x, y, ...more },
+      CALL_MS,
+    );
   }
 
   async #act(act) {
     const { page } = this;
     if (act.type !== undefined) {
-      await page.send("Input.insertText", { text: act.type });
+      await page.send("Input.insertText", { text: act.type }, CALL_MS);
       return;
     }
     if (act.press !== undefined) {
       const key = KEYS[act.press];
       if (key === undefined) throw new Error(`no key called ${act.press}`);
       const event = { key: act.press, ...key };
-      await page.send("Input.dispatchKeyEvent", { type: "keyDown", ...event });
-      await page.send("Input.dispatchKeyEvent", { type: "keyUp", ...event });
+      for (const type of ["keyDown", "keyUp"]) {
+        await page.send("Input.dispatchKeyEvent", { type, ...event }, CALL_MS);
+      }
       return;
     }
     if (act.files !== undefined) {
@@ -329,7 +342,7 @@ export class Side {
       // A menu opens under a mouse as it goes down, and takes its letting go
       // for a choice; a finger opens it as it lifts.
       const touch = (type, touchPoints) =>
-        page.send("Input.dispatchTouchEvent", { type, touchPoints });
+        page.send("Input.dispatchTouchEvent", { type, touchPoints }, CALL_MS);
       await this.#felt("released", async () => {
         await touch("touchStart", [at]);
         await touch("touchEnd", []);
