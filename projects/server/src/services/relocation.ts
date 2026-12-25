@@ -1,4 +1,4 @@
-import { cardScoped, type IssueMove } from "@todou/shared";
+import { cardScoped, type IssueMove, NETWORK_PARAM } from "@todou/shared";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { Context } from "hono";
 import type { AppEnv } from "../auth/middleware.ts";
@@ -561,13 +561,15 @@ export async function respondRelocation(
   // The one parameter a blob route reads (T-1021): dropped, a file whose card
   // moved would stay cut off however often the reader opened its network. The
   // new address decides for itself whether to honour it.
-  const external =
-    marker instanceof AttachmentMovedError &&
-    marker.variant === "view" &&
-    c.req.query("external") === "1"
-      ? "?external=1"
-      : "";
-  c.header("Location", asked ?? `/api${destination.path}${external}`);
+  const pass =
+    marker instanceof AttachmentMovedError && marker.variant === "view"
+      ? c.req.query(NETWORK_PARAM)
+      : undefined;
+  const network =
+    pass === undefined
+      ? ""
+      : `?${new URLSearchParams({ [NETWORK_PARAM]: pass })}`;
+  c.header("Location", asked ?? `/api${destination.path}${network}`);
   if (destination.body === null) return c.body(null, 301);
   return c.json(destination.body, 301);
 }

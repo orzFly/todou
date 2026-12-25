@@ -70,7 +70,9 @@ export async function mintTicket(
  * one wins.
  *
  * `previousToken`, the cookie the frame already held on this host, is a
- * session the new one replaces.
+ * session the new one replaces. It ends within `TICKET_TTL_MS`, not at once:
+ * a card with several files opens their frames together, and another of them
+ * may be on its way to its file with that cookie (T-1086).
  */
 export async function redeemTicket(
   ctx: AppContext,
@@ -99,11 +101,14 @@ export async function redeemTicket(
   const row = redeemed[0];
   if (row === undefined) return null;
   if (previousToken !== null) {
+    const ends = new Date(now + TICKET_TTL_MS);
     await system
-      .delete(usercontentSessions)
+      .update(usercontentSessions)
+      .set({ expiresAt: ends })
       .where(
         and(
           eq(usercontentSessions.tokenHash, hashToken(previousToken)),
+          gt(usercontentSessions.expiresAt, ends),
           cardIs(card),
         ),
       );

@@ -55,3 +55,21 @@ export const FRAME_RELOAD = "todou:frame-reload";
 
 /** The whole message: `hash` is the `#` the framed page was at. */
 export type FrameReload = { type: typeof FRAME_RELOAD; hash: string };
+
+/**
+ * The parameter `/view` takes for a page the reader opened the network for
+ * (T-1086). Its value is a pass, which holds for one load.
+ */
+export const NETWORK_PARAM = "network";
+
+/**
+ * The cookie todou's page leaves a pass in, `todou_network_<pass>`, just
+ * before it loads the frame by an address that carries the same pass. A
+ * framed page has no cookies to read or write, so it can write any address
+ * but no pass. Over https the name starts with `__Host-`, which keeps other
+ * hosts of the same site from leaving one.
+ */
+export const NETWORK_PASS_COOKIE = "todou_network_";
+
+/** What a pass is spelled like: 128 random bits. */
+export const NETWORK_PASS = /^[0-9a-f]{32}$/;

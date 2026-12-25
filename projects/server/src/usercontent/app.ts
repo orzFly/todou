@@ -114,6 +114,15 @@ function page(body: string): string {
   ].join("\n");
 }
 
+/**
+ * Goes on to `path` as a page of this host. A redirect would arrive as the
+ * request of the site that started it. The `#` comes along, as it does there.
+ */
+function goOn(path: string): string {
+  const to = JSON.stringify(path).replaceAll("<", "\\u003c");
+  return `<!doctype html>\n<title>todou</title>\n<script>location.replace(${to} + location.hash)</script>\n`;
+}
+
 /** Shown in place of a framed document that cannot be had. */
 function frameFailureText(status: number): string | null {
   if (status === 401) return "Couldn't open this file.";
@@ -139,6 +148,8 @@ export function usercontentApp(ctx: AppContext) {
   const opened = frameHeaders({ site, external: true, trusted });
   // The pages this app writes itself carry no script and load nothing.
   const pagePolicy = `${framePolicy(site)}; default-src 'none'; style-src 'unsafe-inline'`;
+  // All but the one that goes on to a file by itself (`goOn`).
+  const goOnPolicy = `${framePolicy(site)}; default-src 'none'; script-src 'unsafe-inline'`;
 
   const app = new Hono<AppEnv>();
   app.use("*", async (c, next) => {
@@ -232,8 +243,13 @@ export function usercontentApp(ctx: AppContext) {
       return c.redirect(shellAddress(publicOrigin, card, address.file), 302);
     }
     const framed = dest === "iframe" || dest === "frame";
-    // Nobody but the card's own pages loads its files as subresources.
-    if (!framed && site !== "same-origin") return failure(c, 403);
+    // Nobody but the card's own pages loads its files as subresources. And on
+    // the host whose files have their network on, nobody else frames one
+    // either (T-1086): todou's page gets in by a ticket, and the answer to
+    // one goes on from here.
+    if (site !== "same-origin" && address.kind !== "auth") {
+      if (!framed || card.external) return failure(c, 403);
+    }
 
     const previous = getCookie(c, COOKIE, "host") ?? null;
     if (address.kind === "auth") {
@@ -254,7 +270,9 @@ export function usercontentApp(ctx: AppContext) {
         partitioned: true,
         maxAge: SESSION_TTL_MS / 1000,
       });
-      return c.redirect(redeemed.landingPath, 302);
+      if (!card.external) return c.redirect(redeemed.landingPath, 302);
+      c.header("content-security-policy", goOnPolicy);
+      return c.html(goOn(redeemed.landingPath));
     }
 
     const user =

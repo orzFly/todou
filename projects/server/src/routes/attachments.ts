@@ -7,6 +7,8 @@ import {
   DirectUploadRequest,
   DirectUploadTicket,
   minRoleOf,
+  NETWORK_PARAM,
+  NETWORK_PASS_COOKIE,
   ProjectRef,
 } from "@todou/shared";
 import type { Context } from "hono";
@@ -21,9 +23,9 @@ import {
   servedContentType,
 } from "../http/content-type.ts";
 import { frameHeaders, ownAddresses } from "../http/external-content.ts";
+import { spendNetworkPass } from "../http/network-pass.ts";
 import { requestProto } from "../http/proxy.ts";
 import {
-  askedByFramedPage,
   frameReloadResponse,
   reloadFromAround,
 } from "../middleware/frame-reload.ts";
@@ -335,17 +337,18 @@ const viewShellRedirect = {
 // Any other spelling is ignored rather than refused: an address that asks for
 // something this route does not do still names the file.
 const viewQuery = z.object({
-  external: z
+  [NETWORK_PARAM]: z
     .string()
     .optional()
     .openapi({
       description:
-        "`1` serves an HTML, XML or SVG file without the headers that keep " +
-        "it off the network. Taken only from a page of todou's own " +
-        "(`Sec-Fetch-Site: same-origin`). A framed page that asks for it " +
-        "itself gets the page described under 401 instead; from anywhere " +
-        "else, and with any other value, it is ignored. Other types never " +
-        "read it.",
+        "Asks for an HTML, XML or SVG file without the headers that keep it " +
+        "off the network. The value is a pass that todou's own page makes " +
+        `up for one load, 32 hexadecimal digits, and leaves in a cookie, ` +
+        `\`${NETWORK_PASS_COOKIE}<pass>\` (with \`__Host-\` before it over ` +
+        "https), which this answer clears. With any other value a frame " +
+        "gets the page described under 401 instead, and a script the file " +
+        "as without the parameter. Other types never read it.",
     }),
 });
 
@@ -458,24 +461,6 @@ function framedOrFetched(c: Context<AppEnv>): boolean {
     return requestProto(c, c.get("appCtx").config) !== "https";
   }
   return dest === "iframe" || dest === "frame" || dest === "empty";
-}
-
-/**
- * Whether todou's own page made this request (T-1021), as `external=1` needs:
- * the reader says so there, and a framed page may not say it for them by
- * navigating itself to the address. A sandboxed page's requests are
- * `cross-site` whatever they ask for, and no page can forge the header.
- *
- * Browsers send it to trustworthy origins only. Over plain HTTP the login
- * cookie decides instead: `SameSite` keeps it off a sandboxed page's
- * requests, so one never gets as far as here. A forward login has no cookie
- * to withhold, and there the parameter does nothing.
- */
-function askedByTodou(c: Context<AppEnv>): boolean {
-  const site = c.req.header("sec-fetch-site");
-  if (site !== undefined) return site === "same-origin";
-  const { config } = c.get("appCtx");
-  return requestProto(c, config) !== "https" && config.auth.mode !== "forward";
 }
 
 export function attachmentRoutes() {
@@ -731,10 +716,7 @@ export function attachmentRoutes() {
     c: Context<AppEnv>,
     slug: string,
     id: number,
-    {
-      name = null,
-      external: asked,
-    }: { name?: string | null; external: boolean },
+    { name = null, pass }: { name?: string | null; pass: string | undefined },
   ) => {
     const ctx = c.get("appCtx");
     // Permissions, drafts, deleted cards and moves answer first, so nobody
@@ -761,16 +743,21 @@ export function attachmentRoutes() {
     // bytes a frame loaded — or a prefetch did — could be replayed from the
     // cache to a later top-level visit, skipping the check below entirely.
     c.header("cache-control", "no-store");
-    c.header("vary", "Sec-Fetch-Dest, Sec-Fetch-Site", { append: true });
-    const external = asked && askedByTodou(c);
+    c.header("vary", "Sec-Fetch-Dest", { append: true });
     if (!framedOrFetched(c)) {
       return c.redirect(`/projects/${current}/attachments/${row.id}`, 302);
+    }
+    const dest = c.req.header("sec-fetch-dest");
+    const external = pass !== undefined && spendNetworkPass(c, pass);
+    // The page around the frame knows whether the reader opened this file's
+    // network, and loads it again with a pass or without one.
+    if (pass !== undefined && !external && dest !== "empty") {
+      return reloadFromAround(c, 200);
     }
     // A frame is handed on to the card's own origin on the user content site
     // (T-873), where the file runs with scripts, storage and the files beside
     // it. A draft has no card's origin to run on, and stays here, opaque.
     const usercontent = ctx.config.http.usercontent_origin;
-    const dest = c.req.header("sec-fetch-dest");
     if (
       usercontent !== undefined &&
       (dest === "iframe" || dest === "frame") &&
@@ -790,11 +777,6 @@ export function attachmentRoutes() {
         302,
       );
     }
-    // A page whose network is on and that reloads itself: signed in without a
-    // cookie, it gets this far, and would come back with its network off.
-    if (asked && !external && askedByFramedPage(c)) {
-      return reloadFromAround(c, 200);
-    }
     // `no-store` above, so no ETag either: there is no kept copy to validate.
     return streamAttachment(c, row, "inline", { cacheable: false, external });
   };
@@ -811,14 +793,14 @@ export function attachmentRoutes() {
 
   app.openapi(viewRoute, (c) => {
     const { slug, id } = c.req.valid("param");
-    const { external } = c.req.valid("query");
-    return viewAttachment(c, slug, id, { external: external === "1" });
+    const { network } = c.req.valid("query");
+    return viewAttachment(c, slug, id, { pass: network });
   });
 
   app.openapi(viewNamedRoute, (c) => {
     const { slug, id, name } = c.req.valid("param");
-    const { external } = c.req.valid("query");
-    return viewAttachment(c, slug, id, { name, external: external === "1" });
+    const { network } = c.req.valid("query");
+    return viewAttachment(c, slug, id, { name, pass: network });
   });
 
   app.openapi(rawRoute, (c) => {

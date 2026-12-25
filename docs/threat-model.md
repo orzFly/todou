@@ -174,9 +174,10 @@ that text came from:
   covers markdown images, the HTML, XML and SVG attachments embedded in the text, and anything else
   that loads by itself. An embedded page still runs when the card opens; it runs without network
   access. Allowing is the reader's decision for their own browser, or the operator's for the whole
-  instance; an author or a project admin cannot allow it for the reader. Where a browser offers no
-  way to close a channel, that channel is listed by name under [Non-goals](#non-goals); any channel
-  not listed there is a vulnerability.
+  instance; an author or a project admin cannot allow it for the reader, and the page cannot allow
+  it for itself, whatever address it takes or goes to. Where a browser offers no way to close a
+  channel, that channel is listed by name under [Non-goals](#non-goals); any channel not listed there
+  is a vulnerability.
 - **Previewing a file that has not been sent yet keeps the same promise, on the same terms.** The
   file a reader picks in a composer may have been written by somebody else, and it is held to this in
   the viewer and in a new tab. An HTML, XML or SVG file runs there without network access, and the

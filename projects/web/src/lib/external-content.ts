@@ -4,6 +4,7 @@ import {
   EXTERNAL_IMAGE_URLS_MAX,
   type ExternalImageSource,
   type ExternalImages,
+  NETWORK_PARAM,
 } from "@todou/shared";
 import {
   useCallback,
@@ -516,7 +517,11 @@ export function useHtmlNetwork(url: string | undefined): {
   };
 }
 
-/** An attachment's `/view` address, asking for the page with its network on. */
+/**
+ * An attachment's `/view` address, asking for the page with its network on.
+ * The answer has `reloadFramesWhenAsked` load the frame with a pass in place
+ * of the `on`: one address to render, and one place where passes are made.
+ */
 export function withNetwork(viewUrl: string): string {
-  return `${viewUrl}${viewUrl.includes("?") ? "&" : "?"}external=1`;
+  return `${viewUrl}${viewUrl.includes("?") ? "&" : "?"}${NETWORK_PARAM}=on`;
 }

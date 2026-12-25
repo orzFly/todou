@@ -1,4 +1,9 @@
 import { createHash } from "node:crypto";
+import {
+  FRAME_RELOAD,
+  NETWORK_PARAM,
+  NETWORK_PASS_COOKIE,
+} from "@todou/shared";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { attachments, pendingUploads } from "../src/db/project-schema.ts";
@@ -2390,7 +2395,6 @@ describe("frame-only types on /view (T-652)", () => {
       const res = await view(url, "iframe", { headers }, env);
       expect(res.status).toBe(200);
       expect(res.headers.get("referrer-policy")).toBe("no-referrer");
-      expect(res.headers.get("vary") ?? "").toMatch(/Sec-Fetch-Site/i);
       return {
         policy: res.headers.get("content-security-policy"),
         allowlist: res.headers.get("connection-allowlist"),
@@ -2410,48 +2414,93 @@ describe("frame-only types on /view (T-652)", () => {
       expect(await asked(viewOf(file.url), {})).toEqual(closed(file));
     });
 
-    it("opens for external=1 from todou's own page, on both addresses", async () => {
+    const PASS = "0123456789abcdef".repeat(2);
+    const left = (name: string, over = cookie) => ({
+      cookie: `${over}; ${name}=1`,
+    });
+    const BARE = NETWORK_PASS_COOKIE + PASS;
+    const HOST = `__Host-${BARE}`;
+    /** What the page around the frame is asked to do instead (T-1082). */
+    const expectHandedOver = async (
+      url: string,
+      headers: Record<string, string>,
+      env?: unknown,
+    ) => {
+      const res = await view(url, "iframe", { headers }, env);
+      expect(res.status).toBe(200);
+      expect(await res.text()).toContain(FRAME_RELOAD);
+      expect(res.headers.get("content-security-policy")).toContain(
+        "default-src 'none'",
+      );
+      expect(res.headers.get("set-cookie")).toBeNull();
+    };
+
+    it("opens for a pass that todou's page left, and spends it (T-1086)", async () => {
       const file = await upload(slug, HTML_NAME, HTML_TYPE, HTML_BODY);
       for (const url of [viewOf(file.url), `${viewOf(file.url)}/a.html`]) {
-        expect(
-          await asked(`${url}?external=1`, { "sec-fetch-site": "same-origin" }),
-        ).toEqual(open);
-        for (const value of ["", "0", "true", "11"]) {
-          expect(
-            await asked(`${url}?external=${value}`, {
-              "sec-fetch-site": "same-origin",
-            }),
-            value,
-          ).toEqual(closed(file));
+        const to = `${url}?${NETWORK_PARAM}=${PASS}`;
+        for (const [name, clears] of [
+          [BARE, `${BARE}=; Max-Age=0; Path=/`],
+          [HOST, `${HOST}=; Max-Age=0; Path=/; Secure`],
+        ] as const) {
+          expect(await asked(to, left(name))).toEqual(open);
+          const res = await view(to, "iframe", { headers: left(name) });
+          expect(await res.text()).toBe(HTML_BODY);
+          expect(res.headers.get("set-cookie")).toBe(clears);
         }
+        // Without the cookie, as the browser asks once it is cleared.
+        await expectHandedOver(to, {});
       }
     });
 
-    it.each(["same-site", "none"])(
-      "stays closed for external=1 asked from %s",
-      async (site) => {
-        const file = await upload(slug, HTML_NAME, HTML_TYPE, HTML_BODY);
-        expect(
-          await asked(`${viewOf(file.url)}?external=1`, {
-            "sec-fetch-site": site,
-          }),
-        ).toEqual(closed(file));
-      },
-    );
-
-    it("takes a missing header as todou's page over plain HTTP only", async () => {
+    it("opens for nothing a page can say of itself (T-1086)", async () => {
       const file = await upload(slug, HTML_NAME, HTML_TYPE, HTML_BODY);
-      const url = `${viewOf(file.url)}?external=1`;
-      expect(await asked(url, {}, fromPeer("127.0.0.1"))).toEqual(open);
-      expect(
-        await asked(url, await signedInOverHttps(), fromPeer("127.0.0.1")),
-      ).toEqual({
-        ...closed(file),
-        allowlist: closed(file).allowlist.replace("http:", "https:"),
-      });
+      const url = viewOf(file.url);
+      const others = [
+        PASS.replace("0", "1"),
+        PASS.toUpperCase(),
+        "on",
+        "1",
+        "",
+      ];
+      for (const site of ["same-origin", "same-site", "cross-site", "none"]) {
+        const from = { "sec-fetch-site": site };
+        await expectHandedOver(`${url}?${NETWORK_PARAM}=${PASS}`, from);
+        for (const value of others) {
+          await expectHandedOver(`${url}?${NETWORK_PARAM}=${value}`, {
+            ...left(BARE),
+            ...from,
+          });
+        }
+        // What opened a page before there were passes.
+        expect(await asked(`${url}?external=1`, from), site).toEqual(
+          closed(file),
+        );
+      }
     });
 
-    it("carries external=1 to where the file moved, and nothing else", async () => {
+    it("gives a script the file as it is without a pass (T-1086)", async () => {
+      const file = await upload(slug, HTML_NAME, HTML_TYPE, HTML_BODY);
+      const res = await view(
+        `${viewOf(file.url)}?${NETWORK_PARAM}=${PASS}`,
+        "empty",
+      );
+      expect(await res.text()).toBe(HTML_BODY);
+      expect(res.headers.get("content-security-policy")).toBe(FENCED);
+    });
+
+    it("takes over https only a pass no other host can leave (T-1086)", async () => {
+      const file = await upload(slug, HTML_NAME, HTML_TYPE, HTML_BODY);
+      const url = `${viewOf(file.url)}?${NETWORK_PARAM}=${PASS}`;
+      const { cookie: over, ...https } = await signedInOverHttps();
+      const from = fromPeer("127.0.0.1");
+      await expectHandedOver(url, { ...https, ...left(BARE, over) }, from);
+      expect(await asked(url, { ...https, ...left(HOST, over) }, from)).toEqual(
+        open,
+      );
+    });
+
+    it("carries a pass to where the file moved, and nothing else", async () => {
       const created = await t.app.request(`/api/projects/${slug}/issues`, {
         method: "POST",
         headers: { cookie, ...jsonType },
@@ -2474,8 +2523,12 @@ describe("frame-only types on /view (T-652)", () => {
         );
       const plain = await locationOf("");
       expect(plain).toMatch(/\/view$/);
-      expect(await locationOf("?external=1")).toBe(`${plain}?external=1`);
-      expect(await locationOf("?external=0&a=b")).toBe(plain);
+      const pass = `?${NETWORK_PARAM}=${PASS}`;
+      expect(await locationOf(`${pass}&a=b`)).toBe(plain + pass);
+      expect(await locationOf(`?${NETWORK_PARAM}=a%26b`)).toBe(
+        `${plain}?${NETWORK_PARAM}=a%26b`,
+      );
+      expect(await locationOf("?external=1&a=b")).toBe(plain);
     });
   });
 
@@ -2679,7 +2732,8 @@ describe("a page's network, by deployment (T-1021)", () => {
     return {
       t,
       address: url.replace(/\/view\/.*/, "/view"),
-      view: (search = "") => ask(`${url}${search}`),
+      view: (search = "", headers: Record<string, string> = {}) =>
+        ask(`${url}${search}`, { headers }),
     };
   }
 
@@ -2709,8 +2763,8 @@ describe("a page's network, by deployment (T-1021)", () => {
     }
   });
 
-  it("ignores external=1 on a forward login with no Fetch Metadata to judge by", async () => {
-    const { t, address, view } = await pageOn(
+  it("takes a pass on a forward login with no Fetch Metadata to judge by (T-1086)", async () => {
+    const { t, view } = await pageOn(
       {
         extraToml: [
           "[auth]",
@@ -2725,12 +2779,15 @@ describe("a page's network, by deployment (T-1021)", () => {
       },
     );
     try {
-      const res = await view("?external=1");
-      expect(res.status).toBe(200);
-      expect(res.headers.get("content-security-policy")).toBe(FENCED);
-      expect(res.headers.get("connection-allowlist")).toBe(
-        `("http://localhost${address}*")`,
-      );
+      const pass = "0123456789abcdef".repeat(2);
+      const own = await view(`?${NETWORK_PARAM}=${pass}`);
+      expect(own.status).toBe(200);
+      expect(await own.text()).toContain(FRAME_RELOAD);
+      const res = await view(`?${NETWORK_PARAM}=${pass}`, {
+        cookie: `${NETWORK_PASS_COOKIE}${pass}=1`,
+      });
+      expect(res.headers.get("content-security-policy")).toBe(OPENED);
+      expect(res.headers.get("connection-allowlist")).toBeNull();
     } finally {
       await t.cleanup();
     }

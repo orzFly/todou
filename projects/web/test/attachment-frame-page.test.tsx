@@ -449,7 +449,7 @@ describe("the shell page's Network (T-1021)", () => {
     const before = frame();
     fireEvent.click(toggle);
     await waitFor(() =>
-      expect(frame()?.getAttribute("src")).toBe(`${src(50)}?external=1`),
+      expect(frame()?.getAttribute("src")).toBe(`${src(50)}?network=on`),
     );
     // Another frame, not this one sent elsewhere: that would be an entry in
     // the history for Back to step through.
@@ -468,7 +468,7 @@ describe("the shell page's Network (T-1021)", () => {
       "/me/prefs": Response.json({ html_network_access: true }),
     });
     await waitFor(() =>
-      expect(frame()?.getAttribute("src")).toBe(`${src(51)}?external=1`),
+      expect(frame()?.getAttribute("src")).toBe(`${src(51)}?network=on`),
     );
   });
 

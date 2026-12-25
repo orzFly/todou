@@ -373,7 +373,7 @@ describe("an HTML file embedded in a body (T-843)", () => {
     fireEvent.click(network());
     await waitFor(() =>
       expect(box.querySelector("iframe")?.getAttribute("src")).toBe(
-        `${src}?external=1`,
+        `${src}?network=on`,
       ),
     );
     expect(network().getAttribute("aria-pressed")).toBe("true");
@@ -384,7 +384,7 @@ describe("an HTML file embedded in a body (T-843)", () => {
     fireEvent.click(sourceToggle(box));
     await waitFor(() => expect(box.querySelector("iframe")).toBeNull());
     fireEvent.click(sourceToggle(box));
-    expect((await frameIn(box)).getAttribute("src")).toBe(`${src}?external=1`);
+    expect((await frameIn(box)).getAttribute("src")).toBe(`${src}?network=on`);
   });
 
   it("frames nothing while the deployment has not said which sandbox (T-873)", async () => {

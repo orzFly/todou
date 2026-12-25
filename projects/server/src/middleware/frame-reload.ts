@@ -4,18 +4,21 @@ import { createMiddleware } from "hono/factory";
 import type { AppEnv } from "../auth/middleware.ts";
 
 /**
- * Stands in for a framed page that asked for its own address, and has the
- * todou page around it load the frame again.
+ * Stands in for a framed page, and has the todou page around it load the
+ * frame again.
  *
  * It first moves to an address of its own: the frame is sent back to the one
- * it is at, and with a `#` in it the browser would only scroll.
+ * it is at, and with a `#` in it the browser would only scroll. That also
+ * drops the parameters, so in a tab, where nobody is around it, it asks for
+ * the file as anybody may. Over plain http a tab gets this far.
  */
 const PAGE = `<!doctype html>
 <title>todou</title>
 <script>
 const { hash } = location;
 history.replaceState(null, "", "?");
-parent.postMessage({ type: ${JSON.stringify(FRAME_RELOAD)}, hash }, "*");
+if (parent === window) location.reload();
+else parent.postMessage({ type: ${JSON.stringify(FRAME_RELOAD)}, hash }, "*");
 </script>
 `;
 

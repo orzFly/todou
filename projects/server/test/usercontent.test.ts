@@ -1,6 +1,11 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { USERCONTENT_SANDBOX } from "@todou/shared";
+import {
+  FRAME_RELOAD,
+  NETWORK_PARAM,
+  NETWORK_PASS_COOKIE,
+  USERCONTENT_SANDBOX,
+} from "@todou/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { usercontentSessions } from "../src/db/system-schema.ts";
 import { labelFor } from "../src/usercontent/label.ts";
@@ -38,6 +43,19 @@ function fakeDist(): string {
   mkdirSync(join(dir, "assets"));
   writeFileSync(join(dir, "assets", "x.js"), "console.log('todou')");
   return dir;
+}
+
+/** Where the page in `res` sends itself, run at `#part-2`. */
+async function wentOn(res: Response): Promise<string> {
+  expect(res.status).toBe(200);
+  const script = /<script>([\s\S]*)<\/script>/.exec(await res.text())?.[1];
+  const went: string[] = [];
+  new Function("location", script ?? "")({
+    hash: "#part-2",
+    replace: (to: string) => went.push(to),
+  });
+  expect(went).toEqual([expect.stringMatching(/#part-2$/)]);
+  return (went[0] as string).replace(/#part-2$/, "");
 }
 
 /** The shared plumbing of every suite below: one deployment, its uploads. */
@@ -115,12 +133,11 @@ class Harness {
     const redeemed = await this.t.app.request(ticket.href, {
       headers: { "sec-fetch-dest": "iframe", "sec-fetch-site": "cross-site" },
     });
-    expect(redeemed.status).toBe(302);
     const setCookie = redeemed.headers.get("set-cookie") ?? "";
     return {
       host: ticket.host,
       cookie: setCookie.split(";")[0] as string,
-      landing: redeemed.headers.get("location") as string,
+      landing: redeemed.headers.get("location") ?? (await wentOn(redeemed)),
     };
   }
 
@@ -701,9 +718,10 @@ describe("the user content site (T-873)", () => {
   });
 
   describe("a page the reader opened the network for (T-1021)", () => {
-    const external = "?external=1";
+    const pass = "0123456789abcdef".repeat(2);
+    const external = `?${NETWORK_PARAM}=${pass}`;
     const todou = () => ({
-      cookie: h.cookie,
+      cookie: `${h.cookie}; __Host-${NETWORK_PASS_COOKIE}${pass}=1`,
       "sec-fetch-site": "same-origin",
     });
 
@@ -711,9 +729,10 @@ describe("the user content site (T-873)", () => {
       const open = await h.handshake(index, todou(), external);
       expect(open.host).toMatch(/^parasol-1-\d+x[a-z2-7]{12}\.uc\.test$/);
       expect(open.host).not.toBe(host);
+      expect(open.landing).toBe("/index.html");
       const res = await h.uc(open.host, open.landing, {
         dest: "iframe",
-        site: "cross-site",
+        site: "same-origin",
         cookie: open.cookie,
       });
       expect(res.status).toBe(200);
@@ -734,15 +753,49 @@ describe("the user content site (T-873)", () => {
       );
     });
 
-    it("is asked for by todou's own page alone", async () => {
-      for (const site of ["cross-site", "same-site", "none"]) {
-        const { host: given } = await h.handshake(
-          index,
+    it("is given no host for a pass that no todou page left (T-1086)", async () => {
+      for (const site of ["same-origin", "cross-site", "same-site", "none"]) {
+        const res = await h.frame(
+          index.url,
           { cookie: h.cookie, "sec-fetch-site": site },
+          "iframe",
           external,
         );
-        expect(given, site).toBe(host);
+        expect(res.status, site).toBe(200);
+        expect(res.headers.get("location"), site).toBeNull();
+        expect(await res.text(), site).toContain(FRAME_RELOAD);
       }
+    });
+
+    it("is let in by a ticket alone, and goes on from there itself (T-1086)", async () => {
+      const viewed = await h.frame(index.url, todou(), "iframe", external);
+      const ticket = new URL(viewed.headers.get("location") as string);
+      const redeemed = await h.uc(
+        ticket.host,
+        `${ticket.pathname}${ticket.search}`,
+        { dest: "iframe", site: "cross-site" },
+      );
+      expect(redeemed.headers.get("content-security-policy")).toBe(
+        `${SITE_POLICY}; default-src 'none'; script-src 'unsafe-inline'`,
+      );
+      expect(await wentOn(redeemed)).toBe("/index.html");
+
+      const cookie = redeemed.headers.get("set-cookie")?.split(";")[0];
+      const asked = (site: string, path: string) =>
+        h.uc(ticket.host, path, { dest: "iframe", site, cookie });
+      for (const path of ["/index.html", "/a.png"]) {
+        // The page's own links and reloads.
+        expect((await asked("same-origin", path)).status, path).toBe(200);
+        // Another host of the card, where each host counts as a site.
+        expect((await asked("cross-site", path)).status, path).toBe(403);
+      }
+      // The host of the files with their network off is entered as it was.
+      const plain = await h.uc(host, "/index.html", {
+        dest: "iframe",
+        site: "cross-site",
+        cookie: cookieA,
+      });
+      expect(plain.status).toBe(200);
     });
 
     it("has a host no page of the card can spell or reach", async () => {

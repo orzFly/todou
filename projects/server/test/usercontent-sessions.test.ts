@@ -215,16 +215,34 @@ describe("user content tickets and sessions", () => {
       oldToken,
     );
     expect(next).not.toBeNull();
-    const byToken = async (token: string) =>
-      (await rows()).filter((r) => r.tokenHash === hashToken(token));
-    expect(await byToken(oldToken)).toHaveLength(0);
-
-    // Another card's cookie is not this host's to drop.
+    // Another card's cookie is not this host's to end.
     await redeemTicket(t.ctx, await mint(credential), card, foreignToken);
-    expect(await byToken(foreignToken)).toHaveLength(1);
-    expect((await sessionUser(t.ctx, foreignToken, elsewhere))?.id).toBe(
-      adminId,
+
+    // A frame opened beside this one may still be on its way to its file.
+    const at = Date.now();
+    const holder = async (token: string, on: typeof card, now: number) =>
+      (await sessionUser(t.ctx, token, on, now))?.id;
+    expect(await holder(oldToken, card, at)).toBe(adminId);
+    const later = at + TICKET_TTL_MS;
+    expect(await holder(oldToken, card, later)).toBeUndefined();
+    expect(await holder(next?.token ?? "", card, later)).toBe(adminId);
+    expect(await holder(foreignToken, elsewhere, later)).toBe(adminId);
+  });
+
+  it("gives a session no more time by replacing it", async () => {
+    const { credential } = await freshSession();
+    const at = Date.now();
+    const old = await redeemTicket(
+      t.ctx,
+      await mint(credential),
+      card,
+      null,
+      at - SESSION_TTL_MS + 1_000,
     );
+    const token = old?.token ?? "";
+    await redeemTicket(t.ctx, await mint(credential), card, token, at);
+    expect(await sessionUser(t.ctx, token, card, at)).not.toBeNull();
+    expect(await sessionUser(t.ctx, token, card, at + 1_000)).toBeNull();
   });
 
   it("sweeps expired rows when it mints, and only those", async () => {

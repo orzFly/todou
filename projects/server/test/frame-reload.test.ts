@@ -1,4 +1,9 @@
-import { FRAME_RELOAD, PREVIEW_FRAME_PATH } from "@todou/shared";
+import {
+  FRAME_RELOAD,
+  NETWORK_PARAM,
+  NETWORK_PASS_COOKIE,
+  PREVIEW_FRAME_PATH,
+} from "@todou/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type ConfigOverrides, makeTestApp } from "./helpers.ts";
 
@@ -68,7 +73,7 @@ describe("a framed page that asks for its own address (T-1082)", () => {
   const framedAt = () => [
     `/api/projects/net/attachments/${page.file}/view`,
     `/api/projects/net/attachments/${page.file}/view/p.html`,
-    `/api/projects/net/attachments/${page.file}/view/p.html?external=1`,
+    `/api/projects/net/attachments/${page.file}/view/p.html?${NETWORK_PARAM}=on`,
     "/api/projects/net/attachments/999/view/p.html",
     PREVIEW_FRAME_PATH,
   ];
@@ -96,17 +101,29 @@ describe("a framed page that asks for its own address (T-1082)", () => {
       ...BY_THE_PAGE,
     });
     const script = /<script>([\s\S]*)<\/script>/.exec(await res.text())?.[1];
-    const calls: unknown[][] = [];
-    new Function("parent", "history", "location", script ?? "")(
-      { postMessage: (...args: unknown[]) => calls.push(["say", ...args]) },
-      { replaceState: (...args: unknown[]) => calls.push(["move", ...args]) },
-      { hash: "#part-2" },
-    );
-    expect(calls).toEqual([
-      // Off the address it is about to be sent back to.
-      ["move", null, "", "?"],
+    const run = (framed: boolean) => {
+      const calls: unknown[][] = [];
+      const called =
+        (name: string) =>
+        (...args: unknown[]) =>
+          calls.push([name, ...args]);
+      const parent = { postMessage: called("say") };
+      new Function("parent", "window", "history", "location", script ?? "")(
+        parent,
+        framed ? {} : parent,
+        { replaceState: called("move") },
+        { hash: "#part-2", reload: called("reload") },
+      );
+      return calls;
+    };
+    // Off the address it is about to be sent back to.
+    const moved = ["move", null, "", "?"];
+    expect(run(true)).toEqual([
+      moved,
       ["say", { type: FRAME_RELOAD, hash: "#part-2" }, "*"],
     ]);
+    // In a tab there is nobody to ask.
+    expect(run(false)).toEqual([moved, ["reload"]]);
   });
 
   it("leaves every other request without a sign-in its plain 401", async () => {
@@ -197,11 +214,18 @@ it("hands a page that reloads itself with its network on to the page around it, 
   );
   try {
     const view = `/api/projects/net/attachments/${page.file}/view`;
-    const own = await page.ask(`${view}?external=1`, BY_THE_PAGE);
-    expect(own.status).toBe(200);
-    expect(await own.text()).toContain(FRAME_RELOAD);
-    // Which that page may ask for, and gets.
-    const around = await page.ask(`${view}?external=1`, FROM_AROUND);
+    const pass = "0123456789abcdef".repeat(2);
+    const at = `${view}?${NETWORK_PARAM}=${pass}`;
+    for (const by of [BY_THE_PAGE, FROM_AROUND]) {
+      const own = await page.ask(at, by);
+      expect(own.status).toBe(200);
+      expect(await own.text()).toContain(FRAME_RELOAD);
+    }
+    // Which that page may ask for, with a pass, and gets.
+    const around = await page.ask(at, {
+      ...FROM_AROUND,
+      cookie: `${NETWORK_PASS_COOKIE}${pass}=1`,
+    });
     expect(await around.text()).toBe(BODY);
     expect(around.headers.get("connection-allowlist")).toBeNull();
     // One the reader left closed is served as it was.
