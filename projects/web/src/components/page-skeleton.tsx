@@ -23,7 +23,7 @@ import {
   COMMENT_SURFACE,
 } from "@/components/shared/comment-header-meta.tsx";
 import { GroupHeader } from "@/components/shared/group-header.tsx";
-import { LG_UP } from "@/lib/breakpoints.ts";
+import { LG_UP, MD_UP } from "@/lib/breakpoints.ts";
 import { useLayoutContext, useWidthQuery } from "@/lib/content-width.tsx";
 
 /** Which shape the shell draws in `<main>` while a route's data is in flight. */
@@ -63,6 +63,16 @@ export type PageSkeletonParams = {
  * like.
  */
 const DEFAULT_KIND: PageSkeletonKind = "sections";
+
+/**
+ * How high a button or a select of each size stands. Under a finger orz draws
+ * every one of them as high as a field, whatever its size (T-1084), and all
+ * that holds one is that much higher: a placeholder with the mouse's height
+ * there lets what is under it jump as the real one arrives.
+ */
+const CONTROL = "h-control touch:h-field-touch";
+const CONTROL_SM = "h-control-sm touch:h-field-touch";
+const CONTROL_XS = "h-control-xs touch:h-field-touch";
 
 const Waiting = createContext(false);
 
@@ -128,21 +138,34 @@ export function PageSkeleton({
 }
 
 /**
- * The shell page's bar with the path still to come, at the bar's own height
- * (T-652); nothing below it, where the frame will be.
+ * The shell page's bar with the path still to come (T-652): the path, the
+ * warning and the buttons, on one line or, on a phone, on three as the real
+ * ones are. Nothing below it, where the frame will be.
  */
 function AttachmentFrameSkeleton() {
   return (
     <Waits>
       <div
-        className="todou-attachment-frame-bar flex items-center"
+        className="todou-attachment-frame-bar flex flex-wrap items-center"
         data-loading=""
         data-testid="page-skeleton"
         data-kind="attachment-frame"
       >
-        <Skeleton className="h-4 w-16" />
-        <Skeleton className="h-4 w-24" />
-        <Skeleton className="h-4 w-40 min-w-0 shrink" />
+        <div
+          className="todou-attachment-frame-path flex min-w-0 flex-1 items-center max-sm:basis-full"
+          data-loading=""
+        >
+          <Skeleton className="h-4 w-16" />
+          <Skeleton className="h-4 w-24" />
+          <Skeleton className="h-4 w-40 min-w-0 shrink" />
+        </div>
+        <div className="flex h-5 items-center">
+          <Skeleton className="h-4 w-60" />
+        </div>
+        <div className="todou-attachment-frame-actions flex items-center">
+          <Skeleton className={clsx(CONTROL_XS, "w-20")} />
+          <Skeleton className={clsx(CONTROL_XS, "w-22")} />
+        </div>
       </div>
     </Waits>
   );
@@ -254,8 +277,7 @@ function ListSkeleton() {
  * The list's and the board's one bar (T-797): never wrapped, as tall as the
  * `SelectionBar` with its 32px box, which the plain bar matches. The list's
  * bleed is its real bar's own (T-88); without it the controls would step
- * sideways the moment the real bar arrives. Under a finger it has orz's touch
- * height, 36px, where the real one is 44px high.
+ * sideways the moment the real bar arrives.
  */
 function ToolbarSkeleton({
   controls = TOOLBAR_CONTROLS,
@@ -274,17 +296,17 @@ function ToolbarSkeleton({
       <div
         className={clsx(
           board ? "todou-board-toolbar" : "todou-filter-bar",
-          "flex items-center overflow-hidden touch:h-touch",
+          "flex items-center overflow-hidden",
         )}
         data-loading=""
       >
         {controls.map((control) => (
           <Skeleton
             key={control.id}
-            className={clsx("h-control-sm min-w-0 shrink", control.width)}
+            className={clsx(CONTROL_SM, "min-w-0 shrink", control.width)}
           />
         ))}
-        <Skeleton className="ml-auto h-control-sm w-28 min-w-0 shrink" />
+        <Skeleton className={clsx(CONTROL_SM, "ml-auto w-28 min-w-0 shrink")} />
       </div>
     </div>
   );
@@ -342,7 +364,7 @@ export function IssueRowBars({
       <div
         className={clsx(
           "mt-1 flex items-center gap-2",
-          dense ? "h-5" : "h-control-xs",
+          dense ? "h-5" : CONTROL_XS,
         )}
       >
         <Skeleton className="h-4 w-12" />
@@ -408,8 +430,9 @@ const COMMENT_LINES = ["w-11/12", "w-4/5", "w-3/5"];
  * A comment as the timeline draws it — the description is drawn the same
  * way: in orz's `Card`, as both of them are. The header is the real header's
  * `CardHeader` and class list, so the three can only change together; inside
- * it the `h-6` is the height of the header's action buttons, which are what
- * make the real row 37px with its border (measured 2026-11-30, 1280px).
+ * it the line is as high as the header's action buttons, which are what make
+ * the real row 37px with its border, and 45px under a finger (measured
+ * 2026-12-25).
  */
 export function CommentSkeleton({
   lines = 2,
@@ -432,7 +455,12 @@ export function CommentSkeleton({
             data-loading=""
             data-testid="comment-skeleton-header"
           >
-            <div className="flex h-6 min-w-0 grow items-center gap-2">
+            <div
+              className={clsx(
+                CONTROL_SM,
+                "flex min-w-0 grow items-center gap-2",
+              )}
+            >
               <Skeleton className="h-5 w-28 min-w-0 shrink" />
               <Skeleton className="ms-auto h-4 w-20 shrink-0" />
             </div>
@@ -497,15 +525,17 @@ function DetailSkeleton() {
         data-kind="detail"
       >
         <div className="min-w-0 space-y-4">
-          {/* The title's 28px row, and on a phone the 25px row under it —
-            status, assignees, and the Details button at the end — 8px below,
-            as the real title block stacks them (measured 2026-11-30). The
-            gap is the row's own margin, so above `lg`, where the row is
-            gone, it takes the gap with it. */}
+          {/* The title's row, 29px or as high as the buttons at its end, and
+            on a phone the row under it — status, assignees, and the Details
+            button — 8px below, as the real title block stacks them (measured
+            2026-12-25). The gap is the row's own margin, so above `lg`, where
+            the row is gone, it takes the gap with it. */}
           <div>
-            <Skeleton className="h-7 w-3/4" />
+            <div className="flex h-7.25 items-center touch:h-field-touch">
+              <Skeleton className="h-7 w-3/4" />
+            </div>
             {!wide && (
-              <div className="mt-2 flex h-[25px] items-center gap-1">
+              <div className="mt-2 flex h-[25px] items-center gap-1 touch:h-field-touch">
                 <Skeleton className="h-[22px] w-16" />
                 <Skeleton className="todou-page-skeleton-avatar" />
                 <Skeleton className="ms-auto size-6" />
@@ -540,6 +570,8 @@ type SpecToolbarSlot = { id: string; className: string };
 type SpecToolbarRow = {
   id: string;
   className: string;
+  /** The height of its controls. */
+  control: string;
   left: SpecToolbarSlot[];
   right: SpecToolbarSlot[];
 };
@@ -548,9 +580,7 @@ type SpecToolbarRow = {
 // there it is the arrow and the card's ref as one control, which past 1440px
 // hangs its arrow in the gutter and leaves only the ref in the row — hence the
 // narrower box there (T-461). Drawn in its merged shape because
-// `ref_placement_detail` defaults to `before`; a reader who moved the ref
-// after the title meets a wrap point a few pixels off for as long as the spec
-// is in flight.
+// `ref_placement_detail` defaults to `before`.
 const SPEC_TOOLBAR_BACK: SpecToolbarSlot = {
   id: "back",
   className: "hidden w-[68px] sm:block min-[1440px]:w-[44px]",
@@ -563,11 +593,9 @@ const SPEC_TOOLBAR_CHANGE_NAV: SpecToolbarSlot[] = [
 ];
 
 /**
- * The spec toolbar's rows from lg up, each split at its one elastic gap, every
- * placeholder as wide as the control it stands in for. The widths are here to
- * put the wrap points where the real row puts them: a placeholder is not a
- * control, so a pixel either way costs nothing, but a row that wraps one line
- * sooner than the real bar moves the whole page down when it arrives.
+ * The spec toolbar's rows from md up, each split at its one elastic gap, every
+ * placeholder as wide as the control it stands in for. Neither wraps, as
+ * neither real one does: a second line would move the whole page down.
  */
 const SPEC_TOOLBAR_ROWS: SpecToolbarRow[] = [
   {
@@ -576,6 +604,7 @@ const SPEC_TOOLBAR_ROWS: SpecToolbarRow[] = [
     // truncate instead of pushing the actions onto a second line (T-206), so
     // it is also what decides this row's height.
     className: "todou-spec-toolbar-row flex items-center",
+    control: CONTROL_SM,
     left: [
       SPEC_TOOLBAR_BACK,
       // Elastic, like the real title.
@@ -589,12 +618,12 @@ const SPEC_TOOLBAR_ROWS: SpecToolbarRow[] = [
   },
   {
     id: "b",
-    className: "flex min-h-8 flex-wrap items-center gap-2",
+    // The commands' own toolbar.
+    className: "flex items-center gap-2 py-1",
+    control: CONTROL_SM,
     left: [
       { id: "view-toggle", className: "w-[125px]" },
-      // shrink, like the real version and baseline triggers: line breaking
-      // measures a flex item unshrunk, so this narrows them on a tight row
-      // without moving the wrap point.
+      // shrink, like the real version and baseline triggers.
       { id: "version", className: "w-[119px] min-w-0 shrink" },
       { id: "compare", className: "w-7" },
       // Drawn unconditionally because arriving without search parameters
@@ -610,14 +639,13 @@ const SPEC_TOOLBAR_ROWS: SpecToolbarRow[] = [
 ];
 
 /**
- * The same toolbar below lg (T-593): the one row the reader keeps, then the
- * rows that scroll away beneath it. Below lg the version and baseline
- * triggers are chip and arrow only, which is what their widths here stand in
- * for.
+ * The same toolbar below md: one row, what does not fit it in its `⋯`
+ * (T-801).
  */
-const SPEC_TOOLBAR_KEPT_ROW: SpecToolbarRow = {
-  id: "kept",
+const SPEC_TOOLBAR_ONE_ROW: SpecToolbarRow = {
+  id: "one",
   className: "flex items-center gap-2",
+  control: CONTROL,
   left: [SPEC_TOOLBAR_BACK, { id: "title", className: "min-w-0 flex-1" }],
   right: [
     ...SPEC_TOOLBAR_CHANGE_NAV,
@@ -625,28 +653,6 @@ const SPEC_TOOLBAR_KEPT_ROW: SpecToolbarRow = {
     { id: "finish-review", className: "w-[100px]" },
   ],
 };
-const SPEC_TOOLBAR_SCROLLED_ROWS: SpecToolbarRow[] = [
-  {
-    id: "status",
-    className: "flex flex-wrap items-center gap-2",
-    left: [{ id: "review-status", className: "w-[103px]" }],
-    right: [
-      { id: "files", className: "w-[87px]" },
-      { id: "comment-file", className: "w-[102px]" },
-    ],
-  },
-  {
-    id: "view",
-    className: "flex flex-wrap items-center gap-2",
-    left: [
-      { id: "view-toggle", className: "w-[125px]" },
-      { id: "version", className: "w-[70px]" },
-      { id: "compare", className: "w-7" },
-      { id: "baseline", className: "w-[70px]" },
-    ],
-    right: [{ id: "display-toggle", className: "w-[61px]" }],
-  },
-];
 
 function SpecToolbarRows({ rows }: { rows: SpecToolbarRow[] }) {
   return rows.map((row) => (
@@ -657,11 +663,11 @@ function SpecToolbarRows({ rows }: { rows: SpecToolbarRow[] }) {
       data-testid="spec-skeleton-toolbar-row"
     >
       {row.left.map((slot) => (
-        <Skeleton key={slot.id} className={clsx("h-7", slot.className)} />
+        <Skeleton key={slot.id} className={clsx(row.control, slot.className)} />
       ))}
       <span className="ml-auto" />
       {row.right.map((slot) => (
-        <Skeleton key={slot.id} className={clsx("h-7", slot.className)} />
+        <Skeleton key={slot.id} className={clsx(row.control, slot.className)} />
       ))}
     </div>
   ));
@@ -726,8 +732,9 @@ const SPEC_DOC_LINES: SkeletonLine[] = [
 ];
 
 function SpecSkeleton() {
-  // The spec page's own question for its rail (T-904).
+  // The spec page's own questions, for its rail (T-904) and for its toolbar.
   const rail = useWidthQuery(LG_UP);
+  const twoRows = useWidthQuery(MD_UP);
   return (
     <Waits>
       <div className="space-y-4" data-testid="page-skeleton" data-kind="spec">
@@ -735,30 +742,21 @@ function SpecSkeleton() {
           behind it, a sticky element occupies its in-flow space either way, and
           the real bar's `top` is a measured header height that this display-only
           component would otherwise have to go and measure. */}
-        {/* From lg up the real bar is two 32px rows 4px apart in `py-1.5`,
-          81px with its border (measured 2026-11-30), and the rail and the
-          document start under it. */}
+        {/* From md up the real bar is two rows 4px apart in `py-1.5`, 81px
+          with its border and 89px under a finger; below that it is one, 37px
+          and 41px (measured 2026-12-25). The rail and the document start
+          under it. */}
         <div
           className={clsx(
             "todou-spec-toolbar relative -mx-2",
-            rail && "todou-spec-toolbar--layout-wide",
+            twoRows && "todou-spec-toolbar--layout-wide",
           )}
           data-loading=""
           data-testid="spec-skeleton-toolbar"
         >
-          {rail ? (
-            <div className="space-y-1">
-              <SpecToolbarRows rows={SPEC_TOOLBAR_ROWS} />
-            </div>
-          ) : (
-            <div>
-              <SpecToolbarRows rows={[SPEC_TOOLBAR_KEPT_ROW]} />
-              {/* The kept row's own bottom padding stands between it and these. */}
-              <div className="mt-2 space-y-1.5">
-                <SpecToolbarRows rows={SPEC_TOOLBAR_SCROLLED_ROWS} />
-              </div>
-            </div>
-          )}
+          <SpecToolbarRows
+            rows={twoRows ? SPEC_TOOLBAR_ROWS : [SPEC_TOOLBAR_ONE_ROW]}
+          />
         </div>
         <div className={clsx("grid gap-6", rail && "grid-cols-[260px_1fr]")}>
           {rail && (
@@ -810,16 +808,18 @@ function BoardSkeleton() {
         </div>
         {/* The real board's floor, so a cramped window degrades the same way
           here: this row bursts the canvas rather than crushing the columns.
-          Its padding and its lanes are the board's (T-914). */}
-        <div className="flex min-h-60 flex-1 gap-3 overflow-hidden p-3">
+          The columns stand right under the bar, from edge to edge and as wide
+          as orz's `BoardColumn` makes them. */}
+        <div className="flex min-h-60 flex-1 gap-px overflow-hidden">
           {BOARD_COLUMNS.map((column) => (
             <div
               key={column.id}
-              className="todou-page-skeleton-column flex w-72 shrink-0 flex-col"
+              className="todou-page-skeleton-column flex w-[85%] shrink-0 flex-col md:w-auto md:max-w-md md:min-w-56 md:flex-1"
               data-testid="board-skeleton-column"
             >
+              {/* As high as orz's header with the coloured edge over it. */}
               <div
-                className="todou-status-heading todou-page-skeleton-column-head flex shrink-0 items-center"
+                className="todou-status-heading todou-page-skeleton-column-head flex shrink-0 items-center touch:h-touch"
                 data-loading=""
               >
                 <Skeleton className="todou-status-heading-dot" />
@@ -849,9 +849,9 @@ const ACTIVITY_LEGEND = ["l0", "l1", "l2", "l3", "l4"];
  * way: the header with its title and Clear selection, the grid's block and
  * the legend's row, each as tall as the real one at 1280px, so the cards
  * below do not move when it lands. The grid's square cells make its height
- * follow its width, so `column` is the user page's narrower one. The header
- * holds no button, so it takes the touch height the real one gets from Clear
- * selection by hand.
+ * follow its width, so `column` is the user page's narrower one; under a
+ * finger the least a cell may be decides at any width (measured 2026-12-25:
+ * 192px).
  */
 export function ActivityCalendarSkeleton({
   column = false,
@@ -871,11 +871,13 @@ export function ActivityCalendarSkeleton({
           <CardHeader className="touch:min-h-touch">
             <Skeleton className="h-4 w-16" />
             <CardAction>
-              <Skeleton className="h-control-sm w-28" />
+              <Skeleton className={clsx(CONTROL_SM, "w-28")} />
             </CardAction>
           </CardHeader>
           <CardContent className="todou-activity-calendar-body" data-loading="">
-            <Skeleton className={clsx("w-full", column ? "h-34" : "h-41")} />
+            <Skeleton
+              className={clsx("w-full touch:h-48", column ? "h-34" : "h-41")}
+            />
             <div className="flex h-4.5 items-center gap-3">
               {ACTIVITY_LEGEND.map((id) => (
                 <Skeleton key={id} className="h-3 w-8" />
@@ -943,7 +945,9 @@ export function UserProfileSkeleton() {
               <Skeleton className="h-4 w-28 max-w-full" />
             </div>
           </div>
-          <Skeleton className="h-4 w-40 max-w-full" />
+          <div className="flex h-5 items-center">
+            <Skeleton className="h-4 w-40 max-w-full" />
+          </div>
           <Card aria-hidden data-testid="user-projects-skeleton">
             <CardHeader>
               <Skeleton className="h-4 w-24" />
@@ -968,7 +972,7 @@ export function UserProfileSkeleton() {
             <CardHeader className="touch:min-h-touch">
               <Skeleton className="h-4 w-20" />
               <CardAction>
-                <Skeleton className="h-control-xs w-80 max-w-full" />
+                <Skeleton className={clsx(CONTROL_XS, "w-40 sm:w-80")} />
               </CardAction>
             </CardHeader>
             <IssueRowsSkeleton />
@@ -1000,8 +1004,8 @@ function InsightsSkeleton() {
           data-testid="insights-skeleton-controls"
         >
           <Skeleton className="me-2 h-5 w-20 shrink-0" />
-          <Skeleton className="h-control-sm w-56 min-w-0 shrink" />
-          <Skeleton className="h-control-sm w-60 min-w-0 shrink" />
+          <Skeleton className={clsx(CONTROL_SM, "w-56 min-w-0 shrink")} />
+          <Skeleton className={clsx(CONTROL_SM, "w-60 min-w-0 shrink")} />
         </div>
         <ModuleGrid className="p-0! xl:grid-cols-2">
           <InsightsResultsSkeleton />
@@ -1076,11 +1080,11 @@ function NewIssueSkeleton() {
         <div className="min-w-0 space-y-4">
           <Skeleton className="h-5.5 w-20" />
           <div className="space-y-2">
-            <Skeleton className="h-4 w-12" />
-            <Skeleton className="h-9 w-full" />
+            <Skeleton className="h-3.25 w-12" />
+            <Skeleton className={clsx(CONTROL, "w-full")} />
           </div>
           <div className="space-y-2">
-            <Skeleton className="h-4 w-20" />
+            <Skeleton className="h-3.25 w-20" />
             <Skeleton className="h-56 w-full" />
           </div>
         </div>
@@ -1147,8 +1151,8 @@ function HomeSkeleton() {
 }
 
 /**
- * The inbox: its bar, then one project's group of one-line rows. The bar is
- * as high as the list's, under a finger too (`ToolbarSkeleton`).
+ * The inbox: its bar, as high as the list's, then one project's group of
+ * one-line rows.
  *
  * The inbox's own wait wherever it stands, and home's while the page itself
  * is on its way (`page`).
@@ -1161,13 +1165,14 @@ export function InboxSkeleton({ page = false }: { page?: boolean }) {
         data-testid={page ? "page-skeleton" : "inbox-skeleton"}
         data-kind={page ? "home" : undefined}
       >
-        <div
-          className="todou-inbox-bar flex items-center touch:h-touch"
-          data-loading=""
-        >
+        <div className="todou-inbox-bar flex items-center" data-loading="">
           <Skeleton className="h-5 w-16" />
-          <Skeleton className="h-control-sm w-80 min-w-0 max-w-[50%] shrink" />
-          <Skeleton className="ml-auto h-control-sm w-40 min-w-0 shrink" />
+          <Skeleton
+            className={clsx(CONTROL_SM, "w-80 min-w-0 max-w-[50%] shrink")}
+          />
+          <Skeleton
+            className={clsx(CONTROL_SM, "ml-auto w-40 min-w-0 shrink")}
+          />
         </div>
         <Card
           className={clsx(ISSUE_ROWS_CARD, "todou-issue-rows--size-ui")}
@@ -1176,6 +1181,8 @@ export function InboxSkeleton({ page = false }: { page?: boolean }) {
           <GroupHeader data-loading="">
             <Skeleton className="size-5" />
             <Skeleton className="h-5 w-28" />
+            {/* Mark all read, which reaches into the header's padding. */}
+            <Skeleton className="-my-1 ml-auto size-control-xs shrink-0 touch:size-field-touch" />
           </GroupHeader>
           <ul>
             {INBOX_ROWS.map((row) => (
@@ -1207,7 +1214,7 @@ function MutedSkeleton() {
     <Waits>
       <div className="space-y-4" data-testid="page-skeleton" data-kind="muted">
         <TitleRowSkeleton>
-          <Skeleton className="ml-auto h-7 w-20" />
+          <Skeleton className={clsx(CONTROL, "ml-auto w-20")} />
         </TitleRowSkeleton>
         {MUTED_SECTIONS.map((section) => (
           <Card key={section.id} className="todou-muted-rows" data-loading="">
@@ -1225,7 +1232,7 @@ function MutedSkeleton() {
                     <Skeleton className={clsx("h-5", row.width)} />
                     <Skeleton className="h-3.5 w-1/4" />
                   </div>
-                  <Skeleton className="h-7 w-16" />
+                  <Skeleton className={clsx(CONTROL, "w-16")} />
                 </li>
               ))}
             </ul>
@@ -1248,7 +1255,7 @@ function TrashSkeleton() {
     <Waits>
       <div className="space-y-4" data-testid="page-skeleton" data-kind="trash">
         <TitleRowSkeleton>
-          <Skeleton className="ml-auto h-7 w-32" />
+          <Skeleton className={clsx(CONTROL, "ml-auto w-32")} />
         </TitleRowSkeleton>
         <Card className={ISSUE_ROWS_CARD} data-loading="">
           <ul>
@@ -1256,9 +1263,11 @@ function TrashSkeleton() {
             {TRASH_ROWS.map((row) => (
               <li key={row.id} className="todou-issue-row" data-loading="">
                 <Skeleton className={clsx("h-6", row.width)} />
-                <div className="mt-1 flex h-control-sm items-center gap-2">
+                <div
+                  className={clsx(CONTROL_SM, "mt-1 flex items-center gap-2")}
+                >
                   <Skeleton className="h-4 w-12" />
-                  <Skeleton className="ml-auto h-control-sm w-16" />
+                  <Skeleton className={clsx(CONTROL_SM, "ml-auto w-16")} />
                 </div>
               </li>
             ))}
@@ -1287,15 +1296,16 @@ function SearchSkeleton({ query }: { query: boolean }) {
       <div className="space-y-4" data-testid="page-skeleton" data-kind="search">
         <Skeleton className="h-5.5 w-20" />
         <div className="todou-search-bar -mx-4" data-loading="">
-          <Skeleton className="h-7 w-full" />
+          <Skeleton className={clsx(CONTROL, "w-full")} />
         </div>
         {query && (
           <>
-            <div className="flex h-5.5 gap-2">
+            {/* The chips keep their size under a finger, in a touch row. */}
+            <div className="flex h-5.5 items-center gap-2 touch:h-touch">
               {SEARCH_DOMAINS.map((domain) => (
                 <Skeleton
                   key={domain.id}
-                  className={clsx("h-full", domain.width)}
+                  className={clsx("h-5.5", domain.width)}
                 />
               ))}
             </div>
@@ -1322,9 +1332,10 @@ const SEARCH_GROUPS: { id: string; title: string; hits: SkeletonLine[] }[] = [
 /**
  * Two cards' worth of hits, each in the real group's card: its head row
  * (ref, title, status), 40px on the muted fill, then 36px rows of where-label
- * and snippet (measured 2026-11-30, 1280px). The avatar and the time sit in
- * the row only where the results are wide enough to hold them, as the real
- * byline does.
+ * and snippet. The avatar and the time sit in the row only where the results
+ * are wide enough to hold them, as the real byline does; where they are not,
+ * it is a line of its own under each row (measured 2026-12-25, 390px: 64px and
+ * 60px).
  */
 export function SearchResultsSkeleton() {
   return (
@@ -1341,15 +1352,18 @@ export function SearchResultsSkeleton() {
                 <ul>
                   <ListItem asChild>
                     <li>
-                      <div
-                        className="todou-search-group todou-search-group-line flex items-center"
-                        data-loading=""
-                      >
-                        <Skeleton className="h-4 w-8 shrink-0" />
-                        <Skeleton
-                          className={clsx("h-5 min-w-0", group.title)}
-                        />
-                        <Skeleton className="ms-auto h-4.5 w-12 shrink-0" />
+                      <div className="todou-search-group" data-loading="">
+                        <div
+                          className="todou-search-group-line flex items-center"
+                          data-loading=""
+                        >
+                          <Skeleton className="h-4 w-8 shrink-0" />
+                          <Skeleton
+                            className={clsx("h-5 min-w-0", group.title)}
+                          />
+                          <Skeleton className="ms-auto h-4.5 w-12 shrink-0" />
+                        </div>
+                        <StackedBylineSkeleton className="mt-1" />
                       </div>
                     </li>
                   </ListItem>
@@ -1357,15 +1371,18 @@ export function SearchResultsSkeleton() {
                     <ListItem key={hit.id} asChild>
                       <li>
                         <div
-                          className="todou-search-hit flex items-center"
+                          className="todou-search-hit todou-search-hit--with-byline flex flex-wrap items-center"
                           data-loading=""
                         >
                           <Skeleton className="todou-page-skeleton-avatar hidden shrink-0 @3xl/hits:block" />
                           <Skeleton className="h-3.5 w-20 shrink-0" />
-                          <Skeleton
-                            className={clsx("h-4 min-w-0", hit.width)}
-                          />
-                          <Skeleton className="ms-auto hidden h-3.5 w-24 shrink-0 @3xl/hits:block" />
+                          <div className="flex h-5 min-w-0 flex-1 items-center">
+                            <Skeleton
+                              className={clsx("h-4 min-w-0", hit.width)}
+                            />
+                          </div>
+                          <Skeleton className="hidden h-3.5 w-24 shrink-0 @3xl/hits:block" />
+                          <StackedBylineSkeleton className="w-full" />
                         </div>
                       </li>
                     </ListItem>
@@ -1377,6 +1394,17 @@ export function SearchResultsSkeleton() {
         ))}
       </ul>
     </Waits>
+  );
+}
+
+/** Who wrote a hit and when, as a line under it where the results are narrow. */
+function StackedBylineSkeleton({ className }: { className: string }) {
+  return (
+    <div className={clsx("flex h-5 items-center @3xl/hits:hidden", className)}>
+      <Skeleton className="todou-page-skeleton-avatar shrink-0" />
+      <Skeleton className="ms-1.5 h-3.5 w-24" />
+      <Skeleton className="ms-auto h-3.5 w-20" />
+    </div>
   );
 }
 
@@ -1412,8 +1440,10 @@ const GRANT_TARGETS = ["t1", "t2"];
 
 /**
  * The access-request page: its card, with the title and the line under it,
- * a framed list of requested projects (60px rows: icon, name over slug, the
- * role), the account picker and the button row (measured 2026-11-30).
+ * a framed list of requested projects (60px rows: the box, icon, name over
+ * slug, the role), the account picker and the button row (measured
+ * 2026-11-30). On a phone the role and the button each take a line of their
+ * own, as the real ones do.
  */
 function GrantAccessSkeleton() {
   return (
@@ -1439,15 +1469,18 @@ function GrantAccessSkeleton() {
                 {GRANT_TARGETS.map((target) => (
                   <ListItem key={target} asChild>
                     <li
-                      className="todou-auth-target todou-auth-target--kind-project flex items-center"
+                      className="todou-auth-target todou-auth-target--kind-project flex flex-wrap items-center"
                       data-loading=""
                     >
-                      <Skeleton className="size-5 shrink-0" />
-                      <div className="grid h-9 min-w-0 flex-1 content-center gap-1.5">
-                        <Skeleton className="h-4 w-28 max-w-full" />
-                        <Skeleton className="h-3 w-16" />
+                      <Skeleton className="size-4 shrink-0" />
+                      <div className="todou-auth-target-identity flex min-w-40 flex-1 items-center">
+                        <Skeleton className="size-5 shrink-0" />
+                        <div className="grid h-9 min-w-0 flex-1 content-center gap-1.5">
+                          <Skeleton className="h-4 w-28 max-w-full" />
+                          <Skeleton className="h-3 w-16" />
+                        </div>
                       </div>
-                      <Skeleton className="h-7 w-24 shrink-0" />
+                      <Skeleton className={clsx(CONTROL_SM, "w-28 shrink-0")} />
                     </li>
                   </ListItem>
                 ))}
@@ -1455,11 +1488,11 @@ function GrantAccessSkeleton() {
             </List>
             <AuthTargetSkeleton rows={["a1"]} />
             <div
-              className="todou-auth-page-actions flex items-center justify-between"
+              className="todou-auth-page-actions flex flex-wrap items-center justify-between"
               data-loading=""
             >
               <Skeleton className="h-6 w-32" />
-              <Skeleton className="h-7 w-44" />
+              <Skeleton className={clsx(CONTROL, "ml-auto w-44")} />
             </div>
           </CardContent>
         </Card>
@@ -1521,8 +1554,8 @@ function CodeEntrySkeleton() {
     >
       <Skeleton className="h-3.25 w-23" />
       <div className="todou-auth-page-entry flex" data-loading="">
-        <Skeleton className="h-7 flex-1 touch:h-touch" />
-        <Skeleton className="h-7 w-19 touch:h-touch" />
+        <Skeleton className={clsx(CONTROL, "flex-1")} />
+        <Skeleton className={clsx(CONTROL, "w-19")} />
       </div>
       <TextLinesSkeleton
         lines={["w-2/3", "w-full", "w-1/12"]}
@@ -1599,8 +1632,8 @@ function CliAuthSkeleton({ step }: { step?: "enter" | "approve" }) {
                   className="todou-auth-page-actions flex justify-center"
                   data-loading=""
                 >
-                  <Skeleton className="h-7 w-20" />
-                  <Skeleton className="h-7 w-14" />
+                  <Skeleton className={clsx(CONTROL, "w-20")} />
+                  <Skeleton className={clsx(CONTROL, "w-14")} />
                 </div>
               </>
             )}

@@ -1,3 +1,4 @@
+import { Button } from "@orz/ui/components/button";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -49,7 +50,7 @@ const KINDS: PageSkeletonKind[] = [
 
 let look: TodouLook;
 beforeAll(async () => {
-  look = await todouLook({ orz: ["skeleton"] });
+  look = await todouLook({ orz: ["skeleton", "button"] });
 });
 
 describe("PageSkeleton", () => {
@@ -67,12 +68,15 @@ describe("PageSkeleton", () => {
     expect(view.getAllByTestId("board-skeleton-column")).toHaveLength(4);
   });
 
-  it("draws the board's columns as the real ones are, sunk to the ground and unframed, under one bar (T-797, T-914)", () => {
+  it("draws the board's columns as the real ones are, sunk to the ground and unframed, from edge to edge right under one bar (T-797, T-914, T-1084)", () => {
     const view = render(<PageSkeleton kind="board" />);
     for (const column of view.getAllByTestId("board-skeleton-column")) {
-      expect(look.on(column)).toMatchObject({
-        ...NO_BORDER,
-        ...look.words("bg-ground rounded-surface"),
+      const drawn = look.on(column);
+      expect(drawn).toMatchObject({ ...NO_BORDER, ...look.words("bg-ground") });
+      expect(drawn).not.toHaveProperty("border-top-left-radius");
+      expect(look.on(column.parentElement as HTMLElement)).toMatchObject({
+        "padding-top": "0",
+        "padding-left": "0",
       });
     }
     expect(view.getAllByTestId("toolbar-skeleton")).toHaveLength(1);
@@ -81,7 +85,7 @@ describe("PageSkeleton", () => {
   it("draws the spec page's own envelope: toolbar band, file rail, one document", () => {
     const view = render(<PageSkeleton kind="spec" />);
     expect(view.getByTestId("spec-skeleton-toolbar")).toBeTruthy();
-    // Two rows from lg up, three below it (T-593), picked by the width the
+    // Two rows from md up and one below it (T-801), picked by the width the
     // page is laid out in, as the page's own rail is (T-904).
     expect(view.getAllByTestId("spec-skeleton-toolbar-row")).toHaveLength(2);
     expect(view.getAllByTestId("spec-skeleton-rail-file")).toHaveLength(4);
@@ -96,15 +100,23 @@ describe("PageSkeleton", () => {
     expect(root.childElementCount).toBeGreaterThan(0);
   });
 
-  it("draws the spec page's narrow envelope where the page is laid out narrow (T-904)", () => {
-    const view = render(
-      <ContentWidthContext.Provider value={560}>
-        <PageSkeleton kind="spec" />
-      </ContentWidthContext.Provider>,
-    );
-    expect(view.getAllByTestId("spec-skeleton-toolbar-row")).toHaveLength(3);
-    expect(view.queryAllByTestId("spec-skeleton-rail-file")).toHaveLength(0);
-  });
+  it.each([
+    [560, 1],
+    [800, 2],
+  ])(
+    "draws the spec page's envelope without its rail %dpx wide, under a toolbar of %d (T-904, T-1084)",
+    (width, rows) => {
+      const view = render(
+        <ContentWidthContext.Provider value={width}>
+          <PageSkeleton kind="spec" />
+        </ContentWidthContext.Provider>,
+      );
+      expect(view.getAllByTestId("spec-skeleton-toolbar-row")).toHaveLength(
+        rows,
+      );
+      expect(view.queryAllByTestId("spec-skeleton-rail-file")).toHaveLength(0);
+    },
+  );
 
   // Beside the sidebar the page's box is the window less a column, and the
   // skeleton asks it what the new-issue form asks (T-973).
@@ -164,11 +176,11 @@ describe("PageSkeleton", () => {
     expect(bars).toHaveLength(1);
     const row = bars[0]?.firstElementChild as HTMLElement;
     // The SelectionBar's height, which the plain bar takes too; one line.
-    expect(look.on(row)).toMatchObject(look.words("h-11"));
+    expect(look.on(row)).toMatchObject(look.words("min-h-11"));
     expect(row.className).not.toContain("flex-wrap");
   });
 
-  it("draws the list's, the board's and the inbox's bars 44px high under a mouse, and in orz's touch height under a finger (T-816)", () => {
+  it("lets the list's, the board's and the inbox's bars be as high as what they hold, from 44px up, as the real ones are (T-816, T-1084)", () => {
     // Home on a narrow window is the inbox (T-904).
     for (const kind of ["list", "board", "home"] as const) {
       const view = render(<PageSkeleton kind={kind} />);
@@ -177,11 +189,11 @@ describe("PageSkeleton", () => {
           ? view.getByTestId("page-skeleton").firstElementChild
           : view.getByTestId("toolbar-skeleton").firstElementChild
       ) as HTMLElement;
-      // No least height either, which would win over the lower one.
-      expect(look.on(bar)).toMatchObject(look.words("h-11 min-h-0"));
-      expect(look.on(bar, { touch: true })).toMatchObject(
-        look.words("touch:h-touch min-h-0", { touch: true }),
-      );
+      for (const media of [{}, { touch: true }]) {
+        const drawn = look.on(bar, media);
+        expect(drawn).toMatchObject(look.words("min-h-11 py-1.5"));
+        expect(drawn).not.toHaveProperty("height");
+      }
       // The inbox's first is its title, not a control.
       const controls = [...bar.querySelectorAll("[data-slot=skeleton]")].slice(
         kind === "home" ? 1 : 0,
@@ -415,6 +427,52 @@ describe("the shared skeletons (T-762)", () => {
       expect(parts.length > 0).toBe(!container.querySelector("section"));
     },
   );
+
+  /** The token a height is, without what orz falls back to. */
+  const heightOf = (el: Element, touch: boolean) =>
+    /^var\((--[\w-]+)/.exec(
+      look.on(el, { touch, container: 1000 }).height ?? "",
+    )?.[1];
+
+  // orz made them all a field's height under a finger, and every bar and row
+  // that holds one stood higher than its placeholder from then on.
+  it("draws what stands for a control as high as orz's button of its size, under a mouse and under a finger (T-1084)", () => {
+    const buttons = render(
+      <>
+        <Button>Go</Button>
+        <Button size="sm">Go</Button>
+        <Button size="xs">Go</Button>
+      </>,
+    );
+    const heights = new Map(
+      buttons
+        .getAllByRole("button")
+        .map((el) => [heightOf(el, false), heightOf(el, true)]),
+    );
+    expect([...heights.keys()]).toEqual([
+      "--orz-spacing-control",
+      "--orz-spacing-control-sm",
+      "--orz-spacing-control-xs",
+    ]);
+    buttons.unmount();
+
+    const without = [];
+    for (const [name, waiting] of WAITING) {
+      const { container, unmount } = render(waiting);
+      const controls = [
+        ...container.querySelectorAll('[class*="control"]'),
+      ].filter((el) => heights.has(heightOf(el, false)));
+      for (const el of controls) {
+        expect(`${name}: ${heightOf(el, true)}`).toBe(
+          `${name}: ${heights.get(heightOf(el, false))}`,
+        );
+      }
+      if (controls.length === 0) without.push(name);
+      unmount();
+    }
+    // Neither has a control to stand for.
+    expect(without).toEqual(["sections", "event"]);
+  });
 
   // It stands only while a timeline fills in between frames, so no page of
   // look-compare can show it.

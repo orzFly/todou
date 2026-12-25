@@ -17,9 +17,9 @@
     .todou-inbox-bar {
       @apply min-h-11 py-1.5;
     }
-    /* A height rather than a least one: its tag has another under a finger. */
+    /* What orz's toolbar has of its own, and a placeholder has not. */
     .todou-inbox-bar[data-loading] {
-      @apply h-11 min-h-0 gap-3 py-0;
+      @apply gap-3;
     }
   }
 }

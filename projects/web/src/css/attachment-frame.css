@@ -10,11 +10,12 @@
     .todou-attachment-frame-bar:not([data-loading]) {
       @apply bg-card text-ui;
     }
-    .todou-attachment-frame-bar[data-loading] {
-      @apply gap-2 py-0;
-    }
     .todou-attachment-frame-path {
       @apply gap-2;
+    }
+    /* The line its text would make. */
+    .todou-attachment-frame-path[data-loading] {
+      @apply h-5;
     }
     .todou-attachment-frame-crumb {
       @apply hover:underline;

@@ -38,9 +38,9 @@
     .todou-board-toolbar {
       @apply min-h-11 px-1.5 py-1.5;
     }
-    /* A height rather than a least one: its tag has another under a finger. */
+    /* What orz's toolbar has of its own, and a placeholder has not. */
     .todou-board-toolbar[data-loading] {
-      @apply h-11 min-h-0 gap-2 py-0;
+      @apply gap-2;
     }
 
     /* The unread marker reaches 8px above a card and the box 6px with its

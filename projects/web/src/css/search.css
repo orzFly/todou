@@ -34,11 +34,12 @@
     .todou-search-group:not([data-loading]) {
       @apply hover:bg-accent;
     }
-    .todou-search-group[data-loading] {
-      @apply h-10 py-0;
-    }
     .todou-search-group-line {
       @apply gap-x-2;
+    }
+    /* The line its title would make. */
+    .todou-search-group-line[data-loading] {
+      @apply h-6;
     }
     .todou-search-group-title {
       @apply text-base font-medium;
@@ -49,9 +50,6 @@
     }
     .todou-search-hit:not([data-loading]) {
       @apply hover:bg-accent;
-    }
-    .todou-search-hit[data-loading] {
-      @apply h-9 py-0;
     }
     /* On a line of its own where the list is narrow. */
     .todou-search-hit--with-byline {

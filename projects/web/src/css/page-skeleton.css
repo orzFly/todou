@@ -7,10 +7,10 @@
      Here is what stands for a part of orz's, or for no one element. */
   @layer default {
     .todou-page-skeleton-column {
-      @apply rounded-surface bg-ground;
+      @apply bg-ground;
     }
     .todou-page-skeleton-column-head {
-      @apply gap-2 px-3 py-2;
+      @apply h-control-lg gap-2 px-3;
     }
 
     /* What a heading of a settings page stands over. */
