@@ -35,6 +35,9 @@ import {
 } from "../src/components/issue/issue-row.tsx";
 import { BoardCardContent, type CardEdit } from "../src/pages/board.tsx";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
+import { todouLook } from "./todou-look.ts";
+
+const look = await todouLook();
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -282,9 +285,8 @@ describe("board card edit icons (T-533)", () => {
     }
   });
 
-  it("lifts no card from a press on an icon", async () => {
-    const onMove = vi.fn();
-    const view = renderWithProviders(
+  const renderOnBoard = (onMove = () => {}) =>
+    renderWithProviders(
       <Board
         aria-label="Board"
         columns={[{ id: "todo", items: ["1"] }]}
@@ -299,6 +301,35 @@ describe("board card edit icons (T-533)", () => {
         </BoardColumn>
       </Board>,
     );
+
+  // The rules that show the icons read the pointer and the focus off orz's own
+  // `BoardCard`, so it is drawn here as orz draws it: with a name written into
+  // the markup, orz could rename its part and the icons would never show
+  // (T-1081).
+  it("shows both icons for a pointer or the focus anywhere on orz's card", async () => {
+    const view = renderOnBoard();
+    const title = await view.findByRole("link", { name: "issue 1" });
+    const card = title.closest("li") as HTMLElement;
+    const icons = ["Edit labels", "Edit assignees"].map((name) =>
+      view.getByRole("button", { name }),
+    );
+    const shown = look.words("opacity-100");
+    const hidden = look.words("opacity-0");
+    for (const icon of icons) {
+      expect(look.on(icon)).toMatchObject(hidden);
+      expect(look.on(icon, { touch: true })).toMatchObject(shown);
+      for (const at of [card, title]) {
+        expect(look.on(icon, { state: ":hover", at })).toMatchObject(shown);
+      }
+      for (const at of [title, ...icons]) {
+        expect(look.on(icon, { state: ":focus", at })).toMatchObject(shown);
+      }
+    }
+  });
+
+  it("lifts no card from a press on an icon", async () => {
+    const onMove = vi.fn();
+    const view = renderOnBoard(onMove);
     const button = await view.findByRole("button", { name: "Edit assignees" });
     const press = {
       pointerId: 1,

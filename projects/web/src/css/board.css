@@ -54,11 +54,17 @@
     /* The icons that edit a card's labels and people, hidden so that a board
        of cards is not a board of icons (T-533), and by opacity, so that the
        card is as high with them as without. An open menu shows its own icon,
-       a device that cannot hover shows them all. The pointer and the focus on
-       the card should as well, and do not: `group/board-card`, which they were
-       read off, is a class that orz's `BoardCard` no longer has. */
+       a device that cannot hover shows them all. */
     .todou-board-card-edit {
       @apply opacity-0 data-[state=open]:opacity-100 [@media(hover:none)]:opacity-100;
+    }
+    .orz-board-card:focus-within .todou-board-card-edit {
+      @apply opacity-100;
+    }
+    @media (hover: hover) {
+      .orz-board-card:hover .todou-board-card-edit {
+        @apply opacity-100;
+      }
     }
   }
 }
