@@ -53,7 +53,7 @@ function open(href: string, files: Record<string, Blob>) {
     return Response.json({});
   });
   vi.stubGlobal("fetch", fetch);
-  router.history.replace(href);
+  void router.navigate({ href, replace: true }).catch(() => undefined);
   const client = testQueryClient();
   const page = renderOnTheAppRouter(client);
   mounted.push(() => {
@@ -98,6 +98,30 @@ describe("the tab a file not sent yet opens in (T-1080)", () => {
     }
     expect(document.querySelector("[data-shell-row]")).toBeNull();
   });
+
+  it("frames a PDF at its own URL, out of the sandbox no PDF viewer loads in (T-1083)", async () => {
+    const url = "blob:http://localhost:3000/33333333";
+    const file = new Blob(["%PDF-1.7"], { type: "application/pdf" });
+    open(stagedTabHref("a.pdf", url), { [url]: file });
+    await waitFor(() => expect(frame()).not.toBeNull());
+    expect(frame()?.getAttribute("src")).toBe(url);
+    expect(frame()?.hasAttribute("sandbox")).toBe(false);
+  });
+
+  it.each([
+    ["text/html", "blob:http://localhost:3000/44444441"],
+    ["image/svg+xml", "blob:http://localhost:3000/44444442"],
+    ["text/plain", "blob:http://localhost:3000/44444443"],
+    ["", "blob:http://localhost:3000/44444444"],
+  ])(
+    "keeps the sandbox on a file of %j named like a PDF (T-1083)",
+    async (type, url) => {
+      open(stagedTabHref("a.pdf", url), { [url]: new Blob(["x"], { type }) });
+      await waitFor(() => expect(frame()).not.toBeNull());
+      expect(frame()?.getAttribute("src")).toBe(`${PREVIEW_FRAME_PATH}#${url}`);
+      expect(frame()?.hasAttribute("sandbox")).toBe(true);
+    },
+  );
 
   it("says so once the composer has let go of the file", async () => {
     open(stagedTabHref("a.html", "blob:http://localhost:3000/22222222"), {});

@@ -111,6 +111,10 @@ export function filesOnly(renderer: ContentRenderer): ContentRenderer {
 
 type HtmlFile = Parameters<NonNullable<HtmlContentOptions["src"]>>[0];
 
+// Without `src` it frames the address a new tab has, and that of a file not
+// sent yet is a page of todou's, which nothing may frame.
+const pdfSrc = ({ url = "" }: HtmlFile) => variantHref(url, "view");
+
 // Without `src` a file uploaded under a generic type would frame its
 // `/download` address, which the browser saves instead of showing, and one
 // not sent yet its object URL.
@@ -258,7 +262,7 @@ export const CONTENT_RENDERERS: readonly ContentRenderer[] = [
   imageContent(),
   videoContent(),
   audioContent(),
-  servedAsPdf(pdfContent()),
+  servedAsPdf(pdfContent({ src: pdfSrc })),
   servedAsHtml(deploymentHtmlContent()),
   emlContent,
   jsonContent,

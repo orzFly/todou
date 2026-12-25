@@ -53,9 +53,9 @@ it.each([
   expect(text.endsWith(end), JSON.stringify(text)).toBe(true);
 });
 
-it("hands anything but HTML over as the file it is", async () => {
+/** What the frame is handed for `file` once the page in it asks. */
+async function handed(file: Blob): Promise<{ html?: string; file?: Blob }> {
   const url = "blob:http://localhost/1";
-  const file = new Blob(["<svg/>"], { type: "image/svg+xml" });
   const frame = document.createElement("iframe");
   const inside = { postMessage: vi.fn() };
   Object.defineProperty(frame, "contentWindow", { value: inside });
@@ -68,9 +68,38 @@ it("hands anything but HTML over as the file it is", async () => {
     Object.defineProperty(event, "source", { value: inside });
     window.dispatchEvent(event);
   });
-  await waitFor(() =>
-    expect(inside.postMessage.mock.calls).toEqual([[{ file }, "*"]]),
-  );
+  await waitFor(() => expect(inside.postMessage).toHaveBeenCalledTimes(1));
+  const [message, target] = inside.postMessage.mock.calls[0] ?? [];
+  expect(target).toBe("*");
   unmount();
   frame.remove();
+  return message;
+}
+
+it.each([
+  "image/svg+xml",
+  "text/xml",
+  "application/xhtml+xml",
+  "application/json",
+  "image/png",
+])("hands a file of %s over as it is", async (type) => {
+  const file = new Blob(["<svg/>"], { type });
+  expect((await handed(file)).file).toBe(file);
+});
+
+/** As `/view` serves the sent file, whatever kind of text it is (T-1083). */
+it.each(["text/plain", "text/markdown", "text/csv", "text/css", "TEXT/PLAIN"])(
+  "hands a file of %s over as plain text, in UTF-8",
+  async (type) => {
+    const { file } = await handed(new Blob([new Uint8Array(UTF8)], { type }));
+    expect(file?.type).toBe("text/plain;charset=utf-8");
+    expect(await file?.text()).toBe("中");
+  },
+);
+
+it("claims no encoding for text that is not UTF-8 (T-1083)", async () => {
+  const bytes = new Uint8Array(GBK);
+  const { file } = await handed(new Blob([bytes], { type: "text/plain" }));
+  expect(file?.type).toBe("text/plain");
+  expect(new Uint8Array((await file?.arrayBuffer()) ?? [])).toEqual(bytes);
 });

@@ -52,10 +52,29 @@ export async function htmlText(file: Blob): Promise<string> {
   }
 }
 
+const isUtf8 = async (file: Blob) => {
+  try {
+    new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * What the frame is handed, by the type `/view` serves the sent file as
+ * (`servedContentType`). Every text but HTML and XML is plain there, where by
+ * its own type a browser may save it instead of showing it, and UTF-8, which
+ * no browser guesses. Any other encoding is left to the browser's guess.
+ */
 async function previewed(file: Blob): Promise<PreviewedFile> {
-  return /^text\/html\s*(;|$)/i.test(file.type)
-    ? { html: await htmlText(file) }
-    : { file };
+  const type = (file.type.split(";")[0] ?? "").trim().toLowerCase();
+  if (type === "text/html") return { html: await htmlText(file) };
+  if (!type.startsWith("text/") || type === "text/xml") return { file };
+  const plain = (await isUtf8(file))
+    ? "text/plain;charset=utf-8"
+    : "text/plain";
+  return { file: new Blob([file], { type: plain }) };
 }
 
 /**

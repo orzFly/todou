@@ -526,6 +526,20 @@ describe("the tray opens what the viewer can show", () => {
     });
   });
 
+  it("frames a PDF at its own URL, and not at the page a new tab shows it on (T-1083)", async () => {
+    const mounted = mountStagingInApp();
+    act(() => {
+      mounted
+        .hook()
+        .stage([new File(["%PDF"], "a.pdf", { type: "application/pdf" })]);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "view a.pdf" }));
+    const dialog = await screen.findByRole("dialog");
+    await waitFor(() => expect(dialog.querySelector("iframe")).not.toBeNull());
+    const [[url]] = [...stagedFiles] as [[string, File]];
+    expect(dialog.querySelector("iframe")?.getAttribute("src")).toBe(url);
+  });
+
   it("opens an image thumbnail on its own object URL", async () => {
     const mounted = mountStagingInApp();
     pasteFiles(mounted, image("shot.png"));
