@@ -21,6 +21,9 @@ import {
   userOptionClass,
   withUser,
 } from "../src/lib/editor/user-completion.tsx";
+import { todouLook } from "./todou-look.ts";
+
+const look = await todouLook();
 
 // Anchored on the package directory vitest runs from, not on
 // `import.meta.url`: under this setup that is not a `file:` URL.
@@ -643,8 +646,8 @@ describe("one status picker, one row height (T-739)", () => {
     // 30px, held there by `min-h-7.5`: the status inside has had no box of
     // its own since T-798. The 34px row the card page had is the one T-739
     // retired.
-    expect(PICKER_ROW.split(" ")).toEqual(
-      expect.arrayContaining(["min-h-7.5", "py-1"]),
+    expect(look.of(`.${PICKER_ROW}`)).toMatchObject(
+      look.words("min-h-7.5 gap-2 px-2 py-1 text-sm"),
     );
     expect(
       all.flatMap((s) => hits(s.file, s.source, /\bmin-h-8\.5\b/g)),

@@ -1,0 +1,23 @@
+@layer components {
+  @layer default {
+    .todou-metadata-editor-tab {
+      @apply space-y-2;
+    }
+    .todou-metadata-editor-tab-errors {
+      @apply space-y-0.5;
+    }
+    .todou-metadata-editor-tab-foot,
+    .todou-metadata-editor-tab-buttons {
+      @apply gap-2;
+    }
+    .todou-metadata-editor-tab-help {
+      @apply text-xs text-muted-foreground;
+    }
+  }
+
+  @layer context {
+    .todou-metadata-editor-tab-field {
+      @apply min-h-40;
+    }
+  }
+}

@@ -1,0 +1,71 @@
+@layer components {
+  @layer default {
+    /* The table, what stands for an empty one, and the button to add. */
+    .todou-metadata-browse {
+      @apply space-y-3;
+    }
+    .todou-metadata-table {
+      @apply text-sm;
+    }
+
+    .todou-metadata-table-namespace {
+      @apply pt-3 pb-1 font-mono text-[12.5px] font-semibold;
+    }
+    .todou-metadata-table-count {
+      @apply font-sans text-xs font-normal text-muted-foreground;
+    }
+    .todou-metadata-table-namespace-actions {
+      @apply gap-1;
+    }
+
+    /* The cells of a key's row. The line is on each of them, since a row of a
+       table with separate borders draws none of its own. */
+    .todou-metadata-table-key,
+    .todou-metadata-table-value,
+    .todou-metadata-table-updated--place-cell,
+    .todou-metadata-table-actions {
+      @apply border-t py-1;
+    }
+    .todou-metadata-table-key,
+    .todou-metadata-table-value,
+    .todou-metadata-table-updated--place-cell {
+      @apply pr-2;
+    }
+    .todou-metadata-table-key {
+      @apply font-mono text-xs font-normal text-muted-foreground;
+    }
+    .todou-metadata-table-value-text {
+      @apply font-mono text-xs;
+    }
+    /* Who wrote the value and when: in the key's row, or below it on a phone,
+       as part of the same entry. */
+    .todou-metadata-table-updated {
+      @apply text-xs text-muted-foreground;
+    }
+    .todou-metadata-table-updated--place-below {
+      @apply pb-1;
+    }
+    .todou-metadata-table-updated-line {
+      @apply gap-1;
+    }
+    .todou-metadata-table-actions-line {
+      @apply gap-0.5;
+    }
+
+    .todou-metadata-browse-add-icon {
+      @apply size-3.5;
+    }
+  }
+
+  @layer context {
+    .todou-metadata-table-updated-by {
+      @apply text-xs;
+    }
+    .todou-metadata-table-show-all {
+      @apply px-1 py-0.5 text-xs;
+    }
+    .todou-metadata-browse-add {
+      @apply border-dashed;
+    }
+  }
+}

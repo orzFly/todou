@@ -63,11 +63,16 @@
 @import "./label-chip.css";
 @import "./mark-read-button.css";
 @import "./mention-link.css";
+@import "./metadata-browse.css";
+@import "./metadata-dialog.css";
+@import "./metadata-editor-tab.css";
+@import "./move-issue-dialog.css";
 @import "./muted.css";
 @import "./new-issue.css";
 @import "./note.css";
 @import "./online-dot.css";
 @import "./page-title.css";
+@import "./picker-row.css";
 @import "./plain-link.css";
 @import "./project-card.css";
 @import "./project-row.css";
@@ -76,6 +81,7 @@
 @import "./questions-card.css";
 @import "./quiet-button.css";
 @import "./quiet-icon.css";
+@import "./references-dialog.css";
 @import "./return-link.css";
 @import "./revision-history.css";
 @import "./rich-chip.css";

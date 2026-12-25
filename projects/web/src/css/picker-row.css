@@ -1,0 +1,20 @@
+@layer components {
+  @layer default {
+    /* Worn by no picker as they stand: their rows are orz's own,
+       `.orz-filter-menu-row` and the items of its menus. */
+    .todou-picker-row {
+      @apply min-h-7.5 gap-2 px-2 py-1 text-sm;
+    }
+    /* What a row says beside the name to pick: a login, "as typed". */
+    .todou-picker-row-note {
+      @apply text-muted-foreground;
+    }
+    .todou-picker-row-note--size-xs {
+      @apply text-xs;
+    }
+    /* Ahead of a ref to take as it was typed, where others have an icon. */
+    .todou-picker-row-mark {
+      @apply text-muted-foreground;
+    }
+  }
+}

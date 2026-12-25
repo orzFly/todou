@@ -1,0 +1,29 @@
+@layer components {
+  @layer default {
+    .todou-move-issue-field {
+      @apply gap-2;
+    }
+    /* The project picked, in the field. */
+    .todou-move-issue-picked {
+      @apply gap-1.5;
+    }
+
+    /* Under the field, what the move would change. */
+    .todou-move-issue-preview {
+      @apply space-y-3 text-sm;
+    }
+    .todou-move-issue-checking {
+      @apply text-muted-foreground;
+    }
+    .todou-move-issue-changes {
+      @apply space-y-1 text-muted-foreground;
+    }
+    /* What the other project has no place for. */
+    .todou-move-issue-dropped {
+      @apply text-warning;
+    }
+    .todou-move-issue-dropped--kind-labels {
+      @apply gap-1.5;
+    }
+  }
+}

@@ -465,7 +465,7 @@ export function MetadataDialog({
 
         <div className="flex items-center justify-between">
           <Tabs value={tab} onValueChange={onValueChange} className="w-full">
-            <div className="flex items-center justify-between gap-2">
+            <div className="todou-metadata-dialog-head flex items-center justify-between">
               <TabsList>
                 <TabsTrigger value="browse">Browse</TabsTrigger>
                 <TabsTrigger value="bulk">Bulk</TabsTrigger>
@@ -473,7 +473,7 @@ export function MetadataDialog({
               </TabsList>
               {failed ? null : (
                 <span
-                  className="text-xs text-muted-foreground"
+                  className="todou-metadata-dialog-count"
                   data-testid="metadata-counts"
                 >
                   {nsCount} {nsCount === 1 ? "namespace" : "namespaces"} ·{" "}
@@ -484,11 +484,11 @@ export function MetadataDialog({
 
             {conflictNotice.length > 0 && (
               <div
-                className="mt-2 space-y-2 rounded-md bg-muted p-2 text-sm"
+                className="todou-metadata-diff mt-2"
                 data-testid="metadata-conflict"
               >
                 <p>Someone changed these while you were editing:</p>
-                <ul className="space-y-0.5 font-mono text-xs">
+                <ul className="todou-metadata-diff-lines">
                   {conflictNotice.map((line) => (
                     <li key={`${line.namespace}/${line.key}`}>
                       {line.namespace}/{line.key} {line.text}

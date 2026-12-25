@@ -200,11 +200,11 @@ export function RefPicker({
             </>
           ) : (
             <>
-              <span className="text-muted-foreground">+</span>
+              <span className="todou-picker-row-mark">+</span>
               <span className={clsx(ISSUE_REF_FACE, "min-w-0 flex-1 truncate")}>
                 {row.ref}
               </span>
-              <span className="shrink-0 text-xs text-muted-foreground">
+              <span className="todou-picker-row-note todou-picker-row-note--size-xs shrink-0">
                 as typed
               </span>
             </>

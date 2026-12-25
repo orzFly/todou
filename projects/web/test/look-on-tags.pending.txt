@@ -5,13 +5,6 @@ components/admin/account-row.tsx
 components/admin/sign-in-section.tsx
 components/appearance-previews.tsx
 components/insights/chart-frame.tsx
-components/issue/metadata-browse.tsx
-components/issue/metadata-dialog.tsx
-components/issue/metadata-editor-tab.tsx
-components/issue/move-issue-dialog.tsx
-components/issue/picker-row.ts
-components/issue/ref-picker.tsx
-components/issue/references-dialog.tsx
 components/page-skeleton.tsx
 components/search-box.tsx
 components/search-highlight.tsx
@@ -24,7 +17,6 @@ components/shared/auth-target-picker.tsx
 components/shared/avatar-editor.tsx
 components/shared/spec-annotation-hover-card.tsx
 components/shared/token-table.tsx
-components/shared/user-picker.tsx
 components/spec/annotated-markdown.tsx
 components/spec/newer-version-toast.tsx
 components/spec/review-submit.tsx

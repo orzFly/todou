@@ -1,0 +1,18 @@
+@layer components {
+  @layer default {
+    .todou-metadata-dialog-head {
+      @apply gap-2;
+    }
+    .todou-metadata-dialog-count {
+      @apply text-xs text-muted-foreground;
+    }
+
+    /* What somebody else changed before this could be saved. */
+    .todou-metadata-diff {
+      @apply space-y-2 rounded-md bg-muted p-2 text-sm;
+    }
+    .todou-metadata-diff-lines {
+      @apply space-y-0.5 font-mono text-xs;
+    }
+  }
+}

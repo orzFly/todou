@@ -5,6 +5,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { MetadataBrowse } from "../src/components/issue/metadata-browse.tsx";
 import { clippingAncestors } from "./clipping-ancestors.ts";
 import { renderWithProviders } from "./render.tsx";
+import { NO_BORDER, todouLook } from "./todou-look.ts";
+
+const look = await todouLook();
 
 /** happy-dom's viewport, which is what its `matchMedia` answers from. */
 const happyDom = globalThis as unknown as {
@@ -190,17 +193,20 @@ describe("the metadata browse table", () => {
 
   it("puts the separator on data rows, not the namespace heading", async () => {
     // R7. Falsifies by: the current data-row cells carry no border-t at
-    // all. This pins the class only — whether a line is actually painted
-    // is geometry, proven in a real browser (B2), not here.
+    // all. This pins the declaration only — whether a line is actually
+    // painted is geometry, proven in a real browser (B2), not here.
     const container = await mount([entry()], true);
     const row = dataRow(container);
     for (const cell of row.cells) {
-      expect(cell.className).toContain("border-t");
+      expect(look.on(cell)).toMatchObject({
+        ...NO_BORDER,
+        ...look.words("border-t"),
+      });
     }
     const nsHead = container.querySelector(
       '[data-testid="metadata-group-ns"] th[scope=colgroup]',
     );
-    expect(nsHead?.className).not.toContain("border-t");
+    expect(look.on(nsHead as Element)).toMatchObject(NO_BORDER);
   });
 
   it("draws the namespace's delete at the size of a key's delete (T-764)", async () => {

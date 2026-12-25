@@ -4,6 +4,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, labelsQuery, projectsQuery } from "../src/api/queries.ts";
 import { MoveIssueDialog } from "../src/components/issue/move-issue-dialog.tsx";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
+import { todouLook } from "./todou-look.ts";
+
+const look = await todouLook();
 
 /** The move dialog's preview failure branch (T-376): the dry-run read can
  * fail like any other, and until it succeeds there is nothing to confirm
@@ -47,6 +50,7 @@ function mount() {
     />,
     client,
   );
+  return client;
 }
 
 /** The one-step dialog's field: open it, pick a row. */
@@ -78,6 +82,32 @@ describe("move dialog · preview failure (T-376)", () => {
     await screen.findByText(/Next.*Todo/);
     expect(screen.queryByText("preview refused")).toBeNull();
     expect(screen.queryByText("Couldn't check what changes")).toBeNull();
+  });
+});
+
+describe("move dialog · a later check fails", () => {
+  it("stands the failure apart from what the last check found", async () => {
+    const move = vi.spyOn(api, "moveIssue").mockResolvedValueOnce(preview());
+    const client = mount();
+    await pick("Destination");
+    const found = (await screen.findByText(/Next.*Todo/)).closest("ul");
+    move.mockRejectedValueOnce(new Error("preview refused"));
+    await client.invalidateQueries({
+      predicate: ({ queryKey }) => queryKey.includes("dest"),
+    });
+    await screen.findByText("preview refused");
+    const failure = found?.previousElementSibling as Element;
+    expect(failure.textContent).toContain("Couldn't check what changes");
+
+    const apart = document.createElement("div");
+    apart.className = "space-y-3";
+    apart.innerHTML = "<p></p><p></p>";
+    const margins = (el: Element) =>
+      Object.entries(look.on(el)).filter(([name]) => /^margin-/.test(name));
+    const [first, last] = apart.children;
+    expect(margins(failure)).toEqual(margins(first as Element));
+    expect(margins(found as Element)).toEqual(margins(last as Element));
+    expect(margins(failure)).not.toEqual(margins(found as Element));
   });
 });
 

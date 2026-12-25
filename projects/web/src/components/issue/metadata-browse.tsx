@@ -79,9 +79,9 @@ export function MetadataBrowse({
   const [confirmingNs, setConfirmingNs] = useState<string | null>(null);
 
   return (
-    <div className="space-y-3">
+    <div className="todou-metadata-browse">
       <table
-        className="w-full table-fixed border-separate border-spacing-0 text-sm"
+        className="todou-metadata-table w-full table-fixed border-separate border-spacing-0"
         data-testid="metadata-browse-table"
       >
         <colgroup>
@@ -107,22 +107,23 @@ export function MetadataBrowse({
               <th
                 colSpan={columns}
                 scope="colgroup"
-                className="pt-3 pb-1 text-left font-mono text-[12.5px] font-semibold"
+                className="todou-metadata-table-namespace text-left"
               >
                 [{group.namespace}]
-                <span className="ml-2 font-sans text-xs font-normal text-muted-foreground">
+                <span className="todou-metadata-table-count ml-2">
                   {group.entries.length}{" "}
                   {group.entries.length === 1 ? "key" : "keys"}
                 </span>
                 {canWrite && (
-                  <span className="float-right flex items-center gap-1">
+                  <span className="todou-metadata-table-namespace-actions float-right flex items-center">
                     <Button
                       size="sm"
                       variant="ghost"
                       onClick={() => onAddKey(group.namespace)}
                       aria-label={`Add key in ${group.namespace}`}
                     >
-                      <PlusIcon className="size-3.5" /> key
+                      <PlusIcon className="todou-metadata-browse-add-icon" />{" "}
+                      key
                     </Button>
                     {/* Sized as the key rows' delete under it, not as the
                         text button beside it (T-764). */}
@@ -164,10 +165,10 @@ export function MetadataBrowse({
         <Button
           size="sm"
           variant="outline"
-          className="w-full border-dashed"
+          className="todou-metadata-browse-add w-full"
           onClick={onAdd}
         >
-          <PlusIcon className="size-3.5" /> Add
+          <PlusIcon className="todou-metadata-browse-add-icon" /> Add
         </Button>
       )}
 
@@ -212,13 +213,16 @@ function BrowseRow({
   // text, a long name pushed the time out past the clip, and the clip cut the
   // agent badge that hangs below the avatar.
   const meta = (
-    <span className="flex min-w-0 items-baseline justify-end gap-1 whitespace-nowrap">
-      <UserChip user={entry.updated_by} nameClassName="text-xs" /> ·{" "}
-      <Timestamp value={entry.updated_at} format="relative" />
+    <span className="todou-metadata-table-updated-line flex min-w-0 items-baseline justify-end whitespace-nowrap">
+      <UserChip
+        user={entry.updated_by}
+        nameClassName="todou-metadata-table-updated-by"
+      />{" "}
+      · <Timestamp value={entry.updated_at} format="relative" />
     </span>
   );
   const actions = canWrite && (
-    <span className="flex justify-end gap-0.5">
+    <span className="todou-metadata-table-actions-line flex justify-end">
       <Button
         size="icon-xs"
         variant="ghost"
@@ -247,48 +251,50 @@ function BrowseRow({
       <tr className="align-top">
         <th
           scope="row"
-          className="border-t py-1 pr-2 text-left align-top font-mono text-xs font-normal truncate text-muted-foreground"
+          className="todou-metadata-table-key truncate text-left align-top"
           title={entry.key}
         >
           {entry.key}
         </th>
-        <td className="border-t py-1 pr-2">
+        <td className="todou-metadata-table-value">
           {entry.value === "" ? (
             <Badge variant="outline">empty</Badge>
           ) : folded ? (
             <div className="relative">
-              <pre className="font-mono text-xs whitespace-pre-wrap [overflow-wrap:anywhere] line-clamp-5">
+              <pre className="todou-metadata-table-value-text line-clamp-5 whitespace-pre-wrap [overflow-wrap:anywhere]">
                 {entry.value}
               </pre>
               <Button
                 size="sm"
                 variant="ghost"
-                className="h-auto px-1 py-0.5 text-xs touch:h-field-touch"
+                className="todou-metadata-table-show-all h-auto touch:h-field-touch"
                 onClick={() => setExpanded(true)}
               >
                 Show all ({byteLength(entry.value)} B)
               </Button>
             </div>
           ) : (
-            <pre className="font-mono text-xs whitespace-pre-wrap [overflow-wrap:anywhere]">
+            <pre className="todou-metadata-table-value-text whitespace-pre-wrap [overflow-wrap:anywhere]">
               {entry.value}
             </pre>
           )}
         </td>
         {wide && (
-          <td className="border-t py-1 pr-2 text-right text-xs text-muted-foreground">
+          <td className="todou-metadata-table-updated todou-metadata-table-updated--place-cell text-right">
             {meta}
           </td>
         )}
         {canWrite && (
-          <td className="border-t py-1 text-right align-top">{actions}</td>
+          <td className="todou-metadata-table-actions text-right align-top">
+            {actions}
+          </td>
         )}
       </tr>
       {!wide && (
         <tr>
           <td
             colSpan={canWrite ? 3 : 2}
-            className="pb-1 text-right text-xs text-muted-foreground"
+            className="todou-metadata-table-updated todou-metadata-table-updated--place-below text-right"
           >
             {meta}
           </td>

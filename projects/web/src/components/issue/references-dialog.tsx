@@ -84,7 +84,7 @@ export function IssueReferencesDialog({
               retrying={references.isFetching}
             />
           ) : (
-            <div className="space-y-4">
+            <div className="todou-references-dialog-sections">
               <Section
                 title="Linked from"
                 entries={data?.linked_from}
@@ -139,7 +139,7 @@ function Section({
           {entries && (
             <>
               {" "}
-              <span className="ml-0.5 text-muted-foreground">
+              <span className="todou-references-dialog-count ml-0.5">
                 {entries.length}
               </span>
             </>
@@ -152,11 +152,14 @@ function Section({
           <Skeleton className="h-5 w-1/2" />
         </DelayedSkeleton>
       ) : entries.length === 0 ? (
-        <p className="text-muted-foreground">None</p>
+        <p className="todou-references-dialog-empty">None</p>
       ) : (
-        <ul className="space-y-1">
+        <ul className="todou-reference-rows">
           {entries.map((entry) => (
-            <li key={keyOf(entry)} className="flex items-baseline gap-2">
+            <li
+              key={keyOf(entry)}
+              className="todou-reference-row flex items-baseline"
+            >
               {render(entry)}
             </li>
           ))}
@@ -185,7 +188,7 @@ function Row({
     <>
       <span className="min-w-0">
         {slug === undefined ? (
-          <span className="text-muted-foreground italic">
+          <span className="todou-reference-row-unseen">
             a card you cannot see
           </span>
         ) : (
@@ -194,7 +197,7 @@ function Row({
       </span>
       {both && (
         <span
-          className="shrink-0 text-muted-foreground"
+          className="todou-reference-row-mutual shrink-0"
           title="Links both ways"
           role="img"
           aria-label="Links both ways"
@@ -202,7 +205,7 @@ function Row({
           ⇄
         </span>
       )}
-      <span className="ml-auto shrink-0 text-ui-sm text-muted-foreground">
+      <span className="todou-reference-row-kind ml-auto shrink-0">
         {entry.comment_id === null ? (
           "body"
         ) : commentOn.slug === undefined ? (
@@ -212,7 +215,7 @@ function Row({
             slug={commentOn.slug}
             number={commentOn.number}
             hash={commentAnchor(entry.comment_id)}
-            className="hover:underline"
+            className="todou-plain-link"
           >
             comment
           </CardLink>

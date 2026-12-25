@@ -160,7 +160,7 @@ export function MoveIssueDialog({
 
         {/* grid-cols-1, not the implicit auto column: that one widens to the
             picked name, which never wraps. */}
-        <div className="grid grid-cols-1 gap-2">
+        <div className="todou-move-issue-field grid grid-cols-1">
           <Label id={`${fieldId}-label`}>Project</Label>
           <FilterMenu<MoveRow>
             query={query}
@@ -197,7 +197,7 @@ export function MoveIssueDialog({
               {target !== null && (
                 <span
                   id={`${fieldId}-value`}
-                  className="flex min-w-0 items-center gap-1.5"
+                  className="todou-move-issue-picked flex min-w-0 items-center"
                 >
                   {icon(target, targetPrefix, "size-4.5")}
                   <span className="truncate">{target.name}</span>
@@ -208,9 +208,11 @@ export function MoveIssueDialog({
         </div>
 
         {target !== null && (
-          <div className="space-y-3 text-sm">
+          <div className="todou-move-issue-preview">
             {preview.isPending && (
-              <p className="text-muted-foreground">Checking what changes…</p>
+              <p className="todou-move-issue-checking">
+                Checking what changes…
+              </p>
             )}
             {preview.isError && (
               <LoadFailure
@@ -262,7 +264,7 @@ function Mapping({
     (name) => !labels.some((label) => label.name === name),
   );
   return (
-    <ul className="space-y-1 text-muted-foreground">
+    <ul className="todou-move-issue-changes">
       <li>
         Number:{" "}
         {preview.moved_to.number === null
@@ -275,14 +277,14 @@ function Mapping({
         </li>
       )}
       {dropped_labels.length > 0 && (
-        <li className="flex flex-wrap items-center gap-1.5 text-warning">
+        <li className="todou-move-issue-dropped todou-move-issue-dropped--kind-labels flex flex-wrap items-center">
           Labels dropped:
           <LabelChips labels={known} />
           {unknown.length > 0 && <span>{unknown.join(", ")}</span>}
         </li>
       )}
       {dropped_assignees.length > 0 && (
-        <li className="text-warning">
+        <li className="todou-move-issue-dropped">
           Assignees dropped:{" "}
           {dropped_assignees.map((user) => `@${user.login}`).join(", ")}
         </li>

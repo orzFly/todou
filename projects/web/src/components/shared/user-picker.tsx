@@ -64,12 +64,12 @@ export function UserOption({
       {lead === "login" ? (
         <>
           <span className="shrink-0">{login}</span>
-          <span className="min-w-0 truncate text-muted-foreground">{name}</span>
+          <span className="todou-picker-row-note min-w-0 truncate">{name}</span>
         </>
       ) : (
         <>
           <span className="min-w-0 truncate">{name}</span>
-          <span className="shrink-0 text-muted-foreground">{login}</span>
+          <span className="todou-picker-row-note shrink-0">{login}</span>
         </>
       )}
       {children}

@@ -1,0 +1,30 @@
+@layer components {
+  @layer default {
+    .todou-references-dialog-sections {
+      @apply space-y-4;
+    }
+    .todou-references-dialog-count,
+    .todou-references-dialog-empty {
+      @apply text-muted-foreground;
+    }
+
+    .todou-reference-rows {
+      @apply space-y-1;
+    }
+    .todou-reference-row {
+      @apply gap-2;
+    }
+    /* A card in a project the reader cannot see. */
+    .todou-reference-row-unseen {
+      @apply text-muted-foreground italic;
+    }
+    /* The mark of two cards that link to each other. */
+    .todou-reference-row-mutual {
+      @apply text-muted-foreground;
+    }
+    /* Where the link stands: in a card's body or in a comment. */
+    .todou-reference-row-kind {
+      @apply text-ui-sm text-muted-foreground;
+    }
+  }
+}

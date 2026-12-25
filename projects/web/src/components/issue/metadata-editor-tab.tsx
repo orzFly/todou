@@ -161,9 +161,12 @@ export function MetadataEditorTab({
   };
 
   return (
-    <div className="space-y-2" data-testid="metadata-editor-tab">
+    <div
+      className="todou-metadata-editor-tab"
+      data-testid="metadata-editor-tab"
+    >
       {gate !== null && (
-        <div className="space-y-0.5">
+        <div className="todou-metadata-editor-tab-errors">
           <FieldError>{gate.message}</FieldError>
           {gate.errors.map((error) => (
             <FieldError key={`${error.line}:${error.message}`}>
@@ -174,7 +177,7 @@ export function MetadataEditorTab({
         </div>
       )}
       {errors.length > 0 && (
-        <div className="space-y-0.5">
+        <div className="todou-metadata-editor-tab-errors">
           {errors.map((error) => (
             <FieldError key={`${error.line}:${error.message}`}>
               {error.line > 0 ? `line ${error.line}: ` : ""}
@@ -200,12 +203,12 @@ export function MetadataEditorTab({
         }}
         language={language}
         extensions={EMPTY_EXTENSIONS}
-        className="min-h-40 max-h-[50vh]"
+        className="todou-metadata-editor-tab-field max-h-[50vh]"
       />
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-xs text-muted-foreground">{helpText}</p>
+      <div className="todou-metadata-editor-tab-foot flex items-center justify-between">
+        <p className="todou-metadata-editor-tab-help">{helpText}</p>
         {canWrite && (
-          <span className="flex gap-2">
+          <span className="todou-metadata-editor-tab-buttons flex">
             <Button size="sm" variant="outline" onClick={onDiscard}>
               Discard
             </Button>

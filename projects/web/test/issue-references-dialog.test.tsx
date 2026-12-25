@@ -154,9 +154,9 @@ describe("IssueReferencesDialog", () => {
  * (`text-sm` is 14px) sit between orz's, so a row written in one reads a size
  * larger than the issue page around the dialog.
  *
- * What this reads: `references-dialog.tsx`, as text. What it cannot see: a
- * class built at run time, one passed in from another file, and whatever
- * `IssueLink` renders inside a row.
+ * What this reads: `references-dialog.tsx` and its sheet, as text. What it
+ * cannot see: a class built at run time, one passed in from another file, and
+ * whatever `IssueLink` renders inside a row.
  */
 const DEFAULT_SCALE = /\btext-(xs|sm|base|lg|[0-9]?xl)\b/g;
 
@@ -187,10 +187,12 @@ describe("the references dialog's type sizes (T-836)", () => {
   });
 
   it("holds none of Tailwind's own sizes", () => {
-    const source = readFileSync(
-      resolve(process.cwd(), "src/components/issue/references-dialog.tsx"),
-      "utf8",
-    );
-    expect(defaultScaleSizes(source)).toEqual([]);
+    for (const file of [
+      "components/issue/references-dialog.tsx",
+      "css/references-dialog.css",
+    ]) {
+      const source = readFileSync(resolve(process.cwd(), "src", file), "utf8");
+      expect(defaultScaleSizes(source), file).toEqual([]);
+    }
   });
 });

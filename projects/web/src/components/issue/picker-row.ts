@@ -9,10 +9,10 @@ import { useState } from "react";
  * One constant rather than a matching set of class strings, because nothing
  * else would make a row in one the same height as a row in another.
  *
- * `min-h-7.5` is 30px, the narrow row the user chose on T-739.
+ * `picker-row.css` has it at 30px, the narrow row the user chose on T-739.
  * `label-status-rendering.test.ts` holds every status row to it.
  */
-export const PICKER_ROW = "min-h-7.5 gap-2 px-2 py-1 text-sm";
+export const PICKER_ROW = "todou-picker-row";
 
 /**
  * Sample selection at each open/query/candidate refresh, never on a toggle.
