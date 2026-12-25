@@ -49,6 +49,9 @@ import {
   installSearchCommentHTTP,
   seedSearchCommentContext,
 } from "./search-comment-fixture.ts";
+import { todouLook } from "./todou-look.ts";
+
+const look = await todouLook();
 
 /**
  * The viewport happy-dom answers `matchMedia` from. Tailwind is not loaded
@@ -536,9 +539,11 @@ describe("the header's search, a migrated comment (T-434)", () => {
 
 /**
  * The box inside its slot — the element that floats. Tailwind is not loaded
- * here, so the width is only readable as a class name.
+ * here, so the width is only readable as a class name, and the ground off the
+ * compiled sheet.
  */
 const control = (input: Element) => input.closest("search") as HTMLElement;
+const OPAQUE = look.words("rounded-control bg-background");
 
 describe("the search box's focus float (T-454)", () => {
   it("borrows the nav's width while it is being typed into, and gives it back", async () => {
@@ -549,12 +554,15 @@ describe("the search box's focus float (T-454)", () => {
     fireEvent.focus(input);
     await waitFor(() => expect(control(input).className).toContain("w-80"));
     expect(control(input).className).not.toContain("w-full");
+    // Opaque while it stands on the nav's text.
+    expect(look.on(control(input))).toMatchObject(OPAQUE);
 
     // Text in the box is not a reason to keep standing on the nav: the reader
     // has moved on, and nothing marks a box that stayed open as dismissable.
     fireEvent.change(input, { target: { value: "label:bug" } });
     fireEvent.blur(input);
     await waitFor(() => expect(control(input).className).toContain("w-full"));
+    expect(look.on(control(input))).not.toHaveProperty("background-color");
   });
 
   it("stays in its slot where the host has no width to lend", async () => {
@@ -565,6 +573,7 @@ describe("the search box's focus float (T-454)", () => {
     const input = await view.findByLabelText("Search this project");
     fireEvent.focus(input);
     expect(control(input).className).toContain("w-full");
+    expect(look.on(control(input))).not.toHaveProperty("background-color");
   });
 });
 

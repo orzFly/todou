@@ -6,10 +6,6 @@ components/admin/sign-in-section.tsx
 components/appearance-previews.tsx
 components/insights/chart-frame.tsx
 components/page-skeleton.tsx
-components/search-box.tsx
-components/search-highlight.tsx
-components/search-toggle.tsx
-components/search/byline.tsx
 components/settings/scope-checklist.tsx
 components/settings/token-created-dialog.tsx
 components/shared/agent-projects.tsx
@@ -32,7 +28,6 @@ pages/grant-access.tsx
 pages/insights.tsx
 pages/login.tsx
 pages/profile-settings.tsx
-pages/search.tsx
 pages/sign-in-settings.tsx
 pages/tokens-settings.tsx
 pages/user-profile.tsx

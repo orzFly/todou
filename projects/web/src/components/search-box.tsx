@@ -104,7 +104,7 @@ function pointsElsewhere(row: JumpRow, slug: string): boolean {
   return row.state === "ready" ? row.crossProject : row.candidate.slug !== slug;
 }
 
-const ICON = "size-3.5 shrink-0 text-muted-foreground";
+const ICON = "todou-quiet-icon shrink-0";
 
 /**
  * The icon column left empty, so a chip or a pill starts where every row's
@@ -114,12 +114,10 @@ const NO_ICON = <span />;
 
 /**
  * Around a pill or a chip in a row, so the row stays the 30px every status
- * picker is (T-739). The box's rows pad 6px above and below where the
- * pickers pad 4px, so the content gets an 18px slot: the 20px label chip
- * hangs 1px into each pad, a status (no box since T-798) sits centred in it.
- * `label-status-rendering.test.ts` holds every pill and chip here to it.
+ * picker is (T-739). `label-status-rendering.test.ts` holds every pill and
+ * chip here to it.
  */
-const IN_ROW = "flex h-4.5 shrink-0 items-center";
+const IN_ROW = "todou-search-box-pill flex shrink-0 items-center";
 
 /**
  * The icon column with a project's icon in it, as `QueryBox` sets a person's
@@ -562,7 +560,7 @@ export function SearchBox({
               // What the reader typed, not a card: nothing to take apart, so
               // the whole token is the one elidable run.
               identity={null}
-              refClassName="text-muted-foreground"
+              refClassName="todou-issue-ref"
               lead={
                 <ProjectIcon
                   project={{
@@ -600,7 +598,7 @@ export function SearchBox({
               // The reader's own spelling carried on, not a format:
               // `accel/1` and `ACC-1` are both this row's token.
               identity={null}
-              refClassName="text-muted-foreground"
+              refClassName="todou-issue-ref"
               refColumn={peekColumn}
               text={<IssueTitle item={row.item} />}
               trailing={
@@ -629,7 +627,7 @@ export function SearchBox({
               // An autolink's own text, which todou never spelled.
               identity={null}
               text={row.host}
-              textClassName="text-muted-foreground"
+              textClassName="todou-search-box-hint"
             />
           </a>
         );
@@ -680,7 +678,7 @@ export function SearchBox({
                 ? {}
                 : { commentId: row.commentId }),
             }}
-            refClassName="text-muted-foreground"
+            refClassName="todou-issue-ref"
             text={<IssueTitle item={row.item} />}
             byline={row.commentBy}
             trailing={
@@ -721,7 +719,7 @@ export function SearchBox({
             />
           </span>
           <span className="shrink-0">{row.spelling}</span>
-          <span className="truncate text-muted-foreground text-ui-sm">
+          <span className="todou-search-box-hint todou-search-box-hint--size-ui-sm truncate">
             {row.name}
           </span>
         </button>
@@ -781,6 +779,7 @@ export function SearchBox({
   return (
     <div
       ref={slot}
+      data-focused={focused ? "" : undefined}
       className={clsx(
         "relative",
         // In the header the slot is the row's height and the box floats in
@@ -821,7 +820,7 @@ export function SearchBox({
         onEscape={onEscape}
         className={
           focusWidth === undefined
-            ? "w-full"
+            ? "todou-search-box w-full"
             : // Anchored to the slot's right edge so that growing is growing
               // leftwards — over the project nav, which is the neighbour
               // that gave up the width in the first place. Absolute rather
@@ -829,11 +828,8 @@ export function SearchBox({
               // also what the offer panel hangs off, which keeps the panel
               // under the box it grew out of.
               clsx(
-                "absolute top-1/2 right-0 -translate-y-1/2 transition-[width] duration-150",
-                focused
-                  ? // Opaque and above: it is standing on the nav's text.
-                    clsx("z-30 rounded-control bg-background", focusWidth)
-                  : "w-full",
+                "todou-search-box todou-search-box--floating absolute top-1/2 right-0 -translate-y-1/2",
+                focused ? clsx("z-30", focusWidth) : "w-full",
               )
         }
         inputProps={{

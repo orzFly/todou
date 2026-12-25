@@ -1,0 +1,94 @@
+@layer components {
+  @layer default {
+    /* What the hits scroll under, once it pins. */
+    .todou-search-bar {
+      @apply px-4 py-1.5 sm:bg-background/95 sm:backdrop-blur;
+    }
+
+    /* What the server made of the query. */
+    .todou-search-diagnostics {
+      @apply space-y-1;
+    }
+    .todou-search-diagnostics-fix {
+      @apply underline underline-offset-2;
+    }
+
+    .todou-search-filter {
+      @apply gap-x-3 gap-y-2;
+    }
+    .todou-search-domains {
+      @apply gap-2;
+    }
+    .todou-search-count {
+      @apply text-sm text-muted-foreground;
+    }
+
+    /* The first row of a card's hits: the card itself. */
+    .todou-search-group {
+      @apply bg-muted/40 px-4 py-2;
+    }
+    .todou-search-group:not([data-loading]) {
+      @apply hover:bg-accent;
+    }
+    .todou-search-group-line {
+      @apply gap-x-2;
+    }
+    .todou-search-group-title {
+      @apply text-base font-medium;
+    }
+
+    .todou-search-hit {
+      @apply gap-3 px-4 py-2;
+    }
+    .todou-search-hit:not([data-loading]) {
+      @apply hover:bg-accent;
+    }
+    /* On a line of its own where the list is narrow. */
+    .todou-search-hit--with-byline {
+      @apply gap-y-1;
+    }
+    /* Where in the card it is: `title`, `#comment-88`, `design.md · v2`. */
+    .todou-search-hit-meta {
+      @apply font-mono text-xs text-muted-foreground;
+    }
+    .todou-search-hit-snippet {
+      @apply text-sm;
+    }
+
+    /* The card, the project or the link that the query names outright. */
+    .todou-search-jump-icon {
+      @apply size-4 text-muted-foreground;
+    }
+    .todou-search-jump-title {
+      @apply font-medium;
+    }
+    .todou-search-jump-host {
+      @apply text-muted-foreground;
+    }
+
+    .todou-search-syntax {
+      @apply space-y-4 text-sm text-muted-foreground;
+    }
+    .todou-search-syntax-keys {
+      @apply gap-x-4 gap-y-1;
+    }
+    .todou-search-syntax-key {
+      @apply font-mono text-xs text-foreground;
+    }
+  }
+
+  @layer context {
+    /* The rows of one card. */
+    .todou-search-hits {
+      @apply gap-0 py-0;
+    }
+    /* In place of the hits: that there are none, or that they did not come. */
+    .todou-search-message {
+      @apply py-10;
+    }
+    /* A card that is a link, its row laid out across rather than down. */
+    .todou-search-jump {
+      @apply gap-2;
+    }
+  }
+}

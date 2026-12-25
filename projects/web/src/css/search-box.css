@@ -1,0 +1,30 @@
+@layer components {
+  @layer default {
+    /* A row pads 6px above and below where a status picker's pads 4px, so
+       what stands in it gets 18px: a chip of 20px hangs 1px into each pad. */
+    .todou-search-box-pill {
+      @apply h-4.5;
+    }
+    /* Beside what a row names: the host of a link, the name of a project. */
+    .todou-search-box-hint {
+      @apply text-muted-foreground;
+    }
+    .todou-search-box-hint--size-ui-sm {
+      @apply text-ui-sm;
+    }
+  }
+
+  @layer context {
+    .todou-search-box {
+      /* Drawn by orz's query box. */
+    }
+    /* In the header, where it widens while somebody types in it. It stands on
+       the words of the tabs then, and they would show through it. */
+    .todou-search-box--floating {
+      @apply transition-[width] duration-150;
+    }
+    [data-focused] > .todou-search-box--floating {
+      @apply rounded-control bg-background;
+    }
+  }
+}

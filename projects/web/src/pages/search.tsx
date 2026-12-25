@@ -230,17 +230,17 @@ export function SearchResults({
 
   return (
     <div ref={rootRef} className="space-y-4">
-      <h1 className="font-heading text-title font-semibold">Search</h1>
+      <h1 className="todou-page-title">Search</h1>
 
       {/* The query stays on screen while the hits scroll past it (T-454). It
           pins from `sm` for the reason the list page's toolbar does: below
           that the header is two rows already, and a third pinned strip costs
-          more of a short viewport than the reminder is worth. `-mx-4 px-4`
+          more of a short viewport than the reminder is worth. `-mx-4`
           lets the backdrop bleed into the shell's own horizontal padding. */}
       <div
         ref={boxRowRef}
         style={{ top: headerHeight }}
-        className="-mx-4 px-4 py-1.5 sm:sticky sm:z-30 sm:bg-background/95 sm:backdrop-blur"
+        className="todou-search-bar -mx-4 sm:sticky sm:z-30"
       >
         <SearchBox
           slug={slug}
@@ -262,10 +262,10 @@ export function SearchResults({
       )}
 
       {q !== "" && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <div className="todou-search-filter flex flex-wrap items-center">
           <DomainFilter slug={slug} search={search} />
           {hits > 0 && (
-            <p className="ml-auto text-sm text-muted-foreground">
+            <p className="todou-search-count ml-auto">
               {hits}
               {data?.has_more ? "+" : ""} hit
               {hits === 1 && !data?.has_more ? "" : "s"}
@@ -286,7 +286,7 @@ export function SearchResults({
           detail={replace}
           onRetry={() => results.refetch()}
           retrying={results.isFetching}
-          className="py-10"
+          className="todou-search-message"
         />
       ) : !hasContent ? (
         <SearchResultsSkeleton />
@@ -307,7 +307,7 @@ export function SearchResults({
               <EmptyState
                 icon={SearchXIcon}
                 title="Nothing matched"
-                className="py-10"
+                className="todou-search-message"
               >
                 {/* With an error in the query, that is the reason, and it is
                     already said above. */}
@@ -376,7 +376,7 @@ function IssueHits({
   const head = (
     <>
       {refLeads && ref}
-      <span className="min-w-0 text-base font-medium wrap-break-word">
+      <span className="todou-search-group-title min-w-0 wrap-break-word">
         {titled === undefined ? (
           <IssueTitle item={group.issue} />
         ) : (
@@ -387,7 +387,7 @@ function IssueHits({
       {byline !== null && (
         <span
           data-byline="wide"
-          className="ml-auto hidden shrink-0 items-center gap-2 self-center @3xl/hits:flex"
+          className="todou-byline ml-auto hidden shrink-0 items-center self-center @3xl/hits:flex"
         >
           <BylineAvatar author={byline.author} />
           <AgentContextBadge context={byline.context} interactive={false} />
@@ -405,9 +405,9 @@ function IssueHits({
       </span>
     </>
   );
-  const headClass = "bg-muted/40 px-4 py-2 hover:bg-accent";
+  const headLine = "todou-search-group-line flex items-baseline";
   return (
-    <Card className="gap-0 py-0">
+    <Card className="todou-search-hits">
       <List variant="collection">
         <ul>
           <ListItem
@@ -426,15 +426,15 @@ function IssueHits({
                 number={group.issue.number}
                 state={linkState}
                 className={clsx(
-                  headClass,
-                  byline === null ? "flex items-baseline gap-x-2" : "block",
+                  "todou-search-group",
+                  byline === null ? headLine : "block",
                 )}
               >
                 {byline === null ? (
                   head
                 ) : (
                   <>
-                    <span className="flex items-baseline gap-x-2">{head}</span>
+                    <span className={headLine}>{head}</span>
                     <StackedByline
                       data-byline="narrow"
                       byline={byline}
@@ -500,11 +500,13 @@ function Diagnostics({
   search: SearchPageSearch;
 }) {
   return (
-    <div id={id} className="space-y-1">
+    <div id={id} className="todou-search-diagnostics">
       {items.map((item) => {
         const Line = item.severity === "error" ? FieldError : FieldDescription;
         const corrected = correctedQuery(search.q ?? "", item);
-        const suggestion = <code className="font-mono">{item.suggestion}</code>;
+        const suggestion = (
+          <code className="todou-code">{item.suggestion}</code>
+        );
         return (
           <Line key={`${item.key}:${item.value ?? ""}:${item.message}`}>
             {item.message}
@@ -518,7 +520,7 @@ function Diagnostics({
                     to="/projects/$slug/search"
                     params={{ slug }}
                     search={{ ...search, q: corrected }}
-                    className="underline underline-offset-2"
+                    className="todou-search-diagnostics-fix"
                   >
                     {suggestion}
                   </Link>
@@ -555,18 +557,18 @@ export const SYNTAX: Record<SearchQualifier, [string, string]> = {
 /** With nothing asked yet, the only place the syntax is written out. */
 function SyntaxHelp() {
   return (
-    <div className="max-w-prose space-y-4 text-sm text-muted-foreground">
+    <div className="todou-search-syntax max-w-prose">
       <p>
         Terms are ANDed and each one matches anywhere inside the text, so{" "}
         <code>WordDiff</code> finds <code>coalescedWordDiff</code>. Quote a
         phrase to keep it together.
       </p>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+      <dl className="todou-search-syntax-keys grid grid-cols-[auto_1fr]">
         {SEARCH_SCHEMA.keys.map((key) => {
           const [syntax, means] = SYNTAX[key];
           return (
             <div key={key} className="contents">
-              <dt className="font-mono text-xs text-foreground">{syntax}</dt>
+              <dt className="todou-search-syntax-key">{syntax}</dt>
               <dd>{means}</dd>
             </div>
           );
@@ -587,7 +589,7 @@ function SyntaxHelp() {
 }
 
 /** A card's own column layout, turned into the row the box's panel draws. */
-const JUMP_CARD = "flex-row items-center gap-2";
+const JUMP_CARD = "todou-search-jump flex-row items-center";
 
 /**
  * What the query names outright, if it names anything. A reader who pastes
@@ -619,14 +621,14 @@ function JumpBanner({ rows }: { rows: JumpRow[] }) {
               <JumpRowBody
                 icon={
                   <ExternalLinkIcon
-                    className="size-4 shrink-0 text-muted-foreground"
+                    className="todou-search-jump-icon shrink-0"
                     aria-hidden
                   />
                 }
                 spelled={row.text}
                 identity={null}
                 text={row.host}
-                textClassName="text-muted-foreground"
+                textClassName="todou-search-jump-host"
               />
             </LinkCard>
           );
@@ -638,13 +640,13 @@ function JumpBanner({ rows }: { rows: JumpRow[] }) {
                 <JumpRowBody
                   icon={
                     <ArrowRightIcon
-                      className="size-4 shrink-0 text-muted-foreground"
+                      className="todou-search-jump-icon shrink-0"
                       aria-hidden
                     />
                   }
                   spelled={row.spelled}
                   identity={null}
-                  refClassName="text-muted-foreground"
+                  refClassName="todou-issue-ref"
                   lead={
                     <ProjectIcon
                       project={{
@@ -658,7 +660,7 @@ function JumpBanner({ rows }: { rows: JumpRow[] }) {
                     />
                   }
                   text={row.name}
-                  textClassName="font-medium"
+                  textClassName="todou-search-jump-title"
                 />
               </Link>
             </LinkCard>
@@ -683,7 +685,7 @@ function JumpBanner({ rows }: { rows: JumpRow[] }) {
               <JumpRowBody
                 icon={
                   <ArrowRightIcon
-                    className="size-4 shrink-0 text-muted-foreground"
+                    className="todou-search-jump-icon shrink-0"
                     aria-hidden
                   />
                 }
@@ -696,9 +698,9 @@ function JumpBanner({ rows }: { rows: JumpRow[] }) {
                     ? {}
                     : { commentId: row.commentId }),
                 }}
-                refClassName="text-muted-foreground"
+                refClassName="todou-issue-ref"
                 text={<IssueTitle item={row.item} />}
-                textClassName="font-medium"
+                textClassName="todou-search-jump-title"
                 byline={row.commentBy}
                 trailing={<StatusPill status={row.item.status} />}
               />
@@ -751,12 +753,10 @@ function HitRow({ slug, hit }: { slug: string; hit: SearchItem }) {
   const linkState = useReturnLinkState();
   const byline = bylineOf(hit);
   const where = (
-    <span className="shrink-0 font-mono text-xs text-muted-foreground">
-      {whereLabel(hit)}
-    </span>
+    <span className="todou-search-hit-meta shrink-0">{whereLabel(hit)}</span>
   );
   const snippet = (
-    <span className="min-w-0 flex-1 text-sm break-words">
+    <span className="todou-search-hit-snippet min-w-0 flex-1 break-words">
       <SearchHighlight snippet={hit.snippet} />
     </span>
   );
@@ -779,7 +779,7 @@ function HitRow({ slug, hit }: { slug: string; hit: SearchItem }) {
         {snippet}
         <span
           data-byline="wide"
-          className="hidden items-baseline gap-2 @3xl/hits:flex"
+          className="todou-byline hidden items-baseline @3xl/hits:flex"
         >
           {hit.hidden && <HiddenMark />}
           <AgentContextBadge
@@ -798,10 +798,10 @@ function HitRow({ slug, hit }: { slug: string; hit: SearchItem }) {
       </>
     );
   const className = clsx(
-    "px-4 py-2 hover:bg-accent",
+    "todou-search-hit items-baseline",
     byline === null
-      ? "flex items-baseline gap-3"
-      : "grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1 @3xl/hits:grid-cols-[auto_auto_minmax(0,1fr)_auto]",
+      ? "flex"
+      : "todou-search-hit--with-byline grid grid-cols-[auto_minmax(0,1fr)] @3xl/hits:grid-cols-[auto_auto_minmax(0,1fr)_auto]",
   );
 
   if (hit.kind === "spec") {
@@ -868,7 +868,10 @@ function DomainFilter({
   };
 
   return (
-    <fieldset aria-label="Search in" className="flex flex-wrap gap-2">
+    <fieldset
+      aria-label="Search in"
+      className="todou-search-domains flex flex-wrap"
+    >
       {DOMAIN_LABELS.map((domain) => (
         <Toggle
           key={domain.value}

@@ -81,14 +81,12 @@ export function SearchToggle({ slug }: { slug?: string }) {
   }
 
   return (
-    // Opaque on purpose: the header is `bg-background/95` over a blur, and
-    // anything translucent here lets the covered logo and account chip show
-    // through the box. A fieldset because this is a named group of controls
-    // rather than a layout box, and only a grouping element may carry the
-    // focus handler that closes it.
+    // A fieldset because this is a named group of controls rather than a
+    // layout box, and only a grouping element may carry the focus handler
+    // that closes it.
     <fieldset
       aria-label={name}
-      className="absolute inset-0 z-10 flex items-center gap-2 bg-background px-4"
+      className="todou-search-toggle absolute inset-0 z-10 flex items-center"
       // focusout bubbles, so this reads as "focus left the overlay" — no
       // extra tab stop on the container itself.
       onBlur={(e) => {

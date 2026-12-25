@@ -1,0 +1,20 @@
+@layer components {
+  @layer default {
+    /* Who wrote what a search found, and when: on a line of its own, or at
+       the end of a row that is wide enough. */
+    .todou-byline,
+    .todou-byline-who,
+    .todou-byline-when {
+      @apply gap-2;
+    }
+    .todou-byline-hidden {
+      @apply text-xs text-muted-foreground;
+    }
+  }
+
+  @layer context {
+    .todou-byline-time {
+      @apply text-ui-sm text-muted-foreground;
+    }
+  }
+}

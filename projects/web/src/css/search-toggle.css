@@ -1,0 +1,9 @@
+@layer components {
+  @layer default {
+    /* The open box and its close button, over the header's row. Opaque, where
+       the header is not: the logo and the account under it would show through. */
+    .todou-search-toggle {
+      @apply gap-2 bg-background px-4;
+    }
+  }
+}

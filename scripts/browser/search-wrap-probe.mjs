@@ -34,10 +34,10 @@
 export async function probeRefRowWidth(options = {}, fault = {}) {
   // Each probe is serialized on its own and runs with nothing else in scope,
   // so the pre-fix classes are spelled out in both. Changing either copy
-  // changes what this file means by "unchanged". The face is `ISSUE_REF_FACE`
-  // (T-757); what stays pre-fix is the rigid `shrink-0`.
+  // changes what this file means by "unchanged". The type and the colour are
+  // any ref's (T-757); what stays pre-fix is the rigid `shrink-0`.
   const WAS = {
-    ref: "shrink-0 font-mono text-ui-sm text-muted-foreground",
+    ref: "shrink-0 todou-issue-ref",
   };
   const {
     surface = null,
@@ -321,7 +321,7 @@ export async function probeRefRowWidth(options = {}, fault = {}) {
 export async function probeShortRowParity(options = {}, fault = {}) {
   // Its own copy; see the note in probeRefRowWidth.
   const WAS = {
-    ref: "shrink-0 font-mono text-ui-sm text-muted-foreground",
+    ref: "shrink-0 todou-issue-ref",
     pill: "ml-auto",
   };
   const SLOT_HEIGHT = "h-[1lh]";

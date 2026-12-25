@@ -18,7 +18,7 @@ export type Byline = {
 export function HiddenMark() {
   return (
     <span
-      className="shrink-0 text-xs text-muted-foreground"
+      className="todou-byline-hidden shrink-0"
       data-testid="hit-hidden-badge"
     >
       hidden
@@ -30,7 +30,7 @@ export function BylineTime({ at }: { at: string }) {
   return (
     <Timestamp
       value={at}
-      className="shrink-0 text-ui-sm whitespace-nowrap text-muted-foreground"
+      className="todou-byline-time shrink-0 whitespace-nowrap"
     />
   );
 }
@@ -53,11 +53,11 @@ export function StackedByline({
     <span
       {...rest}
       className={clsx(
-        "flex min-w-0 items-baseline justify-between gap-2",
+        "todou-byline flex min-w-0 items-baseline justify-between",
         className,
       )}
     >
-      <span className="flex min-w-0 items-baseline gap-2">
+      <span className="todou-byline-who flex min-w-0 items-baseline">
         <UserChip user={byline.author} link={false} />
         {/* Sized from nothing up to its own width, out of what the name
             leaves. A shrink factor, however large, still takes a fraction of
@@ -79,7 +79,7 @@ export function StackedByline({
           className="max-w-max grow basis-0 flex-wrap self-center [&>span]:grow [&>span]:basis-[2em] [&>svg]:my-[calc((var(--orz-spacing-chip)-0.75rem)/2-1px)]"
         />
       </span>
-      <span className="flex shrink-0 items-baseline gap-2">
+      <span className="todou-byline-when flex shrink-0 items-baseline">
         {hidden && <HiddenMark />}
         <BylineTime at={byline.at} />
       </span>

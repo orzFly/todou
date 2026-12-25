@@ -546,9 +546,9 @@ describe("search results", () => {
       // The row's identity keeps no version, so a remembered position still
       // finds it after the next push (T-407).
       const li = row("141:spec:design.md");
-      expect(li.querySelector(".font-mono")?.textContent).toBe(
-        "design.md · v2",
-      );
+      const where = li.querySelector(".todou-search-hit-meta") as Element;
+      expect(where.textContent).toBe("design.md · v2");
+      expect(look.on(where)).toMatchObject(look.words("font-mono"));
     });
 
     it("carries `hidden` in each copy of the byline", async () => {
@@ -2920,15 +2920,14 @@ describe("the results page · layout (T-796)", () => {
     // One row for the card, one for the comment; no row repeats the title.
     expect(container.querySelectorAll("[data-return-id]")).toHaveLength(2);
     // The card's ref and the comment's location label, both monospace (T-757).
-    expect(
-      [...container.querySelectorAll("li > a")].map(
-        (a) =>
-          a.querySelector(".font-mono, .todou-issue-ref")?.textContent ?? null,
-      ),
-    ).toEqual(["T-141", "#comment-88"]);
-    expect(
-      look.on(first.querySelector(".todou-issue-ref") as Element),
-    ).toMatchObject(look.words("font-mono text-ui-sm"));
+    const [ref, where] = [...container.querySelectorAll("li > a")].map(
+      (a) =>
+        a.querySelector(".todou-search-hit-meta, .todou-issue-ref") as Element,
+    );
+    expect(ref.textContent).toBe("T-141");
+    expect(look.on(ref)).toMatchObject(look.words("font-mono text-ui-sm"));
+    expect(where.textContent).toBe("#comment-88");
+    expect(look.on(where)).toMatchObject(look.words("font-mono text-xs"));
   });
 
   it("keeps a windowed title hit on a row of its own", async () => {

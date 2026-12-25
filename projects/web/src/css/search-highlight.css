@@ -1,0 +1,7 @@
+@layer components {
+  @layer default {
+    .todou-search-highlight {
+      @apply rounded-sm bg-primary/15 text-foreground;
+    }
+  }
+}

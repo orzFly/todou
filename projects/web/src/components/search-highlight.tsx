@@ -6,7 +6,7 @@ import { Fragment } from "react";
  * in `shared/match-highlight.tsx` so the two cannot drift apart; the two keep
  * separate components because only one of them can claim the server found it.
  */
-export const MARK_CLASS = "rounded-sm bg-primary/15 text-foreground";
+export const MARK_CLASS = "todou-search-highlight";
 
 type Part = { at: number; text: string; hit: boolean };
 

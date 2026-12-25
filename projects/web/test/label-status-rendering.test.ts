@@ -325,7 +325,7 @@ describe("labels and statuses are drawn only by their components (T-715)", () =>
  *   hand-built `<div onClick>` list is not a row to this scan.
  * - In the search box a row's height is `QueryBox`'s, not `PICKER_ROW`: its
  *   rows pad 6px where the pickers pad 4px. What holds a status row there to
- *   30px is `IN_ROW`'s 18px slot, which is asserted by text, not measured;
+ *   30px is `IN_ROW`'s 18px slot, which is read off the sheet, not measured;
  *   a pill or chip that outgrows the slot is not seen.
  * - A row is recognised as narrow by naming `PICKER_ROW` in its opening tag.
  *   A class placed after it in `clsx()` that overrides the height is not seen;
@@ -632,7 +632,10 @@ describe("one status picker, one row height (T-739)", () => {
     // every pill and chip the box draws sits in that slot.
     const search = all.find((s) => s.file === "components/search-box.tsx");
     const source = search?.source ?? "";
-    expect(source).toMatch(/const IN_ROW = "[^"]*\bh-4\.5\b/);
+    expect(source).toMatch(/const IN_ROW = "todou-search-box-pill\b/);
+    expect(look.of(".todou-search-box-pill")).toMatchObject(
+      look.words("h-4.5"),
+    );
     const drawn = source.match(/<(StatusPill|LabelChip)\b/g) ?? [];
     const pulled =
       source.match(

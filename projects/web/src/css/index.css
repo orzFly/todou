@@ -31,6 +31,7 @@
 @import "./attachment-list.css";
 @import "./blocks-section.css";
 @import "./board.css";
+@import "./byline.css";
 @import "./code.css";
 @import "./comment-header-meta.css";
 @import "./comment-item.css";
@@ -86,6 +87,10 @@
 @import "./revision-history.css";
 @import "./rich-chip.css";
 @import "./role-permissions-table.css";
+@import "./search.css";
+@import "./search-box.css";
+@import "./search-highlight.css";
+@import "./search-toggle.css";
 @import "./setting-row.css";
 @import "./settings-group.css";
 @import "./settings-layout.css";
