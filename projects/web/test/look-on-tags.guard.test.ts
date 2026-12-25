@@ -1,5 +1,3 @@
-import { existsSync } from "node:fs";
-import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
   checkImports,
@@ -9,13 +7,7 @@ import {
   sheetFiles,
   sheetRules,
 } from "./look-css.ts";
-import {
-  type ClassList,
-  type Kind,
-  kindsOf,
-  pendingFiles,
-  Sources,
-} from "./look-on-tags.ts";
+import { type ClassList, type Kind, kindsOf, Sources } from "./look-on-tags.ts";
 import { parseSelector } from "./look-selector.ts";
 
 /**
@@ -26,15 +18,13 @@ import { parseSelector } from "./look-selector.ts";
  * 1. Beside a `todou-` class there is no look and no spacing on the tag:
  *    colour, edge, corner, shadow, opacity, type, motion, cursor; padding,
  *    the gap between children, a height that is a number. In every file.
- * 2. In a file whose look has moved, and in a new one, no look at all.
- *    Padding and gaps may stand where they lay out a page. The files still to
- *    move are listed in `look-on-tags.pending.txt`; when the last one is
- *    gone, delete the list and what reads it (`pendingFiles`, `WAITING`).
+ * 2. On any other tag there is no look either. Padding and gaps may stand
+ *    where they lay out a page.
  * 3. Every `todou-` class in the source has a rule in `src/css`, and every
  *    one in `src/css` is written in the source. One that only a skin draws
  *    has a rule holding nothing but a comment. `index.css` imports every
  *    sheet; `sheetFiles` throws where it does not.
- * 4. Every exemption and every pending file is still one.
+ * 4. Every exemption is still one.
  * 5. Every rule of `src/css` is in `components.default` or
  *    `components.context` and nothing in it is `!important`, so that a skin
  *    wins over it, and it says which elements it picks (see `picksAnything`).
@@ -93,22 +83,6 @@ const NO_CLASS: Exemption[] = [
     file: "components/shared/revision-history.tsx",
     why: "a key in localStorage",
   },
-];
-
-/**
- * The sheets every unit of the move draws from, written ahead of the files
- * that will use them. A class of theirs may wait for its first user as long
- * as a file is pending, and not a day longer.
- */
-const WAITING = [
-  "code.css",
-  "emphasis.css",
-  "note.css",
-  "online-dot.css",
-  "page-title.css",
-  "plain-link.css",
-  "quiet-button.css",
-  "quiet-icon.css",
 ];
 
 const isClass = (word: string) => /^todou-[a-z0-9-]+$/.test(word);
@@ -236,7 +210,6 @@ async function sample(text: string) {
 describe("looks are drawn by src/css, not on the tag (T-1077)", () => {
   const sources = new Sources(WEB);
   const lists = new Map(sources.files.map((f) => [f, sources.lists(f)]));
-  const pending = pendingFiles(WEB);
   const sheets = new Map(
     [...sheetFiles(WEB)].map(([name, css]) => [name, classesOf(css)]),
   );
@@ -399,15 +372,13 @@ describe("looks are drawn by src/css, not on the tag (T-1077)", () => {
     );
   });
 
-  it("finds no look at all in a file that is not pending", () => {
+  it("finds no look on any other tag", () => {
     expect(
-      [...lists]
-        .filter(([file]) => !pending.includes(file))
-        .flatMap(([file, l]) =>
-          lookOnTags(file, l, kinds)
-            .filter(({ word }) => !exempts(EXEMPT, word, file))
-            .map(({ at }) => at),
-        ),
+      [...lists].flatMap(([file, l]) =>
+        lookOnTags(file, l, kinds)
+          .filter(({ word }) => !exempts(EXEMPT, word, file))
+          .map(({ at }) => at),
+      ),
     ).toEqual([]);
   });
 
@@ -424,13 +395,11 @@ describe("looks are drawn by src/css, not on the tag (T-1077)", () => {
   it("has a user for every class in src/css", () => {
     const written = new Set([...lists.values()].flatMap((l) => wordsIn(l)));
     expect(
-      [...sheets]
-        .filter(([sheet]) => pending.length === 0 || !WAITING.includes(sheet))
-        .flatMap(([sheet, names]) =>
-          [...names]
-            .filter((name) => isClass(name) && !written.has(name))
-            .map((name) => `${sheet} ${name}`),
-        ),
+      [...sheets].flatMap(([sheet, names]) =>
+        [...names]
+          .filter((name) => isClass(name) && !written.has(name))
+          .map((name) => `${sheet} ${name}`),
+      ),
     ).toEqual([]);
   });
 
@@ -442,20 +411,12 @@ describe("looks are drawn by src/css, not on the tag (T-1077)", () => {
     expect(picksAnything(rules)).toEqual([]);
   });
 
-  it("has no exemption and no pending file left that is none", () => {
+  it("has no exemption left that is none", () => {
     const words = (file: string) => wordsIn(lists.get(file) ?? []);
     expect(
       [...EXEMPT, ...NO_CLASS]
         .filter(({ word, file }) => !words(file).includes(word))
         .map(({ word, file }) => `${file} ${word}`),
     ).toEqual([]);
-    expect(
-      pending.filter(
-        (file) =>
-          !existsSync(join(WEB, "src", file)) ||
-          lookOnTags(file, lists.get(file) ?? [], kinds).length === 0,
-      ),
-    ).toEqual([]);
-    expect(pending).toEqual([...new Set(pending)].sort());
   });
 });

@@ -1,20 +1,6 @@
 import { useState } from "react";
 
 /**
- * The row geometry of the status pickers that are not yet orz `FilterMenu`s
- * — the Status menu, the bulk status menu, the filter bar and the header
- * search (T-739). Labels and every user picker take FilterMenu's own row
- * since T-798.
- *
- * One constant rather than a matching set of class strings, because nothing
- * else would make a row in one the same height as a row in another.
- *
- * `picker-row.css` has it at 30px, the narrow row the user chose on T-739.
- * `label-status-rendering.test.ts` holds every status row to it.
- */
-export const PICKER_ROW = "todou-picker-row";
-
-/**
  * Sample selection at each open/query/candidate refresh, never on a toggle.
  * Candidate IDs (not array identity) distinguish new/deleted rows from a
  * parent render or a refetch returning the same list. Each partition retains

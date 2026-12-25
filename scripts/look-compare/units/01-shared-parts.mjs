@@ -217,19 +217,3 @@ export function pages({ 0: { me, cards }, 1: { labelled } }) {
     },
   ];
 }
-
-/**
- * The public parts wait for the units that draw with them. Until then a test
- * holds each to the classes it stands for.
- */
-export const tested = [
-  ".todou-code",
-  ".todou-emphasis",
-  ".todou-emphasis--tone-foreground",
-  ".todou-note--size-xs",
-  ".todou-note--size-ui-sm",
-  ".todou-online-dot",
-  ".todou-page-title",
-  ".todou-plain-link:hover @media (hover: hover)",
-  '.todou-quiet-button[aria-expanded="true"]',
-].map((rule) => ({ rule, test: "public-parts.test.ts", waits: true }));

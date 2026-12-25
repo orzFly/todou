@@ -208,8 +208,6 @@ export function pages({ 0: { me, cards }, 12: own }) {
 }
 
 export const tested = [
-  // Every picker's rows are orz's now, which come at a height of their own.
-  { rule: ".todou-picker-row", test: "label-status-rendering.test.ts" },
   // Only a check that fails after one that did not leaves two of them there.
   {
     rule: ":where(.todou-move-issue-preview > :not(:last-child))",

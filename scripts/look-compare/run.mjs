@@ -561,7 +561,7 @@ function coverageOf({ rules, hits, mine, units, judged }) {
     .filter(({ sheet }) => mine.has(sheet));
   const tests = new Map(
     units.flatMap(([, unit]) =>
-      (unit.tested ?? []).map(({ rule, test, waits }) => {
+      (unit.tested ?? []).map(({ rule, test }) => {
         const text = readFileSync(
           join(ROOT, "projects/web/test", test),
           "utf8",
@@ -571,7 +571,7 @@ function coverageOf({ rules, hits, mine, units, judged }) {
             `${test} is named for ${rule} and never asks todouLook`,
           );
         }
-        return [rule, { test, waits }];
+        return [rule, test];
       }),
     ),
   );
@@ -583,12 +583,10 @@ function coverageOf({ rules, hits, mine, units, judged }) {
     missed: asked.filter((r) => !r.hit && !tests.has(r.key)),
     tested: asked
       .filter((r) => !r.hit && tests.has(r.key))
-      .map((r) => ({ ...r, test: tests.get(r.key).test })),
+      .map((r) => ({ ...r, test: tests.get(r.key) })),
     stale: judged
       ? [
-          ...asked
-            .filter((r) => r.hit && tests.has(r.key) && !tests.get(r.key).waits)
-            .map((r) => r.key),
+          ...asked.filter((r) => r.hit && tests.has(r.key)).map((r) => r.key),
           ...[...tests.keys()].filter((key) => !known.has(key)),
         ]
       : [],

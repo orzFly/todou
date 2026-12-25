@@ -55,8 +55,7 @@ export const sheets = ["spec-thread"];
 ```
 
 `rule` is the line the report prints for a rule that nothing was hit by. An entry whose rule a page
-does hit fails the run, so that the list holds only what no page can show; `waits: true` allows it,
-for a public part that has no user yet.
+does hit fails the run, so that the list holds only what no page can show.
 
 A page has a `name` no other page has (open it with the unit, `u5-`), a `path`, and maybe:
 

@@ -3,7 +3,6 @@ import { join, relative, resolve } from "node:path";
 import type { Completion } from "@codemirror/autocomplete";
 import { completionRowClass } from "@orz/ui-codemirror/extensions/completion";
 import { describe, expect, it } from "vitest";
-import { PICKER_ROW } from "../src/components/issue/picker-row.ts";
 import {
   faceOptionClass,
   withLabel,
@@ -314,7 +313,8 @@ describe("labels and statuses are drawn only by their components (T-715)", () =>
  * A status is offered for choice in one way, at one row height (T-739). The
  * new-issue page once picked its status from a `Select` of its own, whose
  * rows were 4px shorter than the card page's `StatusMenu`; the user chose the
- * shorter row, which `PICKER_ROW` now is, and every status row is held to it.
+ * shorter row, 30px. The rows are orz's now, or the search box's own, and no
+ * status picker gives one a size.
  *
  * Blind spots, stated so nobody mistakes this for a proof:
  * - A picker is a `.tsx` that draws a `StatusPill` and holds a row. A status
@@ -323,19 +323,12 @@ describe("labels and statuses are drawn only by their components (T-715)", () =>
  * - Rows are told apart from other tags by name, by `role="option"`, or by
  *   spreading the search box's `QueryBox` row props (`{...option}`). A
  *   hand-built `<div onClick>` list is not a row to this scan.
- * - In the search box a row's height is `QueryBox`'s, not `PICKER_ROW`: its
- *   rows pad 6px where the pickers pad 4px. What holds a status row there to
- *   30px is `IN_ROW`'s 18px slot, which is read off the sheet, not measured;
- *   a pill or chip that outgrows the slot is not seen.
- * - A row is recognised as narrow by naming `PICKER_ROW` in its opening tag.
- *   A class placed after it in `clsx()` that overrides the height is not seen;
- *   `picker-row-geometry.test.tsx` covers that for the rendered pickers.
- * - Counted per file, not per row: a picker with an exception may skip
- *   `PICKER_ROW` on rows that hold no status, so a wide status row added
- *   there goes unseen only if one of those rows is removed in the same change.
- * - The toolbar's status menus (T-797) are exempt by file: a `PICKER_ROW` row
- *   or a `min-h-` anywhere in such a file fails, but a status row there in
- *   some other element than orz's menu rows is not seen.
+ * - In the search box a row's height is `QueryBox`'s, whose rows pad 6px. What
+ *   holds a status row there to 30px is `IN_ROW`'s 18px slot, which is read off
+ *   the sheet, not measured; a pill or chip that outgrows the slot is not seen.
+ * - The toolbar's status menus (T-797) are exempt by file: a row there that
+ *   names a size fails, but a status row in some other element than orz's menu
+ *   rows is not seen.
  */
 
 /** Opening tags that are a row of a menu, a select or a listbox. */
@@ -385,11 +378,13 @@ function rows(file: string, source: string): Hit[] {
 }
 
 /**
- * A row is narrow if its opening tag names `PICKER_ROW`, or is one of the
- * search box's `QueryBox` rows, whose pills and chips `IN_ROW` holds to the
- * same 30px — asserted below rather than trusted.
+ * One of the search box's `QueryBox` rows, whose pills and chips `IN_ROW` holds
+ * to 30px — asserted below rather than trusted.
  */
-const narrow = (row: Hit) => /PICKER_ROW|\{\.\.\.option\}/.test(row.text);
+const inSearchBox = (row: Hit) => /\{\.\.\.option\}/.test(row.text);
+
+/** A row given a size: by a utility, or by a class that `src/css` draws. */
+const sized = (row: Hit) => /\btodou-|\b(min-)?h-|\bpy-/.test(row.text);
 
 const isStatusPicker = (file: string, source: string) =>
   /<StatusPill\b/.test(source) && rows(file, source).length > 0;
@@ -407,8 +402,7 @@ const STATUS_PICKERS = [
 /**
  * Pickers whose statuses are orz's radio menu (T-800): every row is a
  * `DropdownMenuRadioItem`, the library's row at the library's height, so a
- * row names no size of its own — no `PICKER_ROW`, no `min-h-`, no `h-`, no
- * `py-` — and the current status is the radio's own mark.
+ * row names no size of its own, and the current status is the radio's own mark.
  */
 const RADIO_MENU_STATUS_PICKERS = ["components/issue/status-menu.tsx"];
 
@@ -418,24 +412,21 @@ function radioRowsOnly(file: string, source: string): boolean {
   return (
     found.length > 0 &&
     found.every(
-      (row) =>
-        row.text.startsWith("DropdownMenuRadioItem ") &&
-        !/\bPICKER_ROW\b|\b(min-)?h-|\bpy-/.test(row.text),
+      (row) => row.text.startsWith("DropdownMenuRadioItem ") && !sized(row),
     )
   );
 }
 
 /**
  * Pickers that show a status inside orz's `FilterMenu` (T-798). Their row is
- * the library's, so they must not size it: no `PICKER_ROW`, no `min-h-`.
+ * the library's, so they must not size it: no `min-h-`.
  */
 const FILTER_MENU_STATUS_PICKERS = ["components/issue/ref-picker.tsx"];
 
 const isFilterMenuStatusPicker = (source: string) =>
   /<StatusPill\b/.test(source) && /<FilterMenu\b/.test(source);
 
-const sizesFilterMenuRow = (source: string) =>
-  /\bPICKER_ROW\b|\bmin-h-/.test(source);
+const sizesFilterMenuRow = (source: string) => /\bmin-h-/.test(source);
 
 /**
  * Status pickers whose rows are an orz `ToolbarMenu`'s (T-797): the list's
@@ -448,13 +439,8 @@ const TOOLBAR_MENU_STATUS_PICKERS = [
   "components/issue/filter-bar.tsx",
 ];
 
-/** Rows in a status picker that hold no status, with exact counts. */
-const WIDE_ROW_EXCEPTIONS: Record<string, { count: number; reason: string }> =
-  {};
-
 // Verbatim from before T-739, as the T-715 fixtures above are.
-const BEFORE_T739 = {
-  newIssueSelect: `                <Select value={statusId} onValueChange={setStatusId}>
+const NEW_ISSUE_SELECT = `                <Select value={statusId} onValueChange={setStatusId}>
                   <SelectTrigger className="w-full">
                     <SelectValue
                       placeholder={defaultStatus?.name ?? "Status"}
@@ -467,39 +453,42 @@ const BEFORE_T739 = {
                       </SelectItem>
                     ))}
                   </SelectContent>
-                </Select>`,
-  searchOption: `const OPTION = "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm";`,
-};
+                </Select>`;
 
 describe("the T-739 scanner catches the drawings it exists for", () => {
   it("flags the new-issue page's own status select", () => {
-    expect(isStatusPicker("x.tsx", BEFORE_T739.newIssueSelect)).toBe(true);
-    const found = rows("x.tsx", BEFORE_T739.newIssueSelect);
+    expect(isStatusPicker("x.tsx", NEW_ISSUE_SELECT)).toBe(true);
+    const found = rows("x.tsx", NEW_ISSUE_SELECT);
     expect(found).toHaveLength(1);
-    expect(found.filter((r) => !narrow(r))).toHaveLength(1);
+    expect(found.filter((r) => !inSearchBox(r))).toHaveLength(1);
   });
 
-  it("flags a status row that left PICKER_ROW out", () => {
-    const found = rows(
+  it("flags a row with a size of its own", () => {
+    for (const className of [
+      "min-h-7.5",
+      "flex h-9",
+      "px-2 py-1.5",
+      "todou-part",
+    ]) {
+      const [row] = rows(
+        "x.tsx",
+        `<li role="option" className="${className}">`,
+      );
+      expect(row && sized(row), className).toBe(true);
+    }
+    const [row] = rows(
       "x.tsx",
-      `<DropdownMenuItem key={s.id} className="cursor-pointer" onSelect={() => onStatus(s)}>`,
+      '<li role="option" className="cursor-pointer">',
     );
-    expect(found).toHaveLength(1);
-    expect(narrow(found[0] as Hit)).toBe(false);
+    expect(row && sized(row)).toBe(false);
   });
 
   it("does not end a row's tag at an arrow function", () => {
     const [row] = rows(
       "x.tsx",
-      `<DropdownMenuItem onSelect={() => go()} className={clsx(PICKER_ROW)}>`,
+      '<DropdownMenuItem onSelect={() => go()} className="min-h-8">',
     );
-    expect(row && narrow(row)).toBe(true);
-  });
-
-  it("flags a header search option not built from PICKER_ROW", () => {
-    expect(BEFORE_T739.searchOption).not.toMatch(
-      /const OPTION = (?:cn|clsx)\([^)]*PICKER_ROW/,
-    );
+    expect(row && sized(row)).toBe(true);
   });
 });
 
@@ -511,7 +500,6 @@ describe("the FilterMenu status pickers leave the row to it (T-798)", () => {
     expect(
       sizesFilterMenuRow(`renderRow={(row) => <span className="min-h-8" />}`),
     ).toBe(true);
-    expect(sizesFilterMenuRow("className={clsx(PICKER_ROW)}")).toBe(true);
   });
 });
 
@@ -527,10 +515,10 @@ describe("the radio menu scan catches what it exists for (T-800)", () => {
     expect(radioRowsOnly("x.tsx", menu)).toBe(true);
   });
 
-  it("flags the menu T-800 replaced: plain items in PICKER_ROW, a hand-drawn check", () => {
+  it("flags the menu T-800 replaced: plain items, a hand-drawn check", () => {
     const before = `<DropdownMenuItem
             key={s.id}
-            className={clsx(PICKER_ROW, "cursor-pointer")}
+            className="cursor-pointer"
             onSelect={() => onStatus(s)}
           >
             <StatusPill status={s} />
@@ -542,12 +530,12 @@ describe("the radio menu scan catches what it exists for (T-800)", () => {
   });
 
   it("flags a radio item given a height of its own", () => {
-    for (const sized of [
-      `<DropdownMenuRadioItem value="1" className={clsx(PICKER_ROW)}>`,
+    for (const row of [
+      `<DropdownMenuRadioItem value="1" className="todou-part">`,
       `<DropdownMenuRadioItem value="1" className="min-h-8">`,
       `<DropdownMenuRadioItem value="1" className="py-2">`,
     ]) {
-      expect(radioRowsOnly("x.tsx", sized), sized).toBe(false);
+      expect(radioRowsOnly("x.tsx", row), row).toBe(false);
     }
   });
 });
@@ -607,27 +595,19 @@ describe("one status picker, one row height (T-739)", () => {
     expect(found.map((s) => s.file)).toEqual(TOOLBAR_MENU_STATUS_PICKERS);
     for (const { file, source } of found) {
       expect(/<ToolbarMenu\b/.test(source), file).toBe(true);
-      // The row's opening tag, not the file: the filter bar sizes its own
-      // bar with a `min-h-`.
-      expect(/\bPICKER_ROW\b/.test(source), file).toBe(false);
-      expect(
-        rows(file, source).filter((row) => /\bmin-h-/.test(row.text)),
-        file,
-      ).toEqual([]);
+      expect(rows(file, source).filter(sized), file).toEqual([]);
     }
   });
 
-  it("holds every row of a status picker to PICKER_ROW", () => {
+  it("draws every other row of a status picker in the search box, at 30px", () => {
     const found = all
       .filter(
         (s) =>
           STATUS_PICKERS.includes(s.file) &&
           !TOOLBAR_MENU_STATUS_PICKERS.includes(s.file),
       )
-      .flatMap((s) => rows(s.file, s.source).filter((r) => !narrow(r)));
-    expect(countBy(found), JSON.stringify(found, null, 1)).toEqual(
-      expectedCounts(WIDE_ROW_EXCEPTIONS),
-    );
+      .flatMap((s) => rows(s.file, s.source).filter((r) => !inSearchBox(r)));
+    expect(found).toEqual([]);
     // An 18px slot between the box's two 6px pads makes a 30px row, and
     // every pill and chip the box draws sits in that slot.
     const search = all.find((s) => s.file === "components/search-box.tsx");
@@ -645,13 +625,7 @@ describe("one status picker, one row height (T-739)", () => {
     expect(pulled).toHaveLength(drawn.length);
   });
 
-  it("keeps PICKER_ROW the narrow row the user chose", () => {
-    // 30px, held there by `min-h-7.5`: the status inside has had no box of
-    // its own since T-798. The 34px row the card page had is the one T-739
-    // retired.
-    expect(look.of(`.${PICKER_ROW}`)).toMatchObject(
-      look.words("min-h-7.5 gap-2 px-2 py-1 text-sm"),
-    );
+  it("has the 34px row that T-739 retired nowhere", () => {
     expect(
       all.flatMap((s) => hits(s.file, s.source, /\bmin-h-8\.5\b/g)),
     ).toEqual([]);

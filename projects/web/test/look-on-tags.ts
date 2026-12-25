@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { parseSync } from "vite";
 import {
@@ -415,11 +415,4 @@ export class Sources {
     visit(file.program);
     return out;
   }
-}
-
-/** The names of the files whose look is still on their tags. */
-export function pendingFiles(web: string): string[] {
-  const list = join(web, "test/look-on-tags.pending.txt");
-  if (!existsSync(list)) return [];
-  return readFileSync(list, "utf8").split("\n").filter(Boolean);
 }
