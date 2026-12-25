@@ -45,7 +45,13 @@
     }
 
     .todou-issue-sidebar {
-      @apply space-y-3 text-ui outline-none;
+      @apply space-y-3;
+    }
+    .todou-issue-sidebar:not([data-loading]) {
+      @apply text-ui outline-none;
+    }
+    .todou-issue-sidebar[data-loading] {
+      @apply space-y-4;
     }
     .todou-issue-sidebar-fields {
       @apply space-y-1;

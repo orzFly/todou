@@ -1,0 +1,36 @@
+@layer components {
+  /* A placeholder wears the class of the part it stands for, with
+     `data-loading`, so that a skin which draws the one draws the other. What
+     the two differ in is said in that part's sheet. Some placeholders say the
+     height that its text gives the real part, and have no padding: a skin that
+     changes the padding of the one has to change the height of the other.
+     Here is what stands for a part of orz's, or for no one element. */
+  @layer default {
+    .todou-page-skeleton-column {
+      @apply rounded-surface bg-ground;
+    }
+    .todou-page-skeleton-column-head {
+      @apply gap-2 px-3 py-2;
+    }
+
+    /* What a heading of a settings page stands over. */
+    .todou-page-skeleton-section {
+      @apply space-y-2 rounded-lg border p-4;
+    }
+
+    /* Under the title of a document. */
+    .todou-page-skeleton-rule {
+      @apply h-px bg-border;
+    }
+  }
+
+  @layer context {
+    .todou-page-skeleton-avatar {
+      @apply size-5 rounded-full;
+    }
+    /* What an account is picked with, ahead of its avatar. */
+    .todou-page-skeleton-radio {
+      @apply size-4 rounded-full;
+    }
+  }
+}

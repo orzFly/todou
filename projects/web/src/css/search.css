@@ -1,8 +1,12 @@
 @layer components {
   @layer default {
-    /* What the hits scroll under, once it pins. */
+    /* What the hits scroll under, once it pins. None pass behind a
+       placeholder. */
     .todou-search-bar {
-      @apply px-4 py-1.5 sm:bg-background/95 sm:backdrop-blur;
+      @apply px-4 py-1.5;
+    }
+    .todou-search-bar:not([data-loading]) {
+      @apply sm:bg-background/95 sm:backdrop-blur;
     }
 
     /* What the server made of the query. */
@@ -30,6 +34,9 @@
     .todou-search-group:not([data-loading]) {
       @apply hover:bg-accent;
     }
+    .todou-search-group[data-loading] {
+      @apply h-10 py-0;
+    }
     .todou-search-group-line {
       @apply gap-x-2;
     }
@@ -42,6 +49,9 @@
     }
     .todou-search-hit:not([data-loading]) {
       @apply hover:bg-accent;
+    }
+    .todou-search-hit[data-loading] {
+      @apply h-9 py-0;
     }
     /* On a line of its own where the list is narrow. */
     .todou-search-hit--with-byline {

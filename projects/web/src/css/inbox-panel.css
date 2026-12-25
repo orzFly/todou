@@ -17,5 +17,9 @@
     .todou-inbox-bar {
       @apply min-h-11 py-1.5;
     }
+    /* A height rather than a least one: its tag has another under a finger. */
+    .todou-inbox-bar[data-loading] {
+      @apply h-11 min-h-0 gap-3 py-0;
+    }
   }
 }

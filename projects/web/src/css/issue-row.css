@@ -69,6 +69,10 @@
     .todou-issue-rows {
       @apply gap-0 py-0 text-base;
     }
+    /* The inbox's placeholder. Nothing is written in it. */
+    .todou-issue-rows--size-ui {
+      @apply text-ui;
+    }
 
     /* `in-data-selecting` rather than a `group-data-[selecting]/…` group: a
        group compiles to `:is(… *)`, which Chromium cannot narrow, so any

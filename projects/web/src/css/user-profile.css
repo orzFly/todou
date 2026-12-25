@@ -24,7 +24,14 @@
 
   @layer context {
     .todou-user-profile-avatar {
-      @apply size-20 text-2xl lg:size-64 lg:text-7xl;
+      @apply size-20 lg:size-64;
+    }
+    .todou-user-profile-avatar:not([data-loading]) {
+      @apply text-2xl lg:text-7xl;
+    }
+    /* No avatar of orz's, which is round by itself. */
+    .todou-user-profile-avatar[data-loading] {
+      @apply rounded-full;
     }
     /* orz sizes the letters by themselves, so a size said of the box never
        reaches them, and at 256px they would stay 13px tall. */

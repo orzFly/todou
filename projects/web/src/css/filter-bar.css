@@ -13,6 +13,10 @@
     .todou-filter-bar {
       @apply min-h-11 px-1.5 py-1.5;
     }
+    /* A height rather than a least one: its tag has another under a finger. */
+    .todou-filter-bar[data-loading] {
+      @apply h-11 min-h-0 gap-2 py-0;
+    }
 
     /* The button's own name steps back behind the word it filters by, as
        orz's menus on the bar do behind their value. */

@@ -15,11 +15,22 @@
 
   @layer context {
     .todou-spec-toolbar {
-      @apply bg-background px-1;
+      @apply px-1;
+    }
+    .todou-spec-toolbar:not([data-loading]) {
+      @apply bg-background;
     }
     /* Two rows, the title's above the commands'. */
     .todou-spec-toolbar--layout-wide {
       @apply space-y-1 px-2 py-1.5;
+    }
+    /* No pane of orz's, which has the edge. Where the bar itself is one row,
+       its placeholder is three (T-593). */
+    .todou-spec-toolbar[data-loading] {
+      @apply border-b px-2;
+    }
+    .todou-spec-toolbar[data-loading]:not(.todou-spec-toolbar--layout-wide) {
+      @apply py-2;
     }
     /* The title, on the one row there is below that. */
     .todou-spec-toolbar-title {

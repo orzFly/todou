@@ -29,5 +29,9 @@
     .todou-muted-row {
       @apply gap-4 px-3 py-2;
     }
+    /* No list of orz's is around a placeholder to draw the lines. */
+    .todou-muted-row[data-loading] {
+      @apply border-b last:border-0;
+    }
   }
 }

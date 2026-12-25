@@ -38,11 +38,19 @@
     .todou-board-toolbar {
       @apply min-h-11 px-1.5 py-1.5;
     }
+    /* A height rather than a least one: its tag has another under a finger. */
+    .todou-board-toolbar[data-loading] {
+      @apply h-11 min-h-0 gap-2 py-0;
+    }
 
     /* The unread marker reaches 8px above a card and the box 6px with its
        focus ring, where orz leaves room for the ring alone. */
     .todou-board-cards {
       @apply pt-2;
+    }
+    /* No column of orz's is around a placeholder to pad it. */
+    .todou-board-cards[data-loading] {
+      @apply px-2 pb-2;
     }
     .todou-board-failure {
       @apply px-1;

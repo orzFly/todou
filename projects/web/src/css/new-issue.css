@@ -8,7 +8,13 @@
     }
 
     .todou-new-issue-side {
-      @apply space-y-3 text-ui;
+      @apply space-y-3;
+    }
+    .todou-new-issue-side:not([data-loading]) {
+      @apply text-ui;
+    }
+    .todou-new-issue-side[data-loading] {
+      @apply space-y-4;
     }
     .todou-new-issue-side-fields {
       @apply space-y-1;

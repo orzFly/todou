@@ -52,7 +52,10 @@
       @apply p-3;
     }
     .todou-auth-target--kind-account {
-      @apply cursor-pointer gap-3 py-2.5;
+      @apply gap-3 py-2.5;
+    }
+    .todou-auth-target--kind-account:not([data-loading]) {
+      @apply cursor-pointer;
     }
     .todou-auth-target--kind-project {
       @apply gap-3;

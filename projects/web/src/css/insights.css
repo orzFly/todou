@@ -3,5 +3,9 @@
     .todou-insights-bar {
       @apply min-h-11 py-1.5;
     }
+    /* What orz's toolbar has of its own, and a placeholder has not. */
+    .todou-insights-bar[data-loading] {
+      @apply gap-2 px-1;
+    }
   }
 }

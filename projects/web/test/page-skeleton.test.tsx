@@ -7,9 +7,11 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import type { ReactElement } from "react";
+import { beforeAll, describe, expect, it } from "vitest";
 import {
   CommentSkeleton,
+  EventRowSkeleton,
   FileTreeSkeleton,
   IssueListBodySkeleton,
   IssueListRowSkeleton,
@@ -18,6 +20,7 @@ import {
   PageSkeleton,
   type PageSkeletonKind,
   SearchResultsSkeleton,
+  UserProfileSkeleton,
 } from "../src/components/page-skeleton.tsx";
 import {
   ContentWidthContext,
@@ -26,6 +29,7 @@ import {
 import { router } from "../src/router.tsx";
 import { partOf } from "./orz-part.ts";
 import { renderWithProviders } from "./render.tsx";
+import { NO_BORDER, type TodouLook, todouLook } from "./todou-look.ts";
 
 const KINDS: PageSkeletonKind[] = [
   "list",
@@ -42,6 +46,11 @@ const KINDS: PageSkeletonKind[] = [
   "grant-access",
   "cli-auth",
 ];
+
+let look: TodouLook;
+beforeAll(async () => {
+  look = await todouLook({ orz: ["skeleton"] });
+});
 
 describe("PageSkeleton", () => {
   it.each(KINDS)("draws the %s shape", (kind) => {
@@ -61,8 +70,10 @@ describe("PageSkeleton", () => {
   it("draws the board's columns as the real ones are, sunk to the ground and unframed, under one bar (T-797, T-914)", () => {
     const view = render(<PageSkeleton kind="board" />);
     for (const column of view.getAllByTestId("board-skeleton-column")) {
-      expect(column.className.split(" ")).not.toContain("border");
-      expect(column.className.split(" ")).toContain("bg-ground");
+      expect(look.on(column)).toMatchObject({
+        ...NO_BORDER,
+        ...look.words("bg-ground rounded-surface"),
+      });
     }
     expect(view.getAllByTestId("toolbar-skeleton")).toHaveLength(1);
   });
@@ -121,7 +132,7 @@ describe("PageSkeleton", () => {
     const view = render(<PageSkeleton kind="insights" />);
     // One bar as tall as the real one: the title and the two choices.
     const controls = view.getByTestId("insights-skeleton-controls");
-    expect(controls.className).toContain("min-h-11");
+    expect(look.on(controls)).toMatchObject(look.words("min-h-11"));
     expect(controls.querySelectorAll("[data-slot=skeleton]")).toHaveLength(3);
     // The page's own module grid, the charts its cells and the calendar a
     // whole row of it.
@@ -153,14 +164,11 @@ describe("PageSkeleton", () => {
     expect(bars).toHaveLength(1);
     const row = bars[0]?.firstElementChild as HTMLElement;
     // The SelectionBar's height, which the plain bar takes too; one line.
-    expect(row.className).toContain("h-11");
+    expect(look.on(row)).toMatchObject(look.words("h-11"));
     expect(row.className).not.toContain("flex-wrap");
   });
 
-  it("draws the list's, the board's and the inbox's bars as the real ones are drawn, under either pointer (T-816)", () => {
-    // The real bars are toolbar panes of 24px controls: 44px under a mouse,
-    // and the pane's touch height on a touch screen, where it outranks the
-    // bars' own `min-h-11`. Measured in Chromium, 2026-11-29.
+  it("draws the list's, the board's and the inbox's bars 44px high under a mouse, and in orz's touch height under a finger (T-816)", () => {
     // Home on a narrow window is the inbox (T-904).
     for (const kind of ["list", "board", "home"] as const) {
       const view = render(<PageSkeleton kind={kind} />);
@@ -169,8 +177,10 @@ describe("PageSkeleton", () => {
           ? view.getByTestId("page-skeleton").firstElementChild
           : view.getByTestId("toolbar-skeleton").firstElementChild
       ) as HTMLElement;
-      expect(bar.className.split(" ")).toEqual(
-        expect.arrayContaining(["h-11", "touch:h-touch"]),
+      // No least height either, which would win over the lower one.
+      expect(look.on(bar)).toMatchObject(look.words("h-11 min-h-0"));
+      expect(look.on(bar, { touch: true })).toMatchObject(
+        look.words("touch:h-touch min-h-0", { touch: true }),
       );
       // The inbox's first is its title, not a control.
       const controls = [...bar.querySelectorAll("[data-slot=skeleton]")].slice(
@@ -340,8 +350,9 @@ describe("the shared skeletons (T-762)", () => {
       const [dot, name] = [...(status?.children ?? [])] as HTMLElement[];
       expect(status?.children).toHaveLength(2);
       expect(dot?.dataset.slot).toBe("skeleton");
-      expect(dot?.className).toContain("size-2");
-      expect(dot?.className).toContain("rounded-full");
+      expect(look.on(dot as HTMLElement)).toMatchObject(
+        look.words("size-2 rounded-full"),
+      );
       expect(name?.dataset.slot).toBe("skeleton");
       expect(name?.className).toContain("h-3");
       unmount();
@@ -364,6 +375,58 @@ describe("the shared skeletons (T-762)", () => {
 
     const three = render(<CommentSkeleton lines={3} />);
     expect(three.getAllByTestId("comment-skeleton-line")).toHaveLength(3);
+  });
+
+  const WAITING: [string, ReactElement][] = [
+    ...KINDS.map((kind): [string, ReactElement] => [
+      kind,
+      <PageSkeleton key={kind} kind={kind} />,
+    ]),
+    ["attachment-frame", <PageSkeleton key="frame" kind="attachment-frame" />],
+    [
+      "search for something",
+      <PageSkeleton key="query" kind="search" params={{ query: true }} />,
+    ],
+    [
+      "cli-auth with a code",
+      <PageSkeleton
+        key="code"
+        kind="cli-auth"
+        params={{ cliAuth: "approve" }}
+      />,
+    ],
+    ["user", <UserProfileSkeleton key="user" />],
+    ["event", <EventRowSkeleton key="event" />],
+  ];
+
+  it.each(WAITING)(
+    "answers to no pointer where %s wears a real part's class",
+    (_, waiting) => {
+      const { container } = render(waiting);
+      const parts = [...container.querySelectorAll("[data-loading]")];
+      for (const part of parts) {
+        const rest = look.on(part);
+        expect(rest).not.toHaveProperty("cursor");
+        // The wait's own is a fade, which orz gives the outermost box.
+        expect(rest).not.toHaveProperty("transition-property");
+        expect(look.on(part, { state: ":hover" })).toEqual(rest);
+      }
+      // `sections` stands for no part of ours.
+      expect(parts.length > 0).toBe(!container.querySelector("section"));
+    },
+  );
+
+  // It stands only while a timeline fills in between frames, so no page of
+  // look-compare can show it.
+  it("draws an event's row 32px high at every width, with no type of its own", () => {
+    const view = render(<EventRowSkeleton />);
+    const row = view.getByTestId("event-row-skeleton");
+    for (const width of [390, 1280]) {
+      const drawn = look.on(row, { width });
+      expect(drawn).toMatchObject(look.words("h-8 gap-2 py-0 pl-1"));
+      expect(drawn).not.toHaveProperty("font-size");
+      expect(drawn).not.toHaveProperty("color");
+    }
   });
 
   it("draws as many file rows as it is asked for, and at least one", () => {

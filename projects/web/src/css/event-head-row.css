@@ -1,7 +1,13 @@
 @layer components {
   @layer default {
     .todou-event-head-row {
-      @apply py-1.5 pl-1 text-ui text-muted-foreground sm:gap-2;
+      @apply py-1.5 pl-1 sm:gap-2;
+    }
+    .todou-event-head-row:not([data-loading]) {
+      @apply text-ui text-muted-foreground;
+    }
+    .todou-event-head-row[data-loading] {
+      @apply h-8 gap-2 py-0;
     }
 
     /* Below `sm` the time is a float (`TIMELINE_TIME_NARROW`). A float starts

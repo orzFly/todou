@@ -3,7 +3,14 @@
     /* A project that the reader and the person are both in: all of the row is
        the link to it. */
     .todou-user-project {
-      @apply gap-2.5 px-3 py-2 transition-colors hover:bg-accent/50;
+      @apply gap-2.5 px-3 py-2;
+    }
+    .todou-user-project:not([data-loading]) {
+      @apply transition-colors hover:bg-accent/50;
+    }
+    /* No list of orz's is around a placeholder to draw the lines. */
+    .todou-user-project[data-loading] {
+      @apply h-11 py-0 not-first:border-t;
     }
     .todou-user-project-name {
       @apply font-medium;

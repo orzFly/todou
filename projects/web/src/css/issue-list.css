@@ -1,9 +1,13 @@
 @layer components {
   @layer default {
     /* What the filters stand on. The padding is the margin its tag reaches
-       out by at both sides, so that the rows blur behind all of it. */
+       out by at both sides, so that the rows blur behind all of it. None
+       pass behind a placeholder. */
     .todou-issue-list-bar {
-      @apply px-4 sm:bg-background/95 sm:backdrop-blur;
+      @apply px-4;
+    }
+    .todou-issue-list-bar:not([data-loading]) {
+      @apply sm:bg-background/95 sm:backdrop-blur;
     }
 
     /* The square box that pins a group's head: the page's ground, which
