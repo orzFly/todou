@@ -11,11 +11,7 @@ components/settings/token-created-dialog.tsx
 components/shared/agent-projects.tsx
 components/shared/auth-target-picker.tsx
 components/shared/avatar-editor.tsx
-components/shared/spec-annotation-hover-card.tsx
 components/shared/token-table.tsx
-components/spec/annotated-markdown.tsx
-components/spec/newer-version-toast.tsx
-components/spec/review-submit.tsx
 components/user/user-issues-section.tsx
 components/user/user-projects-section.tsx
 pages/admin-projects.tsx

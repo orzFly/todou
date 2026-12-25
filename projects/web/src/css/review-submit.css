@@ -1,0 +1,32 @@
+@layer components {
+  @layer default {
+    .todou-review-submit-draft-anchor {
+      @apply font-mono;
+    }
+    .todou-review-submit-draft-body {
+      @apply text-muted-foreground;
+    }
+    .todou-review-submit-actions {
+      @apply gap-1 sm:gap-2;
+    }
+  }
+
+  @layer context {
+    .todou-review-submit-title {
+      @apply text-sm leading-normal font-medium;
+    }
+    /* The comments that go with the review. */
+    .todou-review-submit-drafts {
+      @apply text-xs;
+    }
+    .todou-review-submit-draft {
+      @apply px-2 py-1;
+    }
+    .todou-review-submit-input {
+      @apply min-h-16;
+    }
+    .todou-review-submit-verdict {
+      @apply h-9 px-2 text-xs sm:h-7 sm:px-2.5 sm:text-[0.8rem];
+    }
+  }
+}

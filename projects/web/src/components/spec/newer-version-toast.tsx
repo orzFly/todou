@@ -56,10 +56,7 @@ export function useNewerVersionToast({
       {
         id: own.id,
         duration: Number.POSITIVE_INFINITY,
-        // orz's Toaster gives every toast its edge, corners and shadow, but
-        // its fill only to the toasts sonner draws itself, which a custom
-        // one is not (T-856).
-        className: "bg-popover text-popover-foreground",
+        className: "todou-newer-version",
         onDismiss: () => {
           if (!own.byPage) latest.current.onReaderDismiss(current);
         },
@@ -83,15 +80,15 @@ export function NewerVersionCard({
   action: ReactNode;
 }) {
   return (
-    <div className="grid w-full gap-2 px-3.5 pt-3 pb-3.5 text-sm">
-      <div className="flex min-w-0 items-center gap-2">
-        <p className="min-w-0 flex-1 truncate">
+    <div className="todou-newer-version-card grid w-full">
+      <div className="todou-newer-version-head flex min-w-0 items-center">
+        <p className="todou-newer-version-title min-w-0 flex-1 truncate">
           <UserChip
             user={version.author}
-            nameClassName="font-semibold text-sm"
+            nameClassName="todou-newer-version-name"
           />
           {" pushed "}
-          <span className="font-semibold">
+          <span className="todou-newer-version-number">
             <VersionNumber version={version.number} />
           </span>
         </p>
@@ -99,21 +96,20 @@ export function NewerVersionCard({
           type="button"
           aria-label="Close"
           onClick={onClose}
-          className="-my-1 -mr-1.5 grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="todou-newer-version-close -my-1 -mr-1.5 grid shrink-0 place-items-center"
         >
-          <XIcon className="size-4" />
+          <XIcon className="todou-newer-version-close-icon" />
         </button>
       </div>
-      {/* Under the name: the chip's avatar box and the gap after it. */}
-      <div className="grid gap-2.5 pl-6.5">
+      <div className="todou-newer-version-body grid">
         {version.message !== null && (
           <p className="line-clamp-2 wrap-anywhere">{version.message}</p>
         )}
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <div className="todou-newer-version-foot flex flex-wrap items-center justify-between">
           {action}
           <Timestamp
             value={version.created_at}
-            className="text-muted-foreground text-xs tabular-nums"
+            className="todou-newer-version-time"
           />
         </div>
       </div>
@@ -127,10 +123,7 @@ export function NewerVersionCard({
  */
 export function VersionNumber({ version }: { version: number }) {
   return (
-    <span
-      key={version}
-      className="inline-block tabular-nums duration-250 ease-out animate-in fade-in-0 slide-in-from-bottom-2 motion-reduce:animate-none"
-    >
+    <span key={version} className="todou-newer-version-count inline-block">
       v{version}
     </span>
   );

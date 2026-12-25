@@ -265,7 +265,7 @@ export function ReviewSubmitDialog({
         }}
       >
         <DialogHeader className="min-w-0">
-          <DialogTitle className="min-w-0 text-sm leading-normal font-medium [overflow-wrap:anywhere]">
+          <DialogTitle className="todou-review-submit-title min-w-0 [overflow-wrap:anywhere]">
             Finish review — spec v{currentVersion}
           </DialogTitle>
         </DialogHeader>
@@ -279,12 +279,16 @@ export function ReviewSubmitDialog({
         {/* Rows of one framed list, never a box apiece inside the dialog
             (orz's Surfaces, T-883); the scroller goes inside the frame. */}
         {drafts.length > 0 && (
-          <List variant="collection" framed className="min-w-0 text-xs">
+          <List
+            variant="collection"
+            framed
+            className="todou-review-submit-drafts min-w-0"
+          >
             <ul className="max-h-48 overflow-y-auto [overflow-wrap:anywhere]">
               {drafts.map((draft) => (
                 <ListItem asChild key={draft.id}>
-                  <li className="px-2 py-1">
-                    <span className="font-mono">
+                  <li className="todou-review-submit-draft">
+                    <span className="todou-review-submit-draft-anchor">
                       {draft.anchor.path}
                       {draft.anchor.line_start !== null &&
                         ` ${formatAnchorRange(draft.anchor)}`}{" "}
@@ -293,12 +297,10 @@ export function ReviewSubmitDialog({
                     </span>{" "}
                     {outdatedDraftIds.has(draft.id) && (
                       <>
-                        <span className="rounded-full border px-1.5 text-muted-foreground">
-                          outdated
-                        </span>{" "}
+                        <span className="todou-spec-tag">outdated</span>{" "}
                       </>
                     )}
-                    <span className="text-muted-foreground">
+                    <span className="todou-review-submit-draft-body">
                       {draft.body.split("\n")[0]}
                     </span>
                   </li>
@@ -307,7 +309,7 @@ export function ReviewSubmitDialog({
             </ul>
           </List>
         )}
-        <p className="text-xs text-muted-foreground">
+        <p className="todou-note todou-note--size-xs">
           {drafts.length === 0
             ? "No staged comments — this review carries the summary only."
             : outdatedCount === 0
@@ -318,7 +320,7 @@ export function ReviewSubmitDialog({
         <MarkdownEditor
           ref={editor}
           ariaLabel="Review summary"
-          className="min-h-16 max-h-48"
+          className="todou-review-submit-input max-h-48"
           initialValue={summary}
           ownerManagedDirty={controlledSummary !== undefined}
           onChange={(value) => {
@@ -329,7 +331,7 @@ export function ReviewSubmitDialog({
           extensions={refCompletion}
         />
 
-        <div className="flex min-w-0 justify-end gap-1 sm:gap-2">
+        <div className="todou-review-submit-actions flex min-w-0 justify-end">
           <Button
             variant="ghost"
             size="sm"
@@ -341,7 +343,7 @@ export function ReviewSubmitDialog({
           <Button
             size="sm"
             variant="outline"
-            className="h-9 px-2 text-xs sm:h-7 sm:px-2.5 sm:text-[0.8rem] touch:h-field-touch"
+            className="todou-review-submit-verdict touch:h-field-touch"
             disabled={commentDisabled}
             title={commentTitle}
             onClick={() => submit("comment")}
@@ -351,7 +353,7 @@ export function ReviewSubmitDialog({
           <Button
             size="sm"
             variant="destructive"
-            className="h-9 px-2 text-xs sm:h-7 sm:px-2.5 sm:text-[0.8rem] touch:h-field-touch"
+            className="todou-review-submit-verdict touch:h-field-touch"
             disabled={verdictDisabled}
             title={verdictTitle}
             onClick={() => submit("request_changes")}
@@ -362,7 +364,7 @@ export function ReviewSubmitDialog({
           </Button>
           <Button
             size="sm"
-            className="h-9 px-2 text-xs sm:h-7 sm:px-2.5 sm:text-[0.8rem] touch:h-field-touch"
+            className="todou-review-submit-verdict touch:h-field-touch"
             disabled={approveDisabled}
             title={approveTitle}
             onClick={() => submit("approve")}

@@ -322,14 +322,14 @@ const CASES = [
     "comment-hover-card",
     "author",
     "projects/web/src/components/shared/comment-hover-card.tsx",
-    /mb-2 flex flex-wrap items-baseline gap-2/,
+    /todou-hover-card-head--kind-comment mb-2 flex flex-wrap items-baseline/,
     ["author", "peer", "id"],
   ),
   guard(
     "spec-annotation-hover-card",
     "author",
     "projects/web/src/components/shared/spec-annotation-hover-card.tsx",
-    /mb-2 flex flex-wrap items-baseline gap-2/,
+    /todou-hover-card-head--kind-comment mb-2 flex flex-wrap items-baseline/,
     ["author", "peer", "id"],
   ),
   guard(

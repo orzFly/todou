@@ -1023,7 +1023,7 @@ const AnnotationChip = memo(function AnnotationChip({
   const locate = (item: DisplayedAnnotation) => (
     <button
       type="button"
-      className="cursor-pointer hover:underline"
+      className="todou-block-comment-anchor"
       title="Scroll to what this points at"
       onClick={() => onFlash(item, chip.blockKey)}
     >
@@ -1042,7 +1042,7 @@ const AnnotationChip = memo(function AnnotationChip({
       >
         <PopoverTrigger
           data-annotation-ui=""
-          className="absolute right-0 cursor-pointer shadow-raised"
+          className="todou-block-comment-trigger absolute right-0"
           style={{ top: chip.top }}
           aria-label={`${chip.items.length} comment(s) on this block`}
         >
@@ -1053,16 +1053,13 @@ const AnnotationChip = memo(function AnnotationChip({
       <PopoverContent
         side="left"
         align="start"
-        // Its comments are rows of the popover, ruled off from each other:
-        // a box inside an overlay draws a second edge inside the first
-        // (orz's Surfaces, T-883).
-        className="max-h-96 w-96 divide-y overflow-y-auto"
+        className="todou-spec-thread-list max-h-96 w-96 overflow-y-auto"
       >
         {chip.items.map((item) =>
           item.kind === "draft" ? (
-            <div key={item.key} className={POPOVER_ROW}>
-              <div className="mb-1 flex items-center gap-2 text-xs text-muted-foreground">
-                <span className="font-medium text-primary">draft</span>
+            <div key={item.key} className={POPOVER_ROW} data-draft="">
+              <div className="todou-spec-thread-head mb-1 flex items-center">
+                <span className="todou-spec-thread-draft-mark">draft</span>
                 {locate(item)}
                 <span className="ml-auto" />
                 {/* Editing reopens the composer, which the popover would
@@ -1071,7 +1068,7 @@ const AnnotationChip = memo(function AnnotationChip({
                   <Button
                     size="sm"
                     variant="ghost"
-                    className="h-6 px-2 text-xs touch:h-field-touch"
+                    className="todou-spec-thread-button touch:h-field-touch"
                     onClick={() => onEditDraft(item.draft)}
                   >
                     Edit
@@ -1080,19 +1077,25 @@ const AnnotationChip = memo(function AnnotationChip({
                 <Button
                   size="sm"
                   variant="ghost"
-                  className="h-6 px-2 text-xs touch:h-field-touch"
+                  className="todou-spec-thread-button touch:h-field-touch"
                   onClick={() => onRemoveDraft(item.draft.id)}
                 >
                   Discard
                 </Button>
               </div>
-              <p className="whitespace-pre-wrap">{item.draft.body}</p>
+              <p className="todou-spec-thread-body whitespace-pre-wrap">
+                {item.draft.body}
+              </p>
             </div>
           ) : (
-            <div key={item.key} className={clsx(POPOVER_ROW, COMMENT_SURFACE)}>
+            <div
+              key={item.key}
+              className={clsx(POPOVER_ROW, COMMENT_SURFACE)}
+              data-resolved={item.item.resolved !== null ? "" : undefined}
+            >
               <div
                 className={clsx(
-                  "mb-1 flex flex-wrap items-baseline gap-2 text-xs text-muted-foreground",
+                  "todou-spec-thread-head mb-1 flex flex-wrap items-baseline",
                   COMMENT_HEADER_ROW,
                 )}
               >
@@ -1121,7 +1124,7 @@ const AnnotationChip = memo(function AnnotationChip({
                       across the line's edge (T-487). */}
                   {item.item.resolved !== null && (
                     <span
-                      className="text-success"
+                      className="todou-spec-thread-resolved-mark"
                       title={`resolved by ${displayNameOf(item.item.resolved.by)}`}
                     >
                       resolved
@@ -1133,18 +1136,20 @@ const AnnotationChip = memo(function AnnotationChip({
                     size="sm"
                     variant="outline"
                     className={clsx(
-                      "h-6 self-center px-2 text-xs touch:h-field-touch",
+                      "todou-spec-thread-button self-center touch:h-field-touch",
                       COMMENT_HEADER_ACTION,
                     )}
                     disabled={resolving}
                     onClick={() => onResolve(item.item.comment_id)}
                   >
-                    <CheckIcon className="size-3" />
+                    <CheckIcon className="todou-spec-thread-button-icon" />
                     Resolve
                   </Button>
                 )}
               </div>
-              <p className="whitespace-pre-wrap">{item.item.body}</p>
+              <p className="todou-spec-thread-body whitespace-pre-wrap">
+                {item.item.body}
+              </p>
             </div>
           ),
         )}

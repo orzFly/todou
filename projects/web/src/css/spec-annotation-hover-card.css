@@ -1,0 +1,22 @@
+/* The preview of a comment on a spec. Its head and what stands in place of a
+   hidden text are drawn as in the other previews, by hover-card.css. */
+@layer components {
+  @layer default {
+    .todou-annotation-card-anchor {
+      @apply gap-2 text-xs text-muted-foreground;
+    }
+    .todou-annotation-card-icon {
+      @apply size-3.5;
+    }
+    .todou-annotation-card-path {
+      @apply font-mono;
+    }
+  }
+
+  @layer context {
+    /* The lines it is about. */
+    .todou-annotation-card-quote {
+      @apply px-2 py-1 font-mono text-xs text-muted-foreground;
+    }
+  }
+}

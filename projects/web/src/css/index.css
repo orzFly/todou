@@ -24,6 +24,7 @@
 @import "./action-item.css";
 @import "./activity-card-list.css";
 @import "./agent-badge.css";
+@import "./annotated-markdown.css";
 @import "./app-pane.css";
 @import "./attachment-bulk.css";
 @import "./attachment-delete.css";
@@ -70,6 +71,7 @@
 @import "./move-issue-dialog.css";
 @import "./muted.css";
 @import "./new-issue.css";
+@import "./newer-version-toast.css";
 @import "./note.css";
 @import "./online-dot.css";
 @import "./page-title.css";
@@ -84,6 +86,7 @@
 @import "./quiet-icon.css";
 @import "./references-dialog.css";
 @import "./return-link.css";
+@import "./review-submit.css";
 @import "./revision-history.css";
 @import "./rich-chip.css";
 @import "./role-permissions-table.css";
@@ -96,6 +99,7 @@
 @import "./settings-layout.css";
 @import "./shell.css";
 @import "./sidebar-section.css";
+@import "./spec-annotation-hover-card.css";
 @import "./spec-comment-card.css";
 @import "./spec-composer.css";
 @import "./spec-document.css";

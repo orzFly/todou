@@ -1,0 +1,48 @@
+@layer components {
+  @layer default {
+    .todou-newer-version-card {
+      @apply gap-2 px-3.5 pt-3 pb-3.5 text-sm;
+    }
+    .todou-newer-version-head {
+      @apply gap-2;
+    }
+    .todou-newer-version-title {
+      /* Who pushed which version: the two words that weigh more are below. */
+    }
+    .todou-newer-version-number {
+      @apply font-semibold;
+    }
+    .todou-newer-version-close {
+      @apply size-7 rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50;
+    }
+    .todou-newer-version-close-icon {
+      @apply size-4;
+    }
+    /* Under the name: the chip's avatar box and the gap after it. */
+    .todou-newer-version-body {
+      @apply gap-2.5 pl-6.5;
+    }
+    .todou-newer-version-foot {
+      @apply gap-x-3 gap-y-1;
+    }
+    /* The number itself, which rises into its place when a push changes it. */
+    .todou-newer-version-count {
+      @apply tabular-nums duration-250 ease-out animate-in fade-in-0 slide-in-from-bottom-2 motion-reduce:animate-none;
+    }
+  }
+
+  @layer context {
+    /* orz's Toaster gives every toast its edge, corners and shadow, but its
+       fill only to the toasts sonner draws itself, which a custom one is not
+       (T-856). */
+    .todou-newer-version {
+      @apply bg-popover text-popover-foreground;
+    }
+    .todou-newer-version-name {
+      @apply text-sm font-semibold;
+    }
+    .todou-newer-version-time {
+      @apply text-xs text-muted-foreground tabular-nums;
+    }
+  }
+}

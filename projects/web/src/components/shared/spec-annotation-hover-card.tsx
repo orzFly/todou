@@ -65,7 +65,7 @@ export function SpecAnnotationHoverCard({
         <HoverDepth.Provider value={1}>
           <div
             className={clsx(
-              "mb-2 flex flex-wrap items-baseline gap-2",
+              "todou-hover-card-head todou-hover-card-head--kind-comment mb-2 flex flex-wrap items-baseline",
               COMMENT_HEADER_ROW,
             )}
           >
@@ -82,24 +82,24 @@ export function SpecAnnotationHoverCard({
               />
             </CommentHeaderLine>
           </div>
-          <div className="mb-2 flex items-center gap-2 text-xs text-muted-foreground">
-            <FileTextIcon className="size-3.5 shrink-0" />
-            <span className="truncate font-mono">{anchor.path}</span>
+          <div className="todou-annotation-card-anchor mb-2 flex items-center">
+            <FileTextIcon className="todou-annotation-card-icon shrink-0" />
+            <span className="todou-annotation-card-path truncate">
+              {anchor.path}
+            </span>
             <span className="shrink-0">
               {formatAnchorRange(anchor)} · v{anchor.version}
             </span>
           </div>
           {anchor.quote !== "" && (
             <Frame inset asChild>
-              <pre className="mb-2 max-h-32 overflow-auto px-2 py-1 font-mono text-xs whitespace-pre-wrap text-muted-foreground">
+              <pre className="todou-annotation-card-quote mb-2 max-h-32 overflow-auto whitespace-pre-wrap">
                 {anchor.quote}
               </pre>
             </Frame>
           )}
           {isHidden(annotation) ? (
-            <p className="text-sm text-muted-foreground">
-              This comment is hidden.
-            </p>
+            <p className="todou-hover-card-note">This comment is hidden.</p>
           ) : (
             // No `issueNumber`, as CommentHoverCard does: rich attachment
             // references would fetch the issue's attachment list, and a

@@ -1,0 +1,15 @@
+@layer components {
+  @layer default {
+    /* Which lines a comment is about, pressed to be shown them. */
+    .todou-block-comment-anchor {
+      @apply cursor-pointer hover:underline;
+    }
+  }
+
+  @layer context {
+    /* How many comments a block has, beside it; opens them. */
+    .todou-block-comment-trigger {
+      @apply cursor-pointer shadow-raised;
+    }
+  }
+}
