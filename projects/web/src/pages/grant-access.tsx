@@ -122,9 +122,9 @@ type Row = {
 
 function PageShell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="mx-auto max-w-2xl px-4 py-8 sm:py-16">
+    <div className="todou-auth-page todou-auth-page--kind-grant mx-auto max-w-2xl">
       <Card>
-        <CardContent className="flex flex-col gap-5 pt-6">
+        <CardContent className="todou-auth-page-body flex flex-col">
           {children}
         </CardContent>
       </Card>
@@ -337,16 +337,14 @@ export function GrantAccessCard({
   return (
     <PageShell>
       {refreshFailure}
-      <div className="flex flex-col gap-2">
-        <h1 className="font-heading text-title font-semibold">
-          Access request
-        </h1>
-        <p className="text-sm text-muted-foreground">
+      <div className="todou-auth-page-head flex flex-col">
+        <h1 className="todou-auth-page-title">Access request</h1>
+        <p className="todou-auth-page-text todou-auth-page-text--size-sm">
           {/* Said as the link's claim, not the server's: nothing here has
               been checked, and the account a grant lands on is the one
               picked below. */}
           The link says{" "}
-          <span className="font-medium text-foreground">
+          <span className="todou-emphasis todou-emphasis--tone-foreground">
             {search.login ?? "an agent"}
           </span>{" "}
           could not reach the{" "}
@@ -355,10 +353,12 @@ export function GrantAccessCard({
       </div>
 
       {reason === null ? null : (
-        <Frame inset className="space-y-1 p-3">
+        <Frame inset className="todou-auth-page-reason">
           <GroupHeading>Reason given by the CLI · not verified</GroupHeading>
           {/* Plain text on purpose — see REASON_MAX. */}
-          <p className="text-sm whitespace-pre-wrap break-words">{reason}</p>
+          <p className="todou-auth-page-reason-text whitespace-pre-wrap break-words">
+            {reason}
+          </p>
         </Frame>
       )}
 
@@ -407,7 +407,7 @@ export function GrantAccessCard({
               allowNew={false}
             />
           )}
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="todou-auth-page-actions flex flex-wrap items-center justify-between">
             <RolePermissionsDialog />
             <Button
               className="ml-auto max-w-full"
@@ -431,13 +431,14 @@ export function GrantAccessCard({
  * apart here rather than folded into one sentence (as on AddAgentPicker).
  */
 function NoTarget({ hasAgents }: { hasAgents: boolean }) {
-  const linkClass = "font-medium text-foreground hover:underline";
+  const linkClass =
+    "todou-emphasis todou-emphasis--tone-foreground todou-plain-link";
   return (
-    <div className="flex flex-col gap-2">
+    <div className="todou-auth-target-picker flex flex-col">
       <GroupHeading asChild>
         <h2>Grant access to</h2>
       </GroupHeading>
-      <p className="text-sm text-muted-foreground">
+      <p className="todou-auth-page-text todou-auth-page-text--size-sm">
         A grant here lands on an agent you own — never on your own account.{" "}
         {hasAgents ? (
           <>
@@ -492,12 +493,12 @@ function TargetRow({
   if (target.kind === "none") {
     return (
       <ListItem asChild>
-        <li className="space-y-1 px-3 py-3">
-          <p className="font-mono text-sm">{raw}</p>
+        <li className="todou-auth-target todou-auth-target--kind-unknown">
+          <p className="todou-auth-target-ref">{raw}</p>
           {/* The one sentence this page may say about a project it cannot see,
             and therefore the same sentence it says about one that does not
             exist. No Decline either: declining names a project. */}
-          <p className="text-sm text-muted-foreground">
+          <p className="todou-auth-target-note todou-auth-target-note--size-sm">
             No project you can read answers to this. If such a project does
             exist, only someone who can see it can act on this request.
           </p>
@@ -509,13 +510,13 @@ function TargetRow({
   if (slug === null) {
     return (
       <ListItem asChild>
-        <li className="space-y-2 px-3 py-3">
-          <p className="font-mono text-sm">{raw}</p>
-          <p className="text-sm text-muted-foreground">
+        <li className="todou-auth-target todou-auth-target--kind-ambiguous">
+          <p className="todou-auth-target-ref">{raw}</p>
+          <p className="todou-auth-target-note todou-auth-target-note--size-sm">
             Several projects you can read answer to this — pick the one it
             means.
           </p>
-          <div className="flex flex-wrap gap-2">
+          <div className="todou-auth-target-choices flex flex-wrap">
             {(target.kind === "several" ? target.slugs : []).map(
               (candidate) => {
                 const candidateProject = projects.find(
@@ -554,7 +555,7 @@ function TargetRow({
 
   return (
     <ListItem asChild>
-      <li className="flex flex-wrap items-center gap-3 px-3 py-3">
+      <li className="todou-auth-target todou-auth-target--kind-project flex flex-wrap items-center">
         {isAdmin ? (
           <Checkbox
             aria-label={`include ${slug}`}
@@ -562,7 +563,7 @@ function TargetRow({
             onCheckedChange={(checked) => onInclude(slug, checked === true)}
           />
         ) : null}
-        <div className="flex min-w-40 flex-1 items-center gap-2">
+        <div className="todou-auth-target-identity flex min-w-40 flex-1 items-center">
           <ProjectIcon
             project={{
               slug,
@@ -574,8 +575,8 @@ function TargetRow({
             aria-hidden
           />
           <div>
-            <p className="text-sm font-medium">{name}</p>
-            <p className="font-mono text-xs text-muted-foreground">{slug}</p>
+            <p className="todou-auth-target-name">{name}</p>
+            <p className="todou-auth-target-slug">{slug}</p>
           </div>
         </div>
         {isAdmin ? (
@@ -585,7 +586,7 @@ function TargetRow({
             aria-label={`Role in ${name}`}
           />
         ) : (
-          <p className="flex flex-wrap items-center gap-1 text-sm text-muted-foreground">
+          <p className="todou-auth-target-note todou-auth-target-note--size-sm todou-auth-target-note--with-admins flex flex-wrap items-center">
             {/* Naming the project is no disclosure: reading it is what got the
               opener this far, and saying nothing would read as a broken
               link. Same wording as the read-only member row elsewhere. */}
@@ -647,7 +648,7 @@ export function GrantAccessPage() {
   if (search.targets.length === 0) {
     return (
       <PageShell>
-        <p className="text-sm text-destructive">
+        <p className="todou-auth-page-error todou-auth-page-error--size-sm">
           This access link names no project. Re-run the command that printed it.
         </p>
       </PageShell>

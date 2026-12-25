@@ -126,7 +126,8 @@ const selectionFor = (value: string): Selection =>
     ? { kind: value }
     : { kind: "agent", id: Number(value.slice("agent:".length)) };
 
-const ROW = "flex cursor-pointer items-center gap-3 px-3 py-2.5";
+const ROW =
+  "todou-auth-target todou-auth-target--kind-account flex items-center";
 
 export function AuthTargetFieldset({
   /** Left out where the viewer may not be the target at all (T-301). */
@@ -148,7 +149,7 @@ export function AuthTargetFieldset({
   const invalid =
     selection?.kind === "new" && newLogin !== "" && !picker.newLoginValid;
   return (
-    <div className="flex min-w-0 flex-col gap-2">
+    <div className="todou-auth-target-picker flex min-w-0 flex-col">
       <GroupHeading asChild>
         <h2 id={headingId}>{legend}</h2>
       </GroupHeading>
@@ -157,9 +158,7 @@ export function AuthTargetFieldset({
           value={radioValue(selection)}
           onValueChange={(value) => setSelection(selectionFor(value))}
           aria-labelledby={headingId}
-          // The rows stand apart by their own height and padding, as a list's
-          // rows do, rather than by the group's gap between bare radios.
-          className="gap-0 touch:gap-0"
+          className="todou-auth-targets"
         >
           {candidates.map((agent) => (
             <ListItem
@@ -175,7 +174,7 @@ export function AuthTargetFieldset({
                   value={radioValue({ kind: "agent", id: agent.id })}
                   aria-label={`${displayNameOf(agent)} @${agent.login}`}
                 />
-                <span className="flex min-w-0 flex-1 items-center gap-2">
+                <span className="todou-auth-target-identity flex min-w-0 flex-1 items-center">
                   {/* The badge only earns its place once `me` is in the list:
                       otherwise every row is an agent (T-236). */}
                   <UserOption user={agent} badge={me !== undefined} />
@@ -194,11 +193,11 @@ export function AuthTargetFieldset({
                 {/* The plus centred where the rows above have an avatar, and
                     the label where they have a name, so the list reads in
                     columns. */}
-                <span className="flex items-center gap-2 whitespace-nowrap">
+                <span className="todou-auth-target-identity flex items-center whitespace-nowrap">
                   <span className={AVATAR_SLOT}>
                     <span className="flex w-5 justify-center">
                       <PlusIcon
-                        className="size-4 text-muted-foreground"
+                        className="todou-auth-target-icon"
                         aria-hidden
                       />
                     </span>
@@ -216,7 +215,7 @@ export function AuthTargetFieldset({
                   aria-label="New agent login"
                   aria-invalid={invalid || undefined}
                   aria-describedby={invalid ? errorId : undefined}
-                  className="h-7 min-w-0 flex-1 touch:h-field-touch"
+                  className="todou-auth-target-input min-w-0 flex-1 touch:h-field-touch"
                   maxLength={64}
                 />
               </label>
@@ -230,9 +229,9 @@ export function AuthTargetFieldset({
                   value="me"
                   aria-label={`${displayNameOf(me)} (yourself)`}
                 />
-                <span className="flex min-w-0 flex-1 items-center gap-2">
+                <span className="todou-auth-target-identity flex min-w-0 flex-1 items-center">
                   <UserOption user={me}>
-                    <span className="ml-auto text-muted-foreground">
+                    <span className="todou-auth-target-note ml-auto">
                       yourself
                     </span>
                   </UserOption>

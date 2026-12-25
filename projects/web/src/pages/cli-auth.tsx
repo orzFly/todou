@@ -136,16 +136,14 @@ export function deliverToLoopback(delivery: CallbackDelivery) {
 
 function AuthShell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="mx-auto max-w-lg px-4 py-20">
+    <div className="todou-auth-page todou-auth-page--kind-cli mx-auto max-w-lg">
       <Card>
-        <CardContent className="flex flex-col gap-5 pt-6">
-          <div className="flex flex-col items-center gap-4 text-center">
-            <span className="text-4xl" aria-hidden>
+        <CardContent className="todou-auth-page-body flex flex-col">
+          <div className="todou-auth-page-head flex flex-col items-center text-center">
+            <span className="todou-auth-page-emoji" aria-hidden>
               🥔
             </span>
-            <h1 className="font-heading text-title font-semibold">
-              Authorize todou CLI
-            </h1>
+            <h1 className="todou-auth-page-title">Authorize todou CLI</h1>
             {children}
           </div>
         </CardContent>
@@ -188,19 +186,17 @@ export function CliAuthCard({
   const { target } = picker;
 
   return (
-    <div className="mx-auto max-w-lg px-4 py-20">
+    <div className="todou-auth-page todou-auth-page--kind-cli mx-auto max-w-lg">
       <Card>
-        <CardContent className="flex flex-col gap-5 pt-6">
+        <CardContent className="todou-auth-page-body flex flex-col">
           {refreshFailure}
-          <div className="flex flex-col items-center gap-4 text-center">
-            <span className="text-4xl" aria-hidden>
+          <div className="todou-auth-page-head flex flex-col items-center text-center">
+            <span className="todou-auth-page-emoji" aria-hidden>
               🥔
             </span>
-            <h1 className="font-heading text-title font-semibold">
-              Authorize todou CLI
-            </h1>
-            <p className="text-sm text-muted-foreground">
-              <span className="font-medium text-foreground">
+            <h1 className="todou-auth-page-title">Authorize todou CLI</h1>
+            <p className="todou-auth-page-text todou-auth-page-text--size-sm">
+              <span className="todou-emphasis todou-emphasis--tone-foreground">
                 {request.name}
               </span>{" "}
               is asking for a personal access token. It will be delivered to a
@@ -215,7 +211,7 @@ export function CliAuthCard({
               className="text-center"
             />
           ) : null}
-          <div className="flex justify-center gap-2">
+          <div className="todou-auth-page-actions flex justify-center">
             <Button
               onClick={() => target !== null && authorize.mutate(target)}
               disabled={
@@ -262,9 +258,7 @@ function RequesterLine({
     `started ${minutesAgo.format(-minutes, "minute")}`,
   ].filter((part): part is string => part !== null);
   return (
-    <p className="text-xs text-muted-foreground break-all">
-      {parts.join(" · ")}
-    </p>
+    <p className="todou-auth-page-requester break-all">{parts.join(" · ")}</p>
   );
 }
 
@@ -313,7 +307,7 @@ export function CliAuthCodeCard({
   if (authorize.isSuccess) {
     return (
       <AuthShell>
-        <p className="text-sm text-muted-foreground">
+        <p className="todou-auth-page-text todou-auth-page-text--size-sm">
           Approved — return to the terminal, which now has its token.
         </p>
       </AuthShell>
@@ -322,7 +316,7 @@ export function CliAuthCodeCard({
   if (deny.isSuccess) {
     return (
       <AuthShell>
-        <p className="text-sm text-muted-foreground">
+        <p className="todou-auth-page-text todou-auth-page-text--size-sm">
           Denied. Nothing was issued, and the terminal has been told.
         </p>
       </AuthShell>
@@ -333,31 +327,29 @@ export function CliAuthCodeCard({
   const busy = authorize.isPending || deny.isPending;
 
   return (
-    <div className="mx-auto max-w-lg px-4 py-20">
+    <div className="todou-auth-page todou-auth-page--kind-cli mx-auto max-w-lg">
       <Card>
-        <CardContent className="flex flex-col gap-5 pt-6">
+        <CardContent className="todou-auth-page-body flex flex-col">
           {refreshFailures}
-          <div className="flex flex-col items-center gap-4 text-center">
-            <span className="text-4xl" aria-hidden>
+          <div className="todou-auth-page-head flex flex-col items-center text-center">
+            <span className="todou-auth-page-emoji" aria-hidden>
               🥔
             </span>
-            <h1 className="font-heading text-title font-semibold">
-              Authorize todou CLI
-            </h1>
-            <div className="flex flex-col items-center gap-1">
+            <h1 className="todou-auth-page-title">Authorize todou CLI</h1>
+            <div className="todou-auth-page-code-group flex flex-col items-center">
               <GroupHeading>One-time code</GroupHeading>
-              <p className="font-mono text-3xl tracking-widest">
+              <p className="todou-auth-page-code">
                 {formatCliAuthCode(request.code)}
               </p>
             </div>
-            <p className="text-sm text-muted-foreground">
-              <span className="font-medium text-foreground">
+            <p className="todou-auth-page-text todou-auth-page-text--size-sm">
+              <span className="todou-emphasis todou-emphasis--tone-foreground">
                 {request.name}
               </span>{" "}
               is asking for a personal access token.
             </p>
             <RequesterLine request={request} now={now} />
-            <p className="text-sm font-medium text-warning">
+            <p className="todou-auth-warning">
               Approve only a login you started yourself, in a terminal showing
               this same code and a link to {window.location.host}. If someone
               sent you this link, deny it — approving gives them a token that
@@ -378,7 +370,7 @@ export function CliAuthCodeCard({
               className="text-center"
             />
           ) : null}
-          <div className="flex justify-center gap-2">
+          <div className="todou-auth-page-actions flex justify-center">
             <Button
               onClick={() => target !== null && authorize.mutate(target)}
               disabled={target === null || busy}
@@ -403,7 +395,7 @@ export function CliAuthCodeCard({
 
 function PageError({ children }: { children: React.ReactNode }) {
   return (
-    <div className="mx-auto max-w-lg px-4 py-20 text-center text-destructive">
+    <div className="todou-auth-page todou-auth-page--kind-cli todou-auth-page-error mx-auto max-w-lg text-center">
       {children}
     </div>
   );
@@ -421,7 +413,7 @@ function PageFailure({
   retrying: boolean;
 }) {
   return (
-    <div className="mx-auto max-w-lg px-4 py-20">
+    <div className="todou-auth-page todou-auth-page--kind-cli mx-auto max-w-lg">
       <LoadFailure
         orientation="vertical"
         message={message}
@@ -543,11 +535,11 @@ function CodeEntry({
           }
         >
           {(control) => (
-            <div className="flex gap-2">
+            <div className="todou-auth-page-entry flex">
               <Input
                 {...control}
                 ref={input}
-                className="font-mono uppercase"
+                className="todou-auth-page-entry-input"
                 placeholder="XXXX-XXXX"
                 autoComplete="off"
                 autoCapitalize="characters"

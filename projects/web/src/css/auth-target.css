@@ -1,0 +1,71 @@
+@layer components {
+  @layer default {
+    /* The accounts to choose from under their heading, or what is said where
+       there is none. */
+    .todou-auth-target-picker {
+      @apply gap-2;
+    }
+
+    .todou-auth-target-identity {
+      @apply gap-2;
+    }
+    .todou-auth-target-icon {
+      @apply size-4 text-muted-foreground;
+    }
+    .todou-auth-target-name {
+      @apply text-sm font-medium;
+    }
+    .todou-auth-target-slug {
+      @apply font-mono text-xs text-muted-foreground;
+    }
+    /* In place of a name: the project as the link spells it. */
+    .todou-auth-target-ref {
+      @apply font-mono text-sm;
+    }
+
+    .todou-auth-target-note {
+      @apply text-muted-foreground;
+    }
+    .todou-auth-target-note--size-sm {
+      @apply text-sm;
+    }
+    /* Laid out as a row, for the people to ask whom it ends in. */
+    .todou-auth-target-note--with-admins {
+      @apply gap-1;
+    }
+    .todou-auth-target-choices {
+      @apply gap-2;
+    }
+  }
+
+  @layer context {
+    /* The rows stand apart by their own height and padding, as a list's rows
+       do, rather than by the group's gap between bare radios. */
+    .todou-auth-targets {
+      @apply gap-0;
+    }
+
+    /* A row: an account to choose, or a project the link asks for. Of a link
+       that no project answers to it is `unknown`, of one that several do
+       `ambiguous`, until one is picked. */
+    .todou-auth-target {
+      @apply p-3;
+    }
+    .todou-auth-target--kind-account {
+      @apply cursor-pointer gap-3 py-2.5;
+    }
+    .todou-auth-target--kind-project {
+      @apply gap-3;
+    }
+    .todou-auth-target--kind-unknown {
+      @apply space-y-1;
+    }
+    .todou-auth-target--kind-ambiguous {
+      @apply space-y-2;
+    }
+
+    .todou-auth-target-input {
+      @apply h-7;
+    }
+  }
+}

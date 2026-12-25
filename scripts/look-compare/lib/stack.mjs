@@ -18,10 +18,13 @@ import { seedingKit } from "./seeding.mjs";
 
 /** `git describe`, as the footer writes it. */
 const VERSION = /v\d+\.\d+\.\d+-\d+-g[0-9a-f]{7,}(?:-dirty)?/g;
+/** The app reads it for words alone; addresses are made of the origin. */
+const HOST = /\bwindow\.location\.host\b/g;
 
 /**
  * A copy of a build whose footer says no version: two commits have two, of
- * two widths, and that moves everything beside it.
+ * two widths, and that moves everything beside it. Nor do its words name the
+ * port it is served on, which is one for each build.
  */
 function copyBuild(from, to) {
   if (!existsSync(join(from, "index.html"))) {
@@ -32,10 +35,10 @@ function copyBuild(from, to) {
     if (!name.endsWith(".js")) continue;
     const file = join(to, "assets", name);
     const text = readFileSync(file, "utf8");
-    if (VERSION.test(text)) {
-      writeFileSync(file, text.replace(VERSION, "v0.0.0-compared"));
-    }
-    VERSION.lastIndex = 0;
+    const same = text
+      .replace(VERSION, "v0.0.0-compared")
+      .replace(HOST, '"todou.example"');
+    if (same !== text) writeFileSync(file, same);
   }
   return to;
 }

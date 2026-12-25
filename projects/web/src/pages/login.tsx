@@ -120,7 +120,7 @@ export function LoginPage() {
   ]);
 
   const providerButtons = (
-    <div className="flex w-full flex-col gap-2">
+    <div className="todou-auth-page-actions flex w-full flex-col">
       {providers.map(({ id, label }) => (
         <Button key={id} asChild variant="outline" className="w-full">
           <a href={oidcLoginUrl(redirect, id)}>Sign in with {label}</a>
@@ -130,10 +130,10 @@ export function LoginPage() {
   );
 
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-background">
+    <div className="todou-page todou-auth-page todou-auth-page--kind-sign-in flex min-h-dvh items-center justify-center">
       <Card className="w-80">
-        <CardContent className="flex flex-col items-center gap-4 pt-6">
-          <span className="text-4xl" aria-hidden>
+        <CardContent className="todou-auth-page-body flex flex-col items-center">
+          <span className="todou-auth-page-emoji" aria-hidden>
             🥔
           </span>
           {mode.isError ? (
@@ -145,22 +145,22 @@ export function LoginPage() {
               retrying={mode.isFetching}
             />
           ) : modeName === "forward" ? (
-            <p className="text-center text-ui text-destructive">
+            <p className="todou-auth-page-error todou-auth-page-error--size-ui text-center">
               The reverse proxy did not send an identity header. Check the
               forward-auth setup (auth.forward.user_header and
               http.trusted_proxies).
             </p>
           ) : modeName === "oidc" && oidcError ? (
             <>
-              <p className="text-center text-ui text-destructive">
+              <p className="todou-auth-page-error todou-auth-page-error--size-ui text-center">
                 {oidcErrorText(oidcError, failedLabel)}
               </p>
               {assertedSubject ? (
-                <div className="flex w-full flex-col items-center gap-1">
-                  <code className="block w-full rounded-md bg-muted px-2 py-1 font-mono text-ui-sm break-all">
+                <div className="todou-auth-page-subject-group flex w-full flex-col items-center">
+                  <code className="todou-auth-page-subject block w-full break-all">
                     {assertedSubject}
                   </code>
-                  <p className="text-center text-ui-sm text-muted-foreground">
+                  <p className="todou-auth-page-text todou-auth-page-text--size-ui-sm text-center">
                     This is the subject your identity provider asserted. If you
                     believe you should have access, send it to your
                     administrator — it is what they need to link or create your
@@ -169,7 +169,7 @@ export function LoginPage() {
                 </div>
               ) : null}
               {oidcError === "provision_denied" && choosing ? (
-                <p className="text-center text-ui-sm text-muted-foreground">
+                <p className="todou-auth-page-text todou-auth-page-text--size-ui-sm text-center">
                   Already have an account? Sign in with another provider, then
                   link this one under Settings → Sign-in.
                 </p>
@@ -188,7 +188,7 @@ export function LoginPage() {
             </>
           ) : modeName === "oidc" && loggedOut ? (
             <>
-              <p className="text-center text-ui text-muted-foreground">
+              <p className="todou-auth-page-text todou-auth-page-text--size-ui text-center">
                 Your identity provider may still have you signed in. On a shared
                 computer, sign out there too.
               </p>
@@ -212,7 +212,7 @@ export function LoginPage() {
               <Button onClick={() => login.mutate()}>Try again</Button>
             </>
           ) : (
-            <p className="text-ui text-muted-foreground">
+            <p className="todou-auth-page-text todou-auth-page-text--size-ui">
               Signing in to todou…
             </p>
           )}

@@ -9,7 +9,6 @@ components/page-skeleton.tsx
 components/settings/scope-checklist.tsx
 components/settings/token-created-dialog.tsx
 components/shared/agent-projects.tsx
-components/shared/auth-target-picker.tsx
 components/shared/avatar-editor.tsx
 components/shared/token-table.tsx
 components/user/user-issues-section.tsx
@@ -19,10 +18,7 @@ pages/admin-user.tsx
 pages/admin-users.tsx
 pages/agent-settings.tsx
 pages/agents-settings.tsx
-pages/cli-auth.tsx
-pages/grant-access.tsx
 pages/insights.tsx
-pages/login.tsx
 pages/profile-settings.tsx
 pages/sign-in-settings.tsx
 pages/tokens-settings.tsx

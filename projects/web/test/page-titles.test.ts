@@ -8,8 +8,8 @@ import { todouLook } from "./todou-look.ts";
  *
  * Each page wrote its own `h1` until the sizes drifted apart: 2xl on one, xl
  * on the next, an `h2` at lg on a third. The tier is the class list orz's
- * Typography guideline gives a page heading, or `todou-page-title`, whose rule
- * in `src/css` says the same (T-1077). An `h1` wearing anything else is either
+ * Typography guideline gives a page heading, or one of `PARTS`, whose rules in
+ * `src/css` say the same (T-1077). An `h1` wearing anything else is either
  * declared below, with the reason it differs, or a failure here.
  *
  * What this reads: every `.tsx` under `src/`, as text. What it cannot see: a
@@ -21,7 +21,7 @@ import { todouLook } from "./todou-look.ts";
 const SRC = resolve(process.cwd(), "src");
 
 const TIER = ["font-heading", "text-title", "font-semibold"];
-const PART = "todou-page-title";
+const PARTS = ["todou-page-title", "todou-auth-page-title"];
 
 // With a breakpoint or state prefix too: `lg:text-2xl` beside the tier wins
 // at that width and undoes it there.
@@ -70,7 +70,7 @@ function pageTitles(source: string): PageTitle[] {
 
 function inTier(className: string): boolean {
   const tokens = className.split(/\s+/).filter(Boolean);
-  const part = tokens.includes(PART);
+  const part = PARTS.some((p) => tokens.includes(p));
   return (
     (part || TIER.every((t) => tokens.includes(t))) &&
     !tokens.some(
@@ -123,6 +123,7 @@ describe("page titles (T-760)", () => {
       '<h1 className="font-heading text-title font-semibold font-medium">',
       '<h1 className={clsx("font-heading text-title", bold)}>',
       '<h1 className="todou-page-title lg:text-2xl">',
+      '<h1 className="todou-auth-page-title text-lg">',
     ].join("\n");
     expect(strays("pages/sample.tsx", stale)).toEqual([
       "pages/sample.tsx:1 text-2xl font-semibold",
@@ -132,6 +133,7 @@ describe("page titles (T-760)", () => {
       "pages/sample.tsx:5 font-heading text-title font-semibold font-medium",
       "pages/sample.tsx:6 (no literal className)",
       "pages/sample.tsx:7 todou-page-title lg:text-2xl",
+      "pages/sample.tsx:8 todou-auth-page-title text-lg",
     ]);
     // And leaves alone what is in the tier, however it is laid out, along
     // with a declared title in its own file only.
@@ -141,12 +143,13 @@ describe("page titles (T-760)", () => {
       '  className="truncate font-heading text-title font-semibold"',
       ">",
       '<h1 className="todou-page-title truncate">Tokens</h1>',
+      '<h1 className="todou-auth-page-title">Access request</h1>',
       '<h2 className="text-lg font-semibold">Their cards</h2>',
       '<h1 className="todou-issue-title wrap-anywhere">A card</h1>',
     ].join("\n");
     expect(strays("pages/issue-detail.tsx", fine)).toEqual([]);
     expect(strays("pages/search.tsx", fine)).toEqual([
-      "pages/search.tsx:7 todou-issue-title wrap-anywhere",
+      "pages/search.tsx:8 todou-issue-title wrap-anywhere",
     ]);
   });
 
@@ -160,6 +163,11 @@ describe("page titles (T-760)", () => {
     expect(sources().flatMap(({ file, text }) => strays(file, text))).toEqual(
       [],
     );
+  });
+
+  it.each(PARTS)("draws %s in the tier", async (part) => {
+    const look = await todouLook();
+    expect(look.of(`h1.${part}`)).toMatchObject(look.words(TIER.join(" ")));
   });
 
   it("draws an issue's title at the size chosen for it", async () => {

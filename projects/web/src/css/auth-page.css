@@ -1,0 +1,94 @@
+@layer components {
+  @layer default {
+    .todou-auth-page {
+      /* One question on one card, with a measure of its own in each: signing
+         in, letting a CLI in, giving an agent access. Signing in has no shell
+         around it, so there the page is its own ground, a `todou-page`. */
+    }
+    .todou-auth-page--kind-cli {
+      @apply px-4 py-20;
+    }
+    .todou-auth-page--kind-grant {
+      @apply px-4 py-8 sm:py-16;
+    }
+
+    .todou-auth-page-head {
+      @apply gap-4;
+    }
+    .todou-auth-page--kind-grant .todou-auth-page-head {
+      @apply gap-2;
+    }
+    .todou-auth-page-emoji {
+      @apply text-4xl;
+    }
+    .todou-auth-page-title {
+      @apply font-heading text-title font-semibold;
+    }
+
+    .todou-auth-page-text {
+      @apply text-muted-foreground;
+    }
+    .todou-auth-page-text--size-sm {
+      @apply text-sm;
+    }
+    .todou-auth-page-text--size-ui {
+      @apply text-ui;
+    }
+    .todou-auth-page-text--size-ui-sm {
+      @apply text-ui-sm;
+    }
+    /* What went wrong. On a page without a card, which a broken link leads to,
+       it is the page itself, and as large as the words around it. */
+    .todou-auth-page-error {
+      @apply text-destructive;
+    }
+    .todou-auth-page-error--size-sm {
+      @apply text-sm;
+    }
+    .todou-auth-page-error--size-ui {
+      @apply text-ui;
+    }
+    .todou-auth-page-requester {
+      @apply text-xs text-muted-foreground;
+    }
+    .todou-auth-warning {
+      @apply text-sm font-medium text-warning;
+    }
+
+    /* Large, to be held against the one in the terminal. */
+    .todou-auth-page-code {
+      @apply font-mono text-3xl tracking-widest;
+    }
+    /* Whom the identity provider says it is, to pass on to an administrator. */
+    .todou-auth-page-subject {
+      @apply rounded-md bg-muted px-2 py-1 font-mono text-ui-sm;
+    }
+    .todou-auth-page-code-group,
+    .todou-auth-page-subject-group {
+      @apply gap-1;
+    }
+
+    .todou-auth-page-entry,
+    .todou-auth-page-actions {
+      @apply gap-2;
+    }
+    .todou-auth-page-reason-text {
+      @apply text-sm;
+    }
+  }
+
+  @layer context {
+    .todou-auth-page-body {
+      @apply gap-5 pt-6;
+    }
+    .todou-auth-page--kind-sign-in .todou-auth-page-body {
+      @apply gap-4;
+    }
+    .todou-auth-page-entry-input {
+      @apply font-mono uppercase;
+    }
+    .todou-auth-page-reason {
+      @apply space-y-1 p-3;
+    }
+  }
+}
