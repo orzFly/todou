@@ -601,12 +601,14 @@ setTimeout(() => { location.href = "${image("leaver")}"; }, 100);</script>`,
   async proxied() {
     const page = await this.open();
     const proxy = `http://img.localhost:${this.stack.ports[this.label]}`;
-    const asked = new Map();
+    // The two events of one request come in either order.
+    const asked = new Set();
+    const sent = new Map();
     page.on("Network.requestWillBeSent", ({ requestId, request }) => {
-      if (request.url.startsWith(proxy)) asked.set(requestId, null);
+      if (request.url.startsWith(proxy)) asked.add(requestId);
     });
     page.on("Network.requestWillBeSentExtraInfo", ({ requestId, headers }) => {
-      if (asked.has(requestId)) asked.set(requestId, headers);
+      sent.set(requestId, headers);
     });
     await this.whole(page);
     this.check("the proxy is not asked before the reader is", asked.size === 0);
@@ -655,14 +657,14 @@ setTimeout(() => { location.href = "${image("leaver")}"; }, 100);</script>`,
         ),
       seen,
     );
-    const headers = [...asked.values()];
+    const headers = [...asked].map((id) => sent.get(id) ?? null);
     this.check(
       "no request to the proxy carries a cookie",
       headers.length > 0 &&
         headers.every(
-          (sent) =>
-            sent !== null &&
-            !Object.keys(sent).some((name) => name.toLowerCase() === "cookie"),
+          (one) =>
+            one !== null &&
+            !Object.keys(one).some((name) => name.toLowerCase() === "cookie"),
         ),
       headers,
     );
