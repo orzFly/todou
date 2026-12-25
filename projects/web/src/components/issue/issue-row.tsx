@@ -465,8 +465,9 @@ const UTC = { timeZone: "UTC" };
 
 /**
  * The labels of the project list's rows and the inbox's (T-962), and the
- * icon that edits them, for `IssueRow`'s `labels`. Split from the row so
- * pages that only report pay for none of the mutation machinery.
+ * icon that edits them where the viewer may, for `IssueRow`'s `labels`. Split
+ * from the row so pages that only report pay for none of the mutation
+ * machinery.
  */
 export function IssueRowLabels({
   issue,
@@ -475,26 +476,30 @@ export function IssueRowLabels({
   onCreateLabel,
 }: {
   issue: Pick<IssueListItem, "labels">;
+  /** What the label menu offers; only read with `onToggleLabel`. */
   allLabels: Label[];
-  onToggleLabel: (label: Label) => void;
+  /** Absent where the viewer may not label; the chips stay as display. */
+  onToggleLabel?: (label: Label) => void;
   onCreateLabel?: (name: string) => Promise<Label>;
 }) {
   return (
     <>
       <LabelChips labels={issue.labels} />
-      <LabelPicker
-        allLabels={allLabels}
-        selected={issue.labels}
-        onToggle={onToggleLabel}
-        onCreate={onCreateLabel}
-        trigger={
-          <MetaEditButton
-            label="Edit labels"
-            icon={<TagIcon />}
-            data-label-picker=""
-          />
-        }
-      />
+      {onToggleLabel && (
+        <LabelPicker
+          allLabels={allLabels}
+          selected={issue.labels}
+          onToggle={onToggleLabel}
+          onCreate={onCreateLabel}
+          trigger={
+            <MetaEditButton
+              label="Edit labels"
+              icon={<TagIcon />}
+              data-label-picker=""
+            />
+          }
+        />
+      )}
     </>
   );
 }

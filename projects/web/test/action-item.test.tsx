@@ -107,7 +107,7 @@ describe("an action on the timeline", () => {
         slug="todou"
         issueNumber={7}
         comment={{ ...ACTION, hidden_at: "2026-08-12T00:00:00Z" }}
-        viewer={{ id: author.id, isAdmin: false, role: "writer" }}
+        viewer={{ id: author.id, role: "writer" }}
       />,
     );
     await view.findByText("Alice");
@@ -147,7 +147,7 @@ describe("an action on the timeline", () => {
         slug="todou"
         issueNumber={7}
         comment={ACTION}
-        viewer={{ id: author.id, isAdmin: false }}
+        viewer={{ id: author.id, role: "reporter" }}
       />,
     );
     const trigger = await openMenu(view.container);
@@ -187,7 +187,7 @@ describe("an action on the timeline", () => {
         slug="todou"
         issueNumber={7}
         comment={ACTION}
-        viewer={{ id: author.id, isAdmin: false }}
+        viewer={{ id: author.id, role: "reporter" }}
       />,
     );
     await openMenu(view.container);

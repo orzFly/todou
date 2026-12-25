@@ -133,8 +133,8 @@ describe("a timeline comment's own header (T-435)", () => {
 
   it.each([
     ["a reader who may not edit", null, false],
-    ["the author", { id: 1, isAdmin: false, role: "writer" }, true],
-    ["a project admin", { id: 99, isAdmin: true, role: "admin" }, true],
+    ["the author", { id: 1, role: "writer" }, true],
+    ["a project admin", { id: 99, role: "admin" }, true],
   ] as const)("shows the id and time to %s", async (_who, viewer, mayEdit) => {
     const view = renderWithProviders(
       <CommentItem
@@ -293,7 +293,7 @@ describe("a timeline comment's own header (T-435)", () => {
         slug="p"
         issueNumber={7}
         comment={commentOf(12, { hidden_at: "2026-08-13T00:00:00Z" })}
-        viewer={{ id: 1, isAdmin: false, role: "writer" }}
+        viewer={{ id: 1, role: "writer" }}
       />,
     );
     await waitFor(() => {
@@ -414,7 +414,7 @@ describe("a comment header's narrow-screen shape (T-445, T-696)", () => {
           edited_at: EDITED,
           agent_context: { agent: "codex", model: "gpt-6-astra" },
         })}
-        viewer={{ id: 1, isAdmin: false, role: "writer" }}
+        viewer={{ id: 1, role: "writer" }}
       />,
     );
     const row = await waitFor(() => headerRowOf(view.container));

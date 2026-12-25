@@ -4,7 +4,7 @@ import { ConfirmDialog } from "@orz/ui/components/confirm-dialog";
 import { DropdownMenuItem } from "@orz/ui/components/dropdown-menu";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { MemberRole, TimelineComment } from "@todou/shared";
-import { can, isAction, isHidden } from "@todou/shared";
+import { can, canOver, isAction, isHidden } from "@todou/shared";
 import { clsx } from "clsx";
 import { EyeOffIcon, PencilIcon, Trash2Icon } from "lucide-react";
 import { memo, useRef, useState } from "react";
@@ -54,14 +54,8 @@ import { commentAnchor } from "@/lib/timeline-anchors.ts";
 
 export type Viewer = {
   id: number;
-  isAdmin: boolean;
-  /**
-   * This reader's role in the project, null for a non-member. Carried
-   * alongside `isAdmin` because hiding is a plain capability check against
-   * the shared catalog (T-281), where editing is the narrower
-   * author-or-admin rule below and cannot be expressed as one.
-   */
-  role?: MemberRole | null;
+  /** This reader's role in the project, null for a non-member. */
+  role: MemberRole | null;
 };
 
 /**
@@ -74,13 +68,13 @@ export type Viewer = {
  */
 export type Target = { slug: string; issueNumber: number; commentId: number };
 
-/** Mirror of the server rule: the author or a project admin may edit. */
+/** Mirror of the `comment.modify` gate: your own, or anyone's as an admin. */
 export function canEditComment(
   viewer: Viewer | null | undefined,
   authorId: number,
 ): boolean {
   if (!viewer) return false;
-  return viewer.isAdmin || viewer.id === authorId;
+  return canOver(viewer.role, "comment.modify", viewer.id === authorId);
 }
 
 /** Mirror of the `comment.hide` gate: a writer, whoever wrote the comment. */
@@ -459,7 +453,7 @@ function PlainCommentItem({
               commentId={comment.id}
               component={comment.component}
               resolvedAt={comment.resolved_at}
-              canResolve={viewer !== null}
+              canResolve={can(viewer?.role ?? null, "spec.resolve")}
             />
           )}
           {editing ? (

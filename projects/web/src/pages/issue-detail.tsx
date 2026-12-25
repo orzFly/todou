@@ -21,6 +21,7 @@ import { useParams } from "@tanstack/react-router";
 import {
   type BlockRef,
   can,
+  canOver,
   formatRef,
   type Issue,
   type Member,
@@ -57,6 +58,7 @@ import {
   projectWatchersQuery,
   statusesQuery,
   useCan,
+  useViewerRole,
 } from "@/api/queries.ts";
 import { useRefPrefix } from "@/api/references.ts";
 import { useIssueSpec } from "@/api/spec.ts";
@@ -227,16 +229,15 @@ function IssueDetail() {
   // Asked of the box the page is in, which beside the pane is not the window
   // (T-904).
   const wide = useWidthQuery(LG_UP);
-  const membership = members.data.find((m) => m.user.id === me.data.id);
-  const isAdmin = membership?.role === "admin";
-  const viewer = {
-    id: me.data.id,
-    isAdmin,
-    role: membership?.role ?? null,
-  };
-  // Only the author or an admin can even reach a deleted card, so anyone
-  // seeing this banner may act on it (T-145).
+  // Not read off the member list, which a guest is refused and an instance
+  // admin may be missing from.
+  const role = useViewerRole(slug);
+  const viewer = { id: me.data.id, role };
+  const authored = issue.data.author.id === me.data.id;
   const trashed = issue.data.deleted_at !== null;
+  const canTriage = can(role, "issue.triage") && !trashed;
+  const canEdit = canOver(role, "issue.update", authored) && !trashed;
+  const canTrash = canOver(role, "issue.trash", authored);
   // Built from the route params, never from `location`: a `#comment-<id>`
   // permalink changes the location, and opening the run it names is exactly
   // what the reveal state is for (T-327).
@@ -251,7 +252,7 @@ function IssueDetail() {
     setDetailsCard(cardKey);
     setDetailsOpen(false);
   }
-  const canMove = can(viewer.role, "issue.move");
+  const canMove = can(role, "issue.move");
   const sidebar = (
     <Sidebar
       slug={slug}
@@ -259,7 +260,7 @@ function IssueDetail() {
       statuses={statuses.data}
       allLabels={labels.data}
       members={members.data}
-      canDelete={isAdmin || issue.data.author.id === me.data.id}
+      canDelete={canTrash}
       canMove={canMove}
       trashed={trashed}
       // A dialog over a sheet would leave the sheet standing behind it once
@@ -274,7 +275,7 @@ function IssueDetail() {
       slug={slug}
       issue={issue.data}
       statuses={statuses.data}
-      trashed={trashed}
+      editable={canTriage}
     />
   );
   const detailsButton = (
@@ -333,7 +334,13 @@ function IssueDetail() {
                   }
                 />
                 <div className="space-y-4">
-                  {trashed && <TrashBanner slug={slug} issue={issue.data} />}
+                  {trashed && (
+                    <TrashBanner
+                      slug={slug}
+                      issue={issue.data}
+                      canRestore={canTrash}
+                    />
+                  )}
                   {/* The back control rides with the heading rather than with the
                   sticky row above, so it scrolls away with the title it
                   belongs to and comes back with the title mirror (T-461). It
@@ -357,7 +364,7 @@ function IssueDetail() {
                       <TitleBlock
                         slug={slug}
                         issue={issue.data}
-                        readOnly={trashed}
+                        readOnly={!canEdit}
                       />
                       {!wide && (
                         <div
@@ -370,6 +377,7 @@ function IssueDetail() {
                               slug={slug}
                               issue={issue.data}
                               members={members.data}
+                              editable={canTriage}
                             />
                           )}
                           <span className="ms-auto">{detailsButton}</span>
@@ -386,7 +394,7 @@ function IssueDetail() {
                   <BodyBlock
                     slug={slug}
                     issue={issue.data}
-                    readOnly={trashed}
+                    readOnly={!canEdit}
                   />
                   <SpecEntryRow slug={slug} issueNumber={issueNumber} />
                   {/* Keyed for the same reason as `Timeline` and `Composer`
@@ -533,12 +541,12 @@ function IssueStatusControl({
   slug,
   issue,
   statuses,
-  trashed,
+  editable,
 }: {
   slug: string;
   issue: Issue;
   statuses: Status[];
-  trashed: boolean;
+  editable: boolean;
 }) {
   const statusMutation = useIssueStatusMutation();
   return (
@@ -546,14 +554,14 @@ function IssueStatusControl({
       status={issue.status}
       statuses={statuses}
       onStatus={
-        trashed
-          ? undefined
-          : (s) =>
+        editable
+          ? (s) =>
               statusMutation.mutate({
                 slug,
                 issueNumber: issue.number,
                 status: s,
               })
+          : undefined
       }
     />
   );
@@ -561,35 +569,43 @@ function IssueStatusControl({
 
 /**
  * Who has the card, under its title on a phone (T-800): their avatars,
- * stacked, as the button that opens the assignee picker. Named in full for
- * a screen reader, which the avatars alone are not.
+ * stacked, as the button that opens the assignee picker, or on their own for
+ * a reader who may not assign. Named in full for a screen reader, which the
+ * avatars alone are not.
  */
 function AssigneeButton({
   slug,
   issue,
   members,
+  editable,
 }: {
   slug: string;
   issue: Issue;
   members: Member[];
+  editable: boolean;
 }) {
   const { toggleAssignee } = useIssuePatch(slug, issue);
+  const name = `Assignees: ${issue.assignees.map(displayNameOf).join(", ")}`;
+  const avatars = issue.assignees.map((user) => (
+    <UserAvatar key={user.id} user={user} aria-hidden />
+  ));
+  if (!editable) {
+    return (
+      // As far from the status before it as a row's parts stand from each
+      // other, where the button's own edge parts the two.
+      <AvatarGroup role="img" aria-label={name} className="ms-1">
+        {avatars}
+      </AvatarGroup>
+    );
+  }
   return (
     <AssigneePicker
       members={members}
       selectedIds={issue.assignees.map((a) => a.id)}
       onToggle={toggleAssignee}
       trigger={
-        <Button
-          variant="ghost"
-          size="sm"
-          aria-label={`Assignees: ${issue.assignees.map(displayNameOf).join(", ")}`}
-        >
-          <AvatarGroup>
-            {issue.assignees.map((user) => (
-              <UserAvatar key={user.id} user={user} aria-hidden />
-            ))}
-          </AvatarGroup>
+        <Button variant="ghost" size="sm" aria-label={name}>
+          <AvatarGroup>{avatars}</AvatarGroup>
         </Button>
       }
     />
@@ -616,9 +632,19 @@ function useInView(el: Element | null): boolean {
 /**
  * What a trashed card wears instead of its edit affordances. The restore
  * button sits in the banner rather than the sidebar because it is the one
- * thing to do on this page, and the banner is what explains why.
+ * thing to do on this page, and the banner is what explains why. Not everyone
+ * who sees the banner may press it: an author reads their own trashed card
+ * whatever they have since become here.
  */
-function TrashBanner({ slug, issue }: { slug: string; issue: Issue }) {
+function TrashBanner({
+  slug,
+  issue,
+  canRestore,
+}: {
+  slug: string;
+  issue: Issue;
+  canRestore: boolean;
+}) {
   const restore = useRestoreIssueMutation();
   return (
     // A grid on a phone, so the icon and the sentence share the first line
@@ -643,15 +669,17 @@ function TrashBanner({ slug, issue }: { slug: string; issue: Issue }) {
         )}
         .
       </span>
-      <Button
-        size="sm"
-        variant="outline"
-        className="col-start-2 justify-self-end sm:ml-auto"
-        disabled={restore.isPending}
-        onClick={() => restore.mutate({ slug, issueNumber: issue.number })}
-      >
-        Restore
-      </Button>
+      {canRestore && (
+        <Button
+          size="sm"
+          variant="outline"
+          className="col-start-2 justify-self-end sm:ml-auto"
+          disabled={restore.isPending}
+          onClick={() => restore.mutate({ slug, issueNumber: issue.number })}
+        >
+          Restore
+        </Button>
+      )}
     </Card>
   );
 }
@@ -748,7 +776,9 @@ export function TitleBlock({
     );
   }
   return (
-    <div className="todou-issue-title-row flex items-start justify-between">
+    // As high as the pencil makes it whoever reads it, as its placeholder is:
+    // under a finger the pencil is higher than a line of the title.
+    <div className="todou-issue-title-row flex items-start justify-between touch:min-h-field-touch">
       {/* `wrap-break-word` is not enough here: `min-width: auto` still sizes
           this flex item to its longest word, so a title carrying one long
           unbroken token stretches the box past the viewport and the whole page
@@ -1053,6 +1083,9 @@ export function Sidebar({
   const createLabel = useCreateLabel(slug);
   const { toggleLabel, toggleAssignee } = useIssuePatch(slug, issue);
   const canBlock = useCan(slug, "issue.block") && !trashed;
+  // Below it the three fields are read, not opened; one that holds nothing is
+  // left out, as in the trash.
+  const canTriage = useCan(slug, "issue.triage") && !trashed;
   // The blocks' own queries, read again here to know which of them draw:
   // one cache entry each, so this costs no request.
   const { spec } = useIssueSpec(slug, issue.number);
@@ -1178,7 +1211,7 @@ export function Sidebar({
             titleHidden
             className="min-w-0 flex-1"
           >
-            {trashed ? (
+            {!canTriage ? (
               <FieldValue readOnly beforeControls>
                 <StatusPill status={issue.status} />
               </FieldValue>
@@ -1213,9 +1246,9 @@ export function Sidebar({
           />
         </div>
 
-        {!(trashed && issue.labels.length === 0) && (
+        {(canTriage || issue.labels.length > 0) && (
           <SidebarSection name="labels" title="Labels" titleHidden>
-            {trashed ? (
+            {!canTriage ? (
               <FieldValue readOnly>
                 <LabelChips labels={issue.labels} />
               </FieldValue>
@@ -1237,9 +1270,9 @@ export function Sidebar({
           </SidebarSection>
         )}
 
-        {!(trashed && issue.assignees.length === 0) && (
+        {(canTriage || issue.assignees.length > 0) && (
           <SidebarSection name="assignees" title="Assignees" titleHidden>
-            {trashed ? (
+            {!canTriage ? (
               <FieldValue readOnly>
                 <AssigneeChips assignees={issue.assignees} />
               </FieldValue>

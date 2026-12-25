@@ -109,14 +109,13 @@ export function Timeline({
   // The page hands over a fresh object every render; held by value here so
   // the memoized comments see the same viewer from one fill to the next.
   const viewerId = viewer?.id;
-  const viewerIsAdmin = viewer?.isAdmin;
   const viewerRole = viewer?.role;
   const stableViewer = useMemo(
     () =>
-      viewerId === undefined || viewerIsAdmin === undefined
+      viewerId === undefined || viewerRole === undefined
         ? null
-        : { id: viewerId, isAdmin: viewerIsAdmin, role: viewerRole },
-    [viewerId, viewerIsAdmin, viewerRole],
+        : { id: viewerId, role: viewerRole },
+    [viewerId, viewerRole],
   );
   const tail = useTimelineTail(slug, issueNumber);
   const headEnabled = needsHead(tail.data?.pages[0]);

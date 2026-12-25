@@ -3,6 +3,7 @@ import {
   CAPABILITIES,
   type CapabilityId,
   can,
+  canOver,
   capabilityOf,
   cardScoped,
   minRoleOf,
@@ -99,6 +100,36 @@ describe("ownOnly", () => {
         if (!can(role, cap.id)) expect(ownOnly(role, cap.id)).toBe(false);
       }
     }
+  });
+});
+
+describe("canOver", () => {
+  it("is the capability over one's own row, and less than it over another's", () => {
+    for (const cap of CAPABILITIES) {
+      for (const role of [...MEMBER_ROLES, null]) {
+        const at = `${role} ${cap.id}`;
+        expect(canOver(role, cap.id, true), at).toBe(can(role, cap.id));
+        expect(canOver(role, cap.id, false), at).toBe(
+          can(role, cap.id) && !ownOnly(role, cap.id),
+        );
+      }
+    }
+  });
+
+  it("leaves an author made a reader nothing to do to their own cards", () => {
+    for (const id of ["issue.update", "issue.trash", "comment.modify"] as const)
+      expect(canOver("reader", id, true), id).toBe(false);
+  });
+
+  it("gives a guest and a reporter their own cards alone", () => {
+    for (const role of ["guest", "reporter"]) {
+      expect(canOver(role, "issue.update", true), role).toBe(true);
+      expect(canOver(role, "issue.update", false), role).toBe(false);
+      expect(canOver(role, "issue.triage", true), role).toBe(false);
+    }
+    expect(canOver("writer", "issue.update", false)).toBe(true);
+    expect(canOver("writer", "issue.trash", false)).toBe(false);
+    expect(canOver("admin", "issue.trash", false)).toBe(true);
   });
 });
 

@@ -19,6 +19,7 @@ import {
   type ChangeEvent,
   DEFAULT_REFERENCE_CONFIG,
   type IssueListItem,
+  type MemberRole,
 } from "@todou/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { issueRefQuery } from "../src/api/issue-refs.ts";
@@ -72,7 +73,7 @@ const item = (
     remind_once: false,
   },
   author: {
-    id: 1,
+    id: ITEM_AUTHOR,
     login: "user",
     display_name: "User",
     kind: "human",
@@ -106,6 +107,9 @@ const SECRET = "the artichoke plan";
 
 /** How the resolve pass stored `#5` back when the card was still there. */
 const STORED = "Blocked by [#5](/projects/1/issues/5) for now.";
+
+/** Whose cards `item` makes. */
+const ITEM_AUTHOR = 1;
 
 /** The reader's directory, so the stored id resolves back to a slug. */
 function withProjects(client: QueryClient): QueryClient {
@@ -383,6 +387,8 @@ describe("the trash view", () => {
       if (url.includes("/references/config")) {
         return new Response(JSON.stringify({ error: {} }), { status: 404 });
       }
+      const known = readerAnswer(url, "reporter", ITEM_AUTHOR);
+      if (known !== null) return known;
       expect(url).toContain("deleted=true");
       return new Response(
         JSON.stringify({
@@ -408,8 +414,31 @@ describe("the trash view", () => {
   });
 });
 
+/** What the server says of the reader: who they are, and what in the project. */
+function readerAnswer(
+  url: string,
+  role: MemberRole,
+  id: number,
+): Response | null {
+  const body = url.endsWith("/api/me")
+    ? { id, login: "me", display_name: "Me", kind: "human", avatar_url: null }
+    : /\/api\/projects\/\w+$/.test(url)
+      ? { id: 1, slug: "todou", name: "todou", viewer_role: role }
+      : null;
+  return body === null
+    ? null
+    : new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+}
+
 /** A trash of `items`, whose restores wait for `release`. */
-function trashServer(items: IssueListItem[], status = 200) {
+function trashServer(
+  items: IssueListItem[],
+  status = 200,
+  { role = "admin" as MemberRole, me = ITEM_AUTHOR } = {},
+) {
   const held = new Map<number, () => void>();
   vi.stubGlobal("fetch", (async (input: unknown, init?: RequestInit) => {
     const url = String(input);
@@ -424,6 +453,8 @@ function trashServer(items: IssueListItem[], status = 200) {
       return json({});
     }
     if (url.includes("/references/config")) return json({ error: {} }, 404);
+    const known = readerAnswer(url, role, me);
+    if (known !== null) return known;
     if (status !== 200) {
       return json(
         { error: { code: "boom", message: "trash unreadable" } },
@@ -535,6 +566,25 @@ describe("the trash page (T-797)", () => {
     expect(restoreOf("six").disabled).toBe(false);
     await act(async () => server.release(5));
   });
+
+  it.each([
+    ["an admin", "admin", 99, true],
+    ["the author, a writer", "writer", ITEM_AUTHOR, true],
+    ["the author, a guest", "guest", ITEM_AUTHOR, true],
+    ["the author, since made a reader", "reader", ITEM_AUTHOR, false],
+  ] as const)(
+    "offers %s Restore only where the server would do it (T-1090)",
+    async (_who, role, me, offered) => {
+      trashServer([item(5, "five", deleted)], 200, { role, me });
+      const view = renderWithProviders(
+        <TrashView slug="todou" search={{ deleted: true }} />,
+      );
+      await view.findByText("five");
+      expect(view.queryByRole("button", { name: "Restore" }) !== null).toBe(
+        offered,
+      );
+    },
+  );
 
   it("says when the trash could not be read, with a Retry of its own", async () => {
     trashServer([], 500);

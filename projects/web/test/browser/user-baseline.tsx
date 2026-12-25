@@ -517,8 +517,7 @@ function Samples({ data }: { data: Data }) {
             comment={comment}
             viewer={{
               id: data.untouched.me.id,
-              isAdmin: data.untouched.me.is_instance_admin,
-              role: "writer",
+              role: data.untouched.me.is_instance_admin ? "admin" : "writer",
             }}
           />
         </section>

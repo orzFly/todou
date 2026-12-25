@@ -14,11 +14,17 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import type { IssueListItem, ReferenceConfig, Status } from "@todou/shared";
+import type {
+  IssueListItem,
+  MemberRole,
+  Project,
+  ReferenceConfig,
+  Status,
+} from "@todou/shared";
 import { Suspense } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { boardColumnQuery } from "../src/api/board.ts";
-import { api, statusesQuery } from "../src/api/queries.ts";
+import { api, projectQuery, statusesQuery } from "../src/api/queries.ts";
 import { referenceConfigQuery } from "../src/api/references.ts";
 import { BoardRoute } from "../src/pages/board.tsx";
 import { columnMiddle, layOutCards, layOutColumns } from "./board-layout.ts";
@@ -89,8 +95,10 @@ function mountBoard(
   {
     todo = [] as IssueListItem[],
     doneRead,
+    role = "writer",
   }: {
     todo?: IssueListItem[];
+    role?: MemberRole;
     /** Done's first read answers once this settles. */
     doneRead?: Promise<void>;
   } = {},
@@ -134,6 +142,14 @@ function mountBoard(
 
   const client = testQueryClient();
   client.setQueryData(statusesQuery("p").queryKey, [TODO, DONE]);
+  client.setQueryData(projectQuery("p").queryKey, {
+    id: 1,
+    slug: "p",
+    name: "p",
+    description: "",
+    created_at: "2026-01-01T00:00:00Z",
+    viewer_role: role,
+  } satisfies Project);
   client.setQueryData(referenceConfigQuery("p").queryKey, {
     format: { prefix: "T", history: [] },
     autolinks: [],

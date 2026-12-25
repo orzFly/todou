@@ -190,6 +190,15 @@ function mockSpec(items: SpecComments["items"]) {
     current_version: 2,
     items,
   } satisfies SpecComments);
+  // A writer, who may resolve what the annotations below ask.
+  vi.spyOn(api, "getProject").mockImplementation(async (slug) => ({
+    id: 1,
+    slug,
+    name: slug,
+    description: "",
+    created_at: "2026-01-01T00:00:00Z",
+    viewer_role: "writer",
+  }));
   vi.spyOn(api, "getReferenceConfig").mockResolvedValue({
     format: { prefix: "T-", history: [] },
     autolinks: [],

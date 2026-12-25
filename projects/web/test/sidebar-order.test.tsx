@@ -360,7 +360,8 @@ describe("the order of the sidebar (T-891)", () => {
 
   it("draws no ⋯ for a reader who can add nothing and delete nothing", async () => {
     await mount({ role: "reader" }, { canDelete: false });
-    expect(sectionsOf()).toEqual(["status", "labels", "assignees"]);
+    // Nor a field that is empty and not the reader's to fill (T-1090).
+    expect(sectionsOf()).toEqual(["status"]);
     expect(more()).toBeNull();
     // The bell is everyone's.
     expect(

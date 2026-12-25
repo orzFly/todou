@@ -414,6 +414,20 @@ export function can(role: string | null, id: CapabilityId): boolean {
 }
 
 /**
+ * Whether `role` holds `id` over one row, `own` saying whether its holder
+ * authored that row. What a page asks before it draws a control on a row
+ * (T-1090): `can` alone says yes to a reporter over everybody's cards, and
+ * authorship alone says yes to an author since made a reader.
+ */
+export function canOver(
+  role: string | null,
+  id: CapabilityId,
+  own: boolean,
+): boolean {
+  return can(role, id) && (own || !ownOnly(role, id));
+}
+
+/**
  * Whether `holder` allows everything `role` allows, over at least the same
  * rows. This is the ceiling on a machine: its role has to be one its owner's
  * covers (T-1043).

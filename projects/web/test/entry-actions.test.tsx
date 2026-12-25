@@ -9,7 +9,10 @@ import type {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { projectQuery } from "../src/api/queries.ts";
 import { referenceDirectoryQuery } from "../src/api/references.ts";
-import { CommentItem } from "../src/components/timeline/comment-item.tsx";
+import {
+  CommentItem,
+  type Viewer,
+} from "../src/components/timeline/comment-item.tsx";
 import {
   QuoteReplyProvider,
   useQuoteSink,
@@ -90,7 +93,7 @@ function clientWith(
 
 function renderComment(
   options: {
-    viewer?: { id: number; isAdmin: boolean; role?: "admin" | "writer" | null };
+    viewer?: Viewer;
     onQuote?: (markdown: string) => void;
     comment?: TimelineComment;
     projects?: Project[];
@@ -194,7 +197,7 @@ describe("EntryActionsMenu on a comment", () => {
 
   it("puts Hide and Delete under a rule for a reader who holds them", async () => {
     const view = renderComment({
-      viewer: { id: 2, isAdmin: true, role: "admin" },
+      viewer: { id: 2, role: "admin" },
       onQuote: () => {},
     });
     await openMenu(view);
@@ -237,7 +240,7 @@ describe("EntryActionsMenu on a comment", () => {
 
   it("carries the header's pencil for narrow screens only (T-696)", async () => {
     const view = renderComment({
-      viewer: { id: 2, isAdmin: true, role: "admin" },
+      viewer: { id: 2, role: "admin" },
     });
     const pencil = await waitFor(() =>
       within(view.container).getByRole("button", { name: "edit comment" }),

@@ -7,7 +7,7 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import { render } from "@testing-library/react";
-import type { TimelineItem, UserRef } from "@todou/shared";
+import type { Label, MemberRole, TimelineItem, UserRef } from "@todou/shared";
 import { type ReactNode, Suspense } from "react";
 import { vi } from "vitest";
 import { IssueDetailPage } from "../src/pages/issue-detail.tsx";
@@ -47,6 +47,11 @@ export type PageCard = {
   questions?: unknown;
   /** The card is not there for this reader: its read answers 404. */
   missing?: boolean;
+  /** Who opened it; the reader, unless a case says otherwise. */
+  author?: UserRef;
+  labels?: Label[];
+  /** What the reader is in the project; an admin, unless a case says. */
+  role?: MemberRole;
 };
 
 export const ISSUE_ID = 4207;
@@ -55,6 +60,8 @@ export const pageIssue = ({
   assignees = [],
   trashed = false,
   body = "",
+  author = pageUser,
+  labels = [],
 }: PageCard) => ({
   id: ISSUE_ID,
   number: 7,
@@ -68,9 +75,9 @@ export const pageIssue = ({
     position: 0,
     is_default: true,
   },
-  author: pageUser,
+  author,
   assignees,
-  labels: [],
+  labels,
   created_at: "2026-09-08T09:00:00Z",
   updated_at: "2026-09-08T09:00:00Z",
   body_edited_at: null,
@@ -132,6 +139,13 @@ function stubPage(card: PageCard) {
         : json(pageIssue(card));
     }
     if (url.endsWith("/labels") || url.endsWith("/statuses")) return json([]);
+    // As the server has it: a guest is refused the member list (T-788).
+    if (url.endsWith("/members") && card.role === "guest") {
+      return new Response(
+        JSON.stringify({ error: { code: "forbidden", message: "no" } }),
+        { status: 403, headers: { "content-type": "application/json" } },
+      );
+    }
     if (url.endsWith("/members")) {
       return json(
         [pageUser, alice].map((u) => ({
@@ -142,7 +156,12 @@ function stubPage(card: PageCard) {
       );
     }
     if (url.includes("/projects/p")) {
-      return json({ id: 1, slug: "p", name: "p", viewer_role: "admin" });
+      return json({
+        id: 1,
+        slug: "p",
+        name: "p",
+        viewer_role: card.role ?? "admin",
+      });
     }
     return json([]);
   }) as unknown as typeof fetch);

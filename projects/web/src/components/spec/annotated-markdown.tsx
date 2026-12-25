@@ -600,7 +600,8 @@ type AnnotatedMarkdownProps = {
   /** Load a staged draft back into the composer for rewriting (T-159). */
   onEditDraft: (draft: SpecReviewDraft) => void;
   onRemoveDraft: (id: string) => void;
-  onResolve: (commentId: number) => void;
+  /** Absent for a reader who may not resolve. */
+  onResolve?: (commentId: number) => void;
   resolving?: boolean;
   /**
    * What a swapped image's two sides are called (T-722): the baseline and
@@ -1010,7 +1011,8 @@ const AnnotationChip = memo(function AnnotationChip({
   onFlash: (annotation: DisplayedAnnotation, blockKey: string) => void;
   onEditDraft: (draft: SpecReviewDraft) => void;
   onRemoveDraft: (id: string) => void;
-  onResolve: (commentId: number) => void;
+  /** Absent for a reader who may not resolve. */
+  onResolve?: (commentId: number) => void;
   resolving: boolean;
 }) {
   const draftCount = chip.items.filter((i) => i.kind === "draft").length;
@@ -1131,7 +1133,7 @@ const AnnotationChip = memo(function AnnotationChip({
                     </span>
                   )}
                 </CommentHeaderLine>
-                {item.item.resolved === null && (
+                {item.item.resolved === null && onResolve && (
                   <Button
                     size="sm"
                     variant="outline"

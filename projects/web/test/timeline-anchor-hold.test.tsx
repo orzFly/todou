@@ -100,7 +100,7 @@ async function land() {
       slug="p"
       issueNumber={7}
       pendingComments={[]}
-      viewer={{ id: 1, isAdmin: false, role: "writer" }}
+      viewer={{ id: 1, role: "writer" }}
     />,
     testQueryClient(),
     { initialEntry: "/#comment-102" },

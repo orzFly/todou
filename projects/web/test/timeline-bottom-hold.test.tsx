@@ -150,7 +150,7 @@ async function open({
         issueNumber={7}
         pendingComments={own.pending}
         sent={own.sent}
-        viewer={{ id: 1, isAdmin: false, role: "writer" }}
+        viewer={{ id: 1, role: "writer" }}
       />
     );
   }

@@ -26,6 +26,7 @@ import type {
   Issue,
   IssueMetadataEntry,
   Me,
+  MemberRole,
   Project,
   QuestionsComponent,
   SpecCommentComponent,
@@ -482,7 +483,7 @@ function Row({ hidden = false }: { hidden?: boolean } = {}) {
           ...comment(11, onNext ? "card 8 body" : "card 7 body"),
           hidden_at: hidden ? "2026-09-08T11:00:00Z" : null,
         }}
-        viewer={{ id: me.id, isAdmin: false, role: "writer" }}
+        viewer={{ id: me.id, role: "writer" }}
       />
     </>
   );
@@ -1068,7 +1069,7 @@ describe("a metadata write aimed at a card the dialog then left", () => {
  */
 describe("a spec resolve aimed at a page the router then left", () => {
   /** Mounted on the issue the case then navigates away from. */
-  function renderSpec() {
+  function renderSpec(role: MemberRole = "writer") {
     vi.spyOn(api, "getSpec").mockResolvedValue({
       current_version: 1,
       current_version_cursor: "c1",
@@ -1122,6 +1123,14 @@ describe("a spec resolve aimed at a page the router then left", () => {
         },
       ],
     } satisfies SpecComments);
+    vi.spyOn(api, "getProject").mockImplementation(async (slug) => ({
+      id: 1,
+      slug,
+      name: slug,
+      description: "",
+      created_at: "2026-09-08T09:00:00Z",
+      viewer_role: role,
+    }));
     vi.spyOn(api, "getReferenceConfig").mockResolvedValue({
       format: { prefix: "T", history: [] },
       autolinks: [],
@@ -1165,6 +1174,12 @@ describe("a spec resolve aimed at a page the router then left", () => {
     );
     return { ...view, router };
   }
+
+  it("offers no Resolve to a reader who may not (T-1090)", async () => {
+    const view = renderSpec("reporter");
+    await view.findByText("is this right?");
+    expect(view.queryByRole("button", { name: /^resolve$/i })).toBeNull();
+  });
 
   it("resolves on the card the page was showing", async () => {
     const resolveSpecComments = vi

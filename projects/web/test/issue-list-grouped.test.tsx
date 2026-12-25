@@ -318,6 +318,9 @@ describe("GroupedIssueList · a group still loading (T-762)", () => {
       "fetch",
       vi.fn(async (input: RequestInfo | URL) => {
         const url = new URL(String(input), "http://test");
+        if (url.pathname.endsWith("/references/config")) {
+          return new Response("{}", { status: 404 });
+        }
         // Ship's page never comes; Todo's does.
         if (url.searchParams.get("status") === "5")
           return new Promise(() => {});

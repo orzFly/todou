@@ -257,7 +257,7 @@ function renderPage(items: TimelineItem[], hash = "") {
         slug="p"
         issueNumber={7}
         pendingComments={[]}
-        viewer={{ id: 1, isAdmin: false, role: "writer" }}
+        viewer={{ id: 1, role: "writer" }}
       />
     </RevealedRunsProvider>,
     testQueryClient(),
@@ -496,7 +496,7 @@ describe("a #comment anchor landing in a hidden run", () => {
           slug="p"
           issueNumber={7}
           pendingComments={[]}
-          viewer={{ id: 1, isAdmin: false, role: "writer" }}
+          viewer={{ id: 1, role: "writer" }}
         />
       </RevealedRunsProvider>,
       testQueryClient(),
@@ -587,7 +587,7 @@ describe("a comment's own hide controls", () => {
         slug="p"
         issueNumber={7}
         comment={comment(101, over)}
-        viewer={{ id: 1, isAdmin: false, role }}
+        viewer={{ id: 1, role }}
       />,
       testQueryClient(),
     );
@@ -718,7 +718,7 @@ describe("what a hide settles, and the way back", () => {
         slug="p"
         issueNumber={7}
         comment={comment(101, over)}
-        viewer={{ id: 1, isAdmin: false, role: "writer" }}
+        viewer={{ id: 1, role: "writer" }}
       />,
       testQueryClient(),
     );

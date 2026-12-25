@@ -539,6 +539,8 @@ export function BoardPage({
           selected={bulk ? selectedIds : NO_IDS}
           onSelectedChange={bulk ? onSelectedChange : undefined}
           onMove={onMove}
+          // A move is a status change, by the pointer or by the keyboard.
+          disabled={!canTriage}
           labels={BOARD_LABELS}
           tint={tint}
           folded={foldedIds}

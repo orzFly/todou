@@ -247,8 +247,15 @@ export const accessDenialsQuery = (slug: string) =>
  * (admin everywhere, with no membership row) is not mistaken for a stranger.
  */
 export function useCan(slug: string, cap: CapabilityId): boolean {
-  const project = useSuspenseQuery(projectQuery(slug));
-  return can(project.data.viewer_role ?? null, cap);
+  return can(useViewerRole(slug), cap);
+}
+
+/**
+ * What the viewer is here, for a page that asks about more than one
+ * capability, or about rows of the viewer's own (`canOver`). Null is nobody.
+ */
+export function useViewerRole(slug: string): MemberRole | null {
+  return useSuspenseQuery(projectQuery(slug)).data.viewer_role ?? null;
 }
 
 /**

@@ -38,18 +38,65 @@ afterEach(() => {
 
 describe("canEditComment", () => {
   it("allows the author", () => {
-    expect(canEditComment({ id: 2, isAdmin: false }, 2)).toBe(true);
+    expect(canEditComment({ id: 2, role: "reporter" }, 2)).toBe(true);
+    expect(canEditComment({ id: 2, role: "guest" }, 2)).toBe(true);
+  });
+
+  it("denies an author who has since become a reader, or left (T-1090)", () => {
+    expect(canEditComment({ id: 2, role: "reader" }, 2)).toBe(false);
+    expect(canEditComment({ id: 2, role: null }, 2)).toBe(false);
   });
 
   it("allows project admins on any comment", () => {
-    expect(canEditComment({ id: 1, isAdmin: true }, 2)).toBe(true);
+    expect(canEditComment({ id: 1, role: "admin" }, 2)).toBe(true);
   });
 
   it("denies other members and anonymous viewers", () => {
-    expect(canEditComment({ id: 3, isAdmin: false }, 2)).toBe(false);
+    expect(canEditComment({ id: 3, role: "writer" }, 2)).toBe(false);
     expect(canEditComment(null, 2)).toBe(false);
     expect(canEditComment(undefined, 2)).toBe(false);
   });
+});
+
+describe("a note on a spec in the timeline", () => {
+  const NOTE: TimelineComment = {
+    ...COMMENT,
+    component: {
+      type: "spec_comment",
+      anchor: {
+        path: "design.md",
+        version: 1,
+        line_start: null,
+        line_end: null,
+        col_start: null,
+        col_end: null,
+        quote: "",
+      },
+    },
+  };
+
+  // Not its author's as such: resolving is a writer's (T-1090).
+  it.each([
+    ["writer", true],
+    ["reporter", false],
+    ["reader", false],
+  ] as const)(
+    "offers a %s Resolve only where the server would take it",
+    async (role, offered) => {
+      const view = renderWithProviders(
+        <CommentItem
+          slug="todou"
+          issueNumber={7}
+          comment={NOTE}
+          viewer={{ id: author.id, role }}
+        />,
+      );
+      await view.findByText("the first draft");
+      expect(view.queryByRole("button", { name: "Resolve" }) !== null).toBe(
+        offered,
+      );
+    },
+  );
 });
 
 describe("the comment editor", () => {
@@ -62,7 +109,7 @@ describe("the comment editor", () => {
         slug="todou"
         issueNumber={7}
         comment={COMMENT}
-        viewer={{ id: author.id, isAdmin: false }}
+        viewer={{ id: author.id, role: "reporter" }}
       />,
     );
 
@@ -97,7 +144,7 @@ async function openCommentEditor() {
       slug="todou"
       issueNumber={7}
       comment={COMMENT}
-      viewer={{ id: author.id, isAdmin: false }}
+      viewer={{ id: author.id, role: "reporter" }}
     />,
   );
   fireEvent.click(await view.findByLabelText("edit comment"));

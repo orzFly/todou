@@ -114,7 +114,7 @@ const card = (number: number, s: Status): IssueListItem => ({
   moves: [],
 });
 
-function renderBoard({ role }: { role?: MemberRole } = {}) {
+function renderBoard(role: MemberRole = "writer") {
   const todo = status(1, "Todo");
   const next = status(2, "Next");
   const done = status(3, "Done");
@@ -124,18 +124,16 @@ function renderBoard({ role }: { role?: MemberRole } = {}) {
     mutations: { retry: false },
   });
   client.setQueryData(statusesQuery("p").queryKey, [todo, next, done]);
-  if (role) {
-    client.setQueryData(["project", "p"], {
-      id: 1,
-      slug: "p",
-      name: "P",
-      description: "",
-      created_at: "2026-01-01T00:00:00Z",
-      viewer_role: role,
-    } satisfies Project);
-    client.setQueryData(["labels", "p"], []);
-    client.setQueryData(["members", "p"], []);
-  }
+  client.setQueryData(["project", "p"], {
+    id: 1,
+    slug: "p",
+    name: "P",
+    description: "",
+    created_at: "2026-01-01T00:00:00Z",
+    viewer_role: role,
+  } satisfies Project);
+  client.setQueryData(["labels", "p"], []);
+  client.setQueryData(["members", "p"], []);
   client.setQueryData(boardColumnQuery("p", todo.id).queryKey, {
     items: [1, 2, 3, 4].map((n) => card(n, todo)),
     next_cursor: null,
@@ -255,7 +253,7 @@ describe("board drag re-renders (T-691)", () => {
   });
 
   it("carries a selection without drawing the cards it carries again (T-708)", async () => {
-    const view = renderBoard({ role: "writer" });
+    const view = renderBoard();
     await view.findByRole("link", { name: /issue 1$/ });
     await quiet();
     fireEvent.click(view.getByLabelText("select P-1"));
@@ -286,4 +284,30 @@ describe("board drag re-renders (T-691)", () => {
     expect(renders.content).toBe(2);
     expect(renders.columns).toBe(0);
   });
+});
+
+describe("a board whose cards the reader may not move (T-1090)", () => {
+  it.each(["reader", "guest", "reporter"] as const)(
+    "lifts no card for a %s, by the pointer or by key",
+    async (role) => {
+      const update = vi.spyOn(api, "updateIssue");
+      const view = renderBoard(role);
+      const title = await view.findByRole("link", { name: /issue 1$/ });
+      await quiet();
+      fireEvent.pointerDown(title, { ...mouse, ...columnMiddle(0, 40) });
+      fireEvent.pointerMove(document, { ...mouse, ...columnMiddle(0, 80) });
+      fireEvent.pointerMove(document, { ...mouse, ...columnMiddle(1) });
+      await quiet();
+      expect(ghost()).toBeNull();
+      fireEvent.pointerUp(document, { ...mouse, ...columnMiddle(1) });
+
+      act(() => title.focus());
+      fireEvent.keyDown(title, { key: "ArrowRight", altKey: true });
+      await quiet();
+      expect(update).not.toHaveBeenCalled();
+      expect(
+        view.getByTestId("column-Todo").querySelector("a[href$='/issues/1']"),
+      ).not.toBeNull();
+    },
+  );
 });

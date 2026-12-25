@@ -66,7 +66,7 @@ import {
 import { attachmentsQuery } from "@/api/attachments.ts";
 import { issueQuery } from "@/api/issues.ts";
 import { useRefPlacement } from "@/api/prefs.ts";
-import { api } from "@/api/queries.ts";
+import { api, useCanIfLoaded } from "@/api/queries.ts";
 import { specCommentsQuery, specFilesQuery, specQuery } from "@/api/spec.ts";
 import { CardAttachmentViewer } from "@/components/issue/attachment-markdown.tsx";
 import { SpecStatusBadge } from "@/components/issue/spec-entry.tsx";
@@ -434,6 +434,9 @@ function SpecViewBody({
   usePrefetchQuery(specFilesQuery(slug, issueNumber, opensAgainst ?? version));
   const files = useSuspenseQuery(specFilesQuery(slug, issueNumber, version));
   const comments = useSuspenseQuery(specCommentsQuery(slug, issueNumber));
+  // Not another read to wait for: the shell asked for the project before this
+  // page asked for its spec, and the comments come two reads after that.
+  const canResolve = useCanIfLoaded(slug, "spec.resolve");
   const drafts = useSpecReviewDrafts(slug, issueNumber);
   // Field by field, and never the composer body or the review summary: this
   // component renders the whole document, and those two change per keystroke
@@ -1412,9 +1415,7 @@ function SpecViewBody({
                         slug={slug}
                         issueNumber={issueNumber}
                         item={item}
-                        onResolve={(id) =>
-                          resolve.mutate({ slug, issueNumber, commentId: id })
-                        }
+                        onResolve={canResolve ? resolveComment : undefined}
                         resolving={resolve.isPending}
                       />
                     ))}
@@ -1527,7 +1528,7 @@ function SpecViewBody({
                       onStage={stageRange}
                       onEditDraft={editDraft}
                       onRemoveDraft={drafts.remove}
-                      onResolve={resolveComment}
+                      onResolve={canResolve ? resolveComment : undefined}
                       resolving={resolve.isPending}
                       compareLabels={compareLabels}
                     />
@@ -1548,9 +1549,7 @@ function SpecViewBody({
                         slug={slug}
                         issueNumber={issueNumber}
                         item={item}
-                        onResolve={(id) =>
-                          resolve.mutate({ slug, issueNumber, commentId: id })
-                        }
+                        onResolve={canResolve ? resolveComment : undefined}
                         resolving={resolve.isPending}
                       />
                     ))}
@@ -1742,7 +1741,8 @@ function UnplacedComment({
   slug: string;
   issueNumber: number;
   item: SpecCommentItem;
-  onResolve: (id: number) => void;
+  /** Absent for a reader who may not resolve. */
+  onResolve?: (id: number) => void;
   resolving: boolean;
 }) {
   return (
@@ -1786,7 +1786,7 @@ function UnplacedComment({
             <span className="todou-spec-thread-resolved-mark">resolved</span>
           )}
         </CommentHeaderLine>
-        {item.resolved === null && (
+        {item.resolved === null && onResolve && (
           <Button
             size="sm"
             variant="outline"

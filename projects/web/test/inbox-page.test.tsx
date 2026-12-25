@@ -1104,7 +1104,7 @@ describe("InboxPage · labels and assignees, as on the list (T-962)", () => {
 
   /** The picker opens on pointerdown; the click is what a mouse sends next. */
   async function openLabels(view: ReturnType<typeof renderWithProviders>) {
-    const button = within(await rowOf(view)).getByRole("button", {
+    const button = await within(await rowOf(view)).findByRole("button", {
       name: "Edit labels",
     });
     fireEvent.pointerDown(button, { button: 0, pointerType: "mouse" });
@@ -1120,14 +1120,29 @@ describe("InboxPage · labels and assignees, as on the list (T-962)", () => {
 
   it("shows a card's labels and the picker to change them", async () => {
     const view = setup(
-      "reporter",
+      "writer",
       makeItem("greenhouse", 42, { labels: [LABELS[1]] }),
     );
     const row = await rowOf(view);
     expect(within(row).getByTitle("kind:bug")).toBeTruthy();
-    const edit = within(row).getByRole("button", { name: "Edit labels" });
+    const edit = await within(row).findByRole("button", {
+      name: "Edit labels",
+    });
     // Beside the title, not inside its link.
     expect(edit.closest("a")).toBeNull();
+  });
+
+  it("shows a reporter a card's labels, and nothing to change them (T-1090)", async () => {
+    const view = setup(
+      "reporter",
+      makeItem("greenhouse", 42, { labels: [LABELS[1]] }),
+    );
+    const row = await rowOf(view);
+    await waitFor(() => expect(api.getProject).toHaveBeenCalled());
+    expect(within(row).getByTitle("kind:bug")).toBeTruthy();
+    expect(
+      within(row).queryByRole("button", { name: "Edit labels" }),
+    ).toBeNull();
   });
 
   it("offers the assignees' picker to triage, and not to a reporter", async () => {

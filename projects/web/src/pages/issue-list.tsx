@@ -30,7 +30,7 @@ import type {
   Status,
   Watcher,
 } from "@todou/shared";
-import { displayTitle } from "@todou/shared";
+import { canOver, displayTitle } from "@todou/shared";
 import { clsx } from "clsx";
 import { ArrowLeftIcon, ListTodoIcon, Trash2Icon } from "lucide-react";
 import {
@@ -70,6 +70,8 @@ import {
   api,
   labelsQuery,
   membersQuery,
+  meQuery,
+  projectQuery,
   projectWatchersQuery,
   statusesQuery,
   useCanIfLoaded,
@@ -515,9 +517,9 @@ export function ProjectIssueListPage({
 
 /**
  * The trash (T-145): one flat list of what the viewer may see in there, each
- * row offering the one action that applies. No filter bar and no grouping —
- * open/closed and status columns describe work in progress, and nothing in
- * here is in progress.
+ * row offering the one action that applies, to those who may take it. No
+ * filter bar and no grouping — open/closed and status columns describe work
+ * in progress, and nothing in here is in progress.
  *
  * Exported for tests.
  */
@@ -534,6 +536,16 @@ export function TrashView({
   // Not suspending: a failed read is this page's to say, with a Retry, rather
   // than the project route's error boundary's (T-797).
   const issues = useQuery(issuesQuery(slug, search));
+  // Who may restore a card is known before the rows are drawn: a Restore that
+  // came later would push the rows below it down (T-1088).
+  const project = useQuery(projectQuery(slug));
+  const viewerId = useQuery(meQuery).data?.id;
+  const mayRestore = (issue: IssueListItem) =>
+    canOver(
+      project.data?.viewer_role ?? null,
+      "issue.trash",
+      issue.author.id === viewerId,
+    );
   const restore = useRestoreIssueMutation();
   // The cards being restored, each its own request: only a card's own row
   // waits for it.
@@ -574,10 +586,12 @@ export function TrashView({
   // so a Retry can still put the reader back.
   useReturnView({
     target: { kind: "list", slug, search },
-    ready: issues.data !== undefined,
+    ready: issues.data !== undefined && !project.isPending,
   });
 
-  if (issues.isPending) return <PageSkeleton kind="trash" />;
+  if (issues.isPending || project.isPending) {
+    return <PageSkeleton kind="trash" />;
+  }
 
   const restoreRow = (issueNumber: number) => {
     setRestoring((current) => new Set(current).add(issueNumber));
@@ -652,14 +666,16 @@ export function TrashView({
                         <Timestamp value={issue.deleted_at} format="date" />
                       </span>
                     )}
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={restoring.has(issue.number)}
-                      onClick={() => restoreRow(issue.number)}
-                    >
-                      Restore
-                    </Button>
+                    {mayRestore(issue) && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={restoring.has(issue.number)}
+                        onClick={() => restoreRow(issue.number)}
+                      >
+                        Restore
+                      </Button>
+                    )}
                   </span>
                 }
               />
@@ -1388,7 +1404,7 @@ export function ProjectIssueRows({
   const members = useQuery(membersQuery(slug)).data ?? NO_MEMBERS;
   // One read for the whole project, not one per row; every group shares it.
   const watchers = useQuery(projectWatchersQuery(slug)).data?.issues;
-  // The server refuses assignees from a reporter outright (see new-issue).
+  // Status, labels and assignees alike: the server refuses all three below it.
   const canTriage = useCanIfLoaded(slug, "issue.triage");
 
   // Every prop below has to keep its identity across a render, or the memo on
@@ -1446,8 +1462,8 @@ export function ProjectIssueRows({
       allLabels={allLabels}
       members={members}
       watchers={watchers?.[String(issue.number)]}
-      onStatus={onStatus}
-      onToggleLabel={onToggleLabel}
+      onStatus={canTriage ? onStatus : undefined}
+      onToggleLabel={canTriage ? onToggleLabel : undefined}
       onCreateLabel={onCreateLabel}
       onToggleAssignee={canTriage ? onToggleAssignee : undefined}
       selected={selection?.isSelected(issue.number) ?? false}
@@ -1487,8 +1503,9 @@ const ProjectIssueRow = memo(function ProjectIssueRow({
   allLabels: Label[];
   members: Member[];
   watchers?: Watcher[];
-  onStatus: (issue: IssueListItem, status: Status) => void;
-  onToggleLabel: (issue: IssueListItem, label: Label) => void;
+  /** These three are absent where the viewer may not triage. */
+  onStatus?: (issue: IssueListItem, status: Status) => void;
+  onToggleLabel?: (issue: IssueListItem, label: Label) => void;
   onCreateLabel?: (name: string) => Promise<Label>;
   onToggleAssignee?: (issue: IssueListItem, userId: number) => void;
   selected: boolean;
@@ -1512,14 +1529,16 @@ const ProjectIssueRow = memo(function ProjectIssueRow({
         <IssueRowStatus
           status={issue.status}
           statuses={statuses}
-          onStatus={(status) => onStatus(issue, status)}
+          onStatus={onStatus && ((status) => onStatus(issue, status))}
         />
       }
       labels={
         <IssueRowLabels
           issue={issue}
           allLabels={allLabels}
-          onToggleLabel={(label) => onToggleLabel(issue, label)}
+          onToggleLabel={
+            onToggleLabel && ((label) => onToggleLabel(issue, label))
+          }
           onCreateLabel={onCreateLabel}
         />
       }

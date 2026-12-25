@@ -577,8 +577,10 @@ function InboxGroupSection({
     [statusMutate, slug],
   );
   // The same pickers as the project's own list (T-962), and the same writes.
-  const allLabels = useQuery(labelsQuery(slug)).data ?? NO_LABELS;
-  // Only the assignee menu reads them, and only triage gets that menu.
+  // Their menus alone read the labels and the members, and only triage gets
+  // the menus.
+  const allLabels =
+    useQuery({ ...labelsQuery(slug), enabled: canTriage }).data ?? NO_LABELS;
   const members =
     useQuery({ ...membersQuery(slug), enabled: canTriage }).data ?? NO_MEMBERS;
   // Not the list's `useCanCreateLabels`, which suspends on the project: the
@@ -655,7 +657,7 @@ function InboxGroupSection({
             members={members}
             watchers={watchers?.[String(item.number)]}
             onStatus={canTriage ? onStatus : undefined}
-            onToggleLabel={onToggleLabel}
+            onToggleLabel={canTriage ? onToggleLabel : undefined}
             onCreateLabel={canCreateLabels ? createLabel : undefined}
             onToggleAssignee={canTriage ? onToggleAssignee : undefined}
           />
@@ -698,7 +700,7 @@ const InboxRow = memo(function InboxRow({
   members: Member[];
   watchers?: readonly Watcher[];
   onStatus?: (issueNumber: number, status: Status) => void;
-  onToggleLabel: (item: InboxItem, label: Label) => void;
+  onToggleLabel?: (item: InboxItem, label: Label) => void;
   onCreateLabel?: (name: string) => Promise<Label>;
   onToggleAssignee?: (item: InboxItem, userId: number) => void;
 }) {
@@ -721,7 +723,9 @@ const InboxRow = memo(function InboxRow({
         <IssueRowLabels
           issue={item}
           allLabels={allLabels}
-          onToggleLabel={(label) => onToggleLabel(item, label)}
+          onToggleLabel={
+            onToggleLabel && ((label) => onToggleLabel(item, label))
+          }
           onCreateLabel={onCreateLabel}
         />
       }

@@ -18,6 +18,7 @@ import type {
   BoardRefPlacement,
   IssueListItem,
   MePrefs,
+  Project,
   ReferenceConfig,
   RefPlacement,
   Status,
@@ -26,7 +27,7 @@ import { Suspense } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { boardColumnQuery } from "../src/api/board.ts";
 import { prefsQuery } from "../src/api/prefs.ts";
-import { api, statusesQuery } from "../src/api/queries.ts";
+import { api, projectQuery, statusesQuery } from "../src/api/queries.ts";
 import { referenceConfigQuery } from "../src/api/references.ts";
 import { IssueRow } from "../src/components/issue/issue-row.tsx";
 import { BoardCardContent, BoardRoute } from "../src/pages/board.tsx";
@@ -924,6 +925,14 @@ describe("BoardRoute question links and a dragged card's copy (T-436)", () => {
       mutations: { retry: false },
     });
     client.setQueryData(statusesQuery("greenhouse").queryKey, [todo, next]);
+    client.setQueryData(projectQuery("greenhouse").queryKey, {
+      id: 1,
+      slug: "greenhouse",
+      name: "greenhouse",
+      description: "",
+      created_at: "2026-01-01T00:00:00Z",
+      viewer_role: "writer",
+    } satisfies Project);
     client.setQueryData(boardColumnQuery("greenhouse", todo.id).queryKey, {
       items: [item],
       next_cursor: null,
