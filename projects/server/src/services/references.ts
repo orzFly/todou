@@ -1,4 +1,4 @@
-import { desc, eq } from "drizzle-orm";
+import { desc, inArray } from "drizzle-orm";
 import type { Db } from "../db/driver.ts";
 import { refFormats } from "../db/project-schema.ts";
 
@@ -21,11 +21,28 @@ export async function currentRefPrefix(
   db: Db,
   projectId: number,
 ): Promise<string | null> {
+  return (await currentRefPrefixes(db, [projectId])).get(projectId) ?? null;
+}
+
+/**
+ * The same for several projects of one database, by id. A project that has
+ * never named a prefix is absent from the map.
+ */
+export async function currentRefPrefixes(
+  db: Db,
+  projectIds: readonly number[],
+): Promise<Map<number, string | null>> {
   const rows = await db
-    .select({ prefix: refFormats.prefix })
+    .selectDistinctOn([refFormats.projectId], {
+      projectId: refFormats.projectId,
+      prefix: refFormats.prefix,
+    })
     .from(refFormats)
-    .where(eq(refFormats.projectId, projectId))
-    .orderBy(desc(refFormats.effectiveFrom), desc(refFormats.id))
-    .limit(1);
-  return rows[0]?.prefix ?? null;
+    .where(inArray(refFormats.projectId, [...projectIds]))
+    .orderBy(
+      refFormats.projectId,
+      desc(refFormats.effectiveFrom),
+      desc(refFormats.id),
+    );
+  return new Map(rows.map((row) => [row.projectId, row.prefix]));
 }

@@ -41,7 +41,11 @@ describe("cross-project inbox T-97", () => {
 
   type Row = {
     number: number;
-    project: { slug: string; viewer_role?: string };
+    project: {
+      slug: string;
+      viewer_role?: string;
+      ref_prefix?: string | null;
+    };
     unread?: boolean;
     unread_comments?: number;
     mentions_you?: boolean;
@@ -1285,6 +1289,40 @@ describe("cross-project inbox T-97", () => {
     // The other way in: projects named in the request.
     expect(await roleIn(`?projects=${PA}`, reader.headers)).toBe("reader");
     await markRead(PA, n);
+  });
+
+  it("says how each row's number is written, project by project (T-1091)", async () => {
+    const a = await createIssue(PA, "a number with a prefix");
+    const b = await createIssue(PB, "a number without one");
+    await comment(PA, a, bob.headers, "ping");
+    await comment(PB, b, bob.headers, "ping");
+    await settle();
+    const setPrefix = async (prefix: string | null) => {
+      const res = await t.app.request(`/api/projects/${PA}/references/format`, {
+        method: "PUT",
+        headers: headers(),
+        body: JSON.stringify({ prefix }),
+      });
+      expect(res.status).toBe(200);
+    };
+    const said = async () => {
+      const page = await items();
+      return [
+        rowOf(page, PA, a)?.project.ref_prefix,
+        rowOf(page, PB, b)?.project.ref_prefix,
+      ];
+    };
+
+    expect(await said()).toEqual([null, null]);
+    await setPrefix("INA");
+    expect(await said()).toEqual(["INA", null]);
+    // The newest wins, and taking it away is said as well.
+    await setPrefix("INB");
+    expect(await said()).toEqual(["INB", null]);
+    await setPrefix(null);
+    expect(await said()).toEqual([null, null]);
+    await markRead(PA, a);
+    await markRead(PB, b);
   });
 
   it("scopes by project id and by a slug the project has retired", async () => {

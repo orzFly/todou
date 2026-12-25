@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.ts";
 import { Id, Timestamp } from "./common.ts";
-import { ProjectSlug } from "./project.ts";
+import { InternalRefPrefix, ProjectSlug } from "./project.ts";
 
 /** 读者能给一张卡挑的静音方式。 */
 export const IssueMuteMode = lazySchema(() =>
@@ -25,7 +25,12 @@ export type IssueMuteInput = z.infer<typeof IssueMuteInput>;
 
 export const MutedIssue = lazySchema(() =>
   z.object({
-    project: z.object({ slug: ProjectSlug, name: z.string() }),
+    project: z.object({
+      slug: ProjectSlug,
+      name: z.string(),
+      /** As the inbox's rows carry it (T-1091). */
+      ref_prefix: InternalRefPrefix.optional(),
+    }),
     number: Id,
     title: z.string(),
     /**
@@ -45,6 +50,8 @@ export const MutedProject = lazySchema(() =>
     name: z.string(),
     /** Versioned project icon URL; null means draw the fallback. */
     icon_url: z.string().nullable(),
+    /** What the fallback icon spells; as on `MutedIssue`'s project. */
+    ref_prefix: InternalRefPrefix.optional(),
     muted_at: Timestamp,
   }),
 );

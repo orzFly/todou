@@ -991,6 +991,24 @@ describe("InboxPage · row controls (T-561)", () => {
       await waitFor(() => expect(names()).toEqual(["Todo", "Done"]));
     });
 
+    it("writes the number as it stays, whatever has not answered yet (T-1091)", async () => {
+      const base = makeItem("greenhouse", 42);
+      const { view } = setup("writer", {
+        item: { ...base, project: { ...base.project, ref_prefix: "GH" } },
+      });
+      vi.mocked(api.getProject).mockReturnValue(new Promise(() => {}));
+      vi.spyOn(api, "getReferenceConfig").mockReturnValue(
+        new Promise(() => {}),
+      );
+      const row = await rowOf(view);
+      expect(within(row).getByText("GH-42")).toBeTruthy();
+      expect(within(row).queryByText("#42")).toBeNull();
+      // As wide as the numbers are, from the same frame.
+      expect(
+        row.closest("ul")?.style.getPropertyValue("--issue-ref-width"),
+      ).toBe("5ch");
+    });
+
     it("draws a reporter's row with the bare status, and leaves it so", async () => {
       const { view, answer, statuses } = early("reporter");
       const row = await rowOf(view);

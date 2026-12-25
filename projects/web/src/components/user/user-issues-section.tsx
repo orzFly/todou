@@ -127,7 +127,11 @@ export function UserIssuesSection({
   const projects = useMemo(() => items.map((item) => item.project), [items]);
   const refs = useProjectRefs(projects);
   const refWidth = useRefColumnWidth(
-    items.map((item) => ({ slug: item.project.slug, number: item.number })),
+    items.map((item) => ({
+      slug: item.project.slug,
+      number: item.number,
+      refPrefix: item.project.ref_prefix,
+    })),
   );
   // The newest loaded page decides. Falling back to page 1's cursor would
   // resurrect it at the end of the list and re-append that page forever.
@@ -283,6 +287,7 @@ export function UserIssuesSection({
               <IssueRow
                 key={`${item.project.id}/${item.id}`}
                 slug={item.project.slug}
+                refPrefix={item.project.ref_prefix}
                 issue={item}
                 status={
                   <IssueRowStatus

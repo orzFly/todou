@@ -41,6 +41,7 @@ import {
   unblockedIssues,
   unreadIssueState,
 } from "./reads.ts";
+import { currentRefPrefixes } from "./references.ts";
 import { microIso } from "./timeline.ts";
 import { live } from "./trash.ts";
 
@@ -269,6 +270,7 @@ export async function listUserIssues(
             rows,
             viewer,
           );
+          const prefixes = await currentRefPrefixes(db, groupProjectIds);
           const mutes = await loadIssueMutes(db, viewer.id, ids, mutedProjects);
           const { unread, counts, silenced } = await unreadIssueState(
             db,
@@ -308,7 +310,10 @@ export async function listUserIssues(
                 spec_review_reminded: reminded.spec.has(bundle.row.id),
                 questions_reminded: reminded.questions.has(bundle.row.id),
                 muted: silenced.get(bundle.row.id) ?? null,
-                project: toProjectBrief(project),
+                project: {
+                  ...toProjectBrief(project),
+                  ref_prefix: prefixes.get(project.id) ?? null,
+                },
               },
             ]);
           }

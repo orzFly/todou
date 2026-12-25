@@ -114,6 +114,12 @@ export const Project = lazySchema(() =>
      */
     require_title: z.boolean().optional(),
     /**
+     * The prefix its cards are written with now (`ALP` in `ALP-5`); null is
+     * plain `#5`. On the single-project GET alone, for the same reason as
+     * `block_clear_status_id`; a server predating it omits it (T-1091).
+     */
+    ref_prefix: InternalRefPrefix.optional(),
+    /**
      * Versioned URL of the uploaded project icon; null = draw the fallback.
      * Optional for the same reason as `viewer_role`: a server predating it
      * omits the field, and a client reads that as "no icon".

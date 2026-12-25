@@ -49,6 +49,7 @@ import { announceBlockChanges, reevaluateProjectBlocks } from "./blocks.ts";
 import { markPendingMirror } from "./pending-mirror.ts";
 import { assertMayCreateProject } from "./project-creation.ts";
 import { mirrorRefFormat } from "./reference-directory.ts";
+import { currentRefPrefix } from "./references.ts";
 import {
   type BlobReapEntry,
   enlistBlobs,
@@ -684,15 +685,20 @@ export async function updateProject(
 }
 
 /**
- * The project's clear line (T-377) and title rule (T-785). Read on demand
- * rather than carried by `toProject`, which works off the registry row: these
- * live in the project's own database, so a list of projects would pay a query
- * per row — the same reason `former_slugs` is only on the single-project GET.
+ * The project's clear line (T-377), title rule (T-785) and prefix (T-1091).
+ * Read on demand rather than carried by `toProject`, which works off the
+ * registry row: these live in the project's own database, so a list of
+ * projects would pay a query per row — the same reason `former_slugs` is only
+ * on the single-project GET.
  */
 export async function projectMetaSettingsOf(
   ctx: AppContext,
   project: ProjectRow,
-): Promise<{ block_clear_status_id: number | null; require_title: boolean }> {
+): Promise<
+  Required<
+    Pick<Project, "block_clear_status_id" | "require_title" | "ref_prefix">
+  >
+> {
   const db = await ctx.router.forProject(routeInfoOf(project));
   const rows = await db
     .select({
@@ -704,6 +710,7 @@ export async function projectMetaSettingsOf(
   return {
     block_clear_status_id: rows[0]?.id ?? null,
     require_title: rows[0]?.requireTitle ?? false,
+    ref_prefix: await currentRefPrefix(db, project.id),
   };
 }
 

@@ -1,7 +1,8 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { render } from "@testing-library/react";
+import { render, waitFor } from "@testing-library/react";
+import type { ReferenceConfig } from "@todou/shared";
 import { describe, expect, it, vi } from "vitest";
-import { api } from "../src/api/queries.ts";
+import { api, projectQuery } from "../src/api/queries.ts";
 import { referenceConfigQuery } from "../src/api/references.ts";
 import {
   IssueRef,
@@ -41,6 +42,53 @@ describe("IssueRef (T-757)", () => {
     );
   });
 
+  it("writes the number once from the prefix that came with the card (T-1091)", async () => {
+    const client = testQueryClient();
+    let settle: (config: ReferenceConfig) => void = () => {};
+    vi.spyOn(api, "getReferenceConfig").mockReturnValue(
+      new Promise((resolve) => {
+        settle = resolve;
+      }),
+    );
+    const { container } = render(
+      <QueryClientProvider client={client}>
+        <IssueRef slug="todou" number={7} refPrefix="T" />
+        <IssueRef slug="todou" number={8} refPrefix={null} />
+      </QueryClientProvider>,
+    );
+    const spelled = () =>
+      [...container.children].map((element) => element.textContent);
+    expect(spelled()).toEqual(["T-7", "#8"]);
+    // The project's own settings, once read, are what it is.
+    settle({ format: { prefix: "NEW", history: [] }, autolinks: [] });
+    await waitFor(() => expect(spelled()).toEqual(["NEW-7", "NEW-8"]));
+  });
+
+  it("goes by the project's own prefix where the page has read it, and asks for nothing", () => {
+    const client = testQueryClient();
+    const getProject = vi.spyOn(api, "getProject");
+    client.setQueryData(projectQuery("todou").queryKey, {
+      id: 1,
+      slug: "todou",
+      name: "todou",
+      description: "",
+      created_at: "2026-01-01T00:00:00Z",
+      ref_prefix: "T",
+    });
+    vi.spyOn(api, "getReferenceConfig").mockReturnValue(Promise.race([]));
+    const { container } = render(
+      <QueryClientProvider client={client}>
+        <IssueRef slug="todou" number={7} />
+        <IssueRef slug="elsewhere" number={7} />
+      </QueryClientProvider>,
+    );
+    expect([...container.children].map((el) => el.textContent)).toEqual([
+      "T-7",
+      "#7",
+    ]);
+    expect(getProject).not.toHaveBeenCalled();
+  });
+
   it("merges the host's classes", () => {
     const ref = mount("T", "shrink-0");
     expect(ref.classList).toContain("shrink-0");
@@ -49,12 +97,14 @@ describe("IssueRef (T-757)", () => {
 });
 
 describe("useRefColumnWidth (T-935)", () => {
-  function Probe({ rows }: { rows: { slug: string; number: number }[] }) {
+  type Row = Parameters<typeof useRefColumnWidth>[0][number];
+
+  function Probe({ rows }: { rows: Row[] }) {
     return <output>{useRefColumnWidth(rows) ?? "unset"}</output>;
   }
 
   function widthOf(
-    rows: { slug: string; number: number }[],
+    rows: Row[],
     prefixes: Record<string, string | null>,
   ): string | null {
     const client = testQueryClient();
@@ -83,6 +133,19 @@ describe("useRefColumnWidth (T-935)", () => {
           { slug: "bare", number: 1234 },
         ],
         { todou: "T", refract: "REFRACT", bare: null },
+      ),
+    ).toBe("10ch");
+  });
+
+  it("measures the refs by the prefixes the rows came with (T-1091)", () => {
+    expect(
+      widthOf(
+        [
+          { slug: "todou", number: 7, refPrefix: "T" },
+          { slug: "refract", number: 41, refPrefix: "REFRACT" },
+          { slug: "bare", number: 1234, refPrefix: null },
+        ],
+        {},
       ),
     ).toBe("10ch");
   });

@@ -56,6 +56,7 @@ import {
   strongEventCounts,
   unreadIssueState,
 } from "./reads.ts";
+import { currentRefPrefixes } from "./references.ts";
 import { live } from "./trash.ts";
 
 type GroupSlice = { items: InboxItem[]; counts: Map<string, number> };
@@ -517,6 +518,13 @@ export async function groupInbox(
     eventRows.flatMap((r) => (r.latest ? [[r.issueId, r.latest]] : [])),
   );
 
+  // From the project's own database rather than its mirror in the system one:
+  // the answer the project's reference settings will give.
+  const prefixes =
+    kept.length === 0
+      ? new Map<number, string | null>()
+      : await currentRefPrefixes(db, projectIds);
+
   // `limit` is per project, so the group's rows split back apart before
   // they are sorted and sliced. Count each project's full kept slice first:
   // one sort over the group would let a busy project eat a quiet one's rows.
@@ -551,6 +559,7 @@ export async function groupInbox(
         project: {
           ...toProjectBrief(project),
           viewer_role: project.viewerRole,
+          ref_prefix: prefixes.get(project.id) ?? null,
         },
         last_activity_at: at.toISOString(),
         pending_spec_review: state.pendingSpecReview,

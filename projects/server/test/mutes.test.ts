@@ -495,6 +495,32 @@ describe("mutes T-372", () => {
     expect(theirs.projects).toHaveLength(0);
   });
 
+  it("GET /me/mutes says how each number is written (T-1091)", async () => {
+    const [prefixed, bare] = ["mute-prefixed", "mute-bare"];
+    for (const [slug, ref_prefix] of [
+      [prefixed, "MUP"],
+      [bare, null],
+    ] as const) {
+      const res = await t.app.request("/api/projects", {
+        method: "POST",
+        headers: headers(),
+        body: JSON.stringify({ slug, name: slug, ref_prefix }),
+      });
+      expect(res.status).toBe(201);
+      await mute(slug, await createIssueAs(slug, headers(), "m"), "forever");
+      await muteProject(slug);
+    }
+    const mine = await mutesOf();
+    const said = (slug: string) => [
+      mine.issues.find(
+        (i: { project: { slug: string } }) => i.project.slug === slug,
+      ).project.ref_prefix,
+      mine.projects.find((p: { slug: string }) => p.slug === slug).ref_prefix,
+    ];
+    expect(said(prefixed)).toEqual(["MUP", "MUP"]);
+    expect(said(bare)).toEqual([null, null]);
+  });
+
   describe("muted project icons", () => {
     const createProject = async (slug: string) => {
       const res = await t.app.request("/api/projects", {
@@ -533,6 +559,7 @@ describe("mutes T-372", () => {
         slug,
         name: project.name,
         icon_url: firstIcon,
+        ref_prefix: null,
         muted_at: expect.any(String),
       });
       expect(MuteList.parse(first)).toEqual(first);
@@ -541,7 +568,7 @@ describe("mutes T-372", () => {
           (issue: { number: number; project: { slug: string } }) =>
             issue.project.slug === slug && issue.number === number,
         ).project,
-      ).toEqual({ slug, name: project.name });
+      ).toEqual({ slug, name: project.name, ref_prefix: null });
 
       const secondIcon = await uploadIcon(slug);
       expect(secondIcon).not.toBe(firstIcon);
@@ -561,6 +588,7 @@ describe("mutes T-372", () => {
         slug,
         name: project.name,
         icon_url: null,
+        ref_prefix: null,
         muted_at: expect.any(String),
       });
       expect(MuteList.parse(initial)).toEqual(initial);
@@ -609,6 +637,7 @@ describe("mutes T-372", () => {
           slug,
           name: `Project ${slug}`,
           icon_url,
+          ref_prefix: null,
           muted_at: expect.any(String),
         },
       ]);

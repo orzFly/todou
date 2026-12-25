@@ -72,6 +72,7 @@ export function ActivityCardList({
     (selection?.items ?? []).map((card) => ({
       slug: card.project.slug,
       number: card.number,
+      refPrefix: card.project.issue_prefix,
     })),
   );
   // This list reports its own request failures above the group, so the shared
@@ -157,6 +158,7 @@ export function ActivityCardList({
                   <IssueRow
                     key={`${card.project.id}:${card.issue_id}`}
                     slug={card.project.slug}
+                    refPrefix={card.project.issue_prefix}
                     issue={{
                       id: card.issue_id,
                       number: card.number,

@@ -2,7 +2,12 @@ import { z } from "zod";
 import { lazySchema } from "../lazy-schema.ts";
 import { Timestamp } from "./common.ts";
 import { IssueListItem } from "./issue.ts";
-import { MemberRole, ProjectBrief, ProjectSlug } from "./project.ts";
+import {
+  InternalRefPrefix,
+  MemberRole,
+  ProjectBrief,
+  ProjectSlug,
+} from "./project.ts";
 
 const csvSlugs = lazySchema(() =>
   z
@@ -36,6 +41,12 @@ export const InboxItem = lazySchema(() =>
        * server's response still parses.
        */
       viewer_role: MemberRole.optional(),
+      /**
+       * The prefix the row's number is written with now, null for plain `#5`,
+       * so that a client writes it once (T-1091). Optional for the same
+       * reason.
+       */
+      ref_prefix: InternalRefPrefix.optional(),
     }),
     /**
      * Newest activity among the row's qualifying reasons; the response is

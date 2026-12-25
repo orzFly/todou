@@ -558,7 +558,11 @@ function InboxGroupSection({
 }) {
   const slug = group.project.slug;
   const refWidth = useRefColumnWidth(
-    group.items.map((item) => ({ slug, number: item.number })),
+    group.items.map((item) => ({
+      slug,
+      number: item.number,
+      refPrefix: item.project.ref_prefix,
+    })),
   );
   // The inbox says what the reader is in each project, so a row is drawn with
   // the controls it keeps. Drawn without them until the project answered, it
@@ -707,6 +711,7 @@ const InboxRow = memo(function InboxRow({
   return (
     <IssueRow
       slug={item.project.slug}
+      refPrefix={item.project.ref_prefix}
       issue={item}
       from="inbox"
       current={current}

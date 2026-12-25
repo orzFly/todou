@@ -124,7 +124,7 @@ const ROW = "todou-muted-row flex items-center justify-between";
 
 export function MutedProjectRow({ project }: { project: MutedProject }) {
   const unmute = useUnmuteProject();
-  const prefix = useRefPrefix(project.slug);
+  const prefix = useRefPrefix(project.slug, project.ref_prefix);
   return (
     <ListItem asChild>
       <li className={clsx(ROW, "todou-muted-row--kind-project")}>
@@ -187,6 +187,7 @@ export function MutedIssueRow({ issue }: { issue: MutedIssue }) {
     <IssueRef
       slug={issue.project.slug}
       number={issue.number}
+      refPrefix={issue.project.ref_prefix}
       className="shrink-0"
     />
   );

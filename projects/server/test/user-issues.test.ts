@@ -155,6 +155,24 @@ describe.each(["shared", "dedicated"] as const)(
         expect(keysOf(body)).not.toContain(`${pb}/${inB}`);
       });
 
+      it("says how each number is written, as its project does now (T-1091)", async () => {
+        const said = async () =>
+          (await json(await list())).items.find(
+            (i: Row) => i.project.slug === pa && i.number === inA,
+          ).project.ref_prefix;
+        expect(await said()).toBeNull();
+        const res = await t.app.request(
+          `/api/projects/${pa}/references/format`,
+          {
+            method: "PUT",
+            headers: admin(),
+            body: JSON.stringify({ prefix: "UIA" }),
+          },
+        );
+        expect(res.status).toBe(200);
+        expect(await said()).toBe("UIA");
+      });
+
       it("lists only the projects the viewer shares", async () => {
         const body = await json(await listProjects());
         expect(

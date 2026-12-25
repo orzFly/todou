@@ -1,12 +1,13 @@
-import { queryOptions, useQuery } from "@tanstack/react-query";
+import { queryOptions, useQueries, useQuery } from "@tanstack/react-query";
 import {
   DEFAULT_REFERENCE_CONFIG,
+  type Project,
   type ReferenceConfig,
   type ReferenceDirectory,
   type ResolvedRef,
   refToken,
 } from "@todou/shared";
-import { api } from "@/api/queries.ts";
+import { api, projectQuery } from "@/api/queries.ts";
 import type { RefConfig } from "@/lib/issue-refs.ts";
 
 export const referenceConfigQuery = (slug: string) =>
@@ -67,29 +68,85 @@ export const referenceDirectoryQuery = queryOptions({
 });
 
 /**
- * The project's current reference prefix, for UI-spelled ref strings
- * (headings, list rows, document titles). null while loading — the
- * spelling briefly degrades to "#N", never blocks.
+ * What a project's prefix is said to be: its reference settings once they
+ * are read, and until then `known`, the prefix that came with the rows being
+ * drawn, or the one the project itself came with (T-1091). Undefined while
+ * none of the three has said, where null is a project that has no prefix.
  */
-export function useRefPrefix(slug: string | undefined): string | null {
-  const query = useQuery({
+function prefixFrom(
+  config: ReferenceConfig | undefined,
+  known: string | null | undefined,
+  project: Project | undefined,
+): string | null | undefined {
+  if (config !== undefined) return config.format.prefix;
+  return known !== undefined ? known : project?.ref_prefix;
+}
+
+/** The project where some page has read it; never a request of its own. */
+const cachedProject = (slug: string) => ({
+  ...projectQuery(slug),
+  enabled: false,
+});
+
+function useSaidPrefix(
+  slug: string | undefined,
+  known?: string | null,
+): string | null | undefined {
+  const config = useQuery({
     ...referenceConfigQuery(slug ?? ""),
     enabled: slug !== undefined,
   });
-  return query.data?.format.prefix ?? null;
+  const project = useQuery(cachedProject(slug ?? ""));
+  return prefixFrom(config.data, known, project.data);
+}
+
+/**
+ * The project's current reference prefix, for UI-spelled ref strings
+ * (headings, list rows, document titles). null while nothing has said what
+ * it is — the spelling briefly degrades to "#N", never blocks. A list whose
+ * own answer carries the prefix hands it over as `known`, and its refs are
+ * written once.
+ */
+export function useRefPrefix(
+  slug: string | undefined,
+  known?: string | null,
+): string | null {
+  return useSaidPrefix(slug, known) ?? null;
+}
+
+/**
+ * The same for several projects at once, each with what is `known` of it.
+ * Undefined until every one of them has been said, for a width that a
+ * missing prefix would make too narrow.
+ */
+export function useRefPrefixes(
+  known: ReadonlyMap<string, string | null | undefined>,
+): Map<string, string | null> | undefined {
+  const slugs = [...known.keys()];
+  const configs = useQueries({ queries: slugs.map(referenceConfigQuery) });
+  const projects = useQueries({ queries: slugs.map(cachedProject) });
+  const said = new Map<string, string | null>();
+  for (const [i, slug] of slugs.entries()) {
+    const prefix = prefixFrom(
+      configs[i]?.data,
+      known.get(slug),
+      projects[i]?.data,
+    );
+    if (prefix === undefined) return undefined;
+    said.set(slug, prefix);
+  }
+  return said;
 }
 
 /**
  * How this project's issue references are written, as text to show: `ALP-N`
- * under a prefix, `#N` without one. Null until the project's reference
- * settings are read, which `useRefPrefix` cannot tell from having no prefix,
- * so that nothing shows `#N` before turning into `ALP-N`.
+ * under a prefix, `#N` without one. Null until something has said which,
+ * which `useRefPrefix` cannot tell from having no prefix, so that nothing
+ * shows `#N` before turning into `ALP-N`.
  */
 export function useRefSpelling(slug: string): string | null {
-  const query = useQuery(referenceConfigQuery(slug));
-  return query.data === undefined
-    ? null
-    : `${refToken(query.data.format.prefix)}N`;
+  const prefix = useSaidPrefix(slug);
+  return prefix === undefined ? null : `${refToken(prefix)}N`;
 }
 
 /** What the cross-project half of the grammar needs from the viewer's session. */

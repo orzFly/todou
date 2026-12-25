@@ -83,6 +83,22 @@ describe.each(PLACEMENTS)("reference config (%s placement)", (placement) => {
     ).toEqual(["T", null]);
   });
 
+  it("says the prefix in force with the project itself (T-1091)", async () => {
+    const s = slug();
+    await createProject(s);
+    const said = async () =>
+      (
+        await json(
+          await t.app.request(`/api/projects/${s}`, { headers: { cookie } }),
+        )
+      ).ref_prefix;
+    expect(await said()).toBeNull();
+    for (const prefix of ["OLD", "NEW", null]) {
+      await putFormat(s, prefix);
+      expect(await said()).toBe(prefix);
+    }
+  });
+
   it("rejects malformed prefixes and templates", async () => {
     const s = slug();
     await createProject(s);

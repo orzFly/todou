@@ -24,6 +24,7 @@ import {
   visibleProjectsOf,
 } from "./cross-references.ts";
 import { projectIconUrlOf } from "./projects.ts";
+import { currentRefPrefixes } from "./references.ts";
 import { cardInScope, live } from "./trash.ts";
 
 /** One stored issue mute; `mutedAt` is the `until_activity` boundary. */
@@ -353,6 +354,7 @@ export async function listMutes(
             ),
           );
 
+  const prefixes = new Map<number, string | null>();
   const groupRows = await ctx.router.perDatabase(
     scope,
     routeInfoOf,
@@ -384,6 +386,17 @@ export async function listMutes(
             isNull(issues.deletedAt),
           ),
         );
+      const named = group
+        .map((p) => p.id)
+        .filter(
+          (id) =>
+            mutedProjects.has(id) || rows.some((row) => row.projectId === id),
+        );
+      if (named.length > 0) {
+        for (const [id, prefix] of await currentRefPrefixes(db, named)) {
+          prefixes.set(id, prefix);
+        }
+      }
       const snoozed = rows
         .filter((r) => r.mode === "until_activity")
         .map((r) => r.issueId);
@@ -401,7 +414,11 @@ export async function listMutes(
     // table, but that card is no longer theirs to see.
     if (project.cardScoped && r.authorId !== actor.id) continue;
     issueOut.push({
-      project: { slug: project.slug, name: project.name },
+      project: {
+        slug: project.slug,
+        name: project.name,
+        ref_prefix: prefixes.get(project.id) ?? null,
+      },
       number: r.number,
       title: r.title,
       body_preview: previewOf(r.title, r.previewSource),
@@ -418,6 +435,7 @@ export async function listMutes(
         slug: project?.slug ?? "",
         name: project?.name ?? "",
         icon_url: project ? projectIconUrlOf(project) : null,
+        ref_prefix: prefixes.get(r.projectId) ?? null,
         muted_at: r.mutedAt.toISOString(),
       };
     }),

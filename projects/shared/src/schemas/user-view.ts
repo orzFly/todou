@@ -2,7 +2,7 @@ import { z } from "zod";
 import { lazySchema } from "../lazy-schema.ts";
 import { Cursor, Timestamp } from "./common.ts";
 import { IssueListItem } from "./issue.ts";
-import { MemberRole, ProjectBrief } from "./project.ts";
+import { InternalRefPrefix, MemberRole, ProjectBrief } from "./project.ts";
 
 /**
  * What the user page shows about somebody other than the reader (T-374):
@@ -16,7 +16,8 @@ import { MemberRole, ProjectBrief } from "./project.ts";
 /** A row of `GET /users/{ref}/issues`; the project names where it lives. */
 export const UserIssueItem = lazySchema(() =>
   IssueListItem.extend({
-    project: ProjectBrief,
+    /** `ref_prefix` as the inbox's rows carry it (T-1091). */
+    project: ProjectBrief.extend({ ref_prefix: InternalRefPrefix.optional() }),
   }),
 );
 export type UserIssueItem = z.infer<typeof UserIssueItem>;

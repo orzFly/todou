@@ -332,8 +332,10 @@ describe("ActivityCardList cards", () => {
     fireEvent.focus(view.getByRole("link", { name: alpha.title }));
     expect(fetch).not.toHaveBeenCalled();
     // The shared row reads two list-wide things — the viewer's ref placement
-    // and each project's ref config — and nothing per card. Anything else in
-    // the cache would mean a row started fetching on its own behalf.
+    // and each project's ref config — and nothing per card. It looks at each
+    // project as well, for the prefix where a page has read it, and never
+    // asks (T-1091). Anything else in the cache would mean a row started
+    // fetching on its own behalf.
     expect(
       view.client
         .getQueryCache()
@@ -343,6 +345,8 @@ describe("ActivityCardList cards", () => {
     ).toEqual(
       [
         '["me-prefs"]',
+        '["project","alpha-engine"]',
+        '["project","beta-tools"]',
         '["reference-config","alpha-engine"]',
         '["reference-config","beta-tools"]',
       ].sort(),

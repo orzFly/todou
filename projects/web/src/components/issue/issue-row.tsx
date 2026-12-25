@@ -98,6 +98,7 @@ export type IssueRowIssue = Pick<IssueListItem, "id" | "number" | "title"> &
  */
 export function IssueRow({
   slug,
+  refPrefix: knownPrefix,
   issue,
   specAwaitingReview = issue.spec_review_status === "unreviewed",
   mentionsYou = false,
@@ -114,6 +115,12 @@ export function IssueRow({
   from,
 }: {
   slug: string;
+  /**
+   * The project's prefix, for a list whose rows come with it (T-1091): the
+   * ref is then written once, where the project's own settings are asked for
+   * only after the rows have named the project.
+   */
+  refPrefix?: string | null;
   issue: IssueRowIssue;
   /**
    * Whether a spec is waiting on the viewer. The inbox overrides the default
@@ -172,7 +179,7 @@ export function IssueRow({
    */
   from?: CardFrom;
 }) {
-  const refPrefix = useRefPrefix(slug);
+  const refPrefix = useRefPrefix(slug, knownPrefix);
   const refLeads = useRefPlacement("list") === "before";
   const ref = formatRef(refPrefix, issue.number);
   const returnState = useReturnLinkState();
@@ -282,6 +289,7 @@ export function IssueRow({
                 <IssueRef
                   slug={slug}
                   number={issue.number}
+                  refPrefix={knownPrefix}
                   className={clsx(
                     ISSUE_REF_WIDTH,
                     "inline-block",
@@ -302,6 +310,7 @@ export function IssueRow({
           <IssueRef
             slug={slug}
             number={issue.number}
+            refPrefix={knownPrefix}
             className={ISSUE_REF_WIDTH}
           />
         )}
