@@ -84,13 +84,13 @@ const MONTHS = [
   "Nov",
   "Dec",
 ];
-// The theme's first chart colour, as a chart's one series is drawn. Each step
-// fills its cell edge to edge; a day with nothing on it is the outline alone.
+// How deep a cell is drawn. A window with fewer levels skips some of these, so
+// the number is not the one in a cell's `data-level`.
 const RAMP = [
-  "border-transparent bg-chart-1/25",
-  "border-transparent bg-chart-1/45",
-  "border-transparent bg-chart-1/70",
-  "border-transparent bg-chart-1",
+  "todou-activity-calendar-cell--level-1",
+  "todou-activity-calendar-cell--level-2",
+  "todou-activity-calendar-cell--level-3",
+  "todou-activity-calendar-cell--level-4",
 ];
 const ARROW_STEPS: Record<string, number | undefined> = {
   ArrowUp: -1,
@@ -127,7 +127,11 @@ export function activityLevels(counts: readonly number[]): ActivityLevel[] {
     if (bound !== undefined && bound !== bounds.at(-1)) bounds.push(bound);
   }
   return [
-    { label: "0", className: "border-border bg-transparent", bound: 0 },
+    {
+      label: "0",
+      className: "todou-activity-calendar-cell--level-0",
+      bound: 0,
+    },
     ...bounds.map((bound, index) => {
       const lower = (bounds[index - 1] ?? 0) + 1;
       return {
@@ -526,7 +530,7 @@ export function ActivityCalendar({
             ref={heading}
             id={`${id}-heading`}
             tabIndex={-1}
-            className="focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
+            className="todou-activity-calendar-heading"
           >
             Activity
           </h2>
@@ -551,7 +555,7 @@ export function ActivityCalendar({
           </Button>
         </CardAction>
       </CardHeader>
-      <CardContent className="space-y-3">
+      <CardContent className="todou-activity-calendar-body">
         {/* A refresh keeps the mounted calendar at its size: only the cold load
           may take layout, so an update never moves what the reader is aiming at. */}
         {loading && (
@@ -591,7 +595,7 @@ export function ActivityCalendar({
                 aria-describedby={`${id}-instructions`}
                 // The floor under a column: on touch a cell is a target, and 20px
                 // with the 4px gap puts the centres 24px apart (WCAG 2.5.8).
-                className="m-0 grid w-max min-w-full gap-1 border-0 p-1 [--activity-cell-min:0.5rem] touch:[--activity-cell-min:1.25rem]"
+                className="todou-activity-calendar-grid m-0 grid w-max min-w-full [--activity-cell-min:0.5rem] touch:[--activity-cell-min:1.25rem]"
                 style={{
                   // Fluid columns with a floor, not a fixed 1rem: 52 weeks of fixed
                   // cells are wider than any container this sits in, so the grid
@@ -604,20 +608,17 @@ export function ActivityCalendar({
                 {/* Pinned to the left edge on the card's colour: a phone opens
                     on the newest weeks, scrolled well past them. A grid item
                     sticks only within its own area, so each spans its whole
-                    row and keeps to the label column and its gap by width.
-                    `leading-none`: a label's line height would otherwise set
-                    the row, and stretch the cells beside it into upright
-                    bars. */}
+                    row and keeps to the label column and its gap by width. */}
                 <span
                   aria-hidden="true"
-                  className="sticky left-0 z-1 w-11 justify-self-start bg-card"
+                  className="todou-activity-calendar-corner sticky left-0 z-1 w-11 justify-self-start"
                   style={{ gridColumn: "1 / -1", gridRow: 1 }}
                 />
                 {WEEKDAYS.map((name, index) => (
                   <span
                     key={name}
                     aria-hidden="true"
-                    className="sticky left-0 z-1 flex w-11 items-center self-stretch justify-self-start bg-card text-ui-sm leading-none text-muted-foreground"
+                    className="todou-activity-calendar-label todou-activity-calendar-label--kind-weekday sticky left-0 z-1 flex w-11 items-center self-stretch justify-self-start"
                     style={{ gridColumn: "1 / -1", gridRow: index + 2 }}
                   >
                     {name}
@@ -645,7 +646,7 @@ export function ActivityCalendar({
                       {date.endsWith("-01") && (
                         <span
                           aria-hidden="true"
-                          className="text-ui-sm text-muted-foreground"
+                          className="todou-activity-calendar-label"
                           style={{
                             gridColumn: `${column} / span 3`,
                             gridRow: 1,
@@ -708,20 +709,15 @@ export function ActivityCalendar({
                           }
                           data-date={date}
                           data-state={day?.state ?? "unavailable"}
+                          data-future={day?.state === "future" ? "" : undefined}
+                          data-selected={
+                            enabled && selectedDate === date ? "" : undefined
+                          }
                           data-level={intensity}
                           className={clsx(
-                            "relative aspect-square w-full min-w-0 rounded-xs border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-                            intensity !== undefined
-                              ? levels[intensity]?.className
-                              : // Before the project existed: nothing drawn, the place kept.
-                                day?.state === "not_applicable"
-                                ? "border-transparent bg-transparent"
-                                : "border-border bg-transparent",
-                            day?.state === "future" &&
-                              "border-dashed opacity-50",
-                            enabled &&
-                              selectedDate === date &&
-                              "outline-2 outline-offset-2 outline-primary",
+                            "todou-activity-calendar-cell relative aspect-square w-full min-w-0",
+                            intensity !== undefined &&
+                              levels[intensity]?.className,
                           )}
                           onFocus={() => {
                             heldFocus.current = true;
@@ -750,7 +746,7 @@ export function ActivityCalendar({
                             <span
                               aria-hidden="true"
                               data-mark="selection"
-                              className="pointer-events-none absolute inset-x-0 rounded-xs bg-foreground/30"
+                              className="todou-activity-calendar-mark todou-activity-calendar-mark--kind-selection pointer-events-none absolute inset-x-0"
                               style={{
                                 top: `${covered[0] * 100}%`,
                                 height: `${(covered[1] - covered[0]) * 100}%`,
@@ -761,7 +757,7 @@ export function ActivityCalendar({
                             <span
                               aria-hidden="true"
                               data-mark="hover"
-                              className="pointer-events-none absolute inset-0 rounded-xs outline-2 outline-ring"
+                              className="todou-activity-calendar-mark todou-activity-calendar-mark--kind-hover pointer-events-none absolute inset-0"
                             />
                           )}
                         </button>
@@ -778,20 +774,20 @@ export function ActivityCalendar({
                 title="No available dates in this range"
               />
             )}
-            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+            <div className="todou-activity-calendar-foot flex flex-wrap items-center justify-between">
               <ul
                 aria-label="Active cards per day"
-                className="flex flex-wrap gap-3 text-ui-sm text-muted-foreground"
+                className="todou-activity-calendar-legend flex flex-wrap"
               >
                 {levels.map((entry) => (
                   <li
                     key={entry.label}
-                    className="inline-flex items-center gap-1"
+                    className="todou-activity-calendar-legend-item inline-flex items-center"
                   >
                     <span
                       aria-hidden="true"
                       className={clsx(
-                        "size-3 rounded-xs border",
+                        "todou-activity-calendar-cell todou-activity-calendar-cell--place-legend",
                         entry.className,
                       )}
                     />
@@ -808,7 +804,7 @@ export function ActivityCalendar({
                 id={`${id}-readout`}
                 role="tooltip"
                 aria-live="polite"
-                className="min-h-[1lh] min-w-[28ch] flex-1 truncate text-end text-ui-sm text-muted-foreground tabular-nums"
+                className="todou-activity-calendar-summary min-h-[1lh] min-w-[28ch] flex-1 truncate text-end"
               >
                 {readoutDate
                   ? dayLabel(readoutDate, byDate.get(readoutDate), today)

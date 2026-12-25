@@ -76,8 +76,8 @@ export function LegendSwatch({ entry }: { entry: ChartLegendEntry }) {
     <span
       aria-hidden="true"
       className={clsx(
-        "inline-block shrink-0",
-        entry.line ? "h-0.5 w-3" : "size-2 rounded-xs",
+        "todou-chart-swatch inline-block shrink-0",
+        entry.line && "todou-chart-swatch--kind-line",
       )}
       style={{ backgroundColor: entry.color, opacity: entry.opacity }}
     />
@@ -123,18 +123,23 @@ function SpanLine({ label }: { label: string }) {
 
 function ReadoutList({ readout }: { readout: ChartReadout }) {
   return (
-    <ul className="mt-1 grid gap-0.5">
+    <ul className="todou-chart-tooltip-list mt-1 grid">
       {readout.entries.map((entry) => (
-        <li key={entry.label} className="flex items-center gap-1.5">
+        <li
+          key={entry.label}
+          className="todou-chart-tooltip-item flex items-center"
+        >
           <LegendSwatch entry={entry} />
           <span>{entry.label}</span>
-          <span className="ml-auto pl-3 tabular-nums">{entry.value}</span>
+          <span className="todou-chart-tooltip-value ml-auto">
+            {entry.value}
+          </span>
         </li>
       ))}
       {readout.total && (
-        <li className="mt-0.5 flex items-center border-t pt-1 font-medium">
+        <li className="todou-chart-tooltip-total mt-0.5 flex items-center">
           <span>{readout.total.label}</span>
-          <span className="ml-auto pl-3 tabular-nums">
+          <span className="todou-chart-tooltip-value ml-auto">
             {readout.total.value}
           </span>
         </li>
@@ -317,7 +322,7 @@ export function ChartYAxis({
   top: number;
 }) {
   return (
-    <g data-axis={label ?? "count"} className="text-muted-foreground">
+    <g data-axis={label ?? "count"} className="todou-chart-axis">
       {label !== undefined && (
         <text x={PLOT_LEFT} y={top - 14} fill="currentColor">
           {label}
@@ -590,10 +595,13 @@ export function ChartFrame({
         <ul
           ref={legendRef}
           aria-label={`${title} legend`}
-          className="mb-4 flex min-h-5 flex-wrap gap-x-4 gap-y-1 text-ui-sm text-muted-foreground"
+          className="todou-chart-legend mb-4 flex flex-wrap"
         >
           {legend.map((entry) => (
-            <li key={entry.label} className="flex items-center gap-1.5">
+            <li
+              key={entry.label}
+              className="todou-chart-legend-item flex items-center"
+            >
               <LegendSwatch entry={entry} />
               {entry.label}
             </li>
@@ -603,7 +611,7 @@ export function ChartFrame({
           aria-label={`${title} selection`}
           aria-describedby={`${id}-instructions ${id}-read`}
           tabIndex={data.buckets.length ? 0 : -1}
-          className="relative min-w-0 rounded outline-offset-4 focus-visible:outline-2 focus-visible:outline-ring"
+          className="todou-chart-frame relative min-w-0"
           style={{ touchAction: "pan-y" }}
           onFocus={() => setInspecting(true)}
           onBlur={() => setInspecting(false)}
@@ -771,7 +779,7 @@ export function ChartFrame({
               <g
                 data-axis="time"
                 fill="currentColor"
-                className="text-muted-foreground tabular-nums"
+                className="todou-chart-axis todou-chart-axis--kind-time"
               >
                 {ticks.map(({ tick, time, label }) => (
                   <text
@@ -792,9 +800,9 @@ export function ChartFrame({
             <div
               ref={readoutRef}
               role="tooltip"
-              className="pointer-events-none absolute z-10 w-max max-w-44 rounded-overlay border bg-popover px-3 py-2 text-ui-sm text-popover-foreground shadow-overlay"
+              className="todou-chart-tooltip pointer-events-none absolute z-10 w-max max-w-44"
             >
-              <div className="text-muted-foreground tabular-nums">
+              <div className="todou-chart-tooltip-time">
                 <SpanLine label={bucketSpanLabel(selected, timeContext)} />
               </div>
               <ReadoutList readout={readout(selected)} />

@@ -345,9 +345,13 @@ export function InsightsControls({
   const { tz: _tz, invalid: _invalid, ...filters } = search;
 
   return (
-    <Toolbar size="sm" aria-label="Insights" className="-mx-1 min-h-11 py-1.5">
+    <Toolbar
+      size="sm"
+      aria-label="Insights"
+      className="todou-insights-bar -mx-1"
+    >
       <ToolbarItem>
-        <h1 className="me-2 font-heading text-title font-semibold">Insights</h1>
+        <h1 className="todou-page-title me-2">Insights</h1>
       </ToolbarItem>
       <SegmentedControl
         aria-label="Time range"

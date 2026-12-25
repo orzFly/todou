@@ -230,8 +230,7 @@ describe("ActivityCalendar and ActivityCardList shared selection", () => {
     // Every active day here has the same count, so there is one level to show
     // and it is the darkest one.
     expect(tile.getAttribute("data-level")).toBe("1");
-    expect(tile.className).toContain("bg-chart-1");
-    expect(tile.className).not.toContain("bg-chart-1/");
+    expect(look.on(tile)).toMatchObject(look.words("bg-chart-1"));
     const list = within(
       view.getByRole("region", { name: "Selected day activity" }),
     );

@@ -1,0 +1,7 @@
+@layer components {
+  @layer context {
+    .todou-insights-bar {
+      @apply min-h-11 py-1.5;
+    }
+  }
+}

@@ -1,0 +1,101 @@
+@layer components {
+  @layer default {
+    /* Takes the focus once no day can hold it. */
+    .todou-activity-calendar-heading {
+      @apply focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring;
+    }
+
+    /* Two sizes on the tags count on this gap: with the floor of 20px under a
+       column on touch it puts two days 24px apart (WCAG 2.5.8), and with the
+       40px of the first column it makes the 44px of what is pinned there. */
+    .todou-activity-calendar-grid {
+      @apply gap-1 border-0 p-1;
+    }
+    /* The names of the months and of the weekdays. */
+    .todou-activity-calendar-label {
+      @apply text-ui-sm text-muted-foreground;
+    }
+    /* The weeks pass under a weekday and under the corner above them. Its line
+       height would otherwise set the row, and stretch the days in it into
+       upright bars. */
+    .todou-activity-calendar-label--kind-weekday {
+      @apply bg-card leading-none;
+    }
+    .todou-activity-calendar-corner {
+      @apply bg-card;
+    }
+
+    /* A day, a button, and in the legend a sample of each level. A day without
+       activity, or one nothing is known of, is an outline alone. One with
+       activity is filled to its edge, in steps of the theme's first chart
+       colour, as a chart's one series is. Of one before the project existed
+       only the place is kept. */
+    .todou-activity-calendar-cell {
+      @apply rounded-xs border border-border bg-transparent;
+    }
+    .todou-activity-calendar-cell--place-legend {
+      @apply size-3;
+    }
+    .todou-activity-calendar-cell--level-0 {
+      /* The outline of an empty day. */
+    }
+    .todou-activity-calendar-cell--level-1 {
+      @apply border-transparent bg-chart-1/25;
+    }
+    .todou-activity-calendar-cell--level-2 {
+      @apply border-transparent bg-chart-1/45;
+    }
+    .todou-activity-calendar-cell--level-3 {
+      @apply border-transparent bg-chart-1/70;
+    }
+    .todou-activity-calendar-cell--level-4 {
+      @apply border-transparent bg-chart-1;
+    }
+    .todou-activity-calendar-cell[data-state="not_applicable"] {
+      @apply border-transparent;
+    }
+    .todou-activity-calendar-cell[data-future] {
+      @apply border-dashed opacity-50;
+    }
+    /* In this order: the keyboard's outline takes the place of the picked
+       day's. */
+    .todou-activity-calendar-cell[data-selected] {
+      @apply outline-2 outline-offset-2 outline-primary;
+    }
+    button.todou-activity-calendar-cell:focus-visible {
+      @apply outline-2 outline-offset-2 outline-ring;
+    }
+
+    /* Over a day: the hours of it that are picked, and the ring round the day
+       a chart is being read at. */
+    .todou-activity-calendar-mark {
+      @apply rounded-xs;
+    }
+    .todou-activity-calendar-mark--kind-selection {
+      @apply bg-foreground/30;
+    }
+    .todou-activity-calendar-mark--kind-hover {
+      @apply outline-2 outline-ring;
+    }
+
+    /* The legend, and the name of the day that is pointed at. */
+    .todou-activity-calendar-foot {
+      @apply gap-x-4 gap-y-1;
+    }
+    .todou-activity-calendar-legend {
+      @apply gap-3 text-ui-sm text-muted-foreground;
+    }
+    .todou-activity-calendar-legend-item {
+      @apply gap-1;
+    }
+    .todou-activity-calendar-summary {
+      @apply text-ui-sm text-muted-foreground tabular-nums;
+    }
+  }
+
+  @layer context {
+    .todou-activity-calendar-body {
+      @apply space-y-3;
+    }
+  }
+}

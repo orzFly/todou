@@ -41,6 +41,9 @@ import type {
 } from "../src/lib/insights-selection.ts";
 import { InsightsResults } from "../src/pages/insights.tsx";
 import { readoutRows } from "./insights-readout.ts";
+import { todouLook } from "./todou-look.ts";
+
+const look = await todouLook();
 
 // The burn chart has one axis, spanning the whole plot rectangle.
 const burnScale = (max: number) => countScale(max, PLOT_TOP, PLOT_BOTTOM);
@@ -379,8 +382,8 @@ describe("insights charts", () => {
         .parentElement?.dataset.slot,
     ).toBe("card-title");
     expect(
-      getByRole("list", { name: "Burn chart legend" }).className,
-    ).toContain("text-ui-sm");
+      look.on(getByRole("list", { name: "Burn chart legend" })),
+    ).toMatchObject(look.words("text-ui-sm text-muted-foreground"));
   });
 
   it("draws the burn chart's series in the theme's first two chart colours", () => {
@@ -455,8 +458,8 @@ describe("insights charts", () => {
     expect(title.textContent).toBe("Open");
     expect(title.getAttribute("fill")).toBe("currentColor");
     expect(
-      container.querySelector('[data-axis="Open"]')!.getAttribute("class"),
-    ).toBe("text-muted-foreground");
+      look.on(container.querySelector('[data-axis="Open"]')!),
+    ).toMatchObject(look.words("text-muted-foreground"));
   });
 
   it("draws the readout on orz's overlay surface", () => {
@@ -469,15 +472,11 @@ describe("insights charts", () => {
       />,
     );
     fireEvent.focus(getByRole("group", { name: "Burn chart selection" }));
-    const readout = getByRole("tooltip");
-    for (const name of [
-      "bg-popover",
-      "rounded-overlay",
-      "shadow-overlay",
-      "text-ui-sm",
-    ])
-      expect(readout.classList.contains(name)).toBe(true);
-    expect(readout.className).not.toMatch(/\bshadow-(xs|sm|md|lg|xl|2xl)\b/);
+    expect(look.on(getByRole("tooltip"))).toMatchObject(
+      look.words(
+        "rounded-overlay border bg-popover text-ui-sm text-popover-foreground shadow-overlay",
+      ),
+    );
   });
 
   it("sizes chart text in viewBox units that render at the legend's size", () => {

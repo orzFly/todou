@@ -1,4 +1,1 @@
-components/activity-calendar/activity-calendar.tsx
-components/insights/chart-frame.tsx
 components/page-skeleton.tsx
-pages/insights.tsx

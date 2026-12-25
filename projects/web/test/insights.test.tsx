@@ -508,7 +508,7 @@ describe("Insights controls", () => {
     expect(
       within(bar).getByRole("heading", { level: 1, name: "Insights" })
         .className,
-    ).toBe("me-2 font-heading text-title font-semibold");
+    ).toBe("todou-page-title me-2");
     expect(within(bar).getByRole("group", { name: "Time range" })).toBeTruthy();
     expect(
       within(bar).getByRole("group", { name: "Granularity" }),

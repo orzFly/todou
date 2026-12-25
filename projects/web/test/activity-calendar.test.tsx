@@ -9,6 +9,9 @@ import { activityDateLabel } from "../src/lib/activity-calendar-search.ts";
 import type { InsightsLink } from "../src/lib/insights-selection.ts";
 import { hasEmptyStateIcon } from "./empty-state.ts";
 import { partOf } from "./orz-part.ts";
+import { todouLook } from "./todou-look.ts";
+
+const look = await todouLook();
 
 /**
  * The server states each cell's instants; fixtures spell out plain UTC ones so
@@ -237,8 +240,7 @@ describe("ActivityCalendar dates and counts", () => {
         .getAllByRole("listitem")
         .map((item) => item.textContent),
     ).toEqual(["0", "1", "2"]);
-    expect(tile("2024-01-03").className).toContain("bg-chart-1");
-    expect(tile("2024-01-03").className).not.toContain("bg-chart-1/");
+    expect(look.on(tile("2024-01-03"))).toMatchObject(look.words("bg-chart-1"));
   });
 
   it("leaves future and not_applicable disabled without a fake zero or a level", () => {
@@ -262,7 +264,14 @@ describe("ActivityCalendar dates and counts", () => {
     expect(tile("2024-01-02").getAttribute("aria-label")).toBe(
       "Jan 2, 2024: Future date",
     );
-    expect(tile("2024-01-01").className).not.toBe(tile("2024-01-02").className);
+    expect(look.on(tile("2024-01-02"))).toMatchObject(
+      look.words(
+        "border border-dashed border-border bg-transparent opacity-50",
+      ),
+    );
+    expect(look.on(tile("2024-01-01"))).not.toEqual(
+      look.on(tile("2024-01-02")),
+    );
     expect(tile("2024-01-03").disabled).toBe(false);
     fireEvent.click(tile("2024-01-03"));
     expect(p.onDayChange).toHaveBeenCalledExactlyOnceWith("2024-01-03");
@@ -271,13 +280,28 @@ describe("ActivityCalendar dates and counts", () => {
   it("marks today for assistive technology only, leaving selection the sole outline", () => {
     render(<ActivityCalendar {...props({ today: "2024-01-11" })} />);
     expect(tile("2024-01-11").getAttribute("aria-current")).toBe("date");
-    expect(tile("2024-01-11").className).not.toContain("ring-");
-    expect(tile("2024-01-11").className).toBe(tile("2024-01-12").className);
+    const plain = look.on(tile("2024-01-12"));
+    expect(look.on(tile("2024-01-11"))).toEqual(plain);
+    expect(plain).not.toHaveProperty("box-shadow");
+    expect(plain).not.toHaveProperty("outline-width");
     expect(tile("2024-01-11").getAttribute("aria-pressed")).toBe("false");
     expect(tile("2024-01-10").getAttribute("aria-pressed")).toBe("true");
-    expect(tile("2024-01-10").className).toContain("outline-primary");
+    expect(look.on(tile("2024-01-10"))).toEqual({
+      ...plain,
+      ...look.words("outline-2 outline-offset-2 outline-primary"),
+    });
     expect(tile("2024-01-10").hasAttribute("aria-current")).toBe(false);
-    expect(tile("2024-01-12").className).not.toContain("outline-primary");
+  });
+
+  it("gives the keyboard's outline to the day it is on, picked or not", () => {
+    render(<ActivityCalendar {...props()} />);
+    const focused = { state: ":focus:focus-visible" };
+    for (const date of ["2024-01-10", "2024-01-12"]) {
+      expect(look.on(tile(date), focused)).toEqual({
+        ...look.on(tile(date)),
+        ...look.words("outline-2 outline-offset-2 outline-ring"),
+      });
+    }
   });
 
   it.each(["2024-03-10", "2024-11-03", "2024-02-29"])(
@@ -888,8 +912,8 @@ describe("ActivityCalendar controlled state and recovery", () => {
     // labels stick to the left edge over the weeks passing under them, and a
     // cell the keyboard reaches stops clear of them.
     const monday = screen.getByText("Mon");
-    expect(monday.className.split(" ")).toEqual(
-      expect.arrayContaining(["sticky", "left-0", "bg-card"]),
+    expect(look.on(monday)).toMatchObject(
+      look.words("sticky left-0 bg-card leading-none"),
     );
     expect(monday.style.gridColumn).toBe("1 / -1");
     expect(scroller?.className).toContain("scroll-ps-12");
@@ -1218,32 +1242,31 @@ describe("ActivityCalendar as an orz card", () => {
       ["2024-01-06", "bg-chart-1"],
     ];
     for (const [date, fill] of steps) {
-      const classes = tile(date).className.split(" ");
-      expect(classes).toContain(fill);
       // Filled edge to edge: the cell's outline gives way to the fill.
-      expect(classes).toContain("border-transparent");
-      expect(classes).not.toContain("border-border");
+      expect(look.on(tile(date))).toMatchObject(
+        look.words(`border border-transparent ${fill}`),
+      );
     }
-    const empty = tile("2024-01-02").className.split(" ");
-    expect(empty).toContain("border-border");
-    expect(empty).toContain("bg-transparent");
-    expect(empty.some((name) => name.startsWith("bg-chart-1"))).toBe(false);
-    const before = tile("2024-01-01").className.split(" ");
-    expect(before).toContain("border-transparent");
-    expect(before).toContain("bg-transparent");
-    expect(before.some((name) => name.startsWith("bg-muted"))).toBe(false);
-    // The legend draws each step with the very classes its cells carry.
+    expect(look.on(tile("2024-01-02"))).toMatchObject(
+      look.words("border border-border bg-transparent"),
+    );
+    expect(look.on(tile("2024-01-01"))).toMatchObject(
+      look.words("border border-transparent bg-transparent"),
+    );
+    // The legend draws each step as its cells are drawn.
     const swatches = within(
       screen.getByRole("list", { name: "Active cards per day" }),
     )
       .getAllByRole("listitem")
-      .map((item) => item.querySelector("span")!.className.split(" "));
+      .map((item) => look.on(item.querySelector("span")!));
     expect(swatches).toHaveLength(5);
-    expect(swatches[0]).toContain("bg-transparent");
-    expect(swatches[0]).toContain("border");
+    expect(swatches[0]).toMatchObject(
+      look.words("size-3 rounded-xs border border-border bg-transparent"),
+    );
     steps.forEach(([, fill], index) => {
-      expect(swatches[index + 1]).toContain(fill);
-      expect(swatches[index + 1]).toContain("border-transparent");
+      expect(swatches[index + 1]).toMatchObject(
+        look.words(`size-3 rounded-xs border border-transparent ${fill}`),
+      );
     });
   });
 

@@ -1,0 +1,51 @@
+@layer components {
+  @layer default {
+    /* The charts write their own text at the size the legend has here. */
+    .todou-chart-legend {
+      @apply min-h-5 gap-x-4 gap-y-1 text-ui-sm text-muted-foreground;
+    }
+    .todou-chart-legend-item {
+      @apply gap-1.5;
+    }
+    /* A series' colour beside its name, in the legend and in the tooltip. The
+       colour itself is on the tag, out of the data. */
+    .todou-chart-swatch {
+      @apply size-2 rounded-xs;
+    }
+    .todou-chart-swatch--kind-line {
+      @apply h-0.5 w-3 rounded-none;
+    }
+
+    /* What the chart is drawn in, and what takes the focus to read it. */
+    .todou-chart-frame {
+      @apply rounded outline-offset-4 focus-visible:outline-2 focus-visible:outline-ring;
+    }
+    /* The words and the lines of an axis. What is drawn between the axes
+       takes the colour of its series. */
+    .todou-chart-axis {
+      @apply text-muted-foreground;
+    }
+    .todou-chart-axis--kind-time {
+      @apply tabular-nums;
+    }
+
+    .todou-chart-tooltip {
+      @apply rounded-overlay border bg-popover px-3 py-2 text-ui-sm text-popover-foreground shadow-overlay;
+    }
+    .todou-chart-tooltip-time {
+      @apply text-muted-foreground tabular-nums;
+    }
+    .todou-chart-tooltip-list {
+      @apply gap-0.5;
+    }
+    .todou-chart-tooltip-item {
+      @apply gap-1.5;
+    }
+    .todou-chart-tooltip-value {
+      @apply pl-3 tabular-nums;
+    }
+    .todou-chart-tooltip-total {
+      @apply border-t pt-1 font-medium;
+    }
+  }
+}

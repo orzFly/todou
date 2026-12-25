@@ -25,6 +25,7 @@
 @import "./account-header.css";
 @import "./account-row.css";
 @import "./action-item.css";
+@import "./activity-calendar.css";
 @import "./activity-card-list.css";
 @import "./agent-badge.css";
 @import "./agent-projects.css";
@@ -41,6 +42,7 @@
 @import "./blocks-section.css";
 @import "./board.css";
 @import "./byline.css";
+@import "./chart-frame.css";
 @import "./code.css";
 @import "./comment-header-meta.css";
 @import "./comment-item.css";
@@ -63,6 +65,7 @@
 @import "./hover-card.css";
 @import "./inbox-panel.css";
 @import "./indent-elbow.css";
+@import "./insights.css";
 @import "./issue-detail.css";
 @import "./issue-link.css";
 @import "./issue-list.css";
