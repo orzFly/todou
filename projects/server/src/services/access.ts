@@ -236,12 +236,24 @@ export async function projectForRead(
 
 /** A project row from {@link accessibleProjectRows}. */
 export type AccessibleProjectRow = ProjectRow & {
+  /** What the caller is here: `admin` for an instance admin, everywhere. */
+  viewerRole: MemberRole;
   /**
    * The caller sees this project only through the cards it authored
    * (T-788). Only present when the caller asked for such projects.
    */
   cardScoped?: true;
 };
+
+/** A project as its caller holding `viewerRole` there reaches it. */
+export function accessibleRow(
+  row: ProjectRow,
+  viewerRole: MemberRole,
+): AccessibleProjectRow {
+  return cardScoped(viewerRole)
+    ? { ...row, viewerRole, cardScoped: true }
+    : { ...row, viewerRole };
+}
 
 /**
  * Same visibility rule as listProjects, but keeping the raw rows so the
@@ -260,24 +272,27 @@ export async function accessibleProjectRows(
   opts: { cardScoped?: "filter" } = {},
 ): Promise<AccessibleProjectRow[]> {
   const system = ctx.router.system();
-  if (user.isInstanceAdmin) return system.select().from(projects);
+  if (user.isInstanceAdmin) {
+    const all = await system.select().from(projects);
+    return all.map((row) => accessibleRow(row, "admin"));
+  }
   const memberships = await system
     .select({ projectId: projectMembers.projectId, role: projectMembers.role })
     .from(projectMembers)
     .where(eq(projectMembers.userId, user.id));
-  const scoped = new Set(
-    memberships.filter((m) => cardScoped(m.role)).map((m) => m.projectId),
+  const roles = new Map(
+    memberships
+      .filter((m) => opts.cardScoped === "filter" || !cardScoped(m.role))
+      .map((m) => [m.projectId, m.role]),
   );
-  const ids = memberships
-    .map((m) => m.projectId)
-    .filter((id) => opts.cardScoped === "filter" || !scoped.has(id));
-  if (ids.length === 0) return [];
+  if (roles.size === 0) return [];
   const rows = await system
     .select()
     .from(projects)
-    .where(inArray(projects.id, ids));
+    .where(inArray(projects.id, [...roles.keys()]));
   return rows.map((row) =>
-    scoped.has(row.id) ? { ...row, cardScoped: true as const } : row,
+    // The rows were asked for by these very ids.
+    accessibleRow(row, roles.get(row.id) as MemberRole),
   );
 }
 
@@ -326,11 +341,7 @@ export async function requireCapabilities(
     );
     // Marked the way `accessibleProjectRows` marks them, so a caller that
     // takes either list filters a card-scoped project alike (T-788).
-    out.push(
-      cardScoped(role)
-        ? { ...lookup.project, cardScoped: true }
-        : lookup.project,
-    );
+    out.push(accessibleRow(lookup.project, role));
   }
   return out;
 }

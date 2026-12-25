@@ -85,6 +85,7 @@ import { useBoardColumnTint, useRefPlacement } from "@/api/prefs.ts";
 import {
   labelsQuery,
   membersQuery,
+  projectQuery,
   projectWatchersQuery,
   statusesQuery,
   useCanIfLoaded,
@@ -117,6 +118,7 @@ import {
   StatusHeading,
   statusColumnColor,
 } from "@/components/issue/status-pill.tsx";
+import { PageSkeleton } from "@/components/page-skeleton.tsx";
 import { CardLink } from "@/components/shared/card-link.tsx";
 import { GroupCount } from "@/components/shared/group-count.tsx";
 import { IssueRef, REF_IN_TITLE } from "@/components/shared/issue-ref.tsx";
@@ -297,6 +299,11 @@ export function BoardPage({
   const createLabel = useCreateLabel(slug);
   const canCreateLabels = useCanIfLoaded(slug, "label.create");
   const canTriage = useCanIfLoaded(slug, "issue.triage");
+  // What the reader may do here is part of how high a card is: drawn before
+  // it was known, a card gained its assignees' picker afterwards, and with it
+  // a line of its own (T-1088). Not a suspended read, so that a project that
+  // fails to load still leaves the board to be read.
+  const roleUnknown = useQuery(projectQuery(slug)).isPending;
   const allLabels = useQuery(labelsQuery(slug)).data;
   const members = useQuery(membersQuery(slug)).data;
   // Stable across the page's own re-renders, so the memoized columns and
@@ -343,7 +350,7 @@ export function BoardPage({
   // the canvas and window regions above.
   useReturnView({
     target: { kind: "board", slug },
-    ready: columnsAnswered,
+    ready: columnsAnswered && !roleUnknown,
   });
   const rowsKey = useQueries({
     queries: statuses.data.map((status) => boardColumnQuery(slug, status.id)),
@@ -472,6 +479,9 @@ export function BoardPage({
     if (fromStatusId === undefined || fromStatusId === toStatus.id) return;
     held.move({ slug, issueNumber, fromStatusId, toStatus });
   }
+
+  // After every hook above, so the board's own reads go out meanwhile.
+  if (roleUnknown) return <PageSkeleton kind="board" />;
 
   return (
     // On the surface the shell gives a page that fills the viewport, to the

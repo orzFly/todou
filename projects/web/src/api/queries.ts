@@ -7,6 +7,7 @@ import {
 import {
   type CapabilityId,
   can,
+  type MemberRole,
   ORIGIN_HEADER,
   type Project,
   ProjectWatchers,
@@ -252,13 +253,19 @@ export function useCan(slug: string, cap: CapabilityId): boolean {
 
 /**
  * `useCan` for a component that must not suspend — a list body under a
- * boundary kept for the focus in the search box (T-381), a board whose
- * columns each wait on their own. Reads false until the project answers,
- * which in the app the project layout above has already waited for.
+ * boundary kept for the focus in the search box (T-381), a board that a
+ * project failing to load must not take away. Until the project answers it
+ * goes by `known`, a role some other read already gave, and reads false
+ * without one. Nothing above has waited for the project, so what is drawn on
+ * a false of that kind can change under the reader (T-1088).
  */
-export function useCanIfLoaded(slug: string, cap: CapabilityId): boolean {
+export function useCanIfLoaded(
+  slug: string,
+  cap: CapabilityId,
+  known?: MemberRole,
+): boolean {
   const project = useQuery(projectQuery(slug));
-  return can(project.data?.viewer_role ?? null, cap);
+  return can(project.data?.viewer_role ?? known ?? null, cap);
 }
 
 /**

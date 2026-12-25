@@ -548,7 +548,10 @@ export async function groupInbox(
         ...listItem,
         unread: state.isUnread,
         unread_comments: state.unreadComments,
-        project: toProjectBrief(project),
+        project: {
+          ...toProjectBrief(project),
+          viewer_role: project.viewerRole,
+        },
         last_activity_at: at.toISOString(),
         pending_spec_review: state.pendingSpecReview,
         mentions_you: state.mentionsYou,

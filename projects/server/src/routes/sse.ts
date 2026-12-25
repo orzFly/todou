@@ -5,7 +5,6 @@ import {
   type ConnectionWatcherKind,
   ConnectionWatcherKind as ConnectionWatcherKindSchema,
   type CrossChangeEvent,
-  cardScoped,
   type InboxRowState,
   type MeEvent,
   MetadataNamespaceSelector,
@@ -35,6 +34,7 @@ import type { WatcherHandle, WatcherScopes } from "../events/watchers.ts";
 import {
   type AccessibleProjectRow,
   accessibleProjectRows,
+  accessibleRow,
   findProjectsByRefs,
   type ProjectRow,
   requireCapability,
@@ -1014,7 +1014,7 @@ export function sseRoutes() {
       streamCredentialOf(c),
       {
         kind: "project",
-        row: cardScoped(role) ? { ...project, cardScoped: true } : project,
+        row: accessibleRow(project, role),
       },
       c.req.valid("query").inbox === "1",
       c.req.valid("query").metadata,

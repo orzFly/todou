@@ -21,7 +21,9 @@ import { StatusPill } from "@/components/issue/status-pill.tsx";
  * sidebar's `FieldValue`); a list row and the inbox keep the default.
  *
  * The statuses are one radio group: the menu marks the current one with its
- * own check, and every row is as tall as any other menu's (T-745).
+ * own check, and every row is as tall as any other menu's (T-745). Opened
+ * before the project's statuses are here, it holds the current one until
+ * they are; the control itself never waits for them (T-1088).
  */
 export function StatusMenu({
   status,
@@ -35,6 +37,7 @@ export function StatusMenu({
   trigger?: ReactElement;
 }) {
   if (!onStatus) return <StatusPill status={status} />;
+  const offered = statuses.length > 0 ? statuses : [status];
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -54,11 +57,11 @@ export function StatusMenu({
         <DropdownMenuRadioGroup
           value={String(status.id)}
           onValueChange={(id) => {
-            const picked = statuses.find((s) => String(s.id) === id);
+            const picked = offered.find((s) => String(s.id) === id);
             if (picked !== undefined) onStatus(picked);
           }}
         >
-          {statuses.map((s) => (
+          {offered.map((s) => (
             <DropdownMenuRadioItem key={s.id} value={String(s.id)}>
               <StatusPill status={s} />
             </DropdownMenuRadioItem>

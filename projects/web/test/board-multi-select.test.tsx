@@ -203,9 +203,17 @@ function statefulServer({
 
 function mountBoard(
   server: { fetch: typeof fetch },
-  { role = "writer" as MemberRole, pointer = "fine" as "fine" | "coarse" } = {},
+  {
+    role = "writer" as MemberRole,
+    pointer = "fine" as "fine" | "coarse",
+    answer,
+  }: {
+    role?: MemberRole;
+    pointer?: "fine" | "coarse";
+    /** The project is read, and this answers it; without it, it is cached. */
+    answer?: (project: Project) => Promise<Response>;
+  } = {},
 ) {
-  vi.stubGlobal("fetch", server.fetch);
   stubPointer(pointer);
   const project: Project = {
     id: 1,
@@ -215,8 +223,15 @@ function mountBoard(
     created_at: "2026-01-01T00:00:00Z",
     viewer_role: role,
   };
+  vi.stubGlobal("fetch", ((input: RequestInfo | URL, init?: RequestInit) =>
+    answer !== undefined &&
+    new URL(String(input), "http://test").pathname.endsWith("/projects/alpha")
+      ? answer(project)
+      : server.fetch(input, init)) as typeof fetch);
   const client = testQueryClient();
-  client.setQueryData(["project", "alpha"], project);
+  if (answer === undefined) {
+    client.setQueryData(["project", "alpha"], project);
+  }
   client.setQueryData(["statuses", "alpha"], statuses);
   client.setQueryData(["labels", "alpha"], []);
   client.setQueryData(["members", "alpha"], []);
@@ -375,6 +390,47 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.mocked(toast).mockClear();
+});
+
+describe("the reader's role comes before the cards (T-1088)", () => {
+  const editor = (number: number) =>
+    within(cardOf(number) as HTMLElement).queryByRole("button", {
+      name: "Edit assignees",
+    });
+
+  it("keeps the placeholder until the project answers, the columns read meanwhile", async () => {
+    let answered = () => {};
+    const server = statefulServer();
+    mountBoard(server, {
+      answer: (project) =>
+        new Promise((resolve) => {
+          answered = () => resolve(json(project));
+        }),
+    });
+    await waitFor(() =>
+      expect(server.columnReads.toSorted()).toEqual([1, 2, 3]),
+    );
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(screen.getByTestId("page-skeleton").dataset.kind).toBe("board");
+    expect(cardOf(21)).toBeNull();
+
+    await act(async () => answered());
+    await waitFor(() => expect(cardOf(21)).not.toBeNull());
+    // Not one frame of a card without what its reader may do on it.
+    expect(editor(21)).not.toBeNull();
+    expect(screen.queryByTestId("page-skeleton")).toBeNull();
+  });
+
+  it("leaves the board to be read where the project fails to load", async () => {
+    mountBoard(statefulServer(), {
+      answer: async () =>
+        json({ error: { code: "boom", message: "no project" } }, 500),
+    });
+    await waitFor(() => expect(cardOf(21)).not.toBeNull());
+    expect(editor(21)).toBeNull();
+  });
 });
 
 describe("selecting cards on the board (T-708)", () => {

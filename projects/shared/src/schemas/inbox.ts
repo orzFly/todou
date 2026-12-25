@@ -2,7 +2,7 @@ import { z } from "zod";
 import { lazySchema } from "../lazy-schema.ts";
 import { Timestamp } from "./common.ts";
 import { IssueListItem } from "./issue.ts";
-import { ProjectBrief, ProjectSlug } from "./project.ts";
+import { MemberRole, ProjectBrief, ProjectSlug } from "./project.ts";
 
 const csvSlugs = lazySchema(() =>
   z
@@ -29,7 +29,14 @@ export type InboxQuery = z.infer<typeof InboxQuery>;
  */
 export const InboxItem = lazySchema(() =>
   IssueListItem.extend({
-    project: ProjectBrief,
+    project: ProjectBrief.extend({
+      /**
+       * The caller's role in the row's project, so that a client knows what
+       * the row lets them do as it draws it (T-1088). Optional so an older
+       * server's response still parses.
+       */
+      viewer_role: MemberRole.optional(),
+    }),
     /**
      * Newest activity among the row's qualifying reasons; the response is
      * sorted by this, descending. Grouping is the client's business.

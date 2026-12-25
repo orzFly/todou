@@ -560,7 +560,11 @@ function InboxGroupSection({
   const refWidth = useRefColumnWidth(
     group.items.map((item) => ({ slug, number: item.number })),
   );
-  const canTriage = useCanIfLoaded(slug, "issue.triage");
+  // The inbox says what the reader is in each project, so a row is drawn with
+  // the controls it keeps. Drawn without them until the project answered, it
+  // grew under the reader and pushed the rows below down (T-1088).
+  const role = group.project.viewer_role;
+  const canTriage = useCanIfLoaded(slug, "issue.triage", role);
   const statuses =
     useQuery({ ...statusesQuery(slug), enabled: canTriage }).data ??
     NO_STATUSES;
@@ -579,7 +583,7 @@ function InboxGroupSection({
     useQuery({ ...membersQuery(slug), enabled: canTriage }).data ?? NO_MEMBERS;
   // Not the list's `useCanCreateLabels`, which suspends on the project: the
   // inbox draws every project's rows without waiting on each one.
-  const canCreateLabels = useCanIfLoaded(slug, "label.create");
+  const canCreateLabels = useCanIfLoaded(slug, "label.create", role);
   const createLabel = useCreateLabel(slug);
   const labelsMutate = useIssueLabelsMutation().mutate;
   const assigneesMutate = useIssueAssigneesMutation().mutate;
@@ -650,7 +654,7 @@ function InboxGroupSection({
             allLabels={allLabels}
             members={members}
             watchers={watchers?.[String(item.number)]}
-            onStatus={canTriage && statuses.length > 0 ? onStatus : undefined}
+            onStatus={canTriage ? onStatus : undefined}
             onToggleLabel={onToggleLabel}
             onCreateLabel={canCreateLabels ? createLabel : undefined}
             onToggleAssignee={canTriage ? onToggleAssignee : undefined}

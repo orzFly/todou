@@ -1,6 +1,7 @@
 import type { InboxRowState } from "@todou/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  type AccessibleProjectRow,
   accessibleProjectRows,
   type ProjectRow,
   routeInfoOf,
@@ -40,7 +41,7 @@ describe("cross-project inbox T-97", () => {
 
   type Row = {
     number: number;
-    project: { slug: string };
+    project: { slug: string; viewer_role?: string };
     unread?: boolean;
     unread_comments?: number;
     mentions_you?: boolean;
@@ -1077,7 +1078,7 @@ describe("cross-project inbox T-97", () => {
   // that quietly stops lighting up.
   describe("trimming discovers the same page (T-278)", () => {
     const PT = "inbox-trim";
-    let project: ProjectRow;
+    let project: AccessibleProjectRow;
 
     /**
      * The page one discovery path produces. `showWeakUnread` stays false —
@@ -1255,6 +1256,34 @@ describe("cross-project inbox T-97", () => {
     await settle();
 
     expect(rowOf(await items(), PA, n)?.project).toMatchObject({ icon_url });
+    await markRead(PA, n);
+  });
+
+  it("says what the caller is in each row's project (T-1088)", async () => {
+    const reader = await addUserWithToken(t.ctx, "inbox-reader");
+    const member = await t.app.request(
+      `/api/projects/${PA}/members/${reader.user.id}`,
+      {
+        method: "PUT",
+        headers: headers(),
+        body: JSON.stringify({ role: "reader" }),
+      },
+    );
+    expect(member.status).toBe(204);
+    await items("", reader.headers);
+    const n = await createIssue(PA, "whose row is it");
+    await comment(PA, n, headers(), "for both of them");
+    await comment(PA, n, bob.headers, "and for the admin");
+    await settle();
+
+    const roleIn = async (query: string, as?: Record<string, string>) =>
+      rowOf(await items(query, as), PA, n)?.project.viewer_role;
+    expect(await roleIn("", bob.headers)).toBe("writer");
+    expect(await roleIn("", reader.headers)).toBe("reader");
+    // An instance admin is one everywhere.
+    expect(await roleIn("")).toBe("admin");
+    // The other way in: projects named in the request.
+    expect(await roleIn(`?projects=${PA}`, reader.headers)).toBe("reader");
     await markRead(PA, n);
   });
 

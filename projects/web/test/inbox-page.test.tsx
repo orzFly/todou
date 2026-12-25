@@ -937,6 +937,87 @@ describe("InboxPage · row controls (T-561)", () => {
     expect(statuses).not.toHaveBeenCalled();
   });
 
+  // T-1088: a control that came later than its row made the row taller, and
+  // the rows below it moved. The controls' presence stands for the height
+  // here, where nothing is laid out.
+  describe("before the project has answered", () => {
+    /** `setup`, the inbox naming `known` and the project's reads held. */
+    function early(known: "writer" | "reporter", role = known) {
+      const base = makeItem("greenhouse", 42);
+      const made = setup(role, {
+        item: { ...base, project: { ...base.project, viewer_role: known } },
+      });
+      const project = deferred<Awaited<ReturnType<typeof api.getProject>>>();
+      const answer = {
+        id: 7,
+        slug: "greenhouse",
+        name: "Project greenhouse",
+        description: "",
+        created_at: "2026-09-01T00:00:00Z",
+        viewer_role: role,
+      };
+      vi.mocked(api.getProject).mockReturnValue(project.promise);
+      const list = deferred<Status[]>();
+      made.statuses.mockReturnValue(list.promise);
+      return { ...made, answer: () => project.resolve(answer), list };
+    }
+
+    it("draws a writer's row with its status menu and its assignees' picker", async () => {
+      const { view, answer, list } = early("writer");
+      const row = await rowOf(view);
+      const trigger = within(row).getByRole("button", { name: "Todo" });
+      const picker = within(row).getByRole("button", {
+        name: "Edit assignees",
+      });
+
+      await act(async () => {
+        answer();
+        list.resolve(STATUSES);
+      });
+      expect(within(row).getByRole("button", { name: "Todo" })).toBe(trigger);
+      expect(within(row).getByRole("button", { name: "Edit assignees" })).toBe(
+        picker,
+      );
+    });
+
+    it("opens that menu on the current status, and fills it when the statuses arrive", async () => {
+      const { view, list } = early("writer");
+      await openStatusMenu(view);
+      const names = () =>
+        screen.getAllByRole("menuitemradio").map((el) => el.textContent);
+      expect(names()).toEqual(["Todo"]);
+
+      await act(async () => list.resolve(STATUSES));
+      await waitFor(() => expect(names()).toEqual(["Todo", "Done"]));
+    });
+
+    it("draws a reporter's row with the bare status, and leaves it so", async () => {
+      const { view, answer, statuses } = early("reporter");
+      const row = await rowOf(view);
+      const bare = () => {
+        expect(within(row).getByText("Todo")).toBeTruthy();
+        expect(within(row).queryByRole("button", { name: "Todo" })).toBeNull();
+        expect(
+          within(row).queryByRole("button", { name: "Edit assignees" }),
+        ).toBeNull();
+      };
+      bare();
+      await act(async () => answer());
+      bare();
+      expect(statuses).not.toHaveBeenCalled();
+    });
+
+    it("goes by the project's answer once it is here", async () => {
+      const { view, answer } = early("writer", "reporter");
+      const row = await rowOf(view);
+      expect(within(row).getByRole("button", { name: "Todo" })).toBeTruthy();
+      await act(async () => answer());
+      await waitFor(() =>
+        expect(within(row).queryByRole("button", { name: "Todo" })).toBeNull(),
+      );
+    });
+  });
+
   it("shows the assignees and the card's live watchers, read once per project", async () => {
     const assignee = makeItem("greenhouse", 42).author;
     const { view, projectWatchers } = setup("reporter", {
